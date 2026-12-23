@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatTurnFailureDiagnostic, isSignInTurnFailure, parseTurnFailure } from "./turnFailure";
+import {
+  classifyTurnFailure,
+  formatTurnFailureDiagnostic,
+  isSignInTurnFailure,
+  parseTurnFailure,
+} from "./turnFailure";
 
 describe("parseTurnFailure", () => {
   it("ignores replies that are not system errors", () => {
@@ -71,6 +76,16 @@ describe("parseTurnFailure", () => {
       "[System Error] You have exhausted your quota on this model.",
     ];
     for (const sample of nonAuthSamples) {
+      expect(isSignInTurnFailure(parseTurnFailure(sample)), sample).toBe(false);
+    }
+
+    const apiKeySamples = [
+      "[System Error] Invalid API key",
+      "[System Error] Provider run failed\n\ncode: invalid_api_key",
+      "[System Error] Authentication failed: API key rejected",
+    ];
+    for (const sample of apiKeySamples) {
+      expect(classifyTurnFailure(parseTurnFailure(sample)), sample).toBe("api_key");
       expect(isSignInTurnFailure(parseTurnFailure(sample)), sample).toBe(false);
     }
 

@@ -562,6 +562,7 @@ function HarnessesView(props: HarnessesViewProps) {
   const placement = (harness: Harness) =>
     placeHarness(harness, store.details().get(harness.provider));
   const listed = createMemo(() => harnesses().filter((h) => placement(h) === "list"));
+  const disabledCount = createMemo(() => listed().filter((h) => !h.enabled).length);
   const hosted = createMemo<readonly HostAddHarness[]>(() =>
     harnesses().flatMap((h) => {
       const where = placement(h);
@@ -799,7 +800,7 @@ function HarnessesView(props: HarnessesViewProps) {
             </p>
             <Show when={needsHarnessTurnedOn(listed())}>
               <HarnessesOffWarningCard
-                count={listed().length}
+                count={disabledCount()}
                 hostLabel={props.hostLabel}
                 connected={props.connected}
                 refreshing={refresh.busy()}

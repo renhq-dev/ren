@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAccountSignInCommand,
   buildAlternateAccountId,
+  canResolveHarnessSignIn,
   describeAccountSignInAction,
   evaluateAccountAuthStatus,
   expandAccountConfigDir,
@@ -12,6 +13,7 @@ import {
   groupHarnessesByParent,
   parseAlternateAccounts,
   parseParentConfigDirs,
+  resolveHarnessSignInRequest,
   HARNESS_ID_PATTERN,
   shellSingleQuote,
   slugifyAccountName,
@@ -366,5 +368,57 @@ describe("multi-account harnesses", () => {
     expect(describeAccountSignInAction({ kind: "not_signed_in", afterSignIn: true })).toMatchObject(
       { again: false, label: "Try again" },
     );
+  });
+
+  it("resolves timeline sign-in commands from host config for configured base dirs and alternates", () => {
+    const configs = {
+      codex: { env: { CODEX_HOME: "/home/me/.codex-work" } },
+      "codex-extra": {
+        extends: "codex",
+        label: "Extra",
+        env: { CODEX_HOME: "/home/me/.codex-extra" },
+      },
+      "codex-nodir": { extends: "codex", label: "Missing Dir" },
+    };
+    expect(
+      canResolveHarnessSignIn("codex-extra", [{ id: "codex-extra", parentHarnessId: "codex" }]),
+    ).toBe(true);
+    expect(canResolveHarnessSignIn("opencode")).toBe(false);
+
+    expect(
+      resolveHarnessSignInRequest({
+        harnessId: "codex",
+        harnessConfigs: configs,
+        homeDir: "/home/me",
+      }),
+    ).toEqual({
+      parentHarnessId: "codex",
+      accountId: "codex",
+      label: "Codex",
+      command: "mkdir -p '/home/me/.codex-work' && CODEX_HOME='/home/me/.codex-work' codex login",
+      homeDir: "/home/me",
+    });
+
+    expect(
+      resolveHarnessSignInRequest({
+        harnessId: "codex-extra",
+        harnessConfigs: configs,
+        homeDir: "/home/me",
+      }),
+    ).toEqual({
+      parentHarnessId: "codex",
+      accountId: "codex-extra",
+      label: "Extra",
+      command: "mkdir -p '/home/me/.codex-extra' && CODEX_HOME='/home/me/.codex-extra' codex login",
+      homeDir: "/home/me",
+    });
+
+    expect(
+      resolveHarnessSignInRequest({
+        harnessId: "codex-nodir",
+        harnessConfigs: configs,
+        homeDir: "/home/me",
+      }),
+    ).toBeNull();
   });
 });

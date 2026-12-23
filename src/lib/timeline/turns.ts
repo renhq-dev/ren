@@ -39,6 +39,34 @@ export type TimelineBlock =
       turnDurationMs?: number;
     };
 
+export function resolveBlockHarnessIds(
+  blocks: readonly TimelineBlock[],
+  currentHarnessId: string | null | undefined,
+): ReadonlyMap<string, string> {
+  const result = new Map<string, string>();
+  let firstFrom: string | null = null;
+  for (const block of blocks) {
+    if (
+      block.kind === "item" &&
+      block.item.type === "provider_switch" &&
+      block.item.harnessSwitch
+    ) {
+      firstFrom = block.item.harnessSwitch.fromHarness;
+      break;
+    }
+  }
+  let active = firstFrom ?? (currentHarnessId?.trim() || null);
+  for (const block of blocks) {
+    if (block.kind !== "item") continue;
+    if (block.item.type === "provider_switch" && block.item.harnessSwitch) {
+      active = block.item.harnessSwitch.toHarness;
+      continue;
+    }
+    if (active) result.set(block.item.key, active);
+  }
+  return result;
+}
+
 interface WorkingStatusOptions {
   threadStatus?: string | null;
   threadNames?: ReadonlyMap<string, string>;

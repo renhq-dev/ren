@@ -100,10 +100,13 @@ describe("createThreadDialogs", () => {
     expect(ctx.threadDialogs.terminals.actionError()).toBe("Not connected");
     ctx.threadDialogs.closeTerminal();
     expect(ctx.threadDialogs.pendingSignIn()).toBeNull();
-    expect(onVerifySignIn).toHaveBeenCalledWith({
-      harnessId: "claude",
-      verifyAccountId: "claude-alt",
-    });
+    expect(onVerifySignIn).toHaveBeenCalledWith(
+      {
+        harnessId: "claude",
+        verifyAccountId: "claude-alt",
+      },
+      null,
+    );
     ctx.dispose();
   });
 });

@@ -341,6 +341,61 @@ export function buildAccountSignInCommand(
   return `mkdir -p ${quoted} && ${spec.envKey}=${quoted} ${spec.loginCommand}`;
 }
 
+export function canResolveHarnessSignIn(
+  harnessId: string | null | undefined,
+  alternateAccounts?: readonly Pick<AlternateAccount, "id" | "parentHarnessId">[],
+): boolean {
+  const clean = (harnessId ?? "").trim().toLowerCase();
+  if (!clean) return false;
+  if (getAccountHarnessSpec(clean)) return true;
+  const alt = alternateAccounts?.find((entry) => entry.id.trim().toLowerCase() === clean);
+  return Boolean(alt && getAccountHarnessSpec(alt.parentHarnessId));
+}
+
+export function resolveHarnessSignInRequest(input: {
+  harnessId: string;
+  harnessConfigs: Record<string, unknown> | null | undefined;
+  homeDir: string | null;
+}): {
+  parentHarnessId: string;
+  accountId: string;
+  label: string;
+  command: string;
+  homeDir: string | null;
+} | null {
+  const clean = input.harnessId.trim().toLowerCase();
+  if (!clean) return null;
+  const accounts = parseAlternateAccounts(input.harnessConfigs);
+  const alternate = accounts.find((entry) => entry.id.trim().toLowerCase() === clean);
+  if (alternate) {
+    if (!alternate.configDir) return null;
+    const command = buildAccountSignInCommand(alternate.parentHarnessId, alternate.configDir);
+    if (!command) return null;
+    return {
+      parentHarnessId: alternate.parentHarnessId,
+      accountId: alternate.id,
+      label: alternate.label,
+      command,
+      homeDir: input.homeDir,
+    };
+  }
+  const spec = getAccountHarnessSpec(clean);
+  if (!spec) return null;
+  const configuredDir =
+    parseParentConfigDirs(input.harnessConfigs).get(spec.parentHarnessId) ?? null;
+  const command = configuredDir
+    ? buildAccountSignInCommand(spec.parentHarnessId, configuredDir)
+    : spec.loginCommand;
+  if (!command) return null;
+  return {
+    parentHarnessId: spec.parentHarnessId,
+    accountId: spec.parentHarnessId,
+    label: formatHarnessLabel(spec.parentHarnessId),
+    command,
+    homeDir: input.homeDir,
+  };
+}
+
 export function groupHarnessesByParent(
   harnesses: readonly Harness[],
   accounts: readonly AlternateAccount[],

@@ -18,7 +18,7 @@ import {
 import { buildThreadNameMap, sameThreadNames } from "../../lib/threads/threads";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
 import type { TimelineItem } from "../../lib/timeline/timeline";
-import type { TimelineBlock } from "../../lib/timeline/turns";
+import { resolveBlockHarnessIds, type TimelineBlock } from "../../lib/timeline/turns";
 import { StepsGroup, type StepSubagentOpener, type WaitingActions } from "./StepsGroup";
 import { TimelineRow } from "./TimelineRow";
 
@@ -82,6 +82,12 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     undefined,
     { equals: sameThreadNames },
   );
+  const currentThread = createMemo(() =>
+    renderedId() ? (props.threads?.find((t) => t.id === renderedId()) ?? null) : null,
+  );
+  const rowHarnessIds = createMemo(() =>
+    resolveBlockHarnessIds(props.blocks, currentThread()?.provider),
+  );
 
   return (
     <Keyed each={props.blocks} by={blockKey}>
@@ -119,6 +125,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                 <TimelineRow
                   item={b().item}
                   threadId={renderedId()}
+                  harnessId={rowHarnessIds().get(b().item.key) ?? currentThread()?.provider ?? null}
                   hostId={hostId()}
                   holdPosition={holdPosition}
                   arrival={arrival}

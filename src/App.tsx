@@ -72,10 +72,13 @@ import { createSelectedThread } from "./lib/threads/selectedThread";
 import { createThreadNavigation } from "./lib/threads/threadNavigation";
 import { createThreadAttention } from "./lib/threads/threadAttention";
 import { createLocationGitStore } from "./lib/git/locationGitStore";
-import { createThreadDialogs, type SignInAccountRequest } from "./lib/threads/threadDialogs";
-import { buildAccountSignInCommand, getAccountHarnessSpec } from "./lib/harnesses/harnessAccounts";
-import { getHarnessesStore } from "./lib/harnesses/harnessesStore";
-import { formatHarnessLabel } from "./lib/harnesses/models";
+import { createThreadDialogs } from "./lib/threads/threadDialogs";
+import { hostHomeDir } from "./lib/daemon/client";
+import {
+  canResolveHarnessSignIn,
+  resolveHarnessIdentity,
+  resolveHarnessSignInRequest,
+} from "./lib/harnesses/harnessAccounts";
 import { selectRecentProjectThreads } from "./lib/threads/newThreadSidebar";
 import { createAppNotices, createInlineNotice } from "./lib/interaction/appNotices";
 import { createAppOverlayStore } from "./lib/interaction/appOverlays";
@@ -379,7 +382,8 @@ export default function App() {
     readyThreadId,
     threadLocation: locationGit.threadLocation,
     harnessSubagents: threadActivity.harnessSubagents,
-    onVerifySignIn: (page) => settings.openSettings({ tab: "harnesses", page }),
+    onVerifySignIn: (page, hostId) =>
+      settings.openSettings({ tab: "harnesses", page }, null, hostId),
   });
   const peek = createThreadPeek();
   const threadLookup = createThreadLookup(async (threadId) => {
@@ -488,40 +492,51 @@ export default function App() {
   };
 
   const openSettings = (returnFocusEl: HTMLElement) => settings.openSettings(null, returnFocusEl);
-  const resolveTimelineSignIn = (harnessId: string): SignInAccountRequest | null => {
-    const selectedHostId = hostIdFromKey(daemon.selectedId());
-    if (selectedHostId) return null;
+  let timelineSignInBusy = false;
+  const canSignInFromTimeline = (harnessId: string) => {
+    if (hostIdFromKey(daemon.selectedId()) || !daemon.getClientForHost(null)) return false;
+    return canResolveHarnessSignIn(harnessId, presentedScope.alternateAccounts());
+  };
+  const openTimelineHarnesses = (harnessId: string | null, opener: HTMLElement) =>
+    settings.openSettings(
+      harnessId ? { tab: "harnesses", page: { harnessId } } : "harnesses",
+      opener,
+      hostIdFromKey(daemon.selectedId()),
+    );
+  const startTimelineSignIn = async (harnessId: string, opener: HTMLElement) => {
+    if (timelineSignInBusy || hostIdFromKey(daemon.selectedId())) return;
     const primaryClient = daemon.getClientForHost(null);
-    const harnessesStore = primaryClient ? getHarnessesStore(primaryClient) : null;
-    const clean = harnessId.trim().toLowerCase();
-    const alternate = harnessesStore
-      ?.accounts()
-      .find((entry) => entry.id.trim().toLowerCase() === clean);
-    if (alternate) {
-      if (!alternate.configDir) return null;
-      const command = buildAccountSignInCommand(alternate.parentHarnessId, alternate.configDir);
-      if (!command) return null;
-      return {
-        parentHarnessId: alternate.parentHarnessId,
-        accountId: alternate.id,
-        label: alternate.label,
-        command,
-        homeDir: harnessesStore?.homeDir() ?? null,
-      };
+    if (!primaryClient) return;
+    timelineSignInBusy = true;
+    try {
+      const { config } = await primaryClient.config.get();
+      const request = resolveHarnessSignInRequest({
+        harnessId,
+        harnessConfigs: config.providers,
+        homeDir: hostHomeDir(primaryClient),
+      });
+      if (request) {
+        threadDialogs.startSignIn(request, null);
+        return;
+      }
+      const parentId =
+        resolveHarnessIdentity(
+          harnessId,
+          presentedScope.catalog(),
+          presentedScope.alternateAccounts(),
+        ).parentId || null;
+      openTimelineHarnesses(parentId, opener);
+    } catch {
+      const parentId =
+        resolveHarnessIdentity(
+          harnessId,
+          presentedScope.catalog(),
+          presentedScope.alternateAccounts(),
+        ).parentId || null;
+      openTimelineHarnesses(parentId, opener);
+    } finally {
+      timelineSignInBusy = false;
     }
-    const spec = getAccountHarnessSpec(clean);
-    if (!spec) return null;
-    const configuredDir = harnessesStore?.defaultConfigDirs().get(spec.parentHarnessId) ?? null;
-    const command = configuredDir
-      ? (buildAccountSignInCommand(spec.parentHarnessId, configuredDir) ?? spec.loginCommand)
-      : spec.loginCommand;
-    return {
-      parentHarnessId: spec.parentHarnessId,
-      accountId: spec.parentHarnessId,
-      label: formatHarnessLabel(spec.parentHarnessId),
-      command,
-      homeDir: harnessesStore?.homeDir() ?? null,
-    };
   };
 
   const forking = () => Boolean(newThread.forkSourceTitle());
@@ -1290,7 +1305,10 @@ export default function App() {
                                 !hasBooted() ||
                                 notices.reconnecting() ||
                                 daemon.connState() === "error" ||
-                                selected.hostOffline()
+                                selected.hostOffline() ||
+                                (notices.setupBannerOpen() &&
+                                  (worktreeSetup.banner()?.status === "blocked" ||
+                                    worktreeSetup.banner()?.status === "failed"))
                               }
                               onFloatingNoticeChange={setTimelineNotice}
                               creating={Boolean(newThread.selectedPending())}
@@ -1322,21 +1340,10 @@ export default function App() {
                                 composer?.restoreMessage(threadId, message)
                               }
                               onFork={navigation.forkThread}
-                              onOpenHarnesses={(harnessId, opener) =>
-                                settings.openSettings(
-                                  harnessId
-                                    ? { tab: "harnesses", page: { harnessId } }
-                                    : "harnesses",
-                                  opener,
-                                  hostIdFromKey(daemon.selectedId()),
-                                )
-                              }
-                              canSignInHarness={(harnessId) =>
-                                resolveTimelineSignIn(harnessId) !== null
-                              }
-                              onSignInHarness={(harnessId) => {
-                                const request = resolveTimelineSignIn(harnessId);
-                                if (request) threadDialogs.startSignIn(request, null);
+                              onOpenHarnesses={openTimelineHarnesses}
+                              canSignInHarness={canSignInFromTimeline}
+                              onSignInHarness={(harnessId, opener) => {
+                                void startTimelineSignIn(harnessId, opener);
                               }}
                               tail={outOfQuotaTail}
                               onTurnStatusChange={(status) => {

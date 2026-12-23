@@ -43,8 +43,8 @@ import {
 } from "../../lib/threads/threadActions";
 import { userVideoSrc, type TimelineItem, type UserFileRef } from "../../lib/timeline/timeline";
 import {
+  classifyTurnFailure,
   formatTurnFailureDiagnostic,
-  isSignInTurnFailure,
   parseTurnFailure,
 } from "../../lib/usage/turnFailure";
 import { provideContextMenu } from "../ui/ContextMenu";
@@ -78,6 +78,7 @@ const PrTimelineRow = lazy(() => import("./PrWatchRows"));
 interface TimelineRowProps {
   item: TimelineItem;
   threadId?: string | null;
+  harnessId?: string | null;
   hostId?: string | null;
   holdPosition?: (apply: () => void) => void;
   arrival?: ArrivalMotion | null;
@@ -377,7 +378,7 @@ export function TimelineRow(props: TimelineRowProps) {
   );
   const harnessIdentity = createMemo(() =>
     resolveHarnessIdentity(
-      currentThread()?.provider,
+      props.harnessId ?? currentThread()?.provider,
       harnessScope?.catalog(),
       harnessScope?.alternateAccounts?.(),
     ),
@@ -387,9 +388,11 @@ export function TimelineRow(props: TimelineRowProps) {
   const failure = createMemo(() =>
     item().type === "assistant_message" ? parseTurnFailure(item().text) : null,
   );
-  const signInFailure = createMemo(() => {
+  const recoveryFailure = createMemo(() => {
     const failed = failure();
-    return failed && isSignInTurnFailure(failed) ? failed : null;
+    if (!failed) return null;
+    const kind = classifyTurnFailure(failed);
+    return kind === "generic" ? null : { failed, kind };
   });
   const onOpenHarnesses = createMemo(() => props.onOpenHarnesses);
   const onSignInHarness = createMemo(() => props.onSignInHarness);
@@ -434,16 +437,17 @@ export function TimelineRow(props: TimelineRowProps) {
       <Match when={item().type === "user_message"}>
         <UserMessageRow row={props} fork={fork} forkAction={forkAction} messageMenu={messageMenu} />
       </Match>
-      <Match when={signInFailure()}>
-        {(failed) => (
+      <Match when={recoveryFailure()}>
+        {(entry) => (
           <TimelineSignInCard
             itemKey={item().key}
             arrival={props.arrival}
+            kind={entry().kind}
             harnessLabel={harnessIdentity().baseLabel || "Harness"}
             accountTag={harnessIdentity().accountTag}
-            diagnostic={formatTurnFailureDiagnostic(failed())}
+            diagnostic={formatTurnFailureDiagnostic(entry().failed)}
             onOpenHarnesses={openSignInHarnesses()}
-            onSignIn={startSignIn()}
+            onSignIn={entry().kind === "sign_in" ? startSignIn() : undefined}
           />
         )}
       </Match>

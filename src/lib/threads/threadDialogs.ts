@@ -30,7 +30,7 @@ interface ThreadDialogsOptions {
   readyThreadId: () => string | undefined;
   threadLocation: () => ThreadLocationInfo | null;
   harnessSubagents: () => readonly HarnessSubagentInfo[];
-  onVerifySignIn?: (page: HarnessesEntryPage) => void;
+  onVerifySignIn?: (page: HarnessesEntryPage, hostId: string | null) => void;
 }
 
 const focusedElement = () =>
@@ -172,17 +172,21 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
 
   const closeTerminal = () => {
     const pending = pendingSignIn();
+    const targetHostId = lastSignInAttempt?.targetHostId ?? null;
     lastSignInAttempt = null;
     batch(() => {
       setPendingSignIn(null);
       terminals.close();
       if (pending) {
-        options.onVerifySignIn?.({
-          harnessId: pending.parentHarnessId,
-          ...(pending.accountId !== pending.parentHarnessId
-            ? { verifyAccountId: pending.accountId }
-            : {}),
-        });
+        options.onVerifySignIn?.(
+          {
+            harnessId: pending.parentHarnessId,
+            ...(pending.accountId !== pending.parentHarnessId
+              ? { verifyAccountId: pending.accountId }
+              : {}),
+          },
+          targetHostId,
+        );
       }
     });
   };

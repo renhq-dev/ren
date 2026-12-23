@@ -3,6 +3,7 @@ import type { RenAgent } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HarnessScopeContext, type HarnessScope } from "../../lib/harnesses/harnessScopeContext";
 import type { TimelineItem } from "../../lib/timeline/timeline";
+import { resolveBlockHarnessIds, type TimelineBlock } from "../../lib/timeline/turns";
 import { TimelineRow } from "./TimelineRow";
 
 let dispose: (() => void) | null = null;
@@ -34,7 +35,12 @@ const SCOPE: HarnessScope = {
   ],
 };
 
-function mountRow(options: { text: string; provider?: string; canSignIn?: boolean }) {
+function mountRow(options: {
+  text: string;
+  provider?: string;
+  harnessId?: string | null;
+  canSignIn?: boolean;
+}) {
   const onOpenHarnesses = vi.fn();
   const onSignInHarness = vi.fn();
   const item: TimelineItem = {
@@ -56,6 +62,7 @@ function mountRow(options: { text: string; provider?: string; canSignIn?: boolea
         <TimelineRow
           item={item}
           threadId="t1"
+          harnessId={options.harnessId}
           threads={[thread]}
           onOpenHarnesses={onOpenHarnesses}
           onSignInHarness={onSignInHarness}
@@ -107,5 +114,61 @@ describe("TimelineRow sign-in recovery", () => {
 
     expect(host.querySelector("[data-sign-in-recovery]")).toBeNull();
     expect(host.textContent).toContain("Provider run failed");
+  });
+
+  it("routes explicit API key failures to Open harnesses without an ineffective CLI Sign in button", () => {
+    const { host, button, onOpenHarnesses } = mountRow({
+      text: "[System Error] Invalid API key\n\ncode: invalid_api_key",
+      provider: "claude",
+      canSignIn: true,
+    });
+
+    const card = host.querySelector('[data-sign-in-recovery="api_key"]')!;
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain("Claude Code API key rejected");
+    expect(button("Sign in")).toBeNull();
+    button("Open harnesses")!.click();
+    expect(onOpenHarnesses).toHaveBeenCalledWith("claude", expect.any(HTMLElement));
+  });
+
+  it("keeps historical turn failures bound to the harness active in that timeline segment", () => {
+    const itemBlock = (item: TimelineItem): TimelineBlock => ({
+      kind: "item",
+      key: item.key,
+      item,
+      isTurnEnd: false,
+      isTurnStart: false,
+    });
+    const map = resolveBlockHarnessIds(
+      [
+        itemBlock({ key: "fail-old", type: "assistant_message", text: "[System Error] 401" }),
+        itemBlock({
+          key: "switch-1",
+          type: "provider_switch",
+          harnessSwitch: {
+            fromHarness: "claude-alt",
+            fromModel: null,
+            toHarness: "codex",
+            toModel: null,
+            context: null,
+          },
+        }),
+        itemBlock({ key: "fail-new", type: "assistant_message", text: "[System Error] 401" }),
+      ],
+      "codex",
+    );
+    expect(map.get("fail-old")).toBe("claude-alt");
+    expect(map.get("fail-new")).toBe("codex");
+
+    const { host, button, onOpenHarnesses } = mountRow({
+      text: "[System Error] Reauthentication required",
+      provider: "codex",
+      harnessId: map.get("fail-old"),
+      canSignIn: true,
+    });
+    expect(host.textContent).toContain("Claude Code needs sign-in");
+    expect(host.querySelector("[data-account-tag]")?.textContent).toBe("Alternate");
+    button("Open harnesses")!.click();
+    expect(onOpenHarnesses).toHaveBeenCalledWith("claude", expect.any(HTMLElement));
   });
 });

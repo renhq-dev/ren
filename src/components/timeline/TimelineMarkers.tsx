@@ -425,6 +425,7 @@ export function TimelineNotice(props: {
 export function TimelineSignInCard(props: {
   itemKey: string;
   arrival?: ArrivalMotion | null;
+  kind?: "sign_in" | "api_key";
   harnessLabel: string;
   accountTag?: string | null;
   diagnostic: string;
@@ -433,16 +434,23 @@ export function TimelineSignInCard(props: {
   onSignIn?: (opener: HTMLElement) => void;
 }) {
   const arrival = createArrival(untrack(() => props.arrival));
+  const isApiKey = createMemo(() => props.kind === "api_key");
   const onOpenHarnesses = createMemo(() => props.onOpenHarnesses);
-  const onSignIn = createMemo(() => props.onSignIn);
+  const onSignIn = createMemo(() => (isApiKey() ? undefined : props.onSignIn));
   const tag = createMemo(() =>
     props.accountTag?.trim() ? <AccountTag label={props.accountTag} /> : undefined,
   );
-  const detail = createMemo(() =>
-    onSignIn()
-      ? "Sign in again to continue this thread."
-      : "Open Settings › Harnesses to sign in again and continue this thread.",
+  const title = createMemo(() =>
+    isApiKey() ? `${props.harnessLabel} API key rejected` : `${props.harnessLabel} needs sign-in`,
   );
+  const detail = createMemo(() => {
+    if (isApiKey()) {
+      return "Update or turn off your saved API key in Settings › Harnesses to continue this thread.";
+    }
+    return onSignIn()
+      ? "Sign in again to continue this thread."
+      : "Open Settings › Harnesses to sign in again and continue this thread.";
+  });
   const hasActions = createMemo(() => Boolean(onOpenHarnesses() || onSignIn()));
   const actions = createMemo(() =>
     hasActions() ? (
@@ -473,7 +481,7 @@ export function TimelineSignInCard(props: {
     <div
       class={styles.row}
       data-timeline-key={props.itemKey}
-      data-sign-in-recovery=""
+      data-sign-in-recovery={isApiKey() ? "api_key" : "sign_in"}
       data-arrive={arrival.motion()}
       onAnimationEnd={arrival.settle}
       onAnimationCancel={arrival.settle}
@@ -482,7 +490,7 @@ export function TimelineSignInCard(props: {
         as={props.as ?? "h3"}
         tone="warn"
         icon={<KeyRound size={15} strokeWidth={1.85} aria-hidden="true" />}
-        title={`${props.harnessLabel} needs sign-in`}
+        title={title()}
         tag={tag()}
         detail={detail()}
         actions={actions()}

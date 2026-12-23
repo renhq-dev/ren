@@ -22,8 +22,14 @@
 .cardFrame {
   --setup-glyph-w: 14px;
   --setup-gap: var(--space-2);
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-width: min(560px, 100%);
+  max-height: calc(
+    var(--vv-height, 100dvh) - var(--notice-top, var(--space-2)) - var(--notice-shift, 0px) -
+      var(--space-6)
+  );
   opacity: 0;
   transform: translateY(-4px);
   transition:
@@ -45,11 +51,24 @@
 }
 
 .card {
+  max-height: 100%;
+  min-height: 0;
   box-shadow: var(--shadow-floating-drop);
+}
+
+.wrap:not(.wrapInline) .card > :not(:last-child) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.wrap:not(.wrapInline) .card > :last-child {
+  flex-shrink: 0;
 }
 
 .wrapInline .cardFrame {
   max-width: 100%;
+  max-height: none;
 }
 
 .wrapInline .card {

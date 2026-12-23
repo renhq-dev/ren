@@ -96,6 +96,24 @@ describe("HarnessesSettings", () => {
     setHarnessList([]);
     expect(loading.container.querySelector("[data-add-harness]")).not.toBeNull();
     expect(loading.container.querySelector('[data-harness-group="installed"]')).toBeNull();
+    setHarnessList([
+      { ...harnesses[0], enabled: false },
+      { ...harnesses[1], enabled: true, status: "unavailable" },
+    ]);
+    setDetails(
+      new Map([
+        [
+          "claude",
+          {
+            installation: { inspection: { status: "installed", version: "2.1" } },
+            updateCheck: null,
+          },
+        ],
+      ]),
+    );
+    expect(loading.container.textContent).toContain("1 off");
+    expect(loading.container.textContent).toContain("1 harness is installed on this host");
+    setDetails(new Map());
     setHarnessList(harnesses.map((h) => ({ ...h, enabled: false })));
     expect(loading.container.textContent).toContain("Turn on a harness to start threads");
     expect(loading.container.textContent).toContain("2 harnesses are installed on this host");
