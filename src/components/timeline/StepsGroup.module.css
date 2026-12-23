@@ -218,8 +218,12 @@
 
   .stepBtn:hover .verb,
   .stepBtnRunning:hover .stepContent,
-  .stepBtn:hover .statusSlot:not(.statusSlotFailed) {
+  .stepBtn:hover .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
     color: var(--text-primary);
+  }
+
+  .stepBtn:hover .statusSlotCanceled {
+    color: color-mix(in srgb, var(--text-primary) 55%, transparent);
   }
 }
 
@@ -230,8 +234,12 @@
 
 .stepBtn:focus-visible .verb,
 .stepBtnRunning:focus-visible .stepContent,
-.stepBtn:focus-visible .statusSlot:not(.statusSlotFailed) {
+.stepBtn:focus-visible .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
   color: var(--text-primary);
+}
+
+.stepBtn:focus-visible .statusSlotCanceled {
+  color: color-mix(in srgb, var(--text-primary) 55%, transparent);
 }
 
 .stepBtn:active:not(:disabled) {
@@ -241,8 +249,13 @@
 
 .stepBtn:active:not(:disabled) .verb,
 .stepBtnRunning:active:not(:disabled) .stepContent,
-.stepBtn:active:not(:disabled) .statusSlot:not(.statusSlotFailed) {
+.stepBtn:active:not(:disabled) .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
   color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.stepBtn:active:not(:disabled) .statusSlotCanceled {
+  color: color-mix(in srgb, var(--text-primary) 55%, transparent);
   transition-duration: var(--dur-press-in);
 }
 

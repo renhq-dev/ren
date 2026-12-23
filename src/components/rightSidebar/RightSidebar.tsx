@@ -292,6 +292,13 @@ export function RightSidebar(props: RightSidebarProps) {
     !props.remote &&
     (!hostInfo() || hostInfo()!.isPrimary) &&
     !isRemoteHostKey(threadId());
+  const contentHostAttr = createMemo(() => {
+    const host = hostInfo();
+    if (host && !host.isPrimary) return host.hostId;
+    const keyHost = hostIdFromKey(threadId());
+    if (keyHost) return keyHost;
+    return props.remote ? undefined : "";
+  });
   const hostNowMs = createOfflineRetryClock(hostInfo);
   const branch = () => location()?.branch ?? null;
   const aheadText = createMemo(
@@ -378,7 +385,7 @@ export function RightSidebar(props: RightSidebarProps) {
       }}
       class={`${props.class} ${styles.root} ${props.docked ? styles.docked : ""}`}
       inert={props.held}
-      data-host-id={hostInfo() && !hostInfo()!.isPrimary ? hostInfo()!.hostId : ""}
+      data-host-id={contentHostAttr()}
     >
       <Show when={location()}>
         {(info) => {

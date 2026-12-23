@@ -265,6 +265,9 @@ describe("RightSidebar", () => {
     expect(host.querySelector("[data-host-row]")).toBeNull();
     expect(section("Location")!.querySelector('[aria-label="Reveal in Finder"]')).toBeNull();
     expect(section("Location")!.querySelector('[aria-label="Copy path"]')).not.toBeNull();
+    expect(host.firstElementChild?.getAttribute("data-host-id")).toBeNull();
+    mount({ remote: true, thread: () => ({ ...thread, id: "srv_gpu:t1" }) });
+    expect(host.firstElementChild?.getAttribute("data-host-id")).toBe("srv_gpu");
     mount({
       hostInfo: {
         hostId: "srv_gpu",
