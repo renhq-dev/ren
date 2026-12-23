@@ -13,7 +13,6 @@ import {
 } from "../daemon/hostRef";
 import { hasPendingUploads, isUploadPending, type FileDraft } from "../composer/fileAttachments";
 import { imagePreviewRefs, outgoingAttachments } from "../composer/images";
-import { stripMentionIdsForDisplay } from "../composer/mentions";
 import {
   formatHarnessLabel,
   pickDefaultModel,
@@ -31,6 +30,7 @@ import {
 import { resolveDraftDetails } from "./newThreadSidebar";
 import {
   createPendingThreadsOverlay,
+  resolvePendingCapabilities,
   resolvePendingLocation,
   type PendingThreadInput,
 } from "./pendingThreads";
@@ -927,8 +927,9 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       providerOptions: submitted.providerOptions,
       threadId,
       harnessId,
-      prompt: stripMentionIdsForDisplay(text, daemon.threads()),
+      prompt: text,
       createdAt,
+      capabilities: resolvePendingCapabilities(harnessId, targetHostId, daemon.threads()),
       details: resolveDraftDetails(chosen, catalog(), chosenOptions),
     };
     const optimisticMessage = {

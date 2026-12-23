@@ -28,8 +28,12 @@
   margin-top: var(--space-6);
 }
 
-.canvas:not([data-centered]) .below {
+.canvas:not([data-centered]) .below:not(:has(> *)) {
   min-height: max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px));
+}
+
+.canvas:not([data-centered]) .below > :last-child {
+  margin-bottom: max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px));
 }
 
 .canvas[data-centered] .below {

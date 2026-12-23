@@ -242,4 +242,93 @@ describe("Timeline new-thread handoff", () => {
     await vi.waitFor(() => expect(host.textContent).toContain("Done."));
     expect(host.querySelector("[data-steps-group]")).toBeNull();
   });
+
+  it("reserves Rewind and Fork slots from pending thread capabilities before the real thread lands in threads", async () => {
+    const tail = Promise.withResolvers<unknown>();
+    const slowClient = {
+      agents: {
+        ref: () => ({
+          timeline: {
+            subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
+            refetch: () => tail.promise,
+          },
+        }),
+      },
+    } as unknown as RenDaemonClient;
+    const optimistic = createOptimisticStore();
+    optimistic.startSend({
+      id: "c4",
+      threadId: "t4",
+      startWorking: true,
+      item: toTimelineItem(
+        { type: "user_message", text: "Hello", messageId: "c4", clientMessageId: "c4" },
+        "user:c4",
+        "2026-12-24T00:00:00.000Z",
+      ),
+    });
+    const pendingThread = {
+      id: "t4",
+      status: "initializing",
+      capabilities: { supportsRewindConversation: true },
+    } as unknown as RenAgent;
+    const realThread = {
+      id: "t4",
+      status: "idle",
+      capabilities: { supportsRewindConversation: true },
+    } as unknown as RenAgent;
+    const [creating, setCreating] = createSignal(true);
+    const [threads, setThreads] = createSignal<RenAgent[]>([]);
+    dispose = render(
+      () => (
+        <Timeline
+          client={slowClient}
+          threadId="t4"
+          thread={creating() ? pendingThread : realThread}
+          threads={threads()}
+          creating={creating()}
+          creatingStatus={creating() ? "Creating worktree…" : null}
+          optimistic={optimistic}
+          connState="connected"
+          bottomInset={0}
+          searchOpen={false}
+          onCloseSearch={() => {}}
+          isMobile={false}
+          refresh={null}
+          historyDiverged={false}
+          onDismissHistoryDiverged={() => {}}
+          onRewind={() => Promise.resolve()}
+          onFork={() => Promise.resolve()}
+        />
+      ),
+      host,
+    );
+    const footer = () => host.querySelector<HTMLElement>("[data-user-message] > :last-child")!;
+    const reserves = () =>
+      [...footer().children].filter((el) => el.getAttribute("aria-hidden") === "true");
+    expect([...footer().children]).toHaveLength(4);
+    expect(reserves()).toHaveLength(2);
+
+    setThreads([realThread]);
+    setCreating(false);
+    tail.resolve({
+      epoch: "e1",
+      entries: [
+        {
+          seqStart: 1,
+          seqEnd: 1,
+          timestamp: "2026-12-24T00:00:00.000Z",
+          item: { type: "user_message", text: "Hello", messageId: "u4", clientMessageId: "c4" },
+        },
+      ],
+      window: { maxSeq: 1 },
+      startCursor: { epoch: "e1", seq: 1 },
+      hasOlder: false,
+      agent: { status: "idle" },
+    });
+    await vi.waitFor(() =>
+      expect(footer().querySelector('button[aria-label="Rewind to here"]')).not.toBeNull(),
+    );
+    expect([...footer().children]).toHaveLength(4);
+    expect(reserves()).toHaveLength(0);
+  });
 });

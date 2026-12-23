@@ -48,5 +48,13 @@ describe("resolveCreateAgentTitles", () => {
       initialPrompt: "x".repeat(80),
     });
     expect(exact60.provisionalTitle).toBe("x".repeat(60));
+
+    const mention = resolveCreateAgentTitles({
+      initialPrompt:
+        "Ask [@Old](thread://abcdef01-2345-4000-8000-000000000009) to check every change to the composer since the previous release",
+    });
+    expect(mention.provisionalTitle).toBe(
+      "Ask @Old to check every change to the composer since the pre",
+    );
   });
 });

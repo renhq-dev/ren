@@ -232,7 +232,9 @@ export function Timeline(props: TimelineProps) {
   });
 
   const renderedThread = createMemo(
-    () => props.threads?.find((thread) => thread.id === renderedThreadId()) ?? null,
+    () =>
+      props.threads?.find((thread) => thread.id === renderedThreadId()) ??
+      (props.thread?.id === renderedThreadId() ? props.thread : null),
   );
   const apiKeySpansLabel = createMemo(
     () => renderedThread()?.labels?.[API_KEY_SPANS_LABEL] ?? null,

@@ -1,6 +1,8 @@
 import { batch, createEffect, createMemo, createSignal, on, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
+import { hostIdFromKey } from "../daemon/hostRef";
+import { resolveParentHarness } from "../harnesses/models";
 import {
   formatLocationLabel,
   getLocationProjectId,
@@ -27,7 +29,27 @@ export interface PendingThreadInput {
   prompt: string;
   createdAt: string;
   status?: "initializing" | "error";
+  capabilities?: Partial<RenAgent["capabilities"]> | null;
   details?: DraftDetails | null;
+}
+
+const DEFAULT_REWIND_HARNESSES = new Set(["claude", "codex", "opencode", "pi", "omp"]);
+
+export function resolvePendingCapabilities(
+  harnessId: string,
+  hostId: string | null,
+  threads: readonly Pick<RenAgent, "id" | "provider" | "capabilities">[],
+): Partial<RenAgent["capabilities"]> {
+  const exact = threads.find((t) => hostIdFromKey(t.id) === hostId && t.provider === harnessId);
+  if (exact?.capabilities) return exact.capabilities;
+  const parent = resolveParentHarness(harnessId) ?? harnessId.trim().toLowerCase();
+  const sibling = threads.find(
+    (t) =>
+      hostIdFromKey(t.id) === hostId &&
+      (resolveParentHarness(t.provider) ?? t.provider.trim().toLowerCase()) === parent,
+  );
+  if (sibling?.capabilities) return sibling.capabilities;
+  return DEFAULT_REWIND_HARNESSES.has(parent) ? { supportsRewindConversation: true } : {};
 }
 
 interface PendingThreadCreation {
@@ -107,6 +129,7 @@ export function buildPendingThreadPreview(input: PendingThreadInput): {
       supportsMcpServers: true,
       supportsReasoningStream: true,
       supportsToolInvocations: true,
+      ...input.capabilities,
     },
     availableModes: [],
     pendingPermissions: [],

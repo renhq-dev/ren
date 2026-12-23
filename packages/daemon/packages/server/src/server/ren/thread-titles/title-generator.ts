@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { RenApi, RenProviderSnapshotResult } from "@ren/client";
 import type { PluginHookAgent } from "@ren/plugin/server";
+import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import { loadSnapshot } from "../auto-rpc.js";
 import {
   findCuratedFallbacks,
@@ -24,7 +25,6 @@ export const LOG_PREFIX = "[ren-thread-titles]";
 
 const MAX_TITLE_CHARS = 24;
 const MAX_TITLE_WORDS = 3;
-const PROVISIONAL_TITLE_MAX_CHARS = 60;
 const TITLE_FILLER_WORDS = new Set(["a", "an", "and", "for", "in", "of", "on", "the", "to", "with"]);
 const MAX_PROMPT_CHARS = 4000;
 export const HELPER_TIMEOUT_MS = 45_000;
@@ -56,16 +56,6 @@ interface ConfiguredProvider {
 interface FirstPrompt {
   prompt: string | null;
   isFirstTurn: boolean;
-}
-
-function deriveProvisionalTitle(prompt: string): string | null {
-  const firstLine = prompt
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find((line) => line.length > 0);
-  if (!firstLine) return null;
-  const clamped = firstLine.replace(/\s+/g, " ").slice(0, PROVISIONAL_TITLE_MAX_CHARS).trim();
-  return clamped.length > 0 ? clamped : null;
 }
 
 function extractPromptText(item: {
@@ -324,7 +314,7 @@ export async function generateThreadTitle(
   }
   if (!first.prompt) return;
 
-  const provisionalTitle = deriveProvisionalTitle(first.prompt);
+  const provisionalTitle = deriveProvisionalAgentTitle(first.prompt);
   const thread = (await ref.refresh())?.agent;
   if (!thread || thread.archivedAt) return;
   if (thread.metadata?.[DONE_METADATA_KEY]) return;

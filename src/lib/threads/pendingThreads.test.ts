@@ -7,6 +7,7 @@ import {
   buildPendingThreadPreview,
   createPendingThreadsOverlay,
   derivePendingThreadTitle,
+  resolvePendingCapabilities,
   resolvePendingLocation,
   type PendingThreadInput,
 } from "./pendingThreads";
@@ -51,6 +52,28 @@ describe("pendingThreads & draft storage", () => {
     const longPrompt = `${"a".repeat(55)}   ${"b".repeat(20)}`;
     expect(derivePendingThreadTitle(longPrompt)).toBe(deriveProvisionalAgentTitle(longPrompt));
     expect(derivePendingThreadTitle("a".repeat(80))).toBe("a".repeat(60));
+    const mentionPrompt =
+      "Ask [@Old](thread://abcdef01-2345-4000-8000-000000000009) to check every change to the composer since the previous release";
+    expect(derivePendingThreadTitle(mentionPrompt)).toBe(
+      "Ask @Old to check every change to the composer since the pre",
+    );
+    expect(derivePendingThreadTitle(mentionPrompt)).toBe(
+      deriveProvisionalAgentTitle(mentionPrompt),
+    );
+
+    expect(
+      resolvePendingCapabilities("claude", null, [
+        {
+          id: "t1",
+          provider: "claude",
+          capabilities: { supportsRewindConversation: false } as RenAgent["capabilities"],
+        },
+      ]),
+    ).toEqual({ supportsRewindConversation: false });
+    expect(resolvePendingCapabilities("claude", null, [])).toEqual({
+      supportsRewindConversation: true,
+    });
+    expect(resolvePendingCapabilities("antigravity", null, [])).toEqual({});
 
     const primary = buildNewThreadCatalog(
       [
