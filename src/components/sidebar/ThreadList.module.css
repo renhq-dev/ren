@@ -27,12 +27,8 @@
   transition: background var(--dur-press) var(--ease-out);
 }
 
-.sectionHeader {
-  padding-top: var(--gap-section);
-}
-
-.sectionGroup:first-child > .sectionHeader {
-  padding-top: var(--space-1);
+.sectionGroup:not(:first-child) {
+  margin-top: calc(var(--gap-section) - var(--space-1));
 }
 
 .emptyStage {
@@ -658,11 +654,12 @@
 .floatingPinSlot {
   position: fixed;
   z-index: calc(var(--z-menu) - 1);
-  height: 34px;
+  height: 30px;
   padding: 0 var(--pad-row-x);
   display: flex;
   align-items: center;
-  gap: var(--gap-row);
+  justify-content: center;
+  gap: var(--gap-inline);
   border-radius: var(--radius-md);
   corner-shape: var(--corner-shape, round);
   background: var(--bg-raised);
@@ -673,6 +670,7 @@
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
   font-weight: 500;
+  white-space: nowrap;
   pointer-events: none;
   transition:
     background var(--dur-press) var(--ease-out),

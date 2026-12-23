@@ -16,10 +16,11 @@ export const TOUCH_SLOP_PX = 8;
 export const AUTO_SCROLL_EDGE_PX = 40;
 export const SPRING_LOAD_EXPAND_MS = 480;
 
-const FLOATING_PIN_HEIGHT_PX = 34;
+const FLOATING_PIN_HEIGHT_PX = 30;
 const FLOATING_PIN_INSET_X = 8;
-const FLOATING_PIN_HEADER_GAP_PX = 4;
-const FLOATING_PIN_COMPACT_MAX_W = 132;
+const FLOATING_PIN_TOP_OFFSET = 8;
+const FLOATING_PIN_MIN_W = 112;
+const FLOATING_PIN_MAX_W = 128;
 const AUTO_SCROLL_MIN_PX_SEC = 120;
 const AUTO_SCROLL_MAX_EXTRA_PX_SEC = 420;
 const FOLDER_X_TOLERANCE_PX = 24;
@@ -208,20 +209,10 @@ export function computeFolderInsertTarget(
 function computeFloatingPinRect(
   hostRect: Pick<DOMRectReadOnly, "left" | "right" | "top" | "width">,
 ): FloatingPinRect {
-  if (hostRect.top >= FLOATING_PIN_HEIGHT_PX + FLOATING_PIN_HEADER_GAP_PX + 4) {
-    return {
-      left: Math.round(hostRect.left + FLOATING_PIN_INSET_X),
-      top: Math.round(hostRect.top - FLOATING_PIN_HEIGHT_PX - FLOATING_PIN_HEADER_GAP_PX),
-      width: Math.max(120, Math.round(hostRect.width - FLOATING_PIN_INSET_X * 2)),
-    };
-  }
-  const width = Math.min(
-    FLOATING_PIN_COMPACT_MAX_W,
-    Math.max(104, Math.round(hostRect.width * 0.45)),
-  );
+  const width = clamp(Math.round(hostRect.width * 0.48), FLOATING_PIN_MIN_W, FLOATING_PIN_MAX_W);
   return {
     left: Math.round(hostRect.right - width - FLOATING_PIN_INSET_X),
-    top: Math.round(hostRect.top + FLOATING_PIN_HEADER_GAP_PX),
+    top: Math.round(hostRect.top + FLOATING_PIN_TOP_OFFSET),
     width,
   };
 }

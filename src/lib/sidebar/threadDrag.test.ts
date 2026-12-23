@@ -433,7 +433,7 @@ describe("createSidebarDragController state machine", () => {
     h.controller.dispose();
   });
 
-  it("positions the empty Pin target in the header band without blocking collapsed Folders and rejects folder drops over Inbox", () => {
+  it("positions the empty Pin target in the top-right of paneScroll without blocking collapsed Folders and rejects folder drops over Inbox", () => {
     const h = setupHarness();
     h.scrollEl.rect = { left: 0, right: 260, top: 52, bottom: 452, width: 260, height: 400 };
     const foldersSection = new NodeStub("DIV");
@@ -445,14 +445,24 @@ describe("createSidebarDragController state machine", () => {
     h.listEl.append(foldersSection, inboxSection);
 
     dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
-    dispatchPointer(win, "pointermove", 100, 76);
+    dispatchPointer(win, "pointermove", 80, 76);
     const last = h.snapshots.at(-1);
-    expect(last?.phase === "dragging" ? last.floatingPinRect?.top : null).toBe(14);
-    h.floatingPinEl.rect = { left: 8, right: 252, top: 14, bottom: 48, width: 244, height: 34 };
+    const pinRect = last?.phase === "dragging" ? last.floatingPinRect : null;
+    expect(pinRect).not.toBeNull();
+    expect(pinRect!.top).toBeGreaterThanOrEqual(h.scrollEl.rect.top);
+    expect(pinRect!.left).toBeGreaterThan(100);
+    h.floatingPinEl.rect = {
+      left: pinRect!.left,
+      right: pinRect!.left + pinRect!.width,
+      top: pinRect!.top,
+      bottom: pinRect!.top + 30,
+      width: pinRect!.width,
+      height: 30,
+    };
     flushFrames();
     vi.advanceTimersByTime(SPRING_LOAD_EXPAND_MS);
     expect(h.expanded).toContain("section:folders");
-    dispatchPointer(win, "pointerup", 100, 76);
+    dispatchPointer(win, "pointerup", 80, 76);
     expect(h.drops).toEqual([]);
 
     const f1Group = new NodeStub("DIV");
