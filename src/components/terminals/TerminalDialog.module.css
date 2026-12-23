@@ -25,7 +25,6 @@
 
 .railHeader {
   justify-content: space-between;
-  padding-right: 6px;
 }
 
 .railTitle {
@@ -174,85 +173,29 @@ button.railRowMain::after {
 }
 
 .pane {
+  --edge-fade-surface: var(--bg-surface);
   background: var(--bg-surface);
 }
 
 .paneHeader {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-shrink: 0;
-  padding: 0 var(--dialog-corner-inset) 0 var(--space-2);
-  border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-surface);
 }
 
-.panel[data-rail-gliding="true"] .paneClose {
+.panel[data-rail-gliding="true"] .paneHeader [data-tooltip="Close"] {
   position: relative;
   z-index: 2;
   background: var(--bg-surface);
 }
 
-.paneStart {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gap-list);
-  flex-shrink: 0;
-}
-
-.paneInfo {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  overflow: hidden;
-}
-
-.paneTitle {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  color: var(--text-primary);
-}
-
 .bar {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  gap: var(--space-1);
-  height: calc(var(--dialog-header-h) + 1px);
-  padding-right: var(--dialog-corner-inset);
-  border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-raised);
 }
 
-.title {
-  flex: 1;
-  min-width: 0;
-  padding-left: var(--pad-surface-x);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-display);
-  font-size: var(--text-base);
-  line-height: 1.4;
-  letter-spacing: var(--text-base-tracking);
-  font-weight: 600;
-}
-
 .signInBar {
-  flex: 1;
-  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--gap-inline);
-  padding-left: var(--pad-surface-x);
+  min-width: 0;
 }
 
 .signInIcon {
@@ -265,19 +208,12 @@ button.railRowMain::after {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  color: var(--text-primary);
 }
 
 .strip {
   display: flex;
   align-items: center;
-  flex: 1;
   min-width: 0;
-  height: 100%;
 }
 
 .switcher {
@@ -288,10 +224,12 @@ button.railRowMain::after {
   flex: 0 1 auto;
   min-width: 0;
   height: 38px;
-  margin-left: var(--dialog-corner-inset);
+  margin-left: calc(-1 * var(--pad-row-x));
   padding: 0 var(--space-2) 0 var(--pad-row-x);
   border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape, round);
+  font-family: var(--font-sans);
+  font-weight: 400;
   text-align: left;
   color: var(--text-primary);
   transition: background var(--dur-press) ease;
@@ -351,6 +289,7 @@ button.railRowMain::after {
   box-shadow: var(--specular);
   font-size: var(--text-sm);
   line-height: 1;
+  letter-spacing: var(--text-sm-tracking);
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
@@ -392,10 +331,6 @@ button.railRowMain::after {
 .switcherRow .railRowName,
 .switcherRow .railRowAlias {
   line-height: 1.25;
-}
-
-.barAction {
-  flex-shrink: 0;
 }
 
 .tabActions {
@@ -532,20 +467,27 @@ button.railRowMain::after {
   inset: -4px -2px;
 }
 
-.key:active:not(:disabled) {
+.key:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   transform: var(--press-control);
   transition-duration: var(--dur-press-in);
 }
 
-.key:disabled {
+.key:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.45;
+  cursor: default;
 }
 
 .key[aria-pressed="true"],
 .keyPrimary {
   background: var(--accent);
   color: var(--text-on-accent);
+}
+
+.keyPrimary:is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+  background: var(--bg-control);
+  color: var(--text-muted);
 }
 
 .pasteBar .key {
@@ -559,8 +501,8 @@ button.railRowMain::after {
   font-weight: 500;
 }
 
-.key[aria-pressed="true"]:active:not(:disabled),
-.keyPrimary:active:not(:disabled) {
+.key[aria-pressed="true"]:active:not(:disabled, [aria-disabled="true"]),
+.keyPrimary:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--accent);
   filter: brightness(0.92);
   transition-duration: var(--dur-press-in);
@@ -613,14 +555,6 @@ button.railRowMain::after {
 }
 
 @media (max-width: 767px) {
-  .bar {
-    gap: calc(44px - var(--dialog-close-size));
-  }
-
-  .strip {
-    margin-inline-end: calc((44px - var(--dialog-close-size)) / -2);
-  }
-
   .menuHint {
     display: none;
   }

@@ -72,7 +72,7 @@
   max-width: min(440px, 100%);
 }
 
-.selector:disabled {
+.selector:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.45;
   cursor: default;
 }
@@ -83,13 +83,13 @@
 }
 
 @media (any-hover: hover) {
-  .selector:hover:not(:disabled) {
+  .selector:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-surface-3);
     border-color: var(--border-strong);
   }
 }
 
-.selector:active:not(:disabled) {
+.selector:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   transform: var(--press-control);
   transition-duration: var(--dur-press-in);
@@ -105,14 +105,14 @@
 }
 
 @media (any-hover: hover) {
-  .addProject:hover:not(:disabled) {
+  .addProject:hover:not(:disabled, [aria-disabled="true"]) {
     border-color: transparent;
     background: var(--accent);
     filter: brightness(1.08);
   }
 }
 
-.addProject:active:not(:disabled) {
+.addProject:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--accent);
   filter: brightness(0.92);
 }
@@ -212,10 +212,19 @@
   padding: 0 0 0 var(--pad-popover-frame);
 }
 
+.topBar .search {
+  border-radius: var(--radius-lg);
+}
+
 .hostRail {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 60%;
+}
+
+.hostRail > div,
+.hostRail [role="radiogroup"] {
+  --rail-r: var(--radius-lg);
 }
 
 .hostRail [role="radiogroup"] {
@@ -262,13 +271,6 @@
   touch-action: pan-y;
 }
 
-:global(:root[data-keyboard-open="true"])
-  .sheet:not([data-short])
-  .sheetBody[data-view="list"]
-  .sheetHeader {
-  padding: 4px 8px 2px var(--pad-surface-x);
-}
-
 :global(:root[data-keyboard-open="true"]) .searchWrap {
   padding: 4px var(--pad-popover-field) 4px;
 }
@@ -300,20 +302,30 @@
 
 .sheet[data-short] .sheetHeader {
   grid-area: close;
-  padding: 0 8px 0 0;
+  border-bottom: 0;
 }
 
-.sheet[data-short] .sheetTitle {
+.sheet[data-short] .sheetHeader > div {
+  min-height: 0;
+  padding: 0 var(--dialog-corner-inset) 0 0;
+}
+
+.sheet[data-short] .sheetHeader h2 {
   display: none;
 }
 
 .sheet[data-short] .sheetBody[data-view="list"]:not(:has([data-list-search])) .sheetHeader {
   grid-column: 1 / -1;
-  padding: 0 8px 4px var(--pad-surface-x);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.sheet[data-short] .sheetBody[data-view="list"]:not(:has([data-list-search])) .sheetTitle {
-  display: inline;
+.sheet[data-short] .sheetBody[data-view="list"]:not(:has([data-list-search])) .sheetHeader > div {
+  min-height: var(--dialog-header-h);
+  padding: 0 var(--dialog-corner-inset) 0 var(--pad-dialog-x);
+}
+
+.sheet[data-short] .sheetBody[data-view="list"]:not(:has([data-list-search])) .sheetHeader h2 {
+  display: block;
 }
 
 .sheet[data-short] .searchWrap {
@@ -323,23 +335,6 @@
 
 .sheet[data-short] .scroll {
   grid-area: list;
-}
-
-.sheetHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 8px 4px var(--pad-surface-x);
-  flex-shrink: 0;
-}
-
-.sheetTitle {
-  font-family: var(--font-display);
-  font-size: var(--text-base);
-  line-height: 1.4;
-  letter-spacing: var(--text-base-tracking);
-  font-weight: 600;
-  color: var(--text-primary);
 }
 
 .searchWrap {
@@ -407,13 +402,13 @@
     color: var(--text-muted);
   }
 
-  .rowWrap .rowAction:hover {
+  .rowWrap .rowAction:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
     background: var(--bg-surface-3);
   }
 }
 
-.rowWrap .rowAction:active:not(:disabled) {
+.rowWrap .rowAction:active:not(:disabled, [aria-disabled="true"]) {
   transform: none;
   background: var(--bg-active);
   transition-duration: var(--dur-press-in);

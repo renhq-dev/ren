@@ -1,148 +1,150 @@
-.view {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  text-align: left;
-}
+@layer primitives {
+  .view {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    text-align: left;
+  }
 
-.body {
-  composes: body from "../../styles/scroll.module.css";
-  touch-action: pan-y;
-  padding-top: var(--space-3);
-}
+  .body {
+    composes: body from "../../styles/scroll.module.css";
+    touch-action: pan-y;
+    padding-top: var(--space-3);
+  }
 
-.field {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: center;
-  padding: 0 var(--pad-dialog-x) var(--gap-section);
-}
+  .field {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    align-items: center;
+    padding: 0 var(--pad-dialog-x) var(--gap-section);
+  }
 
-.view[data-view="add"] .field {
-  grid-template-columns: 80px minmax(0, 1fr);
-}
+  .view[data-view="add"] .field {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
 
-.fieldLabel {
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  color: var(--text-secondary);
-}
+  .fieldLabel {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
 
-.view[data-surface="settings"] .field {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--gap-inline);
-}
+  .view:is([data-surface="settings"], [data-surface="dialog"]) .field {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--gap-inline);
+  }
 
-.rail {
-  margin: 0 var(--pad-dialog-x) var(--gap-section);
-}
+  .rail {
+    margin: 0 var(--pad-dialog-x) var(--gap-section);
+  }
 
-.view:not([data-surface="settings"]) .fieldRail {
-  width: 148px;
-}
+  .view[data-surface="picker"] .fieldRail {
+    width: 148px;
+  }
 
-.error {
-  padding: 2px var(--pad-dialog-x) var(--space-2);
-}
+  .error {
+    padding: 2px var(--pad-dialog-x) var(--space-2);
+  }
 
-.suggestions {
-  padding: 2px 8px 8px;
-}
+  .suggestions {
+    padding: 2px 8px 8px;
+  }
 
-.suggestionList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-list);
-}
+  .suggestionList {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-list);
+  }
 
-.suggestion {
-  min-height: 34px;
-  padding: 5px var(--pad-row-x);
-}
-
-.suggestionLeft {
-  gap: var(--gap-row);
-}
-
-.suggestionLabel {
-  flex: 0 1 auto;
-}
-
-.addLeft {
-  align-items: flex-start;
-}
-
-.addIcon {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  height: 1lh;
-}
-
-.addText {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.addMeta {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--row-muted, var(--text-muted));
-}
-
-.suggestionMeta {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--row-muted, var(--text-muted));
-}
-
-@media (max-width: 767px) {
   .suggestion {
-    min-height: 44px;
-  }
-}
-
-@media (max-height: 420px) {
-  .view[data-surface="settings"] {
-    flex: none;
+    min-height: 34px;
+    padding: 5px var(--pad-row-x);
   }
 
-  .view[data-surface="settings"] > .body {
-    flex: none;
-    overflow: visible;
+  .suggestionLeft {
+    gap: var(--gap-row);
   }
-}
 
-.browseRow {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-inline);
-  padding: 0 var(--pad-dialog-x) var(--gap-section) 0;
-}
+  .suggestionLabel {
+    flex: 0 1 auto;
+  }
 
-.view .browseRow > .field {
-  flex: 1;
-  min-width: 0;
-  padding-right: 0;
-  padding-bottom: 0;
-}
+  .addLeft {
+    align-items: flex-start;
+  }
 
-.view[data-surface="settings"] .browseRow {
-  align-items: flex-end;
-}
+  .addIcon {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    height: 1lh;
+  }
 
-.view[data-surface="settings"] .browseRow > button {
-  margin-bottom: 3px;
+  .addText {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .addMeta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--row-muted, var(--text-muted));
+  }
+
+  .suggestionMeta {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--row-muted, var(--text-muted));
+  }
+
+  @media (max-width: 767px) {
+    .suggestion {
+      min-height: 44px;
+    }
+  }
+
+  @media (max-height: 420px) {
+    .view[data-surface="settings"] {
+      flex: none;
+    }
+
+    .view[data-surface="settings"] > .body {
+      flex: none;
+      overflow: visible;
+    }
+  }
+
+  .browseRow {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-inline);
+    padding: 0 var(--pad-dialog-x) var(--gap-section) 0;
+  }
+
+  .view .browseRow > .field {
+    flex: 1;
+    min-width: 0;
+    padding-right: 0;
+    padding-bottom: 0;
+  }
+
+  .view:is([data-surface="settings"], [data-surface="dialog"]) .browseRow {
+    align-items: flex-end;
+  }
+
+  .view:is([data-surface="settings"], [data-surface="dialog"]) .browseRow > button {
+    margin-bottom: 3px;
+  }
 }

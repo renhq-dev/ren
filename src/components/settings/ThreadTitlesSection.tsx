@@ -46,6 +46,7 @@ import { LoadingPane, MessagePane } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
 import { TargetLabel } from "../ui/TargetLabel";
 import { SettingsScroll } from "./SettingsParts";
+import parts from "./SettingsParts.module.css";
 import styles from "./ThreadTitlesSection.module.css";
 
 export function AutoHint(props: { id?: string; line: AutoLine }) {
@@ -141,27 +142,25 @@ function TitlesForm(props: TitlesFormProps) {
           </div>
         </div>
       </div>
-      <div class={styles.body}>
+      <div class={parts.form}>
         <div class={form.gridTwo}>
           <div class={form.field}>
-            <div class={form.field}>
-              <label class={form.label} for="thread-titles-primary">
-                Primary model
-              </label>
-              <ModelField
-                mode="combined"
-                id="thread-titles-primary"
-                emptyLabel="Auto"
-                emptyDetail={describeAutoDetail(props.autoPick)}
-                value={props.draft.primary}
-                saved={savedTargets()}
-                catalog={props.catalog}
-                disabled={props.busy}
-                menuLabel="Primary model"
-                aria-describedby={autoLine() ? "thread-titles-primary-hint" : undefined}
-                onSelect={(pick) => choose("primary", pick)}
-              />
-            </div>
+            <label class={form.label} for="thread-titles-primary">
+              Primary model
+            </label>
+            <ModelField
+              mode="combined"
+              id="thread-titles-primary"
+              emptyLabel="Auto"
+              emptyDetail={describeAutoDetail(props.autoPick)}
+              value={props.draft.primary}
+              saved={savedTargets()}
+              catalog={props.catalog}
+              disabled={props.busy}
+              menuLabel="Primary model"
+              aria-describedby={autoLine() ? "thread-titles-primary-hint" : undefined}
+              onSelect={(pick) => choose("primary", pick)}
+            />
             <Show when={autoLine()}>
               {(line) => <AutoHint id="thread-titles-primary-hint" line={line()} />}
             </Show>

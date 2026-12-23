@@ -188,8 +188,6 @@
   height: auto;
   min-height: 32px;
   padding-block: 5px;
-  border-radius: calc(var(--radius-composer) - var(--pad-card-frame));
-  corner-shape: round;
   white-space: normal;
   overflow-wrap: anywhere;
 }

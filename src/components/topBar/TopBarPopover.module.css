@@ -7,7 +7,6 @@
 
 .trigger {
   min-width: 0;
-  color: var(--text-secondary);
 }
 
 .triggerOpen {
@@ -16,7 +15,7 @@
 }
 
 @media (any-hover: hover) {
-  .triggerOpen:hover:not(:disabled) {
+  .triggerOpen:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
     color: var(--text-primary);
   }

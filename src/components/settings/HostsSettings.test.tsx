@@ -178,12 +178,13 @@ describe("HostsSettings contract", () => {
     expect(isDisabled(container.querySelector("[data-probe-action] button")!)).toBe(true);
   });
 
-  it("adds a host, hides duplicate header CTA while empty, and requires two-step confirm before remove", async () => {
+  it("adds a host via header CTA while empty and requires two-step confirm before remove", async () => {
     const { addHost, removeHost, updateHost } = mountHosts([]);
     await settle();
     const header = container.querySelector("[data-probe-action]")!;
-    expect(header.textContent).toBe("");
-    button("Add host")!.click();
+    expect(header.textContent?.trim()).toBe("Add host");
+    expect(button("Add host")).toBe(header.querySelector("button"));
+    header.querySelector<HTMLButtonElement>("button")!.click();
     await settle();
     const conn = container.querySelector<HTMLInputElement>("#ren-host-connection")!;
     conn.value = "ssh dev@builder";

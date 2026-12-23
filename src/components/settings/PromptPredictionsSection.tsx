@@ -17,8 +17,8 @@ import list from "../ui/SettingsList.module.css";
 import { LoadingPane, MessagePane } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
 import { SettingsScroll } from "./SettingsParts";
+import parts from "./SettingsParts.module.css";
 import { AutoHint } from "./ThreadTitlesSection";
-import styles from "./ThreadTitlesSection.module.css";
 
 const HINT_ID = "prompt-predictions-model-hint";
 
@@ -67,7 +67,7 @@ function PredictionsForm(props: PredictionsFormProps) {
           </div>
         </div>
       </div>
-      <div class={styles.body}>
+      <div class={parts.form}>
         <div class={form.field}>
           <label class={form.label} for="prompt-predictions-model">
             Model

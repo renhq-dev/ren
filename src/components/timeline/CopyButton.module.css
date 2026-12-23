@@ -7,11 +7,11 @@ button.btn.copied {
 }
 
 @media (any-hover: hover) {
-  button.btn:hover:not(:disabled, .copied) {
+  button.btn:hover:not(:disabled, [aria-disabled="true"], .copied) {
     color: var(--copy-hover-ink, var(--text-primary));
   }
 
-  button.btn.copied:hover:not(:disabled) {
+  button.btn.copied:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--success);
   }
 }

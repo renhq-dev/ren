@@ -10,7 +10,6 @@ import {
 } from "solid-js";
 import { FIRST_MENU_ITEM, focusFirstMenuItem } from "../../lib/interaction/menuKeys";
 import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
-import X from "lucide-solid/icons/x";
 import Gauge from "lucide-solid/icons/gauge";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { isOnApiKey } from "../../lib/usage/apiKeyFallback";
@@ -30,8 +29,8 @@ import {
 } from "../../lib/usage/usagePrefs";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { ApiKeyTag } from "./ApiKeyTag";
-import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { DialogHeader } from "../ui/DialogHeader";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import { Popover } from "../ui/Popover";
@@ -177,23 +176,16 @@ export function UsageMenu(props: UsageMenuProps) {
   });
 
   const loadingHeader = (showClose: boolean) => (
-    <div class={styles.header}>
-      <span class={styles.title}>Usage</span>
-      <Show when={showClose}>
-        <div class={styles.headerActions}>
-          <Button
-            icon
-            size="xs"
-            variant="ghost"
-            onClick={close}
-            aria-label="Close usage"
-            data-tooltip="Close"
-          >
-            <X size={16} strokeWidth={1.85} />
-          </Button>
+    <Show
+      when={showClose}
+      fallback={
+        <div class={styles.header}>
+          <span class={styles.title}>Usage</span>
         </div>
-      </Show>
-    </div>
+      }
+    >
+      <DialogHeader title="Usage" closeLabel="Close usage" onClose={close} />
+    </Show>
   );
 
   const panel = (showClose: boolean) => (

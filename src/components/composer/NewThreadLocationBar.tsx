@@ -17,7 +17,6 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import GitBranch from "lucide-solid/icons/git-branch";
 import Plus from "lucide-solid/icons/plus";
 import Server from "lucide-solid/icons/server";
-import X from "lucide-solid/icons/x";
 import type { HostOption } from "../../lib/daemon/hostOptions";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
 import { preloadSoon } from "../../lib/idle";
@@ -1092,31 +1091,21 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             class={styles.sheetBody}
             data-view={sheetDepth() === 2 ? "form" : sheetDepth() === 1 ? "places" : "list"}
           >
-            <Show
-              when={sheetDepth() === 0}
-              fallback={
-                <DialogHeader
-                  title={sheetDepth() === 2 ? formTitle() : locationsTitle()}
-                  trail={sheetDepth() === 2 ? formTrail() : locationsTrail()}
-                  closeLabel="Close location picker"
-                  onClose={() => close()}
-                />
+            <DialogHeader
+              class={sheetDepth() === 0 ? styles.sheetHeader : undefined}
+              title={
+                sheetDepth() === 2
+                  ? formTitle()
+                  : sheetDepth() === 1
+                    ? locationsTitle()
+                    : PROJECTS_TITLE
               }
-            >
-              <div class={styles.sheetHeader}>
-                <span class={styles.sheetTitle}>{PROJECTS_TITLE}</span>
-                <Button
-                  icon
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => close()}
-                  aria-label="Close location picker"
-                  data-tooltip="Close"
-                >
-                  <X size={16} strokeWidth={1.85} />
-                </Button>
-              </div>
-            </Show>
+              trail={
+                sheetDepth() === 2 ? formTrail() : sheetDepth() === 1 ? locationsTrail() : undefined
+              }
+              closeLabel="Close location picker"
+              onClose={() => close()}
+            />
             {renderPickerContent(() => (
               <Show when={inList()} fallback={formView()}>
                 {sheetList()}

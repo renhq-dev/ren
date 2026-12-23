@@ -35,7 +35,7 @@
     padding: 0 var(--pad-popover-frame) 0 14px;
     border: 1px solid transparent;
     border-radius: var(--radius-xl);
-    corner-shape: var(--corner-shape, round);
+    corner-shape: round;
     transform: translateY(-4px);
     pointer-events: none;
     transition: transform var(--dur-exit) var(--ease-out);
@@ -46,7 +46,7 @@
     inset: 0;
     z-index: -2;
     border-radius: calc(var(--radius-xl) - 1px);
-    corner-shape: var(--corner-shape, round);
+    corner-shape: round;
     background: var(--glass-smoked-bg);
     -webkit-backdrop-filter: var(--glass-smoked-blur);
     backdrop-filter: var(--glass-smoked-blur);
@@ -193,8 +193,14 @@
 
   .clearText {
     padding: 0 6px;
-    border-radius: var(--radius-sm);
-    corner-shape: var(--corner-shape, round);
+    corner-shape: round;
+  }
+
+  @media (min-width: 768px) {
+    .clearText {
+      border-radius: var(--radius-sm);
+      corner-shape: var(--corner-shape, round);
+    }
   }
 
   .strip > .clearIcon:last-child {
@@ -218,7 +224,7 @@
     }
   }
 
-  .clear:active:not(:disabled) {
+  .clear:active:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-active);
     color: var(--text-primary);
     transition-duration: var(--dur-press-in);

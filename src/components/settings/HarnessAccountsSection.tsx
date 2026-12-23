@@ -25,6 +25,7 @@ import list from "../ui/SettingsList.module.css";
 import { ExplainerHeading } from "./ExplainerHeading";
 import styles from "./HarnessesSettings.module.css";
 import type { SignInAccountRequest } from "./SettingsDialog";
+import parts from "./SettingsParts.module.css";
 
 interface HarnessAccountsSectionProps {
   harnessId: string;
@@ -282,9 +283,9 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                     <Show when={account().configDir && props.onSignInAccount}>
                       <Button
                         variant={signInAction().again ? "ghost" : "secondary"}
-                        size="xs"
+                        size={signInAction().again ? "xs" : "sm"}
                         icon={signInAction().again}
-                        class={signInAction().again ? styles.accountIconBtn : undefined}
+                        class={signInAction().again ? styles.accountIconBtn : parts.action}
                         disabled={!props.connected || removing() || signInAction().disabled}
                         data-account-signin={account().id}
                         aria-label={
@@ -300,9 +301,9 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                     </Show>
                     <Button
                       variant={armed() || removing() ? "danger" : "ghost"}
-                      size="xs"
+                      size={armed() || removing() ? "sm" : "xs"}
                       icon={!armed() && !removing()}
-                      class={!armed() && !removing() ? styles.accountIconBtn : undefined}
+                      class={!armed() && !removing() ? styles.accountIconBtn : parts.action}
                       disabled={!props.connected || removing()}
                       pending={removingSlow()}
                       data-arm={account().id}

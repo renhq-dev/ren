@@ -252,7 +252,7 @@ describe("DictationSettings", () => {
     model.dispatchEvent(new Event("input", { bubbles: true }));
     await tick();
     expect([key.getAttribute("aria-describedby"), model.getAttribute("aria-describedby")]).toEqual([
-      "voice-gemini-key-error",
+      "voice-gemini-key-error voice-gemini-key-hint",
       "voice-gemini-model-error",
     ]);
     choices(container)[2].click();

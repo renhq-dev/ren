@@ -14,7 +14,6 @@ import Pencil from "lucide-solid/icons/pencil";
 import Plus from "lucide-solid/icons/plus";
 import Square from "lucide-solid/icons/square";
 import TerminalIcon from "lucide-solid/icons/terminal";
-import X from "lucide-solid/icons/x";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
 import { hostIdFromValue, hostValue } from "../../lib/daemon/hostOptions";
 import { rawIdFromKey } from "../../lib/daemon/hostRef";
@@ -40,6 +39,7 @@ import { createTerminalViewActions } from "../../lib/terminals/terminalViewActio
 import { touchKeyboardOpen } from "../../lib/platform/viewport";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
+import { DialogHeader } from "../ui/DialogHeader";
 import { EditorialCompactCard, EditorialDiagnostic } from "../ui/EditorialCard";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import rows from "../ui/MenuRows.module.css";
@@ -377,19 +377,33 @@ export default function TerminalView(props: TerminalViewProps) {
       : null);
 
   let listEl: HTMLDivElement | undefined;
+  let headerEl: HTMLDivElement | undefined;
   let switcherListEl: HTMLDivElement | undefined;
   let createEl: HTMLButtonElement | undefined;
   let closeEl: HTMLButtonElement | undefined;
   let bodyEl: HTMLDivElement | undefined;
+  const [splitHeaderEl, setSplitHeaderEl] = createSignal<HTMLDivElement | undefined>();
+
+  createEffect(() => {
+    const el = splitHeaderEl();
+    const btn = el?.querySelector<HTMLButtonElement>('[data-tooltip="Close"]') ?? undefined;
+    closeEl = btn;
+    props.stageCloseRef?.(btn);
+    onCleanup(() => {
+      if (closeEl === btn) closeEl = undefined;
+      props.stageCloseRef?.(undefined);
+    });
+  });
 
   const actions = createTerminalViewActions({
     store,
     tabs,
     railCollapsed: () => props.railCollapsed,
-    getListEl: () => (switcher() ? switcherListEl : listEl),
+    getListEl: () => (switcher() ? switcherListEl : isSplitMode() ? listEl : headerEl),
     getBodyEl: () => bodyEl,
     getCreateEl: () => createEl,
-    getCloseEl: () => closeEl,
+    getCloseEl: () =>
+      closeEl ?? headerEl?.querySelector<HTMLButtonElement>('[data-tooltip="Close"]') ?? undefined,
   });
 
   const switcherPress = createPressToggle(() => switcher() !== null);
@@ -404,6 +418,11 @@ export default function TerminalView(props: TerminalViewProps) {
   const activeTitle = createMemo(() => {
     const active = store.active();
     return active ? terminalShortLabel(active) : "Terminals";
+  });
+  const paneTitle = createMemo(() => {
+    const active = store.active();
+    if (active) return terminalLabel(active);
+    return props.railCollapsed ? "Terminals" : "Terminal";
   });
   const activeHostLabel = createMemo(() => {
     const id = store.activeId();
@@ -574,99 +593,93 @@ export default function TerminalView(props: TerminalViewProps) {
         when={isSplitMode()}
         fallback={
           <>
-            <div ref={props.chromeRef} class={styles.bar}>
-              <Show
-                when={signInSession()}
-                fallback={
-                  <Show when={tabs().length > 0} fallback={<h2 class={styles.title}>Terminals</h2>}>
-                    <div
-                      ref={(el) => {
-                        listEl = el;
-                      }}
-                      class={styles.strip}
-                    >
-                      <button
-                        type="button"
-                        class={styles.switcher}
-                        aria-haspopup="menu"
-                        aria-expanded={switcher() !== null}
-                        aria-keyshortcuts="F2"
-                        onPointerDown={switcherPress.press}
-                        onClick={(e) => {
-                          const trigger = e.currentTarget;
-                          const byKeyboard = e.detail === 0;
-                          const wasOpen = switcherPress.closes(e) || switcher() !== null;
-                          actions.rowStopConfirm.disarm();
-                          setSwitcher(wasOpen ? null : { trigger, byKeyboard });
-                        }}
-                        onKeyDown={(e) => {
-                          const active = store.active();
-                          if (e.key === "F2" && active) {
-                            e.preventDefault();
-                            actions.startRename(active);
-                          } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && switcher()) {
-                            e.preventDefault();
-                            switcherListEl
-                              ?.querySelector<HTMLElement>(
-                                '[role="menuitemradio"][aria-checked="true"]',
-                              )
-                              ?.focus();
-                          }
-                        }}
-                      >
-                        <Show when={store.active()}>
-                          <TerminalDot />
-                        </Show>
-                        <span class={styles.switcherText}>
-                          <span class={styles.switcherTitle}>{activeTitle()}</span>
-                          <Show when={activeHostLabel()}>
-                            {(host) => <span class={styles.switcherHost}>{host()}</span>}
-                          </Show>
-                        </span>
-                        <Show when={tabs().length > 1}>
-                          <span class={styles.switcherCount}>{tabs().length}</span>
-                        </Show>
-                        <span class={styles.srOnly}>
-                          {tabs().length > 1 ? " terminals, switch terminal" : ", switch terminal"}
-                        </span>
-                        <ChevronsUpDown
-                          size={14}
-                          strokeWidth={1.85}
-                          class={styles.switcherChevron}
-                          aria-hidden="true"
-                        />
-                      </button>
-                    </div>
-                  </Show>
-                }
-              >
-                {(session) => (
-                  <div class={styles.signInBar}>
+            <DialogHeader
+              ref={(el) => {
+                props.chromeRef(el);
+                headerEl = el;
+                onCleanup(() => {
+                  if (headerEl === el) headerEl = undefined;
+                });
+              }}
+              class={styles.bar}
+              title={
+                signInSession()
+                  ? `Sign in to ${signInSession()!.label}`
+                  : tabs().length > 0
+                    ? activeTitle()
+                    : "Terminals"
+              }
+              titleContent={
+                signInSession() ? (
+                  <span class={styles.signInBar}>
                     <TerminalIcon
                       size={15}
                       strokeWidth={1.85}
                       class={styles.signInIcon}
                       aria-hidden="true"
                     />
-                    <h2 class={styles.signInTitle}>{`Sign in to ${session().label}`}</h2>
-                  </div>
-                )}
-              </Show>
-              <Show when={!signInSession()}>{createButton()}</Show>
-              <Button
-                icon
-                size="xs"
-                class={styles.barAction}
-                ref={(el) => {
-                  closeEl = el;
-                }}
-                onClick={() => props.onClose()}
-                aria-label={closeLabel()}
-                data-tooltip="Close"
-              >
-                <X size={16} strokeWidth={1.85} />
-              </Button>
-            </div>
+                    <span class={styles.signInTitle}>{`Sign in to ${signInSession()!.label}`}</span>
+                  </span>
+                ) : tabs().length > 0 ? (
+                  <span class={styles.strip}>
+                    <button
+                      type="button"
+                      class={styles.switcher}
+                      aria-haspopup="menu"
+                      aria-expanded={switcher() !== null}
+                      aria-keyshortcuts="F2"
+                      onPointerDown={switcherPress.press}
+                      onClick={(e) => {
+                        const trigger = e.currentTarget;
+                        const byKeyboard = e.detail === 0;
+                        const wasOpen = switcherPress.closes(e) || switcher() !== null;
+                        actions.rowStopConfirm.disarm();
+                        setSwitcher(wasOpen ? null : { trigger, byKeyboard });
+                      }}
+                      onKeyDown={(e) => {
+                        const active = store.active();
+                        if (e.key === "F2" && active) {
+                          e.preventDefault();
+                          actions.startRename(active);
+                        } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && switcher()) {
+                          e.preventDefault();
+                          switcherListEl
+                            ?.querySelector<HTMLElement>(
+                              '[role="menuitemradio"][aria-checked="true"]',
+                            )
+                            ?.focus();
+                        }
+                      }}
+                    >
+                      <Show when={store.active()}>
+                        <TerminalDot />
+                      </Show>
+                      <span class={styles.switcherText}>
+                        <span class={styles.switcherTitle}>{activeTitle()}</span>
+                        <Show when={activeHostLabel()}>
+                          {(host) => <span class={styles.switcherHost}>{host()}</span>}
+                        </Show>
+                      </span>
+                      <Show when={tabs().length > 1}>
+                        <span class={styles.switcherCount}>{tabs().length}</span>
+                      </Show>
+                      <span class={styles.srOnly}>
+                        {tabs().length > 1 ? " terminals, switch terminal" : ", switch terminal"}
+                      </span>
+                      <ChevronsUpDown
+                        size={14}
+                        strokeWidth={1.85}
+                        class={styles.switcherChevron}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </span>
+                ) : undefined
+              }
+              action={!signInSession() ? createButton("ghost") : undefined}
+              closeLabel={closeLabel()}
+              onClose={() => props.onClose()}
+            />
             {stageBody}
           </>
         }
@@ -723,67 +736,54 @@ export default function TerminalView(props: TerminalViewProps) {
             }}
             class={`${split.pane} ${styles.pane}`}
           >
-            <div ref={props.chromeRef} class={`${split.paneHeader} ${styles.paneHeader}`}>
-              <div class={styles.paneStart}>
-                <Button
-                  icon
-                  size="xs"
-                  variant="ghost"
-                  ref={(el) => {
-                    props.stageToggleRef?.(el);
-                    onCleanup(() => props.stageToggleRef?.(undefined));
-                  }}
-                  aria-label={props.railCollapsed ? "Show terminal list" : "Hide terminal list"}
-                  data-tooltip="Toggle terminal list"
-                  onClick={() => props.onToggleRail()}
-                >
-                  <PanelLeft size={15} strokeWidth={1.85} />
-                </Button>
-                <Show when={props.railCollapsed}>{createButton("ghost")}</Show>
-              </div>
-              <div class={styles.paneInfo}>
-                <Show
-                  when={store.active()}
-                  fallback={
-                    <Show when={props.railCollapsed}>
-                      <span class={styles.paneTitle}>Terminals</span>
-                    </Show>
-                  }
-                >
+            <DialogHeader
+              ref={(el) => {
+                props.chromeRef(el);
+                setSplitHeaderEl(el);
+                onCleanup(() => {
+                  setSplitHeaderEl((prev) => (prev === el ? undefined : prev));
+                });
+              }}
+              size="sm"
+              class={`${split.paneHeader} ${styles.paneHeader}`}
+              leading={
+                <>
+                  <Button
+                    icon
+                    size="xs"
+                    variant="ghost"
+                    ref={(el) => {
+                      props.stageToggleRef?.(el);
+                      onCleanup(() => props.stageToggleRef?.(undefined));
+                    }}
+                    aria-label={props.railCollapsed ? "Show terminal list" : "Hide terminal list"}
+                    data-tooltip="Toggle terminal list"
+                    onClick={() => props.onToggleRail()}
+                  >
+                    <PanelLeft size={15} strokeWidth={1.85} />
+                  </Button>
+                  <Show when={props.railCollapsed}>{createButton("ghost")}</Show>
+                </>
+              }
+              title={paneTitle()}
+              titleContent={
+                !store.active() && !props.railCollapsed ? (
+                  <span class={styles.srOnly}>Terminal</span>
+                ) : undefined
+              }
+              meta={
+                <Show when={store.active()}>
                   {(active) => (
-                    <>
-                      <span
-                        class={styles.paneTitle}
-                        data-tooltip={terminalLabel(active())}
-                        data-tooltip-overflow="true"
-                      >
-                        {terminalLabel(active())}
-                      </span>
-                      <AccountTag
-                        class={styles.paneHostTag}
-                        label={store.hostLabelFor(active().id)}
-                      />
-                    </>
+                    <AccountTag
+                      class={styles.paneHostTag}
+                      label={store.hostLabelFor(active().id)}
+                    />
                   )}
                 </Show>
-              </div>
-              <Button
-                icon
-                size="xs"
-                variant="ghost"
-                class={styles.paneClose}
-                ref={(el) => {
-                  closeEl = el;
-                  props.stageCloseRef?.(el);
-                  onCleanup(() => props.stageCloseRef?.(undefined));
-                }}
-                onClick={() => props.onClose()}
-                aria-label="Close terminals"
-                data-tooltip="Close"
-              >
-                <X size={16} strokeWidth={1.85} />
-              </Button>
-            </div>
+              }
+              closeLabel="Close terminals"
+              onClose={() => props.onClose()}
+            />
             {stageBody}
           </div>
         </div>

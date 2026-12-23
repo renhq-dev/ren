@@ -90,6 +90,7 @@ function SpeechModelRow(props: SpeechModelRowProps) {
               size="sm"
               class={parts.action}
               disabled={pending() || !props.connected}
+              pending={slow()}
               aria-label={`Download ${props.model.label}`}
               onClick={() => void props.store.downloadModel(props.model)}
             >
@@ -99,7 +100,7 @@ function SpeechModelRow(props: SpeechModelRowProps) {
         >
           <Match when={isInstalling(props.model)}>
             <span class={styles.progress}>
-              <DelayedSpinner size={14} label={`Installing ${props.model.label}`} />
+              <DelayedSpinner size={14} />
             </span>
           </Match>
           <Match when={props.model.status === "installed"}>
@@ -292,7 +293,9 @@ function GeminiForm(props: GeminiFormProps) {
           value={props.draft.apiKey}
           disabled={props.busy}
           aria-invalid={keyProblem() ? true : undefined}
-          aria-describedby={keyProblem() ? fieldId("key-error") : undefined}
+          aria-describedby={
+            keyProblem() ? `${fieldId("key-error")} ${fieldId("key-hint")}` : fieldId("key-hint")
+          }
           onInput={(e) => {
             const value = e.currentTarget.value;
             props.onFields({ apiKey: value.trim() ? value : undefined, clearKey: undefined });
@@ -307,13 +310,13 @@ function GeminiForm(props: GeminiFormProps) {
         </Show>
         <Switch
           fallback={
-            <p class={`${form.hint} ${styles.hint}`}>
+            <p id={fieldId("key-hint")} class={`${form.hint} ${styles.hint}`}>
               {describeVoiceKey(props.view, props.draft) ?? keyGuidance()}
             </p>
           }
         >
           <Match when={props.view.engine === "gemini" && keyStatus() === "no-key"}>
-            <p class={`${form.hint} ${styles.hint}`} role="status">
+            <p id={fieldId("key-hint")} class={`${form.hint} ${styles.hint}`} role="status">
               <span class={styles.warn}>
                 {props.hostFallback
                   ? `No key yet, so dictation uses ${VOICE_ENGINE_LABELS.host}`
@@ -322,7 +325,7 @@ function GeminiForm(props: GeminiFormProps) {
             </p>
           </Match>
           <Match when={keyStatus() === "out-of-credit"}>
-            <p class={`${form.hint} ${styles.hint}`} role="status">
+            <p id={fieldId("key-hint")} class={`${form.hint} ${styles.hint}`} role="status">
               <span class={parts.danger}>
                 This key is out of credit, so dictation falls back to this host
               </span>

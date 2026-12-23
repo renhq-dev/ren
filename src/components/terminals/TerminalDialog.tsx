@@ -1,14 +1,13 @@
 import { batch, createEffect, createMemo, createSignal, lazy, onCleanup, Show } from "solid-js";
 import TerminalIcon from "lucide-solid/icons/terminal";
-import X from "lucide-solid/icons/x";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { preloadSoon } from "../../lib/idle";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { createSpringSlot, REST_UNIT, SPRING_UI, type SpringLayer } from "../../lib/motion/spring";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
-import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { DialogHeader } from "../ui/DialogHeader";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./TerminalDialog.module.css";
@@ -168,39 +167,30 @@ export function TerminalDialog(props: TerminalDialogProps) {
   const setChrome = (el: HTMLDivElement) => {
     chromeEl = el;
   };
-  const closeButton = (ghost: boolean) => (
-    <Button
-      icon
-      size="xs"
-      variant={ghost ? "ghost" : undefined}
-      class={ghost ? undefined : styles.barAction}
-      onClick={() => props.onClose()}
-      aria-label={props.signInSession ? "Close sign-in" : "Close terminals"}
-      data-tooltip="Close"
-    >
-      <X size={16} strokeWidth={1.85} />
-    </Button>
-  );
   const loadingHeader = () => (
     <Show
       when={isSplit()}
       fallback={
-        <div ref={setChrome} class={styles.bar}>
-          <Show when={props.signInSession} fallback={<h2 class={styles.title}>Terminals</h2>}>
-            {(session) => (
-              <div class={styles.signInBar}>
+        <DialogHeader
+          ref={setChrome}
+          class={styles.bar}
+          title={props.signInSession ? `Sign in to ${props.signInSession.label}` : "Terminals"}
+          titleContent={
+            props.signInSession ? (
+              <span class={styles.signInBar}>
                 <TerminalIcon
                   size={15}
                   strokeWidth={1.85}
                   class={styles.signInIcon}
                   aria-hidden="true"
                 />
-                <h2 class={styles.signInTitle}>{`Sign in to ${session().label}`}</h2>
-              </div>
-            )}
-          </Show>
-          {closeButton(false)}
-        </div>
+                <span class={styles.signInTitle}>{`Sign in to ${props.signInSession.label}`}</span>
+              </span>
+            ) : undefined
+          }
+          closeLabel={props.signInSession ? "Close sign-in" : "Close terminals"}
+          onClose={() => props.onClose()}
+        />
       }
     >
       <div class={`${split.headers} ${railCollapsed() ? styles.splitCollapsed : ""}`}>
@@ -209,14 +199,15 @@ export function TerminalDialog(props: TerminalDialogProps) {
             <h2 class={`${split.railTitle} ${styles.railTitle}`}>Terminals</h2>
           </div>
         </Show>
-        <div ref={setChrome} class={`${split.paneHeader} ${styles.paneHeader}`}>
-          <div class={styles.paneInfo}>
-            <Show when={railCollapsed()}>
-              <span class={styles.paneTitle}>Terminals</span>
-            </Show>
-          </div>
-          {closeButton(true)}
-        </div>
+        <DialogHeader
+          ref={setChrome}
+          size="sm"
+          class={`${split.paneHeader} ${styles.paneHeader}`}
+          title={railCollapsed() ? "Terminals" : "Terminal"}
+          titleContent={railCollapsed() ? undefined : <span class={styles.srOnly}>Terminal</span>}
+          closeLabel="Close terminals"
+          onClose={() => props.onClose()}
+        />
       </div>
     </Show>
   );

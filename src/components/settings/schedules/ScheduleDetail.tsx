@@ -366,6 +366,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
           >
             <div
               ref={(el) => attachHoverGlide(el, { rows: `button.${styles.run}` })}
+              class={list.groupCard}
               role="list"
               aria-label="Runs"
             >
@@ -375,6 +376,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
             </div>
             <Show when={props.schedule.hasEarlierRuns || props.schedule.runs.length > runLimit()}>
               <Button
+                size="sm"
                 class={styles.moreRuns}
                 disabled={props.schedule.hasEarlierRuns && !store.connected()}
                 pending={loadingRunsSlow()}

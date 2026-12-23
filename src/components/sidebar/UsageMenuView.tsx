@@ -6,7 +6,6 @@ import KeyRound from "lucide-solid/icons/key-round";
 import Pin from "lucide-solid/icons/pin";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import TimerReset from "lucide-solid/icons/timer-reset";
-import X from "lucide-solid/icons/x";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import { HARNESS_KEY_SPECS } from "../../lib/usage/apiKeyFallback";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
@@ -52,6 +51,8 @@ import {
 import { AccountTag } from "../ui/AccountTag";
 import { SpendLink } from "../ui/SpendLink";
 import { Button } from "../ui/Button";
+import { DialogFooter } from "../ui/DialogFooter";
+import { DialogHeader } from "../ui/DialogHeader";
 import { focusMoved, ReorderControls } from "../ui/ReorderControls";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import tagStyles from "../ui/AccountTag.module.css";
@@ -530,7 +531,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                       fallback={<span class={`${tagStyles.tag} ${styles.apiKeyOff}`}>Off</span>}
                     >
                       <span class={`${tagStyles.tag} ${tagStyles.keyed} ${styles.apiKeyOn}`}>
-                        <KeyRound size={10} strokeWidth={2.2} aria-hidden="true" />
+                        <KeyRound size={10} strokeWidth={2} aria-hidden="true" />
                         On
                       </span>
                     </Show>
@@ -608,48 +609,54 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     );
   };
 
+  const editButton = () => (
+    <Button
+      size="xs"
+      variant="ghost"
+      class={`${styles.editBtn} ${editingMenu() ? styles.editBtnActive : ""}`}
+      onClick={() => props.onEditingChange(!props.editing)}
+    >
+      {editingMenu() ? "Done" : "Edit"}
+    </Button>
+  );
+
+  const refreshIconButton = () => (
+    <Button
+      icon
+      size="xs"
+      variant="ghost"
+      class={styles.refresh}
+      disabled={props.refreshingAll}
+      pending={props.refreshSlow}
+      onClick={() => void props.onRefreshAll()}
+      aria-label="Refresh usage"
+      data-tooltip="Refresh usage"
+    >
+      <RefreshCw size={14} strokeWidth={1.85} />
+    </Button>
+  );
+
   return (
     <>
-      <div class={styles.header}>
-        <span class={styles.title}>Usage</span>
-        <div class={styles.headerActions}>
-          <Show when={canEdit()}>
-            <Button
-              size="xs"
-              variant="ghost"
-              class={`${styles.editBtn} ${editingMenu() ? styles.editBtnActive : ""}`}
-              onClick={() => props.onEditingChange(!props.editing)}
-            >
-              {editingMenu() ? "Done" : "Edit"}
-            </Button>
-          </Show>
-          <Button
-            icon
-            size="xs"
-            variant="ghost"
-            class={styles.refresh}
-            disabled={props.refreshingAll}
-            pending={props.refreshSlow}
-            onClick={() => void props.onRefreshAll()}
-            aria-label="Refresh usage"
-            data-tooltip="Refresh usage"
-          >
-            <RefreshCw size={14} strokeWidth={1.85} />
-          </Button>
-          <Show when={props.showClose}>
-            <Button
-              icon
-              size="xs"
-              variant="ghost"
-              onClick={() => props.onClose()}
-              aria-label="Close usage"
-              data-tooltip="Close"
-            >
-              <X size={16} strokeWidth={1.85} />
-            </Button>
-          </Show>
-        </div>
-      </div>
+      <Show
+        when={props.showClose}
+        fallback={
+          <div class={styles.header}>
+            <span class={styles.title}>Usage</span>
+            <div class={styles.headerActions}>
+              <Show when={canEdit()}>{editButton()}</Show>
+              {refreshIconButton()}
+            </div>
+          </div>
+        }
+      >
+        <DialogHeader
+          title="Usage"
+          action={canEdit() ? editButton() : refreshIconButton()}
+          closeLabel="Close usage"
+          onClose={() => props.onClose()}
+        />
+      </Show>
 
       <div
         ref={(el) => {
@@ -710,6 +717,21 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
           </Show>
         </Show>
       </div>
+      <Show when={props.showClose && canEdit()}>
+        <DialogFooter>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={props.refreshingAll}
+            pending={props.refreshSlow}
+            onClick={() => void props.onRefreshAll()}
+            aria-label="Refresh usage"
+          >
+            <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
+            Refresh
+          </Button>
+        </DialogFooter>
+      </Show>
     </>
   );
 }

@@ -146,7 +146,7 @@
   max-width: min(520px, 100%);
   max-height: min(360px, calc(var(--vv-height, 100dvh) * 0.5));
   border-radius: var(--radius-xl);
-  corner-shape: var(--corner-shape, round);
+  corner-shape: round;
   border: 1px solid transparent;
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
@@ -161,7 +161,7 @@
   inset: 0;
   z-index: -2;
   border-radius: calc(var(--radius-xl) - 1px);
-  corner-shape: var(--corner-shape, round);
+  corner-shape: round;
   background: var(--glass-smoked-bg);
   -webkit-backdrop-filter: var(--glass-smoked-blur);
   backdrop-filter: var(--glass-smoked-blur);
@@ -319,7 +319,7 @@
   padding: var(--pad-compact-y) var(--pad-compact-x) var(--pad-compact-x);
   border-top: 1px solid var(--border-subtle);
   border-radius: 0 0 calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px);
-  corner-shape: var(--corner-shape, round);
+  corner-shape: round;
 }
 
 .command {

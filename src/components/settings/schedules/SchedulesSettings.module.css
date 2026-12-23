@@ -77,6 +77,7 @@
 
 .rowCadence {
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .rowFailed {
@@ -91,12 +92,12 @@
 }
 
 @media (any-hover: hover) {
-  .row:hover:not(:disabled) :is(.rowMeta, .rowState, .rowCadence) {
+  .row:hover:not(:disabled, [aria-disabled="true"]) :is(.rowMeta, .rowState, .rowCadence) {
     color: var(--text-secondary);
   }
 }
 
-.row:active:not(:disabled) :is(.rowMeta, .rowState, .rowCadence) {
+.row:active:not(:disabled, [aria-disabled="true"]) :is(.rowMeta, .rowState, .rowCadence) {
   color: var(--text-secondary);
 }
 
@@ -183,22 +184,21 @@
   display: grid;
   grid-template-columns: var(--run-icon-w) minmax(0, 1fr);
   column-gap: var(--space-2);
-  padding-inline: var(--pad-row-x);
+  padding-inline: var(--space-3);
 }
 
 .run {
   grid-column: 1 / -1;
-  width: calc(100% + 2 * var(--pad-row-x));
-  margin-inline: calc(-1 * var(--pad-row-x));
+  width: calc(100% + 2 * var(--space-3));
+  margin-inline: calc(-1 * var(--space-3));
   min-height: 36px;
   display: grid;
   grid-template-columns: var(--run-icon-w) minmax(0, 1fr);
   column-gap: var(--space-2);
   align-content: center;
   align-items: start;
-  padding: 7px var(--pad-row-x);
-  border-radius: var(--radius-lg);
-  corner-shape: var(--corner-shape, round);
+  padding: 9px var(--space-3);
+  border-radius: 0;
   text-align: left;
   transition: background var(--dur-press) ease;
 }
@@ -207,7 +207,7 @@
   composes: firstLineIcon from "../../../styles/layout.module.css";
   grid-column: 1;
   grid-row: 1;
-  color: var(--text-muted);
+  color: var(--text-muted-raised);
 }
 
 .runMain {
@@ -237,7 +237,7 @@
 }
 
 .runCheck {
-  color: var(--text-muted);
+  color: var(--text-muted-raised);
 }
 
 .runTime {
@@ -246,7 +246,7 @@
 }
 
 .runSnippet {
-  color: var(--text-muted);
+  color: var(--text-muted-raised);
   transition: opacity var(--dur-press) ease;
 }
 
@@ -255,7 +255,7 @@
 }
 
 .runDuration {
-  color: var(--text-muted);
+  color: var(--text-muted-raised);
   font-variant-numeric: tabular-nums;
 }
 
@@ -290,7 +290,7 @@
 }
 
 .outputNote {
-  color: var(--text-muted);
+  color: var(--text-muted-raised);
 }
 
 .outputButton {
@@ -300,16 +300,17 @@
 
 .moreRuns {
   position: relative;
+  margin-top: var(--space-2);
   padding: 0 10px;
 }
 
 @media (any-hover: hover) {
   button.run:where(:not([data-hover-glide] *)):hover {
-    background: var(--bg-hover);
+    background: var(--bg-control);
   }
 
   button.run:hover :is(.runSnippet:not(.runSnippetFailed), .runDuration) {
-    color: var(--text-muted-raised);
+    color: var(--text-secondary);
   }
 
   .promptToggle:hover {
@@ -317,16 +318,17 @@
   }
 }
 
-button.run:active:not(:disabled) {
+button.run:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   transition-duration: var(--dur-press-in);
 }
 
-button.run:active:not(:disabled) :is(.runSnippet:not(.runSnippetFailed), .runDuration) {
+button.run:active:not(:disabled, [aria-disabled="true"])
+  :is(.runSnippet:not(.runSnippetFailed), .runDuration) {
   color: var(--text-secondary);
 }
 
-.promptToggle:active:not(:disabled) {
+.promptToggle:active:not(:disabled, [aria-disabled="true"]) {
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
 }

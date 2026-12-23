@@ -32,9 +32,18 @@
     margin: 0 var(--pad-popover-frame) 6px;
   }
 
+  .body .accountTabs,
+  .body .accountTabs > [role="radiogroup"] {
+    --rail-r: var(--radius-lg);
+  }
+
   .search {
     flex-shrink: 0;
     padding: 0 var(--pad-popover-frame) 6px;
+  }
+
+  .body .search > div {
+    border-radius: var(--radius-lg);
   }
 
   .searchTop {

@@ -481,9 +481,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
     }
   });
 
-  const showAddHost = createMemo(
-    () => page().kind === "list" && props.data.loaded && props.data.hosts.length > 0,
-  );
+  const showAddHost = createMemo(() => page().kind === "list");
 
   useTrailRoot({
     action: () => (
@@ -590,7 +588,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
               </p>
 
               <section class={styles.section} aria-label={PRIMARY_HOST_LABEL}>
-                <SectionHeader>{PRIMARY_HOST_LABEL}</SectionHeader>
+                <SectionHeader as="h3">{PRIMARY_HOST_LABEL}</SectionHeader>
                 <PrimaryHostCard
                   host={props.data.primaryHost}
                   store={primaryStore()}
@@ -601,7 +599,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
               </section>
 
               <section class={styles.section} aria-label="Remote hosts">
-                <SectionHeader>Remote hosts</SectionHeader>
+                <SectionHeader as="h3">Remote hosts</SectionHeader>
                 <Show
                   when={props.connected || props.data.loaded}
                   fallback={
@@ -628,14 +626,6 @@ export default function HostsSettings(props: HostsSettingsProps) {
                         <div class={list.groupCard}>
                           <div class={styles.emptyCard}>
                             <span>No other hosts connected</span>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={!props.connected}
-                              onClick={() => setPage({ kind: "add" })}
-                            >
-                              Add host
-                            </Button>
                           </div>
                         </div>
                       }

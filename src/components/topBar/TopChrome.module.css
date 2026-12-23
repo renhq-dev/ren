@@ -83,7 +83,6 @@
   position: relative;
   border: 1px solid transparent;
   background-clip: padding-box;
-  color: var(--text-secondary);
 }
 
 .glass[data-collapsed] > button,
@@ -97,15 +96,15 @@
 }
 
 @media (any-hover: hover) {
-  .glass[data-collapsed] > button:hover:not(:disabled),
-  .glass[data-collapsed] > * > button:hover:not(:disabled) {
+  .glass[data-collapsed] > button:hover:not(:disabled, [aria-disabled="true"]),
+  .glass[data-collapsed] > * > button:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--glass-tint-hover) padding-box;
     color: var(--text-primary);
   }
 }
 
-.glass[data-collapsed] > button:active:not(:disabled),
-.glass[data-collapsed] > * > button:active:not(:disabled) {
+.glass[data-collapsed] > button:active:not(:disabled, [aria-disabled="true"]),
+.glass[data-collapsed] > * > button:active:not(:disabled, [aria-disabled="true"]) {
   transform: none;
   background: var(--glass-tint-active) padding-box;
   color: var(--text-primary);

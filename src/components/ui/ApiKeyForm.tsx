@@ -1,4 +1,4 @@
-import { createSignal, onMount, Show } from "solid-js";
+import { createSignal, createUniqueId, onMount, Show } from "solid-js";
 import { normalizeKey } from "@ren/protocol/ren/credentials";
 import { CLAUDE_CONSOLE_KEYS_URL, GEMINI_KEY_URL } from "../../lib/usage/apiKeyFallback";
 import { errorText } from "../../lib/errorText";
@@ -21,6 +21,7 @@ interface ApiKeyFormProps {
 }
 
 export function ApiKeyForm(props: ApiKeyFormProps) {
+  const hintId = createUniqueId();
   const isClaude = () => props.variant === "claude";
   const [value, setValue] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
@@ -67,6 +68,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
         placeholder={isClaude() ? "sk-ant-…" : "Paste a Gemini API key…"}
         aria-label={isClaude() ? "Claude API key" : "Gemini API key"}
         aria-invalid={Boolean(error()) || undefined}
+        aria-describedby={hintId}
         value={value()}
         disabled={saving()}
         onInput={(e) => {
@@ -99,7 +101,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
           {props.submitLabel}
         </Button>
       </div>
-      <p class={styles.hint}>
+      <p id={hintId} class={styles.hint}>
         <Show when={error()} fallback={<span>{props.hint}</span>}>
           {(message) => (
             <span class={styles.error} role="alert">
