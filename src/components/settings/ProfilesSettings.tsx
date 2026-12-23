@@ -65,6 +65,7 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
     upsert: (input, base) => props.profiles.save(input, base),
     remove: (id) => props.profiles.remove(id),
     move: (id, delta) => props.profiles.move(id, delta),
+    moveTo: (id, toIndex) => props.profiles.moveTo(id, toIndex),
     onRequestDialogClose: () => props.onRequestDialogClose(),
     onClosed: focusListTarget,
   });
@@ -182,6 +183,7 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
             onEdit={(profile) => session.open(profileDraft(profile))}
             onRetry={retryLoad}
             onMove={session.move}
+            onMoveTo={session.moveTo}
             onFocusFallback={focusListTarget}
             onOpenInstructions={props.onOpenInstructions}
           />

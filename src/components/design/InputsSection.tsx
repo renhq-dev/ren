@@ -1,8 +1,10 @@
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { Portal } from "solid-js/web";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import ExternalLink from "lucide-solid/icons/external-link";
 import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
+import GripVertical from "lucide-solid/icons/grip-vertical";
 import Mic from "lucide-solid/icons/mic";
 import Plus from "lucide-solid/icons/plus";
 import Sparkles from "lucide-solid/icons/sparkles";
@@ -10,10 +12,17 @@ import Tags from "lucide-solid/icons/tags";
 import { resolveModelBrand } from "../../lib/harnesses/models";
 import { Keyed } from "../../lib/keyed";
 import { createFlipController } from "../../lib/motion/flip";
+import type { HoverGlideHandle } from "../../lib/motion/hoverGlide";
+import {
+  createListDragController,
+  type ListDragController,
+  type ListDragSnapshot,
+} from "../../lib/motion/listDrag";
 import { Button } from "../ui/Button";
 import buttons from "../ui/Button.module.css";
 import addHarness from "../settings/AddHarnessList.module.css";
 import { ReorderRow } from "../settings/ReorderRow";
+import reorder from "../settings/ReorderRow.module.css";
 import { FactList } from "../settings/SettingsParts";
 import parts from "../settings/SettingsParts.module.css";
 import { glideSettingsRows, glideSplitRows } from "../settings/settingsGlide";
@@ -50,15 +59,48 @@ function ReorderCardSpecimen() {
   const copy = useCopy();
   const [rows, setRows] = createSignal(REORDER_ROWS);
   const [editing, setEditing] = createSignal(true);
+  const [dragState, setDragState] = createSignal<ListDragSnapshot>({ phase: "idle" });
   const flip = createFlipController();
+  let listWrap: HTMLDivElement | undefined;
   let card: HTMLDivElement | undefined;
+  let glide: HoverGlideHandle | undefined;
+  let dragController: ListDragController | undefined;
   onCleanup(() => flip.cancel());
-  const move = (id: string, delta: -1 | 1) => {
+  const rowIds = createMemo(() => rows().map((row) => row.id));
+  const activeDrag = createMemo(() => {
+    const state = dragState();
+    return state.phase === "idle" ? null : state;
+  });
+  const dragBusy = createMemo(() => activeDrag() !== null);
+  const dropLine = createMemo(() => {
+    const state = dragState();
+    return state.phase === "dragging" ? state.target : null;
+  });
+  const dragGhost = createMemo(() => {
+    const active = activeDrag();
+    if (!active) return null;
+    const row = rows().find((item) => item.id === active.id);
+    return row ? { row, rect: active.rect } : null;
+  });
+  createEffect(() => {
+    if (!editing()) dragController?.cancelImmediate();
+  });
+  const moveTo = (id: string, toIndex: number) => {
     const next = [...rows()];
     const from = next.findIndex((row) => row.id === id);
-    next.splice(from + delta, 0, ...next.splice(from, 1));
+    if (from < 0) return;
+    const target = Math.max(0, Math.min(next.length - 1, toIndex));
+    if (target === from) return;
+    next.splice(target, 0, ...next.splice(from, 1));
     flip.run(card, () => setRows(next));
-    focusMoved(card, id, delta, from + delta, next.length);
+  };
+  const move = (id: string, delta: -1 | 1) => {
+    const from = rows().findIndex((row) => row.id === id);
+    if (from < 0) return;
+    const to = from + delta;
+    if (to < 0 || to >= rows().length) return;
+    moveTo(id, to);
+    focusMoved(card, id, delta, to, rows().length);
   };
   return (
     <WidthFrame>
@@ -67,41 +109,132 @@ function ReorderCardSpecimen() {
           <EditToggle size="sm" editing={editing()} onToggle={() => setEditing((on) => !on)} />
         </div>
         <div class={s.recessed}>
-          <div class={list.list}>
+          <div
+            ref={(el) => {
+              listWrap = el;
+              onCleanup(() => {
+                if (listWrap === el) listWrap = undefined;
+              });
+            }}
+            class={`${list.list} ${reorder.dragList}`}
+          >
             <div
               ref={(el) => {
                 card = el;
-                glideSplitRows(el);
+                glide = glideSplitRows(el, {
+                  suspended: () => flip.isCapturing() || flip.isActive() || dragBusy(),
+                });
+                dragController = createListDragController({
+                  listEl: el,
+                  getIndicatorOriginEl: () => listWrap ?? el,
+                  canStart: () => editing() && rows().length > 1,
+                  getItemIds: rowIds,
+                  measureGhost: (itemEl) => {
+                    const rect = itemEl.getBoundingClientRect();
+                    const notes = itemEl.querySelector<HTMLElement>("[data-specimen-notes]");
+                    const notesHeight = notes ? notes.getBoundingClientRect().height + 2 : 0;
+                    const height = Math.max(48, Math.round(rect.height - notesHeight));
+                    const top = rect.top + Math.round((rect.height - height) / 2);
+                    return { left: rect.left, top, width: rect.width, height };
+                  },
+                  onDragStart: () => {
+                    flip.cancel();
+                    glide?.reset();
+                  },
+                  onStateChange: setDragState,
+                  onDrop: moveTo,
+                });
+                onCleanup(() => {
+                  dragController?.dispose();
+                  dragController = undefined;
+                  glide = undefined;
+                  if (card === el) card = undefined;
+                });
               }}
-              class={list.groupCard}
+              class={`${list.groupCard} ${reorder.dragCard}`}
             >
               <Keyed each={rows()} by={(row) => row.id}>
-                {(row, index) => (
-                  <ReorderRow
-                    id={row().id}
-                    label={row().title}
-                    index={index()}
-                    count={rows().length}
-                    editing={editing()}
-                    onMove={(delta) => move(row().id, delta)}
-                  >
-                    <span class={list.body}>
-                      <span class={list.title}>
-                        {copy(
-                          row().title,
-                          `${row().title} for long investigations across every repository`,
-                        )}
+                {(row, index) => {
+                  const sourcePhase = createMemo(() => {
+                    const active = activeDrag();
+                    return active && active.id === row().id ? active.phase : undefined;
+                  });
+                  return (
+                    <ReorderRow
+                      id={row().id}
+                      label={row().title}
+                      index={index()}
+                      count={rows().length}
+                      editing={editing()}
+                      dragSource={sourcePhase()}
+                      onMove={(delta) => move(row().id, delta)}
+                    >
+                      <span class={list.body}>
+                        <span class={list.title}>
+                          {copy(
+                            row().title,
+                            `${row().title} for long investigations across every repository`,
+                          )}
+                        </span>
+                        <span class={list.subtitle}>{row().subtitle}</span>
+                        <Show when={row().notes}>
+                          {(notes) => (
+                            <span class={list.subtitle} data-specimen-notes="true">
+                              {notes()}
+                            </span>
+                          )}
+                        </Show>
                       </span>
-                      <span class={list.subtitle}>{row().subtitle}</span>
-                      <Show when={row().notes}>
-                        {(notes) => <span class={list.subtitle}>{notes()}</span>}
-                      </Show>
-                    </span>
-                  </ReorderRow>
-                )}
+                    </ReorderRow>
+                  );
+                }}
               </Keyed>
             </div>
+            <Show when={dropLine()}>
+              {(line) => (
+                <div
+                  class={reorder.dropLine}
+                  data-reorder-drop-line="true"
+                  aria-hidden="true"
+                  style={{ transform: `translate3d(0, ${line().indicatorY}px, 0)` }}
+                />
+              )}
+            </Show>
           </div>
+          <Show when={dragGhost()}>
+            {(ghost) => (
+              <Portal>
+                <div
+                  ref={(el) => {
+                    dragController?.setGhostEl(el);
+                    onCleanup(() => dragController?.setGhostEl(undefined));
+                  }}
+                  class={reorder.dragGhost}
+                  data-drag-ghost="true"
+                  aria-hidden="true"
+                  style={{
+                    width: `${ghost().rect.width}px`,
+                    "min-height": `${ghost().rect.height}px`,
+                  }}
+                >
+                  <span class={reorder.ghostGrip} aria-hidden="true">
+                    <GripVertical size={14} strokeWidth={1.85} />
+                  </span>
+                  <span class={list.body}>
+                    <span class={list.title}>
+                      {copy(
+                        ghost().row.title,
+                        `${ghost().row.title} for long investigations across every repository`,
+                      )}
+                    </span>
+                    <span class={`${list.subtitle} ${reorder.ghostSubtitle}`}>
+                      {ghost().row.subtitle}
+                    </span>
+                  </span>
+                </div>
+              </Portal>
+            )}
+          </Show>
         </div>
       </div>
     </WidthFrame>

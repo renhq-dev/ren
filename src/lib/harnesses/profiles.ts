@@ -236,6 +236,25 @@ export function deleteProfile(profiles: readonly Profile[], profileId: string): 
   return profiles.filter((p) => p.id !== profileId);
 }
 
+export function moveProfileToIndex(
+  profiles: readonly Profile[],
+  profileId: string,
+  toIndex: number,
+): Profile[] {
+  const index = profiles.findIndex((p) => p.id === profileId);
+  if (index < 0 || profiles.length < 2) {
+    return [...profiles];
+  }
+  const target = Math.max(0, Math.min(profiles.length - 1, Math.trunc(toIndex)));
+  if (target === index) {
+    return [...profiles];
+  }
+  const next = [...profiles];
+  const [moved] = next.splice(index, 1);
+  next.splice(target, 0, moved);
+  return next;
+}
+
 export function moveProfileById(
   profiles: readonly Profile[],
   profileId: string,
@@ -246,10 +265,7 @@ export function moveProfileById(
   if (index < 0 || target < 0 || target >= profiles.length) {
     return [...profiles];
   }
-  const next = [...profiles];
-  const [moved] = next.splice(index, 1);
-  next.splice(target, 0, moved);
-  return next;
+  return moveProfileToIndex(profiles, profileId, target);
 }
 
 export function hasOptions(

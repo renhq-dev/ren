@@ -35,6 +35,7 @@ const OFFLINE_PROFILES: HostProfiles = {
   save: rejectOffline,
   remove: rejectOffline,
   move: rejectOffline,
+  moveTo: rejectOffline,
 };
 
 export function createHostRouting({

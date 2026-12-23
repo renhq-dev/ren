@@ -102,7 +102,7 @@ Each icon has one meaning:
 - **State:** `CircleExclamationPoint` failed step, `TriangleExclamationPoint` warning. Every stop is a filled `Square`, because an outline looks like a checkbox.
 - **Dismiss:** `X` closes, dismisses, removes, or cancels a switch. Filled `CircleX` only clears a `SearchField`.
 - **Moving around:** trailing `ChevronRight` opens a page in the same container, `ArrowUpRight` jumps elsewhere in the app, `ExternalLink` leaves `ren`, `Maximize2` opens a bigger view, leading `ChevronLeft` goes back, and `ArrowRightToLine` accepts a prediction on touch.
-- **Chevrons:** a rotating `ChevronDown` opens a picker, and fixed `ChevronUp` and `ChevronDown` step or reorder.
+- **Chevrons:** a rotating `ChevronDown` opens a picker, fixed `ChevronUp` and `ChevronDown` step or reorder, and `GripVertical` drags to reorder.
 
 A step shows an icon or a dot, never both. New brand logos go through `BrandFrame`. `ReasoningIcon` is the only hand-drawn gauge.
 
@@ -117,7 +117,7 @@ The position of a `DisclosureChevron` carries meaning: after the text for rows a
 - **Adding to a Settings list:** what the user creates (profiles, schedules, projects, hosts) uses `HeaderAddButton`, which shows only its icon on phones and is disabled, not hidden, while disconnected. What they pick from a catalog (harnesses, instructions by harness or model) uses the last row of the card, and so does a list that is one section of a page, such as a harness's accounts.
 - **Details:** a page or block that only states facts (a remote host, a schedule, a skill) puts a `FactList` in a `.groupCard`. The card owns the inset, and callers never set its padding, columns, or inks. A card that mixes facts with controls, such as a harness or the primary host, keeps its rows.
 - **Settings forms** put the label above the field and help below it, tied with `aria-describedby`, inside the shared `.form` padding. Only a live preview, such as a schedule's next run, sits beside a label. Side labels belong only to the compact location picker, where height is scarce.
-- **Reorderable rows** use `ReorderRow`. The row is a fixed slot, and only its content and hairline move, so the hover fill and the card's corners stay put.
+- **Reorderable rows** use `ReorderRow`. The row is a fixed slot, and only its content and hairline move, so the hover fill and the card's corners stay put. Edit mode adds a leading `GripVertical` drag handle alongside `ReorderControls`.
 - **Choosing a control:** `Tabs underline` browses, `Tabs rail` picks one compact value, and `ChoiceRow` or `ChoiceCard` picks an engine or mode that needs a description or fields. `Off` is one of the choices. `ModelPickerBody` is the one place a rail browses.
 - **Dialog actions** live in four places: the header's right side (two at most), the pinned `DialogFooter`, inside a `.groupCard` row, or below the section card. In the footer, a destructive action goes on the left, and `Cancel` and the primary action on the right.
 - **Dialog headers** use `DialogHeader`. Its buttons are centered vertically, also beside a two-line title, where their gap to the top edge is wider than the one to the side (`--dialog-corner-inset`). Don't pin them to the corner.

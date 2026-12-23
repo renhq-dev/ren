@@ -19,6 +19,7 @@ export function fakeProfiles(overrides: Partial<HostProfiles> = {}): HostProfile
     save: async () => [],
     remove: async () => [],
     move: async () => [],
+    moveTo: async () => [],
     ...overrides,
   };
 }

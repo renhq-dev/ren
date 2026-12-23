@@ -35,6 +35,7 @@ function setup() {
       },
       remove: () => later(),
       move: () => later(),
+      moveTo: () => later(),
       onRequestDialogClose: () => void (calls.dialogCloses += 1),
       onClosed: (id) => void calls.closed.push(id),
     });
@@ -244,5 +245,15 @@ describe("createProfileSession", () => {
     await reject("offline");
     await expect(failed).resolves.toBeNull();
     expect(session.error()).toBe("offline");
+
+    const movedTo = session.moveTo("opus", 0);
+    expect(session.pending()).toBe("move");
+    await resolve([saved]);
+    await expect(movedTo).resolves.toEqual([saved]);
+
+    const failedTo = session.moveTo("opus", 1);
+    await reject("patch failed");
+    await expect(failedTo).resolves.toBeNull();
+    expect(session.error()).toBe("patch failed");
   });
 });

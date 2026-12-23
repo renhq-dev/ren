@@ -17,7 +17,12 @@ import {
 import type { createSidebarStore } from "../../lib/sidebar/sidebarStore";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
-import { moveUsageReport, toggleUsageHidden, toggleUsagePin } from "../../lib/usage/usagePrefs";
+import {
+  moveUsageReport,
+  reorderUsageReport,
+  toggleUsageHidden,
+  toggleUsagePin,
+} from "../../lib/usage/usagePrefs";
 import type { createUsageStore } from "../../lib/usage/usageStore";
 import { ThreadList } from "./ThreadList";
 import { UsageMenu } from "./UsageMenu";
@@ -221,6 +226,9 @@ export function LeftSidebar(props: LeftSidebarProps) {
               toggleUsagePin(sidebar, key, defaults, nextPinned, hideKey)
             }
             onMoveReport={(id, delta, reports) => moveUsageReport(sidebar, id, delta, reports)}
+            onReorderReport={(id, toIndex, reports) =>
+              reorderUsageReport(sidebar, id, toIndex, reports)
+            }
             onToggleHidden={(key) => toggleUsageHidden(sidebar, key)}
           />
         </div>

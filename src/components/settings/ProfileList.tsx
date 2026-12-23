@@ -1,9 +1,25 @@
-import { createComputed, createEffect, createMemo, on, onCleanup, Show } from "solid-js";
+import {
+  createComputed,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  Show,
+} from "solid-js";
+import { Portal } from "solid-js/web";
+import GripVertical from "lucide-solid/icons/grip-vertical";
 import Plus from "lucide-solid/icons/plus";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
 import { createFlipController, FLIP_KEY, rowLeavesScrollport } from "../../lib/motion/flip";
+import type { HoverGlideHandle } from "../../lib/motion/hoverGlide";
+import {
+  createListDragController,
+  type ListDragController,
+  type ListDragSnapshot,
+} from "../../lib/motion/listDrag";
 import { Keyed } from "../../lib/keyed";
 import {
   resolveModelBrand,
@@ -17,6 +33,7 @@ import { InlineAction } from "../ui/InlineLink";
 import { ModelIcon } from "../ui/ModelIcon";
 import { focusMoved } from "../ui/ReorderControls";
 import { ReorderRow } from "./ReorderRow";
+import reorder from "./ReorderRow.module.css";
 import { glideSplitRows } from "./settingsGlide";
 import list from "../ui/SettingsList.module.css";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
@@ -37,16 +54,21 @@ interface ProfileListProps {
   onEdit: (profile: Profile) => void;
   onRetry: () => void;
   onMove: (profileId: string, delta: -1 | 1) => Promise<readonly Profile[] | null>;
+  onMoveTo: (profileId: string, toIndex: number) => Promise<readonly Profile[] | null>;
   onFocusFallback: (profileId: string) => void;
   onOpenInstructions?: () => void;
 }
 
 export function ProfileList(props: ProfileListProps) {
   let listEl: HTMLDivElement | undefined;
+  let listWrapEl: HTMLDivElement | undefined;
   let itemsEl: HTMLDivElement | undefined;
+  let glide: HoverGlideHandle | undefined;
+  let dragController: ListDragController | undefined;
   let pendingMoveId: string | null = null;
   let commitMoveId: string | null = null;
   const flip = createFlipController();
+  const [dragState, setDragState] = createSignal<ListDragSnapshot>({ phase: "idle" });
 
   const cancelFlip = () => {
     pendingMoveId = null;
@@ -54,12 +76,53 @@ export function ProfileList(props: ProfileListProps) {
     flip.cancel();
   };
 
-  const count = () => props.profiles.length;
+  const count = createMemo(() => props.profiles.length);
+  const profileIds = createMemo(() => props.profiles.map((p) => p.id));
   const editingList = createMemo(() => props.reordering);
-  const orderKey = createMemo(() => props.profiles.map((p) => p.id).join("\n"));
+  const canMutate = createMemo(() => props.canMutate);
+  const offline = createMemo(() => props.offline);
+  const orderKey = createMemo(() => profileIds().join("\n"));
+  const activeDrag = createMemo(() => {
+    const state = dragState();
+    return state.phase === "idle" ? null : state;
+  });
+  const dragBusy = createMemo(() => activeDrag() !== null);
+  const dropLine = createMemo(() => {
+    const state = dragState();
+    return state.phase === "dragging" ? state.target : null;
+  });
+  const dragSourcePhase = (id: string): "dragging" | "settling" | undefined => {
+    const active = activeDrag();
+    return active && active.id === id ? active.phase : undefined;
+  };
+  const dragGhost = createMemo(() => {
+    const active = activeDrag();
+    if (!active) return null;
+    const profile = props.profiles.find((p) => p.id === active.id);
+    if (!profile) return null;
+    return {
+      profile,
+      identity: resolveHarnessIdentity(
+        profile.provider,
+        props.harnessCatalog,
+        props.alternateAccounts,
+      ),
+      rect: active.rect,
+    };
+  });
 
   createEffect(() => {
-    if (!editingList()) cancelFlip();
+    if (!editingList()) {
+      cancelFlip();
+      dragController?.cancelImmediate();
+    }
+  });
+  createEffect(() => {
+    const active = activeDrag();
+    if (!active) return;
+    if (offline() || !profileIds().includes(active.id)) {
+      dragController?.cancelImmediate();
+    }
   });
   createComputed(
     on(
@@ -114,6 +177,15 @@ export function ProfileList(props: ProfileListProps) {
     });
   };
 
+  const dropTo = (profileId: string, toIndex: number) => {
+    pendingMoveId = profileId;
+    void props.onMoveTo(profileId, toIndex).finally(() => {
+      if (pendingMoveId === profileId) pendingMoveId = null;
+      if (commitMoveId === profileId) commitMoveId = null;
+      flip.clearPending();
+    });
+  };
+
   return (
     <div
       ref={(el) => {
@@ -160,7 +232,15 @@ export function ProfileList(props: ProfileListProps) {
             </MessagePane>
           }
         >
-          <div class={list.list}>
+          <div
+            ref={(el) => {
+              listWrapEl = el;
+              onCleanup(() => {
+                if (listWrapEl === el) listWrapEl = undefined;
+              });
+            }}
+            class={`${list.list} ${reorder.dragList}`}
+          >
             <p class={parts.lead}>
               Saved setups of harness, model, permissions, and starter instructions. Pick one for a
               new thread, subagent, or schedule.
@@ -168,13 +248,39 @@ export function ProfileList(props: ProfileListProps) {
             <div
               ref={(el) => {
                 itemsEl = el;
-                glideSplitRows(el);
+                glide = glideSplitRows(el, {
+                  suspended: () => flip.isCapturing() || flip.isActive() || dragBusy(),
+                });
+                dragController = createListDragController({
+                  listEl: el,
+                  getScrollEl: () => listEl,
+                  getIndicatorOriginEl: () => listWrapEl ?? el,
+                  canStart: () => editingList() && canMutate() && count() > 1,
+                  getItemIds: profileIds,
+                  measureGhost: (itemEl) => {
+                    const rect = itemEl.getBoundingClientRect();
+                    const notes = itemEl.querySelector<HTMLElement>("[data-profile-notes]");
+                    const notesHeight = notes ? notes.getBoundingClientRect().height + 2 : 0;
+                    const height = Math.max(48, Math.round(rect.height - notesHeight));
+                    const top = rect.top + Math.round((rect.height - height) / 2);
+                    return { left: rect.left, top, width: rect.width, height };
+                  },
+                  onDragStart: () => {
+                    cancelFlip();
+                    glide?.reset();
+                  },
+                  onStateChange: setDragState,
+                  onDrop: dropTo,
+                });
                 onCleanup(() => {
+                  dragController?.dispose();
+                  dragController = undefined;
+                  glide = undefined;
                   if (itemsEl === el) itemsEl = undefined;
                   cancelFlip();
                 });
               }}
-              class={list.groupCard}
+              class={`${list.groupCard} ${reorder.dragCard}`}
             >
               <Keyed each={props.profiles} by={(p) => p.id}>
                 {(p, index) => {
@@ -185,6 +291,7 @@ export function ProfileList(props: ProfileListProps) {
                       props.alternateAccounts,
                     ),
                   );
+                  const sourcePhase = createMemo(() => dragSourcePhase(p().id));
                   return (
                     <ReorderRow
                       id={p().id}
@@ -192,10 +299,13 @@ export function ProfileList(props: ProfileListProps) {
                       index={index()}
                       count={count()}
                       editing={editingList()}
-                      locked={!props.canMutate}
+                      locked={!canMutate()}
+                      dragSource={sourcePhase()}
                       onMove={(delta) => void move(p().id, delta)}
                       data-profile-row={p().id}
-                      onClick={() => props.onEdit(p())}
+                      onClick={() => {
+                        if (!dragBusy()) props.onEdit(p());
+                      }}
                     >
                       <ModelIcon
                         brand={resolveModelBrand(
@@ -229,6 +339,7 @@ export function ProfileList(props: ProfileListProps) {
                         <Show when={p().notes}>
                           <span
                             class={`${list.subtitle} ${styles.rowNotes}`}
+                            data-profile-notes="true"
                             data-tooltip={p().notes}
                             data-tooltip-overflow="true"
                           >
@@ -249,7 +360,70 @@ export function ProfileList(props: ProfileListProps) {
                 </InlineAction>
               </p>
             </Show>
+            <Show when={dropLine()}>
+              {(line) => (
+                <div
+                  class={reorder.dropLine}
+                  data-reorder-drop-line="true"
+                  aria-hidden="true"
+                  style={{ transform: `translate3d(0, ${line().indicatorY}px, 0)` }}
+                />
+              )}
+            </Show>
           </div>
+          <Show when={dragGhost()}>
+            {(ghost) => (
+              <Portal>
+                <div
+                  ref={(el) => {
+                    dragController?.setGhostEl(el);
+                    onCleanup(() => dragController?.setGhostEl(undefined));
+                  }}
+                  class={reorder.dragGhost}
+                  data-drag-ghost="true"
+                  aria-hidden="true"
+                  style={{
+                    width: `${ghost().rect.width}px`,
+                    "min-height": `${ghost().rect.height}px`,
+                  }}
+                >
+                  <span class={reorder.ghostGrip} aria-hidden="true">
+                    <GripVertical size={14} strokeWidth={1.85} />
+                  </span>
+                  <ModelIcon
+                    brand={resolveModelBrand(
+                      ghost().profile.model,
+                      ghost().profile.provider,
+                      ghost().identity.parentHarnessByAccountId,
+                    )}
+                    label={resolveModelIconLabel(
+                      props.harnessCatalog,
+                      ghost().profile.provider,
+                      ghost().profile.model ?? null,
+                      ghost().identity.parentHarnessByAccountId,
+                    )}
+                    size={18}
+                    class={list.icon}
+                  />
+                  <span class={list.body}>
+                    <span class={styles.titleLine}>
+                      <span class={`${list.title} ${styles.name}`}>{ghost().profile.name}</span>
+                      <AccountTag label={ghost().identity.accountTag} />
+                      <Show when={ghost().profile.systemPrompt}>
+                        <span class={styles.promptBadge}>Instructions</span>
+                      </Show>
+                    </span>
+                    <span class={`${list.subtitle} ${reorder.ghostSubtitle}`}>
+                      {formatProfileBundleSummary(ghost().profile, props.harnessCatalog, {
+                        omitAccount: Boolean(ghost().identity.accountTag),
+                        parentHarnessByAccountId: ghost().identity.parentHarnessByAccountId,
+                      })}
+                    </span>
+                  </span>
+                </div>
+              </Portal>
+            )}
+          </Show>
         </Show>
       </Show>
     </div>

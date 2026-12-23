@@ -1,3 +1,74 @@
+.dragList {
+  position: relative;
+}
+
+.dragCard[data-dragging="true"] {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grabbing;
+}
+
+.dragCard[data-dragging="true"] > [data-reorder-item] {
+  pointer-events: none;
+}
+
+.dragCard > [data-drag-source="dragging"] > button,
+.dragCard > [data-drag-source="dragging"] > .handle,
+.dragCard > [data-drag-source="dragging"] > .slot {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.dragCard > [data-drag-source="settling"] > button,
+.dragCard > [data-drag-source="settling"] > .handle,
+.dragCard > [data-drag-source="settling"] > .slot {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.handle {
+  order: -1;
+  position: relative;
+  flex-shrink: 0;
+  width: 20px;
+  height: 24px;
+  margin-left: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted-raised);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: color var(--dur-press) ease;
+}
+
+.handle svg {
+  pointer-events: none;
+}
+
+.handleLocked {
+  opacity: 0.45;
+  cursor: default;
+  touch-action: auto;
+}
+
+@media (any-hover: hover) {
+  .handle:not(.handleLocked) {
+    cursor: grab;
+  }
+
+  .handle:not(.handleLocked):hover {
+    color: var(--text-primary);
+  }
+
+  .handle:not(.handleLocked):active {
+    color: var(--text-primary);
+    cursor: grabbing;
+  }
+}
+
 .slot {
   flex-shrink: 0;
   width: 50px;
@@ -7,8 +78,87 @@
   justify-content: flex-end;
 }
 
+.dropLine {
+  position: absolute;
+  top: -1px;
+  left: calc(var(--space-2) + var(--pad-row-x));
+  right: calc(var(--space-2) + var(--pad-row-x));
+  height: 2px;
+  margin: 0;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  pointer-events: none;
+  z-index: var(--z-raised);
+}
+
+.dropLine::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  transform: translateY(-50%);
+}
+
+.dragGhost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-menu);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
+  padding: 9px var(--space-3);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-floating);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  overflow: hidden;
+  will-change: transform;
+}
+
+.ghostGrip {
+  width: 20px;
+  height: 24px;
+  margin-left: -4px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+.ghostSubtitle {
+  color: var(--text-muted-raised);
+}
+
 @media (max-width: 767px) {
   .slot {
     width: 68px;
+  }
+
+  .handle:not(.handleLocked)::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -8px;
+    width: 44px;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .handle {
+    transition: none;
   }
 }

@@ -622,14 +622,22 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
       isDismissing?.() ||
       (control?.isFlying() && (isExiting ? isExiting() : sheetEl.dataset.state === "closed")),
     );
-  const canStart = (e: PointerEvent) =>
-    !dragHandle ||
-    [dragHandle(), grabber?.()].some(
-      (el) =>
-        el &&
-        (el.contains(e.target as Element) ||
-          (isCatching() && isPointInside(el, e.clientX, e.clientY))),
+  const isReorderTarget = (target: EventTarget | null) => {
+    const el = target as Element | null;
+    return typeof el?.closest === "function" && el.closest("[data-reorder-handle]") !== null;
+  };
+  const canStart = (e: PointerEvent) => {
+    if (!isCatching() && isReorderTarget(e.target)) return false;
+    return (
+      !dragHandle ||
+      [dragHandle(), grabber?.()].some(
+        (el) =>
+          el &&
+          (el.contains(e.target as Element) ||
+            (isCatching() && isPointInside(el, e.clientX, e.clientY))),
+      )
     );
+  };
   const applied = (y: number) => (y < 0 ? rubberband(y, SHEET_OVERSHOOT_LIMIT_PX) : y);
   const scrimAt = (y: number) => 1 - clampUnit(y / height());
 
@@ -657,6 +665,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     onComplete: onDismiss,
     catches: isCatching,
     onCatch,
+    canCommit: () => sheetEl.dataset.listDragging !== "true",
   };
 
   const { requestDismiss } = options;

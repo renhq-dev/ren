@@ -3,12 +3,14 @@ import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import {
+  reorderUsageSource,
   setUsagePin,
   setUsageUnpinned,
   usageApiKeyKey,
   usageWindowPinKey,
 } from "../../lib/usage/usagePrefs";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
+import { stubMatchMedia } from "../../test/domStubs";
 import { UsageMenu } from "./UsageMenu";
 
 const panelGate = vi.hoisted(() => {
@@ -78,6 +80,7 @@ function mount(
 ) {
   const [pins, setPins] = createSignal(initialPins);
   const [unpinned, setUnpinned] = createSignal<string[] | undefined>(undefined);
+  const [order, setOrder] = createSignal<string[] | undefined>(undefined);
   const [hidden, setHidden] = createSignal<string[]>([]);
   const host = document.createElement("div");
   document.body.append(host);
@@ -100,7 +103,7 @@ function mount(
             onRefreshReport={() => {}}
             pins={pins()}
             unpinned={unpinned()}
-            order={undefined}
+            order={order()}
             hidden={hidden()}
             onTogglePin={(key, defaults, next, hideKey) => {
               const pinned = next ?? !(pins() ?? defaults).includes(key);
@@ -109,6 +112,9 @@ function mount(
               setUnpinned((cur) => setUsageUnpinned(cur, key, pinned));
             }}
             onMoveReport={() => {}}
+            onReorderReport={(id, toIndex, list) =>
+              setOrder((cur) => reorderUsageSource(cur, list, id, toIndex))
+            }
             onToggleHidden={(key) =>
               setHidden((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]))
             }
@@ -346,5 +352,123 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(dialogText()).toContain("Runs out in 1d");
     expect(dialogText()).toContain("Limit reached");
     expect(dialogText()).toContain("Updated 1h ago");
+  });
+
+  it("drags cards in Edit mode with a compact header pill ghost without closing the popover on outside release or Escape", () => {
+    stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
+    const t = mount(null, undefined, [
+      report("antigravity", "Antigravity", 10),
+      report("claude", "Claude", 80),
+      report("codex", "Codex", 55),
+    ]);
+    t.trigger.click();
+    expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(0);
+
+    edit();
+    const cardsWrap = document.querySelector<HTMLElement>("[data-reorder-item]")!.parentElement!;
+    const sections = [...cardsWrap.querySelectorAll<HTMLElement>("[data-reorder-item]")];
+    expect(sections.map((el) => el.dataset.reorderItem)).toEqual([
+      "antigravity:1",
+      "claude:1",
+      "codex:1",
+    ]);
+    expect(cardsWrap.querySelectorAll("[data-reorder-handle]")).toHaveLength(3);
+
+    vi.spyOn(cardsWrap, "getBoundingClientRect").mockReturnValue(new DOMRect(12, 100, 328, 360));
+    sections.forEach((el, idx) => {
+      vi.spyOn(el, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(12, 100 + idx * 124, 328, 116),
+      );
+      const header = el.querySelector<HTMLElement>("[data-reorder-ghost-anchor]")!;
+      vi.spyOn(header, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(24, 110 + idx * 124, 304, 24),
+      );
+    });
+
+    const codexHandle = sections[2].querySelector<HTMLElement>("[data-reorder-handle]")!;
+    codexHandle.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        button: 0,
+        isPrimary: true,
+        clientX: 28,
+        clientY: 368,
+      }),
+    );
+    window.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        clientX: 28,
+        clientY: 112,
+      }),
+    );
+
+    const ghost = document.querySelector<HTMLElement>("[data-drag-ghost]")!;
+    expect(ghost).not.toBeNull();
+    expect(ghost.textContent).toContain("Codex");
+    expect(ghost.textContent).not.toContain("Weekly");
+    expect(ghost.style.height).toBe("44px");
+    expect(document.querySelector("[data-reorder-drop-line]")).not.toBeNull();
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+    expect(document.querySelector("[role=dialog]")).not.toBeNull();
+    expect(document.querySelector("[data-drag-ghost]")).toBeNull();
+    window.dispatchEvent(
+      new PointerEvent("pointerup", {
+        bubbles: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        clientX: 500,
+        clientY: 112,
+      }),
+    );
+    expect(document.querySelector("[role=dialog]")).not.toBeNull();
+
+    codexHandle.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        pointerId: 2,
+        pointerType: "mouse",
+        button: 0,
+        isPrimary: true,
+        clientX: 28,
+        clientY: 368,
+      }),
+    );
+    window.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        pointerId: 2,
+        pointerType: "mouse",
+        isPrimary: true,
+        clientX: 28,
+        clientY: 112,
+      }),
+    );
+    window.dispatchEvent(
+      new PointerEvent("pointerup", {
+        bubbles: true,
+        pointerId: 2,
+        pointerType: "mouse",
+        isPrimary: true,
+        clientX: 28,
+        clientY: 112,
+      }),
+    );
+
+    const reordered = [...cardsWrap.querySelectorAll<HTMLElement>("[data-reorder-item]")].map(
+      (el) => el.dataset.reorderItem,
+    );
+    expect(reordered).toEqual(["codex:1", "antigravity:1", "claude:1"]);
+    expect(t.trigger.textContent).toBe("55%10%80%");
+    expect(document.querySelector("[role=dialog]")).not.toBeNull();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 });

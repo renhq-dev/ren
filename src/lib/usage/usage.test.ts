@@ -22,6 +22,8 @@ import {
   formatSidebarUsageTooltip,
   moveUsageSource,
   orderUsageReports,
+  reorderUsageReport,
+  reorderUsageSource,
   resolveEffectiveUsagePins,
   resolveUsageMetaRows,
   selectSidebarApiKeyEntries,
@@ -245,12 +247,25 @@ describe("usage pins, hide, and order", () => {
     expect(moveUsageSource(saved, filterVisibleUsageReports(REPORTS), "claude:1", -1)).toEqual(
       saved,
     );
+    expect(
+      reorderUsageSource(saved, filterVisibleUsageReports(REPORTS), "antigravity:1", 0),
+    ).toEqual(["opencode-go:1", "antigravity:1", "claude:1", "codex:1"]);
+    expect(reorderUsageSource(saved, filterVisibleUsageReports(REPORTS), "claude:1", 2)).toEqual([
+      "opencode-go:1",
+      "codex:1",
+      "antigravity:1",
+      "claude:1",
+    ]);
+    expect(reorderUsageSource(saved, filterVisibleUsageReports(REPORTS), "claude:1", 0)).toEqual(
+      saved,
+    );
 
     let state: SidebarState = {
       ...DEFAULT_SIDEBAR_STATE,
       usagePins: ["claude:1/window/weekly"],
       usageHidden: ["codex:1/window/weekly", "other:1"],
       usageUnpinned: ["antigravity:1/api-key"],
+      usageOrder: saved,
     };
     let mutations = 0;
     const sidebar = {
@@ -260,8 +275,13 @@ describe("usage pins, hide, and order", () => {
         state = updater(state);
       },
     };
-    toggleUsagePin(sidebar, "codex:1/window/weekly", DEFAULTS, true, "codex:1/window/weekly");
+    reorderUsageReport(sidebar, "antigravity:1", 0, filterVisibleUsageReports(REPORTS));
     expect(mutations).toBe(1);
+    expect(state.usageOrder).toEqual(["opencode-go:1", "antigravity:1", "claude:1", "codex:1"]);
+    reorderUsageReport(sidebar, "antigravity:1", 0, filterVisibleUsageReports(REPORTS));
+    expect(mutations).toBe(1);
+    toggleUsagePin(sidebar, "codex:1/window/weekly", DEFAULTS, true, "codex:1/window/weekly");
+    expect(mutations).toBe(2);
     expect(state.usagePins).toEqual(["claude:1/window/weekly", "codex:1/window/weekly"]);
     expect(state.usageHidden).toEqual(["other:1"]);
     toggleUsagePin(

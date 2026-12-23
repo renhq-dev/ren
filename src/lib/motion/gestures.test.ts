@@ -65,7 +65,12 @@ class FakeElement extends PhasedTarget {
     for (let c = o; c; c = c.parentElement) if (c === this) return true;
     return false;
   }
-  closest() {
+  closest(selector?: string): FakeElement | null {
+    if (selector !== "[data-reorder-handle]") return null;
+    if ("reorderHandle" in this.dataset) return this;
+    for (let c = this.parentElement; c; c = c.parentElement) {
+      if ("reorderHandle" in c.dataset) return c;
+    }
     return null;
   }
   getBoundingClientRect() {
@@ -232,6 +237,43 @@ describe("gestures", () => {
     fire(header, "pointermove", 100, 250, { pointerId: 6 });
     fire(header, "pointermove", 100, 400, { pointerId: 6 });
     fire(header, "pointerup", 100, 400, { pointerId: 6 });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("never starts a bottom-sheet dismiss when dragging downward from a reorder grip handle", () => {
+    const sheet = new FakeElement();
+    const handle = new FakeElement();
+    handle.dataset.reorderHandle = "true";
+    const gripIcon = new FakeElement();
+    handle.append(gripIcon);
+    const body = new FakeElement();
+    sheet.append(handle, body);
+    const onDismiss = vi.fn();
+    unbind = bindBottomSheetDrag({
+      sheetEl: asEl(sheet),
+      scrimEl: asEl(new FakeElement()),
+      onDismiss,
+    });
+
+    fire(gripIcon, "pointerdown", 30, 100, { pointerId: 1 });
+    fire(gripIcon, "pointermove", 30, 260, { pointerId: 1 });
+    fire(gripIcon, "pointermove", 30, 420, { pointerId: 1 });
+    fire(gripIcon, "pointerup", 30, 420, { pointerId: 1 });
+    expect(sheet.dataset.swiping).toBeUndefined();
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fire(body, "pointerdown", 100, 100, { pointerId: 2 });
+    sheet.dataset.listDragging = "true";
+    fire(body, "pointermove", 100, 320, { pointerId: 2 });
+    fire(body, "pointerup", 100, 320, { pointerId: 2 });
+    expect(sheet.dataset.swiping).toBeUndefined();
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    delete sheet.dataset.listDragging;
+    fire(body, "pointerdown", 100, 100, { pointerId: 3 });
+    fire(body, "pointermove", 100, 260, { pointerId: 3 });
+    fire(body, "pointermove", 100, 420, { pointerId: 3 });
+    fire(body, "pointerup", 100, 420, { pointerId: 3 });
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 

@@ -9,6 +9,7 @@ import {
   matchProfile,
   mergeEditedProfile,
   moveProfileById,
+  moveProfileToIndex,
   normalizeProfiles,
   resolveProfileApplication,
   serializeProfile,
@@ -145,6 +146,10 @@ describe("profiles", () => {
     );
     list = upsertProfile(list, { id: "b", name: "B2", provider: "claude" });
     expect(moveProfileById(list, "c", -1).map((p) => p.id)).toEqual(["a", "c", "b"]);
+    expect(moveProfileToIndex(list, "c", 0).map((p) => p.id)).toEqual(["c", "a", "b"]);
+    expect(moveProfileToIndex(list, "a", 99).map((p) => p.id)).toEqual(["b", "c", "a"]);
+    expect(moveProfileToIndex(list, "b", 1).map((p) => p.id)).toEqual(["a", "b", "c"]);
+    expect(moveProfileToIndex(list, "missing", 0).map((p) => p.id)).toEqual(["a", "b", "c"]);
     expect(deleteProfile(list, "b").map((p) => p.id)).toEqual(["a", "c"]);
   });
 

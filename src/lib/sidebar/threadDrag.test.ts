@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AUTO_SCROLL_EDGE_PX,
   computeAutoScrollVelocity,
+  MOUSE_DRAG_THRESHOLD_PX,
+} from "../motion/listDrag";
+import {
   computeFolderInsertTarget,
   createSidebarDragController,
   isSameDraftBucket,
   isSameThreadBucket,
-  MOUSE_DRAG_THRESHOLD_PX,
   SPRING_LOAD_EXPAND_MS,
   TOUCH_LONG_PRESS_MS,
   TOUCH_SLOP_PX,

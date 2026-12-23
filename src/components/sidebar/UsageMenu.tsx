@@ -68,6 +68,11 @@ export interface UsageMenuProps {
     hideKey?: string,
   ) => void;
   onMoveReport: (reportId: string, delta: -1 | 1, reports: readonly UsageReportEntry[]) => void;
+  onReorderReport?: (
+    reportId: string,
+    toIndex: number,
+    reports: readonly UsageReportEntry[],
+  ) => void;
   onToggleHidden: (key: string) => void;
 }
 
@@ -80,8 +85,45 @@ export function UsageMenu(props: UsageMenuProps) {
   const popoverId = createUniqueId();
   let sheetEl: HTMLDivElement | undefined;
   const [editing, setEditing] = createSignal(false);
+  const [dragging, setDragging] = createSignal(false);
   const [panelMounts, setPanelMounts] = createSignal(0);
   let triggerEl: HTMLButtonElement | undefined;
+  let suppressPopoverDismiss = false;
+  let clearSuppressFrame = 0;
+  let clearSuppressPointer: AbortController | null = null;
+
+  const clearDismissSuppression = () => {
+    suppressPopoverDismiss = false;
+    if (clearSuppressFrame) {
+      cancelAnimationFrame(clearSuppressFrame);
+      clearSuppressFrame = 0;
+    }
+    clearSuppressPointer?.abort();
+    clearSuppressPointer = null;
+  };
+
+  const handleDragActiveChange = (active: boolean) => {
+    if (active) {
+      clearDismissSuppression();
+      setDragging(true);
+      return;
+    }
+    if (!dragging()) return;
+    setDragging(false);
+    suppressPopoverDismiss = true;
+    clearSuppressPointer = new AbortController();
+    window.addEventListener("pointerdown", clearDismissSuppression, {
+      capture: true,
+      once: true,
+      signal: clearSuppressPointer.signal,
+    });
+    clearSuppressFrame = requestAnimationFrame(() => {
+      clearSuppressFrame = requestAnimationFrame(() => {
+        clearSuppressFrame = 0;
+        clearDismissSuppression();
+      });
+    });
+  };
 
   const parentHarnessByAccountId = createMemo(() =>
     buildParentHarnessByAccountId(props.alternateAccounts ?? []),
@@ -143,6 +185,8 @@ export function UsageMenu(props: UsageMenuProps) {
     setOpen(next);
     if (!next) {
       setEditing(false);
+      setDragging(false);
+      clearDismissSuppression();
     }
     if (open() !== next) return;
     props.onOpenChange?.(next);
@@ -172,6 +216,7 @@ export function UsageMenu(props: UsageMenuProps) {
   });
 
   onCleanup(() => {
+    clearDismissSuppression();
     props.onOpenChange?.(false);
   });
 
@@ -208,6 +253,7 @@ export function UsageMenu(props: UsageMenuProps) {
         onApiKey={onApiKey()}
         onClaudeKey={onClaudeKey()}
         onEditingChange={setEditing}
+        onDragActiveChange={handleDragActiveChange}
         onMounted={() => setPanelMounts((n) => n + 1)}
         onClose={close}
       />
@@ -300,7 +346,10 @@ export function UsageMenu(props: UsageMenuProps) {
         anchor={() => triggerEl}
         place={placeUsage}
         portal
-        onClose={close}
+        onClose={(reason) => {
+          if (dragging() || (reason === "dismiss" && suppressPopoverDismiss)) return;
+          close();
+        }}
         id={popoverId}
         class={styles.popover}
         role="dialog"
@@ -321,7 +370,11 @@ export function UsageMenu(props: UsageMenuProps) {
         initialFocus={() =>
           openedByKeyboard() ? sheetEl?.querySelector<HTMLElement>(FIRST_MENU_ITEM) : undefined
         }
-        onClose={close}
+        canDismiss={() => !dragging()}
+        onClose={() => {
+          if (dragging()) return;
+          close();
+        }}
       >
         {() => panel(true)}
       </Dialog>

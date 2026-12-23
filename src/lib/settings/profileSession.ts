@@ -20,6 +20,7 @@ export function createProfileSession(input: {
   upsert: (input: ProfileInput, base: Profile | null) => Promise<Profile[]>;
   remove: (profileId: string) => Promise<Profile[]>;
   move: (profileId: string, delta: -1 | 1) => Promise<Profile[]>;
+  moveTo?: (profileId: string, toIndex: number) => Promise<Profile[]>;
   onRequestDialogClose: () => void;
   onClosed: (focusProfileId: string | null) => void;
 }) {
@@ -110,6 +111,11 @@ export function createProfileSession(input: {
   const move = (profileId: string, delta: -1 | 1) =>
     canMutate() ? run("move", () => input.move(profileId, delta)) : Promise.resolve(null);
 
+  const moveTo = (profileId: string, toIndex: number) =>
+    canMutate() && input.moveTo
+      ? run("move", () => input.moveTo!(profileId, toIndex))
+      : Promise.resolve(null);
+
   return {
     editor,
     pending,
@@ -126,5 +132,6 @@ export function createProfileSession(input: {
     save,
     remove,
     move,
+    moveTo,
   };
 }

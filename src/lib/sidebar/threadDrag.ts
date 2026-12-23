@@ -1,6 +1,11 @@
 import { clamp } from "../interaction/placement";
 import { suppressGhostClick } from "../motion/gestures";
 import {
+  computeAutoScrollVelocity,
+  computeVerticalSlotTarget,
+  MOUSE_DRAG_THRESHOLD_PX,
+} from "../motion/listDrag";
+import {
   createSpringSlot,
   prefersReducedMotion,
   REST_PX,
@@ -10,10 +15,8 @@ import {
 import { haptic } from "../platform/platform";
 import type { SidebarSectionKey } from "./sidebar";
 
-export const MOUSE_DRAG_THRESHOLD_PX = 6;
 export const TOUCH_LONG_PRESS_MS = 300;
 export const TOUCH_SLOP_PX = 8;
-export const AUTO_SCROLL_EDGE_PX = 40;
 export const SPRING_LOAD_EXPAND_MS = 480;
 
 const FLOATING_PIN_HEIGHT_PX = 30;
@@ -21,8 +24,6 @@ const FLOATING_PIN_INSET_X = 8;
 const FLOATING_PIN_TOP_OFFSET = 8;
 const FLOATING_PIN_MIN_W = 112;
 const FLOATING_PIN_MAX_W = 128;
-const AUTO_SCROLL_MIN_PX_SEC = 120;
-const AUTO_SCROLL_MAX_EXTRA_PX_SEC = 420;
 const FOLDER_X_TOLERANCE_PX = 24;
 const FOLDER_Y_TOLERANCE_PX = 4;
 const MAX_RELEASE_VELOCITY_PX_SEC = 1800;
@@ -136,30 +137,6 @@ export function isSameDraftBucket(source: DraftDropBucket, target: SidebarDropTa
   return true;
 }
 
-export function computeAutoScrollVelocity(
-  clientX: number,
-  clientY: number,
-  scrollRect: Pick<DOMRectReadOnly, "left" | "right" | "top" | "bottom" | "height">,
-  scrollTop: number,
-  scrollHeight: number,
-  clientHeight: number,
-): number {
-  const maxScroll = Math.max(0, scrollHeight - clientHeight);
-  if (maxScroll <= 0 || scrollRect.height <= 0) return 0;
-  if (clientX < scrollRect.left - 24 || clientX > scrollRect.right + 24) return 0;
-  const distTop = clientY - scrollRect.top;
-  if (distTop >= 0 && distTop < AUTO_SCROLL_EDGE_PX && scrollTop > 0) {
-    const ratio = clamp((AUTO_SCROLL_EDGE_PX - distTop) / AUTO_SCROLL_EDGE_PX, 0, 1);
-    return -(AUTO_SCROLL_MIN_PX_SEC + ratio * ratio * AUTO_SCROLL_MAX_EXTRA_PX_SEC);
-  }
-  const distBottom = scrollRect.bottom - clientY;
-  if (distBottom >= 0 && distBottom < AUTO_SCROLL_EDGE_PX && scrollTop < maxScroll) {
-    const ratio = clamp((AUTO_SCROLL_EDGE_PX - distBottom) / AUTO_SCROLL_EDGE_PX, 0, 1);
-    return AUTO_SCROLL_MIN_PX_SEC + ratio * ratio * AUTO_SCROLL_MAX_EXTRA_PX_SEC;
-  }
-  return 0;
-}
-
 export function computeFolderInsertTarget(
   clientX: number,
   clientY: number,
@@ -167,43 +144,11 @@ export function computeFolderInsertTarget(
   folderRects: readonly Pick<DOMRectReadOnly, "top" | "bottom" | "height">[],
   sourceIndex: number,
 ): Extract<SidebarDropTarget, { kind: "folder-slot" }> | null {
-  if (folderRects.length < 2) return null;
-  if (
-    clientX < listRect.left - FOLDER_X_TOLERANCE_PX ||
-    clientX > listRect.right + FOLDER_X_TOLERANCE_PX
-  ) {
-    return null;
-  }
-  const first = folderRects[0];
-  const last = folderRects[folderRects.length - 1];
-  if (
-    clientY < first.top - FOLDER_Y_TOLERANCE_PX ||
-    clientY > last.bottom + FOLDER_Y_TOLERANCE_PX
-  ) {
-    return null;
-  }
-  let insertIndex = folderRects.length;
-  for (let i = 0; i < folderRects.length; i++) {
-    const mid = folderRects[i].top + folderRects[i].height / 2;
-    if (clientY < mid) {
-      insertIndex = i;
-      break;
-    }
-  }
-  const targetIndex = insertIndex > sourceIndex ? insertIndex - 1 : insertIndex;
-  if (targetIndex === sourceIndex) return null;
-  const viewportY =
-    insertIndex === 0
-      ? first.top - 1
-      : insertIndex === folderRects.length
-        ? last.bottom + 1
-        : (folderRects[insertIndex - 1].bottom + folderRects[insertIndex].top) / 2;
-  return {
-    kind: "folder-slot",
-    insertIndex,
-    targetIndex,
-    indicatorY: Math.round((viewportY - listRect.top) * 100) / 100,
-  };
+  const slot = computeVerticalSlotTarget(clientX, clientY, listRect, folderRects, sourceIndex, {
+    xTolerance: FOLDER_X_TOLERANCE_PX,
+    yTolerance: FOLDER_Y_TOLERANCE_PX,
+  });
+  return slot ? { kind: "folder-slot", ...slot } : null;
 }
 
 function computeFloatingPinRect(

@@ -1,7 +1,9 @@
-import { createEffect, createMemo, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { Portal } from "solid-js/web";
 import Eye from "lucide-solid/icons/eye";
 import EyeOff from "lucide-solid/icons/eye-off";
 import Gauge from "lucide-solid/icons/gauge";
+import GripVertical from "lucide-solid/icons/grip-vertical";
 import KeyRound from "lucide-solid/icons/key-round";
 import Pin from "lucide-solid/icons/pin";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
@@ -10,6 +12,11 @@ import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import { HARNESS_KEY_SPECS } from "../../lib/usage/apiKeyFallback";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { createFlipController, FLIP_KEY, rowLeavesScrollport } from "../../lib/motion/flip";
+import {
+  createListDragController,
+  type ListDragController,
+  type ListDragSnapshot,
+} from "../../lib/motion/listDrag";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
@@ -73,6 +80,7 @@ interface UsageMenuViewProps extends UsageMenuProps {
   onApiKey: boolean;
   onClaudeKey: boolean;
   onEditingChange: (editing: boolean) => void;
+  onDragActiveChange?: (active: boolean) => void;
   onMounted: () => void;
   onClose: () => void;
 }
@@ -152,10 +160,13 @@ function HideToggle(props: { hidden: boolean; label: string; onToggle: () => voi
 
 export default function UsageMenuView(props: UsageMenuViewProps) {
   let scrollEl: HTMLDivElement | undefined;
+  let dragController: ListDragController | undefined;
   const flip = createFlipController();
+  const [dragState, setDragState] = createSignal<ListDragSnapshot>({ phase: "idle" });
   const visibleReports = createMemo(() =>
     orderUsageReports(filterVisibleUsageReports(props.reports), props.order),
   );
+  const visibleReportIds = createMemo(() => visibleReports().map((entry) => entry.id));
   const defaultPins = createMemo(() =>
     defaultUsagePins(props.reports, {
       hasAntigravityKey: props.hasAntigravityKey,
@@ -184,13 +195,64 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   const sourceCounts = createMemo(() =>
     countUsageReportsBySource(visibleReports(), props.parentHarnessByAccountId),
   );
-  const canReorder = () => visibleReports().length > 1;
+  const isOpen = createMemo(() => props.open);
+  const canReorder = createMemo(() => visibleReports().length > 1);
   const canEdit = createMemo(() => visibleReports().length > 0);
-  const editingMenu = () => props.editing && canEdit();
+  const editingMenu = createMemo(() => props.editing && canEdit());
   const displayedReports = createMemo(() => (editingMenu() ? visibleReports() : activeReports()));
+  const activeDrag = createMemo(() => {
+    const state = dragState();
+    return state.phase === "idle" ? null : state;
+  });
+  const dropLine = createMemo(() => {
+    const state = dragState();
+    return state.phase === "dragging" ? state.target : null;
+  });
+  const dragSourcePhase = (id: string): "dragging" | "settling" | undefined => {
+    const active = activeDrag();
+    return active && active.id === id ? active.phase : undefined;
+  };
+  const isDragSource = (id: string) => dragSourcePhase(id) !== undefined;
+  const dragGhost = createMemo(() => {
+    const active = activeDrag();
+    if (!active) return null;
+    const entry = visibleReports().find((item) => item.id === active.id);
+    if (!entry) return null;
+    const sectionIdentity = resolveUsageSectionIdentity(
+      entry,
+      sourceCounts(),
+      props.alternateAccounts ?? [],
+      props.parentHarnessByAccountId,
+    );
+    const hostLabel = entry.hostLabel?.trim() || null;
+    return {
+      rect: active.rect,
+      brand: sectionIdentity.brand,
+      sourceLabel: sectionIdentity.harnessLabel,
+      accountBadge: sectionIdentity.accountBadge,
+      hostLabel,
+      icon: entry.icon,
+      accessibleLabel: [sectionIdentity.harnessLabel, sectionIdentity.accountBadge, hostLabel]
+        .filter(Boolean)
+        .join(" "),
+    };
+  });
 
   createEffect(() => {
-    if (!props.open) flip.cancel();
+    if (!isOpen()) {
+      flip.cancel();
+      dragController?.cancelImmediate();
+    }
+  });
+  createEffect(() => {
+    const active = activeDrag();
+    if (!active) return;
+    if (!editingMenu() || !visibleReportIds().includes(active.id)) {
+      dragController?.cancelImmediate();
+    }
+  });
+  createEffect(() => {
+    props.onDragActiveChange?.(dragState().phase === "dragging");
   });
 
   const togglePin = (key: string, rowHidden: boolean, hideKey = key) => {
@@ -219,8 +281,18 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     });
   };
 
+  const reorderReport = (reportId: string, toIndex: number) => {
+    const container = scrollEl;
+    const armed = flip.capture(container);
+    props.onReorderReport?.(reportId, toIndex, visibleReports());
+    if (armed) flip.commit(container);
+  };
+
   onMount(() => props.onMounted());
-  onCleanup(() => flip.cancel());
+  onCleanup(() => {
+    flip.cancel();
+    props.onDragActiveChange?.(false);
+  });
 
   const windowState = (window: () => UsageReportWindow) => {
     const title = createMemo(() => formatUsageWindowLabel(window().label));
@@ -394,12 +466,23 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     });
 
     return (
-      <section class={styles.section} data-flip-key={entry().id}>
+      <section
+        class={styles.section}
+        data-reorder-item={entry().id}
+        data-drag-source={dragSourcePhase(entry().id)}
+        data-flip-key={isDragSource(entry().id) ? undefined : entry().id}
+      >
         <div
           class={`${styles.cardHeader} ${singleWindowToneClass()} ${editingMenu() && sectionHidden() ? styles.sectionHeaderHidden : ""}`}
+          data-reorder-ghost-anchor="true"
           data-tooltip={headerTooltip()}
           data-tooltip-detail={headerTooltipDetail()}
         >
+          <Show when={editingMenu() && canReorder()}>
+            <span class={styles.dragHandle} data-reorder-handle="true" aria-hidden="true">
+              <GripVertical size={14} strokeWidth={1.85} />
+            </span>
+          </Show>
           <span class={styles.sourceIdentity}>
             <UsageSourceIcon
               brand={sourceBrand()}
@@ -711,12 +794,93 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
               </MessagePane>
             }
           >
-            <Keyed each={displayedReports()} by={(r) => r.id}>
-              {renderSection}
-            </Keyed>
+            <div
+              ref={(el) => {
+                dragController = createListDragController({
+                  listEl: el,
+                  getScrollEl: () => scrollEl,
+                  canStart: () => isOpen() && editingMenu() && canReorder(),
+                  getItemIds: visibleReportIds,
+                  measureGhost: (itemEl) => {
+                    const cardRect = itemEl.getBoundingClientRect();
+                    const headerEl = itemEl.querySelector<HTMLElement>(
+                      "[data-reorder-ghost-anchor]",
+                    );
+                    const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 24;
+                    const padTop = Number.parseFloat(getComputedStyle(itemEl).paddingTop) || 10;
+                    return {
+                      left: cardRect.left,
+                      top: cardRect.top,
+                      width: cardRect.width,
+                      height: Math.round(headerHeight + padTop * 2),
+                    };
+                  },
+                  onDragStart: () => flip.cancel(),
+                  onStateChange: setDragState,
+                  onDrop: reorderReport,
+                });
+                onCleanup(() => {
+                  dragController?.dispose();
+                  dragController = undefined;
+                });
+              }}
+              class={styles.cards}
+            >
+              <Keyed each={displayedReports()} by={(r) => r.id}>
+                {renderSection}
+              </Keyed>
+              <Show when={dropLine()}>
+                {(line) => (
+                  <div
+                    class={styles.dropLine}
+                    data-reorder-drop-line="true"
+                    aria-hidden="true"
+                    style={{ transform: `translate3d(0, ${line().indicatorY}px, 0)` }}
+                  />
+                )}
+              </Show>
+            </div>
           </Show>
         </Show>
       </div>
+      <Show when={dragGhost()}>
+        {(ghost) => (
+          <Portal>
+            <div
+              ref={(el) => {
+                dragController?.setGhostEl(el);
+                onCleanup(() => dragController?.setGhostEl(undefined));
+              }}
+              class={styles.dragGhost}
+              data-drag-ghost="true"
+              aria-hidden="true"
+              style={{
+                width: `${ghost().rect.width}px`,
+                height: `${ghost().rect.height}px`,
+              }}
+            >
+              <span class={styles.ghostGrip} aria-hidden="true">
+                <GripVertical size={14} strokeWidth={1.85} />
+              </span>
+              <span class={styles.sourceIdentity}>
+                <UsageSourceIcon
+                  brand={ghost().brand}
+                  label={ghost().accessibleLabel}
+                  icon={ghost().icon}
+                  size={15}
+                  class={styles.triggerBrandIcon}
+                />
+                <span class={styles.sourceName}>{ghost().sourceLabel}</span>
+                <AccountTag class={styles.identityTag} label={ghost().accountBadge} />
+                <AccountTag
+                  class={`${styles.identityTag} ${styles.hostTag}`}
+                  label={ghost().hostLabel}
+                />
+              </span>
+            </div>
+          </Portal>
+        )}
+      </Show>
       <Show when={props.showClose && canEdit()}>
         <DialogFooter>
           <Button

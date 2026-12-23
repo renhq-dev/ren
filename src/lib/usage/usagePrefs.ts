@@ -604,6 +604,23 @@ export function setUsageUnpinned(
   return next.length > 0 ? next : undefined;
 }
 
+export function reorderUsageSource(
+  order: readonly string[] | undefined,
+  reports: readonly UsageReportEntry[],
+  reportId: string,
+  toIndex: number,
+): string[] {
+  const ids = orderUsageReports(reports, order).map((entry) => entry.id);
+  const from = ids.indexOf(reportId);
+  if (from === -1 || ids.length < 2) return [...(order ?? [])];
+  const target = Math.max(0, Math.min(ids.length - 1, Math.trunc(toIndex)));
+  if (target === from) return [...(order ?? [])];
+  const anchor = ids[target];
+  const next = [...new Set([...(order ?? []), ...ids])].filter((id) => id !== reportId);
+  next.splice(next.indexOf(anchor) + (target > from ? 1 : 0), 0, reportId);
+  return next;
+}
+
 export function moveUsageSource(
   order: readonly string[] | undefined,
   reports: readonly UsageReportEntry[],
@@ -612,11 +629,9 @@ export function moveUsageSource(
 ): string[] {
   const ids = orderUsageReports(reports, order).map((entry) => entry.id);
   const from = ids.indexOf(reportId);
-  const neighbor = ids[from + delta];
-  if (from === -1 || !neighbor) return [...(order ?? [])];
-  const next = [...new Set([...(order ?? []), ...ids])].filter((id) => id !== reportId);
-  next.splice(next.indexOf(neighbor) + (delta > 0 ? 1 : 0), 0, reportId);
-  return next;
+  const target = from + delta;
+  if (from === -1 || target < 0 || target >= ids.length) return [...(order ?? [])];
+  return reorderUsageSource(order, reports, reportId, target);
 }
 
 export function selectSidebarUsageSources(
@@ -734,6 +749,32 @@ export function toggleUsagePin(
   });
 }
 
+export function reorderUsageReport(
+  sidebar: UsagePrefsSidebar,
+  reportId: string,
+  toIndex: number,
+  reports: readonly UsageReportEntry[],
+): void {
+  const initialIds = orderUsageReports(reports, sidebar.state().usageOrder).map(
+    (entry) => entry.id,
+  );
+  const from = initialIds.indexOf(reportId);
+  if (from === -1 || initialIds.length < 2) return;
+  const target = Math.max(0, Math.min(initialIds.length - 1, Math.trunc(toIndex)));
+  if (target === from) return;
+  const anchor = initialIds[target];
+  sidebar.mutate((s) => {
+    const ids = orderUsageReports(reports, s.usageOrder).map((entry) => entry.id);
+    if (!ids.includes(reportId)) return s;
+    const next = [...new Set([...(s.usageOrder ?? []), ...ids])].filter((id) => id !== reportId);
+    const anchorIndex = next.indexOf(anchor);
+    if (anchorIndex === -1)
+      return { ...s, usageOrder: reorderUsageSource(s.usageOrder, reports, reportId, target) };
+    next.splice(anchorIndex + (target > from ? 1 : 0), 0, reportId);
+    return { ...s, usageOrder: next };
+  });
+}
+
 export function moveUsageReport(
   sidebar: UsagePrefsSidebar,
   reportId: string,
@@ -744,18 +785,9 @@ export function moveUsageReport(
     (entry) => entry.id,
   );
   const from = initialIds.indexOf(reportId);
-  const neighbor = initialIds[from + delta];
-  if (from === -1 || !neighbor) return;
-  sidebar.mutate((s) => {
-    const ids = orderUsageReports(reports, s.usageOrder).map((entry) => entry.id);
-    if (!ids.includes(reportId)) return s;
-    const next = [...new Set([...(s.usageOrder ?? []), ...ids])].filter((id) => id !== reportId);
-    const neighborIndex = next.indexOf(neighbor);
-    if (neighborIndex === -1)
-      return { ...s, usageOrder: moveUsageSource(s.usageOrder, reports, reportId, delta) };
-    next.splice(neighborIndex + (delta > 0 ? 1 : 0), 0, reportId);
-    return { ...s, usageOrder: next };
-  });
+  const target = from + delta;
+  if (from === -1 || target < 0 || target >= initialIds.length) return;
+  reorderUsageReport(sidebar, reportId, target, reports);
 }
 
 export function toggleUsageHidden(sidebar: UsagePrefsSidebar, key: string): void {
