@@ -468,6 +468,20 @@ describe("HostsSettings contract", () => {
       updates: appUpdates({
         state: () => "native-update-required",
         shell: macShell,
+        nativeUpdateStatus: () => ({ status: "installing", version: "0.29.0" }),
+        nativeBusy: () => true,
+        installNativeUpdate,
+      }),
+    });
+    expect(button("Install & restart")?.disabled).toBe(true);
+    expect(button("Releases ↗")?.disabled).toBe(false);
+    expect(container.textContent).toContain("Downloading…");
+    m3.view.close();
+
+    const m4 = mountHosts([], {
+      updates: appUpdates({
+        state: () => "native-update-required",
+        shell: macShell,
         nativeUpdateStatus: () => ({ status: "ready", version: "0.29.0" }),
         nativeVersion: () => "0.29.0",
         relaunchApp,
@@ -475,7 +489,7 @@ describe("HostsSettings contract", () => {
     });
     expect(button("Restart app")).toBeDefined();
     expect(button("Releases ↗")).toBeDefined();
-    m3.view.close();
+    m4.view.close();
 
     mountHosts([], {
       updates: appUpdates({

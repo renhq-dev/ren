@@ -3,6 +3,7 @@ import {
   appUpdateStatus,
   BACKGROUND_CHECK_INTERVAL_MS,
   createAppUpdatesStore,
+  createUpdateCheck,
   evaluateBundleUpdate,
   fetchBundleManifest,
   fetchReleaseCheck,
@@ -670,5 +671,49 @@ describe("macOS native updater bridge", () => {
     await store.relaunchApp();
     expect(store.nativeInstalling()).toBe(false);
     expect(store.nativeError()).toBe("No app update is ready to install.");
+  });
+
+  it("surfaces failed manual native checks instead of confirming Up to date, and reflects in-flight native work in nativeBusy", async () => {
+    const deferred = Promise.withResolvers<NativeUpdateStatus>();
+    let nativeResult: () => Promise<NativeUpdateStatus> = () => deferred.promise;
+    const { store } = setup({
+      shell: MAC_UPDATER,
+      checkNativeUpdate: () => nativeResult(),
+    });
+    const check = createUpdateCheck(() => store);
+
+    const running = check.check();
+    expect(store.nativeBusy()).toBe(true);
+    deferred.resolve({ status: "error", message: "Signature verification failed" });
+    await running;
+    expect(store.nativeBusy()).toBe(false);
+    expect(store.nativeFailed()).toBe(true);
+    expect(store.nativeError()).toBe("Signature verification failed");
+    expect(check.status()).toEqual({
+      text: "Couldn't check for app updates",
+      tone: null,
+      confirmed: false,
+    });
+
+    nativeResult = async () => ({ status: "idle" });
+    await check.check();
+    expect(store.nativeFailed()).toBe(false);
+    expect(store.nativeError()).toBeNull();
+    expect(check.status()).toEqual({
+      text: "Up to date",
+      tone: null,
+      confirmed: true,
+    });
+
+    let status: NativeUpdateStatus = { status: "installing", version: "0.29.0" };
+    const bg = setup({
+      shell: MAC_UPDATER,
+      getNativeUpdateStatus: async () => status,
+    });
+    await bg.store.syncNativeUpdateStatus();
+    expect(bg.store.nativeBusy()).toBe(true);
+    status = { status: "idle" };
+    await bg.store.syncNativeUpdateStatus();
+    expect(bg.store.nativeBusy()).toBe(false);
   });
 });

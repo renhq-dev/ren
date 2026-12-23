@@ -158,10 +158,15 @@ impl NativeUpdateState {
     fn set_for_test(&self, status: NativeUpdateStatus) {
         self.inner.lock().unwrap().status = status;
     }
+
+    #[cfg(test)]
+    fn waiter_count(&self) -> usize {
+        self.inner.lock().unwrap().waiters.len()
+    }
 }
 
 #[cfg(any(desktop, test))]
-pub fn notify_update_ready<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
+pub fn notify_native_update<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
     let Some(window) = app.get_webview_window("main") else {
         return false;
     };
@@ -187,6 +192,7 @@ pub async fn run_native_update_check<R: Runtime>(
     let state = app.state::<NativeUpdateState>();
     let (status, completed_leader) = state
         .run_serialized(|| async {
+            notify_native_update(app);
             let updater = match app.updater() {
                 Ok(updater) => updater,
                 Err(err) => {
@@ -206,6 +212,7 @@ pub async fn run_native_update_check<R: Runtime>(
             };
             let version = update.version.clone();
             state.set_installing(version.clone());
+            notify_native_update(app);
             match update.download_and_install(|_, _| {}, || {}).await {
                 Ok(()) => NativeUpdateStatus::Ready { version },
                 Err(err) => NativeUpdateStatus::Error {
@@ -214,8 +221,8 @@ pub async fn run_native_update_check<R: Runtime>(
             }
         })
         .await;
-    if completed_leader && matches!(status, NativeUpdateStatus::Ready { .. }) {
-        notify_update_ready(app);
+    if completed_leader {
+        notify_native_update(app);
     }
     status
 }
@@ -1313,17 +1320,17 @@ mod tests {
     }
 
     #[test]
-    fn notify_update_ready_checks_caller_allowed_before_notifying() {
+    fn notify_native_update_checks_caller_allowed_before_notifying() {
         let app = app();
-        assert!(!notify_update_ready(app.handle()));
+        assert!(!notify_native_update(app.handle()));
         let main = window(&app, "http://127.0.0.1:5173/");
-        assert!(!notify_update_ready(app.handle()));
+        assert!(!notify_native_update(app.handle()));
         pin(&app, "https://mac.tail1234.ts.net");
-        assert!(!notify_update_ready(app.handle()));
+        assert!(!notify_native_update(app.handle()));
         pin(&app, "http://127.0.0.1:5173");
-        assert!(notify_update_ready(app.handle()));
+        assert!(notify_native_update(app.handle()));
         main.navigate(url("tauri://localhost/")).unwrap();
-        assert!(!notify_update_ready(app.handle()));
+        assert!(!notify_native_update(app.handle()));
     }
 
     #[test]
@@ -1365,9 +1372,21 @@ mod tests {
                 .await
             });
 
+            for _ in 0..200 {
+                if state.waiter_count() == 1 {
+                    break;
+                }
+                let _ = tauri::async_runtime::spawn_blocking(|| {
+                    std::thread::sleep(Duration::from_millis(2));
+                })
+                .await;
+            }
+            assert_eq!(state.waiter_count(), 1);
+
             let _ = gate_tx.send(()).await;
             let first = task1.await.unwrap();
             let second = task2.await.unwrap();
+            assert_eq!(state.waiter_count(), 0);
             let third = state
                 .run_serialized(|| async {
                     runs.fetch_add(1, Ordering::SeqCst);
@@ -1388,8 +1407,10 @@ mod tests {
     }
 
     #[test]
-    fn failed_or_cancelled_update_check_can_be_retried() {
-        let state = NativeUpdateState::default();
+    fn failed_or_cancelled_update_check_wakes_waiters_and_can_be_retried() {
+        use std::sync::Arc;
+
+        let state = Arc::new(NativeUpdateState::default());
         let err_outcome = tauri::async_runtime::block_on(state.run_serialized(|| async {
             NativeUpdateStatus::Error {
                 message: "offline".into(),
@@ -1404,11 +1425,65 @@ mod tests {
                 true
             )
         );
-        let retry_outcome = tauri::async_runtime::block_on(state.run_serialized(|| async {
-            NativeUpdateStatus::Ready {
-                version: "0.29.0".into(),
+
+        let (started_tx, mut started_rx) = tauri::async_runtime::channel::<()>(1);
+        let (_hold_tx, mut hold_rx) = tauri::async_runtime::channel::<()>(1);
+        let (waiter_outcome, retry_outcome) = tauri::async_runtime::block_on(async {
+            let s1 = state.clone();
+            let leader = tauri::async_runtime::spawn(async move {
+                s1.run_serialized(|| async {
+                    s1.set_installing("0.29.0".into());
+                    let _ = started_tx.send(()).await;
+                    let _ = hold_rx.recv().await;
+                    NativeUpdateStatus::Ready {
+                        version: "0.29.0".into(),
+                    }
+                })
+                .await
+            });
+
+            started_rx.recv().await;
+            assert_eq!(
+                state.snapshot(),
+                NativeUpdateStatus::Installing {
+                    version: "0.29.0".into()
+                }
+            );
+
+            let s2 = state.clone();
+            let waiter =
+                tauri::async_runtime::spawn(
+                    async move { s2.run_serialized(|| async { NativeUpdateStatus::Idle }).await },
+                );
+
+            for _ in 0..200 {
+                if state.waiter_count() == 1 {
+                    break;
+                }
+                let _ = tauri::async_runtime::spawn_blocking(|| {
+                    std::thread::sleep(Duration::from_millis(2));
+                })
+                .await;
             }
-        }));
+            assert_eq!(state.waiter_count(), 1);
+
+            leader.abort();
+            let _ = leader.await;
+            let waiter_outcome = waiter.await.unwrap();
+            assert_eq!(state.snapshot(), NativeUpdateStatus::Idle);
+            assert_eq!(state.waiter_count(), 0);
+
+            let retry_outcome = state
+                .run_serialized(|| async {
+                    NativeUpdateStatus::Ready {
+                        version: "0.29.0".into(),
+                    }
+                })
+                .await;
+            (waiter_outcome, retry_outcome)
+        });
+
+        assert_eq!(waiter_outcome, (NativeUpdateStatus::Idle, false));
         assert_eq!(
             retry_outcome,
             (

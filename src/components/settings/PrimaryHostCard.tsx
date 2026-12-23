@@ -231,7 +231,10 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const serverMode = createServerMode(() => props.connected);
   const update = createUpdateCheck(() => props.updates);
   const checkSlow = createDelayedPending(() => props.updates.manualChecking());
-  const nativeSlow = createDelayedPending(() => Boolean(props.updates.nativeInstalling?.()));
+  const nativeBusy = createMemo(() =>
+    Boolean(props.updates.nativeBusy?.() ?? props.updates.nativeInstalling?.()),
+  );
+  const nativeSlow = createDelayedPending(nativeBusy);
   const summary = () => props.store?.summary() ?? null;
   const hostLabel = createMemo(() => props.host?.label || summary()?.hostname || null);
   const daemon = createMemo(() => describeDaemon(summary()));
@@ -374,7 +377,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
             hostLabel={hostLabel()}
             nativeStatus={props.updates.nativeUpdateStatus?.() ?? null}
             nativeVersion={props.updates.nativeVersion?.() ?? null}
-            nativeBusy={Boolean(props.updates.nativeInstalling?.())}
+            nativeBusy={nativeBusy()}
             nativePending={nativeSlow()}
             nativeError={props.updates.nativeError?.() ?? null}
             busy={props.updates.manualChecking()}

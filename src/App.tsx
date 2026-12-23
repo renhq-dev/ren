@@ -1195,7 +1195,7 @@ export default function App() {
                             const nativeBusy = () =>
                               (notice() === "native-update-ready" ||
                                 notice() === "native-update-required") &&
-                              appUpdates.nativeInstalling();
+                              appUpdates.nativeBusy();
                             return (
                               <div class={styles.connOverlay}>
                                 <FloatingNotice
@@ -1215,7 +1215,7 @@ export default function App() {
                                                   ? copyUpdateCommand.busy()
                                                   : item().kind === "relaunch-app" ||
                                                       item().kind === "install-native-update"
-                                                    ? appUpdates.nativeInstalling()
+                                                    ? appUpdates.nativeBusy()
                                                     : false
                                             }
                                             done={
