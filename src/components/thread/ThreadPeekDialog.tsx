@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, lazy, on, onCleanup, Show } from "solid-js";
 import type { RenAgent } from "@ren/client";
+import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { preloadSoon } from "../../lib/idle";
@@ -30,14 +31,7 @@ export interface ThreadPeekSummary {
 
 interface ThreadPeekDialogProps extends Omit<
   ThreadPeekViewProps,
-  | "threadId"
-  | "thread"
-  | "lookupPending"
-  | "showOpen"
-  | "opening"
-  | "onOpen"
-  | "onReadyChange"
-  | "onAtBottomChange"
+  "threadId" | "thread" | "lookupPending" | "onReadyChange" | "onAtBottomChange"
 > {
   peek: ThreadPeek;
   lookup: ThreadLookup;
@@ -143,6 +137,8 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     const id = displayThreadId();
     return Boolean(id && live() && props.canOpen(id));
   });
+  const openLabel = createMemo(() => (props.isMobile ? "Open" : "Open thread"));
+  const openAriaLabel = createMemo(() => (props.isMobile ? "Open thread" : undefined));
   const openable = () => {
     const id = peek.threadId();
     return Boolean(id && live() && props.canOpen(id));
@@ -274,6 +270,20 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                 </div>
               </Show>
             }
+            action={
+              <Show when={showOpen()}>
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  disabled={peek.promoting()}
+                  onClick={open}
+                  aria-label={openAriaLabel()}
+                >
+                  {openLabel()}
+                  <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
+                </Button>
+              </Show>
+            }
             closeLabel="Close peek"
             onClose={() => peek.close()}
           />
@@ -283,9 +293,6 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
               threadId={threadId()}
               thread={target()}
               lookupPending={lookupPending()}
-              showOpen={showOpen()}
-              opening={peek.promoting()}
-              onOpen={open}
               onReadyChange={peek.setReadyThreadId}
               onAtBottomChange={peek.setAtBottom}
               onRestore={restore}

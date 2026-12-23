@@ -1,6 +1,5 @@
-import { createEffect, createMemo, createSignal, Match, on, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, Match, on, Switch } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
-import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import WifiOff from "lucide-solid/icons/wifi-off";
 import { errorText } from "../../lib/errorText";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
@@ -11,8 +10,6 @@ import { attachEdgeFade } from "../../lib/motion/scrollFade";
 import type { SkillCache } from "../../lib/composer/skills";
 import { PromptCard } from "../composer/PromptCard";
 import { Timeline } from "../timeline/Timeline";
-import { Button } from "../ui/Button";
-import { DialogFooter } from "../ui/DialogFooter";
 import { ReadingTranscript } from "../ui/ReadingDialog";
 import { BusyLabel, ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import styles from "./ThreadPeekDialog.module.css";
@@ -32,9 +29,6 @@ export interface ThreadPeekViewProps {
   threads: readonly RenAgent[];
   skillCache: SkillCache;
   isMobile: boolean;
-  showOpen: boolean;
-  opening: boolean;
-  onOpen: () => void;
   onReadyChange: (threadId: string | null) => void;
   onAtBottomChange: (atBottom: boolean) => void;
   onTurnStatusChange: (threadId: string, status: RenAgent["status"]) => void;
@@ -103,7 +97,6 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
     () => props.threadId,
   );
   const promptEmpty = createMemo(() => promptPresence.value() === null && !respondError());
-  const showFooter = createMemo(() => promptEmpty() && props.showOpen);
   const [atBottom, setAtBottom] = createSignal(true);
   let transcriptEl!: HTMLDivElement;
 
@@ -144,7 +137,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                 ref={(el) => {
                   transcriptEl = el;
                 }}
-                safeBottom={promptEmpty() && !showFooter()}
+                safeBottom={promptEmpty()}
               >
                 <HarnessScopeContext.Provider value={props.scope}>
                   <Timeline
@@ -201,22 +194,6 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                   onRespond={respond}
                 />
               </div>
-              <Show when={showFooter()}>
-                <DialogFooter
-                  class={styles.footer}
-                  start={<span class={styles.footerHint}>Open thread to reply</span>}
-                >
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={props.opening}
-                    onClick={() => props.onOpen()}
-                  >
-                    Open thread
-                    <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
-                  </Button>
-                </DialogFooter>
-              </Show>
             </>
           )}
         </Match>

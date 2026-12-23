@@ -78,7 +78,10 @@ afterEach(() => {
 });
 
 const openButton = (root: ParentNode) =>
-  [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Open thread") ?? null;
+  [...root.querySelectorAll("button")].find(
+    (b) =>
+      b.getAttribute("aria-label") === "Open thread" || b.textContent?.trim() === "Open thread",
+  ) ?? null;
 const bashPrompt = (): Partial<RenAgent> => ({
   status: "running",
   pendingPermissions: [
@@ -157,48 +160,78 @@ async function openPeek(
 
 describe("ThreadPeekDialog", () => {
   it("handles archived, unknown local, and offline remote host peek states", async () => {
-    const arch = await openPeek(archived);
-    expect([arch.header.textContent, arch.body.textContent?.includes("Restore thread")]).toEqual([
-      "Ship the release",
-      true,
-    ]);
+    const arch = await openPeek(archived, { canOpen: true });
+    expect([
+      arch.header.textContent,
+      arch.body.textContent?.includes("Restore thread"),
+      openButton(arch.dialog),
+    ]).toEqual(["Ship the release", true, null]);
     dispose!();
 
-    const unknown = await openPeek(null);
+    const unknown = await openPeek(null, { canOpen: true });
     expect([
       contentHostId(unknown.body),
       unknown.body.textContent?.includes("Unknown thread"),
-    ]).toEqual([null, true]);
+      openButton(unknown.dialog),
+    ]).toEqual([null, true, null]);
     dispose!();
 
     const offline = await openPeek(null, {
       id: `srv_gpu:${ID}`,
       hostLabel: "GPU Box",
       hostOffline: "GPU Box is offline",
+      canOpen: true,
     });
     expect([
       offline.header.querySelector("[data-account-tag]")?.textContent,
       offline.body.textContent?.includes("GPU Box is offline"),
       offline.request.mock.calls.length,
-    ]).toEqual(["GPU Box", true, 0]);
+      openButton(offline.dialog),
+    ]).toEqual(["GPU Box", true, 0, null]);
   });
 
-  it("opens from the footer or Cmd+Enter when allowed, pauses while promoting, and drops the footer otherwise", async () => {
+  it("opens from the header or Cmd/Ctrl+Enter when allowed, shortens on mobile, and hides when locked", async () => {
     const onOpen = vi.fn();
     const t = await openPeek(liveThread(), { canOpen: true, onOpen });
-    expect(t.body.querySelector("[data-safe-bottom]")).toBeNull();
-    openButton(t.body)!.click();
+    const closeBtn = t.dialog.querySelector<HTMLButtonElement>('button[aria-label="Close peek"]')!;
+    const desktopBtn = openButton(t.dialog)!;
+    expect(openButton(t.body)).toBeNull();
+    expect(t.dialog.textContent).not.toContain("Open thread to reply");
+    expect(desktopBtn.textContent?.trim()).toBe("Open thread");
+    expect(desktopBtn.getAttribute("aria-label")).toBeNull();
+    expect(desktopBtn.nextElementSibling).toBe(closeBtn);
+    expect(t.body.querySelector("[data-safe-bottom]")).not.toBeNull();
+    desktopBtn.click();
     t.dialog.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
     );
-    expect(onOpen).toHaveBeenCalledTimes(2);
+    t.dialog.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
+    );
+    expect(onOpen).toHaveBeenCalledTimes(3);
     expect(onOpen).toHaveBeenCalledWith(ID);
     t.peek.promote(() => {});
-    expect(openButton(t.body)!.disabled).toBe(true);
+    expect(desktopBtn.disabled).toBe(true);
     t.dialog.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
     );
-    expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(onOpen).toHaveBeenCalledTimes(3);
+    dispose!();
+
+    onOpen.mockClear();
+    const mobile = await openPeek(liveThread(), { isMobile: true, canOpen: true, onOpen });
+    const mobileClose = mobile.dialog.querySelector<HTMLButtonElement>(
+      'button[aria-label="Close peek"]',
+    )!;
+    const mobileBtn = openButton(mobile.dialog)!;
+    expect(openButton(mobile.body)).toBeNull();
+    expect(mobileBtn.textContent?.trim()).toBe("Open");
+    expect(mobileBtn.getAttribute("aria-label")).toBe("Open thread");
+    expect(mobileBtn.nextElementSibling).toBe(mobileClose);
+    expect(mobile.body.querySelector("[data-safe-bottom]")).not.toBeNull();
+    mobileBtn.click();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith(ID);
     dispose!();
 
     const locked = await openPeek(liveThread());
@@ -238,34 +271,43 @@ describe("ThreadPeekDialog", () => {
     expect(body.querySelector("[data-safe-bottom]")).not.toBeNull();
   });
 
-  it("keeps one bottom bar at a time as a prompt enters, fails, and exits, and returns focus to the dialog", async () => {
+  it("keeps the header Open action visible and hands off safe-area bottom as a prompt enters, fails, and exits", async () => {
     const [thread, setThread] = createSignal<RenAgent | null>(liveThread());
+    const onOpen = vi.fn();
     const onRespond = vi.fn(() => Promise.reject(new Error("Host went away")));
     const { dialog, body } = await openPeek(thread, {
       client: fakeTimelineClient(),
       isMobile: true,
       canOpen: true,
+      onOpen,
       onRespond,
     });
-    openButton(body)!.focus();
+    expect(openButton(dialog)).not.toBeNull();
+    expect(body.querySelector("[data-safe-bottom]")).not.toBeNull();
     setThread(liveThread(bashPrompt()));
-    expect(openButton(body)).toBeNull();
-    await vi.waitFor(() => expect(document.activeElement).toBe(dialog));
+    expect(openButton(dialog)).not.toBeNull();
+    expect(body.querySelector("[data-safe-bottom]")).toBeNull();
+    openButton(dialog)!.click();
+    expect(onOpen).toHaveBeenCalledTimes(1);
     [...body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Allow")!.click();
     await vi.waitFor(() => expect(body.textContent).toContain("Host went away"));
+    expect(openButton(dialog)).not.toBeNull();
     setThread(liveThread());
     await new Promise((r) => setTimeout(r, PRESENCE_EXIT_MS + 40));
-    expect([openButton(body), body.querySelector("[data-safe-bottom]")]).toEqual([null, null]);
-    [...body.querySelectorAll("button")]
-      .find((b) => b.getAttribute("aria-label")?.startsWith("Dismiss"))!
-      .click();
-    expect([Boolean(openButton(body)), body.querySelector("[data-safe-bottom]")]).toEqual([
+    expect([Boolean(openButton(dialog)), body.querySelector("[data-safe-bottom]")]).toEqual([
       true,
       null,
     ]);
+    [...body.querySelectorAll("button")]
+      .find((b) => b.getAttribute("aria-label")?.startsWith("Dismiss"))!
+      .click();
+    expect([
+      Boolean(openButton(dialog)),
+      Boolean(body.querySelector("[data-safe-bottom]")),
+    ]).toEqual([true, true]);
   });
 
-  it("keeps the footer when a response fails after stepping back to another thread", async () => {
+  it("ignores a late prompt error and preserves safe-area bottom after stepping back to another thread", async () => {
     const child = "bbbbbbbb-1111-4111-8111-111111111111";
     const [thread, setThread] = createSignal<RenAgent | null>(liveThread());
     let fail!: (err: Error) => void;
@@ -275,7 +317,7 @@ describe("ThreadPeekDialog", () => {
           fail = reject;
         }),
     );
-    const { body, peek } = await openPeek(thread, {
+    const { dialog, body, peek } = await openPeek(thread, {
       client: fakeTimelineClient(),
       canOpen: true,
       onRespond,
@@ -288,12 +330,13 @@ describe("ThreadPeekDialog", () => {
     setThread(liveThread());
     peek.back();
     fail(new Error("Host went away"));
-    await vi.waitFor(() => expect(openButton(body)).not.toBeNull());
+    await vi.waitFor(() => expect(openButton(dialog)).not.toBeNull());
     await new Promise((r) => setTimeout(r, PRESENCE_EXIT_MS + 40));
-    expect([body.textContent?.includes("Host went away"), Boolean(openButton(body))]).toEqual([
-      false,
-      true,
-    ]);
+    expect([
+      body.textContent?.includes("Host went away"),
+      Boolean(openButton(dialog)),
+      Boolean(body.querySelector("[data-safe-bottom]")),
+    ]).toEqual([false, true, true]);
   });
 
   it("updates remote header, Default account tag, and model glyph reactively when catalog loads", async () => {
@@ -400,7 +443,7 @@ describe("ThreadPeekDialog", () => {
           finishRestore = resolve;
         }),
     );
-    const { body } = await openPeek(thread, {
+    const { dialog, body } = await openPeek(thread, {
       client: fakeTimelineClient([
         { type: "user_message", text: "Restored message", messageId: "u1" },
       ]),
@@ -414,10 +457,11 @@ describe("ThreadPeekDialog", () => {
     setThread(liveThread({ title: "Ship the release" }));
     await Promise.resolve();
     expect(body.textContent).toContain("Archived thread");
-    expect(openButton(body)).toBeNull();
+    expect(openButton(dialog)).toBeNull();
 
     finishRestore();
-    await vi.waitFor(() => expect(openButton(body)).not.toBeNull());
+    await vi.waitFor(() => expect(openButton(dialog)).not.toBeNull());
+    expect(openButton(body)).toBeNull();
     await vi.waitFor(() => expect(body.textContent).toContain("Restored message"));
   });
 });

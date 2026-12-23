@@ -67,20 +67,3 @@
 .prompt[data-empty] {
   padding: 0;
 }
-
-.footer {
-  --footer-ink-x: var(--pad-surface-x);
-  background: var(--bg-raised);
-}
-
-.footerHint {
-  margin-inline-start: calc(var(--footer-ink-x) - var(--footer-pad-x));
-  color: var(--text-muted);
-}
-
-@media (max-width: 767px) {
-  .footer {
-    margin-bottom: calc(-1 * var(--sheet-overshoot));
-    padding-bottom: calc(10px + var(--reading-safe-bottom) + var(--sheet-overshoot));
-  }
-}
