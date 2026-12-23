@@ -281,6 +281,16 @@
   padding-bottom: calc(var(--safe-bottom) + var(--sheet-overshoot));
 }
 
+.sheet[data-short] .sheetBody:not([data-view="form"]) {
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.sheet[data-short] .sheetBody:not([data-view="form"]) .scroll {
+  flex: 1 0 auto;
+  overflow: visible;
+}
+
 .sheet[data-short] .searchWrap {
   padding: 4px var(--pad-popover-field) 4px;
 }

@@ -218,6 +218,8 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 }
 
 .sectionHeaderHidden .identityTag {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
   color: var(--text-muted);
 }
 
@@ -442,7 +444,8 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 }
 
 .metaRow.rowHidden .apiKeyOn {
-  background: var(--bg-control);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
   color: var(--text-muted);
 }
 
