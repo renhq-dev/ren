@@ -360,15 +360,6 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       if (cancelReleaseAbort === ac) cancelReleaseAbort = null;
       ac.abort();
     };
-    window.addEventListener(
-      "click",
-      (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        stop();
-      },
-      { capture: true, signal: ac.signal },
-    );
     const onEnd = (ev: PointerEvent) => {
       if (ev.pointerId !== cancelledPointerId) return;
       stop();

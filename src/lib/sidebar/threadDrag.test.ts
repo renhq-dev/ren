@@ -423,8 +423,11 @@ describe("createSidebarDragController state machine", () => {
     const esc = Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" });
     win.dispatchEvent(esc);
     vi.advanceTimersByTime(500);
+    const keyboardClick = Object.assign(new Event("click", { cancelable: true }), { detail: 0 });
+    win.dispatchEvent(keyboardClick);
+    expect(keyboardClick.defaultPrevented).toBe(false);
     dispatchPointer(win, "pointerup", 100, 96);
-    const delayedClick = new Event("click", { cancelable: true });
+    const delayedClick = Object.assign(new Event("click", { cancelable: true }), { detail: 1 });
     win.dispatchEvent(delayedClick);
     expect(delayedClick.defaultPrevented).toBe(true);
     h.controller.dispose();
