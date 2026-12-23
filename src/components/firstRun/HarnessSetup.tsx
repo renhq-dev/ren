@@ -7,6 +7,7 @@ import SquareCode from "lucide-solid/icons/square-code";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import { createAction } from "../../lib/actionStatus";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { groupHarnessesByParent } from "../../lib/harnesses/harnessAccounts";
 import type { Harness } from "../../lib/harnesses/harnessesAdmin";
 import { describeHarnessSetup } from "../../lib/harnesses/harnessSetup";
 import { getHarnessesStore, type HarnessesStore } from "../../lib/harnesses/harnessesStore";
@@ -85,6 +86,20 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
     const current = state();
     return current.kind === "blocked" ? current.harnesses : null;
   });
+  const grouped = createMemo(() =>
+    groupHarnessesByParent(props.store.harnesses() ?? [], props.store.accounts?.() ?? []),
+  );
+  const settingsHarnessId = (provider: string) => {
+    const clean = provider.trim().toLowerCase();
+    for (const [parentId, accounts] of grouped().accountsByParent) {
+      if (!accounts.some((account) => account.id.trim().toLowerCase() === clean)) continue;
+      const parent = grouped().topLevel.find(
+        (harness) => harness.provider.trim().toLowerCase() === parentId,
+      );
+      if (parent) return parent.provider;
+    }
+    return provider;
+  };
   const place = () => props.hostLabel ?? "this host";
   const check = createAction(() => props.store.refresh());
   let rootEl: HTMLDivElement | undefined;
@@ -270,7 +285,12 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                         <button
                           type="button"
                           class={styles.blockedOpen}
-                          onClick={(e) => props.onOpenHarness(harness().provider, e.currentTarget)}
+                          onClick={(e) =>
+                            props.onOpenHarness(
+                              settingsHarnessId(harness().provider),
+                              e.currentTarget,
+                            )
+                          }
                         >
                           <AcpIcon
                             harnessId={harness().provider}

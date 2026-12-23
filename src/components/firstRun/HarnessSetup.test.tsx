@@ -178,6 +178,40 @@ describe("HarnessSetup", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(button(root, "Open harnesses")));
   });
 
+  it("routes a blocked alternate account to its parent harness detail page", () => {
+    const { root, onOpenHarness } = mount(
+      [
+        harness("claude", {
+          label: "Claude Code",
+          enabled: true,
+          status: "error",
+          error: "spawn claude EACCES",
+        }),
+        harness("claude-work", {
+          label: "Work",
+          enabled: true,
+          status: "error",
+          error: "not signed in",
+        }),
+      ],
+      details("installed", "claude", "claude-work"),
+      {
+        accounts: () => [
+          {
+            id: "claude-work",
+            parentHarnessId: "claude",
+            label: "Work",
+            configDir: "~/.claude-work",
+            enabled: true,
+          },
+        ],
+      },
+    );
+    const openWork = button(root, "Work Open")!;
+    openWork.click();
+    expect(onOpenHarness).toHaveBeenCalledExactlyOnceWith("claude", openWork);
+  });
+
   it("offers a retry when harnesses can't be read", () => {
     const { root } = mount(null, undefined, { loadError: () => "Timed out" });
     expect(root.textContent).toContain("Timed out");

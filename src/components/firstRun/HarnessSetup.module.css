@@ -104,6 +104,14 @@
 }
 
 @media (max-width: 767px) {
+  .blocked {
+    padding-top: 0;
+  }
+
+  .blockedOpen {
+    min-height: 44px;
+  }
+
   .retry {
     min-height: 44px;
     padding-inline: var(--space-4);
