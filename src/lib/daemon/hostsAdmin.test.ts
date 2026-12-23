@@ -3,6 +3,7 @@ import { parseHostTarget } from "@ren/protocol/host-target";
 import { describe, expect, test } from "vitest";
 import {
   buildHostFacts,
+  describeHostError,
   describeHostStatus,
   describeVersionDrift,
   normalizeHostConnection,
@@ -108,5 +109,35 @@ describe("host status", () => {
       { label: "Version", value: "v0.21.4", detail: "(abc12345)", mono: true },
     ]);
     expect(live.map(({ label }) => label)).toContain("Listen");
+  });
+
+  test("translates daemon host error codes into host-facing copy and keeps other messages", () => {
+    for (const [code, raw] of [
+      ["server_id_mismatch", "Daemon identity changed."],
+      ["self_host", "This connection reaches this daemon."],
+      ["duplicate_host", "Another registration already owns this daemon."],
+      ["unsupported_capability", "Update the destination daemon to use connected hosts."],
+    ] as const) {
+      const text = describeHostError({ code, message: raw });
+      expect(text).toBeTruthy();
+      expect(text).not.toMatch(/\bdaemon\b/i);
+    }
+    expect(
+      buildHostFacts(
+        host({
+          status: "error",
+          error: { code: "self_host", message: "This connection reaches this daemon." },
+        }),
+        now,
+      ),
+    ).toContainEqual({
+      label: "Error",
+      value: "This connection reaches the primary host. Remove it or replace the connection.",
+      danger: true,
+    });
+    expect(describeHostError({ code: "auth_failed", message: "Authentication rejected." })).toBe(
+      "Authentication rejected.",
+    );
+    expect(describeHostError(null)).toBeNull();
   });
 });

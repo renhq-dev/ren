@@ -16,6 +16,7 @@ import { PRIMARY_HOST_LABEL } from "../../lib/daemon/hostOptions";
 import { hostDisplayLabel } from "../../lib/daemon/hostRef";
 import {
   buildHostFacts,
+  describeHostError,
   describeHostStatus,
   describeVersionDrift,
   hasPendingRetryCountdown,
@@ -635,7 +636,8 @@ export default function HostsSettings(props: HostsSettingsProps) {
                           {(host) => {
                             const status = createMemo(() => describeHostStatus(host(), nowMs()));
                             const note = () =>
-                              (status().tone === "error" && host().error?.message) || null;
+                              (status().tone === "error" && describeHostError(host().error)) ||
+                              null;
                             const showWord = () =>
                               status().tone !== "online" && status().tone !== "disabled" && !note();
                             const retry = () =>

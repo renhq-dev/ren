@@ -1,4 +1,5 @@
 import type { HostSummary } from "@ren/client";
+import { errorText } from "../errorText";
 import type { Fact } from "../harnesses/harnessesAdmin";
 import { isNewerVersion } from "../platform/releaseCheck";
 import { hostDisplayLabel } from "./hostRef";
@@ -99,6 +100,20 @@ export function describeVersionDrift(
     : null;
 }
 
+const HOST_ERROR_MESSAGES: Partial<Record<string, string>> = {
+  server_id_mismatch: "Host identity changed. Verify this host and replace its connection.",
+  self_host: "This connection reaches the primary host. Remove it or replace the connection.",
+  duplicate_host: "Another entry already connects to this host. Remove the duplicate.",
+  unsupported_capability: "Update ren on this host to connect it. Retrying automatically.",
+};
+
+export function describeHostError(error: HostSummary["error"] | null | undefined): string | null {
+  if (!error) return null;
+  const mapped = HOST_ERROR_MESSAGES[error.code];
+  if (mapped) return mapped;
+  return errorText(error.message, { fallback: "" }) || null;
+}
+
 export function buildHostFacts(
   host: HostSummary,
   nowMs: number,
@@ -122,8 +137,9 @@ export function buildHostFacts(
   } else if (host.version) {
     facts.push({ label: "Version", value: host.version, mono: true });
   }
-  if (host.error?.message) {
-    facts.push({ label: "Error", value: host.error.message, danger: true });
+  const error = describeHostError(host.error);
+  if (error) {
+    facts.push({ label: "Error", value: error, danger: true });
   }
   return facts;
 }

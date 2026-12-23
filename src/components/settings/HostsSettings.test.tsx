@@ -172,6 +172,25 @@ describe("HostsSettings contract", () => {
     expect(updateHost).toHaveBeenCalledWith("reg_gpu", { enabled: false });
   });
 
+  it("translates daemon host error codes in both the list row and detail view", async () => {
+    const selfError: HostSummary = {
+      ...PEER_ERROR,
+      registrationId: "reg_self",
+      label: "Loopback",
+      error: { code: "self_host", message: "This connection reaches this daemon." },
+    };
+    const { view: hosts } = mountHosts([selfError]);
+    await settle();
+    const rowText = container.querySelector('[data-host-row="reg_self"]')?.textContent ?? "";
+    expect(rowText).toContain("This connection reaches the primary host.");
+    expect(rowText).not.toMatch(/\bdaemon\b/i);
+
+    hosts.click('[data-host-row="reg_self"] button:not([role=switch])');
+    await settle();
+    expect(container.textContent).toContain("This connection reaches the primary host.");
+    expect(container.textContent).not.toMatch(/\bdaemon\b/i);
+  });
+
   it("keeps Add host in the header, disabled, while disconnected", async () => {
     mountHosts(undefined, { connected: false });
     await settle();
