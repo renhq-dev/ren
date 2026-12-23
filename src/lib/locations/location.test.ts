@@ -1,0 +1,309 @@
+import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import { describe, expect, it } from "vitest";
+import {
+  buildProjectList,
+  buildWorktreeList,
+  compactPathTail,
+  describeLocationRows,
+  describeMainCheckout,
+  describeProjectPill,
+  describeWorktreePill,
+  isChoiceSelected,
+  isProjectChoiceSelected,
+  newThreadLocationKind,
+  parseRepoRemote,
+  pathBasename,
+  projectLocationKind,
+  resolveThreadLocation,
+  splitNameTail,
+  resolveLocationKind,
+} from "./location";
+import { formatHomePath } from "../links";
+import { buildNewThreadCatalog } from "./locationCatalog";
+
+const makeWorkspace = (overrides: Partial<RenWorkspace>): RenWorkspace => ({
+  id: "wks_1",
+  projectId: "prj_1",
+  projectDisplayName: "repo",
+  projectRootPath: "/Users/dev/Developer/repo",
+  workspaceDirectory: "/Users/dev/Developer/repo",
+  projectKind: "git",
+  workspaceKind: "worktree",
+  name: "repo",
+  status: "done",
+  statusEnteredAt: null,
+  activityAt: null,
+  archivingAt: null,
+  gitRuntime: null,
+  ...overrides,
+});
+
+describe("pathBasename", () => {
+  it("names a path's last part, and stays empty for a root so labels use their fallback", () => {
+    expect(["/a/b", "/a/b/", "b", "/", ""].map(pathBasename)).toEqual(["b", "b", "b", "", ""]);
+  });
+});
+
+describe("splitNameTail", () => {
+  it("keeps the last separator-led segment of a long name whole so truncation spares it", () => {
+    expect(splitNameTail("feat/very-long-branch-name-for-testing-on-360px")).toEqual({
+      head: "feat/very-long-branch-name-for",
+      tail: "-testing-on-360px",
+    });
+    expect(splitNameTail("acme/ui-sidebars")).toEqual({ head: "acme", tail: "/ui-sidebars" });
+    expect(splitNameTail("main")).toEqual({ head: "main", tail: "" });
+    expect(splitNameTail("#4821")).toEqual({ head: "#4821", tail: "" });
+    expect(splitNameTail("feat/abcdefghijklmnopqrstuvwxyz0123456789")).toEqual({
+      head: "feat/abcdefghijklmnopqrstuvwxyz0123456789",
+      tail: "",
+    });
+  });
+});
+
+describe("location resolver & remote parsing", () => {
+  it("normalizes home paths, compacts worktree tails, and parses GitHub/GitLab remotes only", () => {
+    expect(formatHomePath("/Users/dev/Developer/ren")).toBe("~/Developer/ren");
+    expect(formatHomePath("/home/dev/.ren-daemon/worktrees/w1/slug")).toBe(
+      "~/.ren-daemon/worktrees/w1/slug",
+    );
+    expect(compactPathTail("~/.ren-daemon/worktrees/a1b2c3d4/tearful-stingray")).toBe(
+      "…/tearful-stingray",
+    );
+    expect(parseRepoRemote("git@github.com:acme/app.git")).toEqual({
+      host: "github",
+      slug: "acme/app",
+      url: "https://github.com/acme/app",
+    });
+    expect(parseRepoRemote("https://gitlab.com/org/platform/api.git")).toEqual({
+      host: "gitlab",
+      slug: "org/platform/api",
+      url: "https://gitlab.com/org/platform/api",
+    });
+    expect(parseRepoRemote("ssh://git@gitlab.com:2222/org/repo.git")?.host).toBe("gitlab");
+    for (const bad of [
+      "https://github.com/a/b/tree",
+      "https://gitlab.com/repo.git",
+      "git@bitbucket.org:org/repo.git",
+      "/Users/dev/ren",
+      null,
+    ]) {
+      expect(parseRepoRemote(bad)).toBeNull();
+    }
+  });
+
+  it("resolves worktree, main checkout, directory, and missing-workspace metadata", () => {
+    const wt = makeWorkspace({
+      projectDisplayName: "acme-app",
+      projectRootPath: "/Users/dev/Developer/acme-app",
+      workspaceDirectory: "/Users/dev/.ren-daemon/worktrees/x/quail",
+      worktreeSlug: "quail",
+      branch: "dev/radar",
+      diffStat: { additions: 12, deletions: 4 },
+      gitRuntime: {
+        currentBranch: "dev/radar",
+        remoteUrl: "git@github.com:acme/acme-app.git",
+        isDirty: true,
+        aheadBehind: { ahead: 2, behind: 5 },
+      },
+    });
+    expect(
+      resolveThreadLocation({ cwd: "/Users/dev/.ren-daemon/worktrees/x/quail/packages/app" }, wt),
+    ).toMatchObject({
+      repoSlug: "acme/acme-app",
+      kind: "worktree",
+      pathLabel: "…/app",
+      isDirty: true,
+      aheadCount: 2,
+      behindCount: 5,
+    });
+    const onDefaultBranch = makeWorkspace({
+      workspaceKind: "local_checkout",
+      branch: "main",
+      gitRuntime: {
+        currentBranch: "main",
+        isDirty: false,
+        aheadBehind: null,
+        aheadOfOrigin: 1,
+        behindOfOrigin: 3,
+      },
+    });
+    expect(
+      resolveThreadLocation({ cwd: "/Users/dev/Developer/acme-app" }, onDefaultBranch),
+    ).toMatchObject({ aheadCount: 1, behindCount: 3 });
+    expect(resolveThreadLocation({ cwd: "/Users/dev/Desktop/scratch" }, null)).toMatchObject({
+      repoLabel: null,
+      kind: "directory",
+      pathLabel: "~/Desktop/scratch",
+      isGit: false,
+    });
+    expect(resolveLocationKind({ workspaceKind: "local_checkout" })).toBe("main");
+    expect(resolveLocationKind(null)).toBe("directory");
+    expect([projectLocationKind(true), projectLocationKind(false)]).toEqual(["main", "directory"]);
+  });
+});
+
+describe("location lists, pills, and Details rows", () => {
+  const project = (id: string, kind: "git" | "non_git" = "git") =>
+    ({
+      projectId: id,
+      projectDisplayName: id,
+      projectRootPath: `/Users/h/Developer/${id}`,
+      projectKind: kind,
+    }) as RenProject;
+  const ws = (id: string, projectId: string, overrides: Partial<RenWorkspace> = {}) =>
+    makeWorkspace({
+      id,
+      projectId,
+      projectDisplayName: projectId,
+      projectRootPath: `/Users/h/Developer/${projectId}`,
+      workspaceDirectory: `/Users/h/.ren-daemon/worktrees/a1b2/${id}`,
+      worktreeSlug: id,
+      branch: id,
+      baseBranch: "refs/remotes/origin/main",
+      ...overrides,
+    });
+
+  const entries = [
+    ws("stacked", "ren"),
+    ws("config-main", "toolkit", {
+      workspaceKind: "local_checkout",
+      workspaceDirectory: "/Users/h/Developer/toolkit",
+      worktreeSlug: undefined,
+      branch: "main",
+      baseBranch: undefined,
+    }),
+    ws("notes-root", "notes", {
+      projectKind: "non_git",
+      workspaceKind: "directory",
+      workspaceDirectory: "/Users/h/Developer/notes",
+      branch: null,
+      name: "journal",
+    }),
+  ];
+  const agents = entries.map(
+    (w) =>
+      ({
+        id: `a-${w.id}`,
+        workspaceId: w.id,
+        labels: {},
+        createdAt: "2026-12-15T09:00:00Z",
+        updatedAt: "2026-12-15T09:00:00Z",
+      }) as RenAgent,
+  );
+  const catalog = buildNewThreadCatalog(
+    [project("ren"), project("toolkit"), project("notes", "non_git"), project("dotfiles")],
+    entries,
+    agents,
+  );
+
+  it("reports how stale the main checkout is", () => {
+    const mainFor = (gitRuntime: RenWorkspace["gitRuntime"]) => {
+      const root = ws("root", "ren", {
+        workspaceKind: "local_checkout",
+        workspaceDirectory: "/Users/h/Developer/ren",
+        worktreeSlug: undefined,
+        branch: "main",
+        baseBranch: undefined,
+        gitRuntime,
+      });
+      return buildWorktreeList(buildNewThreadCatalog([project("ren")], [root], []), "ren")!.main;
+    };
+    const stale = mainFor({
+      currentBranch: "main",
+      isDirty: true,
+      aheadBehind: null,
+      aheadOfOrigin: 0,
+      behindOfOrigin: 5,
+    });
+    expect(stale).toMatchObject({ aside: "main", behindCount: 5, isDirty: true });
+    expect(describeMainCheckout(stale)).toBe("main, 5 behind\nUncommitted changes");
+    const fresh = mainFor({
+      currentBranch: "main",
+      isDirty: false,
+      aheadBehind: null,
+      aheadOfOrigin: 0,
+      behindOfOrigin: 0,
+    });
+    expect(fresh).toMatchObject({ aside: "main", behindCount: 0, isDirty: false });
+    expect(describeMainCheckout(fresh)).toBe("");
+  });
+
+  it("builds project/worktree lists, searches them, resolves pills, and checks selection", () => {
+    const list = buildProjectList(catalog, "");
+    expect([list.active.map((p) => p.label), list.dormant.map((p) => p.label)]).toEqual([
+      ["notes", "ren", "toolkit"],
+      ["dotfiles"],
+    ]);
+    expect(buildProjectList(catalog, "journal").active.map((p) => p.label)).toEqual(["notes"]);
+
+    const renWt = buildWorktreeList(catalog, "ren", "", "main")!;
+    expect([renWt.newWorktree.title, renWt.main.title, renWt.existing.map((c) => c.title)]).toEqual(
+      ["New worktree", "Main checkout", ["stacked"]],
+    );
+    expect(buildWorktreeList(catalog, "notes")).toBeNull();
+    expect(
+      isChoiceSelected(renWt.main, {
+        kind: "directory",
+        projectId: "ren",
+        directoryPath: "/Users/h/Developer/ren/",
+      }),
+    ).toBe(true);
+    expect(
+      isChoiceSelected(renWt.main, {
+        kind: "directory",
+        directoryPath: "/Users/h/Developer/ren",
+        serverId: "peer",
+      }),
+    ).toBe(false);
+
+    expect(
+      describeProjectPill(
+        { kind: "directory", projectId: "notes", directoryPath: "/Users/h/Developer/notes/drafts" },
+        catalog,
+      ).label,
+    ).toBe("drafts");
+    expect(
+      isProjectChoiceSelected(
+        list.active.find((p) => p.projectId === "notes")!,
+        { kind: "workspace", workspaceId: "notes-root" },
+        catalog,
+      ),
+    ).toBe(true);
+    expect(
+      describeWorktreePill(
+        { kind: "worktree", projectId: "ren" },
+        catalog,
+        { mode: "checkout-pr", prNumber: 412 },
+        "main",
+      ).label,
+    ).toBe("PR #412");
+    expect(newThreadLocationKind({ kind: "workspace", workspaceId: "config-main" }, catalog)).toBe(
+      "main",
+    );
+  });
+
+  it("formats Details rows for worktree, main, planned, and directory", () => {
+    const row = (kind: "worktree" | "main" | "directory", rawCwd: string, extra = {}) =>
+      describeLocationRows({
+        kind,
+        rawCwd,
+        pathLabel: "x",
+        rootPath: "/Users/h/code/project",
+        repoLabel: "project",
+        repoUrl: null,
+        ...extra,
+      });
+    expect(
+      row("worktree", "/Users/h/.ren-daemon/worktrees/x/p", { pathLabel: "p" }).location,
+    ).toMatchObject({ kind: "worktree", tag: "Worktree" });
+    expect(row("main", "/Users/h/code/project/").location).toMatchObject({
+      kind: "main",
+      label: "Main checkout",
+    });
+    expect(row("worktree", "", { pathLabel: "New worktree" }).location?.path).toBe("");
+    expect(row("directory", "/Users/h/code/project")).toEqual({
+      project: { path: "/Users/h/code/project", tooltip: "~/code/project" },
+      location: null,
+    });
+  });
+});

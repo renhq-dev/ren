@@ -1,0 +1,148 @@
+import { batch, createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import type { RenAgentBackgroundWorkItem } from "@ren/client";
+import {
+  resolveWaitingPeers,
+  selectRunningHarnessSubagents,
+  sortSubagents,
+  type WaitingPeer,
+} from "./activeWork";
+import { errorText } from "../errorText";
+import { crossHostLabel } from "../daemon/hostRef";
+import type { HarnessSubagentInfo, RenDaemonClient } from "../daemon/daemon";
+import { sortHarnessSubagents } from "./harnessSubagents";
+import type { SidebarNode } from "../sidebar/sidebar";
+import { resolveSubscriptionRows, type SubscriptionRows } from "./subscriptions";
+
+export interface ThreadRelations {
+  subagents: Accessor<SidebarNode[]>;
+  subagentHostLabel: (threadId: string) => string | null;
+  waitingPeers: Accessor<WaitingPeer[]>;
+  subscriptions: Accessor<SubscriptionRows>;
+  harnessSubagents: Accessor<HarnessSubagentInfo[]>;
+  runningHarnessSubagents: Accessor<HarnessSubagentInfo[]>;
+}
+
+export interface ThreadActivityStore extends ThreadRelations {
+  bgItems: Accessor<RenAgentBackgroundWorkItem[]>;
+  bgKnown: Accessor<boolean>;
+  stoppingIds: Accessor<Record<string, boolean>>;
+  stopWork: (threadId: string, item: RenAgentBackgroundWorkItem) => Promise<void>;
+  stopError: Accessor<string | null>;
+  clearStopError: () => void;
+}
+
+const bgWorkCache = new Map<string, RenAgentBackgroundWorkItem[]>();
+
+interface ThreadRelationsOptions {
+  threadId: Accessor<string | null>;
+  node: Accessor<SidebarNode | null>;
+  findNode: (threadId: string) => SidebarNode | undefined;
+  primaryHostId: Accessor<string | null>;
+  hostLabelFor: (hostId: string | null) => string | null;
+  harnessSubagents: Accessor<readonly HarnessSubagentInfo[]>;
+}
+
+export function createThreadRelations(options: ThreadRelationsOptions): ThreadRelations {
+  const subagents = createMemo(() => sortSubagents(options.node()?.children ?? []));
+  const subagentHostLabel = (threadId: string) =>
+    crossHostLabel(threadId, options.threadId(), options.hostLabelFor);
+  const waitingPeers = createMemo(() =>
+    resolveWaitingPeers(options.node(), options.findNode, options.primaryHostId()),
+  );
+  const subscriptions = createMemo(() =>
+    resolveSubscriptionRows(options.node(), options.findNode, options.primaryHostId()),
+  );
+  const harnessSubagents = createMemo(() => sortHarnessSubagents(options.harnessSubagents()));
+  const runningHarnessSubagents = createMemo(() =>
+    selectRunningHarnessSubagents(harnessSubagents()),
+  );
+  return {
+    subagents,
+    subagentHostLabel,
+    waitingPeers,
+    subscriptions,
+    harnessSubagents,
+    runningHarnessSubagents,
+  };
+}
+
+export function createThreadActivityStore(
+  options: ThreadRelationsOptions & {
+    client: Accessor<RenDaemonClient | null>;
+    clientEpoch: Accessor<number>;
+  },
+): ThreadActivityStore {
+  const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([]);
+  const [bgKnownId, setBgKnownId] = createSignal<string | null>(null);
+  const [stoppingIds, setStoppingIds] = createSignal<Record<string, boolean>>({});
+  const [stopError, setStopError] = createSignal<string | null>(null);
+
+  createEffect(() => {
+    const client = options.client();
+    void options.clientEpoch();
+    const threadId = options.threadId();
+    const cached = threadId ? bgWorkCache.get(threadId) : undefined;
+    batch(() => {
+      setBgItems(cached ?? []);
+      setBgKnownId(cached || !client ? threadId : null);
+      setStoppingIds({});
+      setStopError(null);
+    });
+    if (!client || !threadId) return;
+
+    let active = true;
+    let unsub: (() => void) | null = null;
+    try {
+      unsub = client.subscribeBackgroundWork(threadId, (list) => {
+        if (!active) return;
+        bgWorkCache.set(threadId, list);
+        batch(() => {
+          setBgItems(list);
+          setBgKnownId(threadId);
+        });
+      });
+    } catch {
+      setBgKnownId(threadId);
+    }
+
+    onCleanup(() => {
+      active = false;
+      unsub?.();
+    });
+  });
+
+  const relations = createThreadRelations(options);
+
+  const stopWork = async (targetId: string, item: RenAgentBackgroundWorkItem) => {
+    const client = options.client();
+    if (!client || targetId !== options.threadId() || !item.canStop || stoppingIds()[item.id])
+      return;
+    setStopError(null);
+    setStoppingIds((prev) => ({ ...prev, [item.id]: true }));
+    try {
+      await client.agents.ref(targetId).backgroundWork.stop(item);
+    } catch (err) {
+      if (options.threadId() === targetId) {
+        setStopError(errorText(err));
+      }
+    } finally {
+      if (options.threadId() === targetId) {
+        setStoppingIds((prev) => {
+          const next = { ...prev };
+          delete next[item.id];
+          return next;
+        });
+      }
+    }
+  };
+
+  return {
+    ...relations,
+    bgItems,
+    bgKnown: () => bgKnownId() === options.threadId(),
+    stoppingIds,
+    stopWork,
+    stopError,
+    clearStopError: () => setStopError(null),
+  };
+}

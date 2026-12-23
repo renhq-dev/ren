@@ -1,0 +1,401 @@
+import {
+  batch,
+  createComputed,
+  createEffect,
+  createMemo,
+  createSignal,
+  getOwner,
+  onCleanup,
+  runWithOwner,
+} from "solid-js";
+import type { RenWorkspace } from "@ren/client";
+import type { SchedulesSettingsData } from "../../components/settings/schedules/SchedulesSettings";
+import type { HostsSettingsData } from "../../components/settings/HostsSettings";
+import type { ProfilesSettingsData } from "../../components/settings/ProfilesSettings";
+import type { SettingsHostScope } from "../../components/settings/SettingsNav";
+import type {
+  ProjectDefaults,
+  SettingsEntryPage,
+  SettingsTab,
+  SettingsView,
+} from "../../components/settings/SettingsDialog";
+import { createDeferredClose } from "../interaction/dialog";
+import {
+  buildHostOptions,
+  hostIdFromValue,
+  hostValue,
+  PRIMARY_HOST_VALUE,
+} from "../daemon/hostOptions";
+import { isRemoteHostKey, toHostKey } from "../daemon/hostRef";
+import { createHostScope, type HostScopeDaemon } from "../daemon/hostScope";
+import type { HarnessCatalogEntry } from "../harnesses/models";
+import { primaryHarnessCatalog } from "../harnesses/harnesses";
+import type { createDaemonStore, RenDaemonClient } from "../daemon/daemon";
+import type { RegisterCloseGuard, SettingsCloseGuard } from "./settingsDirtyGuard";
+import { setProjectDefault } from "../sidebar/sidebar";
+import type { createSidebarStore } from "../sidebar/sidebarStore";
+
+type DaemonStore = ReturnType<typeof createDaemonStore>;
+
+export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient" | "connState">) {
+  const [catalog, setCatalog] = createSignal(primaryHarnessCatalog.getCached());
+  const [loaded, setLoaded] = createSignal(false);
+  const [ready, setReady] = createSignal<HarnessCatalogEntry[]>([]);
+  let current: { client: RenDaemonClient; isCurrent: () => boolean } | null = null;
+  const load = (client: RenDaemonClient, isCurrent: () => boolean) => {
+    if (!isCurrent()) return;
+    void primaryHarnessCatalog.load(client, isCurrent).then((result) => {
+      if (!result || !isCurrent()) return;
+      const { entries, settled, loading } = result;
+      batch(() => {
+        setCatalog(entries);
+        if (!settled) return;
+        setLoaded(true);
+        setReady((known) =>
+          entries.filter(
+            ({ provider: id }) =>
+              !loading.includes(id) || known.some((entry) => entry.provider === id),
+          ),
+        );
+      });
+    });
+  };
+
+  createEffect(() => {
+    const client = daemon.getClient();
+    if (!client || daemon.connState() !== "connected") return;
+    let cancelled = false;
+    const isCurrent = () => !cancelled;
+    current = { client, isCurrent };
+    const syncCatalog = () => load(client, isCurrent);
+    syncCatalog();
+    const unsub = client.providers.subscribe(() => {
+      syncCatalog();
+    });
+    void client.providers
+      .waitForReady()
+      .then(syncCatalog)
+      .catch(() => {});
+    onCleanup(() => {
+      cancelled = true;
+      current = null;
+      setLoaded(false);
+      setReady([]);
+      unsub();
+    });
+  });
+
+  return {
+    catalog,
+    loaded,
+    ready,
+    refresh: () => {
+      if (current) load(current.client, current.isCurrent);
+    },
+  };
+}
+
+interface SettingsControllerOptions {
+  daemon: Pick<DaemonStore, "getClient" | "getClientForHost" | "connect" | "profiles"> &
+    HostScopeDaemon;
+  sidebar: Pick<ReturnType<typeof createSidebarStore>, "state" | "mutate">;
+  harnessCatalog: () => readonly HarnessCatalogEntry[];
+  refreshCatalog: () => void;
+  currentLocation: () => RenWorkspace | null;
+  canOpenThread: (threadId: string) => boolean;
+  openThread: (threadId: string) => void;
+  beforeOpen: () => void;
+  isMobile: () => boolean;
+}
+
+export type SettingsController = ReturnType<typeof createSettingsController>;
+
+export function createSettingsController(options: SettingsControllerOptions) {
+  const { daemon, sidebar } = options;
+  const [open, setOpen] = createSignal(false);
+  const [tab, setTab] = createSignal<SettingsView>("general");
+  const [selectedHostId, setSelectedHostId] = createSignal<string | null>(null);
+  const [entryPage, setEntryPage] = createSignal<SettingsEntryPage | null>(null);
+  const [restoreFocus, setRestoreFocus] = createSignal(true);
+  const deferredClose = createDeferredClose();
+  let closeGuard: SettingsCloseGuard | null = null;
+  const registerCloseGuard: RegisterCloseGuard = (next) => {
+    closeGuard = next;
+  };
+  let returnFocusEl: HTMLElement | null = null;
+  let discardTab: SettingsView | null = null;
+  let discardHostId: string | null | undefined = undefined;
+
+  const scope = createHostScope({
+    daemon,
+    hostId: selectedHostId,
+    primaryCatalog: options.harnessCatalog,
+    enabled: open,
+  });
+  const activeHostContext = scope.context;
+  const activeClient = scope.client;
+  const activeConnected = scope.connected;
+  const primaryClient = () => daemon.getClientForHost(null);
+
+  createEffect(() => {
+    const pool = daemon.hostPool;
+    const hostId = selectedHostId();
+    if (!hostId) return;
+    const stillOnline =
+      pool.onlinePeers().some((host) => host.serverId === hostId) &&
+      pool.getChannel(hostId) !== null;
+    if (!stillOnline) {
+      setSelectedHostId(null);
+    }
+  });
+
+  createComputed(() => {
+    if (!options.isMobile() && tab() === "index") setTab("general");
+  });
+
+  const hostScope = createMemo<SettingsHostScope | null>(() => {
+    const pool = daemon.hostPool;
+    if (!pool.multiHost()) return null;
+    const hostOptions = buildHostOptions({
+      primaryLabel: pool.hostLabelFor(null),
+      primaryOnline: daemon.connState() === "connected",
+      remoteHosts: pool.hosts(),
+      isOnline: (host) =>
+        host.enabled &&
+        host.status === "online" &&
+        Boolean(host.serverId) &&
+        pool.getChannel(host.serverId!) !== null,
+    });
+    const currentId = selectedHostId();
+    return {
+      value: hostValue(currentId),
+      isRemote: currentId !== null,
+      options: hostOptions.map((option) =>
+        option.value === PRIMARY_HOST_VALUE ? option : { ...option, disabled: !option.online },
+      ),
+      onChange: (value) => {
+        const nextId = hostIdFromValue(value);
+        if (nextId === selectedHostId()) return;
+        discardHostId = nextId;
+        if (closeGuard?.("close", false)) return;
+        discardHostId = undefined;
+        setSelectedHostId(nextId);
+      },
+    };
+  });
+
+  const hosts: HostsSettingsData = {
+    get loaded() {
+      return daemon.hostPool.loaded();
+    },
+    get primaryHost() {
+      return daemon.hostPool.primaryHost();
+    },
+    get hosts() {
+      return daemon.hostPool.hosts();
+    },
+    onAddHost: daemon.hostPool.addHost,
+    onUpdateHost: daemon.hostPool.updateHost,
+    onRemoveHost: daemon.hostPool.removeHost,
+    getHostClient: (serverId) => daemon.getClientForHost(serverId),
+  };
+
+  const activeHarnessCatalog = scope.catalog;
+
+  const openSettings = (
+    target: SettingsTab | SettingsEntryPage | null = null,
+    opener: HTMLElement | null = null,
+    hostId?: string | null,
+  ) => {
+    const entry = typeof target === "string" ? null : target;
+    const next = typeof target === "string" ? target : (target?.tab ?? null);
+    deferredClose.cancel();
+    setRestoreFocus(true);
+    if (opener || !open()) returnFocusEl = opener;
+    options.beforeOpen();
+    options.refreshCatalog();
+    if (daemon.getClient() && !daemon.profiles.loaded()) {
+      void daemon.profiles.refresh().catch(() => {});
+    }
+    if (hostId !== undefined) setSelectedHostId(hostId);
+    if (entry?.tab === "instructions") setSelectedHostId(null);
+    setEntryPage(entry);
+    setTab(next ?? (options.isMobile() ? "index" : "general"));
+    setOpen(true);
+  };
+
+  const close = () => {
+    deferredClose.cancel();
+    batch(() => {
+      setRestoreFocus(true);
+      setOpen(false);
+    });
+  };
+
+  const changeTab = (next: SettingsView) => {
+    deferredClose.cancel();
+    setTab(next);
+  };
+
+  const openScheduleThread = (threadId: string) => {
+    if (!open()) {
+      options.openThread(threadId);
+      return;
+    }
+    deferredClose.handoff(
+      () => options.openThread(threadId),
+      () => {
+        batch(() => {
+          setRestoreFocus(false);
+          setOpen(false);
+        });
+      },
+    );
+  };
+
+  const guard = (
+    reason: "escape" | "close",
+    nextTab: SettingsView | null = null,
+    departing = false,
+  ) => {
+    discardTab = nextTab;
+    discardHostId = undefined;
+    return closeGuard?.(reason, departing) ?? false;
+  };
+
+  const requestClose = () => {
+    if (guard("close")) return;
+    close();
+  };
+
+  const projectDefaults: ProjectDefaults = {
+    get harnesses() {
+      return sidebar.state().projectDefaults ?? {};
+    },
+    setHarness: (projectId, value) => sidebar.mutate((s) => setProjectDefault(s, projectId, value)),
+  };
+
+  const owner = getOwner();
+  const schedulesByHost = new Map<string | null, SchedulesSettingsData>();
+
+  const schedulesForHost = (value: string): SchedulesSettingsData => {
+    const hostId = hostIdFromValue(value);
+    const known = schedulesByHost.get(hostId);
+    if (known) return known;
+    const data = runWithOwner(owner, () => createSchedulesData(hostId))!;
+    schedulesByHost.set(hostId, data);
+    return data;
+  };
+
+  const createSchedulesData = (hostId: string | null): SchedulesSettingsData => {
+    const scopeRunThreadId = (rawId: string) =>
+      hostId ? toHostKey(hostId, rawId, daemon.hostPool.primaryHost()?.serverId ?? null) : rawId;
+    const context = createMemo(() => daemon.getHostContext(hostId));
+    const client = createMemo(() => context().client?.schedules ?? null);
+    const connected = createMemo(() => context().connected);
+    const readFile = createMemo(() => context().client?.readFile ?? null);
+    return {
+      hostId,
+      get readFile() {
+        return readFile();
+      },
+      get client() {
+        return client();
+      },
+      get clientEpoch() {
+        return daemon.epochForHost(hostId);
+      },
+      get connState() {
+        return connected() ? daemon.connState() : "error";
+      },
+      get harnessCatalog() {
+        return hostId
+          ? selectedHostId() === hostId
+            ? scope.remoteCatalog()
+            : []
+          : options.harnessCatalog();
+      },
+      get alternateAccounts() {
+        return daemon.getHostContext(hostId).alternateAccounts;
+      },
+      get profiles() {
+        return daemon.getHostContext(hostId).profiles.list();
+      },
+      get projects() {
+        return daemon.getHostContext(hostId).projects;
+      },
+      canOpenThread: (threadId) => options.canOpenThread(scopeRunThreadId(threadId)),
+      onReconnect: () => void daemon.connect(),
+      onOpenThread: (threadId) => openScheduleThread(scopeRunThreadId(threadId)),
+    };
+  };
+
+  const profilesCwd = createMemo(() => {
+    const ctx = activeHostContext();
+    const selected = ctx.isPrimary ? options.currentLocation() : null;
+    const ownSelected =
+      selected && !isRemoteHostKey(selected.id) ? selected.workspaceDirectory : "";
+    return (
+      ownSelected || ctx.locations[0]?.workspaceDirectory || ctx.projects[0]?.projectRootPath || ""
+    );
+  });
+
+  const profiles: ProfilesSettingsData = {
+    get client() {
+      return activeClient();
+    },
+    get connState() {
+      return activeConnected() ? daemon.connState() : "error";
+    },
+    get defaultCwd() {
+      return profilesCwd();
+    },
+    get profiles() {
+      return activeHostContext().profiles;
+    },
+    get harnessCatalog() {
+      return activeHarnessCatalog();
+    },
+    get alternateAccounts() {
+      return activeHostContext().alternateAccounts;
+    },
+  };
+
+  return {
+    open,
+    tab,
+    selectedHostId,
+    setSelectedHostId,
+    hostScope,
+    hosts,
+    entryPage,
+    openSettings,
+    returnFocus: () => returnFocusEl,
+    restoreFocus,
+    requestClose,
+    toggle: () => (open() ? requestClose() : openSettings()),
+    client: activeClient,
+    connected: activeConnected,
+    primaryClient,
+    harnessCatalog: activeHarnessCatalog,
+    alternateAccounts: () => activeHostContext().alternateAccounts,
+    setTab: changeTab,
+    close,
+    guard,
+    completeDiscard: () => {
+      if (discardHostId !== undefined) {
+        const nextId = discardHostId;
+        discardHostId = undefined;
+        setSelectedHostId(nextId);
+        return;
+      }
+      if (discardTab) changeTab(discardTab);
+      else close();
+    },
+    clearEntryPage: () => setEntryPage(null),
+    registerCloseGuard,
+    projectDefaults,
+    schedulesForHost,
+    profiles,
+  };
+}

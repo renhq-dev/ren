@@ -1,0 +1,198 @@
+# Design System
+
+Design decisions for `ren`'s UI, and the reasons behind them. Read exact values in `src/styles/tokens.css`, and see every component at `/?design` on a dev server, which needs no daemon. Rules that stylelint or `src/styles/cssInvariants.test.ts` can check live there, not here.
+
+Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](ARCHITECTURE.md) for how scrolling, layers, and springs work, [UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) for WebKit gaps, and [TESTING.md](TESTING.md) for visual QA.
+
+## Intentional Non-Goals
+
+- **No notifications or app badges:** attention stays inside the app on purpose. Don't add OS notifications, alert sounds, or Dock and app-icon badges.
+- **Dark only:** `ren` uses one cool neutral dark palette. Don't add light mode, theme pickers, or custom app icons.
+- **Read-only Git:** Git views inspect status and diffs without mutating the repo. Don't add stage, commit, push, discard, or hunk-reject actions.
+- **Single-window reading room:** keep the app focused on conversations instead of turning it into an IDE. Don't add multi-window management, a file editor, or an embedded browser.
+
+## Color and Signals
+
+- **One cool neutral hue:** all neutral surfaces and borders share it. No pure white text and no saturated chrome.
+- **Matching boot colors:** `--bg-shell` and `--bg-canvas` have the same values in `index.html`, `public/manifest.webmanifest`, `src/lib/platform/viewport.ts`, `src-tauri/tauri.conf.json`, `SHELL_BG_RGB` and `chrome_bg_rgb` in `src-tauri/src/lib.rs`, and `LaunchScreen.storyboard`. If one differs, the app flashes at launch.
+- **Neutral first:** routine controls and the resolved `Permissions` picker stay neutral. Each signal has one job:
+  - `--accent`: primary action, links, selection, checks, and live activity.
+  - `--danger`: stop, destructive actions, and errors. Use `--danger-text` for labels.
+  - `--warn`: attention, unresolved permissions, and trimmed context.
+  - `--success`: copy ticks, working dots, and results the user asked to confirm.
+- **Tokens only:** components don't carry literal colors, except the syntax palette. Tint with `color-mix()` over a token.
+- **Color is never the only cue:** diff rows keep their `+` and `-` signs, and `prefers-contrast: more` switches diffs to blue and amber.
+- **Syntax highlighting** changes ink only, never weight, style, or background, so it can't shift the layout.
+
+## Status and Waiting
+
+- **`LiveDot` or `Spinner`:** `LiveDot` shows work that goes on by itself, such as a thread, subagent, or schedule. `Spinner` shows a short wait for something the user asked for. Never show both for one state, and stop the spinner once the wait is on the user.
+- **Labels:** pass `label` to either one only when nothing around it names the state.
+- **Thread states:** both sidebars take ink from `THREAD_STATUS_INK`, and `StateGlyph` draws the mark. Every badge shares one anchor, so a state change never moves it.
+- **Hosts** get a badge only when one needs attention.
+- **Reversible preferences** apply at once, and roll back with a notice on failure.
+- **Round trips** show `pending` on the pressed `Button`, or `BusyLabel` on other controls. Disabling alone isn't enough feedback. Disable only the siblings that conflict.
+- **Dialogs that own a write** can't be closed until it ends (`canDismiss` and `closeDisabled`). Menus stay dismissible, and a failure after they close goes to `reportActionFailure`.
+
+## Typography
+
+- **Three sizes:** `--text-title`, `--text-base` for prose, and `--text-sm` for chrome. The exceptions are wordmarks, inputs, Markdown headings, inline prose tokens, and `AccountTag`.
+- **Timeline chrome uses the prose size.** Step labels, turn metadata, notices, and the live status step back through ink, never size or weight. Expanded step rows, chapter rules, and thread message cards stay `--text-sm`.
+- **Three weights:** `600` for titles, headings, and strong text; `500` for buttons, tabs, active rows, and small titles; `400` for the rest. No `600` on buttons or small chrome.
+- **Four inks:** primary, secondary, muted, and placeholder. Muted text needs `--text-muted-raised` on hover fills and group cards, and `--text-secondary` on control fills, to keep 4.5:1 contrast. Don't put `opacity` on muted or placeholder text.
+- **Tracking and numerals:** `--text-sm` always comes with `--text-sm-tracking`. Monospace has no tracking. Times, counts, and metrics use tabular numerals.
+- **Prose links** are marked by `--accent` alone and underline only on hover. The axe rule `link-in-text-block` is off for this reason.
+- **Thread links:** inline ones show a single `@`. Structured navigation shows the plain title.
+- **Truncation:** shorten the value before the title, and put the full value in the tooltip. Breadcrumbs keep the current page whole.
+- **Wrapping:** `pretty` for UI prose and `balance` for headings. Message Markdown keeps the default, so its lines don't reflow when a turn ends.
+
+## Spacing and Layout
+
+- **Spacing ladder:** gaps use a ladder token or the 4px grid.
+- **Turn rhythm:** what belongs to a block sits closest to it, blocks in a turn sit further apart, and a user message opens the largest gap. The live status and steps group later become the footer, so their gaps must match its own or the turn jumps.
+- **Markdown rhythm:** segments and blocks space themselves with margins that collapse, so a gap is the same on both sides of a segment boundary. A gap may depend on what comes before it, never on what comes after, or streaming text jumps. Numbered lists always reserve two digits for the same reason, and an item past 99 indents only itself.
+- **Separation:** try proximity, then whitespace, then a hairline. No vertical `|` between inline controls. Only `.groupCard` puts lines between rows. A list under a line gets padding on every side, so highlights don't touch it.
+- **Corners:** an outer radius is the inner radius plus the padding. Text buttons have rounded corners up to `md`; `lg`, phone, and glass ones are capsules. Icon buttons are circles. Use `corner-shape` only on containers that aren't pills.
+- **Alignment:** borderless controls align by their ink, and bordered ones by their edge. The floating composer hangs outside the column so its controls line up with the content.
+- **Icon with text:** use a two-column grid with the icon on the first line, not margins. Settings rows center theirs.
+- **Focal states on the open canvas:** heavy compositions (the new-thread canvas, server setup, and empty sidebars) sit slightly above the middle (`--optical-center-top`). The boot splash wordmark centers exactly in the full screen. Loading and message states center exactly in the open band between the top and bottom chrome, so a spinner never jumps when its message replaces it.
+- **Touch sizes** follow width alone: below 768px, targets are 44px and Settings rows 56px. Use capability queries only for input text size, hover, and the standalone safe area.
+- **Hover-only controls** appear through `color`, never `opacity: 0`, which makes iOS treat the first tap as a hover.
+- **No layout shift:** reserve the space of anything that appears later, such as the turn footer or a button's label while it is pending.
+- **Edge fades:** bounded scrollers use `attachScrollFade`, and inline step lists and framed timelines (Peek and the subagent dialog) use `attachEdgeFade`, whose painted overlays need no mask on the scroller. Clip the frame, or the fade's 1px overbleed covers the hairline next to it.
+- **Stacking:** use the `--z-*` ladders. `#root` and portals in `body` have separate ones.
+
+## Glass, Elevation, and Vibrancy
+
+- **Elevation:** five tiers, each with its own shadow token. Components don't write their own elevation shadows.
+- **Glass is for floating chrome:** transient controls, dense overlays, and the `SplitDialog` rail. Reading surfaces, confirmations, phone sheets, `PromptCard`, and nested controls stay opaque. Never stack glass on glass.
+- **Dialog surfaces** follow the job: `split` for multi-pane tools (Settings, Git, Terminals), `glass` only for the quick switcher, and `opaque` for reading and confirming. Every phone sheet is opaque.
+- **Four glass tiers:**
+  - `glassMicro`: tooltips and link previews.
+  - `glassPill`: top chrome pills, a notice seated in the phone top bar, the jump button, and the lightbox. It separates from the canvas through its lifted fill while sharing `glassBar`'s quiet rim and bevel.
+  - `glassBar`: the composer.
+  - `glassSmoked`: menus, popovers, notices, the queue, search, and the `SplitDialog` rail.
+- **Edges:** glass has an even machined rim. Every dialog and phone sheet shares one quiet edge: the smoked rim and bevel, with a pointer glint on desktop and iPad dialogs. The rim sits on an opaque base (`--window-edge`), so neither the dialog's body nor the page behind it tints it. Flat cards have a plain border. Other hairlines stay flat, except the sidebar dividers, which carry a faint glint.
+- **Callers never paint the dialog shell.** They pick a body with `tone` and a size with `--dialog-w`, `--dialog-h`, and `--sheet-h`. `--dialog-w` applies only to centered dialogs, because sheets always span the phone.
+- **On glass or vibrancy,** compose `.onGlass` or `.onVibrancy` for fills and inks. Don't paint opaque fills there.
+- **Media** gets a translucent ring from `outline` or `::after`, because an inset shadow doesn't show over an image.
+- **Composer and top fades:** the bottom and the desktop top are plain canvas gradients, invisible over the bare canvas, and the phone top is a progressive blur.
+- **macOS vibrancy:** the macOS shell paints the translucent `--bg-shell` wash natively between `NSVisualEffectView` and the web view when `data-vibrancy="true"` is set outside fullscreen, and `.shell` stays transparent. Everything between `.shell` and the window stays transparent, while `.main` and opaque dialogs keep their own fill. Fullscreen and reduced transparency go back to opaque.
+
+## Confirmations
+
+Use the lowest tier that fits:
+
+- **Immediate:** reversible or urgent actions.
+- **Arm in place** (`createArmConfirm`): the button changes to `Confirm <verb>` and resets after a moment. Stopping a thread, discarding a dictation, and discarding an empty draft skip this step.
+- **Inline strip** in `DialogFooter`: a dialog with unsaved edits. It fades in without changing the height, and Escape keeps editing.
+- **Dialog:** `Rewind`, and archiving or removing something with warnings, through `ArchiveWarningDialog`. Both are opaque and share one width and one danger callout: `--danger-soft` with primary text and a `--danger` icon.
+
+## Icons
+
+Strokes are `1.85` at 13–16px and on 18px empty and error states, `2` at 12px and below, on other 17–18px icons, and on checkmarks, and `1.75` on 20px pane toggles. The default size is 14px.
+
+Each icon has one meaning:
+
+- **Git and places:** `FolderTree` worktree, `FolderGit2` main checkout, `Folder` directory or sidebar folder, `GitBranch` branch, `GitCommitHorizontal` commits, `GitCompareArrows` Git changes, `CloudUpload` unpushed commit, `git-pull-request*` and `git-merge` pull request states, `Server` host.
+- **Threads and tools:** `ArrowUp` sends a message, `Split` forked thread, `Workflow` subagent, `BellOff` subagent that sends no updates, `Clock` waiting step or background wait, `Eye` pull request watch, `Play` interactive visual, `ScrollText` draft instructions, `Puzzle` skills.
+- **Accounts and settings:** `SquareCode` harnesses, `KeyRound` API key state, `CircleUser` a plan the user signs in with, `Lock` HTTPS, `TimerReset` usage reset, `Gauge` empty usage trigger, `ArrowRightLeft` staged harness switch, `SlidersHorizontal` options, viewport steps, or empty profiles, `MonitorSmartphone` remote access.
+- **State:** `CircleExclamationPoint` failed step, `TriangleExclamationPoint` warning. Every stop is a filled `Square`, because an outline looks like a checkbox.
+- **Dismiss:** `X` closes, dismisses, removes, or cancels a switch. Filled `CircleX` only clears a `SearchField`.
+- **Moving around:** trailing `ChevronRight` opens a page in the same container, `ArrowUpRight` jumps elsewhere in the app, `ExternalLink` leaves `ren`, `Maximize2` opens a bigger view, leading `ChevronLeft` goes back, and `ArrowRightToLine` accepts a prediction on touch.
+- **Chevrons:** a rotating `ChevronDown` opens a picker, and fixed `ChevronUp` and `ChevronDown` step or reorder.
+
+A step shows an icon or a dot, never both. New brand logos go through `BrandFrame`. `ReasoningIcon` is the only hand-drawn gauge.
+
+The position of a `DisclosureChevron` carries meaning: after the text for rows and list toggles, at the right edge pointing down for cards, and before the text for logs that people scan. Quiet rows show it only on hover or focus. A collapsed sidebar section always shows it, because nothing else on the header says that rows are hidden. Touch layouts always show it.
+
+## Controls and Dialogs
+
+- **Rows** are one of four kinds: a quiet row that is one button; a navigation row with a visible trailing arrow; a static info row whose tag gives way to icon buttons; or an action row with secondary controls, which move into an `Ellipsis` menu on phones. Never nest interactive elements in the row's button.
+- **No dead gaps:** in a stacked list, each clickable row extends its `::after` by half the gap, so the pointer never falls between rows. Sibling actions sit above it with `z-index: 1`.
+- **Settings lists:** a page is an intro, then sections, each an optional heading and a `.groupCard`. Every row sits in a card, which gives it its inset, hairlines, and hover fill. The intro and the cross link stay outside. A page with nothing to list shows its centered message and no card.
+- **Adding to a Settings list:** what the user creates (profiles, schedules, projects, hosts) uses `HeaderAddButton`, which shows only its icon on phones and is disabled, not hidden, while disconnected. What they pick from a catalog (harnesses, instructions by harness or model) uses the last row of the card, and so does a list that is one section of a page, such as a harness's accounts.
+- **Details:** a page or block that only states facts (a remote host, a schedule, a skill) puts a `FactList` in a `.groupCard`. The card owns the inset, and callers never set its padding, columns, or inks. A card that mixes facts with controls, such as a harness or the primary host, keeps its rows.
+- **Settings forms** put the label above the field and help below it, tied with `aria-describedby`, inside the shared `.form` padding. Only a live preview, such as a schedule's next run, sits beside a label. Side labels belong only to the compact location picker, where height is scarce.
+- **Reorderable rows** use `ReorderRow`. The row is a fixed slot, and only its content and hairline move, so the hover fill and the card's corners stay put.
+- **Choosing a control:** `Tabs underline` browses, `Tabs rail` picks one compact value, and `ChoiceRow` or `ChoiceCard` picks an engine or mode that needs a description or fields. `Off` is one of the choices. `ModelPickerBody` is the one place a rail browses.
+- **Dialog actions** live in four places: the header's right side (two at most), the pinned `DialogFooter`, inside a `.groupCard` row, or below the section card. In the footer, a destructive action goes on the left, and `Cancel` and the primary action on the right.
+- **Dialog headers** use `DialogHeader`. Its buttons are centered vertically, also beside a two-line title, where their gap to the top edge is wider than the one to the side (`--dialog-corner-inset`). Don't pin them to the corner.
+- **Reading dialogs** show one piece of content opened from a thread: a subagent, a thread peek, a visual, or a file. They share `ReadingDialog`, which owns the frame, the height, and the canvas body, so they differ only in width. Their title is the content's own name, so `ReadingHeader` uses the small size (`sm`). Dialogs named after an action or a place, and split windows, keep the 16px title. Code keeps its `--bg-surface` pane and visuals their raised canvas, because that is the fill each has in the timeline. On phones the body runs under the home indicator, and its last line adds `--reading-safe-bottom` to scroll clear.
+- **Popovers** have no `×`, don't nest, and don't grow forms.
+- **Naming something** uses `NameDialog`, not an input inside a sidebar or rail.
+- **Drill-ins** use `trail`, and Escape goes back.
+- **Blocked setup:** show one primary action that names the fix. A disabled primary button turns neutral rather than a dimmed accent, unless it is busy.
+- **Saving:** switches and pickers apply at once. Loose fields show `Discard` and `Save` only when changed. Object editors keep their footer, and `Cancel` guards unsaved edits.
+- **Showing a model:** settings show model, harness, and account tag. Compact triggers show the model and tag, and the harness only when `shouldShowHarnessPrefix` says so. Ambient lists show only the icon.
+- **Nothing to choose, nothing shown:** the `Default` tag needs more than one enabled account, and host UI needs an added host. A host tag appears only away from that host's own context.
+- **Thread actions** live in `ThreadActions`, not in the right sidebar.
+- **Overlays** use `bindOverlay` for Escape and outside clicks.
+- **Loading:** spinners wait before they appear, and stale content stays visible meanwhile. A `LoadingPane` that stalls adds its label as a caption outside the layout, so the spinner stays put, and the spinner drops its own label.
+- **Error details:** `MessagePane` keeps readable prose under the title and moves technical text into a selectable monospace chip.
+- **Wheel events:** `bindWheelPassthrough` belongs only on the macOS drag bands.
+
+## Tooltips
+
+Tooltips come from `data-tooltip` and `TooltipHost`, never `title=`. A control earns one in four cases, and a label that is fully visible and explains itself never does:
+
+- **Icon-only actions.**
+- **Compact controls and badges** whose state isn't spelled out: the state goes in `data-tooltip-detail`, with a `warn` or `danger` tone when it needs attention.
+- **Shortened values:** clipped text with `data-tooltip-overflow="true"`, and the full date behind a relative one.
+- **Blocked controls:** the reason, such as `Reconnect before forking`.
+
+Rules for all of them:
+
+- **Two lines, two ideas:** the first line is a short verb, a noun, or the full value. The current value, status, or second action (`Copy branch`) goes in the detail. Don't join two ideas with `:`, `/`, or `.`. No periods, and no shortcuts.
+- **Hidden when redundant:** `TooltipHost` hides the tooltip of an open popup's trigger. Drop it yourself once an armed button shows `Confirm <verb>`.
+- **`aria-label` is specific, the tooltip is short:** `Close settings` and `Close`, `Remove foo.png` and `Remove`, `Copy branch feat/x` and `Copy branch`, then `Copied`.
+- **Pane toggles** say `Toggle <pane>`, and the `aria-label` names what happens: `Open` or `Close`, `Show` or `Hide`.
+- **Disabled controls keep their tooltip** only through `BaseButton`, which `Button` and the other shared buttons use. It swaps `disabled` for `aria-disabled` so hover and focus still reach it. Don't put `data-tooltip` on a raw `<button disabled>`. Style the state with `:is(:disabled, [aria-disabled="true"])`, and check it with `isDisabled`.
+
+## Motion
+
+- **What moves:** tooltips, popovers, dialogs, sheets, panes, drill-ins the user starts, and new timeline items. Cached switches, drafts, tab bodies, filters, keyboard moves in the lightbox, disclosure height, list edits, and inline errors change at once.
+- **Speed:** overlays start fast with no slow onset, and exits are shorter than entrances. Overlays opened from the keyboard only fade.
+- **Interruptible:** every animation can be reversed midway and keeps its velocity.
+- **Focus:** a closing popover returns focus right away, not after its exit animation.
+- **Entering:** `createEnterPhase` mounts closed and then opens. `@starting-style` is used only in `Disclosure.module.css`.
+- **Modal lock:** use `aria-hidden` on `#root`. `inert` on an exiting overlay or on the first frame of a drawer restyles the whole page. Set `inert` only once a drawer or drag has settled, or for `⌘A` and `⌘F`, which would otherwise reach the page behind a dialog.
+- **Status text** holds briefly before it changes (`createStatusHold`).
+- **Springs** run in a `createSpringSlot`, which holds one animation at a time. `play()` stops the one before it, so read `stop()` first to keep its velocity. The slot also covers a zero-length spring, which calls `onRest` before `play()` returns. A direct `animateSpring` call has to handle that itself: declare the handle before the call, and check `isRunning()` afterwards. Keep `requestAnimationFrame` for scrolling, drags, and pointer tracking.
+- **Reordering:** FLIP runs only for a pin, move, or reorder the user made, never for typing, sorting, collapsing, or syncing.
+- **Press:** large surfaces change only their fill, and small controls also scale. Neither fades.
+- **Reduced motion** removes travel, scale, shimmer, and springs, but keeps opacity fades and direct dragging. **Reduced transparency** only makes materials opaque.
+- **Compositing:** no `will-change: opacity` above an element with `backdrop-filter`.
+
+## Haptics
+
+Haptics play only in the iPhone app. Code names the moment with `haptic()` (`src/lib/platform/platform.ts`), which picks the strength:
+
+| Moment | Strength | When |
+| --- | --- | --- |
+| `select` | selection tick | a switch, toggle, rail, choice, or picker changes a value, a row moves one step, or an action arms |
+| `commit` | light | the user hands something over: a message sent or queued, `Send now`, an answer to a prompt, or a finished dictation |
+| `record` | medium | the microphone opens |
+| `confirm` | medium | work stops, a dictation is discarded, or an action takes effect after its [confirmation](#confirmations) |
+
+- **On the press:** play it when the tap is accepted, not when the server answers. Results, failures, and anything the user didn't start stay silent, for the same reason `ren` has no notifications.
+- **Silent:** navigating, opening and closing, `Tabs underline`, scrolling, dragging, typing, terminal keys, accepting a text suggestion, copying, picking the current value again, and immediate actions that can be undone. The screen already answers those.
+- **Shared controls play their own:** `Switch`, `Tabs rail`, `ChoiceRow`, `Select`, `PickerOption`, `FolderMenuRows`, `ReorderControls`, `createArmConfirm`, and the `DialogFooter` strip. Don't add a second one in their handlers. A rail ticks even where it only browses, in `ModelPickerBody`, so every rail feels the same. When the server's answer arms an action, use `arm()`, which is silent, instead of `press()`.
+- **Never the only cue:** the iPad, the Mac, and the browser have none, and people can turn them off in iOS.
+- **Adding a moment:** reuse a strength the shell already accepts (`HapticStyle` in `src-tauri/src/native.rs`). A new one needs a native build, and older apps ignore it.
+
+## Platform & WebKit Visual Traps
+
+No test covers these:
+
+- **Built CSS:** the minifier adds and drops prefixes for `build.cssTarget`. Look at the built CSS after touching them.
+- **Composer glass:** don't blur the composer's `.card` itself, which would trap the popovers inside it.
+- **`mask-image`** never goes on a scroller that uses `bindBottomAnchor`.
+- **Page pinning:** pin only `body`, never `html`. The boot splash has no safe-area padding.
+- **Released drags** keep an inline `transition: none` until the spring's `onfinish`.
+- **Sheet heights:** any override of height, max height, or bottom padding includes `var(--sheet-overshoot)`.
+- **Reduced transparency** never matches in WebKit on macOS. Key vibrancy on `data-vibrancy="true"`.
+- **Hover on iPad:** use `@media (any-hover: hover)`, because its primary pointer stays coarse and hoverless even with a trackpad.
+- **Copying after a wait:** pass a pending `ClipboardItem` inside the tap (`copyPendingText`). Keep copy and download as separate taps. The native iOS clipboard goes first, to avoid the paste bubble.
+- **Context menu:** the macOS app hides WebKit's `Reload` item outside fields, selections, links, and terminals.
+- **Resize corners:** Chrome ignores `::-webkit-resizer` once `scrollbar-color` is set, so paint a grip over the corner.

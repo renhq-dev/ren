@@ -1,0 +1,340 @@
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs as parseFlags } from "node:util";
+import { webkit } from "playwright-core";
+import { cliArgs, parseChoice, readSandboxOptions, SANDBOX_OPTIONS } from "./sandbox/args.ts";
+
+const require = createRequire(import.meta.url);
+const FAIL_IMPACTS = new Set(["serious", "critical"]);
+const WEBKIT_PLACARD_ERROR_RE =
+  /^Button failed to load, iconName = (?:invalid|pip|airplay)-placard, layoutTraits = \[MacOSLayoutTraits Inline\], src = blob:/;
+
+const VIEWPORTS = {
+  desktop: { width: 1440, height: 900, deviceScaleFactor: 2 },
+  ipad: { width: 1024, height: 768, deviceScaleFactor: 2 },
+  "ipad-portrait": { width: 820, height: 1180, deviceScaleFactor: 2 },
+  phone: { width: 390, height: 844, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
+  narrow: { width: 360, height: 800, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
+};
+
+const DAEMON_SOCKET_ERROR_RE = /^WebSocket connection to 'ws:\/\/127\.0\.0\.1:\d+\/ws' failed: /;
+const UNREACHABLE_HOST_URL = "https://ren-qa-offline.tail0a1b2c.ts.net:5173";
+
+const ENTRIES = {
+  "ios-setup": { path: "/?ren-shell=ios&setup" },
+  "ios-setup-failed": { path: "/?ren-shell=ios&setup", failProbe: true },
+  "macos-setup": { path: "/?ren-shell=macos&setup", splashError: true },
+};
+
+export function shouldIgnoreRequestFailure(failure) {
+  return failure?.errorText === "cancelled";
+}
+
+export function shouldIgnoreConsoleError(text, state) {
+  return state === "daemon-down" && DAEMON_SOCKET_ERROR_RE.test(text);
+}
+
+export function resolvePresetTargetUrl(baseUrl, manifest, opts) {
+  const base = new URL(baseUrl);
+  if (opts.thread) {
+    const resolvedId = manifest.threads[opts.thread];
+    if (!resolvedId) {
+      const available = Object.keys(manifest.threads);
+      const hint = available.length ? available.join(", ") : "(none in this preset)";
+      throw new Error(
+        `qa-webkit: unknown --thread "${opts.thread}" for preset "${manifest.preset}" (available: ${hint})`,
+      );
+    }
+    const url = new URL(baseUrl);
+    url.searchParams.set("thread", resolvedId);
+    return url.toString();
+  }
+  if (opts.entry) return new URL(ENTRIES[opts.entry].path, base).toString();
+  if (opts.path) {
+    const resolved = new URL(opts.path, base);
+    if (resolved.origin !== base.origin) {
+      throw new Error(
+        `qa-webkit: --path "${opts.path}" must stay on the sandbox origin (${base.origin})`,
+      );
+    }
+    return resolved.toString();
+  }
+  return baseUrl;
+}
+
+export function parseArgs(argv) {
+  const { values } = parseFlags({
+    args: cliArgs(argv),
+    options: {
+      ...SANDBOX_OPTIONS,
+      url: { type: "string", default: "" },
+      thread: { type: "string", default: "" },
+      path: { type: "string", default: "" },
+      entry: { type: "string" },
+      out: { type: "string", default: "" },
+      viewports: { type: "string", default: "desktop,phone" },
+      axe: { type: "boolean", default: false },
+      "wait-ms": { type: "string", default: "400" },
+      script: { type: "string", default: "" },
+      "full-page": { type: "boolean", default: false },
+    },
+  });
+  const names = values.viewports
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  if (!names.length) throw new Error("qa-webkit: --viewports must list at least one preset");
+  const opts = {
+    ...readSandboxOptions(values),
+    url: values.url,
+    thread: values.thread,
+    path: values.path,
+    entry: parseChoice("--entry", values.entry, Object.keys(ENTRIES)),
+    out: values.out,
+    viewports: [
+      ...new Set(names.map((name) => parseChoice("--viewports", name, Object.keys(VIEWPORTS)))),
+    ],
+    axe: values.axe,
+    waitMs: Number(values["wait-ms"]),
+    script: values.script,
+    fullPage: values["full-page"],
+  };
+  if (!Number.isInteger(opts.waitMs) || opts.waitMs < 0) {
+    throw new Error(
+      `qa-webkit: --wait-ms must be a non-negative integer, got "${values["wait-ms"]}"`,
+    );
+  }
+  if (opts.url && opts.preset) {
+    throw new Error("qa-webkit: --url and --preset are mutually exclusive");
+  }
+  if (!opts.url && !opts.preset) {
+    throw new Error("qa-webkit: --url or --preset is required");
+  }
+  if (
+    !opts.preset &&
+    (opts.thread ||
+      opts.path ||
+      opts.built ||
+      opts.state ||
+      opts.tailscale ||
+      opts.serverMode ||
+      opts.entry)
+  ) {
+    throw new Error(
+      "qa-webkit: --thread, --path, --built, --state, --tailscale, --server-mode, and --entry require --preset",
+    );
+  }
+  if ([opts.thread, opts.path, opts.entry].filter(Boolean).length > 1) {
+    throw new Error("qa-webkit: --thread, --path, and --entry are mutually exclusive");
+  }
+  if (opts.entry && opts.built) {
+    throw new Error("qa-webkit: --entry needs the dev-only shell preview, so it can't use --built");
+  }
+  if (opts.url) {
+    let parsed;
+    try {
+      parsed = new URL(opts.url);
+    } catch {
+      throw new Error(`qa-webkit: invalid URL "${opts.url}"`);
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error(`qa-webkit: --url must use http or https, got "${parsed.protocol}"`);
+    }
+  }
+  return opts;
+}
+
+async function loadHook(scriptPath) {
+  const resolved = path.resolve(scriptPath);
+  const mod = await import(pathToFileURL(resolved).href);
+  const hook = mod.default ?? mod.run;
+  if (typeof hook !== "function") {
+    throw new Error(
+      `qa-webkit: --script "${scriptPath}" must export a default or named "run" function`,
+    );
+  }
+  return hook;
+}
+
+async function waitForAppReady(page) {
+  await page.waitForSelector("main, [data-host-id], textarea", { timeout: 15_000 });
+  await page.waitForFunction(() => !document.querySelector("#ren-boot-splash"), null, {
+    timeout: 15_000,
+  });
+}
+
+async function waitForSplashError(page) {
+  await page.waitForSelector('#ren-boot-splash[data-phase="error"]', { timeout: 20_000 });
+}
+
+async function waitForDaemonDown(page) {
+  await page.waitForFunction(
+    () => {
+      const splash = document.querySelector("#ren-boot-splash");
+      return !splash || splash.dataset.phase === "error";
+    },
+    null,
+    { timeout: 20_000 },
+  );
+}
+
+async function failHostProbe(page) {
+  await page.route(`${UNREACHABLE_HOST_URL}/**`, (route) => route.abort("connectionrefused"));
+  await page.getByLabel("Web server address").fill(UNREACHABLE_HOST_URL);
+  await page.getByRole("button", { name: "Connect" }).click();
+  await page.waitForSelector('input[aria-invalid="true"]', { timeout: 15_000 });
+}
+
+async function run() {
+  const opts = parseArgs(process.argv.slice(2));
+  const outDir = opts.out
+    ? path.resolve(opts.out)
+    : mkdtempSync(path.join(tmpdir(), "ren-webkit-qa-"));
+  mkdirSync(outDir, { recursive: true });
+  const hook = opts.script ? await loadHook(opts.script) : null;
+  const axeSource = opts.axe ? readFileSync(require.resolve("axe-core/axe.min.js"), "utf8") : null;
+
+  let sandbox = null;
+  let browser = null;
+  let summary = null;
+  try {
+    let targetUrl = opts.url;
+    if (opts.preset) {
+      const { startSandbox } = await import("./sandbox/runner.ts");
+      sandbox = await startSandbox({
+        preset: opts.preset,
+        built: opts.built,
+        state: opts.state,
+        tailscale: opts.tailscale,
+        serverMode: opts.serverMode,
+      });
+      targetUrl = resolvePresetTargetUrl(sandbox.manifest.url, sandbox.manifest, opts);
+    }
+
+    const targetOrigin = new URL(targetUrl).origin;
+    summary = {
+      url: targetUrl,
+      ...(sandbox ? { preset: sandbox.manifest.preset, sandbox: sandbox.manifest } : {}),
+      out: outDir,
+      viewports: opts.viewports,
+      shots: [],
+      errors: [],
+      violations: [],
+    };
+
+    browser = await webkit.launch({ headless: true });
+    for (const name of opts.viewports) {
+      const viewport = VIEWPORTS[name];
+      const context = await browser.newContext({
+        viewport: { width: viewport.width, height: viewport.height },
+        deviceScaleFactor: viewport.deviceScaleFactor,
+        hasTouch: viewport.hasTouch ?? false,
+        isMobile: viewport.isMobile ?? false,
+      });
+      try {
+        const page = await context.newPage();
+        const isSameOrigin = (raw) => {
+          try {
+            return new URL(raw).origin === targetOrigin;
+          } catch {
+            return false;
+          }
+        };
+        page.on("pageerror", (error) => {
+          summary.errors.push({
+            viewport: name,
+            kind: "pageerror",
+            message: error.message || String(error),
+          });
+        });
+        page.on("console", (msg) => {
+          if (msg.type() !== "error") return;
+          const text = msg.text();
+          if (!msg.location()?.url && WEBKIT_PLACARD_ERROR_RE.test(text)) return;
+          if (shouldIgnoreConsoleError(text, opts.state)) return;
+          summary.errors.push({ viewport: name, kind: "console", message: text });
+        });
+        page.on("requestfailed", (req) => {
+          const url = req.url();
+          if (!isSameOrigin(url)) return;
+          const failure = req.failure();
+          if (shouldIgnoreRequestFailure(failure)) return;
+          summary.errors.push({
+            viewport: name,
+            kind: "requestfailed",
+            url,
+            message: failure?.errorText ?? "failed",
+          });
+        });
+        page.on("response", (res) => {
+          const url = res.url();
+          if (res.status() < 400 || !isSameOrigin(url)) return;
+          summary.errors.push({
+            viewport: name,
+            kind: "http",
+            url,
+            status: res.status(),
+            message: `${res.status()} ${res.statusText()}`.trim(),
+          });
+        });
+
+        await page.goto(targetUrl, { waitUntil: "load" });
+        const entry = ENTRIES[opts.entry];
+        if (entry?.splashError) await waitForSplashError(page);
+        else if (opts.state === "daemon-down") await waitForDaemonDown(page);
+        else if (sandbox) await waitForAppReady(page);
+        if (entry?.failProbe) await failHostProbe(page);
+        if (hook) await hook({ page, viewport, name, sandbox: sandbox?.manifest ?? null });
+        await page.evaluate(async () => {
+          await document.fonts?.ready;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        });
+        if (opts.waitMs > 0) await page.waitForTimeout(opts.waitMs);
+
+        if (axeSource) {
+          await page.evaluate(axeSource);
+          const result = await page.evaluate(() => window.axe.run());
+          for (const violation of result.violations) {
+            if (!FAIL_IMPACTS.has(violation.impact)) continue;
+            summary.violations.push({
+              viewport: name,
+              id: violation.id,
+              impact: violation.impact,
+              help: violation.help,
+              nodes: violation.nodes.length,
+              targets: violation.nodes.slice(0, 5).map((n) => n.target.join(" ")),
+            });
+          }
+        }
+
+        const shotPath = path.join(outDir, `${name}.png`);
+        await page.screenshot({ path: shotPath, fullPage: opts.fullPage });
+        summary.shots.push({
+          viewport: name,
+          path: shotPath,
+          width: viewport.width,
+          height: viewport.height,
+          dpr: viewport.deviceScaleFactor,
+        });
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    if (browser) await browser.close();
+    if (sandbox) await sandbox.close();
+  }
+
+  console.log(JSON.stringify(summary, null, 2));
+  if (summary.errors.length || summary.violations.length) process.exit(1);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  run().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}

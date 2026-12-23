@@ -1,0 +1,331 @@
+import {
+  createMemo,
+  createRenderEffect,
+  createSignal,
+  on,
+  Show,
+  splitProps,
+  type JSX,
+} from "solid-js";
+import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
+import X from "lucide-solid/icons/x";
+import {
+  createDelayedPending,
+  PANE_LOADING_DELAY_MS,
+  SLOW_LOADING_DELAY_MS,
+  useLoadingStart,
+} from "../../lib/pending";
+import { isDiagnosticText } from "../../lib/errorText";
+import { createEnterPhase } from "../../lib/interaction/dialog";
+import { glassSheen } from "../../lib/motion/glassSheen";
+import { Button } from "./Button";
+import { Shimmer } from "./Shimmer";
+import { Spinner } from "./Spinner";
+import styles from "./States.module.css";
+
+type ActionProps = Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "title">;
+
+export function PaneAction(props: ActionProps) {
+  const [local, rest] = splitProps(props, ["class"]);
+  return (
+    <Button variant="secondary" class={`${styles.paneAction} ${local.class ?? ""}`} {...rest} />
+  );
+}
+
+export function NoticeAction(props: ActionProps & { danger?: boolean; done?: boolean }) {
+  const [local, rest] = splitProps(props, ["class", "danger"]);
+  return (
+    <Button
+      variant={local.danger ? "danger" : "secondary"}
+      size="xs"
+      class={`${styles.noticeAction} ${local.class ?? ""}`}
+      {...rest}
+    />
+  );
+}
+
+export function NoticeDismiss(props: Omit<ActionProps, "children"> & { "aria-label": string }) {
+  const [local, rest] = splitProps(props, ["class"]);
+  return (
+    <button
+      type="button"
+      class={`${styles.noticeDismiss} ${local.class ?? ""}`}
+      data-tooltip="Dismiss"
+      {...rest}
+    >
+      <X size={14} strokeWidth={1.85} aria-hidden="true" />
+    </button>
+  );
+}
+
+function resumeFade(startedAt: number | undefined, delayMs: number): JSX.CSSProperties {
+  const fadedMs =
+    startedAt === undefined ? 0 : Math.max(0, performance.now() - startedAt - delayMs);
+  return { "animation-delay": `${-fadedMs}ms` };
+}
+
+interface DelayedSpinnerProps {
+  label?: string;
+  size?: number;
+  shown?: boolean;
+}
+
+export function DelayedSpinner(props: DelayedSpinnerProps) {
+  const startedAt = useLoadingStart();
+  const elapsed = createDelayedPending(
+    () => props.shown === undefined,
+    PANE_LOADING_DELAY_MS,
+    startedAt,
+  );
+  const fade = resumeFade(startedAt, PANE_LOADING_DELAY_MS);
+  return (
+    <Show when={props.shown ?? elapsed()}>
+      <span class={styles.fade} style={fade}>
+        <Spinner size={props.size} label={props.label} />
+      </span>
+    </Show>
+  );
+}
+
+function canvasStyle(opts: { canvas?: boolean; bottomInset?: number }) {
+  return opts.canvas ? { "--canvas-bottom-inset": `${opts.bottomInset ?? 0}px` } : undefined;
+}
+
+interface LoadingPaneProps {
+  label: string;
+  canvas?: boolean;
+  bottomInset?: number;
+  shown?: boolean;
+  slow?: boolean;
+  class?: string;
+}
+
+const formatSlowLabel = (label: string) => (label.endsWith("…") ? label : `${label}…`);
+
+export function LoadingPane(props: LoadingPaneProps) {
+  const startedAt = useLoadingStart();
+  const elapsed = createDelayedPending(
+    () => props.slow === undefined,
+    SLOW_LOADING_DELAY_MS,
+    startedAt,
+  );
+  const fade = resumeFade(startedAt, SLOW_LOADING_DELAY_MS);
+  const slow = createMemo(() => props.shown !== false && (props.slow ?? elapsed()));
+  return (
+    <div
+      class={`${styles.pane} ${props.canvas ? styles.canvas : ""} ${props.class ?? ""}`}
+      style={canvasStyle(props)}
+      aria-busy="true"
+    >
+      <div class={styles.spinnerAnchor}>
+        <DelayedSpinner
+          label={slow() ? undefined : props.label}
+          size={props.canvas ? 20 : 18}
+          shown={props.shown}
+        />
+        <Show when={slow()}>
+          <div class={styles.slowSlot} style={fade}>
+            <Shimmer active class={styles.slowLabel}>
+              {(copy) => (
+                <span class={copy ? styles.slowCrest : undefined}>
+                  {formatSlowLabel(props.label)}
+                </span>
+              )}
+            </Shimmer>
+          </div>
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+interface MessagePaneProps {
+  title: string;
+  detail?: string | null;
+  diagnostic?: string | null;
+  icon?: JSX.Element;
+  error?: boolean;
+  canvas?: boolean;
+  bottomInset?: number;
+  class?: string;
+  children?: JSX.Element;
+}
+
+export function MessagePane(props: MessagePaneProps) {
+  const technicalDetail = createMemo(() =>
+    props.error && !props.diagnostic && props.detail && isDiagnosticText(props.detail)
+      ? props.detail
+      : null,
+  );
+  const prose = () => (technicalDetail() ? null : props.detail);
+  const diagnostic = () => props.diagnostic || technicalDetail();
+  return (
+    <div
+      class={`${styles.pane} ${props.canvas ? styles.canvas : ""} ${props.class ?? ""}`}
+      style={canvasStyle(props)}
+      role={props.error ? "alert" : "status"}
+    >
+      <Show
+        when={props.error}
+        fallback={
+          <Show when={props.icon}>{(icon) => <span class={styles.icon}>{icon()}</span>}</Show>
+        }
+      >
+        <span class={`${styles.icon} ${styles.iconError}`}>
+          <CircleAlert size={18} strokeWidth={1.85} aria-hidden="true" />
+        </span>
+      </Show>
+      <p class={styles.title}>{props.title}</p>
+      <Show when={prose()}>
+        {(text) => (
+          <p class={styles.detail} data-selectable="true">
+            {text()}
+          </p>
+        )}
+      </Show>
+      <Show when={diagnostic()}>
+        {(text) => (
+          <p class={styles.diagnostic} data-selectable="true">
+            {text()}
+          </p>
+        )}
+      </Show>
+      {props.children}
+    </div>
+  );
+}
+
+export function InlineLoading(props: { label: string; shown?: boolean; class?: string }) {
+  return (
+    <div class={`${styles.inline} ${props.class ?? ""}`} aria-busy="true">
+      <DelayedSpinner label={props.label} size={14} shown={props.shown} />
+    </div>
+  );
+}
+
+export function InlineEmpty(props: {
+  class?: string;
+  detail?: string | null;
+  children: JSX.Element;
+}) {
+  return (
+    <div
+      class={`${styles.inline} ${props.detail ? styles.inlineStacked : ""} ${props.class ?? ""}`}
+      role="status"
+    >
+      <Show when={props.detail} fallback={props.children}>
+        {(detail) => (
+          <>
+            <span class={styles.inlineTitle}>{props.children}</span>
+            <span class={styles.inlineDetail}>{detail()}</span>
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}
+
+interface ErrorBannerProps {
+  message: string | null | undefined;
+  title?: string | null;
+  action?: "Retry" | "Restore" | "Choose location" | "Choose harness";
+  disabled?: boolean;
+  dismissible?: boolean;
+  class?: string;
+  onAction?: () => void;
+  onDismiss?: () => void;
+}
+
+export function ErrorBanner(props: ErrorBannerProps) {
+  const [hidden, setHidden] = createSignal(false);
+  createRenderEffect(on([() => props.message, () => props.action], () => setHidden(false)));
+  const shown = () => (hidden() ? null : props.message);
+  const dismiss = () => {
+    setHidden(true);
+    props.onDismiss?.();
+  };
+  return (
+    <Show when={shown()}>
+      <div class={`${styles.banner} ${props.class ?? ""}`} role="alert">
+        <span class={styles.noticeText} data-selectable="true">
+          <Show when={props.title}>
+            <span class={styles.noticeTitle}>{props.title}</span>
+          </Show>
+          {shown()}
+        </span>
+        <Show when={props.action}>
+          {(action) => (
+            <NoticeAction danger disabled={props.disabled} onClick={() => props.onAction?.()}>
+              {action()}
+            </NoticeAction>
+          )}
+        </Show>
+        <Show when={props.dismissible || props.onDismiss}>
+          <NoticeDismiss aria-label="Dismiss" onClick={dismiss} />
+        </Show>
+      </div>
+    </Show>
+  );
+}
+
+interface FloatingNoticeProps {
+  inline?: boolean;
+  danger?: boolean;
+  busy?: boolean;
+  state?: "open" | "closed";
+  animated?: boolean;
+  inert?: boolean;
+  children: JSX.Element;
+  action?: JSX.Element;
+}
+
+export function FloatingNotice(props: FloatingNoticeProps) {
+  const entered = createEnterPhase({
+    mounted: () => true,
+    visible: () => (props.state ?? "open") === "open",
+    immediate: () => !(props.animated ?? true),
+  });
+  return (
+    <div
+      ref={glassSheen}
+      class={`${styles.floating} ${props.inline ? styles.floatingInline : ""} ${props.danger ? styles.floatingDanger : ""}`}
+      data-state={entered() ? "open" : "closed"}
+      data-enter={(props.animated ?? true) ? "true" : undefined}
+      inert={props.inert}
+      role={props.danger ? "alert" : "status"}
+    >
+      <span class={styles.floatingGlass} aria-hidden="true" />
+      <span class={styles.floatingContent}>
+        <Show when={props.busy}>
+          <Spinner size={14} />
+        </Show>
+        <span class={styles.noticeText} data-selectable="true">
+          {props.children}
+        </span>
+        {props.action}
+      </span>
+    </div>
+  );
+}
+
+interface BusyLabelProps {
+  busy: boolean;
+  label: string;
+  size?: number;
+  inheritColor?: boolean;
+  children: JSX.Element;
+}
+
+export function BusyLabel(props: BusyLabelProps) {
+  const shown = createDelayedPending(() => props.busy);
+  return (
+    <span class={styles.busyLabel}>
+      <span class={shown() ? styles.busyLabelHidden : undefined}>{props.children}</span>
+      <Show when={shown()}>
+        <span class={styles.fade}>
+          <Spinner size={props.size ?? 14} label={props.label} inheritColor={props.inheritColor} />
+        </span>
+      </Show>
+    </span>
+  );
+}

@@ -1,0 +1,334 @@
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { createRenApi } from "@ren/client";
+import { DaemonClient } from "@ren/client/internal/daemon-client";
+import { BUILTIN_PROVIDER_IDS } from "@ren/server/sandbox";
+import { describe, expect, it, vi } from "vitest";
+import { parseSandboxArgs } from "../qa-sandbox.ts";
+import { createSandboxAgentClients, installedProvidersForMode } from "./fake-providers.ts";
+import { generateLargeFixtureFile } from "./git-fixtures.ts";
+import { buildPresetHostPlans } from "./presets.ts";
+import { buildIsolatedEnv, startSandbox } from "./runner.ts";
+import { PRESET_NAMES } from "./types.ts";
+
+describe("qa-sandbox parseSandboxArgs", () => {
+  it("uses default preset and parses all options", () => {
+    expect(parseSandboxArgs([])).toEqual({
+      preset: "default",
+      built: false,
+      host: "127.0.0.1",
+      json: false,
+    });
+    expect(
+      parseSandboxArgs(["--", "--preset", "multi-host", "--built", "--port", "5188", "--json"]),
+    ).toEqual({
+      preset: "multi-host",
+      built: true,
+      host: "127.0.0.1",
+      port: 5188,
+      json: true,
+    });
+  });
+
+  it("parses onboarding and host states and lists the choices for unknown ones", () => {
+    expect(
+      parseSandboxArgs([
+        "--preset",
+        "empty",
+        "--state",
+        "daemon-down",
+        "--tailscale",
+        "active",
+        "--server-mode",
+        "terminal",
+      ]),
+    ).toMatchObject({ state: "daemon-down", tailscale: "active", serverMode: "terminal" });
+    expect(() => parseSandboxArgs(["--state", "bogus"])).toThrow(
+      /unknown --state "bogus" \(expected: no-cli, cli-off/,
+    );
+    expect(() => parseSandboxArgs(["--tailscale", "bogus"])).toThrow(/unknown --tailscale/);
+    expect(() => parseSandboxArgs(["--server-mode", "dev"])).toThrow(/unknown --server-mode/);
+  });
+
+  it("rejects invalid presets, reserved ports, and unknown flags", () => {
+    expect(() => parseSandboxArgs(["--preset", "unknown"])).toThrow(/unknown --preset/);
+    expect(() => parseSandboxArgs(["--port", "5173"])).toThrow(/5173 is reserved/);
+    expect(() => parseSandboxArgs(["--port", "6767"])).toThrow(/6767 is reserved/);
+    expect(() => parseSandboxArgs(["--port", "6768"])).toThrow(/6768 is reserved/);
+    expect(() => parseSandboxArgs(["--port", "0"])).toThrow(/between 1 and 65535/);
+    expect(() => parseSandboxArgs(["--bogus"])).toThrow(/Unknown option/);
+  });
+
+  it("strips all external REN_* environment variables from isolated envs", () => {
+    const isolated = buildIsolatedEnv(
+      {
+        PATH: "/usr/bin",
+        REN_PROMPT_PREDICTIONS_CONFIG_FILE: "/real/config.json",
+        REN_DAEMON_URL: "ws://127.0.0.1:6768",
+        REN_CUSTOM_OVERRIDE: "1",
+      },
+      { REN_STATE_DIR: "/tmp/sandbox/state" },
+    );
+    expect(isolated.REN_STATE_DIR).toBe("/tmp/sandbox/state");
+    expect(isolated.REN_PROMPT_PREDICTIONS_CONFIG_FILE).toBeUndefined();
+    expect(isolated.REN_DAEMON_URL).toBeUndefined();
+    expect(isolated.REN_CUSTOM_OVERRIDE).toBeUndefined();
+  });
+
+  it("turns npm release checks off in every isolated env", () => {
+    expect(buildIsolatedEnv({ REN_NO_UPDATE_CHECK: "0" }, {}).REN_NO_UPDATE_CHECK).toBe("1");
+  });
+});
+
+describe("sandbox provider isolation", () => {
+  it("explicitly maps every built-in provider so host CLIs are never probed", async () => {
+    for (const mode of ["empty", "disabled", "single", "standard"] as const) {
+      const clients = createSandboxAgentClients(mode);
+      const expected = new Set(installedProvidersForMode(mode));
+      for (const providerId of BUILTIN_PROVIDER_IDS) {
+        expect(clients[providerId], `${mode}:${providerId}`).toBeDefined();
+        expect(await clients[providerId].isAvailable()).toBe(expected.has(providerId));
+      }
+    }
+  });
+});
+
+describe("sandbox presets", () => {
+  it("builds valid plans across all presets with stress scale invariants", () => {
+    for (const preset of PRESET_NAMES) {
+      const plan = buildPresetHostPlans(preset, { peerServerId: "srv_peer_test" });
+      expect(plan.primary.name).toBe("primary");
+    }
+
+    const stress = buildPresetHostPlans("stress");
+    expect(stress.primary.threads.length).toBeGreaterThanOrEqual(60);
+    const heavy = stress.primary.threads.find((t) => t.alias === "heavy");
+    expect(heavy?.timeline?.length ?? 0).toBeGreaterThanOrEqual(200);
+
+    const largeFile = generateLargeFixtureFile(1400, "after");
+    expect(largeFile.split("\n").length).toBeGreaterThan(1000);
+
+    const multi = buildPresetHostPlans("multi-host", { peerServerId: "srv_peer_test" });
+    expect(multi.peer?.threads.length).toBe(3);
+    expect(multi.offlinePeers?.length).toBe(1);
+    const cross = multi.primary.threads.find((t) => t.alias === "cross-host-child");
+    expect(cross?.labels?.["ren.parent-server-id"]).toBe("srv_peer_test");
+  });
+});
+
+async function listProviders(daemonUrl: string) {
+  const client = new DaemonClient({ url: `${daemonUrl}/ws`, clientId: "test-onboarding" });
+  await client.connect();
+  try {
+    const deadline = Date.now() + 8000;
+    for (;;) {
+      const { entries } = await client.getProvidersSnapshot({});
+      if (entries.every((entry) => entry.status !== "loading") || Date.now() > deadline) {
+        const workspaces = await client.fetchWorkspaces({});
+        const agents = await client.fetchAgents({ filter: { includeArchived: true } });
+        return {
+          off: entries.filter((entry) => !entry.enabled).map((entry) => entry.provider),
+          ready: entries
+            .filter((entry) => entry.enabled && entry.status === "ready")
+            .map((entry) => entry.provider),
+          workspaces: workspaces.entries.length,
+          agents: agents.entries.length,
+        };
+      }
+      await new Promise((r) => setTimeout(r, 80));
+    }
+  } finally {
+    await client.close();
+  }
+}
+
+describe("sandbox onboarding states", () => {
+  it.concurrent.each([
+    { state: "no-cli" as const, off: false, ready: [], workspaces: 0 },
+    { state: "cli-off" as const, off: true, ready: [], workspaces: 0 },
+    { state: "no-project" as const, off: false, ready: ["claude"], workspaces: 0 },
+    { state: "ready" as const, off: false, ready: ["claude"], workspaces: 1 },
+  ])(
+    "seeds $state",
+    async ({ state, off, ready, workspaces }) => {
+      const sandbox = await startSandbox({ preset: "empty", state, webServer: false });
+      try {
+        const seen = await listProviders(sandbox.manifest.daemonUrl);
+        expect(seen).toMatchObject({ ready, workspaces, agents: 0 });
+        expect(
+          ["claude", "codex", "opencode"].every((provider) => seen.off.includes(provider)),
+        ).toBe(off);
+      } finally {
+        await sandbox.close();
+      }
+    },
+    40_000,
+  );
+
+  it("rejects a state on seeded presets", async () => {
+    await expect(startSandbox({ preset: "default", state: "ready" })).rejects.toThrow(
+      /--state requires --preset empty/,
+    );
+  });
+
+  it("serves the web app in service mode with the daemon down", async () => {
+    const sandbox = await startSandbox({
+      preset: "empty",
+      state: "daemon-down",
+      serverMode: "service",
+    });
+    try {
+      const { url, hosts } = sandbox.manifest;
+      expect(await (await fetch(`${url}/api/daemon`)).json()).toEqual({
+        address: "127.0.0.1:1",
+        serverMode: "service",
+      });
+      expect(hosts.primary.status).toBe("offline");
+    } finally {
+      await sandbox.close();
+    }
+  }, 40_000);
+});
+
+describe("sandbox daemon integration", () => {
+  it("rejects starting on an already-occupied port", async () => {
+    const blocker = http.createServer((_req, res) => {
+      res.writeHead(404);
+      res.end("unrelated");
+    });
+    await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", resolve));
+    const addr = blocker.address();
+    const occupiedPort = typeof addr === "object" && addr ? addr.port : 0;
+    try {
+      await expect(startSandbox({ preset: "empty", port: occupiedPort })).rejects.toThrow(
+        /already in use/,
+      );
+    } finally {
+      await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    }
+  });
+
+  it("boots empty preset hermetically and cleans up temp root", async () => {
+    let sandbox: Awaited<ReturnType<typeof startSandbox>> | null = null;
+    try {
+      sandbox = await startSandbox({ preset: "empty" });
+      const { rootDir, daemonUrl, url } = sandbox.manifest;
+      expect(fs.existsSync(rootDir)).toBe(true);
+      const res = await fetch(`${url}/api/daemon`);
+      expect(res.ok).toBe(true);
+      const info = (await res.json()) as { address: string };
+      expect(info.address).toMatch(/^127\.0\.0\.1:\d+$/);
+
+      const client = new DaemonClient({ url: `${daemonUrl}/ws`, clientId: "test-empty" });
+      await client.connect();
+      try {
+        const agents = await client.fetchAgents({ filter: { includeArchived: true } });
+        expect(agents.entries).toHaveLength(0);
+        const workspaces = await client.fetchWorkspaces({});
+        expect(workspaces.entries).toHaveLength(0);
+
+        const envFile = path.join(rootDir, "terminal-env");
+        const script = `printf '%s\\n' "$REN_SERVICE_URL" "$TAILSCALE_BIN" "$LAUNCHCTL_BIN" > "${envFile}"`;
+        await client.createTerminal(rootDir, "env", undefined, {
+          command: "/bin/sh",
+          args: ["-c", script],
+        });
+        await vi.waitFor(
+          () =>
+            expect(fs.readFileSync(envFile, "utf8").trim().split("\n")).toEqual([
+              url,
+              path.join(rootDir, "bin/tailscale"),
+              path.join(rootDir, "bin/launchctl"),
+            ]),
+          { timeout: 8000, interval: 80 },
+        );
+      } finally {
+        await client.close();
+      }
+    } finally {
+      if (sandbox) {
+        const { rootDir } = sandbox.manifest;
+        await sandbox.close();
+        expect(fs.existsSync(rootDir)).toBe(false);
+      }
+    }
+  }, 40_000);
+
+  it("boots live preset with active streaming, approvable permission, background work, and error", async () => {
+    const sandbox = await startSandbox({ preset: "live", webServer: false });
+    const { daemonUrl, threads } = sandbox.manifest;
+    try {
+      const client = new DaemonClient({ url: `${daemonUrl}/ws`, clientId: "test-live" });
+      await client.connect();
+      try {
+        const streaming = await client.fetchAgent(threads.streaming);
+        expect(streaming?.agent.status).toBe("running");
+
+        const perm = await client.fetchAgent(threads.permission);
+        expect(perm?.agent.pendingPermissions.length).toBeGreaterThan(0);
+        const reqId = perm!.agent.pendingPermissions[0].id;
+        await client.respondToPermission(threads.permission, reqId, { behavior: "allow" });
+
+        const deadline = Date.now() + 8000;
+        let settled = false;
+        while (Date.now() < deadline) {
+          const after = await client.fetchAgent(threads.permission);
+          if (after?.agent.pendingPermissions.length === 0 && after.agent.status === "idle") {
+            settled = true;
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 80));
+        }
+        expect(settled).toBe(true);
+
+        const subagent = await client.fetchAgent(threads.subagent);
+        expect(subagent?.agent.backgroundWork?.count ?? 0).toBeGreaterThan(0);
+
+        const queued = await client.fetchAgent(threads.queued);
+        expect(queued?.agent.status).toBe("running");
+
+        const errored = await client.fetchAgent(threads.error);
+        expect(errored?.agent.lastError).toBeTruthy();
+      } finally {
+        await client.close();
+      }
+    } finally {
+      await sandbox.close();
+    }
+  }, 45_000);
+
+  it("boots multi-host preset with an online loopback peer and an offline peer", async () => {
+    const sandbox = await startSandbox({ preset: "multi-host", webServer: false });
+    const { daemonUrl, hosts } = sandbox.manifest;
+    try {
+      expect(hosts.buildbox?.status).toBe("online");
+      expect(hosts["staging-gpu"]?.status).toBe("offline");
+
+      const client = new DaemonClient({ url: `${daemonUrl}/ws`, clientId: "test-multi" });
+      await client.connect();
+      const ren = createRenApi(client);
+      try {
+        const dir = await ren.hosts.list();
+        const onlinePeer = dir.hosts.find((h) => h.label === "buildbox");
+        const offlinePeer = dir.hosts.find((h) => h.label === "staging-gpu");
+        expect(onlinePeer?.status).toBe("online");
+        expect(offlinePeer).toBeDefined();
+        expect(offlinePeer?.status).not.toBe("online");
+
+        const peerClient = await ren.hosts.client(onlinePeer!.serverId!);
+        try {
+          const peerAgents = await peerClient.agents.list({});
+          expect(peerAgents.entries.length).toBe(3);
+        } finally {
+          await peerClient.dispose();
+        }
+      } finally {
+        await ren.dispose();
+        await client.close();
+      }
+    } finally {
+      await sandbox.close();
+    }
+  }, 45_000);
+});

@@ -1,0 +1,32 @@
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-height: calc(var(--text-sm) * var(--text-sm-leading));
+}
+
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.icon {
+  flex-shrink: 0;
+  height: calc(var(--text-sm) * var(--text-sm-leading));
+  color: var(--success);
+  animation: confirmIn var(--dur-popover) var(--ease-out) backwards;
+}
+
+@keyframes confirmIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.status[data-tone="accent"] {
+  color: var(--accent);
+}
+
+.status[data-tone="danger"] {
+  color: var(--danger-text);
+}

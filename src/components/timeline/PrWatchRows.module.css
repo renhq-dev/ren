@@ -1,0 +1,117 @@
+.number {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.summary {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.text {
+  margin: 0;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.author {
+  color: var(--text-secondary);
+}
+
+.where {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.link {
+  position: relative;
+  z-index: 1;
+}
+
+.queued {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--gap-inline);
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.queuedIcon {
+  composes: firstLineIcon from "../../styles/layout.module.css";
+  color: var(--text-secondary);
+}
+
+.queuedContent {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.queuedTitle {
+  flex: 0 1 auto;
+  min-width: min(120px, 50%);
+  pointer-events: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.queuedMeta,
+.queuedVerb {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.queuedDanger {
+  color: var(--danger-text);
+}
+
+@media (max-width: 767px) {
+  .links {
+    gap: 0 var(--space-4);
+    margin-block: calc((var(--text-sm) * var(--text-sm-leading) - 44px) / 2);
+  }
+
+  .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .queuedContent {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--gap-list);
+  }
+
+  .queuedTitle {
+    min-width: 0;
+  }
+}

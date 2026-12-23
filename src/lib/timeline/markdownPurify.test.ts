@@ -1,0 +1,89 @@
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+interface Jsdom {
+  window: Window & typeof globalThis;
+}
+
+const { JSDOM } = (await import("jsdom")) as {
+  JSDOM: new (html: string) => Jsdom;
+};
+
+const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>");
+vi.stubGlobal("window", dom.window);
+
+const { default: sharedPurify } = await import("dompurify");
+const { clearMarkdownCache, renderMarkdown, renderMarkdownBlocks } = await import("./markdown");
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+  dom.window.close();
+});
+
+describe("markdown DOMPurify isolation", () => {
+  it("uses a dedicated DOMPurify instance so UsageMenu SVG sanitization still works after markdown renders", () => {
+    expect(sharedPurify.isSupported).toBe(true);
+
+    const rendered = renderMarkdown(
+      '[ext](https://example.com) <span data-word="0">ok</span><script>alert(1)</script>',
+    );
+    expect(rendered).toContain('target="_blank"');
+    expect(rendered).toContain('rel="noopener noreferrer"');
+    expect(rendered).not.toContain("data-word");
+    expect(rendered).not.toContain("<script");
+
+    const blocks = renderMarkdownBlocks(
+      '![shot](/Users/dev/a.png)\n\n<span data-word="1">next</span>',
+    );
+    expect(blocks[0]).toContain('decoding="async"');
+    expect(blocks[1]).not.toContain("data-word");
+
+    const svg =
+      '<svg viewBox="0 0 16 16"><path d="M1 1" style="fill:red"/><style>.x{}</style></svg>';
+    const cleanSvg = sharedPurify
+      .sanitize(svg, {
+        USE_PROFILES: { svg: true, svgFilters: false },
+        FORBID_TAGS: ["style", "script", "foreignObject", "image", "use", "a"],
+        FORBID_ATTR: ["style"],
+      })
+      .trim();
+
+    expect(cleanSvg.startsWith("<svg")).toBe(true);
+    expect(cleanSvg).toContain("<path");
+    expect(cleanSvg).not.toContain("<style");
+    expect(cleanSvg).not.toContain("fill:red");
+  });
+
+  it("sanitizes a message's uncached blocks in one pass with the same output as block by block", () => {
+    const parts = [
+      "## Heading with `code`",
+      "A paragraph with **bold**, a [link](https://example.com/a) and a [bad](javascript:alert(1)) one.",
+      "- first\n- second with `x`\n  - nested",
+      "> quoted\n> lines",
+      '```ts\nconst a = 1 < 2 && "</div>";\n```',
+      "| a | b |\n| - | - |\n| 1 | <2> |",
+      "![shot](/Users/dev/a.png)",
+      "   indented paragraph after a table",
+    ];
+    clearMarkdownCache();
+    const one = parts.map((part) => renderMarkdownBlocks(part)[0]);
+    clearMarkdownCache();
+    const parse = vi.spyOn(dom.window.DOMParser.prototype, "parseFromString");
+    try {
+      const batched = renderMarkdownBlocks(parts.join("\n\n"));
+      expect(parse).toHaveBeenCalledTimes(1);
+      expect(batched).toEqual(one);
+      expect(batched.join("")).not.toContain("javascript:");
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it("falls back safely when window lacks a DOM implementation", () => {
+    vi.stubGlobal("window", {});
+    try {
+      expect(renderMarkdown("**fallback-safe**")).toContain("<strong>fallback-safe</strong>");
+    } finally {
+      vi.stubGlobal("window", dom.window);
+    }
+  });
+});

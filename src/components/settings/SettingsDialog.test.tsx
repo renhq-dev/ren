@@ -1,0 +1,803 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isDisabled } from "../../lib/interaction/disabled";
+import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
+import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
+import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { Profile } from "../../lib/harnesses/profiles";
+import { createSettingsController } from "../../lib/settings/settingsController";
+import type { HostSummary } from "@ren/client";
+import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { DEFAULT_VOICE_CONFIG_VIEW } from "../../lib/voice/voiceConfig";
+import list from "../ui/SettingsList.module.css";
+import { SettingsDialog, type SettingsEntryPage, type SettingsTab } from "./SettingsDialog";
+import { preloadSettings } from "./settingsTabs";
+import { fakeStore } from "./settingsTrail.fixtures";
+import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
+import { stubMatchMedia } from "../../test/domStubs";
+
+const systemStore = fakeStore<object>({
+  loaded: () => true,
+  open: () => () => {},
+  dictation: () => ({ enabled: true }),
+  models: () => [],
+  pendingModels: () => new Map(),
+  predictions: () => ({
+    enabled: true,
+    model: null,
+    configLoaded: true,
+  }),
+  savingPredictions: () => false,
+  autoPick: async () => null,
+});
+const harnessStore = fakeStore<object>({
+  harnesses: () => [
+    {
+      provider: "claude",
+      label: "Claude",
+      status: "ready",
+      enabled: true,
+      error: null,
+      modelCount: 2,
+    },
+  ],
+  accounts: () => [],
+  accountsSynced: () => true,
+  details: () => new Map(),
+  phases: () => new Map(),
+  switching: () => new Map(),
+  removingAccounts: () => new Set(),
+  accountStates: () => new Map(),
+  defaultConfigDirs: () => new Map(),
+  refresh: async () => {},
+  open: () => () => {},
+});
+const voiceStore = fakeStore<object>({
+  loaded: () => true,
+  engineKnown: () => true,
+  config: () => DEFAULT_VOICE_CONFIG_VIEW,
+});
+
+let systemStoreFor: (client: RenDaemonClient) => object = () => systemStore;
+vi.mock("../../lib/settings/systemStore", async (load) => ({
+  ...(await load<object>()),
+  getSystemStore: (client: RenDaemonClient) => systemStoreFor(client),
+}));
+vi.mock("../../lib/voice/voiceConfigStore", async (load) => ({
+  ...(await load<object>()),
+  getVoiceConfigStore: () => voiceStore,
+}));
+vi.mock("../../lib/harnesses/harnessesStore", async (load) => ({
+  ...(await load<object>()),
+  getHarnessesStore: () => harnessStore,
+}));
+vi.mock("../../lib/harnesses/harnesses", () => ({
+  primaryHarnessCatalog: { getCached: () => [], load: async () => null },
+  hostHarnessCatalog: () => ({ getCached: () => [], load: async () => null }),
+}));
+
+const profile = (id: string) =>
+  ({
+    id,
+    name: id,
+    provider: "claude",
+    model: "opus",
+    notes: "",
+    systemPrompt: "",
+    options: {},
+  }) as unknown as Profile;
+const client = {
+  projects: {
+    projects: () => [
+      { projectId: "p1", projectDisplayName: "ren", projectRootPath: "/ren", projectKind: "git" },
+    ],
+    locations: () => [],
+    threads: () => [],
+    refreshProjects: () => {},
+  },
+  schedules: {
+    scheduleList: async () => ({ schedules: [], error: null }),
+  },
+  providers: {},
+} as unknown as RenDaemonClient;
+
+const STORED_SCHEDULE = {
+  id: "nightly",
+  name: "Nightly",
+  prompt: "Report",
+  status: "active",
+  cadence: { type: "cron", expression: "0 7 * * *" },
+  target: { type: "new-agent", config: { provider: "claude", cwd: "/ren" } },
+  createdAt: "",
+  updatedAt: "v1",
+  nextRunAt: null,
+  lastRunAt: null,
+  pausedAt: null,
+  expiresAt: null,
+  maxRuns: null,
+  runs: [],
+};
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+let errors: unknown[] = [];
+const onError = (event: ErrorEvent) => {
+  errors.push(event.error ?? event.message);
+  event.preventDefault();
+};
+const [profiles, setProfiles] = createSignal<Profile[]>([]);
+
+beforeEach(async () => {
+  errors = [];
+  systemStoreFor = () => systemStore;
+  setProfiles([profile("Reviewer"), profile("Builder")]);
+  window.addEventListener("error", onError);
+  stubMatchMedia();
+  vi.stubGlobal("CSS", { escape: (value: string) => value, supports: () => false });
+  Element.prototype.animate = () => {
+    const anim: {
+      playState: string;
+      currentTime: number | null;
+      onfinish: (() => void) | null;
+      cancel: () => void;
+      addEventListener: () => void;
+    } = {
+      playState: "running",
+      currentTime: 0,
+      onfinish: null,
+      cancel() {
+        anim.playState = "idle";
+        anim.onfinish = null;
+      },
+      addEventListener() {},
+    };
+    queueMicrotask(() => {
+      if (anim.playState === "running") {
+        anim.playState = "finished";
+        anim.onfinish?.();
+      }
+    });
+    return anim as unknown as Animation;
+  };
+  Element.prototype.scrollIntoView = () => {};
+  host = document.createElement("div");
+  document.body.append(host);
+  await preloadSettings();
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  window.removeEventListener("error", onError);
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(Element.prototype, "animate");
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+const all = (selector: string) => [...dialog().querySelectorAll<HTMLElement>(selector)];
+const row = (tab: SettingsTab) =>
+  dialog().querySelector<HTMLElement>(`[data-settings-tab="${tab}"]`)!;
+const button = (name: string) =>
+  all("button").find((el) => (el.getAttribute("aria-label") ?? el.textContent)?.trim() === name)!;
+const title = () => all("h2").at(-1)?.textContent;
+const crumbs = () => all('nav[aria-label="Breadcrumb"] button').map((el) => el.textContent);
+const back = () => dialog().querySelector<HTMLElement>("[data-crumb-back]")!;
+const key = (name: string) =>
+  (document.activeElement ?? dialog()).dispatchEvent(
+    new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }),
+  );
+const step = async (run: () => void) => {
+  run();
+  await settle();
+};
+const editVoice = () =>
+  step(() => dialog().querySelectorAll<HTMLElement>('input[name="voice-engine"]')[0].click());
+const openVoice = () =>
+  step(() => dialog().querySelector<HTMLElement>("[data-dictation]")!.click());
+
+async function open(
+  mobile: boolean,
+  target?: SettingsTab | SettingsEntryPage,
+  extra?: {
+    daemon?: Parameters<typeof fakeDaemon>[0];
+    primaryCatalog?: HarnessCatalogEntry[];
+    selectedHostId?: string | null;
+  },
+) {
+  const [isMobile, setMobile] = createSignal(mobile);
+  let settings!: ReturnType<typeof createSettingsController>;
+  const primaryCatalog = extra?.primaryCatalog ?? [];
+  dispose = render(() => {
+    settings = createSettingsController({
+      daemon: fakeDaemon({
+        getClient: () => client,
+        profiles: fakeProfiles({
+          list: profiles,
+          move: async (id, delta) => {
+            const next = [...profiles()];
+            const from = next.findIndex((entry) => entry.id === id);
+            next.splice(from + delta, 0, ...next.splice(from, 1));
+            return setProfiles(next);
+          },
+        }),
+        ...extra?.daemon,
+      }),
+      sidebar: { state: () => DEFAULT_SIDEBAR_STATE, mutate: () => {} },
+      harnessCatalog: () => primaryCatalog,
+      refreshCatalog: () => {},
+      currentLocation: () => null,
+      canOpenThread: () => true,
+      openThread: () => {},
+      beforeOpen: () => {},
+      isMobile,
+    });
+    return (
+      <SettingsDialog
+        open={settings.open()}
+        isMobile={isMobile()}
+        tab={settings.tab()}
+        onTabChange={settings.setTab}
+        onClose={settings.close}
+        onBeforeClose={settings.guard}
+        onRequestDialogClose={settings.completeDiscard}
+        harnessCatalog={settings.harnessCatalog()}
+        primaryHarnessCatalog={primaryCatalog}
+        alternateAccounts={[]}
+        usageReports={[]}
+        hosts={settings.hosts}
+        hostScope={settings.hostScope()}
+        primaryClient={settings.primaryClient()}
+        primaryConnected
+        onSignInAccount={() => {}}
+        onAccountsChanged={() => {}}
+        entryPage={settings.entryPage()}
+        onEntryPageShown={settings.clearEntryPage}
+        projectDefaults={settings.projectDefaults}
+        client={settings.client()}
+        connected={settings.connected()}
+        onRegisterCloseGuard={settings.registerCloseGuard}
+        appUpdates={fakeStore<AppUpdatesStore>({
+          state: () => "update-ready",
+          current: {
+            bundleId: "test",
+            builtAt: "2026-01-01T00:00:00.000Z",
+            minNativeApi: 1,
+            appVersion: "0.0.1",
+          },
+          shell: null,
+          manualChecking: () => false,
+          lastCheckedAt: () => null,
+        })}
+        schedulesForHost={settings.schedulesForHost}
+        apiKeys={{ antigravity: fakeStore<ApiKeyStore>({}), claude: fakeStore<ApiKeyStore>({}) }}
+        profiles={settings.profiles}
+      />
+    );
+  }, host);
+  if (extra?.selectedHostId !== undefined) settings.setSelectedHostId(extra.selectedHostId);
+  settings.openSettings(target);
+  await settle();
+  return { settings, setMobile };
+}
+
+function makePool(peerClient: RenDaemonClient, peerOnline: () => boolean) {
+  const gpu = {
+    registrationId: "reg_gpu",
+    serverId: "srv_gpu",
+    label: "GPU Box",
+    source: { id: "manual", key: "k1" },
+    metadata: {},
+    enabled: true,
+    status: peerOnline() ? "online" : "offline",
+    targetDescription: "ssh ml@gpu-box",
+    lastOnlineAt: null,
+    nextRetryAt: null,
+    error: null,
+  };
+  return fakeHostPool({
+    primaryHost: () => ({ serverId: "srv_mac", label: "Mac Studio" }),
+    hosts: () => [{ ...gpu, status: peerOnline() ? "online" : "offline" }],
+    connectedChannels: () => (peerOnline() ? [fakePeer("srv_gpu", peerClient)] : []),
+  });
+}
+
+describe("SettingsDialog", () => {
+  it("navigates sidebar sections with arrow keys, Home, and End on one Tab stop", async () => {
+    const { settings } = await open(false);
+    row("general").focus();
+    const visited: string[] = [];
+    for (const name of [
+      "ArrowDown",
+      "ArrowDown",
+      "ArrowUp",
+      "End",
+      "ArrowDown",
+      "ArrowUp",
+      "Home",
+    ]) {
+      key(name);
+      visited.push(settings.tab());
+      expect(document.activeElement).toBe(row(settings.tab() as SettingsTab));
+    }
+    expect(visited).toEqual([
+      "remote-access",
+      "hosts",
+      "remote-access",
+      "skills",
+      "general",
+      "skills",
+      "general",
+    ]);
+    expect(all("[data-settings-tab]").filter((el) => el.tabIndex === 0)).toEqual([row("general")]);
+    expect(errors).toEqual([]);
+  });
+
+  it("guards dirty edits before leaving by sidebar click, arrow key, Escape, or Close", async () => {
+    const { settings } = await open(false, "general");
+    await openVoice();
+    await editVoice();
+    for (const run of [
+      () => row("projects").click(),
+      () => {
+        row("general").focus();
+        key("ArrowDown");
+      },
+      () => key("Escape"),
+      () => button("Close settings").click(),
+    ]) {
+      await step(run);
+      expect([settings.open(), settings.tab(), title()]).toEqual([
+        true,
+        "general",
+        "Voice dictation",
+      ]);
+      expect(dialog().textContent).toContain("Discard unsaved changes?");
+      await step(() => button("Keep editing").click());
+    }
+    await step(() => row("profiles").click());
+    await step(() => button("Discard").click());
+    expect([settings.open(), title()]).toEqual([true, "Profiles"]);
+    await step(() => row("general").click());
+    await openVoice();
+    await editVoice();
+    await step(() => button("Close settings").click());
+    await step(() => button("Discard").click());
+    expect(settings.open()).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  it("visibly locks Close, the sidebar, and Escape while a save is in flight", async () => {
+    let finish!: () => void;
+    const voice = voiceStore as {
+      save?: () => Promise<void>;
+      setDictationEnabled?: () => Promise<void>;
+    };
+    const system = systemStore as { setDictationEnabled?: () => Promise<void> };
+    const hold = () => new Promise<void>((resolve) => (finish = resolve));
+    voice.save = hold;
+    system.setDictationEnabled = hold;
+    const { settings } = await open(false, "general");
+    await openVoice();
+    await editVoice();
+    await step(() => button("Save").click());
+    expect([
+      isDisabled(button("Close settings")),
+      (row("projects") as HTMLButtonElement).disabled,
+    ]).toEqual([true, true]);
+    await step(() => key("Escape"));
+    expect([settings.open(), title()]).toEqual([true, "Voice dictation"]);
+    await step(() => finish());
+    await step(() => finish());
+    expect([
+      isDisabled(button("Close settings")),
+      (row("projects") as HTMLButtonElement).disabled,
+    ]).toEqual([false, false]);
+    delete voice.save;
+    delete system.setDictationEnabled;
+    expect(errors).toEqual([]);
+  });
+
+  it("drills in and back inside the stage while keeping the sidebar mounted", async () => {
+    const { settings } = await open(false);
+    const anchored = row("general");
+    await step(() => dialog().querySelector<HTMLElement>("[data-predictions]")!.click());
+    expect([crumbs(), title()]).toEqual([["General"], "Prompt predictions"]);
+    await step(() => back().click());
+    expect([crumbs(), title()]).toEqual([[], "General"]);
+    expect(row("general")).toBe(anchored);
+    await step(() => dialog().querySelector<HTMLElement>("[data-predictions]")!.click());
+    await step(() => key("Escape"));
+    expect([settings.open(), title()]).toEqual([true, "General"]);
+
+    await step(() => dialog().querySelector<HTMLElement>("[data-shortcuts]")!.click());
+    await step(() => key("Escape"));
+    expect([settings.open(), title()]).toEqual([true, "General"]);
+
+    await step(() => key("Escape"));
+    expect(settings.open()).toBe(false);
+  });
+
+  it("opens each entry page once, then shows that section's list", async () => {
+    const { settings } = await open(false, { tab: "general", page: "shortcuts" });
+    expect([title(), settings.entryPage()]).toEqual(["Shortcuts", null]);
+    await step(() => row("profiles").click());
+    await step(() => row("general").click());
+    expect([crumbs(), title()]).toEqual([[], "General"]);
+
+    await step(() => settings.openSettings({ tab: "harnesses", page: { harnessId: "claude" } }));
+    expect([title(), settings.entryPage()]).toEqual(["Claude", null]);
+    await step(() => back().click());
+    expect(title()).toBe("Harnesses");
+    await step(() => settings.openSettings({ tab: "harnesses", page: { harnessId: "claude" } }));
+    expect(title()).toBe("Claude");
+
+    await step(() => settings.openSettings({ tab: "profiles", page: "new-profile" }));
+    expect([crumbs(), title(), settings.entryPage()]).toEqual([["Profiles"], "New profile", null]);
+    expect(errors).toEqual([]);
+  });
+
+  it("leaves a host's page after that host kept changing status while it was open", async () => {
+    const peer = (status: string) =>
+      ({
+        registrationId: "reg_gpu",
+        serverId: "srv_gpu",
+        label: "GPU Box",
+        source: { id: "manual", key: "k1" },
+        metadata: {},
+        enabled: status !== "disabled",
+        status,
+        targetDescription: "ssh ml@gpu-box",
+        lastOnlineAt: null,
+        nextRetryAt: null,
+        error: null,
+      }) as unknown as HostSummary;
+    const [hosts, setHosts] = createSignal([peer("online")]);
+    const { settings } = await open(false, "hosts", {
+      daemon: {
+        hostPool: fakeHostPool({
+          primaryHost: () => ({ serverId: "srv_mac", label: "Mac Studio" }),
+          hosts,
+        }),
+      },
+    });
+    const openHost = () =>
+      step(() =>
+        dialog()
+          .querySelector<HTMLElement>('[data-host-row="reg_gpu"] button:not([role=switch])')!
+          .click(),
+      );
+    await openHost();
+    await step(() => setHosts([peer("disabled")]));
+    await step(() => back().click());
+    await openHost();
+    for (const status of ["disabled", "connecting", "offline", "online"])
+      await step(() => setHosts([peer(status)]));
+    await step(() => key("Escape"));
+    expect([settings.open(), title(), errors]).toEqual([true, "Hosts", []]);
+  });
+
+  it("finishes a breadcrumb jump out of a dirty schedule only once its edits are discarded", async () => {
+    const schedules = client.schedules as unknown as { scheduleList: () => Promise<object> };
+    const listNone = schedules.scheduleList;
+    schedules.scheduleList = async () => ({
+      requestId: "",
+      schedules: [STORED_SCHEDULE],
+      error: null,
+    });
+    const { settings } = await open(false, "schedules");
+    const openDirty = async () => {
+      await step(() => dialog().querySelector<HTMLElement>("[data-schedule-id]")!.click());
+      await step(() => button("Edit schedule").click());
+      const field = dialog().querySelector<HTMLInputElement>("#schedule-name")!;
+      field.value = "Weekly";
+      await step(() => field.dispatchEvent(new InputEvent("input", { bubbles: true })));
+    };
+    const rootCrumb = () =>
+      all('nav[aria-label="Breadcrumb"] button').find((el) => el.textContent === "Schedules");
+    const asks = () => dialog().textContent.includes("Discard unsaved changes?");
+
+    await openDirty();
+    await step(() => rootCrumb()!.click());
+    expect([title(), asks()]).toEqual(["Edit", true]);
+    await step(() => button("Keep editing").click());
+    expect([title(), asks()]).toEqual(["Edit", false]);
+    await step(() => back().click());
+    await step(() => button("Discard").click());
+    expect(title()).toBe("Nightly");
+
+    await step(() => back().click());
+    await openDirty();
+    await step(() => rootCrumb()!.click());
+    await step(() => button("Discard").click());
+    expect([crumbs(), title()]).toEqual([[], "Schedules"]);
+
+    await openDirty();
+    await step(() => key("Escape"));
+    expect(asks()).toBe(true);
+    await step(() => key("Escape"));
+    expect([title(), asks()]).toEqual(["Edit", false]);
+    await step(() => row("general").click());
+    expect([settings.tab(), asks()]).toEqual(["schedules", true]);
+    await step(() => button("Discard").click());
+    expect([settings.open(), settings.tab()]).toEqual([true, "general"]);
+    schedules.scheduleList = listNone;
+    expect(errors).toEqual([]);
+  });
+
+  it("puts every Settings row in a group card", async () => {
+    const schedules = client.schedules as unknown as { scheduleList: () => Promise<object> };
+    const listNone = schedules.scheduleList;
+    schedules.scheduleList = async () => ({
+      requestId: "",
+      schedules: [STORED_SCHEDULE],
+      error: null,
+    });
+    const { settings } = await open(false, "general", {
+      daemon: {
+        hostPool: fakeHostPool({
+          primaryHost: () => ({ serverId: "srv_mac", label: "Mac Studio" }),
+          hosts: () => [],
+        }),
+      },
+    });
+    const bare = () =>
+      all(`.${list.row}`).filter((el) => !el.parentElement!.classList.contains(list.groupCard));
+    const pages: [SettingsTab, string?][] = [
+      ["general"],
+      ["general", "[data-shortcuts]"],
+      ["hosts"],
+      ["harnesses"],
+      ["harnesses", '[data-harness="claude"]'],
+      ["profiles"],
+      ["schedules"],
+      ["projects"],
+    ];
+    for (const [tab, target] of pages) {
+      await step(() => settings.openSettings(tab));
+      if (target) await step(() => dialog().querySelector<HTMLElement>(target)!.click());
+      expect([tab, target, all(`.${list.row}`).length > 0, bare()]).toEqual([
+        tab,
+        target,
+        true,
+        [],
+      ]);
+      if (target) await step(() => back().click());
+    }
+    schedules.scheduleList = listNone;
+    expect(errors).toEqual([]);
+  });
+
+  it("keeps focus on profile reorder and restores focus after leaving Edit mode", async () => {
+    await open(false, "profiles");
+    const toggle = button("Edit");
+    toggle.focus();
+    await step(() => toggle.click());
+    await step(() => button("Move Reviewer down").click());
+    expect(all("[data-profile-row]").map((el) => el.dataset.profileRow)).toEqual([
+      "Builder",
+      "Reviewer",
+    ]);
+    expect(document.activeElement).toBe(button("Move Reviewer up"));
+
+    await step(() => button("New profile").click());
+    await step(() => key("Escape"));
+    expect(document.activeElement).toBe(button("New profile"));
+
+    await step(() => button("Edit").click());
+    await step(() => dialog().querySelector<HTMLElement>('[data-profile-row="Builder"]')!.click());
+    await step(() => back().click());
+    expect(document.activeElement).toBe(dialog().querySelector('[data-profile-row="Builder"]'));
+  });
+
+  it("jumps from Harnesses to Profiles to Instructions through their cross-links on desktop and phone", async () => {
+    for (const mobile of [false, true]) {
+      const { settings } = await open(mobile, "harnesses");
+      await step(() => button("Create a profile").click());
+      expect([settings.tab(), title()]).toEqual(["profiles", "Profiles"]);
+      expect(all("[data-profile-row]")).toHaveLength(2);
+      await step(() => button("Use instructions").click());
+      expect([settings.tab(), title()]).toEqual(["instructions", "Instructions"]);
+      dispose?.();
+      dispose = null;
+    }
+    expect(errors).toEqual([]);
+  });
+
+  it("steps back one level on a phone, preserves drafts across breakpoints, and returns to index on Discard", async () => {
+    const reveal = vi.fn();
+    Element.prototype.scrollIntoView = reveal;
+    const { settings, setMobile } = await open(true, { tab: "profiles", page: "new-profile" });
+    const name = () => dialog().querySelector<HTMLInputElement>("form input")!;
+    const field = name();
+    field.value = "Night shift";
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    back().focus();
+
+    await step(() => setMobile(false));
+    expect(name()).toBe(field);
+    expect(name().value).toBe("Night shift");
+    expect(document.activeElement).toBe(back());
+
+    await step(() => setMobile(true));
+    expect(name()).toBe(field);
+    expect(document.activeElement).toBe(back());
+
+    await step(() => back().click());
+    await step(() => button("Discard").click());
+    expect([settings.open(), settings.tab()]).toEqual([true, "profiles"]);
+    await step(() => back().click());
+    expect([settings.open(), settings.tab()]).toEqual([true, "index"]);
+    expect(document.activeElement).toBe(row("profiles"));
+    expect(reveal).toHaveBeenCalledWith({ block: "nearest" });
+
+    settings.setTab("general");
+    await settle();
+    await openVoice();
+    await editVoice();
+    await step(() => key("Escape"));
+    expect([settings.tab(), title()]).toEqual(["general", "Voice dictation"]);
+    await step(() => button("Discard").click());
+    expect([settings.open(), settings.tab(), title()]).toEqual([true, "general", "General"]);
+    await step(() => back().click());
+    expect([settings.open(), settings.tab()]).toEqual([true, "index"]);
+    expect(errors).toEqual([]);
+  });
+
+  it("keeps every tab visible on remote hosts, scopes projects, and falls back to self when offline", async () => {
+    const [peerOnline, setPeerOnline] = createSignal(true);
+    const peerClient = {
+      projects: {
+        projects: () => [
+          {
+            projectId: "rp1",
+            projectDisplayName: "remote-app",
+            projectRootPath: "/srv/remote-app",
+            projectKind: "git",
+          },
+        ],
+        locations: () => [],
+        threads: () => [],
+        refreshProjects: () => {},
+      },
+      schedules: client.schedules,
+      providers: { subscribe: () => () => {} },
+    } as unknown as RenDaemonClient;
+
+    const { settings } = await open(false, "projects", {
+      daemon: {
+        hostPool: makePool(peerClient, peerOnline),
+      },
+    });
+    expect(dialog().querySelector("[data-host-scope]")).not.toBeNull();
+    expect(all("[data-settings-tab]").map((el) => el.dataset.settingsTab)).toEqual([
+      "general",
+      "remote-access",
+      "hosts",
+      "projects",
+      "harnesses",
+      "profiles",
+      "schedules",
+      "instructions",
+      "skills",
+    ]);
+
+    await step(() => settings.hostScope()!.onChange("srv_gpu"));
+    expect(settings.selectedHostId()).toBe("srv_gpu");
+    expect(all("[data-settings-tab]").length).toBe(9);
+    expect(dialog().querySelector('[data-project-row="rp1"]')).not.toBeNull();
+
+    await step(() => row("instructions").click());
+    expect(dialog().querySelector("[data-switch-primary]")?.textContent).toContain("Mac Studio");
+    const switchBtn = dialog().querySelector<HTMLElement>("[data-switch-primary]")!;
+    switchBtn.focus();
+    await step(() => switchBtn.click());
+    expect(settings.selectedHostId()).toBeNull();
+    expect(dialog().contains(document.activeElement)).toBe(true);
+
+    const pickerBtn = dialog().querySelector<HTMLElement>("[data-host-scope] button")!;
+    pickerBtn.focus();
+    await step(() => key("ArrowDown"));
+    expect(settings.tab()).toBe("instructions");
+
+    await step(() => settings.hostScope()!.onChange("srv_gpu"));
+    await step(() => row("projects").click());
+    await step(() => setPeerOnline(false));
+    expect(settings.selectedHostId()).toBeNull();
+    expect(dialog().querySelector('[data-project-row="p1"]')).not.toBeNull();
+  });
+
+  it("roots phone drill-ins at the configuring host when peers exist and returns to the index", async () => {
+    const peerClient = {
+      projects: client.projects,
+      schedules: client.schedules,
+      providers: { subscribe: () => () => {} },
+    } as unknown as RenDaemonClient;
+    const { settings } = await open(true, "projects", {
+      daemon: {
+        hostPool: makePool(peerClient, () => true),
+      },
+    });
+    expect(crumbs()).toEqual(["Mac Studio"]);
+
+    await step(() => settings.hostScope()!.onChange("srv_gpu"));
+    expect(crumbs()).toEqual(["GPU Box"]);
+
+    await step(() => back().click());
+    expect(settings.tab()).toBe("index");
+
+    await step(() => row("general").click());
+    expect(crumbs()).toEqual(["Settings"]);
+  });
+
+  it("keeps primary host content mounted when the first peer host joins", async () => {
+    const [multiHost, setMultiHost] = createSignal(false);
+    const peerClient = {
+      projects: client.projects,
+      schedules: client.schedules,
+      providers: { subscribe: () => () => {} },
+    } as unknown as RenDaemonClient;
+    const basePool = makePool(peerClient, () => true);
+    await open(false, "projects", {
+      daemon: {
+        hostPool: { ...basePool, multiHost },
+      },
+    });
+    const initialRow = dialog().querySelector('[data-project-row="p1"]');
+    expect(initialRow).not.toBeNull();
+    await step(() => setMultiHost(true));
+    expect(dialog().querySelector("[data-host-scope]")).not.toBeNull();
+    expect(dialog().querySelector('[data-project-row="p1"]')).toBe(initialRow);
+  });
+
+  it("loads local host General preferences and models even while another host is scoped", async () => {
+    const primary = { ...client };
+    const routed = { ...client };
+    const peer = {
+      ...client,
+      providers: { subscribe: () => () => {} },
+    } as unknown as RenDaemonClient;
+    const stores = new Map<RenDaemonClient, object>();
+    systemStoreFor = (owner) => {
+      if (stores.has(owner)) return stores.get(owner)!;
+      const [loaded, setLoaded] = createSignal(false);
+      const store = fakeStore<object>({
+        loaded,
+        open: () => {
+          setLoaded(true);
+          return () => {};
+        },
+        autoPick: async () => null,
+        titles: () => ({
+          enabled: true,
+          primary: { provider: "claude", model: "opus" },
+          fallback: null,
+          rest: [],
+          instructions: "",
+        }),
+      });
+      stores.set(owner, store);
+      return store;
+    };
+    const primaryCatalog = [
+      { provider: "claude", label: "Claude", models: [{ id: "opus", label: "Opus 5.5" }] },
+    ] as unknown as HarnessCatalogEntry[];
+    await open(false, "general", {
+      selectedHostId: "srv_gpu",
+      primaryCatalog,
+      daemon: {
+        getClient: () => routed,
+        getClientForHost: (id: string | null) => (id === "srv_gpu" ? peer : primary),
+        hostPool: makePool(peer, () => true),
+      },
+    });
+    expect(title()).toBe("General");
+    expect(dialog().querySelector('[aria-busy="true"]')).toBeNull();
+    expect(dialog().querySelector("[data-titles]")?.textContent).toContain("Opus 5.5");
+    expect(errors).toEqual([]);
+  });
+});

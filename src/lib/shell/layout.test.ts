@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+import {
+  canDockRightSidebar,
+  clampRightSidebarWidth,
+  clampLeftWidth,
+  defaultLayoutPrefs,
+  RIGHT_SIDEBAR_MAX,
+  RIGHT_SIDEBAR_MIN,
+  LEFT_MAX,
+  LEFT_MIN,
+  loadLayoutPrefs,
+  MACOS_LEFT_MIN,
+  maxRightSidebarWidthForViewport,
+  resolveTopBar,
+  saveLayoutPrefs,
+  type TopBarInput,
+} from "./layout";
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      map.set(k, v);
+    },
+  };
+}
+
+describe("layout preferences", () => {
+  it("clamps sidebar and details widths within bounds", () => {
+    expect(clampLeftWidth(50)).toBe(LEFT_MIN);
+    expect(clampLeftWidth(999)).toBe(LEFT_MAX);
+    expect(clampLeftWidth(280.4)).toBe(280);
+
+    expect(clampRightSidebarWidth(120)).toBe(RIGHT_SIDEBAR_MIN);
+    expect(clampRightSidebarWidth(999)).toBe(RIGHT_SIDEBAR_MAX);
+    expect(clampRightSidebarWidth(339.6)).toBe(340);
+    expect(clampRightSidebarWidth(Number.NaN)).toBe(RIGHT_SIDEBAR_MIN);
+  });
+
+  it("caps resizable details width to preserve the full thread column", () => {
+    expect(maxRightSidebarWidthForViewport(920)).toBe(RIGHT_SIDEBAR_MIN);
+    expect(maxRightSidebarWidthForViewport(1000)).toBe(318);
+    expect(maxRightSidebarWidthForViewport(1400)).toBe(RIGHT_SIDEBAR_MAX);
+  });
+
+  it("round-trips valid preferences and clamps corrupted values", () => {
+    const store = memoryStorage();
+    const prefs = { leftWidth: 310, leftOpen: false, detailsOpen: false, detailsWidth: 340 };
+    saveLayoutPrefs(prefs, store);
+    expect(loadLayoutPrefs(store)).toEqual(prefs);
+
+    const badStore = memoryStorage({
+      "ren.layout.v1": JSON.stringify({ leftWidth: 9999, detailsWidth: 10 }),
+    });
+    expect(loadLayoutPrefs(badStore)).toEqual({
+      ...defaultLayoutPrefs(),
+      leftWidth: LEFT_MAX,
+      detailsWidth: RIGHT_SIDEBAR_MIN,
+    });
+  });
+
+  it("raises a saved left width to the shell's minimum", () => {
+    const store = memoryStorage({ "ren.layout.v1": JSON.stringify({ leftWidth: LEFT_MIN }) });
+    expect(loadLayoutPrefs(store).leftWidth).toBe(LEFT_MIN);
+    expect(loadLayoutPrefs(store, MACOS_LEFT_MIN).leftWidth).toBe(MACOS_LEFT_MIN);
+  });
+
+  it("opens details with default width when saved preferences leave it out", () => {
+    const store = memoryStorage({
+      "ren.layout.v1": JSON.stringify({ leftWidth: 300, leftOpen: false }),
+    });
+    expect(loadLayoutPrefs(store)).toEqual({
+      leftWidth: 300,
+      leftOpen: false,
+      detailsOpen: true,
+      detailsWidth: 280,
+    });
+  });
+
+  it("docks details only when the thread keeps its full column", () => {
+    expect(canDockRightSidebar(919)).toBe(false);
+    expect(canDockRightSidebar(920)).toBe(true);
+  });
+
+  it("docks both sidebars on an 11-inch iPad in landscape", () => {
+    const besideLeftSidebar = 1180 - 260;
+    expect(canDockRightSidebar(besideLeftSidebar)).toBe(true);
+    expect(maxRightSidebarWidthForViewport(besideLeftSidebar)).toBe(RIGHT_SIDEBAR_MIN);
+  });
+
+  it("falls back to defaults on invalid JSON", () => {
+    const store = memoryStorage({ "ren.layout.v1": "{not-json" });
+    expect(loadLayoutPrefs(store)).toEqual(defaultLayoutPrefs());
+  });
+});
+
+describe("resolveTopBar", () => {
+  const docked: TopBarInput = {
+    isMobile: false,
+    leftSidebarVisible: true,
+    rightSidebarSlot: true,
+    hasThread: true,
+    isSubagent: false,
+    hasReturn: false,
+  };
+
+  const phone = { ...docked, isMobile: true, leftSidebarVisible: false, rightSidebarSlot: false };
+  const bar = (start: boolean, title: boolean, end: boolean) => ({ start, title, end });
+
+  it.each<[string, Partial<TopBarInput>, ReturnType<typeof resolveTopBar>]>([
+    ["mounts nothing with both panes open on a top-level thread", {}, null],
+    ["mounts nothing with both panes open on a draft", { hasThread: false }, null],
+    [
+      "shows the left cluster and the title once the sidebar closes",
+      { leftSidebarVisible: false },
+      bar(true, true, false),
+    ],
+    [
+      "shows only the left cluster on a draft once the sidebar closes",
+      { leftSidebarVisible: false, hasThread: false },
+      bar(true, false, false),
+    ],
+    [
+      "shows only the end cluster while the sidebar stays open and Details is closed",
+      { rightSidebarSlot: false },
+      bar(false, false, true),
+    ],
+    [
+      "shows only the end cluster on a draft while Details is closed",
+      { rightSidebarSlot: false, hasThread: false },
+      bar(false, false, true),
+    ],
+    [
+      "keeps Terminals and Settings reachable on a desktop draft whenever Details is closed",
+      { leftSidebarVisible: false, rightSidebarSlot: false, hasThread: false },
+      bar(true, false, true),
+    ],
+    [
+      "keeps the title and the return × on a subagent with both panes open",
+      { isSubagent: true, hasReturn: true },
+      bar(false, true, false),
+    ],
+    [
+      "titles a link-opened thread beside its return × with both panes open",
+      { hasReturn: true },
+      bar(false, true, false),
+    ],
+    [
+      "shows nothing for a return × without a thread",
+      { hasThread: false, hasReturn: true },
+      bar(false, false, false),
+    ],
+    [
+      "always titles a phone thread and offers Terminals and Details beside it",
+      phone,
+      bar(true, true, true),
+    ],
+    [
+      "titles a phone thread beside an open sidebar",
+      { ...phone, leftSidebarVisible: true },
+      bar(false, true, true),
+    ],
+    [
+      "keeps the end cluster mounted on an empty phone screen",
+      { ...phone, hasThread: false },
+      bar(true, false, true),
+    ],
+    [
+      "keeps the end cluster mounted on a phone draft beside an open sidebar",
+      { ...phone, hasThread: false, leftSidebarVisible: true },
+      bar(false, false, true),
+    ],
+  ])("%s", (_name, patch, expected) => {
+    expect(resolveTopBar({ ...docked, ...patch })).toEqual(expected);
+  });
+});

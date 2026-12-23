@@ -1,0 +1,264 @@
+import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor } from "solid-js";
+import { Dynamic } from "solid-js/web";
+import type { RenAgentBackgroundWorkItem } from "@ren/client";
+import Activity from "lucide-solid/icons/activity";
+import BellOff from "lucide-solid/icons/bell-off";
+import Clock from "lucide-solid/icons/clock";
+import Terminal from "lucide-solid/icons/terminal";
+import {
+  activeHarnessSubagentLabel,
+  backgroundWorkIconKind,
+  formatBgWorkAge,
+  formatBgWorkDetail,
+  formatBgWorkLabel,
+  formatStopConfirmLabel,
+  harnessSubagentKind,
+  stopConfirmKey,
+} from "../../lib/threads/activeWork";
+import { createArmConfirm } from "../../lib/interaction/confirm";
+import { formatFullTimestamp } from "../../lib/timeline/turns";
+import { Keyed } from "../../lib/keyed";
+import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
+import type { SidebarNode } from "../../lib/sidebar/sidebar";
+import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
+import {
+  activeStatusLabel,
+  threadDisplayName,
+  THREAD_STATUS_INK,
+  type ThreadInk,
+  type ThreadStatusKind,
+} from "../../lib/threads/threads";
+import rows from "../ui/MenuRows.module.css";
+import { AccountTag } from "../ui/AccountTag";
+import { StateGlyph } from "../ui/StateGlyph";
+import { ErrorBanner } from "../ui/States";
+import { StopButton } from "../ui/StopButton";
+import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
+import styles from "./RightSidebar.module.css";
+
+export const ACTIVITY_ROW_SELECTOR = `.${styles.navRow}:not(:disabled)`;
+
+type RowRole = "menuitem" | undefined;
+
+const INK_CLASSES: Record<ThreadInk, string> = {
+  primary: styles.navRowStrong,
+  secondary: styles.navRowSecondary,
+  muted: styles.navRowMuted,
+  danger: styles.navRowDanger,
+};
+
+const inkClass = (kind: ThreadStatusKind) => INK_CLASSES[THREAD_STATUS_INK[kind]];
+
+interface ThreadRowProps {
+  node: SidebarNode;
+  quiet?: boolean;
+  hostLabel?: string | null;
+  role?: RowRole;
+  onSelect?: (threadId: string) => void;
+  onPick?: () => void;
+}
+
+export function ThreadRow(props: ThreadRowProps) {
+  const peek = createMemo(() => !props.onSelect);
+  const pick = createMemo(() => props.onPick);
+  const select = createMemo(() => props.onSelect);
+  const threadId = createMemo(() => props.node.thread.id);
+  return (
+    <button
+      type="button"
+      role={props.role}
+      class={`${styles.navRow} ${inkClass(props.node.effectiveStatus)}`}
+      data-tooltip={threadDisplayName(props.node.thread)}
+      data-tooltip-detail={props.quiet ? "This thread gets no updates from it" : undefined}
+      data-tooltip-overflow={props.quiet ? undefined : "true"}
+      data-thread-id={peek() ? threadId() : undefined}
+      onClick={() => {
+        pick()?.();
+        select()?.(threadId());
+      }}
+    >
+      <span class={rows.rowLeft}>
+        <StateGlyph
+          kind={props.node.effectiveStatus}
+          model={props.node.thread.model}
+          harness={props.node.thread.provider}
+        />
+        <span class={`${rows.rowLabel} ${styles.navLabel}`}>
+          {threadDisplayName(props.node.thread)}
+        </span>
+        <Show when={props.quiet}>
+          <span class={styles.navQuiet} role="img" aria-label="No updates">
+            <BellOff size={14} strokeWidth={1.85} aria-hidden="true" />
+          </span>
+        </Show>
+      </span>
+      <span class={rows.rowMeta}>
+        <Show when={props.hostLabel}>
+          {(host) => <AccountTag label={host()} class={styles.navHostTag} />}
+        </Show>
+        <Show when={activeStatusLabel(props.node.effectiveStatus)}>
+          {(label) => (
+            <span
+              class={`${rows.rowMetaText} ${props.node.effectiveStatus === "needs_input" ? styles.navMetaWarn : ""}`}
+            >
+              {label()}
+            </span>
+          )}
+        </Show>
+      </span>
+    </button>
+  );
+}
+
+interface HarnessSubagentRowProps {
+  subagent: HarnessSubagentInfo;
+  role?: RowRole;
+  onOpen: (subagentId: string, row: HTMLElement) => void;
+}
+
+export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
+  const open = createMemo(() => props.onOpen);
+  const subagentId = createMemo(() => props.subagent.id);
+  return (
+    <button
+      type="button"
+      role={props.role}
+      class={`${styles.navRow} ${inkClass(harnessSubagentKind(props.subagent.status))}`}
+      data-subagent-row="true"
+      data-tooltip={props.subagent.title}
+      data-tooltip-detail={props.subagent.subtitle || undefined}
+      data-tooltip-overflow={props.subagent.subtitle ? undefined : "true"}
+      onClick={(e) => open()(subagentId(), e.currentTarget)}
+    >
+      <span class={rows.rowLeft}>
+        <SubagentStatusIcon status={props.subagent.status} />
+        <span class={`${rows.rowLabel} ${styles.navLabel}`}>{props.subagent.title}</span>
+      </span>
+      <span class={rows.rowMeta}>
+        <Show when={activeHarnessSubagentLabel(props.subagent.status)}>
+          {(label) => <span class={rows.rowMetaText}>{label()}</span>}
+        </Show>
+      </span>
+    </button>
+  );
+}
+
+interface BackgroundRowsProps {
+  items: readonly RenAgentBackgroundWorkItem[];
+  activity: ThreadActivityStore;
+  threadId: string | null;
+  role?: RowRole;
+}
+
+export function BackgroundRows(props: BackgroundRowsProps) {
+  const [nowMs, setNowMs] = createSignal(Date.now());
+  const hasItems = createMemo(() => props.items.length > 0);
+  const threadId = createMemo(() => props.threadId);
+  const items = createMemo(() => props.items);
+  const activity = createMemo(() => props.activity);
+
+  createEffect(() => {
+    if (!hasItems()) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    onCleanup(() => window.clearInterval(id));
+  });
+
+  const findStop = (key: string) =>
+    items().find((item) => item.canStop && stopConfirmKey(item) === key);
+  const stopConfirm = createArmConfirm({
+    targetKey: threadId,
+    onConfirm: (key) => {
+      const item = findStop(key);
+      const target = threadId();
+      if (item && target) void activity().stopWork(target, item);
+    },
+  });
+
+  createEffect(() => {
+    const key = stopConfirm.armedKey();
+    if (key && !findStop(key)) stopConfirm.disarm();
+  });
+
+  return (
+    <>
+      <ErrorBanner
+        class={styles.notice}
+        message={props.activity.stopError()}
+        onDismiss={() => activity().clearStopError()}
+      />
+
+      <Keyed each={props.items} by={(b) => b.id}>
+        {(it) => (
+          <BackgroundRow
+            item={it}
+            activity={props.activity}
+            role={props.role}
+            nowMs={nowMs}
+            confirm={stopConfirm}
+          />
+        )}
+      </Keyed>
+    </>
+  );
+}
+
+const BG_ICONS = { heartbeat: Activity, terminal: Terminal, wait: Clock };
+
+interface BackgroundRowProps {
+  item: Accessor<RenAgentBackgroundWorkItem>;
+  activity: ThreadActivityStore;
+  role: RowRole;
+  nowMs: Accessor<number>;
+  confirm: ReturnType<typeof createArmConfirm>;
+}
+
+function BackgroundRow(props: BackgroundRowProps) {
+  const it = props.item;
+  const confirm = createMemo(() => props.confirm);
+  const label = () => formatBgWorkLabel(it());
+  const stopping = () => !!props.activity.stoppingIds()[it().id];
+  const armed = () => props.confirm.isArmed(stopConfirmKey(it()));
+  const confirming = () => armed() || stopping();
+  const startedAt = () => formatFullTimestamp(it().startedAt);
+  const stopLabel = () =>
+    stopping() ? `Stopping ${label()}` : armed() ? formatStopConfirmLabel(it()) : `Stop ${label()}`;
+  return (
+    <div
+      class={styles.bgCard}
+      role={props.role ? "none" : undefined}
+      data-tooltip={confirming() ? undefined : it().command || label()}
+      data-tooltip-overflow={it().command && it().command !== label() ? undefined : "true"}
+    >
+      <span class={styles.bgIcon} aria-hidden="true">
+        <Dynamic component={BG_ICONS[backgroundWorkIconKind(it())]} size={14} strokeWidth={1.85} />
+      </span>
+      <div class={styles.bgTop}>
+        <span class={styles.bgLabel}>{label()}</span>
+        <Show when={it().canStop}>
+          <StopButton
+            class={`${styles.bgStop} ${confirming() ? styles.bgStopArmed : ""}`}
+            role={props.role}
+            data-arm={stopConfirmKey(it())}
+            armed={armed()}
+            stopping={stopping()}
+            aria-label={stopLabel()}
+            data-tooltip={confirming() ? undefined : "Stop"}
+            onClick={() => confirm().press(stopConfirmKey(it()))}
+            onBlur={() => confirm().blur()}
+          />
+        </Show>
+      </div>
+      <div class={styles.bgMeta}>
+        <span class={styles.bgDetail}>{formatBgWorkDetail(it())}</span>
+        <span
+          class={styles.bgAge}
+          data-tooltip={startedAt() ? "Started" : undefined}
+          data-tooltip-detail={startedAt()}
+        >
+          {formatBgWorkAge(it().startedAt, props.nowMs())}
+        </span>
+      </div>
+    </div>
+  );
+}

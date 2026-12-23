@@ -1,0 +1,51 @@
+import { ErrorBoundary, onMount, Suspense, type JSX } from "solid-js";
+import { LoadingStartContext } from "../../lib/pending";
+import { LoadingPane, MessagePane, PaneAction } from "./States";
+
+interface LazyBoundaryProps {
+  title: string;
+  label: string;
+  stageClass?: string;
+  header?: JSX.Element;
+  children: JSX.Element;
+}
+
+function InitialWait(props: { startedAt: number; children: JSX.Element }) {
+  let mounting = true;
+  onMount(() => {
+    mounting = false;
+  });
+  return (
+    <LoadingStartContext.Provider value={() => (mounting ? props.startedAt : undefined)}>
+      {props.children}
+    </LoadingStartContext.Provider>
+  );
+}
+
+export function LazyBoundary(props: LazyBoundaryProps) {
+  const startedAt = performance.now();
+
+  return (
+    <ErrorBoundary
+      fallback={
+        <>
+          {props.header}
+          <MessagePane error title={props.title} class={props.stageClass}>
+            <PaneAction onClick={() => window.location.reload()}>Reload</PaneAction>
+          </MessagePane>
+        </>
+      }
+    >
+      <Suspense
+        fallback={
+          <>
+            {props.header}
+            <LoadingPane label={props.label} class={props.stageClass} />
+          </>
+        }
+      >
+        <InitialWait startedAt={startedAt}>{props.children}</InitialWait>
+      </Suspense>
+    </ErrorBoundary>
+  );
+}

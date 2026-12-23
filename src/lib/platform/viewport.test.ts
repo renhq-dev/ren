@@ -1,0 +1,535 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isTooShortForPopover } from "../locations/locationSurface";
+import { addFlightPart, readTranslateY } from "./keyboardFlight";
+import {
+  bindThemeColor,
+  bindVisualViewport,
+  computeVisualViewportState,
+  getSafeTopInset,
+  getVisualViewportBounds,
+  isTouchKeyboardOpen,
+  onVisualViewportResize,
+  readNativeKeyboard,
+  touchKeyboardOpen,
+} from "./viewport";
+
+const fsMod = "node:fs";
+const { readFileSync } = (await import(/* @vite-ignore */ fsMod)) as {
+  readFileSync: (url: URL, encoding: string) => string;
+};
+const shellKeyboardScript = readFileSync(
+  new URL("../../../src-tauri/src/keyboard.js", import.meta.url),
+  "utf8",
+);
+const runShellKeyboard = (inset: number, duration = 383) =>
+  (
+    new Function(`return (${shellKeyboardScript})`)() as (
+      inset: number,
+      duration: number,
+      ease: string,
+    ) => void
+  )(inset, duration, "ease");
+
+function createViewportHarness(initial?: {
+  innerHeight?: number;
+  innerWidth?: number;
+  vvHeight?: number;
+  vvWidth?: number;
+  vvOffsetTop?: number;
+  vvScale?: number;
+  scrollY?: number;
+  touch?: boolean;
+}) {
+  const vv = new EventTarget();
+  const state = {
+    innerHeight: initial?.innerHeight ?? 793,
+    innerWidth: initial?.innerWidth ?? 393,
+    vvHeight: initial?.vvHeight ?? 793,
+    vvWidth: initial?.vvWidth ?? 393,
+    vvOffsetTop: initial?.vvOffsetTop ?? 0,
+    vvScale: initial?.vvScale ?? 1,
+    scrollY: initial?.scrollY ?? 0,
+    activeElement: null as Element | null,
+  };
+  Object.defineProperties(vv, {
+    height: { get: () => state.vvHeight },
+    offsetTop: { get: () => state.vvOffsetTop },
+    offsetLeft: { get: () => 0 },
+    width: { get: () => state.vvWidth },
+    scale: { get: () => state.vvScale },
+  });
+  const props = new Map<string, string>();
+  const dataset: Record<string, string> = {};
+  const rootProps = new Map<string, string>();
+  const rootDataset: Record<string, string> = {};
+  const makeStyle = (m: Map<string, string>) => ({
+    setProperty: (k: string, v: string) => m.set(k, v),
+    removeProperty: (k: string) => m.delete(k),
+    getPropertyValue: (k: string) => m.get(k) ?? "",
+  });
+  const appRoot = { style: makeStyle(rootProps), dataset: rootDataset };
+  const docTarget = new EventTarget();
+  const winTarget = new EventTarget();
+  const scrollTo = vi.fn((_x: number, y: number) => {
+    state.scrollY = y;
+    if (y === 0 && !state.activeElement && state.vvHeight >= state.innerHeight)
+      state.vvOffsetTop = 0;
+  });
+  vi.stubGlobal("document", {
+    get activeElement() {
+      return state.activeElement;
+    },
+    documentElement: { style: makeStyle(props), dataset },
+    getElementById: (id: string) => (id === "root" ? appRoot : null),
+    addEventListener: docTarget.addEventListener.bind(docTarget),
+    removeEventListener: docTarget.removeEventListener.bind(docTarget),
+  });
+  vi.stubGlobal("window", {
+    get innerHeight() {
+      return state.innerHeight;
+    },
+    get innerWidth() {
+      return state.innerWidth;
+    },
+    get scrollY() {
+      return state.scrollY;
+    },
+    visualViewport: vv,
+    scrollTo,
+    matchMedia: (query: string) => ({
+      matches: query === "(pointer: coarse)" ? (initial?.touch ?? true) : true,
+    }),
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    addEventListener: winTarget.addEventListener.bind(winTarget),
+    removeEventListener: winTarget.removeEventListener.bind(winTarget),
+    dispatchEvent: winTarget.dispatchEvent.bind(winTarget),
+  });
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
+    globalThis.setTimeout(() => cb(0), 16),
+  );
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => globalThis.clearTimeout(id));
+  return { vv, state, props, dataset, rootProps, rootDataset, docTarget, winTarget, scrollTo };
+}
+
+describe("computeVisualViewportState", () => {
+  it.each([
+    [
+      { innerHeight: 793, vvHeight: 793, vvOffsetTop: 0, vvScale: 1 },
+      {
+        height: null,
+        offsetTop: 0,
+        keyboardOpen: false,
+        fullKeyboardOpen: false,
+        heightShrunk: false,
+      },
+    ],
+    [
+      { innerHeight: 793, vvHeight: 791.4, vvOffsetTop: 0, vvScale: 1 },
+      {
+        height: null,
+        offsetTop: 0,
+        keyboardOpen: false,
+        fullKeyboardOpen: false,
+        heightShrunk: false,
+      },
+    ],
+    [
+      { innerHeight: 793, vvHeight: 413, vvOffsetTop: 120, vvScale: 1 },
+      {
+        height: 413,
+        offsetTop: 120,
+        keyboardOpen: true,
+        fullKeyboardOpen: true,
+        heightShrunk: true,
+      },
+    ],
+    [
+      { innerHeight: 1024, vvHeight: 969, vvOffsetTop: 0, vvScale: 1 },
+      {
+        height: 969,
+        offsetTop: 0,
+        keyboardOpen: true,
+        fullKeyboardOpen: false,
+        heightShrunk: true,
+      },
+    ],
+    [
+      { innerHeight: 793, vvHeight: 413, vvOffsetTop: -18, vvScale: 1 },
+      { height: 413, offsetTop: 0, keyboardOpen: true, fullKeyboardOpen: true, heightShrunk: true },
+    ],
+    [
+      { innerHeight: 793, vvHeight: 413, vvOffsetTop: 425, vvScale: 1 },
+      {
+        height: 413,
+        offsetTop: 380,
+        keyboardOpen: true,
+        fullKeyboardOpen: true,
+        heightShrunk: true,
+      },
+    ],
+    [
+      { innerHeight: 793, vvHeight: 400, vvOffsetTop: 120, vvScale: 1.5 },
+      {
+        height: null,
+        offsetTop: 0,
+        keyboardOpen: false,
+        fullKeyboardOpen: false,
+        heightShrunk: false,
+      },
+    ],
+    [
+      { innerHeight: 793, vvHeight: 0, vvOffsetTop: 0, vvScale: 1 },
+      {
+        height: null,
+        offsetTop: 0,
+        keyboardOpen: false,
+        fullKeyboardOpen: false,
+        heightShrunk: false,
+      },
+    ],
+    [
+      {
+        innerHeight: 492,
+        vvHeight: 492,
+        vvOffsetTop: 0,
+        vvScale: 1,
+        baselineHeight: 852,
+        hasEditableFocus: true,
+        isTouchViewport: true,
+      },
+      {
+        height: null,
+        offsetTop: 0,
+        keyboardOpen: true,
+        fullKeyboardOpen: true,
+        heightShrunk: true,
+      },
+    ],
+    [
+      {
+        innerHeight: 969,
+        vvHeight: 969,
+        vvOffsetTop: 0,
+        vvScale: 1,
+        baselineHeight: 1024,
+        hasEditableFocus: true,
+        isTouchViewport: true,
+      },
+      {
+        height: null,
+        offsetTop: 0,
+        keyboardOpen: true,
+        fullKeyboardOpen: false,
+        heightShrunk: true,
+      },
+    ],
+    [
+      { innerHeight: 413, vvHeight: 413, vvOffsetTop: 120, vvScale: 1 },
+      {
+        height: 413,
+        offsetTop: 120,
+        keyboardOpen: false,
+        fullKeyboardOpen: false,
+        heightShrunk: false,
+      },
+    ],
+    [
+      {
+        innerHeight: 500,
+        vvHeight: 500,
+        vvOffsetTop: 0,
+        vvScale: 1,
+        baselineHeight: 900,
+        hasEditableFocus: true,
+        isTouchViewport: false,
+      },
+      {
+        height: null,
+        offsetTop: 0,
+        keyboardOpen: false,
+        fullKeyboardOpen: false,
+        heightShrunk: false,
+      },
+    ],
+  ])("computes %j -> %j", (input, expected) => {
+    expect(computeVisualViewportState(input)).toEqual(expected);
+  });
+});
+
+describe("bindVisualViewport & keyboard.js", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const nativeKeyboard = (target: EventTarget, detail: unknown) =>
+    target.dispatchEvent(new CustomEvent("ren-native-keyboard", { detail }));
+
+  it("distinguishes shortcut bar from full touch keyboard, ignores fine pointers, and cleans up on unbind", () => {
+    const h = createViewportHarness({
+      innerHeight: 1024,
+      innerWidth: 1366,
+      vvHeight: 1024,
+      vvWidth: 1366,
+      touch: true,
+    });
+    const unbind = bindVisualViewport();
+    h.state.activeElement = {
+      tagName: "TEXTAREA",
+      readOnly: false,
+      disabled: false,
+    } as unknown as Element;
+    h.state.vvHeight = 955;
+    h.vv.dispatchEvent(new Event("resize"));
+    expect([h.dataset.keyboardOpen, isTouchKeyboardOpen(), touchKeyboardOpen()]).toEqual([
+      "true",
+      false,
+      false,
+    ]);
+    h.state.vvHeight = 600;
+    h.vv.dispatchEvent(new Event("resize"));
+    expect([isTouchKeyboardOpen(), touchKeyboardOpen()]).toEqual([true, true]);
+    unbind();
+    expect(touchKeyboardOpen()).toBe(false);
+
+    const desktop = createViewportHarness({ touch: false });
+    const unbindDesk = bindVisualViewport();
+    desktop.state.vvHeight = 413;
+    desktop.vv.dispatchEvent(new Event("resize"));
+    expect([isTouchKeyboardOpen(), touchKeyboardOpen()]).toEqual([false, false]);
+    unbindDesk();
+  });
+
+  it("skips scroll reset on pinch-zoom and resets stuck offsetTop when keyboard closes", () => {
+    const h = createViewportHarness();
+    const unbind = bindVisualViewport();
+    h.state.vvHeight = 413;
+    h.state.vvOffsetTop = 380;
+    h.vv.dispatchEvent(new Event("resize"));
+    expect([
+      h.props.get("--vv-height"),
+      h.props.get("--vv-top"),
+      h.scrollTo.mock.calls.length,
+    ]).toEqual(["413px", "380px", 0]);
+
+    h.state.vvScale = 1.5;
+    h.vv.dispatchEvent(new Event("resize"));
+    expect([
+      h.props.has("--vv-height"),
+      h.dataset.keyboardOpen,
+      h.scrollTo.mock.calls.length,
+    ]).toEqual([false, undefined, 0]);
+
+    h.state.vvScale = 1;
+    h.state.vvHeight = 793;
+    h.state.vvOffsetTop = 40;
+    h.vv.dispatchEvent(new Event("resize"));
+    expect(h.scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    expect([h.props.has("--vv-height"), h.props.has("--vv-top")]).toEqual([false, false]);
+    unbind();
+  });
+
+  it("tracks resizes-content keyboard across rotation, delayed offsetTop settle, and transient divergence", () => {
+    vi.useFakeTimers();
+    const h = createViewportHarness({
+      innerWidth: 393,
+      vvWidth: 393,
+      innerHeight: 852,
+      vvHeight: 852,
+      touch: true,
+    });
+    const unbind = bindVisualViewport();
+    h.state.activeElement = {
+      tagName: "TEXTAREA",
+      readOnly: false,
+      disabled: false,
+    } as unknown as Element;
+    h.state.innerHeight = 600;
+    h.state.vvHeight = 492;
+    h.vv.dispatchEvent(new Event("resize"));
+    expect([h.props.get("--vv-height"), h.dataset.keyboardOpen]).toEqual(["492px", "true"]);
+
+    h.state.innerHeight = 492;
+    h.state.vvHeight = 492;
+    h.vv.dispatchEvent(new Event("resize"));
+    expect([
+      h.props.has("--vv-height"),
+      h.dataset.keyboardOpen,
+      getVisualViewportBounds().height,
+    ]).toEqual([false, "true", 492]);
+
+    h.state.innerWidth = 852;
+    h.state.vvWidth = 852;
+    h.state.innerHeight = 200;
+    h.state.vvHeight = 200;
+    h.vv.dispatchEvent(new Event("resize"));
+    expect([
+      h.dataset.keyboardOpen,
+      isTooShortForPopover(getVisualViewportBounds().height, 0),
+    ]).toEqual(["true", true]);
+
+    h.state.vvOffsetTop = 180;
+    h.state.scrollY = 24;
+    vi.advanceTimersByTime(120);
+    expect([h.scrollTo.mock.calls.length > 0, h.props.get("--vv-top")]).toEqual([true, "180px"]);
+
+    h.state.activeElement = null;
+    h.state.vvOffsetTop = 0;
+    h.state.innerHeight = 852;
+    h.state.vvHeight = 852;
+    h.docTarget.dispatchEvent(new Event("focusout"));
+    vi.advanceTimersByTime(16);
+    expect([h.dataset.keyboardOpen, isTouchKeyboardOpen()]).toEqual([undefined, false]);
+    unbind();
+  });
+
+  it("coordinates native keyboard event, pre-bound shell state, malformed payloads, and shell keyboard.js", () => {
+    vi.useFakeTimers();
+    const h = createViewportHarness({
+      innerHeight: 874,
+      innerWidth: 402,
+      vvHeight: 874,
+      vvWidth: 402,
+    });
+    runShellKeyboard(328);
+    expect([
+      h.dataset.nativeKeyboard,
+      h.props.get("--kb-inset"),
+      h.props.has("--vv-height"),
+    ]).toEqual(["true", "328px", false]);
+
+    const unbind = bindVisualViewport();
+    expect([
+      h.props.has("--vv-height"),
+      h.dataset.keyboardOpen,
+      h.rootProps.get("--vv-height"),
+    ]).toEqual([false, "true", "max(120px, calc(100dvh - 328px))"]);
+
+    const short: boolean[] = [];
+    const stop = onVisualViewportResize(() =>
+      short.push(isTooShortForPopover(getVisualViewportBounds().height, 0)),
+    );
+    runShellKeyboard(680);
+    expect(short).toEqual([true]);
+    runShellKeyboard(0);
+    expect([h.dataset.keyboardOpen, h.rootProps.get("--vv-height"), short]).toEqual([
+      undefined,
+      "100dvh",
+      [true, false],
+    ]);
+    stop();
+
+    nativeKeyboard(h.winTarget, { inset: "328px" });
+    expect(h.dataset.keyboardOpen).toBeUndefined();
+    unbind();
+    expect([h.dataset.keyboardOpen, h.rootProps.has("--vv-height")]).toEqual([undefined, false]);
+  });
+
+  it("marks the root while the composer flies, and clears it on landing and on unbind", async () => {
+    vi.useFakeTimers();
+    const h = createViewportHarness({
+      innerHeight: 874,
+      innerWidth: 402,
+      vvHeight: 874,
+      vvWidth: 402,
+    });
+    const reduced = { matches: false };
+    Object.assign(window, {
+      matchMedia: (query: string) =>
+        query.includes("reduced-motion") ? reduced : { matches: true },
+    });
+    let offset = 0;
+    vi.stubGlobal("getComputedStyle", () => ({ translate: `0px ${offset}px` }));
+    let finish = () => {};
+    const el = {
+      animate: (frames: { translate: string }[]) => {
+        let reject = () => {};
+        const finished = new Promise<void>((done, fail) => {
+          finish = () => {
+            offset = readTranslateY(frames[1].translate);
+            done();
+          };
+          reject = fail;
+        });
+        return {
+          finished,
+          cancel: () => {
+            offset = 0;
+            reject();
+          },
+        };
+      },
+    } as unknown as HTMLElement;
+    const inset = () => Number(/- (\d+)px/.exec(h.rootProps.get("--vv-height") ?? "")?.[1] ?? 0);
+    const removePart = addFlightPart({ el: () => el, y: () => 800 - inset() + offset });
+    const unbind = bindVisualViewport();
+
+    runShellKeyboard(328);
+    expect([h.rootDataset.keyboardFlying, h.rootDataset.keyboardOpen]).toEqual(["true", undefined]);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([h.rootDataset.keyboardFlying, h.rootDataset.keyboardOpen]).toEqual([undefined, "true"]);
+
+    runShellKeyboard(0);
+    expect(h.rootDataset.keyboardFlying).toBe("true");
+    unbind();
+    expect("keyboardFlying" in h.rootDataset).toBe(false);
+
+    reduced.matches = true;
+    const unbindReduced = bindVisualViewport();
+    runShellKeyboard(328);
+    expect([h.rootDataset.keyboardFlying, h.rootDataset.keyboardOpen]).toEqual([undefined, "true"]);
+    unbindReduced();
+    removePart();
+  });
+
+  it("validates readNativeKeyboard, probes safe-top once, and syncs theme-color meta", () => {
+    expect(readNativeKeyboard({ inset: 328, duration: 383 })).toEqual({
+      inset: 328,
+      duration: 383,
+    });
+    expect(readNativeKeyboard({ inset: -4 })).toEqual({ inset: 0, duration: 0 });
+    for (const bad of [null, undefined, 328, {}, { inset: "328px" }, { inset: Infinity }]) {
+      expect(readNativeKeyboard(bad)).toBeNull();
+    }
+
+    const attached: { style: Record<string, string> }[] = [];
+    let safeTop = "52px";
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("document", {
+      createElement: () => ({ style: {} }),
+      documentElement: {
+        appendChild: (el: { style: Record<string, string> }) => attached.push(el),
+      },
+    });
+    vi.stubGlobal("getComputedStyle", () => ({ top: safeTop }));
+    expect(getSafeTopInset()).toBe(52);
+    safeTop = "80.6px";
+    expect([getSafeTopInset(), attached.length]).toEqual([81, 1]);
+
+    const attrs = new Map([["content", "#0d1116"]]);
+    const target = new EventTarget();
+    const mq = {
+      matches: false,
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+    };
+    const dispose = bindThemeColor(
+      {
+        querySelector: (s: string) =>
+          s === 'meta[name="theme-color"]'
+            ? ({ setAttribute: (k: string, v: string) => attrs.set(k, v) } as unknown as Element)
+            : null,
+      },
+      { matchMedia: () => mq },
+    );
+    mq.matches = true;
+    target.dispatchEvent(new Event("change"));
+    expect(attrs.get("content")).toBe("#151a20");
+    dispose();
+    mq.matches = false;
+    target.dispatchEvent(new Event("change"));
+    expect(attrs.get("content")).toBe("#151a20");
+  });
+});

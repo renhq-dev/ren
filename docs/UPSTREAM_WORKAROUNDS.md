@@ -1,0 +1,135 @@
+# Upstream Workarounds
+
+Every workaround `ren` carries for software it doesn't own: browser engines, build tools, npm dependencies, and harnesses.
+
+## Where Each Note Goes
+
+Each note has one home, and other docs link to it instead of repeating it.
+
+- **`ren` works around something it doesn't own:** an entry here. Dependency patches, `packageExtensions`, and repackaged dependencies count.
+- **`ren` changed its Paseo fork, or the fork has a limit of its own:** [packages/daemon/UPSTREAM.md](../packages/daemon/UPSTREAM.md). `ren` owns `packages/daemon/`, so fix defects there instead of working around them.
+- **Authoring rule for a supported engine or OS version:** Platform & WebKit Visual Traps in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
+- **Limit nobody can work around from here:** one line under [Known Limits](#known-limits).
+
+## Entry Format
+
+`src/test/contracts/docsBudget.test.ts` checks that every entry has all six fields in order, that its files exist, and that every dependency in `patchedDependencies` or `packageExtensions` has an entry. `scripts/pack.test.ts` checks the ones `scripts/pack.mjs` repackages, so start their **Symptom** with the package name.
+
+```md
+### Short name
+- **Symptom:** what breaks, and the versions affected
+- **Upstream:** issue link or fixing release, or `none linked`
+- **Workaround:** what `ren` does instead
+- **Files:** full repo paths
+- **Guard:** the test that fails without the workaround, or `none`
+- **Removable when:** a condition someone can check
+```
+
+- Add or update the entry in the same change as the code. State the facts here, never "see the commit" or a `ren` commit SHA, because the repo's history may not survive.
+- When upgrading the named software, check **Removable when**. Once it holds for every supported version, delete the code, its guard, and the entry together.
+- Never file an upstream issue without approval. Offer a draft instead.
+
+## WebKit
+
+### Native keyboard flight
+- **Symptom:** On iOS and iPadOS, WKWebView scrolls and resizes out of step with the keyboard spring, and animating `#root` height re-lays out every frame. While an ancestor's `translate` animates on the GPU, the native caret rides at a wrong offset, then snaps into place.
+- **Upstream:** none linked
+- **Workaround:** `keyboard.rs` disables WKWebView's keyboard handling, locks `window.scrollY` at `0`, and publishes `--kb-inset`, `--kb-dur`, `--kb-ease`, and `ren-native-keyboard`. `createKeyboardFlight` moves chrome on GPU `translate` and commits `--vv-height` once per toggle (`scrollAnchor.settle`, `predictTop`). While any part glides, `#root[data-keyboard-flying]` sets the composer's `caret-color` to `transparent`, so WebKit hides the native caret until the flight lands. Web and PWA use `interactive-widget=resizes-content`.
+- **Files:** `src-tauri/src/keyboard.rs`, `src-tauri/src/keyboard.js`, `src/lib/platform/keyboardFlight.ts`, `src/lib/platform/viewport.ts`, `src/lib/motion/scrollAnchor.ts`, `src/components/composer/Composer.tsx`, `src/components/composer/Composer.module.css`, `src/components/composer/NewThreadCanvas.tsx`, `src/components/timeline/Timeline.tsx`, `src/components/timeline/timelineViewport.ts`
+- **Guard:** `src/lib/platform/keyboardFlight.test.ts`, `src/lib/platform/viewport.test.ts`, `src/lib/motion/scrollAnchor.test.ts`, `src/components/composer/NewThreadKeyboard.test.tsx`, and the unit tests in `src-tauri/src/keyboard.rs`
+- **Removable when:** WKWebView ships spring-synced `interactive-widget=resizes-content` with a stable `window.scrollY`.
+
+### Split `backdrop-filter` and `box-shadow` on continuous-corner glass
+- **Symptom:** WebKit 27.3 offsets the backdrop clip mask of a superellipse surface when `backdrop-filter` and `box-shadow` share one layer.
+- **Upstream:** [WebKit 336500](https://bugs.webkit.org/show_bug.cgi?id=336500), related to [322509](https://bugs.webkit.org/show_bug.cgi?id=322509)
+- **Workaround:** Non-pill `superellipse(1.55)` glass puts the drop shadow on the host (or a fading `::before`, or `SplitDialog`'s `.window::after`), the blur on a shadow-free backing `<span>`, and the bevel on `::before`.
+- **Files:** `src/styles/tokens.css`, `src/components/composer/Composer.module.css`, `src/components/composer/QueueBar.module.css`, `src/components/thread/WorktreeSetupBanner.module.css`, `src/components/ui/LinkPreview.module.css`, `src/components/ui/Overlay.module.css`, `src/components/ui/SearchField.module.css`, `src/components/ui/SplitDialog.module.css`, `src/components/ui/States.module.css`, `src/components/ui/TooltipHost.module.css`
+- **Guard:** `src/styles/cssInvariants.test.ts`
+- **Removable when:** Bug `336500` is fixed in every supported Safari, iOS, and iPadOS release.
+
+### Sampled keyframes instead of `linear()` springs
+- **Symptom:** WebKit runs animations with `linear()` easing on the main thread, so springs stutter when that thread is busy.
+- **Upstream:** none linked
+- **Workaround:** `animateSpring` writes 120 Hz sampled keyframes with `easing: "linear"` in every browser.
+- **Files:** `src/lib/motion/spring.ts`
+- **Guard:** `src/lib/motion/spring.test.ts`
+- **Removable when:** Every supported WebKit release runs `linear()` animations on the compositor.
+
+### Footer actions dim by color
+- **Symptom:** On iPadOS, when the Fork buttons fade their `opacity` as the app reconnects after a resume, the last timeline rows go blank until the fade ends.
+- **Upstream:** none linked
+- **Workaround:** Disabled message actions dim through `color` and keep `opacity: 1`, so no fade gets its own compositing layer. `Timeline` also waits `RECONNECT_NOTICE_DELAY_MS` before it disables them.
+- **Files:** `src/components/timeline/TurnFooter.module.css`, `src/components/timeline/Timeline.tsx`
+- **Guard:** `src/components/timeline/TimelineBottomSpace.test.tsx` covers the delay; nothing covers the paint
+- **Removable when:** An iPad on every supported iPadOS release resumes and reconnects without blank rows while the buttons fade by `opacity`.
+
+### Timeline scroller isolation
+- **Symptom:** On iPadOS, touching the trackpad stops a coasting timeline over text, but not over a wide table or visual. WebKit puts a nested scroller inside a stacking context, such as a row's `contain: layout`, beside the timeline's native scroll view instead of inside it, so the timeline never gets the touch. Seen in the iPadOS 27.3 Simulator.
+- **Upstream:** none linked
+- **Workaround:** `.scroll` sets `isolation: isolate`, so the timeline is a stacking context and WebKit nests those scrollers inside its scroll view.
+- **Files:** `src/components/timeline/Timeline.module.css`
+- **Guard:** none
+- **Removable when:** On every supported iPadOS release, touching the trackpad over a wide table stops a coasting timeline without `isolation`.
+
+### Native vibrancy wash underlay during live resize
+- **Symptom:** On macOS, `WKWebView`'s remote layer tree commits asynchronously while AppKit advances `NSWindow` and `NSVisualEffectView` synchronously during live resize. With `drawsBackground = false`, growing edges briefly expose raw unwashed `Sidebar` vibrancy where CSS `.shell` has not yet painted.
+- **Upstream:** [WebKit 323132](https://bugs.webkit.org/show_bug.cgi?id=323132)
+- **Workaround:** `vibrancy.rs` inserts a synchronous AppKit wash `NSView` (`rgba(13, 17, 22, 0.52)` when vibrant and windowed; opaque `#0d1116` in fullscreen or Reduce Transparency) between `NSVisualEffectView` and the web view, and keeps `NSWindow.isOpaque = true` with `#0d1116` backing. CSS clears `.shell`'s background whenever `data-vibrancy="true"` is set outside fullscreen.
+- **Files:** `src-tauri/src/vibrancy.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/navigation.rs`, `src/App.module.css`
+- **Guard:** the wash tests in `src-tauri/src/vibrancy.rs`, fullscreen sync tests in `src-tauri/src/lib.rs`, and vibrancy script tests in `src-tauri/src/navigation.rs`
+- **Removable when:** Every supported macOS WebKit release keeps `WKWebView` live-resize presentation synchronized with window bounds without exposing unrendered edge strips.
+
+### Reduced transparency from the native shell
+- **Symptom:** WebKit on macOS never matches `prefers-reduced-transparency`, so CSS alone can't turn window vibrancy off.
+- **Upstream:** none linked
+- **Workaround:** The Tauri shell reads the system setting and sets `data-vibrancy="true"` on the root element only while vibrancy is on. CSS keys on that attribute.
+- **Files:** `src-tauri/src/vibrancy.rs`, `src-tauri/src/navigation.rs`, `src/styles/base.css`, `src/styles/tokens.css`, `src/components/sidebar/ThreadList.module.css`, `src/components/rightSidebar/RightSidebarPanel.module.css`, `src/components/ui/Overlay.module.css`
+- **Guard:** the vibrancy script tests in `src-tauri/src/navigation.rs`
+- **Removable when:** Every supported macOS WKWebView matches `prefers-reduced-transparency`.
+
+## Build & Dependencies
+
+### Declaration order for the production CSS minifier
+- **Symptom:** Lightning CSS, Vite's CSS minifier, drops `translate` when `transform` follows it in the same rule, and folds it into the `transform` list after the other functions when it comes second, which moves it by the wrong amount. It also drops an unprefixed `backdrop-filter` or mask property when its `-webkit-` twin follows.
+- **Upstream:** none linked
+- **Workaround:** Write the `-webkit-` twin first, and keep `translate` and `transform` in separate rules or on separate elements.
+- **Files:** `vite.config.ts`, `src/styles/cssInvariants.test.ts`
+- **Guard:** `src/styles/cssInvariants.test.ts`
+- **Removable when:** A production build of `.a{translate:1px 2px;transform:scale(2)}` and `.a{backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}` keeps both declarations in each rule.
+
+### `@opencode-ai/sdk` stream cancel patch
+- **Symptom:** In `1.14.46`, aborting an event stream leaves the promise from `reader.cancel()` unhandled. When it rejects, the daemon process gets an unhandled rejection.
+- **Upstream:** none linked. Paseo carries the same patch.
+- **Workaround:** A pnpm patch catches the rejection in both generated `serverSentEvents.gen.js` files.
+- **Files:** `packages/daemon/patches/@opencode-ai__sdk@1.14.46.patch`, `pnpm-workspace.yaml`
+- **Guard:** none
+- **Removable when:** The installed SDK handles the promise returned by `reader.cancel()` in its abort handler.
+
+### `@xterm` addons without their `@xterm/xterm` types
+- **Symptom:** `@xterm/addon-serialize@0.14.0` and `@xterm/addon-unicode-graphemes@0.5.0-beta.330` use `@xterm/xterm` types without declaring the dependency, so they don't resolve under pnpm. Paseo gets them through npm hoisting.
+- **Upstream:** none linked
+- **Workaround:** `packageExtensions` adds `@xterm/xterm` to both addons.
+- **Files:** `pnpm-workspace.yaml`
+- **Guard:** none
+- **Removable when:** Both addons declare `@xterm/xterm` as a dependency or peer dependency.
+
+### Claude Agent SDK without its platform binary
+- **Symptom:** `@anthropic-ai/claude-agent-sdk` pulls a ~353 MB `claude` binary through `optionalDependencies`, but `ren` always runs the user's own `claude` from `PATH` through `pathToClaudeCodeExecutable`.
+- **Upstream:** [claude-agent-sdk-typescript#329](https://github.com/anthropics/claude-agent-sdk-typescript/issues/329)
+- **Workaround:** `BUNDLED_THIRD_PARTY` copies the SDK's JavaScript into `@renhq/daemon` with its optional and peer dependencies stripped, so `npm i -g renhq` never downloads the binary.
+- **Files:** `scripts/pack.mjs`
+- **Guard:** `scripts/pack.test.ts`
+- **Removable when:** Anthropic publishes a JavaScript-only SDK package or stops pulling the binary by default.
+
+### `@opencode/client` without Effect
+- **Symptom:** `@opencode/client` depends on `@opencode/schema` and `@opencode/protocol`, which pull in ~63 MB of `effect`, `msgpackr`, and `fast-check`. The Promise entrypoints the daemon imports (`.` and `./service`) use none of them.
+- **Upstream:** none linked
+- **Workaround:** `ESBUILT_THIRD_PARTY` bundles only those entrypoints into an ~85 KB package without dependencies, and packing fails if the bundle reaches outside `@opencode/client`.
+- **Files:** `scripts/pack.mjs`
+- **Guard:** `scripts/pack.test.ts`
+- **Removable when:** `@opencode/client` moves those dependencies behind its `/effect` entrypoints.
+
+## Known Limits
+
+- **File rewinds** don't undo side effects of shell commands.
+- **Antigravity** keeps system text from earlier opens of a resumed conversation, so old model instructions can stay beside new ones after a model switch and reload.

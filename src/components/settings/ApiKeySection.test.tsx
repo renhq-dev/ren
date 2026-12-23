@@ -1,0 +1,177 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isDisabled } from "../../lib/interaction/disabled";
+import type {
+  HarnessKeyMode as AntigravityKeyMode,
+  HarnessKeyView,
+} from "@ren/protocol/ren/credentials";
+import type { ModeSwitchFailure } from "../../lib/usage/apiKeyStore";
+import { ApiKeySection, type ApiKeyControls } from "./ApiKeySection";
+
+const disposers: (() => void)[] = [];
+afterEach(() => {
+  for (const d of disposers.splice(0)) d();
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+};
+
+function mount(
+  mode: AntigravityKeyMode,
+  plan = { restart: 0, busy: 0 },
+  failure: ModeSwitchFailure | null = null,
+) {
+  const kv = (m: AntigravityKeyMode): HarnessKeyView => ({
+    hasKey: true,
+    hint: "…Q7xZ",
+    mode: m,
+    keySince: m === "key" ? "2026-12-18T11:00:00.000Z" : null,
+  });
+  const [view, setView] = createSignal<HarnessKeyView | null>(kv(mode));
+  const [busy, setBusy] = createSignal(false);
+  const switchMode = vi.fn(async (target: AntigravityKeyMode): Promise<void> => {
+    setView(kv(target));
+  });
+  const retrySwitch = vi.fn(async () => {});
+  const store: ApiKeyControls = {
+    view,
+    loadError: () => null,
+    switching: () => false,
+    busy,
+    switchFailure: () => failure,
+    retrySwitch,
+    load: async () => view(),
+    saveKey: async () => {},
+    removeKey: async () => {},
+    planModeSwitch: async () => plan,
+    switchMode,
+  };
+  const host = document.createElement("div");
+  document.body.append(host);
+  disposers.push(
+    render(() => <ApiKeySection harness="antigravity" store={store} connected />, host),
+  );
+  return {
+    host,
+    switchMode,
+    retrySwitch,
+    setBusy,
+    setMode: (m: AntigravityKeyMode) => setView(kv(m)),
+    setHasKey: (hasKey: boolean) => setView({ ...kv("subscription"), hasKey }),
+    toggle: () => host.querySelector<HTMLButtonElement>("[role=switch]")!,
+    button: (label: string) =>
+      [...host.querySelectorAll("button")].find((el) => el.textContent?.trim() === label) ?? null,
+  };
+}
+
+describe("KeySection contracts", () => {
+  it("switches immediately when idle, confirms with Cancel focused when threads are open, and cancels on Escape", async () => {
+    const idle = mount("subscription");
+    idle.toggle().click();
+    await flush();
+    expect(idle.switchMode).toHaveBeenCalledWith("key");
+
+    const open = mount("subscription", { restart: 3, busy: 1 });
+    open.toggle().click();
+    await flush();
+    expect(open.switchMode).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(open.button("Cancel"));
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await flush();
+    expect(open.switchMode).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(open.toggle());
+
+    open.toggle().click();
+    await flush();
+    open.button("Use API key")!.click();
+    await flush();
+    expect(open.switchMode).toHaveBeenCalledWith("key");
+  });
+
+  it("cancels an armed removal and an open switch prompt on the same Escape", async () => {
+    const t = mount("subscription", { restart: 1, busy: 0 });
+    t.toggle().click();
+    await flush();
+    t.button("Remove")!.click();
+    expect([Boolean(t.button("Confirm remove")), Boolean(t.button("Cancel"))]).toEqual([
+      true,
+      true,
+    ]);
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await flush();
+    expect([t.button("Confirm remove"), t.button("Cancel")]).toEqual([null, null]);
+  });
+
+  it("cancels confirmation when key changes or switches elsewhere, guards Replace, and keeps Retry after removal", async () => {
+    const t = mount(
+      "subscription",
+      { restart: 1, busy: 0 },
+      { target: "key", message: "1 thread failed" },
+    );
+    t.toggle().click();
+    await flush();
+    t.setMode("key");
+    expect(t.button("Cancel")).toBeNull();
+    expect(isDisabled(t.button("Replace")!)).toBe(true);
+    t.button("Retry")!.click();
+    expect(t.retrySwitch).toHaveBeenCalledOnce();
+    t.setHasKey(false);
+    expect(t.host.querySelector("[role=alert]")?.textContent).toContain("1 thread failed");
+  });
+
+  it("opens explainer inside enclosing dialog and handles Claude confirmation + form links", async () => {
+    const [view, setView] = createSignal<HarnessKeyView | null>({
+      hasKey: true,
+      hint: "…9876",
+      mode: "subscription",
+      keySince: null,
+    });
+    const switchMode = vi.fn(async (m: AntigravityKeyMode): Promise<void> => {
+      setView({ hasKey: true, hint: "…9876", mode: m, keySince: null });
+    });
+    const store: ApiKeyControls = {
+      view,
+      loadError: () => null,
+      switching: () => false,
+      busy: () => false,
+      switchFailure: () => null,
+      retrySwitch: vi.fn(async () => {}),
+      load: async () => view(),
+      saveKey: vi.fn(async () => {}),
+      removeKey: vi.fn(async () => {}),
+      planModeSwitch: vi.fn(async () => ({ restart: 2, busy: 1 })),
+      switchMode,
+    };
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const scroller = document.createElement("div");
+    const host = document.createElement("div");
+    scroller.append(host);
+    dialog.append(scroller);
+    document.body.append(dialog);
+    disposers.push(render(() => <ApiKeySection harness="claude" store={store} connected />, host));
+
+    host.querySelector<HTMLButtonElement>('button[aria-label="How the API key works"]')!.click();
+    const explainer = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="How the API key works"]',
+    );
+    expect(scroller.contains(explainer)).toBe(false);
+    expect(dialog.contains(explainer)).toBe(true);
+
+    host.querySelector<HTMLButtonElement>("[role=switch]")!.click();
+    await flush();
+    expect(switchMode).not.toHaveBeenCalled();
+    [...host.querySelectorAll("button")]
+      .find((b) => b.textContent?.trim() === "Use API key")!
+      .click();
+    await flush();
+    expect(switchMode).toHaveBeenCalledWith("key");
+  });
+});

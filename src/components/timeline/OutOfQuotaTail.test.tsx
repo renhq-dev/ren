@@ -1,0 +1,332 @@
+import { createRoot, createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import type { RenAgent } from "@ren/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  resetRegisteredAlternateAccounts,
+  setRegisteredAlternateAccounts,
+} from "../../lib/harnesses/accountRegistry";
+import type { HarnessKeyMode as AntigravityKeyMode } from "@ren/protocol/ren/credentials";
+import { API_KEY_SPANS_LABEL, serializeApiKeySpans } from "../../lib/usage/apiKeyFallback";
+import { createAntigravityKeyStore, createClaudeKeyStore } from "../../lib/usage/apiKeyStore";
+import type { TimelineItem } from "../../lib/timeline/timeline";
+import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
+import { fakeKeyHost } from "../../test/fakeKeyHost";
+import { createOutOfQuotaTail } from "./OutOfQuotaTail";
+
+const QUOTA_ERROR: TimelineItem = {
+  key: "turn-1-error",
+  type: "assistant_message",
+  text: "[System Error] You have exhausted your quota on this model.",
+  timestamp: "2026-12-18T11:59:30.000Z",
+};
+const agent = (patch: Partial<RenAgent> = {}) =>
+  ({
+    id: "a",
+    provider: "antigravity",
+    model: "gemini-3-pro",
+    status: "idle",
+    labels: {},
+    createdAt: "2026-12-18T09:00:00.000Z",
+    updatedAt: "2026-12-18T09:30:00.000Z",
+    ...patch,
+  }) as RenAgent;
+const report = (usedPct: number, resetsAt: string): UsageReportEntry => ({
+  id: "antigravity:1",
+  sourceId: "antigravity",
+  sourceLabel: "Antigravity",
+  account: {},
+  fetchedAt: "2026-12-18T11:59:00Z",
+  successfulAt: "2026-12-18T11:59:00Z",
+  report: {
+    status: "available",
+    windows: [
+      {
+        id: "gemini-weekly",
+        label: "Gemini · Weekly",
+        usedPct,
+        remainingPct: 100 - usedPct,
+        resetsAt,
+        tone: "default",
+      },
+    ],
+  },
+});
+const flush = async () => {
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+};
+
+const disposers: (() => void)[] = [];
+afterEach(() => {
+  for (const d of disposers.splice(0)) d();
+  document.body.innerHTML = "";
+  vi.useRealTimers();
+});
+
+function mountAgy(
+  options: {
+    thread?: RenAgent;
+    hasKey?: boolean;
+    mode?: AntigravityKeyMode;
+    item?: TimelineItem;
+    reports?: UsageReportEntry[];
+  } = {},
+) {
+  const order: string[] = [];
+  const server = {
+    key: (options.hasKey ?? true) ? "AIzaSyKEY1234" : null,
+    mode: options.mode ?? "subscription",
+  };
+  const [threads, setThreads] = createSignal<readonly RenAgent[]>([options.thread ?? agent()]);
+  const [item, setItem] = createSignal<TimelineItem | null>(options.item ?? QUOTA_ERROR);
+  const refreshThread = vi.fn(async (id: string) => void order.push(`refresh:${id}`));
+  const sendText = vi.fn(async (id: string, text: string) => {
+    order.push(`send:${id}:${text}`);
+    setItem({
+      key: "optimistic-1",
+      type: "user_message",
+      text,
+      timestamp: new Date().toISOString(),
+    });
+  });
+  const keyHost = fakeKeyHost("antigravity", server, order);
+  const store = createRoot(
+    (d) => (
+      disposers.push(d),
+      createAntigravityKeyStore({
+        client: () => keyHost,
+        connected: () => true,
+        document: undefined,
+        listThreads: async () => threads(),
+        threads,
+        reports: () => options.reports ?? [],
+        refreshThread,
+        updateThreadLabels: async (id, labels) => {
+          setThreads((list) =>
+            list.map((t) => (t.id === id ? { ...t, labels: { ...t.labels, ...labels } } : t)),
+          );
+        },
+        refreshUsage: () => {},
+        sendText,
+      })
+    ),
+  );
+  const tail = createOutOfQuotaTail({
+    threads,
+    store,
+    reports: () => options.reports ?? [],
+    connected: () => true,
+  });
+  let host = document.createElement("div");
+  const remount = () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(render(() => tail("a", item), host));
+  };
+  remount();
+  return {
+    host,
+    server,
+    remount,
+    order,
+    store,
+    refreshThread,
+    sendText,
+    setItem,
+    btn: (l: string) =>
+      [...host.querySelectorAll("button")].find((el) => el.textContent?.trim() === l) ?? null,
+    shown: () => host.querySelector("[data-out-of-quota]"),
+  };
+}
+
+describe("out-of-quota tail (Antigravity)", () => {
+  it("switches to key, reloads, and sends continue; stops cleanly on reload error or rejected send", async () => {
+    const t = mountAgy();
+    await flush();
+    t.refreshThread.mockRejectedValueOnce(new Error("Thread is gone"));
+    t.btn("Continue on API key")!.click();
+    await flush();
+    expect([
+      t.sendText.mock.calls.length,
+      t.host.querySelector("[role=alert]")?.textContent?.includes("Thread is gone"),
+    ]).toEqual([0, true]);
+
+    t.sendText.mockImplementationOnce(async () => {
+      t.setItem(QUOTA_ERROR);
+      throw new Error("Send failed");
+    });
+    t.btn("Continue on API key")!.click();
+    await flush();
+    expect(t.host.querySelector("[role=alert]")?.textContent).toContain("Send failed");
+
+    t.btn("Continue on API key")!.click();
+    await flush();
+    expect([t.order.slice(-2), t.shown()]).toEqual([["refresh:a", "send:a:continue"], null]);
+  });
+
+  it("saves a pasted key and continues, keeps one continuation across remount, and hides on wait/reset/Claude/key-mode", async () => {
+    const noKey = mountAgy({ hasKey: false });
+    await flush();
+    const input = noKey.host.querySelector<HTMLInputElement>("input[type=password]")!;
+    input.value = "AIzaSyKEY1234";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    noKey.btn("Save and continue")!.click();
+    await flush();
+    expect(noKey.order).toEqual(["mode:key", "refresh:a", "send:a:continue"]);
+
+    const wait = mountAgy();
+    await flush();
+    wait.btn("Wait")!.click();
+    expect(wait.shown()).toBeNull();
+    wait.setItem({ ...QUOTA_ERROR, key: "turn-2-error" });
+    expect(wait.shown()).not.toBeNull();
+
+    const claudeModel = mountAgy({ thread: agent({ model: "claude-sonnet-4-5" }) });
+    await flush();
+    expect(claudeModel.btn("Continue on API key")).toBeNull();
+
+    const openSpan = {
+      [API_KEY_SPANS_LABEL]: serializeApiKeySpans([{ from: "2026-12-18T11:00:00.000Z" }]),
+    };
+    const onKey = mountAgy({ thread: agent({ labels: openSpan }), mode: "key" });
+    await flush();
+    expect(onKey.shown()).toBeNull();
+
+    vi.useFakeTimers({
+      now: Date.parse("2026-12-18T12:00:00.000Z"),
+      toFake: ["Date", "setInterval", "clearInterval"],
+    });
+    const reset = mountAgy({
+      item: { ...QUOTA_ERROR, text: "[System Error] The model stopped." },
+      reports: [report(100, "2026-12-18T12:00:20.000Z")],
+    });
+    await flush();
+    expect(reset.shown()).not.toBeNull();
+    vi.advanceTimersByTime(30_000);
+    expect(reset.shown()).toBeNull();
+  });
+});
+
+describe("out-of-quota tail (personal Claude)", () => {
+  const claudeError: TimelineItem = {
+    key: "claude-turn-1",
+    type: "error",
+    text: "You've hit your limit · resets 5pm",
+    timestamp: "2026-12-18T11:59:30.000Z",
+  };
+
+  function mountClaude(
+    options: {
+      provider?: string;
+      hasKey?: boolean;
+      mode?: AntigravityKeyMode;
+      createdAt?: string;
+    } = {},
+  ) {
+    const order: string[] = [];
+    const state = {
+      key: (options.hasKey ?? true) ? "sk-ant-12345678" : null,
+      mode: options.mode ?? "subscription",
+    };
+    const thread = agent({
+      id: "c1",
+      provider: options.provider ?? "claude",
+      model: "claude-sonnet-5",
+      workspaceId: "ws-1",
+      ...(options.createdAt ? { createdAt: options.createdAt } : {}),
+    });
+    const [threads, setThreads] = createSignal<readonly RenAgent[]>([thread]);
+    const [item, setItem] = createSignal<TimelineItem | null>(claudeError);
+    const agyStore = createRoot(
+      (d) => (
+        disposers.push(d),
+        createAntigravityKeyStore({
+          client: () => null,
+          connected: () => true,
+          document: undefined,
+          listThreads: async () => threads(),
+          threads,
+          reports: () => [],
+          refreshThread: async () => {},
+          updateThreadLabels: async () => {},
+          refreshUsage: () => {},
+          sendText: async () => {},
+        })
+      ),
+    );
+    const keyHost = fakeKeyHost("claude", state, order);
+    const claudeStore = createRoot(
+      (d) => (
+        disposers.push(d),
+        createClaudeKeyStore({
+          client: () => keyHost,
+          connected: () => true,
+          document: undefined,
+          listThreads: async () => threads(),
+          threads,
+          reports: () => [],
+          refreshThread: async (id) => void order.push(`refresh:${id}`),
+          updateThreadLabels: async (id, labels) => {
+            setThreads((list) =>
+              list.map((t) => (t.id === id ? { ...t, labels: { ...t.labels, ...labels } } : t)),
+            );
+          },
+          refreshUsage: () => {},
+          sendText: async (id, text) => {
+            order.push(`send:${id}:${text}`);
+            setItem({ key: "u2", type: "user_message", text, timestamp: new Date().toISOString() });
+          },
+        })
+      ),
+    );
+    const tail = createOutOfQuotaTail({
+      threads,
+      store: agyStore,
+      claudeStore,
+      reports: () => [],
+      connected: () => true,
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(render(() => tail("c1", item), host));
+    return { host, order };
+  }
+
+  it("continues Default Claude on key, tags Default when multi-account, and skips claude-work or already-on-key threads", async () => {
+    setRegisteredAlternateAccounts([
+      { id: "claude-alt", parentHarnessId: "claude", label: "Alternate", enabled: true },
+    ]);
+    try {
+      const def = mountClaude({ hasKey: true });
+      await flush();
+      const card = def.host.querySelector<HTMLElement>("[data-out-of-quota='claude']")!;
+      expect(card.querySelector("[data-account-tag]")!.textContent).toBe("Default");
+      [...card.querySelectorAll("button")]
+        .find((b) => b.textContent?.trim() === "Continue on API key")!
+        .click();
+      await flush();
+      expect([def.order, def.host.querySelector("[data-out-of-quota]")]).toEqual([
+        ["mode:key", "refresh:c1", "send:c1:continue"],
+        null,
+      ]);
+    } finally {
+      resetRegisteredAlternateAccounts();
+    }
+
+    const noKeyClaude = mountClaude({ hasKey: false });
+    await flush();
+    expect(noKeyClaude.host.querySelector<HTMLInputElement>("input")?.placeholder).toBe("sk-ant-…");
+    expect(
+      mountClaude({ provider: "claude-work", hasKey: true }).host.querySelector(
+        "[data-out-of-quota]",
+      ),
+    ).toBeNull();
+    expect(
+      mountClaude({
+        hasKey: true,
+        mode: "key",
+        createdAt: "2026-12-18T11:30:00.000Z",
+      }).host.querySelector("[data-out-of-quota]"),
+    ).toBeNull();
+  });
+});

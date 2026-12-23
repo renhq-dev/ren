@@ -1,0 +1,406 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { QuickSwitcherItem } from "../../lib/sidebar/quickSwitcher";
+import { QuickSwitcher } from "./QuickSwitcher";
+import { stubMatchMedia } from "../../test/domStubs";
+
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  stubMatchMedia();
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const thread = (id: string, detail: string | null, shortId: string | null): QuickSwitcherItem => ({
+  kind: "thread",
+  key: `thread:${id}`,
+  title: "Review",
+  detail,
+  keywords: [],
+  threadId: id,
+  shortId,
+  parentTitle: null,
+  status: "idle",
+  model: null,
+  harness: "codex",
+  latestActivityAt: "2026-12-14T10:00:00.000Z",
+});
+
+describe("QuickSwitcher keys", () => {
+  it("moves the active result with wrapping arrows while focus stays in the search field", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open
+          isMobile={false}
+          items={[thread("a", "one", null), thread("b", "two", null), thread("c", "three", null)]}
+          currentThreadId={null}
+          history={{
+            client: null,
+            onResume: async () => "",
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={() => {}}
+          onSelect={() => {}}
+        />
+      ),
+      document.body,
+    );
+    const input = document.querySelector<HTMLInputElement>(
+      'input[aria-activedescendant], input[role="combobox"]',
+    )!;
+    input.focus();
+    const active = () =>
+      document.getElementById(input.getAttribute("aria-activedescendant") ?? "")?.textContent;
+    const press = (key: string) =>
+      input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    const rows = [...document.querySelectorAll('[role="option"][data-thread-row]')].map(
+      (row) => row.textContent,
+    );
+    expect(active()).toBe(rows[0]);
+    press("ArrowUp");
+    expect(active()).toBe(rows[2]);
+    press("ArrowDown");
+    expect(active()).toBe(rows[0]);
+    press("ArrowDown");
+    expect(active()).toBe(rows[1]);
+    expect(document.activeElement).toBe(input);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+});
+
+describe("QuickSwitcher search", () => {
+  const mount = (isMobile = false) => {
+    Element.prototype.scrollIntoView = vi.fn();
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open
+          isMobile={isMobile}
+          items={[thread("a", "one", null)]}
+          currentThreadId={null}
+          history={{
+            client: null,
+            onResume: async () => "",
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={() => {}}
+          onSelect={() => {}}
+        />
+      ),
+      document.body,
+    );
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const type = (value: string) => {
+      input.value = value;
+      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    };
+    return { input, type };
+  };
+
+  afterEach(() => {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it("points an empty Active search at Find in thread, but not on a phone", () => {
+    const { type } = mount();
+    type("hello");
+    const empty = [...document.querySelectorAll('[role="status"]')].find((el) =>
+      el.textContent?.includes("No matches for “hello”"),
+    );
+    expect(empty?.textContent).toMatch(/Press (⌘F|Ctrl\+F) in a thread to search its messages\./);
+    dispose?.();
+    dispose = null;
+    document.body.replaceChildren();
+
+    const phone = mount(true);
+    phone.type("hello");
+    expect(document.body.textContent).toContain("No matches for “hello”");
+    expect(document.body.textContent).not.toContain("search its messages");
+  });
+
+  it("shows quiet empty lines on Archived without the Find in thread hint, scoped to the host it reads", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const client = {
+      fetchAgentHistory: async () => ({
+        entries: [],
+        pageInfo: { hasMore: false, nextCursor: null },
+      }),
+      listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
+      fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
+    };
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open
+          isMobile={false}
+          items={[thread("a", "one", null)]}
+          currentThreadId={null}
+          history={{
+            client: client as never,
+            hostLabel: "Mac Studio",
+            onResume: async () => "",
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={() => {}}
+          onSelect={() => {}}
+        />
+      ),
+      document.body,
+    );
+    const shown = () => {
+      const copy = document.body.cloneNode(true) as HTMLElement;
+      for (const el of copy.querySelectorAll("[hidden]")) el.remove();
+      return copy.textContent ?? "";
+    };
+    const tabNamed = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+        (tab) => tab.textContent === name,
+      )!;
+    tabNamed("Archived").click();
+    await vi.waitFor(() => expect(shown()).toContain("No archived threads"));
+    expect(shown()).toContain("Archived on Mac Studio");
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    input.value = "nothing";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await vi.runOnlyPendingTimersAsync();
+    expect(shown()).toContain("No matches for “nothing”");
+    expect(shown()).not.toContain("search its messages");
+
+    tabNamed("Sessions").click();
+    await vi.waitFor(() => expect(shown()).toContain("No recent sessions"));
+    expect(shown()).toContain("Sessions on Mac Studio");
+  });
+
+  it("clears the query and focuses the field when the tab changes", () => {
+    const { input, type } = mount();
+    type("history");
+    (document.activeElement as HTMLElement | null)?.blur();
+    const archived = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+      (tab) => tab.textContent === "Archived",
+    )!;
+    archived.click();
+    expect(input.value).toBe("");
+    expect(input.placeholder).toBe("Search archived threads and worktrees…");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("locks navigation while resuming, keeps busy state through close, and prunes the resumed item from cache", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    let resolveResume!: (id: string) => void;
+    const onResume = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveResume = resolve;
+        }),
+    );
+    const onOpenThread = vi.fn();
+    const makeEntry = (id: string, title: string) => ({
+      agent: {
+        id,
+        title,
+        provider: "claude",
+        model: null,
+        cwd: "/tmp/repo",
+        workspaceId: `ws-${id}`,
+        updatedAt: "2026-12-14T10:00:00.000Z",
+        archivedAt: "2026-12-14T10:00:00.000Z",
+        persistence: { provider: "claude", sessionId: `s-${id}` },
+      },
+      project: null,
+    });
+    const fetchAgentHistory = vi
+      .fn()
+      .mockResolvedValueOnce({
+        entries: [makeEntry("t1", "First archived"), makeEntry("t2", "Second archived")],
+        pageInfo: { hasMore: false, nextCursor: null },
+      })
+      .mockReturnValue(new Promise(() => {}));
+    const listArchivedWorkspaces = vi.fn(async () => ({
+      workspaces: [
+        {
+          workspaceId: "ws-t1",
+          projectId: "p1",
+          projectName: "ren",
+          name: "first",
+          branch: "first",
+          archivedAt: "2026-12-14T10:00:00.000Z",
+          agents: [],
+        },
+      ],
+      hasMore: false,
+    }));
+    const client = {
+      fetchAgentHistory,
+      listArchivedWorkspaces,
+      fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
+    };
+    const [open, setOpen] = createSignal(true);
+    const onClose = vi.fn(() => setOpen(false));
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open={open()}
+          isMobile={false}
+          items={[thread("a", "one", null)]}
+          currentThreadId={null}
+          history={{
+            client: client as never,
+            onResume,
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread,
+            onOpenWorktree: () => {},
+          }}
+          onClose={onClose}
+          onSelect={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const tabNamed = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+        (tab) => tab.textContent === name,
+      )!;
+    tabNamed("Archived").click();
+    const options = () => [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[role="listbox"][aria-label="Archived threads"] [role="option"]',
+      ),
+    ];
+    await vi.waitFor(() => expect(options()).toHaveLength(2));
+
+    options()[0].click();
+    expect(options()[0].getAttribute("aria-busy")).toBe("true");
+    expect(options()[1].getAttribute("aria-disabled")).toBe("true");
+
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    expect(input.readOnly).toBe(true);
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(options()[0].getAttribute("aria-selected")).toBe("true");
+    tabNamed("Active").click();
+    expect(tabNamed("Archived").getAttribute("aria-selected")).toBe("true");
+
+    vi.useFakeTimers();
+    resolveResume("t1");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onOpenThread).toHaveBeenCalledWith("t1");
+    expect(onClose).not.toHaveBeenCalled();
+    vi.advanceTimersToNextFrame();
+    expect(onClose).not.toHaveBeenCalled();
+    vi.advanceTimersToNextFrame();
+    expect(onClose).toHaveBeenCalledWith(true);
+    expect(options()[0]?.getAttribute("aria-busy")).toBe("true");
+    vi.useRealTimers();
+
+    setOpen(true);
+    tabNamed("Archived").click();
+    await vi.waitFor(() =>
+      expect(options().map((el) => el.textContent)).toEqual([
+        expect.stringContaining("Second archived"),
+      ]),
+    );
+    expect(document.body.textContent).not.toContain("First archived");
+  });
+
+  it("unlocks navigation and shows an inline error when resume fails", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    let rejectResume!: (err: Error) => void;
+    const onResume = vi.fn(
+      () =>
+        new Promise<string>((_, reject) => {
+          rejectResume = reject;
+        }),
+    );
+    const client = {
+      fetchAgentHistory: async () => ({
+        entries: [
+          {
+            agent: {
+              id: "t1",
+              title: "Broken archive",
+              provider: "claude",
+              model: null,
+              cwd: "/tmp/repo",
+              workspaceId: "ws-1",
+              updatedAt: "2026-12-14T10:00:00.000Z",
+              archivedAt: "2026-12-14T10:00:00.000Z",
+              persistence: { provider: "claude", sessionId: "s1" },
+            },
+            project: null,
+          },
+        ],
+        pageInfo: { hasMore: false, nextCursor: null },
+      }),
+      listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
+      fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
+    };
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open
+          isMobile={false}
+          items={[thread("a", "one", null)]}
+          currentThreadId={null}
+          history={{
+            client: client as never,
+            onResume,
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={() => {}}
+          onSelect={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const tabNamed = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+        (tab) => tab.textContent === name,
+      )!;
+    tabNamed("Archived").click();
+    const option = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[role="listbox"][aria-label="Archived threads"] [role="option"]',
+      );
+    await vi.waitFor(() => expect(option()).not.toBeNull());
+
+    option()!.click();
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    expect(input.readOnly).toBe(true);
+
+    rejectResume(new Error("Branch is checked out elsewhere"));
+    await vi.waitFor(() =>
+      expect(option()!.textContent).toContain("Branch is checked out elsewhere"),
+    );
+    expect(input.readOnly).toBe(false);
+    expect(option()!.getAttribute("aria-busy")).toBeNull();
+  });
+});

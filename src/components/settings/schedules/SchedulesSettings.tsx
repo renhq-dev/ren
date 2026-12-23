@@ -1,0 +1,421 @@
+import { batch, createEffect, createMemo, createSignal, on, Show, type Accessor } from "solid-js";
+import CalendarClock from "lucide-solid/icons/calendar-clock";
+import ChevronRight from "lucide-solid/icons/chevron-right";
+import Pencil from "lucide-solid/icons/pencil";
+import Plus from "lucide-solid/icons/plus";
+import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
+import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
+import { Keyed } from "../../../lib/keyed";
+import { resolveModelBrand, resolveModelIconLabel } from "../../../lib/harnesses/models";
+import {
+  describeCadenceInZone,
+  formatScheduleState,
+  listScheduleProjects,
+  type Schedule,
+  type TimeContext,
+  type SchedulesClient,
+} from "../../../lib/settings/schedules";
+import { createSchedulesStore, type SchedulesStore } from "../../../lib/settings/schedulesStore";
+import { attachScrollFade } from "../../../lib/motion/scrollFade";
+import { AccountTag } from "../../ui/AccountTag";
+import { Button } from "../../ui/Button";
+import { useDialogTrail, useTrailRoot, useTrailStep } from "../../ui/DialogTrail";
+import { ModelIcon } from "../../ui/ModelIcon";
+import { LiveDot } from "../../ui/LiveDot";
+import { glideSettingsRows } from "../settingsGlide";
+import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../../ui/States";
+import { ScheduleDetail } from "./ScheduleDetail";
+import { ScheduleEditor, type ScheduleEditorStep } from "./ScheduleEditor";
+import type { RenProject } from "@ren/client";
+import type { HarnessCatalogEntry } from "../../../lib/harnesses/models";
+import type { DaemonConnState, RenDaemonClient } from "../../../lib/daemon/daemon";
+import type { Profile } from "../../../lib/harnesses/profiles";
+import {
+  useCloseGuard,
+  type RegisterCloseGuard,
+  type SettingsCloseGuard,
+} from "../../../lib/settings/settingsDirtyGuard";
+import { HeaderAddButton } from "../SettingsParts";
+import parts from "../SettingsParts.module.css";
+import list from "../../ui/SettingsList.module.css";
+import styles from "./SchedulesSettings.module.css";
+
+const DEVICE_TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+export interface SchedulesSettingsData {
+  client: SchedulesClient | null;
+  clientEpoch: number;
+  connState: DaemonConnState;
+  harnessCatalog: readonly HarnessCatalogEntry[];
+  alternateAccounts?: readonly RegisteredAlternateAccount[];
+  profiles: readonly Profile[];
+  projects: readonly RenProject[];
+  hostId: string | null;
+  readFile: RenDaemonClient["readFile"] | null;
+  canOpenThread: (threadId: string) => boolean;
+  onReconnect: () => void;
+  onOpenThread: (threadId: string) => void;
+}
+
+interface SchedulesSettingsProps extends SchedulesSettingsData {
+  open: boolean;
+  isMobile: boolean;
+  panelEl: () => HTMLElement | undefined;
+  keepStore: (create: () => SchedulesStore) => SchedulesStore;
+  onRegisterCloseGuard: RegisterCloseGuard;
+  onRequestDialogClose: () => void;
+}
+
+const isKeyboardClick = (e: MouseEvent) => e.detail === 0;
+
+function ScheduleRow(props: {
+  schedule: Schedule;
+  time: TimeContext;
+  catalog: readonly HarnessCatalogEntry[];
+  alternateAccounts?: readonly RegisteredAlternateAccount[];
+  onOpen: (e: MouseEvent) => void;
+}) {
+  const isOff = () => props.schedule.status !== "active";
+  const identity = createMemo(() =>
+    resolveHarnessIdentity(props.schedule.provider, props.catalog, props.alternateAccounts),
+  );
+  const cadence = () => describeCadenceInZone(props.schedule.cadence, props.time);
+  return (
+    <button
+      type="button"
+      data-schedule-id={props.schedule.id}
+      class={`${list.row} ${styles.row} ${isOff() ? `${list.off} ${styles.rowOff}` : ""}`}
+      onClick={(e) => props.onOpen(e)}
+    >
+      <ModelIcon
+        brand={resolveModelBrand(
+          props.schedule.model,
+          props.schedule.provider,
+          identity().parentHarnessByAccountId,
+        )}
+        label={resolveModelIconLabel(
+          props.catalog,
+          props.schedule.provider,
+          props.schedule.model,
+          identity().parentHarnessByAccountId,
+        )}
+        size={18}
+        monochrome={isOff()}
+        class={list.icon}
+      />
+      <span class={list.body}>
+        <span class={styles.rowLine}>
+          <span class={styles.rowTitleGroup}>
+            <span class={`${list.title} ${styles.rowTitle}`}>{props.schedule.title}</span>
+            <AccountTag label={identity().accountTag} />
+          </span>
+          <Show
+            when={props.schedule.isRunning}
+            fallback={
+              <span class={styles.rowState}>{formatScheduleState(props.schedule, props.time)}</span>
+            }
+          >
+            <span class={`${styles.rowState} ${styles.rowRunning}`}>
+              <LiveDot />
+              Running
+            </span>
+          </Show>
+        </span>
+        <span class={styles.rowMeta}>
+          <span class={styles.rowSummary}>
+            <span class={styles.rowCadence} data-tooltip={cadence()} data-tooltip-overflow="true">
+              {cadence()}
+            </span>
+            <Show when={props.schedule.locationName}>
+              {(location) => (
+                <span
+                  class={styles.rowLocation}
+                  data-tooltip={location()}
+                  data-tooltip-overflow="true"
+                >
+                  {location()}
+                </span>
+              )}
+            </Show>
+          </span>
+          <Show when={props.schedule.lastRunFailed}>
+            <span class={styles.rowFailed}>Last run failed</span>
+          </Show>
+        </span>
+      </span>
+      <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
+    </button>
+  );
+}
+
+export const openSchedulesStore = (data: SchedulesSettingsData, isOpen: () => boolean) =>
+  createSchedulesStore({
+    client: () => data.client,
+    clientEpoch: () => data.clientEpoch,
+    connState: () => data.connState,
+    isOpen,
+    reconnect: () => data.onReconnect(),
+  });
+
+export default function SchedulesSettings(props: SchedulesSettingsProps) {
+  const store = props.keepStore(() => openSchedulesStore(props, () => props.open));
+  const trail = useDialogTrail();
+  const [openId, setOpenId] = createSignal<string | null>(null);
+  const [editing, setEditing] = createSignal<{ id: string | null } | null>(null);
+  const projects = createMemo(() => listScheduleProjects(props.projects));
+  const selected = createMemo(
+    () => store.schedules()?.find((schedule) => schedule.id === openId()) ?? null,
+  );
+  const detail = createMemo<Schedule | null>((prev) => selected() ?? prev, null);
+  const time = createMemo<TimeContext>(() => ({
+    nowMs: store.nowMs(),
+    timeZone: DEVICE_TIME_ZONE,
+  }));
+  const bannerTitle = () => {
+    const error = store.actionError();
+    return error && error.id !== openId() ? error.title : null;
+  };
+  const banner = () =>
+    editing()
+      ? null
+      : (store.actionError()?.message ?? (store.schedules() === null ? null : store.loadError()));
+  let listEl: HTMLDivElement | undefined;
+  let newEl: HTMLButtonElement | undefined;
+  let listScrollTop = 0;
+  let editorGuard: SettingsCloseGuard | null = null;
+  let editorStep: ScheduleEditorStep | null = null;
+  let exitByKeyboard = false;
+
+  const openSchedule = (id: string, byKeyboard: boolean) => {
+    listScrollTop = listEl?.scrollTop ?? 0;
+    store.clearActionError();
+    setOpenId(id);
+    (byKeyboard ? trail?.backEl() : props.panelEl())?.focus({ preventScroll: true });
+  };
+
+  const showList = (byKeyboard: boolean) => {
+    const id = openId();
+    setOpenId(null);
+    if (listEl) listEl.scrollTop = listScrollTop;
+    const row =
+      byKeyboard && id
+        ? props.panelEl()?.querySelector<HTMLElement>(`[data-schedule-id="${CSS.escape(id)}"]`)
+        : null;
+    (row ?? props.panelEl())?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+  };
+
+  const back = (byKeyboard: boolean) => {
+    store.clearActionError();
+    showList(byKeyboard);
+  };
+
+  const openEditor = (id: string | null) => {
+    if (!id) listScrollTop = listEl?.scrollTop ?? 0;
+    store.clearActionError();
+    setEditing({ id });
+  };
+
+  const closeEditor = (savedId: string | null, byKeyboard: boolean) => {
+    const wasNew = editing()?.id === null;
+    batch(() => {
+      setEditing(null);
+      if (savedId) setOpenId(savedId);
+    });
+    if (wasNew && !savedId) {
+      if (listEl) listEl.scrollTop = listScrollTop;
+      ((byKeyboard ? newEl : null) ?? props.panelEl())?.focus({ preventScroll: true });
+      return;
+    }
+    (byKeyboard ? trail?.backEl() : props.panelEl())?.focus({ preventScroll: true });
+  };
+
+  useTrailRoot({
+    action: () => (
+      <Show when={(store.schedules()?.length ?? 0) > 0}>
+        <HeaderAddButton
+          ref={(el) => {
+            newEl = el;
+          }}
+          label="New schedule"
+          isMobile={props.isMobile}
+          disabled={!store.connected()}
+          onClick={() => openEditor(null)}
+        />
+      </Show>
+    ),
+  });
+  useTrailStep({
+    when: () => selected() !== null,
+    focus: false,
+    label: () => selected()?.title ?? "",
+    back,
+    action: () => (
+      <Show when={!editing() && selected()?.status !== "completed"}>
+        <Button
+          icon
+          size="xs"
+          variant="ghost"
+          class={styles.edit}
+          disabled={!store.connected() || store.pending() !== null || store.startingId() !== null}
+          aria-label="Edit schedule"
+          data-tooltip="Edit schedule"
+          onClick={() => openEditor(selected()!.id)}
+        >
+          <Pencil size={15} strokeWidth={1.85} />
+        </Button>
+      </Show>
+    ),
+  });
+  useTrailStep({
+    when: () => editing() !== null,
+    focus: false,
+    label: () => (editing()?.id ? "Edit" : "New schedule"),
+    busy: store.saving,
+    confirming: () => editorStep?.confirming() ?? false,
+    back: (byKeyboard) => {
+      exitByKeyboard = byKeyboard;
+      editorStep?.back();
+    },
+  });
+
+  useCloseGuard(props.onRegisterCloseGuard, (reason, departing) => {
+    if (editing()) {
+      if (reason === "close") return editorGuard?.("close", departing) ?? true;
+      exitByKeyboard = true;
+      editorGuard?.("escape");
+      exitByKeyboard = editorStep?.confirming() ?? false;
+      return true;
+    }
+    if (reason !== "escape" || !selected()) return false;
+    back(true);
+    return true;
+  });
+
+  createEffect(
+    on(selected, (current, previous) => {
+      if (previous && !current && openId()) showList(false);
+    }),
+  );
+
+  const renderRow = (schedule: Accessor<Schedule>) => (
+    <ScheduleRow
+      schedule={schedule()}
+      time={time()}
+      catalog={props.harnessCatalog}
+      alternateAccounts={props.alternateAccounts}
+      onOpen={(e) => openSchedule(schedule().id, isKeyboardClick(e))}
+    />
+  );
+
+  const renderStage = () => (
+    <Show when={store.loadError()} fallback={<LoadingPane label="Loading schedules" />}>
+      {(message) => (
+        <MessagePane error title="Couldn't load schedules" detail={message()} class={styles.stage}>
+          <PaneAction onClick={store.retry}>Retry</PaneAction>
+        </MessagePane>
+      )}
+    </Show>
+  );
+
+  const renderEmpty = () => (
+    <MessagePane
+      icon={<CalendarClock size={18} strokeWidth={1.85} aria-hidden="true" />}
+      title="No schedules yet"
+      detail="Create one here, or ask a thread to repeat a task, like “look for flaky tests every morning”."
+      class={styles.stage}
+    >
+      <PaneAction
+        ref={(el: HTMLButtonElement) => {
+          newEl = el;
+        }}
+        disabled={!store.connected()}
+        onClick={() => openEditor(null)}
+      >
+        <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
+        New schedule
+      </PaneAction>
+    </MessagePane>
+  );
+
+  return (
+    <div class={parts.view}>
+      <ErrorBanner
+        class={parts.banner}
+        title={bannerTitle()}
+        message={banner()}
+        action={store.actionError() ? undefined : "Retry"}
+        dismissible
+        onAction={() => store.retry()}
+        onDismiss={() => store.actionError() && store.clearActionError()}
+      />
+      <Show when={store.schedules()} fallback={renderStage()}>
+        {(schedules) => (
+          <Show when={schedules().length > 0} fallback={editing() ? null : renderEmpty()}>
+            <div
+              ref={(el) => {
+                listEl = el;
+                attachScrollFade(el);
+              }}
+              class={styles.scroll}
+              hidden={selected() !== null || editing() !== null}
+            >
+              <div class={`${list.list} ${styles.list}`}>
+                <p class={parts.lead}>
+                  Recurring tasks that start a fresh thread each run. Create one here, or ask any
+                  thread to repeat a task.
+                </p>
+                <div ref={glideSettingsRows} class={list.groupCard}>
+                  <Keyed each={schedules()} by={(schedule) => schedule.id}>
+                    {renderRow}
+                  </Keyed>
+                </div>
+              </div>
+            </div>
+          </Show>
+        )}
+      </Show>
+      <Show when={editing() ? null : selected()?.id} keyed>
+        {(_id) => (
+          <ScheduleDetail
+            schedule={detail()!}
+            store={store}
+            time={time()}
+            harnessCatalog={props.harnessCatalog}
+            alternateAccounts={props.alternateAccounts}
+            hostId={props.hostId}
+            readFile={props.readFile}
+            canOpenThread={props.canOpenThread}
+            onOpenThread={props.onOpenThread}
+          />
+        )}
+      </Show>
+      <Show when={editing()} keyed>
+        {(edit) => (
+          <ScheduleEditor
+            schedule={edit.id ? (selected() ?? null) : null}
+            store={store}
+            profiles={props.profiles}
+            projects={projects()}
+            harnessCatalog={props.harnessCatalog}
+            timeZone={DEVICE_TIME_ZONE}
+            onRegisterCloseGuard={(guard) => {
+              editorGuard = guard;
+            }}
+            onRegisterStep={(step) => {
+              editorStep = step;
+            }}
+            onExit={(savedId) => {
+              closeEditor(savedId, exitByKeyboard);
+              exitByKeyboard = false;
+            }}
+            onCloseDialog={() => {
+              closeEditor(null, false);
+              props.onRequestDialogClose();
+            }}
+          />
+        )}
+      </Show>
+    </div>
+  );
+}

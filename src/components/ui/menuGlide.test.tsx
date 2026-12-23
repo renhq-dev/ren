@@ -1,0 +1,97 @@
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Select } from "./Select";
+import rows from "./MenuRows.module.css";
+import { attachMenuGlide } from "./menuGlide";
+import { stubMatchMedia } from "../../test/domStubs";
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  vi.stubGlobal("CSS", { escape: (value: string) => value, supports: () => false });
+  stubMatchMedia((query) => query === "(any-hover: hover)");
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(0, 0, 100, 30),
+  );
+  host = document.createElement("div");
+  document.body.append(host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+let at = 0;
+const move = (el: Element) =>
+  el.dispatchEvent(
+    new PointerEvent("pointermove", {
+      bubbles: true,
+      clientX: ++at,
+      clientY: at,
+      pointerType: "mouse",
+    }),
+  );
+const shown = () =>
+  document.querySelector("[data-hover-glide-plane]")?.hasAttribute("data-shown") ?? false;
+
+it("glides over Select options, rests on the selected one, and hands off to the keyboard", async () => {
+  dispose = render(
+    () => (
+      <Select
+        value="b"
+        options={[
+          { value: "a", label: "A" },
+          { value: "b", label: "B" },
+          { value: "c", label: "C" },
+          { value: "d", label: "D", disabled: true },
+        ]}
+        onChange={() => {}}
+      />
+    ),
+    host,
+  );
+  const trigger = host.querySelector("button")!;
+  trigger.click();
+  const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
+  const [a, b, c] = list.querySelectorAll('[role="option"]');
+  expect(list.getAttribute("data-hover-glide")).toBe("cursor");
+  move(a);
+  move(a);
+  await Promise.resolve();
+  expect(shown()).toBe(true);
+  expect(a.hasAttribute("data-hover-glide-row")).toBe(true);
+  move(b);
+  await Promise.resolve();
+  expect(shown()).toBe(false);
+  move(c);
+  await Promise.resolve();
+  expect(shown()).toBe(true);
+  trigger.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+  );
+  await Promise.resolve();
+  expect(shown()).toBe(false);
+  expect(list.querySelector("[data-hover-glide-row]")).toBeNull();
+  expect(b.getAttribute("data-active")).toBe("true");
+});
+
+it("turns danger when a menu row arms under the pointer", async () => {
+  const list = document.createElement("div");
+  const row = document.createElement("button");
+  row.className = rows.row;
+  list.append(row);
+  host.append(list);
+  const handle = attachMenuGlide(list);
+  move(row);
+  const plane = list.querySelector<HTMLElement>("[data-hover-glide-plane]")!;
+  expect(plane.dataset.tone).toBeUndefined();
+  row.classList.add(rows.rowDanger);
+  await Promise.resolve();
+  expect(plane.dataset.tone).toBe("danger");
+  handle.stop();
+});

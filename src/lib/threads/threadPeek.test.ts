@@ -1,0 +1,173 @@
+import { createRoot } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RenAgent } from "@ren/client";
+import {
+  createThreadLookup,
+  createThreadPeek,
+  MAX_PEEK_DEPTH,
+  pushPeek,
+  resolvePeekTarget,
+  routeThreadLink,
+} from "./threadPeek";
+import type { HarnessCatalogEntry } from "../harnesses/models";
+import { stubFrames } from "../../test/domStubs";
+
+const A = "aaaaaaaa-1111-4111-8111-111111111111";
+const B = "bbbbbbbb-2222-4222-8222-222222222222";
+const C = "cccccccc-3333-4333-8333-333333333333";
+const threads = [{ id: A }, { id: B }, { id: C }];
+
+describe("threadPeek", () => {
+  it("caps peek stack depth and routes thread links across peek/open/close/unknown", () => {
+    const stack = Array.from({ length: MAX_PEEK_DEPTH }, (_, i) => `t${i}`);
+    expect(pushPeek(stack, C)).toHaveLength(MAX_PEEK_DEPTH);
+    expect(pushPeek([A, B], B)).toEqual([A, B]);
+
+    const base = { threads, isSelectable: () => true, stageThreadId: A, peeking: false };
+    expect(routeThreadLink({ ...base, ref: "bbbbbbbb", intent: "peek" })).toEqual({
+      kind: "peek",
+      threadId: B,
+    });
+    expect(routeThreadLink({ ...base, ref: B, intent: "open" })).toEqual({
+      kind: "open",
+      threadId: B,
+    });
+    expect(
+      routeThreadLink({ ...base, ref: C, intent: "open", isSelectable: (id) => id !== C }),
+    ).toEqual({ kind: "peek", threadId: C });
+    expect(routeThreadLink({ ...base, ref: A, intent: "peek" })).toEqual({ kind: "none" });
+    expect(routeThreadLink({ ...base, ref: A, intent: "peek", peeking: true })).toEqual({
+      kind: "close",
+    });
+    expect(
+      routeThreadLink({ ...base, ref: "dddddddd-4444-4444-8444-444444444444", intent: "peek" }),
+    ).toEqual({ kind: "peek", threadId: "dddddddd-4444-4444-8444-444444444444" });
+  });
+
+  it("tracks stack navigation and presence only on ready topmost panel", () =>
+    createRoot((dispose) => {
+      const peek = createThreadPeek();
+      const panel = {} as HTMLElement;
+      peek.peek(A);
+      peek.peek(B);
+      expect([peek.threadId(), peek.previousThreadId(), peek.depth()]).toEqual([B, A, 2]);
+      peek.setPanel(panel);
+      peek.setAtBottom(true);
+      expect(peek.presence(() => panel)?.atBottom).toBe(false);
+      peek.setReadyThreadId(B);
+      expect(peek.presence(() => panel)).toEqual({ threadId: B, atBottom: true, topmost: true });
+      peek.back();
+      expect([peek.threadId(), peek.presence(() => panel)?.atBottom]).toEqual([A, false]);
+      peek.close();
+      expect(peek.depth()).toBe(0);
+      dispose();
+    }));
+
+  describe("promote handoff", () => {
+    let frames: ReturnType<typeof stubFrames>;
+    beforeEach(() => {
+      frames = stubFrames();
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("defers close/focus by 2 rAFs, deduplicates, cancels on reopen/dispose, and resets on commit throw", () =>
+      createRoot((dispose) => {
+        const peek = createThreadPeek();
+        const events: string[] = [];
+        peek.peek(A);
+        expect(
+          peek.promote(
+            () => events.push("commit"),
+            () => events.push("land"),
+          ),
+        ).toBe(true);
+        expect(peek.promote(() => events.push("dup"))).toBe(false);
+        frames.flush();
+        expect([peek.threadId(), events]).toEqual([A, ["commit"]]);
+        frames.flush();
+        expect([peek.threadId(), peek.exitVariant(), peek.restoreFocus(), events]).toEqual([
+          null,
+          "promote",
+          false,
+          ["commit", "land"],
+        ]);
+
+        peek.peek(B);
+        peek.promote(() => {});
+        peek.back();
+        expect([frames.pending(), peek.promoting()]).toEqual([0, false]);
+
+        peek.peek(C);
+        expect(() =>
+          peek.promote(() => {
+            throw new Error("boom");
+          }),
+        ).toThrow("boom");
+        expect([peek.promoting(), peek.threadId()]).toEqual([false, C]);
+        dispose();
+      }));
+  });
+
+  it("caches lookups/misses, drops pre-reset replies, and resolves remote Default tag before catalog loads", async () => {
+    await createRoot(async (dispose) => {
+      const replies = new Map<string, (t: RenAgent | null) => void>();
+      const fetchThread = vi.fn(
+        (id: string) => new Promise<RenAgent | null>((r) => replies.set(id, r)),
+      );
+      const lookup = createThreadLookup(fetchThread);
+      lookup.request(A);
+      lookup.request(A);
+      replies.get(A)?.({ id: A } as RenAgent);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect([fetchThread.mock.calls.length, lookup.get(A)?.id]).toEqual([1, A]);
+
+      lookup.request(B);
+      lookup.reset();
+      replies.get(B)?.(null);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(lookup.get(B)).toBeUndefined();
+      dispose();
+    });
+
+    const accounts = [
+      { id: "claude-alt", parentHarnessId: "claude", label: "Alternate", enabled: true },
+    ];
+    const alt: HarnessCatalogEntry = {
+      provider: "claude-alt",
+      label: "Claude Alt",
+      parentProvider: "claude",
+      accountLabel: "Alternate",
+      models: [{ id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] }],
+      modes: [],
+    };
+    expect(
+      resolvePeekTarget({
+        harnessId: "claude",
+        modelId: "claude-opus-5-5",
+        isPrimary: false,
+        catalog: [],
+        alternateAccounts: accounts,
+      }),
+    ).toEqual({ modelLabel: "claude-opus-5-5", accountTag: "Default" });
+    expect(
+      resolvePeekTarget({
+        harnessId: "claude",
+        modelId: "claude-opus-5-5",
+        isPrimary: false,
+        catalog: [alt],
+        alternateAccounts: accounts,
+      }),
+    ).toEqual({ modelLabel: "claude-opus-5-5", accountTag: null });
+    expect(
+      resolvePeekTarget({
+        harnessId: "claude-alt",
+        modelId: "claude-opus-5-5",
+        isPrimary: false,
+        catalog: [alt],
+        alternateAccounts: accounts,
+      }),
+    ).toEqual({ modelLabel: "Opus 5.5", accountTag: "Alternate" });
+  });
+});

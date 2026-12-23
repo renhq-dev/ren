@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import {
+  formatShortcut,
+  formatShortcutLabel,
+  isMac,
+  messageSearchHint,
+  SHORTCUT_GROUPS,
+  shortcutLabelFor,
+  shortcutRuns,
+} from "./keyboardShortcuts";
+
+const row = (action: string) =>
+  SHORTCUT_GROUPS.flatMap((group) => group.rows).find((entry) => entry.action === action)!;
+
+describe("isMac", () => {
+  it("treats Apple keyboards as Mac, including iPad and iPhone", () => {
+    expect(isMac("MacIntel", "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)")).toBe(true);
+    expect(isMac("iPad", "")).toBe(true);
+    expect(isMac("", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")).toBe(true);
+  });
+
+  it("treats Windows, Linux, and Android as non-Mac", () => {
+    expect(isMac("Win32", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe(false);
+    expect(isMac("Linux x86_64", "Mozilla/5.0 (X11; Linux x86_64)")).toBe(false);
+    expect(isMac("Linux armv8l", "Mozilla/5.0 (Linux; Android 15)")).toBe(false);
+  });
+});
+
+describe("formatShortcut", () => {
+  it("orders modifiers the way each platform writes them", () => {
+    expect(formatShortcut(row("Toggle right sidebar"), true)).toEqual([{ caps: ["⌥", "⌘", "B"] }]);
+    expect(formatShortcut(row("Toggle right sidebar"), false)).toEqual([
+      { caps: ["Ctrl", "Alt", "B"] },
+    ]);
+    expect(formatShortcut(row("Next finished or needs input"), true)).toEqual([
+      { caps: ["⌥", "⇧", "U"] },
+    ]);
+  });
+
+  it("offers ⌘N only on Mac, where Ctrl+N stays the browser's", () => {
+    expect(formatShortcut(row("New thread"), true)).toEqual([
+      { caps: ["⌘", "N"] },
+      { joiner: "or" },
+      { caps: ["⇧", "⌘", "O"] },
+    ]);
+    expect(formatShortcut(row("New thread"), false)).toEqual([{ caps: ["Ctrl", "Shift", "O"] }]);
+  });
+
+  it("steps through thread history with ⌘[ and ⌘] on Mac and the browser's Alt arrows elsewhere", () => {
+    expect(formatShortcut(row("Back or forward"), true)).toEqual([
+      { caps: ["⌘", "["] },
+      { joiner: "/" },
+      { caps: ["⌘", "]"] },
+    ]);
+    expect(formatShortcut(row("Back or forward"), false)).toEqual([
+      { caps: ["Alt", "←"] },
+      { joiner: "/" },
+      { caps: ["Alt", "→"] },
+    ]);
+  });
+
+  it("keeps the terminal on Control on both platforms", () => {
+    expect(formatShortcut(row("Toggle terminals"), true)).toEqual([{ caps: ["⌃", "`"] }]);
+    expect(formatShortcut(row("Toggle terminals"), false)).toEqual([{ caps: ["Ctrl", "`"] }]);
+  });
+
+  it("names Enter by platform", () => {
+    expect(formatShortcut(row("Send now"), true)).toEqual([{ caps: ["⌘", "↵"] }]);
+    expect(formatShortcut(row("Send now"), false)).toEqual([{ caps: ["Ctrl", "Enter"] }]);
+  });
+});
+
+describe("formatShortcutLabel", () => {
+  it("formats a single compact label per platform", () => {
+    expect(formatShortcutLabel(row("Quick switcher"), true)).toBe("⌘K");
+    expect(formatShortcutLabel(row("Quick switcher"), false)).toBe("Ctrl+K");
+    expect(formatShortcutLabel(row("Toggle terminals"), true)).toBe("⌃`");
+    expect(formatShortcutLabel(row("Toggle terminals"), false)).toBe("Ctrl+`");
+    expect(formatShortcutLabel(row("Open or close Settings"), true)).toBe("⌘,");
+    expect(formatShortcutLabel(row("Open or close Settings"), false)).toBe("Ctrl+,");
+    expect(formatShortcutLabel(row("Toggle left sidebar"), true)).toBe("⌘B");
+    expect(formatShortcutLabel(row("Toggle left sidebar"), false)).toBe("Ctrl+B");
+  });
+});
+
+describe("shortcutRuns", () => {
+  it("keeps each slash pair together so a line never ends on a slash", () => {
+    expect(shortcutRuns(formatShortcut(row("Move through suggestions"), false))).toEqual([
+      [{ caps: ["↑"] }, { joiner: "/" }, { caps: ["↓"] }],
+      [{ joiner: "or" }],
+      [{ caps: ["Ctrl", "P"] }, { joiner: "/" }, { caps: ["Ctrl", "N"] }],
+    ]);
+    expect(shortcutRuns(formatShortcut(row("Scroll the timeline"), true))).toHaveLength(8);
+  });
+});
+
+describe("SHORTCUT_GROUPS", () => {
+  it("covers arrow keys in segmented choices", () => {
+    expect(formatShortcut(row("Change a segmented choice"), true)).toEqual(
+      ["←", "→", "↑", "↓"].map((key) => ({ caps: [key] })),
+    );
+  });
+
+  it("gives every row keys and no separator dots", () => {
+    for (const entry of SHORTCUT_GROUPS.flatMap((group) => group.rows)) {
+      expect(entry.keys.some((part) => typeof part !== "string")).toBe(true);
+      expect(`${entry.action} ${entry.subtitle ?? ""}`).not.toContain("·");
+    }
+  });
+});
+
+describe("messageSearchHint", () => {
+  it("names the real Find in thread keys for each platform", () => {
+    expect(shortcutLabelFor("Find in thread", true)).toBe("⌘F");
+    expect(messageSearchHint(true)).toContain("⌘F");
+    expect(messageSearchHint(false)).toContain("Ctrl+F");
+    expect(shortcutLabelFor("No such action", true)).toBe("");
+  });
+});

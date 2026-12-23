@@ -1,0 +1,27 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "types": ["node"],
+    "erasableSyntaxOnly": true
+  },
+  "include": [
+    "vite.config.ts",
+    "server/**/*.ts",
+    "scripts/deploy.test.ts",
+    "scripts/deployIos.test.ts",
+    "scripts/iosPlist.test.ts",
+    "scripts/publish-app.ts",
+    "scripts/qa-sandbox.ts",
+    "scripts/sandbox/**/*.ts",
+    "src/test/ast.ts",
+    "src/test/contracts/copyCorpus.ts",
+    "src/test/contracts/copy.test.ts",
+    "src/test/contracts/terminology.test.ts",
+    "src/test/contracts/docsBudget.test.ts",
+    "src/test/contracts/repoContracts.test.ts",
+    "src/components/settings/settingsBoundary.test.ts",
+    "src/components/ui/TooltipHost.test.ts"
+  ],
+  "exclude": []
+}

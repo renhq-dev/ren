@@ -1,0 +1,91 @@
+@layer primitives {
+  .footer {
+    --footer-pad-x: 14px;
+    --footer-ink-x: var(--pad-dialog-x);
+    --button-pad-x: 13px;
+    --button-border: 0;
+    --button-radius: initial;
+    --button-corner: initial;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 49px;
+    padding: 10px var(--footer-pad-x);
+    border-top: 1px solid var(--border-subtle);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    flex-shrink: 0;
+  }
+
+  .notice {
+    flex-basis: 100%;
+    padding-inline: calc(var(--footer-ink-x) - var(--footer-pad-x));
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  .status {
+    min-width: 0;
+    padding-inline-start: calc(var(--footer-ink-x) - var(--footer-pad-x));
+    color: var(--text-muted);
+  }
+
+  .start,
+  .end {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-inline);
+    min-width: 0;
+  }
+
+  .start > :first-child {
+    --button-pad-x: 10px;
+    margin-inline-start: calc(var(--footer-ink-x) - var(--footer-pad-x) - 10px);
+  }
+
+  .end {
+    margin-inline-start: auto;
+  }
+
+  .confirm {
+    flex: 1 1 100%;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    animation: confirmEnter var(--dur-press) var(--ease-out) backwards;
+  }
+
+  .prompt {
+    min-width: 0;
+    padding-inline-start: calc(var(--footer-ink-x) - var(--footer-pad-x));
+    font-weight: 500;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  @keyframes confirmEnter {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (max-width: 767px) {
+    .footer {
+      --button-pad-x: 14px;
+    }
+
+    .footer button {
+      min-height: 36px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .confirm {
+      animation: none;
+    }
+  }
+}

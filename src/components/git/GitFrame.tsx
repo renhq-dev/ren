@@ -1,0 +1,134 @@
+import { children, Show, type JSX } from "solid-js";
+import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import { Keyed } from "../../lib/keyed";
+import type { GitViewItem, GitViewKey } from "../../lib/git/locationDiff";
+import { resolveTabKey } from "../../lib/interaction/tabs";
+import split from "../ui/SplitDialog.module.css";
+import { GitRailHeader } from "./BranchPill";
+import styles from "./GitView.module.css";
+
+const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
+
+function GitNav(props: {
+  items: readonly GitViewItem[];
+  value: GitViewKey;
+  onSelect: (key: GitViewKey) => void;
+}) {
+  let navEl: HTMLDivElement | undefined;
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !NAV_KEYS.has(e.key)) return;
+    const items = props.items;
+    const current = items.findIndex((item) => item.id === props.value);
+    const next = resolveTabKey(
+      e.key,
+      items.map(() => true),
+      current,
+      "radiogroup",
+    );
+    if (next === null) return;
+    e.preventDefault();
+    const key = items[next].id;
+    props.onSelect(key);
+    navEl?.querySelector<HTMLElement>(`[data-git-view="${key}"]`)?.focus({ preventScroll: true });
+  };
+
+  return (
+    <div
+      ref={(el) => {
+        navEl = el;
+        attachHoverGlide(el, { rows: `.${split.railRow}` });
+      }}
+      class={`${split.railNav} ${styles.nav}`}
+      role="tablist"
+      aria-orientation="vertical"
+      aria-label="Git view"
+      onKeyDown={onKeyDown}
+    >
+      <Keyed each={props.items} by={(item) => item.id}>
+        {(item) => {
+          const active = () => item().id === props.value;
+          return (
+            <button
+              type="button"
+              role="tab"
+              class={split.railRow}
+              classList={{ [split.railRowActive]: active() }}
+              aria-selected={active()}
+              tabIndex={active() ? 0 : -1}
+              data-git-view={item().id}
+              aria-label={
+                item().count ? `${item().label}, ${item().countLabel ?? item().count}` : undefined
+              }
+              data-tooltip={item().tooltip ?? item().label}
+              data-tooltip-overflow={item().tooltip ? undefined : "true"}
+              onClick={() => props.onSelect(item().id)}
+            >
+              <span class={styles.navLabel}>{item().label}</span>
+              <Show when={item().count}>
+                {(count) => <span class={styles.navCount}>{count()}</span>}
+              </Show>
+            </button>
+          );
+        }}
+      </Keyed>
+    </div>
+  );
+}
+
+interface GitFrameProps {
+  isMobile: boolean;
+  branch: string | null;
+  items: readonly GitViewItem[];
+  value: GitViewKey;
+  railHidden: boolean;
+  stageHidden: boolean;
+  header: JSX.Element;
+  rail: JSX.Element;
+  stage: JSX.Element;
+  stageRef: (el: HTMLElement) => void;
+  onSelect: (key: GitViewKey) => void;
+}
+
+export function GitFrame(props: GitFrameProps) {
+  const rail = children(() => props.rail);
+  const stage = children(() => props.stage);
+  const bindStage = (el: HTMLElement) => props.stageRef(el);
+
+  return (
+    <Show
+      when={!props.isMobile}
+      fallback={
+        <div class={styles.split}>
+          <div class={styles.rail} hidden={props.railHidden}>
+            {rail()}
+          </div>
+          <div
+            ref={(el) => bindStage(el)}
+            class={styles.viewer}
+            hidden={props.stageHidden}
+            data-git-pane=""
+          >
+            {stage()}
+          </div>
+        </div>
+      }
+    >
+      <div class={split.headers}>
+        <GitRailHeader branch={props.branch} />
+        {props.header}
+      </div>
+      <div class={split.split}>
+        <div class={split.rail}>
+          <GitNav items={props.items} value={props.value} onSelect={(key) => props.onSelect(key)} />
+          {rail()}
+        </div>
+        <div class={`${split.pane} ${styles.stageClip}`}>
+          <div ref={(el) => bindStage(el)} class={styles.stageInner} data-git-pane="">
+            {stage()}
+          </div>
+        </div>
+      </div>
+    </Show>
+  );
+}

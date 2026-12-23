@@ -1,0 +1,116 @@
+import { defineConfig } from "vite";
+import solid from "vite-plugin-solid";
+import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { hasAllowedOrigin } from "./server/httpUtils.ts";
+import { createLocalRoutes } from "./server/localRoutes.ts";
+import { BUNDLE_MANIFEST_FILE, createBundleManifest } from "./src/lib/platform/bundleManifest.ts";
+import {
+  buildAllowedDevHosts,
+  isOptimizedDepModuleId,
+  resolveDaemonUrl,
+  resolveDevServerMode,
+} from "./src/lib/platform/devServer.ts";
+
+const ALLOWED_DEV_HOSTS = buildAllowedDevHosts(os.hostname(), process.env.REN_ALLOWED_HOSTS);
+const REN_VERSION = (
+  JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "package.json"), "utf8")) as {
+    version: string;
+  }
+).version;
+
+function gitRevision(): string | null {
+  try {
+    return (
+      execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+        cwd: import.meta.dirname,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim() || null
+    );
+  } catch {
+    return null;
+  }
+}
+
+const BUNDLE_MANIFEST = createBundleManifest({
+  revision: gitRevision(),
+  appVersion: REN_VERSION,
+  now: new Date(),
+  nonce: crypto.randomBytes(3).toString("hex"),
+});
+
+export default defineConfig({
+  define: {
+    __REN_VERSION__: JSON.stringify(REN_VERSION),
+    __REN_BUNDLE_MANIFEST__: JSON.stringify(BUNDLE_MANIFEST),
+  },
+  plugins: [
+    solid(),
+    {
+      name: "strip-optimized-dep-sourcemaps",
+      apply: "serve",
+      enforce: "post",
+      transform(code, id) {
+        if (isOptimizedDepModuleId(id)) {
+          return { code: `${code}\n`, map: { mappings: "" } };
+        }
+      },
+    },
+    {
+      name: "bundle-manifest",
+      apply: "build",
+      generateBundle() {
+        this.emitFile({
+          type: "asset",
+          fileName: BUNDLE_MANIFEST_FILE,
+          source: `${JSON.stringify(BUNDLE_MANIFEST, null, 2)}\n`,
+        });
+      },
+    },
+    {
+      name: "local-assets",
+      configureServer: (server) => {
+        const localRoutes = createLocalRoutes({
+          bundleManifest: BUNDLE_MANIFEST,
+          daemonUrl: resolveDaemonUrl(process.env),
+          serverMode: resolveDevServerMode(process.env),
+        });
+        server.middlewares.use(localRoutes.middleware);
+        server.httpServer?.on("upgrade", (req, socket, head) => {
+          localRoutes.upgrade(req, socket, head, ALLOWED_DEV_HOSTS);
+        });
+        server.httpServer?.once("close", () => localRoutes.close());
+      },
+    },
+  ],
+  build: {
+    chunkSizeWarningLimit: 1500,
+    cssTarget: ["chrome111", "edge111", "firefox115", "safari17", "ios17"],
+  },
+  server: {
+    host: true,
+    port: 5174,
+    allowedHosts: ALLOWED_DEV_HOSTS,
+    proxy: {
+      "^/ws(?:\\?|$)": {
+        target: resolveDaemonUrl(process.env),
+        ws: true,
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on("proxyReqWs", (proxyReq, req, socket) => {
+            if (!hasAllowedOrigin(req)) {
+              proxyReq.destroy();
+              socket.destroy();
+              return;
+            }
+            proxyReq.removeHeader("origin");
+          });
+        },
+      },
+    },
+  },
+});

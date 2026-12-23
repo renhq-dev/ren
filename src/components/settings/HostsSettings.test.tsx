@@ -1,0 +1,352 @@
+import { createSignal } from "solid-js";
+import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
+import { isDisabled } from "../../lib/interaction/disabled";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
+import { getSystemStore } from "../../lib/settings/systemStore";
+import HostsSettings, { type HostsSettingsData } from "./HostsSettings";
+import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
+
+const PEER_ONLINE: HostSummary = {
+  registrationId: "reg_gpu",
+  serverId: "srv_gpu",
+  label: "GPU Box",
+  source: { id: "manual", key: "k1" },
+  metadata: {},
+  enabled: true,
+  status: "online",
+  targetDescription: "ssh ml@gpu-box",
+  lastOnlineAt: "2026-12-18T10:00:00.000Z",
+  nextRetryAt: null,
+  error: null,
+  version: "0.21.4",
+};
+const PEER_ERROR: HostSummary = {
+  registrationId: "reg_broken",
+  serverId: null,
+  label: "Staging",
+  source: { id: "manual", key: "k3" },
+  metadata: {},
+  enabled: true,
+  status: "error",
+  targetDescription: "wss://staging.example.com/ws",
+  lastOnlineAt: null,
+  nextRetryAt: null,
+  error: { code: "auth_failed", message: "Authentication rejected." },
+};
+
+let container: HTMLElement;
+let view: MountedSettings | null = null;
+beforeEach(() => {
+  vi.stubGlobal("fetch", async () => new Response("{}", { status: 404 }));
+});
+afterEach(() => {
+  view?.close();
+  view = null;
+  vi.unstubAllGlobals();
+});
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+const appUpdates = (fields: Record<string, unknown> = {}) =>
+  fakeStore<AppUpdatesStore>({
+    current: {
+      bundleId: "test",
+      builtAt: "2026-01-01T00:00:00.000Z",
+      minNativeApi: 1,
+      appVersion: "0.12.0",
+    },
+    shell: null,
+    state: () => "idle",
+    manualChecking: () => false,
+    releaseFailed: () => false,
+    ...fields,
+  });
+
+function fakeClient(version: string) {
+  const admin = {
+    getLastServerInfoMessage: () => ({ version, hostname: "studio" }),
+    getDaemonStatus: vi.fn(async () => ({
+      version,
+      renBuild: "56cba74c99",
+      listen: "127.0.0.1:6768",
+    })),
+    listConnectedClients: async () => ({ sessions: [{ socketCount: 1 }, { socketCount: 1 }] }),
+    listLocalSpeechModels: async () => [],
+    collectDiagnostics: vi.fn(async () => ({ diagnostic: `daemon ${version} report` })),
+    restartServer: vi.fn(async () => {}),
+  };
+  const get = vi.fn(async () => ({ config: { ren: { promptPredictions: { enabled: false } } } }));
+  return { admin, get, client: { admin, config: { get } } as unknown as RenDaemonClient };
+}
+
+function mountHosts(
+  initial: readonly HostSummary[] = [PEER_ONLINE, PEER_ERROR],
+  extra: {
+    primary?: RenDaemonClient;
+    peer?: RenDaemonClient;
+    updates?: AppUpdatesStore;
+    loaded?: boolean;
+    connected?: boolean;
+  } = {},
+) {
+  const [hosts, setHosts] = createSignal<readonly HostSummary[]>(initial);
+  const [connected, setConnected] = createSignal(extra.connected ?? true);
+  const addHost = vi.fn(async (input: HostAdd) => {
+    const added: HostSummary = {
+      registrationId: `reg_${hosts().length + 1}`,
+      serverId: "srv_new",
+      label: input.label ?? null,
+      source: { id: "manual", key: "new" },
+      metadata: {},
+      enabled: true,
+      status: "connecting",
+      targetDescription: input.connection,
+      lastOnlineAt: null,
+      nextRetryAt: null,
+      error: null,
+    };
+    setHosts((p) => [...p, added]);
+    return added;
+  });
+  const updateHost = vi.fn(async (id: string, patch: HostUpdate) => {
+    let updated!: HostSummary;
+    setHosts((p) =>
+      p.map((h) =>
+        h.registrationId === id
+          ? (updated = {
+              ...h,
+              ...(patch.label !== undefined ? { label: patch.label } : {}),
+              ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+            })
+          : h,
+      ),
+    );
+    return updated;
+  });
+  const removeHost = vi.fn(async (id: string) => {
+    setHosts((p) => p.filter((h) => h.registrationId !== id));
+  });
+  const data: HostsSettingsData = {
+    loaded: extra.loaded ?? true,
+    primaryHost: { serverId: "srv_mac", label: "Mac Studio" },
+    get hosts() {
+      return hosts();
+    },
+    onAddHost: addHost,
+    onUpdateHost: updateHost,
+    onRemoveHost: removeHost,
+    getHostClient: (serverId) => (serverId === "srv_gpu" ? (extra.peer ?? null) : null),
+  };
+  view = mountSettings((onReg) => (
+    <HostsSettings
+      data={data}
+      primaryClient={extra.primary ?? null}
+      appUpdates={extra.updates ?? appUpdates()}
+      connected={connected()}
+      isMobile={false}
+      onRegisterCloseGuard={onReg}
+      onRequestDialogClose={() => {}}
+    />
+  ));
+  container = view.container;
+  return { addHost, updateHost, removeHost, setConnected, view };
+}
+
+const button = (name: string) =>
+  [...container.querySelectorAll("button")].find((el) => el.textContent?.trim() === name);
+
+describe("HostsSettings contract", () => {
+  it("lists self/peer hosts with statuses and toggles enabled state", async () => {
+    const { updateHost } = mountHosts();
+    await settle();
+    expect(container.querySelector("[data-self-host]")?.textContent).toContain("srv_mac");
+    expect(container.querySelector('[data-host-row="reg_broken"]')?.textContent).toContain(
+      "Authentication rejected.",
+    );
+    container
+      .querySelector<HTMLButtonElement>('[data-host-row="reg_gpu"] [role="switch"]')!
+      .click();
+    await settle();
+    expect(updateHost).toHaveBeenCalledWith("reg_gpu", { enabled: false });
+  });
+
+  it("keeps Add host in the header, disabled, while disconnected", async () => {
+    mountHosts(undefined, { connected: false });
+    await settle();
+    expect(isDisabled(container.querySelector("[data-probe-action] button")!)).toBe(true);
+  });
+
+  it("adds a host, hides duplicate header CTA while empty, and requires two-step confirm before remove", async () => {
+    const { addHost, removeHost, updateHost } = mountHosts([]);
+    await settle();
+    const header = container.querySelector("[data-probe-action]")!;
+    expect(header.textContent).toBe("");
+    button("Add host")!.click();
+    await settle();
+    const conn = container.querySelector<HTMLInputElement>("#ren-host-connection")!;
+    conn.value = "ssh dev@builder";
+    conn.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await settle();
+    container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await settle();
+    expect(addHost).toHaveBeenCalledWith({ connection: "ssh://dev@builder" });
+    expect(header.textContent?.trim()).toBe("Add host");
+
+    container
+      .querySelector<HTMLButtonElement>('[data-host-row="reg_1"] button:not([role=switch])')!
+      .click();
+    await settle();
+    const label = container.querySelector<HTMLInputElement>("#ren-edit-host-label")!;
+    label.value = "Builder";
+    label.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    const remove = container.querySelector<HTMLButtonElement>('[data-arm="reg_1"]')!;
+    remove.click();
+    await settle();
+    expect(removeHost).not.toHaveBeenCalled();
+    container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await settle();
+    expect(updateHost).toHaveBeenCalledWith("reg_1", { label: "Builder" });
+
+    container
+      .querySelector<HTMLButtonElement>('[data-host-row="reg_1"] button:not([role=switch])')!
+      .click();
+    await settle();
+    const r2 = container.querySelector<HTMLButtonElement>('[data-arm="reg_1"]')!;
+    r2.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    r2.click();
+    await settle();
+    r2.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    r2.click();
+    await settle();
+    expect(removeHost).toHaveBeenCalledWith("reg_1");
+  });
+
+  it("shows how the primary host runs, flags older remote hosts, and drills into diagnostics and back", async () => {
+    const primary = fakeClient("0.22.3");
+    await getSystemStore(primary.client).load();
+    const { view: hosts } = mountHosts(undefined, { primary: primary.client });
+    await settle();
+    const card = container.querySelector("[data-self-host]")!;
+    expect(card.querySelector("[data-host-summary]")?.textContent).toMatch(
+      / on localhost(:\d+)?, 2\sclients$/,
+    );
+    expect(card.textContent).toContain("Daemon v0.22.3, 56cba74c");
+    expect(container.querySelector('[data-host-row="reg_gpu"]')?.textContent).toContain(
+      "v0.21.4, update available",
+    );
+
+    hosts.click("[data-diagnostics]");
+    await settle();
+    expect(hosts.title()).toBe("Diagnostics");
+    expect(container.textContent).toContain("daemon 0.22.3 report");
+    expect(hosts.escape()).toBe(true);
+    await settle();
+    expect(hosts.title()).toBe("Settings");
+    expect(document.activeElement).toBe(container.querySelector("[data-diagnostics]"));
+  });
+
+  it("keeps unsaved edits through a remote host's diagnostics, and restarts that host only when confirmed", async () => {
+    const primary = fakeClient("0.22.3");
+    const peer = fakeClient("0.21.4");
+    const { view: hosts } = mountHosts(undefined, { primary: primary.client, peer: peer.client });
+    hosts.click('[data-host-row="reg_gpu"] button:not([role=switch])');
+    await settle();
+    expect(container.textContent).toContain("2 connected");
+    expect(peer.get).not.toHaveBeenCalled();
+    const label = container.querySelector<HTMLInputElement>("#ren-edit-host-label")!;
+    label.value = "Trainer";
+    label.dispatchEvent(new InputEvent("input", { bubbles: true }));
+
+    hosts.click("[data-diagnostics]");
+    await settle();
+    expect(hosts.title()).toBe("Diagnostics");
+    expect(container.textContent).toContain("daemon 0.21.4 report");
+    expect(hosts.requestClose()).toBe(true);
+    await settle();
+    expect(hosts.title()).toBe("GPU Box");
+    expect(container.querySelector<HTMLInputElement>("#ren-edit-host-label")?.value).toBe(
+      "Trainer",
+    );
+    expect(container.textContent).toContain("Discard unsaved changes?");
+
+    const restart = container.querySelector<HTMLButtonElement>('[data-arm="restart:reg_gpu"]')!;
+    const press = async () => {
+      restart.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      restart.click();
+      await settle();
+    };
+    await press();
+    expect(peer.admin.restartServer).not.toHaveBeenCalled();
+    await press();
+    expect(peer.admin.restartServer).toHaveBeenCalledOnce();
+    expect(primary.admin.restartServer).not.toHaveBeenCalled();
+    expect(hosts.errors).toEqual([]);
+  });
+
+  it("offers the update command on a computer, and the way to change hosts only on a paired iPhone", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const release = { state: () => "release-available", latestVersion: () => "0.13.0" };
+    const { view: desktop } = mountHosts([], { updates: appUpdates(release) });
+    const callout = () => container.querySelector('[data-update-callout="release-available"]');
+    expect(callout()?.textContent).toContain("v0.13.0 available");
+    button("Copy command")!.click();
+    await settle();
+    expect(writeText).toHaveBeenCalledWith("ren update");
+    expect(button("Change")).toBeUndefined();
+    desktop.close();
+
+    mountHosts([], {
+      updates: appUpdates({ ...release, shell: { platform: "ios", home: "ren://home" } }),
+    });
+    expect(callout()?.textContent).toContain("Run ren update on your host");
+    expect(button("Change")).toBeDefined();
+  });
+
+  it("blocks a second update check at once, and spins only once the check runs long", () => {
+    vi.useFakeTimers();
+    const [manualChecking, setManualChecking] = createSignal(false);
+    mountHosts([], { updates: appUpdates({ state: () => "up-to-date", manualChecking }) });
+    const check = container.querySelector<HTMLButtonElement>('[aria-label="Check for updates"]')!;
+    setManualChecking(true);
+    expect(check.disabled).toBe(true);
+    vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+    expect(check.querySelector("[data-status=pending]")).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(check.querySelector("[data-status=pending]")).not.toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("keeps the primary card available while disconnected or before remote hosts load", () => {
+    mountHosts([], {
+      loaded: false,
+      connected: false,
+      updates: appUpdates({ shell: { platform: "ios", home: "ren://home" } }),
+    });
+    expect(container.querySelector("[data-self-host]")?.textContent).toContain("Not connected");
+    expect(button("Change")).toBeDefined();
+    expect(container.textContent).toContain("Reconnect to this host to manage remote hosts");
+  });
+
+  it("disables and disarms remote host actions when the primary connection drops", async () => {
+    const peer = fakeClient("0.21.4");
+    const { setConnected, view: hosts } = mountHosts(undefined, { peer: peer.client });
+    hosts.click('[data-host-row="reg_gpu"] button:not([role=switch])');
+    await settle();
+    const restart = container.querySelector<HTMLButtonElement>('[data-arm="restart:reg_gpu"]')!;
+    const diagnostics = container.querySelector<HTMLButtonElement>("[data-diagnostics]")!;
+    restart.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    restart.click();
+    await settle();
+    expect(restart.textContent?.trim()).toBe("Confirm restart");
+
+    setConnected(false);
+    await settle();
+    expect(restart.disabled).toBe(true);
+    expect(diagnostics.disabled).toBe(true);
+    expect(restart.textContent?.trim()).toBe("Restart");
+    expect(peer.admin.restartServer).not.toHaveBeenCalled();
+  });
+});

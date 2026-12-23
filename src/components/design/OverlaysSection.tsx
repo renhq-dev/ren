@@ -1,0 +1,1170 @@
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import ArrowDownWideNarrow from "lucide-solid/icons/arrow-down-wide-narrow";
+import Layers from "lucide-solid/icons/layers";
+import Palette from "lucide-solid/icons/palette";
+import Plus from "lucide-solid/icons/plus";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
+import Search from "lucide-solid/icons/search";
+import Settings from "lucide-solid/icons/settings";
+import ShieldExclamationPoint from "lucide-solid/icons/shield-exclamation-point";
+import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
+import Split from "lucide-solid/icons/split";
+import SquarePen from "lucide-solid/icons/square-pen";
+import Trash from "lucide-solid/icons/trash";
+import Type from "lucide-solid/icons/type";
+import { createArmConfirm } from "../../lib/interaction/confirm";
+import { createCopyFeedback } from "../../lib/copyFeedback";
+import { resolveHarnessBrand } from "../../lib/harnesses/models";
+import { placeMenu } from "../../lib/interaction/placement";
+import { AccountTag } from "../ui/AccountTag";
+import { Button } from "../ui/Button";
+import { CopyIcon } from "../ui/CopyIcon";
+import { Dialog } from "../ui/Dialog";
+import { DialogFooter, type DialogFooterConfirm } from "../ui/DialogFooter";
+import { DialogHeader, type Crumb } from "../ui/DialogHeader";
+import { bindTrailSlide } from "../ui/DialogTrail";
+import { MentionPopover } from "../composer/MentionPopover";
+import { ReasoningIcon } from "../composer/ReasoningPicker";
+import type { MentionCandidate } from "../../lib/composer/mentions";
+import { HarnessIcon } from "../ui/HarnessIcon";
+import { ImageLightbox, type LightboxGallery } from "../ui/ImageLightbox";
+import { collectLightboxGallery, imageFileGallery } from "../../lib/media/lightboxGallery";
+import { LinkPreview } from "../ui/LinkPreview";
+import rows from "../ui/MenuRows.module.css";
+import { attachMenuGlide } from "../ui/menuGlide";
+import { Popover } from "../ui/Popover";
+import { EditToggle } from "../ui/ReorderControls";
+import { SectionAction, SectionHeader } from "../ui/SectionHeader";
+import overlay from "../ui/Overlay.module.css";
+import split from "../ui/SplitDialog.module.css";
+import { Tabs, type TabItem } from "../ui/Tabs";
+import { SettingsIndex, SettingsRail, type SettingsBadges } from "../settings/SettingsNav";
+import { settingsTabLabel, type SettingsView } from "../settings/settingsTabs";
+import { RewindDialog, type RewindTarget } from "../timeline/RewindDialog";
+import type { RenArchiveWarning } from "@ren/client";
+import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
+import { ArchiveWarningDialogHost } from "../thread/ArchiveWarningDialog";
+import { requestArchiveConfirm } from "../../lib/threads/archiveConfirm";
+import {
+  toArchiveWarningGroups,
+  toArchiveWarningLines,
+  type ArchiveConfirmRequest,
+  type ProceedResult,
+} from "../../lib/threads/archiveWarnings";
+import {
+  TERMINAL_LOCATION_MENU_TITLE,
+  TerminalLocationMenu,
+} from "../terminals/TerminalLocationMenu";
+import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import {
+  LIGHTBOX_PHOTOS,
+  LINKED_IMAGE_PATH,
+  LINKED_IMAGE_READS,
+  terminalLocationSections,
+} from "./fixtures";
+import { HeaderAddButton } from "../settings/SettingsParts";
+import { Caption, Section, Specimen, specimenSettings, useCopy, WidthFrame } from "./Specimen";
+import { ReadingSpecimens } from "./ReadingSpecimens";
+import s from "./Specimen.module.css";
+import styles from "./OverlaysSection.module.css";
+import { discardChangesConfirm } from "../../lib/settings/settingsDirtyGuard";
+
+const HARNESSES = [
+  { id: "gemini", label: "Antigravity" },
+  { id: "claude", label: "Claude Code" },
+  { id: "codex", label: "Codex" },
+  { id: "copilot", label: "Copilot" },
+  { id: "opencode", label: "OpenCode" },
+] as const;
+
+const HEADER_TABS = [
+  { id: "changes", label: "Changes" },
+  { id: "commits", label: "Commits" },
+] as const;
+
+type HeaderTab = (typeof HEADER_TABS)[number]["id"];
+
+const TRAIL = ["Settings", "Projects", "ren"];
+
+const SETTINGS_BADGES: SettingsBadges = {
+  general: { notice: "Update available" },
+  schedules: { live: "Running" },
+};
+
+const REWIND_PREVIEW = "Retune the composer shadow and keep the stage matte.";
+
+const REWIND_TARGET: RewindTarget = {
+  threadId: "design",
+  messageId: "design",
+  item: { key: "design", type: "user_message", messageId: "design", text: REWIND_PREVIEW },
+  preview: REWIND_PREVIEW,
+  modes: ["conversation", "files", "both"],
+};
+
+const ARCHIVE_DEMO_WARNINGS: readonly RenArchiveWarning[] = [
+  {
+    code: "worktree.uncommitted_changes",
+    message: "",
+    params: { files: 3, additions: 48, deletions: 12 },
+  },
+  { code: "agents.running", message: "", params: { count: 1 } },
+  {
+    message: "The pull request for this branch is still open.",
+    plugin: { id: "pr-guard", name: "PR guard" },
+  },
+];
+
+function archiveDemo(action: ArchiveConfirmRequest["action"]): ArchiveConfirmRequest {
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 600));
+  const proceed = async (): Promise<ProceedResult> => {
+    await settle();
+    return { status: "archived", leftBehind: null };
+  };
+  if (action === "archive") {
+    return {
+      action,
+      name: "retune-composer-shadow",
+      groups: [{ title: null, lines: toArchiveWarningLines(ARCHIVE_DEMO_WARNINGS) }],
+      proceed: async () => {
+        await settle();
+        return {
+          status: "archived",
+          leftBehind: {
+            path: "/Users/h/.local/state/ren/daemon/worktrees/k3m9x2ab/retune-composer-shadow",
+            reason: "EBUSY: resource busy or locked",
+          },
+        };
+      },
+    };
+  }
+  return {
+    action,
+    name: "ren",
+    groups: toArchiveWarningGroups(
+      [
+        { workspaceId: "w1", warnings: ARCHIVE_DEMO_WARNINGS.slice(0, 1) },
+        {
+          workspaceId: "w2",
+          warnings: [{ code: "directory.not_empty", message: "", params: { entries: 1 } }],
+        },
+      ],
+      (id) =>
+        id === "w1"
+          ? "retune-composer-shadow"
+          : "dev/feat-1234-rebuild-the-entire-specimen-page-with-long-names",
+    ),
+    proceed,
+  };
+}
+
+const EDGE_FRAME = `${overlay.panel} ${overlay.modal} ${styles.edgeFrame}`;
+
+function EdgeSamples() {
+  const text = (name: string, use: string) => (
+    <div class={styles.edgeText}>
+      <span class={styles.edgeName}>{name}</span>
+      <Caption>{use}</Caption>
+    </div>
+  );
+  return (
+    <div class={styles.edgeStage}>
+      <p class={styles.edgeProse} aria-hidden="true">
+        {"The edge has to separate from busy text without getting brighter. ".repeat(12)}
+      </p>
+      <div class={EDGE_FRAME} data-state="open">
+        {text("Opaque", "Reading and confirming")}
+      </div>
+      <div class={`${EDGE_FRAME} ${overlay.panelLayered} ${split.window}`} data-state="open">
+        <span class={split.railGlassClip} aria-hidden="true">
+          <span class={split.railGlass} />
+        </span>
+        <div class={overlay.contentLayered}>
+          <div class={split.split}>
+            <span />
+            {text("Split", "Multi-pane tools")}
+          </div>
+        </div>
+        <span class={split.windowRim} aria-hidden="true" />
+      </div>
+      <div class={`${EDGE_FRAME} ${overlay.panelLayered} ${overlay.panelGlass}`} data-state="open">
+        <span class={overlay.dialogGlass} aria-hidden="true" />
+        <div class={overlay.contentLayered}>{text("Glass", "Quick switcher")}</div>
+        <span class={overlay.dialogRim} aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
+
+function SplitDemo(props: { open: boolean; onClose: () => void }) {
+  const copy = useCopy();
+  const { phone } = specimenSettings;
+  const [view, setView] = createSignal<SettingsView>("general");
+  const [panel, setPanel] = createSignal<HTMLDivElement>();
+  let bodyEl: HTMLDivElement | undefined;
+  bindTrailSlide({
+    host: panel,
+    content: () => bodyEl,
+    place: () =>
+      phone() ? { tab: "settings", depth: view() === "index" ? 0 : 1 } : { tab: view(), depth: 0 },
+    open: () => props.open,
+  });
+  createEffect(() => {
+    if (props.open) setView(phone() ? "index" : "general");
+  });
+
+  return (
+    <Dialog
+      when={props.open}
+      sheet={phone()}
+      surface={phone() ? "opaque" : "split"}
+      class={styles.splitDialog}
+      aria-label="Split window"
+      ref={(el) => {
+        setPanel(el);
+        onCleanup(() => setPanel(undefined));
+      }}
+      onClose={() => props.onClose()}
+    >
+      {() => (
+        <div class={phone() ? styles.splitBody : split.split}>
+          <Show when={!phone()}>
+            <SettingsRail view={view()} badges={SETTINGS_BADGES} onSelect={setView} />
+          </Show>
+          <div class={`${styles.splitStage} ${phone() ? "" : split.pane}`}>
+            <DialogHeader
+              title={settingsTabLabel(view())}
+              trail={
+                phone() && view() !== "index"
+                  ? [{ label: "Settings", onSelect: () => setView("index") }]
+                  : undefined
+              }
+              closeLabel="Close split window"
+              class={phone() ? undefined : split.paneHeader}
+              onClose={() => props.onClose()}
+            />
+            <div ref={(el) => (bodyEl = el)} class={styles.splitBody}>
+              <Show
+                when={view() !== "index"}
+                fallback={<SettingsIndex badges={SETTINGS_BADGES} onSelect={setView} />}
+              >
+                <div class={styles.dialogBody}>
+                  <p class={styles.dialogText}>
+                    {copy(
+                      "The rail is smoked glass, the stage stays opaque for reading, and the outer frame wears the same quiet edge as every dialog.",
+                      "The rail is smoked glass, the stage stays opaque for reading, and the outer frame wears the same quiet edge as every dialog, even beside a very long unbroken value like dev/feat-1234-rebuild-the-entire-specimen-page.",
+                    )}
+                  </p>
+                </div>
+              </Show>
+            </div>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+const MENTION_CANDIDATES: MentionCandidate[] = [
+  {
+    id: "design-mention-current",
+    shortId: "a1b2c3",
+    title: "Polish the design specimen",
+    contextLabel: "ren / main",
+    locationName: "ren",
+    projectName: "ren",
+    branch: "main",
+    harness: "claude",
+    model: "claude-opus-4-1",
+    statusKind: "working",
+    lastActivityAtMs: 0,
+    disambiguator: null,
+  },
+  {
+    id: "design-mention-other",
+    shortId: "d4e5f6",
+    title: "Audit text contrast",
+    contextLabel: "ren / w92a-axe-checks",
+    locationName: "ren",
+    projectName: "ren",
+    branch: "w92a-axe-checks",
+    harness: "codex",
+    model: "gpt-5",
+    statusKind: "idle",
+    lastActivityAtMs: 0,
+    disambiguator: null,
+  },
+];
+
+function MentionDemo() {
+  const [open, setOpen] = createSignal(false);
+  const [index, setIndex] = createSignal(0);
+  let trigger!: HTMLButtonElement;
+  return (
+    <>
+      <Button
+        ref={(el) => (trigger = el)}
+        variant="secondary"
+        size="md"
+        aria-expanded={open()}
+        onClick={() => setOpen((v) => !v)}
+      >
+        Open mention picker
+      </Button>
+      <MentionPopover
+        open={open()}
+        anchor={() => ({ element: trigger, rect: () => trigger.getBoundingClientRect() })}
+        onClose={() => setOpen(false)}
+        items={MENTION_CANDIDATES}
+        query=""
+        selectedIndex={index()}
+        selectionSource="keyboard"
+        currentThreadId={MENTION_CANDIDATES[0].id}
+        onHoverIndex={setIndex}
+        onSelect={() => setOpen(false)}
+      />
+    </>
+  );
+}
+
+function LightboxDemo() {
+  const [gallery, setGallery] = createSignal<LightboxGallery | null>(null);
+  return (
+    <>
+      <div class={s.row} data-lightbox-gallery="true">
+        <For each={LIGHTBOX_PHOTOS}>
+          {(photo) => (
+            <button
+              type="button"
+              class={styles.thumbButton}
+              aria-label={`Open ${photo.alt}`}
+              onClick={(e) => {
+                const sourceEl = e.currentTarget.querySelector("img");
+                if (sourceEl) setGallery(collectLightboxGallery(sourceEl));
+              }}
+            >
+              <img
+                src={photo.src}
+                alt={photo.alt}
+                class={`${styles.thumb} ${photo.cover ? styles.thumbCover : ""}`}
+                data-lightbox-thumb="true"
+              />
+            </button>
+          )}
+        </For>
+      </div>
+      <ImageLightbox
+        image={gallery() ? (gallery()!.items[gallery()!.index] ?? null) : null}
+        items={gallery()?.items}
+        index={gallery()?.index}
+        onIndexChange={(index) => setGallery((cur) => (cur ? { ...cur, index } : null))}
+        onClose={() => setGallery(null)}
+      />
+    </>
+  );
+}
+
+function LinkedImageDemo() {
+  const [read, setRead] = createSignal<(typeof LINKED_IMAGE_READS)[number] | null>(null);
+  const gallery = createMemo(() =>
+    read() ? imageFileGallery({ path: LINKED_IMAGE_PATH, hostId: null, local: true }) : null,
+  );
+  return (
+    <>
+      <div class={s.row}>
+        <For each={LINKED_IMAGE_READS}>
+          {(entry) => (
+            <Button variant="secondary" size="md" onClick={() => setRead(entry)}>
+              {entry.label}
+            </Button>
+          )}
+        </For>
+      </div>
+      <ImageLightbox
+        image={gallery()?.items[0] ?? null}
+        readFile={read()?.readFile ?? null}
+        onClose={() => setRead(null)}
+      />
+    </>
+  );
+}
+
+function FooterDemo() {
+  const copy = useCopy();
+  const [confirm, setConfirm] = createSignal<DialogFooterConfirm | null>(null);
+  const [deleted, setDeleted] = createSignal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+  const arm = createArmConfirm({
+    onConfirm: () => {
+      setDeleted(true);
+      timer = setTimeout(() => setDeleted(false), 1600);
+    },
+  });
+  const armed = () => arm.isArmed("design-delete");
+
+  return (
+    <div class={s.panel}>
+      <div class={s.panelBody}>
+        {copy(
+          "Careful review",
+          "A profile with a very long name that keeps going past the footer width",
+        )}
+      </div>
+      <DialogFooter
+        confirm={confirm()}
+        notice={deleted() ? "Deleted, restored for the specimen" : undefined}
+        start={
+          <Button
+            variant={armed() ? "danger" : "ghost"}
+            size="sm"
+            data-arm="design-delete"
+            onClick={() => arm.press("design-delete")}
+            onBlur={() => arm.blur()}
+          >
+            {armed() ? "Confirm delete" : "Delete"}
+          </Button>
+        }
+      >
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() =>
+            setConfirm(
+              discardChangesConfirm(
+                () => setConfirm(null),
+                () => setConfirm(null),
+              ),
+            )
+          }
+        >
+          Cancel
+        </Button>
+        <Button variant="primary" size="sm">
+          Save
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+function TooltipDemo() {
+  const copy = createCopyFeedback();
+  let previewRoot: HTMLDivElement | undefined;
+  return (
+    <div
+      ref={(el) => {
+        previewRoot = el;
+      }}
+      class={styles.tooltipDemo}
+    >
+      <div class={styles.tooltipGroup}>
+        <Caption>Icon buttons gliding within 220px and warm handoff to LinkPreview</Caption>
+        <div class={s.row}>
+          <Button icon size="md" variant="secondary" aria-label="Search" data-tooltip="Search">
+            <Search size={16} strokeWidth={1.85} />
+          </Button>
+          <Button
+            icon
+            size="md"
+            variant="secondary"
+            aria-label="New thread"
+            data-tooltip="New thread"
+          >
+            <SquarePen size={16} strokeWidth={1.85} />
+          </Button>
+          <Button icon size="md" variant="secondary" aria-label="Settings" data-tooltip="Settings">
+            <Settings size={16} strokeWidth={1.85} />
+          </Button>
+          <Button
+            icon
+            size="md"
+            variant="secondary"
+            aria-label={copy.isCopied() ? "Copied" : "Copy path"}
+            data-tooltip={copy.isCopied() ? "Copied" : "Copy path"}
+            onClick={() => void copy.copy("/Users/sam/Developer/ren")}
+          >
+            <CopyIcon copied={copy.isCopied()} size={15} />
+          </Button>
+          <span class={styles.tooltipLinkWrap} data-selectable="true">
+            <a
+              href="https://github.com/renhq-dev/ren"
+              class={styles.tooltipLink}
+              onClick={(e) => e.preventDefault()}
+            >
+              renhq-dev/ren
+            </a>
+          </span>
+        </div>
+      </div>
+
+      <div class={styles.tooltipGroup}>
+        <Caption>Data-rich detail and semantic tones</Caption>
+        <div class={s.row}>
+          <Button
+            icon
+            size="md"
+            variant="secondary"
+            class={styles.tooltipReasoning}
+            aria-label="Reasoning: High"
+            data-tooltip="Reasoning"
+            data-tooltip-detail="High"
+          >
+            <ReasoningIcon angle={45} />
+          </Button>
+          <Button
+            icon
+            size="md"
+            variant="secondary"
+            aria-label="Options: 2 on"
+            data-tooltip="Options"
+            data-tooltip-detail="2 on"
+          >
+            <SlidersHorizontal size={16} strokeWidth={1.85} />
+          </Button>
+          <Button
+            icon
+            size="md"
+            variant="secondary"
+            aria-label="Sort: Recent"
+            data-tooltip="Sort"
+            data-tooltip-detail="Recent"
+          >
+            <ArrowDownWideNarrow size={16} strokeWidth={1.85} />
+          </Button>
+          <Button
+            icon
+            size="md"
+            variant="secondary"
+            aria-label="Permissions: Full access"
+            data-tooltip="Permissions"
+            data-tooltip-detail={"Full access\nCodex has nothing as strict as Plan"}
+            data-tooltip-tone="warn"
+          >
+            <ShieldExclamationPoint size={16} strokeWidth={1.85} />
+          </Button>
+          <span
+            class={styles.tooltipError}
+            data-tooltip="Invalid regular expression"
+            data-tooltip-detail="Unterminated group"
+            data-tooltip-tone="danger"
+          >
+            Search failed
+          </span>
+        </div>
+      </div>
+
+      <div class={styles.tooltipGroup}>
+        <Caption>Blocked buttons stay hoverable and focusable</Caption>
+        <div class={s.row}>
+          <Button
+            size="md"
+            variant="secondary"
+            disabled
+            data-tooltip="Switch back before replacing the key"
+          >
+            Replace
+          </Button>
+          <Button
+            icon
+            size="md"
+            variant="ghost"
+            disabled
+            aria-label="Fork from here"
+            data-tooltip="Wait for this reply to finish before forking"
+          >
+            <Split size={16} strokeWidth={1.85} />
+          </Button>
+        </div>
+      </div>
+
+      <div class={styles.tooltipGroup}>
+        <Caption>Overflow-gated labels</Caption>
+        <div class={s.row}>
+          <span class={styles.tooltipTrunc} data-tooltip="Short label" data-tooltip-overflow="true">
+            Short label
+          </span>
+          <span
+            class={styles.tooltipTrunc}
+            data-tooltip="fix/w41-delegated-smoked-arctic-glass-tooltip-system-overflow-specimen"
+            data-tooltip-overflow="true"
+          >
+            fix/w41-delegated-smoked-arctic-glass-tooltip-system-overflow-specimen
+          </span>
+        </div>
+      </div>
+
+      <LinkPreview root={() => previewRoot} />
+    </div>
+  );
+}
+
+function HoverGlideDemo() {
+  const copy = useCopy();
+  const [picked, setPicked] = createSignal("type");
+  const row = (id: string, label: string, Icon: typeof Type) => (
+    <button
+      type="button"
+      class={`${rows.row} ${picked() === id ? rows.rowActive : ""}`}
+      aria-pressed={picked() === id}
+      onClick={() => setPicked(id)}
+    >
+      <span class={rows.rowLeft}>
+        <Icon size={15} strokeWidth={1.85} class={rows.rowIcon} />
+        <span class={rows.rowLabel}>{label}</span>
+      </span>
+    </button>
+  );
+
+  return (
+    <div class={`${s.panel} ${styles.glideMenu}`}>
+      <div ref={(el) => void attachMenuGlide(el)} class={rows.scroll}>
+        {row("palette", "Palette", Palette)}
+        {row("type", "Type scale", Type)}
+        {row(
+          "elevation",
+          copy("Elevation", "Elevation, glass, and every shadow the window frame carries"),
+          Layers,
+        )}
+        <button type="button" class={rows.row} disabled>
+          <span class={rows.rowLeft}>
+            <Search size={15} strokeWidth={1.85} class={rows.rowIcon} />
+            <span class={rows.rowLabel}>Unavailable</span>
+          </span>
+        </button>
+        <div class={rows.divider} />
+        {row("settings", "Settings", Settings)}
+        <button type="button" class={`${rows.row} ${rows.rowDanger}`}>
+          <span class={rows.rowLeft}>
+            <Trash size={15} strokeWidth={1.85} />
+            <span class={rows.rowLabel}>Confirm delete</span>
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function OverlaysSection() {
+  const copy = useCopy();
+  const { phone } = specimenSettings;
+  const moveInLocationMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
+  const [view, setView] = createSignal<"details" | "changes" | "commits">("changes");
+  const [diff, setDiff] = createSignal<"uncommitted" | "branch">("uncommitted");
+  const [repeat, setRepeat] = createSignal<"hourly" | "daily" | "weekdays" | "custom">("daily");
+  const [harness, setHarness] = createSignal<string>("claude");
+  const [browsed, setBrowsed] = createSignal<string>("codex");
+  const [headerTab, setHeaderTab] = createSignal<HeaderTab>("changes");
+  const [headerEditing, setHeaderEditing] = createSignal(false);
+  const [depth, setDepth] = createSignal(TRAIL.length);
+  let trailPanel: HTMLDivElement | undefined;
+  let trailBody: HTMLDivElement | undefined;
+  bindTrailSlide({
+    host: () => trailPanel,
+    content: () => trailBody,
+    place: () => ({ tab: "trail", depth: depth() }),
+  });
+  const [menuAnchor, setMenuAnchor] = createSignal<HTMLElement | null>(null);
+  const [dialog, setDialog] = createSignal<"modal" | "sheet" | null>(null);
+  const [kind, setKind] = createSignal<"modal" | "sheet">("modal");
+  const isSheet = () => kind() === "sheet" || phone();
+  const [rewindTarget, setRewindTarget] = createSignal<RewindTarget | null>(null);
+  const [splitOpen, setSplitOpen] = createSignal(false);
+  const openDialog = (next: "modal" | "sheet") => {
+    setKind(next);
+    setDialog(next);
+  };
+  let popoverTrigger!: HTMLButtonElement;
+
+  const viewTabs = (): TabItem<"details" | "changes" | "commits">[] => [
+    { id: "details", label: "Details" },
+    { id: "changes", label: "Changes", dot: true },
+    { id: "commits", label: "Commits", count: copy("3 ahead", "128 ahead") },
+  ];
+
+  const trail = (): Crumb[] =>
+    TRAIL.slice(0, depth() - 1).map((label, index) => ({
+      label: index === 1 ? copy(label, "Projects on this host") : label,
+      onSelect: () => setDepth(index + 1),
+    }));
+  const trailTitle = () => {
+    const title = TRAIL[depth() - 1];
+    return depth() === TRAIL.length
+      ? copy(title, "ren-design-system-specimen-with-a-long-project-name")
+      : title;
+  };
+
+  return (
+    <Section id="overlays" title="Overlays & Navigation" source="src/components/ui/Tabs.tsx">
+      <Specimen
+        title="Tabs"
+        source="Tabs.tsx"
+        note="underline browses views and filters on its host's divider and commits nothing, while rail is a radiogroup that picks a form value. Pick a tab to watch the indicator slide."
+        wide
+      >
+        <WidthFrame>
+          <div class={s.stack}>
+            <Caption>underline, with a count and a dot</Caption>
+            <div class={styles.underlineHost}>
+              <Tabs
+                variant="underline"
+                items={viewTabs()}
+                value={view()}
+                onChange={setView}
+                aria-label="Details view"
+              />
+            </div>
+            <div class={styles.rails}>
+              <div class={`${s.labeled} ${styles.stretch}`}>
+                <Caption>underline sm, stretch</Caption>
+                <div class={styles.underlineFlush}>
+                  <Tabs
+                    variant="underline"
+                    size="sm"
+                    stretch
+                    items={[
+                      {
+                        id: "uncommitted",
+                        label: "Uncommitted",
+                        count: copy(3, 128),
+                        countLabel: "changed files",
+                      },
+                      {
+                        id: "branch",
+                        label: "vs main",
+                        count: copy(12, 1284),
+                        countLabel: "changed files",
+                      },
+                    ]}
+                    value={diff()}
+                    onChange={setDiff}
+                    aria-label="Comparison"
+                  />
+                </div>
+              </div>
+              <div class={`${s.labeled} ${styles.scrollRail}`}>
+                <Caption>underline sm, scrollable, stretch</Caption>
+                <Tabs
+                  variant="underline"
+                  size="sm"
+                  stretch
+                  scrollable
+                  class={styles.scrollRail}
+                  items={HARNESSES.map((item) => ({
+                    id: item.id,
+                    label: item.label,
+                    icon: () => (
+                      <HarnessIcon
+                        brand={resolveHarnessBrand(item.id)}
+                        label={item.label}
+                        size={14}
+                      />
+                    ),
+                  }))}
+                  value={browsed()}
+                  onChange={setBrowsed}
+                  aria-label="Select harness"
+                />
+              </div>
+            </div>
+            <div class={styles.rails}>
+              <div class={s.labeled}>
+                <Caption>rail md, radiogroup, stretch</Caption>
+                <Tabs
+                  variant="rail"
+                  size="md"
+                  stretch
+                  role="radiogroup"
+                  class={styles.stretch}
+                  items={[
+                    { id: "hourly", label: "Hourly" },
+                    { id: "daily", label: "Daily" },
+                    { id: "weekdays", label: "Weekdays" },
+                    { id: "custom", label: "Custom" },
+                  ]}
+                  value={repeat()}
+                  onChange={setRepeat}
+                  aria-label="Repeats"
+                />
+              </div>
+              <div class={s.labeled}>
+                <Caption>rail sm, radiogroup, scrollable, icons</Caption>
+                <Tabs
+                  variant="rail"
+                  size="sm"
+                  scrollable
+                  role="radiogroup"
+                  class={styles.scrollRail}
+                  items={HARNESSES.map((item) => ({
+                    id: item.id,
+                    label: item.label,
+                    dot: item.id === "gemini",
+                    icon: () => (
+                      <HarnessIcon
+                        brand={resolveHarnessBrand(item.id)}
+                        label={item.label}
+                        size={14}
+                      />
+                    ),
+                  }))}
+                  value={harness()}
+                  onChange={setHarness}
+                  aria-label="Harness"
+                />
+              </div>
+            </div>
+          </div>
+        </WidthFrame>
+      </Specimen>
+
+      <Specimen title="SectionHeader" source="SectionHeader.tsx">
+        <div class={s.recessed}>
+          <div class={styles.sectionPad}>
+            <SectionHeader
+              as="h3"
+              meta={copy("3", "1,284")}
+              action={
+                <>
+                  <SectionAction aria-label="New folder" data-tooltip="New folder">
+                    <Plus size={15} strokeWidth={1.85} />
+                  </SectionAction>
+                  <SectionAction aria-label="Sort" data-tooltip="Sort">
+                    <ArrowDownWideNarrow size={15} strokeWidth={1.85} />
+                  </SectionAction>
+                </>
+              }
+            >
+              {copy("Folders", "Folders shared across every device")}
+            </SectionHeader>
+            <SectionHeader as="h3" meta="+128 −42">
+              Git
+            </SectionHeader>
+            <SectionHeader as="h3">Background</SectionHeader>
+          </div>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="DialogHeader"
+        source="DialogHeader.tsx"
+        note="Title with underline tabs, a root with its view-wide actions left of the close button (at most two, the ghost utility first), two-line titles whose buttons center on both lines, then a breadcrumb trail. Press a crumb to step back, and the last button to drill in again: each step slides the body 18px over 190ms, in from the right on a push and from the left on a pop."
+      >
+        <WidthFrame>
+          <div class={s.stack}>
+            <div class={s.panel}>
+              <DialogHeader
+                title="Git"
+                closeLabel="Close Git"
+                tabs={HEADER_TABS}
+                tab={headerTab()}
+                tabsLabel="Git view"
+                onTabChange={setHeaderTab}
+                onClose={() => {}}
+              />
+              <div class={s.panelBody}>
+                {HEADER_TABS.find((tab) => tab.id === headerTab())?.label}
+              </div>
+            </div>
+            <div class={s.panel}>
+              <DialogHeader
+                title="Profiles"
+                closeLabel="Close profiles"
+                action={
+                  <>
+                    <EditToggle
+                      size="sm"
+                      editing={headerEditing()}
+                      onToggle={() => setHeaderEditing((on) => !on)}
+                    />
+                    <HeaderAddButton label="New profile" isMobile={specimenSettings.phone()} />
+                  </>
+                }
+                onClose={() => {}}
+              />
+            </div>
+            <div class={s.panel}>
+              <DialogHeader
+                title="Harnesses"
+                closeLabel="Close harnesses"
+                action={
+                  <Button
+                    icon
+                    size="xs"
+                    variant="ghost"
+                    aria-label="Refresh harnesses"
+                    data-tooltip="Refresh harnesses"
+                  >
+                    <RefreshCw size={14} strokeWidth={1.85} />
+                  </Button>
+                }
+                onClose={() => {}}
+              />
+            </div>
+            <div class={s.panel}>
+              <DialogHeader
+                title={copy(
+                  "Archive worktree",
+                  "Archive worktree and every thread that still works in it",
+                )}
+                subtitle={copy(
+                  "retune-composer-shadow",
+                  "dev/feat-1234-rebuild-the-entire-specimen-page-with-long-names",
+                )}
+                closeLabel="Close archive"
+                onClose={() => {}}
+              />
+            </div>
+            <div class={s.panel}>
+              <DialogHeader
+                size="sm"
+                title={copy(
+                  "Audit scroll anchoring",
+                  "Audit scroll anchoring edge cases across every timeline surface",
+                )}
+                leading={<SubagentStatusIcon status="running" />}
+                meta={<AccountTag label={copy("buildbox", "buildbox-with-a-long-host-name")} />}
+                subtitle={copy("Working", "Working through every timeline surface")}
+                closeLabel="Close subagent"
+                onClose={() => {}}
+              />
+            </div>
+            <div
+              ref={(el) => {
+                trailPanel = el;
+              }}
+              class={s.panel}
+            >
+              <DialogHeader
+                title={trailTitle()}
+                trail={trail()}
+                closeLabel="Close settings"
+                onClose={() => {}}
+              />
+              <div
+                ref={(el) => {
+                  trailBody = el;
+                }}
+                class={s.panelBody}
+              >
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={depth() === TRAIL.length}
+                  onClick={() => setDepth((d) => Math.min(TRAIL.length, d + 1))}
+                >
+                  Drill in
+                </Button>
+              </div>
+            </div>
+          </div>
+        </WidthFrame>
+      </Specimen>
+
+      <Specimen
+        title="DialogFooter"
+        source="DialogFooter.tsx"
+        note="Delete arms in place (tier 1). Cancel swaps in the discard strip (tier 2)."
+      >
+        <WidthFrame>
+          <FooterDemo />
+        </WidthFrame>
+      </Specimen>
+
+      <Specimen
+        title="New terminal in"
+        source="TerminalLocationMenu.tsx LocationKindIcon.tsx"
+        note="The TerminalDialog location picker, opened from the one + in the terminal list header, the collapsed pane header, and the phone top bar: This thread first, then the other worktrees with the most recent first, then Home. With one host and one location, + starts the terminal there without a picker. Arrow keys, Home, End, and typeahead move through the rows."
+      >
+        <div
+          class={`${s.panel} ${styles.locationMenu}`}
+          role="group"
+          aria-label={TERMINAL_LOCATION_MENU_TITLE}
+          onKeyDown={moveInLocationMenu}
+        >
+          <TerminalLocationMenu
+            sections={terminalLocationSections(copy(false, true))}
+            disabled={false}
+            autofocus={false}
+            onPick={() => {}}
+          />
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Hover glide"
+        source="hoverGlide.ts HoverGlide.module.css menuGlide.ts"
+        note="One plane follows the pointer: it fades in where it lands over 120ms, glides between rows on SPRING_UI, crosses the divider within its 120ms grace, tints toward danger, and rests under the selected row, which keeps its own fill. Touch and reduced motion keep each row's own hover."
+      >
+        <HoverGlideDemo />
+      </Specimen>
+
+      <Specimen
+        title="Dialog edges"
+        source="Overlay.module.css SplitDialog.module.css"
+        note="Every dialog wears the same quiet edge on a fixed base, whatever its surface or body tone. Renaming, archiving, removing, and rewinding are one family: opaque, the same header and 18px text inset, and one danger callout."
+        wide
+      >
+        <EdgeSamples />
+        <div class={s.row}>
+          <Button variant="secondary" size="md" onClick={() => openDialog("modal")}>
+            Rename thread
+          </Button>
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => void requestArchiveConfirm(archiveDemo("archive"))}
+          >
+            Archive worktree
+          </Button>
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => void requestArchiveConfirm(archiveDemo("remove"))}
+          >
+            Remove project
+          </Button>
+          <Button variant="secondary" size="md" onClick={() => setRewindTarget(REWIND_TARGET)}>
+            Rewind thread
+          </Button>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Reading dialogs"
+        source="ReadingDialog.tsx"
+        note="A subagent, a thread peek, a visual, and a file opened from a thread share one frame: the small header on a raised bar, a canvas body, and one height. Code and visuals keep their own fill inside it."
+        wide
+      >
+        <ReadingSpecimens />
+      </Specimen>
+
+      <Specimen
+        title="Live overlays"
+        source="Popover.tsx Dialog.tsx SplitDialog.module.css SettingsNav.tsx"
+        note="A split window (Settings, Git, and Terminals) pairs a smoked glass rail with an opaque stage, here with the grouped Settings sections and their live dot and update dot. Every dialog turns into a full-width opaque sheet on a phone, where Settings opens on its section list and drills in."
+        wide
+      >
+        <div class={s.row}>
+          <Button
+            ref={(el) => (popoverTrigger = el)}
+            variant="secondary"
+            size="md"
+            aria-expanded={menuAnchor() !== null}
+            onClick={() => setMenuAnchor((current) => (current ? null : popoverTrigger))}
+          >
+            Open popover
+          </Button>
+          <Button variant="secondary" size="md" onClick={() => openDialog("sheet")}>
+            Open sheet
+          </Button>
+          <Button variant="secondary" size="md" onClick={() => setSplitOpen(true)}>
+            Open split window
+          </Button>
+          <MentionDemo />
+        </div>
+        <Popover
+          when={menuAnchor()}
+          anchor={() => menuAnchor() ?? undefined}
+          place={placeMenu}
+          onClose={() => setMenuAnchor(null)}
+          class={styles.menu}
+          role="menu"
+          aria-label="Specimen menu"
+        >
+          {() => (
+            <div ref={(el) => void attachMenuGlide(el)} class={rows.scroll}>
+              <For
+                each={[
+                  { label: "Palette", icon: Palette },
+                  { label: "Type scale", icon: Type },
+                  { label: "Elevation", icon: Layers },
+                ]}
+              >
+                {(item) => (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    class={rows.row}
+                    onClick={() => setMenuAnchor(null)}
+                  >
+                    <span class={rows.rowLeft}>
+                      <item.icon size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                      <span class={rows.rowLabel}>{item.label}</span>
+                    </span>
+                  </button>
+                )}
+              </For>
+            </div>
+          )}
+        </Popover>
+        <Dialog
+          when={dialog()}
+          sheet={isSheet()}
+          grabber={isSheet()}
+          class={styles.dialog}
+          aria-label="Rename thread"
+          onClose={() => setDialog(null)}
+        >
+          {() => (
+            <div class={styles.dialogForm}>
+              <DialogHeader
+                title="Rename thread"
+                closeLabel="Close"
+                onClose={() => setDialog(null)}
+              />
+              <div class={styles.dialogBody}>
+                <p class={styles.dialogText}>
+                  {copy(
+                    "Every dialog shares one frame: scrim, presence, focus trap, and Escape.",
+                    "Every dialog shares one frame: scrim, presence, focus trap, Escape, and a body that wraps a very long unbroken value like dev/feat-1234-rebuild-the-entire-specimen-page.",
+                  )}
+                </p>
+              </div>
+              <DialogFooter>
+                <Button variant="ghost" size="sm" onClick={() => setDialog(null)}>
+                  Cancel
+                </Button>
+                <Button variant="primary" size="sm" onClick={() => setDialog(null)}>
+                  Save
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </Dialog>
+        <RewindDialog
+          target={rewindTarget()}
+          sheet={phone()}
+          blocked={null}
+          onRewind={() => Promise.resolve()}
+          onClose={() => setRewindTarget(null)}
+        />
+        <SplitDemo open={splitOpen()} onClose={() => setSplitOpen(false)} />
+        <ArchiveWarningDialogHost sheet={phone()} />
+      </Specimen>
+
+      <Specimen
+        title="Tooltip"
+        source="TooltipHost.tsx tooltip.ts"
+        note="One delegated G1 Micro glass host with 420ms cold hover, a 0ms warm window shared with LinkPreview, a SPRING_UI position glide with immediate box sizing and a 90ms text fade between triggers within 220px, a 0ms snap past it, zero shortcut hints, overflow gating, and instant dismissal on click, scroll, Escape, or expanded popovers."
+        wide
+      >
+        <TooltipDemo />
+      </Specimen>
+
+      <Specimen
+        title="ImageLightbox"
+        source="ImageLightbox.tsx"
+        note="Tap a photo for a spring FLIP open and interruptible return. Swipe sideways to flick between photos, drag down to throw back into the active thumbnail, or use arrow keys for instant switches."
+      >
+        <LightboxDemo />
+      </Specimen>
+
+      <Specimen
+        title="ImageLightbox, linked file"
+        source="ImageLightbox.tsx"
+        note="An image file link opens on its own with a fade, and adds the filename, the path, and this Mac's file actions."
+      >
+        <LinkedImageDemo />
+      </Specimen>
+    </Section>
+  );
+}

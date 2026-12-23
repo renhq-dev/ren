@@ -1,0 +1,134 @@
+import type { AgentTimelineItem } from "@ren/server/sandbox";
+import type { SidebarState } from "@ren/protocol/ren/sidebar";
+
+export const PRESET_NAMES = ["empty", "default", "stress", "live", "multi-host"] as const;
+
+export type PresetName = (typeof PRESET_NAMES)[number];
+
+export const ONBOARDING_STATES = [
+  "no-cli",
+  "cli-off",
+  "no-project",
+  "ready",
+  "daemon-down",
+] as const;
+
+export type OnboardingState = (typeof ONBOARDING_STATES)[number];
+
+export const TAILSCALE_STATES = ["missing", "stopped", "no-https", "ready", "active"] as const;
+
+export type TailscaleState = (typeof TAILSCALE_STATES)[number];
+
+export const SERVER_MODES = ["terminal", "service"] as const;
+
+export type SandboxServerMode = (typeof SERVER_MODES)[number];
+
+export type ProviderFixtureMode = "empty" | "disabled" | "single" | "standard";
+
+type LiveScenario = "streaming" | "permission" | "subagent" | "queued" | "error";
+
+export interface SeededThreadSpec {
+  alias: string;
+  id: string;
+  provider: string;
+  model: string;
+  thinkingOptionId?: string | null;
+  modeId?: string;
+  title: string;
+  repoKey: string;
+  createdAgoMin: number;
+  updatedAgoMin: number;
+  labels?: Record<string, string>;
+  attention?: "finished" | "permission" | "error" | null;
+  timeline?: AgentTimelineItem[];
+  liveScenario?: LiveScenario;
+}
+
+export interface SeededVisualSpec {
+  key: string;
+  filename: string;
+  mode: "static" | "interactive";
+  html: string;
+}
+
+export interface SeededRepoSpec {
+  key: string;
+  kind: "horizon" | "atlas" | "stress" | "worker";
+}
+
+interface SeededScheduleSpec {
+  id: string;
+  name: string;
+  prompt: string;
+  cronExpression: string;
+  timezone: string;
+  provider: string;
+  model: string;
+  repoKey: string;
+  status: "active" | "paused";
+  lastRunStatus?: "succeeded" | "failed";
+  lastRunOutput?: string | null;
+  lastRunError?: string | null;
+}
+
+interface SeededPrWatchSpec {
+  id: string;
+  threadAlias: string;
+  url: string;
+  repo: string;
+  number: number;
+  title: string;
+  headSha: string;
+  checksTotal: number;
+  checksPassed: number;
+  reviewDecision: "APPROVED" | "REVIEW_REQUIRED" | "CHANGES_REQUESTED";
+  mergeStateStatus: "CLEAN" | "BLOCKED" | "DIRTY";
+}
+
+export interface HostSeedConfig {
+  name: string;
+  providerMode: ProviderFixtureMode;
+  repos: SeededRepoSpec[];
+  visuals: SeededVisualSpec[];
+  threads: SeededThreadSpec[];
+  sidebar: Partial<SidebarState>;
+  schedules?: SeededScheduleSpec[];
+  prWatches?: SeededPrWatchSpec[];
+}
+
+export interface SandboxHostInfo {
+  daemonUrl: string;
+  serverId: string | null;
+  label: string;
+  status: "primary" | "online" | "offline";
+}
+
+export interface SandboxManifest {
+  preset: PresetName;
+  state: OnboardingState | null;
+  tailscale: TailscaleState;
+  serverMode: SandboxServerMode | "dev";
+  url: string;
+  daemonUrl: string;
+  stateDir: string;
+  rootDir: string;
+  threads: Record<string, string>;
+  workspaces: Record<string, string>;
+  hosts: Record<string, SandboxHostInfo>;
+}
+
+export interface StartSandboxOptions {
+  preset: PresetName;
+  built?: boolean;
+  state?: OnboardingState;
+  tailscale?: TailscaleState;
+  serverMode?: SandboxServerMode;
+  webServer?: boolean;
+  host?: string;
+  port?: number;
+}
+
+export interface RunningSandbox {
+  manifest: SandboxManifest;
+  close: () => Promise<void>;
+}

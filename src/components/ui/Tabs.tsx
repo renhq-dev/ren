@@ -1,0 +1,278 @@
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  type JSX,
+} from "solid-js";
+import { Keyed } from "../../lib/keyed";
+import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { haptic } from "../../lib/platform/platform";
+import {
+  createTabIndicator,
+  isPointerTabActivation,
+  measureIndicator,
+  resolveTabKey,
+  revealScrollLeft,
+  rovingIndex,
+  type TabsRole,
+} from "../../lib/interaction/tabs";
+import { BaseButton } from "./BaseButton";
+import styles from "./Tabs.module.css";
+
+export interface TabItem<T extends string> {
+  id: T;
+  label: string;
+  icon?: () => JSX.Element;
+  count?: number | string;
+  countLabel?: string;
+  dot?: boolean;
+  disabled?: boolean;
+  tooltip?: string;
+  ariaLabel?: string;
+}
+
+type TabsVariantProps =
+  | { variant: "underline"; role?: "tablist" }
+  | { variant: "rail"; role: "radiogroup" };
+
+type TabsProps<T extends string> = TabsVariantProps & {
+  items: readonly TabItem<T>[];
+  value: T;
+  size?: "sm" | "md";
+  stretch?: boolean;
+  scrollable?: boolean;
+  disabled?: boolean;
+  class?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  onChange: (id: T) => void;
+};
+
+export function Tabs<T extends string>(props: TabsProps<T>) {
+  let list!: HTMLDivElement;
+  let indicator!: HTMLSpanElement;
+  const buttons = new Map<T, HTMLButtonElement>();
+  let intent: T | null = null;
+  const [visited, setVisited] = createSignal<T | null>(null);
+
+  const role = (): TabsRole => props.role ?? "tablist";
+  const sizeClass = () =>
+    props.variant === "rail"
+      ? styles[props.size ?? "md"]
+      : props.size === "sm"
+        ? styles.underlineSm
+        : "";
+
+  const controller = createTabIndicator({
+    variant: () => props.variant,
+    target: () => indicator,
+    write: (pose, ready) => {
+      if (!indicator) return;
+      if (!ready) {
+        delete indicator.dataset.ready;
+        return;
+      }
+      if (indicator.style.width !== pose.width) indicator.style.width = pose.width;
+      indicator.style.transform = pose.transform;
+      indicator.dataset.ready = "";
+    },
+  });
+
+  const measure = () => {
+    const el = buttons.get(props.value);
+    if (!el || !list) return null;
+    const tab = el.getBoundingClientRect();
+    const box = list.getBoundingClientRect();
+    return measureIndicator(
+      { left: tab.left, width: tab.width, layoutWidth: parseFloat(getComputedStyle(el).width) },
+      {
+        left: box.left,
+        width: box.width,
+        layoutWidth: parseFloat(getComputedStyle(list).width),
+        borderLeft: list.clientLeft,
+        scrollLeft: list.scrollLeft,
+      },
+    );
+  };
+
+  const reveal = (tab: { x: number; width: number }) => {
+    const left = revealScrollLeft(list, tab, SCROLL_FADE_SM);
+    if (left !== list.scrollLeft) list.scrollLeft = left;
+  };
+
+  const place = (animate: boolean, show = false) => {
+    const next = measure();
+    if (next && show && props.scrollable) reveal(next);
+    controller.place(next, animate);
+  };
+
+  const observer = new ResizeObserver(() => controller.resize(measure()));
+  onCleanup(() => {
+    observer.disconnect();
+    controller.stop();
+  });
+
+  onMount(() => {
+    observer.observe(list);
+    if (props.scrollable) attachScrollFade(list, { axis: "x", size: SCROLL_FADE_SM });
+    place(false, true);
+  });
+
+  createEffect(
+    on(
+      () => props.value,
+      (value) => {
+        place(intent === value, true);
+        intent = null;
+      },
+      { defer: true },
+    ),
+  );
+
+  const ids = createMemo(() => props.items.map((item) => item.id).join("\n"));
+  createEffect(on(ids, () => place(false), { defer: true }));
+  createEffect(
+    on(
+      () => props.variant,
+      () => place(false),
+      { defer: true },
+    ),
+  );
+
+  const select = (id: T, animate: boolean) => {
+    if (id !== props.value) {
+      intent = animate ? id : null;
+      if (animate) {
+        queueMicrotask(() => {
+          if (intent === id) intent = null;
+        });
+      }
+    }
+    props.onChange(id);
+  };
+
+  const enabled = (item: TabItem<T>) => !props.disabled && !item.disabled;
+  const reachable = (item: TabItem<T>) => enabled(item) || Boolean(item.tooltip);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const items = props.items;
+    const focused = items.findIndex((item) => buttons.get(item.id) === document.activeElement);
+    const current = focused >= 0 ? focused : items.findIndex((item) => item.id === props.value);
+    const next = resolveTabKey(e.key, items.map(reachable), current, role());
+    if (next === null) return;
+    e.preventDefault();
+    const target = items[next];
+    if (!enabled(target)) {
+      buttons.get(target.id)?.focus();
+      return;
+    }
+    if (target.id !== props.value) select(target.id, false);
+    buttons.get(props.value)?.focus();
+  };
+
+  const roving = createMemo(() => {
+    const entry = visited() ?? props.value;
+    return rovingIndex(
+      props.items.map(reachable),
+      props.items.findIndex((item) => item.id === entry),
+    );
+  });
+
+  const onFocusIn = (e: FocusEvent) => {
+    const item = props.items.find((entry) => buttons.get(entry.id) === e.target);
+    setVisited(() => (item && !enabled(item) ? item.id : null));
+  };
+
+  const onFocusOut = (e: FocusEvent) => {
+    if (!(e.relatedTarget instanceof Node) || !list.contains(e.relatedTarget)) setVisited(null);
+  };
+
+  const onClick = (id: T, el: HTMLButtonElement, event: MouseEvent) => {
+    if (props.variant === "rail" && id !== props.value) haptic("select");
+    select(id, isPointerTabActivation(event));
+    if (id !== props.value && document.activeElement === el) buttons.get(props.value)?.focus();
+  };
+
+  const tabs = (
+    <div
+      ref={(el) => {
+        list = el;
+      }}
+      role={role()}
+      aria-label={props["aria-label"]}
+      aria-labelledby={props["aria-labelledby"]}
+      aria-describedby={props["aria-describedby"]}
+      aria-disabled={props.disabled || undefined}
+      class={`${styles.tabs} ${styles[props.variant]} ${sizeClass()} ${props.stretch ? styles.stretch : ""} ${props.scrollable ? styles.scroller : (props.class ?? "")}`}
+      onKeyDown={onKeyDown}
+      onFocusIn={onFocusIn}
+      onFocusOut={onFocusOut}
+    >
+      <span
+        ref={(el) => {
+          indicator = el;
+        }}
+        class={styles.indicator}
+        aria-hidden="true"
+      />
+      <Keyed each={props.items} by={(item) => item.id}>
+        {(item, index) => {
+          const active = () => item().id === props.value;
+          return (
+            <BaseButton
+              ref={(el) => {
+                const id = item().id;
+                buttons.set(id, el);
+                observer.observe(el);
+                onCleanup(() => {
+                  observer.unobserve(el);
+                  if (buttons.get(id) !== el) return;
+                  buttons.delete(id);
+                  if (visited() === id) setVisited(null);
+                });
+              }}
+              role={role() === "radiogroup" ? "radio" : "tab"}
+              aria-selected={role() === "tablist" ? active() : undefined}
+              aria-checked={role() === "radiogroup" ? active() : undefined}
+              aria-label={item().ariaLabel}
+              data-tooltip={item().tooltip}
+              disabled={!enabled(item())}
+              tabIndex={index() === roving() ? 0 : -1}
+              class={`${styles.tab} ${active() ? styles.active : ""}`}
+              onClick={(e) => onClick(item().id, e.currentTarget, e)}
+            >
+              <Show when={item().icon}>{(icon) => icon()()}</Show>
+              <span class={styles.label}>{item().label}</span>
+              <Show when={item().count}>
+                {(count) => (
+                  <span class={styles.count} aria-label={item().countLabel}>
+                    {count()}
+                  </span>
+                )}
+              </Show>
+              <Show when={item().dot}>
+                <span class={styles.dot} aria-hidden="true" />
+              </Show>
+            </BaseButton>
+          );
+        }}
+      </Keyed>
+    </div>
+  );
+
+  return (
+    <Show when={props.scrollable} fallback={tabs}>
+      <div
+        class={`${styles.shell} ${props.variant === "rail" ? styles.railShell : ""} ${sizeClass()} ${props.class ?? ""}`}
+      >
+        {tabs}
+      </div>
+    </Show>
+  );
+}

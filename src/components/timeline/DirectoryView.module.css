@@ -1,0 +1,94 @@
+.scroller {
+  composes: thin from "../../styles/scroll.module.css";
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+  padding: var(--space-2) var(--space-2) calc(var(--space-2) + var(--reading-safe-bottom));
+}
+
+.row {
+  position: relative;
+  isolation: isolate;
+  flex-shrink: 0;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px var(--pad-row-x);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
+  scroll-margin-block: 20px;
+  text-align: left;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-primary);
+  transition: background var(--dur-press) ease;
+}
+
+.row::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--gap-list) / -2) 0;
+  z-index: -1;
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (any-hover: hover) {
+  .row:hover {
+    background: var(--bg-hover);
+  }
+}
+
+.row:active {
+  background: var(--bg-active);
+  transition-duration: var(--dur-press-in);
+}
+
+.directory {
+  font-weight: 500;
+}
+
+.icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.size {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.arrow {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+@media (any-hover: hover) {
+  .row:hover :is(.icon, .size, .arrow) {
+    color: var(--text-secondary);
+  }
+}
+
+@media (max-width: 767px) {
+  .row {
+    min-height: 44px;
+  }
+}

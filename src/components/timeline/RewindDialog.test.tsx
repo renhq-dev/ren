@@ -1,0 +1,92 @@
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
+import { RewindDialog, type RewindTarget } from "./RewindDialog";
+import { stubMatchMedia } from "../../test/domStubs";
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+
+const target: RewindTarget = {
+  threadId: "t1",
+  messageId: "m1",
+  item: { key: "m1", type: "user_message", messageId: "m1", text: "Run the migrations" },
+  preview: "Run the migrations",
+  modes: ["conversation", "both"],
+};
+
+beforeEach(() => {
+  stubMatchMedia();
+  host = document.createElement("div");
+  document.body.append(host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const button = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
+    (el) => (el.getAttribute("aria-label") ?? el.textContent?.trim()) === name,
+  );
+
+describe("RewindDialog", () => {
+  it("shows a blocked reason in the footer and keeps the Rewind name while it runs", async () => {
+    let finish = () => {};
+    const onRewind = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const onClose = vi.fn();
+    dispose = render(
+      () => (
+        <RewindDialog
+          target={target}
+          sheet={false}
+          blocked={null}
+          onRewind={onRewind}
+          onClose={onClose}
+        />
+      ),
+      host,
+    );
+    await vi.waitFor(() => expect(button("Rewind")).toBeTruthy());
+
+    vi.useFakeTimers();
+    button("Rewind")!.click();
+    expect(onRewind).toHaveBeenCalledWith(target, "conversation");
+    const rewind = button("Rewind")!;
+    expect(rewind.getAttribute("aria-busy")).toBe("true");
+    expect(rewind.querySelector("[data-status=pending]")).toBeNull();
+    await vi.advanceTimersByTimeAsync(ACTION_PENDING_DELAY_MS);
+    expect(rewind.querySelector("[data-status=pending]")).not.toBeNull();
+    expect(rewind.textContent?.trim()).toBe("Rewind");
+
+    button("Close rewind")!.click();
+    expect(onClose).not.toHaveBeenCalled();
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the reason Rewind is unavailable beside a disabled Rewind", async () => {
+    dispose = render(
+      () => (
+        <RewindDialog
+          target={target}
+          sheet={false}
+          blocked="Stop the thread to rewind"
+          onRewind={async () => {}}
+          onClose={() => {}}
+        />
+      ),
+      host,
+    );
+    await vi.waitFor(() => expect(button("Rewind")).toBeTruthy());
+    expect(button("Rewind")!.disabled).toBe(true);
+    expect(document.querySelector("[role=dialog] [role=status]")?.textContent).toBe(
+      "Stop the thread to rewind",
+    );
+  });
+});

@@ -1,0 +1,394 @@
+.scroll {
+  composes: body from "../../../styles/scroll.module.css";
+  scroll-padding-block: 24px;
+  touch-action: pan-y;
+}
+
+.stage {
+  padding-bottom: var(--space-6);
+}
+
+.list {
+  padding-bottom: 8px;
+}
+
+.run:focus-visible {
+  outline-offset: -2px;
+}
+
+.rowLine,
+.rowMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
+  min-width: 0;
+}
+
+.rowTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  flex: 1;
+  min-width: 0;
+}
+
+.rowMeta {
+  color: var(--text-muted-raised);
+}
+
+.rowSummary {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--gap-row);
+  min-width: 0;
+  height: 1lh;
+  overflow: hidden;
+}
+
+.rowCadence,
+.rowLocation,
+.runSnippet,
+.value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowTitle {
+  flex: 0 1 auto;
+}
+
+.rowState {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowRunning {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--gap-inline);
+}
+
+.rowRunning > span {
+  align-self: center;
+}
+
+.rowCadence {
+  color: var(--text-secondary);
+}
+
+.rowFailed {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--danger-text);
+}
+
+.rowOff .rowState,
+.rowOff .rowCadence {
+  color: var(--text-muted-raised);
+}
+
+@media (any-hover: hover) {
+  .row:hover:not(:disabled) :is(.rowMeta, .rowState, .rowCadence) {
+    color: var(--text-secondary);
+  }
+}
+
+.detail {
+  padding: var(--space-2) var(--space-2) var(--space-3);
+}
+
+.factLine {
+  display: flex;
+  align-items: baseline;
+  gap: 0 var(--gap-row);
+  min-width: 0;
+}
+
+.factLineWrap {
+  flex-wrap: wrap;
+}
+
+.side {
+  flex-shrink: 0;
+  color: var(--text-muted-raised);
+}
+
+.modelValue {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.modelIcon {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.sideGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  flex-shrink: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+
+.path {
+  direction: rtl;
+  text-align: left;
+}
+
+.factLineWrap .mono {
+  flex-shrink: 1;
+}
+
+.promptClamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.promptToggle {
+  position: relative;
+  margin-top: 2px;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
+  color: var(--text-muted-raised);
+  transition: color var(--dur-press) ease;
+}
+
+.sectionTitle {
+  margin-top: var(--gap-section);
+}
+
+.noRuns {
+  padding: 6px 10px;
+  color: var(--text-muted);
+}
+
+.runItem {
+  --run-icon-w: 13px;
+  display: grid;
+  grid-template-columns: var(--run-icon-w) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  padding-inline: var(--pad-row-x);
+}
+
+.run {
+  grid-column: 1 / -1;
+  width: calc(100% + 2 * var(--pad-row-x));
+  margin-inline: calc(-1 * var(--pad-row-x));
+  min-height: 36px;
+  display: grid;
+  grid-template-columns: var(--run-icon-w) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-content: center;
+  align-items: start;
+  padding: 7px var(--pad-row-x);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  text-align: left;
+  transition: background var(--dur-press) ease;
+}
+
+.runLead {
+  composes: firstLineIcon from "../../../styles/layout.module.css";
+  grid-column: 1;
+  grid-row: 1;
+  color: var(--text-muted);
+}
+
+.runMain {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-row);
+  min-width: 0;
+}
+
+.runHead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.runStatus {
+  width: 12px;
+  height: 1lh;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.runCheck {
+  color: var(--text-muted);
+}
+
+.runTime {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.runSnippet {
+  color: var(--text-muted);
+  transition: opacity var(--dur-press) ease;
+}
+
+.runSnippetFailed {
+  color: var(--danger-text);
+}
+
+.runDuration {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.run[aria-expanded="true"] .runSnippet {
+  opacity: 0;
+}
+
+.runDisclosure {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.output {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-row);
+  padding: 2px 0 12px;
+}
+
+.output > * {
+  max-width: 100%;
+}
+
+.output > [data-selectable="true"] {
+  color: var(--text-secondary);
+}
+
+.outputText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.outputNote {
+  color: var(--text-muted);
+}
+
+.outputButton {
+  border-width: 0;
+  padding: 0 11px;
+}
+
+.moreRuns {
+  position: relative;
+  padding: 0 10px;
+}
+
+@media (any-hover: hover) {
+  button.run:where(:not([data-hover-glide] *)):hover {
+    background: var(--bg-hover);
+  }
+
+  .promptToggle:hover {
+    color: var(--text-primary);
+  }
+}
+
+button.run:active:not(:disabled) {
+  background: var(--bg-active);
+  transition-duration: var(--dur-press-in);
+}
+
+.promptToggle:active:not(:disabled) {
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+@media (max-width: 767px) {
+  .outputButton,
+  .moreRuns {
+    min-height: 36px;
+  }
+
+  .moreRuns::before,
+  .promptToggle::before {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+
+  .run {
+    min-height: 44px;
+  }
+}
+
+.edit {
+  --icon-hit-w: 32px;
+  margin-inline-end: 4px;
+}
+
+.fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section);
+}
+
+.preview {
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+@media (max-width: 480px) {
+  .run {
+    align-content: start;
+    padding-block: 10px;
+  }
+
+  .runMain {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--gap-row);
+  }
+
+  .runHead {
+    grid-area: 1 / 1;
+  }
+
+  .runSnippet {
+    grid-area: 2 / 1;
+  }
+
+  .runDuration {
+    grid-area: 1 / 2;
+  }
+
+  .run[aria-expanded="true"] .runSnippet {
+    display: none;
+  }
+}
+
+@media (max-height: 420px) {
+  .scroll {
+    overflow: visible;
+  }
+}

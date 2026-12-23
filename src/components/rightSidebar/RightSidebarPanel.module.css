@@ -1,0 +1,37 @@
+.panel {
+  composes: onVibrancy from "../../styles/material.module.css";
+  width: var(--right-w);
+  height: 100%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-shell);
+  overflow: hidden;
+}
+
+:root[data-vibrancy="true"] .panel {
+  background: transparent;
+}
+
+.header {
+  flex-shrink: 0;
+  height: calc(var(--stage-top) + var(--bar-button) + var(--stage-bar-pad));
+}
+
+.panel[data-glide] {
+  position: absolute;
+  top: 0;
+  right: var(--safe-inline);
+  z-index: 0;
+}
+
+.scroll {
+  composes: body from "../../styles/scroll.module.css";
+  padding: var(--space-3) var(--space-2) calc(var(--space-3) + var(--safe-bottom));
+}
+
+.empty {
+  margin: var(--space-3);
+  justify-content: flex-start;
+  text-align: left;
+}

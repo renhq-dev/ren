@@ -1,0 +1,402 @@
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  on,
+  onCleanup,
+  Show,
+  type JSX,
+} from "solid-js";
+import Check from "lucide-solid/icons/check";
+import ChevronDown from "lucide-solid/icons/chevron-down";
+import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { Keyed } from "../../lib/keyed";
+import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
+import { haptic } from "../../lib/platform/platform";
+import {
+  filterSelectOptions,
+  initialSelectActive,
+  moveSelectActive,
+  orderSelectOptions,
+  selectPrintableKey,
+  selectSectionKey,
+  selectSections,
+  type SelectGroup,
+  type SelectMove,
+  type SelectOption,
+} from "../../lib/interaction/select";
+import { createModelFieldPlacer } from "../../lib/interaction/placement";
+import { createTypeahead, isTypeaheadKey, matchTypeahead } from "../../lib/interaction/typeahead";
+import { BaseButton } from "./BaseButton";
+import form from "./FormControls.module.css";
+import rows from "./MenuRows.module.css";
+import { attachMenuGlide } from "./menuGlide";
+import { Popover } from "./Popover";
+import { SearchField } from "./SearchField";
+import styles from "./Select.module.css";
+
+interface SelectProps<O extends SelectOption> {
+  id?: string;
+  value: string;
+  options: readonly O[];
+  groups?: readonly SelectGroup[];
+  placeholder?: string;
+  disabled?: boolean;
+  invalid?: boolean;
+  searchable?: boolean;
+  searchLabel?: string;
+  emptyLabel?: string;
+  menuLabel?: string;
+  icon?: (option: O) => JSX.Element;
+  menuIcon?: (option: O) => JSX.Element;
+  tag?: (option: O) => JSX.Element;
+  class?: string;
+  "aria-label"?: string;
+  "aria-describedby"?: string;
+  onChange: (value: string, option: O) => void;
+}
+
+const MOVES: Record<string, SelectMove> = {
+  ArrowDown: "next",
+  ArrowUp: "previous",
+  PageDown: "pageDown",
+  PageUp: "pageUp",
+  Home: "first",
+  End: "last",
+};
+
+const FADE = 24;
+const placeSelect = createModelFieldPlacer({ maxHeight: 320, minBelow: 200 });
+
+export function Select<O extends SelectOption>(props: SelectProps<O>) {
+  const uid = createUniqueId();
+  const listId = `select-${uid}`;
+  const optionId = (index: number) => `${listId}-${index}`;
+  const [open, setOpen] = createSignal(false);
+  const [query, setQuery] = createSignal("");
+  const [active, setActive] = createSignal(-1);
+  const [width, setWidth] = createSignal(0);
+  let triggerEl: HTMLButtonElement | undefined;
+  let listEl: HTMLDivElement | undefined;
+  let searchEl: HTMLInputElement | undefined;
+  let bodyEl: HTMLDivElement | undefined;
+  let fadeHandle: ScrollFadeHandle | undefined;
+  const typed = createTypeahead();
+
+  const ordered = createMemo(() => orderSelectOptions(props.options, props.groups));
+  const visible = createMemo(() =>
+    props.searchable ? filterSelectOptions(ordered(), query(), props.groups) : ordered(),
+  );
+  const sections = createMemo(() => selectSections(visible(), props.groups));
+  const selected = createMemo(() => props.options.find((o) => o.value === props.value) ?? null);
+  const triggerIcon = createMemo(() => {
+    const option = selected();
+    return option && props.icon ? props.icon(option) : null;
+  });
+  const activeId = () => (open() && active() >= 0 ? optionId(active()) : undefined);
+
+  const reveal = (index: number, center: boolean) => {
+    const list = listEl;
+    const el = list?.querySelector<HTMLElement>(`#${CSS.escape(optionId(index))}`);
+    if (!list || !el) return;
+    const box = list.getBoundingClientRect();
+    const row = el.getBoundingClientRect();
+    const scale = box.height / list.offsetHeight || 1;
+    const edge = FADE * scale;
+    let delta = 0;
+    if (center) delta = row.top + row.height / 2 - (box.top + box.height / 2);
+    else if (row.top < box.top + edge) delta = row.top - (box.top + edge);
+    else if (row.bottom > box.bottom - edge) delta = row.bottom - (box.bottom - edge);
+    if (delta !== 0) list.scrollTop += delta / scale;
+    fadeHandle?.refresh();
+  };
+
+  const show = () => {
+    if (props.disabled || !triggerEl) return;
+    typed.reset();
+    setQuery("");
+    setWidth(triggerEl.offsetWidth);
+    setActive(initialSelectActive(visible(), props.value));
+    setOpen(true);
+  };
+
+  const hide = (focusTrigger: boolean) => {
+    setOpen(false);
+    if (focusTrigger) triggerEl?.focus({ preventScroll: true });
+  };
+
+  const choose = (option: O | undefined) => {
+    if (!option || option.disabled) return;
+    hide(true);
+    if (option.value === props.value) return;
+    haptic("select");
+    props.onChange(option.value, option);
+  };
+
+  const move = (to: number) => {
+    if (to < 0) return;
+    setActive(to);
+    reveal(to, false);
+  };
+
+  const typeahead = (key: string) => {
+    const options = visible();
+    move(
+      matchTypeahead(
+        options.map((option) => option.label),
+        typed.type(key),
+        active(),
+        options.map((option) => !option.disabled),
+      ),
+    );
+  };
+
+  const onKeyDown = (e: KeyboardEvent, fromSearch: boolean) => {
+    if (props.disabled || e.isComposing || e.defaultPrevented) return;
+    if (open()) {
+      const step = MOVES[e.key];
+      if (step && !(fromSearch && (e.key === "Home" || e.key === "End"))) {
+        e.preventDefault();
+        if (e.altKey && e.key === "ArrowUp") choose(visible()[active()]);
+        else move(moveSelectActive(visible(), active(), step));
+        return;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        choose(visible()[active()]);
+        return;
+      }
+      if (e.key === "Tab") {
+        hide(fromSearch);
+        return;
+      }
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      show();
+      return;
+    }
+    if (!isTypeaheadKey(e)) return;
+    const action = selectPrintableKey(
+      {
+        open: open(),
+        searchable: Boolean(props.searchable),
+        fromSearch,
+        query: query(),
+        typing: typed.typing(),
+      },
+      e.key,
+    );
+    if (!action) return;
+    e.preventDefault();
+    if (action === "choose") {
+      choose(visible()[active()]);
+      return;
+    }
+    if (!open()) show();
+    if (action === "search") setQuery(query() + e.key);
+    else typeahead(e.key);
+  };
+
+  createEffect(() => {
+    if (props.disabled && open()) setOpen(false);
+  });
+
+  createEffect(() => {
+    const trigger = triggerEl;
+    if (!open() || !trigger) return;
+    const onScroll = (e: Event) => {
+      if (!(e.target instanceof Element) || !e.target.contains(trigger)) return;
+      hide(Boolean(bodyEl?.contains(document.activeElement)));
+    };
+    document.addEventListener("scroll", onScroll, true);
+    onCleanup(() => document.removeEventListener("scroll", onScroll, true));
+  });
+
+  createEffect(
+    on(
+      query,
+      () => {
+        if (!open()) return;
+        const next = initialSelectActive(visible(), props.value);
+        setActive(next);
+        if (!listEl) return;
+        listEl.scrollTop = 0;
+        if (next >= 0 && visible()[next].value === props.value) reveal(next, true);
+        else fadeHandle?.refresh();
+      },
+      { defer: true },
+    ),
+  );
+
+  return (
+    <>
+      <BaseButton
+        ref={(el) => {
+          triggerEl = el;
+        }}
+        id={props.id}
+        role="combobox"
+        class={`${form.input} ${styles.trigger} ${props.class ?? ""}`}
+        aria-disabled={props.disabled || undefined}
+        aria-haspopup="listbox"
+        aria-expanded={open()}
+        aria-controls={open() ? listId : undefined}
+        aria-activedescendant={activeId()}
+        aria-invalid={props.invalid ? "true" : undefined}
+        aria-label={props["aria-label"]}
+        aria-describedby={props["aria-describedby"]}
+        onClick={() => (open() ? hide(false) : show())}
+        onKeyDown={(e) => onKeyDown(e, false)}
+      >
+        <Show when={triggerIcon()}>{(icon) => <span class={styles.icon}>{icon()}</span>}</Show>
+        <span class={styles.valueRow}>
+          <span
+            class={`${styles.value} ${selected() ? "" : styles.placeholder}`}
+            data-placeholder={selected() ? undefined : ""}
+            data-tooltip={selected()?.label ?? props.placeholder}
+            data-tooltip-overflow="true"
+          >
+            {selected()?.label ?? props.placeholder ?? ""}
+          </span>
+          {(() => {
+            const option = selected();
+            return option && props.tag ? props.tag(option) : null;
+          })()}
+        </span>
+        <ChevronDown size={14} strokeWidth={1.85} class={styles.chevron} aria-hidden="true" />
+      </BaseButton>
+      <Popover
+        when={open()}
+        anchor={() => triggerEl}
+        place={placeSelect}
+        portal="dialog"
+        class={styles.menu}
+        onClose={() => setOpen(false)}
+      >
+        {() => (
+          <div
+            ref={(el) => {
+              bodyEl = el;
+            }}
+            class={`${styles.body} ${props.searchable ? styles.searchable : ""}`}
+            style={{ "--select-trigger-w": `${width()}px` }}
+          >
+            <Show when={props.searchable}>
+              <div class={styles.search}>
+                <SearchField
+                  variant="inline"
+                  query={query()}
+                  onQuery={setQuery}
+                  placeholder={props.searchLabel ?? "Search"}
+                  aria-label={props.searchLabel ?? "Search"}
+                  role="combobox"
+                  aria-expanded="true"
+                  aria-controls={listId}
+                  aria-autocomplete="list"
+                  aria-activedescendant={activeId()}
+                  inputRef={(el) => {
+                    searchEl = el;
+                    if (!isCoarsePointer()) {
+                      requestAnimationFrame(() => {
+                        if (!searchEl) return;
+                        searchEl.focus({ preventScroll: true });
+                        const end = searchEl.value.length;
+                        searchEl.setSelectionRange(end, end);
+                      });
+                    }
+                  }}
+                  onKeyDown={(e) => onKeyDown(e, true)}
+                />
+              </div>
+            </Show>
+            <div
+              ref={(el) => {
+                listEl = el;
+                fadeHandle = attachScrollFade(el);
+                attachMenuGlide(el, {
+                  rows: `.${rows.row}:not([aria-disabled="true"])`,
+                  cursor: '[data-active="true"]',
+                });
+                requestAnimationFrame(() => {
+                  if (active() >= 0) reveal(active(), true);
+                });
+              }}
+              id={listId}
+              class={`${rows.scroll} ${styles.list}`}
+              role="listbox"
+              aria-label={props.menuLabel ?? props["aria-label"]}
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              <Show
+                when={visible().length > 0}
+                fallback={<div class={styles.empty}>{props.emptyLabel ?? "No matches"}</div>}
+              >
+                <Keyed each={sections()} by={selectSectionKey}>
+                  {(section) => {
+                    const headingId = `${listId}-g-${section().group?.id ?? ""}`;
+                    const items = (
+                      <Keyed each={section().items} by={(item) => item.option.value}>
+                        {(item) => {
+                          const isSelected = () => item().option.value === props.value;
+                          const icon = createMemo(() => {
+                            const render = props.menuIcon ?? props.icon;
+                            return render ? render(item().option) : null;
+                          });
+                          return (
+                            <div
+                              id={optionId(item().index)}
+                              role="option"
+                              aria-selected={isSelected()}
+                              aria-disabled={item().option.disabled ? "true" : undefined}
+                              class={`${rows.row} ${styles.option} ${isSelected() ? rows.rowActive : ""}`}
+                              data-active={active() === item().index ? "true" : undefined}
+                              onPointerMove={() => {
+                                if (!item().option.disabled) setActive(item().index);
+                              }}
+                              onClick={() => choose(item().option)}
+                            >
+                              <span class={rows.rowLeft}>
+                                <Show when={icon()}>
+                                  {(node) => <span class={styles.icon}>{node()}</span>}
+                                </Show>
+                                <span class={styles.optionMain}>
+                                  <span class={rows.rowLabel}>{item().option.label}</span>
+                                  {props.tag ? props.tag(item().option) : null}
+                                </span>
+                              </span>
+                              <Show when={isSelected()}>
+                                <Check
+                                  size={16}
+                                  strokeWidth={2}
+                                  class={styles.check}
+                                  aria-hidden="true"
+                                />
+                              </Show>
+                            </div>
+                          );
+                        }}
+                      </Keyed>
+                    );
+                    return (
+                      <Show when={section().group} fallback={items}>
+                        {(group) => (
+                          <div role="group" aria-labelledby={headingId} class={styles.group}>
+                            <div id={headingId} class={styles.groupLabel}>
+                              <span class={styles.groupText}>{group().label}</span>
+                            </div>
+                            {items}
+                          </div>
+                        )}
+                      </Show>
+                    );
+                  }}
+                </Keyed>
+              </Show>
+            </div>
+          </div>
+        )}
+      </Popover>
+    </>
+  );
+}

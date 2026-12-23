@@ -1,0 +1,67 @@
+.detail {
+  composes: thin from "../../styles/scroll.module.css";
+  max-height: 260px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: var(--text-secondary);
+}
+
+.section {
+  padding: var(--pad-compact-y) var(--pad-compact-x);
+  white-space: pre-wrap;
+  tab-size: 2;
+  overflow-wrap: anywhere;
+}
+
+.section + .section {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.section[data-kind="heading"] {
+  color: var(--text-primary);
+}
+
+.section[data-kind="error"] {
+  color: var(--danger-text);
+}
+
+.section[data-kind="diff"] {
+  padding-inline: 0;
+}
+
+.key {
+  color: var(--text-muted);
+}
+
+.empty {
+  padding: var(--pad-compact-y) var(--pad-compact-x);
+  font-family: var(--font-sans);
+  color: var(--text-muted);
+}
+
+.line {
+  min-height: 1lh;
+  padding: 0 var(--pad-compact-x) 0 calc(var(--pad-compact-x) + 2ch);
+  text-indent: -2ch;
+}
+
+.line[data-kind="add"] {
+  color: var(--text-primary);
+  background: var(--diff-add-bg);
+}
+
+.line[data-kind="remove"] {
+  color: var(--text-primary);
+  background: var(--diff-del-bg);
+}
+
+.line[data-kind="gap"],
+.line[data-kind="note"] {
+  padding-block: 3px;
+  padding-left: var(--pad-compact-x);
+  text-indent: 0;
+  font-family: var(--font-sans);
+  color: var(--text-muted);
+}

@@ -1,0 +1,207 @@
+import type { FitAddon } from "@xterm/addon-fit";
+import type { ITheme, Terminal } from "@xterm/xterm";
+import { openExternalUrl } from "../links";
+import { prefersReducedMotion } from "../motion/spring";
+import { ARCTIC_INK_TERMINAL_COLORS } from "./terminalProtocol";
+
+const SCROLLBACK_LINES = 5000;
+const TOUCH_SCROLL_SLOP_PX = 6;
+const COLOR_SCHEME_REPORTING_MODE = 2031;
+
+const THEME: ITheme = {
+  ...ARCTIC_INK_TERMINAL_COLORS,
+  cursorAccent: "#11151b",
+  selectionBackground: "rgba(108, 163, 232, 0.32)",
+  scrollbarSliderBackground: "rgba(123, 135, 158, 0.24)",
+  scrollbarSliderHoverBackground: "rgba(123, 135, 158, 0.4)",
+  scrollbarSliderActiveBackground: "rgba(123, 135, 158, 0.5)",
+  black: "#2d343f",
+  red: "#d97886",
+  green: "#65b89e",
+  yellow: "#d4ae6a",
+  blue: "#6ca3e8",
+  magenta: "#c3a6e0",
+  cyan: "#7cc5cf",
+  white: "#c9d0de",
+  brightBlack: "#7b879e",
+  brightRed: "#eea3ae",
+  brightGreen: "#89d1ba",
+  brightYellow: "#e5c88e",
+  brightBlue: "#adc4e3",
+  brightMagenta: "#d9c4f0",
+  brightCyan: "#a6dde5",
+  brightWhite: "#ffffff",
+};
+
+export interface TerminalRenderer {
+  term: Terminal;
+  fit: FitAddon;
+  isQueryReply: () => boolean;
+  dispose: () => void;
+}
+
+const TERMINAL_SHADOW_OVERRIDES = `
+:host {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ren-xterm-mount {
+  width: 100%;
+  height: 100%;
+}
+.scrollbar.vertical > .slider {
+  clip-path: inset(2px 4px round 3px);
+}
+.xterm-helper-textarea {
+  font-size: var(--text-input);
+  letter-spacing: var(--text-input-tracking);
+}
+`;
+
+const shadowStyleSheets = new WeakMap<Document, Map<string, CSSStyleSheet>>();
+
+function applyShadowStyles(root: ShadowRoot, doc: Document, cssText: string): void {
+  let byCss = shadowStyleSheets.get(doc);
+  if (!byCss) {
+    byCss = new Map();
+    shadowStyleSheets.set(doc, byCss);
+  }
+  let sheet = byCss.get(cssText);
+  if (!sheet) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(cssText);
+    byCss.set(cssText, sheet);
+  }
+  root.adoptedStyleSheets = [sheet];
+}
+
+export function createTerminalShadow(
+  host: HTMLElement,
+  cssText: string,
+): { root: ShadowRoot; mount: HTMLDivElement } {
+  const doc = host.ownerDocument;
+  const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+  root.replaceChildren();
+  applyShadowStyles(root, doc, `${cssText}\n${TERMINAL_SHADOW_OVERRIDES}`);
+  const mount = doc.createElement("div");
+  mount.className = "ren-xterm-mount";
+  root.append(mount);
+  return { root, mount };
+}
+
+export async function loadTerminalRenderer() {
+  const [{ Terminal }, { FitAddon }, { WebLinksAddon }, xtermCss] = await Promise.all([
+    import("@xterm/xterm"),
+    import("@xterm/addon-fit"),
+    import("@xterm/addon-web-links"),
+    import("@xterm/xterm/css/xterm.css?inline"),
+  ]);
+
+  return (host: HTMLElement): TerminalRenderer => {
+    const { fontFamily, fontSize } = getComputedStyle(host);
+    const { mount } = createTerminalShadow(host, xtermCss.default);
+    const openLink = (_event: MouseEvent, url: string) => {
+      openExternalUrl(url);
+    };
+    const term = new Terminal({
+      fontFamily,
+      fontSize: parseFloat(fontSize),
+      theme: THEME,
+      scrollback: SCROLLBACK_LINES,
+      cursorBlink: !prefersReducedMotion(),
+      linkHandler: { activate: openLink },
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.loadAddon(new WebLinksAddon(openLink));
+    const isQueryReply = watchQueryReplies(term);
+    term.open(mount);
+    fit.fit();
+    return {
+      term,
+      fit,
+      isQueryReply,
+      dispose: () => {
+        term.dispose();
+        mount.remove();
+      },
+    };
+  };
+}
+
+export function watchQueryReplies({ parser }: Terminal): () => boolean {
+  let replying = false;
+  const answer = () => {
+    replying = true;
+    queueMicrotask(() => {
+      replying = false;
+    });
+    return false;
+  };
+  for (const id of [
+    { final: "c" },
+    { prefix: ">", final: "c" },
+    { final: "n" },
+    { prefix: "?", final: "n" },
+    { intermediates: "$", final: "p" },
+  ]) {
+    parser.registerCsiHandler(id, answer);
+  }
+  parser.registerCsiHandler(
+    { prefix: "?", intermediates: "$", final: "p" },
+    (params) => params[0] === COLOR_SCHEME_REPORTING_MODE || answer(),
+  );
+  parser.registerDcsHandler({ intermediates: "$", final: "q" }, answer);
+  for (const code of [10, 11, 12]) {
+    parser.registerOscHandler(code, (data) => data.trim() === "?" && answer());
+  }
+  return () => replying;
+}
+
+function scrollLines(term: Terminal, lines: number, at: Touch): void {
+  if (term.buffer.active.type === "normal" && term.modes.mouseTrackingMode === "none") {
+    term.scrollLines(lines);
+    return;
+  }
+  term.element?.dispatchEvent(
+    new WheelEvent("wheel", {
+      deltaY: lines,
+      deltaMode: WheelEvent.DOM_DELTA_LINE,
+      clientX: at.clientX,
+      clientY: at.clientY,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+}
+
+export function bindTouchScroll(term: Terminal, host: HTMLElement): () => void {
+  let lastY: number | null = null;
+  let scrolling = false;
+
+  const onStart = (e: TouchEvent) => {
+    lastY = e.touches.length === 1 ? e.touches[0].clientY : null;
+    scrolling = false;
+  };
+  const onMove = (e: TouchEvent) => {
+    if (lastY === null) return;
+    const touch = e.touches[0];
+    const distance = lastY - touch.clientY;
+    if (!scrolling && Math.abs(distance) < TOUCH_SCROLL_SLOP_PX) return;
+    scrolling = true;
+    e.preventDefault();
+    const rowHeight = host.clientHeight / term.rows;
+    const lines = Math.trunc(distance / rowHeight);
+    if (lines === 0) return;
+    lastY -= lines * rowHeight;
+    scrollLines(term, lines, touch);
+  };
+
+  host.addEventListener("touchstart", onStart, { passive: true });
+  host.addEventListener("touchmove", onMove, { passive: false });
+  return () => {
+    host.removeEventListener("touchstart", onStart);
+    host.removeEventListener("touchmove", onMove);
+  };
+}

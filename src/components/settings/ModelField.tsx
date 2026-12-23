@@ -1,0 +1,351 @@
+import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import ChevronDown from "lucide-solid/icons/chevron-down";
+import {
+  registeredDisabledBaseHarnesses,
+  registeredAlternateAccounts,
+} from "../../lib/harnesses/accountRegistry";
+import { groupCatalogByParent } from "../../lib/harnesses/harnessAccounts";
+import {
+  includeCurrentModel,
+  mergeSavedModelsIntoCatalog,
+  MODEL_SEARCH_THRESHOLD,
+} from "../../lib/harnesses/modelPicker";
+import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
+import {
+  pickDefaultModel,
+  resolveModelBrand,
+  resolveModelIconLabel,
+  resolveParentHarness,
+  resolveTargetDisplay,
+  type HarnessCatalogEntry,
+} from "../../lib/harnesses/models";
+import { createModelFieldPlacer } from "../../lib/interaction/placement";
+import { BaseButton } from "../ui/BaseButton";
+import form from "../ui/FormControls.module.css";
+import styles from "./ModelField.module.css";
+import { ModelIcon } from "../ui/ModelIcon";
+import { ModelPickerBody, type ModelPickerSpecialOption } from "../ui/ModelPickerBody";
+import { Popover } from "../ui/Popover";
+import selectStyles from "../ui/Select.module.css";
+import { TargetLabel } from "../ui/TargetLabel";
+
+export interface ModelFieldTarget {
+  provider: string;
+  model?: string | null;
+}
+
+interface ModelFieldCommonProps {
+  id?: string;
+  catalog: readonly HarnessCatalogEntry[];
+  disabled?: boolean;
+  menuLabel?: string;
+  "aria-describedby"?: string;
+}
+
+interface CombinedModelFieldProps extends ModelFieldCommonProps {
+  mode: "combined";
+  value: ModelFieldTarget | null;
+  saved?: ReadonlyArray<ModelFieldTarget | null | undefined>;
+  emptyLabel: string;
+  emptyDetail?: string;
+  isModelDisabled?: (harness: string, modelId: string) => boolean;
+  onSelect: (pick: { provider: string; model: string } | null) => void;
+}
+
+interface SingleModelFieldProps extends ModelFieldCommonProps {
+  mode: "single";
+  harnessId: string;
+  entry: HarnessCatalogEntry | null;
+  value: string;
+  defaultLabel?: string;
+  onSelect: (modelId: string) => void;
+}
+
+type ModelFieldProps = CombinedModelFieldProps | SingleModelFieldProps;
+
+export function ModelField(props: ModelFieldProps) {
+  const [open, setOpen] = createSignal(false);
+  const [width, setWidth] = createSignal(0);
+
+  let triggerEl: HTMLButtonElement | undefined;
+  let bodyEl: HTMLDivElement | undefined;
+
+  const isCombined = () => props.mode === "combined";
+
+  const disabledHarnessIds = createMemo(
+    () =>
+      new Set([
+        ...registeredDisabledBaseHarnesses(),
+        ...registeredAlternateAccounts()
+          .filter((account) => account.enabled === false)
+          .map((account) => account.id),
+      ]),
+  );
+
+  const combinedEntries = createMemo<readonly HarnessCatalogEntry[]>(() => {
+    if (props.mode !== "combined") return [];
+    const saved = [props.value, ...(props.saved ?? [])];
+    return mergeSavedModelsIntoCatalog(props.catalog, saved, disabledHarnessIds());
+  });
+
+  const singleEntry = createMemo<HarnessCatalogEntry | null>(() => {
+    if (props.mode !== "single") return null;
+    return includeCurrentModel(props.entry, props.harnessId, props.value);
+  });
+
+  const entries = createMemo<readonly HarnessCatalogEntry[]>(() => {
+    if (props.mode === "combined") return combinedEntries();
+    const entry = singleEntry();
+    return entry ? [entry] : [];
+  });
+
+  const combinedParentGroups = createMemo(() =>
+    props.mode === "combined" ? groupCatalogByParent(combinedEntries()) : [],
+  );
+
+  const showHarnessTabs = createMemo(() => {
+    if (props.mode !== "combined") return false;
+    const groups = combinedParentGroups();
+    if (groups.length > 1) return true;
+    const active = props.value?.provider?.trim().toLowerCase();
+    const activeParent = active ? (resolveParentHarness(active) ?? active) : null;
+    return Boolean(
+      groups.length === 1 && activeParent && groups[0].parentHarnessId !== activeParent,
+    );
+  });
+
+  const singleDefaultModelId = createMemo(() =>
+    props.mode === "single" ? (pickDefaultModel(props.entry?.models ?? [])?.id ?? null) : null,
+  );
+
+  const combinedDisplay = createMemo(() => {
+    if (props.mode !== "combined" || !props.value) return null;
+    const resolved = resolveTargetDisplay({
+      harnessId: props.value.provider,
+      modelId: props.value.model,
+      catalog: props.catalog,
+    });
+    if (!props.value.model) {
+      return { ...resolved, modelLabel: "Harness default" };
+    }
+    return resolved;
+  });
+
+  const singleLabel = createMemo(() => {
+    if (props.mode !== "single") return "";
+    if (!props.value) return props.defaultLabel ?? "Harness default";
+    return props.entry?.models.find((model) => model.id === props.value)?.label ?? props.value;
+  });
+
+  const isSingleSearchable = createMemo(
+    () => props.mode === "single" && (singleEntry()?.models.length ?? 0) > MODEL_SEARCH_THRESHOLD,
+  );
+
+  const place = createMemo(() =>
+    createModelFieldPlacer({
+      maxHeight: 360,
+      fixed: showHarnessTabs(),
+    }),
+  );
+
+  const show = () => {
+    if (props.disabled || !triggerEl) return;
+    setWidth(triggerEl.offsetWidth);
+    setOpen(true);
+  };
+
+  const hide = (focusTrigger: boolean) => {
+    setOpen(false);
+    if (focusTrigger) triggerEl?.focus({ preventScroll: true });
+  };
+
+  const onTriggerKeyDown = (e: KeyboardEvent) => {
+    if (e.isComposing || e.defaultPrevented) return;
+    if (!open() && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      show();
+    }
+  };
+
+  createEffect(() => {
+    if (props.disabled && open()) setOpen(false);
+  });
+
+  createEffect(() => {
+    const trigger = triggerEl;
+    if (!open() || !trigger) return;
+    const onScroll = (e: Event) => {
+      if (!(e.target instanceof Element) || !e.target.contains(trigger)) return;
+      hide(Boolean(bodyEl?.contains(document.activeElement)));
+    };
+    document.addEventListener("scroll", onScroll, true);
+    onCleanup(() => document.removeEventListener("scroll", onScroll, true));
+  });
+
+  const activeHarnessId = createMemo(() =>
+    props.mode === "combined" ? (props.value?.provider ?? null) : props.harnessId,
+  );
+  const activeModelId = createMemo(() =>
+    props.mode === "combined"
+      ? props.value
+        ? (props.value.model ?? "")
+        : null
+      : props.value || null,
+  );
+
+  const specialOption = createMemo<ModelPickerSpecialOption>(() => {
+    if (props.mode === "combined") {
+      return {
+        label: props.emptyLabel,
+        detail: props.emptyDetail,
+        selected: props.value === null,
+        onSelect: () => {
+          hide(true);
+          props.onSelect(null);
+        },
+      };
+    }
+    const label = props.defaultLabel ?? "Harness default";
+    const defaultId = singleDefaultModelId();
+    return {
+      label,
+      icon: () => (
+        <ModelIcon
+          brand={resolveModelBrand(defaultId, props.harnessId)}
+          label={resolveModelIconLabel(props.catalog, props.harnessId, defaultId)}
+          size={16}
+        />
+      ),
+      selected: !props.value,
+      onSelect: () => {
+        hide(true);
+        props.onSelect("");
+      },
+    };
+  });
+
+  const isModelDisabled = createMemo(() =>
+    props.mode === "combined" ? props.isModelDisabled : undefined,
+  );
+
+  const handleSelectModel = (harnessId: string, modelId: string) => {
+    hide(true);
+    if (props.mode === "combined") props.onSelect({ provider: harnessId, model: modelId });
+    else props.onSelect(modelId);
+  };
+
+  const panelClass = createMemo(() => {
+    if (isCombined() && showHarnessTabs()) return `${styles.panel} ${styles.panelWide}`;
+    if (isSingleSearchable() || isCombined()) return `${styles.panel} ${styles.panelSingle}`;
+    return styles.panel;
+  });
+
+  return (
+    <>
+      <BaseButton
+        ref={(el) => {
+          triggerEl = el;
+        }}
+        id={props.id}
+        class={`${form.input} ${selectStyles.trigger} ${props.disabled ? styles.triggerDisabled : ""}`}
+        aria-disabled={props.disabled || undefined}
+        aria-haspopup="listbox"
+        aria-expanded={open()}
+        aria-describedby={props["aria-describedby"]}
+        onClick={() => (open() ? hide(false) : show())}
+        onKeyDown={onTriggerKeyDown}
+      >
+        <Show
+          when={props.mode === "combined"}
+          fallback={
+            <>
+              <span class={selectStyles.icon}>
+                <ModelIcon
+                  brand={resolveModelBrand(
+                    props.mode === "single" ? props.value || singleDefaultModelId() : null,
+                    props.mode === "single" ? props.harnessId : null,
+                  )}
+                  label={resolveModelIconLabel(
+                    props.catalog,
+                    props.mode === "single" ? props.harnessId : null,
+                    props.mode === "single" ? props.value || singleDefaultModelId() : null,
+                  )}
+                  size={16}
+                />
+              </span>
+              <span class={selectStyles.valueRow}>
+                <span
+                  class={selectStyles.value}
+                  data-tooltip={singleLabel()}
+                  data-tooltip-overflow="true"
+                >
+                  {singleLabel()}
+                </span>
+              </span>
+            </>
+          }
+        >
+          <Show
+            when={combinedDisplay()}
+            fallback={
+              <span class={selectStyles.valueRow}>
+                <span class={selectStyles.value}>
+                  {props.mode === "combined" ? props.emptyLabel : ""}
+                </span>
+                <Show when={props.mode === "combined" && props.emptyDetail}>
+                  {(detail) => (
+                    <span
+                      class={styles.emptyDetail}
+                      data-tooltip={detail()}
+                      data-tooltip-overflow="true"
+                    >
+                      {detail()}
+                    </span>
+                  )}
+                </Show>
+              </span>
+            }
+          >
+            {(display) => (
+              <span class={selectStyles.valueRow}>
+                <TargetLabel display={display()} iconSize={16} class={styles.target} />
+              </span>
+            )}
+          </Show>
+        </Show>
+        <ChevronDown size={14} strokeWidth={1.85} class={selectStyles.chevron} aria-hidden="true" />
+      </BaseButton>
+
+      <Popover
+        when={open()}
+        anchor={() => triggerEl}
+        place={(metrics) => place()(metrics)}
+        portal="dialog"
+        initialFocus={SELECTED_OPTION_FIRST}
+        class={selectStyles.menu}
+        onClose={() => setOpen(false)}
+      >
+        {() => (
+          <div
+            ref={(el) => {
+              bodyEl = el;
+            }}
+            class={panelClass()}
+            style={{ "--model-field-w": `${width()}px` }}
+          >
+            <ModelPickerBody
+              entries={entries()}
+              activeHarnessId={activeHarnessId()}
+              activeModelId={activeModelId()}
+              showHarnessTabs={showHarnessTabs()}
+              specialOption={specialOption()}
+              isModelDisabled={isModelDisabled()}
+              onSelectModel={handleSelectModel}
+              listLabel={props.menuLabel ?? "Select model"}
+            />
+          </div>
+        )}
+      </Popover>
+    </>
+  );
+}

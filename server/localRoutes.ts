@@ -1,0 +1,271 @@
+import fsp from "node:fs/promises";
+import type http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import type { Duplex } from "node:stream";
+import { fileURLToPath } from "node:url";
+import {
+  DEFAULT_DAEMON_URL,
+  formatDaemonAddress,
+  isAllowedHost,
+  resolveStateDir,
+  type ServerMode,
+} from "../src/lib/platform/devServer.ts";
+import {
+  BUNDLE_MANIFEST_FILE,
+  parseBundleManifest,
+  type BundleManifest,
+} from "../src/lib/platform/bundleManifest.ts";
+import {
+  MAX_VOICE_CONFIG_BODY_BYTES,
+  parseVoiceConfigUpdate,
+  parseVoiceTestRequest,
+} from "../src/lib/voice/voiceConfig.ts";
+import { RELEASE_CHECK_URL } from "../src/lib/platform/releaseCheck.ts";
+import { parseRemoteAccessAction, REMOTE_ACCESS_URL } from "../src/lib/platform/remoteAccess.ts";
+import {
+  abortOnClose,
+  hasAllowedOrigin,
+  hasStrictOrigin,
+  isJsonContentType,
+  isLocalRequest,
+  readJsonBody,
+  sendBodyError,
+  sendJson,
+  sendText,
+  type HttpMiddleware,
+} from "./httpUtils.ts";
+import {
+  canonicalDir,
+  handleLocalMediaRoute,
+  macOpener,
+  type LocalOpener,
+} from "./localMediaRoutes.ts";
+import { CliError, isPackageInstall } from "./layout.ts";
+import { createReleaseChecker, isReleaseCheckDisabled } from "./releaseCheck.ts";
+import { createRemoteAccess } from "./remoteAccess.ts";
+import { createVoiceLive, isVoiceLivePath, type ConnectUpstream } from "./voiceLive.ts";
+import { createVoiceService } from "./voiceService.ts";
+import { rejectUpgrade } from "./webSocket.ts";
+
+const MAX_REMOTE_ACCESS_BODY_BYTES = 1024;
+
+export interface LocalRoutesOptions {
+  appDir?: string;
+  bundleManifest?: BundleManifest;
+  stateDir?: string;
+  env?: Readonly<Record<string, string | undefined>>;
+  voiceFetch?: typeof fetch;
+  releaseFetch?: typeof fetch;
+  releaseCheckEnabled?: boolean;
+  voiceLiveConnect?: ConnectUpstream;
+  allowedImageRoots?: readonly string[];
+  openLocal?: LocalOpener | null;
+  daemonUrl?: string;
+  serverMode?: ServerMode;
+  platform?: NodeJS.Platform;
+}
+
+async function readJsonFile<T>(file: string, parse: (raw: unknown) => T, fallback: T): Promise<T> {
+  try {
+    return parse(JSON.parse(await fsp.readFile(file, "utf8")));
+  } catch {
+    return fallback;
+  }
+}
+
+export function createLocalRoutes(options: LocalRoutesOptions = {}): {
+  middleware: HttpMiddleware;
+  close: () => void;
+  upgrade: (
+    req: http.IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    allowedHosts: readonly string[],
+  ) => boolean;
+} {
+  const env = options.env ?? process.env;
+  const homeDir = canonicalDir(os.homedir());
+  const stateDir = canonicalDir(options.stateDir ?? resolveStateDir(env, os.homedir()));
+  const daemonAddress = formatDaemonAddress(options.daemonUrl ?? DEFAULT_DAEMON_URL);
+  const appDir = options.appDir ?? path.join(stateDir, "app");
+  const allowedImageRoots = (
+    options.allowedImageRoots ?? [homeDir, canonicalDir("/tmp"), canonicalDir("/var/folders")]
+  ).map(canonicalDir);
+  const mediaCtx = {
+    allowedImageRoots,
+    mediaRoots: [...allowedImageRoots, canonicalDir(path.join(stateDir, "daemon", "uploads"))],
+    visualsRoot: path.join(stateDir, "visuals"),
+    openLocal:
+      options.openLocal !== undefined
+        ? options.openLocal
+        : process.platform === "darwin"
+          ? macOpener
+          : null,
+  };
+
+  const readBundleManifest = async (): Promise<BundleManifest | null> =>
+    options.bundleManifest ??
+    readJsonFile(path.join(appDir, BUNDLE_MANIFEST_FILE), parseBundleManifest, null);
+
+  const voice = createVoiceService({
+    file: path.join(stateDir, "voice.json"),
+    env,
+    fetch: options.voiceFetch,
+  });
+  const voiceLive = createVoiceLive({
+    read: voice.read,
+    env,
+    connect: options.voiceLiveConnect,
+    onOutcome: voice.noteOutcome,
+  });
+
+  const releaseCheckEnabled =
+    options.serverMode !== "dev" &&
+    (options.releaseCheckEnabled ?? isPackageInstall(fileURLToPath(import.meta.url)));
+
+  const checkRelease = createReleaseChecker({
+    cacheFile: path.join(stateDir, "release-check.json"),
+    disabled: !releaseCheckEnabled || isReleaseCheckDisabled(env),
+    fetch: options.releaseFetch,
+  });
+
+  const remoteAccess = createRemoteAccess({
+    env,
+    serverMode: options.serverMode ?? null,
+    platform: options.platform,
+  });
+
+  const remoteAccessRoute = (req: http.IncomingMessage, res: http.ServerResponse): void => {
+    const port = req.socket.localPort;
+    if (!port) return sendText(res, 400, "Bad request");
+    const sendFailure = (err: unknown) =>
+      err instanceof CliError
+        ? sendJson(res, 502, { error: err.message })
+        : sendText(res, 500, "Internal error");
+    if (req.method === "GET") {
+      if (!hasAllowedOrigin(req)) return sendText(res, 403, "Forbidden");
+      void remoteAccess
+        .status(port, isLocalRequest(req))
+        .then((status) => sendJson(res, 200, status), sendFailure);
+      return;
+    }
+    if (req.method !== "POST") return sendText(res, 405, "Method not allowed");
+    if (!hasStrictOrigin(req) || !isLocalRequest(req)) return sendText(res, 403, "Forbidden");
+    if (!isJsonContentType(req.headers["content-type"]))
+      return sendText(res, 415, "Expected application/json");
+    void readJsonBody(req, MAX_REMOTE_ACCESS_BODY_BYTES).then(
+      (body) => {
+        const action = parseRemoteAccessAction(body);
+        if (!action) return sendJson(res, 400, { error: "Invalid remote access request" });
+        remoteAccess.act(action, port).then((result) => sendJson(res, 200, result), sendFailure);
+      },
+      (err) => sendBodyError(res, err, "Invalid remote access request"),
+    );
+  };
+
+  const routeRequest: HttpMiddleware = (req, res, next) => {
+    let url: URL;
+    try {
+      url = new URL(req.url || "/", "http://localhost");
+    } catch {
+      return sendText(res, 400, "Bad request");
+    }
+
+    if (url.pathname === REMOTE_ACCESS_URL) return remoteAccessRoute(req, res);
+
+    if (url.pathname === "/api/bundle-manifest") {
+      if (!hasAllowedOrigin(req)) return sendText(res, 403, "Forbidden");
+      if (req.method !== "GET") return sendText(res, 405, "Method not allowed");
+      void readBundleManifest().then((manifest) =>
+        manifest ? sendJson(res, 200, manifest) : sendText(res, 404, "Not found"),
+      );
+      return;
+    }
+
+    if (url.pathname === RELEASE_CHECK_URL) {
+      if (!hasAllowedOrigin(req)) return sendText(res, 403, "Forbidden");
+      if (req.method !== "GET") return sendText(res, 405, "Method not allowed");
+      void checkRelease(url.searchParams.get("force") === "1").then((release) =>
+        sendJson(res, 200, release),
+      );
+      return;
+    }
+
+    if (url.pathname === "/api/daemon") {
+      if (!hasAllowedOrigin(req)) return sendText(res, 403, "Forbidden");
+      if (req.method !== "GET") return sendText(res, 405, "Method not allowed");
+      return sendJson(res, 200, {
+        address: daemonAddress,
+        ...(options.serverMode && { serverMode: options.serverMode }),
+      });
+    }
+
+    if (url.pathname === "/api/voice-config") {
+      if (req.method === "GET") {
+        if (!hasAllowedOrigin(req)) return sendText(res, 403, "Forbidden");
+        void voice
+          .view()
+          .then((view) => sendJson(res, 200, view))
+          .catch(() => sendText(res, 500, "Internal error"));
+        return;
+      }
+      if (req.method !== "PUT") return sendText(res, 405, "Method not allowed");
+      if (!hasStrictOrigin(req)) return sendText(res, 403, "Forbidden");
+      if (!isJsonContentType(req.headers["content-type"]))
+        return sendText(res, 415, "Expected application/json");
+      void readJsonBody(req, MAX_VOICE_CONFIG_BODY_BYTES).then(
+        (body) => {
+          const update = parseVoiceConfigUpdate(body);
+          if (!update) return sendJson(res, 400, { error: "Invalid voice settings" });
+          voice.update(update).then(
+            (view) => sendJson(res, 200, view),
+            () => sendJson(res, 500, { error: "Couldn't save voice settings." }),
+          );
+        },
+        (err) => sendBodyError(res, err, "Invalid voice settings"),
+      );
+      return;
+    }
+
+    if (url.pathname === "/api/voice-config/test") {
+      if (req.method !== "POST") return sendText(res, 405, "Method not allowed");
+      if (!hasStrictOrigin(req)) return sendText(res, 403, "Forbidden");
+      if (!isJsonContentType(req.headers["content-type"]))
+        return sendText(res, 415, "Expected application/json");
+      const signal = abortOnClose(res);
+      void readJsonBody(req, MAX_VOICE_CONFIG_BODY_BYTES).then(
+        (body) => {
+          const request = parseVoiceTestRequest(body);
+          if (!request) return sendJson(res, 400, { error: "Invalid test request" });
+          voice.test(request, signal).then(
+            (result) => {
+              if (!res.writableEnded && !res.destroyed) sendJson(res, 200, result);
+            },
+            () => sendJson(res, 500, { ok: false, error: "Couldn't run the test" }),
+          );
+        },
+        (err) => sendBodyError(res, err, "Invalid test request"),
+      );
+      return;
+    }
+
+    if (handleLocalMediaRoute(url, req, res, mediaCtx)) return;
+
+    next();
+  };
+
+  return {
+    middleware: routeRequest,
+    close: voiceLive.close,
+    upgrade: (req, socket, head, allowedHosts) => {
+      if (!isVoiceLivePath(req.url)) return false;
+      if (!isAllowedHost(req.headers.host, allowedHosts) || !hasStrictOrigin(req)) {
+        rejectUpgrade(socket, 403, "Forbidden");
+        return true;
+      }
+      voiceLive.accept(req, socket, head);
+      return true;
+    },
+  };
+}

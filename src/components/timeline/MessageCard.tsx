@@ -1,0 +1,180 @@
+import {
+  createMemo,
+  createSignal,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  untrack,
+  type JSX,
+} from "solid-js";
+import type { ArrivalMotion } from "../../lib/timeline/arrivals";
+import {
+  hasCardSelection,
+  shouldToggleThreadMessageButton,
+  shouldToggleThreadMessageCard,
+  type CardClickPoint,
+} from "../../lib/timeline/turns";
+import { Disclosure } from "../ui/Disclosure";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
+import styles from "./TimelineRow.module.css";
+
+export function createArrival(motion: ArrivalMotion | null | undefined) {
+  const [arriving, setArriving] = createSignal(motion ?? null);
+  const settle = (e: AnimationEvent) => {
+    if (e.target === e.currentTarget) setArriving(null);
+  };
+  return { motion: () => arriving() ?? undefined, settle };
+}
+
+const BODY_CLICK_DELAY_MS = 240;
+
+interface MessageCardPeek {
+  threadId: string;
+  label: string;
+}
+
+export function MessageCard(props: {
+  bodyId: string;
+  expandable: boolean;
+  toggleLabel: (open: boolean) => string;
+  head: JSX.Element;
+  preview?: string | null;
+  peek?: MessageCardPeek | null;
+  arrival?: ArrivalMotion | null;
+  holdPosition?: (apply: () => void) => void;
+  initialOpen?: boolean;
+  children?: JSX.Element;
+}) {
+  const [open, setOpen] = createSignal(untrack(() => props.initialOpen ?? false));
+  const arrival = createArrival(untrack(() => props.arrival));
+  const expandable = createMemo(() => props.expandable);
+  const holdPosition = createMemo(() => props.holdPosition);
+  let cardEl: HTMLDivElement | undefined;
+  let pressStart: CardClickPoint | null = null;
+  let pendingToggle: number | null = null;
+  const cancelPendingToggle = () => {
+    if (pendingToggle !== null) {
+      window.clearTimeout(pendingToggle);
+      pendingToggle = null;
+    }
+  };
+  onCleanup(cancelPendingToggle);
+  const toggle = () => {
+    cancelPendingToggle();
+    const apply = () => setOpen((value) => !value);
+    const hold = holdPosition();
+    if (hold) hold(apply);
+    else apply();
+  };
+  return (
+    <div
+      ref={(el) => {
+        cardEl = el;
+      }}
+      class={styles.threadMessageCard}
+      data-expandable={expandable() ? "true" : undefined}
+      data-open={open() ? "true" : undefined}
+      data-arrive={arrival.motion()}
+      onPointerDown={(e) => {
+        cancelPendingToggle();
+        pressStart =
+          expandable() && e.button === 0
+            ? { x: e.clientX, y: e.clientY, pointerType: e.pointerType }
+            : null;
+      }}
+      onPointerCancel={() => {
+        pressStart = null;
+      }}
+      onClick={(e) => {
+        const start = pressStart;
+        pressStart = null;
+        if (
+          !shouldToggleThreadMessageCard({
+            expandable: expandable(),
+            event: e,
+            pressStart: start,
+            toggleSelector: `.${styles.threadMessageToggle}`,
+            cardEl,
+            selection: window.getSelection(),
+          })
+        ) {
+          return;
+        }
+        if (start?.pointerType === "touch") {
+          toggle();
+          return;
+        }
+        cancelPendingToggle();
+        pendingToggle = window.setTimeout(() => {
+          pendingToggle = null;
+          if (!open() || hasCardSelection(window.getSelection(), cardEl)) return;
+          toggle();
+        }, BODY_CLICK_DELAY_MS);
+      }}
+      onAnimationEnd={arrival.settle}
+      onAnimationCancel={arrival.settle}
+    >
+      <Show when={expandable() || props.peek}>
+        <div class={styles.threadMessageToggleWrap}>
+          <Switch>
+            <Match when={expandable()}>
+              <button
+                type="button"
+                class={styles.threadMessageToggle}
+                aria-expanded={open()}
+                aria-controls={props.bodyId}
+                aria-label={props.toggleLabel(open())}
+                onClick={(e) => {
+                  const start = pressStart;
+                  pressStart = null;
+                  if (
+                    shouldToggleThreadMessageButton({
+                      event: e,
+                      pressStart: start,
+                      cardEl,
+                      selection: window.getSelection(),
+                    })
+                  ) {
+                    toggle();
+                  }
+                }}
+              />
+            </Match>
+            <Match when={props.peek}>
+              {(peek) => (
+                <button
+                  type="button"
+                  class={styles.threadMessageToggle}
+                  data-thread-id={peek().threadId}
+                  data-thread-card=""
+                  data-host-id=""
+                  aria-label={`Peek ${peek().label}`}
+                  data-tooltip={`Peek ${peek().label}`}
+                />
+              )}
+            </Match>
+          </Switch>
+        </div>
+      </Show>
+      <div class={styles.threadMessageSummary}>
+        <div class={styles.threadMessageMain}>
+          <div class={styles.threadMessageHead}>
+            {props.head}
+            <Show when={expandable()}>
+              <DisclosureChevron down open={open()} class={styles.threadMessageChevron} />
+            </Show>
+          </div>
+          <Show when={!open() && props.preview}>
+            <div class={styles.threadMessagePreview}>{props.preview}</div>
+          </Show>
+        </div>
+      </div>
+      <Disclosure open={open() && expandable()} class={styles.threadMessageDisclosure}>
+        <div class={styles.threadMessageBody} id={props.bodyId}>
+          {props.children}
+        </div>
+      </Disclosure>
+    </div>
+  );
+}

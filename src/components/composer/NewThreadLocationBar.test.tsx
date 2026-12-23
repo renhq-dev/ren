@@ -1,0 +1,614 @@
+import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { buildHostOptions, PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
+import {
+  offlineLocationHost as OFFLINE_HOST,
+  type LocationHost,
+} from "../../lib/locations/locationFlow";
+import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
+import type { NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
+import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import { NewThreadLocationBar } from "./NewThreadLocationBar";
+import { stubMatchMedia } from "../../test/domStubs";
+
+const grouped = buildNewThreadCatalog(
+  [
+    {
+      projectId: "ren",
+      projectDisplayName: "ren",
+      projectRootPath: "/Users/h/ren",
+      projectKind: "git",
+    },
+    {
+      projectId: "notes",
+      projectDisplayName: "notes",
+      projectRootPath: "/Users/h/notes",
+      projectKind: "non_git",
+    },
+    {
+      projectId: "fresh",
+      projectDisplayName: "fresh",
+      projectRootPath: "/Users/h/fresh",
+      projectKind: "git",
+    },
+  ] as unknown as RenProject[],
+  [
+    {
+      id: "root",
+      projectId: "ren",
+      projectKind: "git",
+      workspaceKind: "local_checkout",
+      workspaceDirectory: "/Users/h/ren",
+      branch: "main",
+    },
+    {
+      id: "tree",
+      projectId: "ren",
+      projectKind: "git",
+      workspaceKind: "worktree",
+      workspaceDirectory: "/Users/h/.ren-daemon/worktrees/x/sort-fix",
+      worktreeSlug: "sort-fix",
+      branch: "sort-fix",
+    },
+    {
+      id: "notes-root",
+      projectId: "notes",
+      projectKind: "non_git",
+      workspaceKind: "directory",
+      workspaceDirectory: "/Users/h/notes",
+    },
+  ].map((w) => ({
+    projectDisplayName: w.projectId,
+    projectRootPath: `/Users/h/${w.projectId}`,
+    name: w.id,
+    ...w,
+  })) as unknown as RenWorkspace[],
+  [
+    {
+      id: "a1",
+      workspaceId: "tree",
+      title: "readme greeting",
+      updatedAt: "2026-12-13T11:00:00.000Z",
+    },
+    { id: "a2", workspaceId: "root", updatedAt: "2026-12-13T10:00:00.000Z" },
+    { id: "a3", workspaceId: "notes-root", updatedAt: "2026-12-13T09:00:00.000Z" },
+  ] as unknown as RenAgent[],
+);
+
+let dispose: (() => void) | null = null;
+
+function stubAnimate() {
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = (() => {
+    const anim: {
+      onfinish: (() => void) | null;
+      cancel: () => void;
+      addEventListener: () => void;
+    } = {
+      onfinish: null,
+      cancel() {
+        clearTimeout(timer);
+      },
+      addEventListener() {},
+    };
+    const timer = setTimeout(() => anim.onfinish?.(), 0);
+    return anim;
+  }) as never;
+  onTestFinished(() => {
+    Element.prototype.animate = animate;
+  });
+}
+
+beforeEach(() => {
+  stubMatchMedia();
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+const openTarget = () => document.querySelector<HTMLButtonElement>('[data-pill="target"]')!.click();
+const picker = () =>
+  document.querySelector<HTMLElement>('[role="dialog"][aria-label="Choose location"]');
+const row = (text: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) =>
+    b.textContent?.startsWith(text),
+  )!;
+const press = (key: string) =>
+  (document.activeElement ?? document.body).dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+  );
+const type = (input: HTMLInputElement, value: string) => {
+  input.value = value;
+  input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+};
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+const search = () =>
+  document.querySelector<HTMLInputElement>('[aria-label="Search projects or worktrees"]')!;
+const locationsTitle = () =>
+  picker()?.querySelector('[data-column="places"]')?.firstElementChild?.textContent ?? "";
+const expanded = () =>
+  document.querySelector('[data-pill="target"]')!.getAttribute("aria-expanded");
+const sheetView = () => document.querySelector<HTMLElement>("[data-view]")?.dataset.view;
+
+const hosts = (onChange: (value: string) => void, value = PRIMARY_HOST_VALUE) => ({
+  value,
+  label: value === PRIMARY_HOST_VALUE ? "Mac Studio" : "GPU Box",
+  isRemote: value !== PRIMARY_HOST_VALUE,
+  options: buildHostOptions({
+    primaryLabel: "Mac Studio",
+    remoteHosts: [
+      { serverId: "srv_gpu", label: "GPU Box" },
+      { serverId: "srv_lab", label: "Lab Mini" },
+    ],
+  }),
+  onChange,
+});
+
+function mount(
+  location: NewThreadLocation | null,
+  opts: {
+    list?: typeof grouped;
+    isMobile?: boolean;
+    connected?: boolean;
+    host?: Partial<LocationHost>;
+    hostPicker?: Parameters<typeof NewThreadLocationBar>[0]["hostPicker"];
+    hostOnly?: boolean;
+    draftWorktreeOptions?: NewWorktreeOptions | null;
+    onSelectLocation?: (location: NewThreadLocation, options?: NewWorktreeOptions | null) => void;
+  } = {},
+) {
+  stubAnimate();
+  const onSelectLocation = opts.onSelectLocation ?? vi.fn();
+  const fake: LocationHost = {
+    ...OFFLINE_HOST,
+    suggestBranches: vi.fn(async () => []),
+    ...opts.host,
+  };
+  const [loc, setLoc] = createSignal(location);
+  const [wtOpts, setWtOpts] = createSignal<NewWorktreeOptions | null>(
+    opts.draftWorktreeOptions ?? null,
+  );
+  dispose = render(
+    () => (
+      <NewThreadLocationBar
+        catalog={opts.list ?? grouped}
+        location={loc()}
+        chosenLocation={loc()}
+        worktreeOptions={wtOpts()}
+        draftWorktreeOptions={wtOpts()}
+        defaultBaseBranch={(projectId) => (projectId === "ren" ? "main" : null)}
+        host={fake}
+        hostPicker={opts.hostPicker}
+        hostOnly={opts.hostOnly}
+        connected={opts.connected ?? true}
+        isMobile={opts.isMobile ?? true}
+        onSelectLocation={(next, nextOptions) => {
+          setLoc(next);
+          setWtOpts(nextOptions ?? null);
+          onSelectLocation(next, nextOptions);
+        }}
+      />
+    ),
+    document.body,
+  );
+  return { onSelectLocation, fake, wtOpts };
+}
+
+describe("NewThreadLocationBar", () => {
+  it.each([
+    ["root", "ren", "ren/Main checkout"],
+    ["tree", "ren", "ren/sort-fix"],
+    ["notes-root", "notes", "notes"],
+  ])(
+    "names the project and, for Git, its location on one target pill (%s)",
+    (workspaceId, projectId, text) => {
+      mount({ kind: "workspace", workspaceId, projectId }, { isMobile: false });
+      const pills = document.querySelectorAll<HTMLButtonElement>("[data-pill]");
+      expect(pills).toHaveLength(1);
+      expect(pills[0].dataset.pill).toBe("target");
+      expect(pills[0].textContent).toBe(text);
+    },
+  );
+
+  it("shows how far behind the main checkout is after its branch, and nothing when it is current", () => {
+    const open = (behindOfOrigin: number) => {
+      const root = {
+        id: "root",
+        projectId: "ren",
+        projectDisplayName: "ren",
+        projectRootPath: "/Users/h/ren",
+        projectKind: "git",
+        name: "root",
+        workspaceKind: "local_checkout",
+        workspaceDirectory: "/Users/h/ren",
+        branch: "main",
+        gitRuntime: {
+          currentBranch: "main",
+          isDirty: true,
+          aheadBehind: null,
+          aheadOfOrigin: 0,
+          behindOfOrigin,
+        },
+      };
+      const list = buildNewThreadCatalog(
+        [
+          {
+            projectId: "ren",
+            projectDisplayName: "ren",
+            projectRootPath: "/Users/h/ren",
+            projectKind: "git",
+          },
+        ] as unknown as RenProject[],
+        [root] as unknown as RenWorkspace[],
+        [],
+      );
+      mount(
+        { kind: "workspace", workspaceId: "root", projectId: "ren" },
+        { isMobile: false, list },
+      );
+      openTarget();
+      return row("Main checkout");
+    };
+    const stale = open(5);
+    expect(stale.textContent).toBe("Main checkoutmain5 behind");
+    expect(stale.dataset.tooltipDetail).toBe("main, 5 behind\nUncommitted changes");
+    dispose?.();
+    document.body.replaceChildren();
+    expect(open(0).textContent).toBe("Main checkoutmain");
+  });
+
+  it("tags the pill with the host only while a remote host is active", () => {
+    mount(
+      { kind: "worktree", projectId: "ren", label: "ren" },
+      { isMobile: false, hostPicker: hosts(vi.fn()) },
+    );
+    expect(
+      document.querySelector('[data-pill="target"]')!.getAttribute("aria-label"),
+    ).not.toContain("Mac Studio");
+    dispose?.();
+    document.body.replaceChildren();
+    mount(
+      { kind: "worktree", projectId: "ren", label: "ren" },
+      { isMobile: false, hostPicker: hosts(vi.fn(), "srv_gpu") },
+    );
+    const pill = document.querySelector('[data-pill="target"]')!;
+    expect(pill.textContent).toContain("GPU Box");
+    expect(pill.getAttribute("aria-label")).toContain("GPU Box");
+  });
+
+  it("previews a Git project's locations before committing, and commits a second press or a non-Git project", () => {
+    const { onSelectLocation } = mount(
+      { kind: "worktree", projectId: "ren", label: "ren" },
+      { isMobile: false },
+    );
+    openTarget();
+    expect(locationsTitle()).toBe("Location in ren");
+    expect(row("New worktree").getAttribute("aria-current")).toBe("true");
+    expect(row("sort-fix")).toBeTruthy();
+
+    row("Other projects").click();
+    row("fresh").click();
+    expect(locationsTitle()).toBe("Location in fresh");
+    expect(onSelectLocation).not.toHaveBeenCalled();
+    expect(row("fresh").dataset.browsed).toBe("true");
+
+    row("fresh").click();
+    expect(onSelectLocation).toHaveBeenLastCalledWith(
+      { kind: "worktree", projectId: "fresh", label: "fresh" },
+      null,
+    );
+    expect(expanded()).toBe("false");
+
+    openTarget();
+    row("notes").click();
+    expect(onSelectLocation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "workspace", workspaceId: "notes-root", projectId: "notes" }),
+      null,
+    );
+    expect(expanded()).toBe("false");
+  });
+
+  it.each([false, true])(
+    "lists the projects for an unset location even when none has been used yet (mobile: %s)",
+    (isMobile) => {
+      const project = (projectId: string) => ({
+        projectId,
+        projectDisplayName: projectId,
+        projectRootPath: `/Users/h/${projectId}`,
+        projectKind: "git",
+      });
+      const list = buildNewThreadCatalog(
+        [project("ren"), project("fresh")] as unknown as RenProject[],
+        [],
+        [],
+      );
+      const { onSelectLocation } = mount(null, { list, isMobile });
+      expect(document.querySelector('[data-pill="target"]')!.textContent).toBe("Choose project");
+      openTarget();
+      if (isMobile) expect(sheetView()).toBe("list");
+      row("ren").click();
+      row("New worktree").click();
+      expect(onSelectLocation).toHaveBeenCalledExactlyOnceWith(
+        { kind: "worktree", projectId: "ren", label: "ren" },
+        null,
+      );
+      expect(document.querySelector('[data-pill="target"]')!.textContent).toBe("ren/New worktree");
+    },
+  );
+
+  it("commits a location from the second column and closes", () => {
+    const { onSelectLocation, wtOpts } = mount(
+      { kind: "worktree", projectId: "ren", label: "ren" },
+      { isMobile: false, draftWorktreeOptions: { mode: "checkout-pr", prNumber: 412 } },
+    );
+    openTarget();
+    row("Main checkout").click();
+    expect(onSelectLocation).toHaveBeenCalledWith(
+      { kind: "workspace", workspaceId: "root", projectId: "ren", label: "main" },
+      null,
+    );
+    expect(wtOpts()).toBeNull();
+    expect(expanded()).toBe("false");
+    expect(document.querySelector('[data-pill="target"]')!.textContent).toBe("ren/Main checkout");
+  });
+
+  it("searches projects and worktrees together, then clears the query before closing on Escape", async () => {
+    mount(
+      { kind: "workspace", workspaceId: "notes-root", projectId: "notes" },
+      { isMobile: false },
+    );
+    openTarget();
+    await frame();
+    expect(document.activeElement).toBe(search());
+
+    type(search(), "sort");
+    const projectsColumn = () =>
+      picker()!.querySelector<HTMLElement>('[data-column="places"]')!.previousElementSibling!;
+    expect(projectsColumn().textContent).toContain("ren");
+    expect(projectsColumn().textContent).not.toContain("notes");
+    expect(locationsTitle()).toBe("Location in ren");
+    expect(row("sort-fix")).toBeTruthy();
+
+    type(search(), "notes");
+    expect(locationsTitle()).toBe("Location in notes");
+    expect(row("Directory")).toBeTruthy();
+
+    press("Escape");
+    expect(search().value).toBe("");
+    expect(expanded()).toBe("true");
+    press("Escape");
+    expect(expanded()).toBe("false");
+  });
+
+  it("moves from search into the location column with ArrowDown", async () => {
+    mount(
+      { kind: "directory", projectId: "ren", directoryPath: "/Users/h/ren-hotfix" },
+      { isMobile: false },
+    );
+    openTarget();
+    await frame();
+    press("ArrowDown");
+    expect(document.activeElement?.textContent).toBe("New worktreefrom main");
+    press("ArrowLeft");
+    expect(document.activeElement?.textContent).toBe("ren");
+    press("ArrowRight");
+    expect(document.activeElement?.textContent).toBe("New worktreefrom main");
+  });
+
+  it("switches hosts from the rail inside the picker and shows no host UI on a single host", () => {
+    mount({ kind: "worktree", projectId: "ren", label: "ren" }, { isMobile: false });
+    openTarget();
+    expect(document.querySelector("[data-host-picker]")).toBeNull();
+    dispose?.();
+    document.body.replaceChildren();
+
+    const onChange = vi.fn();
+    mount(
+      { kind: "worktree", projectId: "ren", label: "ren" },
+      { isMobile: false, hostPicker: hosts(onChange) },
+    );
+    expect(document.querySelector("[data-host-picker]")).toBeNull();
+    openTarget();
+    const rail = picker()!.querySelector("[data-host-picker]")!;
+    const radios = [...rail.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    expect(radios.map((r) => r.textContent)).toEqual(["Mac Studio", "GPU Box", "Lab Mini"]);
+    expect(radios[0].getAttribute("aria-checked")).toBe("true");
+    radios[1].click();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("srv_gpu");
+  });
+
+  it("opens From branch or PR in a form and steps back out of it on Escape", async () => {
+    mount({ kind: "worktree", projectId: "ren", label: "ren" }, { isMobile: false });
+    openTarget();
+    row("From branch or PR").click();
+    const form = () => document.querySelector('[role="dialog"][aria-label="New worktree in ren"]');
+    await vi.waitFor(() => expect(form()).not.toBeNull());
+    expect(expanded()).toBe("false");
+    press("Escape");
+    await vi.waitFor(() => expect(form()).toBeNull());
+  });
+
+  it("drills the phone sheet from Projects into a project's locations and its form, and back", async () => {
+    const { onSelectLocation } = mount({ kind: "worktree", projectId: "ren", label: "ren" });
+    openTarget();
+    expect(sheetView()).toBe("places");
+    expect(picker()!.textContent).toContain("Location in ren");
+
+    picker()!.querySelector<HTMLButtonElement>("[data-crumb-back]")!.click();
+    expect(sheetView()).toBe("list");
+    row("Other projects").click();
+    row("fresh").click();
+    expect(sheetView()).toBe("places");
+    expect(picker()!.textContent).toContain("Location in fresh");
+    expect(onSelectLocation).not.toHaveBeenCalled();
+
+    row("From branch or PR").click();
+    await vi.waitFor(() => expect(sheetView()).toBe("form"));
+    press("Escape");
+    expect(sheetView()).toBe("places");
+    row("New worktree").click();
+    expect(onSelectLocation).toHaveBeenLastCalledWith(
+      { kind: "worktree", projectId: "fresh", label: "fresh" },
+      null,
+    );
+  });
+
+  it("keeps the phone sheet search focused while a query moves the sheet between pages", async () => {
+    mount({ kind: "worktree", projectId: "ren", label: "ren" });
+    openTarget();
+    expect(sheetView()).toBe("places");
+    search().focus();
+    type(search(), "zzz");
+    await frame();
+    await frame();
+    expect(sheetView()).toBe("list");
+    expect(document.activeElement).toBe(search());
+    type(search(), "ren");
+    await frame();
+    await frame();
+    expect(sheetView()).toBe("places");
+    expect(document.activeElement).toBe(search());
+  });
+
+  it("puts a host selector in the phone sheet only when another host exists", () => {
+    mount({ kind: "worktree", projectId: "ren", label: "ren" });
+    openTarget();
+    expect(picker()!.querySelector("[data-host-picker]")).toBeNull();
+    dispose?.();
+    document.body.replaceChildren();
+    mount({ kind: "worktree", projectId: "ren", label: "ren" }, { hostPicker: hosts(vi.fn()) });
+    openTarget();
+    expect(picker()!.querySelector("[data-host-picker]")).not.toBeNull();
+  });
+
+  it("renders a host-only pill when no harnesses exist and switches hosts from its menu", async () => {
+    const onChange = vi.fn();
+    mount(
+      { kind: "worktree", projectId: "ren", label: "ren", serverId: "srv_gpu" },
+      { hostOnly: true, isMobile: false, hostPicker: hosts(onChange, "srv_gpu") },
+    );
+    expect(document.querySelector("[data-pill]")).toBeNull();
+    const hostBtn = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Host: GPU Box"]',
+    )!;
+    hostBtn.focus();
+    hostBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await frame();
+    const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+    expect(document.activeElement).toBe(items[0]);
+    press("ArrowUp");
+    expect(document.activeElement).toBe(items[2]);
+    press("Home");
+    expect(document.activeElement).toBe(items[0]);
+    press("l");
+    expect(document.activeElement).toBe(items[2]);
+    items[0].click();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(PRIMARY_HOST_VALUE);
+  });
+
+  it("closes the picker when its trigger is pressed again", () => {
+    mount({ kind: "worktree", projectId: "ren", label: "ren" }, { isMobile: false });
+    const pill = document.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
+    pill.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(pill.getAttribute("aria-expanded")).toBe("true");
+    document.querySelector<HTMLElement>('[role="dialog"] button')!.focus();
+    pill.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    pill.focus();
+    pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(pill.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("retains phone Add project draft across close/reopen and clears it on Cancel", async () => {
+    mount(null);
+    const byName = (name: string) =>
+      [...(picker()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
+        (el) => (el.getAttribute("aria-label") ?? el.textContent?.trim()) === name,
+      );
+    const pathInput = () => picker()?.querySelector<HTMLInputElement>('[data-field="path"]');
+    const openForm = async () => {
+      openTarget();
+      byName("Add project…")!.click();
+      await vi.waitFor(() => expect(pathInput()).toBeTruthy());
+    };
+    await openForm();
+    const form = picker()!.querySelector("form")!;
+    expect(form.querySelectorAll('button[type="submit"]')).toHaveLength(1);
+    type(pathInput()!, "~/Developer/kept");
+    byName("Close location picker")!.click();
+    await vi.waitFor(() => expect(picker()).toBeNull());
+    await openForm();
+    expect(pathInput()!.value).toBe("~/Developer/kept");
+    byName("Cancel")!.click();
+    await vi.waitFor(() => expect(byName("Add project…")).toBeTruthy());
+    byName("Add project…")!.click();
+    await vi.waitFor(() => expect(pathInput()?.value).toBe(""));
+  });
+
+  it("opens the picker with its host rail instead of Add project on an empty host when another host exists", async () => {
+    const onChange = vi.fn();
+    mount(null, {
+      list: buildNewThreadCatalog([], [], []),
+      isMobile: false,
+      hostPicker: hosts(onChange),
+    });
+    expect(document.querySelector('[data-pill="target"]')!.textContent).toContain("Add project");
+    openTarget();
+    await vi.waitFor(() => expect(search()).toBeTruthy());
+    expect(document.querySelector('[data-field="path"]')).toBeNull();
+    const radios = [
+      ...picker()!.querySelectorAll<HTMLButtonElement>('[data-host-picker] [role="radio"]'),
+    ];
+    radios[1].click();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("srv_gpu");
+  });
+
+  it("cues Add project on the first run, adds a typed directory, and keeps the list while offline", async () => {
+    const empty = buildNewThreadCatalog([], [], []);
+    mount(null, { list: empty, isMobile: false, connected: false });
+    const pill = document.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
+    expect(pill.textContent).toContain("Add project");
+    pill.click();
+    await vi.waitFor(() => expect(search()).toBeTruthy());
+    expect(picker()!.textContent).toContain("No projects yet");
+    dispose?.();
+    document.body.replaceChildren();
+
+    const { fake, onSelectLocation } = mount(null, {
+      list: empty,
+      isMobile: false,
+      host: {
+        addProject: vi.fn(async (path: string) => ({
+          kind: "directory" as const,
+          directoryPath: path,
+        })),
+        suggestDirectories: vi.fn(async () => ["/Users/h/project", "/Users/h/project-two"]),
+        inspectPath: vi.fn(async (path: string) => ({
+          path,
+          exists: true,
+          isDirectory: true,
+          isGit: true,
+          branch: "main",
+          repoRoot: path,
+        })),
+      },
+    });
+    expect(document.querySelector('[data-pill="target"]')!.getAttribute("aria-label")).toBe(
+      "Add project",
+    );
+    openTarget();
+    await vi.waitFor(() => expect(document.querySelector('[data-field="path"]')).toBeTruthy());
+    type(document.querySelector<HTMLInputElement>('[data-field="path"]')!, "/Users/h/project/");
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(2));
+    expect(fake.inspectPath).toHaveBeenLastCalledWith("/Users/h/project");
+    document.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    await vi.waitFor(() => expect(fake.addProject).toHaveBeenCalledWith("/Users/h/project/"));
+    await vi.waitFor(() => expect(onSelectLocation).toHaveBeenCalled());
+  });
+});

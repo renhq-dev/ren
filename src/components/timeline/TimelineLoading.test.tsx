@@ -1,0 +1,172 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import type { RenAgent } from "@ren/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createOptimisticStore } from "../../lib/composer/optimistic";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { PANE_LOADING_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
+import { SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "../../lib/timeline/timelineSession";
+import { stubMatchMedia } from "../../test/domStubs";
+import { Timeline } from "./Timeline";
+
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  stubMatchMedia();
+  vi.stubGlobal("CSS", { escape: (value: string) => value, supports: () => false });
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  subscriptions.length = 0;
+  arrival = Promise.withResolvers();
+  document.body.replaceChildren();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const page = {
+  epoch: "e1",
+  entries: [
+    {
+      seqStart: 1,
+      seqEnd: 1,
+      timestamp: "2026-12-19T10:00:00.000Z",
+      item: { type: "user_message", text: "Loaded message", messageId: "u1" },
+    },
+  ],
+  window: { maxSeq: 1 },
+  startCursor: { epoch: "e1", seq: 1 },
+  hasOlder: false,
+  agent: { status: "idle" },
+};
+
+let arrival = Promise.withResolvers<unknown>();
+const refetches: Record<string, () => Promise<unknown>> = {
+  loaded: () => Promise.resolve(page),
+  arriving: () => arrival.promise,
+};
+const subscriptions: { id: string; emit: (event: unknown) => void }[] = [];
+const client = {
+  agents: {
+    ref: (id: string) => ({
+      timeline: {
+        subscribe: (emit: (event: unknown) => void) => {
+          subscriptions.push({ id, emit });
+          return Object.assign(() => {}, { ready: Promise.resolve() });
+        },
+        refetch: () => refetches[id]?.() ?? new Promise(() => {}),
+      },
+    }),
+  },
+} as unknown as RenDaemonClient;
+
+function mountThread(initial: string) {
+  const [threadId, setThreadId] = createSignal(initial);
+  dispose = render(
+    () => (
+      <Timeline
+        client={client}
+        threadId={threadId()}
+        thread={{ status: "idle" } as RenAgent}
+        creating={false}
+        creatingStatus={null}
+        optimistic={createOptimisticStore()}
+        connState="connected"
+        bottomInset={0}
+        searchOpen={false}
+        onCloseSearch={() => {}}
+        isMobile={false}
+        refresh={null}
+        historyDiverged={false}
+        onDismissHistoryDiverged={() => {}}
+        onRewind={() => Promise.resolve()}
+        onFork={() => Promise.resolve()}
+      />
+    ),
+    document.body,
+  );
+  return setThreadId;
+}
+
+async function mountLoaded() {
+  const setThreadId = mountThread("loaded");
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Loaded message"));
+  vi.useFakeTimers();
+  return setThreadId;
+}
+
+const spinner = () => document.querySelector('[aria-label="Loading thread"]');
+const loadingPane = () => document.querySelector('div[aria-busy="true"]:has(> div)');
+
+it("spins on a cold thread only after the pane delay", async () => {
+  vi.useFakeTimers();
+  mountThread("stalled");
+  await vi.advanceTimersByTimeAsync(PANE_LOADING_DELAY_MS - 1);
+  expect(spinner()).toBeNull();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(spinner()).not.toBeNull();
+});
+
+it("keeps the loading pane out until the old thread has finished fading", async () => {
+  const setThreadId = await mountLoaded();
+  setThreadId("stalled");
+  await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS - 1);
+  expect(document.body.textContent).toContain("Loaded message");
+  expect([loadingPane(), spinner()]).toEqual([null, null]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(document.body.textContent).not.toContain("Loaded message");
+  expect(loadingPane()?.contains(spinner())).toBe(true);
+});
+
+it("never mounts the loading pane for a thread that arrives while the old one fades", async () => {
+  const setThreadId = await mountLoaded();
+  const mounted: Element[] = [];
+  const observer = new MutationObserver(() =>
+    mounted.push(...[loadingPane()].filter((el) => el !== null)),
+  );
+  observer.observe(document.body, { childList: true, subtree: true });
+  setThreadId("arriving");
+  await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS / 2);
+  arrival.resolve({
+    ...page,
+    entries: [
+      {
+        ...page.entries[0],
+        item: { type: "user_message", text: "Arrived message", messageId: "u2" },
+      },
+    ],
+  });
+  await vi.advanceTimersByTimeAsync(SWITCH_LEAVE_MS);
+  observer.disconnect();
+  expect(document.body.textContent).toContain("Arrived message");
+  expect(mounted).toEqual([]);
+});
+
+it("captions a stalled thread switch from the moment of the switch, not from when the old rows leave", async () => {
+  const setThreadId = await mountLoaded();
+  setThreadId("stalled");
+  await vi.advanceTimersByTimeAsync(SLOW_LOADING_DELAY_MS - 1);
+  expect(spinner()).not.toBeNull();
+  expect(document.body.textContent).not.toContain("Loading thread…");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(document.body.textContent).toContain("Loading thread…");
+});
+
+it("never lets the old thread's Retry reload the thread being opened, up to the end of its fade", async () => {
+  const setThreadId = await mountLoaded();
+  subscriptions.at(-1)!.emit({ event: { type: "error", error: "Live updates failed" } });
+  const inert = (el: HTMLElement | null): boolean =>
+    Boolean(el && (el.inert || inert(el.parentElement)));
+  const retry = () =>
+    [...document.querySelectorAll("button")].find((el) => el.textContent === "Retry" && !inert(el));
+  expect(retry()).toBeDefined();
+  setThreadId("stalled");
+  for (let waited = 0; waited < SWITCH_HOLD_MS + SWITCH_LEAVE_MS; waited += 50) {
+    retry()?.click();
+    await vi.advanceTimersByTimeAsync(50);
+  }
+  expect(subscriptions.map(({ id }) => id)).toEqual(["loaded", "stalled"]);
+  expect(retry()).toBeUndefined();
+});

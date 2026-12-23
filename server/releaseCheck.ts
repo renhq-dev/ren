@@ -1,0 +1,88 @@
+import fsp from "node:fs/promises";
+import {
+  parseReleaseCheck,
+  readReleaseVersion,
+  type ReleaseCheck,
+} from "../src/lib/platform/releaseCheck.ts";
+import { isRecord } from "../src/lib/records.ts";
+import { writeJsonAtomic } from "./httpUtils.ts";
+
+export const RELEASE_URL = "https://registry.npmjs.org/renhq/latest";
+export const RELEASE_TTL_MS = 24 * 60 * 60 * 1000;
+export const UNPUBLISHED_TTL_MS = 60 * 60 * 1000;
+const RELEASE_TIMEOUT_MS = 5000;
+
+type SavedRelease = ReleaseCheck & { checkedAt: number };
+
+interface ReleaseCheckerOptions {
+  cacheFile: string;
+  disabled: boolean;
+  fetch?: typeof fetch;
+  now?: () => number;
+}
+
+export function isReleaseCheckDisabled(env: Readonly<Record<string, string | undefined>>): boolean {
+  return ["1", "true"].includes(env.REN_NO_UPDATE_CHECK?.trim().toLowerCase() ?? "");
+}
+
+export function createReleaseChecker(options: ReleaseCheckerOptions) {
+  const fetcher = options.fetch ?? fetch;
+  const now = options.now ?? Date.now;
+  let saved: SavedRelease | null = null;
+  let inFlight: Promise<SavedRelease> | null = null;
+
+  const readSaved = async (): Promise<SavedRelease | null> => {
+    if (saved) return saved;
+    try {
+      const file = parseReleaseCheck(JSON.parse(await fsp.readFile(options.cacheFile, "utf8")));
+      if (file?.checkedAt != null) saved ??= { ...file, checkedAt: file.checkedAt };
+    } catch {
+      return saved;
+    }
+    return saved;
+  };
+
+  const isFresh = (release: SavedRelease): boolean => {
+    const age = now() - release.checkedAt;
+    return age >= 0 && age < (release.notPublished ? UNPUBLISHED_TTL_MS : RELEASE_TTL_MS);
+  };
+
+  const requestLatest = async (): Promise<SavedRelease> => {
+    const res = await fetcher(RELEASE_URL, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(RELEASE_TIMEOUT_MS),
+    });
+    if (res.status === 404) return { latestVersion: null, checkedAt: now(), notPublished: true };
+    if (!res.ok) throw new Error(`npm answered ${res.status}`);
+    const body: unknown = await res.json();
+    const latestVersion = readReleaseVersion(isRecord(body) ? body.version : null);
+    if (!latestVersion) throw new Error("npm sent an invalid version");
+    return { latestVersion, checkedAt: now() };
+  };
+
+  const refresh = (): Promise<SavedRelease> => {
+    inFlight ??= requestLatest()
+      .then(async (release) => {
+        saved = release;
+        await writeJsonAtomic(options.cacheFile, release).catch(() => {});
+        return release;
+      })
+      .finally(() => {
+        inFlight = null;
+      });
+    return inFlight;
+  };
+
+  return async (force: boolean): Promise<ReleaseCheck> => {
+    if (options.disabled) return { latestVersion: null, checkedAt: null, disabled: true };
+    const known = await readSaved();
+    if (known && !force && isFresh(known)) return known;
+    try {
+      return await refresh();
+    } catch (err) {
+      if (known && !force) return known;
+      const error = err instanceof Error ? err.message : String(err);
+      return { latestVersion: null, checkedAt: null, ...known, error };
+    }
+  };
+}

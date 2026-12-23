@@ -1,0 +1,174 @@
+import { createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
+import RotateCcw from "lucide-solid/icons/rotate-ccw";
+import Split from "lucide-solid/icons/split";
+import X from "lucide-solid/icons/x";
+import { createDelayedPending } from "../../lib/pending";
+import { formatThreadActionError } from "../../lib/threads/threadActions";
+import { formatDuration, formatFullTimestamp, formatRelativeTime } from "../../lib/timeline/turns";
+import { Button } from "../ui/Button";
+import { CopyButton } from "./CopyButton";
+import styles from "./TurnFooter.module.css";
+
+const [nowTick, setNowTick] = createSignal(Date.now());
+if (typeof window !== "undefined") {
+  window.setInterval(() => setNowTick(Date.now()), 30_000);
+}
+
+interface TurnFooterProps {
+  text: string;
+  align?: "left" | "right";
+  timestamp?: string;
+  durationMs?: number;
+  onRewind?: () => void;
+  rewindBlocked?: string | null;
+  onFork?: () => Promise<void>;
+  forkBlocked?: string | null;
+  arrive?: boolean;
+  fork?: ForkRun;
+}
+
+export function createForkRun() {
+  const [forking, setForking] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  const run = async (fork: () => Promise<void>) => {
+    if (forking()) return;
+    setForking(true);
+    setError(null);
+    try {
+      await fork();
+    } catch (err) {
+      if (!disposed) setError(formatThreadActionError("fork", err));
+    } finally {
+      if (!disposed) setForking(false);
+    }
+  };
+
+  return { forking, error, setError, run };
+}
+
+type ForkRun = ReturnType<typeof createForkRun>;
+
+function ForkButton(props: { blocked?: string | null; run: ForkRun; onFork: () => Promise<void> }) {
+  const forkSlow = createDelayedPending(() => props.run.forking());
+
+  return (
+    <Button
+      icon
+      size="xs"
+      class={styles.action}
+      disabled={Boolean(props.blocked) || props.run.forking()}
+      pending={forkSlow()}
+      aria-label="Fork from here"
+      data-tooltip={props.blocked || "Fork from here"}
+      onClick={() => void props.run.run(props.onFork)}
+    >
+      <Split size={14} strokeWidth={1.85} />
+    </Button>
+  );
+}
+
+export function TurnFooterReserve() {
+  return <div class={styles.reserve} aria-hidden="true" />;
+}
+
+export function TurnFooter(props: TurnFooterProps) {
+  const fork = untrack(() => props.fork) ?? createForkRun();
+  const meta = createMemo(() => {
+    const rel = formatRelativeTime(props.timestamp, nowTick());
+    const dur = formatDuration(props.durationMs);
+    if (rel && dur) return `${rel}, ${dur}`;
+    return rel || dur;
+  });
+
+  const renderCopyBtn = () => (
+    <Show when={props.text.trim().length > 0}>
+      <CopyButton text={props.text} label="Copy message" />
+    </Show>
+  );
+
+  const renderForkBtn = () => (
+    <Show when={props.onFork}>
+      {(onFork) => <ForkButton blocked={props.forkBlocked} run={fork} onFork={() => onFork()()} />}
+    </Show>
+  );
+
+  const renderMeta = () => (
+    <Show
+      when={fork.error()}
+      fallback={
+        <Show when={meta()}>
+          {(text) => (
+            <span class={styles.meta} data-tooltip={formatFullTimestamp(props.timestamp)}>
+              {text()}
+            </span>
+          )}
+        </Show>
+      }
+    >
+      {(message) => (
+        <>
+          <span
+            class={styles.error}
+            role="alert"
+            data-tooltip={message()}
+            data-tooltip-overflow="true"
+          >
+            {message()}
+          </span>
+          <Button
+            icon
+            size="xs"
+            class={styles.action}
+            aria-label="Dismiss"
+            data-tooltip="Dismiss"
+            onClick={() => fork.setError(null)}
+          >
+            <X size={14} strokeWidth={1.85} />
+          </Button>
+        </>
+      )}
+    </Show>
+  );
+
+  return (
+    <div
+      class={`${styles.footer} ${props.align === "right" ? styles.right : ""}`}
+      data-arrive={untrack(() => props.arrive) ? "" : undefined}
+    >
+      <Show
+        when={props.align === "right"}
+        fallback={
+          <>
+            {renderCopyBtn()}
+            {renderForkBtn()}
+            {renderMeta()}
+          </>
+        }
+      >
+        {renderMeta()}
+        <Show when={props.onRewind}>
+          {(onRewind) => (
+            <Button
+              icon
+              size="xs"
+              class={styles.action}
+              disabled={Boolean(props.rewindBlocked)}
+              aria-label="Rewind to here"
+              data-tooltip={props.rewindBlocked || "Rewind to here"}
+              onClick={() => onRewind()()}
+            >
+              <RotateCcw size={14} strokeWidth={1.85} />
+            </Button>
+          )}
+        </Show>
+        {renderForkBtn()}
+        {renderCopyBtn()}
+      </Show>
+    </div>
+  );
+}

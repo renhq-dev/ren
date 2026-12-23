@@ -1,0 +1,335 @@
+import { createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { Portal } from "solid-js/web";
+import ExternalLink from "lucide-solid/icons/external-link";
+import FileIcon from "lucide-solid/icons/file";
+import {
+  createPreviewIntent,
+  describeExternalLink,
+  isVisibleWithin,
+  type ClipBox,
+  describeFileLink,
+  describeThreadPreview,
+  placeLinkPreview,
+  SHARED_HOVER_CHANNEL,
+  type LinkPreviewText,
+} from "../../lib/interaction/linkPreview";
+import { describeThreadLink, THREAD_LINK_CLASS } from "../../lib/threads/threadLinks";
+import { StateGlyph } from "./StateGlyph";
+import styles from "./LinkPreview.module.css";
+
+const LINK_SELECTOR = "a[href], button[data-file-path], button[data-thread-id]";
+const PREVIEW_SCOPE = `[data-selectable='true'], .${THREAD_LINK_CLASS}`;
+const SCROLL_COOLDOWN_MS = 150;
+
+interface LinkPreviewProps {
+  root: () => HTMLElement | undefined;
+}
+
+function findLink(target: EventTarget | null, root: HTMLElement): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  const link = target.closest<HTMLElement>(LINK_SELECTOR);
+  if (!link || !root.contains(link) || !link.closest(PREVIEW_SCOPE)) return null;
+  return link;
+}
+
+type PreviewSource = LinkPreviewText | { threadRef: string; sourceHostId: string | null };
+
+function describeThread(threadRef: string, sourceHostId: string | null): LinkPreviewText | null {
+  const info = describeThreadLink(threadRef, sourceHostId);
+  return info ? describeThreadPreview(info) : null;
+}
+
+function previewSource(link: HTMLElement): PreviewSource | null {
+  const threadRef = link.dataset.threadId;
+  if (threadRef) {
+    const sourceHostId = link.closest<HTMLElement>("[data-host-id]")?.dataset.hostId || null;
+    return describeThread(threadRef, sourceHostId) ? { threadRef, sourceHostId } : null;
+  }
+  const filePath = link.dataset.filePath;
+  if (filePath) {
+    return describeFileLink({
+      path: filePath,
+      line: Number(link.dataset.fileLine) || null,
+      endLine: Number(link.dataset.fileLineEnd) || null,
+    });
+  }
+  return describeExternalLink(link.getAttribute("href") ?? "");
+}
+
+function fragmentAt(link: HTMLElement, pointerY: number | null): number {
+  if (pointerY === null) return 0;
+  const index = Array.from(link.getClientRects()).findIndex(
+    (r) => pointerY >= r.top && pointerY <= r.bottom,
+  );
+  return Math.max(0, index);
+}
+
+function fragmentRect(link: HTMLElement, fragment: number): DOMRect {
+  const rects = link.getClientRects();
+  return rects[fragment] ?? rects[0] ?? link.getBoundingClientRect();
+}
+
+function clipsAround(link: HTMLElement): ClipBox[] {
+  const clips: ClipBox[] = [
+    { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight },
+  ];
+  for (
+    let node = link.parentElement;
+    node && node !== document.documentElement;
+    node = node.parentElement
+  ) {
+    const { overflowX, overflowY } = getComputedStyle(node);
+    if (overflowX !== "visible" || overflowY !== "visible")
+      clips.push(node.getBoundingClientRect());
+  }
+  return clips;
+}
+
+export function LinkPreview(props: LinkPreviewProps) {
+  const [source, setSource] = createSignal<PreviewSource | null>(null);
+  const text = createMemo(() => {
+    const current = source();
+    return current && "threadRef" in current
+      ? describeThread(current.threadRef, current.sourceHostId)
+      : current;
+  });
+  const [state, setState] = createSignal<"open" | "closed">("closed");
+  const [instant, setInstant] = createSignal(false);
+  let el!: HTMLDivElement;
+  let anchor: { link: HTMLElement; fragment: number; top: number; left: number } | null = null;
+  let scrolling = false;
+  let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+  let startTracking = () => {};
+  let stopTracking = () => {};
+
+  const clearScrollCooldown = () => {
+    clearTimeout(scrollTimer);
+    scrollTimer = undefined;
+    scrolling = false;
+  };
+
+  const markScrolling = () => {
+    scrolling = true;
+    clearTimeout(scrollTimer);
+    scrollTimer = window.setTimeout(() => {
+      scrollTimer = undefined;
+      scrolling = false;
+    }, SCROLL_COOLDOWN_MS);
+  };
+
+  const place = (link: HTMLElement, fragment: number) => {
+    const rect = fragmentRect(link, fragment);
+    const placement = placeLinkPreview(
+      { left: rect.left, top: rect.top, bottom: rect.bottom },
+      { width: el.offsetWidth, height: el.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight },
+    );
+    el.style.left = `${placement.left}px`;
+    el.style.top = `${placement.top}px`;
+    el.style.transformOrigin = `${placement.originX}px ${placement.side === "above" ? "bottom" : "top"}`;
+    el.dataset.side = placement.side;
+    anchor = { link, fragment, top: rect.top, left: rect.left };
+  };
+
+  const close = (immediate: boolean) => {
+    stopTracking();
+    anchor = null;
+    setInstant(immediate);
+    setState("closed");
+  };
+
+  const intent = createPreviewIntent<HTMLElement>({
+    open: (link, immediate, pointerY) => {
+      if (scrolling && pointerY !== null) return false;
+      if (!window.matchMedia("(any-hover: hover)").matches) return false;
+      const next = link.isConnected ? previewSource(link) : null;
+      if (!next) return false;
+      setSource(next);
+      if (state() === "open") {
+        place(link, fragmentAt(link, pointerY));
+      } else {
+        setInstant(true);
+        place(link, fragmentAt(link, pointerY));
+        void getComputedStyle(el).transform;
+      }
+      setInstant(immediate);
+      setState("open");
+      startTracking();
+      return true;
+    },
+    close,
+    stillFocused: (link) => document.activeElement === link && link.matches(":focus-visible"),
+    setTimer: (run, ms) => window.setTimeout(run, ms),
+    clearTimer: (id) => window.clearTimeout(id),
+    now: () => performance.now(),
+    channel: SHARED_HOVER_CHANNEL,
+  });
+
+  onMount(() => {
+    const root = props.root();
+    if (!root) return;
+    const keyRoot = root.closest<HTMLElement>("[role='dialog']") ?? root.closest("main") ?? root;
+    const listeners = new AbortController();
+    const passive = { passive: true, signal: listeners.signal };
+    const capture = { ...passive, capture: true };
+    const dismiss = () => void intent.dismiss();
+    let trackRaf = 0;
+
+    const track = () => {
+      trackRaf = 0;
+      if (!anchor) return;
+      const { link, fragment } = anchor;
+      if (!link.isConnected || !root.contains(link)) {
+        intent.dismiss();
+        return;
+      }
+      const rect = fragmentRect(link, fragment);
+      if (!isVisibleWithin(rect, clipsAround(link))) {
+        intent.dismiss();
+        return;
+      }
+      if (Math.abs(rect.top - anchor.top) > 0.5 || Math.abs(rect.left - anchor.left) > 0.5) {
+        setInstant(true);
+        place(link, fragment);
+      }
+    };
+
+    const requestTrack = () => {
+      if (!trackRaf) trackRaf = requestAnimationFrame(track);
+    };
+
+    startTracking = () => {
+      stopTracking();
+      const mutations = new MutationObserver(requestTrack);
+      mutations.observe(root, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+      });
+      const resizes = new ResizeObserver(requestTrack);
+      resizes.observe(root);
+      root.addEventListener("load", requestTrack, capture);
+      stopTracking = () => {
+        mutations.disconnect();
+        resizes.disconnect();
+        root.removeEventListener("load", requestTrack, { capture: true });
+        cancelAnimationFrame(trackRaf);
+        trackRaf = 0;
+        stopTracking = () => {};
+      };
+    };
+
+    const leave = (link: HTMLElement | null, to: EventTarget | null) => {
+      if (!link || (to instanceof Node && link.contains(to))) return;
+      intent.leave(link);
+    };
+
+    root.addEventListener(
+      "pointerover",
+      (e) => {
+        if (e.pointerType !== "mouse" || scrolling) return;
+        const link = findLink(e.target, root);
+        if (link) {
+          intent.hover(link, e.clientY);
+          return;
+        }
+        const shown = intent.shown();
+        if (shown) intent.leave(shown);
+      },
+      passive,
+    );
+    root.addEventListener(
+      "pointerout",
+      (e) => {
+        if (e.pointerType === "mouse") leave(findLink(e.target, root), e.relatedTarget);
+      },
+      passive,
+    );
+    root.addEventListener(
+      "focusin",
+      (e) => {
+        const link = findLink(e.target, root);
+        if (link?.matches(":focus-visible")) intent.focus(link);
+      },
+      passive,
+    );
+    root.addEventListener(
+      "focusout",
+      (e) => leave(findLink(e.target, root), e.relatedTarget),
+      passive,
+    );
+    root.addEventListener("pointerdown", dismiss, capture);
+    root.addEventListener("click", dismiss, capture);
+    keyRoot.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+        if (intent.dismiss()) e.preventDefault();
+      },
+      { capture: true, signal: listeners.signal },
+    );
+    window.addEventListener(
+      "scroll",
+      (e) => {
+        markScrolling();
+        const link = intent.target();
+        const scrolled = e.target;
+        if (
+          link &&
+          (scrolled === document || (scrolled instanceof Node && scrolled.contains(link)))
+        ) {
+          intent.scroll();
+        }
+      },
+      capture,
+    );
+    window.addEventListener("resize", dismiss, passive);
+    window.addEventListener("blur", dismiss, passive);
+
+    onCleanup(() => {
+      listeners.abort();
+      clearScrollCooldown();
+      intent.dismiss();
+      stopTracking();
+      startTracking = () => {};
+    });
+  });
+
+  return (
+    <Portal>
+      <div
+        ref={(node) => {
+          el = node;
+        }}
+        class={styles.preview}
+        data-state={state()}
+        data-kind={text()?.kind}
+        data-instant={instant() ? "" : undefined}
+        aria-hidden="true"
+      >
+        <span class={styles.glass} aria-hidden="true" />
+        <Switch fallback={<ExternalLink size={11} strokeWidth={2} class={styles.icon} />}>
+          <Match when={text()?.kind === "thread"}>
+            <Show when={text()?.glyph}>
+              {(glyph) => (
+                <StateGlyph kind={glyph().kind} model={glyph().model} harness={glyph().harness} />
+              )}
+            </Show>
+          </Match>
+          <Match when={text()?.kind === "file"}>
+            <FileIcon size={11} strokeWidth={2} class={styles.icon} />
+          </Match>
+        </Switch>
+        <span class={styles.target}>
+          <Show when={text()?.head}>
+            <span class={styles.head}>{text()?.head}</span>
+          </Show>
+          <Show when={text()?.tail}>
+            <span class={styles.tail}>{text()?.tail}</span>
+          </Show>
+        </span>
+      </div>
+    </Portal>
+  );
+}

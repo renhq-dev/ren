@@ -1,0 +1,97 @@
+.panel {
+  --dialog-w: 440px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.body {
+  composes: body from "../../styles/scroll.module.css";
+  touch-action: pan-y;
+  padding: var(--pad-surface-y) var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.body > * {
+  flex-shrink: 0;
+}
+
+.preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  margin: 0 var(--pad-row-x);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.options {
+  --row-hit-gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-inline);
+}
+
+.options > label {
+  position: relative;
+  isolation: isolate;
+}
+
+.options > label::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--row-hit-gap, var(--gap-list)) / -2 - 1px) -1px;
+  z-index: -1;
+}
+
+.scope {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 var(--pad-row-x);
+  overflow-wrap: anywhere;
+}
+
+.scopeLabel {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.scopeDescription {
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
+.banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  margin: 0 var(--pad-row-x);
+  padding: var(--pad-compact-y) var(--pad-compact-x);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--danger-soft);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.bannerIcon {
+  composes: firstLineIcon from "../../styles/layout.module.css";
+  grid-column: 1;
+  grid-row: 1;
+  color: var(--danger);
+}
+
+.bannerText {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.error {
+  margin: 0 var(--pad-row-x);
+}

@@ -1,0 +1,164 @@
+import { createMemo, createSignal, onCleanup, Show, splitProps } from "solid-js";
+import Ellipsis from "lucide-solid/icons/ellipsis";
+import ExternalLink from "lucide-solid/icons/external-link";
+import FolderOpen from "lucide-solid/icons/folder-open";
+import { createCopyFeedback } from "../../lib/copyFeedback";
+import { placeClippedMenu, type Place } from "../../lib/interaction/placement";
+import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import { formatHomePath, openLocalPath } from "../../lib/links";
+import { Button, type ButtonProps } from "./Button";
+import { CopyIcon } from "./CopyIcon";
+import rows from "./MenuRows.module.css";
+import { attachMenuGlide } from "./menuGlide";
+import { Popover } from "./Popover";
+import styles from "./FileActions.module.css";
+
+export function CopyPathButton(props: { path: string }) {
+  const feedback = createCopyFeedback();
+  const copied = () => feedback.isCopied();
+  return (
+    <button
+      type="button"
+      class={`${styles.pathButton} ${copied() ? styles.pathCopied : ""}`}
+      data-tooltip={copied() ? "Copied" : props.path}
+      data-tooltip-detail={copied() ? undefined : "Copy path"}
+      aria-label={copied() ? "Copied path" : `Copy path ${props.path}`}
+      onClick={() => void feedback.copy(props.path)}
+    >
+      <span class={styles.pathText}>{formatHomePath(props.path)}</span>
+      <CopyIcon copied={copied()} size={12} />
+    </button>
+  );
+}
+
+interface FileActionsMenuProps extends Pick<ButtonProps, "size" | "variant" | "class" | "style"> {
+  path: string;
+  directory?: boolean;
+  iconSize?: number;
+  place?: Place;
+  triggerRef?: (el: HTMLButtonElement) => void;
+  onError: (message: string | null) => void;
+}
+
+export function FileActionsMenu(props: FileActionsMenuProps) {
+  const [button] = splitProps(props, ["size", "variant", "style"]);
+  const [open, setOpen] = createSignal(false);
+  const path = createMemo(() => props.path);
+  const feedback = createCopyFeedback();
+  let triggerEl: HTMLButtonElement | undefined;
+  let menuEl: HTMLDivElement | undefined;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  const openPath = async (reveal: boolean) => {
+    const target = path();
+    setOpen(false);
+    props.onError(null);
+    try {
+      await openLocalPath(target, reveal);
+    } catch (err) {
+      if (disposed || path() !== target) return;
+      props.onError(err instanceof Error ? err.message : "Couldn't open the file.");
+    }
+  };
+
+  const enterMenu = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowDown" || !open()) return;
+    e.preventDefault();
+    menuEl?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  };
+  const moveInMenu = createRovingFocus({ items: MENU_ITEMS });
+
+  return (
+    <>
+      <Button
+        icon
+        {...button}
+        class={`${styles.menuButton} ${props.class ?? ""}`}
+        ref={(el) => {
+          triggerEl = el;
+          props.triggerRef?.(el);
+        }}
+        aria-label="File actions"
+        data-tooltip="File actions"
+        aria-haspopup="menu"
+        aria-expanded={open()}
+        onClick={() => {
+          feedback.reset();
+          setOpen((current) => !current);
+        }}
+        onKeyDown={enterMenu}
+      >
+        <Ellipsis size={props.iconSize ?? 16} strokeWidth={props.iconSize === 18 ? 2 : 1.85} />
+      </Button>
+      <Popover
+        when={open()}
+        anchor={() => triggerEl}
+        place={props.place ?? placeClippedMenu}
+        onClose={() => setOpen(false)}
+        onKeyDown={moveInMenu}
+        class={styles.menu}
+        role="menu"
+        aria-label="File actions"
+      >
+        {() => (
+          <div
+            ref={(el) => {
+              menuEl = el;
+              attachMenuGlide(el);
+            }}
+            class={rows.scroll}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              class={rows.row}
+              onClick={() => void feedback.copy(props.path)}
+            >
+              <span class={rows.rowLeft}>
+                <span class={`${rows.rowIcon} ${styles.menuIcon}`}>
+                  <CopyIcon copied={feedback.isCopied()} size={15} checkClass={styles.copyDone} />
+                </span>
+                <span class={rows.rowLabel}>
+                  {feedback.isCopied() ? "Copied path" : "Copy path"}
+                </span>
+              </span>
+            </button>
+            <div class={rows.divider} role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              class={rows.row}
+              onClick={() => void openPath(true)}
+            >
+              <span class={rows.rowLeft}>
+                <FolderOpen size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
+                <span class={rows.rowLabel}>Reveal in Finder</span>
+              </span>
+            </button>
+            <Show when={!props.directory}>
+              <button
+                type="button"
+                role="menuitem"
+                class={rows.row}
+                onClick={() => void openPath(false)}
+              >
+                <span class={rows.rowLeft}>
+                  <ExternalLink
+                    size={15}
+                    strokeWidth={1.85}
+                    class={rows.rowIcon}
+                    aria-hidden="true"
+                  />
+                  <span class={rows.rowLabel}>Open in default app</span>
+                </span>
+              </button>
+            </Show>
+          </div>
+        )}
+      </Popover>
+    </>
+  );
+}

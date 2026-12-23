@@ -1,0 +1,582 @@
+import { describe, expect, it } from "vitest";
+import type { AgentTimelineItem } from "@ren/protocol/agent-types";
+import {
+  fetchTimelineMessagePage,
+  findMatchedOptimisticIds,
+  isVisibleMessageItem,
+  mergeOptimisticItems,
+  mergeTimelineItem,
+  mergeTimelineTailPage,
+  parseUserFiles,
+  reconcileTimelineItems,
+  sameTimelineCursor,
+  shouldRefetchOnEvent,
+  sliceCachedTimelineTail,
+  TIMELINE_TARGET_MESSAGES,
+  toTimelineItem,
+  userVideoSrc,
+  type RawTimelinePageEntry,
+  type RawTimelinePageResult,
+  type TimelineItem,
+  type TimelinePageFetchOptions,
+} from "./timeline";
+import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
+
+const SENDER = "f84e0ba7-38ff-460e-b5e6-c3814fab8bd3";
+const mk = (raw: AgentTimelineItem, seq: number, epoch = "e1", timestamp?: string): TimelineItem =>
+  toTimelineItem(raw, `${epoch}:${seq}`, timestamp, { epoch, seqStart: seq, seqEnd: seq });
+const assistant = (
+  seqStart: number,
+  seqEnd: number,
+  text: string,
+  messageId?: string,
+  epoch = "e1",
+  timestamp?: string,
+) =>
+  toTimelineItem(
+    { type: "assistant_message", text, ...(messageId !== undefined ? { messageId } : {}) },
+    `${epoch}:${seqStart}`,
+    timestamp,
+    { epoch, seqStart, seqEnd },
+  );
+const tool = (
+  seqStart: number,
+  seqEnd: number,
+  callId: string,
+  status = "completed",
+  epoch = "e1",
+  extra: Record<string, unknown> = {},
+) =>
+  toTimelineItem(
+    makeToolCall(callId, { name: "browser.evaluate_script", status, ...extra }),
+    `${epoch}:${seqStart}`,
+    undefined,
+    { epoch, seqStart, seqEnd },
+  );
+
+const liveSwitch: AgentTimelineItem = {
+  type: "provider_switch",
+  fromProvider: "claude",
+  toProvider: "antigravity",
+  fromModel: "claude-opus-5-5",
+  toModel: "gemini-4-neon",
+  context: { includedItems: 64, truncated: true, charCount: 10, budgetChars: 5 },
+};
+
+describe("timeline reducer & reconciliation", () => {
+  it("merges contiguous deltas, isolates noncontiguous blocks, updates tool_call by callId, and classifies events/visibility", () => {
+    const a = toTimelineItem({ type: "assistant_message", text: "Hello ", messageId: "m1" }, "e:1");
+    const b = toTimelineItem({ type: "assistant_message", text: "world", messageId: "m1" }, "e:2");
+    expect(mergeTimelineItem([a], b)[0].text).toBe("Hello world");
+    expect(
+      mergeTimelineItem(
+        [a],
+        toTimelineItem({ type: "assistant_message", text: "next" }, "e:3"),
+        false,
+      ),
+    ).toHaveLength(2);
+
+    const t1 = toTimelineItem(makeToolCall("c1", { name: "shell" }), "e:2");
+    const noncontig = [
+      t1,
+      toTimelineItem({ type: "assistant_message", text: "B", messageId: "m1" }, "e:3"),
+    ].reduce((acc, item) => mergeTimelineItem(acc, item), [a]);
+    expect([noncontig.length, new Set(noncontig.map((m) => m.key)).size]).toEqual([3, 3]);
+    const runningTool = toTimelineItem(
+      makeToolCall("c1", { name: "shell", status: "running" }),
+      "e:2",
+    );
+    const done = mergeTimelineItem(
+      [runningTool],
+      toTimelineItem(
+        makeToolCall("c1", { name: "shell", detail: { type: "shell", command: "pnpm test" } }),
+        "e:4",
+      ),
+    );
+    expect([done.length, done[0].status, done[0].detail?.command]).toEqual([
+      1,
+      "completed",
+      "pnpm test",
+    ]);
+
+    expect(
+      ["turn_completed", "replacement", "rewind", "subscription_restored"].every(
+        shouldRefetchOnEvent,
+      ),
+    ).toBe(true);
+    expect(shouldRefetchOnEvent("timeline")).toBe(false);
+    expect(isVisibleMessageItem(a)).toBe(true);
+    expect(
+      isVisibleMessageItem(toTimelineItem({ type: "assistant_message", text: "  " }, "e:5")),
+    ).toBe(false);
+    expect(isVisibleMessageItem(t1)).toBe(false);
+    expect(isVisibleMessageItem(toTimelineItem({ type: "error", message: "boom" }, "e:6"))).toBe(
+      true,
+    );
+  });
+
+  it("parses user images/attachments and preserves row refs while unchanged", () => {
+    const raw = (size: number): AgentTimelineItem => ({
+      type: "user_message",
+      text: "compare",
+      clientMessageId: "m1",
+      attachments: [
+        {
+          type: "uploaded_file",
+          id: "f1",
+          fileName: "a.log",
+          mimeType: "text/plain",
+          size,
+          path: "/u/a.log",
+        },
+        {
+          type: "uploaded_file",
+          id: "i1",
+          fileName: "a.png",
+          mimeType: "image/png",
+          size: 1,
+          path: "/u/a.png",
+        },
+        { type: "text", mimeType: "text/plain", text: "note" },
+      ],
+    });
+    const item = toTimelineItem(raw(10), "e:1");
+    expect(item.files).toEqual([
+      {
+        id: "f1",
+        path: "/u/a.log",
+        fileName: "a.log",
+        mimeType: "text/plain",
+        kind: "file",
+        size: 10,
+      },
+      { fileName: "Pasted text", kind: "text" },
+    ]);
+    expect(reconcileTimelineItems([item], [toTimelineItem(raw(10), "e:1")])[0]).toBe(item);
+    expect(reconcileTimelineItems([item], [toTimelineItem(raw(11), "e:1")])[0]).not.toBe(item);
+
+    const prevNested = toTimelineItem(
+      makeToolCall("c1", { name: "edit", detail: { args: { lines: [1, 2] } } }),
+      "e:1",
+    );
+    const sameNested = toTimelineItem(
+      makeToolCall("c1", { name: "edit", detail: { args: { lines: [1, 2] } } }),
+      "e:1",
+    );
+    const diffNested = toTimelineItem(
+      makeToolCall("c1", { name: "edit", detail: { args: { lines: [1, 3] } } }),
+      "e:1",
+    );
+    expect(reconcileTimelineItems([prevNested], [sameNested])[0]).toBe(prevNested);
+    expect(reconcileTimelineItems([prevNested], [diffNested])[0]).toBe(diffNested);
+  });
+
+  it("matches optimistic user messages strictly by clientMessageId and retains local previews stably", () => {
+    const opt1 = toTimelineItem(
+      { type: "user_message", text: "ping", clientMessageId: "r1" },
+      "user:r1",
+    );
+    const opt2 = toTimelineItem(
+      { type: "user_message", text: "ping", clientMessageId: "r2" },
+      "user:r2",
+    );
+    const echo = toTimelineItem(
+      { type: "user_message", text: "ping", clientMessageId: "r1", messageId: "r1" },
+      "epoch:50",
+    );
+    expect(echo.key).toBe("user:r1");
+    expect(
+      findMatchedOptimisticIds(
+        [echo],
+        [
+          { id: "r1", item: opt1 },
+          { id: "r2", item: opt2 },
+        ],
+      ),
+    ).toEqual(["r1"]);
+    expect(
+      mergeOptimisticItems(
+        [echo],
+        [
+          { id: "r1", item: opt1 },
+          { id: "r2", item: opt2 },
+        ],
+      ),
+    ).toHaveLength(2);
+
+    const uploaded = toTimelineItem(
+      {
+        type: "user_message",
+        text: "shot",
+        clientMessageId: "img-2",
+        images: [
+          { id: "a", fileName: "a.png", mimeType: "image/png", size: 1, path: "/u/a.png" },
+          { id: "b", fileName: "b.png", mimeType: "image/png", size: 1, path: "/u/b.png" },
+        ],
+      },
+      "user:img-2",
+    );
+    const previews = [{ id: "a", path: "data:image/png;base64,QQ==" }];
+    const hydrated = mergeOptimisticItems([uploaded], [], () => previews);
+    expect(hydrated[0].images?.map((i) => i.path)).toEqual([
+      "data:image/png;base64,QQ==",
+      "/u/b.png",
+    ]);
+    expect(mergeOptimisticItems([uploaded], [], () => previews)[0]).toBe(hydrated[0]);
+  });
+
+  it("reconciles sliding tails, drops retired rows, replaces epochs, and merges duplicate tool keys", () => {
+    const prev = [
+      mk({ type: "user_message", text: "keep" }, 1),
+      mk({ type: "assistant_message", text: "rewound" }, 50),
+    ];
+    const incoming = [mk({ type: "user_message", text: "new" }, 120)];
+    expect(
+      mergeTimelineTailPage(prev, incoming, "e1", 120, false, [
+        { seq: 110, retireFromSeq: 20 },
+      ]).map((x) => x.text),
+    ).toEqual(["keep", "new"]);
+    expect(mergeTimelineTailPage(prev, incoming, "e1", 120, true).map((x) => x.text)).toEqual([
+      "new",
+    ]);
+    expect(sameTimelineCursor({ epoch: "e1", seq: 42 }, { epoch: "e1", seq: 42 })).toBe(true);
+    expect(sameTimelineCursor({ epoch: "e1", seq: 42 }, { epoch: "e2", seq: 42 })).toBe(false);
+
+    const mergedTool = mergeTimelineTailPage(
+      [mk({ type: "user_message", text: "old" }, 1), tool(2, 2, "c1", "running")],
+      [tool(2, 10, "c1", "completed")],
+      "e1",
+      5,
+      false,
+    );
+    expect([mergedTool.length, mergedTool[1].status, mergedTool[1].key]).toEqual([
+      2,
+      "completed",
+      "call:c1",
+    ]);
+
+    const oldEpoch = tool(1, 1, "c-ep", "completed", "e1");
+    const newEpoch = tool(1, 1, "c-ep", "completed", "e2");
+    expect(reconcileTimelineItems([oldEpoch], [newEpoch])[0]).toBe(newEpoch);
+  });
+});
+
+describe("fetchTimelineMessagePage", () => {
+  const toolEntries = (start: number, count: number): RawTimelinePageEntry[] =>
+    Array.from({ length: count }, (_, i) =>
+      makeTimelineEntry(start + i, makeToolCall(`c${start + i}`)),
+    );
+  const message = (seq: number) =>
+    makeTimelineEntry(seq, { type: "assistant_message", text: `m${seq}` });
+  const from = (seq: number, hasOlder = true) => ({ hasOlder, startCursor: { epoch: "e1", seq } });
+
+  it("pages past tool-only pages, honors untilSeq, bridges multi-page tails, and flags unbridgeable gaps", async () => {
+    const pages: Record<string, RawTimelinePageResult> = {
+      tail: makeTimelinePage(toolEntries(201, 100), from(201)),
+      "before:201": makeTimelinePage(
+        [
+          makeTimelineEntry(101, { type: "user_message", text: "first" }),
+          ...toolEntries(102, 98),
+          message(200),
+        ],
+        from(101, false),
+      ),
+    };
+    const calls: TimelinePageFetchOptions[] = [];
+    const res = await fetchTimelineMessagePage(
+      async (opts) => {
+        calls.push(opts);
+        return pages[opts.direction === "tail" ? "tail" : `before:${opts.cursor?.seq}`];
+      },
+      { direction: "tail", minMessages: 2, limit: 100 },
+    );
+    expect(calls).toHaveLength(2);
+    expect([res.items.length, res.minEntrySeq, res.maxEntrySeq, res.hasOlder]).toEqual([
+      200,
+      101,
+      300,
+      false,
+    ]);
+
+    let gapCalls = 0;
+    const gapRes = await fetchTimelineMessagePage(
+      async (opts) => {
+        gapCalls++;
+        const start = opts.direction === "tail" ? 5000 : (opts.cursor?.seq ?? 5000) - 100;
+        return makeTimelinePage([message(start)], from(start));
+      },
+      { direction: "tail", bridgeEpoch: "e1", bridgeToSeq: 100, minMessages: 20 },
+    );
+    expect([gapCalls, gapRes.gapReset, gapRes.startCursor]).toEqual([
+      12,
+      true,
+      { epoch: "e1", seq: 3900 },
+    ]);
+
+    const deep = await fetchTimelineMessagePage(
+      async (opts) => {
+        const start = opts.cursor!.seq - 100;
+        return makeTimelinePage(
+          Array.from({ length: 20 }, (_, i) => message(start + i)),
+          from(start),
+        );
+      },
+      { direction: "before", cursor: { epoch: "e1", seq: 1000 }, untilSeq: 650 },
+    );
+    expect(deep.minEntrySeq).toBe(600);
+  });
+
+  it("guards against stalled cursors, stale epochs, and aborts", async () => {
+    let stuckCalls = 0;
+    const stuck = await fetchTimelineMessagePage(
+      async () => {
+        stuckCalls++;
+        return makeTimelinePage(toolEntries(50, 1), from(50));
+      },
+      { direction: "tail", minMessages: 5 },
+    );
+    expect([stuckCalls, stuck.hasOlder, stuck.startCursor]).toEqual([2, false, null]);
+
+    const stale = await fetchTimelineMessagePage(
+      async () => makeTimelinePage([], { epoch: "e2", staleCursor: true }),
+      { direction: "before", cursor: { epoch: "e1", seq: 50 } },
+    );
+    expect([stale.staleCursor, stale.items]).toEqual([true, []]);
+
+    const aborted = await fetchTimelineMessagePage(
+      async () => makeTimelinePage(toolEntries(10, 1), from(10)),
+      { direction: "tail", minMessages: 5, shouldContinue: () => false },
+    );
+    expect(aborted.aborted).toBe(true);
+  });
+});
+
+describe("timeline markers & incoming agent messages", () => {
+  it("parses switch, compaction, notification markers and preserves reference stability", () => {
+    const prev = [
+      toTimelineItem(liveSwitch, "e:1"),
+      toTimelineItem({ type: "compaction", status: "completed", preTokens: 184000 }, "e:2"),
+      toTimelineItem({ type: "notification", level: "info", message: "Resumed" }, "e:3"),
+    ];
+    expect(prev[0].harnessSwitch).toEqual({
+      fromHarness: "claude",
+      toHarness: "antigravity",
+      fromModel: "claude-opus-5-5",
+      toModel: "gemini-4-neon",
+      context: { includedItems: 64, truncated: true },
+    });
+    expect(prev[1].preTokens).toBe(184000);
+    expect(prev[2].level).toBe("info");
+    expect(
+      toTimelineItem({ type: "compaction", status: "completed", preTokens: 0 }, "e:4").preTokens,
+    ).toBeUndefined();
+    expect(
+      reconcileTimelineItems(prev, [
+        toTimelineItem(liveSwitch, "e:1"),
+        toTimelineItem({ type: "compaction", status: "completed", preTokens: 184000 }, "e:2"),
+        toTimelineItem({ type: "notification", level: "info", message: "Resumed" }, "e:3"),
+      ])[0],
+    ).toBe(prev[0]);
+  });
+
+  it("reads peer and lifecycle messages only from structured fields", () => {
+    const sender = { id: SENDER, serverId: "srv_ci", title: "review" };
+    const call = (item: Record<string, unknown>) => toTimelineItem(makeToolCall("am:1", item), "k");
+    const peer = call({
+      name: "agent_message",
+      agentMessage: { event: "message", sender, text: "Server: srv_x" },
+    });
+    expect(peer.threadMessage).toEqual({
+      event: "message",
+      senderId: SENDER,
+      senderTitle: "review",
+      senderServerId: "srv_ci",
+      text: "Server: srv_x",
+    });
+    expect(isVisibleMessageItem(peer)).toBe(true);
+    const notice = (event: string, fields: Record<string, unknown> = {}) =>
+      call({
+        name: "agent_finished",
+        agentNotification: { event, sender, body: "Done.", ...fields },
+        detail: { type: "plain_text", label: "review", text: "Agent text for the model" },
+      }).threadMessage;
+    expect(notice("finished")).toEqual({
+      event: "finished",
+      senderId: SENDER,
+      senderTitle: "review",
+      senderServerId: "srv_ci",
+      text: "Done.",
+    });
+    expect(notice("permission-required")?.event).toBe("needs_input");
+    expect([notice("errored")?.event, notice("errored", { canceled: true })?.event]).toEqual([
+      "errored",
+      "canceled",
+    ]);
+    expect(notice("closed", { sender: { id: SENDER } })).not.toHaveProperty("senderServerId");
+    expect(
+      notice("closed", { body: "Your subscription to this agent has been removed." })?.text,
+    ).toBe("");
+    expect(
+      notice("closed", { body: "Was archived before your queued message (msg_1) was delivered." })
+        ?.text,
+    ).toBe("Was archived before your queued message (msg_1) was delivered.");
+    expect(
+      notice("errored", {
+        body: `Host srv_ci was removed.\n\nStatus of agent ${SENDER} (review) is unknown.\n\nYour subscription to this agent has been removed.`,
+      })?.text,
+    ).toBe("Host srv_ci was removed.\n\nIts status is unknown.");
+    expect(peer.threadMessage?.text).toBe("Server: srv_x");
+    expect(
+      call({
+        name: "agent_message",
+        agentMessage: {
+          event: "message",
+          sender,
+          text: "Your subscription to this agent has been removed.",
+        },
+      }).threadMessage?.text,
+    ).toBe("Your subscription to this agent has been removed.");
+
+    expect(
+      call({
+        name: "agent_finished",
+        detail: { type: "plain_text", label: "review", text: "All done." },
+      }).threadMessage,
+    ).toBeUndefined();
+  });
+
+  it("builds file chips from message attachments, safely and without its images", () => {
+    const path = "/Volumes/Storage/ren/daemon/uploads/u1/demo.mp4";
+    const files = parseUserFiles([
+      {
+        type: "uploaded_file",
+        id: "clip",
+        fileName: "demo.mp4",
+        mimeType: "video/mp4",
+        size: 9,
+        path,
+      },
+      {
+        type: "uploaded_file",
+        id: "shot",
+        fileName: "shot.png",
+        mimeType: "image/png",
+        size: 1,
+        path: "/u/shot.png",
+      },
+      {
+        type: "uploaded_file",
+        id: "inline",
+        fileName: "a.txt",
+        mimeType: "text/plain",
+        size: 1,
+        path: "data:text/plain,hi",
+      },
+      { type: "text", mimeType: "text/plain", text: "pasted" },
+    ])!;
+    expect(files).toEqual([
+      { id: "clip", path, fileName: "demo.mp4", mimeType: "video/mp4", size: 9, kind: "video" },
+      { fileName: "Pasted text", kind: "text" },
+    ]);
+    expect(userVideoSrc(files[0])).toBe(`/local-video?path=${encodeURIComponent(path)}`);
+    expect(
+      userVideoSrc({ fileName: "x.mp4", kind: "video", path: "//evil.example/x.mp4" }),
+    ).toBeNull();
+  });
+});
+
+describe("sliceCachedTimelineTail", () => {
+  const makeTurns = (count: number): TimelineItem[] => {
+    const out: TimelineItem[] = [];
+    let seq = 1;
+    for (let t = 1; t <= count; t++) {
+      out.push(
+        mk({ type: "user_message", text: `u${t}` }, seq++),
+        mk({ type: "reasoning", text: `r${t}` }, seq++),
+        mk(makeToolCall(`c${t}`), seq++),
+        mk({ type: "assistant_message", text: `a${t}` }, seq++),
+      );
+    }
+    return out;
+  };
+
+  it("keeps identity within budget, cuts on user/thread-message boundaries, keeps leading markers attached, and avoids splitting steered replies", () => {
+    const exact = makeTurns(10);
+    expect(exact.filter(isVisibleMessageItem)).toHaveLength(TIMELINE_TARGET_MESSAGES);
+    expect(sliceCachedTimelineTail(exact).visible).toBe(exact);
+    expect(sliceCachedTimelineTail(exact, 0).visible).toBe(exact);
+
+    const even = makeTurns(15);
+    const sliced = sliceCachedTimelineTail(even, 20);
+    expect([sliced.visible[0].text, sliced.older.at(-1)?.text]).toEqual(["u6", "a5"]);
+
+    const steered: TimelineItem[] = [
+      mk({ type: "user_message", text: "u1" }, 1),
+      mk({ type: "assistant_message", text: "p1", messageId: "m1" }, 2),
+      mk({ type: "user_message", text: "steer" }, 3),
+      mk({ type: "assistant_message", text: "p2", messageId: "m1" }, 4),
+      mk({ type: "user_message", text: "u2" }, 5),
+      mk({ type: "assistant_message", text: "a2", messageId: "m2" }, 6),
+    ];
+    expect(sliceCachedTimelineTail(steered, 3).visible.map((it) => it.seqStart)).toEqual([
+      1, 2, 3, 4, 5, 6,
+    ]);
+
+    const marked: TimelineItem[] = [
+      mk({ type: "user_message", text: "u1" }, 1),
+      mk({ type: "assistant_message", text: "a1" }, 2),
+      mk(liveSwitch, 3),
+      mk({ type: "reasoning", text: "r2" }, 4),
+      mk({ type: "assistant_message", text: "a2" }, 5),
+    ];
+    expect(sliceCachedTimelineTail(marked, 1).visible[0].type).toBe("user_message");
+  });
+
+  it("keeps at least the target messages when the newest turn is short and the one before it is long", () => {
+    const long: TimelineItem[] = [
+      mk({ type: "user_message", text: "u1" }, 1),
+      mk({ type: "assistant_message", text: "a1" }, 2),
+      mk({ type: "user_message", text: "u2" }, 3),
+    ];
+    for (let i = 0; i < 19; i++)
+      long.push(
+        mk({ type: "assistant_message", text: `step${i}` }, 4 + i * 2),
+        mk(makeToolCall(`t${i}`), 5 + i * 2),
+      );
+    long.push(
+      mk({ type: "user_message", text: "u3" }, 100),
+      mk({ type: "assistant_message", text: "a3" }, 101),
+    );
+    const sliced = sliceCachedTimelineTail(long, 20);
+    expect([sliced.older.map((it) => it.text), sliced.visible[0].text]).toEqual([
+      ["u1", "a1"],
+      "u2",
+    ]);
+    expect(sliced.visible.filter(isVisibleMessageItem).length).toBeGreaterThanOrEqual(20);
+  });
+});
+
+describe("mergeTimelineItem anchors", () => {
+  it("appends a chunk to the row its anchor names across tools and turn boundaries, keeping snapshot identity", () => {
+    const chunk = (anchor: number, seqEnd: number, text: string) =>
+      assistant(anchor, seqEnd, text, "m");
+    let live: TimelineItem[] = [];
+    for (const [item, append] of [
+      [chunk(1, 1, "S"), true],
+      [tool(2, 2, "t1", "running"), true],
+      [chunk(1, 3, " E"), true],
+      [tool(2, 4, "t1", "completed"), true],
+      [chunk(1, 5, "."), false],
+      [chunk(6, 6, "New"), false],
+    ] as const) {
+      live = mergeTimelineItem(live, item, append);
+    }
+    expect(live.map((it) => [it.key, it.seqEnd, it.text])).toEqual([
+      ["e1:1", 5, "S E."],
+      ["call:t1", 4, undefined],
+      ["e1:6", 6, "New"],
+    ]);
+    const snap = [chunk(1, 5, "S E."), tool(2, 4, "t1", "completed"), chunk(6, 6, "New")];
+    expect(reconcileTimelineItems(live, snap)[0]).toBe(live[0]);
+  });
+});

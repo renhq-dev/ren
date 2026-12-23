@@ -1,0 +1,2595 @@
+import { batch, createEffect, createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { timelineAtBottom } from "../threads/autoRead";
+import type { OptimisticStore } from "../composer/optimistic";
+import type { RenAgent } from "@ren/client";
+import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import {
+  toTimelineItem,
+  type RawTimelinePageEntry,
+  type RawTimelinePageResult,
+  type TimelineItem,
+  type TimelinePageFetchOptions,
+} from "./timeline";
+import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
+import {
+  applyLiveBatch,
+  createTimelineSession,
+  RECONNECT_HOLD_MS,
+  SWITCH_HOLD_MS,
+  SWITCH_LEAVE_MS,
+  type TimelineSession,
+} from "./timelineSession";
+import {
+  createCachedTimelineWarmer,
+  MAX_CACHED_THREADS,
+  readCachedTimeline,
+  reconcileCachedTimelines,
+} from "./timelineCache";
+import { ARRIVAL_AFTER_MS } from "./threadArrival";
+import { createStageSwitch, STAGE_SETTLE_MS, type StageSwitch } from "../threads/stageSwitch";
+
+type FakeAgent = { status: string; updatedAt?: string };
+
+const EPOCH = "e1";
+let threadCounter = 0;
+const nextThread = () => `thread-${++threadCounter}`;
+
+const user = (seq: number, text = `prompt ${seq}`): RawTimelinePageEntry =>
+  makeTimelineEntry(seq, { type: "user_message", text });
+const reply = (seq: number, text: string): RawTimelinePageEntry =>
+  makeTimelineEntry(seq, { type: "assistant_message", text });
+const users = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => user(from + i));
+const turnEntries = (startTurn: number, endTurn: number): RawTimelinePageEntry[] => {
+  const out: RawTimelinePageEntry[] = [];
+  for (let turn = startTurn; turn <= endTurn; turn++) {
+    const base = (turn - 1) * 4 + 1;
+    out.push(
+      user(base, `prompt ${turn}`),
+      makeTimelineEntry(base + 1, { type: "reasoning", text: `think ${turn}` }),
+      makeTimelineEntry(base + 2, makeToolCall(`call-${turn}`)),
+      reply(base + 3, `reply ${turn}`),
+    );
+  }
+  return out;
+};
+
+function page(
+  entries: RawTimelinePageEntry[],
+  extra: Partial<RawTimelinePageResult<FakeAgent>> = {},
+): RawTimelinePageResult<FakeAgent> {
+  const first = entries[0]?.seqStart;
+  return makeTimelinePage(entries, {
+    startCursor: first === undefined ? null : { epoch: EPOCH, seq: first },
+    agent: { status: "idle" },
+    ...extra,
+  });
+}
+
+interface FakeSub {
+  threadId: string;
+  emit: (event: Record<string, unknown>, meta?: { seq?: number; seqStart?: number }) => void;
+  ready: PromiseWithResolvers<void>;
+  release: ReturnType<typeof vi.fn>;
+}
+interface FakeRequest {
+  threadId: string;
+  opts: TimelinePageFetchOptions;
+  respond: (result: RawTimelinePageResult<FakeAgent>) => void;
+  fail: (err: unknown) => void;
+}
+
+const settle = async () => {
+  for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+};
+const drain = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+const disposers: (() => void)[] = [];
+afterEach(() => {
+  while (disposers.length) disposers.pop()!();
+  vi.useRealTimers();
+});
+
+function mount(
+  initialThread: string,
+  mountOptions: {
+    measure?: (items: readonly TimelineItem[]) => Promise<void>;
+    status?: (threadId: string | null) => RenAgent["status"] | null;
+    connState?: () => DaemonConnState;
+    settled?: (threadId: string) => boolean;
+    draftOpen?: () => boolean;
+    sending?: (threadId: string) => boolean;
+  } = {},
+) {
+  const subs: FakeSub[] = [];
+  const requests: FakeRequest[] = [];
+  const frames = new Map<number, () => void>();
+  let frameId = 0;
+  const statuses: string[] = [];
+  const readyCalls: (string | null)[] = [];
+  const clearStarting = vi.fn();
+  const holdOffset = vi.fn((update: () => void) => update());
+  const holdReadingAnchor = vi.fn((update: () => void) => update());
+  const measured: TimelineItem[][] = [];
+  const landed: string[][] = [];
+  const landedFrom: string[] = [];
+  const land = vi.fn();
+  const follow = vi.fn();
+  const grace = vi.fn();
+  const write = vi.fn();
+  const sync = vi.fn();
+  let stuck = true;
+  const reveals: boolean[] = [];
+
+  const [primaryHost, setPrimaryHost] = createSignal({});
+  const client = {
+    agents: {
+      ref: (threadId: string) =>
+        primaryHost() && {
+          timeline: {
+            subscribe: (handler: (ev: unknown) => void) => {
+              const ready = Promise.withResolvers<void>();
+              const release = vi.fn();
+              subs.push({
+                threadId,
+                ready,
+                release,
+                emit: (event, meta = {}) =>
+                  handler({
+                    agentId: threadId,
+                    event,
+                    epoch: EPOCH,
+                    timestamp: "2026-12-16T00:00:00.000Z",
+                    ...meta,
+                  }),
+              });
+              return Object.assign(() => release(), { ready: ready.promise });
+            },
+            refetch: (opts: TimelinePageFetchOptions) => {
+              const result = Promise.withResolvers<RawTimelinePageResult<FakeAgent>>();
+              requests.push({ threadId, opts, respond: result.resolve, fail: result.reject });
+              return result.promise;
+            },
+          },
+        },
+    },
+  } as unknown as RenDaemonClient;
+
+  const optimistic = {
+    messagesFor: (id: string) => (mountOptions.sending?.(id) ? [{ state: "sending" }] : []),
+    clearStarting,
+  } as unknown as OptimisticStore;
+  const [threadId, setThreadId] = createSignal<string | null>(initialThread);
+  const [refresh, setRefresh] = createSignal<{ threadId: string } | null>(null);
+  const [clientEpoch, setClientEpoch] = createSignal(1);
+  let session!: TimelineSession;
+  let stage: StageSwitch | undefined;
+  let unmount!: () => void;
+
+  createRoot((dispose) => {
+    unmount = () => {
+      session.dispose();
+      dispose();
+    };
+    disposers.push(unmount);
+    const { settled, draftOpen } = mountOptions;
+    if (settled) {
+      stage = createStageSwitch({
+        newThreadOpen: () => draftOpen?.() ?? false,
+        selectedId: threadId,
+        isPending: () => false,
+        sentThreadId: () => null,
+        hasBooted: () => true,
+        reachable: () => true,
+        settled: () => settled(threadId() ?? ""),
+      });
+    }
+    session = createTimelineSession({
+      stage: stage?.gate,
+      client: () => client,
+      clientEpoch,
+      threadId: () => (draftOpen?.() ? null : threadId()),
+      creating: () => false,
+      connState: () => mountOptions.connState?.() ?? "connected",
+      threadStatus: () => mountOptions.status?.(threadId()) ?? null,
+      refresh,
+      optimistic: () => optimistic,
+      onTurnStatusChange: (status) => statuses.push(status),
+      onReadyChange: (id) => readyCalls.push(id),
+      onLiveMessages: () => {},
+      view: {
+        measure: (batchItems) => {
+          measured.push([...batchItems]);
+          return mountOptions.measure ? mountOptions.measure(batchItems) : Promise.resolve();
+        },
+        requestFrame: (run) => {
+          frames.set(++frameId, run);
+          return frameId;
+        },
+        cancelFrame: (id) => frames.delete(id),
+        reveal: (isCurrent, shown, arrive) => {
+          reveals.push(arrive);
+          frames.set(++frameId, () => {
+            if (isCurrent()) shown();
+          });
+        },
+        grace,
+        stick: () => {
+          stuck = true;
+        },
+        write,
+        sync,
+        follow,
+        isStuck: () => stuck,
+        holdOffset,
+        holdReadingAnchor,
+        landLive: (_threadId, items, snapshot) => {
+          landedFrom.push(snapshot ? "snapshot" : "live");
+          landed.push(items.map((item) => `${item.type}:${item.text ?? ""}`));
+          return land;
+        },
+        reset: () => {},
+      },
+    });
+  });
+
+  const flushFrames = () => {
+    while (frames.size > 0) {
+      const [id, run] = frames.entries().next().value!;
+      frames.delete(id);
+      run();
+    }
+  };
+  const live = (seq: number, item: Record<string, unknown>, seqStart?: number) =>
+    subs.at(-1)!.emit({ type: "timeline", item }, { seq, seqStart });
+  const texts = () => session.items().map((item) => `${item.seqStart}:${item.text}`);
+  return {
+    session,
+    stage: stage!,
+    client,
+    subs,
+    requests,
+    statuses,
+    readyCalls,
+    clearStarting,
+    holdOffset,
+    holdReadingAnchor,
+    measured,
+    landed,
+    landedFrom,
+    land,
+    follow,
+    grace,
+    write,
+    sync,
+    reveals,
+    setStuck: (value: boolean) => {
+      stuck = value;
+    },
+    isStuck: () => stuck,
+    flushFrames,
+    live,
+    texts,
+    setThreadId,
+    unmount,
+    resync: () => setRefresh({ threadId: threadId()! }),
+    reconnect: () => setClientEpoch((n) => n + 1),
+    relistHosts: () => setPrimaryHost({}),
+  };
+}
+
+async function loadInitial(
+  t: ReturnType<typeof mount>,
+  entries: RawTimelinePageEntry[],
+  extra = {},
+) {
+  t.subs.at(-1)!.ready.resolve();
+  await settle();
+  t.requests.at(-1)!.respond(page(entries, extra));
+  await settle();
+  t.flushFrames();
+}
+
+async function seedMultiPageThread(t: ReturnType<typeof mount>, networkHasOlder = false) {
+  await loadInitial(t, turnEntries(21, 30), { hasOlder: true });
+  void t.session.loadOlder();
+  t.requests.at(-1)!.respond(page(turnEntries(11, 20), { hasOlder: true }));
+  await settle();
+  void t.session.loadOlder();
+  t.requests.at(-1)!.respond(
+    page(turnEntries(1, 10), {
+      hasOlder: networkHasOlder,
+      startCursor: networkHasOlder ? { epoch: EPOCH, seq: 1 } : null,
+    }),
+  );
+  await settle();
+}
+
+interface SwitchFrame {
+  count: number;
+  ready: boolean;
+  loading: boolean;
+  leaving: boolean;
+}
+
+async function startHeldSwitch() {
+  vi.useRealTimers();
+  const a = nextThread();
+  const b = nextThread();
+  const t = mount(a);
+  await loadInitial(t, [user(1, "from a"), reply(2, "a reply")]);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  const frames: SwitchFrame[] = [];
+  createRoot((dispose) => {
+    disposers.push(dispose);
+    createEffect(() =>
+      frames.push({
+        count: t.session.items().length,
+        ready: t.session.ready(),
+        loading: t.session.loading(),
+        leaving: t.session.leaving(),
+      }),
+    );
+  });
+  t.setThreadId(b);
+  t.subs.at(-1)!.ready.resolve();
+  await drain();
+  const arrive = async (text = "from b") => {
+    t.requests.at(-1)!.respond(page([user(1, text)]));
+    await drain();
+    t.flushFrames();
+  };
+  return { t, a, b, frames, arrive };
+}
+
+const blanked = (frames: SwitchFrame[]) =>
+  frames.some((f) => f.count === 0 || !f.ready || f.loading);
+const isBehind = (t: ReturnType<typeof mount>) => t.session.behind();
+const recovering = (t: ReturnType<typeof mount>) =>
+  !timelineAtBottom({
+    ready: t.session.ready(),
+    failed: t.session.loadError() !== null,
+    recovering: isBehind(t),
+    searching: false,
+    atLatest: true,
+  });
+
+describe("thread switch hold and arrival", () => {
+  it("holds previous thread until SWITCH_HOLD_MS, fades for SWITCH_LEAVE_MS, then clears to loading", async () => {
+    const { t, a, b } = await startHeldSwitch();
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS - 1);
+    expect([
+      t.session.switching(),
+      t.session.leaving(),
+      t.session.renderedThreadId(),
+      t.session.ready(),
+    ]).toEqual([true, false, a, true]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect([t.session.leaving(), t.session.renderedThreadId(), t.session.items().length]).toEqual([
+      true,
+      a,
+      2,
+    ]);
+    await vi.advanceTimersByTimeAsync(SWITCH_LEAVE_MS - 1);
+    expect(t.session.items()).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect([
+      t.session.renderedThreadId(),
+      t.session.items(),
+      t.session.loading(),
+      t.session.ready(),
+      t.session.leaving(),
+    ]).toEqual([b, [], true, false, false]);
+  });
+
+  it.each([150, 500, 740])("swaps directly at %ims without fading or blanking", async (ms) => {
+    const { t, b, frames, arrive } = await startHeldSwitch();
+    await vi.advanceTimersByTimeAsync(ms);
+    await arrive();
+    expect([
+      t.session.renderedThreadId(),
+      t.session.switching(),
+      t.texts(),
+      blanked(frames),
+      frames.some((f) => f.leaving),
+    ]).toEqual([b, false, ["1:from b"], false, false]);
+    expect(t.readyCalls).not.toContain(null);
+  });
+
+  it("recovers a switch landing mid-fade and clears stalled switches to loading until arrival", async () => {
+    const mid = await startHeldSwitch();
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + 40);
+    expect(mid.t.session.leaving()).toBe(true);
+    await mid.arrive();
+    expect([
+      mid.t.session.renderedThreadId(),
+      mid.t.session.leaving(),
+      blanked(mid.frames),
+    ]).toEqual([mid.b, false, false]);
+
+    const stalled = await startHeldSwitch();
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS);
+    expect([stalled.t.session.loading(), stalled.t.readyCalls.at(-1)]).toEqual([true, null]);
+    await stalled.arrive();
+    expect([
+      stalled.t.session.loading(),
+      stalled.t.session.ready(),
+      stalled.t.readyCalls.at(-1),
+    ]).toEqual([false, true, stalled.b]);
+  });
+
+  it("keeps hold timer across reconnect during dim, clears on redirect/reconnect during fade, and waits on resync", async () => {
+    const dim = await startHeldSwitch();
+    await vi.advanceTimersByTimeAsync(500);
+    dim.t.reconnect();
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS - 500);
+    expect(dim.t.session.leaving()).toBe(true);
+
+    const redir = await startHeldSwitch();
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    const c = nextThread();
+    redir.t.setThreadId(c);
+    expect([
+      redir.t.session.renderedThreadId(),
+      redir.t.session.items(),
+      redir.t.session.loading(),
+    ]).toEqual([c, [], true]);
+
+    const fadeRec = await startHeldSwitch();
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    fadeRec.t.reconnect();
+    expect([fadeRec.t.session.leaving(), fadeRec.t.session.loading()]).toEqual([false, true]);
+
+    const resync = await startHeldSwitch();
+    const initial = resync.t.requests.at(-1)!;
+    await vi.advanceTimersByTimeAsync(780);
+    resync.t.resync();
+    await drain();
+    const newer = resync.t.requests.at(-1)!;
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS - 780);
+    initial.respond(page([user(1, "stale")]));
+    await drain();
+    expect([resync.t.session.items(), resync.t.session.loading()]).toEqual([[], true]);
+    newer.respond(page([user(1, "fresh")]));
+    await drain();
+    resync.t.flushFrames();
+    expect(resync.t.texts()).toEqual(["1:fresh"]);
+  });
+
+  it.each([
+    [0, false],
+    [ARRIVAL_AFTER_MS, false],
+    [ARRIVAL_AFTER_MS + 1, true],
+    [SWITCH_HOLD_MS + 40, true],
+    [SWITCH_HOLD_MS + SWITCH_LEAVE_MS, true],
+  ])("at %ims sets arrival reveal=%s", async (ms, expected) => {
+    const { t, arrive } = await startHeldSwitch();
+    await vi.advanceTimersByTimeAsync(ms);
+    await arrive();
+    expect(t.reveals.at(-1)).toBe(expected);
+  });
+
+  it("handles arrival rules for redirected dim, returning to held thread, pinned sent turn, and cached thread after dim", async () => {
+    const { t, a, b, arrive } = await startHeldSwitch();
+    await vi.advanceTimersByTimeAsync(400);
+    t.setThreadId(a);
+    expect(t.reveals.at(-1)).toBe(false);
+
+    t.setThreadId(b);
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(t.session.prepareForSentTurn(a)).toBe(false);
+    expect(t.session.prepareForSentTurn(b)).toBe(true);
+    await arrive();
+    expect([t.session.renderedThreadId(), t.reveals.at(-1)]).toEqual([b, false]);
+
+    t.setThreadId(nextThread());
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    await vi.advanceTimersByTimeAsync(400);
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.reveals.at(-1)]).toEqual([a, true]);
+  });
+});
+
+describe("switches that share the stage", () => {
+  async function startStage(
+    cold: (id: string) => boolean = () => false,
+    sending?: (id: string) => boolean,
+  ) {
+    const a = nextThread();
+    const b = nextThread();
+    const t = mount(b, { settled: (id) => !cold(id), sending });
+    await loadInitial(t, [user(1, "from b")]);
+    t.setThreadId(a);
+    await loadInitial(t, [user(1, "from a"), reply(2, "a reply")]);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const frames: string[] = [];
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      createEffect(() => {
+        const { items, ready, renderedThreadId } = t.session;
+        const frame = `${t.stage.presented().threadId}/${renderedThreadId()}/${items().length > 0}/${ready()}`;
+        if (frames.at(-1) !== frame) frames.push(frame);
+      });
+    });
+    const land = async (entries: RawTimelinePageEntry[]) => {
+      t.subs.at(-1)!.ready.resolve();
+      await drain();
+      t.requests.at(-1)!.respond(page(entries));
+      await drain();
+    };
+    return { t, a, b, frames, land };
+  }
+
+  it("lands a cached thread in one step with the stage, at once or when its details settle", async () => {
+    const warm = await startStage();
+    warm.t.setThreadId(warm.b);
+    expect(warm.frames).toEqual([`${warm.a}/${warm.a}/true/true`, `${warm.b}/${warm.b}/true/true`]);
+
+    vi.useRealTimers();
+    let cold = "";
+    const s = await startStage((id) => id === cold);
+    cold = s.b;
+    s.t.setThreadId(s.b);
+    await vi.advanceTimersByTimeAsync(STAGE_SETTLE_MS - 1);
+    expect([s.t.session.renderedThreadId(), s.t.session.switching(), s.t.texts()[0]]).toEqual([
+      s.a,
+      true,
+      "1:from a",
+    ]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(s.t.texts()).toEqual(["1:from b"]);
+    expect(s.frames).toEqual([`${s.a}/${s.a}/true/true`, `${s.b}/${s.b}/true/true`]);
+  });
+
+  it("keeps a loaded page back until the details settle, then flips once", async () => {
+    let cold = "";
+    const s = await startStage((id) => id === cold);
+    cold = nextThread();
+    s.t.setThreadId(cold);
+    await s.land([user(1, "from c")]);
+    expect([s.t.texts()[0], s.t.stage.presented().threadId]).toEqual(["1:from a", s.a]);
+    await vi.advanceTimersByTimeAsync(STAGE_SETTLE_MS);
+    expect(s.t.texts()).toEqual(["1:from c"]);
+    expect(s.frames).toEqual([`${s.a}/${s.a}/true/true`, `${cold}/${cold}/true/true`]);
+  });
+
+  it("moves the whole stage to a slow thread when its loading state replaces the rows", async () => {
+    const s = await startStage();
+    const slow = nextThread();
+    s.t.setThreadId(slow);
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS - 1);
+    expect(s.t.stage.presented().threadId).toBe(s.a);
+    await vi.advanceTimersByTimeAsync(1);
+    expect([
+      s.t.stage.presented().threadId,
+      s.t.session.renderedThreadId(),
+      s.t.session.loading(),
+    ]).toEqual([slow, slow, true]);
+  });
+
+  it("returns to the thread it still shows without touching its rows or scroll", async () => {
+    const s = await startStage();
+    const [first] = s.t.session.items();
+    s.t.setThreadId(nextThread());
+    await vi.advanceTimersByTimeAsync(100);
+    s.t.write.mockClear();
+    s.t.reveals.length = 0;
+    s.t.setStuck(false);
+    s.t.setThreadId(s.a);
+    expect([
+      s.t.session.items()[0] === first,
+      s.t.session.switching(),
+      s.t.session.ready(),
+      s.t.isStuck(),
+    ]).toEqual([true, false, true, false]);
+    expect([s.t.write.mock.calls.length, s.t.reveals, s.frames]).toEqual([
+      0,
+      [],
+      [`${s.a}/${s.a}/true/true`],
+    ]);
+  });
+
+  it("keeps an empty thread on screen when the reader comes straight back to it", async () => {
+    const s = await startStage();
+    const empty = nextThread();
+    s.t.setThreadId(empty);
+    await s.land([]);
+    s.t.flushFrames();
+    s.t.setThreadId(nextThread());
+    await vi.advanceTimersByTimeAsync(100);
+    s.t.setThreadId(empty);
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS);
+    expect([
+      s.t.session.renderedThreadId(),
+      s.t.session.ready(),
+      s.t.session.loading(),
+      s.t.session.switching(),
+    ]).toEqual([empty, true, false, false]);
+  });
+
+  it("keeps a failed thread's error, with Retry working, when the reader comes straight back to it", async () => {
+    const s = await startStage();
+    const broken = nextThread();
+    s.t.setThreadId(broken);
+    s.t.subs.at(-1)!.ready.resolve();
+    await drain();
+    s.t.requests.at(-1)!.fail(new Error("Couldn't load"));
+    await drain();
+    s.t.setThreadId(nextThread());
+    s.t.setThreadId(nextThread());
+    s.t.setThreadId(broken);
+    const { session } = s.t;
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS);
+    expect([session.loadError(), session.ready(), session.switching(), session.loading()]).toEqual([
+      "Couldn't load",
+      true,
+      false,
+      false,
+    ]);
+    await s.land([user(1, "recovered")]);
+    s.t.flushFrames();
+    expect([session.loadError(), s.t.texts(), session.ready()]).toEqual([
+      null,
+      ["1:recovered"],
+      true,
+    ]);
+
+    s.t.setThreadId(nextThread());
+    s.t.setThreadId(broken);
+    expect(session.loadError()).toBeNull();
+  });
+
+  it.each([
+    ["healthy", null],
+    ["failed", "a refused"],
+  ])(
+    "keeps other threads' failures off a held %s empty thread and its return",
+    async (_label, own) => {
+      const cold = new Set<string>();
+      const s = await startStage((id) => cold.has(id));
+      const { session } = s.t;
+      const held = nextThread();
+      s.t.setThreadId(held);
+      await s.land([]);
+      s.t.flushFrames();
+      if (own) s.t.subs.at(-1)!.emit({ type: "error", error: own });
+      for (const error of ["b refused", "c refused"]) {
+        const next = nextThread();
+        cold.add(next);
+        s.t.setThreadId(next);
+        s.t.subs.at(-1)!.emit({ type: "error", error });
+        expect([session.renderedThreadId(), session.loadError()]).toEqual([held, own]);
+      }
+      s.t.setThreadId(held);
+      expect([session.loadError(), session.switching(), session.ready()]).toEqual([
+        own,
+        false,
+        true,
+      ]);
+      session.reload();
+      await s.land([user(1, "recovered")]);
+      s.t.flushFrames();
+      expect([session.loadError(), s.t.texts()]).toEqual([null, ["1:recovered"]]);
+    },
+  );
+
+  it("keeps a held thread's error when the next one waits on a message being sent", async () => {
+    const target = nextThread();
+    const s = await startStage(
+      (id) => id === target,
+      (id) => id === target,
+    );
+    const { session } = s.t;
+    s.t.subs.at(-1)!.emit({ type: "error", error: "a refused" });
+    s.t.setThreadId(target);
+    expect([session.renderedThreadId(), session.loadError()]).toEqual([s.a, "a refused"]);
+    s.t.setThreadId(s.a);
+    expect([session.loadError(), s.t.texts()[0]]).toEqual(["a refused", "1:from a"]);
+  });
+
+  it("keeps an error shown over a message being sent, before the first page, on a return", async () => {
+    const sent = nextThread();
+    const s = await startStage(undefined, (id) => id === sent);
+    const { session } = s.t;
+    s.t.setThreadId(sent);
+    s.t.subs.at(-1)!.ready.resolve();
+    await drain();
+    s.t.subs.at(-1)!.emit({ type: "error", error: "a refused" });
+    s.t.setThreadId(nextThread());
+    s.t.setThreadId(sent);
+    expect([session.renderedThreadId(), session.loadError(), session.loading()]).toEqual([
+      sent,
+      "a refused",
+      false,
+    ]);
+    await s.land([user(1, "sent")]);
+    s.t.flushFrames();
+    expect([session.loadError(), s.t.texts()]).toEqual([null, ["1:sent"]]);
+  });
+
+  it("lands a thread whose live updates failed during the hold on its error, not on loading", async () => {
+    const s = await startStage();
+    const { session } = s.t;
+    const broken = nextThread();
+    s.t.setThreadId(broken);
+    s.t.subs.at(-1)!.ready.resolve();
+    await drain();
+    s.t.subs.at(-1)!.emit({ type: "error", error: "b refused" });
+    expect(session.loadError()).toBeNull();
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS);
+    expect([
+      session.renderedThreadId(),
+      session.loadError(),
+      session.loading(),
+      session.ready(),
+    ]).toEqual([broken, "b refused", false, true]);
+  });
+
+  it("holds a slow thread's loading state while the next one loads, up to its own limit", async () => {
+    const s = await startStage();
+    const slow = nextThread();
+    s.t.setThreadId(slow);
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS);
+    const quick = nextThread();
+    s.t.setThreadId(quick);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(s.t.stage.presented().threadId).toBe(slow);
+    await s.land([user(1, "from quick")]);
+    expect([s.t.stage.presented().threadId, s.t.texts(), s.t.session.ready()]).toEqual([
+      quick,
+      ["1:from quick"],
+      true,
+    ]);
+
+    const slower = nextThread();
+    s.t.setThreadId(slower);
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS);
+    const last = nextThread();
+    s.t.setThreadId(last);
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    expect([s.t.stage.presented().threadId, s.t.session.loading()]).toEqual([last, true]);
+  });
+
+  it("loads a cold thread behind a draft and shows it with the stage, at its tail", async () => {
+    const [draftOpen, setDraftOpen] = createSignal(true);
+    const cold = nextThread();
+    const t = mount(cold, { settled: () => true, draftOpen });
+    setDraftOpen(false);
+    expect([t.stage.presented().kind, t.session.loading()]).toEqual(["draft", false]);
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    t.setStuck(false);
+    t.requests.at(-1)!.respond(page([user(1, "from cold")]));
+    await settle();
+    expect([t.stage.presented(), t.session.ready(), t.texts()]).toEqual([
+      { kind: "thread", threadId: cold },
+      true,
+      ["1:from cold"],
+    ]);
+    expect([t.isStuck(), t.write.mock.calls.length]).toEqual([true, 1]);
+  });
+
+  it("keeps a rewind that lands during a held switch, and stays behind across switches until it catches up", async () => {
+    let cold = "";
+    const s = await startStage((id) => id === cold);
+    s.t.setThreadId(s.b);
+    cold = s.a;
+    s.t.setThreadId(s.a);
+    expect(s.t.stage.presented().threadId).toBe(s.b);
+    s.t.subs.at(-1)!.emit({ type: "rewind", retireFromSeq: 2, seq: 3 });
+    await vi.advanceTimersByTimeAsync(STAGE_SETTLE_MS);
+    expect([s.t.session.renderedThreadId(), s.t.texts(), isBehind(s.t)]).toEqual([
+      s.a,
+      ["1:from a"],
+      true,
+    ]);
+
+    cold = "";
+    s.t.setThreadId(s.b);
+    s.t.setThreadId(s.a);
+    expect([s.t.texts(), isBehind(s.t), recovering(s.t)]).toEqual([["1:from a"], true, true]);
+    await s.land([user(1, "from a")]);
+    expect([isBehind(s.t), recovering(s.t)]).toEqual([false, false]);
+  });
+
+  it("shows a failed load with the stage", async () => {
+    const s = await startStage();
+    const broken = nextThread();
+    s.t.setThreadId(broken);
+    s.t.subs.at(-1)!.ready.resolve();
+    await drain();
+    s.t.requests.at(-1)!.fail(new Error("Couldn't load"));
+    await drain();
+    expect([
+      s.t.stage.presented().threadId,
+      s.t.session.renderedThreadId(),
+      s.t.session.loadError(),
+    ]).toEqual([broken, broken, "Couldn't load"]);
+  });
+});
+
+describe("createTimelineSession streaming & pagination", () => {
+  it("subscribes before fetching and applies surviving deltas once across out-of-order refetches", async () => {
+    const thread = nextThread();
+    const t = mount(thread);
+    expect([t.subs.length, t.requests.length]).toEqual([1, 0]);
+    t.live(3, { type: "assistant_message", text: "stale" });
+    t.live(4, { type: "assistant_message", text: "Hel" });
+    t.subs[0].ready.resolve();
+    await settle();
+    t.resync();
+    t.live(5, { type: "assistant_message", text: "lo" });
+    t.requests[1].respond(page([user(1), reply(2, "Answer"), user(3, "next")]));
+    await settle();
+    expect(t.texts()).toEqual(["1:prompt 1", "2:Answer", "3:next", "4:Hello"]);
+    t.live(6, { type: "assistant_message", text: " world" });
+    t.requests[0].respond(page([user(1)]));
+    await settle();
+    t.flushFrames();
+    expect(t.texts()).toEqual(["1:prompt 1", "2:Answer", "3:next", "4:Hello world"]);
+    expect(t.readyCalls.filter((id) => id === thread)).toHaveLength(1);
+  });
+
+  it("protects running status from stale refetch, flushes single-burst replies before completion refetch, and tracks streaming key", async () => {
+    const t = mount(nextThread());
+    await loadInitial(t, [user(1), reply(2, "Done")]);
+    t.clearStarting.mockClear();
+    t.resync();
+    t.subs[0].emit({ type: "turn_started" });
+    t.requests.at(-1)!.respond(page([user(1), reply(2, "Done")], { agent: { status: "idle" } }));
+    await settle();
+    expect([t.statuses, t.session.streamBusy(), t.clearStarting.mock.calls.length]).toEqual([
+      ["idle", "running"],
+      true,
+      1,
+    ]);
+
+    t.live(3, { type: "assistant_message", text: "Here is **bold", messageId: "m1" });
+    t.live(4, { type: "tool_call", callId: "c1", name: "shell", status: "running" });
+    t.flushFrames();
+    expect(t.session.streamingItemKey()).toBeNull();
+    t.live(5, { type: "assistant_message", text: " text**", messageId: "m1" }, 3);
+    t.flushFrames();
+    expect(t.session.streamingItemKey()).toBe(t.session.items()[2].key);
+    t.live(6, { type: "user_message", text: "steer" });
+    t.flushFrames();
+    expect(t.session.streamingItemKey()).toBeNull();
+
+    t.landed.length = 0;
+    t.landedFrom.length = 0;
+    t.live(7, { type: "assistant_message", text: "Single burst" });
+    t.subs[0].emit({ type: "turn_completed" });
+    expect([t.landed, t.landedFrom, t.session.streamBusy()]).toEqual([
+      [["assistant_message:Single burst"]],
+      ["live"],
+      false,
+    ]);
+  });
+
+  it.each([
+    ["reset", [user(1), reply(2, "Answer")], false],
+    ["bridged", [reply(2, "Answer")], true],
+  ] as const)(
+    "keeps streaming key when a %s snapshot replays an already flushed chunk, and clears on queued follow-up",
+    async (_, entries, hasOlder) => {
+      const t = mount(nextThread());
+      await loadInitial(t, [user(1)]);
+      t.subs[0].emit({ type: "turn_started" });
+      t.live(2, { type: "assistant_message", text: "Answer", messageId: "m1" });
+      t.flushFrames();
+      t.resync();
+      t.live(3, { type: "assistant_message", text: " more", messageId: "m1" });
+      t.flushFrames();
+      const key = t.session.items()[1].key;
+      t.requests.at(-1)!.respond(page([...entries], { hasOlder, agent: { status: "running" } }));
+      await settle();
+      expect([t.texts(), t.session.streamingItemKey()]).toEqual([
+        ["1:prompt 1", "2:Answer more"],
+        key,
+      ]);
+
+      t.subs[0].emit({ type: "turn_completed", nextTurnPending: true });
+      expect([
+        t.session.streamingItemKey(),
+        t.session.streamBusy(),
+        t.session.turnCompletions(),
+      ]).toEqual([null, true, 1]);
+      expect(t.session.liveTurnStartMs()).not.toBeNull();
+    },
+  );
+
+  it("prunes rewind deltas before ready and lowers confirmed boundary on live rewind", async () => {
+    const pre = mount(nextThread());
+    pre.live(4, { type: "assistant_message", text: "kept" });
+    pre.live(6, { type: "assistant_message", text: "retired" });
+    pre.subs[0].emit({ type: "rewind", retireFromSeq: 5, seq: 7 });
+    pre.subs[0].ready.resolve();
+    await settle();
+    pre.requests[0].respond(page([user(1), reply(2, "a"), user(3)]));
+    await settle();
+    pre.flushFrames();
+    expect(pre.texts()).toEqual(["1:prompt 1", "2:a", "3:prompt 3", "4:kept"]);
+
+    const live = mount(nextThread());
+    await loadInitial(live, users(100, 119), { hasOlder: true, window: { maxSeq: 120 } });
+    live.live(120, { type: "assistant_message", text: "queued" });
+    live.subs[0].emit({ type: "rewind", retireFromSeq: 110, seq: 121 });
+    live.flushFrames();
+    expect(live.texts().some((s) => s.includes("queued"))).toBe(false);
+    live.requests.at(-1)!.respond(page(users(121, 140), { hasOlder: true }));
+    await settle();
+    const bridge = live.requests.at(-1)!;
+    expect(bridge.opts).toMatchObject({ direction: "before", cursor: { epoch: EPOCH, seq: 121 } });
+    bridge.respond(page(users(100, 109), { hasOlder: true }));
+    await settle();
+    live.flushFrames();
+    expect(live.session.items().map((i) => i.seqStart)).toEqual(
+      [...users(100, 109), ...users(121, 140)].map((e) => e.seqStart),
+    );
+  });
+
+  it("releases subscriptions once, holds offset & ref stability on loadOlder, and queues search paging behind manual load", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const t = mount(a);
+    t.subs[0].ready.resolve();
+    await settle();
+    t.setThreadId(b);
+    expect(t.subs[0].release).toHaveBeenCalledTimes(1);
+    await loadInitial(t, users(100, 119), { hasOlder: true });
+    const loaded = t.session.items();
+
+    const lengths: number[] = [];
+    t.holdOffset.mockImplementationOnce((update) => {
+      lengths.push(t.session.items().length);
+      update();
+      lengths.push(t.session.items().length);
+    });
+    const manual = t.session.loadOlder();
+    expect(t.session.loadOlder()).toBe(manual);
+    const found = t.session.ensureLoaded({ seq: 70, role: "user", count: 1 }, EPOCH, () => true);
+    await settle();
+    const before = () => t.requests.filter((r) => r.opts.direction === "before");
+    expect(before()).toHaveLength(1);
+    before()[0].respond(page(users(80, 99), { hasOlder: true }));
+    await settle();
+    expect([lengths, t.session.items()[20] === loaded[0], before().length]).toEqual([
+      [20, 40],
+      true,
+      2,
+    ]);
+    before()[1].respond(page(users(60, 79), { hasOlder: true }));
+    await expect(found).resolves.toBe(true);
+    expect(t.session.items()[0].seqStart).toBe(60);
+
+    t.subs.at(-1)!.emit({ type: "error", error: "Live updates disconnected" });
+    expect([t.subs.at(-1)!.release.mock.calls.length, t.session.loadError()]).toEqual([
+      1,
+      "Live updates disconnected",
+    ]);
+    expect(t.readyCalls).not.toContain(a);
+  });
+
+  it("lands only live deltas (or refetch-caught deltas), never snapshots, earlier pages, or held switches", async () => {
+    const t = mount(nextThread());
+    await loadInitial(t, users(100, 119), { hasOlder: true });
+    t.live(120, { type: "user_message", text: "queued" });
+    t.flushFrames();
+    expect([t.landed, t.landedFrom]).toEqual([[["user_message:queued"]], ["live"]]);
+
+    t.resync();
+    t.live(121, { type: "user_message", text: "dispatched" });
+    t.requests
+      .at(-1)!
+      .respond(
+        page(
+          [...users(101, 119), user(120, "queued"), user(121, "dispatched"), user(122, "other")],
+          { hasOlder: true },
+        ),
+      );
+    await settle();
+    t.flushFrames();
+    void t.session.loadOlder();
+    t.requests.at(-1)!.respond(page(users(80, 99), { hasOlder: true }));
+    await settle();
+    t.flushFrames();
+    expect(t.landed).toEqual([["user_message:queued"], ["user_message:dispatched"]]);
+    expect(t.landedFrom).toEqual(["live", "snapshot"]);
+
+    const held = await startHeldSwitch();
+    held.t.live(2, { type: "user_message", text: "early" });
+    held.t.flushFrames();
+    await held.arrive();
+    expect(held.t.landed).toEqual([]);
+  });
+
+  it("applies multi-entry live batches", () => {
+    const base = [
+      toTimelineItem({ type: "user_message", text: "hi", messageId: "u1" }, "e:1"),
+      toTimelineItem({ type: "assistant_message", text: "Hello", messageId: "a1" }, "e:2"),
+    ];
+    const applied = applyLiveBatch(base, [
+      {
+        item: toTimelineItem({ type: "assistant_message", text: " there", messageId: "a1" }, "e:3"),
+        epoch: "e",
+        seq: 3,
+        allowAppend: true,
+      },
+      {
+        item: toTimelineItem(makeToolCall("c1", { status: "running" }), "e:4"),
+        epoch: "e",
+        seq: 4,
+        allowAppend: true,
+      },
+    ]);
+    expect([
+      applied.items.length,
+      applied.items[1].text,
+      applied.items[2].key,
+      applied.streamingKey,
+    ]).toEqual([3, "Hello there", "call:c1", null]);
+    const grown = applyLiveBatch(base, [
+      {
+        item: toTimelineItem({ type: "assistant_message", text: "Start", messageId: "a2" }, "e:5"),
+        epoch: "e",
+        seq: 5,
+        allowAppend: true,
+      },
+      {
+        item: toTimelineItem({ type: "assistant_message", text: " more", messageId: "a2" }, "e:6"),
+        epoch: "e",
+        seq: 6,
+        allowAppend: true,
+      },
+    ]);
+    expect([grown.items[2].text, grown.streamingKey]).toEqual(["Start more", "e:5"]);
+  });
+});
+
+describe("timeline recovery", () => {
+  it.each(["stale failure first", "fresh success first"])(
+    "keeps newer snapshot when first fails late (%s), and fails when newest fails",
+    async (order) => {
+      const t = mount(nextThread());
+      t.subs[0].ready.resolve();
+      await settle();
+      t.subs[0].emit({ type: "turn_completed" });
+      if (order === "stale failure first") {
+        t.requests[0].fail(new Error("Timed out"));
+        await settle();
+        expect(t.session.loadError()).toBeNull();
+        t.requests[1].respond(page([user(1), reply(2, "fresh")]));
+      } else {
+        t.requests[1].respond(page([user(1), reply(2, "fresh")]));
+        await settle();
+        t.requests[0].fail(new Error("Timed out"));
+      }
+      await settle();
+      t.flushFrames();
+      expect([t.texts(), t.session.loadError(), isBehind(t)]).toEqual([
+        ["1:prompt 1", "2:fresh"],
+        null,
+        false,
+      ]);
+
+      const t2 = mount(nextThread());
+      t2.subs[0].ready.resolve();
+      await settle();
+      t2.subs[0].emit({ type: "turn_completed" });
+      t2.requests[0].respond(page([user(1)]));
+      await settle();
+      t2.requests[1].fail(new Error("Timed out"));
+      await settle();
+      expect([t2.session.loadError(), isBehind(t2)]).toEqual(["Timed out", true]);
+    },
+  );
+
+  it.each(["subscription_restored", "replacement", "rewind"] as const)(
+    "holds auto-read on %s catch-up across switches and when catch-up fails",
+    async (type) => {
+      const a = nextThread();
+      const b = nextThread();
+      const t = mount(a);
+      await loadInitial(t, [user(1, "from a")]);
+      t.subs[0].emit({ type, epoch: EPOCH, seq: 2, retireFromSeq: 2 });
+      const catchUp = t.requests.at(-1)!;
+      expect([isBehind(t), t.session.loadError()]).toEqual([true, null]);
+
+      t.setThreadId(b);
+      await loadInitial(t, [user(1, "from b")]);
+      expect(recovering(t)).toBe(false);
+
+      t.setThreadId(a);
+      await settle();
+      t.flushFrames();
+      expect(recovering(t)).toBe(true);
+      catchUp.fail(new Error("Disconnected"));
+      t.subs.at(-1)!.ready.resolve();
+      await settle();
+      t.requests.at(-1)!.respond(page([user(1, "from a"), reply(2, "ok")]));
+      await settle();
+      t.flushFrames();
+      expect([isBehind(t), recovering(t)]).toEqual([false, false]);
+    },
+  );
+
+  it("stays quiet when an ordinary refetch fails on a thread that is up to date", async () => {
+    const t = mount(nextThread());
+    await loadInitial(t, [user(1, "kept")]);
+    t.subs[0].emit({ type: "turn_completed" });
+    t.requests.at(-1)!.fail(new Error("Timed out"));
+    await settle();
+    expect([t.session.loadError(), isBehind(t), t.texts()]).toEqual([null, false, ["1:kept"]]);
+
+    t.resync();
+    expect(isBehind(t)).toBe(true);
+    t.requests.at(-1)!.fail(new Error("Timed out"));
+    await settle();
+    expect([t.session.loadError(), isBehind(t)]).toEqual(["Timed out", true]);
+  });
+
+  it("keeps failed hold on subscription error despite late snapshot, re-surfaces same-message retry failures, and handles cold-fail detach", async () => {
+    const thread = nextThread();
+    const t = mount(thread);
+    await loadInitial(t, [user(1, "kept")]);
+    t.subs[0].emit({ type: "subscription_restored" });
+    const catchUp = t.requests.at(-1)!;
+    t.subs[0].emit({ type: "error", error: "Disconnected" });
+    catchUp.respond(page([user(1, "kept"), reply(2, "late")]));
+    await settle();
+    expect([t.session.loadError(), isBehind(t), recovering(t)]).toEqual([
+      "Disconnected",
+      true,
+      true,
+    ]);
+
+    t.session.reload();
+    expect([t.session.loadError(), recovering(t)]).toEqual([null, true]);
+    t.subs.at(-1)!.ready.reject(new Error("Disconnected"));
+    await settle();
+    expect([t.session.loadError(), isBehind(t)]).toEqual(["Disconnected", true]);
+
+    const cold = nextThread();
+    const tc = mount(cold);
+    tc.subs[0].ready.resolve();
+    await settle();
+    tc.requests[0].fail(new Error("Timed out"));
+    await settle();
+    expect(isBehind(tc)).toBe(true);
+    tc.setThreadId(nextThread());
+    await loadInitial(tc, [user(1, "other")]);
+    expect(isBehind(tc)).toBe(false);
+    tc.setThreadId(cold);
+    await loadInitial(tc, [user(1, "warm")]);
+    expect([isBehind(tc), tc.session.loadError()]).toEqual([false, null]);
+  });
+
+  it("isolates recovery across concurrent mounts, protects active thread from eviction, and clears evicted failed records", async () => {
+    const shared = nextThread();
+    const stage = mount(shared);
+    await loadInitial(stage, [user(1, "v1")]);
+    const peek = mount(shared);
+    await loadInitial(peek, [user(1, "v1")]);
+    peek.subs.at(-1)!.emit({ type: "subscription_restored" });
+    const peekCatchUp = peek.requests.at(-1)!;
+    stage.session.reload();
+    await loadInitial(stage, [user(1, "v1"), reply(2, "fresh")]);
+    expect([stage, peek].map((t) => [isBehind(t), t.session.loadError()])).toEqual([
+      [false, null],
+      [true, null],
+    ]);
+    peekCatchUp.fail(new Error("Disconnected"));
+    await settle();
+    expect([isBehind(peek), peek.session.loadError()]).toEqual([true, "Disconnected"]);
+
+    const evicted = nextThread();
+    const ev = mount(evicted);
+    await loadInitial(ev, [user(1, "evicted")]);
+    ev.subs[0].emit({ type: "subscription_restored" });
+    ev.requests.at(-1)!.fail(new Error("Disconnected"));
+    await settle();
+    for (let i = 0; i < MAX_CACHED_THREADS + 1; i++) {
+      ev.setThreadId(nextThread());
+      ev.subs.at(-1)!.ready.resolve();
+      await drain();
+      ev.requests.at(-1)!.respond(page([user(1, `other ${i}`)]));
+      await drain();
+      ev.flushFrames();
+    }
+    expect(readCachedTimeline(evicted)).toBeUndefined();
+    ev.setThreadId(evicted);
+    await loadInitial(ev, [user(1, "evicted")]);
+    ev.subs.at(-1)!.emit({ type: "turn_completed" });
+    ev.requests.at(-1)!.fail(new Error("Timed out"));
+    await settle();
+    expect([isBehind(ev), ev.session.loadError()]).toEqual([false, null]);
+    expect([isBehind(peek), peek.session.loadError()]).toEqual([true, "Disconnected"]);
+  });
+
+  it("keeps cursor on older error and drops older failure after replacement or switch", async () => {
+    const t = mount(nextThread());
+    await loadInitial(t, users(100, 119), { hasOlder: true });
+    void t.session.loadOlder();
+    t.requests.at(-1)!.fail(new Error("Timed out"));
+    await settle();
+    expect(t.session.olderError()).toBe("Timed out");
+
+    void t.session.loadOlder();
+    const retry = t.requests.at(-1)!;
+    expect(retry.opts.cursor).toEqual({ epoch: EPOCH, seq: 100 });
+    t.subs[0].emit({ type: "replacement", epoch: EPOCH });
+    t.requests.at(-1)!.respond(page(users(110, 129), { hasOlder: true }));
+    await settle();
+    retry.fail(new Error("Timed out"));
+    await settle();
+    expect(t.session.olderError()).toBeNull();
+  });
+
+  it("finalizes held switch on subscription error when initial fetch later rejects", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const t = mount(a);
+    await loadInitial(t, [user(1, "from a")]);
+    t.setThreadId(b);
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    const initial = t.requests.at(-1)!;
+    t.subs.at(-1)!.emit({ type: "error", error: "Live updates disconnected" });
+    initial.fail(new Error("Timed out"));
+    await settle();
+    expect([
+      t.session.renderedThreadId(),
+      t.session.switching(),
+      t.session.ready(),
+      t.session.loadError(),
+    ]).toEqual([b, false, true, "Live updates disconnected"]);
+    expect(isBehind(t)).toBe(true);
+  });
+});
+
+describe("cached thread warming", () => {
+  it("refreshes a cached thread whose turn finishes in the background so switching back shows the finished turn at once", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const t = mount(a);
+    await loadInitial(t, [user(1, "from a"), reply(2, "partial")]);
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "from b")]);
+    const [threads, setThreads] = createSignal<{ id: string; status: RenAgent["status"] }[]>([
+      { id: a, status: "running" },
+      { id: b, status: "running" },
+    ]);
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      createCachedTimelineWarmer({
+        threads,
+        clientFor: () => t.client,
+        connState: () => "connected",
+      });
+    });
+    const before = t.requests.length;
+    setThreads([
+      { id: a, status: "idle" },
+      { id: b, status: "idle" },
+    ]);
+    await settle();
+    expect(t.requests.slice(before).map((r) => [r.threadId, r.opts.direction])).toEqual([
+      [a, "tail"],
+    ]);
+    t.requests
+      .at(-1)!
+      .respond(page([user(1, "from a"), reply(2, "partial done"), reply(3, "final")]));
+    await settle();
+
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.texts()]).toEqual([
+      a,
+      ["1:from a", "2:partial done", "3:final"],
+    ]);
+  });
+
+  it.each([
+    ["replaced", { staleCursor: true }],
+    ["rewound", { retirements: [{ seq: 21, retireFromSeq: 3 }] }],
+  ])(
+    "holds a thread whose warm saw history %s and shows its intact prior cache when the hold expires",
+    async (_label, invalidation) => {
+      const a = nextThread();
+      const b = nextThread();
+      const t = mount(a);
+      await loadInitial(t, [user(1, "from a"), reply(2, "first")]);
+      t.setThreadId(b);
+      await loadInitial(t, [user(1, "from b")]);
+      const [threads, setThreads] = createSignal<{ id: string; status: RenAgent["status"] }[]>([
+        { id: a, status: "running" },
+      ]);
+      createRoot((dispose) => {
+        disposers.push(dispose);
+        createCachedTimelineWarmer({
+          threads,
+          clientFor: () => t.client,
+          connState: () => "connected",
+        });
+      });
+      setThreads([{ id: a, status: "idle" }]);
+      await settle();
+      t.requests.at(-1)!.respond(page(users(5, 20), { hasOlder: true }));
+      await settle();
+      expect(t.requests.at(-1)!.opts.direction).toBe("before");
+      t.requests.at(-1)!.respond(page([], invalidation));
+      await settle();
+
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      t.setThreadId(a);
+      expect(t.session.renderedThreadId()).toBe(b);
+      await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+      expect(t.texts()).toEqual(["1:from a", "2:first"]);
+    },
+  );
+
+  it("refetches again when another turn finishes while a warm is in flight", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const t = mount(a);
+    await loadInitial(t, [user(1, "from a"), reply(2, "first")]);
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "from b")]);
+    const [threads, setThreads] = createSignal<{ id: string; status: RenAgent["status"] }[]>([
+      { id: a, status: "running" },
+    ]);
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      createCachedTimelineWarmer({
+        threads,
+        clientFor: () => t.client,
+        connState: () => "connected",
+      });
+    });
+    setThreads([{ id: a, status: "idle" }]);
+    await settle();
+    const inFlight = t.requests.at(-1)!;
+    setThreads([{ id: a, status: "running" }]);
+    setThreads([{ id: a, status: "idle" }]);
+    inFlight.respond(page([user(1, "from a"), reply(2, "first"), user(3), reply(4, "second")]));
+    await settle();
+    expect(t.requests.at(-1)).not.toBe(inFlight);
+    t.requests
+      .at(-1)!
+      .respond(
+        page([
+          user(1, "from a"),
+          reply(2, "first"),
+          user(3),
+          reply(4, "second"),
+          user(5),
+          reply(6, "third"),
+        ]),
+      );
+    await settle();
+
+    t.setThreadId(a);
+    expect(t.texts().at(-1)).toBe("6:third");
+  });
+});
+
+describe("stale cached thread switch", () => {
+  async function awayFromCachedThread(
+    seedA: (t: ReturnType<typeof mount>) => Promise<void> = (t) =>
+      loadInitial(t, [user(1, "from a"), reply(2, "partial")]),
+  ) {
+    const a = nextThread();
+    const b = nextThread();
+    const statusById = new Map<string, RenAgent["status"]>();
+    const [threads, setThreads] = createSignal<{ id: string; status: RenAgent["status"] }[]>([
+      { id: a, status: "idle" },
+      { id: b, status: "idle" },
+    ]);
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const t = mount(a, { status: (id) => (id ? (statusById.get(id) ?? null) : null), connState });
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      createCachedTimelineWarmer({ threads, clientFor: () => t.client, connState });
+    });
+    await seedA(t);
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "from b")]);
+    const shownA: string[] = [];
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      createEffect(() => {
+        if (t.session.renderedThreadId() === a) shownA.push(t.texts().join(" "));
+      });
+    });
+    return { t, a, b, statusById, setThreads, setConnState, shownA };
+  }
+  const freshA = ["1:from a", "2:partial done", "3:final"];
+
+  it("still paints an unchanged cached thread on the first frame", async () => {
+    const { t, a } = await awayFromCachedThread();
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.texts()]).toEqual([a, ["1:from a", "2:partial"]]);
+  });
+
+  it("still paints a thread on the first frame after its turn finishes while it is open", async () => {
+    const { t, a, b, setThreads } = await awayFromCachedThread();
+    t.setThreadId(a);
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    t.requests.at(-1)!.respond(page([user(1, "from a"), reply(2, "partial")]));
+    await settle();
+    t.flushFrames();
+    setThreads([
+      { id: a, status: "running" },
+      { id: b, status: "idle" },
+    ]);
+    setThreads([
+      { id: a, status: "idle" },
+      { id: b, status: "idle" },
+    ]);
+    await settle();
+    t.setThreadId(b);
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([a, false]);
+  });
+
+  it.each([
+    [
+      "running when opened",
+      (s: Awaited<ReturnType<typeof awayFromCachedThread>>) => s.statusById.set(s.a, "running"),
+    ],
+    [
+      "finished before its refresh landed",
+      (s: Awaited<ReturnType<typeof awayFromCachedThread>>) => {
+        s.setThreads([
+          { id: s.a, status: "running" },
+          { id: s.b, status: "idle" },
+        ]);
+        s.setThreads([
+          { id: s.a, status: "idle" },
+          { id: s.b, status: "idle" },
+        ]);
+      },
+    ],
+    [
+      "cached before a reconnect",
+      (s: Awaited<ReturnType<typeof awayFromCachedThread>>) => {
+        s.setConnState("reconnecting");
+        s.setConnState("connected");
+      },
+    ],
+    [
+      "back from an offline host",
+      (s: Awaited<ReturnType<typeof awayFromCachedThread>>) => {
+        s.setThreads([{ id: s.b, status: "idle" }]);
+        s.setThreads([
+          { id: s.a, status: "idle" },
+          { id: s.b, status: "idle" },
+        ]);
+      },
+    ],
+  ])(
+    "holds a thread %s and reveals its fresh tail once without painting the stale cache",
+    async (_label, makeStale) => {
+      const s = await awayFromCachedThread();
+      const { t, a, b } = s;
+      makeStale(s);
+      await settle();
+      t.setThreadId(a);
+      expect([t.session.renderedThreadId(), t.session.switching(), t.texts()]).toEqual([
+        b,
+        true,
+        ["1:from b"],
+      ]);
+      const revealsBefore = t.reveals.length;
+      t.subs.at(-1)!.ready.resolve();
+      await settle();
+      t.requests
+        .at(-1)!
+        .respond(page([user(1, "from a"), reply(2, "partial done"), reply(3, "final")]));
+      await settle();
+      t.flushFrames();
+      expect([t.session.renderedThreadId(), t.session.switching(), t.texts()]).toEqual([
+        a,
+        false,
+        freshA,
+      ]);
+      expect([s.shownA, t.reveals.length - revealsBefore]).toEqual([[freshA.join(" ")], 1]);
+    },
+  );
+
+  it("keeps holding across a reload and paints the stale cache only when the hold expires", async () => {
+    const { t, a, b, statusById } = await awayFromCachedThread();
+    statusById.set(a, "running");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    t.setThreadId(a);
+    await vi.advanceTimersByTimeAsync(300);
+    t.reconnect();
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS - 301);
+    expect(t.session.renderedThreadId()).toBe(b);
+    await vi.advanceTimersByTimeAsync(1);
+    expect([t.session.renderedThreadId(), t.texts()]).toEqual([a, ["1:from a", "2:partial"]]);
+    t.requests
+      .at(-1)!
+      .respond(page([user(1, "from a"), reply(2, "partial done"), reply(3, "final")]));
+    await drain();
+    t.flushFrames();
+    expect(t.texts()).toEqual(freshA);
+  });
+
+  it("fetches one tail for a stale thread whose hold expires before its subscription is ready", async () => {
+    const { t, a, statusById } = await awayFromCachedThread();
+    statusById.set(a, "running");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const before = t.requests.length;
+    t.setThreadId(a);
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    expect(t.texts()).toEqual(["1:from a", "2:partial"]);
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    t.requests.at(-1)!.respond(page(users(100, 160), { hasOlder: true }));
+    await drain();
+    t.flushFrames();
+    expect(t.requests.slice(before).map((r) => r.opts.direction)).toEqual(["tail"]);
+    expect([t.session.items()[0].seqStart, t.session.items().length]).toEqual([141, 20]);
+  });
+
+  it("keeps holding for a second page when the first arrived in time, then falls back if it never lands", async () => {
+    const { t, a, b, statusById } = await awayFromCachedThread();
+    statusById.set(a, "running");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const holdForSecondPage = async () => {
+      t.setThreadId(a);
+      t.subs.at(-1)!.ready.resolve();
+      await drain();
+      t.requests.at(-1)!.respond(page(turnEntries(30, 31), { hasOlder: true }));
+      await drain();
+      expect(t.requests.at(-1)!.opts.direction).toBe("before");
+      await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+      expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
+    };
+    await holdForSecondPage();
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    expect(t.texts()).toEqual(["1:from a", "2:partial"]);
+
+    t.setThreadId(b);
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    t.requests.at(-1)!.respond(page([user(1, "from b")]));
+    await drain();
+    t.flushFrames();
+    await holdForSecondPage();
+    t.requests.at(-1)!.respond(page(turnEntries(10, 29)));
+    await drain();
+    t.flushFrames();
+    expect([t.session.renderedThreadId(), t.session.items().at(-1)!.text]).toEqual([a, "reply 31"]);
+  });
+
+  it("extends a hold once at most, however many pages arrive while a turn finishes", async () => {
+    const { t, a, b, statusById } = await awayFromCachedThread();
+    statusById.set(a, "running");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    t.setThreadId(a);
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    const firstPage = t.requests.at(-1)!;
+    t.subs.at(-1)!.emit({ type: "turn_completed" });
+    await drain();
+    firstPage.respond(page([user(1, "superseded")]));
+    await drain();
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
+    t.requests.at(-1)!.respond(page(turnEntries(30, 31), { hasOlder: true }));
+    await drain();
+    expect(t.requests.at(-1)!.opts.direction).toBe("before");
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    expect([t.session.renderedThreadId(), t.texts()]).toEqual([a, ["1:from a", "2:partial"]]);
+  });
+
+  it("keeps the rows a reader scrolled to in a stale fallback when the fresh tail continues them", async () => {
+    const { t, a, statusById } = await awayFromCachedThread(seedMultiPageThread);
+    statusById.set(a, "running");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    t.setThreadId(a);
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    const tail = t.requests.at(-1)!;
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    t.flushFrames();
+    t.setStuck(false);
+    await t.session.loadOlder();
+    const readingFrom = t.session.items()[0].seqStart;
+    tail.respond(page(turnEntries(20, 31), { hasOlder: true }));
+    await drain();
+    t.flushFrames();
+    expect([t.session.items()[0].seqStart, t.session.items().at(-1)!.seqStart]).toEqual([
+      readingFrom,
+      124,
+    ]);
+  });
+
+  it.each([
+    [
+      "a freshly mounted timeline",
+      (s: Awaited<ReturnType<typeof awayFromCachedThread>>) =>
+        Promise.resolve(mount(s.a, { status: () => "running" })),
+    ],
+    [
+      "another thread's empty error",
+      async (s: Awaited<ReturnType<typeof awayFromCachedThread>>) => {
+        s.t.setThreadId(nextThread());
+        s.t.subs.at(-1)!.ready.resolve();
+        await drain();
+        s.t.requests.at(-1)!.fail(new Error("Thread not found"));
+        await drain();
+        s.t.setThreadId(s.a);
+        return s.t;
+      },
+    ],
+    [
+      "a cold switch fading out",
+      async (s: Awaited<ReturnType<typeof awayFromCachedThread>>) => {
+        s.t.setThreadId(nextThread());
+        await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+        s.t.setThreadId(s.a);
+        return s.t;
+      },
+    ],
+  ])(
+    "paints a running thread's cache when the hold expires after opening it from %s",
+    async (_label, open) => {
+      const s = await awayFromCachedThread();
+      s.statusById.set(s.a, "running");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      const t = await open(s);
+      await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS - 1);
+      expect([t.session.renderedThreadId(), t.texts(), t.session.loading()]).toEqual([
+        s.a,
+        [],
+        true,
+      ]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect([t.session.renderedThreadId(), t.texts(), t.session.loading()]).toEqual([
+        s.a,
+        ["1:from a", "2:partial"],
+        false,
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "its tail fails",
+      async (t: ReturnType<typeof mount>) => {
+        t.subs.at(-1)!.ready.resolve();
+        await settle();
+        t.requests.at(-1)!.fail(new Error("Thread not found"));
+      },
+    ],
+    [
+      "its subscription fails",
+      async (t: ReturnType<typeof mount>) => {
+        t.subs.at(-1)!.ready.reject(new Error("Thread not found"));
+      },
+    ],
+  ])(
+    "keeps a held stale thread's cached rows under the error when %s before the hold expires",
+    async (_label, fail) => {
+      const { t, a, statusById } = await awayFromCachedThread();
+      statusById.set(a, "running");
+      t.setThreadId(a);
+      await fail(t);
+      await settle();
+      t.flushFrames();
+      expect([t.session.renderedThreadId(), t.texts(), t.session.loadError()]).toEqual([
+        a,
+        ["1:from a", "2:partial"],
+        "Thread not found",
+      ]);
+    },
+  );
+
+  it("keeps a held stale thread's cached rows when a send lands during the hold", async () => {
+    const { t, a, statusById } = await awayFromCachedThread();
+    statusById.set(a, "running");
+    t.setThreadId(a);
+    t.session.prepareForSentTurn(a);
+    expect([t.session.renderedThreadId(), t.session.switching(), t.texts()]).toEqual([
+      a,
+      false,
+      ["1:from a", "2:partial"],
+    ]);
+  });
+
+  it("still warms a held thread after a rewind arrives during the hold", async () => {
+    const { t, a, b, statusById, setThreads } = await awayFromCachedThread();
+    statusById.set(a, "running");
+    setThreads([
+      { id: a, status: "running" },
+      { id: b, status: "idle" },
+    ]);
+    await settle();
+    t.setThreadId(a);
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    t.subs.at(-1)!.emit({ type: "rewind", retireFromSeq: 5, seq: 7 });
+    t.setThreadId(b);
+    await settle();
+    const before = t.requests.length;
+    statusById.set(a, "idle");
+    setThreads([
+      { id: a, status: "idle" },
+      { id: b, status: "idle" },
+    ]);
+    await settle();
+    expect(t.requests.slice(before).map((r) => r.threadId)).toEqual([a]);
+  });
+
+  it("keeps history contiguous when a stale fallback's fresh tail lands while an older page loads", async () => {
+    const { t, a, statusById } = await awayFromCachedThread((seed) =>
+      loadInitial(seed, users(101, 120), { hasOlder: true }),
+    );
+    statusById.set(a, "running");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    t.setThreadId(a);
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    const tail = t.requests.at(-1)!;
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    t.flushFrames();
+    const older = t.session.loadOlder();
+    await drain();
+    const olderPage = t.requests.at(-1)!;
+    tail.respond(page(users(105, 130), { hasOlder: true }));
+    await drain();
+    t.flushFrames();
+    olderPage.respond(page(users(81, 100), { hasOlder: true }));
+    await older;
+    await drain();
+    expect(t.session.items().map((item) => item.seqStart)).toEqual(
+      Array.from({ length: 50 }, (_, i) => 81 + i),
+    );
+  });
+
+  it("measures every row it mounts when the reader pages older while a fallback's fresh tail is measuring", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const statusById = new Map<string, RenAgent["status"]>();
+    const gate = Promise.withResolvers<void>();
+    let gated = false;
+    const t = mount(a, {
+      status: (id) => (id ? (statusById.get(id) ?? null) : null),
+      measure: () => {
+        if (!gated) return Promise.resolve();
+        gated = false;
+        return gate.promise;
+      },
+    });
+    await loadInitial(t, users(101, 120), { hasOlder: true });
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "from b")]);
+    statusById.set(a, "running");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    t.setThreadId(a);
+    t.subs.at(-1)!.ready.resolve();
+    await drain();
+    const tail = t.requests.at(-1)!;
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    t.flushFrames();
+    gated = true;
+    const measuredBefore = t.measured.length;
+    tail.respond(page(users(105, 254), { hasOlder: true }));
+    await drain();
+    void t.session.loadOlder();
+    await drain();
+    gate.resolve();
+    await drain();
+    t.flushFrames();
+    const measuredSeqs = new Set(
+      t.measured
+        .slice(measuredBefore)
+        .flat()
+        .map((item) => item.seqStart),
+    );
+    const unmeasured = t.session
+      .items()
+      .filter((item) => (item.seqStart ?? 0) > 120 && !measuredSeqs.has(item.seqStart));
+    expect([t.session.items().at(-1)!.seqStart, unmeasured.length]).toEqual([254, 0]);
+  });
+
+  it("drops a warm that was in flight when a rewind arrived on the thread", async () => {
+    const { t, a, b, setThreads } = await awayFromCachedThread();
+    setThreads([
+      { id: a, status: "running" },
+      { id: b, status: "idle" },
+    ]);
+    setThreads([
+      { id: a, status: "idle" },
+      { id: b, status: "idle" },
+    ]);
+    await settle();
+    t.requests.at(-1)!.respond(page(users(51, 200), { hasOlder: true }));
+    await settle();
+    const warmOlder = t.requests.at(-1)!;
+    expect([warmOlder.threadId, warmOlder.opts.direction]).toEqual([a, "before"]);
+    t.setThreadId(a);
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    t.subs.at(-1)!.emit({ type: "rewind", retireFromSeq: 195, seq: 201 });
+    t.setThreadId(b);
+    await settle();
+    warmOlder.respond(page(users(1, 50), { window: { maxSeq: 201 } }));
+    await settle();
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
+  });
+
+  it("keeps a stale fallback stale when the reader drains its older rows before the fresh tail lands", async () => {
+    const { t, a, b, setThreads } = await awayFromCachedThread(seedMultiPageThread);
+    setThreads([{ id: b, status: "idle" }]);
+    setThreads([
+      { id: a, status: "idle" },
+      { id: b, status: "idle" },
+    ]);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    t.setThreadId(a);
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    t.flushFrames();
+    t.setStuck(false);
+    await t.session.loadOlder();
+    t.setThreadId(b);
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
+  });
+
+  it("keeps a held thread stale when its turn finishes before the switch is abandoned", async () => {
+    const { t, a, b, statusById, setThreads } = await awayFromCachedThread();
+    statusById.set(a, "running");
+    setThreads([
+      { id: a, status: "running" },
+      { id: b, status: "idle" },
+    ]);
+    await settle();
+    t.setThreadId(a);
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    statusById.set(a, "idle");
+    setThreads([
+      { id: a, status: "idle" },
+      { id: b, status: "idle" },
+    ]);
+    await settle();
+    t.setThreadId(b);
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
+  });
+
+  it("marks an open thread stale on reconnect so leaving before its catch-up lands holds it next time", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const t = mount(a, { connState });
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      createCachedTimelineWarmer({
+        threads: () => [
+          { id: a, status: "idle" },
+          { id: b, status: "idle" },
+        ],
+        clientFor: () => t.client,
+        connState,
+      });
+    });
+    await loadInitial(t, [user(1, "from a"), reply(2, "partial")]);
+    setConnState("reconnecting");
+    setConnState("connected");
+    await settle();
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "from b")]);
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
+  });
+
+  it("paints saved rows at once after a reconnect only when their own host lists the thread unchanged", async () => {
+    const seenAt = "2026-12-22T08:00:00.000Z";
+    const { t, a, b, setThreads, setConnState } = await awayFromCachedThread((mounted) =>
+      loadInitial(mounted, [user(1, "from a"), reply(2, "partial")], {
+        agent: { status: "idle", updatedAt: seenAt },
+      }),
+    );
+    const idle = (id: string, updatedAt = seenAt) => ({ id, status: "idle" as const, updatedAt });
+    const opensAtOnce = async () => {
+      t.setThreadId(a);
+      const shown = t.session.renderedThreadId() === a;
+      t.setThreadId(b);
+      await loadInitial(t, [user(1, "from b")]);
+      expect(t.session.renderedThreadId()).toBe(b);
+      return shown;
+    };
+    const drop = () => {
+      setConnState("reconnecting");
+      setConnState("connected");
+    };
+    drop();
+    expect(await opensAtOnce()).toBe(false);
+    reconcileCachedTimelines([idle(b)]);
+    setThreads([
+      { id: a, status: "idle" },
+      { id: b, status: "idle" },
+    ]);
+    expect(await opensAtOnce()).toBe(false);
+    reconcileCachedTimelines([{ ...idle(a), status: "running" }]);
+    expect(await opensAtOnce()).toBe(false);
+    reconcileCachedTimelines([idle(a)]);
+    expect(await opensAtOnce()).toBe(true);
+    reconcileCachedTimelines([idle(a, "2026-12-22T08:00:00.001Z")]);
+    expect(await opensAtOnce()).toBe(false);
+  });
+
+  it("holds a thread tapped just after a drop, and paints its saved rows at once in a longer outage", async () => {
+    const { t, a, b, setConnState } = await awayFromCachedThread();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    setConnState("reconnecting");
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
+    t.setThreadId(b);
+    await vi.advanceTimersByTimeAsync(RECONNECT_HOLD_MS + 1);
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.texts()]).toEqual([a, ["1:from a", "2:partial"]]);
+  });
+
+  it("holds the thread that was open at the drop when the reader leaves it and comes straight back", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    let t!: ReturnType<typeof mount>;
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      createCachedTimelineWarmer({
+        threads: () => [
+          { id: a, status: "idle" },
+          { id: b, status: "idle" },
+        ],
+        clientFor: () => t.client,
+        connState,
+      });
+    });
+    t = mount(b, { connState });
+    await loadInitial(t, [user(1, "from b")]);
+    t.setThreadId(a);
+    await loadInitial(t, [user(1, "from a"), reply(2, "partial")]);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    setConnState("reconnecting");
+    t.setThreadId(b);
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    expect(t.session.renderedThreadId()).toBe(b);
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
+  });
+
+  it("holds a stale thread on a connected host after a thread whose own host was offline", async () => {
+    const { t, a, b, statusById, setConnState } = await awayFromCachedThread();
+    statusById.set(a, "running");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    setConnState("reconnecting");
+    await vi.advanceTimersByTimeAsync(RECONNECT_HOLD_MS + 1);
+    batch(() => {
+      t.setThreadId(a);
+      setConnState("connected");
+    });
+    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
+  });
+
+  it("paints saved rows at once in a timeline that opened partway through an outage", async () => {
+    const seeded = await awayFromCachedThread();
+    seeded.setConnState("reconnecting");
+    seeded.t.unmount();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const t = mount(seeded.b, { connState: () => "reconnecting" });
+    await vi.advanceTimersByTimeAsync(RECONNECT_HOLD_MS + 1);
+    t.setThreadId(seeded.a);
+    expect([t.session.renderedThreadId(), t.texts()]).toEqual([
+      seeded.a,
+      ["1:from a", "2:partial"],
+    ]);
+  });
+
+  it("keeps a reader in place when a second drop fails the catch-up after a reconnect", async () => {
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const t = mount(nextThread(), { connState });
+    const rows = [user(1), reply(2, "read"), user(3), reply(4, "latest")];
+    await loadInitial(t, rows);
+    t.setStuck(false);
+    setConnState("reconnecting");
+    setConnState("connected");
+    t.subs.at(-1)!.emit({ type: "subscription_restored" });
+    await settle();
+    setConnState("reconnecting");
+    for (const request of t.requests.slice(1)) request.fail(new Error("Connection lost"));
+    await settle();
+    setConnState("connected");
+    await settle();
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    t.requests.at(-1)!.respond(page(rows));
+    await settle();
+    t.flushFrames();
+    expect([t.isStuck(), t.texts().length, t.session.loadError()]).toEqual([false, 4, null]);
+  });
+
+  it("asks for the first page again right away when the connection returns before the subscription answered", async () => {
+    const { t, a, setConnState } = await awayFromCachedThread();
+    setConnState("reconnecting");
+    const before = t.requests.length;
+    t.setThreadId(a);
+    await drain();
+    t.requests.at(-1)!.fail(new Error("Not connected"));
+    await drain();
+    setConnState("connected");
+    await drain();
+    expect(t.requests.length - before).toBe(2);
+    t.requests
+      .at(-1)!
+      .respond(page([user(1, "from a"), reply(2, "partial done"), user(3, "final")]));
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    t.flushFrames();
+    expect([t.requests.length - before, t.texts()]).toEqual([2, freshA]);
+  });
+
+  it("keeps a first page queued while connecting instead of asking twice when the connection opens", async () => {
+    const [connState, setConnState] = createSignal<DaemonConnState>("reconnecting");
+    const t = mount(nextThread(), { connState });
+    await drain();
+    setConnState("connecting");
+    setConnState("connected");
+    await drain();
+    expect(t.requests.length).toBe(1);
+    t.requests[0].respond(page([user(1)]));
+    t.subs[0].ready.resolve();
+    await settle();
+    expect([t.requests.length, t.texts()]).toEqual([1, ["1:prompt 1"]]);
+  });
+
+  it("keeps an open thread stale when its refresh commits during a disconnect", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const gate = Promise.withResolvers<void>();
+    let gated = false;
+    const t = mount(a, { connState, measure: () => (gated ? gate.promise : Promise.resolve()) });
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      createCachedTimelineWarmer({
+        threads: () => [
+          { id: a, status: "idle" },
+          { id: b, status: "idle" },
+        ],
+        clientFor: () => t.client,
+        connState,
+      });
+    });
+    await loadInitial(t, [user(1, "from a"), reply(2, "partial")]);
+    gated = true;
+    t.resync();
+    await settle();
+    t.requests.at(-1)!.respond(page([user(1, "from a"), reply(2, "partial")]));
+    await settle();
+    setConnState("reconnecting");
+    gated = false;
+    gate.resolve();
+    await settle();
+    setConnState("connected");
+    await settle();
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "from b")]);
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
+  });
+
+  it("keeps a thread stale when its warm lands after a newer turn finished behind another warm", async () => {
+    const { t, a, b, setThreads } = await awayFromCachedThread();
+    const c = nextThread();
+    t.setThreadId(c);
+    await loadInitial(t, [user(1, "from c")]);
+    t.setThreadId(b);
+    await settle();
+    const rows = (sa: RenAgent["status"], sc: RenAgent["status"]) => [
+      { id: a, status: sa },
+      { id: b, status: "idle" as const },
+      { id: c, status: sc },
+    ];
+    setThreads(rows("running", "running"));
+    setThreads(rows("idle", "idle"));
+    await settle();
+    const warmA = t.requests.at(-1)!;
+    expect(warmA.threadId).toBe(a);
+    setThreads(rows("running", "idle"));
+    setThreads(rows("idle", "idle"));
+    warmA.respond(page([user(1, "from a"), reply(2, "partial done")]));
+    await settle();
+    expect(t.requests.at(-1)!.threadId).toBe(c);
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
+  });
+});
+
+describe("first page behind the subscribe", () => {
+  it("asks for the first page before the subscription answers and lands it without a second request", async () => {
+    const t = mount(nextThread());
+    await drain();
+    expect(t.requests.map((r) => r.opts)).toEqual([
+      { direction: "tail", limit: 150, wholeTurns: true },
+    ]);
+    t.requests[0].respond(page([user(1), reply(2, "Answer")]));
+    await settle();
+    expect(t.texts()).toEqual([]);
+    t.live(3, { type: "assistant_message", text: " late" });
+    t.subs[0].ready.resolve();
+    await settle();
+    expect([t.requests.length, t.texts()]).toEqual([1, ["1:prompt 1", "2:Answer late"]]);
+  });
+
+  it("keeps the load running when the host list its client reads refreshes", async () => {
+    const t = mount(nextThread());
+    await drain();
+    t.relistHosts();
+    await drain();
+    expect([t.subs.length, t.requests.length]).toEqual([1, 1]);
+  });
+
+  it("asks again once subscribed when the early request failed first", async () => {
+    const t = mount(nextThread());
+    await drain();
+    t.requests[0].fail(new Error("Not connected"));
+    await settle();
+    expect(t.session.loadError()).toBeNull();
+    t.subs[0].ready.resolve();
+    await settle();
+    expect(t.requests.length).toBe(2);
+    t.requests[1].respond(page([user(1)]));
+    await settle();
+    expect([t.session.loadError(), t.texts()]).toEqual([null, ["1:prompt 1"]]);
+  });
+
+  it("shows a failure of the early request once the subscription has answered", async () => {
+    const t = mount(nextThread());
+    t.subs[0].ready.resolve();
+    await settle();
+    t.requests[0].fail(new Error("Thread not found"));
+    await settle();
+    expect([t.requests.length, t.session.loadError()]).toEqual([1, "Thread not found"]);
+  });
+
+  it("keeps a turn that started after the early request running when its idle page lands", async () => {
+    const t = mount(nextThread());
+    await drain();
+    t.subs[0].emit({ type: "turn_started" });
+    t.subs[0].ready.resolve();
+    t.requests[0].respond(page([user(1)]));
+    await settle();
+    expect([t.statuses, t.session.streamBusy()]).toEqual([["running"], true]);
+  });
+
+  it("replaces an early page that a rewind overtook before the subscription answered", async () => {
+    const t = mount(nextThread());
+    await drain();
+    t.subs[0].emit({ type: "rewind", retireFromSeq: 3, seq: 5 });
+    t.requests[0].respond(page([user(1), reply(2, "kept"), user(3, "rewound")]));
+    t.subs[0].ready.resolve();
+    await settle();
+    expect([t.requests.length, t.texts()]).toEqual([2, []]);
+    t.requests[1].respond(page([user(1), reply(2, "kept")]));
+    await settle();
+    expect(t.texts()).toEqual(["1:prompt 1", "2:kept"]);
+  });
+
+  it("asks for one early page per burst when threads are skipped before their subscriptions answer", async () => {
+    const [a, b, c, d] = [nextThread(), nextThread(), nextThread(), nextThread()];
+    const t = mount(a);
+    await loadInitial(t, [user(1)]);
+    const before = t.requests.length;
+    for (const id of [b, c, d]) {
+      t.setThreadId(id);
+      await drain();
+    }
+    expect(t.requests.slice(before).map((r) => r.threadId)).toEqual([b]);
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    expect(t.requests.slice(before).map((r) => r.threadId)).toEqual([b, d]);
+  });
+});
+
+describe("initial load retry", () => {
+  it.each([
+    ["cold", false],
+    ["cached", true],
+  ])(
+    "refetches a failed %s first load once when live events show the thread is reachable",
+    async (_label, cachedFirst) => {
+      const id = nextThread();
+      const other = nextThread();
+      const t = mount(cachedFirst ? id : other);
+      if (cachedFirst) {
+        await loadInitial(t, [user(1, "from id")]);
+        t.setThreadId(other);
+      }
+      await loadInitial(t, [user(1, "other")]);
+      t.setThreadId(id);
+      t.subs.at(-1)!.ready.resolve();
+      await settle();
+      t.requests.at(-1)!.fail(new Error("Thread not found"));
+      await settle();
+      expect(t.session.loadError()).toBe("Thread not found");
+
+      const before = t.requests.length;
+      t.live(2, { type: "assistant_message", text: "working" });
+      t.live(3, { type: "user_message", text: "next" });
+      expect(t.requests.length).toBe(before + 1);
+      t.requests.at(-1)!.respond(page([user(1, "from id"), reply(2, "working")]));
+      await settle();
+      t.flushFrames();
+      expect([t.session.loadError(), t.texts()]).toEqual([
+        null,
+        ["1:from id", "2:working", "3:next"],
+      ]);
+    },
+  );
+
+  it("does not retry a first load again after its live-event retry fails", async () => {
+    const t = mount(nextThread());
+    t.subs[0].ready.resolve();
+    await settle();
+    t.requests[0].fail(new Error("Thread not found"));
+    await settle();
+    t.live(2, { type: "assistant_message", text: "working" });
+    t.requests[1].fail(new Error("Thread not found"));
+    await settle();
+    t.live(3, { type: "assistant_message", text: "still working" });
+    expect([t.requests.length, t.session.loadError()]).toEqual([2, "Thread not found"]);
+  });
+
+  it("reveals the recovered thread at its tail when the retry lands on an empty error", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const t = mount(a);
+    await loadInitial(t, [user(1, "from a"), reply(2, "a reply")]);
+    t.setStuck(false);
+    t.setThreadId(b);
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    t.requests.at(-1)!.fail(new Error("Thread not found"));
+    await settle();
+    expect([t.session.renderedThreadId(), t.texts()]).toEqual([b, []]);
+    const revealsBefore = t.reveals.length;
+    t.live(61, { type: "user_message", text: "next" });
+    t.requests.at(-1)!.respond(page(users(1, 60), { hasOlder: true }));
+    await settle();
+    t.flushFrames();
+    expect([t.reveals.length - revealsBefore, t.session.items().length, t.texts().at(-1)]).toEqual([
+      1,
+      20,
+      "61:next",
+    ]);
+  });
+
+  it("keeps a reader in place when a reload lands on a thread that was empty without failing", async () => {
+    const t = mount(nextThread());
+    await loadInitial(t, []);
+    t.setStuck(false);
+    const revealsBefore = t.reveals.length;
+    t.reconnect();
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    t.requests.at(-1)!.respond(page([user(1, "first")]));
+    await settle();
+    t.flushFrames();
+    expect([
+      t.reveals.length - revealsBefore,
+      t.holdReadingAnchor.mock.calls.length,
+      t.texts(),
+    ]).toEqual([0, 1, ["1:first"]]);
+  });
+
+  it("retries a failed first load on a live event while a superseded fetch is still measuring", async () => {
+    const gate = Promise.withResolvers<void>();
+    let gated = true;
+    const t = mount(nextThread(), { measure: () => (gated ? gate.promise : Promise.resolve()) });
+    t.subs[0].ready.resolve();
+    await settle();
+    t.requests[0].respond(page([user(1, "first")]));
+    await settle();
+    gated = false;
+    t.resync();
+    await settle();
+    t.requests[1].fail(new Error("Thread not found"));
+    await settle();
+    expect(t.session.loadError()).toBe("Thread not found");
+    t.live(2, { type: "assistant_message", text: "working" });
+    expect(t.requests.length).toBe(3);
+    gate.resolve();
+    t.requests[2].respond(page([user(1, "first"), reply(2, "working")]));
+    await settle();
+    t.flushFrames();
+    expect([t.session.loadError(), t.texts()]).toEqual([null, ["1:first", "2:working"]]);
+  });
+});
+
+describe("bounded cached timeline return", () => {
+  it("measures and mounts only the tail of a cold multi-page load and drains the rest from memory first", async () => {
+    const t = mount(nextThread());
+    await loadInitial(t, users(1, 60), { hasOlder: true, startCursor: { epoch: EPOCH, seq: 1 } });
+    expect([t.session.items()[0].seqStart, t.session.items().length, t.session.hasOlder()]).toEqual(
+      [41, 20, true],
+    );
+    const before = t.requests.length;
+    await t.session.loadOlder();
+    expect([t.requests.length, t.session.items()[0].seqStart]).toEqual([before, 21]);
+    expect(t.measured.map((batch) => [batch[0].seqStart, batch.length])).toEqual([
+      [41, 20],
+      [21, 20],
+    ]);
+  });
+
+  it("slices multi-page cache on return, drains bufferedOlder with holdOffset before network handoff, and preserves ref stability", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const t = mount(a);
+    await seedMultiPageThread(t, true);
+    expect(t.session.items()).toHaveLength(120);
+
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "other")]);
+    t.setThreadId(a);
+    expect([t.session.items().length, t.session.hasOlder()]).toEqual([40, true]);
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    t.requests.at(-1)!.respond(page(turnEntries(21, 30), { hasOlder: true }));
+    await settle();
+
+    const tailBefore = t.session.items();
+    t.holdOffset.mockClear();
+    t.measured.length = 0;
+    const reqs = t.requests.length;
+    await t.session.loadOlder();
+    expect([
+      t.requests.length,
+      t.measured.length,
+      t.holdOffset.mock.calls.length,
+      t.session.items().length,
+    ]).toEqual([reqs, 1, 1, 80]);
+    t.session
+      .items()
+      .slice(40)
+      .forEach((item, i) => expect(item).toBe(tailBefore[i]));
+    await t.session.loadOlder();
+    expect([t.requests.length, t.session.items().length]).toEqual([reqs, 120]);
+    const net = t.session.loadOlder();
+    expect(t.requests.length).toBe(reqs + 1);
+    t.requests.at(-1)!.respond(page(turnEntries(1, 4), { hasOlder: false, startCursor: null }));
+    await net;
+    expect(t.session.hasOlder()).toBe(false);
+  });
+
+  it("handles rewind retirement persistence, colliding live tool call key stripping, and steered fragment draining", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const t = mount(a);
+    await seedMultiPageThread(t, false);
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "other")]);
+
+    t.setThreadId(a);
+    await loadInitial(t, turnEntries(21, 30), { hasOlder: true });
+    t.live(121, { type: "tool_call", callId: "call-15", name: "retry", status: "running" });
+    t.flushFrames();
+    const live = t.session.items().find((it) => it.key === "call:call-15");
+    await t.session.loadOlder();
+    await t.session.loadOlder();
+    const matches = t.session.items().filter((it) => it.callId === "call-15");
+    expect([matches.length, matches[0] === live]).toEqual([1, true]);
+
+    t.subs.at(-1)!.emit({ type: "rewind", retireFromSeq: 41, seq: 125 });
+    t.requests.at(-1)!.fail(new Error("Disconnected"));
+    await settle();
+    t.setThreadId(b);
+    t.setThreadId(a);
+    expect([
+      t.session.items().every((it) => (it.seqStart ?? 0) <= 40),
+      t.session.hasOlder(),
+    ]).toEqual([true, false]);
+
+    const s = nextThread();
+    const ts = mount(s);
+    const steered: RawTimelinePageEntry[] = [
+      user(1, "init"),
+      makeTimelineEntry(
+        2,
+        { type: "assistant_message", text: "first needle second tail", messageId: "st-1" },
+        4,
+      ),
+      user(3, "steer"),
+      ...Array.from({ length: 22 }, (_, i) => reply(5 + i, `f ${i}`)),
+    ];
+    await loadInitial(ts, steered.slice(2), {
+      hasOlder: true,
+      startCursor: { epoch: EPOCH, seq: 3 },
+    });
+    void ts.session.loadOlder();
+    ts.requests.at(-1)!.respond(page(steered.slice(0, 2), { hasOlder: false, startCursor: null }));
+    await settle();
+    ts.setThreadId(b);
+    ts.setThreadId(s);
+    await expect(
+      ts.session.ensureLoaded({ seq: 2, role: "assistant", count: 1 }, EPOCH, () => true),
+    ).resolves.toBe(true);
+    expect(
+      ts.session.items().some((it) => it.seqStart === 2 && it.text === "first needle second tail"),
+    ).toBe(true);
+  });
+
+  it("guards in-memory loadOlder against switch/reset during measure, snaps cached reopen only when stuck, and respects single-page slicing thresholds", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    let gate: PromiseWithResolvers<void> | null = null;
+    const t = mount(a, { measure: () => (gate ? gate.promise : Promise.resolve()) });
+    await seedMultiPageThread(t, false);
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "other")]);
+    t.setThreadId(a);
+    await loadInitial(t, turnEntries(21, 30), { hasOlder: true });
+
+    gate = Promise.withResolvers<void>();
+    const pending = t.session.loadOlder();
+    t.setThreadId(b);
+    gate.resolve();
+    await pending;
+    expect([t.session.renderedThreadId(), t.session.items().length]).toEqual([b, 1]);
+    gate = null;
+
+    t.setThreadId(a);
+    t.setStuck(false);
+    t.grace.mockClear();
+    t.sync.mockClear();
+    await loadInitial(t, turnEntries(21, 30), { hasOlder: true });
+    expect([t.grace.mock.calls.length, t.sync.mock.calls.length]).toEqual([0, 0]);
+
+    const single = nextThread();
+    t.setThreadId(single);
+    await loadInitial(t, users(1, 150), { hasOlder: false, startCursor: null });
+    t.setThreadId(b);
+    t.setThreadId(single);
+    expect(t.session.items()).toHaveLength(150);
+    await loadInitial(t, users(1, 150), { hasOlder: false, startCursor: null });
+    t.live(151, { type: "user_message", text: "live 151" });
+    t.flushFrames();
+    t.setThreadId(b);
+    t.setThreadId(single);
+    expect([t.session.items().length < 151, t.session.hasOlder()]).toEqual([true, true]);
+  });
+
+  it("clears buffered older turns on replacement, gapReset, and full-history reset", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const t = mount(a);
+    await seedMultiPageThread(t, false);
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "other")]);
+    t.setThreadId(a);
+    await loadInitial(t, turnEntries(21, 30), { hasOlder: true });
+    t.subs.at(-1)!.emit({ type: "replacement", epoch: "e2" });
+    expect(t.session.hasOlder()).toBe(false);
+    t.requests.at(-1)!.respond(
+      page([user(1, "fresh e2")], {
+        epoch: "e2",
+        reset: true,
+        hasOlder: false,
+        startCursor: null,
+      }),
+    );
+    await settle();
+    expect([t.session.items().length, t.session.hasOlder()]).toEqual([1, false]);
+
+    const g = nextThread();
+    const tGap = mount(g);
+    await seedMultiPageThread(tGap, false);
+    tGap.unmount();
+    const tGapReturn = mount(g);
+    expect([tGapReturn.session.items().length, tGapReturn.session.hasOlder()]).toEqual([40, true]);
+    tGapReturn.subs[0].ready.resolve();
+    await settle();
+    for (let i = 0; i < 12; i++) {
+      const start = 5000 - i * 100;
+      tGapReturn.requests.at(-1)!.respond(
+        page(users(start, start + 19), {
+          hasOlder: true,
+          startCursor: { epoch: EPOCH, seq: start },
+        }),
+      );
+      await settle();
+    }
+    const reqsBefore = tGapReturn.requests.length;
+    void tGapReturn.session.loadOlder();
+    expect(tGapReturn.requests).toHaveLength(reqsBefore + 1);
+    expect(tGapReturn.requests.at(-1)!.opts.cursor).toEqual({ epoch: EPOCH, seq: 3900 });
+
+    const f = nextThread();
+    const tFull = mount(f);
+    await seedMultiPageThread(tFull, false);
+    tFull.unmount();
+    const tFullReturn = mount(f);
+    tFullReturn.subs[0].ready.resolve();
+    await settle();
+    tFullReturn.requests[0].respond(
+      page(turnEntries(26, 30), { hasOlder: false, startCursor: null }),
+    );
+    await settle();
+    expect([tFullReturn.session.items().length, tFullReturn.session.hasOlder()]).toEqual([
+      20,
+      false,
+    ]);
+  });
+
+  it("keeps mounted rows visible when the reader scrolls up before an initial cached refetch arrives with 20 new messages", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const t = mount(a);
+    await loadInitial(t, users(1, 250), { hasOlder: true, startCursor: { epoch: EPOCH, seq: 1 } });
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "other")]);
+    t.setThreadId(a);
+    await settle();
+    t.flushFrames();
+    expect(t.session.items().map((it) => it.seqStart)).toEqual(
+      users(231, 250).map((e) => e.seqStart),
+    );
+    expect(t.session.hasOlder()).toBe(true);
+
+    t.setStuck(false);
+    t.subs.at(-1)!.ready.resolve();
+    await settle();
+    t.requests
+      .at(-1)!
+      .respond(page(users(231, 270), { hasOlder: true, startCursor: { epoch: EPOCH, seq: 231 } }));
+    await settle();
+    expect([
+      t.session.items()[0].seqStart,
+      t.session.items().at(-1)?.seqStart,
+      t.session.items().length,
+      t.session.hasOlder(),
+    ]).toEqual([231, 270, 40, true]);
+  });
+
+  it("wraps turn_completed and fetchTail settle commits in holdReadingAnchor only while scrolled up", async () => {
+    const id = nextThread();
+    const t = mount(id);
+    await loadInitial(t, [user(1, "go"), reply(2, "partial")], { agent: { status: "running" } });
+    expect(t.holdReadingAnchor).not.toHaveBeenCalled();
+
+    t.setStuck(false);
+    t.subs[0].emit({ type: "turn_completed" });
+    expect(t.holdReadingAnchor).toHaveBeenCalledTimes(1);
+    await settle();
+    t.requests
+      .at(-1)!
+      .respond(page([user(1, "go"), reply(2, "final")], { agent: { status: "idle" } }));
+    await settle();
+    expect(t.holdReadingAnchor).toHaveBeenCalledTimes(2);
+
+    t.setStuck(true);
+    t.subs[0].emit({ type: "turn_completed" });
+    await settle();
+    t.requests
+      .at(-1)!
+      .respond(page([user(1, "go"), reply(2, "final")], { agent: { status: "idle" } }));
+    await settle();
+    expect(t.holdReadingAnchor).toHaveBeenCalledTimes(2);
+  });
+});

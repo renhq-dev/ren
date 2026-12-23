@@ -1,0 +1,28 @@
+.icon {
+  width: var(--sidebar-icon-slot);
+  height: var(--sidebar-icon-slot);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  opacity: 0.45;
+  transition:
+    color var(--dur-press) ease,
+    opacity var(--dur-press) ease;
+}
+
+.iconBadged {
+  opacity: 0.88;
+}
+
+.iconCompleted {
+  opacity: 0.65;
+}
+
+@media (any-hover: hover) {
+  :global([data-subagent-row]:hover) .icon {
+    color: var(--text-primary);
+    opacity: 1;
+  }
+}

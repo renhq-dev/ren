@@ -1,0 +1,263 @@
+export type ContextMenuAction =
+  | "copy-message"
+  | "fork"
+  | "rewind"
+  | "copy-code"
+  | "open-preview"
+  | "save-image"
+  | "copy-path"
+  | "reveal"
+  | "peek-thread"
+  | "open-thread"
+  | "copy-thread-id";
+
+export interface ContextMenuItem {
+  action: ContextMenuAction;
+  run: () => void;
+  blocked?: string | null;
+}
+
+export type ContextMenuProvider = () => readonly ContextMenuItem[];
+
+export interface ContextNode {
+  readonly parentElement: ContextNode | null;
+  matches(selector: string): boolean;
+  closest(selector: string): unknown;
+  getAttribute(name: string): string | null;
+}
+
+type ContextTarget<N extends ContextNode = ContextNode> =
+  | { kind: "thread"; el: N; threadRef: string }
+  | { kind: "file"; el: N; path: string }
+  | { kind: "image"; el: N; src: string }
+  | { kind: "code"; el: N; code: string }
+  | { kind: "provided"; el: N; items: readonly ContextMenuItem[] };
+
+export const CONTEXT_SCOPE = "[data-context-scope]";
+export const KEEPS_NATIVE_MENU =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), a[href], .xterm';
+export const FILE_TARGET = "[data-file-path]";
+export const THREAD_TARGET = "[data-thread-id]";
+export const CODE_TARGET = "pre";
+export const IMAGE_TARGET = 'img[src][data-zoomable="true"], [data-selectable="true"] img[src]';
+
+export function resolveContextTarget<
+  N extends ContextNode & { readonly textContent: string | null },
+>(
+  start: N | null,
+  providerOf: (el: N) => ContextMenuProvider | undefined,
+): ContextTarget<N> | null {
+  if (!start?.closest(CONTEXT_SCOPE) || start.closest(KEEPS_NATIVE_MENU)) return null;
+  for (let el: N | null = start; el; el = el.parentElement as N | null) {
+    if (el.matches(THREAD_TARGET)) {
+      const threadRef = el.getAttribute("data-thread-id");
+      if (threadRef) return { kind: "thread", el, threadRef };
+    }
+    if (el.matches(FILE_TARGET)) {
+      const path = el.getAttribute("data-file-path");
+      if (path) return { kind: "file", el, path };
+    }
+    if (el.matches(IMAGE_TARGET)) {
+      const src = el.getAttribute("src");
+      if (src) return { kind: "image", el, src };
+    }
+    if (el.matches(CODE_TARGET)) {
+      const code = (el.textContent ?? "").replace(/\n$/, "");
+      if (code.trim()) return { kind: "code", el, code };
+    }
+    const items = providerOf(el)?.() ?? [];
+    if (items.length > 0) return { kind: "provided", el, items };
+    if (el.matches(CONTEXT_SCOPE)) return null;
+  }
+  return null;
+}
+
+export function hasSelectedText(text: string | null | undefined): boolean {
+  return Boolean(text?.trim());
+}
+
+export function createPressSelection() {
+  let pressed: string | null = null;
+  return {
+    press: (text: string) => {
+      pressed = text;
+    },
+    clear: () => {
+      pressed = null;
+    },
+    take: (current: string): string => {
+      const text = pressed ?? current;
+      pressed = null;
+      return text;
+    },
+  };
+}
+
+interface NativeMenuEvent {
+  shell: string | undefined;
+  handled: boolean;
+  selected: boolean;
+  target: Pick<ContextNode, "closest"> | null;
+  composedPath?: readonly EventTarget[];
+}
+
+function keepsNativeMenu(
+  target: Pick<ContextNode, "closest"> | null,
+  composedPath?: readonly EventTarget[],
+): boolean {
+  if (target?.closest(KEEPS_NATIVE_MENU)) return true;
+  if (!composedPath) return false;
+  for (const node of composedPath) {
+    const candidate = node as unknown as Partial<ContextNode> | null;
+    if (
+      candidate &&
+      typeof candidate.matches === "function" &&
+      candidate.matches(KEEPS_NATIVE_MENU)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function suppressesNativeMenu({
+  shell,
+  handled,
+  selected,
+  target,
+  composedPath,
+}: NativeMenuEvent): boolean {
+  if (shell !== "macos" || handled || selected) return false;
+  return !keepsNativeMenu(target, composedPath);
+}
+
+interface GuardedAction {
+  run: () => void;
+  blocked?: string | null;
+}
+
+export function messageMenuItems(input: {
+  text: string;
+  copy: (text: string) => void;
+  fork?: GuardedAction;
+  rewind?: GuardedAction;
+}): ContextMenuItem[] {
+  const items: ContextMenuItem[] = [];
+  const text = input.text;
+  if (text.trim()) items.push({ action: "copy-message", run: () => input.copy(text) });
+  if (input.fork)
+    items.push({ action: "fork", run: input.fork.run, blocked: input.fork.blocked || null });
+  if (input.rewind) {
+    items.push({ action: "rewind", run: input.rewind.run, blocked: input.rewind.blocked || null });
+  }
+  return items;
+}
+
+export function codeMenuItems(code: string, copy: (text: string) => void): ContextMenuItem[] {
+  return code ? [{ action: "copy-code", run: () => copy(code) }] : [];
+}
+
+export function imageMenuItems(open: () => void, save: () => void): ContextMenuItem[] {
+  return [
+    { action: "open-preview", run: open },
+    { action: "save-image", run: save },
+  ];
+}
+
+export function fileMenuItems(input: {
+  path: string;
+  open: () => void;
+  copy: (text: string) => void;
+  reveal?: (path: string) => void;
+}): ContextMenuItem[] {
+  const { path, reveal } = input;
+  const items: ContextMenuItem[] = [
+    { action: "open-preview", run: input.open },
+    { action: "copy-path", run: () => input.copy(path) },
+  ];
+  if (reveal) items.push({ action: "reveal", run: () => reveal(path) });
+  return items;
+}
+
+export function threadMenuItems(input: {
+  peek: () => void;
+  open: () => void;
+  copyId: () => void;
+}): ContextMenuItem[] {
+  return [
+    { action: "peek-thread", run: input.peek },
+    { action: "open-thread", run: input.open },
+    { action: "copy-thread-id", run: input.copyId },
+  ];
+}
+
+interface ContextMenuRequest {
+  target: Element;
+  x: number;
+  y: number;
+  restoreFocus: HTMLElement | null;
+}
+
+type ContextMenuOpener = (request: ContextMenuRequest) => boolean;
+
+let opener: ContextMenuOpener | null = null;
+
+export function setContextMenuOpener(open: ContextMenuOpener): () => void {
+  opener = open;
+  return () => {
+    if (opener === open) opener = null;
+  };
+}
+
+export function bindContextMenus(win: Window, doc: Document): () => void {
+  const selection = createPressSelection();
+  let pressFocus: HTMLElement | null = null;
+  const currentSelection = () => win.getSelection()?.toString() ?? "";
+  const focused = () => {
+    const active = doc.activeElement;
+    return active instanceof HTMLElement && active !== doc.body ? active : null;
+  };
+
+  const onPress = () => {
+    selection.press(currentSelection());
+    pressFocus = focused();
+  };
+  const onKey = () => {
+    selection.clear();
+    pressFocus = null;
+  };
+  const onContextMenu = (e: MouseEvent) => {
+    const selected = hasSelectedText(selection.take(currentSelection()));
+    const restoreFocus = pressFocus ?? focused();
+    pressFocus = null;
+    if (selected || !(e.target instanceof Element) || !opener) return;
+    if (!opener({ target: e.target, x: e.clientX, y: e.clientY, restoreFocus })) return;
+    e.preventDefault();
+    const live = win.getSelection();
+    if (live && hasSelectedText(live.toString())) live.removeAllRanges();
+  };
+  const onNativeMenu = (e: MouseEvent) => {
+    const path = e.composedPath?.();
+    const first = path?.[0];
+    const target = first instanceof Element ? first : e.target instanceof Element ? e.target : null;
+    const suppress = suppressesNativeMenu({
+      shell: doc.documentElement.dataset.shell,
+      handled: e.defaultPrevented,
+      selected: hasSelectedText(currentSelection()),
+      target,
+      composedPath: path,
+    });
+    if (suppress) e.preventDefault();
+  };
+
+  win.addEventListener("pointerdown", onPress, true);
+  win.addEventListener("keydown", onKey, true);
+  win.addEventListener("contextmenu", onContextMenu, true);
+  win.addEventListener("contextmenu", onNativeMenu);
+  return () => {
+    win.removeEventListener("pointerdown", onPress, true);
+    win.removeEventListener("keydown", onKey, true);
+    win.removeEventListener("contextmenu", onContextMenu, true);
+    win.removeEventListener("contextmenu", onNativeMenu);
+  };
+}

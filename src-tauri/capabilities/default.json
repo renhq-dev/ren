@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Core APIs for ren's bundled launch page",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "allow-probe-server",
+    "allow-local-server",
+    "allow-pick-directory",
+    "allow-clipboard-read",
+    "allow-clipboard-write",
+    "allow-haptic-tap",
+    "allow-save-media"
+  ]
+}

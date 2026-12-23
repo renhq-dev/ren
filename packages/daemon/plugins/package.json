@@ -1,0 +1,17 @@
+{
+  "name": "@ren/builtin-plugins",
+  "version": "0.22.4",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ren/plugin": "*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.37",
+    "vitest": "4.1.12"
+  }
+}

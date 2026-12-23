@@ -1,0 +1,147 @@
+import { createByteLru } from "../byteLru";
+import { type CodeToken, normalizeLanguage, type Language } from "../timeline/highlight";
+import { fileBaseName } from "../links";
+
+export const MAX_PREVIEW_BYTES = 1_000_000;
+export const MAX_HIGHLIGHT_BYTES = 200_000;
+export const PREVIEW_TIMEOUT_MS = 20_000;
+export const GRAMMAR_WAIT_MS = 150;
+const MAX_PREVIEW_LINES = 5_000;
+
+export interface FilePreviewTarget {
+  path: string;
+  line: number | null;
+  endLine: number | null;
+  hostId?: string | null;
+  local: boolean;
+  kind?: "file" | "directory";
+}
+
+export const previewHostAttr = (
+  target: Pick<FilePreviewTarget, "hostId" | "local"> | null | undefined,
+) => (target?.local ? "" : (target?.hostId ?? undefined));
+
+export function previewCacheKey(path: string, hostId?: string | null): string {
+  return hostId ? `${hostId}\0${path}` : path;
+}
+
+export type PreviewFailure = "missing" | "too_large" | "not_file" | "error";
+
+export function previewLanguage(filePath: string): Language | null {
+  const name = fileBaseName(filePath).toLowerCase();
+  if (name === "dockerfile" || name.startsWith("dockerfile.")) return "dockerfile";
+  if (name === "makefile" || name.endsWith(".sh") || name.endsWith(".zsh")) return "bash";
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return null;
+  return normalizeLanguage(name.slice(dot + 1));
+}
+
+export function splitTokenLines(tokens: readonly CodeToken[]): CodeToken[][] {
+  const lines: CodeToken[][] = [[]];
+  for (const token of tokens) {
+    const parts = token.text.split("\n");
+    parts.forEach((part, i) => {
+      if (i > 0) lines.push([]);
+      if (part) lines[lines.length - 1].push({ kind: token.kind, text: part });
+    });
+  }
+  if (lines.length > 1 && lines[lines.length - 1].length === 0) lines.pop();
+  return lines;
+}
+
+export function classifyReadError(err: unknown): PreviewFailure {
+  const raw = (err as { message?: unknown } | null)?.message ?? err;
+  const message =
+    typeof raw === "string"
+      ? raw
+      : typeof raw === "number" || typeof raw === "boolean" || typeof raw === "bigint"
+        ? String(raw)
+        : "";
+  if (/ENOENT|no such file/i.test(message)) return "missing";
+  if (/too large/i.test(message)) return "too_large";
+  if (/not a file|EISDIR|path is not a directory/i.test(message)) return "not_file";
+  return "error";
+}
+
+export function clampLineRange(
+  target: Pick<FilePreviewTarget, "line" | "endLine">,
+  lineCount: number,
+): { start: number; end: number } | null {
+  if (!target.line || lineCount <= 0 || target.line > lineCount) return null;
+  const end = Math.min(target.endLine ?? target.line, lineCount);
+  return { start: target.line, end: Math.max(end, target.line) };
+}
+
+export function previewWindow(
+  lineCount: number,
+  target: Pick<FilePreviewTarget, "line" | "endLine">,
+): { start: number; end: number } {
+  const max = MAX_PREVIEW_LINES;
+  if (lineCount <= max) return { start: 0, end: lineCount };
+  if (!target.line || target.line > lineCount) return { start: 0, end: max };
+  const first = target.line - 1;
+  const last = Math.min(target.endLine ?? target.line, lineCount) - 1;
+  const span = last - first + 1;
+  const ideal = span > max ? first - 2 : first - Math.floor((max - span) / 2);
+  const start = Math.min(Math.max(0, ideal), lineCount - max);
+  return { start, end: start + max };
+}
+
+interface CachedPreview {
+  text: string;
+  size: number;
+}
+
+const MAX_CACHED_PREVIEWS = 12;
+export const MAX_PREVIEW_CACHE_BYTES = 6 * 1024 * 1024;
+
+const previewCache = createByteLru<CachedPreview>({
+  maxBytes: MAX_PREVIEW_CACHE_BYTES,
+  maxEntries: MAX_CACHED_PREVIEWS,
+  sizeOf: (preview) => Math.max(preview.text.length * 2, preview.size),
+});
+
+export function readCachedPreview(path: string): CachedPreview | undefined {
+  return previewCache.get(path);
+}
+
+export function cachePreview(path: string, preview: CachedPreview): void {
+  previewCache.set(path, preview);
+}
+
+export function forgetPreview(path: string): void {
+  previewCache.delete(path);
+}
+
+export function trimPreviewCache(targetBytes: number): number {
+  return previewCache.trim(targetBytes);
+}
+
+export function clearPreviewCache(): void {
+  previewCache.clear();
+}
+
+export function previewCacheStats(): { entries: number; bytes: number } {
+  return { entries: previewCache.size, bytes: previewCache.bytes };
+}
+
+export const sameLineRange = (
+  a: { start: number; end: number } | null,
+  b: { start: number; end: number } | null,
+) => a === b || (a !== null && b !== null && a.start === b.start && a.end === b.end);
+
+export function highlightLanguage(path: string, size: number): Language | null {
+  return size <= MAX_HIGHLIGHT_BYTES ? previewLanguage(path) : null;
+}
+
+export function windowLineNumber(window: { start: number }, index: number): number {
+  return window.start + index + 1;
+}
+
+export function reloadOnReconnect(state: {
+  failedWithError: boolean;
+  refreshPending: boolean;
+}): "foreground" | "background" | null {
+  if (state.failedWithError) return "foreground";
+  return state.refreshPending ? "background" : null;
+}

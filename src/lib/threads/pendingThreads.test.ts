@@ -1,0 +1,202 @@
+import { createRoot, createSignal } from "solid-js";
+import { describe, expect, it, vi } from "vitest";
+import type { RenAgent, RenWorkspace } from "@ren/client";
+import { buildNewThreadCatalog } from "../locations/locationCatalog";
+import {
+  buildPendingThreadPreview,
+  createPendingThreadsOverlay,
+  derivePendingThreadTitle,
+  resolvePendingLocation,
+  type PendingThreadInput,
+} from "./pendingThreads";
+import {
+  canReusePendingSubmissionIds,
+  clearNewThreadDraftIfFor,
+  createEmptyNewThreadDraft,
+  hasCreatedPendingThread,
+  hasMeaningfulNewThreadDraft,
+  loadNewThreadDraft,
+  NEW_THREAD_DRAFT_STORAGE_KEY,
+  saveNewThreadDraft,
+} from "./newThreadStore";
+import { createOptimisticStore } from "../composer/optimistic";
+import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { makeThread } from "../../test/builders";
+
+const memoryStorage = () => {
+  const data = new Map<string, string>();
+  return {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      data.set(key, value);
+    },
+    removeItem: (key: string) => {
+      data.delete(key);
+    },
+  };
+};
+
+describe("pendingThreads & draft storage", () => {
+  it("derives pending preview and enforces idempotency-key reuse safety across drafts and attachments", () => {
+    expect([
+      hasMeaningfulNewThreadDraft({ text: "  " }, 0),
+      hasMeaningfulNewThreadDraft({ text: "" }, 1),
+    ]).toEqual([false, true]);
+    expect(derivePendingThreadTitle("  Fix   composer\nsecond  ")).toBe("Fix composer");
+    expect(derivePendingThreadTitle("   ")).toBe("New thread");
+    expect(derivePendingThreadTitle("a".repeat(80))).toBe(`${"a".repeat(59)}…`);
+
+    const primary = buildNewThreadCatalog(
+      [
+        {
+          projectId: "p1",
+          projectDisplayName: "ren",
+          projectRootPath: "/Users/h/ren",
+          projectKind: "git",
+        },
+      ],
+      [],
+      [],
+    );
+    expect(
+      resolvePendingLocation(
+        { kind: "directory", directoryPath: "/notes", label: "notes" },
+        primary,
+      ),
+    ).toMatchObject({ projectId: null, isGit: false, workspaceKind: "directory" });
+
+    const preview = buildPendingThreadPreview({
+      threadId: "ag-pending",
+      locationId: null,
+      projectId: "p1",
+      projectLabel: "ren",
+      rootPath: "/ren",
+      isGit: true,
+      workspaceKind: "worktree",
+      harnessId: "antigravity",
+      modelId: "m",
+      thinkingOptionId: "h",
+      permissionId: "full",
+      prompt: "Refine flow",
+      createdAt: "2026-12-14T01:00:00.000Z",
+    });
+    expect([preview.thread.workspaceId, preview.placeholderLocation.branch]).toEqual([
+      "pending-ws:ag-pending",
+      null,
+    ]);
+
+    const store = memoryStorage();
+    saveNewThreadDraft(
+      {
+        ...createEmptyNewThreadDraft(),
+        text: "Ship",
+        folderId: "f1",
+        hasExplicitFolder: true,
+        pendingAgentId: "ag-1",
+        pendingHadImages: true,
+      },
+      store,
+    );
+    const imgDraft = loadNewThreadDraft(store);
+    expect([
+      canReusePendingSubmissionIds(imgDraft, 0),
+      canReusePendingSubmissionIds(imgDraft, 1),
+      hasCreatedPendingThread(imgDraft, [makeThread("ag-1")]),
+    ]).toEqual([false, true, true]);
+    clearNewThreadDraftIfFor("other", store);
+    expect(loadNewThreadDraft(store).text).toBe("Ship");
+    clearNewThreadDraftIfFor("ag-1", store);
+    expect(store.getItem(NEW_THREAD_DRAFT_STORAGE_KEY)).toBeNull();
+
+    saveNewThreadDraft(
+      {
+        ...createEmptyNewThreadDraft(),
+        text: "Spec",
+        pendingAgentId: "ag-2",
+        pendingHadAttachments: true,
+      },
+      store,
+    );
+    expect(canReusePendingSubmissionIds(loadNewThreadDraft(store), 1)).toBe(false);
+    saveNewThreadDraft(
+      {
+        ...createEmptyNewThreadDraft(),
+        text: "Txt",
+        pendingAgentId: "ag-3",
+        systemPrompt: "Rule",
+        providerOptions: { fast: true },
+      },
+      store,
+    );
+    const txt = loadNewThreadDraft(store);
+    expect([canReusePendingSubmissionIds(txt), txt.systemPrompt, txt.providerOptions]).toEqual([
+      true,
+      "Rule",
+      { fast: true },
+    ]);
+  });
+
+  it("tags pending overlay threads with pending state and reconciles failed threads when real thread arrives", () => {
+    const input: PendingThreadInput = {
+      threadId: "ag-p",
+      locationId: null,
+      projectId: "p1",
+      projectLabel: "ren",
+      rootPath: "/ren",
+      isGit: true,
+      workspaceKind: "worktree",
+      harnessId: "claude",
+      modelId: "opus",
+      thinkingOptionId: null,
+      permissionId: null,
+      prompt: "Ship it",
+      createdAt: "2026-12-20T00:00:00.000Z",
+    };
+    const clearDraftIfFor = vi.fn();
+    createRoot((dispose) => {
+      const [threads, setThreads] = createSignal<RenAgent[]>([]);
+      const [locations] = createSignal<RenWorkspace[]>([]);
+      const [selectedId, setSelectedId] = createSignal<string | null>("ag-p");
+      const [sidebarState, setSidebarState] = createSignal({
+        ...DEFAULT_SIDEBAR_STATE,
+        folders: [{ id: "f1", name: "Work" }],
+      });
+      const optimistic = createOptimisticStore();
+      const overlay = createPendingThreadsOverlay({
+        threads,
+        locations,
+        selectedId,
+        setSelectedId,
+        sidebarState,
+        mutateSidebar: (fn) => setSidebarState(fn(sidebarState())),
+        optimistic,
+        fallbackThreadId: () => "fallback",
+        clearDraftIfFor,
+      });
+
+      overlay.register({
+        threadId: "ag-p",
+        clientMessageId: "m1",
+        folderId: "f1",
+        phase: "worktree",
+        error: null,
+        input,
+      });
+      expect(overlay.visibleThreads()[0].status).toBe("initializing");
+      expect(overlay.creatingThreadIds().has("ag-p")).toBe(true);
+      expect(overlay.effectiveSidebarState().agentFolders["ag-p"]).toBe("f1");
+
+      overlay.patchPending("ag-p", { phase: "failed", error: "boom" });
+      expect(overlay.creatingThreadIds().has("ag-p")).toBe(false);
+      expect(overlay.visibleThreads()[0].status).toBe("error");
+      expect(overlay.selectedPending()).toMatchObject({ phase: "failed", error: "boom" });
+
+      setThreads([makeThread("ag-p")]);
+      overlay.reconcileFailedThreads();
+      expect(overlay.pendingThreadIds().size).toBe(0);
+      expect(sidebarState().agentFolders["ag-p"]).toBe("f1");
+      expect(clearDraftIfFor).toHaveBeenCalledWith("ag-p");
+      dispose();
+    });
+  });
+});

@@ -1,0 +1,127 @@
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  height: var(--turn-footer-h);
+  letter-spacing: var(--text-base-tracking);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-base);
+  line-height: var(--text-base-leading);
+  letter-spacing: var(--text-base-tracking);
+}
+
+.pill[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.pill[data-tone="warn"] .body {
+  color: inherit;
+}
+
+.pillButton {
+  pointer-events: auto;
+  cursor: pointer;
+  text-align: left;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: color var(--dur-press) ease;
+}
+
+.pillButton .body {
+  transition: color var(--dur-press) ease;
+}
+
+.pillButton:focus-visible {
+  position: relative;
+  z-index: var(--z-raised);
+  outline-offset: 2px;
+}
+
+@media (any-hover: hover) {
+  .pillButton:hover {
+    color: var(--text-primary);
+  }
+
+  .pillButton:hover .body {
+    color: var(--text-primary);
+  }
+}
+
+.pillButton:active:not(:disabled) {
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.pillButton:active:not(:disabled) .body {
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+@media (max-width: 767px) {
+  .pillButton {
+    position: relative;
+  }
+
+  .pillButton::before {
+    content: "";
+    position: absolute;
+    inset: -10px -4px;
+  }
+}
+
+.pill .body {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  gap: var(--gap-inline);
+  color: var(--text-secondary);
+}
+
+.labelTrack {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+[data-shimmer-copy] .labelTrack {
+  flex: 1 1 0;
+}
+
+.label {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.labelOut {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}

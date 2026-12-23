@@ -1,0 +1,574 @@
+import { createMemo, createSignal, onCleanup, onMount, Show, untrack } from "solid-js";
+import { isCoarsePointer } from "../../../lib/composer/composerKeys";
+import {
+  permissionsFieldOptions,
+  reasoningFieldOptions,
+} from "../../../lib/harnesses/harnessFields";
+import {
+  resolveModelBrand,
+  resolveModelIconLabel,
+  type HarnessCatalogEntry,
+} from "../../../lib/harnesses/models";
+import { createDelayedPending } from "../../../lib/pending";
+import { profileHarnesses } from "../../../lib/settings/profileEditor";
+import type { Profile } from "../../../lib/harnesses/profiles";
+import {
+  applyCadencePreset,
+  buildScheduleCreate,
+  buildScheduleUpdate,
+  CADENCE_PRESETS,
+  canUseWorktree,
+  describeCadence,
+  describeCronPreview,
+  detectCadencePreset,
+  draftFromSchedule,
+  formatTimeZone,
+  includeScheduleProject,
+  isScheduleDraftDirty,
+  listTimeZones,
+  matchScheduleProfile,
+  newScheduleDraft,
+  pickScheduleHarness,
+  pickScheduleModel,
+  pickScheduleProfile,
+  pickScheduleProject,
+  validateScheduleDraft,
+  type CadencePreset,
+  type Schedule,
+  type ScheduleDraft,
+  type ScheduleDraftField,
+  type ScheduleProject,
+} from "../../../lib/settings/schedules";
+import type { SchedulesStore } from "../../../lib/settings/schedulesStore";
+import {
+  attachScrollFade,
+  SCROLL_FADE_SM,
+  type ScrollFadeHandle,
+} from "../../../lib/motion/scrollFade";
+import { AccountTag } from "../../ui/AccountTag";
+import { Button } from "../../ui/Button";
+import { DialogFooter } from "../../ui/DialogFooter";
+import { useDialogTrail } from "../../ui/DialogTrail";
+import { HarnessFields } from "../HarnessFields";
+import { ModelField } from "../ModelField";
+import { SettingsScroll } from "../SettingsParts";
+import parts from "../SettingsParts.module.css";
+import { ModelIcon } from "../../ui/ModelIcon";
+import { Select } from "../../ui/Select";
+import { ErrorBanner } from "../../ui/States";
+import { Tabs } from "../../ui/Tabs";
+import form from "../../ui/FormControls.module.css";
+import styles from "./SchedulesSettings.module.css";
+import {
+  createDirtyGuard,
+  useCloseGuard,
+  type RegisterCloseGuard,
+  type SettingsCloseGuard,
+} from "../../../lib/settings/settingsDirtyGuard";
+
+export interface ScheduleEditorStep {
+  back: () => void;
+  confirming: () => boolean;
+}
+
+interface ScheduleEditorProps {
+  schedule: Schedule | null;
+  store: SchedulesStore;
+  profiles: readonly Profile[];
+  projects: readonly ScheduleProject[];
+  harnessCatalog: readonly HarnessCatalogEntry[];
+  timeZone: string;
+  onRegisterCloseGuard: RegisterCloseGuard;
+  onRegisterStep: (step: ScheduleEditorStep | null) => void;
+  onExit: (savedId: string | null) => void;
+  onCloseDialog: () => void;
+}
+
+const FIELD_IDS: Record<ScheduleDraftField, string> = {
+  prompt: "schedule-prompt",
+  cwd: "schedule-project",
+  provider: "schedule-harness",
+  expression: "schedule-expression",
+  timeZone: "schedule-time-zone",
+};
+
+const HARNESS_LABEL_ID = `${FIELD_IDS.provider}-label`;
+
+const FIELD_ORDER: readonly ScheduleDraftField[] = [
+  "cwd",
+  "prompt",
+  "expression",
+  "timeZone",
+  "provider",
+];
+
+const LOCATIONS = [
+  { id: "local", label: "Main checkout" },
+  { id: "worktree", label: "New worktree" },
+] as const;
+
+export function ScheduleEditor(props: ScheduleEditorProps) {
+  const { store } = props;
+  const trail = useDialogTrail();
+  const schedule = untrack(() => props.schedule);
+  const initial: ScheduleDraft = untrack(() =>
+    schedule
+      ? draftFromSchedule(schedule, props.timeZone)
+      : newScheduleDraft({
+          cwd: props.projects[0]?.path ?? "",
+          timeZone: props.timeZone,
+          profiles: props.profiles,
+          catalog: props.harnessCatalog,
+        }),
+  );
+  const [draft, setDraft] = createSignal(initial);
+  const [customCadence, setCustomCadence] = createSignal(
+    detectCadencePreset(initial.expression) === "custom",
+  );
+  const [submitted, setSubmitted] = createSignal(false);
+  const [expressionTouched, setExpressionTouched] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  const patch = (next: Partial<ScheduleDraft>) => setDraft((current) => ({ ...current, ...next }));
+  const pickBundle = (pick: (current: ScheduleDraft) => ScheduleDraft) =>
+    setDraft((current) => {
+      const next = pick(current);
+      return schedule
+        ? { ...next, options: initial.options, systemPrompt: initial.systemPrompt }
+        : next;
+    });
+
+  const errors = createMemo(() => validateScheduleDraft(draft(), initial));
+  const dirty = createMemo(() => isScheduleDraftDirty(initial, draft()));
+  const shownError = (field: ScheduleDraftField) =>
+    submitted() || (field === "expression" && expressionTouched()) ? errors()[field] : undefined;
+  const preset = (): CadencePreset =>
+    customCadence() ? "custom" : detectCadencePreset(draft().expression);
+  const interval = schedule?.cadence.type === "every" ? describeCadence(schedule.cadence) : null;
+  const preview = createMemo(() =>
+    interval && !draft().expression.trim()
+      ? interval
+      : describeCronPreview(draft().expression, draft().timeZone, { timeZone: props.timeZone }),
+  );
+
+  const projects = createMemo(() => includeScheduleProject(props.projects, initial.cwd));
+  const timeZones = createMemo(() => listTimeZones([initial.timeZone, props.timeZone]));
+  const harnessEntries = createMemo(() =>
+    profileHarnesses(props.harnessCatalog, draft().provider || null),
+  );
+  const harness = createMemo(
+    () => harnessEntries().find((entry) => entry.provider === draft().provider) ?? null,
+  );
+  const selectHarness = (harnessId: string) =>
+    pickBundle((current) => pickScheduleHarness(current, harnessId, props.harnessCatalog));
+  const reasoning = createMemo(() => reasoningFieldOptions(draft(), harness()));
+  const permissions = createMemo(() => permissionsFieldOptions(draft(), harness()));
+  const profile = createMemo(() => matchScheduleProfile(draft(), props.profiles));
+  const projectOptions = createMemo(() =>
+    projects().map((project) => ({
+      value: project.path,
+      label: project.label,
+      keywords: project.path,
+    })),
+  );
+  const timeZoneOptions = createMemo(() =>
+    timeZones().map((zone) => ({ value: zone, label: formatTimeZone(zone) })),
+  );
+  const profileOptions = createMemo(() =>
+    props.profiles.map((option) => ({
+      value: option.id,
+      label: option.name,
+      profile: option,
+    })),
+  );
+  const locations = createMemo(() => {
+    const worktrees = canUseWorktree(projects(), draft().cwd);
+    return LOCATIONS.map((location) => ({
+      ...location,
+      disabled: location.id === "worktree" && !worktrees,
+    }));
+  });
+
+  const saveSlow = createDelayedPending(store.saving);
+
+  let formEl: HTMLFormElement | undefined;
+  let nameEl: HTMLInputElement | undefined;
+  let expressionEl: HTMLInputElement | undefined;
+  let promptFade: ScrollFadeHandle | undefined;
+  let alive = true;
+  onCleanup(() => {
+    alive = false;
+  });
+
+  const leaving = createDirtyGuard({
+    saving: store.saving,
+    dirty,
+    back: () => props.onExit(null),
+    close: () => props.onCloseDialog(),
+  });
+  const guard: SettingsCloseGuard = (reason, departing) => {
+    trail?.cancel();
+    const held = leaving.guard(reason);
+    if (!held && !departing) props.onExit(null);
+    return held;
+  };
+  const back = () => {
+    trail?.cancel();
+    leaving.back();
+  };
+
+  useCloseGuard(props.onRegisterCloseGuard, guard);
+  props.onRegisterStep({ back, confirming: leaving.confirming });
+  onCleanup(() => props.onRegisterStep(null));
+
+  onMount(() => {
+    if (isCoarsePointer()) return;
+    const before = document.activeElement;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === before) nameEl?.focus({ preventScroll: true });
+    });
+    onCleanup(() => cancelAnimationFrame(frame));
+  });
+
+  const pickPreset = (next: CadencePreset) => {
+    setCustomCadence(next === "custom");
+    if (next === "custom") {
+      expressionEl?.focus({ preventScroll: true });
+      return;
+    }
+    patch({ expression: applyCadencePreset(draft().expression, next) });
+  };
+
+  const focusFirstInvalid = () => {
+    const field = FIELD_ORDER.find((key) => errors()[key]);
+    if (!field) return;
+    const target =
+      field === "provider"
+        ? (formEl?.querySelector<HTMLElement>(`[aria-labelledby="${HARNESS_LABEL_ID}"] button`) ??
+          formEl?.querySelector<HTMLElement>(`#${FIELD_IDS[field]}`))
+        : formEl?.querySelector<HTMLElement>(`#${FIELD_IDS[field]}`);
+    target?.focus();
+  };
+
+  const submit = async (e: SubmitEvent) => {
+    e.preventDefault();
+    if (store.saving() || !store.connected()) return;
+    setSubmitted(true);
+    if (Object.keys(errors()).length > 0) {
+      focusFirstInvalid();
+      return;
+    }
+    setError(null);
+    leaving.keep();
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    let result;
+    if (schedule) {
+      const input = buildScheduleUpdate(schedule.id, initial, draft());
+      if (!input) {
+        props.onExit(schedule.id);
+        return;
+      }
+      result = await store.update(input);
+    } else {
+      result = await store.create(buildScheduleCreate(draft()));
+    }
+    if (!alive) return;
+    if (result.error === null) {
+      props.onExit(result.id);
+      return;
+    }
+    setError(result.error);
+    if (document.activeElement === document.body) focused?.focus({ preventScroll: true });
+  };
+
+  const fieldError = (field: ScheduleDraftField) => (
+    <Show when={shownError(field)}>
+      {(message) => (
+        <span id={`${FIELD_IDS[field]}-error`} class={form.fieldError}>
+          {message()}
+        </span>
+      )}
+    </Show>
+  );
+
+  const invalid = (field: ScheduleDraftField) => (shownError(field) ? "true" : undefined);
+  const describedBy = (field: ScheduleDraftField) =>
+    shownError(field) ? `${FIELD_IDS[field]}-error` : undefined;
+
+  return (
+    <form
+      ref={(el) => {
+        formEl = el;
+      }}
+      class={parts.view}
+      novalidate
+      onSubmit={(e) => void submit(e)}
+    >
+      <ErrorBanner
+        class={parts.banner}
+        title={schedule ? "Couldn't save schedule" : "Couldn't create schedule"}
+        message={error()}
+        onDismiss={() => setError(null)}
+      />
+      <SettingsScroll class={parts.form}>
+        <fieldset class={styles.fields} disabled={store.saving()}>
+          <div class={form.gridTwo}>
+            <div class={form.field}>
+              <label class={form.label} for="schedule-name">
+                Name
+              </label>
+              <input
+                ref={(el) => {
+                  nameEl = el;
+                }}
+                id="schedule-name"
+                class={form.input}
+                type="text"
+                autocomplete="off"
+                placeholder="Optional"
+                value={draft().name}
+                onInput={(e) => patch({ name: e.currentTarget.value })}
+              />
+            </div>
+            <div class={form.field}>
+              <label class={form.label} for={FIELD_IDS.cwd}>
+                Project
+              </label>
+              <Select
+                id={FIELD_IDS.cwd}
+                value={draft().cwd}
+                options={projectOptions()}
+                placeholder="Choose a project"
+                searchable={projectOptions().length > 10}
+                searchLabel="Search projects"
+                menuLabel="Project"
+                invalid={invalid("cwd") === "true"}
+                aria-describedby={describedBy("cwd")}
+                onChange={(cwd) =>
+                  setDraft((current) => pickScheduleProject(current, cwd, projects()))
+                }
+              />
+              {fieldError("cwd")}
+            </div>
+          </div>
+
+          <div class={form.field}>
+            <label class={form.label} for={FIELD_IDS.prompt}>
+              Prompt
+            </label>
+            <div class={form.textareaFrame}>
+              <textarea
+                ref={(el) => {
+                  promptFade = attachScrollFade(el, {
+                    size: SCROLL_FADE_SM,
+                    observeMutations: false,
+                  });
+                }}
+                id={FIELD_IDS.prompt}
+                class={form.textarea}
+                rows={3}
+                placeholder="What each run should do…"
+                value={draft().prompt}
+                aria-invalid={invalid("prompt")}
+                aria-describedby={describedBy("prompt")}
+                onInput={(e) => {
+                  patch({ prompt: e.currentTarget.value });
+                  promptFade?.update();
+                }}
+              />
+            </div>
+            {fieldError("prompt")}
+          </div>
+
+          <div class={form.field}>
+            <div class={form.labelRow}>
+              <span id="schedule-repeats" class={form.label}>
+                Repeats
+              </span>
+              <Show when={preview()}>
+                {(text) => (
+                  <span class={styles.preview} aria-live="polite">
+                    {text()}
+                  </span>
+                )}
+              </Show>
+            </div>
+            <Tabs
+              variant="rail"
+              size="sm"
+              stretch
+              role="radiogroup"
+              aria-labelledby="schedule-repeats"
+              items={CADENCE_PRESETS}
+              value={preset()}
+              onChange={pickPreset}
+            />
+            <div class={form.gridTwo}>
+              <div class={form.field}>
+                <label class={form.label} for={FIELD_IDS.expression}>
+                  Expression
+                </label>
+                <input
+                  ref={(el) => {
+                    expressionEl = el;
+                  }}
+                  id={FIELD_IDS.expression}
+                  class={`${form.input} ${styles.mono}`}
+                  type="text"
+                  inputmode="text"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck={false}
+                  placeholder="minute hour day month weekday"
+                  value={draft().expression}
+                  aria-invalid={invalid("expression")}
+                  aria-describedby={describedBy("expression")}
+                  onInput={(e) => {
+                    setCustomCadence(false);
+                    patch({ expression: e.currentTarget.value });
+                  }}
+                  onBlur={() => setExpressionTouched(true)}
+                />
+                {fieldError("expression")}
+              </div>
+              <div class={form.field}>
+                <label class={form.label} for={FIELD_IDS.timeZone}>
+                  Time zone
+                </label>
+                <Select
+                  id={FIELD_IDS.timeZone}
+                  value={draft().timeZone}
+                  options={timeZoneOptions()}
+                  searchable
+                  searchLabel="Search time zones"
+                  emptyLabel="No matching time zones"
+                  menuLabel="Time zone"
+                  invalid={invalid("timeZone") === "true"}
+                  aria-describedby={describedBy("timeZone")}
+                  onChange={(timeZone) => patch({ timeZone })}
+                />
+                {fieldError("timeZone")}
+              </div>
+            </div>
+          </div>
+
+          <Show when={props.profiles.length > 0}>
+            <div class={form.field}>
+              <label class={form.label} for="schedule-profile">
+                Profile
+              </label>
+              <Select
+                id="schedule-profile"
+                value={profile()?.id ?? ""}
+                options={profileOptions()}
+                placeholder="No profile"
+                menuLabel="Profile"
+                icon={(option) => (
+                  <ModelIcon
+                    brand={resolveModelBrand(option.profile.model, option.profile.provider)}
+                    label={resolveModelIconLabel(
+                      props.harnessCatalog,
+                      option.profile.provider,
+                      option.profile.model,
+                    )}
+                    size={16}
+                  />
+                )}
+                tag={(option) => <AccountTag harnessId={option.profile.provider} />}
+                onChange={(_id, option) =>
+                  pickBundle((current) =>
+                    pickScheduleProfile(current, option.profile, props.harnessCatalog),
+                  )
+                }
+              />
+            </div>
+          </Show>
+
+          <HarnessFields
+            idPrefix="schedule"
+            harnesses={harnessEntries()}
+            harnessId={draft().provider}
+            error={shownError("provider")}
+            onSelect={selectHarness}
+          />
+
+          <div class={form.gridTwo}>
+            <div class={form.field}>
+              <label class={form.label} for="schedule-model">
+                Model
+              </label>
+              <ModelField
+                mode="single"
+                id="schedule-model"
+                harnessId={draft().provider}
+                entry={harness()}
+                catalog={props.harnessCatalog}
+                value={draft().model}
+                defaultLabel="Harness default"
+                menuLabel="Model"
+                onSelect={(model) =>
+                  setDraft((current) => pickScheduleModel(current, model, props.harnessCatalog))
+                }
+              />
+            </div>
+            <Show when={reasoning().length > 1}>
+              <div class={form.field}>
+                <label class={form.label} for="schedule-reasoning">
+                  Reasoning
+                </label>
+                <Select
+                  id="schedule-reasoning"
+                  value={draft().thinkingOptionId}
+                  options={reasoning()}
+                  menuLabel="Reasoning"
+                  onChange={(reasoningId) => patch({ thinkingOptionId: reasoningId })}
+                />
+              </div>
+            </Show>
+            <div class={form.field}>
+              <label class={form.label} for="schedule-permissions">
+                Permissions
+              </label>
+              <Select
+                id="schedule-permissions"
+                value={draft().permissionId}
+                options={permissions()}
+                menuLabel="Permissions"
+                onChange={(permissionId) => patch({ permissionId })}
+              />
+            </div>
+          </div>
+          <div class={form.field}>
+            <span id="schedule-place" class={form.label}>
+              Location
+            </span>
+            <Tabs
+              variant="rail"
+              size="sm"
+              stretch
+              role="radiogroup"
+              aria-labelledby="schedule-place"
+              items={locations()}
+              value={draft().usesWorktree ? "worktree" : "local"}
+              onChange={(id) => patch({ usesWorktree: id === "worktree" })}
+            />
+          </div>
+        </fieldset>
+      </SettingsScroll>
+      <DialogFooter confirm={leaving.confirm()}>
+        <Button variant="ghost" size="sm" disabled={store.saving()} onClick={back}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          variant="primary"
+          size="sm"
+          disabled={!store.connected() || store.saving() || (schedule !== null && !dirty())}
+          pending={saveSlow()}
+          aria-busy={store.saving() || undefined}
+        >
+          {schedule ? "Save" : "Create"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}

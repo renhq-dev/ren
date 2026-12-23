@@ -1,0 +1,264 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  resetRegisteredAlternateAccounts,
+  setRegisteredAlternateAccounts,
+} from "../../../lib/harnesses/accountRegistry";
+import { contentHostId } from "../../../lib/daemon/hostRef";
+import type { RenDaemonClient } from "../../../lib/daemon/daemon";
+import { clearRemoteImageCache } from "../../../lib/media/remoteMedia";
+import type { Schedule } from "../../../lib/settings/schedules";
+import type { SchedulesStore } from "../../../lib/settings/schedulesStore";
+import { ScheduleDetail } from "./ScheduleDetail";
+import { stubMatchMedia } from "../../../test/domStubs";
+
+const schedule = {
+  id: "s1",
+  revision: "v1",
+  name: "Nightly",
+  title: "Nightly",
+  prompt: "Report",
+  status: "active",
+  cadence: { type: "cron", expression: "0 7 * * *" },
+  nextRunAt: null,
+  expiresAt: null,
+  maxRuns: null,
+  provider: "claude",
+  model: "opus",
+  thinkingOptionId: undefined,
+  modeId: undefined,
+  options: null,
+  systemPrompt: "",
+  cwd: "/repo",
+  path: "/repo",
+  place: "repo",
+  usesWorktree: false,
+  archivesThread: true,
+  isRunning: false,
+  runs: [
+    {
+      id: "r1",
+      state: "succeeded",
+      startedAt: "2026-12-19T07:00:00.000Z",
+      duration: "1m",
+      text: "Wrote [report](file:///Users/sam/repo/report.md)\n\n![chart](/Users/sam/repo/chart.png)",
+      snippet: "Wrote report",
+      threadId: null,
+    },
+  ],
+} as unknown as Schedule;
+
+const store = {
+  pending: () => null,
+  startingId: () => null,
+  loadingRunsId: () => null,
+  connected: () => true,
+  act: async () => {},
+  runNow: async () => {},
+} as unknown as SchedulesStore;
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  stubMatchMedia();
+  host = document.createElement("div");
+  document.body.append(host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  clearRemoteImageCache();
+  vi.unstubAllGlobals();
+});
+
+async function show(hostId: string | null, readFile: RenDaemonClient["readFile"] | null) {
+  dispose = render(
+    () => (
+      <ScheduleDetail
+        schedule={schedule}
+        store={store}
+        time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
+        harnessCatalog={[]}
+        hostId={hostId}
+        readFile={readFile}
+        canOpenThread={() => false}
+        onOpenThread={() => {}}
+      />
+    ),
+    host,
+  );
+  host.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+  await vi.waitFor(() => expect(host.querySelector("[data-file-path]")).not.toBeNull());
+  return {
+    chip: host.querySelector<HTMLElement>("[data-file-path]")!,
+    image: host.querySelector<HTMLImageElement>("img")!,
+  };
+}
+
+describe("ScheduleDetail run output", () => {
+  it("resolves a peer run's file chip to its host and loads its image from that host", async () => {
+    const readFile = vi.fn(async () => ({
+      kind: "image" as const,
+      bytes: new Uint8Array([1]),
+      mime: "image/png",
+    }));
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:peer-chart" }));
+    const { chip, image } = await show(
+      "srv_peer",
+      readFile as unknown as RenDaemonClient["readFile"],
+    );
+
+    expect(chip.dataset.filePath).toBe("/Users/sam/repo/report.md");
+    expect(contentHostId(chip)).toBe("srv_peer");
+    expect(image.getAttribute("src") ?? "").not.toContain("/local-image");
+    await vi.waitFor(() => expect(image.getAttribute("src")).toBe("blob:peer-chart"));
+    expect(readFile).toHaveBeenCalledWith(
+      "/Users/sam/repo",
+      "chart.png",
+      undefined,
+      expect.any(Number),
+      expect.any(Number),
+    );
+  });
+
+  it("keeps this host's run output local", async () => {
+    const { chip, image } = await show(null, null);
+
+    expect(contentHostId(chip)).toBeNull();
+    expect(image.getAttribute("src")).toBe("/local-image?path=%2FUsers%2Fsam%2Frepo%2Fchart.png");
+  });
+});
+
+describe("ScheduleDetail earlier runs", () => {
+  it("fetches the runs the list left out and shows the next page", async () => {
+    const runs = Array.from({ length: 80 }, (_, index) => ({
+      ...schedule.runs[0],
+      id: `r${index}`,
+    }));
+    const [current, setCurrent] = createSignal<Schedule>({
+      ...schedule,
+      runs: runs.slice(0, 25),
+      hasEarlierRuns: true,
+    });
+    const loadEarlierRuns = vi.fn(async () => {
+      setCurrent({ ...schedule, runs, hasEarlierRuns: false });
+      return true;
+    });
+    dispose = render(
+      () => (
+        <ScheduleDetail
+          schedule={current()}
+          store={{ ...store, loadEarlierRuns }}
+          time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
+          harnessCatalog={[]}
+          hostId={null}
+          readFile={null}
+          canOpenThread={() => false}
+          onOpenThread={() => {}}
+        />
+      ),
+      host,
+    );
+    const shown = () => host.querySelectorAll('[role="listitem"]').length;
+    const more = () =>
+      [...host.querySelectorAll("button")].find(
+        (button) => button.textContent === "Show earlier runs",
+      );
+
+    expect(shown()).toBe(25);
+    more()!.click();
+    await vi.waitFor(() => expect(shown()).toBe(75));
+    more()!.click();
+    await vi.waitFor(() => expect(shown()).toBe(80));
+    expect(more()).toBeUndefined();
+    expect(loadEarlierRuns).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ScheduleDetail Model fact", () => {
+  const modelFact = (next: Partial<Schedule>) => {
+    dispose = render(
+      () => (
+        <ScheduleDetail
+          schedule={{ ...schedule, ...next }}
+          store={store}
+          time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
+          harnessCatalog={[
+            {
+              provider: "claude-alt",
+              label: "Claude Code (Alternate)",
+              parentProvider: "claude",
+              models: [
+                { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] },
+              ],
+              modes: [],
+            },
+          ]}
+          hostId={null}
+          readFile={null}
+          canOpenThread={() => false}
+          onOpenThread={() => {}}
+        />
+      ),
+      host,
+    );
+    const term = [...host.querySelectorAll("dt")].find((dt) => dt.textContent === "Model")!;
+    return term.nextElementSibling as HTMLElement;
+  };
+
+  afterEach(() => resetRegisteredAlternateAccounts());
+
+  it("leads with the model icon and follows it with the harness and a sole alternate account tag", () => {
+    setRegisteredAlternateAccounts(
+      [{ id: "claude-alt", parentHarnessId: "claude", label: "Alternate", enabled: true }],
+      { disabledBaseHarnesses: ["claude"] },
+    );
+    const fact = modelFact({ provider: "claude-alt", model: "claude-opus-5-5" });
+    expect(fact.querySelector("svg")!.nextElementSibling!.textContent).toBe("Opus 5.5");
+    expect(fact.textContent).toContain("Opus 5.5");
+    expect(fact.textContent).toContain("Claude Code");
+    expect(fact.textContent).not.toContain("(Alternate)");
+    expect(fact.querySelector("[data-account-tag]")!.textContent).toBe("Alternate");
+  });
+
+  it("tags a remote-only alternate account from host alternateAccounts without local registry entries", () => {
+    dispose = render(
+      () => (
+        <ScheduleDetail
+          schedule={{ ...schedule, provider: "claude-remote", model: "claude-opus-5-5" }}
+          store={store}
+          time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
+          harnessCatalog={[
+            {
+              provider: "claude-remote",
+              label: "Claude Code (Remote)",
+              parentProvider: "claude",
+              models: [
+                { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] },
+              ],
+              modes: [],
+            },
+          ]}
+          alternateAccounts={[
+            { id: "claude-remote", parentHarnessId: "claude", label: "Remote", enabled: true },
+          ]}
+          hostId="srv_remote"
+          readFile={null}
+          canOpenThread={() => false}
+          onOpenThread={() => {}}
+        />
+      ),
+      host,
+    );
+    const term = [...host.querySelectorAll("dt")].find((dt) => dt.textContent === "Model")!;
+    const fact = term.nextElementSibling as HTMLElement;
+    expect(fact.textContent).toContain("Opus 5.5");
+    expect(fact.textContent).toContain("Claude Code");
+    expect(fact.textContent).not.toContain("(Remote)");
+    expect(fact.querySelector("[data-account-tag]")!.textContent).toBe("Remote");
+  });
+});

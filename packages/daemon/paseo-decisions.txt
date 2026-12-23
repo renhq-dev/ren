@@ -1,0 +1,147 @@
+69ddbb2bea2d6cff9eabd75f067d9cf17e5a798b	skip	Frame the homepage hero with foliage and two butterflies (#13845)	only touches what ren doesn't have: website
+67821129c3469d4d79da5c3d5ec609b284deb91f	skip	perf(app): hydrate long turns without rebuilding every row's identity (#13498)	only touches what ren doesn't have: app
+bfbbe155d1a16bbc5668ff4abda10f51d1d5ef91	skip	feat(plugins): support sidebar footer icons (#13543)	sidebar footer icons, which are plugin UI
+9e1255e94dfa3dbdc5af6026f0d0b3caec5151d3	skip	test(server): give gitea watch waitFor polls an explicit 10s timeout (#13890)	tests only
+b07e8b22cf2bf14a8bc4c5808b226fec071f52e0	skip	Restore image attachments when rewinding a message (#11467)	only touches what ren doesn't have: app
+97f927e8f90fe573a5bb2b1a0c83e80b08c12d36	skip	fix(app): report the value of the update download progress bars (#13865)	only touches what ren doesn't have: app
+3a80b1d39ccdc1511475ecd256c5e6507798bab3	skip	fix(app): wrap long permission options inside the card (#13875)	an app fix, and the mock load-test agent ren doesn't use
+aae82e7e29e5a7530b70b18f2937148c70176cf9	take	perf(server): bound reads of running provider subagents (#13883)	Reads of running provider subagents are bounded
+26757917f7830a50e8116fbc11544a60f52cd212	skip	fix(server): honor Accept-Encoding for precompressed web assets (#13813)	web assets, which ren's daemon doesn't serve
+019e2f3e81c35ff6fe11257cbba1ec351b551dfc	skip	fix(i18n): say label removal and project selection counts in Russian and Arabic (#13863)	only touches what ren doesn't have: app
+7240766fb9ef7b481bbda730cbe42eb51bb1873f	skip	Keep the desktop window open when pressing Ctrl+W in Command Center (#11279)	only touches what ren doesn't have: docs, app, desktop
+799d85b7db3c81f877395fc470a2fead5a16b303	take	fix(claude): settle the first tool call after a compaction (#11296)	part of v0.22.3. Claude: the first tool call after a compaction settles, because only synthetic or isCompactSummary user messages are skipped. 5 comment lines were dropped
+b4c47d22a3562da33950dc9b0ff54849f52a817b	skip	Keep the workspace drawer closed during file preview swipes (#11342)	only touches what ren doesn't have: app
+941e686ee17159b3c77f7d09c3977ee28b459f90	take	Find existing plugin sessions after daemon startup (#11255)	Plugin sessions that exist before startup are found
+a48b5184fb3a45469d9cafb049f32a541df030ec	adapt	Accept Stop for saved agents before their runtime loads (#9389)	Stop works on saved agents before their runtime loads. Left out: its Hub part in bootstrap.ts
+97e6c1a9454e7800818f56efe274f266b13db350	skip	test(server): check plain plugin RPC transforms and defaults in one session (#13917)	tests only
+a1b41d8a7f337a946ceaf23ce675f00e445db3af	take	Keep unrequested transcription instructions out of dictation (#8895)	Unrequested transcription instructions stay out of dictation
+ab49e168a8901ccc3abbbb0310897e23149a569e	take	fix(server): keep Pi session names on import (#13904)	Pi: imports keep session names
+a8bc47208100a0541465d3342f423525580fda3f	skip	fix(server): batch authenticated GitHub Enterprise repositories (#13914)	GitHub Enterprise
+abdaf83f31cf68e004572f411d68eafbed1bf6d8	take	Show Codex prompt rejections without failing accepted work (#8640)	Codex: prompt rejections show without failing accepted work
+75ddcaad2079ba2f45c3953128992abb659af782	take	Keep OMP mount notices from repeating after runtime restarts (#8669)	OMP: mount notices don't repeat after a runtime restart
+66023d5970576ab934407209bd17109412883468	take	fix(antigravity): surface JSON usage error on non-zero exit (#13525)	Antigravity: the JSON usage error shows on a non-zero exit
+d91eb4a331b49429fd51468c60958651e1e4b93d	take	fix(cli): mark archived agents in list output (#8620)	List output marks archived agents
+4f182e16dd53302c39093591f9ae684333ecc862	skip	fix(app): keep the next tab’s close button clickable under a stationary pointer (#13919)	only touches what ren doesn't have: app
+0106d92fcb37348ea2d880ced201c16a8efde5eb	skip	fix(app): size web Mermaid gantt charts to the message column (#13190)	only touches what ren doesn't have: app
+fe2977bf32bb14eebed1a7265e0e2f917cf3847e	take	Report fully rejected Codex tasks as failed (#8647)	Codex: fully rejected tasks count as failed
+9ef2f5f61f59f5841f1f823cd02ac5eb0463f595	skip	test(app): check Model selection wrapping against its measured width (#13944)	only touches what ren doesn't have: app
+063f0e900f9af26344d8b1b9ef8ae4cf967fa129	skip	test(server): accept Claude replies split across stream events (#13945)	tests only
+4b87cc0d1241ffa92f44bcaea3e3e42a6ee0a155	skip	Backdate the first revision in the stale config write test (#13946)	tests only
+5b70424d6a8552f63a8602a2172ee3d632cbd0e5	skip	fix(app): fall back to a workspace's most urgent agent, not its latest (#13282)	only touches what ren doesn't have: app
+f9d502b9ed01e6a7b95c7d2587e6ed042b960c1c	take	Retry idle runtime cleanup without restarting the idle hour (#8469)	Idle runtime cleanup retries without restarting the idle hour
+e7729432dc843e16ecb0817d51886aafb249202d	take	fix(cli): reject ambiguous agent ID prefixes in archive, detach, and reload (#13931)	Archive, detach, and reload reject ambiguous agent ID prefixes
+3728d83360c4191dca97f31eafd70ad586045837	take	fix(server): keep already-running plugins enabled on plugin.enable (#13934)	plugin.enable keeps a running plugin enabled
+005bdb1a7f7fcdfea4e00267583af61cd0768eef	skip	fix(app): keep saved sidebar label filters while hosts connect (#13948)	only touches what ren doesn't have: app
+94c7516abf15dcc86f01323839fb66c63ede7845	skip	fix(app): explain empty dictation results and keep recordings retryable (#8355)	only touches what ren doesn't have: app
+dc5ff0065e0db3be6d0ba9bb4e55c01bdd7da199	take	fix(server): stop filtered agent subscriptions from tombstoning active agents in DirectorySyncService (#13938)	Filtered agent subscriptions no longer drop active agents
+24fc16d22157f6602079cf9deb8ac72a342cbb7c	skip	test(server): advance paseo.json test mtimes across overwrites (#13953)	tests only
+efe2e911ce824600a74724033d98c3f7551e5813	skip	test(cli): keep the zombie alive for the restart cleanup check (#13951)	tests only
+28f13083aaa118a2d52ab3ef9e6a1f1a5543f791	take	Keep dictation audio recorded while an earlier segment is transcribed (#7518)	Dictation keeps audio recorded while an earlier segment is transcribed
+0800488f48c7223b500a104c0c6d76c0fd1bdc22	take	fix(server): disable diff.suppressBlankEmpty when generating Git patches (#13928)	Git patches ignore diff.suppressBlankEmpty
+029828975f65461064d44a0f16ce2d4451460d6d	skip	Let Git observation measurements reach their summary (#7346)	a measurement script and its test, which ren doesn't use
+a86010213529f59592370d35c249dbb71cf46a8f	take	Preserve Pi restart recovery during graceful shutdown (#8703)	Pi: restart recovery survives a graceful shutdown
+fe00556ec2580c8867b75d2cdb04514c8a90bfa4	skip	test(desktop): isolate Linux launcher checks from inherited NoNewPrivs (#13958)	only touches what ren doesn't have: desktop
+489321702d7a405bf3ae46114e4040e455cf6bf5	adapt	Show Pi workflow children and their transcripts in Subagents (#7241)	Pi: workflow children and their transcripts show in Subagents. ren also tracks a detached foreground workflow child under its own ID, so its completion notice and status polling settle it even when the outer call failed
+91a2adb7cfee66a43a5f0b42cc91dc77a5fcdeb9	adapt	fix(providers): refresh Goose models after configuration changes (#13949)	Goose: models refresh after a configuration change. Left out: the goose-fixture.cjs part, which only Paseo's app tests use
+f33c6a90cc7bdbdcfdf9f496f070370e1d4f3800	skip	fix(desktop): wait for the guest viewport before reporting resize success (#13957)	only touches what ren doesn't have: app, desktop
+66f9a18ea346222431c7fcd6f24fb6260913e2bf	skip	chore(release): reconcile 0.22.0 (DO NOT MERGE until Ship) (#13940)	release only: versions
+31498da570081fd4dd761a0308462f6fadc0df69	take	fix(cli): show timeline notifications in saved and followed text logs (#13932)	Text logs show timeline notifications
+9ace4751d5c21813b66160cd2e3a82a330cdfdca	skip	fix(app): open dense source lines without freezing Android (#6447)	only touches what ren doesn't have: app
+faaa2cc9d555e9b15b514d75a509333cbe6c3bdc	take	Reject malformed CLI integer options without truncation or rounding (#6674)	Malformed CLI integer options are rejected
+b5078a36765f91698e13dfe71a2ef96fe77ac401	adapt	fix(cli): daemon status reaches a host over ssh:// with a slow SSH handshake (#6264)	daemon status waits for a slow SSH handshake. An explicit host gets the CLI's DEFAULT_CONNECT_TIMEOUT_MS in place of the relay-only defaultConnectTimeout
+2e1d3c828ef9710b8f4f83b9d021254f2397c476	skip	Restore terminal focus after workspace shortcuts (#7151)	only touches what ren doesn't have: app
+94809b24515eca8821ff638dfc4fd75e9191d137	skip	Support workflow_v2 and future trigger formats in paseo hub (#13745)	Hub, which ren removed
+a3873cfac8c93df66b0e6775bfa5b8236c2c8719	skip	Paste copied text and its image together in the composer (#6122)	only touches what ren doesn't have: app
+c32f8d31ef09f32c6a91b213b5e92c361bc43ac7	skip	Show Settings and workspace labels in Simplified Chinese when 简体中文 is selected (#6291)	only touches what ren doesn't have: app
+adee72829f4aec85743f25894f8fb8311d3f9168	skip	test(server): fix Windows EBUSY temp-dir flake in schedule-run-lifecycle e2e (#13967)	tests only
+44bcf4a54d5b5dde7cc9f1d8eac9e575806788eb	take	fix(server): show OMP and Pi search results in expanded search cards (#13965)	OMP and Pi: search results show in expanded search cards
+f37f62837161aa3f68df3ede8e9f83a15299d255	skip	chore(release): cut 0.22.1	release only: versions
+832b5db90c94ddbf812b7ec7baf57a404cd0a7ac	take	fix(server): preserve whitespace in file explorer paths (#14104)	File explorer paths keep their whitespace
+8c74c049f64d94d5c7a380c78c9ba49c26c27477	take	fix(server): include root commit files when Git hides the initial diff (#14100)	Root commit files show when Git hides the initial diff
+2be09284b3f22dc8b37187d68674bd6f9f017597	take	fix(server): recover the next schedule slot after extending a final run (#14108)	Extending a schedule's final run recovers the next slot
+6a4ae6ac7743a732a3e75ccfacc5ab8de0c35252	take	fix(server): let follow-ups steer a running Codex goal (#14124)	Codex: follow-ups steer a running goal
+162ebf2f9403b81aa32d0c175bc3287cca4097f4	take	fix(server): include edits made while a refresh is running in checkout refresh (#14129)	A checkout refresh includes edits made while it runs
+262134c40098e3534c93ba3bdd6bdb868f22c0c5	take	fix(server): never overwrite a corrupt projects.json (#14045)	A corrupt projects.json is never overwritten
+ee54c6b99b3f126fe9258eb2a0876b90cb2cfd4b	take	fix(server): stop a failed agent write from dropping queued snapshots (#14050)	A failed agent write no longer drops queued snapshots
+0ac52f867e17f9eedeb6d89799794e1757819070	adapt	fix(pi): forward outputSchema and error semantics to Pi native tool bridge (#14141)	Pi: the tool bridge forwards outputSchema and errors. Its outputSchema coverage test leaves out the ren tools, which native features contribute, and the removed browser tools
+36ccf12833971275e4ea46b7f91f7f81bb36936c	skip	fix(server): respect PATH order when the Windows cwd is listed later (#14138)	Windows only
+d414ea0a0c75b590e14816abcc9c10d3802e0b4a	take	fix(plugins): keep mobile host imports callable when plugin names collide (#14183)	mobile host imports stay callable when plugin names collide. Gone since, with client-bundle compilation
+b767324d0f42a94fa8cd8462430dae4bca7058f7	take	fix(antigravity): sort usage windows shortest-first within each group (#12868)	Antigravity: usage windows sort shortest first in each group
+543112b60c350c21862840dfd9ff432fa7b74837	take	fix(server): refresh thinking options when switching ACP models (#14215)	ACP: switching models refreshes thinking options
+f99c9e71dfe3fe3842b26d947b885c3b079ef5ed	take	fix(server): map list_profiles fields into create_agent settings (#14218)	list_profiles fields map to create_agent settings
+bce5d1d0bfd5dfe960b5cc2e7de38c58fb6331b7	skip	docs(website): restructure public docs sitemap, navigation, and references (#13973)	Paseo's public docs, and the tests and skill text that go with them
+c36bbb2d239f4e326ab88224a59fed0cc4604fe1	adapt	feat(providers): add bundled Mistral Vibe provider plugin [mistral-vibe 1/5] (#14025)	Mistral Vibe: bundled provider plugin. Ships ren-plugin.json, and mistral-vibe is gone from protocol/src/acp-catalog.ts
+01cb94bf367daf9cd68f8213e9c7bc04a7bd9aec	take	feat(providers): add Mistral Vibe setup and sign-in health [mistral-vibe 2/5] (#14062)	Mistral Vibe: setup and sign-in health
+345bf9ba70fecaf6237f7ad8e5c88d305bdd32ee	take	Show Mistral Vibe plan usage in the Usage modal (#9041)	Mistral Vibe: plan usage
+d1b167753f0e6374303cb597ba274137c1acc5a4	skip	docs(providers): add Mistral Vibe provider documentation [mistral-vibe 4/5] (#14083)	only touches what ren doesn't have: docs, website, public-docs
+ebf164fbc119187b96d682daf0097e5cadf318e6	skip	feat(website): feature Mistral Vibe on homepage, landing page and README [mistral-vibe 5/5] (#14085)	only touches what ren doesn't have: README.md, website
+6ada65b73170e128ccd70b6ae83a2ab73b0c5587	take	fix(server): fail remote observation when routed client disconnects (#14168)	Remote observation fails when its routed client disconnects
+72db2d18fea8c9f7d79609169c9f36c00da7abc6	skip	fix(app): make long settings dropdowns scrollable (#14250)	only touches what ren doesn't have: app
+5f820557827cb47d011443d1b592725aab6cda11	take	fix(server): preserve ACP plan status in timeline todos (#14276)	ACP: plan status survives in timeline todos
+e16a813d4c1fd12a09479b5d5a9fa0579ffd0307	skip	fix(server): revert #12831 to restore idle chat mode picker and Rewind (#14294)	its revert of #12831 would undo the lazy idle-chat load ren keeps
+f4b6dfa998cd3eb52b7039a8c017a6483e0af513	skip	docs(release): add 0.22.2 changelog	release only: changelog
+390d669d98d01d25e751f66e85de235504fc5222	skip	chore(release): cut 0.22.2	release only: versions
+9e2f43e3f0a61fbfe9745934d6b805b0875ccd9b	skip	chore(release): update nix npm-deps hash for 0.22.2	release only: Nix hash
+b5ad9e9bd0f57c91c32a1f1f0d56da6078e6f80d	take	fix(server): keep custom Claude minor versions selected after a turn (#14380)	Claude: an unlisted minor version stays selected after a turn
+33533e9c630607a69cb032cca8e75fc890ab76e4	adapt	feat(claude): add Opus 5.6 and Sonnet 5.6 and update Claude Agent SDK (#14389)	Claude: Opus 5.6 and Sonnet 5.6, and Agent SDK 0.3.354. Left out: the app and desktop parts
+e95bcf23daeb2626c30bc130093359ae17b0653c	skip	docs(release): add 0.22.3 changelog	release only: changelog
+2556f4efade5420ff9ea73cdbfd7c24df074bf29	take	test(cli): decouple provider CLI test from host Claude Code version (#14389)	CLI: the provider test no longer depends on the installed Claude Code version
+4129d0067944ca668185946a6489d1c55a397acc	adapt	fix(plugin): support Mistral Vibe OIDC auth accounts in Usage (#14349)	Mistral Vibe: usage for accounts signed in with OIDC. Left out: the public-docs part
+e1b7ddb48f6f6122d07287f30dbb06b2d14d37a9	skip	docs(release): include Mistral Vibe OIDC fix (#14349) in 0.22.3 changelog	release only: changelog
+70c5a22d1590edf9a98a9048e06a5e6677a821ea	take	chore(release): cut 0.22.3	Version 0.22.3
+7f600b5b30fed843cf1f2f5666a920b4eaf47c4b	take	fix(claude): match SDK 0.3.354 MCP stdin initialize version error (#14389)	Claude: the MCP retry also matches the SDK's over stdin version error
+9ed8bdce1d5c0bbf40eccbd9f436fd3a6a86f8c2	skip	chore(release): update nix npm-deps hash for 0.22.3	release only: Nix hash
+065d94f59e1d684b2290a5cd95860081164ada4e	skip	docs(release): remove redundant highlight bullet from 0.22.3 changelog	release only: changelog
+b12a920ca306f4f2f301d741da6a44c1f22112cc	take	fix(server): record the pid in git traces when a command exits immediately (#14127)	applied before its release: git traces record the pid when a command exits immediately. 3 comment lines were dropped
+ecaf9d7e698c759c365fc8aa9c2dc90bf580fb9d	take	fix(app): eliminate first-mount blank flash in native Markdown views (#13974)	copy of bdb804f6d: part of v0.22.1
+dad38fedc0d085ed506159d7e46527f1fc13e51b	take	fix(app): eliminate end-pinned virtualization blank flash and overflow catch-up jump (#14005)	copy of a22f1b16b: part of v0.22.1
+2217f69b6a0b6ed8892294609f86affe4566191e	take	fix(antigravity): keep nested subagents from closing the provider connection (#14026)	copy of fa6469264: part of v0.22.1
+8e922b55f49d50688504d4d4e5d81a79e3ece094	take	fix(protocol): keep zod-aot out of published declarations (#14061)	copy of 9569589db: part of v0.22.1
+a87f9fca896dcbb7ed0d7980c501cbc59194222d	take	fix(plugin): never open a subsession beneath a closed parent (#14063)	copy of 2f42b789d: part of v0.22.1
+c8621e13b0037c658dddd1899dec3aea8b5dd8a6	take	docs(release): add 0.22.1 changelog	copy of e0fec84a2: part of v0.22.1
+e04266f76887d28ec629ecfc17e3f73067867e2c	take	chore(release): update nix npm-deps hash for 0.22.1	copy of 81466668f: part of v0.22.1
+86631f083b714f809593e610ad9843f3c5ba069e	skip	Resolve merge requests from legacy GitLab responses (#6501)	GitLab support removed
+f11958d86857ae93486681557330811261c0f019	skip	fix(app): silence the thinking tone as soon as voice mode stops (#13975)	only touches what ren doesn't have: app
+9935cbef73769f2d10679314ce9808972b23d1f2	take	fix(cli): keep POSIX siblings with backslashes out of agent cwd filters (#13985)	CLI keeps POSIX siblings with backslashes out of agent cwd filters
+1b09b1c15ad951d979bc63c71c681d8aa1f5249b	skip	fix(cli): resolve relative schedule directories from the caller (#13987)	CLI schedule command removed
+ccf30e027c95e30d1bf3eeca9d296800406d133c	skip	fix(server): merge the checked out branch when a tag shares its name (#13989)	mergeToBase removed with Git write actions
+0a2a80dc7636c950d97f9711233e9fb04a7136f9	take	fix(server): keep commit history paths relative to the repository root (#13981)	Commit history paths stay relative to the repository root
+52bc4ea5417427a607fcebff9cebda663e086494	skip	fix(server): publish the branch when a tag shares its name (#13983)	pushCurrentBranch and createPullRequest removed with Git and PR actions
+dcbdd9f792718775d553402466648e4c3b0d2c11	skip	fix(app): fade wide dialogs on iPad and desktop instead of sliding the whole modal (#13995)	only touches what ren doesn't have: app and docs
+8728b0275f6463e3ef7a915b6277b79e55440053	skip	feat(protocol,server,app,docs): add hide mobile notification previews setting (#13799)	push and attention notifications removed
+70cd41c83d19ace5bf524ef09ca564fda6e9c1aa	skip	fix(server): resume paseo.json updates when a missing workspace returns (#14047)	ProjectConfigStore ren.json watcher removed with workspace scripts
+69bc9f83c14232e3ccdd901ef7078fe02f94f055	adapt	fix(server): warn only when a refresh retains a ready provider catalogue (#14059)	Provider snapshot refresh warns only when retaining a ready catalogue; kept ren's authStatus !== not_signed_in check so signed-out accounts replace ready catalogues
+08c471751ffcb2e388bcd05f9bade2bf80ae6746	take	fix(sync): serialize catch-up replay and preserve relay frames on send failure (#13895)	Client sync serializes catch-up replay; relay files left out
+01322234329d0e2633043dd252dc4c9302ca10e8	take	fix(plugin): show chat credits and inline completions in Copilot reports (#14094)	Copilot usage reports show chat credits and inline completions
+9b6a1382e416ef6aaaed3e6ca23577f6d8f0c5ea	adapt	fix(server): keep branch refs unambiguous for updates and history (#14098)	Kept unambiguous branch refs for resolveMostAheadBaseRef and listCheckoutCommits; omitted removed mergeFromBase
+3455688aef8f2d6accc59e2cf8278636c81bfa69	take	fix(cli): reject conflicting agent targets before stop or delete (#14102)	CLI rejects conflicting agent targets before stop or delete
+14387ef61cac358d9b7aa61cd44b58c6a35c1063	skip	fix(cli): resolve relative terminal directories from the caller (#14096)	CLI terminal command removed
+fcfbae87525255e2105c65c73c70c14724cd3461	take	fix(muse): preserve Unicode separators in agent messages (#8626)	Muse provider preserves Unicode line and paragraph separators
+943f83f0485058dac6dbde3e206f1c4ce08e6961	take	Keep OpenCode token totals and model limits with the step that used them (#13726)	OpenCode v2 keeps token totals and model limits with the step that used them
+6b9d67b3336ef729faad5aa7c83811121b7d9b34	skip	fix(app): let users split panes by dropping tabs over HTML previews (#14187)	only touches what ren doesn't have: app
+ab60cd7c0e5ceb7bd637ecf104ac0f924c1dfc4d	skip	fix(app): scale sidebar rows with the interface font size (#12957)	only touches what ren doesn't have: app
+9a7042600106c56da23c32060eb1a2077dc52c1f	skip	fix(app): open the URL the browser address bar shows when pressing Enter (#14204)	only touches what ren doesn't have: app and desktop
+a1d8ff13bb4ae1a5a82d72a15c71573b1c4d458a	skip	fix(relay): reject pre-open sends past the queue cap instead of dropping frames (#14065)	relay removed
+f0b56e478210c987a147d3f53d4df5d53e754ad2	take	fix(server): keep subagent status updates during conversation rewind (#14312)	Subagent status updates stay visible during conversation rewind
+afe61b3790c5d3a10afd13bd1415c319417bea3c	skip	fix(server): detect Windows host kind from SMBIOS chassis (#14305)	Windows host-machine-kind removed
+4eb14ada7d583242fa38266b0ed0fa53a7efc408	take	fix(server): report disconnects during remote MCP creation (#14332)	Remote MCP creation reports disconnects cleanly
+80d83e4f7b456f2fba69f90b1702c8c771caa549	adapt	fix(server): use the renamed sender title on queued agent messages (#14363)	Adopted upstream resolveLocalSenderTitle across agent-prompt, ren-tools, and session, dropping ren's fork diff while keeping ren's serverId guard without removed change-request-update
+a733c435c653616f10e61386e96157d07525efc2	skip	fix(tts): send the next voice sentence before the previous one is confirmed (#14374)	voice mode and TTS removed
+844c3a86ec7d84d7e5626f9db6429b049b8d2fa5	skip	fix(app): preserve filename whitespace when copying explorer paths (#14399)	only touches what ren doesn't have: app
+d0712a54a48a4ff67bfe7f18a850289592dc3593	take	fix(server): show the mode selected by an OpenCode command (#14396)	OpenCode v2 shows the mode selected by an OpenCode command
+79c52c7881f5729c8aa2c6c36c7fa15c16966932	take	fix(server): read paseo.json saved with a UTF-8 byte order mark (#14412)	ren.json reader accepts UTF-8 BOM
+0352dcd67d129e464817b03dbd9211aa231440a8	take	fix(server): resolve MCP schedule cwd from the calling agent (#14411)	MCP schedule creation resolves cwd from the calling agent
+8115c37975ffc03b05ff86c7d3f12ef1b455a339	adapt	fix(server): switch to any branch name Git accepts (#14413)	Kept isValidGitBranchName literal-name validation for worktree.ts; omitted removed branch-switching RPCs
+af7cfc2a4a2c3817ee22ac9ed05825748945d7e3	take	fix(server): prevent spurious git-metadata cache drops across the 2 s racy boundary (#14440)	Git metadata cache avoids spurious drops across the 2 s racy boundary
+91a6f4e310097ae3614989aab6eaed1e4c76d3f3	take	fix(server): give gateway-prefixed Claude models the manifest thinking options (#12941)	Gateway-prefixed Claude models receive manifest thinking options
+af86a480c0d4f8d71f779b0a8041c3df98528ce8	skip	chore(docker): move the base image to Debian 13 (#14272)	only touches what ren doesn't have: docker
+98629aa8fc7bbac3f3bf8155fec3e54f822f12db	skip	fix(server): run the service port script through command.run.before (#14382)	service port scripts and allocator removed with workspace scripts
+eb6074ccc943953de9655a7041308ce833073c47	adapt	fix: harden git diff textconv, desktop git flags, and Claude version probe launch wrap (#14450)	Hardened git diff textconv and Claude version probe launch wrap; preserved ren's resumeArgs on ClaudeQueryContext and ClaudeAgentSession; desktop and real e2e files left out
+e9958081038abae47ae72f3495fc341cfeb38962	take	fix(timeline): keep queued messages that were sent together when rewinding (#14461)	Timeline keeps queued messages sent together when rewinding
+58022b33f944f2694647a030cbd2b801d37db887	skip	fix(app): wrap inline code after CJK punctuation (#14489)	only touches what ren doesn't have: app and react-native-enriched-markdown
+ea470a71425a9bf75f1270733e38fd97e800a6d3	adapt	fix(server): let each forge decide which change requests run setup automatically (#14503)	Forge-declared PR head trust for GitHub checkouts; omitted removed GitLab, Gitea, auto-archive, Worktrunk, and workspace-script test scaffolding
+386eeda54a40a8304606dd9d1762133eb67bfbec	skip	docs(release): add 0.22.4 changelog	release only: changelog
+29d460de1ff061fabf5b6eded21716ee76509b7f	adapt	chore(test): clean up test imports after v0.22.4 cherry-picks	Dropped unused createTempDirSync import in worktree-session.test.ts without restoring removed workspace-scripts imports
+b6d3a7991e9f963549a9b88d3679f0f6b80bca17	adapt	chore(release): cut 0.22.4	Bumped all 7 vendored daemon package.json versions to 0.22.4 (root packages/daemon/package.json included; internal @ren/* deps use workspace:*)
+352544965c5f6bea5579f5984e2ae562d677dc6a	skip	chore(release): update nix npm-deps hash for 0.22.4	release only: Nix hash
+c0accf5796c054f3c5a7efb20db2e85ea9af049e	skip	test(app): align empty-states browser test with main (#14139)	only touches what ren doesn't have: app

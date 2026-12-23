@@ -1,0 +1,39 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.trigger {
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.triggerOpen {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+@media (any-hover: hover) {
+  .triggerOpen:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+}
+
+.popover {
+  --button-lg: initial;
+  top: calc(100% + 8px);
+  max-height: calc(var(--vv-height, 100dvh) - var(--safe-top) - var(--safe-bottom) - 70px);
+}
+
+.alignCenter {
+  left: calc(50% - 120px);
+  width: 240px;
+}
+
+.alignRight {
+  right: 0;
+  width: min(288px, calc(100vw - 24px));
+}

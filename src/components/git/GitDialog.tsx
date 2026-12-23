@@ -1,0 +1,319 @@
+import {
+  createComputed,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  on,
+  onCleanup,
+  Show,
+} from "solid-js";
+import {
+  resolveCommitSelection,
+  stepCommitFile,
+  type GitHistoryStore,
+} from "../../lib/git/gitHistory";
+import { preloadSoon } from "../../lib/idle";
+import {
+  gitBack,
+  gitDepth,
+  gitViewItems,
+  gitViewKey,
+  gitViewLabel,
+  selectGitView,
+  splitFilePath,
+  type ChangesView,
+  type GitViewKey,
+  type LocationDiffStore,
+} from "../../lib/git/locationDiff";
+import { Dialog } from "../ui/Dialog";
+import { DialogHeader, type Crumb } from "../ui/DialogHeader";
+import { bindTrailSlide } from "../ui/DialogTrail";
+import { LazyBoundary } from "../ui/LazyBoundary";
+import split from "../ui/SplitDialog.module.css";
+import type { TabItem } from "../ui/Tabs";
+import { BranchPill, GitRailHeader } from "./BranchPill";
+import { GitStepper } from "./GitStepper";
+import styles from "./GitDialog.module.css";
+
+const GitView = lazy(() => import("./GitView"));
+
+export interface GitDialogProps {
+  view: ChangesView | null;
+  diff: LocationDiffStore;
+  history: GitHistoryStore;
+  branch: string | null;
+  ahead: number;
+  behind: number;
+  isMobile: boolean;
+  getReturnFocusEl?: () => HTMLElement | null;
+  onViewChange: (view: ChangesView) => void;
+  onClose: () => void;
+}
+
+type GitWindowProps = GitDialogProps & { view: ChangesView };
+
+function createGitSelection(props: {
+  view: ChangesView | null;
+  history: GitHistoryStore;
+  isMobile: boolean;
+}) {
+  const selection = createMemo(() => {
+    const view = props.view;
+    return view?.tab === "commits"
+      ? resolveCommitSelection(props.history.commits(), view, props.isMobile)
+      : null;
+  });
+  const single = createMemo(() => selection()?.single ?? false);
+  const depth = createMemo(() => gitDepth(props.view, props.isMobile, single()));
+  return { selection, single, depth };
+}
+
+function pill(branch: string | null) {
+  return <Show when={branch}>{(name) => <BranchPill branch={name()} />}</Show>;
+}
+
+function GitLoadingHeader(props: GitWindowProps) {
+  const label = createMemo(() =>
+    gitViewLabel(gitViewKey(props.view.tab, props.diff.mode()), props.diff.baseRef()),
+  );
+  return (
+    <Show when={!props.isMobile}>
+      <div class={split.headers}>
+        <GitRailHeader branch={props.branch} />
+        <DialogHeader
+          title={label()}
+          closeLabel="Close Git"
+          class={split.paneHeader}
+          onClose={() => props.onClose()}
+        />
+      </div>
+    </Show>
+  );
+}
+
+function GitPhoneHeader(props: GitWindowProps) {
+  const git = createGitSelection(props);
+  const depth = git.depth;
+  const value = createMemo(() => gitViewKey(props.view.tab, props.diff.mode()));
+  const tabs = createMemo<TabItem<GitViewKey>[]>(() =>
+    gitViewItems({
+      baseRef: props.diff.baseRef(),
+      uncommitted: {
+        files: props.diff.uncommitted.files().length,
+        settled: props.diff.uncommitted.settled(),
+      },
+      branch: { files: props.diff.branch.files().length, settled: props.diff.branch.settled() },
+      ahead: props.ahead,
+      behind: props.behind,
+    }),
+  );
+  const shortSha = createMemo(() => {
+    const sha = props.view.sha;
+    return git.selection()?.commit?.shortSha ?? sha?.slice(0, 7) ?? "Git";
+  });
+  const title = createMemo(() => {
+    if (depth() === 0) return "Git";
+    if (props.view.tab === "commits" && depth() === 1) return shortSha();
+    return props.view.path ? splitFilePath(props.view.path).name : "Git";
+  });
+  const titlePath = createMemo(() =>
+    depth() > 0 && !(props.view.tab === "commits" && depth() === 1)
+      ? (props.view.path ?? undefined)
+      : undefined,
+  );
+  const trail = createMemo<Crumb[] | undefined>(() => {
+    if (depth() === 0) return undefined;
+    const root = () => props.onViewChange({ tab: props.view.tab, path: null, sha: null });
+    const crumbs: Crumb[] = [
+      { label: gitViewLabel(value(), props.diff.baseRef()), onSelect: root },
+    ];
+    if (depth() === 2) {
+      crumbs.push({
+        label: shortSha(),
+        onSelect: () => props.onViewChange(gitBack(props.view, true)),
+      });
+    }
+    return crumbs;
+  });
+  const stepper = createMemo(() => {
+    const selection = git.selection();
+    if (depth() !== 2 || !selection?.commit || selection.total < 2 || selection.index < 0)
+      return null;
+    return {
+      index: selection.index,
+      total: selection.total,
+      files: selection.commit.files,
+      sha: selection.commit.sha,
+    };
+  });
+  let headerEl: HTMLDivElement | undefined;
+
+  createEffect(
+    on(
+      depth,
+      (next, prev) => {
+        if (next <= (prev ?? 0)) return;
+        requestAnimationFrame(() =>
+          headerEl?.querySelector<HTMLElement>("[data-crumb-back]")?.focus({ preventScroll: true }),
+        );
+      },
+      { defer: true },
+    ),
+  );
+
+  return (
+    <DialogHeader<GitViewKey>
+      ref={(el) => {
+        headerEl = el;
+      }}
+      title={title()}
+      titlePath={titlePath()}
+      meta={pill(props.branch)}
+      trail={trail()}
+      tabs={tabs()}
+      tab={value()}
+      tabsLabel="Git view"
+      closeLabel="Close Git"
+      class={styles.header}
+      action={
+        <Show when={stepper()}>
+          {(step) => (
+            <GitStepper
+              index={step().index}
+              total={step().total}
+              onStep={(delta) => {
+                const next = stepCommitFile(step().files, step().index, delta);
+                if (next) props.onViewChange({ tab: "commits", sha: step().sha, path: next });
+              }}
+            />
+          )}
+        </Show>
+      }
+      onTabChange={(key) =>
+        selectGitView({ view: props.view, diff: props.diff, key, onViewChange: props.onViewChange })
+      }
+      onClose={() => props.onClose()}
+    />
+  );
+}
+
+function GitWindow(
+  props: GitWindowProps & {
+    panel: () => HTMLElement | undefined;
+    bodyRef: (el: HTMLDivElement | undefined) => void;
+    stageRef: (el: HTMLElement) => void;
+  },
+) {
+  let focused: Element | null = null;
+
+  createComputed(
+    on(
+      () => props.isMobile,
+      () => {
+        focused = document.activeElement;
+      },
+      { defer: true },
+    ),
+  );
+
+  createEffect(
+    on(
+      () => props.isMobile,
+      () => {
+        if (!focused || focused.isConnected) return;
+        const label = focused.getAttribute("aria-label");
+        const twin = focused.matches('[role="tab"]')
+          ? '[role="tab"][aria-selected="true"]'
+          : label && `[aria-label="${CSS.escape(label)}"]`;
+        if (twin) props.panel()?.querySelector<HTMLElement>(twin)?.focus({ preventScroll: true });
+      },
+      { defer: true },
+    ),
+  );
+
+  return (
+    <>
+      <Show when={props.isMobile}>
+        <GitPhoneHeader {...props} />
+      </Show>
+      <div
+        ref={(el) => {
+          props.bodyRef(el);
+          onCleanup(() => props.bodyRef(undefined));
+        }}
+        class={styles.body}
+      >
+        <LazyBoundary
+          title="Couldn't load changes"
+          label="Loading changes"
+          header={<GitLoadingHeader {...props} />}
+          stageClass={props.isMobile ? undefined : split.paneOnly}
+        >
+          <GitView {...props} view={props.view} stageRef={props.stageRef} />
+        </LazyBoundary>
+      </div>
+    </>
+  );
+}
+
+export function GitDialog(props: GitDialogProps) {
+  preloadSoon(() => GitView.preload());
+  const [panel, setPanel] = createSignal<HTMLDivElement>();
+  const [stage, setStage] = createSignal<HTMLElement>();
+  let bodyEl: HTMLDivElement | undefined;
+  const git = createGitSelection(props);
+  const place = () => {
+    const view = props.view;
+    const key = gitViewKey(view?.tab ?? "changes", props.diff.mode());
+    const tab =
+      !props.isMobile && key === "commits" ? `commits:${git.selection()?.commit?.sha ?? ""}` : key;
+    return { tab, depth: git.depth() };
+  };
+  bindTrailSlide({
+    host: panel,
+    content: () => (props.isMobile ? bodyEl : stage()),
+    place,
+    open: () => props.view !== null,
+  });
+  const bindStage = (el: HTMLElement) => {
+    setStage(el);
+    onCleanup(() => setStage((current) => (current === el ? undefined : current)));
+  };
+
+  return (
+    <Dialog
+      when={props.view}
+      sheet={props.isMobile}
+      surface={props.isMobile ? "opaque" : "split"}
+      tone="canvas"
+      ref={(el) => {
+        setPanel(el);
+        onCleanup(() => setPanel(undefined));
+      }}
+      class={`${styles.panel} ${props.isMobile ? styles.panelSheet : ""}`}
+      aria-label="Git"
+      returnFocus={props.getReturnFocusEl}
+      onClose={(reason) => {
+        const view = props.view;
+        if (reason === "escape" && view && git.depth() > 0) {
+          props.onViewChange(gitBack(view, props.isMobile, git.single()));
+          return;
+        }
+        props.onClose();
+      }}
+    >
+      {(view) => (
+        <GitWindow
+          {...props}
+          view={view()}
+          panel={panel}
+          bodyRef={(el) => {
+            bodyEl = el;
+          }}
+          stageRef={bindStage}
+        />
+      )}
+    </Dialog>
+  );
+}

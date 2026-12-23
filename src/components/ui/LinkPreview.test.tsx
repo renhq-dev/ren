@@ -1,0 +1,104 @@
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  PREVIEW_FOCUS_SETTLE_MS,
+  PREVIEW_HOVER_DELAY_MS,
+  SHARED_HOVER_CHANNEL,
+} from "../../lib/interaction/linkPreview";
+import { LinkPreview } from "./LinkPreview";
+import { stubMatchMedia } from "../../test/domStubs";
+
+let host: HTMLDivElement;
+let scrollEl: HTMLDivElement;
+let linkEl: HTMLAnchorElement;
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  stubMatchMedia((q) => q === "(any-hover: hover)");
+  host = document.createElement("div");
+  scrollEl = document.createElement("div");
+  const scope = document.createElement("div");
+  scope.dataset.selectable = "true";
+  linkEl = document.createElement("a");
+  linkEl.href = "https://example.com/docs";
+  linkEl.textContent = "Docs";
+  linkEl.getClientRects = () => [new DOMRect(80, 200, 60, 18)] as unknown as DOMRectList;
+  linkEl.getBoundingClientRect = () => new DOMRect(80, 200, 60, 18);
+  scope.append(linkEl);
+  scrollEl.append(scope);
+  host.append(scrollEl);
+  document.body.append(host);
+  dispose = render(() => <LinkPreview root={() => scrollEl} />, host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  SHARED_HOVER_CHANNEL.deactivate(() => {}, null);
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const preview = () => document.querySelector<HTMLElement>("[data-kind='external']");
+const hoverLink = () =>
+  linkEl.dispatchEvent(
+    new PointerEvent("pointerover", { bubbles: true, clientY: 208, pointerType: "mouse" }),
+  );
+
+describe("LinkPreview", () => {
+  it("gates pointerover during active scroll plus 150ms cooldown and resumes afterward", () => {
+    const closestSpy = vi.spyOn(linkEl, "closest");
+    const rectsSpy = vi.spyOn(linkEl, "getClientRects");
+
+    scrollEl.dispatchEvent(new Event("scroll", { bubbles: false }));
+    hoverLink();
+    vi.advanceTimersByTime(149);
+    scrollEl.dispatchEvent(new Event("scroll", { bubbles: false }));
+    vi.advanceTimersByTime(149);
+    hoverLink();
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS + 20);
+    expect(preview()).toBeNull();
+    expect(closestSpy).not.toHaveBeenCalled();
+    expect(rectsSpy).not.toHaveBeenCalled();
+
+    hoverLink();
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    expect(preview()?.dataset.state).toBe("open");
+    expect(closestSpy).toHaveBeenCalled();
+  });
+
+  it("dismisses an open preview on scroll and refuses to reopen until cooldown expires", () => {
+    hoverLink();
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    expect(preview()?.dataset.state).toBe("open");
+
+    scrollEl.dispatchEvent(new Event("scroll", { bubbles: false }));
+    expect(preview()?.dataset.state).toBe("closed");
+
+    hoverLink();
+    vi.advanceTimersByTime(149);
+    expect(preview()?.dataset.state).toBe("closed");
+
+    vi.advanceTimersByTime(1);
+    hoverLink();
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    expect(preview()?.dataset.state).toBe("open");
+  });
+
+  it("opens on Tab focus even when scrolling into view fires inside the 150ms hover cooldown", () => {
+    const origMatches = linkEl.matches.bind(linkEl);
+    vi.spyOn(linkEl, "matches").mockImplementation((sel) =>
+      sel === ":focus-visible" ? true : origMatches(sel),
+    );
+
+    linkEl.focus();
+    linkEl.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    vi.advanceTimersByTime(Math.floor(PREVIEW_FOCUS_SETTLE_MS / 2));
+    scrollEl.dispatchEvent(new Event("scroll", { bubbles: false }));
+    vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
+    expect(preview()?.dataset.state).toBe("open");
+  });
+});

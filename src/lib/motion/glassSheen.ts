@@ -1,0 +1,300 @@
+import { getOwner, onCleanup } from "solid-js";
+
+export const SHEEN_PROXIMITY_PX = 140;
+const SHEEN_RAIL_RADIUS_PX = 175;
+export const SHEEN_SCROLL_COOLDOWN_MS = 150;
+
+export const SHEEN_QUERIES = {
+  hover: "(any-hover: hover)",
+  reducedMotion: "(prefers-reduced-motion: reduce)",
+  reducedTransparency: "(prefers-reduced-transparency: reduce)",
+} as const;
+
+type SheenStyle = {
+  setProperty(name: string, value: string): void;
+  removeProperty(name: string): string;
+};
+
+export interface SheenTarget {
+  getBoundingClientRect(): {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  };
+  style: SheenStyle;
+  readonly firstElementChild?: Element | { readonly style: SheenStyle } | null;
+}
+
+export type SheenHost = Pick<
+  Window,
+  | "addEventListener"
+  | "removeEventListener"
+  | "matchMedia"
+  | "requestAnimationFrame"
+  | "cancelAnimationFrame"
+> &
+  Partial<Pick<Window, "setTimeout" | "clearTimeout">>;
+
+interface SheenOptions {
+  perimeter?: boolean;
+  rail?: boolean;
+}
+
+interface Lit {
+  perimeter: boolean;
+  rail: boolean;
+  active: boolean;
+  touched: boolean;
+  x: number;
+  y: number;
+  alpha: string;
+  scaleY: string;
+}
+
+function beamStyle(el: SheenTarget): SheenStyle | null {
+  const child = el.firstElementChild;
+  return child && "style" in child ? child.style : null;
+}
+
+interface GlassSheen {
+  register(el: SheenTarget, options?: SheenOptions): () => void;
+  readonly size: number;
+  readonly listening: boolean;
+}
+
+export function createGlassSheen(host: SheenHost): GlassSheen {
+  const registered = new Map<SheenTarget, Lit>();
+  let queries: MediaQueryList[] = [];
+  let listening = false;
+  let frame = 0;
+  let pointer: { x: number; y: number } | null = null;
+  let scrolling = false;
+  let scrollTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const setTimer = (run: () => void, ms: number) =>
+    host.setTimeout ? host.setTimeout(run, ms) : globalThis.setTimeout(run, ms);
+  const clearTimer = (id: ReturnType<typeof setTimeout> | undefined) => {
+    if (id === undefined) return;
+    if (host.clearTimeout) host.clearTimeout(id);
+    else globalThis.clearTimeout(id);
+  };
+  const clearScrollCooldown = () => {
+    clearTimer(scrollTimer);
+    scrollTimer = undefined;
+    scrolling = false;
+  };
+
+  const allowed = () => {
+    const [hover, reducedMotion, reducedTransparency] = queries;
+    return hover.matches && !reducedMotion.matches && !reducedTransparency.matches;
+  };
+
+  const schedule = () => {
+    if (!frame) frame = host.requestAnimationFrame(flush);
+  };
+
+  const onScroll = () => {
+    scrolling = true;
+    if (frame) {
+      host.cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    clearTimer(scrollTimer);
+    scrollTimer = setTimer(() => {
+      scrollTimer = undefined;
+      scrolling = false;
+    }, SHEEN_SCROLL_COOLDOWN_MS);
+  };
+
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerType === "touch") return;
+    pointer = { x: e.clientX, y: e.clientY };
+    if (scrolling) return;
+    schedule();
+  };
+
+  const onOut = (e: PointerEvent) => {
+    if (e.relatedTarget) return;
+    pointer = null;
+    if (scrolling) return;
+    schedule();
+  };
+
+  const onBlur = () => {
+    pointer = null;
+    if (scrolling) return;
+    schedule();
+  };
+
+  function flush() {
+    frame = 0;
+    if (scrolling) return;
+    const at = pointer;
+    const writes: [SheenTarget, Lit, number, number, boolean, string, string][] = [];
+    for (const [el, lit] of registered) {
+      if (!at) {
+        if (lit.active) writes.push([el, lit, lit.x, lit.y, false, lit.alpha, lit.scaleY]);
+        continue;
+      }
+      const rect = el.getBoundingClientRect();
+      const dx = Math.max(rect.left - at.x, 0, at.x - rect.right);
+      const dy = Math.max(rect.top - at.y, 0, at.y - rect.bottom);
+      const reach =
+        lit.perimeter && dx === 0 && dy === 0
+          ? Math.min(at.x - rect.left, rect.right - at.x, at.y - rect.top, rect.bottom - at.y)
+          : Math.hypot(dx, dy);
+      const near = rect.width > 0 && rect.height > 0 && reach <= SHEEN_PROXIMITY_PX;
+      if (lit.rail) {
+        if (near) {
+          const t = Math.max(0, 1 - reach / SHEEN_PROXIMITY_PX);
+          const alpha = (t * t).toFixed(3);
+          const scaleY = Math.sqrt(Math.max(0.25, 1 - (dx / SHEEN_RAIL_RADIUS_PX) ** 2)).toFixed(3);
+          writes.push([el, lit, 0, Math.round(at.y - rect.top), true, alpha, scaleY]);
+        } else if (lit.active) {
+          writes.push([el, lit, 0, lit.y, false, lit.alpha, lit.scaleY]);
+        }
+        continue;
+      }
+      if (near)
+        writes.push([
+          el,
+          lit,
+          Math.round(at.x - rect.left),
+          Math.round(at.y - rect.top),
+          true,
+          "",
+          "",
+        ]);
+      else if (lit.active) writes.push([el, lit, lit.x, lit.y, false, "", ""]);
+    }
+    for (const [el, lit, x, y, near, alpha, scaleY] of writes) {
+      if (lit.rail) {
+        if (!near) {
+          lit.active = false;
+          el.style.setProperty("opacity", "0");
+          continue;
+        }
+        const beam = beamStyle(el);
+        if (beam) {
+          if (y !== lit.y || scaleY !== lit.scaleY || !lit.active) {
+            beam.setProperty("transform", `translate3d(0, ${y}px, 0) scaleY(${scaleY})`);
+          }
+          if (alpha !== lit.alpha || !lit.active) {
+            beam.setProperty("opacity", alpha);
+          }
+        }
+        if (!lit.active) el.style.setProperty("opacity", "1");
+        lit.active = true;
+        lit.touched = true;
+        lit.y = y;
+        lit.alpha = alpha;
+        lit.scaleY = scaleY;
+        continue;
+      }
+      if (!near) {
+        lit.active = false;
+        el.style.setProperty("--go", "0");
+        continue;
+      }
+      if (x !== lit.x || !lit.active) el.style.setProperty("--gx", `${x}px`);
+      if (y !== lit.y || !lit.active) el.style.setProperty("--gy", `${y}px`);
+      if (!lit.active) el.style.setProperty("--go", "1");
+      lit.active = true;
+      lit.touched = true;
+      lit.x = x;
+      lit.y = y;
+    }
+  }
+
+  const clear = (el: SheenTarget, lit: Lit) => {
+    if (!lit.touched) return;
+    lit.active = false;
+    lit.touched = false;
+    if (lit.rail) {
+      el.style.removeProperty("opacity");
+      const beam = beamStyle(el);
+      beam?.removeProperty("transform");
+      beam?.removeProperty("opacity");
+      return;
+    }
+    el.style.removeProperty("--go");
+    el.style.removeProperty("--gx");
+    el.style.removeProperty("--gy");
+  };
+
+  const sync = () => {
+    const wanted = registered.size > 0 && allowed();
+    if (wanted === listening) return;
+    listening = wanted;
+    if (wanted) {
+      host.addEventListener("pointermove", onMove, { passive: true });
+      host.addEventListener("pointerout", onOut, { passive: true });
+      host.addEventListener("blur", onBlur);
+      host.addEventListener("scroll", onScroll, { passive: true, capture: true });
+      return;
+    }
+    host.removeEventListener("pointermove", onMove);
+    host.removeEventListener("pointerout", onOut);
+    host.removeEventListener("blur", onBlur);
+    host.removeEventListener("scroll", onScroll, true);
+    clearScrollCooldown();
+    if (frame) host.cancelAnimationFrame(frame);
+    frame = 0;
+    pointer = null;
+    for (const [el, lit] of registered) clear(el, lit);
+  };
+
+  const watchMedia = (on: boolean) => {
+    if (on) queries = Object.values(SHEEN_QUERIES).map((query) => host.matchMedia(query));
+    for (const query of queries) {
+      if (on) query.addEventListener("change", sync);
+      else query.removeEventListener("change", sync);
+    }
+    if (!on) queries = [];
+  };
+
+  return {
+    register(el, options = {}) {
+      if (registered.has(el)) return () => {};
+      registered.set(el, {
+        perimeter: options.perimeter ?? false,
+        rail: options.rail ?? false,
+        active: false,
+        touched: false,
+        x: 0,
+        y: 0,
+        alpha: "",
+        scaleY: "",
+      });
+      if (registered.size === 1) watchMedia(true);
+      sync();
+      if (listening && pointer) schedule();
+      return () => {
+        const lit = registered.get(el);
+        if (!lit) return;
+        clear(el, lit);
+        registered.delete(el);
+        sync();
+        if (registered.size === 0) watchMedia(false);
+      };
+    },
+    get size() {
+      return registered.size;
+    },
+    get listening() {
+      return listening;
+    },
+  };
+}
+
+let shared: GlassSheen | undefined;
+
+export function glassSheen(el: HTMLElement, options?: SheenOptions): void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+  shared ??= createGlassSheen(window);
+  const release = shared.register(el, options);
+  if (getOwner()) onCleanup(release);
+}

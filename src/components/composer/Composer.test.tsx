@@ -1,0 +1,667 @@
+import { batch, createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { isDisabled } from "../../lib/interaction/disabled";
+import type { RenAgent } from "@ren/client";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { createOptimisticStore } from "../../lib/composer/optimistic";
+import { setPromptPredictionsEnabled } from "../../lib/settings/promptPredictionsStore";
+import { Composer, type ComposerProps } from "./Composer";
+
+let dispose: (() => void) | null = null;
+let host: HTMLDivElement | null = null;
+const idle = (): unknown =>
+  new Proxy(() => new Promise(() => {}), {
+    get: (_t, key) => (key === "then" ? undefined : idle()),
+  });
+const newThreadDraft = (onSubmit: () => Promise<void>) =>
+  ({
+    sessionId: 1,
+    text: "Sea",
+    images: [],
+    attachments: [],
+    uploads: [],
+    error: null,
+    issue: null,
+    canSubmit: true,
+    provider: "claude",
+    modelId: "haiku",
+    thinkingOptionId: null,
+    permissionId: null,
+    providerOptions: null,
+    carriesOptions: false,
+    cwd: "/repo",
+    matchedProfileId: null,
+    systemPrompt: null,
+    systemPromptSource: null,
+    focusKey: 0,
+    onTextChange: () => {},
+    onError: () => {},
+    onUpdateFiles: () => {},
+    isUploadPending: () => false,
+    onModelChange: () => {},
+    onApplyProfile: () => {},
+    onReasoningChange: () => {},
+    onPermissionsChange: () => {},
+    onOptionsChange: () => {},
+    onClearSystemPrompt: () => {},
+    onChooseLocation: () => {},
+    onSubmit,
+  }) as unknown as ComposerProps["newThread"];
+const entry = (provider: string, label: string) => ({
+  provider,
+  label,
+  defaultModeId: "auto",
+  models: [{ id: `${provider}-m`, label: `${label} M`, thinkingOptions: [] }],
+  modes: [{ id: "auto", label: "Auto", permissionTier: "moderate" }],
+});
+
+beforeAll(() => {
+  if (!window.matchMedia)
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+        addListener() {},
+        removeListener() {},
+      }),
+    });
+});
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host?.remove();
+  host = null;
+});
+
+function mountComposer(
+  opts: {
+    thread?: RenAgent | null;
+    threads?: RenAgent[];
+    client?: RenDaemonClient;
+    draft?: ComposerProps["newThread"];
+    catalog?: ComposerProps["harnessCatalog"];
+    creating?: boolean;
+    held?: () => boolean;
+    onEngage?: () => void;
+    dropZone?: HTMLElement;
+    latestReply?: ComposerProps["latestReply"];
+    promptPredictions?: ComposerProps["promptPredictions"];
+    onHeightChange?: (h: number) => void;
+    handleRef?: ComposerProps["handleRef"];
+  } = {},
+) {
+  host = document.createElement("div");
+  document.body.append(host);
+  const client = opts.client ?? (idle() as RenDaemonClient);
+  dispose = render(
+    () => (
+      <Composer
+        client={client}
+        dictationClient={client}
+        clientEpoch={1}
+        thread={opts.thread ?? null}
+        threads={opts.threads ?? (opts.thread ? [opts.thread] : [])}
+        locations={[]}
+        unreadThreadIds={new Set()}
+        workingThreadIds={new Set()}
+        connState="connected"
+        optimistic={createOptimisticStore()}
+        creating={opts.creating ?? false}
+        newThread={opts.draft ?? null}
+        harnessCatalog={opts.catalog ?? []}
+        profiles={[]}
+        harnessPrefs={{}}
+        onHarnessSwitched={() => {}}
+        onHeightChange={opts.onHeightChange ?? (() => {})}
+        handleRef={opts.handleRef}
+        held={opts.held?.()}
+        onDictatingChange={() => {}}
+        onFocusChange={() => {}}
+        readSentPrompts={() => []}
+        onEngage={opts.onEngage ?? (() => {})}
+        dropZone={opts.dropZone}
+        latestReply={opts.latestReply}
+        promptPredictions={opts.promptPredictions}
+      />
+    ),
+    host,
+  );
+  return host;
+}
+
+describe("Composer", () => {
+  it("keeps focus and editable input during new-thread handoff, blocks premature drops, and prevents button blur", async () => {
+    const pending = {
+      id: "t-new",
+      provider: "claude",
+      model: "haiku",
+      status: "initializing",
+      title: "Sea",
+      cwd: "/repo",
+      pendingPermissions: [],
+      labels: {},
+    } as unknown as RenAgent;
+    const [draft, setDraft] = createSignal<ComposerProps["newThread"]>(null);
+    const [thread, setThread] = createSignal<RenAgent | null>(null);
+    const [creating, setCreating] = createSignal(false);
+    const submit = vi.fn(
+      () => (
+        batch(() => {
+          setDraft(null);
+          setThread(pending);
+          setCreating(true);
+        }),
+        new Promise<void>(() => {})
+      ),
+    );
+    setDraft(newThreadDraft(submit));
+
+    const zone = document.createElement("div");
+    host = document.createElement("div");
+    host.append(zone);
+    document.body.append(host);
+    const client = idle() as RenDaemonClient;
+    dispose = render(
+      () => (
+        <Composer
+          client={client}
+          dictationClient={client}
+          clientEpoch={1}
+          thread={thread()}
+          threads={thread() ? [thread()!] : []}
+          locations={[]}
+          unreadThreadIds={new Set()}
+          workingThreadIds={new Set()}
+          connState="connected"
+          optimistic={createOptimisticStore()}
+          creating={creating()}
+          newThread={draft()}
+          harnessCatalog={[]}
+          profiles={[]}
+          harnessPrefs={{}}
+          onHarnessSwitched={() => {}}
+          onHeightChange={() => {}}
+          onDictatingChange={() => {}}
+          onFocusChange={() => {}}
+          readSentPrompts={() => []}
+          onEngage={() => {}}
+          dropZone={zone}
+        />
+      ),
+      host,
+    );
+
+    const textarea = host.querySelector("textarea")!;
+    textarea.focus();
+    const start = host.querySelector<HTMLButtonElement>('button[aria-label="Start thread"]')!;
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    start.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    start.click();
+    await Promise.resolve();
+    const send = host.querySelector<HTMLButtonElement>('form button[type="submit"]')!;
+    expect([
+      submit.mock.calls.length,
+      textarea.disabled,
+      document.activeElement === textarea,
+      isDisabled(send),
+    ]).toEqual([1, false, true, true]);
+    const drag = Object.assign(new Event("dragover", { bubbles: true, cancelable: true }), {
+      dataTransfer: { types: ["Files"], items: [], files: [], dropEffect: "none" },
+    });
+    zone.dispatchEvent(drag);
+    expect(drag.defaultPrevented).toBe(false);
+  });
+
+  it("opens the project picker instead of sending a prompt that has no location yet", () => {
+    const onSubmit = vi.fn(async () => {});
+    const onChooseLocation = vi.fn();
+    const draft = (text: string) => ({
+      ...newThreadDraft(onSubmit)!,
+      text,
+      canSubmit: false,
+      needsLocation: true,
+      onChooseLocation,
+    });
+    const pressEnter = (el: HTMLElement) =>
+      el
+        .querySelector("textarea")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+        );
+    pressEnter(mountComposer({ draft: draft("") }));
+    expect(onChooseLocation).not.toHaveBeenCalled();
+    dispose!();
+    host!.remove();
+    pressEnter(mountComposer({ draft: draft("Ship it") }));
+    expect([onChooseLocation.mock.calls.length, onSubmit.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it("handles pending harness switch cancel/send/mid-switch lock, missing permissions Choose focus, and queued switch behind prompts", async () => {
+    const mkThread = (patch: Partial<RenAgent> = {}) =>
+      ({
+        id: "t1",
+        provider: "claude",
+        model: "claude-m",
+        currentModeId: "auto",
+        availableModes: [],
+        status: "idle",
+        cwd: "/repo",
+        pendingPermissions: [],
+        labels: {},
+        ...patch,
+      }) as unknown as RenAgent;
+    const strip = () => host!.querySelector('[role="status"][data-tooltip]')?.textContent ?? null;
+    const pick = (tab: string, model: string) => {
+      host!.querySelector<HTMLButtonElement>('form button[aria-haspopup="listbox"]')!.click();
+      const menu = [...document.querySelectorAll('[data-picker-popover="model"]')].at(-1)!;
+      [...menu.querySelectorAll<HTMLElement>('[role="tab"]')]
+        .find((el) => el.textContent === tab)!
+        .click();
+      [...menu.querySelectorAll<HTMLElement>('[role="option"]')]
+        .find((el) => el.textContent?.startsWith(model))!
+        .click();
+    };
+
+    const el = mountComposer({
+      thread: mkThread(),
+      catalog: [entry("claude", "Claude"), entry("codex", "Codex")],
+    });
+    pick("Codex", "Codex M");
+    expect(strip()).toBe("Switching to Codex on next message");
+    const cancel = el.querySelector<HTMLButtonElement>('[aria-label="Cancel switch"]')!;
+    cancel.focus();
+    cancel.click();
+    expect([strip(), document.activeElement === el.querySelector("textarea")]).toEqual([
+      null,
+      true,
+    ]);
+
+    pick("Codex", "Codex M");
+    const textarea = el.querySelector("textarea")!;
+    textarea.value = "Carry on";
+    textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    el.querySelector("form")!.requestSubmit();
+    await vi.waitFor(() => expect(strip()).toBe("Switching to Codex…"));
+    pick("Claude", "Claude M");
+    expect(strip()).toBe("Switching to Codex…");
+    dispose!();
+    el.remove();
+
+    const permEl = mountComposer({
+      thread: mkThread({ currentModeId: null }),
+      catalog: [entry("claude", "Claude"), entry("codex", "Codex")],
+    });
+    pick("Codex", "Codex M");
+    [...permEl.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Choose")!.click();
+    const menu = document.querySelector('[data-picker-popover="permissions"]')!;
+    await vi.waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
+    dispose!();
+    permEl.remove();
+
+    mountComposer({
+      thread: mkThread({
+        pendingPermissions: [
+          {
+            id: "p1",
+            provider: "claude",
+            name: "AskUserQuestion",
+            kind: "question",
+            input: {},
+            actions: [{ id: "allow", label: "Allow", behavior: "allow", variant: "primary" }],
+          },
+        ],
+      } as unknown as Partial<RenAgent>),
+      catalog: [entry("claude", "Claude"), entry("codex", "Codex")],
+    });
+    pick("Codex", "Codex M");
+    expect(strip()).toBe("Queued switch to Codex");
+  });
+
+  it("holds back edits, sends, and pickers while another thread loads, keeps focus, and closes open menus", async () => {
+    const [held, setHeld] = createSignal(false);
+    const onEngage = vi.fn();
+    const thread = {
+      id: "t-1",
+      provider: "claude",
+      model: "claude-m",
+      currentModeId: "auto",
+      status: "idle",
+      title: "Sea",
+      cwd: "/repo",
+      pendingPermissions: [],
+      labels: {},
+    } as unknown as RenAgent;
+    const el = mountComposer({
+      thread,
+      catalog: [entry("claude", "Claude")] as unknown as ComposerProps["harnessCatalog"],
+      held,
+      onEngage,
+    });
+    const textarea = el.querySelector("textarea")!;
+    const form = el.querySelector("form")!;
+    const trigger = () => el.querySelector<HTMLButtonElement>('button[aria-label^="Permissions"]')!;
+    textarea.focus();
+    textarea.value = "Hello";
+    textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    trigger().click();
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+
+    setHeld(true);
+    expect([
+      trigger().getAttribute("aria-expanded"),
+      document.activeElement === textarea,
+      textarea.readOnly,
+      textarea.disabled,
+    ]).toEqual(["false", true, true, false]);
+    trigger().click();
+    form.requestSubmit();
+    textarea.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    textarea.dispatchEvent(paste);
+    expect([
+      trigger().getAttribute("aria-expanded"),
+      paste.defaultPrevented,
+      textarea.value,
+    ]).toEqual(["false", true, "Hello"]);
+    expect(onEngage).not.toHaveBeenCalled();
+
+    setHeld(false);
+    expect([textarea.readOnly, document.activeElement === textarea]).toEqual([false, true]);
+    form.requestSubmit();
+    await vi.waitFor(() => expect(onEngage).toHaveBeenCalled());
+  });
+
+  it("ignores an answer sent during a hold and still takes it afterwards", async () => {
+    const [held, setHeld] = createSignal(true);
+    const respondToPermission = vi.fn(() => Promise.resolve());
+    const base = idle() as object;
+    const client = new Proxy(base, {
+      get: (target, key) =>
+        key === "respondToPermission" ? respondToPermission : Reflect.get(target, key),
+    }) as unknown as RenDaemonClient;
+    const input = {
+      questions: [{ header: "Name", question: "What name?", options: [], allowOther: true }],
+    };
+    const thread = {
+      id: "t-held",
+      provider: "claude",
+      model: "claude-m",
+      currentModeId: "auto",
+      status: "running",
+      title: "Sea",
+      cwd: "/repo",
+      labels: {},
+      pendingPermissions: [
+        { id: "p-held", provider: "claude", name: "AskUserQuestion", kind: "question", input },
+      ],
+    } as unknown as RenAgent;
+    const el = mountComposer({ thread, client, held });
+    const answer = await vi.waitFor(() => {
+      const field = el.querySelector<HTMLInputElement>('input[aria-label^="Other answer"]');
+      expect(field).not.toBeNull();
+      return field!;
+    });
+    answer.value = "Sea";
+    answer.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    const enter = () =>
+      answer.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+    enter();
+    await Promise.resolve();
+    expect(respondToPermission).not.toHaveBeenCalled();
+    setHeld(false);
+    enter();
+    await vi.waitFor(() => expect(respondToPermission).toHaveBeenCalledOnce());
+  });
+
+  it("hands over one handle that measures and restores, and takes it back on unmount", async () => {
+    const thread = {
+      id: "t1",
+      provider: "claude",
+      model: "claude-m",
+      currentModeId: "auto",
+      availableModes: [],
+      status: "idle",
+      cwd: "/repo",
+      pendingPermissions: [],
+      labels: {},
+    } as unknown as RenAgent;
+    const handles: Parameters<NonNullable<ComposerProps["handleRef"]>>[0][] = [];
+    const onHeightChange = vi.fn();
+    mountComposer({ thread, onHeightChange, handleRef: (handle) => handles.push(handle) });
+    const [handle] = handles;
+    onHeightChange.mockClear();
+    handle!.flushHeight();
+    expect(onHeightChange).toHaveBeenCalledOnce();
+    handle!.restoreMessage("t1", { text: "Try again" });
+    await vi.waitFor(() => expect(host!.querySelector("textarea")!.value).toBe("Try again"));
+    dispose!();
+    dispose = null;
+    expect(handles).toEqual([handle, null]);
+  });
+
+  it("keeps the context popover and the pickers mutually exclusive, and leaves drafts without a ring", () => {
+    const thread = {
+      id: "t1",
+      provider: "claude",
+      model: "claude-m",
+      currentModeId: "auto",
+      availableModes: [],
+      status: "idle",
+      cwd: "/repo",
+      pendingPermissions: [],
+      labels: {},
+      lastUsage: { contextWindowMaxTokens: 200_000, contextWindowUsedTokens: 90_000 },
+    } as unknown as RenAgent;
+    mountComposer({ thread, catalog: [entry("claude", "Claude")] });
+    const context = host!.querySelector<HTMLButtonElement>('button[aria-label^="Context:"]')!;
+    const model = host!.querySelector<HTMLButtonElement>('[data-picker-trigger="model"]')!;
+    const expanded = () => [context, model].map((el) => el.getAttribute("aria-expanded"));
+    expect(
+      context.compareDocumentPosition(
+        host!.querySelector('button[aria-label="Dictate"]') ??
+          host!.querySelector('button[type="submit"]')!,
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    context.click();
+    expect(expanded()).toEqual(["true", "false"]);
+    model.click();
+    expect(expanded()).toEqual(["false", "true"]);
+    context.click();
+    expect(expanded()).toEqual(["true", "false"]);
+    dispose!();
+    host!.remove();
+
+    mountComposer({ thread, draft: newThreadDraft(async () => {}) });
+    expect(host!.querySelector('button[aria-label^="Context:"]')).toBeNull();
+  });
+
+  it("names the threads a reply wakes", () => {
+    const thread = (patch: Record<string, unknown>) =>
+      ({
+        provider: "claude",
+        model: "claude-m",
+        currentModeId: "auto",
+        availableModes: [],
+        status: "idle",
+        cwd: "/repo",
+        pendingPermissions: [],
+        labels: {},
+        ...patch,
+      }) as unknown as RenAgent;
+    const child = thread({ id: "child", title: "QA sweep" });
+    const parent = thread({
+      id: "parent",
+      title: "Release captain",
+      subscribedTo: [{ agentId: "child", title: "QA sweep" }],
+    });
+    mountComposer({ thread: child, threads: [child, parent] });
+    expect(host!.querySelector('button[aria-label="Wakes Release captain"]')).not.toBeNull();
+  });
+
+  it("offers a prediction on idle and unloaded threads, and not on running, failed, or archived ones", () => {
+    setPromptPredictionsEnabled(true);
+    onTestFinished(() => setPromptPredictionsEnabled(false));
+    const entry = {
+      turnKey: "ep-1:4",
+      predictions: ["Ship it"],
+      updatedAt: "2026-12-23T00:00:00.000Z",
+    };
+    const ghost = (patch: Record<string, unknown>) => {
+      const thread = {
+        id: "t-prediction",
+        provider: "claude",
+        model: "claude-m",
+        currentModeId: "auto",
+        availableModes: [],
+        cwd: "/repo",
+        pendingPermissions: [],
+        labels: {},
+        archivedAt: null,
+        ...patch,
+      } as unknown as RenAgent;
+      const el = mountComposer({
+        thread,
+        latestReply: { threadId: "t-prediction", turnKey: "ep-1:4" },
+        promptPredictions: { forThread: () => entry },
+      });
+      const text = el.querySelector("[data-prediction-ghost]")?.textContent ?? null;
+      dispose!();
+      dispose = null;
+      el.remove();
+      return text;
+    };
+    expect(ghost({ status: "idle" })).toContain("Ship it");
+    expect(ghost({ status: "closed" })).toContain("Ship it");
+    expect(ghost({ status: "running" })).toBeNull();
+    expect(ghost({ status: "error" })).toBeNull();
+    expect(ghost({ status: "closed", archivedAt: "2026-12-23T01:00:00.000Z" })).toBeNull();
+  });
+
+  it("lifts the composer to its centered slot, glides it to the dock only on a launch, and snaps on other exits", () => {
+    const pending = {
+      id: "t-new",
+      provider: "claude",
+      model: "haiku",
+      status: "initializing",
+      title: "Sea",
+      cwd: "/repo",
+      pendingPermissions: [],
+      labels: {},
+    } as unknown as RenAgent;
+    const animations: {
+      keyframes: Keyframe[];
+      onfinish: (() => void) | null;
+      cancel: () => void;
+      currentTime: number;
+    }[] = [];
+    const animate = vi.fn((keyframes: Keyframe[]) => {
+      const animation = {
+        keyframes,
+        onfinish: null as (() => void) | null,
+        cancel() {},
+        currentTime: 0,
+      };
+      animations.push(animation);
+      return animation;
+    });
+    Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, "animate");
+    });
+    const [draft, setDraft] = createSignal<ComposerProps["newThread"]>(
+      newThreadDraft(() => new Promise<void>(() => {})),
+    );
+    const [thread, setThread] = createSignal<RenAgent | null>(null);
+    const [creating, setCreating] = createSignal(false);
+    const [lift, setLift] = createSignal(240);
+    let arm: (() => void) | null = null;
+    host = document.createElement("div");
+    document.body.append(host);
+    const client = idle() as RenDaemonClient;
+    dispose = render(
+      () => (
+        <Composer
+          client={client}
+          dictationClient={client}
+          clientEpoch={1}
+          thread={thread()}
+          threads={thread() ? [thread()!] : []}
+          locations={[]}
+          unreadThreadIds={new Set()}
+          workingThreadIds={new Set()}
+          connState="connected"
+          optimistic={createOptimisticStore()}
+          creating={creating()}
+          newThread={draft()}
+          harnessCatalog={[]}
+          profiles={[]}
+          harnessPrefs={{}}
+          onHarnessSwitched={() => {}}
+          onHeightChange={() => {}}
+          centerLift={lift()}
+          handleRef={(handle) => (arm = handle?.armLaunchGlide ?? null)}
+          onDictatingChange={() => {}}
+          onFocusChange={() => {}}
+          readSentPrompts={() => []}
+          onEngage={() => {}}
+        />
+      ),
+      host,
+    );
+    const outer = host.firstElementChild as HTMLElement;
+    const column = outer.firstElementChild as HTMLElement;
+    expect(column.style.transform).toMatch(/^translate3d\(0(px)?, -240px, 0(px)?\)$/);
+    expect(outer.dataset.lifted).toBe("true");
+
+    batch(() => {
+      setDraft(null);
+      setThread(pending);
+      setCreating(true);
+      setLift(0);
+    });
+    expect(column.style.transform).toBe("");
+    expect(animate).not.toHaveBeenCalled();
+
+    batch(() => {
+      setThread(null);
+      setCreating(false);
+      setDraft(newThreadDraft(() => new Promise<void>(() => {})));
+      setLift(240);
+    });
+    expect(column.style.transform).toMatch(/-240px/);
+    arm!();
+    batch(() => {
+      setDraft(null);
+      setThread(pending);
+      setCreating(true);
+      setLift(0);
+    });
+    expect(column.style.transform).toBe("");
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animations[0].keyframes[0]).toEqual({ transform: "translate3d(0, -240px, 0)" });
+    expect(animations[0].keyframes.at(-1)).toEqual({ transform: "translate3d(0, 0px, 0)" });
+    expect(outer.dataset.lifted).toBe("true");
+    animations[0].onfinish?.();
+    expect(outer.dataset.lifted).toBeUndefined();
+
+    batch(() => {
+      setThread(null);
+      setCreating(false);
+      setDraft(newThreadDraft(() => new Promise<void>(() => {})));
+      setLift(180);
+    });
+    expect(column.style.transform).toMatch(/-180px/);
+    setLift(0);
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect([column.style.transform, outer.dataset.lifted]).toEqual(["", undefined]);
+  });
+});

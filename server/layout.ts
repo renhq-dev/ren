@@ -1,0 +1,268 @@
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { resolveStateDir } from "../src/lib/platform/devServer.ts";
+
+export type Env = Readonly<Record<string, string | undefined>>;
+
+export const PACKAGE_NAME = "renhq";
+export const SERVICE_LABEL = "dev.renhq.server";
+export const DEFAULT_SERVICE_URL = "http://127.0.0.1:5173";
+export const EX_TEMPFAIL = 75;
+export const TIMED_OUT = 124;
+
+export interface Layout {
+  mode: "package" | "checkout";
+  root: string;
+  entry: string;
+  version: string;
+  daemon: readonly string[];
+  daemonManifest: string;
+  daemonStamp: string;
+  appSource: string | null;
+}
+
+export interface Io {
+  out: (line: string) => void;
+  err: (line: string) => void;
+}
+
+export class CliError extends Error {
+  readonly code: number;
+  constructor(message: string, code = 1) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export function readJsonFile(file: string): unknown {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+export function field(value: unknown, key: string): string {
+  let current = value;
+  for (const part of key.split(".")) {
+    current =
+      current && typeof current === "object"
+        ? (current as Record<string, unknown>)[part]
+        : undefined;
+  }
+  if (typeof current === "string") return current;
+  return typeof current === "number" || typeof current === "boolean" ? String(current) : "";
+}
+
+export function readVersion(manifest: string): string {
+  return field(readJsonFile(manifest), "version");
+}
+
+function readBuild(stamp: string): string {
+  try {
+    return readFileSync(stamp, "utf8").split("\n", 1)[0].trim();
+  } catch {
+    return "";
+  }
+}
+
+export function release(version: string, build: string): string {
+  return build ? `${version}+${build}` : version;
+}
+
+export function daemonRelease(layout: Layout): { version: string; build: string } {
+  return { version: readVersion(layout.daemonManifest), build: readBuild(layout.daemonStamp) };
+}
+
+function packageRoot(dir: string): string {
+  let current = dir;
+  while (!existsSync(path.join(current, "package.json"))) {
+    const parent = path.dirname(current);
+    if (parent === current) throw new CliError(`ren: no package.json above ${dir}`);
+    current = parent;
+  }
+  return current;
+}
+
+export function isPackageInstall(entry: string): boolean {
+  try {
+    const root = packageRoot(path.dirname(entry));
+    return field(readJsonFile(path.join(root, "package.json")), "name") === PACKAGE_NAME;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveLayout(entry: string, env: Env): Layout {
+  const root = packageRoot(path.dirname(entry));
+  const manifest = readJsonFile(path.join(root, "package.json"));
+  const version = field(manifest, "version");
+  const override = env.REN_DAEMON_BIN?.trim();
+  if (field(manifest, "name") === PACKAGE_NAME) {
+    const daemonRoot = path.dirname(
+      createRequire(path.join(root, "package.json")).resolve("@renhq/daemon/package.json"),
+    );
+    const internal = path.join(daemonRoot, "node_modules/@ren");
+    return {
+      mode: "package",
+      root,
+      entry,
+      version,
+      daemon: override
+        ? [override]
+        : [
+            process.execPath,
+            "--disable-warning=DEP0040",
+            path.join(daemonRoot, "bin/ren-daemon.mjs"),
+          ],
+      daemonManifest: path.join(internal, "cli/package.json"),
+      daemonStamp: path.join(internal, "server/dist/.ren-build"),
+      appSource: path.join(root, "dist"),
+    };
+  }
+  const packages = path.join(root, "packages/daemon/packages");
+  return {
+    mode: "checkout",
+    root,
+    entry,
+    version,
+    daemon: [override || path.join(root, "node_modules/.bin/ren-daemon")],
+    daemonManifest: path.join(packages, "cli/package.json"),
+    daemonStamp: path.join(packages, "server/dist/.ren-build"),
+    appSource: null,
+  };
+}
+
+export function stateDirOf(env: Env): string {
+  return resolveStateDir(env, env.HOME?.trim() || os.homedir());
+}
+
+export function bin(env: Env, name: string, fallback: string): string {
+  return env[name]?.trim() || fallback;
+}
+
+interface RunResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+export function run(
+  command: readonly string[],
+  options: {
+    env?: Env;
+    cwd?: string;
+    inherit?: boolean;
+    echoStderr?: boolean;
+    timeoutMs?: number;
+    stopWhen?: (output: string) => boolean;
+  } = {},
+): Promise<RunResult> {
+  return new Promise((resolve) => {
+    const [file, ...args] = command;
+    let stdout = "";
+    let stderr = "";
+    const child = spawn(file, args, {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: options.inherit ? "inherit" : ["ignore", "pipe", "pipe"],
+    });
+    const finish = (code: number) => {
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr });
+    };
+    const stop = () => {
+      child.kill();
+      finish(TIMED_OUT);
+    };
+    const timer = options.timeoutMs === undefined ? undefined : setTimeout(stop, options.timeoutMs);
+    child.stdout?.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString("utf8");
+      if (options.stopWhen?.(stdout)) stop();
+    });
+    child.stderr?.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8");
+      if (options.echoStderr) process.stderr.write(chunk);
+      if (options.stopWhen?.(stderr)) stop();
+    });
+    child.once("error", (error) => {
+      stderr ||= error.message;
+      finish(127);
+    });
+    child.once("close", (code, signal) => finish(code ?? (signal ? 128 : 1)));
+  });
+}
+
+export interface DaemonStatus {
+  state: string;
+  version: string;
+  build: string;
+  listen: string;
+  stderr: string;
+}
+
+export async function daemonStatus(layout: Layout, env: Env, home: string): Promise<DaemonStatus> {
+  const result = await run([...layout.daemon, "daemon", "status", "--json", "--home", home], {
+    env,
+  });
+  const parsed = (() => {
+    try {
+      return JSON.parse(result.stdout) as unknown;
+    } catch {
+      return {};
+    }
+  })();
+  return {
+    state: field(parsed, "localDaemon"),
+    version: field(parsed, "daemonVersion"),
+    build: field(parsed, "renBuild"),
+    listen: field(parsed, "listen"),
+    stderr: result.stderr,
+  };
+}
+
+export function xmlEscape(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export function seconds(env: Env, name: string, fallback: number): number {
+  const raw = env[name]?.trim();
+  const value = raw ? Number(raw) : Number.NaN;
+  return Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+export async function probe(
+  env: Env,
+  url: string,
+  accept: string,
+  writeOut?: string,
+): Promise<string | null> {
+  const curl = bin(env, "CURL_BIN", "curl");
+  const args = writeOut
+    ? ["-sS", "-o", "/dev/null", "--max-time", "2", "-H", `Accept: ${accept}`, "-w", writeOut, url]
+    : ["-fsS", "--max-time", "2", "-H", `Accept: ${accept}`, url];
+  const result = await run([curl, ...args], { env });
+  if (result.code !== 127) return result.code === 0 ? result.stdout : null;
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: accept },
+      redirect: "manual",
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!writeOut) return res.ok ? await res.text() : null;
+    await res.body?.cancel();
+    return `${res.status} ${res.headers.get("content-type") ?? ""}`;
+  } catch {
+    return null;
+  }
+}

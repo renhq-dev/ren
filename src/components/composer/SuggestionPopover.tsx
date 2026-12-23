@@ -1,0 +1,122 @@
+import { createEffect, onCleanup, Show, type Accessor, type JSX } from "solid-js";
+import { Keyed } from "../../lib/keyed";
+import type { OverlayCloseReason } from "../../lib/interaction/overlay";
+import { placeMentions } from "../../lib/interaction/placement";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import rows from "../ui/MenuRows.module.css";
+import { attachMenuGlide } from "../ui/menuGlide";
+import { Popover, type VirtualAnchor } from "../ui/Popover";
+import styles from "./SuggestionPopover.module.css";
+
+const MIN_LIST_HEIGHT = 32;
+
+export interface SuggestionListProps<T> {
+  open: boolean;
+  anchor: () => VirtualAnchor | undefined;
+  onClose: (reason: OverlayCloseReason) => void;
+  items: readonly T[];
+  query: string;
+  selectedIndex: number;
+  selectionSource: "keyboard" | "pointer";
+  onHoverIndex: (index: number) => void;
+  onSelect: (item: T) => void;
+}
+
+interface SuggestionPopoverProps<T> extends SuggestionListProps<T> {
+  label: string;
+  heading: string;
+  empty?: string;
+  by: (item: T) => string;
+  children: (item: Accessor<T>) => JSX.Element;
+}
+
+export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
+  let listEl: HTMLDivElement | undefined;
+  let lastPointerPos: { x: number; y: number } | null = null;
+
+  createEffect(() => {
+    void props.query;
+    if (!props.open || props.selectionSource !== "keyboard") return;
+    listEl
+      ?.querySelector<HTMLElement>(`[data-index="${props.selectedIndex}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  });
+
+  createEffect(() => {
+    if (!props.open) lastPointerPos = null;
+  });
+
+  const dismissWhenHidden = (el: HTMLElement) => {
+    const sizes = new ResizeObserver(() => {
+      if (props.open && el.clientHeight < MIN_LIST_HEIGHT) props.onClose("dismiss");
+    });
+    sizes.observe(el);
+    onCleanup(() => sizes.disconnect());
+  };
+
+  const onPointerMove = (e: PointerEvent, index: number) => {
+    if (e.pointerType !== "mouse") return;
+    if (lastPointerPos?.x === e.clientX && lastPointerPos.y === e.clientY) return;
+    lastPointerPos = { x: e.clientX, y: e.clientY };
+    props.onHoverIndex(index);
+  };
+
+  return (
+    <Popover
+      when={props.open && { items: props.items, selectedIndex: props.selectedIndex }}
+      anchor={props.anchor}
+      place={placeMentions}
+      onClose={props.onClose}
+      motion="fade"
+      class={styles.popover}
+      data-suggestion-popover="true"
+      role="listbox"
+      aria-label={props.label}
+    >
+      {(shown) => (
+        <>
+          <div class={styles.headingRow}>
+            <span class={styles.heading}>{props.heading}</span>
+            <span class={styles.kbdHint} aria-hidden="true">
+              ↑↓ ↵
+            </span>
+          </div>
+          <div
+            ref={(el) => {
+              listEl = el;
+              attachScrollFade(el);
+              attachMenuGlide(el, { cursor: '[aria-selected="true"]', isSelected: () => false });
+              dismissWhenHidden(el);
+            }}
+            class={styles.scroll}
+          >
+            <Show
+              when={shown().items.length > 0}
+              fallback={<div class={styles.empty}>{props.empty}</div>}
+            >
+              <Keyed each={shown().items} by={props.by}>
+                {(item, index) => {
+                  const selected = () => index() === shown().selectedIndex;
+                  return (
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={selected()}
+                      data-index={index()}
+                      class={`${rows.row} ${selected() ? rows.rowActive : ""}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onPointerMove={(e) => onPointerMove(e, index())}
+                      onClick={() => props.onSelect(item())}
+                    >
+                      {props.children(item)}
+                    </button>
+                  );
+                }}
+              </Keyed>
+            </Show>
+          </div>
+        </>
+      )}
+    </Popover>
+  );
+}

@@ -1,0 +1,86 @@
+.nav {
+  composes: body from "../../styles/scroll.module.css";
+  gap: var(--gap-section);
+  scrollbar-gutter: auto;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--gap-list);
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.mark::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.notice {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.index {
+  composes: body from "../../styles/scroll.module.css";
+  touch-action: pan-y;
+}
+
+.scopeDivider {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-3);
+  flex-shrink: 0;
+}
+
+.hostScope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+  flex-shrink: 0;
+}
+
+.hostScopeIndex {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+  padding: var(--space-3) var(--pad-row-x) 0;
+  margin-top: var(--space-2);
+  margin-bottom: var(--gap-section);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.hostScopeLabel {
+  padding-inline: 0;
+}
+
+.hostSelect {
+  min-height: 32px;
+  padding-inline: 9px 11px;
+}
+
+.hostOffline {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.srOnly {
+  composes: srOnly from "../../styles/layout.module.css";
+}

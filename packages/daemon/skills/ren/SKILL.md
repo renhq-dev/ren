@@ -1,0 +1,134 @@
+---
+name: ren
+description: ren reference for managing hosts, projects, workspaces, agents, schedules, and heartbeats.
+---
+
+ren is a remote daemon that manages coding agents and terminals. Control it through MCP tools or the CLI. The tools describe their own parameters; this guide covers what spans them.
+
+## Connected hosts
+
+Call `list_hosts` to discover the calling daemon (`self`) and its registered destinations (`hosts`). Use a destination's `serverId` for tool calls; labels are display names.
+
+`create_workspace`, `list_workspaces`, `inspect_workspace`, `update_workspace`, `create_agent`, `send_agent_prompt`, `subscribe_agent`, `unsubscribe_agent`, `get_agent_status`, `get_agent_activity`, and `list_agents` accept `serverId`. Omit it for the calling daemon. Other MCP tools operate on the calling daemon.
+
+Keep an agent's `{ serverId, agentId }` together. For example, call `send_agent_prompt` with:
+
+```json
+{ "serverId": "srv_build", "agentId": "agent_123", "prompt": "Continue" }
+```
+
+Remote paths and workspace IDs belong to the destination. `list_agents` searches the whole target host unless you pass `cwd` or `workspaceId`.
+
+Manage registrations through the CLI; use the returned `registrationId` for updates and removal:
+
+```bash
+ren-daemon --host localhost:6768 host add localhost:6779 --label build
+ren-daemon --host localhost:6768 host ls --json
+```
+
+## Projects
+
+Manage the daemon's project registry through the CLI:
+
+```bash
+ren-daemon project create [path]
+ren-daemon project ls
+ren-daemon project rename <project-id> <name>
+ren-daemon project rename <project-id> --reset
+ren-daemon project delete <project-id> [--force]
+```
+
+For a local daemon, `project create` defaults to the current directory and resolves relative paths on the CLI machine. With `--host` or `REN_DAEMON_HOST`, always provide a path; the target daemon interprets it on its own machine. Deleting a project archives its active workspaces, disposes ren-managed worktrees, and removes the project from ren without deleting the project directory. If any workspace warns (such as uncommitted changes, a running agent, or a plugin guard), `project delete` exits `1` with `PROJECT_REMOVE_BLOCKED` without changing anything — report the warnings to the user and pass `--force` only when the user agreed or the work is known to be disposable.
+
+## Workspaces
+
+**`create_workspace`** — create a workspace independently of any agent. Required: `isolation` (`local`, `worktree`, or `managed`). `managed` creates a standalone directory without a project (`path` and `projectId` must be omitted). Worktree isolation supports `mode: "branch-off" | "checkout-branch" | "checkout-pr"`: use `branchName`/`baseBranch` for a new branch, `branch` for an existing branch, or `prNumber` plus optional `forge` for a change request. Use `path` for a local directory or source checkout and `projectId` for the owning project; when no path is supplied, a worktree may resolve its source from `projectId`. `worktreeSlug` controls the managed path, and `metadata` attaches initial structured JSON metadata. Returns the workspace descriptor centered on `workspaceId` (including `metadata`).
+
+Choose `baseBranch` explicitly: `origin/main` selects the remote-tracking branch; `refs/heads/main` selects local main. A bare name such as `main` resolves remote-first, to `origin/main` when it exists. ren retains the resolved ref for workspace comparisons, even after rebasing the branch or changing its PR target.
+
+Archiving a workspace archives its agents and terminals. Local directories remain; ren removes an owned worktree only after its final active workspace reference is archived. If `archive_workspace` fails with warnings, report them to the user and pass `force: true` only when the user agreed or the work is known to be disposable.
+
+## Agents
+
+Agent profiles are the preferred source for the `settings` of `create_agent` (see below).
+
+Agent-scoped creation creates your subagent by default (`detached: false`). Pass `detached: true` to create an independent agent with no parent link, UI nesting, or archive cascade. On your own host, omit `workspaceId` to use your current workspace. On another host, first list or create a workspace with that `serverId`, then pass its `workspaceId` and the same `serverId` to `create_agent`. Placement never changes parentage.
+
+To detach an existing local subagent, call `organize_thread({ threadId, detach: true })`; detaching also clears parent-bound subscriptions. A cross-workspace child remains your subagent even though it also appears as a normal tab in its workspace.
+
+Agent-scoped `create_agent` defaults `subscribe` to `true` when attached (`detached: false`) and `false` when `detached: true`. Pass `subscribe` explicitly to override either default. Subscriptions are durable across turns and restarts.
+
+### Agent delegation
+
+Use **ren-panel** for read-only reviews and second opinions from other models, and **ren-delegate** to hand work to another agent.
+
+- Create a managed child from its intended ren parent using agent-scoped `create_agent`. Use `workspaceId` to place the child in another workspace. If a provider-native child cannot confirm its ren caller scope, have the intended parent make the call.
+- Before delegating with the CLI, verify that `REN_DAEMON_AGENT_ID` identifies the intended parent on the target daemon. If the ID is missing or differs, have the intended parent make an agent-scoped call. User-initiated top-level launches can run without a caller.
+- Read the created child on its host. Compare `get_agent_status` → `snapshot.labels["ren.parent-agent-id"]` or `ren-daemon agent inspect <child-id> --json` → `ParentAgentId` with the intended parent ID. If the relationship cannot be verified, report the child ID and observed state and pause creation retries until the existing child is accounted for.
+
+## Sending prompts to agents
+
+`send_agent_prompt` sends a follow-up to an existing agent and returns at once.
+
+Leave `activeTurnBehavior` out unless you want non-default handling when the agent is mid-turn:
+
+- `steer` (default): the agent reads the message at its next step and keeps working. If its provider cannot steer (or refuses steering mid-turn), the message waits until the turn ends instead of interrupting it.
+- `queue`: wait until the running turn ends.
+- `interrupt`: stop the running turn and start a new turn with the message.
+
+Read `guidance` in the response. If your message is waiting for turn end and cannot wait, send a short `interrupt` follow-up instead of resending (agent follow-ups carry earlier agent-queued messages ahead of them).
+
+A steer the agent has not read is lost if its turn stops or is interrupted, along with the messages it carried. For a message that must arrive, use `queue` or `interrupt`.
+
+## Agent profiles and provider discovery
+
+**`list_profiles`** — named launch bundles configured by the human. Before choosing how to launch a delegated agent, call this tool and read every profile's `notes`. When usage reporting is enabled, matching profiles reference the top-level `usage` map through `usageReportIds`; consider quota, balances, reset times, and staleness when choosing. Pick a named profile the user requested, or the profile whose notes best match the work.
+
+There is no `profile` parameter on `create_agent`. Materialize the selected profile into the call:
+
+- combine `provider` and `model` as the `provider/model` value for `create_agent.provider`
+- copy `modeId` to `settings.modeId`
+- copy `thinkingOptionId` to `settings.thinkingOptionId`
+- copy `systemPrompt` to `settings.systemPrompt`
+- copy `options` to `settings.features`
+
+Omit absent values. Do not remember a selected profile or infer drift later; a profile is only launch configuration.
+
+If no profiles are configured, or the user asks for a provider or model no profile covers, use the provider discovery tools below rather than guessing, and tell the user. When profiles exist but none fits the work, report that instead of improvising a launch configuration.
+
+The full list from `list_models` can be large. Use it only when you need model IDs or thinking options.
+
+Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look for `service_tier` and pass `settings: { features: { "service_tier": "fast" } }` to `create_agent` or `update_agent`.
+
+## Schedules and heartbeats
+
+Use `create_schedule` when the recurring work should live in fresh agents. Runs archive their workspace when they end; pass `archiveOnFinish: false` when someone reads or answers the run afterward.
+
+Use `create_heartbeat` for reminders, PR/build babysitting, and status checks that should return to this conversation.
+
+There is no heartbeat update tool. Delete and recreate a heartbeat when its task or cadence changes.
+
+## Waiting
+
+Attached subagents created with `create_agent` start with a durable subscription (`subscribe: true`) that notifies you when they settle (idle with no active work or PR watches), error, need input, or close while active — including across hosts.
+`send_agent_prompt` never changes subscriptions and returns `subscribed: true | false`; call `subscribe_agent` if you want updates from an unsubscribed agent, and `unsubscribe_agent` to stop receiving them.
+Finish your turn and wait for notifications instead of polling.
+
+## CLI semantics
+
+The CLI and tools use the same ownership semantics even where their syntax differs:
+
+```bash
+ren-daemon workspace create --isolation worktree --mode branch-off --new-branch fix-x --base origin/main
+ren-daemon workspace create --isolation worktree --mode checkout-branch --branch existing-work
+ren-daemon workspace create --isolation worktree --mode checkout-pr --pr-number 42
+ren-daemon run --provider codex/gpt-5.4 --mode full-access --workspace <workspace-id> "<prompt>"
+ren-daemon run --provider codex/gpt-5.4 --mode full-access --new-workspace worktree --worktree-mode branch-off --new-branch fix-x --base origin/main "<prompt>"
+ren-daemon send <agent-id> "<follow-up>"
+ren-daemon send <agent-id> --behavior steer "<follow-up that cannot wait>"
+ren-daemon ls
+```
+
+Discover with `ren-daemon --help` and `ren-daemon <cmd> --help`.
+
+For product questions, setup, logs, version problems, or troubleshooting, use the **ren-help** skill.

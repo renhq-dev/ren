@@ -1,0 +1,33 @@
+.panel {
+  --dialog-w: min(780px, calc(100vw - 48px));
+  --dialog-h: min(620px, calc(var(--vv-height, 100dvh) - 64px));
+  --split-rail-w: 208px;
+}
+
+.panelSheet {
+  --dialog-h: 640px;
+  --sheet-h: 88%;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}

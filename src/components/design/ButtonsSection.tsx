@@ -1,0 +1,358 @@
+import { createSignal, For, onCleanup } from "solid-js";
+import Plus from "lucide-solid/icons/plus";
+import X from "lucide-solid/icons/x";
+import { createArmConfirm } from "../../lib/interaction/confirm";
+import { createDelayedPending } from "../../lib/pending";
+import { Button, type ButtonSize, type ButtonVariant } from "../ui/Button";
+import { CollapseToggle } from "../ui/CollapseToggle";
+import { CopyIcon } from "../ui/CopyIcon";
+import { Disclosure } from "../ui/Disclosure";
+import { MessageCard } from "../timeline/MessageCard";
+import { StatusRow } from "../timeline/StatusRow";
+import { StopButton } from "../ui/StopButton";
+import { Switch } from "../ui/Switch";
+import { Caption, Section, Specimen, useCopy } from "./Specimen";
+import s from "./Specimen.module.css";
+import styles from "./ButtonsSection.module.css";
+
+const VARIANTS: readonly ButtonVariant[] = ["primary", "secondary", "ghost", "danger"];
+const SIZES: readonly ButtonSize[] = ["xs", "sm", "md", "lg"];
+const LABELS: Record<ButtonVariant, string> = {
+  primary: "Save",
+  secondary: "Run now",
+  ghost: "Cancel",
+  danger: "Confirm delete",
+};
+const STRESS_LABELS: Record<ButtonVariant, string> = {
+  primary: "Save and restart every harness",
+  secondary: "Run 99+ schedules now",
+  ghost: "Keep editing this profile",
+  danger: "Confirm delete of 1,284 threads",
+};
+const ICON_SIZES: Record<ButtonSize, number> = { xs: 14, sm: 15, md: 16, lg: 18 };
+
+function PendingDemo(props: { variant: ButtonVariant; label: string }) {
+  const [busy, setBusy] = createSignal(false);
+  const [done, setDone] = createSignal(false);
+  const slow = createDelayedPending(busy);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+  const start = () => {
+    clearTimeout(timer);
+    setDone(false);
+    setBusy(true);
+    timer = setTimeout(() => {
+      setBusy(false);
+      setDone(true);
+      timer = setTimeout(() => setDone(false), 1600);
+    }, 1400);
+  };
+  return (
+    <Button
+      variant={props.variant}
+      size="sm"
+      pending={slow()}
+      done={done()}
+      disabled={busy()}
+      aria-busy={busy() || undefined}
+      onClick={start}
+    >
+      {props.label}
+    </Button>
+  );
+}
+
+function StopDemo(props: { armKey: string; label: string }) {
+  const [stopping, setStopping] = createSignal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+  const confirm = createArmConfirm({
+    onConfirm: () => {
+      setStopping(true);
+      timer = setTimeout(() => setStopping(false), 2200);
+    },
+  });
+  return (
+    <div class={styles.stopCard}>
+      <span class={styles.stopLabel}>{props.label}</span>
+      <Caption>45s</Caption>
+      <StopButton
+        data-arm={props.armKey}
+        armed={confirm.isArmed(props.armKey)}
+        stopping={stopping()}
+        onClick={() => confirm.press(props.armKey)}
+        onBlur={() => confirm.blur()}
+        aria-label={confirm.isArmed(props.armKey) ? "Confirm stop" : `Stop ${props.label}`}
+        data-tooltip={confirm.isArmed(props.armKey) || stopping() ? undefined : "Stop"}
+      />
+    </div>
+  );
+}
+
+export function ButtonsSection() {
+  const copy = useCopy();
+  const label = (variant: ButtonVariant) => copy(LABELS[variant], STRESS_LABELS[variant]);
+  const [switches, setSwitches] = createSignal<Record<string, boolean>>({ smOn: true, mdOn: true });
+  const flip = (key: string) => (next: boolean) =>
+    setSwitches((prev) => ({ ...prev, [key]: next }));
+  const [rowOpen, setRowOpen] = createSignal(false);
+  const [open, setOpen] = createSignal(false);
+  const [copied, setCopied] = createSignal(false);
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(copyTimer));
+
+  return (
+    <Section id="buttons" title="Buttons" source="src/components/ui/Button.tsx">
+      <Specimen
+        title="Variant and size"
+        source="variant size"
+        note="xs 26px, sm 28px, md 32px, lg 38px. Text buttons size to their resting label. Through md they are rounded rectangles; lg, phone, and glass ones are capsules."
+        wide
+      >
+        <div class={styles.matrix}>
+          <span class={styles.corner} />
+          <For each={SIZES}>{(size) => <Caption>{size}</Caption>}</For>
+          <For each={VARIANTS}>
+            {(variant) => (
+              <>
+                <Caption>{variant}</Caption>
+                <For each={SIZES}>
+                  {(size) => (
+                    <div class={styles.cell}>
+                      <Button variant={variant} size={size}>
+                        {label(variant)}
+                      </Button>
+                    </div>
+                  )}
+                </For>
+              </>
+            )}
+          </For>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="States"
+        source="pending done disabled icon"
+        note="Press a button in the second column: the spinner fades in after 300ms, then the check holds for 1.6s, and the width never changes."
+        wide
+      >
+        <div class={styles.states}>
+          <span class={styles.corner} />
+          <Caption>rest</Caption>
+          <Caption>pending, then done</Caption>
+          <Caption>disabled</Caption>
+          <Caption>icon</Caption>
+          <For each={VARIANTS}>
+            {(variant) => (
+              <>
+                <Caption>{variant}</Caption>
+                <div class={styles.cell}>
+                  <Button variant={variant} size="sm">
+                    {label(variant)}
+                  </Button>
+                </div>
+                <div class={styles.cell}>
+                  <PendingDemo variant={variant} label={label(variant)} />
+                </div>
+                <div class={styles.cell}>
+                  <Button variant={variant} size="sm" disabled>
+                    {label(variant)}
+                  </Button>
+                </div>
+                <div class={`${styles.cell} ${s.row}`}>
+                  <For each={SIZES}>
+                    {(size) => (
+                      <Button
+                        variant={variant}
+                        size={size}
+                        icon
+                        aria-label="Add"
+                        data-tooltip="Add"
+                      >
+                        <Plus
+                          size={ICON_SIZES[size]}
+                          strokeWidth={ICON_SIZES[size] >= 17 ? 2 : 1.85}
+                        />
+                      </Button>
+                    )}
+                  </For>
+                </div>
+              </>
+            )}
+          </For>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Press feedback"
+        source="--dur-press-in --dur-press --press-control --press-badge"
+        note="Press and hold each control to compare both tiers. Rows, ghosts, and chrome shift surface only without scale or opacity haze, while solid and tonal actions scale with --press-control and remove badges with --press-badge."
+        wide
+      >
+        <div class={styles.pressGrid}>
+          <div class={styles.pressTier}>
+            <Caption>Tier 1 surface-only</Caption>
+            <div class={s.row}>
+              <Button variant="ghost" size="sm">
+                Cancel
+              </Button>
+              <button type="button" class={styles.pressRow}>
+                Sidebar or menu row
+              </button>
+            </div>
+          </div>
+          <div class={styles.pressTier}>
+            <Caption>Tier 2 tactile actions</Caption>
+            <div class={s.row}>
+              <Button variant="primary" size="sm">
+                Save
+              </Button>
+              <Button variant="secondary" size="sm">
+                Run now
+              </Button>
+              <Button variant="danger" size="sm">
+                Confirm delete
+              </Button>
+              <button
+                type="button"
+                class={styles.pressBadge}
+                aria-label="Remove attachment"
+                data-tooltip="Remove"
+              >
+                <X size={12} strokeWidth={2} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="StopButton"
+        source="StopButton.tsx"
+        note="Press once to arm, again to stop. It disarms after 4s, on Escape, or on a press elsewhere."
+      >
+        <StopDemo
+          armKey="design-stop-1"
+          label={copy(
+            "pnpm run dev",
+            "pnpm run dev --filter @ren/design-system-specimen-with-a-long-name",
+          )}
+        />
+        <StopDemo
+          armKey="design-stop-2"
+          label={copy(
+            "Release watcher",
+            "Release watcher for every pull request in 99+ repositories",
+          )}
+        />
+      </Specimen>
+
+      <Specimen title="Switch" source="Switch.tsx">
+        <div class={styles.switchGrid}>
+          <span />
+          <Caption>on</Caption>
+          <Caption>off</Caption>
+          <Caption>disabled</Caption>
+          <Caption>md</Caption>
+          <Switch checked={switches().mdOn} onChange={flip("mdOn")} aria-label="Visuals" />
+          <Switch
+            checked={Boolean(switches().mdOff)}
+            onChange={flip("mdOff")}
+            aria-label="Voice dictation"
+          />
+          <span class={s.row}>
+            <Switch checked onChange={() => {}} disabled aria-label="Locked on" />
+            <Switch checked={false} onChange={() => {}} disabled aria-label="Locked off" />
+          </span>
+          <Caption>sm</Caption>
+          <Switch size="sm" checked={switches().smOn} onChange={flip("smOn")} aria-label="Fast" />
+          <Switch
+            size="sm"
+            checked={Boolean(switches().smOff)}
+            onChange={flip("smOff")}
+            aria-label="Todo list"
+          />
+          <span class={s.row}>
+            <Switch size="sm" checked onChange={() => {}} disabled aria-label="Locked on" />
+            <Switch
+              size="sm"
+              checked={false}
+              onChange={() => {}}
+              disabled
+              aria-label="Locked off"
+            />
+          </span>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Collapsibles"
+        source="DisclosureChevron.tsx CollapseToggle.tsx Disclosure.tsx"
+        note="Position sets the meaning. Text rows and list toggles put a right chevron after the text and turn it 90 degrees; timeline rows and sidebar folders hide it until hover or focus. Cards put a down chevron at the right edge and flip it. Only scanned logs such as schedule runs lead with one. A static right chevron at the right edge opens a page."
+      >
+        <Caption>Timeline row</Caption>
+        <StatusRow
+          label={copy("3 tool calls", "1,284 tool calls, 99 thoughts across every subagent")}
+          running={false}
+          startedAtMs={null}
+          expanded={rowOpen()}
+          onClick={() => setRowOpen((v) => !v)}
+        />
+        <Caption>Card</Caption>
+        <MessageCard
+          bodyId="design-collapsible-card"
+          expandable
+          toggleLabel={(open) => `${open ? "Hide" : "Show"} card details`}
+          head={
+            <span class={styles.cardTitle}>
+              {copy("Lint sweep finished", "Lint sweep across every package on this host finished")}
+            </span>
+          }
+          preview="No issues in 214 files"
+        >
+          No issues in 214 files. The sweep covered the app, the daemon, and the scripts.
+        </MessageCard>
+        <Caption>List toggle</Caption>
+        <div class={s.recessed}>
+          <div class={styles.collapseBody}>
+            <CollapseToggle
+              open={open()}
+              class={styles.collapseTrigger}
+              onToggle={() => setOpen((v) => !v)}
+            >
+              {copy("Earlier models (3)", "Earlier models from every harness on this host (1,284)")}
+            </CollapseToggle>
+            <Disclosure open={open()}>
+              <div class={styles.collapsed}>
+                <span>Sonnet 3.7</span>
+                <span>Opus 4</span>
+                <span>Haiku 3.5</span>
+              </div>
+            </Disclosure>
+          </div>
+        </div>
+      </Specimen>
+
+      <Specimen title="CopyIcon" source="CopyIcon.tsx">
+        <div class={s.row}>
+          <Button
+            variant="ghost"
+            size="md"
+            icon
+            aria-label={copied() ? "Copied path" : "Copy path"}
+            data-tooltip={copied() ? "Copied" : "Copy path"}
+            onClick={() => {
+              setCopied(true);
+              clearTimeout(copyTimer);
+              copyTimer = setTimeout(() => setCopied(false), 1500);
+            }}
+          >
+            <CopyIcon copied={copied()} />
+          </Button>
+          <Caption>{copied() ? "Copied path" : "Copy path"}</Caption>
+        </div>
+      </Specimen>
+    </Section>
+  );
+}

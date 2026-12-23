@@ -1,0 +1,379 @@
+import type http from "node:http";
+import type { Duplex } from "node:stream";
+import {
+  DEFAULT_GEMINI_MODEL,
+  type GeminiFailureCode,
+  resolveVoiceTarget,
+  type StoredVoiceConfig,
+  type VoiceEnv,
+} from "../src/lib/voice/voiceConfig.ts";
+import {
+  joinTranscript,
+  parseVoiceLiveClientMessage,
+  VOICE_LIVE_AUDIO_FORMAT,
+  VOICE_LIVE_PATH,
+  type VoiceLiveServerMessage,
+} from "../src/lib/voice/voiceLiveProtocol.ts";
+import {
+  classifyGeminiFailure,
+  GEMINI_QUOTA_MESSAGE,
+  GEMINI_RATE_LIMIT_MESSAGE,
+  scrubSecrets,
+} from "./voiceService.ts";
+import { acceptWebSocket, rejectUpgrade, WS_NORMAL, type WsConnection } from "./webSocket.ts";
+import { readRecord } from "../src/lib/records.ts";
+
+export const GEMINI_LIVE_URL =
+  "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+
+const MAX_CLIENT_MESSAGE_BYTES = 64 * 1024;
+const MAX_SESSIONS = 4;
+const SESSION_MS = 10 * 60 * 1000 - 15000;
+const IDLE_MS = 30000;
+const SETUP_MS = 15000;
+const FINISH_MS = 4000;
+const SETTLE_MS = 600;
+const GRACE_MS = 1500;
+const MAX_UPSTREAM_BACKLOG = 1024 * 1024;
+
+export interface UpstreamHandlers {
+  onOpen: () => void;
+  onMessage: (text: string) => void;
+  onClose: (code: number, reason: string) => void;
+}
+
+interface Upstream {
+  send: (text: string) => void;
+  close: () => void;
+  backlog?: () => number;
+}
+
+export type ConnectUpstream = (url: string, apiKey: string, handlers: UpstreamHandlers) => Upstream;
+
+const connectGemini: ConnectUpstream = (url, apiKey, handlers) => {
+  const socket = new WebSocket(url, {
+    headers: { "x-goog-api-key": apiKey },
+  } as unknown as string[]);
+  socket.binaryType = "arraybuffer";
+  const decoder = new TextDecoder();
+  let closed = false;
+  const closeOnce = (code: number, reason: string) => {
+    if (closed) return;
+    closed = true;
+    handlers.onClose(code, reason);
+  };
+  socket.addEventListener("open", () => handlers.onOpen());
+  socket.addEventListener("message", (event) => {
+    const data = event.data as unknown;
+    handlers.onMessage(typeof data === "string" ? data : decoder.decode(data as ArrayBuffer));
+  });
+  socket.addEventListener("close", (event) => closeOnce(event.code, event.reason));
+  socket.addEventListener("error", () => closeOnce(1006, ""));
+  return {
+    send: (text) => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(text);
+    },
+    close: () => {
+      closed = true;
+      if (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)
+        socket.close(WS_NORMAL);
+    },
+    backlog: () => socket.bufferedAmount,
+  };
+};
+
+export function geminiSetup(model: string): string {
+  return JSON.stringify({
+    setup: {
+      model: `models/${model}`,
+      generationConfig: { responseModalities: ["TEXT"] },
+      inputAudioTranscription: {},
+    },
+  });
+}
+
+function geminiAudio(pcm: Buffer): string {
+  return JSON.stringify({
+    realtimeInput: { audio: { data: pcm.toString("base64"), mimeType: VOICE_LIVE_AUDIO_FORMAT } },
+  });
+}
+
+export const GEMINI_AUDIO_END = JSON.stringify({ realtimeInput: { audioStreamEnd: true } });
+
+interface GeminiEvent {
+  setupComplete: boolean;
+  interim: string | null;
+  final: string | null;
+  turnComplete: boolean;
+  activity: "start" | "end" | null;
+}
+
+function transcriptText(value: unknown): string | null {
+  const rec = readRecord(value);
+  if (!rec) return null;
+  return typeof rec.text === "string" ? rec.text : "";
+}
+
+export function readGeminiEvent(raw: string): GeminiEvent | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const rec = readRecord(parsed);
+  if (!rec) return null;
+  const content = readRecord(rec.serverContent);
+  const activity = readRecord(rec.voiceActivity)?.type;
+  return {
+    setupComplete: readRecord(rec.setupComplete) !== null,
+    interim: transcriptText(content?.interimInputTranscription),
+    final: transcriptText(content?.inputTranscription),
+    turnComplete: content?.turnComplete === true || content?.generationComplete === true,
+    activity: activity === "ACTIVITY_START" ? "start" : activity === "ACTIVITY_END" ? "end" : null,
+  };
+}
+
+const MODEL_REFUSED_RE = /not found|not supported/i;
+const KEY_REFUSED_RE = /api key|permission denied|unauthenticated|credential/i;
+
+interface UpstreamFailure {
+  message: string;
+  code?: GeminiFailureCode;
+}
+
+function describeUpstreamClose(
+  code: number,
+  reason: string,
+  apiKey: string,
+  model: string,
+): UpstreamFailure {
+  const detail = scrubSecrets(reason, [apiKey]);
+  if (code === 1006) return { message: "Couldn't reach Gemini" };
+  if (code === 1008 && MODEL_REFUSED_RE.test(detail)) {
+    return {
+      message:
+        model === DEFAULT_GEMINI_MODEL
+          ? `Gemini can't stream live with ${model}.`
+          : `${model} can't stream live. Try ${DEFAULT_GEMINI_MODEL}.`,
+    };
+  }
+  const failure = classifyGeminiFailure({ message: detail, closeCode: code });
+  if (failure === "quota") return { message: GEMINI_QUOTA_MESSAGE, code: failure };
+  if (failure === "rate-limit") return { message: GEMINI_RATE_LIMIT_MESSAGE, code: failure };
+  if (KEY_REFUSED_RE.test(detail)) return { message: "Gemini rejected the API key" };
+  return {
+    message: detail ? `Gemini ended the session: ${detail}` : `Gemini ended the session (${code})`,
+  };
+}
+
+export interface VoiceLiveOptions {
+  read: () => Promise<StoredVoiceConfig>;
+  env: VoiceEnv;
+  connect?: ConnectUpstream;
+  url?: string;
+  maxSessions?: number;
+  sessionMs?: number;
+  idleMs?: number;
+  setupMs?: number;
+  finishMs?: number;
+  settleMs?: number;
+  graceMs?: number;
+  maxUpstreamBacklog?: number;
+  onOutcome?: (outcome: GeminiFailureCode | "ok", apiKey: string) => void;
+}
+
+interface VoiceLive {
+  accept: (req: http.IncomingMessage, socket: Duplex, head: Buffer) => void;
+  sessions: () => number;
+  close: () => void;
+}
+
+export function isVoiceLivePath(rawUrl: string | undefined): boolean {
+  try {
+    return new URL(rawUrl || "/", "http://localhost").pathname === VOICE_LIVE_PATH;
+  } catch {
+    return false;
+  }
+}
+
+type Phase = "connecting" | "streaming" | "finishing" | "done";
+
+export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
+  const connect = options.connect ?? connectGemini;
+  const url = options.url ?? GEMINI_LIVE_URL;
+  const maxSessions = options.maxSessions ?? MAX_SESSIONS;
+  const sessionMs = options.sessionMs ?? SESSION_MS;
+  const idleMs = options.idleMs ?? IDLE_MS;
+  const setupMs = options.setupMs ?? SETUP_MS;
+  const finishMs = options.finishMs ?? FINISH_MS;
+  const settleMs = options.settleMs ?? SETTLE_MS;
+  const graceMs = options.graceMs ?? GRACE_MS;
+  const maxBacklog = options.maxUpstreamBacklog ?? MAX_UPSTREAM_BACKLOG;
+  const active = new Set<() => void>();
+
+  const run = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
+    let phase: Phase = "connecting";
+    let upstream: Upstream | null = null;
+    const finals: string[] = [];
+    let interim = "";
+    let speaking = false;
+    let apiKey: string | null = null;
+    let confirmed = false;
+    let hadActivity = false;
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    const send = (message: VoiceLiveServerMessage) => {
+      if (client?.isOpen()) client.sendText(JSON.stringify(message));
+    };
+    const text = () => joinTranscript([...finals, interim]);
+    const clearTimer = (name: string) => {
+      clearTimeout(timers.get(name));
+      timers.delete(name);
+    };
+    const setTimer = (name: string, ms: number, fn: () => void) => {
+      clearTimer(name);
+      const timer = setTimeout(fn, ms);
+      timer.unref?.();
+      timers.set(name, timer);
+    };
+
+    const teardown = () => {
+      if (phase === "done") return;
+      phase = "done";
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+      active.delete(teardown);
+      upstream?.close();
+      upstream = null;
+      client?.close(WS_NORMAL);
+    };
+    const fail = (message: string, code?: GeminiFailureCode) => {
+      if (phase === "done") return;
+      if (code && apiKey) options.onOutcome?.(code, apiKey);
+      send(code ? { type: "error", message, code } : { type: "error", message });
+      teardown();
+    };
+    const complete = () => {
+      if (phase === "done") return;
+      if (phase !== "connecting" && hadActivity && apiKey) options.onOutcome?.("ok", apiKey);
+      send({ type: "final", text: text() });
+      teardown();
+    };
+    const armSettle = () => {
+      if (interim || speaking) clearTimer("settle");
+      else setTimer("settle", confirmed ? settleMs : graceMs, complete);
+    };
+    const finish = () => {
+      if (phase !== "streaming") return;
+      phase = "finishing";
+      clearTimer("idle");
+      upstream?.send(GEMINI_AUDIO_END);
+      setTimer("finish", finishMs, complete);
+      armSettle();
+    };
+
+    const onUpstream = (raw: string) => {
+      const event = readGeminiEvent(raw);
+      if (!event || phase === "done") return;
+      if (event.setupComplete && phase === "connecting") {
+        clearTimer("setup");
+        phase = "streaming";
+        setTimer("idle", idleMs, finish);
+        send({ type: "ready" });
+        return;
+      }
+      if (event.activity === "start") {
+        speaking = true;
+        confirmed = false;
+      } else if (event.activity === "end") speaking = false;
+      if (event.interim !== null) {
+        interim = event.interim;
+        if (interim.trim()) hadActivity = true;
+        if (interim) confirmed = false;
+      }
+      if (event.final !== null) {
+        if (event.final.trim()) {
+          finals.push(event.final);
+          hadActivity = true;
+        }
+        interim = "";
+        speaking = false;
+        confirmed = true;
+      }
+      if (event.interim !== null || event.final !== null) send({ type: "partial", text: text() });
+      if (event.turnComplete && phase === "finishing") return complete();
+      if (
+        phase === "finishing" &&
+        (event.activity || event.interim !== null || event.final !== null)
+      )
+        armSettle();
+    };
+
+    const onClient = (data: Buffer, binary: boolean) => {
+      if (phase === "done") return;
+      if (binary) {
+        if (phase !== "streaming" || data.length === 0 || data.length % 2 !== 0) return;
+        if ((upstream?.backlog?.() ?? 0) > maxBacklog)
+          return fail("Gemini isn't keeping up. Try again shortly.");
+        upstream?.send(geminiAudio(data));
+        hadActivity = true;
+        setTimer("idle", idleMs, finish);
+        return;
+      }
+      const message = parseVoiceLiveClientMessage(data.toString("utf8"));
+      if (message?.type === "cancel") teardown();
+      else if (message?.type === "finish") {
+        if (phase === "connecting") complete();
+        else finish();
+      }
+    };
+
+    const client: WsConnection | null = acceptWebSocket(
+      req,
+      socket,
+      head,
+      { onMessage: onClient, onClose: teardown },
+      MAX_CLIENT_MESSAGE_BYTES,
+    );
+    if (!client) return;
+    active.add(teardown);
+    setTimer("session", sessionMs, () =>
+      phase === "connecting" ? fail("Gemini took too long to answer") : finish(),
+    );
+    setTimer("setup", setupMs, () => fail("Gemini took too long to answer"));
+
+    void options
+      .read()
+      .then((stored) => {
+        if (phase === "done") return;
+        if (stored.engine !== "gemini") return fail("Choose Gemini Live in Settings first.");
+        const target = resolveVoiceTarget(stored, options.env);
+        if ("error" in target) return fail(target.error);
+        apiKey = target.apiKey;
+        upstream = connect(url, target.apiKey, {
+          onOpen: () => upstream?.send(geminiSetup(target.model)),
+          onMessage: onUpstream,
+          onClose: (code, reason) => {
+            upstream = null;
+            if (phase === "done") return;
+            if (phase !== "connecting" && code === WS_NORMAL) return complete();
+            const failure = describeUpstreamClose(code, reason, target.apiKey, target.model);
+            fail(failure.message, failure.code);
+          },
+        });
+      })
+      .catch(() => fail("Couldn't read voice settings."));
+  };
+
+  return {
+    accept(req, socket, head) {
+      if (active.size >= maxSessions) rejectUpgrade(socket, 429, "Too Many Requests");
+      else run(req, socket, head);
+    },
+    sessions: () => active.size,
+    close() {
+      for (const teardown of active) teardown();
+    },
+  };
+}

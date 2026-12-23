@@ -1,0 +1,219 @@
+import { createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import ExternalLink from "lucide-solid/icons/external-link";
+import { ACP_CATALOG, type AcpCatalogEntry } from "@ren/protocol/acp-catalog";
+import {
+  buildAddHarnessRows,
+  type AddHarnessRow,
+  type HostAddHarness,
+} from "../../lib/harnesses/acpHarnesses";
+import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
+import { Keyed } from "../../lib/keyed";
+import { createDelayedPending } from "../../lib/pending";
+import { createRovingFocus } from "../../lib/interaction/rovingFocus";
+import { Button } from "../ui/Button";
+import buttons from "../ui/Button.module.css";
+import { SearchField } from "../ui/SearchField";
+import list from "../ui/SettingsList.module.css";
+import { ErrorBanner, MessagePane } from "../ui/States";
+import { AcpIcon } from "./AcpIcon";
+import styles from "./AddHarnessList.module.css";
+import { SplitRow } from "./SplitRow";
+import { SettingsScroll } from "./SettingsParts";
+import parts from "./SettingsParts.module.css";
+
+const ROW_ACTIONS = "[data-add-focus]:not(:disabled)";
+
+type CatalogRow = Extract<AddHarnessRow, { kind: "catalog" }>;
+type HostRow = Extract<AddHarnessRow, { kind: "host" }>;
+const asCatalog = (row: AddHarnessRow): CatalogRow | null => (row.kind === "catalog" ? row : null);
+const asHost = (row: AddHarnessRow): HostRow | null => (row.kind === "host" ? row : null);
+
+const PLACEMENT_TEXT: Record<HostAddHarness["placement"], string> = {
+  not_installed: "Not installed",
+  unavailable: "Unavailable on this host",
+};
+
+interface AddHarnessListProps {
+  store: HarnessesStore;
+  connected: boolean;
+  hosted: readonly HostAddHarness[];
+  query: string;
+  onQuery: (query: string) => void;
+  onAdded: (harnessId: string) => void;
+  onOpen: (harnessId: string) => void;
+}
+
+export default function AddHarnessList(props: AddHarnessListProps) {
+  const [error, setError] = createSignal<string | null>(null);
+  const results = createMemo(() =>
+    buildAddHarnessRows(ACP_CATALOG, props.store.addedHarnessIds(), props.hosted, props.query),
+  );
+  const adding = () => props.store.addingHarness();
+  const addingSlow = createDelayedPending(() => adding() !== null);
+  const rove = createRovingFocus({ items: ROW_ACTIONS, reveal: true });
+  let searchEl: HTMLInputElement | undefined;
+  let listEl: HTMLDivElement | undefined;
+  let mounted = true;
+
+  onMount(() =>
+    requestAnimationFrame(() => {
+      if (!listEl?.contains(document.activeElement)) searchEl?.focus({ preventScroll: true });
+    }),
+  );
+  onCleanup(() => {
+    mounted = false;
+  });
+
+  const add = async (entry: AcpCatalogEntry) => {
+    setError(null);
+    const result = await props.store.addHarness(entry);
+    if (!mounted) return;
+    if (result.ok) props.onAdded(entry.id);
+    else if (result.error) setError(result.error);
+  };
+
+  const firstAction = () =>
+    listEl?.isConnected ? listEl.querySelector<HTMLElement>(ROW_ACTIONS) : null;
+
+  const onSearchKey = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowDown" || e.isComposing) return;
+    const target = firstAction();
+    if (!target) return;
+    e.preventDefault();
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "nearest" });
+  };
+
+  const onListKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.isComposing) return;
+    if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      searchEl?.focus({ preventScroll: true });
+      return;
+    }
+    if (e.key === "ArrowUp" && document.activeElement === firstAction()) {
+      e.preventDefault();
+      searchEl?.focus({ preventScroll: true });
+      return;
+    }
+    rove(e);
+  };
+
+  const icon = (row: AddHarnessRow) => (
+    <AcpIcon harnessId={row.id} label={row.title} svg={row.iconSvg} size={18} class={list.icon} />
+  );
+
+  return (
+    <>
+      <ErrorBanner class={parts.banner} message={error()} onDismiss={() => setError(null)} />
+      <div class={parts.search}>
+        <SearchField
+          variant="inline"
+          query={props.query}
+          onQuery={props.onQuery}
+          inputRef={(el) => {
+            searchEl = el;
+          }}
+          placeholder="Search harnesses…"
+          aria-label="Search harnesses"
+          onKeyDown={onSearchKey}
+        />
+      </div>
+      <SettingsScroll>
+        <div class={list.list}>
+          <Show
+            when={results().length > 0}
+            fallback={
+              <Show
+                when={props.query.trim()}
+                fallback={<MessagePane title="All available harnesses are installed" />}
+              >
+                {(query) => (
+                  <MessagePane title={`No matches for “${query()}”`} detail="Try another name." />
+                )}
+              </Show>
+            }
+          >
+            <div
+              ref={(el) => {
+                listEl = el;
+                onCleanup(() => {
+                  if (listEl === el) listEl = undefined;
+                });
+              }}
+              class={list.groupCard}
+              data-add-list
+              onKeyDown={onListKey}
+            >
+              <Keyed each={results()} by={(row) => `${row.kind}:${row.id}`}>
+                {(row) => (
+                  <Switch>
+                    <Match when={asCatalog(row())}>
+                      {(entry) => (
+                        <div class={list.row} data-add-row={entry().id} data-acp-row={entry().id}>
+                          {icon(entry())}
+                          <span class={list.body}>
+                            <span class={list.title}>{entry().title}</span>
+                            <span class={`${list.subtitle} ${styles.description}`}>
+                              {entry().description}
+                            </span>
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            class={styles.action}
+                            data-add-focus
+                            data-acp-add={entry().id}
+                            aria-label={`Add ${entry().title}`}
+                            disabled={!props.connected || adding() !== null}
+                            pending={adding() === entry().id && addingSlow()}
+                            onClick={() => void add(entry().entry)}
+                          >
+                            Add
+                          </Button>
+                        </div>
+                      )}
+                    </Match>
+                    <Match when={asHost(row())}>
+                      {(host) => (
+                        <SplitRow
+                          rowData={{ "data-add-row": host().id }}
+                          data-harness={host().id}
+                          data-add-focus
+                          onClick={() => props.onOpen(host().id)}
+                          control={
+                            <Show when={host().installUrl}>
+                              {(href) => (
+                                <a
+                                  class={`${buttons.button} ${buttons.ghost} ${buttons.xs} ${styles.action} ${styles.install}`}
+                                  href={href()}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  data-add-focus
+                                  data-install-link={host().id}
+                                  aria-label={`Install ${host().title}`}
+                                >
+                                  Install
+                                  <ExternalLink size={12} strokeWidth={2} aria-hidden="true" />
+                                </a>
+                              )}
+                            </Show>
+                          }
+                        >
+                          {icon(host())}
+                          <span class={list.body}>
+                            <span class={list.title}>{host().title}</span>
+                            <span class={list.subtitle}>{PLACEMENT_TEXT[host().placement]}</span>
+                          </span>
+                        </SplitRow>
+                      )}
+                    </Match>
+                  </Switch>
+                )}
+              </Keyed>
+            </div>
+          </Show>
+        </div>
+      </SettingsScroll>
+    </>
+  );
+}

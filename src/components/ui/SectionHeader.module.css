@@ -1,0 +1,129 @@
+@layer primitives {
+  .header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    margin: 0;
+    padding: 4px var(--pad-row-x);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+
+  .label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .toggle {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-inline);
+    margin: -4px 0 -4px calc(-1 * var(--pad-row-x));
+    padding: 4px 0 4px var(--pad-row-x);
+    border-radius: var(--radius-md);
+    corner-shape: var(--corner-shape, round);
+    text-align: left;
+    transition: color var(--dur-press) var(--ease-out);
+  }
+
+  .toggle:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .toggle:active {
+    color: var(--text-primary);
+    transition-duration: var(--dur-press-in);
+  }
+
+  .meta {
+    min-width: 0;
+    font-weight: 400;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .action {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-inline);
+    flex-shrink: 0;
+    margin: -10px 0 -10px auto;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .action:has(> :nth-child(2)) {
+    --icon-hit-w: 32px;
+  }
+
+  .action > .button:last-child {
+    margin-inline-end: var(--section-action-end, -7px);
+  }
+
+  .button {
+    position: relative;
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: var(--radius-full);
+    color: var(--text-muted);
+    transition:
+      background var(--dur-press) var(--ease-out),
+      color var(--dur-press) var(--ease-out);
+  }
+
+  .button[aria-expanded="true"] {
+    background: var(--bg-active);
+    color: var(--text-primary);
+  }
+
+  .button:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  @media (any-hover: hover) {
+    .button:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+  }
+
+  .button:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-active);
+    color: var(--text-primary);
+    transition-duration: var(--dur-press-in);
+  }
+
+  @media (max-width: 767px) {
+    .toggle::before {
+      content: "";
+      position: absolute;
+      inset: auto 0 -1px;
+      height: 44px;
+    }
+
+    .button::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--icon-hit-w, 44px);
+      height: 44px;
+      transform: translate(-50%, -50%);
+    }
+  }
+}

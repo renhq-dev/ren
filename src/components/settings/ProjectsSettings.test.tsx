@@ -1,0 +1,199 @@
+import { createRoot, createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RenProject } from "@ren/client";
+import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { observeProjects } from "../../lib/daemon/projects";
+import { createSettingsController } from "../../lib/settings/settingsController";
+import ProjectsSettings from "./ProjectsSettings";
+import { fakeDaemon } from "../../test/fakeDaemon";
+
+vi.mock("../../lib/harnesses/harnesses", () => ({
+  primaryHarnessCatalog: { getCached: () => [], load: async () => null },
+  hostHarnessCatalog: () => ({ getCached: () => [], load: async () => null }),
+}));
+
+const ren = (): RenProject => ({
+  projectId: "p1",
+  projectDisplayName: "ren",
+  projectRootPath: "/ren",
+  projectKind: "git",
+});
+
+let dispose: (() => void) | null = null;
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function mount() {
+  const [projects, setProjects] = createSignal<RenProject[]>([ren()]);
+  const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+  const listed = vi.fn();
+  const configReads = vi.fn();
+  const setDefaultBaseBranch = vi.fn(async (_projectId: string, _branch: string) => {});
+  const projectsHost = {
+    projects,
+    locations: () => [],
+    threads: () => [],
+    refreshProjects: () => {
+      listed();
+      setTimeout(() => setProjects([ren()]), 1);
+    },
+    setDefaultBaseBranch,
+    readProjectConfig: () => {
+      configReads();
+      return wait(25).then(() => ({
+        ok: true,
+        config: { worktree: { setup: "pnpm install" } },
+        revision: { mtimeMs: 1, size: 1 },
+      }));
+    },
+  };
+  const client = { projects: projectsHost, providers: {} } as unknown as RenDaemonClient;
+  const root = document.createElement("div");
+  document.body.append(root);
+  dispose = createRoot((disposeRoot) => {
+    const [state, setState] = createSignal(DEFAULT_SIDEBAR_STATE);
+    const settings = createSettingsController({
+      daemon: fakeDaemon({ getClient: () => client, connState, projects }),
+      sidebar: { state, mutate: (fn) => setState(fn(state())) },
+      harnessCatalog: () => [],
+      refreshCatalog: () => {},
+      currentLocation: () => null,
+      canOpenThread: () => false,
+      openThread: () => {},
+      beforeOpen: () => {},
+      isMobile: () => false,
+    });
+    const disposeView = render(
+      () => (
+        <ProjectsSettings
+          client={settings.client()}
+          connected={settings.connected()}
+          defaults={{ harnesses: {}, setHarness: () => {} }}
+          harnessCatalog={[]}
+          profiles={[]}
+          alternateAccounts={[]}
+          isMobile={false}
+          onRegisterCloseGuard={() => {}}
+          onRequestDialogClose={() => {}}
+        />
+      ),
+      root,
+    );
+    return () => {
+      disposeView();
+      disposeRoot();
+    };
+  });
+  return { root, listed, configReads, setDefaultBaseBranch, setConnState, setProjects };
+}
+
+describe("ProjectsSettings", () => {
+  it("lists projects once per connection, however often the list replies", async () => {
+    const { listed, setConnState } = mount();
+    await wait(40);
+    expect(listed).toHaveBeenCalledTimes(1);
+    setConnState("reconnecting");
+    setConnState("connected");
+    await wait(40);
+    expect(listed).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows pushed project updates live without another list request", async () => {
+    const { root, listed, configReads, setProjects } = mount();
+    let push: ((msg: unknown) => void) | null = null;
+    const sub = observeProjects(
+      {
+        observeEvents: () => ({
+          ready: Promise.resolve(),
+          subscribe: (observer: { update: (msg: unknown) => void }) => {
+            push = observer.update;
+            return () => {};
+          },
+          release: async () => {},
+        }),
+      } as unknown as Parameters<typeof observeProjects>[0],
+      () => true,
+      setProjects,
+    );
+    await wait(40);
+    expect(listed).toHaveBeenCalledTimes(1);
+    const peer = {
+      projectId: "p2",
+      projectDisplayName: "gpu-lab",
+      projectRootPath: "/lab",
+      projectKind: "git",
+    } as RenProject;
+    for (let i = 0; i < 5; i++) {
+      push!({
+        type: "project.update",
+        payload: { kind: "upsert", project: { ...peer, projectDisplayName: `gpu-lab ${i}` } },
+      });
+      await wait(5);
+    }
+    await wait(40);
+    expect(root.textContent).toContain("gpu-lab 4");
+    push!({ type: "project.update", payload: { kind: "remove", projectId: "p2" } });
+    await wait(40);
+    expect(root.textContent).not.toContain("gpu-lab");
+    expect(listed).toHaveBeenCalledTimes(1);
+    expect(configReads).not.toHaveBeenCalled();
+    sub.release();
+  });
+
+  it("loads the Worktree setup command even when config reads are slower than list replies", async () => {
+    const { root, configReads } = mount();
+    const row = [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("ren"));
+    row!.click();
+    await wait(60);
+    const field = root.querySelector<HTMLTextAreaElement>("#setup-p1")!;
+    expect(field.disabled).toBe(false);
+    expect(field.value).toBe("pnpm install");
+    expect(configReads).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the base branch on the host and keeps the edit when the host refuses it", async () => {
+    const { root, setDefaultBaseBranch, setProjects } = mount();
+    await wait(40);
+    setProjects([{ ...ren(), projectDefaultBaseBranch: "develop" }]);
+    const row = () =>
+      [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("ren"));
+    row()!.click();
+    await wait(60);
+    const field = () =>
+      root.querySelector<HTMLInputElement>('input[placeholder="Repository default"]');
+    expect(field()!.value).toBe("develop");
+    field()!.value = "release";
+    field()!.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    setDefaultBaseBranch.mockRejectedValueOnce(new Error("Project not found"));
+    const save = () =>
+      [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!;
+    save().click();
+    await wait(10);
+    expect(setDefaultBaseBranch).toHaveBeenLastCalledWith("p1", "release");
+    expect([field()!.value, root.querySelector('[role="alert"]')?.textContent]).toEqual([
+      "release",
+      expect.stringContaining("Project not found"),
+    ]);
+    save().click();
+    await wait(10);
+    expect(setDefaultBaseBranch).toHaveBeenCalledTimes(2);
+    expect(field()).toBeNull();
+  });
+
+  it("shows the project path in the editor body for phones, where the header note hides", async () => {
+    const { root } = mount();
+    const row = [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("ren"));
+    row!.click();
+    await wait(60);
+    expect(root.querySelector("[data-project-path]")?.textContent).toBe("Path/ren");
+  });
+});

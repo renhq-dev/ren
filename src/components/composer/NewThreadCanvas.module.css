@@ -1,0 +1,154 @@
+.canvas {
+  composes: body from "../../styles/scroll.module.css";
+  scrollbar-gutter: stable both-edges;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(var(--space-2) + var(--bar-inset, 0px)) var(--space-5)
+    calc(var(--canvas-bottom-inset, 108px) + var(--space-4));
+}
+
+.canvas::before {
+  content: "";
+  flex: var(--optical-center-top) 1 0;
+}
+
+.below {
+  flex: var(--optical-center-bottom) 1 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.below > * {
+  flex-shrink: 0;
+  margin-top: var(--space-6);
+}
+
+.canvas[data-centered] .below {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-surface-3) transparent;
+}
+
+.canvas[data-centered] .below:has(> *) {
+  min-height: 120px;
+}
+
+.canvas[data-centered] .below > * {
+  margin-bottom: var(--space-4);
+}
+
+@media (max-height: 600px) {
+  .canvas[data-centered]:has(> .below > *)::before {
+    flex-grow: 0;
+  }
+}
+
+.canvas[data-centered] {
+  padding-bottom: 0;
+}
+
+.slot {
+  flex-shrink: 0;
+  width: 100%;
+  height: calc(var(--canvas-bottom-inset, 108px) - var(--composer-drop, 0px));
+  margin-top: var(--gap-section);
+  pointer-events: none;
+}
+
+.ghost {
+  z-index: 0;
+  pointer-events: none;
+  animation:
+    canvas-ghost-fade var(--dur-exit) var(--ease-exit) forwards,
+    canvas-ghost-rise var(--dur-exit) var(--ease-out) forwards;
+}
+
+@keyframes canvas-ghost-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes canvas-ghost-rise {
+  to {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghost {
+    animation: canvas-ghost-fade var(--dur-exit) var(--ease-exit) forwards;
+  }
+}
+
+:global(#root[data-keyboard-open="true"]) .canvas:not([data-centered]) {
+  padding-top: calc(var(--space-2) + var(--bar-inset, 0px));
+  padding-bottom: calc(
+    var(--canvas-bottom-inset, 108px) - var(--composer-lift, 0px) + var(--space-2)
+  );
+}
+
+.inner {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: var(--column-max-w);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--gap-row);
+}
+
+.wide {
+  max-width: 880px;
+}
+
+.heading {
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  line-height: var(--text-title-leading);
+  letter-spacing: var(--text-title-tracking);
+  font-weight: 600;
+  color: var(--text-primary);
+  text-wrap: balance;
+  max-width: 100%;
+}
+
+.pills {
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-inline);
+}
+
+.pills > * {
+  min-width: 0;
+}
+
+.fork {
+  display: flex;
+  justify-content: center;
+  gap: 0.28em;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.forkLead {
+  flex-shrink: 0;
+}
+
+.forkSource {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--accent);
+}

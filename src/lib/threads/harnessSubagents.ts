@@ -1,0 +1,281 @@
+import type { RenAgent } from "@ren/client";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
+import { applyHarnessSubagentDelta } from "./activeWork";
+import { hostIdFromKey } from "../daemon/hostRef";
+import type { TimelineItem } from "../timeline/timeline";
+import type {
+  DaemonConnState,
+  HarnessSubagentInfo,
+  HarnessSubagentTimelineEvent,
+  HarnessSubagentUpdate,
+  RenDaemonClient,
+} from "../daemon/daemon";
+
+export type HarnessSubagentsByThread = ReadonlyMap<string, readonly HarnessSubagentInfo[]>;
+
+interface HarnessSubagentTracker {
+  apply(update: HarnessSubagentUpdate): void;
+  sync(threadIds: Iterable<string>): void;
+  resync(threadIds: Iterable<string>): void;
+  dispose(): void;
+}
+
+export function createHarnessSubagentTracker(options: {
+  initial: HarnessSubagentsByThread;
+  list: (threadId: string) => Promise<HarnessSubagentInfo[]>;
+  onChange: (next: HarnessSubagentsByThread) => void;
+}): HarnessSubagentTracker {
+  let current = options.initial;
+  let disposed = false;
+  const requested = new Set<string>();
+  const pendingDeltas = new Map<string, HarnessSubagentUpdate[]>();
+
+  const replace = (threadId: string, subs: readonly HarnessSubagentInfo[]) => {
+    if (subs.length === 0 && !current.has(threadId)) return;
+    const next = new Map(current);
+    if (subs.length > 0) next.set(threadId, subs);
+    else next.delete(threadId);
+    current = next;
+    options.onChange(next);
+  };
+
+  const load = async (threadId: string) => {
+    const deltas: HarnessSubagentUpdate[] = [];
+    pendingDeltas.set(threadId, deltas);
+    requested.add(threadId);
+    const isLatest = () => pendingDeltas.get(threadId) === deltas;
+    try {
+      const snapshot = await options.list(threadId);
+      if (!disposed && isLatest())
+        replace(threadId, deltas.reduce(applyHarnessSubagentDelta, snapshot));
+    } catch {
+      if (isLatest()) requested.delete(threadId);
+    } finally {
+      if (isLatest()) pendingDeltas.delete(threadId);
+    }
+  };
+
+  return {
+    apply: (update) => {
+      if (disposed) return;
+      const threadId = update.parentAgentId;
+      pendingDeltas.get(threadId)?.push(update);
+      replace(threadId, applyHarnessSubagentDelta(current.get(threadId) ?? [], update));
+    },
+    sync: (threadIds) => {
+      for (const threadId of threadIds) {
+        if (!requested.has(threadId)) void load(threadId);
+      }
+    },
+    resync: (threadIds) => {
+      for (const threadId of threadIds) void load(threadId);
+    },
+    dispose: () => {
+      disposed = true;
+    },
+  };
+}
+
+export function selectThreadIdsWithRunningSubagents(
+  threads: readonly Pick<RenAgent, "id" | "status">[],
+  byThread: HarnessSubagentsByThread,
+): Set<string> {
+  const ids = new Set<string>();
+  for (const thread of threads) {
+    if (thread.status === "closed") continue;
+    if (byThread.get(thread.id)?.some((s) => s.status === "running")) ids.add(thread.id);
+  }
+  return ids;
+}
+
+export function selectHarnessSubagents(
+  thread: Pick<RenAgent, "id" | "status"> | null | undefined,
+  byThread: HarnessSubagentsByThread,
+): readonly HarnessSubagentInfo[] {
+  const subs = thread ? (byThread.get(thread.id) ?? []) : [];
+  return thread?.status === "closed" ? subs.filter((s) => s.status !== "running") : subs;
+}
+
+export function sortHarnessSubagents(subs: readonly HarnessSubagentInfo[]): HarnessSubagentInfo[] {
+  const isSettled = (sub: HarnessSubagentInfo) => Number(sub.status !== "running");
+  return [...subs]
+    .slice()
+    .sort((a, b) => isSettled(a) - isSettled(b) || b.createdAt.localeCompare(a.createdAt));
+}
+
+function detailText(item: TimelineItem, key: string): string {
+  const value = item.detail?.[key];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function matchInvokedSubagent(
+  item: TimelineItem,
+  subs: readonly HarnessSubagentInfo[],
+): string | null {
+  if (
+    item.type !== "tool_call" ||
+    (item.name !== "invoke_subagent" && item.detail?.type !== "sub_agent")
+  )
+    return null;
+  const nativeSubagentId = detailText(item, "childSessionId");
+  const byNativeId = nativeSubagentId ? subs.find((sub) => sub.id === nativeSubagentId) : undefined;
+  if (byNativeId) return byNativeId.id;
+  const byCall = item.callId ? subs.find((sub) => sub.toolCallId === item.callId) : undefined;
+  return byCall?.id ?? null;
+}
+
+export function isSameIdSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every((id) => b.has(id));
+}
+
+export type HarnessSubagentSubscription = "pending" | "ready" | "failed";
+
+export type HarnessSubagentStore = ReturnType<typeof createHarnessSubagentStore>;
+
+export function createHarnessSubagentStore(options: {
+  client: Accessor<RenDaemonClient | null>;
+  clientEpoch: Accessor<number>;
+  connState: Accessor<DaemonConnState>;
+  threads: Accessor<readonly RenAgent[]>;
+  activeThreadId: Accessor<string | null>;
+  reconnect: () => void;
+}) {
+  const [byThread, setByThread] = createSignal<HarnessSubagentsByThread>(new Map());
+  const [readyTracker, setReadyTracker] = createSignal<HarnessSubagentTracker | null>(null);
+  const [failedHosts, setFailedHosts] = createSignal<ReadonlySet<string | null>>(
+    new Set<string | null>(),
+  );
+  const [attempt, setAttempt] = createSignal(0);
+  const [restoredHosts, setRestoredHosts] = createSignal<ReadonlySet<string | null> | null>(null);
+  const connected = createMemo(() => options.connState() === "connected");
+  const timelineHandlers = new Set<(event: HarnessSubagentTimelineEvent) => void>();
+
+  const trackedThreadIds = () =>
+    options
+      .threads()
+      .filter((a) => a.status !== "closed" || a.id === options.activeThreadId())
+      .map((a) => a.id);
+
+  const refreshTimelines = (hostId: string | null) => {
+    for (const [threadId, subs] of untrack(byThread)) {
+      if (hostIdFromKey(threadId) !== hostId) continue;
+      for (const { id: subagentId } of subs) {
+        for (const handler of timelineHandlers) handler({ parentAgentId: threadId, subagentId });
+      }
+    }
+  };
+
+  const markRestored = (hostId: string | null) => {
+    const restored = untrack(restoredHosts);
+    if (!restored || restored.has(hostId)) refreshTimelines(hostId);
+    else setRestoredHosts(new Set([...restored, hostId]));
+  };
+
+  const markFailed = (hostId: string | null) => {
+    setFailedHosts((prev) => new Set([...prev, hostId]));
+  };
+
+  const clearFailed = (hostId: string | null): boolean => {
+    const failed = untrack(failedHosts);
+    if (!failed.has(hostId)) return false;
+    setFailedHosts(new Set([...failed].filter((id) => id !== hostId)));
+    return true;
+  };
+
+  createEffect(() => {
+    if (!connected() && untrack(readyTracker)) setRestoredHosts(new Set<string | null>());
+  });
+
+  createEffect(() => {
+    void options.clientEpoch();
+    void attempt();
+    const client = options.client();
+    if (!client) return;
+
+    let active = true;
+    const tracker = createHarnessSubagentTracker({
+      initial: untrack(byThread),
+      list: (threadId) => client.listProviderSubagents(threadId),
+      onChange: setByThread,
+    });
+    const subscription = client.subscribeProviderSubagents(
+      (event) => tracker.apply(event),
+      (event) => {
+        for (const handler of timelineHandlers) handler(event);
+      },
+      {
+        onRestored: (hostId) => {
+          if (!active) return;
+          tracker.resync(untrack(trackedThreadIds).filter((id) => hostIdFromKey(id) === hostId));
+          markRestored(hostId);
+          if (clearFailed(hostId) && hostId === null) setReadyTracker(tracker);
+        },
+        onFailed: (hostId) => {
+          if (!active) return;
+          markFailed(hostId);
+        },
+      },
+    );
+    subscription.ready.then(
+      () => {
+        if (active) setReadyTracker(tracker);
+      },
+      () => {
+        if (!active) return;
+        markFailed(null);
+      },
+    );
+
+    onCleanup(() => {
+      active = false;
+      tracker.dispose();
+      subscription.release();
+      setReadyTracker(null);
+      setRestoredHosts(null);
+      setFailedHosts(new Set<string | null>());
+    });
+  });
+
+  const subscription = (threadId: string | null): HarnessSubagentSubscription => {
+    const hostId = hostIdFromKey(threadId);
+    const failed = failedHosts();
+    if (failed.has(null) || failed.has(hostId) || options.connState() === "error") return "failed";
+    const restored = restoredHosts();
+    return readyTracker() && (!restored || restored.has(hostId)) ? "ready" : "pending";
+  };
+
+  createEffect(() => {
+    readyTracker()?.sync(trackedThreadIds());
+  });
+
+  const runningThreadIds = createMemo<ReadonlySet<string>>(
+    () => selectThreadIdsWithRunningSubagents(options.threads(), byThread()),
+    new Set<string>(),
+    { equals: isSameIdSet },
+  );
+
+  return {
+    forThread: (threadId: string | null): readonly HarnessSubagentInfo[] =>
+      selectHarnessSubagents(
+        options.threads().find((a) => a.id === threadId),
+        byThread(),
+      ),
+    runningThreadIds,
+    subscription,
+    recover: () => {
+      if (options.connState() === "error") options.reconnect();
+      else setAttempt((n) => n + 1);
+    },
+    onTimeline: (handler: (event: HarnessSubagentTimelineEvent) => void): (() => void) => {
+      timelineHandlers.add(handler);
+      return () => timelineHandlers.delete(handler);
+    },
+  };
+}

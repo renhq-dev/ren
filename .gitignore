@@ -1,0 +1,11 @@
+node_modules
+dist
+.release
+*.tsbuildinfo
+packages/daemon/packages/protocol/src/generated/
+packages/daemon/packages/protocol/codegen/generated/
+.artifacts/
+packages/daemon/.tmp/
+.DS_Store
+*.local
+packages/daemon/packages/cli/cli-client-id

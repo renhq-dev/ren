@@ -1,0 +1,215 @@
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { HarnessCatalogEntry, ModelOption } from "../../lib/harnesses/models";
+import { ModelPickerBody } from "./ModelPickerBody";
+import { stubMatchMedia } from "../../test/domStubs";
+
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  stubMatchMedia();
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  delete (Element.prototype as Partial<Element>).scrollIntoView;
+});
+
+const model = (id: string, label: string, legacy = false): ModelOption => ({
+  id,
+  label,
+  legacy,
+  thinkingOptions: [],
+});
+
+const CLAUDE: HarnessCatalogEntry = {
+  provider: "claude",
+  label: "Claude Code",
+  models: [model("opus", "Opus"), model("sonnet", "Sonnet"), model("old-opus", "Old Opus", true)],
+  modes: [],
+};
+
+const CLAUDE_WORK: HarnessCatalogEntry = {
+  provider: "claude-work",
+  label: "Work",
+  parentProvider: "claude",
+  models: [model("sonnet", "Sonnet")],
+  modes: [],
+};
+
+const CODEX: HarnessCatalogEntry = {
+  provider: "codex",
+  label: "Codex",
+  models: [model("gpt-5", "GPT-5")],
+  modes: [],
+};
+
+describe("ModelPickerBody", () => {
+  it("renders special option above harness tabs, browses accounts without committing, and discloses earlier models", () => {
+    const onSelectModel = vi.fn();
+    const onSelectSpecial = vi.fn();
+    dispose = render(
+      () => (
+        <ModelPickerBody
+          entries={[CLAUDE, CLAUDE_WORK, CODEX]}
+          alternateAccounts={[
+            {
+              id: "claude-work",
+              parentHarnessId: "claude",
+              label: "Work",
+              configDir: null,
+              enabled: true,
+            },
+          ]}
+          activeHarnessId="claude"
+          activeModelId="opus"
+          showHarnessTabs
+          specialOption={{
+            label: "Auto",
+            detail: "Fastest available",
+            selected: false,
+            onSelect: onSelectSpecial,
+          }}
+          onSelectModel={onSelectModel}
+        />
+      ),
+      document.body,
+    );
+
+    const specialList = document.querySelector<HTMLElement>('[role="listbox"][aria-label="Auto"]')!;
+    const tablist = document.querySelector<HTMLElement>(
+      '[role="tablist"][aria-label="Select harness"]',
+    )!;
+    expect(
+      specialList.compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const list = document.querySelector<HTMLElement>(
+      '[role="listbox"][aria-label="Select model"]',
+    )!;
+    expect([...list.querySelectorAll('[role="option"]')].map((el) => el.textContent)).toEqual([
+      "Opus",
+      "Sonnet",
+    ]);
+    const toggle = list.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    expect(toggle.textContent).toContain("Earlier models (1)");
+    toggle.click();
+    expect([...list.querySelectorAll('[role="option"]')].map((el) => el.textContent)).toEqual([
+      "Opus",
+      "Sonnet",
+      "Old Opus",
+    ]);
+
+    const workTab = [
+      ...document.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]'),
+    ].find((tab) => tab.textContent?.trim() === "Work")!;
+    workTab.click();
+    expect(onSelectModel).not.toHaveBeenCalled();
+    list.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    expect(onSelectModel).toHaveBeenCalledWith("claude-work", "sonnet");
+
+    specialList.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    expect(onSelectSpecial).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows search only above 10 models and temporarily expands matching legacy models", () => {
+    const many: HarnessCatalogEntry = {
+      provider: "codex",
+      label: "Codex",
+      models: [
+        ...Array.from({ length: 10 }, (_, i) => model(`m-${i}`, `Model ${i}`)),
+        model("vintage-x", "Vintage X", true),
+      ],
+      modes: [],
+    };
+    dispose = render(
+      () => (
+        <ModelPickerBody
+          entries={[many]}
+          activeHarnessId="codex"
+          activeModelId={null}
+          showHarnessTabs={false}
+          specialOption={{
+            label: "Harness default",
+            selected: true,
+            onSelect: () => {},
+          }}
+          onSelectModel={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    expect(search).toBeTruthy();
+    const list = document.querySelector<HTMLElement>(
+      '[role="listbox"][aria-label="Select model"]',
+    )!;
+    expect(list.textContent).not.toContain("Vintage X");
+
+    search.value = "vintage";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(list.textContent).toContain("Vintage X");
+    expect(list.textContent).not.toContain("Harness default");
+  });
+
+  it("disables rows matching isModelDisabled and keeps selected legacy models visible", () => {
+    const onSelectModel = vi.fn();
+    dispose = render(
+      () => (
+        <ModelPickerBody
+          entries={[CLAUDE]}
+          activeHarnessId="claude"
+          activeModelId="old-opus"
+          showHarnessTabs={false}
+          isModelDisabled={(harness, id) => harness === "claude" && id === "sonnet"}
+          onSelectModel={onSelectModel}
+        />
+      ),
+      document.body,
+    );
+
+    const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(options.map((el) => el.textContent)).toEqual(["Opus", "Sonnet", "Old Opus"]);
+    expect(options[1].disabled).toBe(true);
+    options[1].click();
+    expect(onSelectModel).not.toHaveBeenCalled();
+  });
+
+  it("prevents Enter from submitting a wrapping form when search has no enabled matches", () => {
+    const many: HarnessCatalogEntry = {
+      provider: "codex",
+      label: "Codex",
+      models: Array.from({ length: 11 }, (_, i) => model(`m-${i}`, `Model ${i}`)),
+      modes: [],
+    };
+    const onSubmit = vi.fn((e: Event) => e.preventDefault());
+    dispose = render(
+      () => (
+        <form onSubmit={onSubmit}>
+          <ModelPickerBody
+            entries={[many]}
+            activeHarnessId="codex"
+            activeModelId={null}
+            showHarnessTabs={false}
+            onSelectModel={() => {}}
+          />
+        </form>
+      ),
+      document.body,
+    );
+
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    search.value = "no-such-model";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    search.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});

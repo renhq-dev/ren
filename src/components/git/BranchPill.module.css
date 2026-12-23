@@ -1,0 +1,70 @@
+.railHeader {
+  justify-content: space-between;
+}
+
+.railTitle {
+  flex-shrink: 0;
+}
+
+.railBranch {
+  flex-shrink: 1;
+  margin-right: var(--space-1);
+}
+
+.branch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  height: 24px;
+  padding: 0 9px 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  transition:
+    background var(--dur-press) ease,
+    color var(--dur-press) ease;
+}
+
+.branch > svg {
+  flex-shrink: 0;
+}
+
+@media (any-hover: hover) {
+  .branch:hover {
+    background: var(--bg-hover);
+    color: var(--text-secondary);
+  }
+}
+
+.branch:active:not(:disabled) {
+  background: var(--bg-active);
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+}
+
+.copied {
+  color: var(--success);
+}
+
+@media (max-width: 767px) {
+  .branch::before {
+    content: "";
+    position: absolute;
+    inset: -10px -2px;
+  }
+}

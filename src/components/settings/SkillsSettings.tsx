@@ -1,0 +1,486 @@
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  on,
+  onCleanup,
+  Show,
+  Switch,
+  type JSX,
+} from "solid-js";
+import type { BuiltInSkill, HostSkill } from "@ren/protocol/ren/skills";
+import { createArmConfirm } from "../../lib/interaction/confirm";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { daemonErrorText } from "../../lib/daemon/daemonRpc";
+import {
+  describeSkillHarnesses,
+  describeSkillRuns,
+  filterHostSkills,
+} from "../../lib/settings/hostSkills";
+import { getHostSkillsStore, type HostSkillsStore } from "../../lib/settings/hostSkillsStore";
+import { useCloseGuard } from "../../lib/settings/settingsDirtyGuard";
+import { Keyed } from "../../lib/keyed";
+import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
+import { createDelayedPending } from "../../lib/pending";
+import { Markdown } from "../ui/Markdown";
+import { Button } from "../ui/Button";
+import { useTrailStep } from "../ui/DialogTrail";
+import { InlineAction } from "../ui/InlineLink";
+import { SearchField } from "../ui/SearchField";
+import { SectionHeader } from "../ui/SectionHeader";
+import list from "../ui/SettingsList.module.css";
+import { ErrorBanner, InlineEmpty, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { Switch as Toggle } from "../ui/Switch";
+import { glideSplitRows } from "./settingsGlide";
+import { SplitRow } from "./SplitRow";
+import split from "./SplitRow.module.css";
+import type { AdminSettingsProps } from "./SettingsDialog";
+import { FactList, FactRow, SettingsScroll } from "./SettingsParts";
+import parts from "./SettingsParts.module.css";
+import styles from "./SkillsSettings.module.css";
+
+interface SkillsSettingsProps extends AdminSettingsProps {
+  harnessCatalog: readonly HarnessCatalogEntry[];
+  hostId: string | null;
+  onOpenInstructions: () => void;
+}
+
+const confirmLabel = (on: boolean) => (on ? "Confirm replace" : "Confirm delete");
+const confirmDetail = (on: boolean) => (on ? "Replaces your copy" : "Deletes your edits");
+
+function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | undefined) {
+  const [asking, setAsking] = createSignal<{ name: string; on: boolean; rest: string[] } | null>(
+    null,
+  );
+  const control = (name: string) =>
+    view()?.querySelector<HTMLElement>(`[data-skill-control="${CSS.escape(name)}"]`);
+  const focus = (name: string) => control(name)?.focus({ preventScroll: true });
+  const confirm = createArmConfirm({
+    targetKey: () => asking()?.name ?? null,
+    onConfirm: (name) => press([name, ...asking()!.rest], asking()!.on, [name]),
+    onCancel: focus,
+  });
+  const press = async (
+    names: readonly string[],
+    on: boolean,
+    confirmed: readonly string[] = [],
+  ) => {
+    const pressed = document.activeElement;
+    const [name, ...rest] = await store.set(names, on, confirmed);
+    if (name !== undefined) {
+      confirm.disarm();
+      setAsking({ name, on, rest });
+      confirm.arm(name);
+    }
+    if (!pressed?.isConnected && document.activeElement === document.body) {
+      focus(name ?? names[0]);
+    }
+  };
+
+  return {
+    asking: (name: string) => (confirm.isArmed(name) ? asking() : null),
+    press: (names: readonly string[], on: boolean) => press(names, on),
+    confirm: (name: string) => {
+      const held = document.activeElement === control(name);
+      confirm.press(name);
+      if (held) focus(name);
+    },
+    blur: confirm.blur,
+  };
+}
+
+type SkillSwitches = ReturnType<typeof createSkillSwitches>;
+
+function SkillSwitch(props: {
+  skill: BuiltInSkill;
+  store: HostSkillsStore;
+  switches: SkillSwitches;
+  connected: boolean;
+}) {
+  const name = () => props.skill.name;
+  return (
+    <Show
+      when={props.switches.asking(name())}
+      fallback={
+        <Toggle
+          size="sm"
+          class={split.control}
+          checked={props.store.switching().get(name()) ?? props.skill.on}
+          aria-label={`${name()} enabled`}
+          data-skill-control={name()}
+          disabled={!props.connected}
+          onChange={(next) => void props.switches.press([name()], next)}
+        />
+      }
+    >
+      {(asked) => (
+        <Button
+          variant="danger"
+          size="sm"
+          class={`${parts.action} ${split.control}`}
+          data-arm={name()}
+          data-skill-control={name()}
+          aria-label={`${confirmLabel(asked().on)}, ${name()}. ${confirmDetail(asked().on)}.`}
+          disabled={!props.connected}
+          onClick={() => props.switches.confirm(name())}
+          onBlur={props.switches.blur}
+        >
+          {confirmLabel(asked().on)}
+        </Button>
+      )}
+    </Show>
+  );
+}
+
+function SkillRow(props: {
+  skill: HostSkill;
+  warning?: string | null;
+  muted?: boolean;
+  onOpen: () => void;
+  children?: JSX.Element;
+}) {
+  return (
+    <SplitRow
+      off={props.muted}
+      data-skill={props.skill.name}
+      onClick={() => props.onOpen()}
+      control={props.children}
+    >
+      <span class={list.body}>
+        <span class={list.title}>{props.skill.name}</span>
+        <Show
+          when={props.warning}
+          fallback={
+            <Show when={props.skill.description}>
+              <span
+                class={`${list.subtitle} ${styles.description}`}
+                data-tooltip={props.skill.description}
+                data-tooltip-overflow="true"
+              >
+                {props.skill.description}
+              </span>
+            </Show>
+          }
+        >
+          <span class={list.subtitle}>{props.warning}</span>
+        </Show>
+      </span>
+      <Show when={!props.skill.modelInvocable}>
+        <span class={list.state}>Only when you ask</span>
+      </Show>
+    </SplitRow>
+  );
+}
+
+function SkillDetail(props: {
+  skill: HostSkill;
+  store: HostSkillsStore;
+  harnessCatalog: readonly HarnessCatalogEntry[];
+  client: RenDaemonClient;
+  hostId: string | null;
+  connected: boolean;
+}) {
+  const [body, setBody] = createSignal<string | null>(null);
+  const [problem, setProblem] = createSignal<string | null>(null);
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  const load = async () => {
+    setProblem(null);
+    try {
+      const next = await props.store.read(props.skill.name);
+      if (!disposed) setBody(next);
+    } catch (err) {
+      if (!disposed) setProblem(`Couldn't load SKILL.md. ${daemonErrorText(err)}`);
+    }
+  };
+  createEffect(() => {
+    if (props.connected && body() === null) void load();
+  });
+
+  return (
+    <>
+      <ErrorBanner
+        class={parts.banner}
+        message={problem()}
+        action="Retry"
+        disabled={!props.connected}
+        onAction={() => void load()}
+      />
+      <div class={styles.detail}>
+        <SettingsScroll
+          class={styles.scroller}
+          tabIndex={0}
+          role="region"
+          aria-label={props.skill.name}
+        >
+          <div class={list.list}>
+            <Show when={props.skill.description}>
+              <p class={parts.lead} data-selectable="true">
+                {props.skill.description}
+              </p>
+            </Show>
+            <div class={list.groupCard}>
+              <FactList>
+                <Show when={props.harnessCatalog.length > 0 || props.skill.providers.length === 0}>
+                  <FactRow label="Harnesses">
+                    {describeSkillHarnesses(props.skill, props.harnessCatalog)}
+                  </FactRow>
+                </Show>
+                <Show when={props.skill.providers.length > 0}>
+                  <FactRow label="Runs">{describeSkillRuns(props.skill)}</FactRow>
+                </Show>
+                <Show when={props.skill.paths.length > 0}>
+                  <FactRow label="Path" mono>
+                    {props.skill.paths.join("\n")}
+                  </FactRow>
+                </Show>
+              </FactList>
+            </div>
+            <Show when={body()}>
+              {(text) => (
+                <>
+                  <SectionHeader as="h3" class={styles.section}>
+                    SKILL.md
+                  </SectionHeader>
+                  <div class={styles.document} data-host-id={props.hostId ?? ""}>
+                    <Markdown
+                      text={text()}
+                      compact
+                      hostId={props.hostId}
+                      readFile={props.client.readFile}
+                    />
+                  </div>
+                </>
+              )}
+            </Show>
+          </div>
+        </SettingsScroll>
+      </div>
+    </>
+  );
+}
+
+function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
+  const { client } = props;
+  const store = getHostSkillsStore(client);
+  const [query, setQuery] = createSignal("");
+  const [selected, setSelected] = createSignal<string | null>(null);
+  let viewEl: HTMLDivElement | undefined;
+  const switches = createSkillSwitches(store, () => viewEl);
+  const turningOn = createDelayedPending(() => store.switching().size > 1);
+
+  createEffect(
+    on(
+      () => props.connected,
+      (connected) => connected && void store.reload(),
+    ),
+  );
+
+  const builtIn = createMemo(() => filterHostSkills(store.skills()?.builtIn ?? [], query()));
+  const personal = createMemo(() => filterHostSkills(store.skills()?.personal ?? [], query()));
+  const allOff = () => store.skills()?.builtIn.every((skill) => !skill.on) ?? false;
+  const openSkill = createMemo(() => {
+    const all = store.skills();
+    const skills: HostSkill[] = all ? [...all.builtIn, ...all.personal] : [];
+    return skills.find((skill) => skill.name === selected()) ?? null;
+  });
+
+  const goBack = () => {
+    const name = selected();
+    setSelected(null);
+    requestAnimationFrame(() => {
+      const row = name && viewEl?.querySelector<HTMLElement>(`[data-skill="${CSS.escape(name)}"]`);
+      if (!row) return;
+      row.focus({ preventScroll: true });
+      row.scrollIntoView?.({ block: "nearest" });
+    });
+  };
+
+  createEffect(() => {
+    if (selected() !== null && store.skills() && !openSkill()) goBack();
+  });
+
+  useCloseGuard(props.onRegisterCloseGuard, (reason) => {
+    if (reason !== "escape") return false;
+    if (selected() !== null) goBack();
+    else if (query()) setQuery("");
+    else return false;
+    return true;
+  });
+
+  useTrailStep({
+    label: () => openSkill()?.name ?? "Skill",
+    back: goBack,
+    when: () => openSkill() !== null,
+  });
+
+  const listView = () => (
+    <>
+      <div class={parts.search}>
+        <SearchField
+          variant="inline"
+          query={query()}
+          onQuery={setQuery}
+          placeholder="Search skills…"
+          aria-label="Search skills"
+        />
+      </div>
+      <SettingsScroll>
+        <div class={list.list}>
+          <p class={parts.lead}>
+            Know-how for certain tasks. A thread opens a skill when the task matches, or when you
+            type / and its name.
+          </p>
+          <Show when={builtIn().length > 0}>
+            <SectionHeader
+              as="h3"
+              action={
+                <Show when={allOff() && !query()}>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    pending={turningOn()}
+                    disabled={!props.connected}
+                    onClick={() =>
+                      void switches.press(
+                        store.skills()!.builtIn.map((skill) => skill.name),
+                        true,
+                      )
+                    }
+                  >
+                    Turn all on
+                  </Button>
+                </Show>
+              }
+            >
+              Built-in
+            </SectionHeader>
+            <div ref={glideSplitRows} class={list.groupCard} data-skill-group="built-in">
+              <Keyed each={builtIn()} by={(skill) => skill.name}>
+                {(skill) => {
+                  const warning = createMemo(() => {
+                    const asked = switches.asking(skill().name);
+                    return asked && confirmDetail(asked.on);
+                  });
+                  return (
+                    <SkillRow
+                      skill={skill()}
+                      warning={warning()}
+                      muted={!(store.switching().get(skill().name) ?? skill().on)}
+                      onOpen={() => setSelected(skill().name)}
+                    >
+                      <SkillSwitch
+                        skill={skill()}
+                        store={store}
+                        switches={switches}
+                        connected={props.connected}
+                      />
+                    </SkillRow>
+                  );
+                }}
+              </Keyed>
+            </div>
+          </Show>
+          <Show when={personal().length > 0 || !query()}>
+            <SectionHeader
+              as="h3"
+              class={builtIn().length > 0 ? styles.section : undefined}
+              meta={personal().length || undefined}
+            >
+              Yours
+            </SectionHeader>
+            <Show
+              when={personal().length > 0}
+              fallback={
+                <InlineEmpty class={styles.empty}>
+                  Skills you add to a harness on this host show up here.
+                </InlineEmpty>
+              }
+            >
+              <div ref={glideSplitRows} class={list.groupCard} data-skill-group="personal">
+                <Keyed each={personal()} by={(skill) => skill.name}>
+                  {(skill) => <SkillRow skill={skill()} onOpen={() => setSelected(skill().name)} />}
+                </Keyed>
+              </div>
+            </Show>
+          </Show>
+          <Show when={!query()}>
+            <p class={parts.crossLink}>
+              Should it apply every time?{" "}
+              <InlineAction onClick={() => props.onOpenInstructions()}>
+                Use instructions
+              </InlineAction>
+            </p>
+          </Show>
+          <Show when={query() && builtIn().length + personal().length === 0}>
+            <MessagePane title={`No matches for “${query().trim()}”`} detail="Try another word." />
+          </Show>
+        </div>
+      </SettingsScroll>
+    </>
+  );
+
+  return (
+    <div
+      ref={(el) => {
+        viewEl = el;
+      }}
+      class={parts.view}
+    >
+      <ErrorBanner
+        class={parts.banner}
+        message={store.actionError()}
+        onDismiss={() => store.dismissError()}
+      />
+      <ErrorBanner
+        class={parts.banner}
+        message={
+          store.skills() && store.loadError() && `Couldn't refresh skills. ${store.loadError()}`
+        }
+        action="Retry"
+        disabled={!props.connected}
+        onAction={() => void store.reload()}
+      />
+      <Show
+        when={store.skills()}
+        fallback={
+          <Switch fallback={<LoadingPane label="Loading skills" />}>
+            <Match when={!props.connected}>
+              <MessagePane title="Not connected" detail="Skills load once reconnected." />
+            </Match>
+            <Match when={store.loadError()}>
+              <MessagePane error title="Couldn't load skills" detail={store.loadError()}>
+                <PaneAction onClick={() => void store.reload()}>Retry</PaneAction>
+              </MessagePane>
+            </Match>
+          </Switch>
+        }
+      >
+        <Show when={openSkill()} fallback={listView()}>
+          {(skill) => (
+            <SkillDetail
+              skill={skill()}
+              store={store}
+              harnessCatalog={props.harnessCatalog}
+              client={client}
+              hostId={props.hostId}
+              connected={props.connected}
+            />
+          )}
+        </Show>
+      </Show>
+    </div>
+  );
+}
+
+export default function SkillsSettings(props: SkillsSettingsProps) {
+  return (
+    <Show when={props.client} keyed fallback={<MessagePane title="Not connected" />}>
+      {(client) => <SkillsView {...props} client={client} />}
+    </Show>
+  );
+}

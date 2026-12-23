@@ -1,0 +1,304 @@
+import { createRoot } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  attachHoverGlide,
+  HOVER_GLIDE_GRACE_MS,
+  HOVER_GLIDE_LEAVE_MS,
+  HOVER_GLIDE_SCROLL_COOLDOWN_MS,
+  type HoverGlideOptions,
+} from "./hoverGlide";
+
+const ROW_H = 30;
+const GAP = 10;
+let media: Record<string, boolean>;
+let mediaListeners: Set<() => void>;
+let resized: Map<Element, () => void>;
+let box: HTMLDivElement;
+let dispose: (() => void) | null;
+const flush = () => Promise.resolve();
+const plane = () => box.querySelector<HTMLElement>("[data-hover-glide-plane]");
+const shown = () => plane()?.hasAttribute("data-shown") ?? false;
+const instant = () => plane()?.hasAttribute("data-instant") ?? false;
+const y = () =>
+  /translate3d\(([^,]+), ([^,]+), 0(?:px)?\)/.exec(plane()?.style.transform ?? "")?.[2];
+const row = (id: string) => box.querySelector<HTMLElement>(`#${id}`)!;
+const pointer = (type: string, target: Element, x: number, yPos: number, pointerType = "mouse") =>
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: type !== "pointerleave",
+      clientX: x,
+      clientY: yPos,
+      pointerType,
+    }),
+  );
+const move = (id: string, at = 1) => pointer("pointermove", row(id), at, at);
+const key = (name: string, target: Element = row("a")) =>
+  target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+const addRow = (id: string, attrs: Record<string, string> = {}) => {
+  const el = document.createElement("button");
+  el.id = id;
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  box.append(el);
+  return el;
+};
+const attach = (options?: HoverGlideOptions) =>
+  createRoot((stop) => ((dispose = stop), attachHoverGlide(box, options)));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  media = { "(any-hover: hover)": true, "(prefers-reduced-motion: reduce)": false };
+  mediaListeners = new Set();
+  resized = new Map();
+  dispose = null;
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    get matches() {
+      return media[q] ?? false;
+    },
+    addEventListener: (_: string, fn: () => void) => mediaListeners.add(fn),
+    removeEventListener: (_: string, fn: () => void) => mediaListeners.delete(fn),
+  }));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private fn: () => void) {}
+      observe(el: Element) {
+        resized.set(el, this.fn);
+      }
+      unobserve(el: Element) {
+        resized.delete(el);
+      }
+      disconnect() {
+        resized.clear();
+      }
+    },
+  );
+  box = document.createElement("div");
+  document.body.append(box);
+  Object.defineProperty(box, "offsetWidth", { get: () => 200 });
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this === box) return new DOMRect(50, 100, 200, 300);
+    const index = [...box.querySelectorAll("button, hr")].indexOf(this);
+    const top = index * (ROW_H + GAP) - box.scrollTop;
+    const height = Number(this.getAttribute("data-h") ?? ROW_H);
+    return index < 0 ? new DOMRect() : new DOMRect(50, 100 + top, 200, height);
+  });
+});
+
+afterEach(() => {
+  dispose?.();
+  box.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("attachHoverGlide", () => {
+  it("shows without reflow, tracks danger tone, and handles pressed state release/cancel/blur/leave", async () => {
+    addRow("a");
+    addRow("b", { "data-hover-tone": "danger" });
+    attach();
+    move("b");
+    expect([shown(), y(), plane()!.dataset.tone]).toEqual([true, "40px", "danger"]);
+    for (const end of ["pointerup", "pointercancel", "blur", "pointerleave"] as const) {
+      pointer("pointerdown", row("b"), 1, 1);
+      expect(plane()!.hasAttribute("data-pressed")).toBe(true);
+      if (end === "pointerleave") pointer("pointerleave", box, 0, 0);
+      else if (end === "blur") window.dispatchEvent(new Event("blur"));
+      else window.dispatchEvent(new PointerEvent(end, { pointerType: "mouse" }));
+      expect(plane()!.hasAttribute("data-pressed")).toBe(false);
+    }
+    move("a", 2);
+    expect(plane()!.dataset.tone).toBeUndefined();
+    row("a").dataset.hoverTone = "danger";
+    await flush();
+    expect(plane()!.dataset.tone).toBe("danger");
+  });
+
+  it("drives warm glides with WAAPI and survives A -> B -> A retargets", () => {
+    addRow("a");
+    addRow("b");
+    const orig = Element.prototype.animate;
+    let calls = 0;
+    Element.prototype.animate = function () {
+      calls++;
+      return { currentTime: 0, onfinish: null, cancel() {} } as unknown as Animation;
+    };
+    try {
+      const handle = attach();
+      move("a", 1);
+      expect(calls).toBe(0);
+      move("b", 2);
+      expect(calls).toBe(1);
+      expect(() => move("a", 3)).not.toThrow();
+      expect([y(), shown()]).toEqual(["0px", true]);
+      handle.reset();
+    } finally {
+      Element.prototype.animate = orig;
+    }
+  });
+
+  it("keeps warm across grace period, parks after leave fade, and hides on selected/disabled rows", async () => {
+    addRow("a");
+    addRow("b", { "aria-selected": "true" });
+    addRow("c");
+    attach();
+    move("a");
+    move("b", 2);
+    expect([shown(), row("b").hasAttribute("data-hover-glide-row")]).toEqual([false, false]);
+    move("c", 3);
+    pointer("pointerleave", box, 0, 0);
+    expect([shown(), y()]).toEqual([false, "80px"]);
+    vi.advanceTimersByTime(HOVER_GLIDE_GRACE_MS);
+    expect(y()).toBe("80px");
+    vi.advanceTimersByTime(HOVER_GLIDE_LEAVE_MS - HOVER_GLIDE_GRACE_MS);
+    expect(y()).toBeUndefined();
+    move("c", 4);
+    row("c").setAttribute("disabled", "");
+    await flush();
+    expect(shown()).toBe(false);
+  });
+
+  it("yields to keyboard until real pointer move, suspends cleanly, and detaches on reduce/dispose/touch", async () => {
+    let paused = false;
+    addRow("a");
+    addRow("b");
+    attach({ suspended: () => paused });
+    pointer("pointermove", row("a"), 1, 1, "touch");
+    expect(plane()).toBeNull();
+    move("a", 5);
+    key("ArrowDown");
+    expect([shown(), instant()]).toEqual([false, true]);
+    move("b", 5);
+    expect(shown()).toBe(false);
+    move("b", 6);
+    expect([shown(), y()]).toEqual([true, "40px"]);
+    paused = true;
+    move("a", 7);
+    expect(shown()).toBe(false);
+    paused = false;
+    move("a", 8);
+    expect(shown()).toBe(true);
+    row("a").remove();
+    await flush();
+    expect(shown()).toBe(false);
+    media["(prefers-reduced-motion: reduce)"] = true;
+    for (const fn of mediaListeners) fn();
+    expect([box.hasAttribute("data-hover-glide"), plane()]).toEqual([false, null]);
+  });
+
+  it("follows active cursor rows only after pointer movement and clears on leave", async () => {
+    addRow("a", { "aria-selected": "true" });
+    addRow("b", { "aria-selected": "false" });
+    attach({ cursor: '[aria-selected="true"]', isSelected: () => false });
+    const activate = (id: string) =>
+      box
+        .querySelectorAll("button")
+        .forEach((el) => el.setAttribute("aria-selected", String(el.id === id)));
+    move("b", 1);
+    expect(shown()).toBe(false);
+    move("b", 2);
+    activate("b");
+    await flush();
+    expect(shown()).toBe(true);
+    activate("a");
+    await flush();
+    expect([shown(), instant()]).toEqual([false, true]);
+  });
+
+  it("parks on container scroll, gates pointerover/pointermove during 150ms cooldown, and resumes afterward", () => {
+    addRow("a");
+    addRow("b");
+    const rectSpy = vi.mocked(Element.prototype.getBoundingClientRect);
+    const origAnimate = Element.prototype.animate;
+    let animateCalls = 0;
+    Element.prototype.animate = function () {
+      animateCalls++;
+      return { currentTime: 0, onfinish: null, cancel() {} } as unknown as Animation;
+    };
+    try {
+      const handle = attach();
+      move("a", 1);
+      expect(shown()).toBe(true);
+      rectSpy.mockClear();
+      animateCalls = 0;
+
+      box.dispatchEvent(new Event("scroll", { bubbles: false }));
+      expect([shown(), y()]).toEqual([false, undefined]);
+
+      pointer("pointerover", row("b"), 2, 2);
+      move("b", 3);
+      vi.advanceTimersByTime(HOVER_GLIDE_SCROLL_COOLDOWN_MS - 1);
+      pointer("pointerover", row("b"), 4, 4);
+      move("b", 5);
+      expect([shown(), rectSpy.mock.calls.length, animateCalls]).toEqual([false, 0, 0]);
+
+      vi.advanceTimersByTime(1);
+      move("b", 6);
+      expect([shown(), y()]).toEqual([true, "40px"]);
+      expect(rectSpy).toHaveBeenCalled();
+
+      handle.stop();
+    } finally {
+      Element.prototype.animate = origAnimate;
+    }
+  });
+
+  it("gates pointerover/pointermove on unrelated scroll without parking the active row", () => {
+    addRow("a");
+    addRow("b");
+    const sibling = document.createElement("div");
+    document.body.append(sibling);
+    const rectSpy = vi.mocked(Element.prototype.getBoundingClientRect);
+    try {
+      attach();
+      move("a", 1);
+      expect(shown()).toBe(true);
+      rectSpy.mockClear();
+
+      sibling.dispatchEvent(new Event("scroll", { bubbles: false }));
+      expect(shown()).toBe(true);
+      move("b", 2);
+      expect([shown(), y(), rectSpy.mock.calls.length]).toEqual([true, "0px", 0]);
+
+      vi.advanceTimersByTime(HOVER_GLIDE_SCROLL_COOLDOWN_MS - 1);
+      sibling.dispatchEvent(new Event("scroll", { bubbles: false }));
+      vi.advanceTimersByTime(1);
+      move("b", 3);
+      expect([y(), rectSpy.mock.calls.length]).toEqual(["0px", 0]);
+
+      vi.advanceTimersByTime(HOVER_GLIDE_SCROLL_COOLDOWN_MS - 1);
+      move("b", 4);
+      expect(y()).toBe("40px");
+    } finally {
+      sibling.remove();
+    }
+  });
+
+  it("reconciles active cursor row when unrelated scroll cooldown expires", async () => {
+    addRow("a", { "aria-selected": "true" });
+    addRow("b", { "aria-selected": "false" });
+    const unrelated = document.createElement("div");
+    document.body.append(unrelated);
+    try {
+      attach({ cursor: '[aria-selected="true"]', isSelected: () => false });
+      move("a", 1);
+      move("a", 2);
+      expect([shown(), y()]).toEqual([true, "0px"]);
+
+      unrelated.dispatchEvent(new Event("scroll", { bubbles: false }));
+      move("b", 3);
+      row("a").setAttribute("aria-selected", "false");
+      row("b").setAttribute("aria-selected", "true");
+      await flush();
+
+      vi.advanceTimersByTime(HOVER_GLIDE_SCROLL_COOLDOWN_MS);
+      expect([shown(), y(), box.querySelectorAll("[data-hover-glide-row]").length]).toEqual([
+        false,
+        undefined,
+        0,
+      ]);
+    } finally {
+      unrelated.remove();
+    }
+  });
+});

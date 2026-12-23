@@ -1,0 +1,829 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toTimelineItem } from "./timeline";
+import { makeToolCall } from "../../test/builders";
+import {
+  computeStepRevealDelta,
+  createEmptyStatusSlotHold,
+  createStatusHold,
+  createTurnFooterHold,
+  deriveWorkingStatus,
+  extractReasoningHeading,
+  formatDuration,
+  formatElapsedSeconds,
+  formatRelativeTime,
+  formatToolActivityLabel,
+  groupTimelineBlocks,
+  harnessSwitchSummary,
+  holdsTurnFooter,
+  isChapterItem,
+  isNoticeItem,
+  isStepsGroupOpen,
+  isStreamingAssistantProse,
+  readToolImage,
+  reconcileTimelineBlocks,
+  resolveModelLabel,
+  resolveWorkingSlotState,
+  sameStepsGroupHeader,
+  shouldToggleThreadMessageButton,
+  shouldToggleThreadMessageCard,
+  stepsGroupHeader,
+  stepsGroupSummary,
+  stepsKeyAfter,
+  threadMessagePreview,
+  THREAD_MESSAGE_INTERACTIVE_SELECTOR,
+  trailingAssistantProse,
+  trailingStatusBlockKey,
+  type CardClickEventLike,
+  type CardClickTarget,
+  type CardSelectionLike,
+} from "./turns";
+
+afterEach(() => vi.useRealTimers());
+
+const user = (key = "1", text = "hi", ts?: string) =>
+  toTimelineItem({ type: "user_message", text, messageId: `u${key}` }, key, ts);
+const reply = (key = "2", text = "done", ts?: string) =>
+  toTimelineItem({ type: "assistant_message", text, messageId: `a${key}` }, key, ts);
+const tool = (
+  key = "3",
+  status = "completed",
+  detail?: Record<string, unknown>,
+  name = "read_file",
+) => toTimelineItem(makeToolCall(`c${key}`, { name, status, detail }), key);
+
+describe("timeline turn grouping & footer holds", () => {
+  it("groups steps, skips unrendered markers without splitting steps, and anchors keys cleanly", () => {
+    const blocks = groupTimelineBlocks([
+      user("1"),
+      tool("2"),
+      toTimelineItem({ type: "todo", items: [] }, "3"),
+      toTimelineItem({ type: "reasoning", text: "hmm" }, "4"),
+      reply("5"),
+      toTimelineItem({ type: "compaction", status: "loading" }, "6"),
+      toTimelineItem({ type: "notification", level: "info", message: "  " }, "7"),
+    ]);
+    expect(
+      blocks.map((b) => (b.kind === "steps" ? `steps:${b.items.length}` : b.item.type)),
+    ).toEqual(["user_message", "steps:2", "assistant_message"]);
+    expect(blocks[1].key).toBe("steps-after:1");
+    expect(blocks[2]).toMatchObject({ isTurnEnd: true });
+    expect(stepsKeyAfter(undefined)).toBe("steps-after:start");
+    expect(trailingStatusBlockKey([])).toBe("steps-after:start");
+  });
+
+  it("keeps chapters/notices between turns, preserves earlier reply isTurnEnd, and preserves block refs on reconcile", () => {
+    const items = [
+      user("1", "hi", "2026-01-01T00:00:00Z"),
+      reply("2", "done", "2026-01-01T00:00:05Z"),
+      toTimelineItem({ type: "notification", level: "warning", message: "Rate limited" }, "3"),
+      toTimelineItem(
+        {
+          type: "provider_switch",
+          fromProvider: "claude",
+          toProvider: "codex",
+          context: { includedItems: 1, truncated: false, charCount: 1, budgetChars: 1 },
+        },
+        "4",
+      ),
+      user("5", "next"),
+      toTimelineItem({ type: "compaction", status: "completed", preTokens: 90000 }, "6"),
+      tool("7"),
+    ];
+    const first = groupTimelineBlocks(items);
+    expect(first[1]).toMatchObject({ isTurnEnd: true, turnDurationMs: 5000 });
+    expect(first.at(-1)?.key).toBe("steps-after:6");
+    const next = reconcileTimelineBlocks(first, groupTimelineBlocks([...items, reply("8")]));
+    first.forEach((b, i) => expect(next[i]).toBe(b));
+    expect(isChapterItem(items[3])).toBe(true);
+    expect(isChapterItem(toTimelineItem({ type: "compaction", status: "loading" }, "x"))).toBe(
+      false,
+    );
+    expect(isNoticeItem(items[2])).toBe(true);
+    expect(isNoticeItem(toTimelineItem({ type: "error", message: "Hi" }, "y"))).toBe(false);
+  });
+
+  it("tracks createTurnFooterHold across streaming, tools, markers, scope changes, and overlapped tool endings", () => {
+    const blocks = groupTimelineBlocks([user("1"), reply("2"), user("3"), reply("4")]);
+    const liveKey = blocks[3].kind === "item" ? blocks[3].item.key : null;
+    expect(holdsTurnFooter(blocks, 3, { working: true, streaming: false })).toBe(true);
+    expect(holdsTurnFooter(blocks, 0, { working: true, streaming: false })).toBe(false);
+    expect(holdsTurnFooter(blocks, 3, { working: false, streaming: false })).toBe(false);
+
+    const hold = createTurnFooterHold();
+    expect(hold(blocks, { working: true, streamingKey: liveKey, scope: "a" })).toEqual({
+      held: blocks[3].key,
+      reserved: null,
+    });
+    expect(hold(blocks, { working: false, streamingKey: null, scope: "a" })).toEqual({
+      held: null,
+      reserved: null,
+    });
+    expect(hold(blocks, { working: true, streamingKey: null, scope: "a" })).toEqual({
+      held: null,
+      reserved: null,
+    });
+    expect(hold(blocks, { working: true, streamingKey: null, scope: "b" }).held).toBe(
+      blocks[3].key,
+    );
+
+    const marked = groupTimelineBlocks([
+      user("1"),
+      reply("2"),
+      toTimelineItem({ type: "notification", level: "warning", message: "Wait" }, "3"),
+    ]);
+    const mHold = createTurnFooterHold();
+    expect(mHold(marked, { working: true, streamingKey: null })).toEqual({
+      held: marked[1].key,
+      reserved: marked[1].key,
+    });
+    expect(mHold(marked, { working: false, streamingKey: null })).toEqual({
+      held: null,
+      reserved: null,
+    });
+
+    const overlapped = groupTimelineBlocks([
+      user("e1:1", "hi", "2026-12-18T10:00:00Z"),
+      toTimelineItem(
+        { type: "assistant_message", text: "Done.", messageId: "m1" },
+        "e1:2",
+        "2026-12-18T10:00:04Z",
+        { epoch: "e1", seqStart: 2, seqEnd: 6 },
+      ),
+      toTimelineItem(makeToolCall("c1", { name: "shell" }), "e1:3", undefined, {
+        epoch: "e1",
+        seqStart: 3,
+        seqEnd: 5,
+      }),
+    ]);
+    expect(overlapped[1]).toMatchObject({ isTurnEnd: true, turnDurationMs: 4000 });
+    expect(
+      resolveWorkingSlotState({ showWorking: false, footerHeld: "a1", footerReserved: null }),
+    ).toBe("reserve");
+    expect(
+      resolveWorkingSlotState({ showWorking: false, footerHeld: "a1", footerReserved: "a1" }),
+    ).toBe("idle");
+    expect(
+      resolveWorkingSlotState({ showWorking: false, footerHeld: "a1", hasWaiting: true }),
+    ).toBe("reserve-double");
+    expect(resolveWorkingSlotState({ showWorking: true, footerHeld: "a1", hasWaiting: true })).toBe(
+      "reserve",
+    );
+    expect(resolveWorkingSlotState({ showWorking: true, footerHeld: null, hasWaiting: true })).toBe(
+      "idle",
+    );
+    expect(
+      resolveWorkingSlotState({ showWorking: false, footerHeld: null, holdEmptyStatus: true }),
+    ).toBe("reserve");
+
+    const emptyHold = createEmptyStatusSlotHold();
+    expect(
+      emptyHold({
+        scope: "t1",
+        working: true,
+        showWorking: true,
+        footerHeld: null,
+        hasWaiting: false,
+        tailKey: "err-1",
+      }),
+    ).toBe(false);
+    expect(
+      emptyHold({
+        scope: "t1",
+        working: false,
+        showWorking: false,
+        footerHeld: null,
+        hasWaiting: false,
+        tailKey: "err-1",
+      }),
+    ).toBe(true);
+    expect(
+      emptyHold({
+        scope: "t1",
+        working: false,
+        showWorking: false,
+        footerHeld: null,
+        hasWaiting: false,
+        tailKey: "u-2",
+      }),
+    ).toBe(false);
+    expect(
+      emptyHold({
+        scope: "t2",
+        working: false,
+        showWorking: false,
+        footerHeld: null,
+        hasWaiting: false,
+        tailKey: "err-1",
+      }),
+    ).toBe(false);
+  });
+
+  it("folds tool-result images into their tool's steps group and keeps unmatched or merged images inline", () => {
+    const image = (
+      key: string,
+      callId: string,
+      text = "\n\n![Image](file:///tmp/paseo-attachments/a.png)\n\n",
+    ) =>
+      toTimelineItem({ type: "assistant_message", text, messageId: `tool-image:${callId}:0` }, key);
+    const shot = image("3", "c2");
+    const items = [
+      user("1"),
+      tool("2"),
+      shot,
+      tool("4"),
+      image("5", "missing"),
+      image("6", "c4", "![Image](file:///tmp/b.png)\n\nThe header still clips."),
+      reply("7"),
+    ];
+    const blocks = groupTimelineBlocks(items);
+    expect(
+      blocks.map((b) => (b.kind === "steps" ? `steps:${b.items.length}` : b.item.key)),
+    ).toEqual(["1", "steps:2", "5", "6", "7"]);
+    expect(blocks[1]).toMatchObject({ toolImages: [shot] });
+    expect(readToolImage(shot)).toEqual({
+      key: "3",
+      callId: "c2",
+      src: "file:///tmp/paseo-attachments/a.png",
+      alt: "Image",
+    });
+    expect(reconcileTimelineBlocks(blocks, groupTimelineBlocks(items))).toBe(blocks);
+    const swapped = reconcileTimelineBlocks(
+      blocks,
+      groupTimelineBlocks(items.map((it) => (it === shot ? image("3", "c2") : it))),
+    );
+    expect(swapped[1]).not.toBe(blocks[1]);
+    expect(swapped[0]).toBe(blocks[0]);
+
+    expect(trailingAssistantProse([user("1"), tool("2"), shot])).toBeNull();
+    expect(trailingAssistantProse([user("1"), tool("2"), image("3", "missing")])?.key).toBe("3");
+    expect(
+      trailingAssistantProse([user("1"), tool("2"), user("3", "steer"), image("4", "c2")]),
+    ).toBeNull();
+  });
+
+  it("pulls incoming agent messages out of steps as turn starters", () => {
+    const blocks = groupTimelineBlocks([
+      user("1"),
+      tool("2"),
+      toTimelineItem(
+        makeToolCall("am:1", {
+          name: "agent_message",
+          agentMessage: { event: "message", sender: { id: "s1" }, text: "Hi" },
+        }),
+        "3",
+      ),
+      tool("4", "completed", { type: "unknown", input: {} }, "mcp__ren__list_pull_request_watches"),
+      reply("6"),
+    ]);
+    expect(
+      blocks.map((b) =>
+        b.kind === "steps" ? `steps:${b.items.length}` : (b.item.name ?? b.item.type),
+      ),
+    ).toEqual(["user_message", "steps:1", "agent_message", "steps:1", "assistant_message"]);
+    expect(blocks[2]).toMatchObject({ isTurnStart: true });
+    expect(
+      deriveWorkingStatus([
+        user("1"),
+        tool("2", "running"),
+        blocks[2].kind === "item" ? blocks[2].item : tool("3"),
+      ]),
+    ).toBe("Thinking…");
+  });
+});
+
+describe("working status and holds", () => {
+  it("prioritizes reasoning headings, compaction, todo, and prose detection", () => {
+    expect(extractReasoningHeading("**First**\nBody\n\n**Second**\nMore")).toBe("Second…");
+    expect(extractReasoningHeading("Plain thoughts")).toBeNull();
+
+    const u = user("1");
+    const r = toTimelineItem({ type: "reasoning", text: "**Evaluating**" }, "2");
+    const doneTool = tool("3", "completed");
+    const runningTool = tool("4", "running", { type: "shell", command: "pnpm test" }, "shell");
+    const todo = toTimelineItem(
+      {
+        type: "todo",
+        items: [
+          {
+            id: "1",
+            text: "Check",
+            completed: false,
+            status: "in_progress",
+            activeForm: "Testing",
+          },
+        ],
+      },
+      "5",
+    );
+    const compactStart = toTimelineItem({ type: "compaction", status: "loading" }, "6");
+    const compactDone = toTimelineItem({ type: "compaction", status: "completed" }, "7");
+    const a = reply("8", "Here it is");
+
+    expect(deriveWorkingStatus([u], { threadStatus: "closed" })).toBe("Starting…");
+    expect(deriveWorkingStatus([u, r])).toBe("Evaluating…");
+    expect(deriveWorkingStatus([u, r, todo, doneTool])).toBe("Testing…");
+    const agyTodo = toTimelineItem(
+      {
+        type: "todo",
+        items: [
+          { id: '["Lint",1]', text: "Lint", status: "completed", completed: true },
+          { id: '["Ship",1]', text: "Ship (failed)", status: "pending", completed: false },
+          { id: '["Run tests",1]', text: "Run tests", status: "in_progress", completed: false },
+        ],
+      },
+      "5b",
+    );
+    expect(deriveWorkingStatus([u, r, agyTodo, doneTool])).toBe("Run tests…");
+    expect(deriveWorkingStatus([u, r, compactStart])).toBe("Compacting context…");
+    expect(deriveWorkingStatus([u, compactStart, compactDone])).toBe("Thinking…");
+    expect(deriveWorkingStatus([u, compactStart, runningTool])).toBe("Running pnpm test…");
+    expect(deriveWorkingStatus([u, r, a])).toBe("Thinking…");
+    const todoDone = toTimelineItem(
+      {
+        type: "todo",
+        items: [
+          { id: "1", text: "Check", completed: true, status: "completed", activeForm: "Testing" },
+        ],
+      },
+      "5c",
+    );
+    expect(deriveWorkingStatus([u, todo, doneTool, todoDone, a])).toBe("Thinking…");
+
+    expect(isStreamingAssistantProse([u, a], "8")).toBe(true);
+    expect(isStreamingAssistantProse([u, a], null)).toBe(false);
+    expect(isStreamingAssistantProse([u, runningTool, a], "8")).toBe(false);
+    expect(isStreamingAssistantProse([u, a, compactStart], "8")).toBe(false);
+    expect(isStreamingAssistantProse([u, compactStart, a], "8")).toBe(true);
+    expect(isStreamingAssistantProse([u, reply("9", " \n ")], "9")).toBe(false);
+  });
+
+  it("uses asymmetric createStatusHold dwell (0ms from generic, 900ms action switch, 4000ms to generic) without delaying null clear", () => {
+    vi.useFakeTimers();
+    const seen: Array<string | null> = [];
+    const hold = createStatusHold((v) => seen.push(v));
+
+    hold.update("Starting…");
+    hold.update("Thinking…");
+    expect(seen).toEqual(["Starting…", "Thinking…"]);
+    hold.update("Reading App.tsx…");
+    expect(seen).toEqual(["Starting…", "Thinking…", "Reading App.tsx…"]);
+
+    vi.advanceTimersByTime(100);
+    hold.update("Editing Timeline.tsx…");
+    expect(seen).toEqual(["Starting…", "Thinking…", "Reading App.tsx…"]);
+    vi.advanceTimersByTime(799);
+    expect(seen.at(-1)).toBe("Reading App.tsx…");
+    vi.advanceTimersByTime(1);
+    expect(seen.at(-1)).toBe("Editing Timeline.tsx…");
+
+    vi.advanceTimersByTime(500);
+    hold.update("Thinking…");
+    expect(seen.at(-1)).toBe("Editing Timeline.tsx…");
+    vi.advanceTimersByTime(3499);
+    expect(seen.at(-1)).toBe("Editing Timeline.tsx…");
+    vi.advanceTimersByTime(1);
+    expect(seen.at(-1)).toBe("Thinking…");
+
+    hold.update("Searching turns.ts…");
+    expect(seen.at(-1)).toBe("Searching turns.ts…");
+    vi.advanceTimersByTime(100);
+    hold.update("Starting…");
+    expect(seen.at(-1)).toBe("Searching turns.ts…");
+    hold.update("Running vitest…");
+    vi.advanceTimersByTime(799);
+    expect(seen.at(-1)).toBe("Searching turns.ts…");
+    vi.advanceTimersByTime(1);
+    expect(seen.at(-1)).toBe("Running vitest…");
+
+    hold.update(null);
+    expect(seen.at(-1)).toBeNull();
+  });
+
+  it("keeps StepsGroup active while a reply has no visible text", () => {
+    const items = [
+      user("e:1"),
+      tool("call:c1", "completed"),
+      toTimelineItem({ type: "assistant_message", text: "\n\n", messageId: "a1" }, "e:3"),
+    ];
+    expect(groupTimelineBlocks(items).map((b) => b.kind)).toEqual(["item", "steps"]);
+    expect(isStreamingAssistantProse(items, "e:3")).toBe(false);
+    expect(deriveWorkingStatus(items)).toBe("Thinking…");
+  });
+});
+
+describe("labels, headers, and time formatting", () => {
+  it("resolves ren MCP thread names, truncates without double ellipsis, and formats model/switch summaries", () => {
+    const names = new Map([["f84e0ba7-38ff-460e-b5e6-c3814fab8bd3", "captain"]]);
+    const call = (name: string, input: Record<string, unknown> = {}) =>
+      toTimelineItem(
+        makeToolCall(name, { name, status: "running", detail: { type: "unknown", input } }),
+        name,
+      );
+
+    expect(
+      formatToolActivityLabel(
+        call("mcp__ren__send_agent_prompt", { agentId: "f84e0ba7-38ff-460e-b5e6-c3814fab8bd3" }),
+        names,
+      ),
+    ).toBe("Messaging captain…");
+    expect(
+      formatToolActivityLabel(
+        call("mcp__ren__send_agent_prompt", { agentId: "99999999-aaaa-bbbb-cccc-dddddddddddd" }),
+        names,
+      ),
+    ).toBe("Messaging…");
+    expect(
+      formatToolActivityLabel(
+        call("mcp__ren__respond_to_permission", { agentId: "f84e0ba7" }),
+        names,
+      ),
+    ).toBe("Answering prompt captain…");
+    expect(formatToolActivityLabel(call("mcp__linear__get_issue"))).toBe("Get issue…");
+    const agent = (detail: Record<string, unknown>) =>
+      tool("a", "running", { type: "sub_agent", ...detail }, "Agent");
+    expect(
+      formatToolActivityLabel(
+        agent({ subAgentType: "Explore", description: "Audit the waiting states" }),
+      ),
+    ).toBe("Waiting on Audit the waiting states…");
+    expect(formatToolActivityLabel(agent({ subAgentType: "Explore" }))).toBe("Running Explore…");
+
+    const longShell = formatToolActivityLabel(
+      tool(
+        "s",
+        "running",
+        { type: "shell", command: "pnpm exec vitest run src/lib/turns.test.ts --reporter verbose" },
+        "shell",
+      ),
+    );
+    expect(longShell.endsWith("…") && !longShell.includes("……")).toBe(true);
+
+    expect(
+      resolveModelLabel(
+        [
+          {
+            provider: "claude",
+            label: "Claude Code",
+            models: [{ id: "m1", label: "Opus", thinkingOptions: [] }],
+            modes: [],
+          },
+        ],
+        "claude",
+        "m1",
+      ),
+    ).toBe("Opus");
+    expect(resolveModelLabel([], "antigravity", null)).toBe("Antigravity");
+    expect(
+      harnessSwitchSummary({
+        fromHarness: "claude",
+        toHarness: "codex",
+        fromModel: null,
+        toModel: null,
+        context: { includedItems: 1, truncated: false },
+      }),
+    ).toBe("1 item carried over");
+    expect(
+      harnessSwitchSummary({
+        fromHarness: "claude",
+        toHarness: "codex",
+        fromModel: null,
+        toModel: null,
+        context: null,
+      }),
+    ).toBeNull();
+    expect(threadMessagePreview("## Title\n\nBody")).toBe("Title");
+  });
+
+  it("handles stepsGroupHeader shimmer, reasoning fallback, warn tone, equality, open gate, and reveal clamp", () => {
+    const running = tool("1", "running", { type: "shell", command: "pnpm test" }, "shell");
+    const reasoning = toTimelineItem(
+      { type: "reasoning", text: "**Checking scroll**\nMore" },
+      "r1",
+    );
+    expect(
+      stepsGroupHeader([running], { active: true, activeStatusLabel: "Running pnpm test…" }),
+    ).toEqual({
+      label: "Running pnpm test…",
+      running: true,
+      shimmer: true,
+    });
+    expect(stepsGroupHeader([reasoning], { active: true })).toEqual({
+      label: "Checking scroll…",
+      running: true,
+      shimmer: true,
+    });
+    expect(stepsGroupHeader([], { active: true, activeStatusLabel: "Thinking…" })).toEqual({
+      label: "Working…",
+      running: true,
+      shimmer: true,
+    });
+    expect(
+      stepsGroupHeader([running], {
+        active: true,
+        activeStatusLabel: "Running pnpm test…",
+        promptStatus: "Waiting for approval…",
+      }),
+    ).toEqual({ label: "Waiting for approval…", running: true, shimmer: false, tone: "warn" });
+    expect(
+      stepsGroupHeader([tool("1", "completed")], {
+        active: false,
+        promptStatus: "Waiting for approval…",
+      }),
+    ).toMatchObject({ running: false, shimmer: false });
+    expect(
+      stepsGroupHeader([], {
+        active: true,
+        activeStatusLabel: "Watching #482…",
+        waitingBackground: true,
+      }),
+    ).toEqual({ label: "Watching #482…", running: true, shimmer: false, tone: "wait" });
+    expect(
+      sameStepsGroupHeader(
+        { label: "Working", running: true, shimmer: false },
+        { label: "Working", running: true, shimmer: false, tone: "warn" },
+      ),
+    ).toBe(false);
+    expect([
+      isStepsGroupOpen(2, false),
+      isStepsGroupOpen(0, true),
+      isStepsGroupOpen(2, true),
+    ]).toEqual([false, false, true]);
+    expect(computeStepRevealDelta({ btnTop: 18, rowBottom: 460, listHeight: 320 })).toBe(18);
+    expect(computeStepRevealDelta({ btnTop: 40, rowBottom: 180, listHeight: 320 })).toBe(0);
+    expect(computeStepRevealDelta({ btnTop: -12, rowBottom: 240, listHeight: 320 })).toBe(-12);
+    expect(stepsGroupSummary([running], false)).toEqual({ label: "1 tool call", running: false });
+  });
+
+  describe("finished steps summary", () => {
+    const edit = (key: string, filePath: string, unifiedDiff = "", status = "completed") =>
+      tool(key, status, { type: "edit", filePath, unifiedDiff }, "Edit");
+    const run = (key: string, command: string, status = "completed") =>
+      tool(key, status, { type: "shell", command }, "Bash");
+    const read = (key: string, filePath: string) =>
+      tool(key, "completed", { type: "read", filePath }, "Read");
+    const search = (key: string) =>
+      tool(key, "completed", { type: "search", query: "coalesce" }, "Grep");
+    const thought = (key: string) => toTimelineItem({ type: "reasoning", text: "hmm" }, key);
+    const plusTwoMinusOne = "@@ -1,2 +1,3 @@\n keep\n-old\n+new\n+more\n";
+
+    it("names a single edited file with its diff counts", () => {
+      expect(stepsGroupSummary([edit("1", "/w/src/coalescer.ts", plusTwoMinusOne)])).toEqual({
+        label: "Edited coalescer.ts",
+        diff: { added: 2, removed: 1, suffix: "" },
+        running: false,
+      });
+      expect(stepsGroupSummary([edit("1", "/w/src/coalescer.ts")])).toEqual({
+        label: "Edited coalescer.ts",
+        running: false,
+      });
+      expect(stepsGroupSummary([edit("1", "")]).label).toBe("Edited 1 file");
+    });
+
+    it("counts distinct paths, sums every diff, and skips edits that failed", () => {
+      const items = [
+        edit("1", "/w/a/index.ts", plusTwoMinusOne),
+        edit("2", "/w/b/index.ts", plusTwoMinusOne),
+        edit("3", "/w/a/index.ts", plusTwoMinusOne),
+        edit("4", "/w/c/index.ts", plusTwoMinusOne, "failed"),
+      ];
+      expect(stepsGroupSummary(items)).toMatchObject({
+        label: "Edited 2 files",
+        diff: { added: 6, removed: 3, suffix: "" },
+      });
+    });
+
+    it("counts every file in a multi-file unified diff patch", () => {
+      const multiPatch = [
+        "diff --git a/alpha.txt b/alpha.txt",
+        "--- a/alpha.txt",
+        "+++ b/alpha.txt",
+        "@@ -1 +1,2 @@",
+        "-old",
+        "+new",
+        "+++ not a header",
+        "diff --git a/beta.txt b/beta.txt",
+        "--- a/beta.txt",
+        "+++ /dev/null",
+        "@@ -1 +0,0 @@",
+        "-gone",
+        "diff --git a/old.txt b/renamed.txt",
+        "rename from old.txt",
+        "rename to renamed.txt",
+      ].join("\n");
+      expect(stepsGroupSummary([edit("1", "alpha.txt", multiPatch)])).toEqual({
+        label: "Edited 3 files",
+        diff: { added: 2, removed: 2, suffix: "" },
+        running: false,
+      });
+      const plainMulti = [
+        "--- a/first.ts",
+        "+++ b/first.ts",
+        "@@ -1 +1 @@",
+        "-a",
+        "+b",
+        "--- a/second.ts",
+        "+++ b/second.ts",
+        "@@ -1 +1 @@",
+        "-c",
+        "+d",
+      ].join("\n");
+      expect(stepsGroupSummary([edit("2", "first.ts", plainMulti)])).toEqual({
+        label: "Edited 2 files",
+        diff: { added: 2, removed: 2, suffix: "" },
+        running: false,
+      });
+    });
+
+    it("adds one more clause after edits", () => {
+      const edited = edit("1", "/w/a.ts", plusTwoMinusOne);
+      expect(
+        stepsGroupSummary([
+          read("2", "/w/b.ts"),
+          edited,
+          run("3", "cd /w && pnpm vitest run a.test.ts"),
+          run("4", "git status"),
+        ]),
+      ).toMatchObject({
+        label: "Edited a.ts",
+        diff: { suffix: ", ran tests" },
+      });
+      expect(
+        stepsGroupSummary([edited, run("3", "git status"), run("4", "git diff", "failed")]).diff
+          ?.suffix,
+      ).toBe(", ran 2 commands");
+      expect(stepsGroupSummary([edit("1", "/w/a.ts"), read("2", "/w/b.ts")]).label).toBe(
+        "Edited a.ts, read b.ts",
+      );
+    });
+
+    it.each([
+      [
+        "Read 2 files, searched codebase",
+        [
+          read("1", "/w/a.ts"),
+          read("2", "/w/b.ts"),
+          read("3", "/w/a.ts"),
+          search("4"),
+          thought("5"),
+        ],
+      ],
+      ["Searched codebase", [search("1"), search("2")]],
+      ["Ran 1 command", [run("1", "grep -rn vitest src")]],
+      ["Ran 1 command", [run("1", "test -f package.json")]],
+      ["Ran 1 command", [run("1", "pnpm run build && pnpm test", "failed")]],
+      ["Ran tests", [run("1", "pnpm test", "failed")]],
+      ["Ran tests", [run("1", "CI=1 pnpm run test:daemon server")]],
+      ["Ran tests, ran 1 command", [run("1", "go test ./..."), run("2", "ls")]],
+      [
+        "Started 2 subagents",
+        [
+          tool("1", "completed", { type: "sub_agent" }, "Task"),
+          tool("2", "completed", { type: "unknown", input: {} }, "mcp__ren__create_agent"),
+        ],
+      ],
+      [
+        "Searched the web, fetched 1 page",
+        [
+          tool("1", "completed", { type: "fetch", url: "https://a.dev" }, "WebFetch"),
+          tool(
+            "2",
+            "completed",
+            { type: "search", toolName: "web_search", query: "solid" },
+            "web_search",
+          ),
+        ],
+      ],
+    ])("summarizes %s", (label, items) => {
+      expect(stepsGroupSummary(items)).toEqual({ label, running: false });
+    });
+
+    it("falls back to counts for thoughts and tools it doesn't know", () => {
+      const unknown = tool(
+        "1",
+        "completed",
+        { type: "unknown", input: {} },
+        "mcp__linear__list_issues",
+      );
+      expect(stepsGroupSummary([thought("1")]).label).toBe("Thought");
+      expect(stepsGroupSummary([thought("1"), thought("2")]).label).toBe("2 thoughts");
+      expect(stepsGroupSummary([unknown]).label).toBe("1 tool call");
+      expect(stepsGroupSummary([unknown, unknown, thought("2")]).label).toBe("2 tools, 1 thought");
+    });
+
+    it("compares diff counts and leaves the live header alone", () => {
+      const items = [edit("1", "/w/a.ts", plusTwoMinusOne), run("2", "pnpm test")];
+      const header = stepsGroupHeader(items, { active: false });
+      expect(sameStepsGroupHeader(header, stepsGroupHeader(items, { active: false }))).toBe(true);
+      for (const change of [{ added: 9 }, { removed: 9 }, { suffix: "" }]) {
+        expect(
+          sameStepsGroupHeader(header, { ...header, diff: { ...header.diff!, ...change } }),
+        ).toBe(false);
+      }
+      expect(sameStepsGroupHeader(header, { ...header, diff: undefined })).toBe(false);
+      expect(stepsGroupHeader(items, { active: true })).toEqual({
+        label: "Working…",
+        running: true,
+        shimmer: true,
+      });
+    });
+  });
+
+  it.each([
+    [1, "1s"],
+    [60, "1m"],
+    [3_660, "1h 1m"],
+    [86_400, "1d"],
+    [90_000, "1d 1h"],
+  ])("formats %is as %s", (seconds, label) => {
+    expect(formatDuration(seconds * 1000)).toBe(label);
+    expect(formatElapsedSeconds(seconds * 1000)).toBe(label);
+  });
+
+  it("handles duration edge cases and relative timestamps", () => {
+    expect(formatDuration(3_599_600)).toBe("1h");
+    expect(formatElapsedSeconds(3_599_600)).toBe("59m 59s");
+    expect([undefined, Number.NaN, 999].map(formatDuration)).toEqual(["", "", ""]);
+    expect([Number.NaN, -1, 999].map(formatElapsedSeconds)).toEqual(["0s", "0s", "0s"]);
+    const now = Date.parse("2026-12-13T12:40:00.000Z");
+    expect(formatRelativeTime("2026-12-13T12:39:05.000Z", now)).toBe("just now");
+    expect(formatRelativeTime("2026-12-13T12:35:00.000Z", now)).toBe("5m ago");
+    expect(formatRelativeTime("2026-12-11T10:15:00.000Z", now)).toMatch(/Dec\s+11/);
+  });
+});
+
+describe("thread message card toggles", () => {
+  const cardEl = {} as Node;
+  const TOGGLE = ".threadMessageToggle";
+  const target = (...matched: string[]): CardClickTarget => ({
+    closest: (selector: string) =>
+      matched.some((m) => selector.split(",").some((part) => part.trim() === m)) ? {} : null,
+  });
+  const selection = (collapsed: boolean, intersects: boolean): CardSelectionLike => ({
+    isCollapsed: collapsed,
+    rangeCount: 1,
+    getRangeAt: () => ({ intersectsNode: () => intersects }),
+  });
+  const click: CardClickEventLike = {
+    defaultPrevented: false,
+    detail: 1,
+    clientX: 100,
+    clientY: 100,
+    target: target(),
+  };
+  type CardPatch = {
+    expandable?: boolean;
+    event?: Partial<CardClickEventLike>;
+    selection?: CardSelectionLike;
+  };
+  const card = (patch: CardPatch) =>
+    shouldToggleThreadMessageCard({
+      expandable: patch.expandable ?? true,
+      event: { ...click, ...patch.event },
+      pressStart: { x: 100, y: 100 },
+      toggleSelector: TOGGLE,
+      cardEl,
+      selection: patch.selection ?? null,
+    });
+
+  it.each<[string, CardPatch]>([
+    ["a plain body click", {}],
+    ["a click that drifts under the drag threshold", { event: { clientX: 103, clientY: 102 } }],
+    ["a collapsed selection", { selection: selection(true, true) }],
+    ["a selection outside the card", { selection: selection(false, false) }],
+  ])("toggles the card on %s", (_name, patch) => {
+    expect(card(patch)).toBe(true);
+  });
+
+  it.each<[string, CardPatch]>([
+    ["a card that cannot expand", { expandable: false }],
+    ["a handled click", { event: { defaultPrevented: true } }],
+    ["a click on the toggle button", { event: { target: target(TOGGLE) } }],
+    ["a drag past the threshold", { event: { clientX: 105, clientY: 100 } }],
+    ["a multi-click", { event: { detail: 2 } }],
+    ["a selection drag inside the card", { selection: selection(false, true) }],
+    ...THREAD_MESSAGE_INTERACTIVE_SELECTOR.split(",").map((part): [string, CardPatch] => [
+      `a click inside ${part.trim()}`,
+      { event: { target: target(part.trim()) } },
+    ]),
+  ])("leaves the card alone on %s", (_name, patch) => {
+    expect(card(patch)).toBe(false);
+  });
+
+  it("toggles the button on a keyboard press or a still click, never after a drag or over a selection", () => {
+    const button = (
+      event: Partial<CardClickEventLike>,
+      pressStart: { x: number; y: number } | null,
+      sel: CardSelectionLike | null,
+    ) =>
+      shouldToggleThreadMessageButton({
+        event: { ...click, ...event },
+        pressStart,
+        cardEl,
+        selection: sel,
+      });
+    expect(button({ detail: 0, clientX: 0, clientY: 0 }, null, selection(false, true))).toBe(true);
+    expect(button({}, { x: 100, y: 100 }, null)).toBe(true);
+    expect(button({ clientX: 212 }, { x: 100, y: 100 }, null)).toBe(false);
+    expect(button({}, { x: 100, y: 100 }, selection(false, true))).toBe(false);
+  });
+});

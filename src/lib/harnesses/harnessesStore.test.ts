@@ -1,0 +1,559 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { registeredAlternateAccounts, setRegisteredAlternateAccounts } from "./accountRegistry";
+import { canUpdateHarness } from "./harnessesAdmin";
+import { createHarnessesStore, getHarnessesStore, SIGNED_IN_LINGER_MS } from "./harnessesStore";
+import type { RenDaemonClient } from "../daemon/daemon";
+import type { UsageReportEntry } from "../usage/usageReconcile";
+
+type Operation = { status: "running" | "succeeded" | "failed"; id: string; message?: string };
+interface Observer {
+  snapshot: (value: { update: { operation: Operation } | null }) => void;
+  update: (msg: { type: string; payload: { operation: Operation } }) => void;
+  error: (err: Error) => void;
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+const settle = () => vi.advanceTimersByTimeAsync(0);
+const usageOk = (sourceId: string, pct = 96): UsageReportEntry => ({
+  id: `${sourceId}:oauth`,
+  sourceId,
+  sourceLabel: sourceId,
+  account: { label: "Work" },
+  fetchedAt: "2026-12-17T00:00:00.000Z",
+  report: {
+    status: "available",
+    windows: [{ id: "5h", label: "5-hour", remainingPct: pct, durationSeconds: 18000 }],
+  },
+});
+
+function setup(opts: { harnessConfigs?: Record<string, Record<string, unknown>> } = {}) {
+  const observers = new Map<string, Observer>();
+  const onSnapshot: Array<() => void> = [];
+  const harnessConfigs: Record<string, Record<string, unknown>> = opts.harnessConfigs
+    ? structuredClone(opts.harnessConfigs)
+    : { claude: { enabled: true } };
+  const state = {
+    version: "1.0",
+    latest: "1.1",
+    operation: null as Operation | null,
+    enabled: {} as Record<string, boolean>,
+    applied: {} as Record<string, boolean>,
+  };
+  const release = vi.fn(async () => {});
+  const admin = {
+    getLastServerInfoMessage: vi.fn((): { homeDir?: string } => ({ homeDir: "/Users/me" })),
+    inspectProviderInstallation: vi.fn(async (provider: string, _options?: object) => {
+      if (provider === "antigravity") throw new Error("timed out");
+      return {
+        error: null,
+        installation: {
+          canUpdate: true,
+          inspection: { status: "installed", version: state.version },
+        },
+      };
+    }),
+    checkProviderUpdates: vi.fn(async (_provider: string, _options?: object): Promise<object> => ({
+      error: null,
+      updateCheck: { status: state.version === state.latest ? "current" : "available" },
+    })),
+    updateProvider: vi.fn(async (_provider: string): Promise<object> => ({
+      error: null,
+      update: { operation: { status: "running", id: "op-1" } },
+    })),
+    observeProviderUpdates: vi.fn((provider: string) => ({
+      subscribe: (observer: Observer) => {
+        observers.set(provider, observer);
+        observer.snapshot({ update: state.operation ? { operation: state.operation } : null });
+        return () => observers.delete(provider);
+      },
+      release,
+    })),
+  };
+  const providers = {
+    snapshot: vi.fn(async () => ({
+      entries: ["claude", "codex", "antigravity"].map((provider) => ({
+        provider,
+        status: "ready",
+        enabled: state.applied[provider] ?? true,
+      })),
+    })),
+    refresh: vi.fn(async () => {}),
+    diagnostic: vi.fn(async () => ({ diagnostic: "Codex\n  Status: Ready" })),
+    subscribe: vi.fn((handler: () => void) => {
+      onSnapshot.push(handler);
+      return () => {};
+    }),
+  };
+  const config = {
+    get: vi.fn(async () => ({ config: { providers: { ...harnessConfigs } } })),
+    patch: vi.fn(
+      async (patch: {
+        providers?: Record<string, Record<string, unknown>>;
+        removeProviders?: string[];
+      }) => {
+        if (patch.providers) {
+          Object.assign(harnessConfigs, patch.providers);
+          for (const [provider, entry] of Object.entries(patch.providers)) {
+            if (typeof entry.enabled === "boolean") state.enabled[provider] = entry.enabled;
+          }
+        }
+        if (patch.removeProviders) {
+          for (const id of patch.removeProviders) delete harnessConfigs[id];
+        }
+        return { config: { providers: { ...harnessConfigs } } };
+      },
+    ),
+  };
+  const client = { admin, providers, config } as unknown as RenDaemonClient;
+  const progress = (operation: Operation) =>
+    observers
+      .get("codex")
+      ?.update({ type: "provider.installation.update.progress", payload: { operation } });
+  return {
+    store: createHarnessesStore(client),
+    client,
+    admin,
+    providers,
+    config,
+    harnessConfigs,
+    applyConfig: () => Object.assign(state.applied, state.enabled),
+    observers,
+    onSnapshot,
+    state,
+    release,
+    progress,
+  };
+}
+
+describe("createHarnessesStore", () => {
+  it("keeps other harnesses when one fails to inspect, gates first render on all checks, and preserves rows on reload error", async () => {
+    const { store, admin, providers } = setup();
+    const inspect = admin.inspectProviderInstallation.getMockImplementation()!;
+    let answer!: () => void;
+    admin.inspectProviderInstallation.mockImplementation((provider, options) =>
+      provider === "codex"
+        ? new Promise((resolve) => (answer = () => resolve(inspect(provider, options))))
+        : inspect(provider, options),
+    );
+    store.open();
+    await settle();
+    expect([store.harnesses(), store.details().size]).toEqual([null, 0]);
+    answer();
+    await settle();
+    expect(store.harnesses()?.map((h) => h.provider)).toEqual(["antigravity", "claude", "codex"]);
+    expect(store.details().get("antigravity")?.installation).toBeNull();
+    expect(store.details().get("codex")?.updateCheck?.status).toBe("available");
+    expect(store.loadError()).toBeNull();
+
+    providers.snapshot.mockRejectedValueOnce(new Error("offline"));
+    await store.retry();
+    expect([store.harnesses()?.length, store.loadError()]).toEqual([3, "offline"]);
+  });
+
+  it("re-reads once after snapshot interrupts a cold load and checks newly available harnesses", async () => {
+    const { store, admin, providers, onSnapshot } = setup();
+    const check = admin.checkProviderUpdates.getMockImplementation()!;
+    let answer!: () => void;
+    admin.checkProviderUpdates.mockImplementation((provider, options) =>
+      provider === "codex"
+        ? new Promise((resolve) => (answer = () => resolve(check(provider, options))))
+        : check(provider, options),
+    );
+    store.open();
+    await settle();
+    onSnapshot[0]();
+    onSnapshot[0]();
+    await settle();
+    expect(providers.snapshot).toHaveBeenCalledOnce();
+    answer();
+    await settle();
+    expect(providers.snapshot).toHaveBeenCalledTimes(2);
+
+    const list = await providers.snapshot();
+    const unavailable = setup();
+    unavailable.providers.snapshot.mockResolvedValueOnce({
+      entries: list.entries.map((e) =>
+        e.provider === "codex" ? { ...e, status: "unavailable" } : e,
+      ),
+    });
+    unavailable.store.open();
+    await settle();
+    expect(unavailable.admin.checkProviderUpdates).not.toHaveBeenCalledWith(
+      "codex",
+      expect.anything(),
+    );
+    unavailable.admin.checkProviderUpdates.mockClear();
+    unavailable.onSnapshot[0]();
+    await settle();
+    expect(unavailable.admin.checkProviderUpdates.mock.calls).toEqual([
+      ["codex", { refresh: false }],
+    ]);
+  });
+
+  it.each([
+    ["request rejects", () => Promise.reject(new Error("offline"))],
+    ["host refuses", async () => ({ error: "offline", updateCheck: null })],
+    [
+      "check errors",
+      async () => ({ error: null, updateCheck: { status: "error", message: "offline" } }),
+    ],
+  ])("withdraws a cached update on refresh when %s, until retry succeeds", async (_name, fail) => {
+    const { store, admin } = setup();
+    store.open();
+    await settle();
+    expect(canUpdateHarness(store.details().get("codex"))).toBe(true);
+    const check = admin.checkProviderUpdates.getMockImplementation()!;
+    admin.checkProviderUpdates.mockImplementation((provider) =>
+      provider === "codex" ? fail() : check(provider),
+    );
+    await store.refresh();
+    expect(canUpdateHarness(store.details().get("codex"))).toBe(false);
+    expect(store.checkError()).toContain("offline");
+    admin.inspectProviderInstallation.mockImplementation(async () => ({
+      error: null,
+      installation: { canUpdate: true, inspection: { status: "installed", version: "1.0" } },
+    }));
+    admin.checkProviderUpdates.mockImplementation(check);
+    await store.retry();
+    expect([store.checkError(), canUpdateHarness(store.details().get("codex"))]).toEqual([
+      null,
+      true,
+    ]);
+  });
+
+  it("keeps following updates until everyone who opened it has closed it", async () => {
+    const { store, observers } = setup();
+    const closeCanvas = store.open();
+    const closeSettings = store.open();
+    await settle();
+    closeCanvas();
+    expect(observers.size).toBe(2);
+    closeSettings();
+    expect(observers.size).toBe(0);
+  });
+
+  it("tracks update lifecycle, handles already-done/failed/lost/error outcomes, and releases subscriptions on close", async () => {
+    const { store, state, admin, observers, release, progress } = setup();
+    const close = store.open();
+    await settle();
+    expect([store.phases().size, observers.size]).toEqual([0, 2]);
+
+    void store.update("codex");
+    expect(store.phases().get("codex")).toBe("updating");
+    await settle();
+    state.version = "1.1";
+    progress({ status: "succeeded", id: "op-1" });
+    expect(store.phases().get("codex")).toBe("updated");
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(store.phases().has("codex")).toBe(false);
+
+    const failed = setup();
+    failed.store.open();
+    await settle();
+    await failed.store.update("codex");
+    failed.progress({ status: "failed", id: "op-1", message: "boom" });
+    expect(failed.store.phases().size).toBe(0);
+
+    const lost = setup();
+    lost.store.open();
+    await settle();
+    await lost.store.update("codex");
+    lost.observers.get("codex")?.snapshot({ update: null });
+    expect(lost.store.phases().size).toBe(0);
+
+    await lost.store.update("codex");
+    lost.observers.get("codex")?.error(new Error("denied"));
+    expect(lost.store.actionError()).toContain("denied");
+
+    admin.updateProvider.mockResolvedValueOnce({
+      error: null,
+      update: { operation: { status: "failed", id: "op-3", message: "No space left" } },
+    });
+    await store.update("codex");
+    expect(store.actionError()).toContain("No space left");
+
+    close();
+    expect([observers.size, release.mock.calls.length]).toEqual([0, 2]);
+    store.open();
+    expect(store.actionError()).toBeNull();
+  });
+
+  it("rechecks after an update that settled while closed, and stops offering it if the follow-up check fails", async () => {
+    const { store, state, admin } = setup();
+    const close = store.open();
+    await settle();
+    await store.update("codex");
+    close();
+    expect(store.phases().get("codex")).toBe("updating");
+    state.version = "1.1";
+    admin.inspectProviderInstallation.mockClear();
+    store.open();
+    await settle();
+    expect(store.phases().size).toBe(0);
+    expect(admin.inspectProviderInstallation).toHaveBeenCalledWith("codex", { refresh: true });
+
+    const failFollowUp = setup();
+    failFollowUp.store.open();
+    await settle();
+    await failFollowUp.store.update("codex");
+    failFollowUp.admin.checkProviderUpdates.mockRejectedValueOnce(new Error("offline"));
+    failFollowUp.progress({ status: "succeeded", id: "op-1" });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(canUpdateHarness(failFollowUp.store.details().get("codex"))).toBe(false);
+  });
+
+  it("caches diagnostics per harness until snapshot changes or harness toggles, and retries after error", async () => {
+    const { store, providers, onSnapshot } = setup();
+    store.open();
+    await settle();
+    await store.diagnostic("codex");
+    await store.diagnostic("claude");
+    await store.diagnostic("codex");
+    expect(providers.diagnostic).toHaveBeenCalledTimes(2);
+
+    onSnapshot[0]();
+    await settle();
+    await store.diagnostic("codex");
+    expect(providers.diagnostic).toHaveBeenCalledTimes(2);
+
+    const list = await providers.snapshot();
+    providers.snapshot.mockResolvedValue({
+      entries: list.entries.map((e) =>
+        e.provider === "codex" ? { ...e, status: "error", error: "auth" } : e,
+      ),
+    });
+    onSnapshot[0]();
+    await settle();
+    await store.diagnostic("codex");
+    expect(providers.diagnostic).toHaveBeenCalledTimes(3);
+
+    const toggled = setup();
+    toggled.store.open();
+    await settle();
+    await toggled.store.diagnostic("codex");
+    const turnedOff = toggled.store.setEnabled("codex", false);
+    toggled.applyConfig();
+    await turnedOff;
+    await toggled.store.diagnostic("codex");
+    expect(toggled.providers.diagnostic).toHaveBeenCalledTimes(2);
+
+    const fresh = setup();
+    fresh.providers.diagnostic.mockRejectedValueOnce(new Error("offline"));
+    await expect(fresh.store.diagnostic("codex")).rejects.toThrow("offline");
+    expect(await fresh.store.diagnostic("codex")).toContain("Ready");
+  });
+
+  it("holds harness enable switch until snapshot agrees, ignores double-flip, and scopes errors", async () => {
+    const { store, config, providers, applyConfig, onSnapshot } = setup();
+    store.open();
+    await settle();
+    const done = store.setEnabled("codex", false);
+    expect(store.switching().get("codex")).toBe(false);
+    await done;
+    expect(config.patch).toHaveBeenCalledWith({ providers: { codex: { enabled: false } } });
+    expect(store.harnesses()?.find((h) => h.provider === "codex")?.enabled).toBe(true);
+    applyConfig();
+    onSnapshot.forEach((fn) => fn());
+    await settle();
+    expect(store.harnesses()?.find((h) => h.provider === "codex")?.enabled).toBe(false);
+    expect(store.switching().has("codex")).toBe(false);
+
+    config.patch.mockRejectedValueOnce(new Error("locked"));
+    const first = store.setEnabled("claude", false);
+    await store.setEnabled("claude", true);
+    await first;
+    expect(store.actionErrorFor("claude")).toContain("locked");
+    expect(store.actionErrorFor("codex")).toBeNull();
+
+    providers.refresh.mockRejectedValueOnce(new Error("offline"));
+    await store.refresh();
+    expect(store.actionErrorFor("codex")).toContain("offline");
+    expect(store.actionErrorFor("claude")).toContain("offline");
+  });
+
+  it("shares store per client and separates syncGlobalRegistry: false stores", () => {
+    const client = setup().client;
+    expect(getHarnessesStore(client)).toBe(getHarnessesStore(client));
+    expect(getHarnessesStore(client)).not.toBe(setup().client && getHarnessesStore(setup().client));
+    const scoped = getHarnessesStore(client, { syncGlobalRegistry: false });
+    expect(getHarnessesStore(client, { syncGlobalRegistry: false })).toBe(scoped);
+    expect(getHarnessesStore(client)).not.toBe(scoped);
+  });
+
+  it("adds/removes accounts with tilde expansion, blocks directory collisions, and skips global registry sync when opted out", async () => {
+    const { store, config, admin } = setup({
+      harnessConfigs: {
+        codex: { enabled: true, env: { CODEX_HOME: "/Users/me/.codex-default" } },
+        "codex-work": {
+          extends: "codex",
+          label: "Work",
+          env: { CODEX_HOME: "/Users/me/.codex-work" },
+        },
+      },
+    });
+
+    store.open();
+    await settle();
+    expect((await store.addAccount("codex", { name: "Dup", configDir: "~/.codex" })).ok).toBe(
+      false,
+    );
+    expect(
+      (await store.addAccount("codex", { name: "Dup", configDir: "~/.codex-default" })).ok,
+    ).toBe(false);
+    expect(
+      (await store.addAccount("codex", { name: "Dot", configDir: "~/.codex-work/." })).ok,
+    ).toBe(false);
+    expect(
+      await store.addAccount("codex", { name: "Work!", configDir: "~/.codex-work-2" }),
+    ).toEqual({
+      ok: true,
+      id: "codex-work-2",
+      configDir: "/Users/me/.codex-work-2",
+    });
+    expect(await store.removeAccount("codex", "codex-work-2", "Work!")).toBe(true);
+    expect(config.patch).toHaveBeenLastCalledWith({ removeProviders: ["codex-work-2"] });
+
+    admin.getLastServerInfoMessage.mockReturnValue({});
+    expect(
+      (await store.addAccount("codex", { name: "NoHome", configDir: "~/.codex-personal" })).ok,
+    ).toBe(false);
+
+    setRegisteredAlternateAccounts([
+      { id: "claude-primary", parentHarnessId: "claude", label: "Primary", enabled: true },
+    ]);
+    const remote = setup({
+      harnessConfigs: {
+        claude: { enabled: true },
+        "claude-remote": {
+          extends: "claude",
+          label: "Remote",
+          enabled: true,
+          env: { CLAUDE_CONFIG_DIR: "/home/ml/.claude-remote" },
+        },
+      },
+    });
+    const remoteStore = createHarnessesStore(remote.client, { syncGlobalRegistry: false });
+    const close = remoteStore.open();
+    await settle();
+    expect(remoteStore.accounts().map((a) => a.id)).toEqual(["claude-remote"]);
+    expect(registeredAlternateAccounts().map((a) => a.id)).toEqual(["claude-primary"]);
+    close();
+  });
+
+  it("returns from addAccount before background probe finishes and guards verifyAccountSignIn against staleness, removal, and close", async () => {
+    const { store, providers } = setup({
+      harnessConfigs: {
+        claude: { enabled: true },
+        "claude-work": {
+          extends: "claude",
+          label: "Work",
+          env: { CLAUDE_CONFIG_DIR: "/Users/me/.claude-work" },
+        },
+      },
+    });
+    const refreshResolvers: Array<() => void> = [];
+    providers.refresh.mockImplementation(
+      () => new Promise<void>((resolve) => refreshResolvers.push(resolve)),
+    );
+    const close = store.open();
+    await settle();
+
+    let usageReports: UsageReportEntry[] = [];
+    const sync = vi.fn(async () => {});
+    const added = await store.addAccount(
+      "claude",
+      { name: "Extra", configDir: "~/.claude-extra" },
+      { sync, getUsageReports: () => usageReports },
+    );
+    expect(added.ok).toBe(true);
+    expect(store.accountStates().get("claude-extra")).toEqual({ kind: "setting_up" });
+    expect(sync).not.toHaveBeenCalled();
+    refreshResolvers.shift()!();
+    await settle();
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(store.accountStates().get("claude-extra")).toEqual({
+      kind: "not_signed_in",
+      afterSignIn: false,
+    });
+
+    const stale = store.verifyAccountSignIn("claude", "claude-work", {
+      sync: async () => {},
+      getUsageReports: () => [],
+    });
+    const newer = store.verifyAccountSignIn("claude", "claude-work", {
+      sync: async () => {
+        usageReports = [usageOk("claude-work")];
+      },
+      getUsageReports: () => usageReports,
+    });
+    refreshResolvers[1]();
+    await newer;
+    expect(store.accountStates().get("claude-work")).toEqual({
+      kind: "signed_in",
+      highlight: true,
+    });
+    refreshResolvers[0]();
+    await stale;
+    expect(store.accountStates().get("claude-work")).toEqual({
+      kind: "signed_in",
+      highlight: true,
+    });
+    await vi.advanceTimersByTimeAsync(SIGNED_IN_LINGER_MS);
+    expect(store.accountStates().get("claude-work")).toEqual({
+      kind: "signed_in",
+      highlight: false,
+    });
+
+    const pendingBeforeRemove = store.verifyAccountSignIn("claude", "claude-work", {
+      sync: async () => {},
+      getUsageReports: () => usageReports,
+    });
+    const pendingRefresh = refreshResolvers.at(-1)!;
+    providers.refresh.mockResolvedValueOnce(undefined);
+    expect(await store.removeAccount("claude", "claude-work", "Work")).toBe(true);
+    pendingRefresh();
+    await pendingBeforeRemove;
+    expect(store.accountStates().has("claude-work")).toBe(false);
+
+    close();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("preserves forced detail checks when a snapshot notification supersedes manual refresh", async () => {
+    const { store, admin, providers, onSnapshot, state } = setup();
+    const close = store.open();
+    await settle();
+    expect(store.details().get("codex")?.updateCheck?.status).toBe("available");
+
+    const snapImpl = providers.snapshot.getMockImplementation()!;
+    const pendingSnapshots: Array<() => void> = [];
+    providers.snapshot.mockImplementation(
+      () => new Promise((resolve) => pendingSnapshots.push(() => resolve(snapImpl()))),
+    );
+    state.version = "1.1";
+
+    const refreshing = store.refresh();
+    await settle();
+    expect(pendingSnapshots).toHaveLength(1);
+
+    onSnapshot[0]();
+    await settle();
+    expect(pendingSnapshots).toHaveLength(2);
+
+    pendingSnapshots[0]();
+    await settle();
+    pendingSnapshots[1]();
+    await refreshing;
+
+    const codexChecks = admin.checkProviderUpdates.mock.calls
+      .filter(([provider]) => provider === "codex")
+      .map(([, opts]) =>
+        opts && typeof opts === "object" && "refresh" in opts ? opts.refresh : undefined,
+      );
+    expect(codexChecks).toEqual([false, true]);
+    expect(store.details().get("codex")?.updateCheck?.status).toBe("current");
+    close();
+  });
+});

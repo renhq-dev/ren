@@ -1,0 +1,991 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import http from "node:http";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import zlib from "node:zlib";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRenServer, parseCliArgs } from "./index.ts";
+import { parseByteRange } from "./localMediaRoutes.ts";
+import { instantiateVisualDoc, prepareVisualDoc } from "../src/lib/visuals/visualDocs.ts";
+
+function httpRequest(
+  port: number,
+  reqPath: string,
+  options: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+  } = {},
+): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port,
+        path: reqPath,
+        method: options.method ?? "GET",
+        headers: options.headers,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks),
+          }),
+        );
+      },
+    );
+    req.on("error", reject);
+    if (options.body !== undefined) req.write(options.body);
+    req.end();
+  });
+}
+
+describe("standalone ren server", () => {
+  let tmpRoot: string;
+  let appDir: string;
+  let stateDir: string;
+  let imageDir: string;
+  let daemonServer: http.Server;
+  let daemonPort: number;
+  let lastDaemonUpgradeHeaders: http.IncomingHttpHeaders | null;
+  let ren: { server: http.Server; close: () => Promise<void> };
+  let port: number;
+  let openCalls: string[][];
+
+  beforeEach(async () => {
+    tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-server-test-"));
+    appDir = path.join(tmpRoot, "app");
+    stateDir = path.join(tmpRoot, "state");
+    imageDir = path.join(tmpRoot, "images");
+    await Promise.all([
+      fsp.mkdir(path.join(appDir, "assets"), { recursive: true }),
+      fsp.mkdir(stateDir, { recursive: true }),
+      fsp.mkdir(imageDir, { recursive: true }),
+    ]);
+
+    await fsp.writeFile(path.join(appDir, "index.html"), "<!doctype html><div id='root'>ok</div>");
+    await fsp.writeFile(
+      path.join(appDir, "assets", "app-abc123.js"),
+      `export const payload = "${"x".repeat(2048)}";`,
+    );
+
+    lastDaemonUpgradeHeaders = null;
+    openCalls = [];
+    daemonServer = http.createServer();
+    daemonServer.on("upgrade", (req, socket) => {
+      lastDaemonUpgradeHeaders = req.headers;
+      socket.write(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+      );
+      socket.on("data", (chunk) => {
+        socket.write(Buffer.concat([Buffer.from("echo:"), chunk]));
+      });
+      socket.on("end", () => socket.end());
+    });
+    await new Promise<void>((resolve) => daemonServer.listen(0, "127.0.0.1", resolve));
+    const dAddr = daemonServer.address() as net.AddressInfo;
+    daemonPort = dAddr.port;
+
+    ren = createRenServer({
+      appDir,
+      daemonUrl: `ws://127.0.0.1:${daemonPort}`,
+      stateDir,
+      allowedImageRoots: [imageDir],
+      allowedHosts: [".ts.net", ".local", "ren-box"],
+      openLocal: async (args) => {
+        openCalls.push([...args]);
+      },
+    });
+    await new Promise<void>((resolve) => ren.server.listen(0, "127.0.0.1", resolve));
+    const addr = ren.server.address() as net.AddressInfo;
+    port = addr.port;
+  });
+
+  afterEach(async () => {
+    await ren.close();
+    await new Promise<void>((resolve) => {
+      daemonServer.close(() => resolve());
+      daemonServer.closeAllConnections();
+    });
+    await fsp.rm(tmpRoot, { recursive: true, force: true });
+  });
+
+  it("rejects unsupported secure daemon URL schemes", () => {
+    expect(() => createRenServer({ appDir, daemonUrl: "wss://127.0.0.1:6768" })).toThrow(
+      /Unsupported daemon URL scheme/,
+    );
+  });
+
+  it("proxies /ws to REN_DAEMON_URL when started from the command line", async () => {
+    const child = spawn(
+      process.execPath,
+      [path.join(import.meta.dirname, "index.ts"), "--port", "0", "--appDir", appDir],
+      {
+        env: { ...process.env, REN_DAEMON_URL: `ws://127.0.0.1:${daemonPort}` },
+        stdio: ["ignore", "pipe", "inherit"],
+      },
+    );
+    try {
+      const childPort = await new Promise<number>((resolve, reject) => {
+        let out = "";
+        child.stdout.on("data", (chunk: Buffer) => {
+          out += chunk.toString("utf8");
+          const match = /listening on http:\/\/127\.0\.0\.1:(\d+) \(daemon (\S+)\)/.exec(out);
+          if (match) {
+            expect(match[2]).toBe(`ws://127.0.0.1:${daemonPort}`);
+            resolve(Number(match[1]));
+          }
+        });
+        child.once("exit", (code) => reject(new Error(`server exited with ${code}`)));
+      });
+      const reply = await new Promise<string>((resolve, reject) => {
+        const socket = net.connect(childPort, "127.0.0.1", () => {
+          socket.write(
+            [
+              "GET /ws HTTP/1.1",
+              `Host: 127.0.0.1:${childPort}`,
+              "Upgrade: websocket",
+              "Connection: Upgrade",
+              "",
+              "",
+            ].join("\r\n"),
+          );
+        });
+        socket.once("data", (chunk) => {
+          socket.destroy();
+          resolve(chunk.toString("utf8"));
+        });
+        socket.on("error", reject);
+      });
+      expect(reply).toContain("101 Switching Protocols");
+      expect(lastDaemonUpgradeHeaders?.host).toBe(`127.0.0.1:${daemonPort}`);
+    } finally {
+      child.kill();
+    }
+  });
+
+  it("refuses to start on REN_DAEMON_URL port 0 instead of reaching another daemon", async () => {
+    const child = spawn(
+      process.execPath,
+      [path.join(import.meta.dirname, "index.ts"), "--port", "0", "--appDir", appDir],
+      {
+        env: { ...process.env, REN_DAEMON_URL: "ws://127.0.0.1:0" },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString("utf8")));
+    child.stderr.on("data", (chunk: Buffer) => (err += chunk.toString("utf8")));
+    const code = await new Promise<number | null>((resolve) => child.once("exit", resolve));
+    expect(code).toBe(1);
+    expect(out).not.toContain("listening");
+    expect(err).toContain("REN_DAEMON_URL Daemon URL needs a host and a port above 0");
+  });
+
+  it("brackets an IPv6 daemon host in the upgrade Host header", async () => {
+    const v6Daemon = http.createServer();
+    let v6Host: string | undefined;
+    v6Daemon.on("upgrade", (req, socket) => {
+      v6Host = req.headers.host;
+      socket.end(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+      );
+    });
+    await new Promise<void>((resolve) => v6Daemon.listen(0, "::1", resolve));
+    const v6Port = (v6Daemon.address() as net.AddressInfo).port;
+    const v6Ren = createRenServer({ appDir, daemonUrl: `ws://[::1]:${v6Port}` });
+    await new Promise<void>((resolve) => v6Ren.server.listen(0, "127.0.0.1", resolve));
+    const renPort = (v6Ren.server.address() as net.AddressInfo).port;
+    try {
+      const reply = await new Promise<string>((resolve, reject) => {
+        const socket = net.connect(renPort, "127.0.0.1", () => {
+          socket.write(
+            [
+              "GET /ws HTTP/1.1",
+              `Host: 127.0.0.1:${renPort}`,
+              "Upgrade: websocket",
+              "Connection: Upgrade",
+              "",
+              "",
+            ].join("\r\n"),
+          );
+        });
+        socket.once("data", (chunk) => {
+          socket.destroy();
+          resolve(chunk.toString("utf8"));
+        });
+        socket.on("error", reject);
+      });
+      expect(reply).toContain("101 Switching Protocols");
+      expect(v6Host).toBe(`[::1]:${v6Port}`);
+    } finally {
+      await v6Ren.close();
+      await new Promise<void>((resolve) => v6Daemon.close(() => resolve()));
+    }
+  });
+
+  it("enforces allowed Host headers on HTTP and /ws upgrades", async () => {
+    const blockedHttp = await httpRequest(port, "/api/daemon", {
+      headers: { Host: "evil.test:5173", Origin: "http://evil.test:5173" },
+    });
+    expect(blockedHttp.status).toBe(403);
+
+    const allowedTailnet = await httpRequest(port, "/api/daemon", {
+      headers: { Host: "mac.tailnet.ts.net:5173", Origin: "https://mac.tailnet.ts.net:5173" },
+    });
+    expect(allowedTailnet.status).toBe(200);
+
+    const blockedWs = await new Promise<string>((resolve, reject) => {
+      const sock = net.connect(port, "127.0.0.1");
+      let buf = "";
+      sock.on("connect", () => {
+        sock.write(
+          [
+            "GET /ws HTTP/1.1",
+            "Host: evil.test:5173",
+            "Origin: http://evil.test:5173",
+            "Upgrade: websocket",
+            "Connection: Upgrade",
+            "",
+            "",
+          ].join("\r\n"),
+        );
+      });
+      sock.on("data", (chunk) => {
+        buf += chunk.toString("utf8");
+      });
+      sock.on("close", () => resolve(buf));
+      sock.on("error", reject);
+    });
+    expect(blockedWs).toBe("");
+  });
+
+  it("serves static files, SPA fallback, immutable assets, compression, 304 ETag, and blocks escapes", async () => {
+    const indexRes = await httpRequest(port, "/thread/123");
+    expect(indexRes.status).toBe(200);
+    expect(indexRes.headers["cache-control"]).toBe("no-cache");
+    expect(indexRes.body.toString("utf8")).toContain("id='root'");
+
+    const missingAsset = await httpRequest(port, "/assets/missing.js");
+    expect(missingAsset.status).toBe(404);
+
+    const encodedTraversal = await httpRequest(port, "/%2e%2e/secret.txt");
+    expect(encodedTraversal.status).toBe(404);
+
+    const outsideSecret = path.join(tmpRoot, "secret.txt");
+    await fsp.writeFile(outsideSecret, "secret");
+    await fsp.symlink(outsideSecret, path.join(appDir, "escape.txt"));
+    const symlinkRes = await httpRequest(port, "/escape.txt");
+    expect(symlinkRes.status).toBe(404);
+
+    const assetRes = await httpRequest(port, "/assets/app-abc123.js", {
+      headers: { "Accept-Encoding": "br, gzip" },
+    });
+    expect(assetRes.status).toBe(200);
+    expect(assetRes.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    expect(assetRes.headers["content-encoding"]).toBe("br");
+    expect(assetRes.headers["vary"]).toContain("Accept-Encoding");
+    expect(assetRes.headers["etag"]).toMatch(/^W\/"/);
+    expect(zlib.brotliDecompressSync(assetRes.body).toString("utf8")).toContain(
+      "export const payload",
+    );
+
+    const notModified = await httpRequest(port, "/assets/app-abc123.js", {
+      headers: { "If-None-Match": String(assetRes.headers["etag"]) },
+    });
+    expect(notModified.status).toBe(304);
+    expect(notModified.body.length).toBe(0);
+    expect(notModified.headers["vary"]).toBe("Accept-Encoding");
+
+    const head = await httpRequest(port, "/assets/app-abc123.js", {
+      method: "HEAD",
+      headers: { "Accept-Encoding": "br" },
+    });
+    expect([head.status, head.headers["content-length"], head.body.length]).toEqual([
+      200,
+      undefined,
+      0,
+    ]);
+
+    const small = await httpRequest(port, "/", { headers: { "Accept-Encoding": "br" } });
+    expect([small.headers["content-encoding"], small.headers["vary"]]).toEqual([
+      undefined,
+      "Accept-Encoding",
+    ]);
+  });
+
+  it("identifies itself as ren through /api/daemon", async () => {
+    const forbidden = await httpRequest(port, "/api/daemon", {
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(forbidden.status).toBe(403);
+    const probe = await httpRequest(port, "/api/daemon");
+    expect(probe.headers["content-type"]).toContain("application/json");
+    expect(JSON.parse(probe.body.toString("utf8"))).toEqual({
+      address: `127.0.0.1:${daemonPort}`,
+    });
+    expect((await httpRequest(port, "/api/daemon", { method: "PUT", body: "{}" })).status).toBe(
+      405,
+    );
+  });
+
+  const putVoice = (body: string, headers: Record<string, string> = {}) =>
+    httpRequest(port, "/api/voice-config", {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: `http://127.0.0.1:${port}`,
+        ...headers,
+      },
+      body,
+    });
+
+  const openChunkedPut = (firstChunk: string) => {
+    const socket = net.connect(port, "127.0.0.1");
+    let received = "";
+    socket.on("data", (chunk) => {
+      received += chunk.toString("utf8");
+    });
+    const closed = new Promise<string>((resolve, reject) => {
+      socket.on("close", () => resolve(received));
+      socket.on("error", reject);
+    });
+    socket.write(
+      [
+        "PUT /api/voice-config HTTP/1.1",
+        `Host: 127.0.0.1:${port}`,
+        `Origin: http://127.0.0.1:${port}`,
+        "Content-Type: application/json",
+        "Transfer-Encoding: chunked",
+        "",
+        `${Buffer.byteLength(firstChunk).toString(16)}\r\n${firstChunk}\r\n`,
+      ].join("\r\n"),
+    );
+    return { socket, closed };
+  };
+
+  it.each(["Content-Length", "chunked"])(
+    "answers an oversized %s PUT with 413 and keeps saving",
+    async (framing) => {
+      const body = "x".repeat(8 * 1024 * 1024);
+      const oversized = await putVoice(
+        body,
+        framing === "chunked" ? {} : { "Content-Length": String(body.length) },
+      );
+      expect(oversized.status).toBe(413);
+      expect((await putVoice('{"engine":"host"}')).status).toBe(200);
+    },
+  );
+
+  it("answers and hangs up on an oversized PUT that never finishes", async () => {
+    const { closed } = openChunkedPut("x".repeat(300 * 1024));
+    expect(await closed).toMatch(/^HTTP\/1\.1 413 /);
+  });
+
+  it("keeps saving while an unfinished PUT holds its socket open, and after it drops", async () => {
+    const stalled = openChunkedPut('{"engine":');
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await putVoice('{"engine":"host"}')).status).toBe(200);
+    expect(stalled.socket.destroyed).toBe(false);
+
+    stalled.socket.destroy();
+    await stalled.closed;
+    expect((await putVoice('{"engine":"host"}')).status).toBe(200);
+  });
+
+  it("rejects malformed JSON", async () => {
+    expect((await putVoice('{"engine":')).status).toBe(400);
+  });
+
+  it("serves generated avif and bmp images from local-image", async () => {
+    for (const [file, type] of [
+      ["gen.avif", "image/avif"],
+      ["gen.bmp", "image/bmp"],
+    ]) {
+      const imagePath = path.join(imageDir, file);
+      await fsp.writeFile(imagePath, "img");
+      const res = await httpRequest(port, `/local-image?path=${encodeURIComponent(imagePath)}`);
+      expect(res.status).toBe(200);
+      expect(res.headers["content-type"]).toBe(type);
+      expect(res.body.toString("utf8")).toBe("img");
+    }
+  });
+
+  it("enforces local-image / local-visual root and CSP guards", async () => {
+    const svgPath = path.join(imageDir, "icon.svg");
+    await fsp.writeFile(svgPath, "<svg></svg>");
+    const svgRes = await httpRequest(port, `/local-image?path=${encodeURIComponent(svgPath)}`);
+    expect(svgRes.status).toBe(200);
+    expect(svgRes.headers["content-security-policy"]).toBe("sandbox");
+    expect(svgRes.headers["x-content-type-options"]).toBe("nosniff");
+
+    const outsideImg = path.join(tmpRoot, "secret.png");
+    await fsp.writeFile(outsideImg, "nope");
+    const blockedImg = await httpRequest(
+      port,
+      `/local-image?path=${encodeURIComponent(outsideImg)}`,
+    );
+    expect(blockedImg.status).toBe(403);
+
+    await fsp.mkdir(path.join(stateDir, "visuals"), { recursive: true });
+    const visPath = path.join(stateDir, "visuals", "chart.html");
+    await fsp.writeFile(visPath, "<html><body><p>hi</p></body></html>");
+    const badTok = await httpRequest(
+      port,
+      `/local-visual?path=${encodeURIComponent(visPath)}&token=bad!`,
+    );
+    expect(badTok.status).toBe(400);
+
+    const visRes = await httpRequest(
+      port,
+      `/local-visual?path=${encodeURIComponent(visPath)}&token=abcdef1234`,
+    );
+    expect(visRes.status).toBe(200);
+    expect(visRes.headers["content-security-policy"]).toBe(
+      "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'",
+    );
+    expect(visRes.body.toString("utf8")).toContain('var T="abcdef1234"');
+  });
+
+  it("serves a visual that caches as srcdoc with the same CSP and a fresh mount token", async () => {
+    await fsp.mkdir(path.join(stateDir, "visuals"), { recursive: true });
+    const visPath = path.join(stateDir, "visuals", "plan-1a2b.html");
+    await fsp.writeFile(
+      visPath,
+      "<!DOCTYPE html><html><head></head><body><p>abcdef1234</p></body></html>",
+    );
+    const fetchToken = "0f0f0f0f-1111-4222-8333-444455556666";
+    const res = await httpRequest(
+      port,
+      `/local-visual?path=${encodeURIComponent(visPath)}&token=${fetchToken}`,
+    );
+    const csp = String(res.headers["content-security-policy"]);
+    const jsdom: string = "jsdom";
+    const { JSDOM } = (await import(jsdom)) as {
+      JSDOM: new (html: string) => { window: { DOMParser: unknown } };
+    };
+    vi.stubGlobal("DOMParser", new JSDOM("").window.DOMParser);
+    const template = prepareVisualDoc(res.body.toString("utf8"), csp, fetchToken);
+    expect(template).not.toBeNull();
+    const html = instantiateVisualDoc(template!, "abcdef12-0000-4000-8000-000000000001");
+    const directives = csp
+      .split(";")
+      .map((d) => d.trim())
+      .filter((d) => !d.startsWith("sandbox"));
+    expect(
+      html.startsWith(
+        `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${directives.join("; ")}">`,
+      ),
+    ).toBe(true);
+    expect(html).toContain('var T="abcdef12-0000-4000-8000-000000000001"');
+    expect(html).not.toContain(fetchToken);
+    expect(html).toContain("<p>abcdef1234</p>");
+  });
+
+  it("serves /local-visual only from the state directory's visuals folder", async () => {
+    const renDir = path.join(stateDir, "visuals");
+    const otherDir = path.join(stateDir, "other/visuals");
+    await Promise.all([renDir, otherDir].map((dir) => fsp.mkdir(dir, { recursive: true })));
+    const visual = (file: string) =>
+      httpRequest(port, `/local-visual?path=${encodeURIComponent(file)}&token=abcdef1234`);
+
+    await fsp.writeFile(path.join(renDir, "a.html"), "<p>ren</p>");
+    await fsp.writeFile(path.join(otherDir, "b.html"), "<p>other</p>");
+    const fromRen = await visual(path.join(renDir, "a.html"));
+    expect(fromRen.status).toBe(200);
+    expect(fromRen.headers["x-content-type-options"]).toBe("nosniff");
+    expect(fromRen.headers["content-security-policy"]).toContain("default-src 'none'");
+    expect(fromRen.headers["content-security-policy"]).toContain("connect-src 'none'");
+    expect(fromRen.body.toString("utf8")).toContain("<p>ren</p>");
+    expect((await visual(path.join(otherDir, "b.html"))).status).toBe(403);
+
+    await fsp.writeFile(path.join(stateDir, "loose.html"), "<p>loose</p>");
+    expect((await visual(path.join(stateDir, "loose.html"))).status).toBe(403);
+    expect((await visual(`${renDir}/../loose.html`)).status).toBe(403);
+    await fsp.writeFile(path.join(renDir, "notes.txt"), "text");
+    expect((await visual(path.join(renDir, "notes.txt"))).status).toBe(403);
+    await fsp.symlink(path.join(stateDir, "loose.html"), path.join(renDir, "link.html"));
+    expect((await visual(path.join(renDir, "link.html"))).status).toBe(403);
+    await fsp.mkdir(path.join(renDir, "dir.html"));
+    expect((await visual(path.join(renDir, "dir.html"))).status).toBe(403);
+    expect((await visual(path.join(renDir, "missing.html"))).status).toBe(404);
+  });
+
+  it("reports the daemon address it proxies to and how it runs, uncached behind the origin and method guards", async () => {
+    const res = await httpRequest(port, "/api/daemon", {
+      headers: { Origin: `http://127.0.0.1:${port}` },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(JSON.parse(res.body.toString("utf8"))).toEqual({ address: `127.0.0.1:${daemonPort}` });
+    expect(
+      (await httpRequest(port, "/api/daemon", { headers: { Origin: "https://evil.example" } }))
+        .status,
+    ).toBe(403);
+    expect((await httpRequest(port, "/api/daemon", { method: "POST" })).status).toBe(405);
+
+    const v6 = createRenServer({
+      appDir,
+      stateDir,
+      daemonUrl: "ws://[::1]:6790",
+      serverMode: "service",
+    });
+    await new Promise<void>((resolve) => v6.server.listen(0, "127.0.0.1", resolve));
+    try {
+      const reply = await httpRequest((v6.server.address() as net.AddressInfo).port, "/api/daemon");
+      expect(JSON.parse(reply.body.toString("utf8"))).toEqual({
+        address: "[::1]:6790",
+        serverMode: "service",
+      });
+    } finally {
+      await v6.close();
+    }
+  });
+
+  it("serves the deployed bundle manifest uncached behind the origin and method guards", async () => {
+    const manifestFile = path.join(appDir, "manifest.json");
+    const manifest = {
+      bundleId: "a1b2c3d-mj8k2l3x7f",
+      builtAt: "2026-12-16T10:00:00.000Z",
+      minNativeApi: 1,
+      appVersion: "0.0.1",
+    };
+    const get = (headers: Record<string, string> = {}) =>
+      httpRequest(port, "/api/bundle-manifest", { headers });
+
+    const missing = await get();
+    expect(missing.status).toBe(404);
+    expect(missing.body.toString("utf8")).not.toContain("<div id='root'>");
+
+    await fsp.writeFile(manifestFile, JSON.stringify(manifest));
+    const res = await get({ Origin: `http://127.0.0.1:${port}` });
+    expect(res.status).toBe(200);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.headers["content-type"]).toBe("application/json; charset=utf-8");
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    expect(JSON.parse(res.body.toString("utf8"))).toEqual(manifest);
+
+    await fsp.writeFile(manifestFile, JSON.stringify({ ...manifest, bundleId: "next" }));
+    expect(JSON.parse((await get()).body.toString("utf8"))).toMatchObject({ bundleId: "next" });
+
+    expect((await get({ Origin: "https://evil.example" })).status).toBe(403);
+    expect((await httpRequest(port, "/api/bundle-manifest", { method: "POST" })).status).toBe(405);
+    expect((await httpRequest(port, "/api/bundle-manifest", { method: "HEAD" })).status).toBe(405);
+
+    await fsp.writeFile(manifestFile, "{ nope");
+    expect((await get()).status).toBe(404);
+    await fsp.writeFile(manifestFile, JSON.stringify({ ...manifest, minNativeApi: "1" }));
+    expect((await get()).status).toBe(404);
+  });
+
+  it("serves a fixed bundle manifest when one is given", async () => {
+    const manifest = {
+      bundleId: "dev-1",
+      builtAt: "2026-12-16T10:00:00.000Z",
+      minNativeApi: 1,
+      appVersion: "0.0.1",
+    };
+    const fixed = createRenServer({ appDir, bundleManifest: manifest });
+    await new Promise<void>((resolve) => fixed.server.listen(0, "127.0.0.1", resolve));
+    try {
+      await fsp.writeFile(
+        path.join(appDir, "manifest.json"),
+        JSON.stringify({ ...manifest, bundleId: "other" }),
+      );
+      const res = await httpRequest(
+        (fixed.server.address() as net.AddressInfo).port,
+        "/api/bundle-manifest",
+      );
+      expect(JSON.parse(res.body.toString("utf8"))).toEqual(manifest);
+    } finally {
+      await fixed.close();
+    }
+  });
+
+  it("serves media from the state directory's ren uploads but never opens it outside the local roots", async () => {
+    const uploadDir = path.join(stateDir, "daemon", "uploads", "upload_clip");
+    await fsp.mkdir(uploadDir, { recursive: true });
+    const clip = path.join(uploadDir, "Screen Recording.mp4");
+    await fsp.writeFile(clip, Buffer.alloc(64, 1));
+    await fsp.writeFile(path.join(uploadDir, "old.ogv"), Buffer.alloc(8, 1));
+    await fsp.writeFile(path.join(uploadDir, "shot.png"), Buffer.alloc(8, 1));
+
+    const video = await httpRequest(port, `/local-video?path=${encodeURIComponent(clip)}`, {
+      headers: { Range: "bytes=0-15" },
+    });
+    expect(video.status).toBe(206);
+    expect(video.headers["content-type"]).toBe("video/mp4");
+    const ogv = await httpRequest(
+      port,
+      `/local-video?path=${encodeURIComponent(path.join(uploadDir, "old.ogv"))}`,
+    );
+    expect(ogv.headers["content-type"]).toBe("video/ogg");
+    const image = await httpRequest(
+      port,
+      `/local-image?path=${encodeURIComponent(path.join(uploadDir, "shot.png"))}`,
+    );
+    expect(image.status).toBe(200);
+
+    const outside = path.join(stateDir, "daemon", "clip.mp4");
+    await fsp.writeFile(outside, Buffer.alloc(8, 1));
+    expect(
+      (await httpRequest(port, `/local-video?path=${encodeURIComponent(outside)}`)).status,
+    ).toBe(403);
+
+    const open = await httpRequest(port, "/api/open-local", {
+      method: "POST",
+      headers: { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ path: clip }),
+    });
+    expect(open.status).toBe(403);
+    expect(openCalls).toEqual([]);
+  });
+
+  it("streams /local-video with byte ranges, HEAD, and the local root guard", async () => {
+    const videoPath = path.join(imageDir, "clip.mp4");
+    const bytes = Buffer.from(Array.from({ length: 4096 }, (_, i) => i % 251));
+    await fsp.writeFile(videoPath, bytes);
+    const url = `/local-video?path=${encodeURIComponent(videoPath)}`;
+
+    const full = await httpRequest(port, url, { headers: { "Accept-Encoding": "gzip, br" } });
+    expect(full.status).toBe(200);
+    expect(full.headers["content-type"]).toBe("video/mp4");
+    expect(full.headers["accept-ranges"]).toBe("bytes");
+    expect(full.headers["content-length"]).toBe("4096");
+    expect(full.headers["content-encoding"]).toBeUndefined();
+    expect(full.headers["cache-control"]).toContain("no-transform");
+    expect(full.headers["x-content-type-options"]).toBe("nosniff");
+    expect(full.body.equals(bytes)).toBe(true);
+
+    const partial = await httpRequest(port, url, { headers: { Range: "bytes=100-199" } });
+    expect(partial.status).toBe(206);
+    expect(partial.headers["content-range"]).toBe("bytes 100-199/4096");
+    expect(partial.headers["content-length"]).toBe("100");
+    expect(partial.body.equals(bytes.subarray(100, 200))).toBe(true);
+
+    const open = await httpRequest(port, url, { headers: { Range: "bytes=4000-" } });
+    expect(open.status).toBe(206);
+    expect(open.headers["content-range"]).toBe("bytes 4000-4095/4096");
+    expect(open.body.equals(bytes.subarray(4000))).toBe(true);
+
+    const suffix = await httpRequest(port, url, { headers: { Range: "bytes=-96" } });
+    expect(suffix.status).toBe(206);
+    expect(suffix.headers["content-range"]).toBe("bytes 4000-4095/4096");
+    expect(suffix.body.equals(bytes.subarray(4000))).toBe(true);
+
+    const unsatisfiable = await httpRequest(port, url, { headers: { Range: "bytes=5000-6000" } });
+    expect(unsatisfiable.status).toBe(416);
+    expect(unsatisfiable.headers["content-range"]).toBe("bytes */4096");
+
+    const satisfiableMultipart = await httpRequest(port, url, {
+      headers: { Range: "bytes=0-1,5000-" },
+    });
+    expect(satisfiableMultipart.status).toBe(200);
+    expect(satisfiableMultipart.body.equals(bytes)).toBe(true);
+
+    const otherUnit = await httpRequest(port, url, { headers: { Range: "items=0-1" } });
+    expect(otherUnit.status).toBe(200);
+    expect(otherUnit.body.length).toBe(4096);
+
+    const head = await httpRequest(port, url, { method: "HEAD", headers: { Range: "bytes=0-9" } });
+    expect(head.status).toBe(206);
+    expect(head.headers["content-length"]).toBe("10");
+    expect(head.body.length).toBe(0);
+
+    const webmPath = path.join(imageDir, "clip.webm");
+    await fsp.writeFile(webmPath, "webm");
+    const webm = await httpRequest(port, `/local-video?path=${encodeURIComponent(webmPath)}`);
+    expect(webm.headers["content-type"]).toBe("video/webm");
+
+    const traversal = await httpRequest(
+      port,
+      `/local-video?path=${encodeURIComponent(`${imageDir}/../secret.mp4`)}`,
+    );
+    await fsp.writeFile(path.join(tmpRoot, "secret.mp4"), "nope");
+    const outside = await httpRequest(
+      port,
+      `/local-video?path=${encodeURIComponent(`${imageDir}/../secret.mp4`)}`,
+    );
+    expect(traversal.status).toBe(404);
+    expect(outside.status).toBe(403);
+
+    await fsp.symlink(path.join(tmpRoot, "secret.mp4"), path.join(imageDir, "link.mp4"));
+    const symlinked = await httpRequest(
+      port,
+      `/local-video?path=${encodeURIComponent(path.join(imageDir, "link.mp4"))}`,
+    );
+    expect(symlinked.status).toBe(403);
+
+    const notVideo = path.join(imageDir, "notes.txt");
+    await fsp.writeFile(notVideo, "text");
+    const wrongType = await httpRequest(port, `/local-video?path=${encodeURIComponent(notVideo)}`);
+    expect(wrongType.status).toBe(403);
+
+    const post = await httpRequest(port, url, { method: "POST" });
+    expect(post.status).toBe(405);
+  });
+
+  it("answers a clean 500 when the video can't be read before the first byte", async () => {
+    const videoPath = path.join(imageDir, "locked.mp4");
+    await fsp.writeFile(videoPath, Buffer.alloc(2048, 1));
+    await fsp.chmod(videoPath, 0o000);
+    try {
+      const res = await httpRequest(port, `/local-video?path=${encodeURIComponent(videoPath)}`, {
+        headers: { Range: "bytes=0-9" },
+      });
+      expect(res.status).toBe(500);
+      expect(res.headers["content-type"]).toBe("text/plain; charset=utf-8");
+      expect(res.headers["content-length"]).toBe(String(res.body.length));
+      expect(res.headers["content-range"]).toBeUndefined();
+      expect(res.headers["accept-ranges"]).toBeUndefined();
+      expect(res.body.toString()).toBe("Internal error");
+    } finally {
+      await fsp.chmod(videoPath, 0o644);
+    }
+  });
+
+  it("never opens a video stream once the client hangs up during the lookup", async () => {
+    const videoPath = path.join(imageDir, "late.mp4");
+    await fsp.writeFile(videoPath, Buffer.alloc(2048));
+    const realVideo = await fsp.realpath(videoPath);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let reached = () => {};
+    const statReached = new Promise<void>((resolve) => (reached = resolve));
+    const realStat = fsp.stat.bind(fsp);
+    const statSpy = vi.spyOn(fsp, "stat").mockImplementation(async (file: fs.PathLike) => {
+      if (String(file) === realVideo) {
+        reached();
+        await gate;
+      }
+      return realStat(file);
+    });
+    const streamSpy = vi.spyOn(fs, "createReadStream");
+    try {
+      const req = http.request({
+        host: "127.0.0.1",
+        port,
+        path: `/local-video?path=${encodeURIComponent(videoPath)}`,
+      });
+      req.on("error", () => {});
+      req.end();
+      await statReached;
+      req.destroy();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(streamSpy).not.toHaveBeenCalled();
+    } finally {
+      release();
+      statSpy.mockRestore();
+      streamSpy.mockRestore();
+    }
+  });
+
+  it("opens and reveals local paths through the injected opener only inside allowed roots", async () => {
+    const origin = `http://127.0.0.1:${port}`;
+    const post = (body: unknown, headers: Record<string, string> = { Origin: origin }) =>
+      httpRequest(port, "/api/open-local", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      });
+    const filePath = path.join(imageDir, "report.md");
+    await fsp.writeFile(filePath, "# hi");
+    const realImageDir = await fsp.realpath(imageDir);
+    const realFile = path.join(realImageDir, "report.md");
+
+    expect((await post({ path: filePath })).status).toBe(200);
+    expect((await post({ path: filePath, reveal: true })).status).toBe(200);
+    expect((await post({ path: imageDir, reveal: true })).status).toBe(200);
+    expect(openCalls).toEqual([[realFile], ["-R", realFile], ["-R", realImageDir]]);
+
+    expect((await post({ path: imageDir })).status).toBe(403);
+    expect((await post({ path: path.join(imageDir, "missing.md") })).status).toBe(404);
+    expect((await post({ path: "report.md" })).status).toBe(400);
+    expect((await post({})).status).toBe(400);
+
+    await fsp.writeFile(path.join(tmpRoot, "secret.md"), "nope");
+    expect((await post({ path: `${imageDir}/../secret.md` })).status).toBe(403);
+    await fsp.symlink(path.join(tmpRoot, "secret.md"), path.join(imageDir, "escape.md"));
+    expect((await post({ path: path.join(imageDir, "escape.md"), reveal: true })).status).toBe(403);
+
+    expect((await post({ path: filePath }, { Origin: "https://evil.example" })).status).toBe(403);
+    expect((await post({ path: filePath }, {})).status).toBe(403);
+    expect((await post({ path: filePath }, { Origin: `https://127.0.0.1:${port}` })).status).toBe(
+      403,
+    );
+    expect(
+      (await post({ path: filePath }, { Origin: origin, "X-Forwarded-Proto": "https" })).status,
+    ).toBe(403);
+    expect(
+      (await post({ path: filePath }, { Origin: origin, "Content-Type": "text/plain" })).status,
+    ).toBe(415);
+    expect(
+      (
+        await post(
+          { path: filePath },
+          { Origin: origin, "Content-Type": "application/json; charset=utf-8" },
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await post(
+          { path: filePath },
+          { Origin: `https://127.0.0.1:${port}`, "X-Forwarded-Proto": "https" },
+        )
+      ).status,
+    ).toBe(200);
+    expect((await httpRequest(port, "/api/open-local")).status).toBe(405);
+    const malformed = await httpRequest(port, "/api/open-local", {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: "{",
+    });
+    expect(malformed.status).toBe(400);
+    expect(openCalls).toHaveLength(5);
+  });
+
+  it("refuses to open executable or launchable files but still reveals them", async () => {
+    const origin = `http://127.0.0.1:${port}`;
+    const post = (body: unknown) =>
+      httpRequest(port, "/api/open-local", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify(body),
+      });
+    const realImageDir = await fsp.realpath(imageDir);
+    const script = path.join(imageDir, "build");
+    await fsp.writeFile(script, "#!/bin/sh\necho hi\n");
+    await fsp.chmod(script, 0o755);
+    const launchers = ["run.command", "Tool.WORKFLOW", "notes.webloc", "setup.sh"];
+    for (const name of launchers) await fsp.writeFile(path.join(imageDir, name), "x");
+
+    for (const name of ["build", ...launchers]) {
+      const opened = await post({ path: path.join(imageDir, name) });
+      expect(opened.status).toBe(403);
+      expect(opened.body.toString()).toContain("Reveal in Finder");
+      expect((await post({ path: path.join(imageDir, name), reveal: true })).status).toBe(200);
+    }
+    expect(openCalls).toEqual(
+      ["build", ...launchers].map((name) => ["-R", path.join(realImageDir, name)]),
+    );
+  });
+
+  it("proxies same-origin /ws upgrades, strips Origin, rejects bad upgrades, and closes active tunnels on shutdown", async () => {
+    const rawUpgrade = (
+      reqPath: string,
+      extraHeaders: string[],
+      keepOpen = false,
+    ): Promise<{ data: string; socket: net.Socket }> =>
+      new Promise((resolve, reject) => {
+        const socket = net.connect(port, "127.0.0.1");
+        let received = "";
+        socket.on("connect", () => {
+          socket.write(
+            [
+              `GET ${reqPath} HTTP/1.1`,
+              `Host: 127.0.0.1:${port}`,
+              "Upgrade: websocket",
+              "Connection: Upgrade",
+              ...extraHeaders,
+              "",
+              "",
+            ].join("\r\n"),
+          );
+        });
+        socket.on("data", (chunk) => {
+          received += chunk.toString("utf8");
+          if (received.includes("101 Switching Protocols") && !received.includes("echo:ping")) {
+            socket.write("ping");
+          }
+          if (received.includes("echo:ping")) {
+            if (!keepOpen) socket.end();
+            resolve({ data: received, socket });
+          }
+        });
+        socket.on("close", () => resolve({ data: received, socket }));
+        socket.on("error", reject);
+      });
+
+    const ok = await rawUpgrade("/ws", [`Origin: http://127.0.0.1:${port}`], true);
+    expect(ok.data).toContain("101 Switching Protocols");
+    expect(ok.data).toContain("echo:ping");
+    expect(lastDaemonUpgradeHeaders?.origin).toBeUndefined();
+    expect(lastDaemonUpgradeHeaders?.host).toBe(`127.0.0.1:${daemonPort}`);
+
+    const crossOrigin = await rawUpgrade("/ws", ["Origin: https://evil.example"]);
+    expect(crossOrigin.data).toBe("");
+
+    for (const wrongPath of ["/other", "/ws/other"]) {
+      expect((await rawUpgrade(wrongPath, [`Origin: http://127.0.0.1:${port}`])).data).toBe("");
+    }
+
+    const closedPromise = new Promise<void>((resolve) => ok.socket.once("close", resolve));
+    await ren.close();
+    await closedPromise;
+  });
+});
+
+describe("parseByteRange", () => {
+  it("reads single ranges, clamps the end, and flags ranges past the end", () => {
+    expect(parseByteRange(undefined, 100)).toBeNull();
+    expect(parseByteRange("bytes=0-9", 100)).toEqual({ start: 0, end: 9 });
+    expect(parseByteRange("bytes=90-500", 100)).toEqual({ start: 90, end: 99 });
+    expect(parseByteRange("bytes=50-", 100)).toEqual({ start: 50, end: 99 });
+    expect(parseByteRange("bytes=-10", 100)).toEqual({ start: 90, end: 99 });
+    expect(parseByteRange("bytes=-500", 100)).toEqual({ start: 0, end: 99 });
+    expect(parseByteRange("bytes=100-", 100)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=-0", 100)).toBe("unsatisfiable");
+  });
+
+  it("matches the unit case-insensitively", () => {
+    expect(parseByteRange("Bytes=1-2", 100)).toEqual({ start: 1, end: 2 });
+    expect(parseByteRange("BYTES=-10", 100)).toEqual({ start: 90, end: 99 });
+  });
+
+  it("flags malformed byte ranges and ignores other units and multi-part ranges", () => {
+    expect(parseByteRange("bytes=9-0", 100)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=-", 100)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=abc-def", 100)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=", 100)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=0-1,5-6", 100)).toBeNull();
+    expect(parseByteRange("bytes=0-1, 500-", 100)).toBeNull();
+    expect(parseByteRange("items=0-1", 100)).toBeNull();
+  });
+
+  it("flags multi-part ranges with a malformed part or nothing satisfiable", () => {
+    expect(parseByteRange("bytes=abc,def", 100)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=0-1,x", 100)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=0-1,9-0", 100)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=0-1,", 100)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=500-,600-", 100)).toBe("unsatisfiable");
+  });
+});
+
+describe("parseCliArgs", () => {
+  it("binds loopback on 5173 by default", () => {
+    expect(parseCliArgs([])).toEqual({ host: "127.0.0.1", port: 5173, appDir: undefined });
+  });
+
+  it("reads --host, --port, and --appDir", () => {
+    expect(parseCliArgs(["--host", "0.0.0.0", "--port", "8080", "--appDir", "dist"])).toEqual({
+      host: "0.0.0.0",
+      port: 8080,
+      appDir: path.resolve("dist"),
+    });
+  });
+
+  it("falls back to 5173 for an invalid port", () => {
+    expect(parseCliArgs(["--port", "nope"]).port).toBe(5173);
+  });
+});

@@ -1,0 +1,418 @@
+import { describe, expect, it } from "vitest";
+import type { HarnessCatalogEntry } from "../harnesses/models";
+import type { Profile } from "../harnesses/profiles";
+import {
+  applyCadencePreset,
+  buildScheduleCreate,
+  buildScheduleUpdate,
+  cadenceSource,
+  canUseWorktree,
+  describeCadence,
+  describeCadenceInZone,
+  describeCronPreview,
+  describeEnds,
+  describeNextRun,
+  describeRepeats,
+  detectCadencePreset,
+  draftFromSchedule,
+  foreignTimeZone,
+  formatRunSnippet,
+  formatRunTime,
+  formatScheduleState,
+  includeScheduleProject,
+  isScheduleDraftDirty,
+  isThreadSchedule,
+  listScheduleProjects,
+  listTimeZones,
+  matchScheduleProfile,
+  newScheduleDraft,
+  pickScheduleHarness,
+  pickScheduleModel,
+  pickScheduleProfile,
+  pickScheduleProject,
+  scheduleTimeZone,
+  sortSchedules,
+  toSchedule,
+  validateCronExpression,
+  validateScheduleDraft,
+  type Schedule,
+  type ScheduleDraft,
+  type StoredSchedule,
+  type TimeContext,
+} from "./schedules";
+
+const NOW = "2026-12-15T10:00:00.000Z";
+const context: TimeContext = { nowMs: Date.parse(NOW), timeZone: "Europe/Madrid", locale: "en-GB" };
+type StoredRun = StoredSchedule["runs"][number];
+type Cadence = StoredSchedule["cadence"];
+
+const run = (id: string, over: Partial<StoredRun> = {}): StoredRun => ({
+  id,
+  scheduledFor: NOW,
+  startedAt: "2026-12-15T06:00:00.000Z",
+  endedAt: "2026-12-15T06:04:12.000Z",
+  status: "succeeded",
+  agentId: null,
+  output: "All good",
+  error: null,
+  ...over,
+});
+const newAgent = (config: Record<string, unknown> = {}) =>
+  ({
+    type: "new-agent",
+    config: { provider: "claude", cwd: "/Users/me/code/ren/", ...config },
+  }) as StoredSchedule["target"];
+const stored = (over: Partial<StoredSchedule> = {}): StoredSchedule => ({
+  id: "s1",
+  name: "Morning check",
+  prompt: "Look for flaky tests",
+  cadence: { type: "cron", expression: "0 7 * * *", timezone: "Europe/Madrid" },
+  target: newAgent(),
+  status: "active",
+  createdAt: NOW,
+  updatedAt: NOW,
+  nextRunAt: "2026-12-16T06:00:00.000Z",
+  lastRunAt: null,
+  pausedAt: null,
+  expiresAt: null,
+  maxRuns: null,
+  runs: [],
+  ...over,
+});
+const schedule = (over: Partial<StoredSchedule> = {}): Schedule => toSchedule(stored(over))!;
+const cron = (expression: string, timezone?: string): Cadence => ({
+  type: "cron",
+  expression,
+  ...(timezone ? { timezone } : {}),
+});
+
+const catalog: HarnessCatalogEntry[] = [
+  {
+    provider: "claude",
+    label: "Claude Code",
+    defaultModeId: "default",
+    models: [
+      {
+        id: "opus",
+        label: "Opus",
+        isDefault: true,
+        thinkingOptions: [
+          { id: "low", label: "Low" },
+          { id: "high", label: "High" },
+        ],
+        defaultThinkingOptionId: "low",
+      },
+      { id: "haiku", label: "Haiku", thinkingOptions: [{ id: "low", label: "Low" }] },
+    ],
+    modes: [
+      { id: "default", label: "Ask" },
+      { id: "bypassPermissions", label: "Full access" },
+    ],
+  },
+  {
+    provider: "codex",
+    label: "Codex",
+    models: [{ id: "gpt", label: "GPT", thinkingOptions: [] }],
+    modes: [{ id: "full", label: "Full access" }],
+  },
+];
+const neon: Profile = {
+  id: "neon",
+  name: "Neon",
+  provider: "claude",
+  model: "opus",
+  thinkingOptionId: "high",
+  modeId: "bypassPermissions",
+};
+const draftOf = (over: Partial<ScheduleDraft> = {}): ScheduleDraft => ({
+  name: "Flake patrol",
+  prompt: "Check overnight CI",
+  cwd: "/Users/me/code/ren",
+  usesWorktree: false,
+  provider: "claude",
+  model: "opus",
+  thinkingOptionId: "high",
+  permissionId: "bypassPermissions",
+  options: null,
+  systemPrompt: "",
+  expression: "0 9 * * 1-5",
+  timeZone: "America/New_York",
+  ...over,
+});
+
+describe("schedule mapping, sorting, and run status", () => {
+  it("filters non-thread targets, applies host defaults, sorts runs newest-first, and flags latest failure only", () => {
+    const heartbeat = { type: "agent", agentId: "a1" } as StoredSchedule["target"];
+    expect([
+      isThreadSchedule({ target: heartbeat }),
+      toSchedule(stored({ target: heartbeat })),
+    ]).toEqual([false, null]);
+    expect(schedule({ name: "  ", prompt: "Line\n\n  two\n" }).title).toBe("Line two");
+    expect(schedule()).toMatchObject({
+      path: "~/code/ren/",
+      locationName: "ren",
+      usesWorktree: false,
+      archivesThread: true,
+    });
+
+    const failed = run("failed", {
+      status: "failed",
+      startedAt: "2026-12-14T06:00:00.000Z",
+      output: "partial",
+      error: "Out of credits",
+    });
+    const running = run("running", { status: "running", endedAt: null });
+    expect(schedule({ runs: [failed] })).toMatchObject({ lastRunFailed: true, isRunning: false });
+    expect(schedule({ runs: [failed, run("ok")] }).lastRunFailed).toBe(false);
+    expect(schedule({ runs: [failed, running] })).toMatchObject({
+      lastRunFailed: false,
+      isRunning: true,
+    });
+    expect(schedule({ runs: [run("a"), run("b")] }).runs.map((r) => r.id)).toEqual(["b", "a"]);
+    expect(schedule({ runs: [failed] }).runs[0].text).toBe("Out of credits");
+    expect(formatRunSnippet("# Report\n- [log](https://x.dev/a_b) `some_file.ts`")).toBe(
+      "Report log some_file.ts",
+    );
+    expect(formatRunSnippet("word ".repeat(5000)).length).toBeLessThanOrEqual(240);
+  });
+
+  it("sorts active soonest-first, then paused, then finished without mutating input", () => {
+    const named = (name: string, over: Partial<StoredSchedule> = {}) =>
+      schedule({ id: name, name, ...over });
+    const input = [
+      named("done", { status: "completed", nextRunAt: null }),
+      named("paused", { status: "paused", nextRunAt: null }),
+      named("later", { nextRunAt: "2026-12-20T06:00:00.000Z" }),
+      named("unscheduled", { nextRunAt: null }),
+      named("soon", { nextRunAt: "2026-12-15T11:00:00.000Z" }),
+    ];
+    expect(sortSchedules(input).map((s) => s.id)).toEqual([
+      "soon",
+      "later",
+      "unscheduled",
+      "paused",
+      "done",
+    ]);
+    expect(input[0].id).toBe("done");
+  });
+});
+
+describe("cadence, time zones, and cron validation", () => {
+  it("reads cron/interval cadences, handles unknown/foreign zones, and detects aliases", () => {
+    expect(describeCadence(cron("0 7 * * *"), "en-GB")).toBe("Daily at 07:00");
+    expect(describeCadence(cron("30 8 * * 1-5"), "en-GB")).toBe("Weekdays at 08:30");
+    expect(describeCadence(cron("0 9 11,22 * *"), "en-GB")).toBe(
+      "Monthly on the 11th and 22nd at 09:00",
+    );
+    expect(describeCadence(cron("nonsense"), "en-GB")).toBe("nonsense");
+    expect(describeCadence(cron("0 9 1 * 1"), "en-GB")).toBe("0 9 1 * 1");
+    expect([
+      describeCadence({ type: "every", everyMs: 6 * 3_600_000 }),
+      cadenceSource({ type: "every", everyMs: 6 * 3_600_000 }),
+      scheduleTimeZone({ type: "every", everyMs: 60_000 }),
+    ]).toEqual(["Every 6 hours", "6h", null]);
+    expect(describeRepeats({ type: "every", everyMs: 6 * 3_600_000 })).toEqual({
+      label: "Every 6 hours",
+      source: null,
+    });
+    expect(
+      describeCadenceInZone(cron("0 7 * * *", "America/New_York"), {
+        timeZone: "Europe/Madrid",
+        locale: "en-GB",
+      }),
+    ).toBe("Daily at 07:00 New York time");
+    expect(
+      foreignTimeZone(cron("0 7 * * *", "Asia/Calcutta"), { timeZone: "Asia/Kolkata" }),
+    ).toBeNull();
+    expect(foreignTimeZone(cron("0 7 * * *"), { timeZone: "Etc/UTC" })).toBeNull();
+    expect(foreignTimeZone(cron("0 7 * * *"), { timeZone: "Europe/Madrid" })).toBe("UTC");
+  });
+
+  it("validates cron expressions including impossible calendar dates, and round-trips presets", () => {
+    for (const good of ["0 9 * * 1-5", "*/15 * * * *", "0 0 29 2 *", "0 9 31 2,3 *"]) {
+      expect(validateCronExpression(good), good).toBeNull();
+    }
+    for (const bad of [
+      "",
+      "0 9 * *",
+      "60 9 * * *",
+      "0 24 * * *",
+      "0 9 0 * *",
+      "0 9 * 13 *",
+      "0 9 * * 7",
+      "*/0 * * * *",
+      "0 17-9 * * *",
+    ]) {
+      expect(validateCronExpression(bad), bad).not.toBeNull();
+    }
+    for (const impossible of ["0 9 31 2 *", "0 9 30 2 *", "0 9 31 4,6,9,11 *"]) {
+      expect(validateCronExpression(impossible), impossible).toContain("never comes");
+    }
+    for (const preset of ["hourly", "daily", "weekdays"] as const) {
+      expect(detectCadencePreset(applyCadencePreset("30 7 * * *", preset))).toBe(preset);
+    }
+    expect(applyCadencePreset("*/5 * * * *", "weekdays")).toBe("0 9 * * 1-5");
+    expect(
+      describeCronPreview("0 9 * * 1-5", "America/New_York", {
+        timeZone: "Europe/Madrid",
+        locale: "en-GB",
+      }),
+    ).toBe("Weekdays at 09:00 New York time");
+    expect(
+      describeCronPreview("0 9 31 2 *", "UTC", { timeZone: "Europe/Madrid", locale: "en-GB" }),
+    ).toBeNull();
+  });
+
+  it("formats next run, expiresAt cap, past runs, and end conditions in device zone", () => {
+    const ending = schedule({
+      nextRunAt: "2026-12-16T06:00:00.000Z",
+      expiresAt: "2026-12-15T11:00:00.000Z",
+    });
+    expect(formatScheduleState(ending, context)).toBe("No more runs");
+    expect(describeNextRun(ending, context)).toEqual({ text: "No more runs", side: null });
+    expect(formatScheduleState(schedule({ nextRunAt: "2026-12-15T23:30:00.000Z" }), context)).toBe(
+      "Tomorrow 00:30",
+    );
+    expect(formatRunTime("2025-12-10T06:00:00.000Z", context)).toBe("10 Dec 2025 at 07:00");
+    expect(formatRunTime("invalid", context)).toBe("");
+    expect(describeEnds({ maxRuns: null, expiresAt: null }, context)).toBeNull();
+    expect(describeEnds({ maxRuns: 1, expiresAt: null }, context)).toBe("After 1 run");
+  });
+});
+
+describe("schedule projects, drafts, and payloads", () => {
+  it("dedupes projects, disables worktree for non-git roots, and pins requested zones + UTC first", () => {
+    const projects = includeScheduleProject(
+      listScheduleProjects([
+        {
+          projectId: "ren",
+          projectDisplayName: "ren",
+          projectRootPath: "/Users/me/code/ren/",
+          projectKind: "git",
+        } as never,
+        {
+          projectId: "ren",
+          projectDisplayName: "dup",
+          projectRootPath: "/Users/me/code/ren/",
+          projectKind: "git",
+        } as never,
+        {
+          projectId: "notes",
+          projectDisplayName: "notes",
+          projectRootPath: "/Users/me/code/notes",
+          projectKind: "non_git",
+        } as never,
+      ]),
+      "/tmp/scratch",
+    );
+    expect(canUseWorktree(projects, "/Users/me/code/notes")).toBe(false);
+    expect(
+      pickScheduleProject(draftOf({ usesWorktree: true }), "/Users/me/code/notes", projects)
+        .usesWorktree,
+    ).toBe(false);
+    expect(
+      pickScheduleProject(draftOf({ usesWorktree: true }), "/tmp/scratch", projects).usesWorktree,
+    ).toBe(true);
+    const zones = listTimeZones(["Europe/Madrid", "America/New_York", ""]);
+    expect(zones.slice(0, 3)).toEqual(["Europe/Madrid", "America/New_York", "UTC"]);
+  });
+
+  it("handles draft defaults, profile matching, harness/model resets, validation, and dirty tracking", () => {
+    expect(
+      newScheduleDraft({
+        cwd: "/Users/me/code/ren/",
+        timeZone: "America/New_York",
+        profiles: [neon],
+        catalog,
+      }),
+    ).toEqual(draftOf({ name: "", prompt: "" }));
+    expect(
+      pickScheduleHarness(draftOf({ options: { fast: true }, systemPrompt: "Be brief" }), "codex"),
+    ).toMatchObject({ provider: "codex", model: "", options: null, systemPrompt: "" });
+    expect(
+      pickScheduleModel(draftOf({ thinkingOptionId: "low" }), "haiku", catalog).thinkingOptionId,
+    ).toBe("low");
+    expect(pickScheduleModel(draftOf(), "haiku", catalog).thinkingOptionId).toBe("");
+
+    const tuned: Profile = {
+      ...neon,
+      id: "tuned",
+      options: { fast: true },
+      systemPrompt: "Be brief",
+    };
+    const applied = pickScheduleProfile(draftOf({ provider: "codex" }), tuned, catalog);
+    expect(matchScheduleProfile(applied, [tuned])).toBe(tuned);
+
+    const every = toSchedule(stored({ cadence: { type: "every", everyMs: 7 * 60_000 } }))!;
+    const everyDraft = draftFromSchedule(every, "UTC");
+    expect(validateScheduleDraft({ ...everyDraft, prompt: "Changed" }, everyDraft)).toEqual({});
+    expect(validateScheduleDraft(everyDraft)).toHaveProperty("expression");
+    expect(
+      isScheduleDraftDirty(
+        draftOf(),
+        draftOf({ name: " Flake patrol ", expression: "0  9 * * 1-5" }),
+      ),
+    ).toBe(false);
+    expect(isScheduleDraftDirty(draftOf(), draftOf({ usesWorktree: true }))).toBe(true);
+  });
+
+  it("builds minimal create/update payloads without runOnCreate", () => {
+    const created = buildScheduleCreate(
+      draftOf({
+        name: "  ",
+        prompt: " Check CI \n",
+        options: { fast: true },
+        systemPrompt: " Be brief ",
+      }),
+    );
+    expect(created).toEqual({
+      name: null,
+      prompt: "Check CI",
+      cadence: { type: "cron", expression: "0 9 * * 1-5", timezone: "America/New_York" },
+      target: {
+        type: "new-agent",
+        config: {
+          provider: "claude",
+          cwd: "/Users/me/code/ren",
+          isolation: "local",
+          model: "opus",
+          thinkingOptionId: "high",
+          modeId: "bypassPermissions",
+          providerOptions: { fast: true },
+          systemPrompt: "Be brief",
+        },
+      },
+    });
+    expect(created).not.toHaveProperty("runOnCreate");
+    expect(buildScheduleUpdate("s1", draftOf(), draftOf({ name: "Flake patrol " }))).toBeNull();
+    expect(
+      buildScheduleUpdate(
+        "s1",
+        draftOf(),
+        draftOf({ name: "", prompt: "New", usesWorktree: true }),
+      ),
+    ).toEqual({
+      id: "s1",
+      name: null,
+      prompt: "New",
+      newAgentConfig: { isolation: "worktree" },
+    });
+    const tuned = draftOf({ options: { fast: true }, systemPrompt: "Be brief" });
+    expect(buildScheduleUpdate("s1", draftOf(), tuned)).toEqual({
+      id: "s1",
+      newAgentConfig: { providerOptions: { fast: true }, systemPrompt: "Be brief" },
+    });
+    expect(buildScheduleUpdate("s1", tuned, draftOf())).toEqual({
+      id: "s1",
+      newAgentConfig: { providerOptions: null, systemPrompt: null },
+    });
+    expect(buildScheduleUpdate("s1", draftOf(), draftOf({ permissionId: "plan" }))).toEqual({
+      id: "s1",
+      newAgentConfig: { modeId: "plan" },
+    });
+    expect(buildScheduleUpdate("s1", draftOf(), draftOf({ permissionId: "" }))).toEqual({
+      id: "s1",
+      newAgentConfig: { modeId: null },
+    });
+  });
+});

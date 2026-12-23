@@ -1,0 +1,427 @@
+import fsp from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createLocalRoutes } from "./localRoutes.ts";
+import {
+  GEMINI_AUDIO_END,
+  GEMINI_LIVE_URL,
+  geminiSetup,
+  readGeminiEvent,
+  type UpstreamHandlers,
+} from "./voiceLive.ts";
+import { GEMINI_QUOTA_MESSAGE, GEMINI_RATE_LIMIT_MESSAGE } from "./voiceService.ts";
+
+const KEY = "AIzaSyLIVETESTKEY00SUMA";
+const PREPAY_DEPLETED =
+  "Your prepayment credits are depleted. Please go to AI Studio at https://aistudio.google.com/projects to manage your project and billing.";
+
+interface FakeUpstream {
+  url: string;
+  apiKey: string;
+  sent: string[];
+  closed: boolean;
+  handlers: UpstreamHandlers;
+  emit: (message: unknown) => void;
+  backlog: number;
+}
+
+interface Client {
+  socket: WebSocket;
+  messages: Record<string, unknown>[];
+  closed: Promise<number>;
+}
+
+const setupComplete = { setupComplete: {} };
+const interim = (text: string) => ({ serverContent: { interimInputTranscription: { text } } });
+const final = (text: string) => ({
+  serverContent: { inputTranscription: { text, languageCode: "en" } },
+});
+const generationComplete = { serverContent: { generationComplete: true } };
+
+describe("/api/voice-live", () => {
+  let tmpRoot: string;
+  let server: http.Server;
+  let port: number;
+  let upstreams: FakeUpstream[];
+  let closeRoutes: () => void;
+  let env: Record<string, string | undefined>;
+
+  const writeConfig = (config: unknown) =>
+    fsp.writeFile(path.join(tmpRoot, "voice.json"), JSON.stringify(config), { mode: 0o600 });
+
+  const connect = (
+    headers: Record<string, string> = { Origin: `http://127.0.0.1:${port}` },
+  ): Client => {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/api/voice-live`, {
+      headers,
+    } as unknown as string[]);
+    socket.binaryType = "arraybuffer";
+    const messages: Record<string, unknown>[] = [];
+    socket.addEventListener("message", (event) => messages.push(JSON.parse(String(event.data))));
+    const closed = new Promise<number>((resolve) =>
+      socket.addEventListener("close", (event) => resolve(event.code)),
+    );
+    return { socket, messages, closed };
+  };
+
+  const ready = async (client: Client) => {
+    await vi.waitFor(() => expect(upstreams).toHaveLength(1));
+    upstreams[0].handlers.onOpen();
+    upstreams[0].emit(setupComplete);
+    await vi.waitFor(() => expect(client.messages).toContainEqual({ type: "ready" }));
+    return upstreams[0];
+  };
+
+  const view = async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/voice-config`);
+    return ((await res.json()) as { gemini: { outOfCredit?: boolean } }).gemini.outOfCredit;
+  };
+
+  beforeEach(async () => {
+    tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-voice-live-"));
+    await writeConfig({ engine: "gemini", gemini: { apiKey: KEY } });
+    upstreams = [];
+    env = {};
+    const routes = createLocalRoutes({
+      stateDir: tmpRoot,
+      env,
+      allowedImageRoots: [tmpRoot],
+      openLocal: null,
+      bundleManifest: {
+        bundleId: "t",
+        builtAt: "2026-01-01T00:00:00.000Z",
+        minNativeApi: 1,
+        appVersion: "0",
+      },
+      voiceLiveConnect: (url, apiKey, handlers) => {
+        const upstream: FakeUpstream = {
+          url,
+          apiKey,
+          sent: [],
+          closed: false,
+          handlers,
+          emit: (message) => handlers.onMessage(JSON.stringify(message)),
+          backlog: 0,
+        };
+        upstreams.push(upstream);
+        return {
+          send: (text) => upstream.sent.push(text),
+          close: () => {
+            upstream.closed = true;
+          },
+          backlog: () => upstream.backlog,
+        };
+      },
+    });
+    closeRoutes = routes.close;
+    server = http.createServer((req, res) => routes.middleware(req, res, () => res.end()));
+    server.on("upgrade", (req, socket, head) => {
+      if (!routes.upgrade(req, socket, head, [])) socket.destroy();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    port = (server.address() as { port: number }).port;
+  });
+
+  afterEach(async () => {
+    closeRoutes();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await fsp.rm(tmpRoot, { recursive: true, force: true });
+  });
+
+  it.each([
+    ["no Origin", {}],
+    ["a cross-site Origin", { Origin: "https://evil.test" }],
+    [
+      "an http Origin behind https",
+      { Origin: "http://127.0.0.1:PORT", "X-Forwarded-Proto": "https" },
+    ],
+  ])("refuses the upgrade with %s", async (_name, headers) => {
+    const resolved = Object.fromEntries(
+      Object.entries(headers).map(([key, value]) => [key, value.replace("PORT", String(port))]),
+    );
+    const client = connect(resolved);
+    expect(await client.closed).toBe(1006);
+    expect(upstreams).toHaveLength(0);
+  });
+
+  it("opens Gemini with the key only in the connect call and streams setup, audio, and partials", async () => {
+    const client = connect();
+    const upstream = await ready(client);
+    expect(upstream.url).toBe(GEMINI_LIVE_URL);
+    expect(upstream.url).not.toContain(KEY);
+    expect(upstream.apiKey).toBe(KEY);
+    expect(upstream.sent[0]).toBe(geminiSetup("gemini-transcribe-live-1"));
+    expect(JSON.parse(upstream.sent[0])).toEqual({
+      setup: {
+        model: "models/gemini-transcribe-live-1",
+        generationConfig: { responseModalities: ["TEXT"] },
+        inputAudioTranscription: {},
+      },
+    });
+
+    const pcm = Buffer.from(Int16Array.from([1, -2, 3, -4]).buffer);
+    client.socket.send(pcm);
+    client.socket.send(Buffer.from([1, 2, 3]));
+    await vi.waitFor(() => expect(upstream.sent).toHaveLength(2));
+    expect(JSON.parse(upstream.sent[1])).toEqual({
+      realtimeInput: { audio: { data: pcm.toString("base64"), mimeType: "audio/pcm;rate=16000" } },
+    });
+
+    upstream.emit(interim("Please"));
+    upstream.emit(interim("Please rename"));
+    upstream.emit(final("Please rename the parser."));
+    upstream.emit(interim("Then"));
+    upstream.emit({ serverContent: {}, voiceActivity: { type: "ACTIVITY_END" } });
+    await vi.waitFor(() => expect(client.messages).toHaveLength(5));
+    expect(client.messages.slice(1)).toEqual([
+      { type: "partial", text: "Please" },
+      { type: "partial", text: "Please rename" },
+      { type: "partial", text: "Please rename the parser." },
+      { type: "partial", text: "Please rename the parser. Then" },
+    ]);
+    expect(JSON.stringify(client.messages)).not.toContain(KEY);
+  });
+
+  it("flushes on finish and answers with the final once Gemini completes the turn", async () => {
+    const client = connect();
+    const upstream = await ready(client);
+    upstream.emit(interim("add a test for the empty"));
+    await vi.waitFor(() => expect(client.messages).toHaveLength(2));
+    client.socket.send(JSON.stringify({ type: "finish" }));
+    await vi.waitFor(() => expect(upstream.sent).toContain(GEMINI_AUDIO_END));
+    upstream.emit(final("Add a test for the empty input case."));
+    upstream.emit(generationComplete);
+    expect(await client.closed).toBe(1000);
+    expect(client.messages.at(-1)).toEqual({
+      type: "final",
+      text: "Add a test for the empty input case.",
+    });
+    expect(upstream.closed).toBe(true);
+  });
+
+  it("settles quickly after finish when nothing is pending", async () => {
+    const client = connect();
+    const upstream = await ready(client);
+    upstream.emit(final("Done talking."));
+    await vi.waitFor(() => expect(client.messages).toHaveLength(2));
+    const stopped = performance.now();
+    client.socket.send(JSON.stringify({ type: "finish" }));
+    expect(await client.closed).toBe(1000);
+    expect(performance.now() - stopped).toBeLessThan(1500);
+    expect(client.messages.at(-1)).toEqual({ type: "final", text: "Done talking." });
+  });
+
+  it("waits for a first transcription that lands after Done when nothing was confirmed", async () => {
+    const client = connect();
+    const upstream = await ready(client);
+    client.socket.send(JSON.stringify({ type: "finish" }));
+    await vi.waitFor(() => expect(upstream.sent).toContain(GEMINI_AUDIO_END));
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    upstream.emit(final("Short one."));
+    expect(await client.closed).toBe(1000);
+    expect(client.messages.at(-1)).toEqual({ type: "final", text: "Short one." });
+  });
+
+  it("holds the settle while Gemini hears trailing speech after a finished segment", async () => {
+    const client = connect();
+    const upstream = await ready(client);
+    upstream.emit(final("First part."));
+    await vi.waitFor(() => expect(client.messages).toHaveLength(2));
+    client.socket.send(JSON.stringify({ type: "finish" }));
+    await vi.waitFor(() => expect(upstream.sent).toContain(GEMINI_AUDIO_END));
+    upstream.emit({ serverContent: {}, voiceActivity: { type: "ACTIVITY_START" } });
+    await new Promise((resolve) => setTimeout(resolve, 1700));
+    upstream.emit(final("Second part."));
+    expect(await client.closed).toBe(1000);
+    expect(client.messages.at(-1)).toEqual({ type: "final", text: "First part. Second part." });
+  });
+
+  it("ends the session when Gemini stops draining audio", async () => {
+    const client = connect();
+    const upstream = await ready(client);
+    upstream.backlog = 2 * 1024 * 1024;
+    client.socket.send(Buffer.from(Int16Array.from([1, 2]).buffer));
+    expect(await client.closed).toBe(1000);
+    expect(client.messages.at(-1)).toEqual({
+      type: "error",
+      message: "Gemini isn't keeping up. Try again shortly.",
+    });
+    expect(upstream.sent).toHaveLength(1);
+    expect(upstream.closed).toBe(true);
+  });
+
+  it("closes both sides on cancel and when the client goes away", async () => {
+    const first = connect();
+    const upstream = await ready(first);
+    first.socket.send(JSON.stringify({ type: "cancel" }));
+    expect(await first.closed).toBe(1000);
+    expect(upstream.closed).toBe(true);
+    expect(first.messages.some((message) => message.type === "final")).toBe(false);
+
+    upstreams = [];
+    const second = connect();
+    const other = await ready(second);
+    second.socket.close();
+    await vi.waitFor(() => expect(other.closed).toBe(true));
+  });
+
+  it("keeps the words when Gemini closes normally mid-stream", async () => {
+    const client = connect();
+    const upstream = await ready(client);
+    upstream.emit(final("Keep this."));
+    upstream.handlers.onClose(1000, "");
+    expect(await client.closed).toBe(1000);
+    expect(client.messages.at(-1)).toEqual({ type: "final", text: "Keep this." });
+  });
+
+  it.each([
+    [1007, `API key not valid. ${KEY}`, "Gemini rejected the API key"],
+    [
+      1008,
+      "models/x is not found for API version v1beta, or is not supported for bidiGenerateContent.",
+      "Gemini can't stream live with gemini-transcribe-live-1.",
+    ],
+    [1006, "", "Couldn't reach Gemini"],
+    [1011, "Internal error encountered.", "Gemini ended the session: Internal error encountered."],
+  ])("explains an upstream close %i without leaking the key", async (code, reason, expected) => {
+    const client = connect();
+    await vi.waitFor(() => expect(upstreams).toHaveLength(1));
+    upstreams[0].handlers.onClose(code, reason);
+    expect(await client.closed).toBe(1000);
+    expect(client.messages).toEqual([{ type: "error", message: expected }]);
+  });
+
+  it("codes an out-of-credit close, flags the view, and clears it after the next good take", async () => {
+    const client = connect();
+    const upstream = await ready(client);
+    upstream.handlers.onClose(1011, PREPAY_DEPLETED.slice(0, 120));
+    expect(await client.closed).toBe(1000);
+    expect(client.messages.at(-1)).toEqual({
+      type: "error",
+      message: GEMINI_QUOTA_MESSAGE,
+      code: "quota",
+    });
+    expect(await view()).toBe(true);
+
+    upstreams = [];
+    const empty = connect();
+    const emptyUpstream = await ready(empty);
+    empty.socket.send(JSON.stringify({ type: "finish" }));
+    await vi.waitFor(() => expect(emptyUpstream.sent).toContain(GEMINI_AUDIO_END));
+    emptyUpstream.emit(generationComplete);
+    expect(await empty.closed).toBe(1000);
+    expect(empty.messages.at(-1)).toEqual({ type: "final", text: "" });
+    expect(await view()).toBe(true);
+
+    upstreams = [];
+    const again = connect();
+    const next = await ready(again);
+    next.emit(final("Back again."));
+    next.emit(generationComplete);
+    again.socket.send(JSON.stringify({ type: "finish" }));
+    expect(await again.closed).toBe(1000);
+    expect(await view()).toBeUndefined();
+  });
+
+  it("clears out-of-credit when a session sends audio and completes without speech", async () => {
+    const first = connect();
+    const firstUpstream = await ready(first);
+    firstUpstream.handlers.onClose(1011, PREPAY_DEPLETED.slice(0, 120));
+    expect(await first.closed).toBe(1000);
+    expect(await view()).toBe(true);
+
+    upstreams = [];
+    const second = connect();
+    const secondUpstream = await ready(second);
+    second.socket.send(Buffer.from(Int16Array.from([1, -2, 3, -4]).buffer));
+    await vi.waitFor(() => expect(secondUpstream.sent).toHaveLength(2));
+    second.socket.send(JSON.stringify({ type: "finish" }));
+    await vi.waitFor(() => expect(secondUpstream.sent).toContain(GEMINI_AUDIO_END));
+    secondUpstream.emit(generationComplete);
+    expect(await second.closed).toBe(1000);
+    expect(await view()).toBeUndefined();
+  });
+
+  it("explains a refused model before reading credit words into its name", async () => {
+    await writeConfig({ engine: "gemini", gemini: { apiKey: KEY, model: "gemini-prepay" } });
+    const client = connect();
+    await vi.waitFor(() => expect(upstreams).toHaveLength(1));
+    upstreams[0].handlers.onClose(1008, "models/gemini-prepay is not found for API version v1beta");
+    expect(await client.closed).toBe(1000);
+    expect(client.messages).toEqual([
+      { type: "error", message: "gemini-prepay can't stream live. Try gemini-transcribe-live-1." },
+    ]);
+  });
+
+  it("codes a rate-limited close without flagging the view", async () => {
+    const client = connect();
+    await vi.waitFor(() => expect(upstreams).toHaveLength(1));
+    upstreams[0].handlers.onClose(
+      1011,
+      "You exceeded your current quota, please check your plan and billing details.",
+    );
+    expect(await client.closed).toBe(1000);
+    expect(client.messages).toEqual([
+      { type: "error", message: GEMINI_RATE_LIMIT_MESSAGE, code: "rate-limit" },
+    ]);
+    expect(await view()).toBeUndefined();
+  });
+
+  it("refuses without Gemini selected or without a key, before calling Gemini", async () => {
+    await writeConfig({ engine: "host", gemini: { apiKey: KEY } });
+    const daemon = connect();
+    await daemon.closed;
+    expect(daemon.messages).toEqual([
+      { type: "error", message: "Choose Gemini Live in Settings first." },
+    ]);
+    await writeConfig({ engine: "gemini" });
+    const keyless = connect();
+    await keyless.closed;
+    expect(keyless.messages).toEqual([{ type: "error", message: "Add a Gemini API key first." }]);
+    expect(upstreams).toHaveLength(0);
+  });
+
+  it("uses GEMINI_API_KEY from the environment when no key is saved", async () => {
+    await writeConfig({ engine: "gemini" });
+    env.GEMINI_API_KEY = "env-live-key-ENVK";
+    const client = connect();
+    await ready(client);
+    expect(upstreams[0].apiKey).toBe("env-live-key-ENVK");
+  });
+
+  it("caps concurrent sessions", async () => {
+    const clients = Array.from({ length: 4 }, () => connect());
+    await vi.waitFor(() => expect(upstreams).toHaveLength(4));
+    const extra = connect();
+    expect(await extra.closed).toBe(1006);
+    for (const client of clients) client.socket.close();
+  });
+});
+
+describe("readGeminiEvent", () => {
+  it("reads setup, interim, final, and completion, treating a missing final text as empty", () => {
+    expect(readGeminiEvent(JSON.stringify(setupComplete))).toMatchObject({ setupComplete: true });
+    expect(readGeminiEvent(JSON.stringify(interim("hi")))).toMatchObject({
+      interim: "hi",
+      final: null,
+    });
+    expect(
+      readGeminiEvent(JSON.stringify({ serverContent: { inputTranscription: {} } })),
+    ).toMatchObject({ final: "" });
+    expect(readGeminiEvent(JSON.stringify(generationComplete))).toMatchObject({
+      turnComplete: true,
+    });
+    expect(
+      readGeminiEvent(
+        JSON.stringify({
+          serverContent: {},
+          voiceActivity: { type: "ACTIVITY_START", audioOffset: "0.2s" },
+        }),
+      ),
+    ).toMatchObject({ activity: "start" });
+    expect(readGeminiEvent("not json")).toBeNull();
+  });
+});

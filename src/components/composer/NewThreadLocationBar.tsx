@@ -1,0 +1,1125 @@
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  createSignal,
+  lazy,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  type JSX,
+} from "solid-js";
+import Check from "lucide-solid/icons/check";
+import ChevronDown from "lucide-solid/icons/chevron-down";
+import ChevronRight from "lucide-solid/icons/chevron-right";
+import GitBranch from "lucide-solid/icons/git-branch";
+import Plus from "lucide-solid/icons/plus";
+import Server from "lucide-solid/icons/server";
+import X from "lucide-solid/icons/x";
+import type { HostOption } from "../../lib/daemon/hostOptions";
+import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { preloadSoon } from "../../lib/idle";
+import { Keyed } from "../../lib/keyed";
+import {
+  buildProjectList,
+  buildWorktreeList,
+  describeMainCheckout,
+  describeProjectPill,
+  describeWorktreePill,
+  formatAheadBehind,
+  isChoiceSelected,
+  isProjectChoiceSelected,
+  LOCATION_KIND_LABELS,
+  pickBrowseProject,
+  projectMatchesQuery,
+  type LocationChoice,
+  type LocationKind,
+  type ProjectChoice,
+} from "../../lib/locations/location";
+import {
+  createLocationFlow,
+  type LocationHost,
+  locationFormTitle,
+  retainedAddProject,
+} from "../../lib/locations/locationFlow";
+import { shortDisplayPath, type NewThreadCatalog } from "../../lib/locations/locationCatalog";
+import {
+  describeWorktreeChoice,
+  isCustomWorktree,
+  type NewWorktreeOptions,
+} from "../../lib/locations/worktreeOptions";
+import { needsProjectCue } from "../../lib/threads/firstRun";
+import {
+  isTooShortForPopover,
+  locationEscapeStep,
+  pickLocationSurface,
+  type LocationSurface,
+} from "../../lib/locations/locationSurface";
+import type { OverlayCloseReason } from "../../lib/interaction/overlay";
+import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
+import { placeLocationList, placeTargetPicker } from "../../lib/interaction/placement";
+import { createPressToggle } from "../../lib/interaction/pressToggle";
+import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { haptic } from "../../lib/platform/platform";
+import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import {
+  getSafeTopInset,
+  getVisualViewportBounds,
+  isEditableElement,
+  onVisualViewportResize,
+} from "../../lib/platform/viewport";
+import { AccountTag } from "../ui/AccountTag";
+import { Button } from "../ui/Button";
+import { CollapseToggle } from "../ui/CollapseToggle";
+import { Dialog } from "../ui/Dialog";
+import { DialogHeader } from "../ui/DialogHeader";
+import { Disclosure } from "../ui/Disclosure";
+import { bindTrailSlide } from "../ui/DialogTrail";
+import rows from "../ui/MenuRows.module.css";
+import { attachMenuGlide } from "../ui/menuGlide";
+import { Popover } from "../ui/Popover";
+import { SearchField } from "../ui/SearchField";
+import { Select } from "../ui/Select";
+import { InlineEmpty } from "../ui/States";
+import { SectionHeader } from "../ui/SectionHeader";
+import { LazyBoundary } from "../ui/LazyBoundary";
+import { LocationKindIcon } from "../ui/LocationKindIcon";
+import { Tabs } from "../ui/Tabs";
+import styles from "./NewThreadLocationBar.module.css";
+
+export interface DraftHostPicker {
+  value: string;
+  label: string;
+  isRemote: boolean;
+  options: readonly HostOption[];
+  onChange: (value: string) => void;
+}
+
+interface NewThreadLocationBarProps {
+  catalog: NewThreadCatalog;
+  location: NewThreadLocation | null;
+  chosenLocation: NewThreadLocation | null;
+  worktreeOptions: NewWorktreeOptions | null;
+  draftWorktreeOptions: NewWorktreeOptions | null;
+  defaultBaseBranch: (projectId: string) => string | null;
+  host: LocationHost;
+  hostPicker?: DraftHostPicker | null;
+  hostOnly?: boolean;
+  connected: boolean;
+  isMobile: boolean;
+  bottomInset?: number;
+  unavailable?: boolean;
+  openRequest?: number;
+  onSelectLocation: (location: NewThreadLocation, options?: NewWorktreeOptions | null) => void;
+  onDonePicker?: () => void;
+}
+
+const LocationFormView = lazy(() => import("../ui/LocationFormView"));
+
+const readIsShort = () => isTooShortForPopover(getVisualViewportBounds().height, getSafeTopInset());
+
+const isKeyboardOpen = () => document.documentElement.dataset.keyboardOpen === "true";
+
+type SheetStep = "projects" | "locations";
+
+const PROJECTS_TITLE = "Projects";
+const SEARCH_PLACEHOLDER = "Search projects or worktrees…";
+const COLUMN_ROWS = "button:not(:disabled)";
+
+interface PickRowProps {
+  icon: JSX.Element;
+  title: string;
+  aside?: string;
+  behind?: string;
+  selected: boolean;
+  browsed?: boolean;
+  tooltip?: string;
+  tooltipDetail?: string;
+  drill?: boolean;
+  onClick: () => void;
+}
+
+function PickRow(props: PickRowProps) {
+  return (
+    <button
+      type="button"
+      aria-current={props.selected ? "true" : undefined}
+      data-browsed={props.browsed ? "true" : undefined}
+      class={`${rows.row} ${styles.row} ${props.selected || props.browsed ? rows.rowActive : ""}`}
+      data-tooltip={props.tooltip || undefined}
+      data-tooltip-detail={props.tooltipDetail || undefined}
+      onClick={() => props.onClick()}
+    >
+      <span class={`${rows.rowLeft} ${styles.rowLeft}`}>
+        {props.icon}
+        <span class={`${rows.rowLabel} ${styles.rowTitle}`}>{props.title}</span>
+        <Show when={props.aside}>
+          <span class={styles.rowAside}>{props.aside}</span>
+        </Show>
+        <Show when={props.behind}>
+          <span class={styles.rowBehind}>{props.behind}</span>
+        </Show>
+      </span>
+      <Show
+        when={props.drill}
+        fallback={
+          <Show when={props.selected}>
+            <Check size={15} strokeWidth={2} class={styles.check} />
+          </Show>
+        }
+      >
+        <ChevronRight size={14} strokeWidth={1.85} class={styles.drill} aria-hidden="true" />
+      </Show>
+    </button>
+  );
+}
+
+const kindIcon = (kind: LocationKind) => (
+  <LocationKindIcon kind={kind} class={`${rows.rowIcon} ${styles.rowIcon}`} />
+);
+
+export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
+  const [open, setOpen] = createSignal(false);
+  const [hostOpen, setHostOpen] = createSignal(false);
+  const [hostByKeyboard, setHostByKeyboard] = createSignal(false);
+  const hostMenuFocus = createMemo(() => (hostByKeyboard() ? MENU_ITEM_FIRST : undefined));
+  const [formOpen, setFormOpen] = createSignal(false);
+  const [isShort, setIsShort] = createSignal(readIsShort());
+  const [query, setQuery] = createSignal("");
+  const [showAllProjects, setShowAllProjects] = createSignal(false);
+  const [browsePick, setBrowsePick] = createSignal<string | null>(null);
+  const [sheetStep, setSheetStep] = createSignal<SheetStep>("locations");
+  const preloadForm = () => LocationFormView.preload();
+  preloadSoon(preloadForm);
+
+  let triggerEl: HTMLButtonElement | undefined;
+  let hostTriggerEl: HTMLButtonElement | undefined;
+  const moveInHostMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
+  const moveInColumn = createRovingFocus({ items: COLUMN_ROWS, reveal: true });
+  let projectsEl: HTMLDivElement | undefined;
+  let locationsEl: HTMLDivElement | undefined;
+  let searchEl: HTMLInputElement | undefined;
+  let formEl: HTMLFormElement | undefined;
+  let wasTyping = false;
+  let keyboardWasOpen = isKeyboardOpen();
+
+  const projectCue = createMemo(() => needsProjectCue(props.catalog));
+  const addsProject = createMemo(
+    () => projectCue() && !props.location && props.connected && !props.hostPicker,
+  );
+  const projectPill = createMemo(() => describeProjectPill(props.location, props.catalog));
+  const projectId = createMemo(() => projectPill().projectId);
+  const baseFor = (id: string | null) => (id ? props.defaultBaseBranch(id) : null);
+  const draftWorktreeOptions = createMemo(() => props.draftWorktreeOptions);
+  const worktreePill = createMemo(() =>
+    describeWorktreePill(
+      props.location,
+      props.catalog,
+      props.worktreeOptions,
+      baseFor(projectId()),
+    ),
+  );
+  const showsLocation = createMemo(() => projectPill().isGit && !props.hostOnly);
+  const triggerKind = createMemo(() =>
+    showsLocation() ? worktreePill().kind : projectPill().kind,
+  );
+
+  const unavailable = createMemo(() => Boolean(props.unavailable));
+  const hint = createMemo(() => {
+    if (projectCue()) return "Add project";
+    return unavailable() ? "No longer available" : "";
+  });
+  const triggerHost = createMemo(() => (props.hostPicker?.isRemote ? props.hostPicker.label : ""));
+  const triggerTitle = createMemo(() =>
+    showsLocation() ? `${projectPill().label} / ${worktreePill().label}` : projectPill().label,
+  );
+  const triggerDetail = createMemo(() =>
+    showsLocation() ? worktreePill().tooltip : projectPill().tooltip,
+  );
+  const triggerAria = createMemo(() =>
+    [
+      `Location: ${projectPill().label}`,
+      showsLocation() ? worktreePill().label : "",
+      triggerDetail(),
+      hint(),
+      triggerHost(),
+    ]
+      .filter(Boolean)
+      .join(", "),
+  );
+
+  createEffect(() => {
+    if (!props.hostOnly) return;
+    setOpen(false);
+    setFormOpen(false);
+  });
+
+  onMount(() => {
+    const syncShort = () => {
+      setIsShort(readIsShort());
+      keyboardWasOpen = isKeyboardOpen();
+    };
+    window.addEventListener("resize", syncShort);
+    const stopViewport = onVisualViewportResize(syncShort);
+    onCleanup(() => {
+      window.removeEventListener("resize", syncShort);
+      stopViewport();
+    });
+  });
+
+  const isSearching = () => query().trim().length > 0;
+  const projects = createMemo(() => buildProjectList(props.catalog, query()));
+  const hasProjects = () => projects().active.length > 0 || projects().dormant.length > 0;
+  const selectedDormant = createMemo(() => {
+    const id = projectId();
+    return Boolean(id && props.catalog.dormantProjects.some((p) => p.projectId === id));
+  });
+  const browseId = createMemo(() => pickBrowseProject(projects(), [browsePick(), projectId()]));
+  const browseProject = createMemo(() => {
+    const id = browseId();
+    return id ? (props.catalog.projectById.get(id) ?? null) : null;
+  });
+  const browseChoice = createMemo(() => {
+    const id = browseId();
+    const list = projects();
+    return [...list.active, ...list.dormant].find((p) => p.projectId === id) ?? null;
+  });
+  const browseLabel = () => browseProject()?.label ?? "";
+  const locationsTitle = () => `Location in ${browseLabel()}`;
+  const inBrowse = () => Boolean(browseId()) && projectId() === browseId();
+  const worktrees = createMemo(() => {
+    const id = browseId();
+    if (!id) return null;
+    const scoped = projectMatchesQuery(props.catalog, id, query()) ? "" : query();
+    return buildWorktreeList(props.catalog, id, scoped, baseFor(id));
+  });
+  const customWorktree = createMemo(
+    () =>
+      inBrowse() &&
+      props.location?.kind === "worktree" &&
+      isCustomWorktree(draftWorktreeOptions(), baseFor(browseId())),
+  );
+
+  const changeQuery = (next: string) => {
+    setQuery(next);
+    if (projectsEl) projectsEl.scrollTop = 0;
+    if (locationsEl) locationsEl.scrollTop = 0;
+  };
+
+  const finishPicker = () => {
+    setOpen(false);
+    setFormOpen(false);
+    props.onDonePicker?.();
+  };
+
+  const connected = createMemo(() => props.connected);
+  const flow = createLocationFlow({
+    host: () => props.host,
+    retainAdd: retainedAddProject,
+    catalog: () => props.catalog,
+    location: () => props.location,
+    chosenLocation: () => props.chosenLocation,
+    worktreeOptions: draftWorktreeOptions,
+    defaultBaseBranch: (id) => props.defaultBaseBranch(id),
+    connected,
+    isOpen: () => open() || formOpen(),
+    onSelect: (location, options) => props.onSelectLocation(location, options),
+    onDone: finishPicker,
+  });
+  const inList = createMemo(() => flow.view().kind === "list");
+  const formDialogOpen = () => formOpen() && !inList();
+  const formTitle = createMemo(() => locationFormTitle(flow.formView()));
+  const surface = createMemo<LocationSurface | null>(
+    (last) => pickLocationSurface(open(), props.isMobile, isShort(), last === "sheet" && !inList()),
+    null,
+  );
+  const sheetOpen = createMemo(() => surface() === "sheet");
+  const sheetIsShort = createMemo<boolean>((last) => (sheetOpen() ? isShort() : last), false);
+  const listDepth = createMemo(() =>
+    sheetStep() === "locations" && browseProject()?.isGit ? 1 : 0,
+  );
+  const sheetDepth = createMemo(() => (inList() ? listDepth() : 2));
+  const formTrail = createMemo(() => [
+    {
+      label: listDepth() === 1 ? browseLabel() : PROJECTS_TITLE,
+      disabled: flow.shownBusy(),
+      onSelect: () => flow.back(),
+    },
+  ]);
+  const locationsTrail = createMemo(() => [
+    { label: PROJECTS_TITLE, onSelect: () => setSheetStep("projects") },
+  ]);
+  const [sheetPanel, setSheetPanel] = createSignal<HTMLDivElement>();
+  let sheetBodyEl: HTMLDivElement | undefined;
+  bindTrailSlide({
+    host: sheetPanel,
+    content: () => sheetBodyEl,
+    place: () => ({ tab: "location", depth: sheetDepth() }),
+    open: sheetOpen,
+  });
+
+  createRenderEffect(() => {
+    wasTyping = surface() !== null && isEditableElement(document.activeElement);
+  });
+
+  createEffect(() => {
+    if (inList()) setFormOpen(false);
+  });
+
+  const openForm = (show: () => void) =>
+    batch(() => {
+      show();
+      if (surface() !== "popover") return;
+      setOpen(false);
+      setFormOpen(true);
+    });
+
+  const closeForm = () => {
+    flow.back();
+    setFormOpen(false);
+  };
+
+  const focusFormField = () => {
+    if (isCoarsePointer()) return;
+    requestAnimationFrame(() =>
+      formEl
+        ?.querySelector<HTMLInputElement>(`[data-field="${flow.field()}"]`)
+        ?.focus({ preventScroll: true }),
+    );
+  };
+  const columnFocus = (el: HTMLElement | undefined) =>
+    el?.querySelector<HTMLElement>('[aria-current="true"]') ??
+    el?.querySelector<HTMLElement>('[data-browsed="true"]') ??
+    el?.querySelector<HTMLElement>(COLUMN_ROWS) ??
+    undefined;
+  const listFocus = () =>
+    (searchEl?.isConnected ? searchEl : undefined) ??
+    columnFocus(locationsEl) ??
+    columnFocus(projectsEl);
+  const activeInput = () =>
+    inList()
+      ? listFocus()
+      : formEl?.querySelector<HTMLInputElement>(`[data-field="${flow.field()}"]`);
+
+  const revealSelected = (el: HTMLElement | undefined) => {
+    const selected = el?.querySelector<HTMLElement>('[aria-current="true"], [data-browsed="true"]');
+    if (!el || !selected) return;
+    const containerRect = el.getBoundingClientRect();
+    const itemRect = selected.getBoundingClientRect();
+    const deltaTop = itemRect.top - containerRect.top;
+    const deltaBottom = itemRect.bottom - containerRect.bottom;
+    if (deltaTop < 0) el.scrollTop += deltaTop - 6;
+    else if (deltaBottom > 0) el.scrollTop += deltaBottom + 6;
+  };
+
+  createEffect(
+    on(
+      inList,
+      (isList) => {
+        if (!open()) return;
+        const raf = requestAnimationFrame(() => {
+          if (!isCoarsePointer()) activeInput()?.focus({ preventScroll: true });
+          else if (!isList)
+            sheetBodyEl
+              ?.querySelector<HTMLElement>("[data-crumb-back]")
+              ?.focus({ preventScroll: true });
+        });
+        onCleanup(() => cancelAnimationFrame(raf));
+      },
+      { defer: true },
+    ),
+  );
+
+  createEffect(
+    on(
+      sheetDepth,
+      (depth, prev) => {
+        if (!sheetOpen() || depth === 2 || prev === 2 || prev === undefined) return;
+        if (searchEl && document.activeElement === searchEl) return;
+        const raf = requestAnimationFrame(() => {
+          const back =
+            depth === 1 ? sheetBodyEl?.querySelector<HTMLElement>("[data-crumb-back]") : null;
+          (back ?? columnFocus(depth === 1 ? locationsEl : projectsEl))?.focus({
+            preventScroll: true,
+          });
+        });
+        onCleanup(() => cancelAnimationFrame(raf));
+      },
+      { defer: true },
+    ),
+  );
+
+  createEffect(
+    on(
+      createMemo(() => `${flow.form().mode}:${flow.form().source}`),
+      () => {
+        if (open() && !inList() && !isCoarsePointer())
+          activeInput()?.focus({ preventScroll: true });
+      },
+      { defer: true },
+    ),
+  );
+
+  const close = (reason?: OverlayCloseReason) => {
+    const step = reason === "escape" ? locationEscapeStep(!inList(), query().length > 0) : "close";
+    if (step === "back") return flow.back();
+    if (step === "close") return setOpen(false);
+    changeQuery("");
+    listFocus()?.focus({ preventScroll: true });
+  };
+
+  const openPicker = () => {
+    setHostOpen(false);
+    if (open()) {
+      setOpen(false);
+      return;
+    }
+    void preloadForm().catch(() => {});
+    batch(() => {
+      setQuery("");
+      setBrowsePick(null);
+      setSheetStep(projectPill().isGit ? "locations" : "projects");
+      if (selectedDormant()) setShowAllProjects(true);
+    });
+    flow.reopen();
+    if (projectCue() && connected() && inList() && !props.hostPicker) flow.openAdd();
+    if (!inList() && pickLocationSurface(true, props.isMobile, isShort()) === "popover") {
+      setFormOpen(true);
+      return;
+    }
+    const active = document.activeElement;
+    if (isCoarsePointer() && isEditableElement(active)) (active as HTMLElement).blur();
+    setOpen(true);
+  };
+
+  const trigger = createPressToggle(open);
+  const clickTrigger = (e: MouseEvent) => {
+    if (trigger.closes(e)) setOpen(false);
+    else openPicker();
+  };
+
+  createEffect(
+    on(
+      () => props.openRequest,
+      () => {
+        if (!props.hostOnly && !open() && !formOpen()) openPicker();
+      },
+      { defer: true },
+    ),
+  );
+
+  const pick = (location: NewThreadLocation, selected: boolean) => {
+    if (!selected) haptic("select");
+    props.onSelectLocation(location, null);
+    finishPicker();
+  };
+
+  const pickProject = (choice: ProjectChoice) => {
+    if (!isProjectChoiceSelected(choice, props.location, props.catalog) || unavailable()) {
+      haptic("select");
+      props.onSelectLocation(choice.location, null);
+    }
+    finishPicker();
+  };
+
+  const chooseProject = (choice: ProjectChoice) => {
+    if (!choice.isGit) {
+      pickProject(choice);
+    } else if (sheetOpen()) {
+      batch(() => {
+        setBrowsePick(choice.projectId);
+        setSheetStep("locations");
+      });
+    } else if (browseId() !== choice.projectId) {
+      setBrowsePick(choice.projectId);
+    } else if (choice.projectId !== projectId() || unavailable()) {
+      pickProject(choice);
+    }
+  };
+
+  const projectRows = (list: () => readonly ProjectChoice[]) => (
+    <Keyed each={list()} by={(choice) => choice.projectId}>
+      {(choice) => {
+        const selected = createMemo(() =>
+          isProjectChoiceSelected(choice(), props.location, props.catalog),
+        );
+        const browsed = createMemo(
+          () => !sheetOpen() && choice().isGit && browseId() === choice().projectId,
+        );
+        return (
+          <PickRow
+            icon={kindIcon(choice().kind)}
+            title={choice().label}
+            aside={choice().aside}
+            tooltip={shortDisplayPath(choice().path)}
+            selected={selected()}
+            browsed={browsed()}
+            drill={choice().isGit}
+            onClick={() => chooseProject(choice())}
+          />
+        );
+      }}
+    </Keyed>
+  );
+
+  const hostSelect = () => (
+    <Show when={props.hostPicker}>
+      {(hostPicker) => (
+        <div class={styles.hostBar} data-host-picker="">
+          <Select
+            value={hostPicker().value}
+            options={hostPicker().options}
+            aria-label="Host"
+            class={styles.hostSelect}
+            icon={() => (
+              <Server size={13} strokeWidth={1.85} class={styles.hostIcon} aria-hidden="true" />
+            )}
+            onChange={(value) => {
+              changeQuery("");
+              hostPicker().onChange(value);
+            }}
+          />
+        </div>
+      )}
+    </Show>
+  );
+
+  const hostRail = () => (
+    <Show when={props.hostPicker}>
+      {(hostPicker) => (
+        <div class={styles.hostRail} data-host-picker="">
+          <Tabs
+            variant="rail"
+            size="sm"
+            stretch
+            scrollable
+            role="radiogroup"
+            aria-label="Host"
+            items={hostPicker().options.map((opt) => ({ id: opt.value, label: opt.label }))}
+            value={hostPicker().value}
+            onChange={(value) => {
+              changeQuery("");
+              hostPicker().onChange(value);
+            }}
+          />
+        </div>
+      )}
+    </Show>
+  );
+
+  const searchField = () => (
+    <div class={styles.searchWrap} data-list-search="">
+      <SearchField
+        variant="inline"
+        class={styles.search}
+        query={query()}
+        onQuery={changeQuery}
+        inputRef={(el) => {
+          searchEl = el;
+        }}
+        placeholder={SEARCH_PLACEHOLDER}
+        aria-label="Search projects or worktrees"
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowDown" || e.isComposing) return;
+          const target =
+            columnFocus(sheetDepth() === 0 && sheetOpen() ? projectsEl : locationsEl) ??
+            columnFocus(projectsEl);
+          if (!target) return;
+          e.preventDefault();
+          target.focus({ preventScroll: true });
+        }}
+      />
+    </div>
+  );
+
+  const columnRef = (column: "projects" | "places") => (el: HTMLDivElement) => {
+    if (column === "projects") projectsEl = el;
+    else locationsEl = el;
+    attachScrollFade(el);
+    attachMenuGlide(el);
+    onCleanup(() => {
+      if (column === "projects" && projectsEl === el) projectsEl = undefined;
+      if (column === "places" && locationsEl === el) locationsEl = undefined;
+    });
+  };
+
+  const crossColumn = (e: KeyboardEvent) => {
+    if (sheetOpen() || e.defaultPrevented) return;
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const target = e.key === "ArrowRight" ? columnFocus(locationsEl) : columnFocus(projectsEl);
+    if (!target || target.contains(e.target as Node)) return;
+    e.preventDefault();
+    target.focus({ preventScroll: true });
+  };
+
+  const projectsColumn = () => (
+    <div
+      ref={columnRef("projects")}
+      class={`${styles.scroll} ${styles.column}`}
+      onKeyDown={moveInColumn}
+    >
+      <Show when={!sheetOpen()}>
+        <SectionHeader class={styles.groupHeader}>{PROJECTS_TITLE}</SectionHeader>
+      </Show>
+      {projectRows(() => projects().active)}
+      <Show
+        when={!isSearching() && projects().active.length > 0}
+        fallback={projectRows(() => projects().dormant)}
+      >
+        <Show when={projects().dormant.length > 0}>
+          <div class={rows.divider} />
+          <CollapseToggle open={showAllProjects()} onToggle={() => setShowAllProjects((v) => !v)}>
+            Other projects ({projects().dormant.length})
+          </CollapseToggle>
+          <Disclosure open={showAllProjects()}>{projectRows(() => projects().dormant)}</Disclosure>
+        </Show>
+      </Show>
+
+      <Show when={isSearching() && !hasProjects()}>
+        <InlineEmpty>No matches for “{query().trim()}”</InlineEmpty>
+      </Show>
+
+      <div class={rows.divider} />
+      <PickRow
+        icon={<Plus size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />}
+        title="Add project…"
+        selected={false}
+        onClick={() => openForm(() => flow.openAdd())}
+      />
+    </div>
+  );
+
+  const existingRow = (choice: () => LocationChoice) => {
+    const selected = createMemo(() =>
+      isChoiceSelected(choice(), props.location, props.catalog.hostId ?? null),
+    );
+    return (
+      <div class={styles.rowWrap}>
+        <PickRow
+          icon={kindIcon(choice().kind)}
+          title={choice().title}
+          aside={choice().aside}
+          tooltip={shortDisplayPath(choice().path)}
+          selected={selected()}
+          onClick={() => pick(choice().location, selected())}
+        />
+        <Show when={choice().canEditBase}>
+          <Button
+            icon
+            size="xs"
+            variant="ghost"
+            class={`${styles.rowAction} ${styles.rowActionQuiet}`}
+            data-tooltip="Change base branch"
+            aria-label={`Change base branch of ${choice().title}`}
+            onClick={() => openForm(() => flow.openBase(choice().locationId!, choice().title))}
+          >
+            <GitBranch size={14} strokeWidth={1.85} />
+          </Button>
+        </Show>
+      </div>
+    );
+  };
+
+  const gitLocations = (list: () => NonNullable<ReturnType<typeof worktrees>>) => {
+    const newSelected = createMemo(
+      () => inBrowse() && props.location?.kind === "worktree" && !customWorktree(),
+    );
+    const mainSelected = createMemo(() =>
+      isChoiceSelected(list().main, props.location, props.catalog.hostId ?? null),
+    );
+    const customLabel = createMemo(() => {
+      const options = draftWorktreeOptions();
+      return customWorktree() && options ? describeWorktreeChoice(options) : "";
+    });
+    return (
+      <>
+        <PickRow
+          icon={kindIcon("worktree")}
+          title={list().newWorktree.title}
+          aside={list().newWorktree.aside}
+          selected={newSelected()}
+          onClick={() => pick(list().newWorktree.location, newSelected())}
+        />
+        <PickRow
+          icon={
+            <GitBranch size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />
+          }
+          title="From branch or PR…"
+          aside={customLabel()}
+          selected={customWorktree()}
+          drill
+          onClick={() => openForm(() => flow.openWorktree(browseId()!, browseLabel()))}
+        />
+        <PickRow
+          icon={kindIcon("main")}
+          title={LOCATION_KIND_LABELS.main}
+          aside={list().main.aside}
+          behind={formatAheadBehind({ behind: list().main.behindCount })}
+          tooltip={shortDisplayPath(list().main.path)}
+          tooltipDetail={describeMainCheckout(list().main)}
+          selected={mainSelected()}
+          onClick={() => pick(list().main.location, mainSelected())}
+        />
+        <Show when={list().total > 0}>
+          <div class={rows.divider} />
+          <SectionHeader class={styles.groupHeader}>Existing worktrees</SectionHeader>
+          <Keyed each={list().existing} by={(choice) => choice.key}>
+            {(choice) => existingRow(choice)}
+          </Keyed>
+          <Show when={isSearching() && list().existing.length === 0}>
+            <InlineEmpty>No matches for “{query().trim()}”</InlineEmpty>
+          </Show>
+        </Show>
+      </>
+    );
+  };
+
+  const locationsColumn = () => (
+    <div
+      ref={columnRef("places")}
+      class={`${styles.scroll} ${styles.column}`}
+      data-column="places"
+      onKeyDown={moveInColumn}
+    >
+      <Show when={!sheetOpen() && browseProject()}>
+        <SectionHeader class={styles.groupHeader}>{locationsTitle()}</SectionHeader>
+      </Show>
+      <Show
+        when={worktrees()}
+        fallback={
+          <Show
+            when={browseChoice()}
+            fallback={
+              <Show when={!isSearching()}>
+                <InlineEmpty>No projects yet</InlineEmpty>
+              </Show>
+            }
+          >
+            {(choice) => (
+              <PickRow
+                icon={kindIcon("directory")}
+                title={LOCATION_KIND_LABELS.directory}
+                aside={shortDisplayPath(choice().path)}
+                selected={isProjectChoiceSelected(choice(), props.location, props.catalog)}
+                onClick={() => pickProject(choice())}
+              />
+            )}
+          </Show>
+        }
+      >
+        {(list) => gitLocations(list)}
+      </Show>
+    </div>
+  );
+
+  const formView = (surfaceKind?: "dialog") => (
+    <LazyBoundary title="Couldn't load the form" label="Loading form">
+      <LocationFormView
+        flow={flow}
+        surface={surfaceKind}
+        allowBrowse={!props.hostPicker?.isRemote}
+        ref={(el) => {
+          formEl = el;
+          if (surfaceKind === "dialog") focusFormField();
+        }}
+      />
+    </LazyBoundary>
+  );
+
+  const renderPickerContent = (content: () => JSX.Element) => {
+    onMount(() => {
+      const isSheet = sheetOpen();
+      const keyboardClosed = keyboardWasOpen && !isKeyboardOpen();
+      const keepTyping = wasTyping && (isSheet || !keyboardClosed);
+      if (keepTyping) activeInput()?.focus({ preventScroll: true });
+      const focusSearch = keepTyping || (!isCoarsePointer() && !(isSheet && props.isMobile));
+      const raf = requestAnimationFrame(() => {
+        if (inList()) {
+          revealSelected(projectsEl);
+          revealSelected(locationsEl);
+        }
+        if (focusSearch) activeInput()?.focus({ preventScroll: true });
+      });
+      onCleanup(() => cancelAnimationFrame(raf));
+    });
+    return content();
+  };
+
+  const popoverContent = () => (
+    <>
+      <div class={styles.topBar}>
+        {searchField()}
+        {hostRail()}
+      </div>
+      <div class={styles.columns} onKeyDown={crossColumn}>
+        {projectsColumn()}
+        {locationsColumn()}
+      </div>
+    </>
+  );
+
+  const sheetList = () => (
+    <>
+      {hostSelect()}
+      {searchField()}
+      <Show when={sheetDepth() === 1} fallback={projectsColumn()}>
+        {locationsColumn()}
+      </Show>
+    </>
+  );
+
+  return (
+    <div class={styles.wrap}>
+      <Show when={props.hostOnly && props.hostPicker}>
+        {(hostPicker) => (
+          <button
+            ref={(el) => {
+              hostTriggerEl = el;
+            }}
+            type="button"
+            class={`${styles.selector} ${styles.hostSelector} ${hostOpen() ? styles.selectorOpen : ""}`}
+            data-host-picker=""
+            aria-haspopup="menu"
+            aria-expanded={hostOpen()}
+            aria-label={`Host: ${hostPicker().label}`}
+            data-tooltip={hostPicker().label}
+            data-tooltip-overflow="true"
+            onClick={(e) => {
+              setOpen(false);
+              setHostByKeyboard(e.detail === 0);
+              setHostOpen((v) => !v);
+            }}
+          >
+            <Server size={13} strokeWidth={1.85} class={styles.hostIcon} aria-hidden="true" />
+            <span class={styles.selectorLabel}>{hostPicker().label}</span>
+            <ChevronDown
+              size={12}
+              strokeWidth={2}
+              class={`${styles.chev} ${hostOpen() ? styles.chevOpen : ""}`}
+            />
+          </button>
+        )}
+      </Show>
+      <Show when={!props.hostOnly}>
+        <button
+          ref={(el) => {
+            triggerEl = el;
+          }}
+          type="button"
+          class={`${styles.selector} ${styles.target} ${open() ? styles.selectorOpen : ""} ${
+            addsProject() ? styles.addProject : ""
+          }`}
+          data-pill="target"
+          aria-haspopup="dialog"
+          aria-expanded={open()}
+          data-tooltip={triggerTitle()}
+          data-tooltip-detail={triggerDetail() || undefined}
+          data-tooltip-overflow={triggerDetail() ? undefined : "true"}
+          aria-label={addsProject() ? "Add project" : triggerAria()}
+          onPointerDown={trigger.press}
+          onClick={clickTrigger}
+        >
+          <Show
+            when={addsProject()}
+            fallback={
+              <>
+                <LocationKindIcon kind={triggerKind()} size={13} class={styles.selectorIcon} />
+                <span class={styles.selectorLabel}>{projectPill().label}</span>
+                <Show when={showsLocation()}>
+                  <span class={styles.selectorLocation}>
+                    <span aria-hidden="true">/</span>
+                    <span class={styles.selectorLocationLabel}>{worktreePill().label}</span>
+                  </span>
+                </Show>
+                <Show when={hint()}>
+                  <span
+                    class={`${styles.selectorHint} ${projectCue() ? styles.selectorCue : ""} ${
+                      unavailable() && !projectCue() ? styles.selectorHintDanger : ""
+                    }`}
+                  >
+                    <Show when={projectCue()}>
+                      <Plus size={12} strokeWidth={2} aria-hidden="true" />
+                    </Show>
+                    {hint()}
+                  </span>
+                </Show>
+                <AccountTag label={triggerHost() || null} class={styles.triggerHostTag} />
+                <ChevronDown
+                  size={12}
+                  strokeWidth={2}
+                  class={`${styles.chev} ${open() ? styles.chevOpen : ""}`}
+                />
+              </>
+            }
+          >
+            <Plus size={14} strokeWidth={1.85} class={styles.addProjectIcon} aria-hidden="true" />
+            <span class={styles.selectorLabel}>Add project</span>
+          </Show>
+        </button>
+      </Show>
+
+      <Popover
+        when={Boolean(props.hostOnly) && hostOpen() && Boolean(props.hostPicker)}
+        anchor={() => {
+          void props.bottomInset;
+          return hostTriggerEl;
+        }}
+        place={placeLocationList}
+        portal
+        initialFocus={hostMenuFocus()}
+        onClose={() => setHostOpen(false)}
+        class={styles.hostPopover}
+        role="menu"
+        aria-label="Choose host"
+        onKeyDown={moveInHostMenu}
+      >
+        {() => (
+          <Show when={props.hostPicker}>
+            {(hostPicker) => (
+              <div
+                ref={(el) => {
+                  attachScrollFade(el);
+                  attachMenuGlide(el);
+                }}
+                class={rows.scroll}
+              >
+                <Keyed each={hostPicker().options} by={(opt) => opt.value}>
+                  {(opt) => {
+                    const active = () => hostPicker().value === opt().value;
+                    return (
+                      <button
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active()}
+                        class={`${rows.row} ${styles.hostRow} ${active() ? rows.rowActive : ""}`}
+                        onClick={() => {
+                          if (!active()) haptic("select");
+                          hostPicker().onChange(opt().value);
+                          setHostOpen(false);
+                          props.onDonePicker?.();
+                        }}
+                      >
+                        <span class={`${rows.rowLeft} ${styles.rowLeft}`}>
+                          <Server
+                            size={13}
+                            strokeWidth={1.85}
+                            class={styles.hostIcon}
+                            aria-hidden="true"
+                          />
+                          <span class={rows.rowLabel}>{opt().label}</span>
+                        </span>
+                        <Show when={active()}>
+                          <Check size={15} strokeWidth={2} class={styles.check} />
+                        </Show>
+                      </button>
+                    );
+                  }}
+                </Keyed>
+              </div>
+            )}
+          </Show>
+        )}
+      </Popover>
+
+      <Popover
+        when={surface() === "popover"}
+        anchor={() => {
+          void props.bottomInset;
+          return triggerEl;
+        }}
+        place={placeTargetPicker}
+        portal
+        onClose={close}
+        class={styles.popover}
+        role="dialog"
+        aria-label="Choose location"
+      >
+        {() => renderPickerContent(popoverContent)}
+      </Popover>
+
+      <Dialog
+        when={formDialogOpen()}
+        sheet={props.isMobile}
+        class={styles.formDialog}
+        aria-label={formTitle()}
+        returnFocus={() => triggerEl}
+        onClose={(reason) => (reason === "dismiss" ? setFormOpen(false) : closeForm())}
+      >
+        {() => (
+          <>
+            <DialogHeader
+              title={formTitle()}
+              closeLabel={`Close ${formTitle()}`}
+              onClose={() => setFormOpen(false)}
+            />
+            {formView("dialog")}
+          </>
+        )}
+      </Dialog>
+
+      <Dialog
+        when={sheetOpen()}
+        sheet
+        exitMs={open() ? 0 : undefined}
+        grabber={!sheetIsShort()}
+        expandForKeyboard
+        ref={(el) => {
+          setSheetPanel(el);
+          onCleanup(() => setSheetPanel(undefined));
+        }}
+        class={styles.sheet}
+        data-short={sheetIsShort() ? "true" : undefined}
+        aria-label="Choose location"
+        returnFocus={() => triggerEl}
+        onClose={close}
+      >
+        {() => (
+          <div
+            ref={(el) => {
+              sheetBodyEl = el;
+              onCleanup(() => {
+                sheetBodyEl = undefined;
+              });
+            }}
+            class={styles.sheetBody}
+            data-view={sheetDepth() === 2 ? "form" : sheetDepth() === 1 ? "places" : "list"}
+          >
+            <Show
+              when={sheetDepth() === 0}
+              fallback={
+                <DialogHeader
+                  title={sheetDepth() === 2 ? formTitle() : locationsTitle()}
+                  trail={sheetDepth() === 2 ? formTrail() : locationsTrail()}
+                  closeLabel="Close location picker"
+                  onClose={() => close()}
+                />
+              }
+            >
+              <div class={styles.sheetHeader}>
+                <span class={styles.sheetTitle}>{PROJECTS_TITLE}</span>
+                <Button
+                  icon
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => close()}
+                  aria-label="Close location picker"
+                  data-tooltip="Close"
+                >
+                  <X size={16} strokeWidth={1.85} />
+                </Button>
+              </div>
+            </Show>
+            {renderPickerContent(() => (
+              <Show when={inList()} fallback={formView()}>
+                {sheetList()}
+              </Show>
+            ))}
+          </div>
+        )}
+      </Dialog>
+    </div>
+  );
+}

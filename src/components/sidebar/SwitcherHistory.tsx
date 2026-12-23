@@ -1,0 +1,589 @@
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  on,
+  onCleanup,
+  Show,
+  Switch,
+  untrack,
+  type Accessor,
+  type JSX,
+} from "solid-js";
+import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
+import {
+  createHeldRows,
+  createHistoryList,
+  describeHistoryError,
+  historyPageCache,
+  loadArchivedThreads,
+  loadArchivedWorktrees,
+  loadRecentSessions,
+  pruneRestoredWorktree,
+  pruneResumedThread,
+  type ArchivedThread,
+  type ArchivedWorktree,
+  type RecentSession,
+} from "../../lib/threads/archiveHistory";
+import { Keyed } from "../../lib/keyed";
+import {
+  formatBaseHarnessLabel,
+  modelIconLabel,
+  resolveHarnessBrand,
+  resolveModelBrand,
+} from "../../lib/harnesses/models";
+import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
+import {
+  describeHistoryOption,
+  moveActiveOption,
+  pickActiveOption,
+  stepHistoryView,
+  type HistoryTab,
+  type HistoryView,
+} from "../../lib/sidebar/switcherHistory";
+import { formatRelativeTime } from "../../lib/timeline/turns";
+import { AccountTag } from "../ui/AccountTag";
+import { Button } from "../ui/Button";
+import { HarnessIcon } from "../ui/HarnessIcon";
+import { LocationKindIcon } from "../ui/LocationKindIcon";
+import { ModelIcon } from "../ui/ModelIcon";
+import { SectionHeader } from "../ui/SectionHeader";
+import {
+  BusyLabel,
+  ErrorBanner,
+  InlineEmpty,
+  LoadingPane,
+  MessagePane,
+  PaneAction,
+} from "../ui/States";
+import type { SwitcherHistoryNav, SwitcherHistoryProps } from "./QuickSwitcher";
+import styles from "./QuickSwitcher.module.css";
+
+const SEARCH_DELAY_MS = 200;
+
+interface HistoryOption {
+  key: string;
+  title: string;
+  harnessId?: string | null;
+  icon: () => JSX.Element;
+  details: (string | null)[];
+  displayDetails?: () => (string | null)[];
+  timestamp: string;
+  action: string;
+  unavailableReason: string | null;
+  isCurrent: () => boolean;
+  run: () => void;
+}
+
+function cachedOption<T extends object>(build: (item: T) => HistoryOption) {
+  const cache = new WeakMap<T, HistoryOption>();
+  return (item: T) => {
+    let option = cache.get(item);
+    if (!option) {
+      option = build(item);
+      cache.set(item, option);
+    }
+    return option;
+  };
+}
+
+export default function SwitcherHistory(props: SwitcherHistoryProps) {
+  const [tab, setTab] = createSignal<HistoryTab>(untrack(() => props.tab ?? "archived"));
+  const [query, setQuery] = createSignal(untrack(() => props.query));
+  const [pendingKey, setPendingKey] = createSignal<string | null>(null);
+  const [failure, setFailure] = createSignal<{ key: string; message: string } | null>(null);
+  const [activeKey, setActiveKey] = createSignal<string | null>(null);
+  let searchTimer: number | undefined;
+  let applied: HistoryView = { tab: null, query: "" };
+  let disposed = false;
+  let lastPointerPos: { x: number; y: number } | null = null;
+
+  const requireClient = () => {
+    if (!props.client) throw new Error("Not connected");
+    return props.client;
+  };
+  const cacheFor = <T, C>(list: string) => {
+    const client = untrack(() => props.client);
+    return client ? historyPageCache<T, C>(client, list) : undefined;
+  };
+  const threads = createHistoryList<ArchivedThread, string>(
+    async (search, cursor) => loadArchivedThreads(requireClient(), search, cursor),
+    cacheFor("threads"),
+  );
+  const worktrees = createHistoryList<ArchivedWorktree, number>(
+    async (search, cursor) => loadArchivedWorktrees(requireClient(), search, cursor),
+    cacheFor("worktrees"),
+  );
+  const sessions = createHistoryList<RecentSession, never>(
+    async (search) => loadRecentSessions(requireClient(), search),
+    cacheFor("sessions"),
+  );
+
+  const listsFor = (current: HistoryTab) =>
+    current === "archived" ? [threads, worktrees] : [sessions];
+  const lists = () => listsFor(tab());
+  const isSearching = () => lists().some((list) => list.loading() === "list");
+  const runSearch = () => {
+    window.clearTimeout(searchTimer);
+    for (const list of lists()) list.search(query());
+  };
+
+  const apply = (next: HistoryView) => {
+    if (next.tab === null) {
+      window.clearTimeout(searchTimer);
+      applied = { tab: null, query: applied.query };
+      return;
+    }
+    const nextTab = next.tab;
+    const step = stepHistoryView(applied, next);
+    applied = next;
+    batch(() => {
+      setTab(nextTab);
+      setQuery(next.query);
+      if (step?.invalidate) for (const list of listsFor(nextTab)) list.invalidate();
+    });
+    if (!step) return;
+    props.scrollToTop();
+    setActiveKey(null);
+    window.clearTimeout(searchTimer);
+    if (step.search === "now") runSearch();
+    else searchTimer = window.setTimeout(runSearch, SEARCH_DELAY_MS);
+  };
+  apply({ tab: props.tab, query: props.query });
+
+  const searchSlow = createDelayedPending(isSearching, PANE_LOADING_DELAY_MS, useLoadingStart());
+  const isHolding = () => isSearching() && !searchSlow();
+  const frozen = () => pendingKey() !== null || !props.open;
+  const liveArchived = createHeldRows(
+    () => ({ threads: threads.visible(query()), worktrees: worktrees.visible(query()) }),
+    isHolding,
+    [threads, worktrees],
+  );
+  const liveRecent = createHeldRows(() => ({ sessions: sessions.visible(query()) }), isHolding);
+  const archived = createMemo((prev?: ReturnType<typeof liveArchived>) =>
+    frozen() && prev ? prev : liveArchived(),
+  );
+  const recent = createMemo((prev?: ReturnType<typeof liveRecent>) =>
+    frozen() && prev ? prev : liveRecent(),
+  );
+  const visibleThreads = () => archived().threads;
+  const visibleWorktrees = () => archived().worktrees;
+  const visibleSessions = () => recent().sessions;
+  const isEmpty = () =>
+    tab() === "archived"
+      ? visibleThreads().length === 0 && visibleWorktrees().length === 0
+      : visibleSessions().length === 0;
+  const blockingError = () =>
+    isEmpty()
+      ? (lists()
+          .map((list) => list.error())
+          .find(Boolean) ?? null)
+      : null;
+
+  createEffect(() => props.onBusy(isSearching() && !isEmpty(), searchSlow()));
+  createEffect(() => props.onActionPending(pendingKey() !== null));
+
+  createEffect(on(() => ({ tab: props.tab, query: props.query }), apply, { defer: true }));
+
+  createEffect(
+    on(
+      () => props.open,
+      (open) => {
+        if (open) {
+          setPendingKey(null);
+          setFailure(null);
+        }
+      },
+      { defer: true },
+    ),
+  );
+
+  const run = async (
+    key: string,
+    action: () => Promise<string | null>,
+    options?: { onSuccess?: () => void; openWithout?: () => void },
+  ) => {
+    if (pendingKey()) return;
+    setPendingKey(key);
+    setFailure(null);
+    let promoted = false;
+    try {
+      const threadId = await action();
+      options?.onSuccess?.();
+      if (disposed || !props.open) return;
+      promoted = props.onPromote(() => {
+        if (threadId) props.onOpenThread(threadId);
+        else options?.openWithout?.();
+      });
+    } catch (err) {
+      if (!disposed) setFailure({ key, message: describeHistoryError(err) });
+    } finally {
+      if (!disposed && !promoted) setPendingKey(null);
+    }
+  };
+
+  const threadOption = (thread: ArchivedThread): HistoryOption => ({
+    key: `thread:${thread.id}`,
+    title: thread.title,
+    harnessId: thread.harness,
+    icon: () => (
+      <ModelIcon
+        brand={resolveModelBrand(thread.model, thread.harness)}
+        label={modelIconLabel(thread.model, thread.harness)}
+        size={18}
+      />
+    ),
+    details: [thread.context],
+    timestamp: thread.timestamp,
+    action: "Resume",
+    unavailableReason: thread.unavailableReason ?? null,
+    isCurrent: () => threads.isCurrent(query(), thread.id),
+    run: () =>
+      void run(`thread:${thread.id}`, () => props.onResume(thread), {
+        onSuccess: () => pruneResumedThread(props.client, thread),
+      }),
+  });
+
+  const worktreeOption = (worktree: ArchivedWorktree): HistoryOption => ({
+    key: `worktree:${worktree.id}`,
+    title: worktree.title,
+    icon: () => (
+      <LocationKindIcon
+        kind={worktree.isGit ? "worktree" : "directory"}
+        size={16}
+        class={styles.icon}
+      />
+    ),
+    details: [worktree.context, worktree.lastThreadTitle],
+    timestamp: worktree.timestamp,
+    action: "Restore",
+    unavailableReason: null,
+    isCurrent: () => worktrees.isCurrent(query(), worktree.id),
+    run: () =>
+      void run(`worktree:${worktree.id}`, () => props.onRestore(worktree), {
+        onSuccess: () => pruneRestoredWorktree(props.client, worktree),
+        openWithout: () => props.onOpenWorktree(worktree),
+      }),
+  });
+
+  const sessionOption = (session: RecentSession): HistoryOption => ({
+    key: `session:${session.id}`,
+    title: session.title,
+    harnessId: session.providerId,
+    icon: () => (
+      <HarnessIcon
+        brand={resolveHarnessBrand(session.providerId)}
+        label={session.harness}
+        size={18}
+      />
+    ),
+    details: [session.harness, session.context],
+    displayDetails: () => [
+      resolveAccountTag(session.providerId)
+        ? formatBaseHarnessLabel(session.providerId)
+        : session.harness,
+      session.context,
+    ],
+    timestamp: session.timestamp,
+    action: "Import",
+    unavailableReason: null,
+    isCurrent: () => sessions.isCurrent(query(), session.id),
+    run: () => void run(`session:${session.id}`, () => props.onImport(session)),
+  });
+
+  const threadOptionFor = cachedOption(threadOption);
+  const worktreeOptionFor = cachedOption(worktreeOption);
+  const sessionOptionFor = cachedOption(sessionOption);
+  const threadOptions = createMemo(() => visibleThreads().map(threadOptionFor));
+  const worktreeOptions = createMemo(() => visibleWorktrees().map(worktreeOptionFor));
+  const sessionOptions = createMemo(() => visibleSessions().map(sessionOptionFor));
+  const options = createMemo(() =>
+    tab() === "archived" ? [...threadOptions(), ...worktreeOptions()] : sessionOptions(),
+  );
+  const isLive = (option: HistoryOption) => option.isCurrent();
+  const activeOption = createMemo(() => {
+    const pending = pendingKey();
+    if (pending) return options().find((option) => option.key === pending);
+    return pickActiveOption(options(), activeKey(), isLive);
+  });
+  const isDisabled = (option: HistoryOption) =>
+    Boolean(option.unavailableReason) ||
+    (!option.isCurrent() && pendingKey() !== option.key) ||
+    (pendingKey() !== null && pendingKey() !== option.key);
+
+  const showThreads = () => visibleThreads().length > 0 || hasFooter(threads);
+  const showWorktrees = () => visibleWorktrees().length > 0 || hasFooter(worktrees);
+
+  const nav: SwitcherHistoryNav = {
+    activeOptionId: () => {
+      const option = props.tab === null ? undefined : activeOption();
+      return option ? props.optionId(option.key) : undefined;
+    },
+    listIds: () => {
+      if (tab() === "sessions") return isEmpty() ? [] : [props.listIds[0]];
+      return [
+        ...(showThreads() ? [props.listIds[0]] : []),
+        ...(showWorktrees() ? [props.listIds[1]] : []),
+      ];
+    },
+    move: (delta) => {
+      if (frozen()) return;
+      const next = moveActiveOption(options(), activeOption(), delta, isLive);
+      if (!next) return;
+      setActiveKey(next.key);
+      if (next === options().find(isLive)) props.scrollToTop();
+      else document.getElementById(props.optionId(next.key))?.scrollIntoView({ block: "nearest" });
+    },
+    activate: () => {
+      if (frozen()) return false;
+      const option = activeOption();
+      if (!option || isDisabled(option)) return false;
+      option.run();
+      return true;
+    },
+  };
+  props.register(nav);
+
+  onCleanup(() => {
+    disposed = true;
+    props.register(null);
+    props.onBusy(false, false);
+    props.onActionPending(false);
+    window.clearTimeout(searchTimer);
+    for (const list of [threads, worktrees, sessions]) list.invalidate();
+  });
+
+  const retryFailed = () => {
+    for (const list of lists()) if (list.error()) list.retry();
+  };
+
+  const hasFooter = (list: typeof threads | typeof worktrees) =>
+    isEmpty() ? list.canLoadMore() && !isSearching() : list.canLoadMore() || list.error() !== null;
+
+  const renderFooter = (list: typeof threads | typeof worktrees | typeof sessions) => (
+    <Switch>
+      <Match when={list.error()}>
+        {(message) => (
+          <ErrorBanner
+            class={styles.listError}
+            message={message()}
+            action="Retry"
+            onAction={() => list.retry()}
+          />
+        )}
+      </Match>
+      <Match when={list.canLoadMore()}>
+        <Button
+          size="md"
+          class={styles.loadMore}
+          aria-busy={list.loading() === "more"}
+          onClick={() => list.loadMore()}
+        >
+          <BusyLabel busy={list.loading() === "more"} label="Loading more">
+            Load more
+          </BusyLabel>
+        </Button>
+      </Match>
+    </Switch>
+  );
+
+  const renderOption = (option: Accessor<HistoryOption>) => {
+    const { key } = option();
+    const active = () => activeOption()?.key === key;
+    const pending = () => pendingKey() === key;
+    const error = () => (failure()?.key === key ? failure()!.message : null);
+    const details = () =>
+      (option().displayDetails?.() ?? option().details).filter((detail): detail is string =>
+        Boolean(detail),
+      );
+    const accountTag = () => (option().harnessId ? resolveAccountTag(option().harnessId) : null);
+    const described = () =>
+      describeHistoryOption(
+        {
+          action: option().action,
+          title: option().title,
+          accountTag: accountTag(),
+          details: details(),
+          unavailableReason: option().unavailableReason,
+        },
+        formatRelativeTime(option().timestamp),
+      );
+    const descriptionId = `${props.optionId(key)}-description`;
+    return (
+      <button
+        type="button"
+        id={props.optionId(key)}
+        role="option"
+        tabIndex={-1}
+        aria-label={described().label}
+        aria-describedby={descriptionId}
+        aria-selected={active()}
+        aria-disabled={isDisabled(option()) || undefined}
+        aria-busy={pending() || undefined}
+        data-stale={option().isCurrent() || pending() ? undefined : ""}
+        class={`${styles.row} ${styles.historyRow} ${active() ? styles.rowActive : ""}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onPointerMove={(e) => {
+          if (e.pointerType !== "mouse") return;
+          const moved =
+            lastPointerPos && (lastPointerPos.x !== e.clientX || lastPointerPos.y !== e.clientY);
+          lastPointerPos = { x: e.clientX, y: e.clientY };
+          if (moved && !frozen()) setActiveKey(key);
+        }}
+        onClick={() => {
+          if (frozen()) return;
+          setActiveKey(key);
+          if (!isDisabled(option())) option().run();
+        }}
+      >
+        <span id={descriptionId} class={styles.srOnly}>
+          {described().description}
+        </span>
+        <span class={styles.historyIcon}>{option().icon()}</span>
+        <span class={styles.historyText}>
+          <span class={styles.historyTitleLine}>
+            <span class={styles.historyTitle}>{option().title}</span>
+            <Show when={option().harnessId}>
+              {(harnessId) => <AccountTag harnessId={harnessId()} />}
+            </Show>
+          </span>
+          <span class={styles.historyMeta}>
+            <Keyed each={details()} by={(detail) => detail}>
+              {(detail) => <span class={styles.historyDetail}>{detail()}</span>}
+            </Keyed>
+            <span class={styles.historyTime}>{formatRelativeTime(option().timestamp)}</span>
+          </span>
+          <Show when={option().unavailableReason}>
+            {(reason) => <span class={styles.historyReason}>{reason()}</span>}
+          </Show>
+          <Show when={error()}>
+            {(message) => (
+              <span class={styles.historyError} role="alert">
+                {message()}
+              </span>
+            )}
+          </Show>
+        </span>
+        <span class={styles.historyAction} aria-hidden="true">
+          <BusyLabel busy={pending()} label={`${option().action} in progress`}>
+            {option().action}
+          </BusyLabel>
+        </span>
+      </button>
+    );
+  };
+
+  const renderGroup = (
+    id: string,
+    label: string,
+    heading: string | null,
+    rows: Accessor<HistoryOption[]>,
+    list: typeof threads | typeof worktrees | typeof sessions,
+  ) => (
+    <section class={styles.historyGroup}>
+      <Show when={heading}>
+        {(text) => (
+          <SectionHeader class={styles.groupLabel} aria-hidden="true">
+            {text()}
+          </SectionHeader>
+        )}
+      </Show>
+      <div id={id} role="listbox" aria-label={label}>
+        <Keyed each={rows()} by={(option) => option.key}>
+          {renderOption}
+        </Keyed>
+      </div>
+      {renderFooter(list)}
+    </section>
+  );
+
+  return (
+    <div class={styles.history}>
+      <Show when={props.hostLabel}>
+        {(label) => (
+          <div class={styles.historyNotice}>
+            {tab() === "archived" ? `Archived on ${label()}` : `Sessions on ${label()}`}
+          </div>
+        )}
+      </Show>
+      <Show
+        when={tab() === "archived"}
+        fallback={
+          <>
+            <Show when={sessions.notice()}>
+              {(notice) => (
+                <div class={styles.historyNotice} role="status">
+                  {notice()}
+                </div>
+              )}
+            </Show>
+            <Show when={!isEmpty()}>
+              {renderGroup(props.listIds[0], "Recent sessions", null, sessionOptions, sessions)}
+            </Show>
+          </>
+        }
+      >
+        <Show when={showThreads()}>
+          {renderGroup(
+            props.listIds[0],
+            "Archived threads",
+            visibleThreads().length > 0 && visibleWorktrees().length > 0 ? "Threads" : null,
+            threadOptions,
+            threads,
+          )}
+        </Show>
+        <Show when={showWorktrees()}>
+          {renderGroup(
+            props.listIds[1],
+            "Archived worktrees",
+            visibleWorktrees().length > 0 ? "Worktrees" : null,
+            worktreeOptions,
+            worktrees,
+          )}
+        </Show>
+      </Show>
+      <Show when={isEmpty()}>
+        <Switch
+          fallback={
+            <InlineEmpty
+              detail={
+                tab() === "archived"
+                  ? "Threads you archive show up here."
+                  : "Sessions started outside ren show up here."
+              }
+            >
+              {tab() === "archived" ? "No archived threads" : "No recent sessions"}
+            </InlineEmpty>
+          }
+        >
+          <Match when={isSearching()}>
+            <LoadingPane
+              label={tab() === "archived" ? "Loading archived threads" : "Loading recent sessions"}
+              shown={searchSlow()}
+            />
+          </Match>
+          <Match when={blockingError()}>
+            {(message) => (
+              <MessagePane
+                error
+                title={
+                  tab() === "archived"
+                    ? "Couldn't load archived threads"
+                    : "Couldn't load recent sessions"
+                }
+                detail={message()}
+              >
+                <PaneAction onClick={retryFailed}>Retry</PaneAction>
+              </MessagePane>
+            )}
+          </Match>
+          <Match when={query().trim()}>
+            {(search) => <InlineEmpty>No matches for “{search()}”</InlineEmpty>}
+          </Match>
+        </Switch>
+      </Show>
+    </div>
+  );
+}

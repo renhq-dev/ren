@@ -1,0 +1,61 @@
+import { createHash } from "node:crypto";
+import { mkdir, readFile, realpath, utimes } from "node:fs/promises";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { writeFileAtomic } from "../../atomic-file.js";
+import { renStateDir } from "../state-dir.js";
+
+export interface StoredVisual {
+  path: string;
+  url: string;
+  markdown: string;
+}
+
+export function defaultVisualsDir(): string {
+  return join(renStateDir(), "visuals");
+}
+
+export function slugifyTitle(title: string): string {
+  const slug = title
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/, "");
+  return slug || "visual";
+}
+
+function visualLabel(title: string): string {
+  return title.replace(/[\r\n[\]]+/g, " ").replace(/\s+/g, " ").trim() || "Visual";
+}
+
+export function visualMarkdown(title: string, url: string): string {
+  return `[${visualLabel(title)}](${url} "visual")`;
+}
+
+async function readIfExists(file: string): Promise<string | null> {
+  try {
+    return await readFile(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+export async function storeVisual(title: string, html: string, dir = defaultVisualsDir()): Promise<StoredVisual> {
+  await mkdir(dir, { recursive: true });
+  const digest = createHash("sha256").update(html, "utf8").digest("hex");
+  const slug = slugifyTitle(title);
+  let file = join(dir, `${slug}-${digest.slice(0, 16)}.html`);
+  const existing = await readIfExists(file);
+  if (existing === html) {
+    const now = new Date();
+    await utimes(file, now, now);
+  } else {
+    if (existing !== null) file = join(dir, `${slug}-${digest}.html`);
+    if ((await readIfExists(file)) !== html) await writeFileAtomic(file, html);
+  }
+  const real = await realpath(file);
+  const url = pathToFileURL(real).href;
+  return { path: real, url, markdown: visualMarkdown(title, url) };
+}

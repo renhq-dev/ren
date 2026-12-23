@@ -1,0 +1,455 @@
+import type { HostSummary, RenAgent, RenWorkspace } from "@ren/client";
+import { batch, createEffect, createRoot, createSignal } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveThreadLocation } from "../locations/location";
+import {
+  clearLocationDiffCache,
+  createLocationDiffStore,
+  formatFileCount,
+  type DiffSource,
+  type LocationDiffFile,
+} from "./locationDiff";
+import {
+  createRightSidebarView,
+  createLocationGitStore,
+  describeChanges,
+  type ChangesLine,
+  type GitSummary,
+} from "./locationGitStore";
+import type { RenDaemonClient } from "../daemon/daemon";
+import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
+import { AMBIENT_LOADING_DELAY_MS } from "../pending";
+
+vi.mock("../threads/newThreadSidebar", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../threads/newThreadSidebar")>()),
+  resolveDraftDetails: (location: { path: string } | null) =>
+    location
+      ? {
+          location: { rawCwd: location.path, isGit: false, branch: null },
+          workspace: null,
+          projectId: "p1",
+          projectLabel: "ren",
+          worktreeBase: null,
+        }
+      : null,
+}));
+
+const MAIN = "refs/remotes/origin/main";
+const file = (path: string, additions = 1, deletions = 0) =>
+  ({ path, additions, deletions, hunks: [] }) as unknown as LocationDiffFile;
+const ws = (projectKind: string) => ({ projectKind }) as RenWorkspace;
+const summary = (
+  state: GitSummary["state"],
+  files = 0,
+  additions = 0,
+  deletions = 0,
+): GitSummary => ({
+  state,
+  files,
+  additions,
+  deletions,
+  error: state === "error" ? "Couldn't load changes" : null,
+});
+
+function comparison(initial: DiffSource, files: readonly LocationDiffFile[]) {
+  const [source, setSource] = createSignal<DiffSource>(initial);
+  const [shown, setFiles] = createSignal<readonly LocationDiffFile[]>(files);
+  const [loading, setLoading] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  const [settled, setSettled] = createSignal(true);
+  const retry = vi.fn();
+  return {
+    store: { files: shown, loading, settled, source, error, retry },
+    load: (next: DiffSource = source()) =>
+      batch(() => {
+        setSource(next);
+        setFiles([]);
+        setError(null);
+        setLoading(true);
+        setSettled(false);
+      }),
+    settle: (...next: LocationDiffFile[]) =>
+      batch(() => {
+        setFiles(next);
+        setLoading(false);
+        setSettled(true);
+      }),
+    fail: (msg: string) =>
+      batch(() => {
+        setError(msg);
+        setLoading(false);
+        setSettled(false);
+      }),
+    retry,
+  };
+}
+
+describe("locationGitStore & detailsView contract", () => {
+  let dispose = () => {};
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("HTMLElement", class {});
+    vi.stubGlobal("document", { activeElement: null });
+  });
+  afterEach(() => {
+    dispose();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("holds counts on reload, never reads clean for another worktree, and retries only failed comparisons", () => {
+    const [thread, setThread] = createSignal<{ cwd: string } | null>({ cwd: "/a" });
+    const [current, setWorkspace] = createSignal<RenWorkspace | null>(ws("git"));
+    const [baseRef, setBaseRef] = createSignal<string | null>(MAIN);
+    const uncommitted = comparison({ hostId: null, cwd: "/a", baseRef: null }, [
+      file("a.ts", 3, 1),
+      file("b.ts", 2, 4),
+    ]);
+    const branch = comparison({ hostId: null, cwd: "/a", baseRef: MAIN }, []);
+    const view = createRoot((d) => {
+      dispose = d;
+      return createRightSidebarView({
+        location: () => resolveThreadLocation(thread(), current()),
+        diff: { hostId: () => null, baseRef, uncommitted: uncommitted.store, branch: branch.store },
+      });
+    });
+
+    expect(view.isGit()).toBe(true);
+    setWorkspace(ws("non_git"));
+    expect(view.isGit()).toBe(false);
+    setWorkspace(ws("git"));
+    expect(view.uncommitted()).toMatchObject({
+      state: "changed",
+      files: 2,
+      additions: 5,
+      deletions: 5,
+    });
+
+    uncommitted.load();
+    vi.advanceTimersByTime(AMBIENT_LOADING_DELAY_MS - 1);
+    expect(view.uncommitted().state).toBe("changed");
+    vi.advanceTimersByTime(1);
+    expect(view.uncommitted().state).toBe("loading");
+    uncommitted.load({ hostId: null, cwd: "/b", baseRef: null });
+    uncommitted.settle();
+    expect(view.uncommitted().state).toBe("pending");
+    setThread({ cwd: "/b" });
+    expect(view.uncommitted().state).toBe("clean");
+
+    branch.fail("bad revision");
+    view.retry();
+    expect(branch.retry).toHaveBeenCalledOnce();
+    expect(uncommitted.retry).not.toHaveBeenCalled();
+    setBaseRef(null);
+    expect(
+      describeChanges(summary("changed", 5, 42, 18), summary("changed", 5, 42, 18), MAIN),
+    ).toEqual({ kind: "files", files: 5, additions: 42, deletions: 18 });
+    expect(
+      describeChanges(summary("changed", 51, 10, 2), summary("changed", 57, 20, 4), MAIN),
+    ).toEqual({ kind: "summary", text: "51 uncommitted", full: "51 uncommitted, 57 vs main" });
+    expect(describeChanges(summary("clean"), summary("changed", 57, 20, 4), MAIN)).toEqual({
+      kind: "summary",
+      text: "57 vs main",
+    });
+    expect(describeChanges(summary("changed", 2, 1, 0), summary("clean"), MAIN)).toEqual({
+      kind: "summary",
+      text: "2 uncommitted",
+    });
+    expect(describeChanges(summary("clean"), summary("pending"), MAIN)).toEqual({
+      kind: "pending",
+    });
+    expect(describeChanges(summary("changed", 2), summary("error"), MAIN)).toEqual({
+      kind: "error",
+    });
+    expect([formatFileCount(1), formatFileCount(0)]).toEqual(["1 file", "0 files"]);
+  });
+
+  it("never flashes clean when opening an uncached or newly dirtied worktree", () => {
+    clearLocationDiffCache();
+    const observers: Array<{ snapshot: (s: unknown) => void }> = [];
+    const observeDiff = vi.fn(() => ({
+      subscriptionId: "sub-1",
+      ready: new Promise<never>(() => {}),
+      subscribe: (obs: { snapshot: (s: unknown) => void }) => {
+        observers.push(obs);
+        return () => {};
+      },
+      release: vi.fn().mockResolvedValue(undefined),
+    })) as unknown as RenDaemonClient["observeDiff"];
+    const states: GitSummary["state"][] = [];
+    const { setEnabled, setIsClean } = createRoot((d) => {
+      dispose = d;
+      const [enabled, setEnabled] = createSignal(false);
+      const [isClean, setIsClean] = createSignal(true);
+      const diff = createLocationDiffStore({
+        client: () => ({ observeDiff }),
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        cwd: () => "/dirty",
+        enabled,
+        isClean,
+      });
+      const view = createRightSidebarView({
+        location: () => resolveThreadLocation({ cwd: "/dirty" }, ws("git")),
+        diff,
+      });
+      createEffect(() => states.push(view.uncommitted().state));
+      return { setEnabled, setIsClean };
+    });
+    setIsClean(false);
+    setEnabled(true);
+    vi.advanceTimersByTime(AMBIENT_LOADING_DELAY_MS);
+    expect(states).not.toContain("clean");
+    observers[0].snapshot({
+      phase: "ready",
+      revision: 1,
+      resolved: { baseSha: "", headSha: "", mergeBaseSha: "" },
+      diffTooLarge: false,
+      files: [file("dirty.ts", 2, 0)],
+    });
+    expect(states).not.toContain("clean");
+    expect(states.at(-1)).toBe("changed");
+  });
+
+  const HOST = { registrationId: "r1", serverId: "srv_gpu", enabled: true };
+  type PeerStatus = "online" | "connecting" | "offline";
+
+  function setupGit({ dirty, ...opts }: { baseBranch?: string; dirty?: boolean } = {}) {
+    const [newThreadOpen, setDraftOpen] = createSignal(false);
+    const [pendings, setPendings] = createSignal<
+      { threadId: string; phase: "worktree" | "failed"; input: { details: unknown } }[]
+    >([]);
+    const [selected, setSelected] = createSignal<string | null>(null);
+    const [ready, setReady] = createSignal<RenAgent | null>(null);
+    const [location, setLocation] = createSignal<RenWorkspace | null>(null);
+    const [multiHost, setMultiHost] = createSignal(true);
+    const [peerStatus, setPeerStatus] = createSignal<PeerStatus>("online");
+    const [peerOpen, setPeerOpen] = createSignal(false);
+    const statuses: {
+      cwd: string;
+      resolve: (status: unknown) => void;
+      reject: (err: Error) => void;
+    }[] = [];
+    const diffs: { ref: string; settle: (files: LocationDiffFile[]) => void }[] = [];
+    const client = {
+      git: {
+        getCheckoutStatus: (cwd: string) =>
+          new Promise((resolve, reject) => statuses.push({ cwd, resolve, reject })),
+        listCheckoutCommits: () => new Promise(() => {}),
+      },
+      observeDiff: (compare: { base: { rev: string } }) => ({
+        ready: new Promise(() => {}),
+        subscribe: (obs: { snapshot: (state: unknown) => void }) => {
+          diffs.push({
+            ref: compare.base.rev,
+            settle: (files) => obs.snapshot({ phase: "ready", files }),
+          });
+          return () => {};
+        },
+        release: async () => {},
+      }),
+    } as unknown as RenDaemonClient;
+    const git = createLocationGitStore({
+      daemon: fakeDaemon({
+        getClient: () => client,
+        hostPool: fakeHostPool({
+          multiHost,
+          hosts: () => [{ ...HOST, status: peerStatus() } as HostSummary],
+          connectedChannels: () => (peerOpen() ? [fakePeer("srv_gpu", client)] : []),
+        }),
+      }),
+      newThread: {
+        newThreadOpen,
+        newThreadHostId: () => (newThreadOpen() ? "srv_gpu" : null),
+        selectedPending: (() => pendings().find((p) => p.threadId === selected()) ?? null) as never,
+        location: () => (newThreadOpen() ? ({ path: "/repo" } as never) : null),
+        catalog: () => ({}) as never,
+        worktreeOptions: () => null,
+      },
+      readyThread: ready,
+      readyThreadId: () => ready()?.id,
+      currentLocation: location,
+      rightSidebarVisible: () => true,
+      rightSidebarSlot: () => true,
+    });
+    const view = createRightSidebarView({ location: git.location, diff: git.locationDiff });
+    const open = (id: string, cwd: string, branch = "main") =>
+      batch(() => {
+        setReady({ id, cwd } as RenAgent);
+        setLocation({
+          ...ws("git"),
+          id: cwd,
+          workspaceDirectory: cwd,
+          branch,
+          gitRuntime: { currentBranch: branch, isDirty: dirty },
+          ...opts,
+        } as unknown as RenWorkspace);
+      });
+    return {
+      git,
+      view,
+      open,
+      statuses,
+      diffs,
+      setDraftOpen,
+      setPendings,
+      setSelected,
+      setReady,
+      setMultiHost,
+      setPeerStatus,
+      setPeerOpen,
+    };
+  }
+
+  it("keeps a pending thread's location and host through navigation, but not after it fails", () =>
+    createRoot((d) => {
+      dispose = d;
+      const { git, open, setDraftOpen, setPendings, setSelected, setReady, setMultiHost } =
+        setupGit();
+      setDraftOpen(true);
+      const sent = git.draft();
+      expect([git.remote(), git.host()?.hostId, git.location()?.rawCwd]).toEqual([
+        true,
+        "srv_gpu",
+        "/repo",
+      ]);
+      const pending = {
+        threadId: "srv_gpu:a",
+        phase: "worktree" as const,
+        input: { details: sent },
+      };
+      const showPending = () =>
+        batch(() => {
+          setDraftOpen(false);
+          setPendings([pending]);
+          setSelected("srv_gpu:a");
+          setReady(null);
+        });
+      showPending();
+      expect([git.draft() === sent, git.location()?.rawCwd, git.remote()]).toEqual([
+        true,
+        "/repo",
+        true,
+      ]);
+
+      open("other", "/other");
+      expect([git.draft(), git.location()?.rawCwd]).toEqual([null, "/other"]);
+      showPending();
+      expect([git.draft() === sent, git.location()?.rawCwd, git.host()?.hostId]).toEqual([
+        true,
+        "/repo",
+        "srv_gpu",
+      ]);
+
+      setMultiHost(false);
+      expect([git.host(), git.remote()]).toEqual([null, true]);
+      setPendings([{ ...pending, phase: "failed" }]);
+      expect(git.draft()).toBeNull();
+    }));
+
+  it("holds the settled changes line while a new branch's base resolves, and never across worktrees", async () => {
+    clearLocationDiffCache();
+    const { view, open, statuses, diffs } = createRoot((d) => {
+      dispose = d;
+      return setupGit();
+    });
+    const flush = () => vi.advanceTimersByTimeAsync(0);
+    const settleAll = () =>
+      diffs.forEach((diff) => diff.settle([file(diff.ref === MAIN ? "branch.ts" : "a.ts", 3, 1)]));
+    open("a", "/a", "feat-1");
+    await flush();
+    statuses.at(-1)!.resolve({ baseRef: MAIN });
+    await flush();
+    settleAll();
+    const settled = view.changes();
+    expect([settled.kind, view.baseRef()]).toEqual(["files", MAIN]);
+
+    const seen: ChangesLine["kind"][] = [];
+    createRoot((d) => {
+      const stop = dispose;
+      dispose = () => {
+        d();
+        stop();
+      };
+      createEffect(() => seen.push(view.changes().kind));
+    });
+    open("a", "/a", "feat-2");
+    await flush();
+    expect([view.changes(), view.baseRef()]).toEqual([settled, MAIN]);
+    statuses.at(-1)!.resolve({ baseRef: "refs/remotes/origin/next" });
+    await flush();
+    expect(view.changes()).toEqual(settled);
+    settleAll();
+    expect([...new Set(seen)]).toEqual(["files"]);
+
+    open("a", "/a", "feat-3");
+    await flush();
+    statuses.at(-1)!.reject(new Error("bad branch"));
+    await flush();
+    expect(view.baseRef()).toBeNull();
+
+    open("b", "/b", "feat-1");
+    await flush();
+    expect(view.changes().kind).toBe("pending");
+  });
+
+  it("says an offline peer isn't connected, and stays calm while a reachable one reconnects", () => {
+    clearLocationDiffCache();
+    const { view, open, diffs, setPeerStatus, setPeerOpen } = createRoot((d) => {
+      dispose = d;
+      return setupGit({ baseBranch: MAIN });
+    });
+    open("srv_gpu:a", "/a");
+    expect([view.changes().kind, view.error()]).toEqual(["pending", null]);
+    setPeerStatus("offline");
+    expect([view.changes().kind, view.error()]).toEqual(["error", "Not connected"]);
+    setPeerStatus("connecting");
+    expect(view.error()).toBe("Not connected");
+    setPeerStatus("online");
+    expect([view.changes().kind, view.error()]).toEqual(["pending", null]);
+
+    setPeerOpen(true);
+    diffs.forEach((diff) => diff.settle([file("a.ts", 3, 1)]));
+    const settled = view.changes();
+    expect(settled.kind).toBe("files");
+    batch(() => {
+      setPeerOpen(false);
+      setPeerStatus("offline");
+    });
+    expect([view.changes(), view.error()]).toEqual([settled, null]);
+  });
+
+  it("never shows one host's counts for another host's checkout at the same path", () => {
+    clearLocationDiffCache();
+    const { view, open, diffs } = createRoot((d) => {
+      dispose = d;
+      return setupGit({ baseBranch: MAIN });
+    });
+    open("a", "/repo");
+    diffs.forEach((diff) => diff.settle([file("a.ts", 3, 1)]));
+    expect(view.changes().kind).toBe("files");
+    const seen: ChangesLine["kind"][] = [];
+    createRoot((d) => {
+      const stop = dispose;
+      dispose = () => {
+        d();
+        stop();
+      };
+      createEffect(() => seen.push(view.changes().kind));
+    });
+    open("srv_gpu:a", "/repo");
+    vi.advanceTimersByTime(AMBIENT_LOADING_DELAY_MS);
+    expect([seen.slice(1).includes("files"), view.uncommitted().files]).toEqual([false, 0]);
+  });
+
+  it("says an offline peer isn't connected when its last known checkout was clean", () => {
+    clearLocationDiffCache();
+    const { view, open, setPeerStatus } = createRoot((d) => {
+      dispose = d;
+      return setupGit({ dirty: false });
+    });
+    setPeerStatus("offline");
+    open("srv_gpu:a", "/a");
+    expect([view.changes().kind, view.error()]).toEqual(["error", "Not connected"]);
+  });
+});

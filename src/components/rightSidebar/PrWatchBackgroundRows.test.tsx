@@ -1,0 +1,124 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
+import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
+import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
+import PrWatchBackgroundRows from "./PrWatchBackgroundRows";
+
+let dispose: (() => void) | null = null;
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+});
+
+const row = (number: number, extra: Partial<PrWatchRow> = {}): PrWatchRow => ({
+  key: `acme/app#${number}`,
+  watchId: "pw_a",
+  pr: `https://github.com/acme/app/pull/${number}`,
+  url: `https://github.com/acme/app/pull/${number}`,
+  repo: "acme/app",
+  number,
+  title: `PR ${number}`,
+  glyph: "open",
+  word: "In review",
+  danger: false,
+  rank: 6,
+  summary: ["Wakes on failures", "Stops quietly on merge, wakes on close"],
+  ...extra,
+});
+
+describe("PR watch Background rows", () => {
+  it("opens the PR from the row, words its state, and stops only that PR after an armed second press", async () => {
+    const stop = vi.fn(async () => undefined);
+    const store = { stop } as unknown as PrWatchStore;
+    dispose = render(
+      () => (
+        <PrWatchContext.Provider value={() => store}>
+          <PrWatchBackgroundRows
+            threadKey="srv_peer:t1"
+            rows={[row(10, { word: "test failed", danger: true }), row(4)]}
+          />
+        </PrWatchContext.Provider>
+      ),
+      document.body,
+    );
+    const cards = [...document.querySelectorAll("[data-pr-watch-row]")];
+    expect(cards.map((card) => card.textContent)).toEqual([
+      "#10 PR 10test failed",
+      "#4 PR 4In review",
+    ]);
+    const link = cards[0].querySelector("a")!;
+    expect(link.getAttribute("href")).toBe("https://github.com/acme/app/pull/10");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("data-tooltip")).toBe("#10 PR 10");
+    expect(link.getAttribute("data-tooltip-detail")).toBe(
+      "Wakes on failures\nStops quietly on merge, wakes on close",
+    );
+    expect(cards[0].querySelector("[class*='bgDetailDanger']")?.textContent).toBe("test failed");
+    expect(cards[1].querySelector("[class*='bgDetailDanger']")).toBeNull();
+    const button = cards[0].querySelector("button")!;
+    expect(button.getAttribute("data-tooltip")).toBe("Stop watching");
+    button.click();
+    expect(stop).not.toHaveBeenCalled();
+    expect(button.getAttribute("aria-label")).toBe("Stop watching #10 PR 10?");
+    expect(button.hasAttribute("data-tooltip")).toBe(false);
+    button.click();
+    expect(stop).toHaveBeenCalledWith("srv_peer", "pw_a", "https://github.com/acme/app/pull/10");
+    await Promise.resolve();
+    expect(button.getAttribute("aria-label")).toBe("Stop watching #10 PR 10");
+  });
+
+  it("starts clean on another thread, ignores a second press while stopping, and never shows a late failure", async () => {
+    let rejectSecond!: (reason?: unknown) => void;
+    const stop = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectSecond = reject;
+          }),
+      );
+    const store = { stop } as unknown as PrWatchStore;
+    const [threadKey, setThreadKey] = createSignal("t1");
+    dispose = render(
+      () => (
+        <PrWatchContext.Provider value={() => store}>
+          <PrWatchBackgroundRows threadKey={threadKey()} rows={[row(10)]} />
+        </PrWatchContext.Provider>
+      ),
+      document.body,
+    );
+    const stopButton = () =>
+      document.querySelector<HTMLButtonElement>("[data-pr-watch-row] button")!;
+    const press = () => {
+      stopButton().click();
+      stopButton().click();
+    };
+    press();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.body.textContent).toContain("Couldn't stop watching #10.");
+
+    setThreadKey("t2");
+    expect(document.body.textContent).not.toContain("Couldn't stop watching #10");
+    press();
+    press();
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(stopButton().getAttribute("aria-label")).toBe("Stopping #10 PR 10");
+    expect([stopButton().getAttribute("aria-disabled"), stopButton().disabled]).toEqual([
+      "true",
+      false,
+    ]);
+
+    setThreadKey("t1");
+    expect(stopButton().getAttribute("aria-label")).toBe("Stop watching #10 PR 10");
+    rejectSecond(new Error("late failure"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.body.textContent).not.toContain("Couldn't stop watching #10");
+  });
+});

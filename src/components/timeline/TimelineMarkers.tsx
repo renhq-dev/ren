@@ -1,0 +1,421 @@
+import { createMemo, createSignal, Match, Show, Switch, untrack, type JSX } from "solid-js";
+import ArrowsToAxis from "lucide-solid/icons/arrows-to-axis-horizontal";
+import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
+import Info from "lucide-solid/icons/info";
+import KeyRound from "lucide-solid/icons/key-round";
+import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
+import Undo2 from "lucide-solid/icons/undo-2";
+import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
+import { formatTokenCount } from "../../lib/threads/activeWork";
+import { API_KEY_ON_LABEL } from "../../lib/usage/apiKeyFallback";
+import type { ArrivalMotion } from "../../lib/timeline/arrivals";
+import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
+import {
+  formatHarnessLabel,
+  resolveHarnessBrand,
+  resolveModelBrand,
+  resolveModelIconLabel,
+  shouldShowHarnessPrefix,
+  type HarnessCatalogEntry,
+} from "../../lib/harnesses/models";
+import type { HarnessSwitch, NoticeLevel } from "../../lib/timeline/timeline";
+import {
+  formatHarnessSwitchAriaLabel,
+  harnessSwitchSummary,
+  resolveModelLabel,
+  resolveSwitchHarnessLabel,
+} from "../../lib/timeline/turns";
+import { AccountTag } from "../ui/AccountTag";
+import { Disclosure } from "../ui/Disclosure";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
+import { HarnessIcon } from "../ui/HarnessIcon";
+import { ModelIcon } from "../ui/ModelIcon";
+import { createArrival } from "./MessageCard";
+import styles from "./TimelineRow.module.css";
+
+function Chapter(props: {
+  itemKey: string;
+  arrival?: ArrivalMotion | null;
+  children: JSX.Element;
+}) {
+  const arrival = createArrival(untrack(() => props.arrival));
+  return (
+    <div
+      class={styles.chapter}
+      data-chapter=""
+      data-timeline-key={props.itemKey}
+      data-arrive={arrival.motion()}
+      onAnimationEnd={arrival.settle}
+      onAnimationCancel={arrival.settle}
+    >
+      {props.children}
+    </div>
+  );
+}
+
+function HarnessSwitchSide(props: {
+  side: "from" | "to";
+  harness: string;
+  model: string | null;
+  catalog: readonly HarnessCatalogEntry[];
+  alternateAccounts?: readonly RegisteredAlternateAccount[];
+  disabledBases?: ReadonlySet<string>;
+  parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  accountTag: string | null;
+  trailing?: JSX.Element;
+}) {
+  const fromIconClass = () => (props.side === "from" ? ` ${styles.ruleFromIcon}` : "");
+  return (
+    <span
+      class={`${styles.ruleSide} ${props.side === "to" ? styles.ruleTo : ""}`}
+      data-rule-side={props.side}
+    >
+      <HarnessIcon
+        brand={resolveHarnessBrand(props.harness, props.parentHarnessByAccountId)}
+        label={formatHarnessLabel(props.harness, undefined, props.parentHarnessByAccountId)}
+        size={14}
+        class={`${styles.ruleIcon}${fromIconClass()}`}
+      />
+      <span class={styles.ruleText}>
+        {resolveSwitchHarnessLabel(props.catalog, props.harness, {
+          accounts: props.alternateAccounts,
+          disabledBaseHarnesses: props.disabledBases,
+          parentHarnessByAccountId: props.parentHarnessByAccountId,
+        })}
+      </span>
+      <AccountTag label={props.accountTag} />
+      <Show when={props.model}>
+        {(model) => (
+          <>
+            <ModelIcon
+              brand={resolveModelBrand(model(), props.harness, props.parentHarnessByAccountId)}
+              label={resolveModelIconLabel(
+                props.catalog,
+                props.harness,
+                model(),
+                props.parentHarnessByAccountId,
+              )}
+              size={14}
+              class={`${styles.ruleIcon} ${styles.ruleModelIcon}${fromIconClass()}`}
+            />
+            <span class={styles.ruleText}>
+              {resolveModelLabel(props.catalog, props.harness, model(), {
+                parentHarnessByAccountId: props.parentHarnessByAccountId,
+              })}
+            </span>
+          </>
+        )}
+      </Show>
+      <Show when={props.side === "from"}>
+        <span class={styles.ruleArrow} aria-hidden="true">
+          →
+        </span>
+      </Show>
+      {props.trailing}
+    </span>
+  );
+}
+
+export function HarnessSwitchRule(props: {
+  itemKey: string;
+  arrival?: ArrivalMotion | null;
+  change: HarnessSwitch;
+  catalog: readonly HarnessCatalogEntry[];
+  alternateAccounts?: readonly RegisteredAlternateAccount[];
+  holdPosition?: (apply: () => void) => void;
+}) {
+  const [open, setOpen] = createSignal(false);
+  const fromIdentity = createMemo(() =>
+    resolveHarnessIdentity(props.change.fromHarness, props.catalog, props.alternateAccounts),
+  );
+  const toIdentity = createMemo(() =>
+    resolveHarnessIdentity(props.change.toHarness, props.catalog, props.alternateAccounts),
+  );
+  const parentHarnessByAccountId = () => toIdentity().parentHarnessByAccountId;
+  const disabledBases = () => toIdentity().disabledBaseHarnesses;
+  const fromTag = () => fromIdentity().accountTag;
+  const toTag = () => toIdentity().accountTag;
+  const fromLabel = () =>
+    resolveModelLabel(props.catalog, props.change.fromHarness, props.change.fromModel, {
+      omitAccount: Boolean(fromTag()),
+      parentHarnessByAccountId: parentHarnessByAccountId(),
+    });
+  const toLabel = () =>
+    resolveModelLabel(props.catalog, props.change.toHarness, props.change.toModel, {
+      omitAccount: Boolean(toTag()),
+      parentHarnessByAccountId: parentHarnessByAccountId(),
+    });
+  const harnessChanged = () => props.change.fromHarness !== props.change.toHarness;
+  const summary = () => harnessSwitchSummary(props.change);
+  const trimmed = () => Boolean(summary() && props.change.context?.truncated);
+  const switchHarnessOptions = () => ({
+    accounts: props.alternateAccounts,
+    disabledBaseHarnesses: disabledBases(),
+    parentHarnessByAccountId: parentHarnessByAccountId(),
+  });
+  const modelOnlyHarness = createMemo(() => {
+    const { toHarness, fromModel, toModel } = props.change;
+    const ambiguous =
+      shouldShowHarnessPrefix(fromModel, toHarness, parentHarnessByAccountId(), props.catalog) ||
+      shouldShowHarnessPrefix(toModel, toHarness, parentHarnessByAccountId(), props.catalog);
+    return ambiguous
+      ? resolveSwitchHarnessLabel(props.catalog, toHarness, switchHarnessOptions())
+      : null;
+  });
+  const switchAriaLabel = () => {
+    const { fromHarness, toHarness, fromModel, toModel } = props.change;
+    if (!harnessChanged()) {
+      const harness = modelOnlyHarness();
+      const from = harness ? `${harness} / ${fromLabel()}` : fromLabel();
+      return formatHarnessSwitchAriaLabel(from, null, toLabel(), toTag());
+    }
+    return formatHarnessSwitchAriaLabel(
+      fromModel
+        ? resolveModelLabel(props.catalog, fromHarness, fromModel, {
+            parentHarnessByAccountId: parentHarnessByAccountId(),
+          })
+        : null,
+      fromTag(),
+      toModel
+        ? resolveModelLabel(props.catalog, toHarness, toModel, {
+            parentHarnessByAccountId: parentHarnessByAccountId(),
+          })
+        : null,
+      toTag(),
+      {
+        from: resolveSwitchHarnessLabel(props.catalog, fromHarness, switchHarnessOptions()),
+        to: resolveSwitchHarnessLabel(props.catalog, toHarness, switchHarnessOptions()),
+      },
+    );
+  };
+  const ariaLabel = () => {
+    const label = switchAriaLabel();
+    return trimmed() ? `${label}, older context trimmed` : label;
+  };
+  const toggle = () => {
+    const apply = () => setOpen((value) => !value);
+    if (props.holdPosition) props.holdPosition(apply);
+    else apply();
+  };
+  const trailing = () => (
+    <Show when={summary()}>
+      <span class={styles.ruleTrail}>
+        <Show when={trimmed()}>
+          <TriangleAlert
+            size={12}
+            strokeWidth={1.9}
+            class={styles.ruleWarn}
+            aria-hidden="true"
+            data-rule-trimmed=""
+          />
+        </Show>
+        <DisclosureChevron open={open()} rest="open" />
+      </span>
+    </Show>
+  );
+  const trail = createMemo(() => (summary() ? (trimmed() ? "warn" : "chevron") : undefined));
+  const modelOnlyLabel = () => (
+    <span class={styles.ruleLabel} data-trail={trail()}>
+      <Show when={modelOnlyHarness()}>
+        {(harness) => <span class={styles.ruleText}>{harness()}</span>}
+      </Show>
+      <ModelIcon
+        brand={resolveModelBrand(
+          props.change.fromModel,
+          props.change.fromHarness,
+          parentHarnessByAccountId(),
+        )}
+        label={resolveModelIconLabel(
+          props.catalog,
+          props.change.fromHarness,
+          props.change.fromModel,
+          parentHarnessByAccountId(),
+        )}
+        size={14}
+        class={`${styles.ruleIcon} ${styles.ruleFromIcon}`}
+      />
+      <span class={styles.ruleText}>{fromLabel()}</span>
+      <span class={styles.ruleArrow} aria-hidden="true">
+        →
+      </span>
+      <ModelIcon
+        brand={resolveModelBrand(
+          props.change.toModel,
+          props.change.toHarness,
+          parentHarnessByAccountId(),
+        )}
+        label={resolveModelIconLabel(
+          props.catalog,
+          props.change.toHarness,
+          props.change.toModel,
+          parentHarnessByAccountId(),
+        )}
+        size={14}
+        class={styles.ruleIcon}
+      />
+      <span class={`${styles.ruleText} ${styles.ruleTo}`}>{toLabel()}</span>
+      <AccountTag label={toTag()} />
+      {trailing()}
+    </span>
+  );
+  const harnessLabel = () => (
+    <span class={`${styles.ruleLabel} ${styles.ruleSwitch}`} data-trail={trail()}>
+      <HarnessSwitchSide
+        side="from"
+        harness={props.change.fromHarness}
+        model={props.change.fromModel}
+        catalog={props.catalog}
+        alternateAccounts={props.alternateAccounts}
+        disabledBases={disabledBases()}
+        parentHarnessByAccountId={parentHarnessByAccountId()}
+        accountTag={fromTag()}
+      />
+      <HarnessSwitchSide
+        side="to"
+        harness={props.change.toHarness}
+        model={props.change.toModel}
+        catalog={props.catalog}
+        alternateAccounts={props.alternateAccounts}
+        disabledBases={disabledBases()}
+        parentHarnessByAccountId={parentHarnessByAccountId()}
+        accountTag={toTag()}
+        trailing={trailing()}
+      />
+    </span>
+  );
+  const label = (
+    <Show when={harnessChanged()} fallback={modelOnlyLabel()}>
+      {harnessLabel()}
+    </Show>
+  );
+  const disclosureOpen = createMemo(() => open() && Boolean(summary()));
+  return (
+    <Chapter itemKey={props.itemKey} arrival={props.arrival}>
+      <Show when={summary()} fallback={<div class={styles.rule}>{label}</div>}>
+        <button
+          type="button"
+          class={styles.rule}
+          data-disclosure=""
+          aria-expanded={open()}
+          aria-label={ariaLabel()}
+          onClick={toggle}
+        >
+          {label}
+        </button>
+      </Show>
+      <Disclosure open={disclosureOpen()}>
+        <div class={styles.chapterNote}>
+          <span>{summary()}</span>
+          <Show when={trimmed()}>
+            <span class={styles.chapterWarn}>Older context trimmed</span>
+          </Show>
+        </div>
+      </Disclosure>
+    </Chapter>
+  );
+}
+
+export function CompactionRule(props: {
+  itemKey: string;
+  arrival?: ArrivalMotion | null;
+  preTokens?: number;
+}) {
+  return (
+    <Chapter itemKey={props.itemKey} arrival={props.arrival}>
+      <div class={styles.rule}>
+        <span class={styles.ruleLabel}>
+          <ArrowsToAxis size={13} strokeWidth={1.85} class={styles.ruleIcon} aria-hidden="true" />
+          <span class={`${styles.ruleText} ${styles.ruleTo}`}>Context compacted</span>
+          <Show when={props.preTokens}>
+            {(tokens) => (
+              <span class={styles.ruleCount}>{`${formatTokenCount(tokens())} tokens`}</span>
+            )}
+          </Show>
+        </span>
+      </div>
+    </Chapter>
+  );
+}
+
+export function ApiKeyRule(props: {
+  itemKey: string;
+  arrival?: ArrivalMotion | null;
+  text: string;
+}) {
+  const on = () => props.text === API_KEY_ON_LABEL;
+  return (
+    <Chapter itemKey={props.itemKey} arrival={props.arrival}>
+      <div class={styles.rule}>
+        <span class={styles.ruleLabel}>
+          <Show
+            when={on()}
+            fallback={
+              <Undo2 size={13} strokeWidth={1.85} class={styles.ruleIcon} aria-hidden="true" />
+            }
+          >
+            <KeyRound size={13} strokeWidth={1.85} class={styles.ruleIcon} aria-hidden="true" />
+          </Show>
+          <span class={`${styles.ruleText} ${styles.ruleTo}`}>{props.text}</span>
+        </span>
+      </div>
+    </Chapter>
+  );
+}
+
+const NOTICE_LABELS: Record<NoticeLevel, string> = {
+  info: "Notice",
+  warning: "Warning",
+  error: "Error",
+};
+
+export function TimelineNotice(props: {
+  itemKey: string;
+  arrival?: ArrivalMotion | null;
+  level?: NoticeLevel;
+  text: string;
+  detail?: string | null;
+  code?: string | null;
+}) {
+  const arrival = createArrival(untrack(() => props.arrival));
+  const level = () => props.level ?? "info";
+  const tone = () =>
+    level() === "error" ? styles.noticeError : level() === "warning" ? styles.noticeWarn : "";
+  return (
+    <div
+      class={`${styles.notice} ${tone()} ${props.code ? styles.noticeCoded : ""}`}
+      data-timeline-key={props.itemKey}
+      data-selectable="true"
+      data-arrive={arrival.motion()}
+      onAnimationEnd={arrival.settle}
+      onAnimationCancel={arrival.settle}
+    >
+      <span class={styles.noticeIcon} role="img" aria-label={NOTICE_LABELS[level()]}>
+        <Switch fallback={<Info size={14} strokeWidth={1.85} aria-hidden="true" />}>
+          <Match when={level() === "error"}>
+            <CircleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
+          </Match>
+          <Match when={level() === "warning"}>
+            <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
+          </Match>
+        </Switch>
+      </span>
+      <span class={styles.noticeText} data-search-text="">
+        {props.text}
+      </span>
+      <Show when={props.code}>
+        {(code) => (
+          <span class={styles.noticeCode} data-search-text="">
+            {code()}
+          </span>
+        )}
+      </Show>
+      <Show when={props.detail}>
+        {(detail) => (
+          <span class={styles.noticeDetail} data-search-text="">
+            {detail()}
+          </span>
+        )}
+      </Show>
+    </div>
+  );
+}

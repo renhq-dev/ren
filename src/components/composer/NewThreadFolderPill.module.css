@@ -1,0 +1,33 @@
+.trigger {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: min(240px, 100%);
+}
+
+.icon {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.quiet.quiet {
+  width: 32px;
+  padding: 0;
+  border-radius: var(--radius-full);
+  corner-shape: round;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .quiet.quiet::before {
+    inset: -7px;
+  }
+}
+
+.popover {
+  position: fixed;
+  z-index: var(--z-dialog);
+  width: 240px;
+  max-height: calc(var(--vv-height, 100dvh) - var(--safe-top) - 24px);
+  text-align: left;
+}

@@ -1,0 +1,18 @@
+@layer primitives {
+  .disclosure {
+    display: flow-root;
+    transition: opacity var(--dur-press) var(--ease-out);
+  }
+
+  @starting-style {
+    .disclosure[data-enter="true"] {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .disclosure {
+      transition: none;
+    }
+  }
+}

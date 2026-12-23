@@ -1,0 +1,473 @@
+import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
+import type { RenAgent } from "@ren/client";
+import { errorText } from "../errorText";
+import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
+import { isRecord } from "../records";
+import {
+  attachFiles,
+  attachImages,
+  cancelUpload,
+  hasPendingUploads,
+  isUploadPending,
+  partitionFiles,
+  removeAttachment,
+  removeImage,
+  type FileDraft,
+  type FileDraftTarget,
+} from "./fileAttachments";
+import type { ImageAttachment } from "./images";
+import {
+  hydrateDraftFromWireText,
+  serializeMentionsForWire,
+  type DraftMentionBinding,
+} from "./mentions";
+import type { RenDaemonClient } from "../daemon/daemon";
+import { isImageQueueAttachment, mergeQueueAttachments, type QueueAttachment } from "./queue";
+
+const DRAFTS_STORAGE_KEY = "ren.drafts.v1";
+const MAX_STORED_DRAFTS = 50;
+const MAX_DRAFT_CHARS = 32_768;
+
+export interface DraftContent {
+  text: string;
+  mentions: DraftMentionBinding[];
+}
+
+interface FailedSendSnapshot extends DraftContent {
+  images: ImageAttachment[];
+  attachments: QueueAttachment[];
+}
+
+export interface ThreadDraft extends FileDraft, DraftContent {
+  failedSend: FailedSendSnapshot | null;
+}
+
+export interface NewThreadDraftSource extends FileDraft {
+  sessionId: number;
+  text: string;
+  onTextChange: (text: string) => void;
+  onError: (message: string | null) => void;
+  onUpdateFiles: (updater: (draft: FileDraft) => FileDraft, sessionId: number) => void;
+  isUploadPending: (uploadId: string) => boolean;
+}
+
+interface ActiveDraft {
+  key: string | null;
+  content: () => DraftContent;
+  files: () => FileDraft;
+  failedSend: () => FailedSendSnapshot | null;
+  commit: (text: string, mentions: DraftMentionBinding[]) => void;
+  setError: (message: string | null) => void;
+  dismissError: () => void;
+  fileTarget: () => FileDraftTarget | null;
+}
+
+const NEW_THREAD_KEY = "";
+
+export const EMPTY_DRAFT: ThreadDraft = {
+  text: "",
+  mentions: [],
+  images: [],
+  attachments: [],
+  uploads: [],
+  error: null,
+  failedSend: null,
+};
+
+function shiftMentions(
+  bindings: readonly DraftMentionBinding[],
+  offset: number,
+): DraftMentionBinding[] {
+  if (offset === 0 || bindings.length === 0) return [...bindings];
+  return bindings.map((b) => ({ ...b, start: b.start + offset, end: b.end + offset }));
+}
+
+export function trimWithMentions(
+  text: string,
+  bindings: readonly DraftMentionBinding[],
+): DraftContent {
+  const leading = text.length - text.trimStart().length;
+  const trimmed = text.trim();
+  if (!trimmed) return { text: "", mentions: [] };
+  const shifted = bindings
+    .map((b) => ({ ...b, start: b.start - leading, end: b.end - leading }))
+    .filter(
+      (b) =>
+        b.start >= 0 && b.end <= trimmed.length && trimmed.slice(b.start, b.end) === `@${b.label}`,
+    );
+  return { text: trimmed, mentions: shifted };
+}
+
+export function joinDrafts(
+  first: { text: string; mentions: readonly DraftMentionBinding[] },
+  second: { text: string; mentions: readonly DraftMentionBinding[] },
+  separator = "\n",
+): DraftContent {
+  const hasFirst = first.text.trim().length > 0;
+  const hasSecond = second.text.trim().length > 0;
+  if (hasFirst && hasSecond) {
+    const a = trimWithMentions(first.text, first.mentions);
+    const b = trimWithMentions(second.text, second.mentions);
+    return {
+      text: `${a.text}${separator}${b.text}`,
+      mentions: [...a.mentions, ...shiftMentions(b.mentions, a.text.length + separator.length)],
+    };
+  }
+  if (hasFirst) return { text: first.text, mentions: [...first.mentions] };
+  if (hasSecond) return { text: second.text, mentions: [...second.mentions] };
+  return { text: first.text || second.text, mentions: [] };
+}
+
+export function restoreFailedSend(cur: ThreadDraft): ThreadDraft {
+  const failed = cur.failedSend;
+  if (!failed) return cur;
+  const merged = joinDrafts(failed, cur);
+  return {
+    ...cur,
+    text: merged.text,
+    mentions: merged.mentions,
+    images: [...failed.images, ...cur.images],
+    attachments: mergeQueueAttachments(failed.attachments, cur.attachments),
+    error: null,
+    failedSend: null,
+  };
+}
+
+export function restoreRejectedSend(
+  cur: ThreadDraft,
+  sent: FailedSendSnapshot,
+  error: string,
+): ThreadDraft {
+  const draftIsEmpty =
+    !cur.text.trim() &&
+    cur.images.length === 0 &&
+    cur.attachments.length === 0 &&
+    !hasPendingUploads(cur);
+  if (draftIsEmpty) {
+    return { ...sent, uploads: [], error, failedSend: null };
+  }
+  return { ...cur, error, failedSend: sent };
+}
+
+export interface SentMessage {
+  text: string;
+  attachments?: readonly QueueAttachment[];
+}
+
+export function mergeSentMessage(
+  cur: ThreadDraft,
+  message: SentMessage,
+  threads: readonly Pick<RenAgent, "id">[],
+): { draft: ThreadDraft; selectFrom: number | null } {
+  const hydrated = hydrateDraftFromWireText(message.text.trim(), threads);
+  const incoming = hydrated.text.trim();
+  const merged = joinDrafts(cur, { text: hydrated.text, mentions: hydrated.bindings }, "\n\n");
+  const appended = cur.text.trim().length > 0 && incoming.length > 0;
+  return {
+    draft: {
+      ...cur,
+      text: merged.text,
+      mentions: merged.mentions,
+      attachments: mergeQueueAttachments(cur.attachments, message.attachments ?? []),
+      error: null,
+    },
+    selectFrom: appended ? merged.text.length - incoming.length : null,
+  };
+}
+
+export function parseSavedDrafts(raw: string | null): Record<string, string> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!isRecord(parsed)) return {};
+    const out: Record<string, string> = {};
+    let count = 0;
+    for (const [id, val] of Object.entries(parsed)) {
+      if (count >= MAX_STORED_DRAFTS) break;
+      if (typeof id === "string" && id.trim() && typeof val === "string" && val.length > 0) {
+        out[id] = val.slice(0, MAX_DRAFT_CHARS);
+        count++;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function loadSavedDrafts(): Record<string, string> {
+  return parseSavedDrafts(readStoredItem(DRAFTS_STORAGE_KEY));
+}
+
+export function serializeDrafts(drafts: Readonly<Record<string, { text: string }>>): string {
+  const out: Record<string, string> = {};
+  const entries = Object.entries(drafts).filter(([, d]) => d.text.length > 0);
+  const sliced = entries.slice(-MAX_STORED_DRAFTS);
+  for (const [id, d] of sliced) {
+    out[id] = d.text.slice(0, MAX_DRAFT_CHARS);
+  }
+  return JSON.stringify(out);
+}
+
+function saveDrafts(drafts: Readonly<Record<string, { text: string }>>): void {
+  const serialized = serializeDrafts(drafts);
+  writeStoredItem(DRAFTS_STORAGE_KEY, serialized === "{}" ? null : serialized);
+}
+
+function buildInitialDrafts(): Record<string, ThreadDraft> {
+  const out: Record<string, ThreadDraft> = {};
+  for (const [id, raw] of Object.entries(loadSavedDrafts())) {
+    const hydrated = hydrateDraftFromWireText(raw);
+    out[id] = { ...EMPTY_DRAFT, text: hydrated.text, mentions: hydrated.bindings };
+  }
+  return out;
+}
+
+function persistDraftsMap(drafts: Readonly<Record<string, ThreadDraft>>): void {
+  const serialized: Record<string, { text: string }> = {};
+  for (const [id, d] of Object.entries(drafts)) {
+    serialized[id] = { text: serializeMentionsForWire(d.text, d.mentions) };
+  }
+  saveDrafts(serialized);
+}
+
+export function createComposerDrafts(input: {
+  threadId: Accessor<string | null>;
+  draft: Accessor<NewThreadDraftSource | null>;
+  threads: Accessor<readonly RenAgent[]>;
+  client: Accessor<RenDaemonClient | null>;
+  creating: Accessor<boolean>;
+}) {
+  const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(buildInitialDrafts());
+  const [readingByKey, setReadingByKey] = createSignal<Record<string, number>>({});
+  const [newDraftState, setNewDraftState] = createSignal<DraftContent & { sessionId: number }>({
+    sessionId: -1,
+    text: "",
+    mentions: [],
+  });
+
+  const update = (id: string, updater: (cur: ThreadDraft) => ThreadDraft) => {
+    setDrafts((prev) => {
+      const cur = prev[id] ?? EMPTY_DRAFT;
+      const updated = updater(cur);
+      const next = { ...prev, [id]: updated };
+      if (updated.text !== cur.text || updated.mentions !== cur.mentions) {
+        persistDraftsMap(next);
+      }
+      return next;
+    });
+  };
+
+  createEffect(() => {
+    const d = input.draft();
+    if (!d) return;
+    const sid = d.sessionId;
+    const wire = d.text;
+    setNewDraftState((prev) => {
+      if (prev.sessionId === sid && serializeMentionsForWire(prev.text, prev.mentions) === wire) {
+        return prev;
+      }
+      const hydrated = hydrateDraftFromWireText(wire, input.threads());
+      return { sessionId: sid, text: hydrated.text, mentions: hydrated.bindings };
+    });
+  });
+
+  const snapshot = (id: string): ThreadDraft => drafts()[id] ?? EMPTY_DRAFT;
+
+  const newThreadDraft = (d: NewThreadDraftSource): ActiveDraft => ({
+    key: NEW_THREAD_KEY,
+    content: newDraftState,
+    files: () => d,
+    failedSend: () => null,
+    commit: (text, mentions) => {
+      setNewDraftState({ sessionId: d.sessionId, text, mentions });
+      d.onTextChange(serializeMentionsForWire(text, mentions));
+      d.onError(null);
+    },
+    setError: (message) => d.onError(message),
+    dismissError: () => d.onError(null),
+    fileTarget: () => {
+      const startSession = d.sessionId;
+      return {
+        update: (updater) => d.onUpdateFiles(updater, startSession),
+        isPending: d.isUploadPending,
+      };
+    },
+  });
+
+  const threadDraft = (id: string | null): ActiveDraft => {
+    const read = () => (id ? snapshot(id) : EMPTY_DRAFT);
+    const patch = (updater: (cur: ThreadDraft) => Partial<ThreadDraft>) => {
+      if (id) update(id, (cur) => ({ ...cur, ...updater(cur) }));
+    };
+    return {
+      key: id,
+      content: read,
+      files: read,
+      failedSend: () => read().failedSend,
+      commit: (text, mentions) => patch(() => ({ text, mentions, error: null })),
+      setError: (error) => patch(() => ({ error })),
+      dismissError: () => patch(() => ({ failedSend: null, error: null })),
+      fileTarget: () =>
+        id && !input.creating()
+          ? { update: patch, isPending: (uploadId) => isUploadPending(snapshot(id), uploadId) }
+          : null,
+    };
+  };
+
+  const active = (): ActiveDraft => {
+    const d = input.draft();
+    return d ? newThreadDraft(d) : threadDraft(input.threadId());
+  };
+
+  const text = () => active().content().text;
+  const mentions = () => active().content().mentions;
+  const images = () => active().files().images;
+  const attachments = () => active().files().attachments;
+  const uploads = () => active().files().uploads;
+  const uploading = () => hasPendingUploads(active().files());
+  const imageAttachments = createMemo(() => attachments().filter(isImageQueueAttachment));
+  const fileAttachments = createMemo(() =>
+    attachments().filter((att) => !isImageQueueAttachment(att)),
+  );
+  const draftError = () => active().files().error;
+  const failedSend = () => active().failedSend();
+  const readingFor = (key: string) => (readingByKey()[key] ?? 0) > 0;
+  const reading = () => {
+    const { key } = active();
+    return key !== null && readingFor(key);
+  };
+  const hasContent = () =>
+    text().trim().length > 0 || images().length > 0 || attachments().length > 0 || uploading();
+
+  const setError = (id: string, message: string | null) => {
+    update(id, (cur) => ({ ...cur, error: message }));
+  };
+
+  const [stoppingIds, setStoppingIds] = createSignal<ReadonlySet<string>>(new Set());
+  const isStopping = (id: string) => stoppingIds().has(id);
+  const setStopping = (id: string, stopping: boolean) =>
+    setStoppingIds((ids) => {
+      const next = new Set(ids);
+      if (stopping) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const stopThread = async (id: string) => {
+    const client = input.client();
+    if (!client || isStopping(id)) return;
+    setStopping(id, true);
+    setError(id, null);
+    try {
+      await client.cancelAgent(id);
+    } catch (err) {
+      setError(id, errorText(err, { fallback: "Couldn't stop this thread." }));
+    } finally {
+      setStopping(id, false);
+    }
+  };
+
+  const addImages = async (key: string, imageFiles: File[], target: FileDraftTarget) => {
+    const setReading = (delta: number) =>
+      setReadingByKey((prev) => ({ ...prev, [key]: Math.max(0, (prev[key] ?? 0) + delta) }));
+    let pending = true;
+    const doneReading = () => {
+      if (!pending) return;
+      pending = false;
+      setReading(-1);
+    };
+    setReading(1);
+    try {
+      await attachImages(input.client(), imageFiles, target, doneReading);
+    } finally {
+      doneReading();
+    }
+  };
+
+  const addFiles = (files: Iterable<File>) => {
+    const { key, fileTarget } = active();
+    const target = fileTarget();
+    if (key === null || !target) return;
+    const split = partitionFiles(files);
+    void attachFiles(input.client(), split.others, target);
+    if (split.images.length > 0) void addImages(key, split.images, target);
+  };
+
+  const dropImage = (imageId: string) => {
+    if (input.creating()) return;
+    active()
+      .fileTarget()
+      ?.update((draft) => removeImage(draft, imageId));
+  };
+
+  const dropAttachment = (att: QueueAttachment) => {
+    active()
+      .fileTarget()
+      ?.update((draft) => removeAttachment(draft, att));
+  };
+
+  const dropUpload = (uploadId: string) => {
+    active()
+      .fileTarget()
+      ?.update((draft) => cancelUpload(draft, uploadId));
+  };
+
+  const restoreFailed = (): boolean => {
+    const id = input.threadId();
+    if (!id || !failedSend()) return false;
+    update(id, restoreFailedSend);
+    return true;
+  };
+
+  const dismissError = (): boolean => {
+    if (!draftError() && !failedSend()) return false;
+    active().dismissError();
+    return true;
+  };
+
+  const restoreMessage = (
+    targetId: string,
+    message: SentMessage,
+  ): { selectFrom: number | null } | null => {
+    if (!message.text.trim() && !message.attachments?.length) return null;
+    let selectFrom: number | null = null;
+    update(targetId, (cur) => {
+      const merged = mergeSentMessage(cur, message, input.threads());
+      selectFrom = merged.selectFrom;
+      return merged.draft;
+    });
+    return { selectFrom };
+  };
+
+  return {
+    text,
+    mentions,
+    images,
+    attachments,
+    uploads,
+    imageAttachments,
+    fileAttachments,
+    error: draftError,
+    failedSend,
+    reading,
+    readingFor,
+    uploading,
+    hasContent,
+    snapshot,
+    update,
+    setError,
+    setComposerError: (message: string | null) => active().setError(message),
+    stopThread,
+    isStopping,
+    commitText: (nextText: string, nextMentions: DraftMentionBinding[]) =>
+      active().commit(nextText, nextMentions),
+    addFiles,
+    dropImage,
+    dropAttachment,
+    dropUpload,
+    restoreFailed,
+    dismissError,
+    restoreMessage,
+  };
+}

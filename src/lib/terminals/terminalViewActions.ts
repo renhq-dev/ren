@@ -1,0 +1,277 @@
+import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { requestName } from "../../components/ui/NameDialog";
+import { isCoarsePointer } from "../composer/composerKeys";
+import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
+import { createArmConfirm } from "../interaction/confirm";
+import { SHADOW_FOCUS_HOST } from "../interaction/overlay";
+import { resolveTabKey } from "../interaction/tabs";
+import type { TerminalLocation } from "./terminalLocations";
+import type { TerminalInfo } from "./terminalProtocol";
+import {
+  readTerminalRename,
+  TERMINAL_TITLE_MAX,
+  terminalLabel,
+  type TerminalsStore,
+} from "./terminalsStore";
+
+interface TerminalContextTarget {
+  id: string;
+  anchor: {
+    element: HTMLElement;
+    rect: () => { left: number; top: number; width: number; height: number };
+  };
+}
+
+interface TerminalViewActionsOptions {
+  store: TerminalsStore;
+  tabs: () => readonly TerminalInfo[];
+  railCollapsed: () => boolean;
+  getListEl: () => HTMLDivElement | undefined;
+  getBodyEl: () => HTMLDivElement | undefined;
+  getCreateEl: () => HTMLButtonElement | undefined;
+  getCloseEl: () => HTMLButtonElement | undefined;
+}
+
+const RAIL_NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End"]);
+
+export function createTerminalViewActions(options: TerminalViewActionsOptions) {
+  const { store } = options;
+  const [keepRailFocus, setKeepRailFocus] = createSignal(false);
+  const [keyboardPick, setKeyboardPick] = createSignal<string | null>(null);
+  const [contextMenu, setContextMenu] = createSignal<TerminalContextTarget | null>(null);
+  const [picker, setPicker] = createSignal<HTMLElement | null>(null);
+  const [pickerHost, setPickerHost] = createSignal<string>(PRIMARY_HOST_VALUE);
+
+  const paneAutofocus = (terminalId: string) =>
+    (!isCoarsePointer() || keyboardPick() === terminalId) && !keepRailFocus();
+
+  const menuTerminal = createMemo(() => {
+    const id = contextMenu()?.id;
+    return id ? (options.tabs().find((t) => t.id === id) ?? null) : null;
+  });
+
+  const findTerminalTextarea = (): HTMLTextAreaElement | null => {
+    const hosts = options.getBodyEl()?.querySelectorAll<HTMLElement>(`[${SHADOW_FOCUS_HOST}]`);
+    if (!hosts) return null;
+    for (const host of hosts) {
+      const textarea =
+        host.shadowRoot?.querySelector<HTMLTextAreaElement>(".xterm-helper-textarea");
+      if (textarea) return textarea;
+    }
+    return null;
+  };
+
+  const focusTerminalTextarea = () => {
+    findTerminalTextarea()?.focus();
+  };
+
+  const stop = async (id: string) => {
+    await store.stop(id);
+    if (!store.isOpen() || isCoarsePointer()) return;
+    const list = options.getListEl();
+    const selectedEl =
+      list?.querySelector<HTMLElement>('[aria-current="true"]') ??
+      list?.querySelector<HTMLElement>("button[aria-keyshortcuts]");
+    for (const el of [selectedEl, options.getCreateEl(), options.getCloseEl()]) {
+      if (document.activeElement !== document.body) return;
+      if (el?.isConnected) el.focus();
+    }
+  };
+
+  const rowStopConfirm = createArmConfirm({
+    onConfirm: (id) => void stop(id),
+  });
+  const menuStopConfirm = createArmConfirm({
+    targetKey: () => (store.isOpen() ? (menuTerminal()?.id ?? null) : null),
+    onConfirm: (id) => {
+      setContextMenu(null);
+      void stop(id);
+    },
+  });
+
+  const resetMenus = (disarmMenu: boolean) => {
+    setContextMenu(null);
+    setPicker(null);
+    setKeepRailFocus(false);
+    rowStopConfirm.disarm();
+    if (disarmMenu) menuStopConfirm.disarm();
+  };
+
+  createEffect(on(store.isOpen, () => resetMenus(true), { defer: true }));
+  createEffect(on(options.railCollapsed, () => resetMenus(false), { defer: true }));
+  createEffect(() => {
+    if (contextMenu() && !menuTerminal()) setContextMenu(null);
+  });
+  createEffect(
+    on(store.activeId, () => {
+      requestAnimationFrame(() => {
+        options
+          .getListEl()
+          ?.querySelector('[aria-current="true"]')
+          ?.parentElement?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      });
+    }),
+  );
+
+  const resetPickerHost = () => {
+    const preferred = store.quickCreateScope()?.hostId;
+    const online = store.onlineHosts().some((h) => h.value === preferred);
+    setPickerHost(preferred && online ? preferred : PRIMARY_HOST_VALUE);
+  };
+
+  createEffect(() => {
+    const host = pickerHost();
+    if (!picker() || host === PRIMARY_HOST_VALUE) return;
+    if (!store.onlineHosts().some((h) => h.value === host)) setPicker(null);
+  });
+
+  const soleLocation = createMemo<TerminalLocation | null>(() => {
+    if (store.onlineHosts().length >= 2) return null;
+    const { current, worktrees, home } = store.locations();
+    const all = [current, ...worktrees, home].filter((location) => location !== null);
+    return all.length === 1 ? all[0] : null;
+  });
+
+  const pickLocation = (location: TerminalLocation) => {
+    setPicker(null);
+    setKeepRailFocus(false);
+    void store.create(location.scope);
+  };
+
+  let openAtPress = false;
+  const pressCreate = (trigger: HTMLElement, byKeyboard: boolean) => {
+    if (picker() === trigger || (openAtPress && !byKeyboard)) {
+      setPicker(null);
+      return;
+    }
+    const only = soleLocation();
+    if (only) {
+      pickLocation(only);
+      return;
+    }
+    resetPickerHost();
+    setPicker(trigger);
+  };
+
+  const pickerTriggerRef = (trigger: HTMLElement) => {
+    trigger.addEventListener("pointerdown", () => {
+      openAtPress = picker() === trigger;
+    });
+    onCleanup(() => setPicker((current) => (current === trigger ? null : current)));
+  };
+
+  const openContextMenu = (terminal: TerminalInfo, e: MouseEvent) => {
+    if (!store.connected()) return;
+    e.preventDefault();
+    rowStopConfirm.disarm();
+    const row = e.currentTarget as HTMLElement;
+    const element = row.querySelector<HTMLElement>("button[aria-keyshortcuts]") ?? row;
+    const point = { left: e.clientX, top: e.clientY, width: 0, height: 0 };
+    setContextMenu({ id: terminal.id, anchor: { element, rect: () => point } });
+  };
+
+  const startRename = (terminal: TerminalInfo) => {
+    if (!store.connected()) return;
+    const currentLabel = terminalLabel(terminal);
+    const active = document.activeElement;
+    const fromShadow = Boolean(active?.hasAttribute(SHADOW_FOCUS_HOST));
+    rowStopConfirm.disarm();
+    setKeepRailFocus(true);
+    store.select(terminal.id);
+    const returnFocus = (): HTMLElement | null => {
+      const list = options.getListEl();
+      const row =
+        list?.querySelector<HTMLElement>(
+          `[data-terminal-row="${CSS.escape(terminal.id)}"] > button[aria-keyshortcuts]`,
+        ) ??
+        list?.querySelector<HTMLElement>(
+          `[data-focus-key="${CSS.escape(`terminal:${terminal.id}`)}"]`,
+        ) ??
+        null;
+      if (row) return fromShadow ? (findTerminalTextarea() ?? row) : row;
+      return (
+        list?.querySelector<HTMLElement>('[aria-current="true"]') ??
+        list?.querySelector<HTMLElement>("button[aria-keyshortcuts]") ??
+        options.getCreateEl() ??
+        options.getCloseEl() ??
+        null
+      );
+    };
+    requestName({
+      title: "Rename terminal",
+      inputLabel: "Terminal name",
+      placeholder: "Terminal name",
+      maxLength: TERMINAL_TITLE_MAX,
+      initialValue: currentLabel,
+      submitLabel: "Save",
+      errorFallback: "Couldn't rename terminal.",
+      normalize: (value) => value.trim() || null,
+      returnFocus,
+      onSubmit: async (title) => {
+        const next = readTerminalRename(currentLabel, title);
+        if (!next) return;
+        const ok = await store.rename(terminal.id, next);
+        if (!ok) {
+          const message = store.actionError() ?? store.error() ?? "Couldn't rename terminal.";
+          if (store.actionError()) store.clearError();
+          throw new Error(message);
+        }
+      },
+    });
+    setContextMenu(null);
+  };
+
+  const selectAndFocusPane = (terminalId: string, byKeyboard = false) => {
+    const wasActive = store.activeId() === terminalId;
+    setKeepRailFocus(false);
+    setKeyboardPick(byKeyboard ? terminalId : null);
+    store.select(terminalId);
+    if (wasActive && (byKeyboard || !isCoarsePointer())) focusTerminalTextarea();
+  };
+
+  const onRailKeyDown = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !RAIL_NAV_KEYS.has(e.key)) return;
+    const items = options.tabs();
+    if (items.length === 0) return;
+    const current = items.findIndex((t) => t.id === store.activeId());
+    const next = resolveTabKey(
+      e.key,
+      items.map(() => true),
+      current,
+      "radiogroup",
+    );
+    if (next === null) return;
+    e.preventDefault();
+    const target = items[next];
+    setKeepRailFocus(true);
+    store.select(target.id);
+    const row = options
+      .getListEl()
+      ?.querySelector<HTMLElement>(
+        `[data-terminal-row="${CSS.escape(target.id)}"] > button[aria-keyshortcuts]`,
+      );
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView?.({ block: "nearest" });
+  };
+
+  return {
+    paneAutofocus,
+    contextMenu,
+    setContextMenu,
+    menuTerminal,
+    picker,
+    setPicker,
+    pickerHost,
+    setPickerHost,
+    rowStopConfirm,
+    menuStopConfirm,
+    soleLocation,
+    pickLocation,
+    pressCreate,
+    pickerTriggerRef,
+    openContextMenu,
+    startRename,
+    selectAndFocusPane,
+    onRailKeyDown,
+  };
+}

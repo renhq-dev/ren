@@ -1,0 +1,83 @@
+import { createSignal, Show } from "solid-js";
+import { createAction } from "../../lib/actionStatus";
+import { formatBytes } from "../../lib/composer/queue";
+import { copyText } from "../../lib/platform/clipboard";
+import { nativeShell } from "../../lib/platform/platform";
+import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
+import { diagnosticsFileName } from "../../lib/settings/systemAdmin";
+import { Button } from "../ui/Button";
+import { DialogFooter } from "../ui/DialogFooter";
+import { useTrailStep } from "../ui/DialogTrail";
+import styles from "./HostDiagnosticsView.module.css";
+import { SettingsScroll } from "./SettingsParts";
+import parts from "./SettingsParts.module.css";
+
+const isPaired = nativeShell()?.platform === "ios";
+
+const copyFailedNotice = isPaired
+  ? "Couldn't copy. Select the text instead."
+  : "Couldn't copy. Download the report or select the text instead.";
+
+interface HostDiagnosticsViewProps {
+  text: string;
+  onBack: () => void;
+  onRegisterCloseGuard: RegisterCloseGuard;
+}
+
+export function HostDiagnosticsView(props: HostDiagnosticsViewProps) {
+  const [copyFailed, setCopyFailed] = createSignal(false);
+  const copy = createAction(async () => {
+    const copied = await copyText(props.text);
+    setCopyFailed(!copied);
+    return copied;
+  });
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([props.text], { type: "text/plain" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = diagnosticsFileName(new Date());
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  useCloseGuard(
+    (guard) => props.onRegisterCloseGuard(guard),
+    (reason) => {
+      if (reason !== "escape") return false;
+      props.onBack();
+      return true;
+    },
+  );
+  useTrailStep({
+    label: () => "Diagnostics",
+    back: () => props.onBack(),
+    action: () => <span class={parts.headerNote}>{formatBytes(props.text.length)}</span>,
+  });
+
+  return (
+    <div class={parts.view}>
+      <SettingsScroll tabIndex={0} role="region" aria-label="Diagnostics">
+        <pre class={styles.diagnostics} data-selectable="true">
+          {props.text}
+        </pre>
+      </SettingsScroll>
+      <DialogFooter notice={copyFailed() ? copyFailedNotice : null}>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={copy.busy()}
+          pending={copy.slow()}
+          done={copy.done()}
+          onClick={() => void copy.start()}
+        >
+          Copy
+        </Button>
+        <Show when={!isPaired}>
+          <Button variant="primary" size="sm" onClick={download}>
+            Download
+          </Button>
+        </Show>
+      </DialogFooter>
+    </div>
+  );
+}

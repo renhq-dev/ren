@@ -1,0 +1,49 @@
+import { LISTBOX_OPTIONS } from "./rovingFocus";
+
+export const FIRST_MENU_ITEM = "button:not(:disabled), a[href], input:not(:disabled)";
+export const MENU_ITEM_FIRST: readonly string[] = [FIRST_MENU_ITEM];
+export const SELECTED_OPTION_FIRST: readonly string[] = [
+  '[role="option"][aria-selected="true"]:not(:disabled)',
+  LISTBOX_OPTIONS,
+];
+export const CHECKED_CHOICE_FIRST: readonly string[] = [
+  '[role="radio"][aria-checked="true"]:not(:disabled), input[type="radio"]:checked:not(:disabled)',
+  FIRST_MENU_ITEM,
+];
+
+export interface MenuFocusEnv {
+  requestFrame: (callback: () => void) => number;
+  cancelFrame: (handle: number) => void;
+  activeElement: () => Element | null;
+}
+
+const browserFocusEnv: MenuFocusEnv = {
+  requestFrame: (callback) => requestAnimationFrame(callback),
+  cancelFrame: (handle) => cancelAnimationFrame(handle),
+  activeElement: () => {
+    const active = document.activeElement;
+    return active === document.body ? null : active;
+  },
+};
+
+export function focusFirstMenuItem(
+  panel: () => Pick<HTMLElement, "querySelector"> | null | undefined,
+  opener: Element | null | undefined,
+  env: MenuFocusEnv = browserFocusEnv,
+  targets: readonly string[] = MENU_ITEM_FIRST,
+): () => void {
+  const handle = env.requestFrame(() => {
+    const active = env.activeElement();
+    if (active && active !== opener) return;
+    const root = panel();
+    if (!root) return;
+    for (const target of targets) {
+      const el = root.querySelector<HTMLElement>(target);
+      if (!el) continue;
+      el.focus({ preventScroll: true });
+      el.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
+  });
+  return () => env.cancelFrame(handle);
+}

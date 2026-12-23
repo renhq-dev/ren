@@ -1,0 +1,417 @@
+import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import type { RenAgent, RenAgentQueueItem } from "@ren/client";
+import { createDraftOptions, type DraftOptionsTarget } from "../threads/newThreadOptions";
+import { hostHarnessCatalog, primaryHarnessCatalog } from "../harnesses/harnesses";
+import { createLiveSettings, type LiveSettings } from "./liveSettings";
+import {
+  resolveHarnessEntry,
+  type HarnessCatalogEntry,
+  type HarnessSelection,
+} from "../harnesses/models";
+import { mergeOptionValues, parseHarnessOptions, type OptionValues } from "../harnesses/options";
+import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { matchProfile, type Profile } from "../harnesses/profiles";
+import type { HarnessDraftPref } from "../sidebar/sidebar";
+import {
+  isTransferSettled,
+  offeredPermissions,
+  planHarnessSwitch,
+  resolveModelPick,
+  resolveProfilePick,
+  type PickAction,
+  type PickContext,
+  type SendState,
+} from "./pendingHarnessSwitch";
+
+export interface NewThreadSettingsSource extends DraftOptionsTarget {
+  providerOptions: OptionValues | null;
+  carriesOptions: boolean;
+  matchedProfileId: string | null;
+  onModelChange: (harnessId: string | null, modelId: string) => void;
+  onApplyProfile: (profile: Profile) => void;
+  onReasoningChange: (reasoningId: string) => void;
+  onPermissionsChange: (permissionId: string) => void;
+  onOptionsChange: (options: OptionValues | null) => void;
+}
+
+export function createComposerSettings(input: {
+  thread: Accessor<RenAgent | null>;
+  threadId: Accessor<string | null>;
+  draft: Accessor<NewThreadSettingsSource | null>;
+  creating: Accessor<boolean>;
+  catalog: Accessor<readonly HarnessCatalogEntry[]>;
+  profiles: Accessor<readonly Profile[]>;
+  harnessPrefs: Accessor<Readonly<Record<string, HarnessDraftPref>>>;
+  client: Accessor<RenDaemonClient | null>;
+  clientEpoch: Accessor<number>;
+  remote?: Accessor<boolean>;
+  connState: Accessor<DaemonConnState>;
+  running: Accessor<boolean>;
+  sendState: Accessor<SendState>;
+  queuedSwitch: Accessor<NonNullable<RenAgentQueueItem["providerSwitch"]> | null>;
+  setError: (id: string, message: string | null) => void;
+  setComposerError: (message: string | null) => void;
+}) {
+  const [fallbackEntry, setFallbackEntry] = createSignal<HarnessCatalogEntry | null>(null);
+  const [pendingHarnessSwitches, setPendingHarnessSwitches] = createSignal<
+    Record<string, HarnessSelection>
+  >({});
+
+  const pendingHarnessSwitch = createMemo<HarnessSelection | null>(() => {
+    if (input.draft()) return null;
+    const id = input.threadId();
+    if (!id) return null;
+    return pendingHarnessSwitches()[id] ?? null;
+  });
+  const effectiveHarness = createMemo(
+    () => (input.draft() ?? pendingHarnessSwitch() ?? input.thread())?.provider ?? null,
+  );
+  const missingHarness = createMemo(() => {
+    const harnessId = input.draft() ? undefined : input.thread()?.provider;
+    return input.catalog().some((entry) => entry.provider === harnessId) ? undefined : harnessId;
+  });
+  const effectiveEntry = createMemo(() =>
+    resolveHarnessEntry(
+      input.catalog(),
+      effectiveHarness(),
+      pendingHarnessSwitch() ? null : fallbackEntry(),
+    ),
+  );
+
+  createEffect(() => {
+    const current = input.client();
+    void input.clientEpoch();
+    const harnessId = missingHarness();
+    const catalog = input.remote?.()
+      ? current && hostHarnessCatalog(current)
+      : primaryHarnessCatalog;
+    setFallbackEntry((harnessId && catalog?.getKnown(harnessId)) || null);
+    if (!current || !catalog || !harnessId || input.creating()) return;
+
+    let stale = false;
+    void catalog.fetchEntry(current, harnessId).then((entry) => {
+      if (!stale) setFallbackEntry(entry);
+    });
+
+    onCleanup(() => {
+      stale = true;
+    });
+  });
+
+  const permissions = createMemo(() =>
+    offeredPermissions(effectiveHarness(), effectiveEntry(), input.draft() ? null : input.thread()),
+  );
+
+  const transferPlan = createMemo(() => {
+    const harnessSwitch = pendingHarnessSwitch();
+    const thread = input.thread();
+    if (!harnessSwitch || !thread) return null;
+    return planHarnessSwitch({
+      pendingHarnessSwitch: harnessSwitch,
+      entry: effectiveEntry(),
+      permissions: permissions(),
+      currentHarness: thread.provider,
+      running: input.running(),
+      switchQueued: input.queuedSwitch() !== null,
+    });
+  });
+
+  const liveSettings = createLiveSettings(input.setError);
+
+  const pendingLive = (): LiveSettings =>
+    pendingHarnessSwitch()
+      ? {}
+      : liveSettings.latest(input.threadId() ?? "", input.thread()?.provider ?? "");
+
+  const selection = createMemo(() => {
+    const chosen = input.draft() ?? transferPlan()?.target;
+    if (chosen) return chosen;
+    const thread = input.thread();
+    const pending = pendingLive();
+    return {
+      modelId: pending.modelId ?? thread?.model ?? null,
+      thinkingOptionId: pending.reasoningId ?? thread?.thinkingOptionId ?? null,
+      permissionId: pending.permissionId ?? thread?.currentModeId ?? null,
+    };
+  });
+
+  const applying = (field: "modelId" | "reasoningId" | "permissionId") =>
+    !input.draft() && pendingLive()[field] !== undefined;
+
+  const activeModel = createMemo(
+    () => effectiveEntry()?.models.find((m) => m.id === selection().modelId) ?? null,
+  );
+  const reasoningId = () =>
+    selection().thinkingOptionId ?? activeModel()?.defaultThinkingOptionId ?? null;
+
+  const liveOptions = createMemo(() =>
+    mergeOptionValues(input.thread()?.options, pendingLive().options),
+  );
+
+  const liveHarnessOptions = createMemo(() => parseHarnessOptions(input.thread()?.controls));
+
+  const clearPendingHarnessSwitch = (id: string, expected?: HarnessSelection) => {
+    setPendingHarnessSwitches((prev) => {
+      if (!prev[id]) return prev;
+      if (expected && prev[id] !== expected) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const patchPendingHarnessSwitch = (patch: Partial<Omit<HarnessSelection, "provider">>) => {
+    const id = input.threadId();
+    const harnessSwitch = pendingHarnessSwitch();
+    if (!id || !harnessSwitch) return;
+    setPendingHarnessSwitches((prev) => ({ ...prev, [id]: { ...harnessSwitch, ...patch } }));
+  };
+
+  const draftOptions = createDraftOptions({
+    client: input.client,
+    clientEpoch: input.clientEpoch,
+    connState: input.connState,
+    target: () => {
+      const draft = input.draft();
+      if (draft) return draft;
+      const thread = input.thread();
+      if (!thread) return null;
+      const target = transferPlan()?.target;
+      if (target) return { ...target, cwd: thread.cwd };
+      if (!input.creating()) return null;
+      return { ...selection(), provider: thread.provider, cwd: thread.cwd };
+    },
+    fallbackHasOptions: () => liveHarnessOptions().length > 0,
+    onOptionsChange: (options) => {
+      const draft = input.draft();
+      if (draft) draft.onOptionsChange(options);
+      else patchPendingHarnessSwitch({ providerOptions: options, carriesOptions: false });
+    },
+  });
+
+  const usesDraftOptions = () =>
+    Boolean(input.draft() || pendingHarnessSwitch() || input.creating());
+  const harnessOptions = () => (usesDraftOptions() ? draftOptions.options() : liveHarnessOptions());
+  const optionsError = () => {
+    const error = usesDraftOptions() ? draftOptions.error() : null;
+    return error && `Couldn't load options. ${error}`;
+  };
+  const optionDefaults = () => (usesDraftOptions() ? draftOptions.defaults() : null);
+  const optionsPending = () => usesDraftOptions() && !draftOptions.ready();
+  const optionsReserving = () => usesDraftOptions() && draftOptions.reserving();
+  const optionValues = (): OptionValues | null => {
+    const draft = input.draft();
+    if (draft) return draft.providerOptions;
+    const harnessSwitch = pendingHarnessSwitch();
+    if (!harnessSwitch) return liveOptions();
+    return mergeOptionValues(
+      harnessSwitch.provider === input.thread()?.provider ? liveOptions() : null,
+      harnessSwitch.providerOptions,
+    );
+  };
+
+  const matchedProfileId = createMemo<string | null>(() => {
+    const draft = input.draft();
+    if (draft) return draft.matchedProfileId;
+    return (
+      matchProfile(input.profiles(), {
+        ...selection(),
+        provider: effectiveHarness(),
+        options: optionValues(),
+      })?.id ?? null
+    );
+  });
+
+  createEffect(() => {
+    const id = input.threadId();
+    const thread = input.thread();
+    const harnessSwitch = pendingHarnessSwitch();
+    const plan = transferPlan();
+    if (!id || !thread || !harnessSwitch || !plan) return;
+    if (
+      isTransferSettled({
+        pendingHarnessSwitch: harnessSwitch,
+        plan,
+        thread,
+        sending: input.sendState(),
+      })
+    ) {
+      clearPendingHarnessSwitch(id, harnessSwitch);
+    }
+  });
+
+  const resetPendingHarnessSwitch = () => {
+    const id = input.threadId();
+    if (!id || input.sendState() === "switch") return;
+    clearPendingHarnessSwitch(id);
+    input.setError(id, null);
+  };
+
+  const setPendingHarnessSwitch = (id: string, target: HarnessSelection) => {
+    setPendingHarnessSwitches((prev) => ({ ...prev, [id]: target }));
+    input.setError(id, null);
+  };
+
+  const applyLive = (
+    settings: LiveSettings,
+    send: (current: RenDaemonClient, id: string) => Promise<void>,
+  ) => {
+    const id = input.threadId();
+    const current = input.client();
+    const harnessId = input.thread()?.provider;
+    if (id && current && harnessId) {
+      void liveSettings.apply(id, harnessId, settings, () => send(current, id));
+    }
+  };
+
+  const pickReasoning = (nextReasoningId: string) => {
+    if (nextReasoningId === (pendingLive().reasoningId ?? reasoningId())) return;
+    const draft = input.draft();
+    if (draft) draft.onReasoningChange(nextReasoningId);
+    else if (pendingHarnessSwitch())
+      patchPendingHarnessSwitch({ thinkingOptionId: nextReasoningId });
+    else {
+      applyLive({ reasoningId: nextReasoningId }, (current, id) =>
+        current.setAgentThinkingOption(id, nextReasoningId),
+      );
+    }
+  };
+
+  const pickPermissions = (nextPermissionId: string) => {
+    if (nextPermissionId === (pendingLive().permissionId ?? selection().permissionId)) return;
+    const draft = input.draft();
+    if (draft) draft.onPermissionsChange(nextPermissionId);
+    else if (pendingHarnessSwitch()) {
+      patchPendingHarnessSwitch({ permissionId: nextPermissionId });
+      input.setComposerError(null);
+    } else
+      applyLive({ permissionId: nextPermissionId }, (current, id) =>
+        current.setAgentMode(id, nextPermissionId),
+      );
+  };
+
+  const pickOptions = (patch: OptionValues) => {
+    const thread = input.thread();
+    if (usesDraftOptions()) draftOptions.edit(patch);
+    else if (thread) {
+      applyLive({ options: patch }, (current, id) =>
+        current.setAgentOptions(id, patch, thread.provider),
+      );
+    }
+  };
+
+  const pickContext = (): PickContext | null => {
+    const id = input.threadId();
+    const thread = input.thread();
+    if (!id || !thread) return null;
+    const fallback = fallbackEntry();
+    return {
+      thread,
+      pending: liveSettings.latest(id, thread.provider),
+      pendingHarnessSwitch: pendingHarnessSwitch(),
+      queuedSwitch: input.queuedSwitch(),
+      sending: input.sendState(),
+      entries: fallback ? [...input.catalog(), fallback] : input.catalog(),
+    };
+  };
+
+  const applyPick = (
+    action: PickAction | null,
+    send: (current: RenDaemonClient, id: string, settings: LiveSettings) => Promise<void>,
+  ) => {
+    const id = input.threadId();
+    if (!id || !action) return;
+    if (action.kind === "reject") {
+      input.setError(id, action.error);
+    } else if (action.kind === "switch") {
+      setPendingHarnessSwitch(id, action.target);
+    } else {
+      if (pendingHarnessSwitch()) resetPendingHarnessSwitch();
+      const { settings } = action;
+      if (Object.keys(settings).length === 0) return;
+      applyLive(settings, (current) => send(current, id, settings));
+    }
+  };
+
+  const unresolvedPermissions = createMemo(() => transferPlan()?.issue === "permissions");
+  const currentPermissionId = () =>
+    transferPlan()?.sameHarness ? (input.thread()?.currentModeId ?? null) : null;
+
+  const pickModel = (targetHarness: string | null, modelId: string) => {
+    const draft = input.draft();
+    if (draft) {
+      if (targetHarness !== draft.provider || modelId !== draft.modelId) {
+        draft.onModelChange(targetHarness, modelId);
+      }
+      return;
+    }
+    const context = pickContext();
+    if (!context) return;
+    const harnessId = targetHarness ?? context.thread.provider;
+    applyPick(
+      resolveModelPick(context, {
+        harness: harnessId,
+        modelId,
+        savedReasoningId: input.harnessPrefs()[harnessId]?.thinkingOptionId,
+      }),
+      (current, id) => current.setAgentModel(id, modelId),
+    );
+  };
+
+  const pickProfile = (profile: Profile) => {
+    const draft = input.draft();
+    if (draft) {
+      draft.onApplyProfile(profile);
+      return;
+    }
+    const context = pickContext();
+    if (!context) return;
+    applyPick(resolveProfilePick(context, profile), async (current, id, settings) => {
+      await current.applyAgentConfig(
+        id,
+        {
+          ...(settings.modelId !== undefined ? { modelId: settings.modelId } : {}),
+          ...(settings.permissionId !== undefined ? { modeId: settings.permissionId } : {}),
+          ...(settings.reasoningId !== undefined ? { thinkingOptionId: settings.reasoningId } : {}),
+          ...(settings.options !== undefined ? { options: settings.options } : {}),
+        },
+        context.thread.provider,
+      );
+      input.setError(id, null);
+    });
+  };
+
+  return {
+    pendingHarnessSwitch,
+    effectiveHarness,
+    effectiveEntry,
+    permissions,
+    transferPlan,
+    selection,
+    activeModel,
+    reasoningId,
+    harnessOptions,
+    optionsError,
+    optionDefaults,
+    optionsPending,
+    optionsReserving,
+    optionValues,
+    dismissOptionsError: draftOptions.dismissError,
+    matchedProfileId,
+    unresolvedPermissions,
+    currentPermissionId,
+    applyingModel: () => applying("modelId"),
+    applyingReasoning: () => applying("reasoningId"),
+    applyingPermissions: () => applying("permissionId"),
+    applyingOptions: (): readonly string[] =>
+      input.draft() ? [] : Object.keys(pendingLive().options ?? {}),
+    pickModel,
+    pickProfile,
+    pickReasoning,
+    pickPermissions,
+    pickOptions,
+    resetPendingHarnessSwitch,
+    patchPendingHarnessSwitch,
+    clearPendingHarnessSwitch,
+  };
+}

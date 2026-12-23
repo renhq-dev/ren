@@ -1,0 +1,192 @@
+import { fileURLToPath } from "url";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import path from "node:path";
+import {
+  acquirePidLock,
+  PidLockError,
+  releasePidLock,
+  startPidLockHeartbeat,
+  updatePidLock,
+} from "../src/server/pid-lock.js";
+import { resolveRenHome } from "../src/server/ren-home.js";
+import { daemonLogPath } from "../src/server/daemon-instance.js";
+import { PRIVATE_FILE_MODE } from "../src/server/private-files.js";
+import { loadPersistedConfig } from "../src/server/persisted-config.js";
+import { reapTerminalWorkers } from "../src/terminal/terminal-worker-reaper.js";
+import { sourceLoaderExecArgv } from "../src/server/source-loader.js";
+import { runSupervisor } from "./supervisor.js";
+import { resolveSupervisorLogFile } from "./supervisor-log-config.js";
+
+process.title = "ren Supervisor";
+
+interface DaemonRunnerConfig {
+  devMode: boolean;
+  workerArgs: string[];
+}
+
+function parseConfig(argv: string[]): DaemonRunnerConfig {
+  let devMode = false;
+  const workerArgs: string[] = [];
+
+  for (const arg of argv) {
+    if (arg === "--dev") {
+      devMode = true;
+      continue;
+    }
+    if (arg === "--reclaim-stale-pid-lock") {
+      throw new Error(
+        "--reclaim-stale-pid-lock was removed: stop the existing supervisor before starting another.",
+      );
+    }
+    workerArgs.push(arg);
+  }
+
+  return { devMode, workerArgs };
+}
+
+function resolveWorkerEntry(): string {
+  const candidates = [
+    fileURLToPath(new URL("../server/server/daemon-worker.js", import.meta.url)),
+    fileURLToPath(new URL("../dist/server/server/daemon-worker.js", import.meta.url)),
+    fileURLToPath(new URL("../src/server/daemon-worker.ts", import.meta.url)),
+    fileURLToPath(new URL("../../src/server/daemon-worker.ts", import.meta.url)),
+  ];
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return candidates[0];
+}
+
+function resolveDevWorkerEntry(): string {
+  const candidate = fileURLToPath(new URL("../src/server/daemon-worker.ts", import.meta.url));
+  if (!existsSync(candidate)) {
+    throw new Error(`Dev worker entry not found: ${candidate}`);
+  }
+  return candidate;
+}
+
+function resolveWorkerExecArgv(workerEntry: string, devMode: boolean): string[] {
+  const execArgv = sourceLoaderExecArgv(workerEntry);
+  if (!devMode) {
+    return execArgv;
+  }
+  const devArgs = [
+    "--heapsnapshot-near-heap-limit=3",
+    "--max-old-space-size=3072",
+    "--report-on-fatalerror",
+    "--report-directory=/tmp/ren-reports",
+  ];
+  const inspectArg = process.env.REN_DAEMON_NODE_INSPECT ?? "--inspect";
+  if (inspectArg !== "0" && inspectArg !== "false" && inspectArg !== "off") {
+    devArgs.push(inspectArg);
+  }
+  return [...devArgs, ...execArgv];
+}
+
+async function main(): Promise<void> {
+  const config = parseConfig(process.argv.slice(2));
+  const workerEntry = config.devMode ? resolveDevWorkerEntry() : resolveWorkerEntry();
+  const workerExecArgv = resolveWorkerExecArgv(workerEntry, config.devMode);
+  const workerEnv: NodeJS.ProcessEnv = { ...process.env };
+
+  const renHome = resolveRenHome(workerEnv);
+  const persistedConfig = loadPersistedConfig(renHome);
+  const supervisorLogFile = resolveSupervisorLogFile(renHome, persistedConfig, workerEnv);
+
+  try {
+    await acquirePidLock(renHome, null, {
+      ownerPid: process.pid,
+    });
+  } catch (error) {
+    if (error instanceof PidLockError) {
+      return await failStartup(error.message, error.message);
+    }
+    throw error;
+  }
+
+  let lockReleased = false;
+  let requestSupervisorShutdown: ((reason: string) => void) | null = null;
+  const stopLockHeartbeat = startPidLockHeartbeat(renHome, {
+    ownerPid: process.pid,
+    onError: (error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`PID lock heartbeat failed: ${message}\n`);
+      if (error instanceof PidLockError) {
+        requestSupervisorShutdown?.("pid_lock_ownership_lost");
+      }
+    },
+  });
+  const releaseLock = async (): Promise<void> => {
+    if (lockReleased) {
+      return;
+    }
+    lockReleased = true;
+    stopLockHeartbeat();
+    await releasePidLock(renHome, {
+      ownerPid: process.pid,
+    });
+  };
+
+  const supervisor = runSupervisor({
+    name: "DaemonRunner",
+    startupMessage: "Starting daemon worker (IPC restart and crash restart enabled)",
+    resolveWorkerEntry: () => workerEntry,
+    workerArgs: config.workerArgs,
+    workerEnv,
+    workerExecArgv,
+    restartOnCrash: true,
+    logFile: supervisorLogFile,
+    onWorkerReady: async ({ listen, serverId, ownerEndpoint }) => {
+      await updatePidLock(
+        renHome,
+        { listen, serverId, ...(ownerEndpoint ? { ownerEndpoint } : {}) },
+        { ownerPid: process.pid },
+      );
+    },
+    onWorkerExit: () =>
+      updatePidLock(
+        renHome,
+        { listen: null, serverId: null, ownerEndpoint: undefined },
+        { ownerPid: process.pid },
+      ),
+    onSupervisorExit: releaseLock,
+    cleanupTerminals: async (log) => {
+      const result = await reapTerminalWorkers({ renHome, log });
+      log("Terminal worker cleanup result", { ...result });
+    },
+  });
+  requestSupervisorShutdown = supervisor.requestShutdown;
+}
+
+// The supervisor opens its log only after config and the PID lock succeed. A background
+// launch discards stderr, so earlier failures also go to the log the launcher points at.
+async function failStartup(detail: string, summary: string): Promise<never> {
+  process.stderr.write(`${detail}\n`);
+  try {
+    const logPath = await daemonLogPath(resolveRenHome(process.env));
+    mkdirSync(path.dirname(logPath), { recursive: true });
+    appendFileSync(
+      logPath,
+      `${JSON.stringify({
+        level: "fatal",
+        time: new Date().toISOString(),
+        pid: process.pid,
+        name: "DaemonRunner",
+        msg: summary,
+      })}\n`,
+      { mode: PRIVATE_FILE_MODE },
+    );
+  } catch {
+    // stderr already carries the failure.
+  }
+  process.exit(1);
+}
+
+void main().catch(async (error) => {
+  if (error instanceof Error) await failStartup(error.stack ?? error.message, error.message);
+  await failStartup(String(error), String(error));
+});

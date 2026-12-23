@@ -1,0 +1,25 @@
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.path {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.range {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 767px) {
+  .path {
+    align-items: center;
+    min-height: 34px;
+  }
+}

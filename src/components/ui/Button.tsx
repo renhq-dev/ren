@@ -1,0 +1,60 @@
+import { Show, splitProps } from "solid-js";
+import Check from "lucide-solid/icons/check";
+import { BaseButton, type BaseButtonProps } from "./BaseButton";
+import { Spinner } from "./Spinner";
+import styles from "./Button.module.css";
+
+export type ButtonVariant = "ghost" | "secondary" | "primary" | "danger";
+export type ButtonSize = "xs" | "sm" | "md" | "lg";
+
+export interface ButtonProps extends BaseButtonProps {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  icon?: boolean;
+  pending?: boolean;
+  done?: boolean;
+}
+
+export function Button(props: ButtonProps) {
+  const [local, rest] = splitProps(props, [
+    "variant",
+    "size",
+    "icon",
+    "class",
+    "pending",
+    "done",
+    "children",
+  ]);
+
+  const variant = () => local.variant ?? "ghost";
+  const size = () => local.size ?? "md";
+  const status = () => (local.pending ? "pending" : local.done ? "done" : null);
+
+  const classes = () =>
+    [
+      styles.button,
+      styles[variant()],
+      styles[size()],
+      local.icon ? styles.icon : "",
+      status() ? styles.covered : "",
+      local.pending ? styles.pending : "",
+      local.class ?? "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+  return (
+    <BaseButton class={classes()} aria-busy={local.pending || undefined} {...rest}>
+      <span class={styles.label}>{local.children}</span>
+      <Show when={status()}>
+        {(kind) => (
+          <span class={styles.overlay} data-status={kind()} aria-hidden="true">
+            <Show when={kind() === "pending"} fallback={<Check size={14} strokeWidth={2} />}>
+              <Spinner size={14} inheritColor />
+            </Show>
+          </span>
+        )}
+      </Show>
+    </BaseButton>
+  );
+}

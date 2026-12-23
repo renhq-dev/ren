@@ -1,0 +1,107 @@
+import type { HostSummary } from "@ren/client";
+import { parseHostTarget } from "@ren/protocol/host-target";
+import { describe, expect, test } from "vitest";
+import {
+  buildHostFacts,
+  describeHostStatus,
+  describeVersionDrift,
+  normalizeHostConnection,
+  validateHostConnection,
+} from "./hostsAdmin";
+
+describe("host connection entry", () => {
+  test.each([
+    ["ssh deploy@build-box", "ssh://deploy@build-box"],
+    ["  SSH   deploy@build-box  ", "ssh://deploy@build-box"],
+    ["ssh://deploy@build-box", "ssh://deploy@build-box"],
+    ["build-box:6767", "build-box:6767"],
+    ["wss://devbox.example.com/ws", "wss://devbox.example.com/ws"],
+  ])("%s submits as a connection the daemon accepts", (raw, connection) => {
+    expect(validateHostConnection(raw)).toBeNull();
+    expect(normalizeHostConnection(raw)).toBe(connection);
+    expect(() => parseHostTarget(normalizeHostConnection(raw))).not.toThrow();
+  });
+
+  test("an SSH command target parses as the same SSH host", () => {
+    expect(parseHostTarget(normalizeHostConnection("ssh deploy@build-box"))).toMatchObject({
+      kind: "ssh",
+      ssh: { host: "deploy@build-box" },
+    });
+  });
+
+  test.each(["", "   ", "ssh -p 2222 deploy@build-box", "build box:6767"])(
+    "%j is rejected before it reaches the daemon",
+    (raw) => {
+      expect(validateHostConnection(raw)).not.toBeNull();
+    },
+  );
+});
+
+describe("host status", () => {
+  const now = Date.parse("2026-12-20T10:00:00.000Z");
+  const host = (patch: Partial<HostSummary>): HostSummary => ({
+    registrationId: "reg_gpu",
+    serverId: "srv_gpu",
+    label: "GPU",
+    source: { id: "manual", key: "gpu" },
+    metadata: {},
+    enabled: true,
+    status: "online",
+    targetDescription: "gpu:6768",
+    lastOnlineAt: null,
+    nextRetryAt: null,
+    error: null,
+    ...patch,
+  });
+
+  test.each<[Partial<HostSummary>, string]>([
+    [{ status: "online" }, "online"],
+    [{ status: "connecting" }, "connecting"],
+    [{ status: "offline", nextRetryAt: "2026-12-20T10:00:07.000Z" }, "retrying"],
+    [{ status: "offline", nextRetryAt: "2026-12-20T09:59:59.000Z" }, "offline"],
+    [{ status: "offline" }, "offline"],
+    [
+      { status: "error", error: { code: "auth_failed", message: "Authentication rejected." } },
+      "error",
+    ],
+    [{ status: "online", enabled: false }, "disabled"],
+  ])("%j reads as %s", (patch, tone) => {
+    expect(describeHostStatus(host(patch), now).tone).toBe(tone);
+  });
+
+  test("a retrying host counts down in its row and still reads as offline in its facts", () => {
+    const retrying = host({ status: "offline", nextRetryAt: "2026-12-20T10:00:07.000Z" });
+    expect(describeHostStatus(retrying, now).label).toBe("Retrying in 7s");
+    expect(buildHostFacts(retrying, now)[0]).toEqual({
+      label: "Status",
+      value: "Offline, retrying in 7s",
+      danger: false,
+    });
+    expect(buildHostFacts(retrying, now + 7000)[0].value).toBe("Offline");
+  });
+
+  test("an online host behind the primary's daemon shows its version, and any other host shows nothing", () => {
+    expect(describeVersionDrift(host({ version: "0.21.4" }), "0.22.3")).toBe(
+      "v0.21.4, update available",
+    );
+    for (const patch of [
+      { version: "0.22.3" },
+      { version: "0.23.0" },
+      { version: undefined },
+      { version: "0.21.4", status: "offline" },
+      { version: "0.21.4", enabled: false },
+    ] satisfies Partial<HostSummary>[]) {
+      expect(describeVersionDrift(host(patch), "0.22.3")).toBeNull();
+    }
+    expect(describeVersionDrift(host({ version: "0.21.4" }), null)).toBeNull();
+  });
+
+  test("live daemon facts replace the version from the handshake", () => {
+    const labels = (daemon?: Parameters<typeof buildHostFacts>[2]) =>
+      buildHostFacts(host({ version: "0.21.4" }), now, daemon).map(({ label }) => label);
+    expect(labels()).toContain("Version");
+    const live = labels([{ label: "Daemon", value: "v0.21.4" }]);
+    expect(live).toContain("Daemon");
+    expect(live).not.toContain("Version");
+  });
+});

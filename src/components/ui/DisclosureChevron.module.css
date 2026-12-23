@@ -1,0 +1,48 @@
+@layer primitives {
+  .chevron {
+    flex-shrink: 0;
+    transition:
+      opacity var(--dur-press) ease,
+      transform var(--dur-press) var(--ease-out);
+  }
+
+  .chevron[data-open="true"] {
+    transform: rotate(90deg);
+  }
+
+  .down[data-open="true"] {
+    transform: rotate(180deg);
+  }
+
+  .chevron[data-rest] {
+    opacity: 0.65;
+  }
+
+  .chevron[data-rest="open"][data-open="true"] {
+    opacity: 0.9;
+  }
+
+  @media (any-hover: hover) {
+    @media (min-width: 768px) {
+      .chevron[data-rest="hidden"],
+      .chevron[data-rest="open"]:not([data-open="true"]) {
+        opacity: 0;
+      }
+
+      [data-disclosure]:hover .chevron[data-rest] {
+        opacity: 0.9;
+      }
+    }
+  }
+
+  [data-disclosure]:focus-visible .chevron[data-rest],
+  [data-disclosure]:has(:focus-visible) .chevron[data-rest] {
+    opacity: 0.9;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chevron {
+      transition: opacity var(--dur-press) ease;
+    }
+  }
+}

@@ -1,0 +1,77 @@
+import { createEffect, createSignal, on, type JSX } from "solid-js";
+import { createAction } from "../../lib/actionStatus";
+import { createArmConfirm } from "../../lib/interaction/confirm";
+import { createDelayedPending } from "../../lib/pending";
+import type { SystemStore } from "../../lib/settings/systemStore";
+import { Button } from "../ui/Button";
+import { ArmedButton } from "./ArmedButton";
+import styles from "./HostSystemActions.module.css";
+import parts from "./SettingsParts.module.css";
+
+interface HostSystemActionsProps {
+  store: SystemStore | null;
+  hostKey: string;
+  disabled?: boolean;
+  onDiagnostics: (text: string) => void;
+  children?: JSX.Element;
+}
+
+export function HostSystemActions(props: HostSystemActionsProps) {
+  const [restarting, setRestarting] = createSignal(false);
+  const restartSlow = createDelayedPending(restarting);
+  const armKey = () => `restart:${props.hostKey}`;
+  const restart = createArmConfirm({
+    targetKey: () => (props.store ? armKey() : null),
+    onConfirm: async () => {
+      const store = props.store;
+      if (!store) return;
+      setRestarting(true);
+      if (!(await store.restart())) setRestarting(false);
+    },
+  });
+  const collect = createAction(async (isCurrent) => {
+    const store = props.store;
+    if (!store || !(await store.collectDiagnostics()) || !isCurrent()) return false;
+    props.onDiagnostics(store.diagnostics() ?? "");
+    return true;
+  });
+  const blocked = () => props.disabled || !props.store || restarting() || collect.busy();
+
+  createEffect(
+    on(
+      () => props.store,
+      (store) => {
+        if (store) setRestarting(false);
+      },
+    ),
+  );
+
+  return (
+    <div class={styles.actions}>
+      <div class={styles.start}>
+        <ArmedButton
+          class={parts.action}
+          disabled={blocked()}
+          pending={restartSlow()}
+          confirm={restart}
+          armKey={armKey()}
+          label="Restart"
+          confirmLabel="Confirm restart"
+          acting={restarting()}
+        />
+        {props.children}
+      </div>
+      <Button
+        variant="secondary"
+        size="sm"
+        class={parts.action}
+        data-diagnostics
+        disabled={blocked()}
+        pending={collect.slow()}
+        onClick={() => void collect.start()}
+      >
+        Diagnostics
+      </Button>
+    </div>
+  );
+}

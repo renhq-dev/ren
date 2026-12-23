@@ -1,0 +1,480 @@
+import { createEffect, createRoot, createSignal, on } from "solid-js";
+import type { RenProject, RenWorkspace } from "@ren/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { HarnessCatalogEntry } from "../harnesses/models";
+import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
+import { createHostScope } from "../daemon/hostScope";
+import { createHarnessCatalogSync, createSettingsController } from "./settingsController";
+import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import type { SidebarState } from "../sidebar/sidebar";
+import { stubFrames } from "../../test/domStubs";
+import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
+
+const catalogs = vi.hoisted(() => ({
+  pending: [] as Array<
+    (entries: HarnessCatalogEntry[] | null, settled?: boolean, loading?: string[]) => void
+  >,
+  hostPending: [] as Array<(entries: HarnessCatalogEntry[] | null, settled?: boolean) => void>,
+  hostCached: [] as HarnessCatalogEntry[],
+}));
+vi.mock("../harnesses/harnesses", () => ({
+  hostHarnessCatalog: () => ({
+    getCached: () => catalogs.hostCached,
+    load: () =>
+      new Promise<{ entries: HarnessCatalogEntry[]; settled: boolean } | null>((resolve) =>
+        catalogs.hostPending.push((entries, settled = true) =>
+          resolve(entries && { entries, settled }),
+        ),
+      ),
+  }),
+  primaryHarnessCatalog: {
+    getCached: () => [],
+    load: () =>
+      new Promise<{ entries: HarnessCatalogEntry[]; settled: boolean; loading: string[] } | null>(
+        (resolve) =>
+          catalogs.pending.push((entries, settled = true, loading = []) =>
+            resolve(entries && { entries, settled, loading }),
+          ),
+      ),
+  },
+}));
+
+const entry = (provider: string) => ({ provider }) as unknown as HarnessCatalogEntry;
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function fakeClient() {
+  let ready!: () => void;
+  const listeners = new Set<() => void>();
+  const client = {
+    providers: {
+      subscribe: (fn: () => void) => (listeners.add(fn), () => listeners.delete(fn)),
+      waitForReady: () => new Promise<void>((resolve) => (ready = resolve)),
+    },
+  } as unknown as RenDaemonClient;
+  return { client, listeners, ready: () => ready() };
+}
+
+describe("createHarnessCatalogSync", () => {
+  afterEach(() => {
+    catalogs.pending.length = 0;
+  });
+
+  it("refreshes on connect/updates/ready and drops stale results after disconnect", async () => {
+    const { client, listeners, ready } = fakeClient();
+    const { sync, setConn, dispose } = createRoot((dispose) => {
+      const [conn, setConn] = createSignal<DaemonConnState>("connecting");
+      return {
+        sync: createHarnessCatalogSync(fakeDaemon({ getClient: () => client, connState: conn })),
+        setConn,
+        dispose,
+      };
+    });
+    expect(catalogs.pending).toHaveLength(0);
+    setConn("connected");
+    catalogs.pending[0]([entry("claude")]);
+    await flush();
+    expect(sync.catalog()).toEqual([entry("claude")]);
+
+    for (const fn of listeners) fn();
+    ready();
+    await flush();
+    expect(catalogs.pending).toHaveLength(3);
+
+    setConn("reconnecting");
+    expect(listeners.size).toBe(0);
+    catalogs.pending[1]([entry("stale")]);
+    await flush();
+    expect(sync.catalog()).toEqual([entry("claude")]);
+    sync.refresh();
+    expect(catalogs.pending).toHaveLength(3);
+
+    setConn("connected");
+    sync.refresh();
+    catalogs.pending[4]([entry("codex")]);
+    await flush();
+    expect(sync.catalog()).toEqual([entry("codex")]);
+    dispose();
+  });
+
+  it("reports a harness ready only once it has finished loading, and keeps it through a refresh", async () => {
+    const { client, listeners } = fakeClient();
+    const { sync, setConn, dispose } = createRoot((dispose) => {
+      const [conn, setConn] = createSignal<DaemonConnState>("connected");
+      return {
+        sync: createHarnessCatalogSync(fakeDaemon({ getClient: () => client, connState: conn })),
+        setConn,
+        dispose,
+      };
+    });
+    const update = async (entries: HarnessCatalogEntry[], loading: string[]) => {
+      for (const fn of listeners) fn();
+      catalogs.pending.at(-1)!(entries, true, loading);
+      await flush();
+      return sync.ready().map((item) => item.provider);
+    };
+    expect(await update([entry("codex")], ["codex"])).toEqual([]);
+    expect(await update([entry("claude"), entry("codex")], ["codex"])).toEqual(["claude"]);
+    expect(await update([entry("claude"), entry("codex")], ["claude", "codex"])).toEqual([
+      "claude",
+    ]);
+    expect(await update([entry("codex")], [])).toEqual(["codex"]);
+    setConn("reconnecting");
+    expect(sync.ready()).toEqual([]);
+    dispose();
+  });
+
+  it("gates loaded() on a settled load from the active connection and ignores superseded or stale callbacks", async () => {
+    const readies: Array<() => void> = [];
+    const listeners = new Set<() => void>();
+    const client = {
+      providers: {
+        subscribe: (fn: () => void) => (listeners.add(fn), () => listeners.delete(fn)),
+        waitForReady: () => new Promise<void>((resolve) => readies.push(resolve)),
+      },
+    } as unknown as RenDaemonClient;
+    const { sync, setConn, dispose } = createRoot((dispose) => {
+      const [conn, setConn] = createSignal<DaemonConnState>("connected");
+      return {
+        sync: createHarnessCatalogSync(fakeDaemon({ getClient: () => client, connState: conn })),
+        setConn,
+        dispose,
+      };
+    });
+    catalogs.pending[0]([], false);
+    await flush();
+    expect(sync.loaded()).toBe(false);
+
+    for (const fn of listeners) fn();
+    catalogs.pending[1]([], true);
+    await flush();
+    catalogs.pending[0](null);
+    await flush();
+    expect(sync.loaded()).toBe(true);
+
+    sync.refresh();
+    const staleRefresh = catalogs.pending.at(-1)!;
+    setConn("reconnecting");
+    expect(sync.loaded()).toBe(false);
+    staleRefresh([], true);
+    await flush();
+    expect(sync.loaded()).toBe(false);
+
+    setConn("connected");
+    readies[0]();
+    await flush();
+    catalogs.pending.at(-1)!([entry("claude")], false);
+    await flush();
+    expect(sync.loaded()).toBe(false);
+    dispose();
+  });
+});
+
+describe("createSettingsController", () => {
+  afterEach(() => {
+    catalogs.pending.length = 0;
+  });
+
+  function setup(
+    options: {
+      client?: boolean;
+      onlinePeer?: string;
+      profilesLoaded?: boolean;
+      mobile?: boolean;
+    } = {},
+  ) {
+    return createRoot((dispose) => {
+      const [workspace, setWorkspace] = createSignal<RenWorkspace | null>(null);
+      const [state, setState] = createSignal<SidebarState>(DEFAULT_SIDEBAR_STATE);
+      const [isMobile, setMobile] = createSignal(options.mobile ?? false);
+      const refreshProfiles = vi.fn(async () => []);
+      const refreshCatalog = vi.fn();
+      const beforeOpen = vi.fn();
+      const openThread = vi.fn();
+      const settings = createSettingsController({
+        daemon: fakeDaemon({
+          getClient: () =>
+            options.client === false
+              ? null
+              : ({
+                  schedules: "schedules",
+                  providers: { subscribe: () => () => {} },
+                } as unknown as RenDaemonClient),
+          locations: () => [{ workspaceDirectory: "/first" }] as unknown as RenWorkspace[],
+          profiles: fakeProfiles({
+            loaded: () => options.profilesLoaded ?? false,
+            refresh: refreshProfiles,
+          }),
+          hostPool: fakeHostPool(
+            options.onlinePeer
+              ? {
+                  hosts: () =>
+                    [
+                      {
+                        registrationId: "reg",
+                        serverId: options.onlinePeer!,
+                        label: "Peer",
+                        hostname: null,
+                        url: "http://peer",
+                        enabled: true,
+                        status: "online",
+                        nextRetryAt: null,
+                        lastError: null,
+                      },
+                    ] as never,
+                  connectedChannels: () => [fakePeer(options.onlinePeer!, fakeClient().client)],
+                }
+              : {},
+          ),
+        }),
+        sidebar: { state, mutate: (fn) => setState(fn(state())) },
+        harnessCatalog: () => [entry("claude")],
+        refreshCatalog,
+        currentLocation: workspace,
+        canOpenThread: (id) => id === "a",
+        openThread,
+        beforeOpen,
+        isMobile,
+      });
+      return {
+        settings,
+        state,
+        setMobile,
+        setWorkspace,
+        refreshProfiles,
+        refreshCatalog,
+        beforeOpen,
+        openThread,
+        dispose,
+      };
+    });
+  }
+
+  it("opens on requested tab/page, refreshes catalog/profiles once when connected, and tracks host scope", () => {
+    const ctx = setup({ onlinePeer: "peer-1" });
+    const button = {} as HTMLElement;
+    ctx.settings.openSettings({ tab: "general", page: "shortcuts" }, button);
+    expect([
+      ctx.beforeOpen.mock.calls.length,
+      ctx.refreshCatalog.mock.calls.length,
+      ctx.refreshProfiles.mock.calls.length,
+    ]).toEqual([1, 1, 1]);
+    expect([
+      ctx.settings.open(),
+      ctx.settings.tab(),
+      ctx.settings.entryPage(),
+      ctx.settings.returnFocus(),
+    ]).toEqual([true, "general", { tab: "general", page: "shortcuts" }, button]);
+    ctx.settings.clearEntryPage();
+    expect(ctx.settings.entryPage()).toBeNull();
+
+    ctx.settings.openSettings(
+      { tab: "harnesses", page: { harnessId: "claude", verifyAccountId: "claude-work" } },
+      null,
+      "peer-1",
+    );
+    expect([ctx.settings.selectedHostId(), ctx.settings.entryPage()]).toEqual([
+      "peer-1",
+      { tab: "harnesses", page: { harnessId: "claude", verifyAccountId: "claude-work" } },
+    ]);
+    ctx.settings.openSettings({ tab: "profiles", page: "new-profile" });
+    expect([
+      ctx.settings.selectedHostId(),
+      ctx.settings.entryPage(),
+      ctx.settings.returnFocus(),
+    ]).toEqual(["peer-1", { tab: "profiles", page: "new-profile" }, button]);
+    ctx.settings.openSettings(
+      { tab: "instructions", page: { scope: "harness", key: "claude", edit: false } },
+      null,
+      "peer-1",
+    );
+    expect([ctx.settings.selectedHostId(), ctx.settings.entryPage()]).toEqual([
+      null,
+      { tab: "instructions", page: { scope: "harness", key: "claude", edit: false } },
+    ]);
+    ctx.settings.openSettings("profiles");
+    expect(ctx.settings.entryPage()).toBeNull();
+    ctx.settings.close();
+    ctx.settings.toggle();
+    expect([ctx.settings.open(), ctx.settings.returnFocus()]).toEqual([true, null]);
+    ctx.dispose();
+
+    const offline = setup({ client: false });
+    offline.settings.openSettings("schedules");
+    expect([offline.refreshProfiles.mock.calls.length, offline.settings.tab()]).toEqual([
+      0,
+      "schedules",
+    ]);
+    offline.dispose();
+  });
+
+  it("guards dirty pages before tab switch or close, passes departing flag, and handles mobile index", () => {
+    const ctx = setup({ profilesLoaded: true });
+    ctx.settings.openSettings("profiles");
+    ctx.settings.registerCloseGuard(() => true);
+    expect(ctx.settings.guard("escape", "schedules")).toBe(true);
+    ctx.settings.completeDiscard();
+    expect([ctx.settings.open(), ctx.settings.tab()]).toEqual([true, "schedules"]);
+    ctx.settings.requestClose();
+    expect(ctx.settings.open()).toBe(true);
+    ctx.settings.completeDiscard();
+    expect(ctx.settings.open()).toBe(false);
+
+    ctx.settings.openSettings();
+    const asked: [string, boolean | undefined][] = [];
+    ctx.settings.registerCloseGuard(
+      (reason, departing) => (asked.push([reason, departing]), false),
+    );
+    ctx.settings.guard("close", null, true);
+    ctx.settings.guard("close");
+    expect(asked).toEqual([
+      ["close", true],
+      ["close", false],
+    ]);
+    ctx.dispose();
+
+    const phone = setup({ mobile: true });
+    phone.settings.openSettings();
+    expect(phone.settings.tab()).toBe("index");
+    phone.setMobile(false);
+    expect(phone.settings.tab()).toBe("general");
+    phone.setMobile(true);
+    expect(phone.settings.tab()).toBe("general");
+    phone.settings.registerCloseGuard(() => true);
+    expect(phone.settings.guard("escape", "index")).toBe(true);
+    phone.settings.completeDiscard();
+    expect([phone.settings.open(), phone.settings.tab()]).toEqual([true, "index"]);
+    phone.dispose();
+  });
+
+  it("keeps schedule/profile/project bindings live and defers schedule-thread close by two frames", () => {
+    const frames = stubFrames();
+    try {
+      const ctx = setup();
+      expect(ctx.settings.profiles.defaultCwd).toBe("/first");
+      ctx.setWorkspace({ workspaceDirectory: "/picked" } as RenWorkspace);
+      expect(ctx.settings.profiles.defaultCwd).toBe("/picked");
+      ctx.settings.projectDefaults.setHarness("p1", { kind: "harness", provider: "claude" });
+      expect(ctx.state().projectDefaults).toEqual({ p1: { kind: "harness", provider: "claude" } });
+
+      ctx.settings.openSettings("schedules");
+      ctx.settings.schedulesForHost(PRIMARY_HOST_VALUE).onOpenThread("a");
+      ctx.settings.schedulesForHost(PRIMARY_HOST_VALUE).onOpenThread("b");
+      expect(ctx.openThread).toHaveBeenCalledTimes(1);
+      expect(ctx.openThread).toHaveBeenCalledWith("a");
+      frames.flush();
+      expect(ctx.settings.open()).toBe(true);
+      frames.flush();
+      expect([ctx.settings.open(), ctx.settings.restoreFocus()]).toEqual([false, false]);
+
+      ctx.settings.openSettings("schedules");
+      ctx.settings.schedulesForHost(PRIMARY_HOST_VALUE).onOpenThread("a");
+      frames.flush();
+      ctx.settings.setTab("general");
+      frames.flush();
+      frames.flush();
+      expect([ctx.settings.open(), ctx.settings.restoreFocus()]).toEqual([true, true]);
+
+      ctx.settings.schedulesForHost(PRIMARY_HOST_VALUE).onOpenThread("a");
+      ctx.settings.close();
+      expect([ctx.settings.open(), ctx.settings.restoreFocus(), frames.pending()]).toEqual([
+        false,
+        true,
+        0,
+      ]);
+      ctx.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("settings host accessors & remote catalog", () => {
+  afterEach(() => {
+    catalogs.hostPending.length = 0;
+    catalogs.hostCached = [];
+  });
+
+  it("only notifies fetch keys on real connection changes and caches host schedule bindings", () => {
+    const [projects, setProjects] = createSignal<RenProject[]>([]);
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const client = { schedules: {} } as unknown as RenDaemonClient;
+    const runs: Record<string, number> = {};
+    const count = (key: string) => () => void (runs[key] = (runs[key] ?? 0) + 1);
+    const dispose = createRoot((disposeRoot) => {
+      const [state, setState] = createSignal<SidebarState>(DEFAULT_SIDEBAR_STATE);
+      const settings = createSettingsController({
+        daemon: fakeDaemon({
+          getClient: () => client,
+          connState,
+          projects,
+          locations: () => [{ workspaceDirectory: "/Users/me/app" }] as unknown as RenWorkspace[],
+        }),
+        sidebar: { state, mutate: (fn) => setState(fn(state())) },
+        harnessCatalog: () => [],
+        refreshCatalog: () => {},
+        currentLocation: () =>
+          ({ id: "srv_gpu:w1", workspaceDirectory: "/home/peer/ren" }) as unknown as RenWorkspace,
+        canOpenThread: () => false,
+        openThread: () => {},
+        beforeOpen: () => {},
+        isMobile: () => false,
+      });
+      createEffect(on(() => settings.profiles.defaultCwd, count("profilesCwd")));
+      createEffect(on(settings.connected, count("connected")));
+      createEffect(on(settings.client, count("client")));
+      createEffect(
+        on(() => settings.schedulesForHost(PRIMARY_HOST_VALUE).connState, count("schedules")),
+      );
+      return () => {
+        expect(settings.schedulesForHost(PRIMARY_HOST_VALUE)).toBe(
+          settings.schedulesForHost(PRIMARY_HOST_VALUE),
+        );
+        const peer = settings.schedulesForHost("srv_gpu");
+        expect(settings.schedulesForHost("srv_gpu")).toBe(peer);
+        expect(peer.connState).toBe("error");
+        disposeRoot();
+      };
+    });
+    for (let i = 0; i < 3; i++) setProjects([{ projectId: `p${i}` } as RenProject]);
+    expect(runs).toEqual({ connected: 1, client: 1, schedules: 1, profilesCwd: 1 });
+    setConnState("reconnecting");
+    expect(runs.connected).toBe(2);
+    dispose();
+  });
+
+  it("loads remote host catalog lazily when enabled and falls back to primary for self", async () => {
+    const peer = fakeClient();
+    const primaryEntries = [entry("codex")];
+    const remoteEntries = [entry("claude"), entry("claude-alt")];
+    const { hostCatalog, setHostId, setEnabled, dispose } = createRoot((dispose) => {
+      const [hostId, setHostId] = createSignal<string | null>(null);
+      const [enabled, setEnabled] = createSignal(false);
+      const hostCatalog = createHostScope({
+        daemon: fakeDaemon({
+          hostPool: fakeHostPool({
+            connectedChannels: () => [fakePeer("srv_remote", peer.client)],
+          }),
+          getClient: () => peer.client,
+        }),
+        hostId,
+        primaryCatalog: () => primaryEntries,
+        enabled,
+      });
+      return { hostCatalog, setHostId, setEnabled, dispose };
+    });
+    expect(hostCatalog.catalog()).toBe(primaryEntries);
+    setHostId("srv_remote");
+    expect([hostCatalog.catalog(), catalogs.hostPending.length]).toEqual([[], 0]);
+    setEnabled(true);
+    catalogs.hostPending.shift()?.(remoteEntries, true);
+    await flush();
+    expect([hostCatalog.catalog(), hostCatalog.remoteCatalogLoaded()]).toEqual([
+      remoteEntries,
+      true,
+    ]);
+    setHostId(null);
+    expect(hostCatalog.catalog()).toBe(primaryEntries);
+    dispose();
+  });
+});

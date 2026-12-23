@@ -1,0 +1,75 @@
+.rowMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.rowLeft {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.currentBadge {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-secondary);
+  background: var(--bg-control);
+  padding: 0 6px;
+  border-radius: var(--radius-xs);
+  flex-shrink: 0;
+}
+
+.context {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--gap-inline);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-muted);
+  white-space: nowrap;
+  max-width: 48%;
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.contextText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shortId {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+@container composer-toolbar (max-width: 470px) {
+  .rowMain {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+
+  .context {
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+}

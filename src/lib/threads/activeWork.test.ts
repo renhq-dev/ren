@@ -1,0 +1,453 @@
+import { describe, expect, it } from "vitest";
+import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
+import type { ThreadStatusKind } from "./threads";
+import {
+  activeHarnessSubagentLabel,
+  applyHarnessSubagentDelta,
+  backgroundWorkIconKind,
+  formatBgWorkAge,
+  formatBgWorkDetail,
+  formatStopConfirmLabel,
+  formatTokenCount,
+  harnessSubagentStatusSentence,
+  hasWaitingWork,
+  resolveContextUsage,
+  resolveWaitingActivity,
+  resolveWaitingPeers,
+  selectRunningHarnessSubagents,
+  selectSameWorktreeThreads,
+  sortSubagents,
+  stopConfirmKey,
+} from "./activeWork";
+import type { SidebarNode } from "../sidebar/sidebar";
+
+const node = (
+  id: string,
+  title: string,
+  ownStatus: ThreadStatusKind,
+  effectiveStatus: ThreadStatusKind = ownStatus,
+  latestActivityAt = "2026-12-14T08:00:00.000Z",
+): SidebarNode => ({
+  thread: { id, title, provider: "codex", model: "gpt-6.3-astra" } as RenAgent,
+  location: null,
+  parentId: "parent-1",
+  contextLabel: null,
+  ownStatus,
+  effectiveStatus,
+  latestActivityAt,
+  children: [],
+});
+const task = (
+  id: string,
+  description: string,
+  startedAt = "2026-12-14T08:00:00.000Z",
+  kind = "shell",
+) => ({ id, kind, description, startedAt }) as RenAgentBackgroundWorkItem;
+
+describe("activeWork", () => {
+  it("sorts subagents newest first and replays provider subagent deltas without reviving removed entries", () => {
+    const child = (id: string, createdAt: string) => ({
+      ...node(id, id, "idle"),
+      thread: { ...node(id, id, "idle").thread, createdAt },
+    });
+    expect(
+      sortSubagents([
+        child("old", "2026-12-14T06:00:00Z"),
+        child("new", "2026-12-14T08:00:00Z"),
+        child("mid", "2026-12-14T07:00:00Z"),
+      ]).map((n) => n.thread.id),
+    ).toEqual(["new", "mid", "old"]);
+
+    const snap = [
+      {
+        id: "s1",
+        title: "explore",
+        status: "running" as const,
+        subtitle: null,
+        cwd: null,
+        createdAt: "2026-12-14T06:00:00.000Z",
+      },
+      {
+        id: "s2",
+        title: "removed",
+        status: "running" as const,
+        subtitle: null,
+        cwd: null,
+        createdAt: "2026-12-14T06:00:00.000Z",
+      },
+    ];
+    const removed = applyHarnessSubagentDelta(snap, {
+      kind: "remove",
+      parentAgentId: "p1",
+      subagentId: "s2",
+    });
+    const done = applyHarnessSubagentDelta(removed, {
+      kind: "upsert",
+      parentAgentId: "p1",
+      subagent: { ...snap[0], status: "completed" },
+    });
+    expect(selectRunningHarnessSubagents(done)).toEqual([]);
+    expect(
+      selectRunningHarnessSubagents(
+        applyHarnessSubagentDelta(done, {
+          kind: "upsert",
+          parentAgentId: "p1",
+          subagent: { ...snap[0], id: "s3" },
+        }),
+      ).map((s) => s.id),
+    ).toEqual(["s3"]);
+  });
+
+  it("resolves waiting activity labels, targets, waitingOn floor, and ignores heartbeats", () => {
+    const evals = task("b1", "Run the paired evals", "2026-12-14T08:05:00.000Z");
+    const heartbeat = task("h1", "patrol", "2026-12-13T08:00:00.000Z", "heartbeat");
+    const watch = task(
+      "daemon:change-request-watch:https://github.com/o/r/pull/7",
+      "Watch PR",
+      "2026-12-14T08:00:00.000Z",
+      "monitor",
+    );
+    const parent = (
+      children: SidebarNode[],
+      waitingOn?: number,
+      ownStatus: ThreadStatusKind = "waiting",
+    ): SidebarNode => {
+      const base = node("p", "ren", ownStatus);
+      return { ...base, parentId: null, thread: { ...base.thread, waitingOn }, children };
+    };
+
+    const awaited = (...ids: string[]) =>
+      ids.map((threadId) => ({ threadId, name: "", node: null }));
+    expect(
+      resolveWaitingActivity(
+        parent([node("c1", "new  thread\nqa", "working"), node("c2", "idle-p", "idle", "working")]),
+        [],
+        [heartbeat],
+        awaited("c1"),
+      ),
+    ).toEqual({
+      label: "Waiting on new thread qa…",
+      startedAtMs: null,
+      targets: { threadIds: ["c1"], harnessSubagentIds: [], bgItemIds: [] },
+      target: { kind: "thread", threadId: "c1", name: "new thread qa" },
+    });
+    expect(resolveWaitingActivity(parent([]), [{ id: "s1", title: "Audit" }], [])?.target).toEqual({
+      kind: "harness",
+      subagentId: "s1",
+      name: "Audit",
+    });
+    expect(resolveWaitingActivity(parent([]), [{ id: "s1", title: "  " }], [])?.label).toBe(
+      "Waiting on a subagent…",
+    );
+    expect(
+      resolveWaitingActivity(
+        parent([node("c1", "w1", "working"), node("c2", "w2", "waiting")], 3),
+        [],
+        [evals],
+        awaited("c1", "c2"),
+      )?.label,
+    ).toBe("Waiting on 2 subagents and a background task…");
+    expect(
+      resolveWaitingActivity(parent([node("c1", "w1", "working")], 3), [], [], awaited("c1"))
+        ?.label,
+    ).toBe("Waiting on 3 subagents…");
+    expect(
+      resolveWaitingActivity(parent([node("c1", "idle-p", "idle", "working")], 2), [], [])?.label,
+    ).toBe("Waiting…");
+    expect(
+      resolveWaitingActivity(parent([], undefined, "waiting"), [], [heartbeat, evals]),
+    ).toMatchObject({
+      label: "Waiting on Run the paired evals…",
+      startedAtMs: Date.parse(evals.startedAt),
+      target: { kind: "menu" },
+    });
+    expect(resolveWaitingActivity(parent([], undefined, "working"), [], [])).toBeNull();
+    expect(
+      resolveWaitingActivity(parent([], undefined, "working"), [], [heartbeat, watch]),
+    ).toBeNull();
+    expect(
+      hasWaitingWork(resolveWaitingActivity(parent([], undefined, "working"), [], [evals])),
+    ).toBe(true);
+    expect(
+      hasWaitingWork(
+        resolveWaitingActivity(
+          parent([node("c1", "w1", "working")], undefined, "working"),
+          [],
+          [],
+          awaited("c1"),
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      hasWaitingWork(
+        resolveWaitingActivity(
+          parent([node("c1", "idle-p", "idle", "working")], 2, "waiting"),
+          [],
+          [],
+        ),
+      ),
+    ).toBe(false);
+    expect(resolveWaitingActivity(parent([], undefined, "idle"), [], [evals])).toBeNull();
+    const watch2 = task(
+      "daemon:change-request-watch:w9:https://gitlab.com/o/r/-/merge_requests/12",
+      "Watch MR",
+      "2026-12-14T07:00:00.000Z",
+      "monitor",
+    );
+    expect(resolveWaitingActivity(parent([], 1), [], [heartbeat, watch])).toEqual({
+      label: "Watching #7…",
+      startedAtMs: Date.parse(watch.startedAt),
+      targets: { threadIds: [], harnessSubagentIds: [], bgItemIds: [watch.id] },
+      target: { kind: "menu" },
+    });
+    expect(resolveWaitingActivity(parent([], 2), [], [watch2])?.label).toBe("Watching #12…");
+    expect(resolveWaitingActivity(parent([], 2), [], [watch, watch2])).toMatchObject({
+      label: "Watching 2 PRs…",
+      startedAtMs: Date.parse(watch2.startedAt),
+    });
+    expect(resolveWaitingActivity(parent([], 2), [], [watch, evals])?.label).toBe(
+      "Waiting on a background task and a PR…",
+    );
+    expect(
+      resolveWaitingActivity(
+        parent([], 2),
+        [{ id: "s1", title: "Audit", createdAt: "2026-12-14T07:30:00.000Z" }],
+        [watch],
+      ),
+    ).toMatchObject({
+      label: "Waiting on Audit and a PR…",
+      startedAtMs: Date.parse("2026-12-14T07:30:00.000Z"),
+      target: { kind: "menu" },
+    });
+    expect(
+      resolveWaitingActivity(
+        parent([], 1),
+        [{ id: "s1", title: "Audit", createdAt: "2026-12-14T07:30:00.000Z" }],
+        [],
+      )?.startedAtMs,
+    ).toBe(Date.parse("2026-12-14T07:30:00.000Z"));
+    const turnChild = (activeTurn?: RenAgent["activeTurn"]) => {
+      const c = node("c1", "w1", "working");
+      return {
+        ...c,
+        thread: { ...c.thread, lastUserMessageAt: "2026-12-13T08:00:00.000Z", activeTurn },
+      };
+    };
+    expect(
+      resolveWaitingActivity(
+        parent([turnChild({ startedAt: "2026-12-14T07:59:30.000Z" } as RenAgent["activeTurn"])]),
+        [],
+        [],
+        awaited("c1"),
+      )?.startedAtMs,
+    ).toBe(Date.parse("2026-12-14T07:59:30.000Z"));
+    expect(
+      resolveWaitingActivity(parent([turnChild()]), [], [], awaited("c1"))?.startedAtMs,
+    ).toBeNull();
+    expect(
+      resolveWaitingActivity(
+        parent([node("c1", "w1", "working")], undefined, "needs_input"),
+        [],
+        [],
+        awaited("c1"),
+      ),
+    ).toBeNull();
+  });
+
+  it("counts a running subagent only when its parent awaits it", () => {
+    const parent = (children: SidebarNode[], waitingOn: number, ownStatus: ThreadStatusKind) => {
+      const base = node("p", "ren", ownStatus);
+      return { ...base, parentId: null, thread: { ...base.thread, waitingOn }, children };
+    };
+    const lint = node("c1", "Lint pass", "working");
+    const qa = node("c2", "Run QA sweep", "working");
+
+    expect(resolveWaitingActivity(parent([lint], 0, "idle"), [], [])).toBeNull();
+    expect(hasWaitingWork(resolveWaitingActivity(parent([lint], 0, "working"), [], []))).toBe(
+      false,
+    );
+    expect(
+      resolveWaitingActivity(
+        parent([lint, qa], 1, "waiting"),
+        [],
+        [],
+        [{ threadId: "c2", name: "Run QA sweep", node: qa }],
+      ),
+    ).toMatchObject({
+      label: "Waiting on Run QA sweep…",
+      targets: { threadIds: ["c2"] },
+      target: { kind: "thread", threadId: "c2" },
+    });
+  });
+
+  it("names the threads a snapshot waits on, hosts included, and targets only the ones it knows", () => {
+    const evals = task("b1", "Run the paired evals", "2026-12-14T08:05:00.000Z");
+    const known = new Map(
+      [
+        node("peer", "Release captain", "working"),
+        node("gpu:far", "Far peer", "working"),
+        node("c1", "lint child", "idle"),
+      ].map((n) => [n.thread.id, n]),
+    );
+    const wait = (
+      waitingPeers: RenAgent["waitingPeers"],
+      children: SidebarNode[] = [],
+      bg: RenAgentBackgroundWorkItem[] = [],
+      id = "p",
+    ) => {
+      const base = node(id, "ren", "waiting");
+      const parent = {
+        ...base,
+        parentId: null,
+        thread: {
+          ...base.thread,
+          waitingOn: (waitingPeers?.length ?? 0) + bg.length,
+          waitingPeers,
+        },
+        children,
+      };
+      return resolveWaitingActivity(
+        parent,
+        [],
+        bg,
+        resolveWaitingPeers(parent, (key) => known.get(key), "mac"),
+      );
+    };
+
+    expect(wait([{ agentId: "peer", title: "Old title" }])).toMatchObject({
+      label: "Waiting on Release captain…",
+      targets: { threadIds: ["peer"] },
+      target: { kind: "thread", threadId: "peer", name: "Release captain" },
+    });
+    expect(wait([{ agentId: "far", title: null, serverId: "gpu" }])?.target).toMatchObject({
+      threadId: "gpu:far",
+    });
+    expect(wait([{ agentId: "far", title: "Far peer" }], [], [], "gpu:lead")?.target).toMatchObject(
+      { threadId: "gpu:far" },
+    );
+    expect(
+      wait([{ agentId: "peer", title: null, serverId: "mac" }], [], [], "gpu:lead")?.target,
+    ).toMatchObject({ threadId: "peer" });
+    expect(wait([{ agentId: "gone", title: "Elsewhere" }])).toMatchObject({
+      label: "Waiting on Elsewhere…",
+      targets: { threadIds: [] },
+      target: null,
+    });
+    expect(wait([{ agentId: "gone", title: null }])?.label).toBe("Waiting on a thread…");
+
+    expect(
+      wait([{ agentId: "c1", title: "lint child" }], [known.get("c1")!])?.target,
+    ).toMatchObject({ threadId: "c1" });
+    const running = { ...known.get("c1")!, ownStatus: "working" as const };
+    expect(
+      wait(
+        [
+          { agentId: "c1", title: null },
+          { agentId: "peer", title: null },
+        ],
+        [running],
+        [evals],
+      ),
+    ).toMatchObject({
+      label: "Waiting on a subagent, a thread, and a background task…",
+      targets: { threadIds: ["c1", "peer"], bgItemIds: ["b1"] },
+      target: { kind: "menu" },
+    });
+    expect(wait(undefined)?.label).toBe("Waiting…");
+  });
+
+  it("handles stopConfirmKey, token/context usage thresholds, same-worktree filtering, and formatters", () => {
+    const bg = {
+      ...task("bg1", "flake-patrol-1h", "2026-12-14T08:00:00.000Z", "heartbeat"),
+      canStop: true,
+      stopToken: "tok-1",
+    } as RenAgentBackgroundWorkItem;
+    expect(stopConfirmKey({ ...bg })).toBe(stopConfirmKey(bg));
+    expect(stopConfirmKey({ ...bg, stopToken: "tok-2" })).not.toBe(stopConfirmKey(bg));
+    expect(formatStopConfirmLabel(bg)).toBe("Stop flake-patrol-1h?");
+
+    expect([
+      formatTokenCount(850),
+      formatTokenCount(1_500),
+      formatTokenCount(327_210),
+      formatTokenCount(1_048_576),
+    ]).toEqual(["850", "1.5k", "327k", "1.0M"]);
+    expect(
+      resolveContextUsage({ contextWindowMaxTokens: 0, contextWindowUsedTokens: 10 }),
+    ).toBeNull();
+    expect(
+      resolveContextUsage({ contextWindowUsedTokens: 149_200, contextWindowMaxTokens: 200_000 })
+        ?.tone,
+    ).toBe("normal");
+    expect(
+      resolveContextUsage({ contextWindowUsedTokens: 150_000, contextWindowMaxTokens: 200_000 })
+        ?.tone,
+    ).toBe("warn");
+    expect(
+      resolveContextUsage({ contextWindowUsedTokens: 180_000, contextWindowMaxTokens: 200_000 })
+        ?.tone,
+    ).toBe("danger");
+    expect(
+      resolveContextUsage({ contextWindowUsedTokens: 250_000, contextWindowMaxTokens: 200_000 })
+        ?.percent,
+    ).toBe(100);
+
+    const top = (
+      id: string,
+      workspaceId: string,
+      status: ThreadStatusKind,
+      at: string,
+    ): SidebarNode => ({
+      ...node(id, id, status, status, at),
+      parentId: null,
+      thread: { id, title: id, workspaceId, provider: "codex", model: "gpt-6.3-astra" } as RenAgent,
+    });
+    const nodes = [
+      top("self", "w1", "working", "2026-12-14T08:00:00Z"),
+      top("b", "w1", "idle", "2026-12-14T07:00:00Z"),
+      top("a", "w1", "finished", "2026-12-14T06:00:00Z"),
+      top("other", "w2", "working", "2026-12-14T08:00:00Z"),
+    ];
+    expect(
+      selectSameWorktreeThreads(
+        new Set(["self"]),
+        { id: "w1", workspaceKind: "worktree" },
+        nodes,
+      ).map((n) => n.thread.id),
+    ).toEqual(["a", "b"]);
+    expect(
+      selectSameWorktreeThreads(new Set(["self"]), { id: "w1", workspaceKind: "checkout" }, nodes),
+    ).toEqual([]);
+
+    expect(formatBgWorkDetail(task("b", "watch", "", "heartbeat"))).toBe("Heartbeat");
+    expect(
+      formatBgWorkAge("2026-12-15T11:42:00.000Z", Date.parse("2026-12-15T12:00:00.000Z")),
+    ).toBe("18m");
+    expect([
+      activeHarnessSubagentLabel("completed"),
+      activeHarnessSubagentLabel("running"),
+      harnessSubagentStatusSentence("awaiting_input"),
+    ]).toEqual([null, "working", "Awaiting input"]);
+  });
+
+  it("picks the background work icon from heartbeat, shell, command, then wait", () => {
+    const kinds = [
+      task("hb", "patrol", undefined, "Heartbeat"),
+      task("cron", "nightly", undefined, "cron"),
+      task("sh", "pnpm test", undefined, "Shell"),
+      { ...task("cmd", "tail logs", undefined, "custom"), command: "tail -f app.log" },
+      { ...task("blank", "watch", undefined, "custom"), command: "   " },
+      task("mon", "Watch deploy", undefined, "monitor"),
+      task("timer", "Sleep 5m", undefined, "timer"),
+    ].map((item) => backgroundWorkIconKind(item));
+    expect(kinds).toEqual([
+      "heartbeat",
+      "heartbeat",
+      "terminal",
+      "terminal",
+      "wait",
+      "wait",
+      "wait",
+    ]);
+  });
+});

@@ -1,0 +1,69 @@
+.section {
+  margin-top: var(--gap-section);
+}
+
+.access {
+  margin-inline: var(--pad-row-x);
+}
+
+.access:focus {
+  outline: none;
+}
+
+.lead {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.lead:focus {
+  outline: none;
+}
+
+.lead > :first-child {
+  flex-basis: 220px;
+}
+
+.link {
+  margin-inline: var(--space-1);
+}
+
+.commands {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.qr {
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--text-primary);
+  fill: var(--bg-canvas);
+  shape-rendering: crispEdges;
+  forced-color-adjust: none;
+}
+
+.steps {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .guide {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .steps {
+    flex: none;
+    align-self: stretch;
+  }
+}

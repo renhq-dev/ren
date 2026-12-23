@@ -1,0 +1,14 @@
+.slot {
+  flex-shrink: 0;
+  width: 50px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+@media (max-width: 767px) {
+  .slot {
+    width: 68px;
+  }
+}

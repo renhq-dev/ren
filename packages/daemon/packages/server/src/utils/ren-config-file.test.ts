@@ -1,0 +1,416 @@
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import { writeFile, truncate, rename, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { build } from "esbuild";
+import { isPlatform } from "../test-utils/platform.js";
+import { createTestProjectConfigStore } from "../test-utils/project-config-store.js";
+import { getWorktreeSetupCommands, getWorktreeTeardownCommands, getWorktreeTeardownTimeoutMs } from "./worktree.js";
+import { ProjectConfigStore, statRenConfigPath } from "./ren-config-file.js";
+
+let probeDirectory: string;
+let probePath: string;
+
+beforeAll(async () => {
+  probeDirectory = mkdtempSync(join(tmpdir(), "ren-config-probe-"));
+  probePath = join(probeDirectory, "config-responsiveness.mjs");
+  // Compile before starting the measured process. A runtime TypeScript loader
+  // owns MessagePorts that the responsiveness probe otherwise charges as work.
+  await build({
+    entryPoints: [
+      fileURLToPath(new URL("./test-fixtures/config-responsiveness.ts", import.meta.url)),
+    ],
+    outfile: probePath,
+    bundle: true,
+    platform: "node",
+    format: "esm",
+  });
+});
+
+afterAll(() => {
+  rmSync(probeDirectory, { recursive: true, force: true });
+});
+
+async function measureConfigRead(directory: string) {
+  const { stdout, stderr } = await promisify(execFile)(process.execPath, [probePath, directory], {
+    timeout: 15_000,
+  });
+  process.stderr.write(stderr);
+  return JSON.parse(stdout) as {
+    result: Awaited<ReturnType<ProjectConfigStore["readForEdit"]>>;
+    blockingMs: number;
+    filesystemRequests: number;
+    yields: number;
+    workerMessages: number;
+  };
+}
+
+describe("ren config file substrate", () => {
+  let tempDir: string;
+  let store: ProjectConfigStore;
+
+  beforeEach(() => {
+    tempDir = realpathSync(mkdtempSync(join(tmpdir(), "ren-config-file-test-")));
+    store = createTestProjectConfigStore();
+  });
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it("rejects an oversized config before parsing its otherwise valid JSON", async () => {
+    writeFileSync(
+      join(tempDir, "ren.json"),
+      JSON.stringify({ extra: "x".repeat(2 * 1024 * 1024) }),
+    );
+    expect(await store.readForEdit(tempDir)).toEqual({
+      ok: false,
+      error: { code: "invalid_project_config" },
+    });
+  });
+
+  it("rejects a sparse oversized file without allocating its contents", async () => {
+    const configPath = join(tempDir, "ren.json");
+    await writeFile(configPath, "");
+    await truncate(configPath, 1024 * 1024 * 1024);
+    expect(await store.readForEdit(tempDir)).toEqual({
+      ok: false,
+      error: { code: "invalid_project_config" },
+    });
+  });
+
+  it.skipIf(isPlatform("win32"))("rejects a FIFO without waiting for a writer", async () => {
+    await promisify(execFile)("mkfifo", [join(tempDir, "ren.json")]);
+    const modulePath = fileURLToPath(new URL("./ren-config-file.ts", import.meta.url));
+    const script = `import { ProjectConfigStore } from ${JSON.stringify(modulePath)};
+      const store = new ProjectConfigStore();
+      const result = await store.readForEdit(${JSON.stringify(tempDir)});
+      if (JSON.stringify(result) !== JSON.stringify({ok:false,error:{code:"invalid_project_config"}})) process.exit(1);`;
+    // Isolate the regression: the old sync reader blocks on the pipe and must be killed.
+    await promisify(execFile)(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", script],
+      { timeout: 2_000 },
+    );
+  });
+
+  it("excludes test-runner and loader activity from the config read budget", async () => {
+    await writeFile(join(tempDir, "ren.json"), JSON.stringify({ worktree: { setup: "npm ci" } }));
+    const unrelatedWork = new Promise<void>((done) => {
+      setImmediate(() => {
+        const threadCpuUsage: (previous?: NodeJS.CpuUsage) => NodeJS.CpuUsage = Reflect.get(
+          process,
+          "threadCpuUsage",
+        );
+        const start = threadCpuUsage();
+        let elapsed: NodeJS.CpuUsage;
+        do {
+          elapsed = threadCpuUsage(start);
+        } while (elapsed.user + elapsed.system < 80_000);
+        done();
+      });
+    });
+    const { result, blockingMs, filesystemRequests, workerMessages } =
+      await measureConfigRead(tempDir);
+    await unrelatedWork;
+    expect(workerMessages).toBe(0);
+    expect(result).toEqual({
+      ok: true,
+      config: { worktree: { setup: "npm ci" } },
+      revision: await statRenConfigPath(tempDir),
+    });
+    expect(filesystemRequests).toBeGreaterThan(0);
+    expect(blockingMs).toBeLessThan(50);
+  });
+
+  it("rejects a 32MiB config with main-thread work below 50ms", async () => {
+    await writeFile(
+      join(tempDir, "ren.json"),
+      JSON.stringify({ extra: "x".repeat(32 * 1024 * 1024) }),
+    );
+    const { result, blockingMs, filesystemRequests, workerMessages } =
+      await measureConfigRead(tempDir);
+    expect(blockingMs).toBeLessThan(50);
+    expect(filesystemRequests).toBeGreaterThan(0);
+    expect(workerMessages).toBe(0);
+    expect(result).toEqual({ ok: false, error: { code: "invalid_project_config" } });
+  });
+
+  it("refreshes snapshots after an external edit, repair, and removal", async () => {
+    const configPath = join(tempDir, "ren.json");
+    await writeFile(configPath, JSON.stringify({ worktree: { setup: "old" } }));
+    const original = await store.read(tempDir);
+    expect(original).toEqual({ ok: true, config: { worktree: { setup: ["old"], teardown: [] } } });
+    await writeFile(configPath, "{ malformed");
+    expect(await store.readForEdit(tempDir)).toEqual({
+      ok: false,
+      error: { code: "invalid_project_config" },
+    });
+    await writeFile(configPath, JSON.stringify({ worktree: { setup: "repaired" } }));
+    expect(await store.read(tempDir)).toEqual({
+      ok: true,
+      config: { worktree: { setup: ["repaired"], teardown: [] } },
+    });
+    await rm(configPath);
+    expect(await store.readForEdit(tempDir)).toEqual({
+      ok: true,
+      config: null,
+      revision: null,
+    });
+  });
+
+  it("serializes competing edits so exactly one matching revision commits", async () => {
+    const results = await Promise.all(
+      ["first", "second"].map((setup) =>
+        store.write({
+          repoRoot: tempDir,
+          config: { worktree: { setup } },
+          expectedRevision: null,
+        }),
+      ),
+    );
+    const saved = await store.readForEdit(tempDir);
+    expect(results[0]).toEqual(saved);
+    expect(results[1]).toEqual({
+      ok: false,
+      error: {
+        code: "stale_project_config",
+        currentRevision: await statRenConfigPath(tempDir),
+      },
+    });
+  });
+
+  it("returns null config and revision when ren.json is missing", async () => {
+    const result = await store.readForEdit(tempDir);
+
+    expect(result).toEqual({ ok: true, config: null, revision: null });
+  });
+
+  it("returns invalid_project_config for invalid JSON", async () => {
+    writeFileSync(join(tempDir, "ren.json"), "{ invalid json\n");
+
+    const result = await store.readForEdit(tempDir);
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "invalid_project_config" },
+    });
+  });
+
+  it("reads a config saved with a UTF-8 byte order mark", async () => {
+    writeFileSync(join(tempDir, "ren.json"), '\uFEFF{"worktree":{"setup":"npm ci"}}\n');
+
+    expect(await store.readForEdit(tempDir)).toMatchObject({
+      ok: true,
+      config: { worktree: { setup: "npm ci" } },
+    });
+    expect(await store.read(tempDir)).toMatchObject({
+      ok: true,
+      config: { worktree: { setup: ["npm ci"] } },
+    });
+  });
+
+  it("preserves raw lifecycle string and array forms with a revision token", async () => {
+    writeFileSync(
+      join(tempDir, "ren.json"),
+      JSON.stringify({
+        worktree: {
+          setup: "npm install",
+          teardown: ["npm run clean", "npm run reset"],
+        },
+      }),
+    );
+
+    const result = await store.readForEdit(tempDir);
+
+    expect(result).toEqual({
+      ok: true,
+      config: {
+        worktree: {
+          setup: "npm install",
+          teardown: ["npm run clean", "npm run reset"],
+        },
+      },
+      revision: await statRenConfigPath(tempDir),
+    });
+  });
+
+  it("keeps runtime lifecycle commands normalized for execution", async () => {
+    writeFileSync(
+      join(tempDir, "ren.json"),
+      JSON.stringify({
+        worktree: {
+          setup: "npm install",
+          teardown: ["npm run clean", "", 42, "npm run reset"],
+        },
+      }),
+    );
+
+    expect(
+      await getWorktreeSetupCommands({ repoRoot: tempDir, projectConfigStore: store }),
+    ).toEqual(["npm install"]);
+    expect(
+      await getWorktreeTeardownCommands({ repoRoot: tempDir, projectConfigStore: store }),
+    ).toEqual(["npm run clean", "npm run reset"]);
+    expect(await store.read(tempDir)).toEqual({
+      ok: true,
+      config: {
+        worktree: {
+          setup: ["npm install"],
+          teardown: ["npm run clean", "npm run reset"],
+        },
+      },
+    });
+  });
+
+  it("reads the teardown time limit and defaults to one minute", async () => {
+    expect(
+      await getWorktreeTeardownTimeoutMs({ repoRoot: tempDir, projectConfigStore: store }),
+    ).toBe(60_000);
+
+    for (const teardownTimeoutMs of [1, 300_000, 2_147_483_647]) {
+      writeFileSync(
+        join(tempDir, "ren.json"),
+        JSON.stringify({ worktree: { teardownTimeoutMs } }),
+      );
+      expect(
+        await getWorktreeTeardownTimeoutMs({ repoRoot: tempDir, projectConfigStore: store }),
+      ).toBe(teardownTimeoutMs);
+    }
+  });
+
+  it.each([0, -1000, 1500.5, 2_147_483_648, "90000", null, true, { ms: 90_000 }])(
+    "falls back to the default teardown time limit for %j and keeps the commands",
+    async (teardownTimeoutMs) => {
+      const config = { worktree: { teardown: "npm run clean", teardownTimeoutMs } };
+      writeFileSync(join(tempDir, "ren.json"), JSON.stringify(config));
+
+      expect(
+        await getWorktreeTeardownTimeoutMs({ repoRoot: tempDir, projectConfigStore: store }),
+      ).toBe(60_000);
+      expect(
+        await getWorktreeTeardownCommands({ repoRoot: tempDir, projectConfigStore: store }),
+      ).toEqual(["npm run clean"]);
+      expect(await store.readForEdit(tempDir)).toEqual({
+        ok: true,
+        config,
+        revision: await statRenConfigPath(tempDir),
+      });
+    },
+  );
+
+  it("writes pretty JSON with a trailing newline when revision matches", async () => {
+    writeFileSync(join(tempDir, "ren.json"), JSON.stringify({ worktree: { setup: "old" } }));
+    const expectedRevision = await statRenConfigPath(tempDir);
+
+    const result = await store.write({
+      repoRoot: tempDir,
+      config: { worktree: { setup: "npm install" } },
+      expectedRevision,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      config: { worktree: { setup: "npm install" } },
+      revision: await statRenConfigPath(tempDir),
+    });
+    expect(readFileSync(join(tempDir, "ren.json"), "utf8")).toBe(
+      '{\n  "worktree": {\n    "setup": "npm install"\n  }\n}\n',
+    );
+  });
+
+  // POSIX-only: Windows mtime granularity can collapse the two revisions in this fixture.
+  it.skipIf(isPlatform("win32"))(
+    "rejects stale writes when the current revision changed before rename",
+    async () => {
+      writeFileSync(join(tempDir, "ren.json"), JSON.stringify({ worktree: { setup: "old" } }));
+      const expectedRevision = await statRenConfigPath(tempDir);
+      writeFileSync(join(tempDir, "ren.json"), JSON.stringify({ worktree: { setup: "new" } }));
+      const currentRevision = await statRenConfigPath(tempDir);
+
+      const result = await store.write({
+        repoRoot: tempDir,
+        config: { worktree: { setup: "from editor" } },
+        expectedRevision,
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        error: { code: "stale_project_config", currentRevision },
+      });
+      expect(readFileSync(join(tempDir, "ren.json"), "utf8")).toBe(
+        JSON.stringify({ worktree: { setup: "new" } }),
+      );
+    },
+  );
+
+  it("round-trips unknown top-level, worktree, and script-entry fields", async () => {
+    const config = {
+      extraTop: { keep: true },
+      worktree: {
+        setup: ["npm install"],
+        customWorktreeField: "preserve me",
+      },
+      scripts: {
+        dev: {
+          command: "npm run dev",
+          type: "service",
+          customScriptField: 123,
+        },
+      },
+    };
+
+    const result = await store.write({
+      repoRoot: tempDir,
+      config,
+      expectedRevision: null,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      config,
+      revision: await statRenConfigPath(tempDir),
+    });
+    expect(await store.readForEdit(tempDir)).toEqual({
+      ok: true,
+      config,
+      revision: await statRenConfigPath(tempDir),
+    });
+  });
+
+  it("returns write_failed for filesystem write exceptions", async () => {
+    const fileRoot = join(tempDir, "not-a-directory");
+    writeFileSync(fileRoot, "file");
+
+    const result = await store.write({
+      repoRoot: fileRoot,
+      config: { worktree: { setup: "npm install" } },
+      expectedRevision: null,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "write_failed" },
+    });
+  });
+
+  it("creates ren.json when the file is still missing and expected revision is null", async () => {
+    mkdirSync(join(tempDir, "nested"));
+
+    const result = await store.write({
+      repoRoot: join(tempDir, "nested"),
+      config: { scripts: { dev: { command: "npm run dev" } } },
+      expectedRevision: null,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      config: { scripts: { dev: { command: "npm run dev" } } },
+      revision: await statRenConfigPath(join(tempDir, "nested")),
+    });
+  });
+});

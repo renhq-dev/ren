@@ -1,0 +1,200 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resolveHarnessEntry } from "./models";
+import type { RenDaemonClient } from "../daemon/daemon";
+import { primaryHarnessCatalog } from "./harnesses";
+
+const model = (id: string, thinkingOptions: Array<{ id: string; label: string }> = []) => ({
+  id,
+  label: id.toUpperCase(),
+  thinkingOptions,
+});
+const mode = (id: string) => ({ id, label: id, icon: "Shield" });
+const ready = (provider: string, ...models: string[]) => ({
+  provider,
+  label: provider,
+  status: "ready",
+  enabled: true,
+  defaultModeId: "ask",
+  models: models.map((id) => model(id)),
+  modes: [mode("ask")],
+});
+const client = (providers: {
+  entries?: unknown[];
+  snapshot?: () => Promise<unknown>;
+  listModels?: () => Promise<unknown>;
+  listModes?: () => Promise<unknown>;
+}) =>
+  ({
+    providers: { snapshot: async () => ({ entries: providers.entries ?? [] }), ...providers },
+  }) as unknown as RenDaemonClient;
+const offline = () => Promise.reject(new Error("offline"));
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("harnesses contract", () => {
+  it("loads stored lists, preserves removed entries until fetched, and keeps ref stability", async () => {
+    const entry = {
+      provider: "claude",
+      label: "Claude",
+      defaultModeId: "ask",
+      models: [model("b")],
+      modes: [],
+    };
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", {
+      getItem: () =>
+        JSON.stringify({
+          catalog: [entry],
+          missing: [
+            {
+              provider: "pi",
+              label: "Pi",
+              defaultModeId: null,
+              models: [model("p")],
+              modes: [mode("ask")],
+            },
+          ],
+        }),
+    });
+    vi.resetModules();
+    const restored = await import("./harnesses");
+    expect(restored.primaryHarnessCatalog.getKnown("pi")).toMatchObject({
+      models: [{ id: "p" }],
+      modes: [{ id: "ask" }],
+    });
+    expect(restored.primaryHarnessCatalog.getKnown("claude")).toEqual(entry);
+
+    const [, codex] = (await primaryHarnessCatalog.load(
+      client({ entries: [ready("claude", "b"), ready("codex", "a")] }),
+    ))!.entries;
+    const next = (await primaryHarnessCatalog.load(
+      client({ entries: [ready("claude", "b", "d"), ready("codex", "a")] }),
+    ))!.entries;
+    expect(next.find((e) => e.provider === "codex")).toBe(codex);
+    expect(next.find((e) => e.provider === "claude")?.models.map((m) => m.id)).toEqual(["b", "d"]);
+
+    await primaryHarnessCatalog.load(client({ entries: [ready("claude", "b")] }));
+    expect(
+      await primaryHarnessCatalog.fetchEntry(
+        client({ listModels: offline, listModes: offline }),
+        "codex",
+      ),
+    ).toMatchObject({ models: [{ id: "a" }] });
+    const fetched = await primaryHarnessCatalog.fetchEntry(
+      client({
+        listModels: async () => ({ models: [model("c")] }),
+        listModes: async () => ({ modes: [mode("plan")] }),
+      }),
+      "codex",
+    );
+    expect(fetched).toMatchObject({ models: [{ id: "c" }], modes: [{ id: "plan" }] });
+    expect(resolveHarnessEntry(next, "codex", { ...fetched, provider: "pi" })).toMatchObject({
+      provider: "codex",
+    });
+    expect(resolveHarnessEntry([], "codex", { ...fetched, provider: "pi" })).toBeNull();
+  });
+
+  it("isolates host catalogs, drops stale/disconnected loads, and hands live subscribers the newest snapshot", async () => {
+    vi.resetModules();
+    const h = await import("./harnesses");
+    let finish!: () => void;
+    const snapshot = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise((r) => (finish = () => r({ entries: [ready("codex", "a")] }))),
+      )
+      .mockResolvedValue({ entries: [{ ...ready("codex", "a"), enabled: false }] });
+    const host = client({ snapshot });
+
+    const older = h.primaryHarnessCatalog.load(host);
+    expect(await h.primaryHarnessCatalog.load(host)).toEqual({
+      entries: [],
+      settled: true,
+      loading: [],
+    });
+    finish();
+    expect(await older).toEqual({ entries: [], settled: true, loading: [] });
+    expect(h.primaryHarnessCatalog.getKnown("codex")).toBeNull();
+
+    const peer = client({
+      entries: [
+        ready("gemini", "flash"),
+        { ...ready("claude-work", "opus"), label: "Work", extends: "claude" },
+      ],
+    });
+    expect(
+      (await h.hostHarnessCatalog(peer).load(peer))?.entries.map(
+        ({ label, parentProvider, accountLabel }) => [label, parentProvider, accountLabel],
+      ),
+    ).toEqual([
+      ["Claude Code (Work)", "claude", "Work"],
+      ["Gemini CLI", undefined, undefined],
+    ]);
+    expect(h.primaryHarnessCatalog.getKnown("gemini")).toBeNull();
+    const down = client({ snapshot: offline });
+    expect(await h.hostHarnessCatalog(down).load(down)).toEqual({
+      entries: [],
+      settled: false,
+      loading: [],
+    });
+
+    const replies: Array<() => void> = [];
+    let ids = ["m1"];
+    const multi = {
+      providers: {
+        snapshot: () => {
+          const entries = [ready("gemini", ...ids)];
+          return new Promise((resolve) => replies.push(() => resolve({ entries })));
+        },
+        listModels: async () => null,
+        listModes: async () => null,
+      },
+    } as unknown as RenDaemonClient;
+    const subA = h.hostHarnessCatalog(multi).load(multi);
+    ids = ["m2"];
+    let openB = true;
+    const subB = h.hostHarnessCatalog(multi).load(multi, () => openB);
+    openB = false;
+    replies
+      .slice()
+      .reverse()
+      .forEach((r) => r());
+    expect(await subB).toBeNull();
+    expect((await subA)?.entries.flatMap((e) => e.models.map((m) => m.id))).toEqual(["m2"]);
+  });
+
+  it("normalizes thinking labels without mutating ids and keeps newer catalog entries over slow lookups", async () => {
+    vi.resetModules();
+    const h = await import("./harnesses");
+    let entries: unknown[] = [];
+    let finish!: (res: unknown) => void;
+    const host = {
+      providers: {
+        snapshot: async () => ({ entries }),
+        listModels: vi.fn(() => new Promise((r) => (finish = r))),
+        listModes: async () => ({ modes: [mode("ask")] }),
+      },
+    } as unknown as RenDaemonClient;
+    const lookup = h.primaryHarnessCatalog.fetchEntry(host, "codex");
+    await vi.waitFor(() => expect(host.providers.listModels).toHaveBeenCalled());
+    entries = [
+      {
+        ...ready("codex"),
+        models: [
+          model("m", [
+            { id: "low", label: " low " },
+            { id: "minimal", label: "   " },
+          ]),
+        ],
+      },
+    ];
+    await h.primaryHarnessCatalog.load(host);
+    finish({ models: [model("old")] });
+    expect((await lookup).models[0]?.thinkingOptions).toEqual([
+      { id: "low", label: "Low" },
+      { id: "minimal", label: "Minimal" },
+    ]);
+    expect(h.primaryHarnessCatalog.getKnown("codex")?.models.map((m) => m.id)).toEqual(["m"]);
+    expect(primaryHarnessCatalog.getKnown("nonexistent")).toBeNull();
+  });
+});

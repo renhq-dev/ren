@@ -1,0 +1,388 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RenAgentQueueItem } from "@ren/client";
+import { findArrivals, planLiveLanding } from "../timeline/arrivals";
+import { imageAttachment, pdfUpload } from "./attachments.fixtures";
+import { imagePreviewRefs } from "./images";
+import {
+  createOptimisticStore,
+  PROMOTE_HANDOFF_DELAY_MS,
+  QUEUE_NOT_FOUND_ERROR,
+} from "./optimistic";
+import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { landsAsUserMessage } from "./queue";
+import { createThreadQueue } from "./threadQueue";
+import {
+  findMatchedOptimisticIds,
+  mergeOptimisticItems,
+  toTimelineItem,
+} from "../timeline/timeline";
+
+const queueItem = (id: string, extra: Partial<RenAgentQueueItem> = {}): RenAgentQueueItem => ({
+  id,
+  seq: 1,
+  enqueuedAt: "2026-12-17T00:00:00.000Z",
+  text: id,
+  sender: { kind: "user" },
+  held: false,
+  state: "queued",
+  ...extra,
+});
+const userEcho = (id: string) =>
+  toTimelineItem({ type: "user_message", text: id, clientMessageId: id, messageId: id }, "e:1");
+
+describe("optimistic store", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("tracks pending sends, acks, starting state across concurrent sends, and confirm/reject cleanup", () => {
+    vi.useFakeTimers();
+    const store = createOptimisticStore();
+    const send = (id: string, threadId: string, startWorking: boolean) =>
+      store.startSend({ id, threadId, item: userEcho(id), startWorking });
+
+    send("m1", "a1", true);
+    send("m2", "a1", true);
+    send("m3", "a2", false);
+    expect([
+      store.isStarting("a1"),
+      store.isStarting("a2"),
+      store.sendSeqFor("a1"),
+      store.messagesFor("a1")[0].state,
+    ]).toEqual([true, false, 2, "sending"]);
+
+    store.rejectSend("a1", "m1");
+    expect(store.isStarting("a1")).toBe(true);
+    store.ackSend("a1", "m2");
+    expect(store.messagesFor("a1")[0].state).toBe("sent");
+    vi.advanceTimersByTime(15_000);
+    expect([store.messagesFor("a1"), store.isStarting("a1")]).toEqual([[], false]);
+    store.confirmMessages("a2", ["m3"]);
+    expect(store.messagesFor("a2")).toEqual([]);
+    store.dispose();
+  });
+
+  it("drops an acked queue row after its grace time, keeps a harness switch until the queue confirms it, and drops a dismissed row", () => {
+    vi.useFakeTimers();
+    const store = createOptimisticStore();
+    store.startQueue({ id: "q1", threadId: "a1", text: "first" });
+    store.startQueue({
+      id: "q2",
+      threadId: "a1",
+      text: "switch",
+      providerSwitch: { provider: "claude", model: "claude-opus-5-5" },
+    });
+    store.startQueue({ id: "q3", threadId: "a1", text: "sent directly" });
+    store.ackQueue("a1", "q1");
+    store.ackQueue("a1", "q2");
+    store.dismissQueue("a1", "q3");
+    expect(store.queueFor("a1").map((q) => q.id)).toEqual(["q1", "q2"]);
+    vi.advanceTimersByTime(1_600);
+    expect(store.queueFor("a1").map((q) => [q.id, q.providerSwitch?.provider])).toEqual([
+      ["q2", "claude"],
+    ]);
+    store.confirmQueueIds("a1", []);
+    expect(store.queueFor("a1")).toEqual([]);
+    store.dispose();
+  });
+
+  it("preserves image previews and file chips through echoes without turning images into chips", () => {
+    const store = createOptimisticStore();
+    const shot = imageAttachment();
+    const pdf = pdfUpload();
+    store.startQueue({
+      id: "q1",
+      threadId: "a1",
+      text: "see",
+      images: imagePreviewRefs([shot]),
+      attachments: [pdf],
+    });
+    expect(store.queueFor("a1")[0].attachments).toEqual([
+      expect.objectContaining({ id: "upload_1", role: "image", path: shot.previewUrl }),
+      pdf,
+    ]);
+    store.ackQueue("a1", "q1");
+
+    const echo = toTimelineItem(
+      {
+        type: "user_message",
+        text: "see",
+        clientMessageId: "q1",
+        messageId: "q1",
+        images: [shot.uploaded!],
+        attachments: [shot.uploaded!, pdf],
+      },
+      "e:5",
+    );
+    const [row] = mergeOptimisticItems([echo], [], store.imagePreviewsFor);
+    expect(row.images?.map((i) => i.path)).toEqual([shot.previewUrl]);
+    expect(row.files?.map((f) => f.fileName)).toEqual(["spec.pdf"]);
+
+    store.startSend({
+      id: "m1",
+      threadId: "a1",
+      item: { ...echo, images: imagePreviewRefs([shot]) },
+      startWorking: true,
+    });
+    store.rejectSend("a1", "m1");
+    expect(store.imagePreviewsFor("m1")).toBeUndefined();
+    store.dispose();
+  });
+});
+
+describe("send now", () => {
+  let disposeRoot = () => {};
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    disposeRoot();
+    vi.useRealTimers();
+  });
+
+  function setup() {
+    let listener = (_state: { items: RenAgentQueueItem[] }) => {};
+    let serverItems: RenAgentQueueItem[] = [];
+    const client = {
+      agents: {
+        ref: () => ({
+          queue: { subscribe: (next: typeof listener) => ((listener = next), () => {}) },
+        }),
+      },
+    } as unknown as RenDaemonClient;
+    return createRoot((dispose) => {
+      const optimistic = createOptimisticStore();
+      disposeRoot = () => (optimistic.dispose(), dispose());
+      const [connState] = createSignal<DaemonConnState>("connected");
+      const queue = createThreadQueue({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState,
+        threadId: () => "t1",
+        optimistic,
+        running: () => false,
+        onEdit: () => {},
+        onError: () => {},
+        onEngage: () => {},
+      });
+      return {
+        optimistic,
+        push: (...items: RenAgentQueueItem[]) => {
+          serverItems = items;
+          listener({ items });
+        },
+        promote: (item: RenAgentQueueItem, delayMs = PROMOTE_HANDOFF_DELAY_MS) => {
+          const handoff = optimistic.startSendNow({
+            threadId: "t1",
+            item,
+            serverItem: serverItems.find((it) => it.id === item.id) ?? null,
+            landsAsUserMessage: landsAsUserMessage(item),
+            delayMs,
+            startWorking: true,
+          });
+          const serverItemState = () => serverItems.find((it) => it.id === item.id)?.state ?? null;
+          return {
+            accept: (dispatchedIds = [item.id]) =>
+              handoff.settle({
+                kind: "result",
+                result: { promoted: true, dispatchedIds },
+                serverItemState: serverItemState(),
+              }),
+            refuse: (reason: "not_found" | "already_dispatching") =>
+              handoff.settle({
+                kind: "result",
+                result: { promoted: false, reason },
+                serverItemState: serverItemState(),
+              }),
+            fail: (message: string) => handoff.settle({ kind: "error", message }),
+          };
+        },
+        rows: () => queue.items().map((it) => it.id),
+        bubbles: () => optimistic.messagesFor("t1").map((m) => [m.id, m.state]),
+        land: (id: string, view = { atLatest: true, stuck: false }) => {
+          const known = mergeOptimisticItems([], optimistic.messagesFor("t1"));
+          const echo = userEcho(id);
+          return {
+            echo,
+            plan: planLiveLanding(findArrivals(known, [echo]), view, (sent) =>
+              optimistic.matchPromotedLanding("t1", sent),
+            ),
+          };
+        },
+      };
+    });
+  }
+
+  it("hides the row at once, mounts the bubble after the handoff delay, and drops it when no echo follows the receipt", () => {
+    const { optimistic, push, promote, rows, bubbles } = setup();
+    const shot = imageAttachment();
+    const pdf = pdfUpload();
+    optimistic.startQueue({
+      id: "m1",
+      threadId: "t1",
+      text: "ship it",
+      images: imagePreviewRefs([shot]),
+      attachments: [pdf],
+    });
+    const m1 = queueItem("m1", { text: "ship it", attachments: [shot.uploaded!, pdf] });
+    push(m1);
+    const handoff = promote(m1);
+    expect([rows(), bubbles()]).toEqual([[], []]);
+    expect(handoff.accept()).toEqual({ accepted: true, rolledBack: false });
+    vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS);
+    expect([bubbles(), optimistic.isStarting("t1")]).toEqual([[["m1", "sent"]], true]);
+    const [{ item }] = optimistic.messagesFor("t1");
+    expect([
+      item.key,
+      item.text,
+      item.images?.map((i) => i.path),
+      item.files?.map((f) => f.fileName),
+    ]).toEqual(["user:m1", "ship it", [shot.previewUrl], ["spec.pdf"]]);
+    expect(optimistic.takeFreshSend("user:m1")).toBe(true);
+
+    vi.advanceTimersByTime(11_900);
+    expect(bubbles()).toHaveLength(1);
+    vi.advanceTimersByTime(200);
+    expect([rows(), bubbles()]).toEqual([[], []]);
+    push();
+    push(m1);
+    expect(rows()).toEqual(["m1"]);
+  });
+
+  it("counts the time limit from the receipt when the bubble is already up", () => {
+    const { push, promote, bubbles } = setup();
+    push(queueItem("m1"));
+    const handoff = promote(queueItem("m1"), 0);
+    expect(bubbles()).toEqual([["m1", "sending"]]);
+    vi.advanceTimersByTime(30_000);
+    expect(bubbles()).toEqual([["m1", "sending"]]);
+    handoff.accept();
+    expect(bubbles()).toEqual([["m1", "sent"]]);
+    vi.advanceTimersByTime(12_100);
+    expect(bubbles()).toEqual([]);
+  });
+
+  it.each([["live"], ["snapshot"]])(
+    "mounts no bubble when a %s echo arrives before the handoff delay ends",
+    (source) => {
+      const { optimistic, push, promote, rows, bubbles, land } = setup();
+      push(queueItem("m1"));
+      const handoff = promote(queueItem("m1"));
+      if (source === "live") {
+        const { echo, plan } = land("m1", { atLatest: false, stuck: false });
+        expect(plan).toEqual({ kind: "scroll", item: echo });
+      } else {
+        optimistic.confirmPromotedItems("t1", [userEcho("m1")]);
+      }
+      vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS * 2);
+      expect([rows(), bubbles()]).toEqual([[], []]);
+      expect(handoff.accept()).toEqual({ accepted: true, rolledBack: false });
+      push();
+      push(queueItem("m1"));
+      expect(rows()).toEqual(["m1"]);
+    },
+  );
+
+  it("swaps a mounted bubble for its echo without a second landing, and keeps other messages apart", () => {
+    const { optimistic, push, promote, bubbles, land } = setup();
+    push(queueItem("m1"), queueItem("m2"));
+    promote(queueItem("m1"), 0).accept(["m1"]);
+    promote(queueItem("m2"), 0).accept(["m2"]);
+    const pending = optimistic.messagesFor("t1");
+    expect(findMatchedOptimisticIds([userEcho("m1")], pending)).toEqual(["m1"]);
+    expect(mergeOptimisticItems([userEcho("m1")], pending).map((it) => it.key)).toEqual([
+      "user:m1",
+      "user:m2",
+    ]);
+    expect(land("m1").plan).toEqual({ kind: "follow" });
+    expect(optimistic.matchPromotedLanding("t1", [userEcho("m1")])).toEqual({
+      landed: null,
+      replacedKeys: new Set(["user:m1"]),
+    });
+    expect(bubbles()).toEqual([["m2", "sent"]]);
+    optimistic.confirmMessages("t1", ["m2"]);
+    expect(bubbles()).toEqual([]);
+  });
+
+  it("hands the message back when the daemon returns it to the queue, and ignores the late receipt", () => {
+    const { push, promote, rows, bubbles } = setup();
+    for (const delayMs of [PROMOTE_HANDOFF_DELAY_MS, 0]) {
+      push(queueItem("m1"));
+      const handoff = promote(queueItem("m1"), delayMs);
+      push(queueItem("m1", { state: "dispatching" }));
+      expect(rows()).toEqual([]);
+      push(queueItem("m1", { held: true }));
+      expect([rows(), bubbles()]).toEqual([["m1"], []]);
+      expect(handoff.accept()).toEqual({ accepted: false, rolledBack: false });
+      vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS * 2);
+      expect([rows(), bubbles()]).toEqual([["m1"], []]);
+      push();
+    }
+
+    push(queueItem("m1", { held: true }));
+    promote(queueItem("m1", { held: true }));
+    push(queueItem("m1", { held: true }));
+    expect(rows()).toEqual([]);
+  });
+
+  it("rolls back a message that is gone, failed, or stayed queued, and accepts one that is already dispatching", () => {
+    const { push, promote, rows, bubbles } = setup();
+    push(queueItem("m1"));
+    expect(promote(queueItem("m1")).refuse("not_found")).toEqual({
+      accepted: false,
+      rolledBack: true,
+      error: QUEUE_NOT_FOUND_ERROR,
+    });
+    expect(promote(queueItem("m1"), 0).fail("offline")).toEqual({
+      accepted: false,
+      rolledBack: true,
+      error: "offline",
+    });
+    expect(promote(queueItem("m1")).accept(["other"])).toEqual({
+      accepted: false,
+      rolledBack: true,
+    });
+    vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS * 2);
+    expect([rows(), bubbles()]).toEqual([["m1"], []]);
+
+    const dispatching = promote(queueItem("m1"));
+    push(queueItem("m1", { state: "dispatching" }));
+    expect(dispatching.refuse("already_dispatching")).toEqual({
+      accepted: true,
+      rolledBack: false,
+    });
+    vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS);
+    expect([rows(), bubbles()]).toEqual([[], [["m1", "sent"]]]);
+  });
+
+  it("keeps a newer attempt when an older one settles late", () => {
+    const { push, promote, rows, bubbles } = setup();
+    push(queueItem("m1"));
+    const first = promote(queueItem("m1"));
+    push(queueItem("m1", { state: "dispatching" }));
+    push(queueItem("m1", { held: true }));
+    vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS - 5);
+    const second = promote(queueItem("m1", { held: true }));
+    expect(first.fail("stale")).toEqual({ accepted: false, rolledBack: false });
+    vi.advanceTimersByTime(10);
+    expect([rows(), bubbles()]).toEqual([[], []]);
+    vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS);
+    expect(bubbles()).toEqual([["m1", "sending"]]);
+    expect(second.accept()).toEqual({ accepted: true, rolledBack: false });
+    expect(bubbles()).toEqual([["m1", "sent"]]);
+  });
+
+  it("only hides the row of an agent message until it leaves the queue", () => {
+    const { optimistic, push, promote, rows, bubbles } = setup();
+    const note = queueItem("n1", {
+      sender: { kind: "agent_notification", agentId: "sub-1", event: "finished", title: "Worker" },
+    });
+    push(note);
+    const handoff = promote(note, 0);
+    expect([rows(), bubbles(), optimistic.isStarting("t1")]).toEqual([[], [], false]);
+    expect(handoff.accept().accepted).toBe(true);
+    push({ ...note, state: "dispatching" });
+    expect(rows()).toEqual([]);
+    push();
+    expect(optimistic.sendingNowMaskFor("t1").has("n1")).toBe(false);
+    push(note);
+    expect(rows()).toEqual(["n1"]);
+  });
+});

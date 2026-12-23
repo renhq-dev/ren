@@ -1,0 +1,22 @@
+.description {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.action {
+  position: relative;
+  z-index: var(--z-raised);
+}
+
+.install {
+  gap: var(--space-1);
+  text-decoration: none;
+}
+
+@media (max-width: 767px) {
+  .action {
+    min-width: 44px;
+    min-height: 36px;
+  }
+}

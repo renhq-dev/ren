@@ -1,0 +1,44 @@
+.setup {
+  width: 100%;
+  max-width: 880px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.failed {
+  flex: none;
+  min-height: 0;
+  padding: 0;
+}
+
+.retry {
+  margin-top: var(--space-4);
+}
+
+.link {
+  text-decoration: none;
+}
+
+.blocked {
+  flex-wrap: wrap;
+  padding-block: var(--space-3);
+}
+
+.problem {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
+.error {
+  align-self: stretch;
+  margin-top: var(--space-3);
+  text-align: left;
+}
+
+@media (max-width: 767px) {
+  .retry {
+    min-height: 44px;
+    padding-inline: var(--space-4);
+  }
+}

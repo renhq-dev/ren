@@ -1,0 +1,83 @@
+@layer primitives {
+  .switch {
+    --switch-w: 38px;
+    --switch-h: 22px;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    width: var(--switch-w);
+    height: var(--switch-h);
+    padding: 2px;
+    border-radius: var(--radius-full);
+    background: var(--bg-control);
+    border: 1px solid var(--border-default);
+    transition:
+      background var(--dur-press) ease,
+      border-color var(--dur-press) ease,
+      opacity var(--dur-press) ease;
+  }
+
+  .sm {
+    --switch-w: 34px;
+    --switch-h: 20px;
+  }
+
+  .thumb {
+    width: calc(var(--switch-h) - 6px);
+    height: calc(var(--switch-h) - 6px);
+    border-radius: var(--radius-full);
+    background: var(--thumb-off);
+    transition:
+      transform var(--dur-press) var(--ease-out),
+      background var(--dur-press) ease;
+  }
+
+  .switch[aria-checked="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .switch[aria-checked="true"] .thumb {
+    background: var(--thumb-on);
+    transform: translateX(calc(var(--switch-w) - var(--switch-h)));
+  }
+
+  .switch:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  @media (any-hover: hover) {
+    .switch:hover:not(:disabled, [aria-checked="true"]) {
+      border-color: var(--border-strong);
+    }
+
+    .switch:hover:not(:disabled, [aria-checked="true"]) .thumb {
+      background: var(--text-secondary);
+    }
+
+    .switch[aria-checked="true"]:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+  }
+
+  @media (max-width: 767px) {
+    .switch:not(.sm) {
+      --switch-w: 44px;
+      --switch-h: 26px;
+    }
+
+    .switch::before {
+      content: "";
+      position: absolute;
+      inset: calc(50% - 22px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .thumb {
+      transition: background var(--dur-press) ease;
+    }
+  }
+}

@@ -1,0 +1,205 @@
+import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import { describe, expect, it } from "vitest";
+import type { LocationKind } from "../locations/location";
+import { buildNewThreadCatalog } from "../locations/locationCatalog";
+import {
+  buildQuickSwitcherItems,
+  defersQuickSwitcherClose,
+  searchQuickSwitcher,
+  splitShortcutKeys,
+  type QuickSwitcherItem,
+  type QuickSwitcherTerminal,
+} from "./quickSwitcher";
+import { buildSidebarSections } from "./sidebar";
+import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
+import type { TerminalInfo } from "../terminals/terminalProtocol";
+import { makeLocation, makeProject, makeThread } from "../../test/builders";
+
+const at = (m: number) => `2026-12-14T10:${String(m).padStart(2, "0")}:00.000Z`;
+const makeTerminal = (
+  id: string,
+  label: string,
+  overrides: Partial<TerminalInfo> = {},
+  kind: LocationKind = label === "main" ? "main" : "worktree",
+): QuickSwitcherTerminal => ({
+  terminal: { id, name: id, cwd: `/Users/me/${id}`, ...overrides },
+  location: { label, kind },
+});
+const build = ({
+  agents = [] as RenAgent[],
+  workspaces = [] as RenWorkspace[],
+  projects = [] as RenProject[],
+  state = {},
+  terminals = [] as QuickSwitcherTerminal[],
+  hasRightSidebarContent = false,
+  hasGit = false,
+  hostLabelFor,
+}: {
+  agents?: RenAgent[];
+  workspaces?: RenWorkspace[];
+  projects?: RenProject[];
+  state?: Partial<SidebarState>;
+  terminals?: QuickSwitcherTerminal[];
+  hasRightSidebarContent?: boolean;
+  hasGit?: boolean;
+  hostLabelFor?: (key: string) => string | null;
+}): QuickSwitcherItem[] =>
+  buildQuickSwitcherItems({
+    sections: buildSidebarSections(agents, workspaces, { ...DEFAULT_SIDEBAR_STATE, ...state }),
+    threadFolders: state.agentFolders ?? {},
+    catalog: buildNewThreadCatalog(projects, workspaces, agents),
+    terminals,
+    hasRightSidebarContent,
+    hasGit,
+    hostLabelFor,
+  });
+const find = (items: readonly QuickSwitcherItem[], key: string) =>
+  items.find((item) => item.key === key);
+const titles = (items: readonly QuickSwitcherItem[], query: string) =>
+  searchQuickSwitcher(items, query).flatMap((g) => g.items.map((i) => i.title));
+
+describe("quickSwitcher", () => {
+  it("disambiguates colliding threads on the same host with short IDs, skips host-distinct pairs, and keeps keys unique", () => {
+    const items = build({
+      agents: [
+        makeThread("aaaa1111-0000-4000-8000-000000000001", { title: "Review", workspaceId: "w" }),
+        makeThread("bbbb2222-0000-4000-8000-000000000002", { title: "Review", workspaceId: "w" }),
+        makeThread("srv_gpu:cccc3333-0000-4000-8000-000000000003", {
+          title: "Review",
+          workspaceId: "w",
+        }),
+      ],
+      workspaces: [makeLocation("w")],
+      projects: [makeProject("same")],
+      state: { folders: [{ id: "same", name: "same" }] },
+      hostLabelFor: (k) => (k.startsWith("srv_gpu:") ? "GPU Box" : null),
+    });
+    const short = (id: string) => {
+      const it = find(items, `thread:${id}`);
+      return it?.kind === "thread" ? it.shortId : undefined;
+    };
+    expect([
+      short("aaaa1111-0000-4000-8000-000000000001"),
+      short("srv_gpu:cccc3333-0000-4000-8000-000000000003"),
+    ]).toEqual(["aaaa1111-0000", null]);
+    expect(
+      searchQuickSwitcher(items, "bbbb2222-0000").flatMap((g) => g.items.map((i) => i.key)),
+    ).toEqual(["thread:bbbb2222-0000-4000-8000-000000000002"]);
+    expect(new Set(items.map((i) => i.key)).size).toBe(items.length);
+  });
+
+  it("gates actions by capability, lists folders/projects/terminals/hosts, and matches synonyms and remote paths", () => {
+    const remoteCatalog = buildNewThreadCatalog(
+      [makeProject("ren", { projectRootPath: "/home/dev/repo" })],
+      [],
+      [],
+      "srv_gpu",
+    );
+    const items = buildQuickSwitcherItems({
+      sections: buildSidebarSections(
+        [
+          makeThread("a", {
+            title: "Fix login",
+            workspaceId: "w",
+            requiresAttention: true,
+            attentionReason: "permission",
+          }),
+          makeThread("srv_gpu:r", { title: "GPU job" }),
+        ],
+        [makeLocation("w")],
+        {
+          ...DEFAULT_SIDEBAR_STATE,
+          folders: [{ id: "f", name: "Auth" }],
+          agentFolders: { a: "f" },
+        },
+      ),
+      threadFolders: { a: "f" },
+      catalog: buildNewThreadCatalog(
+        [
+          makeProject("ren"),
+          makeProject("notes", { projectKind: "directory" }),
+          makeProject("ghost", { projectKind: "directory", projectRootPath: "" }),
+        ],
+        [makeLocation("w")],
+        [],
+      ),
+      remoteCatalogs: [{ serverId: "srv_gpu", hostLabel: "GPU Box", catalog: remoteCatalog }],
+      hostLabelFor: (k) => (k.startsWith("srv_gpu:") ? "GPU Box" : null),
+      terminals: [makeTerminal("t1", "main", { title: "pnpm dev" })],
+      hasRightSidebarContent: true,
+      hasGit: true,
+    });
+    expect(find(items, "project:ghost")).toBeUndefined();
+    expect(find(items, "project:notes")).toMatchObject({ location: { kind: "directory" } });
+    expect(find(items, "terminal:t1")).toMatchObject({ title: "pnpm dev", locationKind: "main" });
+    expect(find(items, "thread:srv_gpu:r")).toMatchObject({ hostLabel: "GPU Box" });
+    expect(titles(items, "gpu box")).toEqual(expect.arrayContaining(["GPU job", "ren"]));
+    expect(titles(items, "git")[0]).toBe("Git changes");
+    expect(titles(items, "cron")[0]).toBe("Schedules");
+    expect(titles(items, "unread")[0]).toContain("finished or needs input");
+    expect(titles(items, "~/repo")).toContain("ren");
+    expect(items.filter(defersQuickSwitcherClose).map((i) => i.key)).toEqual([
+      "thread:srv_gpu:r",
+      "thread:a",
+      "project:ren",
+      "project:notes",
+      "project:srv_gpu:ren",
+      "action:newThread",
+      "action:nextAttention",
+    ]);
+  });
+
+  it("finds a pinned thread and its subagents by the folder it came from", () => {
+    const items = build({
+      agents: [
+        makeThread("pinned", { title: "Fix login" }),
+        makeThread("sub", { title: "Login review", labels: { "ren.parent-agent-id": "pinned" } }),
+        makeThread("loose", { title: "Loose pin" }),
+        makeThread("stale", { title: "Stale pin" }),
+      ],
+      state: {
+        folders: [{ id: "f", name: "Auth" }],
+        agentFolders: { pinned: "f", stale: "gone" },
+        pinnedIds: ["pinned", "loose", "stale"],
+      },
+    });
+    expect(titles(items, "auth").sort()).toEqual(["Auth", "Fix login", "Login review"]);
+  });
+
+  it("ranks match tiers, requires all words, breaks ties deterministically, caps empty suggestions, and splits shortcut keys", () => {
+    const ranked = build({
+      agents: ["Unrendered", "Fix ren build", "Rename files", "Ren", "Raw env"].map((title, i) =>
+        makeThread(`t${i}`, { title }),
+      ),
+    });
+    expect(titles(ranked, "ren")).toEqual([
+      "Ren",
+      "Rename files",
+      "Fix ren build",
+      "Unrendered",
+      "Raw env",
+    ]);
+    expect(titles(ranked, "ren zebra")).toEqual([]);
+
+    const ties = build({
+      agents: [
+        makeThread("z", { title: "Fix same" }),
+        makeThread("y", { title: "Fix same" }),
+        makeThread("x", { title: "Fix later", updatedAt: at(5) }),
+      ],
+    });
+    expect(
+      searchQuickSwitcher(ties.slice().slice().reverse(), "fix").flatMap((g) =>
+        g.items.map((i) => i.key),
+      ),
+    ).toEqual(["thread:x", "thread:y", "thread:z"]);
+
+    const many = build({ agents: Array.from({ length: 12 }, (_, i) => makeThread(`t${i}`)) });
+    expect(searchQuickSwitcher(many, "")[0].items).toHaveLength(6);
+
+    expect(splitShortcutKeys("⇧⌘D")).toEqual(["⇧", "⌘", "D"]);
+    expect(splitShortcutKeys("Ctrl++")).toEqual(["Ctrl", "+"]);
+    expect(splitShortcutKeys("⇧Tab")).toEqual(["⇧", "Tab"]);
+    expect(splitShortcutKeys("   ")).toEqual([]);
+  });
+});

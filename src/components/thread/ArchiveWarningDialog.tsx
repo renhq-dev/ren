@@ -1,0 +1,296 @@
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import FolderTree from "lucide-solid/icons/folder-tree";
+import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
+import {
+  pendingArchiveConfirm,
+  type PendingArchiveConfirm,
+} from "../../lib/threads/archiveConfirm";
+import type {
+  ArchiveConfirmRequest,
+  ArchiveWarningLine,
+  DirectoryLeftBehind,
+} from "../../lib/threads/archiveWarnings";
+import { errorText } from "../../lib/errorText";
+import { createDelayedPending } from "../../lib/pending";
+import { haptic } from "../../lib/platform/platform";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+import { DialogFooter } from "../ui/DialogFooter";
+import { DialogHeader } from "../ui/DialogHeader";
+import { ErrorBanner } from "../ui/States";
+import styles from "./ArchiveWarningDialog.module.css";
+
+const COPY = {
+  archive: {
+    title: "Archive worktree",
+    closeLabel: "Close archive",
+    fallbackError: "Couldn't archive the worktree.",
+    confirm: "Archive anyway",
+  },
+  remove: {
+    title: "Remove project",
+    closeLabel: "Close project removal",
+    fallbackError: "Couldn't remove the project.",
+    confirm: "Remove anyway",
+  },
+} as const;
+
+const LEFT_BEHIND = "The worktree was archived, but its directory couldn't be deleted.";
+
+const requestGroups = (request: ArchiveConfirmRequest) =>
+  "groups" in request ? request.groups : [];
+const requestLeftBehind = (request: ArchiveConfirmRequest) =>
+  "leftBehind" in request ? request.leftBehind : null;
+const requestReturnFocus = (request: ArchiveConfirmRequest) =>
+  "returnFocus" in request ? request.returnFocus : undefined;
+
+interface LeftBehindNotice {
+  entry: PendingArchiveConfirm;
+  leftBehind: DirectoryLeftBehind;
+}
+
+function WarningLine(props: { line: ArchiveWarningLine }) {
+  const additions = createMemo(() => props.line.additions);
+  const deletions = createMemo(() => props.line.deletions);
+  const hasDiff = createMemo(() => (additions() ?? 0) > 0 || (deletions() ?? 0) > 0);
+  return (
+    <li class={styles.line}>
+      <span class={styles.lineIcon} aria-hidden="true">
+        <TriangleExclamationPoint size={13} strokeWidth={1.85} />
+      </span>
+      <span class={styles.lineText}>
+        {props.line.text}
+        <Show when={props.line.source}>
+          {(source) => <span class={styles.source}>{source()}</span>}
+        </Show>
+      </span>
+      <Show when={hasDiff()}>
+        <span class={styles.diffStat}>
+          <span class={styles.diffAdd}>+{additions() ?? 0}</span>
+          <span class={styles.diffDel}>−{deletions() ?? 0}</span>
+        </span>
+      </Show>
+    </li>
+  );
+}
+
+function focusWithinDialog(el: HTMLElement | undefined): () => void {
+  const raf = requestAnimationFrame(() => {
+    const dialog = el?.closest<HTMLElement>("[role=dialog]");
+    if (el && !dialog?.contains(document.activeElement)) el.focus({ preventScroll: true });
+  });
+  return () => cancelAnimationFrame(raf);
+}
+
+function ArchiveWarningPanel(props: {
+  entry: PendingArchiveConfirm;
+  running: boolean;
+  notice: DirectoryLeftBehind | null;
+  onRunning: (entry: PendingArchiveConfirm, running: boolean) => void;
+  onLeftBehind: (notice: LeftBehindNotice) => void;
+  onClose: () => void;
+  focusRef: (el: HTMLButtonElement) => void;
+}) {
+  const copy = createMemo(() => COPY[props.entry.request.action]);
+  const subject = createMemo(() => props.entry.request.name.trim());
+  const groups = createMemo(() => requestGroups(props.entry.request));
+  const notice = createMemo(() => props.notice);
+  const slow = createDelayedPending(() => props.running);
+  const [error, setError] = createSignal<string | null>(null);
+  let cancelEl: HTMLButtonElement | undefined;
+  let closeEl: HTMLButtonElement | undefined;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+  onMount(() => onCleanup(focusWithinDialog(cancelEl ?? closeEl)));
+
+  const proceed = async () => {
+    const entry = props.entry;
+    const request = entry.request;
+    if (props.running || !("proceed" in request)) return;
+    haptic("confirm");
+    props.onRunning(entry, true);
+    setError(null);
+    try {
+      const result = await request.proceed();
+      props.onRunning(entry, false);
+      if (result.status === "kept") entry.settle(false);
+      else if (result.leftBehind && !disposed) {
+        props.onLeftBehind({ entry, leftBehind: result.leftBehind });
+        requestAnimationFrame(() => closeEl?.focus({ preventScroll: true }));
+      } else entry.settle(true);
+    } catch (err) {
+      props.onRunning(entry, false);
+      if (!disposed) setError(errorText(err, { fallback: copy().fallbackError }));
+    }
+  };
+
+  return (
+    <>
+      <DialogHeader
+        title={copy().title}
+        subtitle={subject() || undefined}
+        closeLabel={copy().closeLabel}
+        closeDisabled={props.running}
+        onClose={props.onClose}
+      />
+      <div ref={(el) => attachScrollFade(el)} class={styles.body}>
+        <Show
+          when={notice()}
+          fallback={
+            <ul class={styles.groups} aria-label="Warnings">
+              <For each={groups()}>
+                {(group) => (
+                  <li class={styles.group}>
+                    <Show when={group.title}>
+                      {(title) => (
+                        <span class={styles.groupTitle}>
+                          <span class={styles.groupIcon} aria-hidden="true">
+                            <FolderTree size={13} strokeWidth={1.85} />
+                          </span>
+                          <span
+                            class={styles.groupName}
+                            data-tooltip={title()}
+                            data-tooltip-overflow="true"
+                          >
+                            {title()}
+                          </span>
+                        </span>
+                      )}
+                    </Show>
+                    <ul class={styles.lines}>
+                      <For each={group.lines}>{(line) => <WarningLine line={line} />}</For>
+                    </ul>
+                  </li>
+                )}
+              </For>
+            </ul>
+          }
+        >
+          {(left) => (
+            <div class={styles.notice} role="status">
+              <span class={styles.noticeIcon} aria-hidden="true">
+                <TriangleExclamationPoint size={13} strokeWidth={1.85} />
+              </span>
+              <div class={styles.noticeText}>
+                <span>{LEFT_BEHIND}</span>
+                <span class={styles.noticePath} data-selectable="true">
+                  {left().path}
+                </span>
+                <span class={styles.noticeReason}>{left().reason}</span>
+              </div>
+            </div>
+          )}
+        </Show>
+        <ErrorBanner class={styles.error} message={error()} onDismiss={() => setError(null)} />
+      </div>
+      <DialogFooter>
+        <Show
+          when={notice()}
+          fallback={
+            <>
+              <Button
+                ref={(el) => {
+                  cancelEl = el;
+                  props.focusRef(el);
+                }}
+                variant="ghost"
+                size="sm"
+                disabled={props.running}
+                onClick={props.onClose}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={props.running}
+                pending={slow()}
+                aria-busy={props.running || undefined}
+                onClick={() => void proceed()}
+              >
+                {copy().confirm}
+              </Button>
+            </>
+          }
+        >
+          <Button
+            ref={(el) => {
+              closeEl = el;
+              props.focusRef(el);
+            }}
+            variant="primary"
+            size="sm"
+            onClick={props.onClose}
+          >
+            Close
+          </Button>
+        </Show>
+      </DialogFooter>
+    </>
+  );
+}
+
+export function ArchiveWarningDialogHost(props: { sheet: boolean }) {
+  const [runningFor, setRunningFor] = createSignal<PendingArchiveConfirm | null>(null);
+  const [noticeFor, setNoticeFor] = createSignal<LeftBehindNotice | null>(null);
+  const current = createMemo(() => pendingArchiveConfirm());
+  const running = createMemo(() => {
+    const entry = runningFor();
+    return entry !== null && entry === current();
+  });
+  const notice = createMemo(() => {
+    const entry = current();
+    if (!entry) return null;
+    const shown = noticeFor();
+    return shown?.entry === entry ? shown.leftBehind : requestLeftBehind(entry.request);
+  });
+  const returnFocus = createMemo<(() => HTMLElement | null | undefined) | undefined>((last) => {
+    const entry = current();
+    return entry ? requestReturnFocus(entry.request) : last;
+  });
+  let focusEl: HTMLButtonElement | undefined;
+
+  const close = () => {
+    const entry = current();
+    if (!entry || running()) return;
+    const archived = notice() !== null;
+    setNoticeFor((shown) => (shown?.entry === entry ? null : shown));
+    entry.settle(archived);
+  };
+
+  return (
+    <Dialog
+      when={current()}
+      sheet={props.sheet}
+      class={styles.panel}
+      aria-label={COPY[current()?.request.action ?? "archive"].title}
+      initialFocus={() => focusEl}
+      returnFocus={() => returnFocus()?.()}
+      canDismiss={() => !running()}
+      onClose={close}
+    >
+      {(entry) => (
+        <Show when={entry()} keyed>
+          {(shown) => (
+            <ArchiveWarningPanel
+              entry={shown}
+              running={running()}
+              notice={notice()}
+              onRunning={(owner, next) =>
+                setRunningFor((active) => (next ? owner : active === owner ? null : active))
+              }
+              onLeftBehind={setNoticeFor}
+              onClose={close}
+              focusRef={(el) => {
+                focusEl = el;
+              }}
+            />
+          )}
+        </Show>
+      )}
+    </Dialog>
+  );
+}

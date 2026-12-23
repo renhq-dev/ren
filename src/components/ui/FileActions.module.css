@@ -1,0 +1,80 @@
+.pathButton {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-press) ease;
+}
+
+.pathButton > :last-child {
+  opacity: 0.7;
+  transition: opacity var(--dur-press) ease;
+}
+
+.pathCopied {
+  color: var(--text-secondary);
+}
+
+.pathCopied > :last-child {
+  opacity: 1;
+  color: var(--success);
+}
+
+@media (any-hover: hover) {
+  .pathButton:hover {
+    color: var(--text-secondary);
+  }
+
+  .pathButton:hover > :last-child {
+    opacity: 1;
+  }
+}
+
+.pathButton:active:not(:disabled) {
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.pathText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+
+.menuButton[aria-expanded="true"] {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+.menu {
+  z-index: var(--z-menu);
+  width: 220px;
+}
+
+.menuIcon {
+  display: inline-flex;
+}
+
+.copyDone {
+  color: var(--success);
+}
+
+@media (max-width: 767px) {
+  .pathButton::before {
+    content: "";
+    position: absolute;
+    inset: -13px -4px -17px;
+  }
+}

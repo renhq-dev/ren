@@ -1,0 +1,293 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createComposerDelivery } from "./composerDelivery";
+import {
+  createComposerDrafts,
+  EMPTY_DRAFT,
+  joinDrafts,
+  parseSavedDrafts,
+  restoreFailedSend,
+  restoreRejectedSend,
+  serializeDrafts,
+  type NewThreadDraftSource,
+} from "./composerDrafts";
+import { attachImages } from "./fileAttachments";
+import type { ImageAttachment } from "./images";
+import type { QueueAttachment } from "./queue";
+
+vi.mock("./fileAttachments", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./fileAttachments")>()),
+  attachFiles: vi.fn(async () => {}),
+  attachImages: vi.fn(),
+}));
+
+const alpha = { start: 4, end: 10, label: "Alpha", threadId: "a1" };
+const beta = { start: 10, end: 15, label: "Beta", threadId: "b1" };
+const file = (id: string, fileName: string, mimeType: string) =>
+  ({
+    type: "uploaded_file",
+    id,
+    fileName,
+    mimeType,
+    size: 1,
+    path: `/u/${id}`,
+  }) as unknown as QueueAttachment;
+const report = file("f1", "report.pdf", "application/pdf");
+const notes = file("f2", "notes.txt", "text/plain");
+const image = (id: string) => ({ id, uploaded: { id } }) as unknown as ImageAttachment;
+const png = () => new File(["x"], "shot.png", { type: "image/png" });
+const tick = () => new Promise<void>((r) => setTimeout(r));
+
+let dispose = () => {};
+afterEach(() => {
+  dispose();
+  vi.mocked(attachImages).mockReset();
+});
+
+function setup() {
+  const reads: { previewed: () => void; done: PromiseWithResolvers<void> }[] = [];
+  vi.mocked(attachImages).mockImplementation((_c, _f, _t, onPreviewed) => {
+    const done = Promise.withResolvers<void>();
+    reads.push({ previewed: onPreviewed ?? (() => {}), done });
+    return done.promise;
+  });
+  const sends: PromiseWithResolvers<{ messageId: string }>[] = [];
+  const client = {
+    sendAgentMessage: vi.fn(() => {
+      const d = Promise.withResolvers<{ messageId: string }>();
+      sends.push(d);
+      return d.promise;
+    }),
+    switchAgentProvider: vi.fn(),
+    respondToPermission: vi.fn(),
+    cancelAgent: vi.fn<(id: string) => Promise<void>>(),
+  };
+  return createRoot((d) => {
+    dispose = d;
+    const [threadId, setThreadId] = createSignal<string | null>("a");
+    const [draft, setDraft] = createSignal<NewThreadDraftSource | null>(null);
+    const drafts = createComposerDrafts({
+      threadId,
+      draft,
+      threads: () => [],
+      client: () => client as never,
+      creating: () => false,
+    });
+    const delivery = createComposerDelivery({
+      optimistic: {
+        startSend: vi.fn(),
+        ackSend: vi.fn(),
+        rejectSend: vi.fn(),
+        confirmMessages: vi.fn(),
+        startQueue: vi.fn(),
+        ackQueue: vi.fn(),
+        dismissQueue: vi.fn(),
+        rejectQueue: vi.fn(),
+      },
+      updateDraft: drafts.update,
+      setError: drafts.setError,
+      clearCarriedOptions: vi.fn(),
+      clearPendingHarnessSwitch: vi.fn(),
+      onHarnessSwitched: vi.fn(),
+      onEngage: vi.fn(),
+      onAccepted: vi.fn(),
+      onRejected: vi.fn(),
+    });
+    const send = (id: string) =>
+      delivery.deliver({
+        client: client,
+        threadId: id,
+        mode: "send",
+        draft: drafts.snapshot(id),
+        reading: drafts.readingFor(id),
+        plan: null,
+        pendingHarnessSwitch: () => null,
+        prompts: [],
+        running: false,
+      });
+    return { client, drafts, send, sends, reads, setThreadId, setDraft };
+  });
+}
+
+describe("composerDrafts contract", () => {
+  it("joins drafts shifting mentions, restores failed sends ahead of newer drafts, and treats uploads as newer content", () => {
+    expect(
+      joinDrafts(
+        { text: "  ask @Alpha ", mentions: [{ ...alpha, start: 6, end: 12 }] },
+        { text: "then @Beta", mentions: [{ ...beta, start: 5, end: 10 }] },
+      ),
+    ).toEqual({
+      text: "ask @Alpha\nthen @Beta",
+      mentions: [alpha, { ...beta, start: 16, end: 21 }],
+    });
+    expect(
+      restoreFailedSend({
+        ...EMPTY_DRAFT,
+        text: "then @Beta",
+        mentions: [{ ...beta, start: 5, end: 10 }],
+        images: [image("new")],
+        attachments: [notes],
+        failedSend: {
+          text: "ask @Alpha",
+          mentions: [alpha],
+          images: [image("old")],
+          attachments: [report],
+        },
+      }),
+    ).toMatchObject({
+      text: "ask @Alpha\nthen @Beta",
+      mentions: [alpha, { ...beta, start: 16, end: 21 }],
+      images: [image("old"), image("new")],
+      attachments: [report, notes],
+      failedSend: null,
+    });
+    const sent = { text: "sent", mentions: [], images: [], attachments: [report] };
+    expect(
+      restoreRejectedSend(
+        { ...EMPTY_DRAFT, uploads: [{ id: "u", fileName: "f", mimeType: "", size: 1 }] },
+        sent,
+        "boom",
+      ),
+    ).toMatchObject({ text: "", error: "boom", failedSend: sent });
+  });
+
+  it("isolates drafts, image reads, failed sends, and stop errors across thread switches", async () => {
+    const t = setup();
+    t.drafts.commitText("ask @Alpha", [alpha]);
+    t.drafts.update("a", (cur) => ({ ...cur, attachments: [report] }));
+    const sending = t.send("a");
+    t.drafts.addFiles([png()]);
+    await t.send("a");
+    expect(t.sends).toHaveLength(1);
+
+    t.setThreadId("b");
+    t.drafts.commitText("b draft", []);
+    const bSnap = t.drafts.snapshot("b");
+    expect(t.drafts.reading()).toBe(false);
+
+    t.setThreadId("a");
+    t.drafts.commitText("then @Beta", [{ ...beta, start: 5, end: 10 }]);
+    t.reads[0].done.resolve();
+    t.sends[0].reject(new Error("offline"));
+    await sending;
+    await tick();
+    expect(t.drafts.snapshot("b")).toBe(bSnap);
+    expect(t.drafts.restoreFailed()).toBe(true);
+    expect(t.drafts.text()).toBe("ask @Alpha\nthen @Beta");
+
+    const cancel = Promise.withResolvers<void>();
+    t.client.cancelAgent.mockReturnValueOnce(cancel.promise);
+    const stopping = t.drafts.stopThread("a");
+    await t.drafts.stopThread("a");
+    expect(t.client.cancelAgent).toHaveBeenCalledTimes(1);
+    expect(t.drafts.isStopping("a")).toBe(true);
+    t.setThreadId("b");
+    cancel.reject(new Error("agent is not running"));
+    await stopping;
+    expect(t.drafts.isStopping("a")).toBe(false);
+    expect(t.drafts.error()).toBeNull();
+    t.setThreadId("a");
+    expect(t.drafts.error()).toBe("thread is not running");
+  });
+
+  it("routes new-thread draft files with their originating session id and merges queued messages", () => {
+    const t = setup();
+    t.drafts.update("a", (cur) => ({ ...cur, text: "Draft  " }));
+    expect(t.drafts.restoreMessage("a", { text: "  Follow-up ", attachments: [] })).toEqual({
+      selectFrom: 7,
+    });
+    expect(t.drafts.text()).toBe("Draft\n\nFollow-up");
+
+    const onUpdateFiles = vi.fn();
+    t.setDraft({
+      ...EMPTY_DRAFT,
+      sessionId: 7,
+      text: "",
+      onTextChange: vi.fn(),
+      onError: vi.fn(),
+      onUpdateFiles,
+      isUploadPending: () => false,
+    });
+    t.drafts.addFiles([png()]);
+    const [, , target] = vi.mocked(attachImages).mock.calls[0];
+    target.update((cur) => cur);
+    expect(onUpdateFiles).toHaveBeenCalledWith(expect.any(Function), 7);
+  });
+
+  it("reads, edits and clears errors on whichever draft is active, leaving the other one alone", async () => {
+    const t = setup();
+    t.drafts.commitText("thread text", []);
+    t.drafts.update("a", (cur) => ({ ...cur, error: "thread error" }));
+    const threadDraft = t.drafts.snapshot("a");
+
+    const [onTextChange, onError] = [vi.fn(), vi.fn()];
+    t.setDraft({
+      ...EMPTY_DRAFT,
+      attachments: [notes],
+      error: "draft error",
+      sessionId: 7,
+      text: "new @Alpha",
+      onTextChange,
+      onError,
+      onUpdateFiles: vi.fn(),
+      isUploadPending: () => false,
+    });
+    await tick();
+    expect([
+      t.drafts.text(),
+      t.drafts.attachments(),
+      t.drafts.error(),
+      t.drafts.failedSend(),
+    ]).toEqual(["new @Alpha", [notes], "draft error", null]);
+    t.drafts.commitText("ask @Alpha", [alpha]);
+    expect([t.drafts.text(), t.drafts.mentions()]).toEqual(["ask @Alpha", [alpha]]);
+    expect(onTextChange.mock.calls[0][0]).toContain("a1");
+    t.drafts.setComposerError("boom");
+    expect(t.drafts.dismissError()).toBe(true);
+    expect(onError.mock.calls).toEqual([[null], ["boom"], [null]]);
+    t.drafts.addFiles([png()]);
+    expect(t.drafts.reading()).toBe(true);
+
+    t.setDraft(null);
+    expect([t.drafts.reading(), t.drafts.snapshot("a"), t.drafts.text()]).toEqual([
+      false,
+      threadDraft,
+      "thread text",
+    ]);
+    t.drafts.dismissError();
+    expect([t.drafts.error(), t.drafts.text()]).toEqual([null, "thread text"]);
+    t.setThreadId(null);
+    t.drafts.commitText("nowhere", []);
+    t.drafts.addFiles([png()]);
+    expect([t.drafts.text(), t.drafts.reading(), t.reads.length]).toEqual(["", false, 1]);
+  });
+});
+
+describe("composer draft persistence", () => {
+  it("parses valid per-agent drafts and ignores empty or corrupt entries", () => {
+    expect(parseSavedDrafts(null)).toEqual({});
+    expect(parseSavedDrafts("not json")).toEqual({});
+    expect(
+      parseSavedDrafts(
+        JSON.stringify({
+          a1: "hello world",
+          a2: "",
+          a3: 123,
+          "": "ignored",
+        }),
+      ),
+    ).toEqual({ a1: "hello world" });
+  });
+
+  it("serializes only non-empty drafts", () => {
+    const json = serializeDrafts({
+      a1: { text: "keep me" },
+      a2: { text: "" },
+      a3: { text: "line 1\nline 2" },
+    });
+    expect(JSON.parse(json)).toEqual({
+      a1: "keep me",
+      a3: "line 1\nline 2",
+    });
+  });
+});

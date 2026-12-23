@@ -1,0 +1,732 @@
+import {
+  createEffect,
+  createMemo,
+  Index,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  useContext,
+  type JSX,
+} from "solid-js";
+import type { RenAgent, RenWorkspace } from "@ren/client";
+import ArrowRightToLine from "lucide-solid/icons/arrow-right-to-line";
+import {
+  isCoarsePointer,
+  predictionActionForKey,
+  submitModeForKey,
+  suggestionActionForKey,
+} from "../../lib/composer/composerKeys";
+import type { DeliveryMode } from "../../lib/composer/composerDelivery";
+import type { previewDictation } from "../../lib/voice/dictation";
+import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttachments";
+import { PrimaryHostContext } from "../../lib/daemon/hostRef";
+import {
+  applyMentionSelection,
+  coverTouchedMentions,
+  createMentions,
+  hydrateDraftFromWireText,
+  reconcileMentionBindings,
+  resolveAtomicMentionEdit,
+  resolveMentionPaste,
+  snapCaretOutsideMention,
+  splitDraftMentions,
+  trackMentionHistory,
+  type DraftMentionBinding,
+  type MentionCandidate,
+  type TextEditRange,
+  type TextRange,
+} from "../../lib/composer/mentions";
+import { createPromptRecall, type RecallKey } from "../../lib/composer/promptRecall";
+import {
+  attachScrollFade,
+  SCROLL_FADE_SM,
+  type ScrollFadeHandle,
+} from "../../lib/motion/scrollFade";
+import {
+  applySkill,
+  findSkillTokens,
+  type createSkills,
+  type SkillEntry,
+} from "../../lib/composer/skills";
+import { isTouchKeyboardOpen } from "../../lib/platform/viewport";
+import { SkillPopover } from "./SkillPopover";
+import { createComposerSizing } from "./composerSizing";
+import { MentionPopover } from "./MentionPopover";
+import slash from "../ui/SlashToken.module.css";
+import styles from "./Composer.module.css";
+
+type DraftText = { text: string; mentions: DraftMentionBinding[] };
+
+export interface ComposerInputHandle {
+  element: () => HTMLTextAreaElement | undefined;
+  selection: () => TextRange | null;
+  replace: (range: TextRange, inserted: string, next: DraftText, caret: number) => void;
+  focus: () => void;
+  focusRange: (start: number, end: number) => void;
+  refocus: (toEnd: boolean, selectFrom?: number) => void;
+  resize: () => void;
+  settle: () => void;
+  collapse: () => void;
+  closeSuggestions: () => void;
+  reset: () => void;
+}
+
+interface ComposerInputProps {
+  ref: (handle: ComposerInputHandle) => void;
+  text: string;
+  mentions: DraftMentionBinding[];
+  sessionKey: string | null;
+  threadId: string | null;
+  draftMode: boolean;
+  focusKey: number;
+  threads: readonly RenAgent[];
+  locations: readonly RenWorkspace[];
+  unreadThreadIds: ReadonlySet<string>;
+  workingThreadIds: ReadonlySet<string>;
+  waitingThreadIds?: ReadonlySet<string>;
+  skills: ReturnType<typeof createSkills>;
+  creating: boolean;
+  recording: boolean;
+  held: boolean;
+  canQueue: boolean;
+  placeholder: string;
+  prediction?: string | null;
+  preview: ReturnType<typeof previewDictation> | null;
+  transcribing: boolean;
+  listening: boolean;
+  anchorRect: () => DOMRect;
+  readSentPrompts: (threadId: string) => readonly string[];
+  onCommit: (text: string, mentions: DraftMentionBinding[]) => void;
+  onFiles: (files: File[]) => void;
+  onSubmit: (mode: DeliveryMode) => void;
+  onFocusChange: (focused: boolean) => void;
+  children: JSX.Element;
+}
+
+export function ComposerInput(props: ComposerInputProps) {
+  const skills = props.skills;
+  const primaryHostId = useContext(PrimaryHostContext);
+  let inputWrapEl: HTMLDivElement | undefined;
+  let textareaEl: HTMLTextAreaElement | undefined;
+  let mentionLayerEl: HTMLDivElement | undefined;
+  let dictationLayerEl: HTMLDivElement | undefined;
+  let dictationCaretEl: HTMLSpanElement | undefined;
+  let dictationStatusEl: HTMLSpanElement | undefined;
+  let inputFade: ScrollFadeHandle | undefined;
+  let mentionFade: ScrollFadeHandle | undefined;
+  const mentionHistory = new Map<string, DraftMentionBinding[]>();
+  let insertedMentions: DraftMentionBinding[] | null = null;
+  let lastSelection: TextRange | null = null;
+  let settledCaret: number | null = null;
+  let refocusThreadId: string | null = null;
+
+  const text = createMemo(() => props.text);
+  const mentions = createMemo(() => props.mentions);
+  const threadId = createMemo(() => props.threadId);
+  const draftMode = createMemo(() => props.draftMode);
+  const sessionKey = createMemo(() => props.sessionKey);
+  const creating = createMemo(() => props.creating);
+  const recording = createMemo(() => props.recording);
+  const held = createMemo(() => props.held);
+  const canQueue = createMemo(() => props.canQueue);
+  const prediction = createMemo(() => props.prediction ?? null);
+  const slashRanges = createMemo(() => findSkillTokens(text(), skills.skills(), mentions()));
+  const hasTokens = () => mentions().length > 0 || slashRanges().length > 0;
+
+  const mentionList = createMentions({
+    threads: () => props.threads,
+    locations: () => props.locations,
+    threadId,
+    locked: creating,
+    buildOptions: () => ({
+      unreadIds: props.unreadThreadIds,
+      workingThreadIds: props.workingThreadIds,
+      waitingThreadIds: props.waitingThreadIds,
+      primaryHostId: primaryHostId(),
+    }),
+  });
+  const activePrediction = createMemo<string | null>(() => {
+    if (text().length > 0 || creating() || recording() || mentionList.open() || skills.open()) {
+      return null;
+    }
+    return prediction();
+  });
+
+  const closeSuggestions = () => {
+    mentionList.close();
+    skills.close();
+  };
+
+  const captureSelection = (el?: HTMLTextAreaElement) => {
+    const target = el ?? textareaEl;
+    if (!target) return;
+    lastSelection = {
+      start: target.selectionStart ?? target.value.length,
+      end: target.selectionEnd ?? target.value.length,
+    };
+  };
+
+  const syncSuggestions = (
+    value: string,
+    caret: number,
+    bindings: readonly DraftMentionBinding[],
+  ) => {
+    if (recording()) return;
+    mentionList.sync(value, caret, bindings);
+    if (mentionList.trigger()) skills.close();
+    else skills.sync(value, caret, bindings);
+  };
+
+  const syncSuggestionsFromSelection = (el: HTMLTextAreaElement) => {
+    if (el.selectionStart === el.selectionEnd) {
+      syncSuggestions(el.value, el.selectionStart, mentions());
+    } else if (mentionList.trigger()) mentionList.close();
+  };
+
+  const selectRange = (el: HTMLTextAreaElement, start: number, end: number) => {
+    el.setSelectionRange(start, end);
+    lastSelection = { start, end };
+  };
+
+  const focusRange = (start: number, end: number) => {
+    if (!textareaEl) return;
+    textareaEl.focus({ preventScroll: true });
+    selectRange(textareaEl, start, end);
+    if (end === textareaEl.value.length) textareaEl.scrollTop = textareaEl.scrollHeight;
+  };
+
+  const sizing = createComposerSizing({
+    text,
+    previewActive: () => Boolean(props.preview),
+    wrap: () => inputWrapEl,
+    textarea: () => textareaEl,
+    mentionLayer: () => mentionLayerEl,
+    inputFade: () => inputFade,
+    mentionFade: () => mentionFade,
+  });
+
+  const layered = createMemo(() => hasTokens() && !recording());
+  createEffect(() => {
+    if (layered()) sizing.syncMentionLayerScroll();
+  });
+  createEffect(on(text, sizing.scheduleSettle, { defer: true }));
+
+  const replace = (range: TextRange, inserted: string, next: DraftText, caret: number) => {
+    const prev = { text: text(), mentions: mentions() };
+    focusRange(range.start, range.end);
+    if (document.activeElement === textareaEl) {
+      insertedMentions = next.mentions;
+      document.execCommand("insertText", false, inserted);
+      insertedMentions = null;
+    }
+    if (text() !== next.text) {
+      trackMentionHistory(mentionHistory, prev.text, prev.mentions, next.text);
+      props.onCommit(next.text, next.mentions);
+    }
+    sizing.clearComposing();
+    closeSuggestions();
+    focusRange(caret, caret);
+    sizing.sync();
+  };
+
+  const selectMentionCandidate = (candidate: MentionCandidate) => {
+    const trig = mentionList.trigger();
+    if (!trig || creating()) return;
+    const applied = applyMentionSelection(text(), trig, candidate, mentions());
+    trackMentionHistory(mentionHistory, text(), mentions(), applied.text);
+    props.onCommit(applied.text, applied.bindings);
+
+    mentionList.close();
+    lastSelection = { start: applied.caret, end: applied.caret };
+    requestAnimationFrame(() => {
+      sizing.sync();
+      if (textareaEl) {
+        textareaEl.focus({ preventScroll: true });
+        textareaEl.setSelectionRange(applied.caret, applied.caret);
+        sizing.followCaret();
+      }
+    });
+  };
+
+  const selectSkill = (skill: SkillEntry) => {
+    const trig = skills.trigger();
+    if (!trig || creating()) return;
+    const applied = applySkill(text(), trig, skill);
+    const nextMentions = reconcileMentionBindings(text(), applied.text, mentions(), {
+      prevStart: trig.start,
+      prevEnd: trig.end,
+      nextCaret: trig.start + applied.inserted.length,
+    });
+    replace(trig, applied.inserted, { text: applied.text, mentions: nextMentions }, applied.caret);
+  };
+
+  const acceptPrediction = () => {
+    const value = activePrediction();
+    if (!value || creating() || recording()) return;
+    replace({ start: 0, end: 0 }, value, { text: value, mentions: [] }, value.length);
+  };
+
+  const suggestionAnchor = () =>
+    textareaEl && {
+      element: textareaEl,
+      rect: props.anchorRect,
+    };
+
+  const recall = createPromptRecall<DraftText>();
+  createEffect(on(sessionKey, () => recall.reset(), { defer: true }));
+  createEffect(on(text, () => recall.noteEdit(), { defer: true }));
+
+  const recallPrompt = (el: HTMLTextAreaElement, event: RecallKey): boolean => {
+    const id = threadId();
+    if (!id || recording() || creating() || mentionList.trigger() || skills.open()) {
+      return false;
+    }
+    let sent: readonly string[] | undefined;
+    const step = recall.handleKey(
+      event,
+      { text: el.value, selectionStart: el.selectionStart, selectionEnd: el.selectionEnd },
+      (index) => {
+        const wire = (sent ??= props.readSentPrompts(id))[index];
+        if (wire === undefined) return undefined;
+        const hydrated = hydrateDraftFromWireText(wire, props.threads);
+        return { text: hydrated.text, mentions: hydrated.bindings };
+      },
+    );
+    if (!step) return false;
+    const next = step.entry ?? { text: "", mentions: [] };
+    recall.apply(() =>
+      replace({ start: 0, end: el.value.length }, next.text, next, next.text.length),
+    );
+    return true;
+  };
+
+  createEffect(
+    on([threadId, draftMode, () => props.focusKey], ([, inDraft]) => {
+      closeSuggestions();
+      lastSelection = null;
+      requestAnimationFrame(() => {
+        sizing.sync();
+        if (inDraft && !isCoarsePointer()) textareaEl?.focus({ preventScroll: true });
+      });
+    }),
+  );
+
+  createEffect(
+    on([threadId, creating], ([id, isCreating]) => {
+      if (isCreating) {
+        if (document.activeElement !== textareaEl) return;
+        refocusThreadId = id;
+        textareaEl?.blur();
+        return;
+      }
+      const shouldRefocus = id !== null && id === refocusThreadId;
+      refocusThreadId = null;
+      if (shouldRefocus && !isCoarsePointer() && document.activeElement === document.body) {
+        textareaEl?.focus({ preventScroll: true });
+      }
+    }),
+  );
+
+  createEffect(
+    on(sessionKey, () => {
+      mentionHistory.clear();
+      sizing.clearComposing();
+    }),
+  );
+
+  createEffect(() => {
+    const anchor = props.transcribing ? dictationStatusEl : dictationCaretEl;
+    if (!props.preview || !dictationLayerEl || !anchor) return;
+    dictationLayerEl.scrollTop =
+      anchor.offsetTop + anchor.offsetHeight + SCROLL_FADE_SM + 8 - dictationLayerEl.clientHeight;
+  });
+
+  onMount(() => {
+    const onSelectionChange = () => {
+      const el = textareaEl;
+      if (!el || document.activeElement !== el) return;
+      skills.followSelection(el.value, el.selectionStart, el.selectionEnd, mentions());
+      if (el.selectionStart !== el.selectionEnd) return;
+      const caret = el.selectionStart;
+      settledCaret = snapCaretOutsideMention(caret, settledCaret, mentions());
+      if (settledCaret !== caret) selectRange(el, settledCaret, settledCaret);
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    onCleanup(() => {
+      document.removeEventListener("selectionchange", onSelectionChange);
+    });
+  });
+
+  props.ref({
+    element: () => textareaEl,
+    selection: () =>
+      textareaEl ? { start: textareaEl.selectionStart, end: textareaEl.selectionEnd } : null,
+    replace,
+    focus: () => textareaEl?.focus({ preventScroll: true }),
+    focusRange,
+    refocus: (toEnd, selectFrom) => {
+      sizing.sync();
+      if (!textareaEl) return;
+      textareaEl.focus({ preventScroll: true });
+      if (toEnd) {
+        const pos = textareaEl.value.length;
+        textareaEl.setSelectionRange(selectFrom ?? pos, pos);
+      }
+      captureSelection();
+    },
+    resize: sizing.sync,
+    settle: sizing.scheduleSettle,
+    collapse: sizing.collapse,
+    closeSuggestions,
+    reset: () => {
+      closeSuggestions();
+      mentionHistory.clear();
+      recall.reset();
+      sizing.clearComposing();
+    },
+  });
+
+  const segmentClass = (seg: { mention?: unknown; slash?: unknown }) =>
+    seg.mention ? styles.mention : seg.slash ? slash.slash : undefined;
+
+  return (
+    <>
+      <MentionPopover
+        open={mentionList.open()}
+        anchor={suggestionAnchor}
+        onClose={(reason) => mentionList.close({ dismiss: reason === "escape" })}
+        items={mentionList.items()}
+        query={mentionList.trigger()?.query ?? ""}
+        selectedIndex={mentionList.selectedIndex()}
+        selectionSource={mentionList.selectionSource()}
+        currentThreadId={threadId()}
+        onHoverIndex={mentionList.hover}
+        onSelect={selectMentionCandidate}
+      />
+      <SkillPopover
+        open={skills.open()}
+        anchor={suggestionAnchor}
+        onClose={(reason) => skills.close({ dismiss: reason === "escape" })}
+        items={skills.items()}
+        query={skills.trigger()?.query ?? ""}
+        selectedIndex={skills.selectedIndex()}
+        selectionSource={skills.selectionSource()}
+        onHoverIndex={skills.hover}
+        onSelect={selectSkill}
+      />
+      <div
+        ref={(el) => {
+          attachScrollFade(el, { size: SCROLL_FADE_SM });
+        }}
+        class={styles.body}
+      >
+        {props.children}
+        <div
+          ref={(el) => {
+            inputWrapEl = el;
+          }}
+          class={styles.inputWrap}
+        >
+          <Show when={!props.preview}>
+            <div class={`${styles.input} ${styles.inputSizer}`} aria-hidden="true">
+              {sizing.sizerText()}
+            </div>
+          </Show>
+          <Show when={props.preview}>
+            {(preview) => (
+              <div
+                ref={(el) => {
+                  dictationLayerEl = el;
+                  attachScrollFade(el, { size: SCROLL_FADE_SM });
+                }}
+                class={`${styles.input} ${styles.dictationLayer}`}
+                style={{ "min-height": sizing.dictationMinHeight() }}
+              >
+                <Index each={preview().before}>
+                  {(seg) => <span class={segmentClass(seg())}>{seg().text}</span>}
+                </Index>
+                <span class={styles.dictationSpoken}>{preview().spoken}</span>
+                <span
+                  ref={(el) => {
+                    dictationCaretEl = el;
+                  }}
+                  class={`${styles.dictationCaret} ${
+                    props.transcribing ? styles.dictationCaretHidden : ""
+                  }`}
+                  aria-hidden="true"
+                />
+                <DictationStatus
+                  ref={(el) => {
+                    dictationStatusEl = el;
+                  }}
+                  transcribing={props.transcribing}
+                  overlay={props.listening}
+                />
+                <Show when={props.listening}>
+                  <span
+                    class={`${styles.dictationHint} ${
+                      props.transcribing ? styles.dictationHintHidden : ""
+                    }`}
+                    aria-hidden="true"
+                  >
+                    Listening…
+                  </span>
+                </Show>
+                <Index each={preview().after}>
+                  {(seg) => <span class={segmentClass(seg())}>{seg().text}</span>}
+                </Index>
+                {"​"}
+              </div>
+            )}
+          </Show>
+          <Show when={layered()}>
+            <div
+              ref={(el) => {
+                mentionLayerEl = el;
+                mentionFade = attachScrollFade(el, {
+                  size: SCROLL_FADE_SM,
+                  observeMutations: false,
+                });
+                onCleanup(() => {
+                  mentionLayerEl = undefined;
+                  mentionFade = undefined;
+                });
+              }}
+              class={`${styles.input} ${styles.mentionLayer}`}
+              aria-hidden="true"
+            >
+              <Index each={splitDraftMentions(text(), mentions(), slashRanges())}>
+                {(seg) => <span class={segmentClass(seg())}>{seg().text}</span>}
+              </Index>
+              {"\u200b"}
+            </div>
+          </Show>
+          <textarea
+            ref={(el) => {
+              textareaEl = el;
+              inputFade = attachScrollFade(el, { size: SCROLL_FADE_SM, observeMutations: false });
+            }}
+            class={`${styles.input} ${styles.inputField} ${
+              recording() ? styles.inputHidden : hasTokens() ? styles.inputLayered : ""
+            }`}
+            name="message"
+            rows={1}
+            placeholder={activePrediction() ? "" : props.placeholder}
+            aria-label="Message"
+            enterkeyhint="enter"
+            disabled={creating()}
+            readOnly={recording() || held()}
+            inert={recording()}
+            value={text()}
+            onBeforeInput={(e) => {
+              const el = e.currentTarget;
+              captureSelection(el);
+              if (e.isComposing) return;
+              const range = resolveAtomicMentionEdit(
+                el.value,
+                mentions(),
+                { start: el.selectionStart, end: el.selectionEnd },
+                e.inputType,
+              );
+              if (!range) return;
+              e.preventDefault();
+              selectRange(el, range.start, range.end);
+              const inserted = e.inputType === "insertLineBreak" ? "\n" : e.data;
+              document.execCommand(inserted ? "insertText" : "delete", false, inserted ?? "");
+            }}
+            onPointerDown={() => {
+              settledCaret = null;
+            }}
+            onScroll={sizing.syncMentionLayerScroll}
+            onCompositionStart={(e) => {
+              if (!draftMode() && (creating() || !threadId())) return;
+              sizing.setComposingValue(e.currentTarget.value);
+            }}
+            onCompositionUpdate={(e) => {
+              if (!draftMode() && (creating() || !threadId())) return;
+              sizing.setComposingValue(e.currentTarget.value);
+            }}
+            onCompositionEnd={() => {
+              sizing.clearComposing();
+              sizing.scheduleSettle();
+            }}
+            onFocus={(e) => {
+              props.onFocusChange(true);
+              captureSelection(e.currentTarget);
+            }}
+            onBlur={() => {
+              props.onFocusChange(false);
+              if (skills.trigger() && !skills.open()) skills.close();
+            }}
+            onSelect={(e) => {
+              captureSelection(e.currentTarget);
+            }}
+            onInput={(e) => {
+              const val = e.currentTarget.value;
+              const caret = e.currentTarget.selectionStart ?? val.length;
+              const editHint: TextEditRange | undefined = lastSelection
+                ? { prevStart: lastSelection.start, prevEnd: lastSelection.end, nextCaret: caret }
+                : undefined;
+              lastSelection = { start: caret, end: e.currentTarget.selectionEnd ?? caret };
+              if (!draftMode() && (creating() || !threadId())) return;
+              const known = trackMentionHistory(mentionHistory, text(), mentions(), val);
+              const restored = e.inputType?.startsWith("history") ? known : undefined;
+              const nextMentions =
+                insertedMentions ??
+                restored ??
+                reconcileMentionBindings(text(), val, mentions(), editHint);
+              props.onCommit(val, nextMentions);
+              sizing.syncInput(val, e.isComposing);
+              syncSuggestions(val, caret, nextMentions);
+              sizing.followCaret();
+            }}
+            onClick={(e) => {
+              captureSelection(e.currentTarget);
+              syncSuggestionsFromSelection(e.currentTarget);
+            }}
+            onKeyUp={(e) => {
+              captureSelection(e.currentTarget);
+              if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === "End") {
+                sizing.followCaret();
+              }
+              if (
+                e.key === "ArrowLeft" ||
+                e.key === "ArrowRight" ||
+                e.key === "Home" ||
+                e.key === "End"
+              ) {
+                syncSuggestionsFromSelection(e.currentTarget);
+              }
+            }}
+            onPaste={(e) => {
+              captureSelection(e.currentTarget);
+              const files = readPastedFiles(e.clipboardData);
+              const pasted = e.clipboardData?.getData("text/plain") ?? "";
+              if (files.length > 0 && isFileNameListing(pasted, files)) {
+                e.preventDefault();
+                props.onFiles(files);
+                return;
+              }
+              const el = e.currentTarget;
+              const range = coverTouchedMentions(
+                { start: el.selectionStart, end: el.selectionEnd },
+                mentions(),
+              );
+              selectRange(el, range.start, range.end);
+              const paste = resolveMentionPaste(el.value, range, pasted, mentions(), props.threads);
+              if (!paste && files.length === 0) return;
+              e.preventDefault();
+              insertedMentions = paste?.bindings ?? null;
+              document.execCommand(
+                "insertText",
+                false,
+                paste?.inserted ?? pasted.replace(/\r\n?/g, "\n"),
+              );
+              insertedMentions = null;
+              if (files.length > 0) props.onFiles(files);
+            }}
+            onKeyDown={(e) => {
+              if (held()) return;
+              captureSelection(e.currentTarget);
+              const action = suggestionActionForKey(e);
+              const mention = mentionList.selected();
+              if (action && mentionList.trigger() && (action !== "accept" || mention)) {
+                e.preventDefault();
+                if (action !== "accept") mentionList.move(action);
+                else if (mention) selectMentionCandidate(mention);
+                return;
+              }
+              const skill = skills.selected();
+              if (action && skill) {
+                e.preventDefault();
+                if (action !== "accept") skills.move(action);
+                else selectSkill(skill);
+                return;
+              }
+              if (
+                e.key === "Escape" &&
+                !e.isComposing &&
+                e.keyCode !== 229 &&
+                skills.dismissPending()
+              ) {
+                e.preventDefault();
+                return;
+              }
+              if (predictionActionForKey(e, Boolean(activePrediction())) === "accept") {
+                e.preventDefault();
+                acceptPrediction();
+                return;
+              }
+              if (
+                recallPrompt(e.currentTarget, {
+                  key: e.key,
+                  metaKey: e.metaKey,
+                  ctrlKey: e.ctrlKey,
+                  altKey: e.altKey,
+                  shiftKey: e.shiftKey,
+                  isComposing: e.isComposing || e.keyCode === 229,
+                })
+              ) {
+                e.preventDefault();
+                return;
+              }
+              const mode = submitModeForKey(e, {
+                touchKeyboard: isTouchKeyboardOpen(),
+                canQueue: canQueue(),
+              });
+              if (!mode) return;
+              e.preventDefault();
+              props.onSubmit(mode);
+            }}
+          />
+          <Show when={activePrediction()}>
+            {(prediction) => (
+              <div class={styles.ghostLayer} data-prediction-ghost="">
+                <span class={styles.ghostText} aria-hidden="true">
+                  {prediction()}
+                </span>
+                <button
+                  type="button"
+                  class={styles.ghostAccept}
+                  aria-label="Accept suggestion"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={acceptPrediction}
+                >
+                  <ArrowRightToLine size={16} strokeWidth={1.85} />
+                </button>
+              </div>
+            )}
+          </Show>
+        </div>
+      </div>
+    </>
+  );
+}
+
+interface DictationStatusProps {
+  transcribing: boolean;
+  overlay: boolean;
+  ref?: (el: HTMLSpanElement) => void;
+}
+
+export function DictationStatus(props: DictationStatusProps) {
+  return (
+    <span
+      ref={(el) => props.ref?.(el)}
+      class={`${styles.dictationStatus} ${props.overlay ? styles.dictationStatusOverlay : ""}`}
+      role="status"
+    >
+      <Show when={props.transcribing}>
+        <span class={styles.transcribing}>
+          <span class={styles.transcribingLabel}>
+            Transcribing…
+            <span class={styles.transcribingSheen} aria-hidden="true">
+              <span>Transcribing…</span>
+            </span>
+          </span>
+        </span>
+      </Show>
+    </span>
+  );
+}

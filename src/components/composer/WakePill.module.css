@@ -1,0 +1,44 @@
+button.pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 168px;
+  padding: 0 12px 0 10px;
+  gap: var(--gap-inline);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent);
+}
+
+button.pill[aria-disabled="true"] {
+  opacity: 1;
+}
+
+button.pill:focus-visible {
+  color: var(--text-primary);
+}
+
+.text {
+  display: var(--wake-text, block);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container composer-toolbar (max-width: 574px) {
+  button.pill {
+    flex: 0 0 auto;
+    width: 32px;
+    padding: 0;
+  }
+
+  .text {
+    display: none;
+  }
+}
+
+@container composer-toolbar (max-width: 330px) {
+  button.pill {
+    display: none;
+  }
+}

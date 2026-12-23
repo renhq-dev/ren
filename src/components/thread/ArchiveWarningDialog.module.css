@@ -1,0 +1,150 @@
+.panel {
+  --dialog-w: 440px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.body {
+  composes: body from "../../styles/scroll.module.css";
+  touch-action: pan-y;
+  padding: var(--pad-surface-y) var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.body > * {
+  flex-shrink: 0;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-row);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.groupTitle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  margin: 0 var(--pad-row-x);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.groupIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1lh;
+  color: var(--text-secondary);
+}
+
+.groupName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-inline);
+  margin: 0 var(--pad-row-x);
+  padding: var(--pad-compact-y) var(--pad-compact-x);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--danger-soft);
+  list-style: none;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  color: var(--text-primary);
+}
+
+.lineIcon {
+  composes: firstLineIcon from "../../styles/layout.module.css";
+  color: var(--danger);
+}
+
+.lineText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.source {
+  margin-inline-start: var(--gap-inline);
+  color: var(--text-secondary);
+}
+
+.diffStat {
+  display: inline-flex;
+  align-self: start;
+  gap: var(--gap-inline);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.diffAdd {
+  color: var(--diff-add);
+}
+
+.diffDel {
+  color: var(--diff-del-text);
+}
+
+.error {
+  margin: 0 var(--pad-row-x);
+}
+
+.notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  margin: 0 var(--pad-row-x);
+  padding: var(--pad-compact-y) var(--pad-compact-x);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--warn-soft);
+  color: var(--text-primary);
+}
+
+.noticeIcon {
+  composes: firstLineIcon from "../../styles/layout.module.css";
+  color: var(--warn);
+}
+
+.noticeText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+  min-width: 0;
+  text-wrap: pretty;
+}
+
+.noticePath {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.noticeReason {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

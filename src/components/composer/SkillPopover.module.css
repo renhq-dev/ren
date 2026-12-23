@@ -1,0 +1,63 @@
+.skill {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.signature {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 56%;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+
+.name,
+.hint,
+.description {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name {
+  flex-shrink: 0;
+  max-width: 100%;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.hint {
+  max-width: 200px;
+}
+
+.description {
+  flex: 1;
+}
+
+.hint,
+.description {
+  color: var(--text-muted);
+}
+
+@container composer-toolbar (max-width: 470px) {
+  .skill {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+
+  .signature {
+    max-width: none;
+  }
+
+  .hint {
+    max-width: none;
+  }
+}

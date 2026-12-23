@@ -1,0 +1,14 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section);
+  padding: var(--space-1) var(--pad-dialog-x) var(--gap-section);
+}
+
+@media (max-width: 767px) {
+  .reset {
+    --link-hit-top: -12px;
+    --link-hit-bottom: -6px;
+    min-height: 26px;
+  }
+}

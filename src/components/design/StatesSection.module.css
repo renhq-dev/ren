@@ -1,0 +1,160 @@
+.stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-3);
+}
+
+.stageFrame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 220px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-raised);
+  overflow: hidden;
+}
+
+.harnessCard {
+  --aside-min-h: 170px;
+}
+
+.installLink {
+  text-decoration: none;
+}
+
+.pairing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.qr {
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
+  background: var(--text-primary);
+  fill: var(--bg-canvas);
+  shape-rendering: crispEdges;
+  forced-color-adjust: none;
+}
+
+.pairingSteps {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-4);
+  list-style: decimal;
+  text-wrap: pretty;
+}
+
+.compactCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.floatingFrame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-canvas);
+}
+
+.glyphGrid {
+  display: grid;
+  grid-template-columns: 4.5rem repeat(6, minmax(64px, 1fr));
+  align-items: center;
+  justify-items: start;
+  gap: var(--space-3) var(--space-2);
+  padding-bottom: 9px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-surface-3) transparent;
+}
+
+.glyphCell {
+  display: inline-flex;
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  margin-right: var(--space-2);
+}
+
+.brandGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: var(--space-3);
+}
+
+.brand {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.brandRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-primary);
+}
+
+.mutedMark {
+  color: var(--text-muted);
+}
+
+.lineup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.accountSample {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-primary);
+}
+
+.switchSample {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-inline);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-secondary);
+}

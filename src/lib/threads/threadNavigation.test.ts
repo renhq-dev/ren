@@ -1,0 +1,413 @@
+import { batch, createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
+import type { CollapsedSections } from "../sidebar/sidebarStore";
+import type { ForkContextAttachment } from "./threadActions";
+import { createThreadNavigation } from "./threadNavigation";
+import { fakeDaemon, fakeHostPool } from "../../test/fakeDaemon";
+import { makeThread } from "../../test/builders";
+
+function fakeWindow(entries: Array<{ url: string; state?: unknown }>) {
+  const stack = entries.map((e) => ({ url: e.url, state: e.state ?? null }));
+  let index = stack.length - 1;
+  const listeners = new Set<() => void>();
+  const writes: string[] = [];
+  return {
+    location: {
+      pathname: "/",
+      hash: "",
+      get search() {
+        return new URL(stack[index].url, "http://ren").search;
+      },
+    },
+    history: {
+      get state() {
+        return stack[index].state;
+      },
+      pushState(state: unknown, _t: string, url: string) {
+        stack.splice(++index, stack.length, { url, state: state ?? null });
+        writes.push(`push ${url}`);
+      },
+      replaceState(state: unknown, _t: string, url: string) {
+        stack[index] = { url, state: state ?? null };
+        writes.push(`replace ${url}`);
+      },
+    },
+    addEventListener: (_t: string, fn: () => void) => listeners.add(fn),
+    removeEventListener: (_t: string, fn: () => void) => listeners.delete(fn),
+    go(delta: number) {
+      index += delta;
+      for (const fn of listeners) fn();
+    },
+    current: () => stack[index],
+    writes: () => writes.splice(0),
+  };
+}
+
+describe("createThreadNavigation contract", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function setup(
+    entries: Array<{ url: string; state?: unknown }>,
+    o: {
+      ids?: string[];
+      savedId?: string | null;
+      booted?: boolean;
+      offlinePeers?: string[];
+      sidebar?: Partial<SidebarState>;
+      collapsed?: CollapsedSections;
+    } = {},
+  ) {
+    const win = fakeWindow(entries);
+    vi.stubGlobal("window", win);
+    return createRoot((dispose) => {
+      const [threads, setThreads] = createSignal(
+        (o.ids ?? ["a", "b", "c"]).map((id) => makeThread(id)),
+      );
+      const [selectedId, setSelectedId] = createSignal<string | null>(o.savedId ?? null);
+      const [loaded, setLoaded] = createSignal(false);
+      const [settled, setSettled] = createSignal(false);
+      const [newThreadOpen, setDraftOpen] = createSignal(false);
+      const [offlinePeers, setOfflinePeers] = createSignal(o.offlinePeers ?? []);
+      const [booted, setBooted] = createSignal(o.booted ?? false);
+      const [sidebarState, setSidebarState] = createSignal<SidebarState>({
+        ...DEFAULT_SIDEBAR_STATE,
+        ...o.sidebar,
+      });
+      const [draftFolderId, setDraftFolderId] = createSignal<string | null>(null);
+      const [collapsedSections, setCollapsedSections] = createSignal<CollapsedSections>(
+        o.collapsed ?? {},
+      );
+      const opened: string[] = [];
+      const expandSection = (section: "pinned" | "folders" | "inbox") => {
+        opened.push(section);
+        setCollapsedSections((s) => ({ ...s, [section]: false }));
+      };
+      const expandFolder = (id: string) => {
+        opened.push(id);
+        setCollapsedSections((s) => ({ ...s, folders: false }));
+      };
+      const forks: Array<PromiseWithResolvers<ForkContextAttachment>> = [];
+      const startForkDraft = vi.fn(() => setDraftOpen(true));
+      const openDraft = vi.fn(() => setDraftOpen(true));
+      const openInboxDraft = vi.fn(() => {
+        setDraftFolderId(null);
+        setDraftOpen(true);
+      });
+      const focusComposer = vi.fn();
+      const selectLocation = vi.fn();
+      const markThreadRead = vi.fn();
+      const closeMobileLeftSidebar = vi.fn();
+      const nav = createThreadNavigation({
+        daemon: fakeDaemon({
+          selectedId,
+          setSelectedId,
+          initialLoaded: loaded,
+          threads,
+          hostPool: fakeHostPool({
+            isPeerOfflineOrPending: (serverId) => offlinePeers().includes(serverId),
+          }),
+          buildForkContext: () => {
+            const f = Promise.withResolvers<ForkContextAttachment>();
+            forks.push(f);
+            return f.promise;
+          },
+        }),
+        sidebar: {
+          initialSettled: settled,
+          expandFolder,
+          expandSection,
+          collapsedFolders: () => ({}),
+          collapsedSections,
+        },
+        newThread: {
+          visibleThreads: threads,
+          visibleLocations: () => [],
+          effectiveSidebarState: sidebarState,
+          folderId: draftFolderId,
+          sentThreadId: () => null,
+          newThreadOpen,
+          closeDraft: () => setDraftOpen(false),
+          openDraft,
+          openInboxDraft,
+          focusComposer,
+          startForkDraft,
+          selectLocation,
+        },
+        workingThreadIds: () => new Set<string>(),
+        hasBooted: booted,
+        markThreadRead,
+        closeMobileLeftSidebar,
+        refreshCatalog: vi.fn(),
+      });
+      return {
+        win,
+        nav,
+        opened: () => opened.splice(0),
+        setBooted,
+        setSidebarState,
+        setDraftFolderId,
+        collapsedSections,
+        setCollapsedSections,
+        selectedId,
+        newThreadOpen,
+        forks,
+        startForkDraft,
+        openDraft,
+        openInboxDraft,
+        focusComposer,
+        selectLocation,
+        markThreadRead,
+        closeMobileLeftSidebar,
+        setThreads,
+        setOfflinePeers,
+        setLoaded,
+        setSettled,
+        settle: () =>
+          batch(() => {
+            setLoaded(true);
+            setSettled(true);
+          }),
+        dispose,
+      };
+    });
+  }
+
+  it("holds early deep links until settled, pushes before selecting, and restores popstate without pushing", () => {
+    const ctx = setup([{ url: "/?thread=a" }, { url: "/?thread=b" }], { booted: true });
+    ctx.setLoaded(true);
+    expect(ctx.selectedId()).toBeNull();
+    ctx.win.go(-1);
+    ctx.setSettled(true);
+    expect(ctx.selectedId()).toBe("a");
+    expect(ctx.win.writes()).toEqual([]);
+
+    ctx.nav.selectThread("b", true);
+    ctx.nav.openNewThread();
+    expect(ctx.win.writes()).toEqual(["push /?thread=b", "push /"]);
+    expect(ctx.markThreadRead).toHaveBeenLastCalledWith("b");
+    expect(ctx.closeMobileLeftSidebar).toHaveBeenCalledTimes(2);
+    ctx.win.go(-1);
+    expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "b"]);
+    expect(ctx.win.writes()).toEqual([]);
+    ctx.dispose();
+  });
+
+  it("drops stale fork context after switching threads and opens a draft once when empty", async () => {
+    const ctx = setup([{ url: "/?thread=a" }], { booted: true });
+    ctx.settle();
+    const att = { type: "text", text: "ctx" } as ForkContextAttachment;
+    const stale = ctx.nav.forkThread("a");
+    ctx.nav.selectThread("b");
+    ctx.forks[0].resolve(att);
+    await stale;
+    expect(ctx.startForkDraft).not.toHaveBeenCalled();
+
+    const fresh = ctx.nav.forkThread("b");
+    ctx.forks[1].resolve(att);
+    await fresh;
+    expect(ctx.startForkDraft).toHaveBeenCalledWith(expect.objectContaining({ id: "b" }), att);
+    ctx.dispose();
+
+    const empty = setup([{ url: "/" }], { ids: [] });
+    empty.setLoaded(true);
+    empty.setThreads([makeThread("a")]);
+    empty.setThreads([]);
+    expect(empty.openDraft).toHaveBeenCalledOnce();
+    empty.dispose();
+  });
+
+  it("keeps offline peer threads selected and falls back from removed hosts", () => {
+    const offline = setup([{ url: "/?thread=srv_gpu:t1" }], {
+      ids: ["a"],
+      offlinePeers: ["srv_gpu"],
+    });
+    offline.settle();
+    expect(offline.selectedId()).toBe("srv_gpu:t1");
+    expect(new URL(offline.win.current().url, "http://ren").searchParams.get("thread")).toBe(
+      "srv_gpu:t1",
+    );
+    offline.dispose();
+
+    const removed = setup([{ url: "/?thread=srv_gone:t1" }], { ids: ["a"] });
+    removed.settle();
+    expect(removed.selectedId()).toBe("a");
+    removed.dispose();
+
+    const onlyPeer = setup([{ url: "/?thread=srv_gpu:t1" }], {
+      ids: ["srv_gpu:t1"],
+      savedId: "srv_gpu:t1",
+    });
+    onlyPeer.settle();
+    batch(() => {
+      onlyPeer.setOfflinePeers(["srv_gpu"]);
+      onlyPeer.setThreads([]);
+    });
+    expect(onlyPeer.openDraft).not.toHaveBeenCalled();
+    expect(onlyPeer.selectedId()).toBe("srv_gpu:t1");
+    onlyPeer.dispose();
+  });
+
+  const FOLDERS = {
+    folders: [{ id: "f1", name: "Work" }],
+    agentFolders: { b: "f1" },
+    pinnedIds: ["c"],
+  };
+  const ALL_COLLAPSED = { pinned: true, folders: true, inbox: true };
+
+  it("opens the section holding a selected thread once, again when it is reselected, and never for a sync", () => {
+    const ctx = setup([{ url: "/?thread=a" }], {
+      ids: ["a", "b", "c", "d"],
+      savedId: "a",
+      booted: true,
+      sidebar: FOLDERS,
+    });
+    ctx.settle();
+    ctx.opened();
+    ctx.setCollapsedSections(ALL_COLLAPSED);
+    ctx.nav.selectThread("c");
+    expect(ctx.collapsedSections()).toEqual({ pinned: false, folders: true, inbox: true });
+    ctx.nav.selectThread("b");
+    expect(ctx.collapsedSections()).toEqual({ pinned: false, folders: false, inbox: true });
+    ctx.nav.selectThread("d");
+    expect(ctx.collapsedSections()).toEqual({ pinned: false, folders: false, inbox: false });
+
+    ctx.setCollapsedSections(ALL_COLLAPSED);
+    ctx.opened();
+    ctx.setThreads((threads) =>
+      threads.map((t) =>
+        makeThread(t.id, { requiresAttention: true, attentionReason: "permission" }),
+      ),
+    );
+    ctx.setSidebarState((s) => ({ ...s, agentFolders: { b: "f1", d: "f1" } }));
+    ctx.setSidebarState((s) => ({ ...s, pinnedIds: ["c", "d"] }));
+    expect(ctx.opened()).toEqual([]);
+
+    ctx.nav.selectThread("d");
+    expect(ctx.opened()).toEqual(["pinned"]);
+    ctx.dispose();
+  });
+
+  it("keeps sections collapsed across a reload but opens them for a link to another thread", () => {
+    const reload = setup([{ url: "/?thread=a" }], {
+      savedId: "a",
+      sidebar: FOLDERS,
+      collapsed: ALL_COLLAPSED,
+    });
+    reload.settle();
+    reload.setBooted(true);
+    expect([reload.selectedId(), reload.opened()]).toEqual(["a", []]);
+    reload.dispose();
+
+    const folder = setup([{ url: "/?thread=b" }], {
+      savedId: "b",
+      sidebar: FOLDERS,
+      collapsed: ALL_COLLAPSED,
+    });
+    folder.settle();
+    expect(folder.opened()).toEqual([]);
+    folder.dispose();
+
+    const link = setup([{ url: "/?thread=b" }], {
+      savedId: "a",
+      sidebar: FOLDERS,
+      collapsed: ALL_COLLAPSED,
+    });
+    link.settle();
+    expect([link.selectedId(), link.opened()[0]]).toEqual(["b", "f1"]);
+    link.dispose();
+  });
+
+  it("opens the section for a thread reached by going back before startup finishes", () => {
+    const ctx = setup([{ url: "/?thread=c" }, { url: "/?thread=a" }], {
+      savedId: "a",
+      sidebar: FOLDERS,
+      collapsed: ALL_COLLAPSED,
+    });
+    ctx.setLoaded(true);
+    ctx.win.go(-1);
+    ctx.setSettled(true);
+    expect([ctx.selectedId(), ctx.opened()]).toEqual(["c", ["pinned"]]);
+    ctx.dispose();
+  });
+
+  it("opens an offline peer's section when it returns, unless a draft was opened meanwhile", () => {
+    const open = (withDraft: boolean) => {
+      const ctx = setup([{ url: "/?thread=a" }], {
+        ids: ["a"],
+        savedId: "a",
+        booted: true,
+        offlinePeers: ["srv_gpu"],
+        sidebar: { pinnedIds: ["srv_gpu:t1"] },
+      });
+      ctx.settle();
+      ctx.nav.selectThread("srv_gpu:t1");
+      if (withDraft) ctx.nav.openNewThread();
+      ctx.setCollapsedSections(ALL_COLLAPSED);
+      ctx.opened();
+      batch(() => {
+        ctx.setOfflinePeers([]);
+        ctx.setThreads([makeThread("a"), makeThread("srv_gpu:t1")]);
+      });
+      const opened = ctx.opened();
+      ctx.dispose();
+      return opened;
+    };
+    expect([open(false), open(true)]).toEqual([["pinned"], []]);
+  });
+
+  it("leaves the Inbox collapsed when the last thread goes away behind an open draft", () => {
+    const ctx = setup([{ url: "/?thread=a" }], { ids: ["a"], savedId: "a", booted: true });
+    ctx.settle();
+    ctx.nav.openNewThread();
+    ctx.setCollapsedSections(ALL_COLLAPSED);
+    ctx.opened();
+    ctx.setThreads([]);
+    expect([ctx.newThreadOpen(), ctx.opened()]).toEqual([true, []]);
+    ctx.dispose();
+  });
+
+  it("opens where a new draft lands, but not when a reload restores the draft", () => {
+    const ctx = setup([{ url: "/", state: { renView: "draft" } }], {
+      savedId: "a",
+      sidebar: FOLDERS,
+      collapsed: ALL_COLLAPSED,
+    });
+    ctx.settle();
+    expect([ctx.newThreadOpen(), ctx.opened()]).toEqual([true, []]);
+    ctx.setBooted(true);
+    ctx.nav.openNewThread();
+    expect(ctx.opened()).toEqual(["inbox"]);
+    ctx.setDraftFolderId("f1");
+    ctx.nav.openNewThread("", "f1");
+    expect(ctx.opened()).toEqual(["f1"]);
+    ctx.dispose();
+  });
+
+  it("starts a new thread in the Inbox but keeps the folder when returning to a draft or opening a location", () => {
+    const ctx = setup([{ url: "/?thread=a" }], { booted: true, sidebar: FOLDERS });
+    ctx.settle();
+    ctx.nav.openNewThread("", "f1");
+    expect([ctx.openDraft.mock.calls, ctx.openInboxDraft.mock.calls]).toEqual([[["", "f1"]], []]);
+    ctx.setDraftFolderId("f1");
+    ctx.opened();
+
+    ctx.nav.returnToDraft();
+    expect([
+      ctx.focusComposer.mock.calls.length,
+      ctx.openDraft.mock.calls.length,
+      ctx.opened(),
+    ]).toEqual([1, 1, ["f1"]]);
+    ctx.nav.openLocation({ kind: "workspace", workspaceId: "w1" });
+    expect(ctx.selectLocation).toHaveBeenCalledWith({ kind: "workspace", workspaceId: "w1" });
+    expect([ctx.openInboxDraft.mock.calls.length, ctx.opened()]).toEqual([0, ["f1"]]);
+
+    ctx.nav.openNewThread();
+    expect([ctx.openInboxDraft.mock.calls.length, ctx.opened()]).toEqual([1, ["inbox"]]);
+
+    ctx.nav.selectThread("a");
+    ctx.nav.returnToDraft();
+    expect([ctx.newThreadOpen(), ctx.win.current().url]).toEqual([true, "/"]);
+    ctx.dispose();
+  });
+});

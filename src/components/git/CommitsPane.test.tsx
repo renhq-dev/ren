@@ -1,0 +1,175 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isDisabled } from "../../lib/interaction/disabled";
+import type { GitCommit } from "../../lib/git/gitHistory";
+import type { ChangesView } from "../../lib/git/locationDiff";
+import { fixtureCommit, fixtureDiff, fixtureHistory } from "./git.fixtures";
+import GitView from "./GitView";
+import { stubMatchMedia } from "../../test/domStubs";
+
+const OWN = fixtureCommit("aaa1111ffff", false, ["src/lib/one.ts", "README.md", "docs/guide.md"]);
+const SOLO = fixtureCommit("ccc3333ffff", false, ["src/solo.ts"]);
+const BASE = fixtureCommit("bbb2222ffff", true, ["src/base.ts", "src/other.ts"]);
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  stubMatchMedia();
+  vi.stubGlobal("CSS", { escape: (value: string) => value, supports: () => false });
+  host = document.createElement("div");
+  document.body.append(host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+function open(commits: GitCommit[], isMobile: boolean, start: ChangesView = LIST) {
+  const [view, setView] = createSignal(start);
+  const history = fixtureHistory(commits);
+  dispose = render(
+    () => (
+      <GitView
+        view={view()}
+        diff={fixtureDiff({ uncommitted: [], baseRef: "refs/remotes/origin/main" })}
+        history={history}
+        branch="feature"
+        ahead={0}
+        behind={0}
+        isMobile={isMobile}
+        stageRef={() => {}}
+        onViewChange={setView}
+        onClose={() => {}}
+      />
+    ),
+    host,
+  );
+  return { view, setView, history };
+}
+
+const LIST: ChangesView = { tab: "commits", sha: null, path: null };
+const headings = () =>
+  [...host.querySelectorAll('[role="group"]')].map((group) => group.firstElementChild?.textContent);
+const commitRow = (commit: GitCommit) =>
+  host.querySelector<HTMLElement>(`[aria-label="Commits"] [data-key="${commit.sha}"]`)!;
+const stage = () => host.querySelector<HTMLElement>("[data-git-pane]")!;
+const shown = (el: Element | null) => !!el && !el.closest("[hidden]");
+const overview = () => host.querySelector('[role="listbox"][aria-label^="Files in commit"]');
+const stageTitle = () => [...host.querySelectorAll("h2")].at(-1)!;
+
+describe("CommitsPane", () => {
+  it.each([true, false])(
+    "names the groups without repeating the ahead count (phone: %s)",
+    (mobile) => {
+      open([OWN, BASE], mobile);
+      expect(headings()).toEqual(["This branch", "Basemain"]);
+      expect(host.querySelector('[aria-label="Commits"]')!.textContent).not.toContain("ahead");
+    },
+  );
+
+  it("says once that a branch has no commits of its own", () => {
+    open([BASE], false);
+    expect(host.textContent).toContain("No commits on this branch yet");
+    expect(host.textContent).not.toContain("0 ahead");
+  });
+
+  it("keeps the commit list in the rail and selects the same way on click and arrow keys", () => {
+    const { view, setView } = open([OWN, SOLO, BASE], false);
+    expect(commitRow(OWN).getAttribute("aria-selected")).toBe("true");
+
+    setView({ tab: "commits", sha: OWN.sha, path: "README.md" });
+    commitRow(BASE).click();
+    expect(view()).toEqual({ tab: "commits", sha: BASE.sha, path: null });
+    expect(shown(commitRow(OWN))).toBe(true);
+
+    commitRow(BASE).focus();
+    commitRow(BASE).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(view()).toEqual({ tab: "commits", sha: SOLO.sha, path: null });
+    expect(commitRow(SOLO).getAttribute("aria-selected")).toBe("true");
+    expect(shown(host.querySelector('[aria-label="Commits"]'))).toBe(true);
+  });
+
+  it("opens a multi-file commit on its overview, then a file under one stage header with steppers", () => {
+    const { view } = open([OWN, BASE], false, { tab: "commits", sha: OWN.sha, path: null });
+    expect(shown(overview())).toBe(true);
+    expect(stage().textContent).toContain("3 files changed");
+    expect(stageTitle().textContent).toContain(OWN.shortSha);
+    expect(stageTitle().textContent).toContain("Not pushed");
+
+    overview()!.querySelectorAll<HTMLElement>('[role="option"]')[1].click();
+    expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "README.md" });
+    expect(shown(overview())).toBe(false);
+    expect(host.querySelector(`[aria-label="Back to ${OWN.shortSha}"]`)).not.toBeNull();
+    expect(stageTitle().textContent).toBe("README.md+2−1");
+    expect(stage().querySelector("h3")).toBeNull();
+    expect(host.textContent).toContain("2 / 3");
+
+    host.querySelector<HTMLElement>('[aria-label="Next file"]')!.focus();
+    host.querySelector<HTMLElement>('[aria-label="Next file"]')!.click();
+    expect(view().path).toBe("docs/guide.md");
+    expect(isDisabled(host.querySelector('[aria-label="Next file"]')!)).toBe(true);
+    expect(document.activeElement).toBe(host.querySelector('[aria-label="Previous file"]'));
+    host.querySelector<HTMLElement>('[aria-label="Previous file"]')!.click();
+    expect(view().path).toBe("README.md");
+
+    host.querySelector<HTMLElement>(`[aria-label="Back to ${OWN.shortSha}"]`)!.click();
+    expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: null });
+    expect(shown(overview())).toBe(true);
+  });
+
+  it("focuses the back crumb on the first file opened after mounting", async () => {
+    open([OWN, BASE], false, { tab: "commits", sha: OWN.sha, path: null });
+    overview()!.querySelector<HTMLElement>('[role="option"]')!.click();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(
+        host.querySelector(`[aria-label="Back to ${OWN.shortSha}"]`),
+      ),
+    );
+  });
+
+  it("keeps one commit row tabbable once a refresh drops the selected commit", () => {
+    const { history } = open([OWN, SOLO, BASE], false, {
+      tab: "commits",
+      sha: SOLO.sha,
+      path: null,
+    });
+    history.setCommits([OWN, BASE]);
+    expect(host.textContent).toContain("Commit no longer listed");
+    const tabbable = [
+      ...host.querySelectorAll<HTMLElement>('[aria-label="Commits"] [role="option"]'),
+    ].filter((row) => row.tabIndex === 0);
+    expect(tabbable).toEqual([commitRow(OWN)]);
+  });
+
+  it("opens a one-file commit straight on its diff with the subject above it", () => {
+    open([SOLO, BASE], false, { tab: "commits", sha: SOLO.sha, path: null });
+    expect(shown(overview())).toBe(false);
+    expect(shown(host.querySelector('[aria-label="Diff for src/solo.ts"]'))).toBe(true);
+    expect(stage().textContent).toContain(SOLO.subject);
+    expect(stageTitle().textContent).toContain(SOLO.shortSha);
+    expect(stageTitle().textContent).toContain("solo.ts");
+    expect(host.querySelector('[aria-label="Next file"]')).toBeNull();
+    expect(host.querySelector("[data-crumb-back]")).toBeNull();
+  });
+
+  it("drills a phone from the list to the commit's files to one file", () => {
+    const { view } = open([OWN, BASE], true);
+    expect(shown(host.querySelector('[aria-label="Commits"]'))).toBe(true);
+
+    commitRow(OWN).click();
+    expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: null });
+    expect(shown(host.querySelector('[aria-label="Commits"]'))).toBe(false);
+    expect(shown(overview())).toBe(true);
+    expect(host.querySelector(`[aria-label="Copy commit SHA ${OWN.shortSha}"]`)).not.toBeNull();
+
+    overview()!.querySelector<HTMLElement>('[role="option"]')!.click();
+    expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "src/lib/one.ts" });
+    expect(shown(overview())).toBe(false);
+    expect(host.querySelector("h3[data-tooltip]")?.textContent).toBe("src/lib/");
+  });
+});

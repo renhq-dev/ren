@@ -1,0 +1,204 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createDictation,
+  createDictationAnchor,
+  LIVE_QUOTA_FALLBACK,
+  previewDictation,
+} from "./dictation";
+import type { AudioCaptureHandlers } from "./dictationAudio";
+import {
+  createVoiceLiveEngine,
+  LIVE_CHUNK_SAMPLES,
+  LIVE_LOST,
+  LIVE_UNREACHABLE,
+  voiceLiveUrl,
+} from "./voiceLiveClient";
+
+class FakeSocket extends EventTarget {
+  readyState: number = WebSocket.CONNECTING;
+  sent: (string | Int16Array)[] = [];
+  constructor(readonly url: string) {
+    super();
+  }
+  send(data: string | Int16Array) {
+    this.sent.push(typeof data === "string" ? data : Int16Array.from(data));
+  }
+  close() {
+    this.readyState = WebSocket.CLOSED;
+  }
+  open() {
+    this.readyState = WebSocket.OPEN;
+    this.dispatchEvent(new Event("open"));
+  }
+  serve(msg: unknown) {
+    this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(msg) }));
+  }
+  drop() {
+    this.readyState = WebSocket.CLOSED;
+    this.dispatchEvent(new Event("close"));
+  }
+  texts() {
+    return this.sent.filter((i): i is string => typeof i === "string").map((i) => JSON.parse(i));
+  }
+  audio() {
+    return this.sent.filter((i): i is Int16Array => typeof i !== "string");
+  }
+}
+const flush = () => new Promise((r) => setTimeout(r));
+const OUT_OF_CREDIT =
+  "Gemini's API key is out of credit. Add credit in Google AI Studio, or switch Voice dictation to Host.";
+
+function setup({ host = true } = {}) {
+  const sockets: FakeSocket[] = [];
+  const audio: { handlers?: AudioCaptureHandlers } = {};
+  const stop = vi.fn(async () => {});
+  const onTranscript = vi.fn();
+  const onError = vi.fn();
+  const onNotice = vi.fn();
+  const onQuota = vi.fn();
+  const hostBytes: number[] = [];
+  const daemon = {
+    startDictationStream: vi.fn(async () => {}),
+    sendDictationStreamChunk: vi.fn(
+      (_id: string, _seq: number, d: string) => void hostBytes.push(atob(d).length),
+    ),
+    finishDictationStream: vi.fn(async () => ({ text: "Transcribed on the host." })),
+    cancelDictationStream: vi.fn(),
+    subscribeDictationEvents: vi.fn(() => () => {}),
+  };
+  const dictation = createDictation({
+    client: () => (host ? (daemon as never) : null),
+    onNotice,
+    onQuota,
+    live: () =>
+      createVoiceLiveEngine({
+        url: () => "ws://ren.test/api/voice-live",
+        socket: (u) => {
+          const s = new FakeSocket(u);
+          sockets.push(s);
+          return s as unknown as WebSocket;
+        },
+      }),
+    onTranscript,
+    onError,
+    openCapture: (h) => ((audio.handlers = h), { ready: Promise.resolve(), stop }),
+  });
+  const draft = {
+    text: "ping @Alpha now",
+    mentions: [{ start: 5, end: 11, label: "Alpha", threadId: "a1" }],
+  };
+  const anchor = createDictationAnchor("a", draft, { start: 15, end: 15 });
+  const speak = (sec: number) =>
+    audio.handlers!.onSamples(new Float32Array(16000 * sec).fill(0.1), 16000);
+  const begin = async () => {
+    void dictation.start(anchor);
+    await flush();
+    sockets[0].open();
+  };
+  return {
+    dictation,
+    sockets,
+    draft,
+    anchor,
+    speak,
+    begin,
+    stop,
+    onTranscript,
+    onError,
+    onNotice,
+    onQuota,
+    daemon,
+    hostBytes,
+  };
+}
+
+describe("voiceLiveClient & Gemini Live dictation", () => {
+  it("buffers audio until ready, streams 100ms chunks + partials, commits final, and cancels cleanly", async () => {
+    const t = setup();
+    await t.begin();
+    t.speak(0.25);
+    expect(t.sockets[0].audio()).toEqual([]);
+    t.sockets[0].serve({ type: "ready" });
+    await flush();
+    expect(t.sockets[0].audio().map((c) => c.length)).toEqual([
+      LIVE_CHUNK_SAMPLES,
+      LIVE_CHUNK_SAMPLES,
+    ]);
+    t.sockets[0].serve({ type: "partial", text: "and ship it" });
+    expect(previewDictation(t.draft, t.anchor, t.dictation.partial()).spoken).toBe("and ship it");
+    void t.dictation.finish();
+    await flush();
+    t.sockets[0].serve({ type: "final", text: "And ship it." });
+    await flush();
+    expect([t.onTranscript.mock.calls, t.dictation.phase(), t.sockets[0].readyState]).toEqual([
+      [["And ship it.", t.anchor]],
+      "idle",
+      WebSocket.CLOSED,
+    ]);
+
+    const c = setup();
+    await c.begin();
+    c.sockets[0].serve({ type: "ready" });
+    c.dictation.cancel();
+    c.sockets[0].serve({ type: "final", text: "drop" });
+    await flush();
+    expect([c.sockets[0].texts(), c.onTranscript.mock.calls.length]).toEqual([
+      [{ type: "cancel" }],
+      0,
+    ]);
+  });
+
+  it("reports connection drops before/after ready and falls back to host dictation on quota mid-take without retrying Gemini", async () => {
+    for (const [ready, msg] of [
+      [false, LIVE_UNREACHABLE],
+      [true, LIVE_LOST],
+    ] as const) {
+      const t = setup();
+      await t.begin();
+      if (ready) t.sockets[0].serve({ type: "ready" });
+      t.sockets[0].drop();
+      await flush();
+      expect(t.onError).toHaveBeenCalledExactlyOnceWith(msg);
+    }
+
+    const fb = setup();
+    await fb.begin();
+    fb.sockets[0].serve({ type: "ready" });
+    fb.speak(0.3);
+    fb.sockets[0].serve({ type: "error", message: OUT_OF_CREDIT, code: "quota" });
+    expect([fb.dictation.engine(), fb.onQuota.mock.calls.length]).toEqual(["host", 1]);
+    await flush();
+    fb.speak(0.1);
+    await fb.dictation.finish();
+    expect(fb.hostBytes.reduce((s, n) => s + n, 0) / 2 / 16000).toBeCloseTo(0.4, 3);
+    expect([
+      fb.onTranscript.mock.calls[0]?.[0],
+      fb.onNotice.mock.calls[0]?.[0],
+      fb.onError.mock.calls.length,
+    ]).toEqual(["Transcribed on the host.", LIVE_QUOTA_FALLBACK, 0]);
+
+    const rl = setup();
+    await rl.begin();
+    rl.sockets[0].serve({ type: "ready" });
+    rl.sockets[0].serve({ type: "error", message: "rate limit", code: "rate-limit" });
+    expect([
+      rl.daemon.startDictationStream.mock.calls.length,
+      rl.onError.mock.calls[0]?.[0],
+    ]).toEqual([0, "rate limit"]);
+  });
+
+  it("builds WS URL from page scheme and settles pending open/finish on cancel/release", async () => {
+    expect([
+      voiceLiveUrl({ protocol: "https:", host: "ren.ts.net" }),
+      voiceLiveUrl({ protocol: "http:", host: "127.0.0.1:5173" }),
+    ]).toEqual(["wss://ren.ts.net/api/voice-live", "ws://127.0.0.1:5173/api/voice-live"]);
+    const engine = createVoiceLiveEngine({
+      url: () => "ws://ren.test/api/voice-live",
+      socket: (u) => new FakeSocket(u) as unknown as WebSocket,
+    });
+    const live = engine({ onPartial: vi.fn(), onError: vi.fn() });
+    const open = live.open();
+    live.cancel();
+    await expect(open).rejects.toThrow();
+  });
+});

@@ -1,0 +1,205 @@
+import { children, createEffect, on, onCleanup, Show, type JSX } from "solid-js";
+import ChevronRight from "lucide-solid/icons/chevron-right";
+import { prefersReducedMotion } from "../../lib/motion/gestures";
+import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";
+import { splitFilePath } from "../../lib/git/locationDiff";
+import { FileName } from "../ui/FileName";
+import { DiffCounts } from "./FileDiff";
+import styles from "./GitView.module.css";
+
+interface RailKeys {
+  follow: boolean;
+  preview?: (key: string) => void;
+  drill?: boolean;
+  back?: () => void;
+}
+
+export function railKeyDown(e: KeyboardEvent, container: HTMLElement, keys: RailKeys) {
+  const items = Array.from(container.querySelectorAll<HTMLElement>('[role="option"]'));
+  let current = items.findIndex((item) => item.contains(document.activeElement));
+  if (current < 0 && document.activeElement === container) {
+    current = items.findIndex((item) => item.getAttribute("aria-selected") === "true");
+  }
+  const intent = railKeyIntent(e, current, items.length, {
+    drill: keys.drill === true,
+    back: !!keys.back,
+  });
+  if (!intent) return;
+  e.preventDefault();
+  if (intent.kind === "back") {
+    keys.back?.();
+    return;
+  }
+  if (intent.kind === "drill") {
+    items[current].click();
+    return;
+  }
+  const target = items[intent.index];
+  target.focus({ preventScroll: true });
+  scrollRowIntoView(container, target, "auto");
+  if (!keys.follow || target.getAttribute("aria-selected") === "true") return;
+  if (keys.preview) keys.preview(target.dataset.key ?? "");
+  else target.click();
+}
+
+export function revealSelected(list: () => HTMLElement | undefined, key: () => string | null) {
+  createEffect(
+    on(key, (next, prev) => {
+      if (next === null) return;
+      const frame = requestAnimationFrame(() => {
+        const container = list();
+        const row = container?.querySelector<HTMLElement>('[aria-selected="true"]');
+        if (!container || !row) return;
+        if (
+          (prev === null || prev === undefined) &&
+          container.scrollTop === 0 &&
+          isRowVisibleInList(container, row)
+        ) {
+          return;
+        }
+        scrollRowIntoView(container, row, prefersReducedMotion() ? "auto" : "smooth");
+      });
+      onCleanup(() => cancelAnimationFrame(frame));
+    }),
+  );
+}
+
+export function createRailReturn(depth: () => number, level = 0) {
+  let list: HTMLElement | undefined;
+  let key: string | null = null;
+  let top = 0;
+
+  createEffect(
+    on(depth, (next, prev) => {
+      if (next !== level || prev === undefined || prev <= level || !list) return;
+      list.scrollTop = top;
+      if (key === null) return;
+      const row = list.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+      if (!row) return;
+      row.focus({ preventScroll: true });
+      if (!isRowVisibleInList(list, row)) scrollRowIntoView(list, row, "auto");
+    }),
+  );
+
+  return {
+    ref: (el: HTMLElement) => {
+      list = el;
+    },
+    remember: (next: string, keepTop = false) => {
+      key = next;
+      if (!keepTop) top = list?.scrollTop ?? 0;
+    },
+    forget: () => {
+      key = null;
+      top = 0;
+    },
+  };
+}
+
+export function RailRow(props: {
+  itemKey: string;
+  selected: boolean;
+  tabbable: boolean;
+  drill: boolean;
+  tooltip?: string;
+  tooltipOverflow?: boolean;
+  primary: JSX.Element;
+  secondary?: JSX.Element;
+  end?: JSX.Element;
+  onSelect: (e: MouseEvent) => void;
+}) {
+  const secondary = children(() => props.secondary);
+  const end = children(() => props.end);
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={props.selected}
+      tabIndex={props.tabbable ? 0 : -1}
+      data-key={props.itemKey}
+      class={`${styles.row} ${props.selected ? styles.rowActive : ""}`}
+      data-tooltip={props.tooltip}
+      data-tooltip-overflow={props.tooltipOverflow ? "true" : undefined}
+      onClick={(e) => props.onSelect(e)}
+    >
+      <span class={styles.rowText}>
+        <span class={styles.rowPrimary}>{props.primary}</span>
+        <Show when={secondary.toArray().length > 0}>
+          <span class={styles.rowSecondary}>{secondary()}</span>
+        </Show>
+      </span>
+      <Show when={end.toArray().length > 0}>
+        <span class={styles.rowEnd}>{end()}</span>
+      </Show>
+      <Show when={props.drill}>
+        <ChevronRight size={14} strokeWidth={1.85} class={styles.rowChevron} aria-hidden="true" />
+      </Show>
+    </button>
+  );
+}
+
+export function FileRow(props: {
+  path: string;
+  tooltip?: string;
+  tooltipOverflow?: boolean;
+  additions: number;
+  deletions: number;
+  tag: string | null;
+  selected: boolean;
+  tabbable: boolean;
+  drill: boolean;
+  onSelect: () => void;
+}) {
+  const parts = () => splitFilePath(props.path);
+  return (
+    <RailRow
+      itemKey={props.path}
+      selected={props.selected}
+      tabbable={props.tabbable}
+      drill={props.drill}
+      tooltip={props.tooltip ?? props.path}
+      tooltipOverflow={props.tooltipOverflow ?? !props.tooltip}
+      primary={<FileName name={parts().name} />}
+      secondary={parts().dir ? parts().dir.replace(/\/$/, "") : undefined}
+      end={
+        props.additions > 0 || props.deletions > 0 ? (
+          <DiffCounts additions={props.additions} deletions={props.deletions} />
+        ) : (
+          <Show when={props.tag}>{(tag) => <span class={styles.tag}>{tag()}</span>}</Show>
+        )
+      }
+      onSelect={() => props.onSelect()}
+    />
+  );
+}
+
+export function FileTitle(props: {
+  path: string;
+  oldPath?: string;
+  additions: number;
+  deletions: number;
+  tag: string | null;
+}) {
+  const parts = () => splitFilePath(props.path);
+  return (
+    <span class={styles.fileTitle}>
+      <span
+        class={styles.filePath}
+        data-tooltip={props.oldPath ? `${props.oldPath} → ${props.path}` : props.path}
+      >
+        <Show when={parts().dir}>{(dir) => <span class={styles.fileDir}>{dir()}</span>}</Show>
+        <FileName class={styles.fileName} name={parts().name} />
+      </span>
+      <span class={styles.fileMeta}>
+        <Show
+          when={props.additions > 0 || props.deletions > 0}
+          fallback={
+            <Show when={props.tag}>{(tag) => <span class={styles.tag}>{tag()}</span>}</Show>
+          }
+        >
+          <DiffCounts additions={props.additions} deletions={props.deletions} />
+        </Show>
+      </span>
+    </span>
+  );
+}

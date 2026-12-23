@@ -1,0 +1,84 @@
+import { createSignal, onCleanup } from "solid-js";
+import type { DialogFooterConfirm } from "../../components/ui/DialogFooter";
+
+export type SettingsCloseGuard = (reason: "escape" | "close", departing?: boolean) => boolean;
+export type RegisterCloseGuard = (guard: SettingsCloseGuard | null) => void;
+
+export function useCloseGuard(register: RegisterCloseGuard, guard: SettingsCloseGuard) {
+  register(guard);
+  onCleanup(() => register(null));
+}
+
+export function usePageCloseGuard(
+  register: RegisterCloseGuard,
+  page: { isNested: () => boolean; back: () => void },
+): RegisterCloseGuard {
+  let child: SettingsCloseGuard | null = null;
+  useCloseGuard(register, (reason, departing) => {
+    if (!page.isNested()) return false;
+    if (child?.(reason, departing)) return true;
+    if (reason !== "escape") return false;
+    page.back();
+    return true;
+  });
+  return (guard) => {
+    child = guard;
+  };
+}
+
+interface DirtyGuardInput {
+  saving: () => boolean;
+  dirty: () => boolean;
+  back: () => void;
+  close: () => void;
+}
+
+export function createDirtyGuard(input: DirtyGuardInput) {
+  const [held, setHeld] = createSignal<{ leave: () => void } | null>(null);
+  const keep = () => {
+    setHeld(null);
+  };
+
+  const hold = (leave: () => void): boolean => {
+    if (input.saving()) return true;
+    if (!input.dirty()) return false;
+    setHeld({ leave });
+    return true;
+  };
+
+  const back = () => {
+    if (!hold(input.back)) input.back();
+  };
+
+  const guard: SettingsCloseGuard = (reason) => {
+    if (reason === "close") return hold(input.close);
+    if (held() && !input.saving()) keep();
+    else back();
+    return true;
+  };
+
+  const confirm = (): DialogFooterConfirm | null => {
+    const pending = held();
+    return pending
+      ? discardChangesConfirm(keep, () => {
+          keep();
+          pending.leave();
+        })
+      : null;
+  };
+
+  return { back, guard, hold, keep, confirming: () => held() !== null, confirm };
+}
+
+export function discardChangesConfirm(
+  onKeep: () => void,
+  onConfirm: () => void,
+): DialogFooterConfirm {
+  return {
+    prompt: "Discard unsaved changes?",
+    keepLabel: "Keep editing",
+    confirmLabel: "Discard",
+    onKeep,
+    onConfirm,
+  };
+}

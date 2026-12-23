@@ -1,0 +1,128 @@
+import { createByteLru } from "../byteLru";
+import { fileBaseName, fileDirName, isAbsoluteFsPath, parseFileHref } from "../links";
+import type { RenDaemonClient } from "../daemon/daemon";
+
+export const MAX_REMOTE_IMAGE_BYTES = 8 * 1024 * 1024;
+export const REMOTE_IMAGE_CACHE_MAX_BYTES = 24 * 1024 * 1024;
+const REMOTE_IMAGE_TIMEOUT_MS = 20_000;
+const REMOTE_IMAGE_CACHE_LIMIT = 64;
+
+interface RemoteImageEntry {
+  url: string;
+  bytes: number;
+}
+
+const pinnedCounts = new Map<string, number>();
+const urlToKey = new Map<string, string>();
+
+const cache = createByteLru<RemoteImageEntry>({
+  maxBytes: REMOTE_IMAGE_CACHE_MAX_BYTES,
+  maxEntries: REMOTE_IMAGE_CACHE_LIMIT,
+  sizeOf: (entry) => entry.bytes,
+  isPinned: (key) => (pinnedCounts.get(key) ?? 0) > 0,
+  onEvict: (_key, entry) => {
+    if (urlToKey.get(entry.url) === _key) urlToKey.delete(entry.url);
+    if (typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(entry.url);
+    }
+  },
+});
+
+const inflight = new Map<string, Promise<string | null>>();
+
+export function extractLocalMediaPath(href: string): string | null {
+  const file = parseFileHref(href);
+  if (file) return file.path;
+  if (isAbsoluteFsPath(href)) return href;
+  return null;
+}
+
+function remoteImageKey(hostId: string, path: string): string {
+  return `${hostId}\0${path}`;
+}
+
+function pinRemoteImageKey(key: string): () => void {
+  pinnedCounts.set(key, (pinnedCounts.get(key) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const next = (pinnedCounts.get(key) ?? 0) - 1;
+    if (next <= 0) {
+      pinnedCounts.delete(key);
+      cache.prune();
+    } else {
+      pinnedCounts.set(key, next);
+    }
+  };
+}
+
+export function pinRemoteImage(hostId: string, path: string): () => void {
+  if (!hostId || !path) return () => {};
+  return pinRemoteImageKey(remoteImageKey(hostId, path));
+}
+
+export function pinRemoteImageUrl(url: string): () => void {
+  if (!url) return () => {};
+  const key = urlToKey.get(url);
+  if (!key) return () => {};
+  return pinRemoteImageKey(key);
+}
+
+export function peekRemoteImage(hostId: string, path: string): string | null {
+  return cache.get(remoteImageKey(hostId, path))?.url ?? null;
+}
+
+export function loadRemoteImage(
+  hostId: string,
+  path: string,
+  readFile: RenDaemonClient["readFile"] | null | undefined,
+): Promise<string | null> {
+  const cached = peekRemoteImage(hostId, path);
+  if (cached) return Promise.resolve(cached);
+  if (!readFile || !path) return Promise.resolve(null);
+  const key = remoteImageKey(hostId, path);
+  const existing = inflight.get(key);
+  if (existing) return existing;
+  const promise = readFile(
+    fileDirName(path),
+    fileBaseName(path),
+    undefined,
+    MAX_REMOTE_IMAGE_BYTES,
+    REMOTE_IMAGE_TIMEOUT_MS,
+  )
+    .then((result) => {
+      if (result.kind !== "image") return null;
+      if (result.bytes.byteLength > REMOTE_IMAGE_CACHE_MAX_BYTES) return null;
+      const blob = new Blob([result.bytes as BlobPart], { type: result.mime });
+      const size = blob.size || result.bytes.byteLength;
+      if (size > REMOTE_IMAGE_CACHE_MAX_BYTES) return null;
+      const url = URL.createObjectURL(blob);
+      if (!cache.set(key, { url, bytes: size })) {
+        if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
+        return null;
+      }
+      urlToKey.set(url, key);
+      return url;
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (inflight.get(key) === promise) inflight.delete(key);
+    });
+  inflight.set(key, promise);
+  return promise;
+}
+
+export function trimRemoteImageCache(targetBytes: number): number {
+  return cache.trim(targetBytes);
+}
+
+export function remoteImageCacheStats(): { entries: number; bytes: number } {
+  return { entries: cache.size, bytes: cache.bytes };
+}
+
+export function clearRemoteImageCache(): void {
+  cache.clear();
+  urlToKey.clear();
+  inflight.clear();
+}

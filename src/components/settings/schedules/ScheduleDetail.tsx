@@ -1,0 +1,427 @@
+import { createMemo, createSignal, onCleanup, Show, type Accessor } from "solid-js";
+import Check from "lucide-solid/icons/check";
+import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
+import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
+import { createArmConfirm } from "../../../lib/interaction/confirm";
+import { attachHoverGlide } from "../../../lib/motion/hoverGlide";
+import { Keyed } from "../../../lib/keyed";
+import {
+  resolveModelBrand,
+  resolveModelIconLabel,
+  type HarnessCatalogEntry,
+} from "../../../lib/harnesses/models";
+import type { RenDaemonClient } from "../../../lib/daemon/daemon";
+import { createDelayedPending } from "../../../lib/pending";
+import { describeProfileChoices } from "../../../lib/harnesses/profiles";
+import {
+  describeRepeats,
+  describeEnds,
+  describeNextRun,
+  foreignTimeZone,
+  formatRunTime,
+  formatTimeZone,
+  type Schedule,
+  type ScheduleRun,
+  type TimeContext,
+} from "../../../lib/settings/schedules";
+import type { ScheduleAction, SchedulesStore } from "../../../lib/settings/schedulesStore";
+import { attachScrollFade } from "../../../lib/motion/scrollFade";
+import { Disclosure } from "../../ui/Disclosure";
+import { DisclosureChevron } from "../../ui/DisclosureChevron";
+import { Markdown } from "../../ui/Markdown";
+import { AccountTag } from "../../ui/AccountTag";
+import { Button } from "../../ui/Button";
+import { LiveDot } from "../../ui/LiveDot";
+import { ModelIcon } from "../../ui/ModelIcon";
+import { DialogFooter } from "../../ui/DialogFooter";
+import { SectionHeader } from "../../ui/SectionHeader";
+import list from "../../ui/SettingsList.module.css";
+import { FailedGlyph } from "../../ui/StateGlyph";
+import { ArmedButton } from "../ArmedButton";
+import { FactList, FactRow } from "../SettingsParts";
+import styles from "./SchedulesSettings.module.css";
+import { LinkPreview } from "../../ui/LinkPreview";
+
+const RUNS_PAGE = 50;
+
+interface ScheduleDetailProps {
+  schedule: Schedule;
+  store: SchedulesStore;
+  time: TimeContext;
+  harnessCatalog: readonly HarnessCatalogEntry[];
+  alternateAccounts?: readonly RegisteredAlternateAccount[];
+  hostId: string | null;
+  readFile: RenDaemonClient["readFile"] | null;
+  canOpenThread: (threadId: string) => boolean;
+  onOpenThread: (threadId: string) => void;
+}
+
+function Prompt(props: { text: string }) {
+  const [expanded, setExpanded] = createSignal(false);
+  const [overflows, setOverflows] = createSignal(false);
+
+  const watchOverflow = (el: HTMLElement) => {
+    const observer = new ResizeObserver(() => {
+      if (!expanded()) setOverflows(el.scrollHeight > el.clientHeight + 1);
+    });
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
+  };
+
+  return (
+    <>
+      <p ref={watchOverflow} class={expanded() ? undefined : styles.promptClamped}>
+        {props.text}
+      </p>
+      <Show when={overflows()}>
+        <button
+          type="button"
+          class={styles.promptToggle}
+          aria-expanded={expanded()}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded() ? "Show less" : "Show all"}
+        </button>
+      </Show>
+    </>
+  );
+}
+
+function RunRow(props: {
+  run: ScheduleRun;
+  time: TimeContext;
+  hostId: string | null;
+  readFile: RenDaemonClient["readFile"] | null;
+  canOpenThread: (threadId: string) => boolean;
+  onOpenThread: (threadId: string) => void;
+}) {
+  const [expanded, setExpanded] = createSignal(false);
+  const failed = () => props.run.state === "failed";
+  const threadId = () =>
+    props.run.threadId && props.canOpenThread(props.run.threadId) ? props.run.threadId : null;
+  const when = () => (
+    <span class={styles.runTime}>{formatRunTime(props.run.startedAt, props.time)}</span>
+  );
+
+  return (
+    <Show
+      when={props.run.state !== "running"}
+      fallback={
+        <div class={styles.run}>
+          <span class={styles.runLead} aria-hidden="true" />
+          <div class={styles.runMain}>
+            <span class={styles.runHead}>
+              <span class={styles.runStatus}>
+                <LiveDot />
+              </span>
+              {when()}
+            </span>
+            <span class={styles.runSnippet}>Running</span>
+          </div>
+        </div>
+      }
+    >
+      <button
+        type="button"
+        class={styles.run}
+        aria-expanded={expanded()}
+        onClick={() => setExpanded((open) => !open)}
+      >
+        <span class={styles.runLead} aria-hidden="true">
+          <DisclosureChevron open={expanded()} />
+        </span>
+        <span class={styles.runMain}>
+          <span class={styles.runHead}>
+            <span
+              class={styles.runStatus}
+              role="img"
+              aria-label={failed() ? "Failed" : "Succeeded"}
+              data-tooltip={failed() ? "Failed" : "Succeeded"}
+            >
+              <Show
+                when={failed()}
+                fallback={
+                  <Check size={12} strokeWidth={2} class={styles.runCheck} aria-hidden="true" />
+                }
+              >
+                <FailedGlyph size={10} />
+              </Show>
+            </span>
+            {when()}
+          </span>
+          <span
+            class={`${styles.runSnippet} ${failed() ? styles.runSnippetFailed : ""}`}
+            data-tooltip={expanded() ? undefined : props.run.snippet}
+            data-tooltip-overflow="true"
+          >
+            {props.run.snippet}
+          </span>
+          <span class={styles.runDuration}>{props.run.duration}</span>
+        </span>
+      </button>
+      <Disclosure open={expanded()} class={styles.runDisclosure}>
+        <div class={styles.output} data-host-id={props.hostId ?? ""}>
+          <Show
+            when={!failed() && props.run.text}
+            fallback={
+              <p class={styles.outputText} data-selectable="true">
+                {props.run.text || props.run.snippet}
+              </p>
+            }
+          >
+            <Markdown
+              text={props.run.text}
+              compact
+              hostId={props.hostId}
+              readFile={props.readFile}
+            />
+          </Show>
+          <Show
+            when={threadId()}
+            fallback={
+              <Show when={!failed()}>
+                <span class={styles.outputNote}>Thread archived</span>
+              </Show>
+            }
+          >
+            {(id) => (
+              <Button
+                variant="secondary"
+                size="xs"
+                class={styles.outputButton}
+                onClick={() => props.onOpenThread(id())}
+              >
+                Open thread
+              </Button>
+            )}
+          </Show>
+        </div>
+      </Disclosure>
+    </Show>
+  );
+}
+
+export function ScheduleDetail(props: ScheduleDetailProps) {
+  let scrollEl: HTMLDivElement | undefined;
+  const { store } = props;
+  const [runLimit, setRunLimit] = createSignal(RUNS_PAGE);
+  const identity = createMemo(() =>
+    resolveHarnessIdentity(props.schedule.provider, props.harnessCatalog, props.alternateAccounts),
+  );
+  const choices = createMemo(() =>
+    describeProfileChoices(props.schedule, props.harnessCatalog, {
+      omitAccount: Boolean(identity().accountTag),
+      parentHarnessByAccountId: identity().parentHarnessByAccountId,
+    }),
+  );
+  const nextRun = createMemo(() => describeNextRun(props.schedule, props.time));
+  const cadence = createMemo(() => describeRepeats(props.schedule.cadence));
+
+  const pendingAction = () => {
+    const pending = store.pending();
+    return pending?.id === props.schedule.id ? pending.action : null;
+  };
+  const actionSlow = createDelayedPending(() => pendingAction() !== null);
+  const shownAction = () => (actionSlow() ? pendingAction() : null);
+  const startSlow = createDelayedPending(() => store.startingId() === props.schedule.id);
+  const loadingRunsSlow = createDelayedPending(() => store.loadingRunsId() === props.schedule.id);
+  const isBusy = () =>
+    !store.connected() || store.pending() !== null || store.startingId() !== null;
+  const isFinished = () => props.schedule.status === "completed";
+  const isPaused = () => props.schedule.status === "paused";
+
+  const act = async (action: ScheduleAction, button: HTMLButtonElement | undefined) => {
+    await store.act(props.schedule.id, action);
+    if (document.activeElement === document.body) button?.focus({ preventScroll: true });
+  };
+
+  const showEarlierRuns = async () => {
+    const shown = Math.min(props.schedule.runs.length, runLimit());
+    if (props.schedule.hasEarlierRuns && !(await store.loadEarlierRuns(props.schedule.id))) return;
+    setRunLimit(shown + RUNS_PAGE);
+  };
+
+  let deleteEl: HTMLButtonElement | undefined;
+  const confirmDelete = createArmConfirm({
+    targetKey: () => props.schedule.id,
+    onConfirm: () => void act("delete", deleteEl),
+  });
+  const deleting = () => pendingAction() === "delete";
+  const pauseLabel = () => {
+    if (pendingAction() === "pause") return "Pause";
+    return isPaused() || pendingAction() === "resume" ? "Resume" : "Pause";
+  };
+
+  const renderRun = (run: Accessor<ScheduleRun>) => (
+    <div role="listitem" class={styles.runItem}>
+      <RunRow
+        run={run()}
+        time={props.time}
+        hostId={props.hostId}
+        readFile={props.readFile}
+        canOpenThread={props.canOpenThread}
+        onOpenThread={props.onOpenThread}
+      />
+    </div>
+  );
+
+  return (
+    <>
+      <LinkPreview root={() => scrollEl} />
+      <div
+        ref={(el) => {
+          scrollEl = el;
+          attachScrollFade(el);
+        }}
+        class={styles.scroll}
+      >
+        <div class={styles.detail}>
+          <div class={list.groupCard}>
+            <FactList>
+              <FactRow label="Prompt">
+                <Prompt text={props.schedule.prompt} />
+              </FactRow>
+              <FactRow label="Next run">
+                <span class={`${styles.factLine} ${styles.factLineWrap}`}>
+                  <span>{nextRun().text}</span>
+                  <Show when={nextRun().side}>
+                    {(side) => <span class={styles.side}>{side()}</span>}
+                  </Show>
+                </span>
+              </FactRow>
+              <FactRow label="Repeats">
+                <span class={`${styles.factLine} ${styles.factLineWrap}`}>
+                  <Show
+                    when={cadence().label !== cadence().source}
+                    fallback={<span class={styles.mono}>{cadence().label}</span>}
+                  >
+                    <span>{cadence().label}</span>
+                    <Show when={cadence().source}>
+                      {(source) => <span class={`${styles.side} ${styles.mono}`}>{source()}</span>}
+                    </Show>
+                  </Show>
+                </span>
+              </FactRow>
+              <Show when={foreignTimeZone(props.schedule.cadence, props.time)}>
+                {(zone) => <FactRow label="Time zone">{formatTimeZone(zone())}</FactRow>}
+              </Show>
+              <Show when={describeEnds(props.schedule, props.time)}>
+                {(ends) => <FactRow label="Ends">{ends()}</FactRow>}
+              </Show>
+              <FactRow label="Model">
+                <span class={`${styles.factLine} ${styles.factLineWrap}`}>
+                  <span class={styles.modelValue}>
+                    <ModelIcon
+                      brand={resolveModelBrand(
+                        props.schedule.model,
+                        props.schedule.provider,
+                        identity().parentHarnessByAccountId,
+                      )}
+                      label={resolveModelIconLabel(
+                        props.harnessCatalog,
+                        props.schedule.provider,
+                        props.schedule.model,
+                        identity().parentHarnessByAccountId,
+                      )}
+                      size={14}
+                      class={styles.modelIcon}
+                    />
+                    <span>
+                      {[choices().model ?? "Harness default", choices().reasoning]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </span>
+                  </span>
+                  <span class={styles.sideGroup}>
+                    <span class={styles.side}>{choices().harness}</span>
+                    <AccountTag label={identity().accountTag} />
+                  </span>
+                </span>
+              </FactRow>
+              <FactRow label="Location">
+                <span class={styles.factLine}>
+                  <span
+                    class={`${styles.value} ${styles.path}`}
+                    data-tooltip={props.schedule.path}
+                    data-tooltip-overflow="true"
+                  >
+                    <bdi>{props.schedule.path}</bdi>
+                  </span>
+                  <span class={styles.side}>
+                    {props.schedule.usesWorktree ? "New worktree" : "Main checkout"}
+                  </span>
+                </span>
+              </FactRow>
+              <FactRow label="When done">
+                {props.schedule.archivesThread ? "Archive thread" : "Keep thread"}
+              </FactRow>
+            </FactList>
+          </div>
+          <SectionHeader as="h3" class={styles.sectionTitle}>
+            Runs
+          </SectionHeader>
+          <Show
+            when={props.schedule.runs.length > 0}
+            fallback={<p class={styles.noRuns}>No runs yet</p>}
+          >
+            <div
+              ref={(el) => attachHoverGlide(el, { rows: `button.${styles.run}` })}
+              role="list"
+              aria-label="Runs"
+            >
+              <Keyed each={props.schedule.runs.slice(0, runLimit())} by={(run) => run.id}>
+                {renderRun}
+              </Keyed>
+            </div>
+            <Show when={props.schedule.hasEarlierRuns || props.schedule.runs.length > runLimit()}>
+              <Button
+                class={styles.moreRuns}
+                disabled={props.schedule.hasEarlierRuns && !store.connected()}
+                pending={loadingRunsSlow()}
+                onClick={() => void showEarlierRuns()}
+              >
+                Show earlier runs
+              </Button>
+            </Show>
+          </Show>
+        </div>
+      </div>
+      <DialogFooter
+        start={
+          <ArmedButton
+            ref={(el) => {
+              deleteEl = el;
+            }}
+            disabled={isBusy()}
+            pending={deleting() && actionSlow()}
+            confirm={confirmDelete}
+            armKey={props.schedule.id}
+            label="Delete"
+            confirmLabel="Confirm delete"
+            acting={deleting()}
+          />
+        }
+      >
+        <Show when={!isFinished()}>
+          <Button
+            size="sm"
+            disabled={isBusy()}
+            pending={shownAction() === "pause" || shownAction() === "resume"}
+            onClick={(e) => void act(isPaused() ? "resume" : "pause", e.currentTarget)}
+          >
+            {pauseLabel()}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={isBusy() || props.schedule.isRunning || store.startingId() !== null}
+            pending={startSlow()}
+            onClick={() => void store.runNow(props.schedule.id)}
+          >
+            Run now
+          </Button>
+        </Show>
+      </DialogFooter>
+    </>
+  );
+}

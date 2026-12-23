@@ -1,0 +1,123 @@
+import { batch, createRoot, createSignal } from "solid-js";
+import type { RenAgent, RenWorkspace } from "@ren/client";
+import { afterEach, describe, expect, it } from "vitest";
+import type { DaemonConnState } from "../daemon/daemon";
+import type { PeerChannel } from "../daemon/hostPool";
+import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
+import { createSelectedThread } from "./selectedThread";
+
+const REMOTE = "srv_gpu:t1";
+const thread = (id: string, workspaceId: string | null = null) =>
+  ({ id, workspaceId }) as unknown as RenAgent;
+const location = (id: string) => ({ id }) as unknown as RenWorkspace;
+
+let dispose = () => {};
+afterEach(() => dispose());
+
+function setup() {
+  return createRoot((d) => {
+    dispose = d;
+    const [selectedId, setSelectedId] = createSignal<string | null>(REMOTE);
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const [threads, setThreads] = createSignal([
+      thread("a", "wa"),
+      thread(REMOTE, "srv_gpu:w1"),
+      thread("srv_gpu:t2"),
+    ]);
+    const [locations, setLocations] = createSignal([location("wa"), location("srv_gpu:w1")]);
+    const [channel, setChannel] = createSignal<PeerChannel | null>(
+      fakePeer("srv_gpu", {} as never),
+    );
+    const [pending, setPending] = createSignal(false);
+    const [newThreadOpen, setNewThreadOpen] = createSignal(false);
+    const selected = createSelectedThread({
+      daemon: {
+        ...fakeDaemon({ hostPool: fakeHostPool({ getChannel: channel, isPeerPending: pending }) }),
+        selectedId,
+        connState,
+      },
+      newThread: { visibleThreads: threads, visibleLocations: locations, newThreadOpen },
+    });
+    const dropHost = () =>
+      batch(() => {
+        setChannel(null);
+        setThreads((all) => all.filter((t) => !t.id.startsWith("srv_gpu:")));
+        setLocations((all) => all.filter((w) => !w.id.startsWith("srv_gpu:")));
+      });
+    return {
+      selected,
+      dropHost,
+      setSelectedId,
+      setConnState,
+      setThreads,
+      setLocations,
+      setChannel,
+      setPending,
+      setNewThreadOpen,
+    };
+  });
+}
+
+describe("createSelectedThread", () => {
+  it("keeps a remote thread and its location while the host is offline, then follows the live copy again", () => {
+    const { selected, dropHost, setChannel, setThreads, setLocations } = setup();
+    expect([selected.thread()?.id, selected.location()?.id, selected.remoteHostId()]).toEqual([
+      REMOTE,
+      "srv_gpu:w1",
+      "srv_gpu",
+    ]);
+    dropHost();
+    expect(selected.hostOffline()).toBe(true);
+    expect([selected.thread()?.id, selected.location()?.id]).toEqual([REMOTE, "srv_gpu:w1"]);
+
+    const back = thread(REMOTE, "srv_gpu:w2");
+    batch(() => {
+      setChannel(fakePeer("srv_gpu", {} as never));
+      setThreads([back]);
+      setLocations([location("srv_gpu:w2")]);
+    });
+    expect(selected.hostOffline()).toBe(false);
+    expect(selected.thread()).toBe(back);
+    expect(selected.location()?.id).toBe("srv_gpu:w2");
+  });
+
+  it("keeps the retained copy while the host is pending and drops it once the host is back without the thread", () => {
+    const { selected, setPending, setThreads } = setup();
+    batch(() => {
+      setPending(true);
+      setThreads([]);
+    });
+    expect(selected.hostOffline()).toBe(false);
+    expect(selected.thread()?.id).toBe(REMOTE);
+    setPending(false);
+    expect([selected.thread(), selected.location()]).toEqual([null, null]);
+  });
+
+  it("never shows one thread's retained copy for another, or retains a primary host thread", () => {
+    const { selected, dropHost, setSelectedId, setThreads } = setup();
+    dropHost();
+    setSelectedId("srv_gpu:t2");
+    expect(selected.thread()).toBeNull();
+    setSelectedId(REMOTE);
+    expect(selected.thread()).toBeNull();
+    setSelectedId("a");
+    expect([selected.thread()?.id, selected.location()?.id, selected.remoteHostId()]).toEqual([
+      "a",
+      "wa",
+      null,
+    ]);
+    setThreads([]);
+    expect(selected.thread()).toBeNull();
+  });
+
+  it("reports a remote host as offline only while connected to the primary host and outside a new thread", () => {
+    const { selected, dropHost, setConnState, setNewThreadOpen } = setup();
+    dropHost();
+    setConnState("reconnecting");
+    expect(selected.hostOffline()).toBe(false);
+    setConnState("connected");
+    expect(selected.hostOffline()).toBe(true);
+    setNewThreadOpen(true);
+    expect([selected.hostOffline(), selected.remoteHostId()]).toEqual([false, null]);
+  });
+});

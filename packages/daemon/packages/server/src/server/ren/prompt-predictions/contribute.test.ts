@@ -1,0 +1,127 @@
+import type { PluginHookAgent, PluginServerContext, PluginTurnOutcome } from "@ren/plugin/server";
+import { describe, expect, it, vi } from "vitest";
+
+const generatePromptPredictions = vi.hoisted(() => vi.fn());
+vi.mock("./predictor.js", async (load) => ({
+  ...(await load<typeof import("./predictor.js")>()),
+  generatePromptPredictions,
+}));
+
+const { createPromptPredictions } = await import("./contribute.js");
+
+type BeforeHook = (event: { agent: PluginHookAgent; turnId: string | null }) => Promise<void>;
+type AfterHook = (
+  event: { agent: PluginHookAgent; turnId: string | null; outcome: PluginTurnOutcome },
+  context: { ren: unknown }
+) => Promise<void>;
+
+type RpcHandler = (input: unknown, context: { ren: unknown }) => Promise<unknown>;
+
+const autoSnapshot = {
+  entries: [
+    { provider: "claude", enabled: true, models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5" }], modes: [] },
+  ],
+};
+const snapshotRen = { providers: { waitForReady: async () => autoSnapshot, snapshot: async () => autoSnapshot } };
+
+function mount() {
+  let beforeHook: BeforeHook | null = null;
+  let afterHook: AfterHook | null = null;
+  const removeBefore = vi.fn();
+  const removeAfter = vi.fn();
+  const rpcs = new Map<string, RpcHandler>();
+  const server = {
+    handle: (rpc: { name: string }, handler: RpcHandler) => {
+      rpcs.set(rpc.name, handler);
+      return () => undefined;
+    },
+    addHook: (name: string, handler: unknown) => {
+      if (name === "agent.turn.before") {
+        beforeHook = handler as BeforeHook;
+        return removeBefore;
+      }
+      if (name === "agent.turn.after") {
+        afterHook = handler as AfterHook;
+        return removeAfter;
+      }
+      throw new Error(`unexpected hook ${name}`);
+    },
+  } as unknown as PluginServerContext;
+  const dispose = createPromptPredictions({ deleteThread: async () => undefined })(server) as () => Promise<void>;
+  const makeAgent = (agent: Partial<PluginHookAgent> = {}): PluginHookAgent => ({
+    id: "t1",
+    workspaceId: "w1",
+    parentAgentId: null,
+    provider: "claude",
+    cwd: "/repo",
+    title: "test",
+    background: false,
+    metadata: {},
+    ...agent,
+  });
+  return {
+    fireBefore: (agent: Partial<PluginHookAgent> = {}) =>
+      beforeHook!({ agent: makeAgent(agent), turnId: "turn-2" }),
+    fireAfter: (
+      agent: Partial<PluginHookAgent> = {},
+      outcome: PluginTurnOutcome = { kind: "completed" }
+    ) => afterHook!({ agent: makeAgent(agent), turnId: "turn-1", outcome }, { ren: {} }),
+    dispose,
+    removeBefore,
+    removeAfter,
+    rpcs,
+  };
+}
+
+describe("prompt predictions plugin hooks", () => {
+  it("answers the auto RPC with the model its next prediction would use", async () => {
+    const { rpcs, dispose } = mount();
+    expect(await rpcs.get("auto")!({}, { ren: snapshotRen })).toEqual({
+      kind: "model",
+      provider: "claude",
+      model: "claude-haiku-5-5",
+    });
+    await dispose();
+  });
+
+  it("skips background, subagent, and non-completed turns", async () => {
+    generatePromptPredictions.mockReset();
+    const { fireAfter } = mount();
+    await fireAfter({ background: true });
+    await fireAfter({ parentAgentId: "parent-1" });
+    await fireAfter({}, { kind: "canceled", reason: "user" });
+    expect(generatePromptPredictions).not.toHaveBeenCalled();
+  });
+
+  it("aborts stale in-flight predictions when a newer turn starts and tears down on dispose", async () => {
+    generatePromptPredictions.mockReset();
+    const signals: AbortSignal[] = [];
+    const staleChecks: Array<() => boolean> = [];
+    generatePromptPredictions.mockImplementation(
+      (_agent, _turnId, _ren, _helper, _store, signal: AbortSignal, isStale: () => boolean) => {
+        signals.push(signal);
+        staleChecks.push(isStale);
+        return new Promise(() => {});
+      }
+    );
+    const { fireBefore, fireAfter, dispose, removeBefore, removeAfter } = mount();
+
+    await fireAfter({});
+    expect(signals).toHaveLength(1);
+    expect(signals[0].aborted).toBe(false);
+    expect(staleChecks[0]()).toBe(false);
+
+    await fireBefore({});
+    expect(signals[0].aborted).toBe(true);
+    expect(staleChecks[0]()).toBe(true);
+
+    await fireAfter({});
+    expect(signals).toHaveLength(2);
+    expect(signals[1].aborted).toBe(false);
+
+    await expect(dispose()).resolves.toBeUndefined();
+    expect(removeBefore).toHaveBeenCalled();
+    expect(removeAfter).toHaveBeenCalled();
+    expect(signals[1].aborted).toBe(true);
+  });
+});

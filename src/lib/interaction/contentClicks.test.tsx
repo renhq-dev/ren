@@ -1,0 +1,87 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createContentClicks } from "./contentClicks";
+
+afterEach(() => document.body.replaceChildren());
+
+const press = (
+  html: string,
+  selector: string,
+  handler: "onMainClick" | "onDialogClick" = "onMainClick",
+) => {
+  document.body.innerHTML = html;
+  const openFilePreview = vi.fn();
+  const openLightbox = vi.fn();
+  const clicks = createContentClicks({ stageHostId: () => "stage", openFilePreview, openLightbox });
+  const target = document.body.querySelector(selector)!;
+  target.addEventListener("click", (e) => {
+    clicks[handler](e as MouseEvent);
+    e.preventDefault();
+  });
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  return { openFilePreview, openLightbox };
+};
+
+describe("createContentClicks", () => {
+  it("reads a file from the host its content came from, or the open thread's host when nothing says", () => {
+    const chip =
+      '<span data-file-path="/a.ts" data-file-line="3" data-file-line-end="9"><b>a.ts</b></span>';
+    const lines = { path: "/a.ts", line: 3, endLine: 9 };
+    expect(
+      press(`<div data-host-id="gpu">${chip}</div>`, "b").openFilePreview,
+    ).toHaveBeenCalledWith({ ...lines, hostId: "gpu", local: false });
+    expect(press(`<div data-host-id="">${chip}</div>`, "b").openFilePreview).toHaveBeenCalledWith({
+      ...lines,
+      hostId: null,
+      local: true,
+    });
+    expect(press(chip, "b").openFilePreview).toHaveBeenCalledWith({
+      ...lines,
+      hostId: "stage",
+      local: false,
+    });
+  });
+
+  it("opens image file links in the lightbox from the main pane and dialogs, with their own host", () => {
+    const chip = (path: string) => `<button data-file-path="${path}"><b>file</b></button>`;
+    const open = (path: string, host: string | null, handler: "onMainClick" | "onDialogClick") =>
+      press(
+        host === null ? chip(path) : `<div data-host-id="${host}">${chip(path)}</div>`,
+        "b",
+        handler,
+      );
+    for (const handler of ["onMainClick", "onDialogClick"] as const) {
+      for (const name of ["a.png", "a.JPG", "a.jpeg", "a.gif", "a.webp", "a.svg"]) {
+        const { openFilePreview, openLightbox } = open(`/shots/${name}`, "", handler);
+        expect(openFilePreview).not.toHaveBeenCalled();
+        expect(openLightbox).toHaveBeenCalledWith({
+          items: [
+            { src: "", alt: name, file: { path: `/shots/${name}`, hostId: null, local: true } },
+          ],
+          index: 0,
+        });
+      }
+      const fileOf = (host: string | null) =>
+        open("/a.png", host, handler).openLightbox.mock.calls[0][0].items[0].file;
+      expect(fileOf("gpu")).toEqual({ path: "/a.png", hostId: "gpu", local: false });
+      expect(fileOf(null)).toEqual({ path: "/a.png", hostId: "stage", local: false });
+      for (const path of ["/a.avif", "/a.bmp", "/a.mp4", "/a.ts", "/png", "/.png"]) {
+        const { openFilePreview, openLightbox } = open(path, "", handler);
+        expect(openFilePreview).toHaveBeenCalledTimes(1);
+        expect(openLightbox).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  it("opens zoomable and message images from the main pane only, and leaves linked ones to the link", () => {
+    const zoomable = '<img src="/a.png" data-zoomable="true">';
+    expect(press(zoomable, "img").openLightbox).toHaveBeenCalledTimes(1);
+    expect(
+      press('<p data-selectable="true"><img src="/a.png"></p>', "img").openLightbox,
+    ).toHaveBeenCalledTimes(1);
+    expect(press('<img src="/a.png">', "img").openLightbox).not.toHaveBeenCalled();
+    expect(
+      press(`<a href="https://example.com">${zoomable}</a>`, "img").openLightbox,
+    ).not.toHaveBeenCalled();
+    expect(press(zoomable, "img", "onDialogClick").openLightbox).not.toHaveBeenCalled();
+  });
+});

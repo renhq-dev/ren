@@ -1,0 +1,43 @@
+ren
+Copyright 2026 Hector Garcia
+
+This product includes software derived from Paseo
+(https://github.com/getpaseo/paseo).
+Copyright (c) 2025-present Mohamed Boudra and Paseo contributors
+
+Paseo is licensed under the Apache License, Version 2.0. A copy of the license,
+with Paseo's original copyright notice, is in packages/daemon/LICENSE.
+
+The derived software is in packages/daemon/. It has been modified and renamed
+for ren; packages/daemon/UPSTREAM.md records the upstream version it is based on
+and how it differs.
+
+The @renhq/daemon npm package bundles the JavaScript of
+@anthropic-ai/claude-agent-sdk (https://github.com/anthropics/claude-agent-sdk-typescript),
+without its platform binaries. Copyright Anthropic PBC. All rights reserved; use is subject to
+Anthropic's terms in the original LICENSE.md, kept inside the bundled package.
+
+The @renhq/daemon npm package also bundles a tree-shaken build of the Promise
+client from @opencode/client (https://github.com/anomalyco/opencode), licensed
+under the MIT License.
+Copyright (c) 2025 opencode
+
+It is provided under the following MIT License terms:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

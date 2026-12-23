@@ -1,0 +1,1098 @@
+import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDraftOptions } from "./newThreadOptions";
+import {
+  cancelUpload,
+  settleImage,
+  settleUpload,
+  startImages,
+  startUploads,
+  type FileDraft,
+} from "../composer/fileAttachments";
+import type { ImageAttachment } from "../composer/images";
+import type { HarnessCatalogEntry } from "../harnesses/models";
+import {
+  createEmptyNewThreadDraft,
+  createNewThreadStore,
+  loadNewThreadDraft,
+  NEW_THREAD_DRAFT_STORAGE_KEY,
+  saveNewThreadDraft,
+} from "./newThreadStore";
+import { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "./firstRun";
+import { createOptimisticStore } from "../composer/optimistic";
+import { verifiedOptions } from "../harnesses/options";
+import type { CreateThreadOptions, DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { toHostKey } from "../daemon/hostRef";
+import type { Profile } from "../harnesses/profiles";
+import type { QueueAttachment } from "../composer/queue";
+import { setProjectDefault } from "../sidebar/sidebar";
+import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
+import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
+
+const catalog: HarnessCatalogEntry[] = [
+  {
+    provider: "claude",
+    label: "Claude",
+    models: [
+      { id: "opus", label: "Opus", isDefault: true, thinkingOptions: [] },
+      { id: "opus-next", label: "Opus Next", thinkingOptions: [] },
+      { id: "haiku", label: "Haiku", thinkingOptions: [] },
+    ],
+    modes: [{ id: "plan", label: "Plan" }],
+    defaultModeId: "plan",
+  },
+  {
+    provider: "codex",
+    label: "Codex",
+    models: [
+      { id: "gpt", label: "GPT", isDefault: true, thinkingOptions: [] },
+      {
+        id: "gpt-next",
+        label: "GPT Next",
+        defaultThinkingOptionId: "low",
+        thinkingOptions: [
+          { id: "low", label: "Low" },
+          { id: "deep", label: "Deep" },
+        ],
+      },
+    ],
+    modes: [
+      { id: "ask", label: "Ask" },
+      { id: "full", label: "Full" },
+    ],
+    defaultModeId: "ask",
+  },
+];
+
+const project = {
+  projectId: "p1",
+  projectDisplayName: "ren",
+  projectRootPath: "/ren",
+  projectKind: "git",
+} as RenProject;
+const workspace = (id: string, projectId = "p1") =>
+  ({
+    id,
+    projectId,
+    projectDisplayName: "ren",
+    projectRootPath: "/ren",
+    projectKind: "git",
+    workspaceKind: "worktree",
+    workspaceDirectory: `/ren/${id}`,
+    branch: id,
+  }) as RenWorkspace;
+const agent = (id: string, overrides: Partial<RenAgent> = {}) =>
+  ({
+    id,
+    title: id,
+    provider: "claude",
+    model: "haiku",
+    workspaceId: "w1",
+    status: "idle",
+    updatedAt: "2026-12-14T00:00:00.000Z",
+    ...overrides,
+  }) as RenAgent;
+const image = (id: string): ImageAttachment => ({
+  id,
+  name: `${id}.png`,
+  mimeType: "image/png",
+  previewUrl: `data:image/png;base64,${id}`,
+  size: 3,
+  uploaded: null,
+});
+const uploadedImage = (id: string) => ({
+  type: "uploaded_file" as const,
+  id: `upload_${id}`,
+  fileName: `${id}.png`,
+  mimeType: "image/png",
+  size: 3,
+  path: `/uploads/upload_${id}/${id}.png`,
+});
+const pendingUpload = (id: string) => ({
+  id,
+  fileName: `${id}.pdf`,
+  mimeType: "application/pdf",
+  size: 10,
+});
+const uploadedFile = (id: string): QueueAttachment => ({
+  type: "uploaded_file",
+  path: `/uploads/${id}.pdf`,
+  ...pendingUpload(id),
+});
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const hostClient = (entries: HarnessCatalogEntry[]) =>
+  ({
+    providers: {
+      subscribe: () => () => {},
+      snapshot: async () => ({
+        entries: entries.map((entry) => ({ ...entry, status: "ready", enabled: true })),
+      }),
+    },
+  }) as unknown as RenDaemonClient;
+
+let disposeControls = () => {};
+
+function setup(
+  opts: {
+    initialCatalog?: HarnessCatalogEntry[];
+    initialProjects?: RenProject[];
+    initialWorkspaces?: RenWorkspace[];
+    initialSidebar?: Partial<SidebarState>;
+    initialAgents?: RenAgent[];
+    initialSelected?: string | null;
+    remoteCatalog?: HarnessCatalogEntry[];
+  } = {},
+) {
+  return createRoot((dispose) => {
+    const [agents, setAgents] = createSignal<RenAgent[]>(opts.initialAgents ?? [agent("a1")]);
+    const [workspaces, setWorkspaces] = createSignal(opts.initialWorkspaces ?? [workspace("w1")]);
+    const [selectedId, setSelectedId] = createSignal<string | null>(
+      opts.initialSelected === undefined ? "a1" : opts.initialSelected,
+    );
+    const [sidebarState, setSidebarState] = createSignal<SidebarState>({
+      ...DEFAULT_SIDEBAR_STATE,
+      folders: [{ id: "f1", name: "Work" }],
+      ...opts.initialSidebar,
+    });
+    const [profiles, setProfiles] = createSignal<Profile[]>([]);
+    const [harnesses, setHarnesses] = createSignal<HarnessCatalogEntry[]>(
+      opts.initialCatalog ?? catalog,
+    );
+    const [harnessesSettled, setHarnessesSettled] = createSignal(true);
+    const [locationsSettled, setLocationsSettled] = createSignal(true);
+    const [projects, setProjects] = createSignal(opts.initialProjects ?? [project]);
+    const [remoteProjects, setRemoteProjects] = createSignal<RenProject[]>([]);
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const expandFolder = vi.fn();
+    const expandSection = vi.fn();
+    const calls: Array<{
+      options: CreateThreadOptions;
+      resolve: () => void;
+      reject: (err: Error) => void;
+    }> = [];
+    const optimistic = createOptimisticStore();
+    const peers = opts.remoteCatalog
+      ? [fakePeer("srv_gpu", hostClient(opts.remoteCatalog), { projects: remoteProjects })]
+      : [];
+    const store = createNewThreadStore({
+      daemon: fakeDaemon({
+        getClient: () => hostClient([]),
+        hostPool: fakeHostPool({ connectedChannels: () => peers }),
+        threads: agents,
+        locations: workspaces,
+        projects,
+        profiles: fakeProfiles({ list: profiles }),
+        connState,
+        selectedId,
+        setSelectedId,
+        createThread: (options) =>
+          new Promise<void>((resolve, reject) => calls.push({ options, resolve, reject })),
+      }),
+      sidebar: {
+        state: sidebarState,
+        mutate: (updater) => void setSidebarState(updater),
+        expandFolder,
+        expandSection,
+      },
+      optimistic,
+      harnessCatalog: harnesses,
+      harnessesSettled,
+      locationsSettled,
+      fallbackThreadId: () => agents()[0]?.id ?? null,
+    });
+    const startThread = (text: string) => {
+      store.openDraft();
+      store.composerDraft()!.onTextChange(text);
+      void store.composerDraft()!.onSubmit();
+      return calls.at(-1)!;
+    };
+    return {
+      store,
+      calls,
+      expandFolder,
+      expandSection,
+      optimistic,
+      sidebarState,
+      setSidebarState,
+      setProfiles,
+      setHarnesses,
+      setHarnessesSettled,
+      setLocationsSettled,
+      setProjects,
+      setRemoteProjects,
+      setConnState,
+      setAgents,
+      setWorkspaces,
+      selectedId,
+      setSelectedId,
+      startThread,
+      dispose: () => {
+        optimistic.dispose();
+        dispose();
+      },
+    };
+  });
+}
+
+describe("newThreadStore", () => {
+  let ctx: ReturnType<typeof setup>;
+  beforeEach(() => {
+    const map = new Map<string, string>();
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => void map.set(k, v),
+      removeItem: (k: string) => void map.delete(k),
+    });
+    ctx = setup();
+  });
+  afterEach(() => {
+    disposeControls();
+    ctx.dispose();
+    vi.unstubAllGlobals();
+  });
+
+  it("blocks draft submission until projects/locations/harnesses settle and rejects removed worktrees or harnesses", async () => {
+    ctx.store.openDraft();
+    ctx.setProjects([]);
+    ctx.setWorkspaces([]);
+    ctx.setLocationsSettled(false);
+    expect(ctx.store.needsProject()).toBe(false);
+    ctx.setLocationsSettled(true);
+    expect(ctx.store.needsProject()).toBe(true);
+    ctx.setConnState("reconnecting");
+    expect(ctx.store.needsProject()).toBe(false);
+
+    ctx.setConnState("connected");
+    ctx.setProjects([project]);
+    ctx.setWorkspaces([workspace("w1"), workspace("w2")]);
+    ctx.store.selectLocation({
+      kind: "workspace",
+      workspaceId: "w2",
+      projectId: "p1",
+      label: "ren / w2",
+    });
+    ctx.store.composerDraft()!.onTextChange("Keep me");
+    ctx.setWorkspaces([workspace("w1")]);
+    expect(ctx.store.composerDraft()!.issue?.field).toBe("location");
+    await ctx.store.composerDraft()!.onSubmit();
+    expect(ctx.calls).toHaveLength(0);
+
+    ctx.store.selectLocation({
+      kind: "workspace",
+      workspaceId: "w1",
+      projectId: "p1",
+      label: "ren / w1",
+    });
+    ctx.store.composerDraft()!.onModelChange("codex", "gpt");
+    ctx.setHarnesses([catalog[0]]);
+    expect(ctx.store.composerDraft()!.issue?.field).toBe("harness");
+    await ctx.store.composerDraft()!.onSubmit();
+    expect(ctx.calls).toHaveLength(0);
+  });
+
+  it("withholds unverified carried options after reload until controls load", async () => {
+    ctx.store.openDraft();
+    ctx.store.composerDraft()!.onModelChange(null, "opus");
+    ctx.store.composerDraft()!.onTextChange("Ship it");
+    ctx.store.composerDraft()!.onOptionsChange({ fast_mode: true });
+    ctx.store.composerDraft()!.onModelChange(null, "haiku");
+    const saved = localStorage.getItem(NEW_THREAD_DRAFT_STORAGE_KEY)!;
+
+    ctx.dispose();
+    localStorage.setItem(NEW_THREAD_DRAFT_STORAGE_KEY, saved);
+    ctx = setup();
+    ctx.store.openDraft();
+    expect(verifiedOptions(ctx.store.composerDraft()!)).toBeNull();
+    void ctx.store.composerDraft()!.onSubmit();
+    expect(ctx.calls[0].options.options).toBeNull();
+
+    ctx.dispose();
+    localStorage.setItem(NEW_THREAD_DRAFT_STORAGE_KEY, saved);
+    ctx = setup();
+    ctx.store.openDraft();
+    const settleList = createRoot((dispose) => {
+      disposeControls = dispose;
+      let res!: (v: unknown) => void;
+      createDraftOptions({
+        client: () =>
+          ({ providers: { listControls: () => new Promise((r) => (res = r)) } }) as never,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        target: ctx.store.composerDraft,
+        onOptionsChange: (o) => ctx.store.composerDraft()!.onOptionsChange(o),
+      });
+      return (controls: unknown[]) => res({ controls });
+    });
+    settleList([{ type: "toggle", key: "ultracode", label: "Ultracode" }]);
+    await settle();
+    expect(ctx.store.composerDraft()!.carriesOptions).toBe(false);
+  });
+
+  it("keeps project default base branches dynamic and retries failed creates in their created worktree with the same ids", async () => {
+    ctx.setProjects([{ ...project, projectDefaultBaseBranch: "develop" }]);
+    ctx.store.openDraft();
+    ctx.store.selectLocation({ kind: "worktree", projectId: "p1", label: "ren" });
+    expect(ctx.store.draftWorktreeOptions()).toBeNull();
+    ctx.setProjects([{ ...project, projectDefaultBaseBranch: "release" }]);
+    expect(ctx.store.worktreeOptions()).toEqual({ mode: "branch-off", baseBranch: "release" });
+
+    const first = ctx.startThread("Fix it");
+    first.options.onLocationCreated("w9");
+    first.reject(new Error("offline"));
+    await settle();
+    expect(ctx.store.selectedPending()).toMatchObject({ phase: "failed", error: "offline" });
+    ctx.store.selectedPending()!.onRetry!();
+    expect(ctx.calls[1].options).toMatchObject({
+      mode: "reuse",
+      locationId: "w9",
+      rawThreadId: first.options.rawThreadId,
+      clientMessageId: first.options.clientMessageId,
+    });
+  });
+
+  it("opens a draft's folder and keeps the sent thread leading there until it moves", async () => {
+    ctx.store.openDraft("", "f1");
+    expect([ctx.store.folderId(), ctx.expandFolder.mock.calls]).toEqual(["f1", [["f1"]]]);
+    const { options, resolve } = ctx.startThread("Ship it");
+    const id = options.rawThreadId;
+    expect(ctx.store.selectedPending()?.input.details).toMatchObject({ projectId: "p1" });
+    expect([ctx.store.effectiveSidebarState().agentFolders[id], ctx.store.sentThreadId()]).toEqual([
+      "f1",
+      id,
+    ]);
+    ctx.setAgents((prev) => [agent(id), ...prev]);
+    resolve();
+    await settle();
+    expect([ctx.sidebarState().agentFolders[id], ctx.store.sentThreadId()]).toEqual(["f1", id]);
+    ctx.setSidebarState((s) => ({ ...s, agentFolders: {} }));
+    expect(ctx.store.sentThreadId()).toBeNull();
+  });
+
+  it("opens the Inbox when a draft moves there or starts without a folder, and only the folder otherwise", () => {
+    ctx.store.openDraft("", "f1");
+    ctx.startThread("In a folder");
+    expect(ctx.expandSection).not.toHaveBeenCalled();
+    ctx.store.openDraft("", "f1");
+    ctx.store.setDraftFolder(null);
+    expect(ctx.expandSection.mock.calls).toEqual([["inbox"]]);
+    ctx.startThread("In the Inbox");
+    expect(ctx.expandSection.mock.calls).toEqual([["inbox"], ["inbox"]]);
+  });
+
+  it("adopts threads that arrive after timeout and stops trusting createdWorkspaceId once listed", async () => {
+    const first = ctx.startThread("Ship it");
+    first.options.onLocationCreated("w2");
+    ctx.setWorkspaces((prev) => [...prev, workspace("w2")]);
+    first.reject(new Error("timeout"));
+    await settle();
+    expect(loadNewThreadDraft().createdWorkspaceId).toBeNull();
+
+    ctx.setAgents((prev) => [agent(first.options.rawThreadId), ...prev]);
+    expect(ctx.store.pendingThreadIds().size).toBe(0);
+    expect(localStorage.getItem(NEW_THREAD_DRAFT_STORAGE_KEY)).toBeNull();
+  });
+
+  it("preserves retry ids across reloads and edits reset them while respecting cross-tab saves", () => {
+    const first = ctx.startThread("First try");
+    ctx.dispose();
+    ctx = setup();
+    ctx.store.openDraft();
+    void ctx.store.composerDraft()!.onSubmit();
+    expect([ctx.calls[0].options.rawThreadId, ctx.calls[0].options.clientMessageId]).toEqual([
+      first.options.rawThreadId,
+      first.options.clientMessageId,
+    ]);
+
+    ctx.dispose();
+    ctx = setup();
+    const edited = ctx.startThread("Second try");
+    expect(edited.options.rawThreadId).not.toBe(first.options.rawThreadId);
+
+    ctx.store.openDraft();
+    ctx.store.composerDraft()!.onTextChange("Shared");
+    ctx.store.handleStorageEvent({ key: NEW_THREAD_DRAFT_STORAGE_KEY, newValue: null });
+    expect(ctx.store.hasContent()).toBe(true);
+    ctx.store.closeDraft();
+    ctx.store.handleStorageEvent({ key: NEW_THREAD_DRAFT_STORAGE_KEY, newValue: null });
+    expect(ctx.store.hasContent()).toBe(false);
+  });
+
+  it("keeps a pending thread listed through agent lists that lack it, whatever its phase", async () => {
+    const { store, startThread } = ctx;
+    const { options, reject } = startThread("Ship it");
+    const relist = () => {
+      ctx.setAgents([]);
+      ctx.setAgents([agent("a1")]);
+      return store.visibleThreads().find((a) => a.id === options.rawThreadId && !a.archivedAt)
+        ?.status;
+    };
+    expect(store.selectedPending()?.phase).toBe("worktree");
+    expect(relist()).toBe("initializing");
+    options.onLocationCreated("w2");
+    expect(store.selectedPending()?.phase).toBe("starting");
+    expect(relist()).toBe("initializing");
+    reject(new Error("boom"));
+    await settle();
+    expect(store.selectedPending()?.phase).toBe("failed");
+    expect(relist()).toBe("error");
+
+    ctx.setAgents([agent(options.rawThreadId, { archivedAt: "2026-12-14T00:00:00.000Z" })]);
+    expect(store.pendingThreadIds().size).toBe(0);
+    expect(store.visibleThreads().map((a) => [a.id, Boolean(a.archivedAt)])).toEqual([
+      [options.rawThreadId, true],
+    ]);
+  });
+
+  it("uses the latest saved folder across tabs, leaves another tab's empty folder draft alone, and falls back to Inbox if deleted", () => {
+    const saved = {
+      ...createEmptyNewThreadDraft(),
+      text: "Ship it",
+      folderId: "f1",
+      hasExplicitFolder: true,
+      pendingAgentId: "ag-shared",
+    };
+    saveNewThreadDraft(saved);
+    ctx.dispose();
+    ctx = setup();
+    saveNewThreadDraft({ ...saved, folderId: null });
+    ctx.setAgents((prev) => [agent("ag-shared"), ...prev]);
+    expect(ctx.sidebarState().agentFolders["ag-shared"]).toBeUndefined();
+
+    ctx.store.openDraft("", "f1");
+    ctx.dispose();
+    ctx = setup();
+    ctx.store.closeDraft();
+    expect(loadNewThreadDraft()).toMatchObject({ folderId: "f1", hasExplicitFolder: true });
+    ctx.store.openDraft();
+    saveNewThreadDraft({ ...loadNewThreadDraft(), text: "Typed in the other tab" });
+    ctx.store.closeDraft();
+    expect(loadNewThreadDraft()).toMatchObject({ text: "Typed in the other tab", folderId: "f1" });
+
+    ctx.store.openDraft("Draft", "f1");
+    ctx.setSidebarState((s) => ({ ...s, folders: [] }));
+    expect(ctx.store.folderId()).toBeNull();
+  });
+
+  it("holds submit during uploads, drops uploads on discard or host switch, and renews retry ids on new attachment", () => {
+    ctx.store.openDraft();
+    ctx.store.startForkDraft(agent("a1"), {
+      type: "text",
+      mimeType: "text/plain",
+      contextKind: "chat_history",
+      text: "User: hi",
+    });
+    const { sessionId, onUpdateFiles } = ctx.store.composerDraft()!;
+    onUpdateFiles((d) => startUploads(d, [pendingUpload("u1")]), sessionId);
+    onUpdateFiles((d) => startImages(d, [image("i1")]), sessionId);
+    expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
+
+    ctx.store.selectHost("srv_gpu");
+    const moved = ctx.store.composerDraft()!;
+    expect([
+      moved.sessionId === sessionId,
+      moved.images,
+      moved.uploads,
+      moved.attachments.map((a) => a.type),
+    ]).toEqual([false, [], [], ["text"]]);
+    const late = vi.fn((d: FileDraft) => d);
+    onUpdateFiles(late, sessionId);
+    expect(late).not.toHaveBeenCalled();
+
+    saveNewThreadDraft({
+      ...createEmptyNewThreadDraft(),
+      text: "Retry",
+      pendingAgentId: "ag-r",
+      pendingClientMessageId: "msg-r",
+    });
+    ctx.dispose();
+    ctx = setup();
+    ctx.store.openDraft();
+    const s2 = ctx.store.composerDraft()!.sessionId;
+    ctx.store.composerDraft()!.onUpdateFiles((d) => startUploads(d, [pendingUpload("u2")]), s2);
+    ctx.store.composerDraft()!.onUpdateFiles((d) => cancelUpload(d, "u2"), s2);
+    expect(loadNewThreadDraft().pendingAgentId).toBe("ag-r");
+    ctx.store
+      .composerDraft()!
+      .onUpdateFiles(
+        (d) =>
+          settleImage(startImages(d, [image("i2")]), "i2", { attachment: uploadedImage("i2") }),
+        s2,
+      );
+    expect(loadNewThreadDraft().pendingAgentId).toBeNull();
+    ctx.store.composerDraft()!.onUpdateFiles(
+      (d) =>
+        settleUpload(startUploads(d, [pendingUpload("u3")]), "u3", {
+          attachment: uploadedFile("f3"),
+        }),
+      s2,
+    );
+    void ctx.store.composerDraft()!.onSubmit();
+    expect(ctx.calls[0].options.attachments).toHaveLength(2);
+  });
+
+  it("auto-applies project defaults, preserves manual picks, and falls back when a default harness is deleted", () => {
+    const p2 = {
+      projectId: "p2",
+      projectDisplayName: "acme-mono",
+      projectRootPath: "/acme-mono",
+      projectKind: "git",
+    } as RenProject;
+    ctx.dispose();
+    ctx = setup({
+      initialProjects: [project, p2],
+      initialWorkspaces: [workspace("w1"), workspace("w2", "p2")],
+      initialSidebar: setProjectDefault(
+        { ...DEFAULT_SIDEBAR_STATE, lastProvider: "claude" },
+        "p2",
+        { kind: "harness", provider: "codex" },
+      ),
+    });
+    ctx.store.openDraft();
+    ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2" });
+    expect(ctx.store.composerDraft()!.provider).toBe("codex");
+    ctx.store.composerDraft()!.onModelChange("claude", "opus");
+    ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2" });
+    expect(ctx.store.composerDraft()!.provider).toBe("claude");
+
+    ctx.store.discardDraft();
+    ctx.setHarnesses([catalog[0]]);
+    ctx.store.openDraft();
+    ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2" });
+    expect([ctx.store.composerDraft()!.provider, ctx.store.composerDraft()!.issue]).toEqual([
+      "claude",
+      null,
+    ]);
+  });
+
+  it("picks this host's harness when a new thread replaces a draft on another host", async () => {
+    ctx.dispose();
+    ctx = setup({
+      initialCatalog: [catalog[0]],
+      remoteCatalog: [catalog[1]],
+      initialSelected: null,
+    });
+    ctx.store.openDraft();
+    ctx.store.selectHost("srv_gpu");
+    await settle();
+    expect(ctx.store.composerDraft()!.provider).toBe("codex");
+
+    ctx.store.openDraft();
+    const draft = ctx.store.composerDraft()!;
+    draft.onTextChange("Ship it");
+    expect([
+      ctx.store.newThreadHostId(),
+      draft.provider,
+      draft.modelId,
+      draft.issue,
+      draft.canSubmit,
+    ]).toEqual([null, "claude", "opus", null, true]);
+    void draft.onSubmit();
+    expect(ctx.calls[0].options.harnessModel).toBe("claude/opus");
+  });
+
+  it("ignores a saved harness or model that only another host has", async () => {
+    const providerPrefs = {
+      claude: { modelId: "opus-gpu" },
+      codex: { modelId: "gpt" },
+    } as unknown as SidebarState["providerPrefs"];
+    const openWith = (initialSidebar: Partial<SidebarState>) => {
+      ctx.dispose();
+      localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
+      ctx = setup({
+        initialCatalog: [catalog[0]],
+        remoteCatalog: [catalog[1]],
+        initialSelected: null,
+        initialSidebar,
+      });
+      ctx.store.openDraft();
+      ctx.store.composerDraft()!.onTextChange("Ship it");
+    };
+    const picked = () => {
+      const { provider, modelId, issue, canSubmit } = ctx.store.composerDraft()!;
+      return [provider, modelId, issue, canSubmit];
+    };
+    openWith({ lastProvider: "codex", providerPrefs });
+    expect(picked()).toEqual(["claude", "opus", null, true]);
+    openWith({ lastProvider: "claude", providerPrefs });
+    expect(picked()).toEqual(["claude", "opus", null, true]);
+  });
+
+  it("resolves the saved harness and model again once the catalog settles, unless the user picked one", () => {
+    const providerPrefs = {
+      claude: { modelId: "haiku" },
+      codex: { modelId: "gpt" },
+    } as unknown as SidebarState["providerPrefs"];
+    const pickedAfterLoad = (
+      cached: HarnessCatalogEntry[],
+      live: HarnessCatalogEntry[],
+      lastProvider: string,
+      meanwhile = () => {},
+    ) => {
+      ctx.dispose();
+      localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
+      ctx = setup({
+        initialCatalog: cached,
+        initialSelected: null,
+        initialSidebar: { lastProvider, providerPrefs },
+      });
+      ctx.setHarnessesSettled(false);
+      ctx.store.openDraft();
+      ctx.store.composerDraft()!.onTextChange("Ship it");
+      meanwhile();
+      ctx.setHarnesses(live);
+      ctx.setHarnessesSettled(true);
+      const { text, provider, modelId, issue, canSubmit } = ctx.store.composerDraft()!;
+      return [text, provider, modelId, issue, canSubmit];
+    };
+    const claude = catalog[0];
+    const claudeOpus = { ...claude, models: claude.models.slice(0, 1) };
+    expect(pickedAfterLoad([claude], catalog, "codex")).toEqual([
+      "Ship it",
+      "codex",
+      "gpt",
+      null,
+      true,
+    ]);
+    expect(pickedAfterLoad([claudeOpus], [claude], "claude")).toEqual([
+      "Ship it",
+      "claude",
+      "haiku",
+      null,
+      true,
+    ]);
+    expect(pickedAfterLoad([], [claude], "codex")).toEqual([
+      "Ship it",
+      "claude",
+      "haiku",
+      null,
+      true,
+    ]);
+    expect(pickedAfterLoad([], [claudeOpus], "claude")).toEqual([
+      "Ship it",
+      "claude",
+      "opus",
+      null,
+      true,
+    ]);
+    expect(
+      pickedAfterLoad([claude], catalog, "codex", () =>
+        ctx.store.composerDraft()!.onModelChange("claude", "opus-next"),
+      ),
+    ).toEqual(["Ship it", "claude", "opus-next", null, true]);
+
+    pickedAfterLoad([], [], "codex");
+    ctx.setHarnesses([claude]);
+    expect([ctx.store.composerDraft()!.provider, ctx.store.composerDraft()!.modelId]).toEqual([
+      "claude",
+      "haiku",
+    ]);
+
+    pickedAfterLoad([claude], catalog, "codex");
+    ctx.setHarnesses([claude]);
+    expect([ctx.store.composerDraft()!.provider, ctx.store.composerDraft()!.issue?.field]).toEqual([
+      "codex",
+      "harness",
+    ]);
+  });
+
+  it("keeps a failed submission's stored prompt and IDs when an untouched draft settles", () => {
+    const failed = {
+      ...createEmptyNewThreadDraft(),
+      text: "Retry me",
+      pendingAgentId: "ag-r",
+      pendingClientMessageId: "msg-r",
+    };
+    ctx.setHarnessesSettled(false);
+    ctx.store.openDraft();
+    saveNewThreadDraft(failed);
+    ctx.setHarnesses([catalog[0]]);
+    ctx.setHarnessesSettled(true);
+    expect(loadNewThreadDraft()).toMatchObject({
+      text: "Retry me",
+      pendingAgentId: "ag-r",
+      pendingClientMessageId: "msg-r",
+    });
+  });
+
+  it("keeps a prompt stored by another tab when a blank draft opens", () => {
+    saveNewThreadDraft({ ...createEmptyNewThreadDraft(), text: "Other tab" });
+    ctx.store.openDraft();
+    expect(ctx.store.composerDraft()).toMatchObject({ text: "", provider: "claude" });
+    expect(loadNewThreadDraft().text).toBe("Other tab");
+  });
+
+  it("keeps instructions removed before the catalog settled out of the new thread", () => {
+    const initialSidebar = setProjectDefault(DEFAULT_SIDEBAR_STATE, "p1", {
+      kind: "profile",
+      profileId: "fable",
+    });
+    for (const [model, cached] of [
+      ["opus", catalog],
+      [null, []],
+    ] as const) {
+      ctx.dispose();
+      localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
+      ctx = setup({ initialCatalog: [...cached], initialSidebar });
+      ctx.setProfiles([
+        {
+          id: "fable",
+          name: "Fable",
+          provider: "claude",
+          model,
+          systemPrompt: "Be brief.",
+        } as Profile,
+      ]);
+      ctx.setHarnessesSettled(false);
+      ctx.store.openDraft();
+      expect(ctx.store.composerDraft()!.systemPrompt).toBe("Be brief.");
+      ctx.store.composerDraft()!.onClearSystemPrompt();
+      ctx.setHarnesses([...catalog]);
+      ctx.setHarnessesSettled(true);
+      ctx.store.composerDraft()!.onTextChange("Ship it");
+      void ctx.store.composerDraft()!.onSubmit();
+      expect(ctx.calls[0].options).toMatchObject({
+        harnessModel: "claude/opus",
+        systemPrompt: null,
+      });
+    }
+  });
+
+  it("keeps the shown harness when the user changes permissions before the catalog settles", () => {
+    ctx.dispose();
+    ctx = setup({ initialSelected: null, initialSidebar: { lastProvider: "codex" } });
+    ctx.setHarnessesSettled(false);
+    ctx.store.openDraft();
+    ctx.store.composerDraft()!.onPermissionsChange("full");
+    ctx.setHarnessesSettled(true);
+    const { provider, modelId, permissionId } = ctx.store.composerDraft()!;
+    expect([provider, modelId, permissionId]).toEqual(["codex", "gpt", "full"]);
+  });
+
+  it("resolves an early choice for the host, project and catalog the draft ends up with", async () => {
+    const p2 = {
+      projectId: "p2",
+      projectDisplayName: "acme-mono",
+      projectRootPath: "/acme-mono",
+      projectKind: "git",
+    } as RenProject;
+    const openEarly = (opts: Parameters<typeof setup>[0]) => {
+      ctx.dispose();
+      localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
+      ctx = setup({
+        initialProjects: [project, p2],
+        initialWorkspaces: [workspace("w1"), workspace("w2", "p2")],
+        ...opts,
+      });
+      ctx.setHarnessesSettled(false);
+      ctx.store.openDraft();
+    };
+    const picked = () => {
+      const { provider, modelId, issue } = ctx.store.composerDraft()!;
+      return [provider, modelId, issue];
+    };
+    const claude = catalog[0];
+
+    openEarly({
+      initialCatalog: [claude],
+      initialSidebar: { lastProvider: "codex" },
+      remoteCatalog: [catalog[1]],
+    });
+    ctx.store.selectHost("srv_gpu");
+    await settle();
+    ctx.setHarnessesSettled(true);
+    ctx.store.selectHost(null);
+    expect(picked()).toEqual(["claude", "opus", null]);
+
+    const claudeProject = setProjectDefault(DEFAULT_SIDEBAR_STATE, "p1", {
+      kind: "harness",
+      provider: "claude",
+    });
+    openEarly({ initialSidebar: { ...claudeProject, lastProvider: "codex" } });
+    ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
+    ctx.setHarnessesSettled(true);
+    expect(picked()).toEqual(["claude", "opus", null]);
+    ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2", projectId: "p2" });
+    expect(picked()).toEqual(["codex", "gpt", null]);
+
+    for (const lastProvider of ["codex", "claude"]) {
+      const providerPrefs = {
+        claude: { modelId: "haiku" },
+      } as unknown as SidebarState["providerPrefs"];
+      openEarly({
+        initialSelected: null,
+        initialSidebar: { ...claudeProject, lastProvider, providerPrefs },
+      });
+      ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
+      ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2", projectId: "p2" });
+      ctx.setHarnesses([{ ...claude, models: claude.models.slice(0, 1) }]);
+      ctx.setHarnessesSettled(true);
+      expect(picked()).toEqual(["claude", "opus", null]);
+    }
+
+    const prefersHaiku = {
+      ...claudeProject,
+      lastProvider: "codex",
+      providerPrefs: { claude: { modelId: "haiku" } } as unknown as SidebarState["providerPrefs"],
+    };
+    const opusOnly = { ...claude, models: claude.models.slice(0, 1) };
+    for (const [cached, live, model] of [
+      [opusOnly, claude, "haiku"],
+      [claude, opusOnly, "opus"],
+    ] as const) {
+      openEarly({ initialCatalog: [cached, catalog[1]], initialSidebar: prefersHaiku });
+      ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
+      ctx.setHarnesses([live, catalog[1]]);
+      ctx.setHarnessesSettled(true);
+      expect(picked()).toEqual(["claude", model, null]);
+    }
+  });
+
+  const p2 = {
+    projectId: "p2",
+    projectDisplayName: "acme-mono",
+    projectRootPath: "/acme-mono",
+    projectKind: "git",
+  } as RenProject;
+  const twoProjects = {
+    initialProjects: [project, p2],
+    initialWorkspaces: [workspace("w1"), workspace("w2", "p2")],
+  };
+  const reopen = (opts: Parameters<typeof setup>[0]) => {
+    ctx.dispose();
+    localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
+    ctx = setup(opts);
+  };
+
+  it("opens the same location, harness, model, reasoning and permissions whichever thread is open or location is recent", () => {
+    const providerPrefs = {
+      codex: { modelId: "gpt-next", thinkingOptionId: "deep", modeId: "full" },
+    } as unknown as SidebarState["providerPrefs"];
+    const open = [
+      agent("a1", { currentModeId: "plan" }),
+      agent("a2", { workspaceId: "w2", provider: "codex", model: "gpt", currentModeId: "ask" }),
+    ];
+    const recentDestinations = [{ kind: "worktree" as const, projectId: "p2" }];
+    const shown = (
+      initialSelected: string | null,
+      initialSidebar: Partial<SidebarState>,
+      folderId?: string,
+    ) => {
+      reopen({
+        ...twoProjects,
+        initialAgents: open,
+        initialSelected,
+        initialSidebar: { recentDestinations, ...initialSidebar },
+      });
+      ctx.store.openDraft("", folderId);
+      const { provider, modelId, thinkingOptionId, permissionId } = ctx.store.composerDraft()!;
+      return [ctx.store.location(), provider, modelId, thinkingOptionId, permissionId];
+    };
+    for (const selected of ["a1", "a2", null]) {
+      for (const folderId of [undefined, "f1"]) {
+        expect(shown(selected, { lastProvider: "codex", providerPrefs }, folderId)).toEqual([
+          null,
+          "codex",
+          "gpt-next",
+          "deep",
+          "full",
+        ]);
+        expect(shown(selected, {}, folderId)).toEqual([null, "claude", "opus", null, "plan"]);
+      }
+    }
+  });
+
+  it("asks for a project only when several exist, then applies the chosen project's default", () => {
+    reopen({
+      ...twoProjects,
+      initialSidebar: setProjectDefault(
+        { ...DEFAULT_SIDEBAR_STATE, lastProvider: "claude" },
+        "p2",
+        { kind: "harness", provider: "codex" },
+      ),
+    });
+    ctx.store.openDraft();
+    const draft = ctx.store.composerDraft()!;
+    draft.onTextChange("Ship it");
+    expect([
+      ctx.store.needsProject(),
+      draft.needsLocation,
+      draft.blockedReason,
+      draft.canSubmit,
+      draft.provider,
+    ]).toEqual([false, true, UNSET_PROJECT_REASON, false, "claude"]);
+    ctx.setConnState("reconnecting");
+    expect([draft.needsLocation, draft.blockedReason]).toEqual([false, null]);
+    ctx.setConnState("connected");
+
+    ctx.store.selectLocation({ kind: "worktree", projectId: "p2", label: "acme-mono" });
+    expect([draft.needsLocation, draft.blockedReason, draft.canSubmit, draft.provider]).toEqual([
+      false,
+      null,
+      true,
+      "codex",
+    ]);
+
+    reopen({ initialProjects: [], initialWorkspaces: [], initialAgents: [] });
+    ctx.store.openDraft();
+    expect([
+      ctx.store.composerDraft()!.needsLocation,
+      ctx.store.composerDraft()!.blockedReason,
+    ]).toEqual([false, NO_PROJECT_REASON]);
+    ctx.setProjects([project]);
+    expect([ctx.store.location(), ctx.store.composerDraft()!.blockedReason]).toEqual([
+      { kind: "worktree", projectId: "p1", label: "ren" },
+      null,
+    ]);
+  });
+
+  it("replaces one project's automatic profile with the next one's when the only project changes", () => {
+    const sidebar = setProjectDefault(DEFAULT_SIDEBAR_STATE, "p1", {
+      kind: "profile",
+      profileId: "open",
+    });
+    for (const whileClosed of [true, false]) {
+      reopen({
+        initialSidebar: setProjectDefault(sidebar, "p2", { kind: "profile", profileId: "careful" }),
+      });
+      ctx.setProfiles([
+        {
+          id: "open",
+          name: "Open",
+          provider: "codex",
+          model: "gpt",
+          modeId: "full",
+          systemPrompt: "Go fast.",
+        },
+        {
+          id: "careful",
+          name: "Careful",
+          provider: "codex",
+          model: "gpt",
+          modeId: "ask",
+          systemPrompt: "Ask first.",
+        },
+      ] as Profile[]);
+      ctx.store.openDraft();
+      ctx.store.composerDraft()!.onTextChange("Ship it");
+      expect(ctx.store.composerDraft()).toMatchObject({
+        permissionId: "full",
+        systemPrompt: "Go fast.",
+      });
+      if (whileClosed) ctx.store.closeDraft();
+      ctx.setWorkspaces([]);
+      ctx.setProjects([p2]);
+      if (whileClosed) ctx.store.openDraft();
+      void ctx.store.composerDraft()!.onSubmit();
+      expect(ctx.calls[0].options).toMatchObject({
+        projectId: "p2",
+        permissionId: "ask",
+        systemPrompt: "Ask first.",
+      });
+    }
+  });
+
+  it("picks a remote host's location only once its projects list shows exactly one, and keeps a chosen one", () => {
+    const onGpu = (id: string, projectId: string) => workspace(toHostKey("srv_gpu", id), projectId);
+    reopen({ initialWorkspaces: [workspace("w1"), onGpu("r1", "p1")], remoteCatalog: catalog });
+    ctx.store.openDraft();
+    expect(ctx.store.location()).toMatchObject({ projectId: "p1" });
+    ctx.store.selectHost("srv_gpu");
+    expect([ctx.store.newThreadHostId(), ctx.store.location()]).toEqual(["srv_gpu", null]);
+
+    ctx.setRemoteProjects([project]);
+    const onlyRemote = { kind: "worktree", projectId: "p1", label: "ren", serverId: "srv_gpu" };
+    expect(ctx.store.location()).toEqual(onlyRemote);
+    ctx.store.selectHost(null);
+    ctx.store.selectHost("srv_gpu");
+    expect(ctx.store.location()).toEqual(onlyRemote);
+    ctx.setRemoteProjects([project, p2]);
+    expect(ctx.store.location()).toBeNull();
+    ctx.store.selectLocation({
+      kind: "worktree",
+      projectId: "p2",
+      label: "acme-mono",
+      serverId: "srv_gpu",
+    });
+    ctx.setRemoteProjects([project, p2, { ...p2, projectId: "p3", projectRootPath: "/p3" }]);
+    expect(ctx.store.location()).toMatchObject({ projectId: "p2" });
+  });
+
+  it("moves a blank folder draft to the Inbox for a new thread, and leaves one with content or a created worktree alone", () => {
+    ctx.store.openDraft("", "f1");
+    ctx.store.openDraft();
+    expect(ctx.store.folderId()).toBe("f1");
+    ctx.store.openInboxDraft();
+    expect([
+      ctx.store.newThreadOpen(),
+      ctx.store.folderId(),
+      localStorage.getItem(NEW_THREAD_DRAFT_STORAGE_KEY),
+    ]).toEqual([true, null, null]);
+
+    ctx.store.openDraft("", "f1");
+    ctx.store.composerDraft()!.onTextChange("Ship it");
+    ctx.store.openInboxDraft();
+    expect([ctx.store.folderId(), ctx.store.composerDraft()!.text]).toEqual(["f1", "Ship it"]);
+
+    ctx.dispose();
+    saveNewThreadDraft({
+      ...createEmptyNewThreadDraft(),
+      folderId: "f1",
+      hasExplicitFolder: true,
+      createdWorkspaceId: "w9",
+    });
+    ctx = setup();
+    ctx.store.openInboxDraft();
+    expect(ctx.store.folderId()).toBe("f1");
+
+    reopen({
+      initialSidebar: {
+        folders: [
+          { id: "f1", name: "Work" },
+          { id: "f2", name: "Later" },
+        ],
+      },
+    });
+    ctx.store.openDraft("", "f1");
+    saveNewThreadDraft({ ...createEmptyNewThreadDraft(), folderId: "f2", hasExplicitFolder: true });
+    ctx.store.openInboxDraft();
+    expect([ctx.store.folderId(), loadNewThreadDraft().folderId]).toEqual([null, "f2"]);
+  });
+
+  it("forks into the source thread's location and harness while several projects exist", () => {
+    const source = agent("a2", {
+      workspaceId: "w2",
+      provider: "codex",
+      model: "gpt-next",
+      currentModeId: "full",
+    });
+    reopen({ ...twoProjects, initialAgents: [agent("a1"), source] });
+    ctx.store.startForkDraft(source, {
+      type: "text",
+      mimeType: "text/plain",
+      contextKind: "chat_history",
+      text: "User: hi",
+    });
+    const { provider, modelId, permissionId } = ctx.store.composerDraft()!;
+    expect(ctx.store.location()).toMatchObject({
+      kind: "workspace",
+      workspaceId: "w2",
+      projectId: "p2",
+    });
+    expect([provider, modelId, permissionId]).toEqual(["codex", "gpt-next", "full"]);
+  });
+
+  it("does not report thread creation as failed when local optimistic ackSend throws", async () => {
+    ctx.store.openDraft();
+    ctx.store.composerDraft()!.onTextChange("Ship it");
+    const submitted = ctx.store.composerDraft()!.onSubmit();
+    vi.spyOn(ctx.optimistic, "ackSend").mockImplementation(() => {
+      throw new Error("local");
+    });
+    ctx.calls[0].resolve();
+    await expect(submitted).rejects.toThrow("local");
+    expect(ctx.store.selectedPending()?.error).toBeNull();
+  });
+});

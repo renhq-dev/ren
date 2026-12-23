@@ -1,0 +1,21 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--space-4);
+}
+
+.grid > * > :first-child {
+  padding: var(--space-3) var(--space-4) 0;
+}
+
+.grid > * > :last-child {
+  padding-bottom: var(--space-4);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: var(--column-max-w);
+  margin: 0 auto;
+}

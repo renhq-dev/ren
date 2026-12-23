@@ -1,0 +1,61 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import type { RenAgent } from "@ren/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import type { ThreadActionHandlers } from "../thread/ThreadActions";
+import { ThreadTitleMenu } from "./ThreadTitleMenu";
+import { stubMatchMedia } from "../../test/domStubs";
+
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  stubMatchMedia();
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+
+describe("ThreadTitleMenu", () => {
+  it("moves focus from its trigger to the first action when it opens from the keyboard", async () => {
+    const [open, setOpen] = createSignal(false);
+    const actions = {
+      isConnected: () => true,
+      powerState: () => null,
+      registerPowerMenu: () => () => {},
+    } as unknown as ThreadActionHandlers;
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => (
+        <ThreadTitleMenu
+          thread={{ id: "t1", status: "idle", title: "Fix focus" } as RenAgent}
+          isSubagent={false}
+          sidebarState={DEFAULT_SIDEBAR_STATE}
+          actions={actions}
+          onFindInThread={() => {}}
+          open={open()}
+          onOpenChange={setOpen}
+        />
+      ),
+      host,
+    );
+    const trigger = host.querySelector<HTMLButtonElement>(
+      "button[aria-label='Actions for Fix focus']",
+    )!;
+    trigger.focus();
+    trigger.click();
+    await frame();
+    await frame();
+
+    const menu = document.querySelector<HTMLElement>("[role='menu'][aria-label='Thread actions']")!;
+    expect(menu).not.toBeNull();
+    expect(document.activeElement).toBe(menu.querySelector("[role='menuitem']"));
+  });
+});

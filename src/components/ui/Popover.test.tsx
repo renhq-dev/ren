@@ -1,0 +1,528 @@
+import { createRoot, createSignal, For } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
+import { bindOverlay } from "../../lib/interaction/overlay";
+import type { Place } from "../../lib/interaction/placement";
+import { Popover, type VirtualAnchor } from "./Popover";
+import { stubMatchMedia } from "../../test/domStubs";
+
+let dispose: (() => void) | null = null;
+const offsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
+beforeEach(() => {
+  stubMatchMedia();
+  Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.isConnected ? this.parentElement : null;
+    },
+  });
+});
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  if (offsetParent) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetParent);
+});
+
+const place: Place = () => ({ left: 0, top: 0 });
+const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+const exit = () => new Promise((r) => setTimeout(r, 200));
+
+type FakeAnim = { finish: () => void; cancel: () => void; duration?: number };
+
+function mockAnimate() {
+  const anims: FakeAnim[] = [];
+  const original = HTMLElement.prototype.animate;
+  HTMLElement.prototype.animate = vi.fn(
+    (_kf: Keyframe[], opts?: KeyframeAnimationOptions | number) => {
+      let onfinish: (() => void) | null = null;
+      const anim = {
+        currentTime: 0,
+        duration: typeof opts === "number" ? opts : (opts?.duration as number | undefined),
+        cancel: vi.fn(),
+        finish() {
+          onfinish?.();
+        },
+        set onfinish(fn: (() => void) | null) {
+          onfinish = fn;
+        },
+        get onfinish() {
+          return onfinish;
+        },
+      };
+      anims.push(anim);
+      return anim as unknown as Animation;
+    },
+  );
+  const settle = () => {
+    for (const a of anims.splice(0)) a.finish();
+  };
+  return { anims, settle, restore: () => (HTMLElement.prototype.animate = original) };
+}
+
+function mount(initialFocus?: readonly string[]) {
+  const [open, setOpen] = createSignal(false);
+  let trigger!: HTMLButtonElement;
+  dispose = render(
+    () => (
+      <>
+        <button type="button" ref={(el) => (trigger = el)} onClick={() => setOpen(true)}>
+          Reasoning
+        </button>
+        <Popover
+          when={open()}
+          anchor={() => trigger}
+          place={place}
+          onClose={() => setOpen(false)}
+          initialFocus={initialFocus}
+        >
+          {() => (
+            <div role="listbox">
+              <For each={["low", "medium", "high"]}>
+                {(id) => (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={id === "medium"}
+                    onClick={() => setOpen(false)}
+                  >
+                    {id}
+                  </button>
+                )}
+              </For>
+            </div>
+          )}
+        </Popover>
+        <button type="button">After</button>
+      </>
+    ),
+    document.body,
+  );
+  const opts = () => [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+  const tab = (shiftKey = false) => {
+    const e = new KeyboardEvent("keydown", {
+      key: "Tab",
+      shiftKey,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.activeElement!.dispatchEvent(e);
+    return e;
+  };
+  return { open, setOpen, trigger, opts, tab };
+}
+
+describe("Popover contract", () => {
+  it("focuses selected option on open, returns focus on choice, and closes on Tab/Shift+Tab/outside focus", async () => {
+    const m = mount(SELECTED_OPTION_FIRST);
+    m.trigger.focus();
+    m.setOpen(true);
+    await frame();
+    expect(document.activeElement).toBe(m.opts()[1]);
+
+    const after = [...document.querySelectorAll("button")].find((b) => b.textContent === "After")!;
+    m.opts()[2].focus();
+    expect(m.tab().defaultPrevented).toBe(true);
+    expect(m.open()).toBe(false);
+    expect(document.activeElement).toBe(after);
+
+    m.setOpen(true);
+    m.opts()[0].focus();
+    expect(m.tab(true).defaultPrevented).toBe(true);
+    expect(m.open()).toBe(false);
+    expect(document.activeElement).toBe(m.trigger);
+
+    m.setOpen(true);
+    m.opts()[2].focus();
+    m.opts()[2].click();
+    await exit();
+    expect(document.activeElement).toBe(m.trigger);
+
+    m.setOpen(true);
+    m.opts()[0].focus();
+    after.focus();
+    expect(m.open()).toBe(false);
+    expect(document.activeElement).toBe(after);
+  });
+
+  it("reconciles focus after a press loses focus to an ancestor (restore inside vs dismiss on drag-out)", async () => {
+    const m = mount();
+    const after = [...document.querySelectorAll("button")].find((b) => b.textContent === "After")!;
+    m.setOpen(true);
+    await frame();
+    const opt = m.opts()[0];
+    opt.focus();
+    opt.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    opt.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: after }));
+    after.focus();
+    expect(m.open()).toBe(true);
+    opt.dispatchEvent(new Event("pointerup", { bubbles: true }));
+    await frame();
+    expect(m.open()).toBe(true);
+    expect(document.activeElement).toBe(opt);
+
+    opt.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    opt.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: after }));
+    after.focus();
+    after.dispatchEvent(new Event("pointerup", { bubbles: true }));
+    await frame();
+    expect(m.open()).toBe(false);
+
+    m.setOpen(true);
+    await frame();
+    m.opts()[0].focus();
+    after.focus();
+    expect(m.open()).toBe(false);
+  });
+
+  it("keeps focus and the click inside when a touch tap moves focus to the dialog around it after pointerup", async () => {
+    const [open, setOpen] = createSignal(true);
+    const picked = vi.fn();
+    const onClose = vi.fn(() => setOpen(false));
+    let trigger!: HTMLButtonElement;
+    dispose = render(
+      () => (
+        <div role="dialog" tabIndex={-1}>
+          <button type="button" ref={(el) => (trigger = el)}>
+            Model
+          </button>
+          <Popover
+            when={open()}
+            anchor={() => trigger}
+            place={place}
+            portal="dialog"
+            onClose={onClose}
+          >
+            {() => (
+              <>
+                <button type="button" role="tab">
+                  Claude
+                </button>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  onClick={() => picked(open())}
+                >
+                  Haiku
+                </button>
+              </>
+            )}
+          </Popover>
+        </div>
+      ),
+      document.body,
+    );
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const option = dialog.querySelector<HTMLButtonElement>('[role="option"]')!;
+    const tab = dialog.querySelector<HTMLButtonElement>('[role="tab"]')!;
+    const tap = async (from: HTMLElement, target: HTMLElement) => {
+      from.focus();
+      for (const type of ["pointerdown", "pointerup", "mousedown"])
+        target.dispatchEvent(new Event(type, { bubbles: true }));
+      dialog.focus();
+      target.dispatchEvent(new Event("mouseup", { bubbles: true }));
+      target.click();
+      await frame();
+    };
+
+    for (const from of [trigger, tab]) {
+      await tap(from, option);
+      expect(document.activeElement).toBe(option);
+    }
+    expect(picked.mock.calls).toEqual([[true], [true]]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("returns focus to the trigger after a press on content with nothing to focus, so leaving it closes", async () => {
+    const onClose = vi.fn();
+    let trigger!: HTMLButtonElement;
+    dispose = render(
+      () => (
+        <div role="dialog" tabIndex={-1}>
+          <button type="button" ref={(el) => (trigger = el)}>
+            Info
+          </button>
+          <button type="button">After</button>
+          <Popover when anchor={() => trigger} place={place} portal="dialog" onClose={onClose}>
+            {() => <p>Text only</p>}
+          </Popover>
+        </div>
+      ),
+      document.body,
+    );
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const text = dialog.querySelector("p")!;
+    trigger.focus();
+    text.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    dialog.focus();
+    text.dispatchEvent(new Event("pointerup", { bubbles: true }));
+    await frame();
+    expect(document.activeElement).toBe(trigger);
+    expect(onClose).not.toHaveBeenCalled();
+    [...dialog.querySelectorAll("button")].find((b) => b.textContent === "After")!.focus();
+    expect(onClose).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("closes when focus moves from the trigger to the dialog without a press inside", () => {
+    const [open, setOpen] = createSignal(true);
+    const onClose = vi.fn(() => setOpen(false));
+    let trigger!: HTMLButtonElement;
+    dispose = render(
+      () => (
+        <div role="dialog" tabIndex={-1}>
+          <button type="button" ref={(el) => (trigger = el)}>
+            Model
+          </button>
+          <Popover
+            when={open()}
+            anchor={() => trigger}
+            place={place}
+            portal="dialog"
+            onClose={onClose}
+          >
+            {() => <button type="button">Haiku</button>}
+          </Popover>
+        </div>
+      ),
+      document.body,
+    );
+    trigger.focus();
+    document.querySelector<HTMLElement>('[role="dialog"]')!.focus();
+    expect(onClose).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("yields focus to a modal opened from inside, tracks virtual anchor moves, and stays inside modals on Tab", async () => {
+    const m = mount();
+    m.setOpen(true);
+    m.opts()[0].focus();
+    const panel = document.createElement("div");
+    panel.tabIndex = -1;
+    document.body.append(panel);
+    const closeModal = createRoot((d) => {
+      bindOverlay({ modal: true, panel: () => panel, onClose: () => {} });
+      return d;
+    });
+    expect(m.open()).toBe(false);
+    expect(document.activeElement).not.toBe(m.trigger);
+    closeModal();
+    dispose?.();
+
+    const first = document.createElement("button");
+    const second = document.createElement("button");
+    document.body.append(first, second);
+    const anchor: VirtualAnchor = {
+      element: first,
+      rect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
+    };
+    const [open, setOpen] = createSignal(true);
+    dispose = render(
+      () => (
+        <Popover
+          when={open()}
+          anchor={() => (open() ? anchor : undefined)}
+          place={place}
+          onClose={() => setOpen(false)}
+        >
+          {() => <button type="button">Pin</button>}
+        </Popover>
+      ),
+      document.body,
+    );
+    [...document.querySelectorAll("button")].find((b) => b.textContent === "Pin")!.focus();
+    anchor.element = second;
+    first.remove();
+    setOpen(false);
+    await frame();
+    expect(document.activeElement).toBe(second);
+  });
+
+  it("portals into enclosing dialog or body and keeps mount until exit finishes", async () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const scroller = document.createElement("div");
+    const trigger = document.createElement("button");
+    scroller.append(trigger);
+    dialog.append(scroller);
+    document.body.append(dialog);
+    const [open, setOpen] = createSignal(false);
+    dispose = render(
+      () => (
+        <Popover
+          when={open()}
+          anchor={() => trigger}
+          place={place}
+          portal="dialog"
+          onClose={() => setOpen(false)}
+          aria-label="Tip"
+        >
+          {() => <button type="button">OK</button>}
+        </Popover>
+      ),
+      scroller,
+    );
+    const pop = () => document.querySelector<HTMLElement>('[aria-label="Tip"]');
+    setOpen(true);
+    expect(scroller.contains(pop())).toBe(false);
+    expect(dialog.contains(pop())).toBe(true);
+    setOpen(false);
+    expect(dialog.contains(pop())).toBe(true);
+    expect(pop()!.getAttribute("aria-hidden")).toBe("true");
+    expect(pop()!.getAttribute("data-popover-exiting")).toBe("true");
+    expect(pop()!.hasAttribute("inert")).toBe(false);
+    await exit();
+    expect(pop()).toBeNull();
+  });
+
+  it("waits for the browser to move focus on an outside press before restoring it, even when reduced motion exits at once", async () => {
+    const { restore } = mockAnimate();
+    stubMatchMedia((query) => query.includes("prefers-reduced-motion"));
+    try {
+      const m = mount();
+      m.trigger.focus();
+      m.setOpen(true);
+      m.opts()[1].focus();
+      document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      expect(document.querySelector("[data-popover]")).toBeNull();
+      expect(document.activeElement).toBe(document.body);
+      await frame();
+      expect(document.activeElement).toBe(m.trigger);
+    } finally {
+      restore();
+    }
+  });
+
+  it("drives WAAPI exit without inert, blurs focus synchronously, guards exiting focus re-entry, and restores focus on settle", () => {
+    const { anims, restore } = mockAnimate();
+    try {
+      const m = mount();
+      m.trigger.focus();
+      m.setOpen(true);
+      const pop = () => document.querySelector<HTMLElement>("[data-popover]");
+      expect(pop()).not.toBeNull();
+      for (const a of anims.splice(0)) a.finish();
+      m.opts()[1].focus();
+      expect(document.activeElement).toBe(m.opts()[1]);
+
+      anims.length = 0;
+      m.setOpen(false);
+      expect(pop()!.getAttribute("aria-hidden")).toBe("true");
+      expect(pop()!.getAttribute("data-popover-exiting")).toBe("true");
+      expect(pop()!.hasAttribute("inert")).toBe(false);
+      expect(document.activeElement).toBe(document.body);
+      expect(anims.length).toBeGreaterThan(0);
+
+      m.opts()[0].focus();
+      expect(pop()!.contains(document.activeElement)).toBe(false);
+
+      for (const a of anims.splice(0)) a.finish();
+      expect(pop()).toBeNull();
+      expect(document.activeElement).toBe(m.trigger);
+
+      anims.length = 0;
+      m.setOpen(true);
+      for (const a of anims.splice(0)) a.finish();
+      m.opts()[1].focus();
+      anims.length = 0;
+      m.setOpen(false);
+      expect(document.activeElement).toBe(document.body);
+
+      m.trigger.focus();
+      const tabForward = new KeyboardEvent("keydown", {
+        key: "Tab",
+        bubbles: true,
+        cancelable: true,
+      });
+      m.trigger.dispatchEvent(tabForward);
+      expect(tabForward.defaultPrevented).toBe(true);
+      expect(document.activeElement?.textContent).toBe("After");
+
+      const tabBack = new KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.activeElement!.dispatchEvent(tabBack);
+      expect(tabBack.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(m.trigger);
+
+      for (const a of anims.splice(0)) a.finish();
+      expect(pop()).toBeNull();
+
+      m.setOpen(true);
+      for (const a of anims.splice(0)) a.finish();
+      m.opts()[2].focus();
+      anims.length = 0;
+      const forwardFromLast = m.tab(false);
+      expect(forwardFromLast.defaultPrevented).toBe(true);
+      expect(m.open()).toBe(false);
+      expect(pop()!.getAttribute("aria-hidden")).toBe("true");
+      expect(pop()!.contains(document.activeElement)).toBe(false);
+      expect(document.activeElement?.textContent).toBe("After");
+
+      for (const a of anims.splice(0)) a.finish();
+      expect(pop()).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it("returns focus to the trigger one frame after a choice or a blank outside dismiss, and yields it to a pressed outside control", async () => {
+    const { settle, restore } = mockAnimate();
+    try {
+      const m = mount();
+      const pop = () => document.querySelector<HTMLElement>("[data-popover]");
+      const after = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent === "After",
+      )!;
+      const openWithFocus = (index: number) => {
+        m.setOpen(true);
+        settle();
+        m.opts()[index].focus();
+      };
+
+      m.trigger.focus();
+      openWithFocus(1);
+      m.opts()[1].click();
+      expect(m.open()).toBe(false);
+      await frame();
+      expect(pop()?.getAttribute("data-popover-exiting")).toBe("true");
+      expect(document.activeElement).toBe(m.trigger);
+      settle();
+
+      openWithFocus(0);
+      const blank = document.createElement("div");
+      document.body.append(blank);
+      blank.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      expect(m.open()).toBe(false);
+      await frame();
+      expect(pop()).not.toBeNull();
+      expect(document.activeElement).toBe(m.trigger);
+      settle();
+
+      openWithFocus(2);
+      after.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      after.focus();
+      await frame();
+      expect(document.activeElement).toBe(after);
+      settle();
+
+      openWithFocus(0);
+      after.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      await frame();
+      expect(document.activeElement).not.toBe(m.trigger);
+      settle();
+
+      openWithFocus(0);
+      after.disabled = true;
+      after.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      await frame();
+      expect(document.activeElement).toBe(m.trigger);
+    } finally {
+      restore();
+    }
+  });
+});

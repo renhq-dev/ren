@@ -1,0 +1,56 @@
+# Native Shell
+
+The macOS, iPadOS, and iOS apps are thin Tauri v2 clients. They load the web build from the edge server and hold almost no state of their own.
+
+Related: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) for the server and daemon, [docs/RELEASING.md](../docs/RELEASING.md) for builds and releases, [docs/UPSTREAM_WORKAROUNDS.md](../docs/UPSTREAM_WORKAROUNDS.md) for WebKit and Tauri gaps, and [scripts/sim/README.md](../scripts/sim/README.md) for the Simulator driver.
+
+## Security
+
+- `ServerPin` and `navigation::decide` keep the window on one server origin. Pages from it count as remote content.
+- `capability::grant_server` gives that origin `SERVER_PERMISSIONS`. A grant is never removed, so a previously pinned server keeps its permissions. Each command that server pages can call must therefore check the current pin with `authorize` or `authorized_page` (`caller_allowed`).
+- `probe_server` and `local_server` have no such check. Only the ACL keeps server pages away from them, so leave them out of `SERVER_PERMISSIONS`.
+- Run plugin operations from Rust, in `src-tauri/src/native.rs`. A direct plugin permission can't check `ServerPin`.
+- `save_media` accepts only same-origin URLs, and redirects stay disabled so one can't lead to another host.
+- Plain `http` is allowed only for localhost, `.local`, private, and tailnet addresses (`src-tauri/src/probe.rs`).
+
+## Adding a Command
+
+The ACL also applies to local pages, so a command missing from one of these lists fails only when it is called:
+
+1. `COMMANDS` in `src-tauri/build.rs`.
+2. `src-tauri/capabilities/default.json`.
+3. `SERVER_PERMISSIONS` in `src-tauri/src/capability.rs`, if server pages call it.
+4. `generate_handler!` in `src-tauri/src/lib.rs`, on every target. Add a stub where it isn't supported, as `local_server` does.
+5. `SHELL_COMMANDS` in `src-tauri/src/native.rs`, if web code checks for it through `window.__REN_SHELL__.commands`.
+
+With that check and a web fallback, an older app keeps working. Raise `APP_NATIVE_API` (`src-tauri/src/navigation.rs`) and `MIN_NATIVE_API` (`src/lib/platform/bundleManifest.ts`) together only when a web change needs a new command and has no fallback, because older apps then refuse to reload until they are updated.
+
+## macOS
+
+- The app attaches to the edge server on `127.0.0.1:5173`, or asks `launchctl` to start `dev.renhq.server`. It never spawns, owns, or stops the server or the daemon.
+- `dragDropEnabled` stays `false`, so files dropped from Finder reach the page's HTML5 drop events.
+- Headers set `data-tauri-drag-region="deep"`. Popovers inside them opt out with `"false"`.
+- Key vibrancy styles on `data-vibrancy="true"`, not on `data-shell`.
+- The window is built hidden and shown through `run_on_main_thread`.
+
+## iOS and iPadOS
+
+- The colors in `chrome_bg_rgb` (`src-tauri/src/lib.rs`) must match the web tokens, `src-tauri/tauri.conf.json`, and the launch screen, or the app flashes at launch. [DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md#color-and-signals) has the full list.
+- The form accessory bar and the iOS 26 scroll edge effects are hidden on purpose. The edge effects tint the chrome with Liquid Glass.
+- The app uses `UIScene` through `TaoSceneDelegate`, declared in `src-tauri/Info.ios.plist`.
+- Keyboard movement is animated natively in `src-tauri/src/keyboard.rs`.
+
+## Verification
+
+Run these in `src-tauri/`. In a worktree, first set `CARGO_TARGET_DIR="$HOME/.local/state/ren/cargo-target"` for every Cargo, Clippy, and Tauri command, so worktrees share one build cache.
+
+```bash
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo clippy --target aarch64-apple-ios -- -D warnings
+cargo clippy --target aarch64-apple-ios-sim -- -D warnings
+```
+
+- Use a Simulator only for iOS-native changes: Rust iOS code, keyboard movement, safe areas, touch and drawer gestures, the splash, or a bug that only shows there. Web and desktop work doesn't need one.
+- Run one Simulator at a time, and not alongside web QA on an 8-core Mac. Shut it down afterwards with `xcrun simctl shutdown <udid>`.
+- [Shipping](../AGENTS.md#shipping) says which changes need a native build, and when `deploy:ios` or a `v*` tag may run.

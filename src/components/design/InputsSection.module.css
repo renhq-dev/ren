@@ -1,0 +1,19 @@
+.inlineFrame {
+  padding: var(--pad-popover-field);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-raised);
+}
+
+.findStage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-canvas);
+}

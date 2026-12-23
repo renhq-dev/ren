@@ -1,0 +1,44 @@
+.section {
+  margin-top: var(--gap-section);
+}
+
+.description {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.empty {
+  margin-inline: var(--pad-row-x);
+}
+
+.detail {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scroller:focus-visible {
+  outline: none;
+}
+
+.detail:has(> .scroller:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: var(--space-1);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  pointer-events: none;
+}
+
+.document {
+  margin-inline: var(--pad-row-x);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+}

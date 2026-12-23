@@ -1,0 +1,174 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { toTimelineItem } from "../../lib/timeline/timeline";
+import { makeToolCall } from "../../test/builders";
+import { groupTimelineBlocks, type TimelineBlock } from "../../lib/timeline/turns";
+import { TimelineBlocks } from "./TimelineBlocks";
+
+let dispose: (() => void) | null = null;
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+const baseProps = {
+  cwd: null,
+  working: false,
+  streamingKey: null,
+  footerHeldKey: null,
+  footerReservedKey: null,
+  statusLabel: null,
+  promptStatus: null,
+  turnStartMs: null,
+  hydrating: false,
+  isSearchActive: () => false,
+  holdToggle: (apply: () => void) => apply(),
+  client: null,
+  skills: null,
+  connState: "connected" as const,
+  rewindModes: [],
+  rewindBlocked: null,
+};
+
+describe("TimelineBlocks", () => {
+  it("completes open markdown only while streamingKey matches the row", () => {
+    const reply = toTimelineItem(
+      { type: "assistant_message", text: "Here is **bold text", messageId: "m1" },
+      "e1:2",
+    );
+    const blocks: TimelineBlock[] = [
+      { kind: "item", key: reply.key, item: reply, isTurnEnd: true, isTurnStart: true },
+    ];
+    const [streamingKey, setStreamingKey] = createSignal<string | null>(reply.key);
+    dispose = render(
+      () => (
+        <TimelineBlocks
+          {...baseProps}
+          blocks={blocks}
+          renderedId="t1"
+          clientThreadId="t1"
+          working
+          streamingKey={streamingKey()}
+        />
+      ),
+      document.body,
+    );
+    expect(document.body.querySelector("strong")?.textContent).toBe("bold text");
+    setStreamingKey(null);
+    expect([
+      document.body.querySelector("strong"),
+      document.body.textContent?.includes("**bold text"),
+    ]).toEqual([null, true]);
+  });
+
+  it("withholds remote file reads until clientThreadId matches renderedId", () => {
+    const reply = toTimelineItem(
+      { type: "assistant_message", text: "![plot](/home/peer/plot.png)", messageId: "m1" },
+      "e1:2",
+    );
+    const readFile = vi.fn(() => new Promise<never>(() => {}));
+    const [clientThreadId, setClientThreadId] = createSignal<string | null>("local-1");
+    dispose = render(
+      () => (
+        <TimelineBlocks
+          {...baseProps}
+          blocks={[
+            { kind: "item", key: reply.key, item: reply, isTurnEnd: true, isTurnStart: true },
+          ]}
+          renderedId="srv_gpu:remote-1"
+          clientThreadId={clientThreadId()}
+          client={{ readFile } as unknown as RenDaemonClient}
+        />
+      ),
+      document.body,
+    );
+    expect(readFile).not.toHaveBeenCalled();
+    setClientThreadId("srv_gpu:remote-1");
+    expect(readFile).toHaveBeenCalledWith(
+      "/home/peer",
+      "plot.png",
+      undefined,
+      expect.any(Number),
+      expect.any(Number),
+    );
+  });
+
+  it("marks turn breaks before subsequent user messages and keeps StepsGroup DOM node and open state across updates/switches/remounts", () => {
+    const turn = (withReply: boolean) =>
+      groupTimelineBlocks([
+        toTimelineItem(
+          { type: "user_message", text: "go", messageId: "u1" },
+          "1",
+          "2026-01-01T00:00:00Z",
+        ),
+        toTimelineItem(makeToolCall("c1"), "2"),
+        toTimelineItem(
+          makeToolCall("c2", { name: "shell", status: withReply ? "completed" : "running" }),
+          "3",
+        ),
+        ...(withReply
+          ? [
+              toTimelineItem(
+                { type: "assistant_message", text: "done", messageId: "a1" },
+                "4",
+                "2026-01-01T00:00:05Z",
+              ),
+              toTimelineItem(
+                { type: "user_message", text: "next", messageId: "u2" },
+                "5",
+                "2026-01-01T00:01:00Z",
+              ),
+            ]
+          : []),
+      ]);
+    const [blocks, setBlocks] = createSignal<readonly TimelineBlock[]>(turn(false));
+    const [working, setWorking] = createSignal(true);
+    const [renderedId, setRenderedId] = createSignal<string | null>("fold-a");
+    const mountOnce = () =>
+      render(
+        () => (
+          <TimelineBlocks
+            {...baseProps}
+            blocks={blocks()}
+            renderedId={renderedId()}
+            clientThreadId={renderedId()}
+            working={working()}
+            statusLabel="Running…"
+          />
+        ),
+        document.body,
+      );
+    dispose = mountOnce();
+
+    const group = document.body.querySelector<HTMLElement>("[data-steps-group]")!;
+    const header = () =>
+      document.body.querySelector<HTMLElement>("[role='button'][aria-expanded]")!;
+    expect(header().getAttribute("aria-expanded")).toBe("false");
+    header().click();
+    const row0 = document.body.querySelector("[class*='stepRow']")!;
+    setBlocks(turn(true));
+    setWorking(false);
+    expect([
+      document.body.querySelector("[data-steps-group]") === group,
+      header().getAttribute("aria-expanded"),
+      document.body.querySelector("[class*='stepRow']") === row0,
+    ]).toEqual([true, "true", true]);
+    expect(
+      [...document.body.querySelectorAll("[class*='userBlock']")].map((el) =>
+        el.className.includes("turnStart"),
+      ),
+    ).toEqual([false, true]);
+
+    setRenderedId("fold-b");
+    expect(header().getAttribute("aria-expanded")).toBe("false");
+    setRenderedId("fold-a");
+    expect(header().getAttribute("aria-expanded")).toBe("true");
+    dispose();
+    dispose = mountOnce();
+    expect(header().getAttribute("aria-expanded")).toBe("true");
+  });
+});

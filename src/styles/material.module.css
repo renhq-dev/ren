@@ -1,0 +1,152 @@
+@layer primitives {
+  .onGlass {
+    --button-radius: var(--radius-full);
+    --button-corner: round;
+    --icon-well-bg: var(--on-glass-control);
+    --bg-surface: var(--on-glass-surface);
+    --bg-card-soft: var(--on-glass-card-soft);
+    --bg-control: var(--on-glass-control);
+    --bg-surface-3: var(--on-glass-surface-3);
+    --bg-hover: var(--on-glass-hover);
+    --bg-active: var(--on-glass-active);
+    --border-subtle: var(--on-glass-border-subtle);
+    --border-default: var(--on-glass-border-default);
+    --border-strong: var(--on-glass-border-strong);
+    --text-secondary: var(--on-glass-text-secondary);
+    --text-muted: var(--on-glass-text-muted);
+    --text-placeholder: var(--on-glass-text-placeholder);
+  }
+
+  :where(:root[data-vibrancy="true"]:not([data-fullscreen="true"])) .onVibrancy {
+    --bg-surface: var(--on-glass-surface);
+    --bg-control: var(--on-glass-control);
+    --bg-surface-3: var(--on-glass-surface-3);
+    --bg-hover: var(--on-glass-hover);
+    --bg-active: var(--on-glass-active);
+    --border-subtle: var(--on-glass-border-subtle);
+    --border-default: var(--on-glass-border-default);
+    --border-strong: var(--on-glass-border-strong);
+    --text-secondary: var(--on-glass-text-secondary);
+    --text-muted: var(--on-glass-text-muted);
+    --text-placeholder: var(--on-glass-text-placeholder);
+  }
+
+  :where(.glassMicro, .glassPill, .glassBar, .glassSmoked) {
+    position: relative;
+  }
+
+  :where(.glassPill, .glassBar, .glassSmoked) {
+    --go: 0;
+    --gx: 50%;
+    --gy: 50%;
+    --glass-sheen-peak-alpha: 0.24;
+    --glass-sheen-tail-alpha: 0.07;
+  }
+
+  .glassPill {
+    --glass-sheen-r: 110px;
+  }
+
+  .glassBar {
+    --glass-sheen-r: 150px;
+  }
+
+  .glassSmoked {
+    --glass-sheen-r: 150px;
+    --glass-sheen-peak-alpha: 0.18;
+    --glass-sheen-tail-alpha: 0.055;
+  }
+
+  .glassMicro::after,
+  .glassPill::after,
+  .glassBar::after,
+  .glassSmoked::after {
+    content: "";
+    position: absolute;
+    inset: var(--glass-rim-inset, -1px);
+    padding: 1px;
+    border-radius: inherit;
+    corner-shape: inherit;
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .glassMicro::after {
+    background:
+      var(--glass-rim-micro),
+      linear-gradient(var(--glass-rim-edge, transparent), var(--glass-rim-edge, transparent));
+  }
+
+  .glassPill::after,
+  .glassBar::after,
+  .glassSmoked::after {
+    background:
+      radial-gradient(
+        circle var(--glass-sheen-r) at var(--gx) var(--gy),
+        rgba(var(--glass-sheen-peak), calc(var(--glass-sheen-peak-alpha) * var(--go))) 0%,
+        rgba(var(--glass-sheen-tail), calc(var(--glass-sheen-tail-alpha) * var(--go))) 55%,
+        transparent 100%
+      ),
+      var(--glass-rim-image),
+      linear-gradient(var(--glass-rim-edge, transparent), var(--glass-rim-edge, transparent));
+    transition: --go var(--dur-morph) ease;
+  }
+
+  .glassPill::after {
+    --glass-rim-image: var(--glass-rim-pill);
+  }
+
+  .glassBar::after {
+    --glass-rim-image: var(--glass-rim-bar);
+  }
+
+  .glassSmoked::after {
+    --glass-rim-image: var(--glass-rim-smoked);
+  }
+
+  .sheenRim {
+    --go: 0;
+    --gx: 50%;
+    --gy: 50%;
+    --glass-sheen-peak-alpha: 0.24;
+    --glass-sheen-tail-alpha: 0.07;
+    position: absolute;
+    inset: var(--glass-rim-inset, -1px);
+    padding: 1px;
+    border-radius: inherit;
+    corner-shape: inherit;
+    background: radial-gradient(
+      circle var(--glass-sheen-r, 150px) at var(--gx) var(--gy),
+      rgba(var(--glass-sheen-peak), calc(var(--glass-sheen-peak-alpha) * var(--go))) 0%,
+      rgba(var(--glass-sheen-tail), calc(var(--glass-sheen-tail-alpha) * var(--go))) 55%,
+      transparent 100%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    transition: --go var(--dur-morph) ease;
+  }
+
+  .sheenBar {
+    --glass-sheen-r: 150px;
+  }
+
+  .sheenSmoked {
+    --glass-sheen-r: 150px;
+    --glass-sheen-peak-alpha: 0.18;
+    --glass-sheen-tail-alpha: 0.055;
+  }
+}

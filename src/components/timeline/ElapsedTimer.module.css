@@ -1,0 +1,25 @@
+.timer {
+  font-size: var(--text-base);
+  line-height: var(--text-base-leading);
+  letter-spacing: var(--text-base-tracking);
+  font-weight: 400;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: opacity var(--dur-exit) var(--ease-exit);
+}
+
+[data-shimmer-copy] .timer {
+  color: var(--shimmer-crest-muted);
+}
+
+.timer[data-state="closed"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer {
+    transition: none;
+  }
+}

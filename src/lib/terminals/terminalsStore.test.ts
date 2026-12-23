@@ -1,0 +1,614 @@
+import { batch, createRenderEffect, createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RenProject, RenWorkspace } from "@ren/client";
+import { buildNewThreadCatalog } from "../locations/locationCatalog";
+import { hostHomeDir } from "../daemon/client";
+import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { ARCTIC_INK_TERMINAL_COLORS, type TerminalInfo } from "./terminalProtocol";
+import {
+  createTerminalsStore,
+  draftTerminalScope,
+  partitionTerminals,
+  readTerminalRename,
+  terminalAlias,
+  terminalLocationTag,
+  terminalShortLabel,
+  terminalTooltipParts,
+  type TerminalRemoteHost,
+} from "./terminalsStore";
+import type { LocationSources, TerminalScope } from "./terminalLocations";
+
+const TREE = "/home/me/.ren-daemon/worktrees/x/brawny-tiger";
+const SCOPE: TerminalScope = { locationId: "wks_tree", cwd: TREE };
+const terminal = (id: string, over: Partial<TerminalInfo> = {}): TerminalInfo => ({
+  id,
+  name: id,
+  cwd: "/home/me/ren",
+  ...over,
+});
+const local = (id: string) => terminal(id, { cwd: TREE });
+const ids = (terminals: readonly TerminalInfo[]) => terminals.map((t) => t.id);
+
+const places: LocationSources = {
+  scopeCwd: TREE,
+  locations: [
+    {
+      id: "wks_tree",
+      projectId: "ren",
+      projectDisplayName: "ren",
+      workspaceKind: "worktree",
+      workspaceDirectory: TREE,
+      worktreeSlug: "brawny-tiger",
+      branch: "feature",
+      gitRuntime: null,
+      archivingAt: null,
+      activityAt: null,
+    },
+    {
+      id: "wks_calm_owl",
+      projectId: "notes",
+      projectDisplayName: "notes",
+      workspaceKind: "worktree",
+      workspaceDirectory: "/home/me/.ren-daemon/worktrees/y/calm-owl",
+      worktreeSlug: "calm-owl",
+      branch: "calm-owl",
+      gitRuntime: null,
+      archivingAt: null,
+      activityAt: null,
+    },
+  ],
+  projects: [
+    {
+      projectId: "ren",
+      projectKind: "git",
+      projectRootPath: "/home/me/ren",
+      projectDisplayName: "ren",
+    },
+    {
+      projectId: "acme",
+      projectKind: "git",
+      projectRootPath: "/home/me/acme",
+      projectDisplayName: "acme",
+    },
+  ],
+};
+
+type Observer = {
+  snapshot: (s: unknown) => void;
+  update: (u: unknown) => void;
+  error: (err: unknown) => void;
+};
+
+describe("terminal helpers", () => {
+  it("partitions by folder boundary and sorts oldest first with unknown age last", () => {
+    const groups = partitionTerminals(
+      [
+        terminal("new-tree", {
+          workspaceId: "wks_tree",
+          cwd: TREE,
+          createdAt: "2026-12-15T10:00:00.000Z",
+        }),
+        terminal("inside", { workspaceId: "wks_old", cwd: `${TREE}/src` }),
+        terminal("old-tree", { cwd: `${TREE}/`, createdAt: "2026-12-01T10:00:00.000Z" }),
+        terminal("sibling", { cwd: `${TREE}-2` }),
+        terminal("home", { workspaceId: "wks_tree", cwd: "/home/me" }),
+        terminal("unknown", { cwd: undefined }),
+      ],
+      SCOPE,
+    );
+    expect([ids(groups.local), ids(groups.other)]).toEqual([
+      ["old-tree", "new-tree", "inside"],
+      ["sibling", "home", "unknown"],
+    ]);
+    expect(ids(partitionTerminals([terminal("u", { cwd: undefined })], null).other)).toEqual(["u"]);
+    expect(
+      ids(
+        partitionTerminals([terminal("u", { cwd: undefined })], { locationId: null, cwd: "" })
+          .other,
+      ),
+    ).toEqual(["u"]);
+  });
+
+  it("resolves draftTerminalScope only for existing workspaces or non-empty directories", () => {
+    const catalog = buildNewThreadCatalog(
+      [
+        {
+          projectId: "ren",
+          projectDisplayName: "ren",
+          projectRootPath: "/home/me/ren",
+          projectKind: "git",
+        },
+      ] as RenProject[],
+      [
+        {
+          id: "wks_tree",
+          name: "brawny-tiger",
+          projectId: "ren",
+          projectDisplayName: "ren",
+          projectRootPath: "/home/me/ren",
+          projectKind: "git",
+          workspaceKind: "worktree",
+          workspaceDirectory: TREE,
+        },
+      ] as RenWorkspace[],
+      [],
+    );
+    expect(draftTerminalScope({ kind: "workspace", workspaceId: "wks_tree" }, catalog)).toEqual(
+      SCOPE,
+    );
+    expect(
+      draftTerminalScope({ kind: "directory", directoryPath: "/home/me/notes" }, catalog),
+    ).toEqual({ locationId: null, cwd: "/home/me/notes" });
+    expect(draftTerminalScope({ kind: "worktree", projectId: "ren" }, catalog)).toBeNull();
+    expect(draftTerminalScope({ kind: "workspace", workspaceId: "wks_gone" }, catalog)).toBeNull();
+    expect(draftTerminalScope({ kind: "directory", directoryPath: " " }, catalog)).toBeNull();
+    expect(draftTerminalScope(null, catalog)).toBeNull();
+  });
+
+  it("handles rename validation, disambiguating aliases, and place tags", () => {
+    expect(terminalAlias({ name: "ren-dev", title: "pnpm run dev" })).toBe("ren-dev");
+    expect(terminalAlias({ name: "Terminal 2", title: "~/scratch" })).toBe("");
+    expect(terminalAlias({ name: "logs", title: "logs" })).toBe("");
+    expect(terminalLocationTag({ name: "Terminal 1", title: "~/scratch" }, "scratch")).toBe("");
+    expect(terminalLocationTag({ name: "Terminal 1", title: "~/scratchpad" }, "pad")).toBe("pad");
+    expect(readTerminalRename("ren-app", "  logs  ")).toBe("logs");
+    expect(readTerminalRename("ren-app", " ren-app ")).toBeNull();
+    expect(readTerminalRename("ren-app", "   ")).toBeNull();
+    expect(readTerminalRename("ren-app", "x".repeat(200))).toBe("x".repeat(200));
+    expect(readTerminalRename("ren-app", "x".repeat(201))).toBeNull();
+  });
+});
+
+describe("live titles", () => {
+  const short = (title: string | undefined, cwd = TREE) =>
+    terminalShortLabel({ name: "Terminal 1", title, cwd });
+
+  it("shortens path titles to the last folder and keeps commands and names whole", () => {
+    expect(short("~/Code/horizon/stream-cache")).toBe("stream-cache");
+    expect(short("/srv/app/")).toBe("app");
+    expect(short("~")).toBe("~");
+    expect(short("/")).toBe("/");
+    expect(short("~/My Project/web app", "/Users/sam/My Project/web app")).toBe("web app");
+    expect(short("sleep 20")).toBe("sleep 20");
+    expect(short("/usr/bin/tail -f /var/log/system.log")).toBe(
+      "/usr/bin/tail -f /var/log/system.log",
+    );
+    expect(short("vim src/app.ts")).toBe("vim src/app.ts");
+    expect(short(undefined)).toBe("Terminal 1");
+  });
+
+  it("shows the full live title in the tooltip without the directory it started in", () => {
+    expect(terminalTooltipParts(terminal("logs", { title: "~/Code/horizon", cwd: TREE }))).toEqual({
+      title: "~/Code/horizon",
+      detail: "logs",
+    });
+    expect(terminalTooltipParts(terminal("logs", { cwd: TREE }))).toEqual({ title: "logs" });
+  });
+});
+
+describe("hostHomeDir", () => {
+  it("matches normalized directories when the host's HOME ends in a slash", () => {
+    const host = (homeDir?: string) =>
+      ({ admin: { getLastServerInfoMessage: () => ({ homeDir }) } }) as unknown as RenDaemonClient;
+    expect([hostHomeDir(host("/home/me/")), hostHomeDir(host())]).toEqual(["/home/me", null]);
+  });
+});
+
+describe("createTerminalsStore", () => {
+  let dispose = () => {};
+  afterEach(() => dispose());
+
+  const makeApi = (created: TerminalInfo = local("new")) => {
+    let obs: Observer | undefined;
+    const release = vi.fn(async () => {});
+    return {
+      admin: { getLastServerInfoMessage: () => ({ homeDir: "/home/me" }) },
+      emitSnapshot: (terminals: TerminalInfo[]) => obs?.snapshot({ terminals }),
+      emitUpdate: (terminals: TerminalInfo[]) => obs?.update({ terminals }),
+      emitError: (err: unknown) => obs?.error(err),
+      release,
+      observeTerminals: vi.fn(() => ({
+        subscribe: (next: Observer) => {
+          obs = next;
+          return () => {
+            obs = undefined;
+          };
+        },
+        release,
+      })),
+      createTerminal: vi.fn(async () => ({
+        terminal: created as TerminalInfo | null,
+        error: null as string | null,
+      })),
+      killTerminal: vi.fn(async () => ({ success: true })),
+      renameTerminal: vi.fn(async () => ({ success: true, error: null as string | null })),
+    };
+  };
+
+  const setup = (
+    peerInit: TerminalRemoteHost[] = [],
+    extra: { multiHost?: () => boolean } = {},
+  ) => {
+    const api = makeApi();
+    const [client, setClient] = createSignal(api as unknown as RenDaemonClient);
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const [scope, setScope] = createSignal<TerminalScope | null>(SCOPE);
+    const [threadId, setThreadId] = createSignal<string | undefined>("thread");
+    const [remoteHosts, setRemoteHosts] = createSignal<TerminalRemoteHost[]>(peerInit);
+    const store = createRoot((d) => {
+      dispose = d;
+      return createTerminalsStore({
+        client,
+        connState,
+        threadId,
+        scope,
+        locationSources: () => places,
+        remoteHosts,
+        primaryHostId: () => "srv_mac",
+        primaryHostLabel: () => "Mac Studio",
+        multiHost: extra.multiHost ?? (() => remoteHosts().length > 0),
+      });
+    });
+    return {
+      api,
+      store,
+      setConnState,
+      setScope,
+      setThreadId,
+      setRemoteHosts,
+      client,
+      replaceClient: () => setClient((prev) => ({ ...prev })),
+      snapshot: api.emitSnapshot,
+      update: api.emitUpdate,
+      fail: api.emitError,
+    };
+  };
+
+  it("tracks listState across pending, ready, offline, failed, retry, and reconnect", () => {
+    const { api, store, fail, snapshot, setConnState, replaceClient, client } = setup();
+    const first = client();
+    expect(store.listState()).toBe("pending");
+    replaceClient();
+    expect(store.client()).not.toBe(first);
+    snapshot([local("zsh"), terminal("dev")]);
+    expect(store.listState()).toBe("ready");
+    expect(store.hasTerminals()).toBe(true);
+
+    setConnState("reconnecting");
+    expect([store.listState(), store.client(), api.release.mock.calls.length]).toEqual([
+      "offline",
+      null,
+      2,
+    ]);
+    setConnState("connected");
+    expect([store.listState(), api.observeTerminals.mock.calls.length]).toEqual(["pending", 3]);
+
+    fail({ message: "Raw requestType=x code=y", userMessage: "Timed out" });
+    expect([store.listState(), store.error()]).toEqual(["failed", "Timed out"]);
+    store.open("dev");
+    store.clearError();
+    store.close();
+    store.open();
+    expect([store.listState(), store.listError()]).toEqual(["failed", "Timed out"]);
+
+    store.retryList();
+    expect([store.listState(), store.error(), api.observeTerminals.mock.calls.length]).toEqual([
+      "pending",
+      null,
+      4,
+    ]);
+    expect([ids(store.groups().local), ids(store.groups().other)]).toEqual([["zsh"], ["dev"]]);
+    snapshot([local("zsh")]);
+    expect(store.listState()).toBe("ready");
+  });
+
+  it("keeps labeling the home directory while the host reconnects", () => {
+    const { store, snapshot, setConnState } = setup();
+    const home = terminal("zsh", { cwd: "/home/me" });
+    snapshot([home]);
+    expect(store.summarizeLocation(home)?.label).toBe("~");
+    setConnState("reconnecting");
+    expect(store.summarizeLocation(home)?.label).toBe("~");
+  });
+
+  it("turns an old host's throwing observeTerminals into a list failure without throwing", () => {
+    const { api, store, setConnState, snapshot } = setup();
+    api.observeTerminals.mockImplementationOnce(() => {
+      throw new Error("Update the host to list terminals across workspaces.");
+    });
+    setConnState("reconnecting");
+    expect(() => setConnState("connected")).not.toThrow();
+    expect(store.listState()).toBe("failed");
+    setConnState("reconnecting");
+    setConnState("connected");
+    snapshot([local("zsh")]);
+    expect(store.listState()).toBe("ready");
+  });
+
+  it("restores a list failure after an action error clears until recovery", async () => {
+    const { api, store, fail, snapshot } = setup();
+    snapshot([local("one"), local("two")]);
+    fail(new Error("Timed out"));
+    api.killTerminal.mockResolvedValue({ success: false });
+    store.open();
+    await store.stop("two");
+    expect(store.actionError()).not.toBeNull();
+    store.clearError();
+    expect([store.actionError(), store.listError(), store.listState()]).toEqual([
+      null,
+      "Timed out",
+      "failed",
+    ]);
+    snapshot([local("one")]);
+    expect(store.error()).toBeNull();
+  });
+
+  it("never swaps a disappeared active terminal for another shell, and selects adjacent on stop", async () => {
+    const { store, snapshot, update } = setup();
+    snapshot([local("a"), local("b"), terminal("c", { createdAt: "2026-12-01T10:00:00.000Z" })]);
+    store.open("b");
+    update([local("a"), terminal("c")]);
+    expect(store.activeId()).toBeNull();
+    store.close();
+    store.open("gone");
+    expect(store.activeId()).toBeNull();
+    store.close();
+
+    snapshot([local("a"), local("b"), terminal("c")]);
+    store.open("b");
+    await store.stop("b");
+    expect(store.activeId()).toBe("a");
+    await store.stop("a");
+    expect(store.activeId()).toBe("c");
+    await store.stop("c");
+    expect(store.activeId()).toBeNull();
+  });
+
+  it("picks local MRU, then lastActiveId, then any terminal, and re-resolves after reconnect", () => {
+    const { store, snapshot, setScope, setThreadId, setConnState } = setup();
+    const first = terminal("first", { cwd: "/home/me/acme" });
+    const second = terminal("second", { cwd: "/home/me/ren" });
+    snapshot([local("a1"), local("a2"), first, second]);
+    store.open();
+    expect(store.activeId()).toBe("a1");
+    store.close();
+
+    batch(() => {
+      setThreadId("thread-b");
+      setScope({ locationId: null, cwd: "/home/me/acme" });
+    });
+    store.open();
+    store.select("a2");
+    store.close();
+    batch(() => {
+      setThreadId("thread");
+      setScope(SCOPE);
+    });
+    store.open();
+    expect(store.activeId()).toBe("a2");
+    store.close();
+
+    batch(() => {
+      setThreadId("thread-empty");
+      setScope({ locationId: null, cwd: "/home/me/empty" });
+    });
+    store.open();
+    expect(store.activeId()).toBe("a2");
+    store.close();
+    setConnState("reconnecting");
+    setConnState("connected");
+    expect(store.listState()).toBe("pending");
+    store.open();
+    expect(store.activeId()).toBe("a2");
+    snapshot([first, second]);
+    expect(store.activeId()).toBe("first");
+  });
+
+  it("creates terminals in a workspace or standalone, and ignores late starts after thread switch or selection", async () => {
+    const { api, store, snapshot, update, setScope, setThreadId } = setup();
+    snapshot([local("one"), terminal("dev")]);
+    store.open();
+
+    let respond!: (value: { terminal: TerminalInfo | null; error: string | null }) => void;
+    api.createTerminal.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)));
+    const created = store.create(SCOPE);
+    void store.create(SCOPE);
+    expect([store.creating(), store.active()?.id]).toEqual([true, "one"]);
+    update([local("one"), terminal("dev"), local("new")]);
+    respond({ terminal: local("new"), error: null });
+    await created;
+    expect(api.createTerminal).toHaveBeenCalledWith(TREE, undefined, undefined, {
+      workspaceId: "wks_tree",
+      defaultColors: ARCTIC_INK_TERMINAL_COLORS,
+    });
+    expect(store.activeId()).toBe("new");
+
+    let finishFirst!: (value: { terminal: TerminalInfo | null; error: string | null }) => void;
+    api.createTerminal.mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)));
+    const first = store.create(SCOPE);
+    store.select("dev");
+    finishFirst({ terminal: local("late"), error: null });
+    await first;
+    expect(store.activeId()).toBe("dev");
+
+    const shown: Array<string | null> = [];
+    createRoot(() => createRenderEffect(() => shown.push(store.activeId())));
+    let finishSecond!: (value: { terminal: TerminalInfo | null; error: string | null }) => void;
+    api.createTerminal.mockReturnValueOnce(new Promise((resolve) => (finishSecond = resolve)));
+    const second = store.create(SCOPE);
+    batch(() => {
+      setThreadId("other");
+      setScope({ locationId: null, cwd: "/home/me/ren" });
+    });
+    expect([store.isOpen(), shown[0]]).toEqual([false, "dev"]);
+    finishSecond({ terminal: local("later"), error: null });
+    await second;
+    expect(store.activeId()).toBe("dev");
+
+    api.createTerminal.mockRejectedValueOnce(new Error("Path does not exist"));
+    await store.create({ locationId: null, cwd: "/home/me/gone" });
+    expect(store.error()).toBe("Path does not exist");
+
+    const home: TerminalScope = { locationId: null, cwd: "/home/me" };
+    store.open();
+    api.createTerminal.mockResolvedValueOnce({
+      terminal: terminal("home", { cwd: "/home/me" }),
+      error: null,
+    });
+    await store.create(home);
+    expect(api.createTerminal).toHaveBeenLastCalledWith("/home/me", undefined, undefined, {
+      defaultColors: ARCTIC_INK_TERMINAL_COLORS,
+    });
+    expect(store.activeId()).toBe("home");
+  });
+
+  it("never starts a terminal on opening empty, before or after the list loads, and still selects one that exists", () => {
+    const { api, store, snapshot } = setup();
+    store.open();
+    snapshot([]);
+    expect([store.listState(), store.creating(), store.activeId()]).toEqual(["ready", false, null]);
+    store.close();
+    store.open();
+    expect([store.creating(), store.activeId()]).toEqual([false, null]);
+    store.close();
+    snapshot([terminal("dev"), local("zsh")]);
+    store.open();
+    expect(store.activeId()).toBe("zsh");
+    expect(api.createTerminal).not.toHaveBeenCalled();
+  });
+
+  it("keeps rename optimistic-free, allows concurrent renames on distinct terminals, and preserves title on failure", async () => {
+    const { api, store, snapshot } = setup();
+    snapshot([local("one"), local("two")]);
+    store.open();
+    let respondOne!: (value: { success: boolean; error: string | null }) => void;
+    api.renameTerminal
+      .mockReturnValueOnce(new Promise((resolve) => (respondOne = resolve)))
+      .mockResolvedValueOnce({ success: true, error: null });
+    const first = store.rename("one", "logs");
+    expect([store.isRenaming("one"), store.active()?.title]).toEqual([true, undefined]);
+    expect(await store.rename("one", "again")).toBe(false);
+    expect(await store.rename("two", "build")).toBe(true);
+    respondOne({ success: true, error: null });
+    expect(await first).toBe(true);
+    expect(store.groups().local.map((t) => t.title)).toEqual(["logs", "build"]);
+
+    api.renameTerminal.mockResolvedValueOnce({ success: false, error: "Terminal not found" });
+    expect(await store.rename("one", "x")).toBe(false);
+    expect([store.active()?.title, store.error()]).toEqual(["logs", "Terminal not found"]);
+    api.renameTerminal.mockRejectedValueOnce(new Error("Not connected"));
+    expect(await store.rename("one", "x")).toBe(false);
+    expect([store.error(), store.isRenaming("one")]).toEqual(["Not connected", false]);
+  });
+
+  it("isolates runInTerminal and openDedicatedFailure from unrelated local terminals", async () => {
+    const { api, store, snapshot } = setup();
+    snapshot([local("existing")]);
+    let respond!: (value: { terminal: TerminalInfo | null; error: string | null }) => void;
+    api.createTerminal.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)));
+    store.runInTerminal(SCOPE, "claude auth login", "Sign in");
+    expect([store.isOpen(), store.creating(), store.activeId()]).toEqual([true, true, null]);
+    respond({ terminal: local("signin-1"), error: null });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect([store.creating(), store.activeId()]).toEqual([false, "signin-1"]);
+
+    store.close();
+    api.createTerminal.mockResolvedValueOnce({ terminal: null, error: "Spawn failed" });
+    store.runInTerminal(SCOPE, "claude auth login", "Sign in");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect([store.active(), store.error()]).toEqual([null, "Spawn failed"]);
+
+    store.close();
+    store.openDedicatedFailure("No dir");
+    expect([store.isOpen(), store.active(), store.error()]).toEqual([true, null, "No dir"]);
+  });
+
+  it("quick-creates in the thread's directory whatever is selected, and in Home without a thread", () => {
+    const { store, snapshot, setScope } = setup();
+    snapshot([
+      local("one"),
+      terminal("elsewhere", { cwd: "/home/me/acme", workspaceId: "wks_tree" }),
+    ]);
+    store.open("elsewhere");
+    expect(store.quickCreateScope()).toEqual(SCOPE);
+    setScope({ locationId: "wks_tree", cwd: `${TREE}/packages/sub` });
+    expect(store.quickCreateScope()).toEqual({ locationId: null, cwd: `${TREE}/packages/sub` });
+    setScope({ locationId: "srv_gpu:wks_app", cwd: "/srv/app", hostId: "srv_gpu" });
+    expect(store.quickCreateScope()).toEqual({
+      locationId: null,
+      cwd: "/srv/app",
+      hostId: "srv_gpu",
+    });
+    setScope(null);
+    expect(store.quickCreateScope()).toEqual({ locationId: null, cwd: "/home/me" });
+  });
+
+  it("routes peer host terminals with composite IDs and refuses to spawn remote thread terminals locally when offline", async () => {
+    const peerApi = makeApi(terminal("t1", { cwd: "/srv/gpu/app", workspaceId: "wks_gpu" }));
+    const peer: TerminalRemoteHost = {
+      hostId: "srv_gpu",
+      hostLabel: "GPU Box",
+      client: peerApi as unknown as RenDaemonClient,
+      locationSources: {
+        locations: [
+          {
+            ...places.locations[0],
+            id: "srv_gpu:wks_gpu",
+            projectId: "app",
+            projectDisplayName: "app",
+            workspaceDirectory: "/srv/gpu/app",
+          },
+        ],
+        projects: [
+          {
+            projectId: "app",
+            projectKind: "git",
+            projectRootPath: "/srv/gpu/app",
+            projectDisplayName: "app",
+          },
+        ],
+      },
+    };
+    const { api, store, snapshot, setScope, setThreadId, setRemoteHosts } = setup([peer], {
+      multiHost: () => true,
+    });
+    batch(() => {
+      setThreadId("srv_gpu:a1");
+      setScope({ locationId: "srv_gpu:wks_gpu", cwd: "/srv/gpu/app", hostId: "srv_gpu" });
+    });
+    snapshot([terminal("t1", { cwd: "/srv/gpu/app" })]);
+    peerApi.emitSnapshot([terminal("t1", { cwd: "/srv/gpu/app", workspaceId: "wks_gpu" })]);
+
+    expect([ids(store.groups().local), ids(store.groups().other)]).toEqual([
+      ["srv_gpu:t1"],
+      ["t1"],
+    ]);
+    expect([store.hostLabelFor("t1"), store.hostLabelFor("srv_gpu:t1")]).toEqual([null, "GPU Box"]);
+    expect(store.clientForTerminal("srv_gpu:t1")).toBe(peer.client);
+    store.open();
+    expect(store.activeId()).toBe("srv_gpu:t1");
+
+    await store.rename("srv_gpu:t1", "train");
+    expect(peerApi.renameTerminal).toHaveBeenCalledWith({ terminalId: "t1", title: "train" });
+    expect(api.renameTerminal).not.toHaveBeenCalled();
+
+    await store.create({ locationId: "srv_gpu:wks_gpu", cwd: "/srv/gpu/app", hostId: "srv_gpu" });
+    expect(peerApi.createTerminal).toHaveBeenCalledWith("/srv/gpu/app", undefined, undefined, {
+      workspaceId: "wks_gpu",
+      defaultColors: ARCTIC_INK_TERMINAL_COLORS,
+    });
+    await store.stop("srv_gpu:t1");
+    expect(peerApi.killTerminal).toHaveBeenCalledWith("t1");
+    expect(api.killTerminal).not.toHaveBeenCalled();
+
+    store.close();
+    snapshot([]);
+    setRemoteHosts([]);
+    store.open();
+    await store.create({ locationId: "srv_gpu:wks_gpu", cwd: "/srv/gpu/app", hostId: "srv_gpu" });
+    expect(store.error()).toBe("Host is offline.");
+    expect(api.createTerminal).not.toHaveBeenCalled();
+  });
+});

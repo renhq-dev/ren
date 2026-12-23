@@ -1,0 +1,423 @@
+import { execFileSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_GIT_PROCESS_POLICY } from "../../../utils/git-process-scheduler.js";
+import { createIsolatedGitEnv } from "../../../utils/git-test-env.js";
+import { configureGitProcessPolicy, runGitCommand } from "../../../utils/run-git-command.js";
+import { createMainCheckoutAutoUpdate, type MainCheckoutAutoUpdateOptions } from "./service.js";
+
+let template: string;
+let root: string;
+let origin: string;
+let writer: string;
+let main: string;
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
+    cwd,
+    env: createIsolatedGitEnv(),
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+
+function publish(file: string, content: string, branch = "main") {
+  git(writer, "checkout", "-q", "-B", branch);
+  writeFileSync(path.join(writer, file), content);
+  git(writer, "add", "-f", ".");
+  git(writer, "commit", "-qm", `Change ${file}`);
+  git(writer, "push", "-q", "origin", branch);
+}
+
+const head = (cwd = main) => git(cwd, "rev-parse", "HEAD");
+
+function useRoot(prefix: string): string {
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
+  origin = path.join(root, "origin.git");
+  writer = path.join(root, "writer");
+  main = path.join(root, "main");
+  return root;
+}
+
+beforeAll(() => {
+  template = useRoot("ren-main-checkout-template-");
+  git(root, "init", "-q", "--bare", "-b", "main", origin);
+  git(root, "init", "-q", "-b", "main", writer);
+  git(writer, "remote", "add", "origin", origin);
+  publish("README.md", "one\n");
+  git(root, "clone", "-q", origin, main);
+  publish("README.md", "two\n");
+  publish("next.txt", "next\n");
+  git(main, "fetch", "-q");
+});
+
+afterAll(() => rmSync(template, { recursive: true, force: true }));
+
+beforeEach(() => {
+  cpSync(template, useRoot("ren-main-checkout-"), { recursive: true });
+  git(writer, "remote", "set-url", "origin", origin);
+  git(main, "remote", "set-url", "origin", origin);
+});
+
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+function setup(overrides: Partial<MainCheckoutAutoUpdateOptions> = {}) {
+  const onUpdated = vi.fn();
+  const service = createMainCheckoutAutoUpdate({
+    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn() },
+    isEnabled: () => true,
+    listProjects: async () => [{ projectId: "p", rootPath: main, archivedAt: null }],
+    resolveDefaultBaseBranch: async () => null,
+    listAgents: () => [],
+    onUpdated,
+    ...overrides,
+  });
+  return { onUpdated, service, run: () => service.afterFetch(path.join(main, ".git")) };
+}
+
+async function expectSkipped(
+  reason: string,
+  overrides: Partial<MainCheckoutAutoUpdateOptions> = {},
+) {
+  const before = head();
+  const { run, onUpdated } = setup(overrides);
+  expect(await run()).toEqual({ status: "skipped", reason });
+  expect(head()).toBe(before);
+  expect(onUpdated).not.toHaveBeenCalled();
+}
+
+describe("afterFetch", () => {
+  it("fast-forwards a clean, idle main checkout and reports the change", async () => {
+    const { run, onUpdated } = setup();
+    expect(await run()).toEqual({ status: "updated", rootPath: main, behind: 2 });
+    expect(head()).toBe(git(main, "rev-parse", "origin/main"));
+    expect(readFileSync(path.join(main, "next.txt"), "utf8")).toBe("next\n");
+    expect(git(main, "status", "--porcelain")).toBe("");
+    expect(onUpdated).toHaveBeenCalledExactlyOnceWith(main);
+    expect(await run()).toEqual({ status: "skipped", reason: "up-to-date" });
+  });
+
+  it("updates a branch with no configured upstream", async () => {
+    git(main, "branch", "--unset-upstream");
+    expect(await setup().run()).toMatchObject({ status: "updated" });
+  });
+
+  it("shares one attempt between concurrent triggers", async () => {
+    const { run, onUpdated } = setup();
+    const results = await Promise.all([run(), run()]);
+    expect(results.map(({ status }) => status)).toEqual(["updated", "updated"]);
+    expect(onUpdated).toHaveBeenCalledOnce();
+  });
+
+  it("does nothing when turned off, including while an attempt is running", async () => {
+    await expectSkipped("off", { isEnabled: () => false });
+    let enabled = true;
+    await expectSkipped("off", {
+      isEnabled: () => enabled,
+      listAgents: () => {
+        enabled = false;
+        return [];
+      },
+    });
+  });
+
+  it("skips repositories without an active project at their main checkout", async () => {
+    const linked = path.join(root, "linked");
+    git(main, "worktree", "add", "-q", "-b", "feature", linked);
+    await expectSkipped("no-project", { listProjects: async () => [] });
+    await expectSkipped("no-project", {
+      listProjects: async () => [{ projectId: "p", rootPath: main, archivedAt: "2026-01-01" }],
+    });
+    const linkedHead = head(linked);
+    await expectSkipped("no-project", {
+      listProjects: async () => [{ projectId: "p", rootPath: linked, archivedAt: null }],
+    });
+    expect(head(linked)).toBe(linkedHead);
+  });
+
+  it("skips a bare repository", async () => {
+    git(main, "config", "core.bare", "true");
+    await expectSkipped("no-work-tree");
+  });
+
+  it("skips a detached HEAD", async () => {
+    git(main, "checkout", "-q", "--detach");
+    await expectSkipped("detached");
+  });
+
+  it("skips a branch other than the project's default", async () => {
+    git(main, "checkout", "-q", "-b", "feature");
+    await expectSkipped("other-branch");
+    git(main, "checkout", "-q", "main");
+    publish("dev.txt", "dev\n", "develop");
+    git(main, "fetch", "-q");
+    await expectSkipped("other-branch", { resolveDefaultBaseBranch: async () => "develop" });
+  });
+
+  it("follows a configured default branch", async () => {
+    git(main, "checkout", "-q", "-b", "develop", "--no-track");
+    publish("dev.txt", "dev\n", "develop");
+    git(main, "fetch", "-q");
+    expect(await setup({ resolveDefaultBaseBranch: async () => "develop" }).run()).toMatchObject({
+      status: "updated",
+      behind: 3,
+    });
+  });
+
+  it("skips the only branch of a clone that never learned the remote's default", async () => {
+    publish("topic.txt", "one\n", "topic");
+    const topic = path.join(root, "topic");
+    git(root, "clone", "-q", "--single-branch", "--branch", "topic", origin, topic);
+    publish("topic.txt", "two\n", "topic");
+    git(topic, "fetch", "-q");
+    const before = head(topic);
+    const { service } = setup({
+      listProjects: async () => [{ projectId: "p", rootPath: topic, archivedAt: null }],
+    });
+    expect(await service.afterFetch(path.join(topic, ".git"))).toEqual({
+      status: "skipped",
+      reason: "other-branch",
+    });
+    expect(head(topic)).toBe(before);
+  });
+
+  it("skips when the checkout changes branch during the checks", async () => {
+    await expectSkipped("other-branch", {
+      listAgents: () => {
+        git(main, "checkout", "-q", "-b", "pinned");
+        return [];
+      },
+    });
+  });
+
+  it("rechecks everything after waiting for other Git commands", async () => {
+    configureGitProcessPolicy({ maxProcessConcurrency: 1, maxProcessesPerSecond: 1_000 });
+    try {
+      for (const [reason, change] of [
+        ["dirty", () => writeFileSync(path.join(main, "scratch.txt"), "mine\n")],
+        ["other-upstream", () => git(main, "config", "branch.main.merge", "refs/heads/release")],
+        ["other-branch", () => git(main, "checkout", "-q", "-b", "pinned")],
+      ] as const) {
+        let checks = 0;
+        await expectSkipped(reason, {
+          listAgents: () => {
+            if ((checks += 1) === 1) change();
+            return [];
+          },
+        });
+        rmSync(path.join(main, "scratch.txt"), { force: true });
+        git(main, "config", "branch.main.merge", "refs/heads/main");
+      }
+    } finally {
+      configureGitProcessPolicy(DEFAULT_GIT_PROCESS_POLICY);
+    }
+  });
+
+  it("merges without joining the shared queue", async () => {
+    configureGitProcessPolicy({ maxProcessConcurrency: 1, maxProcessesPerSecond: 1_000 });
+    try {
+      let blocker: Promise<unknown> | undefined;
+      let isBlocked = true;
+      const { run } = setup({
+        listAgents: () => {
+          blocker ??= runGitCommand(["-c", "alias.wait=!sleep 6", "wait"], { cwd: main }).finally(
+            () => (isBlocked = false),
+          );
+          return [];
+        },
+      });
+      expect(await run()).toMatchObject({ status: "updated" });
+      expect(isBlocked).toBe(true);
+      await blocker;
+    } finally {
+      configureGitProcessPolicy(DEFAULT_GIT_PROCESS_POLICY);
+    }
+  });
+
+  it("ignores merge options configured for the branch", async () => {
+    git(main, "config", "branch.main.mergeOptions", "--squash");
+    expect(await setup().run()).toMatchObject({ status: "updated" });
+    expect(head()).toBe(git(main, "rev-parse", "origin/main"));
+    expect(git(main, "status", "--porcelain")).toBe("");
+  });
+
+  it("skips a branch that tracks another upstream", async () => {
+    git(main, "config", "--add", "branch.main.merge", "refs/heads/release");
+    await expectSkipped("other-upstream");
+    git(main, "config", "--replace-all", "branch.main.merge", "refs/heads/release");
+    git(main, "config", "--add", "branch.main.merge", "refs/heads/main");
+    await expectSkipped("other-upstream");
+    git(main, "config", "--unset-all", "branch.main.merge");
+    git(main, "config", "branch.main.merge", "refs/heads/main");
+    git(main, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/default");
+    git(main, "config", "--add", "remote.origin.fetch", "+refs/heads/release:refs/remotes/origin/main");
+    await expectSkipped("other-upstream");
+    git(main, "branch", "--unset-upstream");
+    await expectSkipped("other-upstream");
+    git(main, "config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
+    git(main, "config", "branch.main.merge", "refs/heads/release");
+    await expectSkipped("other-upstream");
+    git(main, "config", "branch.main.merge", "refs/heads/main");
+    git(main, "remote", "add", "fork", origin);
+    git(main, "fetch", "-q", "fork");
+    git(main, "branch", "-q", "--set-upstream-to=fork/main");
+    await expectSkipped("other-upstream");
+  });
+
+  it("skips a branch that fetches leave out, but not one beside it", async () => {
+    git(main, "config", "--add", "remote.origin.fetch", "^refs/heads/m*");
+    await expectSkipped("other-upstream");
+    git(main, "config", "--replace-all", "remote.origin.fetch", "^refs/heads/*/main", "^\\^");
+    expect(await setup().run()).toMatchObject({ status: "updated" });
+  });
+
+  it("skips local commits", async () => {
+    writeFileSync(path.join(main, "local.txt"), "local\n");
+    git(main, "add", ".");
+    git(main, "commit", "-qm", "Local");
+    await expectSkipped("ahead");
+  });
+
+  it.each([
+    ["modified", "README.md"],
+    ["untracked", "scratch.txt"],
+  ])("skips a checkout with %s files", async (_kind, file) => {
+    writeFileSync(path.join(main, file), "mine\n");
+    await expectSkipped("dirty");
+    expect(readFileSync(path.join(main, file), "utf8")).toBe("mine\n");
+  });
+
+  it.each([
+    "index.lock",
+    "MERGE_HEAD",
+    "REBASE_HEAD",
+    "REVERT_HEAD",
+    "CHERRY_PICK_HEAD",
+    "BISECT_LOG",
+    "rebase-merge/",
+    "rebase-apply/",
+    "sequencer/",
+    "lane-setup-running",
+  ])("skips while %s marks a Git operation", async (marker) => {
+    const target = path.join(main, ".git", marker);
+    if (marker.endsWith("/")) mkdirSync(target);
+    else writeFileSync(target, `${head()}\n`);
+    await expectSkipped("git-operation");
+  });
+
+  it("waits for agents in the main checkout but not for those in linked worktrees", async () => {
+    const nested = path.join(main, "packages", "app");
+    const linked = path.join(main, ".git", "trees", "linked");
+    mkdirSync(nested, { recursive: true });
+    git(main, "worktree", "add", "-q", "-b", "feature", linked);
+    await expectSkipped("busy", { listAgents: () => [{ cwd: main, lifecycle: "running" }] });
+    await expectSkipped("busy", { listAgents: () => [{ cwd: nested, lifecycle: "initializing" }] });
+    const { run } = setup({
+      listAgents: () => [
+        { cwd: linked, lifecycle: "running" },
+        { cwd: root, lifecycle: "running" },
+        { cwd: main, lifecycle: "idle" },
+        { cwd: nested, lifecycle: "closed" },
+      ],
+    });
+    expect(await run()).toMatchObject({ status: "updated" });
+  });
+
+  it("fails without touching an ignored file the update would overwrite", async () => {
+    writeFileSync(path.join(main, ".git", "info", "exclude"), "next.txt\n");
+    writeFileSync(path.join(main, "next.txt"), "mine\n");
+    const before = head();
+    const { run, onUpdated } = setup();
+    expect(await run()).toMatchObject({ status: "failed" });
+    expect(head()).toBe(before);
+    expect(readFileSync(path.join(main, "next.txt"), "utf8")).toBe("mine\n");
+    expect(git(main, "status", "--porcelain")).toBe("");
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+});
+
+describe("beforeThreadStart", () => {
+  it("updates the main checkout from its root, not a subdirectory the update could remove", async () => {
+    const nested = path.join(main, "packages");
+    mkdirSync(nested);
+    const before = head();
+    const { service } = setup();
+    await service.beforeThreadStart(nested);
+    expect(head()).toBe(before);
+    await service.beforeThreadStart(main);
+    expect(head()).toBe(git(main, "rev-parse", "origin/main"));
+  });
+
+  it("waits out a merge that is already running when its timeout ends", async () => {
+    const hook = path.join(main, ".git", "hooks", "post-merge");
+    mkdirSync(path.dirname(hook), { recursive: true });
+    writeFileSync(hook, "#!/bin/sh\nsleep 7\ntouch \"$(git rev-parse --git-dir)/merged\"\n", {
+      mode: 0o755,
+    });
+    const { service, onUpdated } = setup();
+    await service.beforeThreadStart(main);
+    expect(existsSync(path.join(main, ".git", "merged"))).toBe(true);
+    expect(onUpdated).toHaveBeenCalledOnce();
+  });
+
+  it("waits for a merge that began before updates were turned off", async () => {
+    const hooks = path.join(main, ".git", "hooks");
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(
+      path.join(hooks, "post-merge"),
+      '#!/bin/sh\ncd "$(git rev-parse --git-dir)"\ntouch started\nsleep 2\ntouch merged\n',
+      { mode: 0o755 },
+    );
+    let enabled = true;
+    const { service, run } = setup({ isEnabled: () => enabled });
+    const background = run();
+    await vi.waitFor(() => expect(existsSync(path.join(main, ".git", "started"))).toBe(true), {
+      timeout: 10_000,
+    });
+    enabled = false;
+    await service.beforeThreadStart(main);
+    expect(existsSync(path.join(main, ".git", "merged"))).toBe(true);
+    expect(await background).toMatchObject({ status: "updated" });
+  });
+
+  it("stops a background attempt it joined from updating once the thread has started", async () => {
+    const before = head();
+    const base = Promise.withResolvers<string | null>();
+    const resolveDefaultBaseBranch = vi.fn(() => base.promise);
+    const { service, run } = setup({ resolveDefaultBaseBranch });
+    const background = run();
+    await vi.waitFor(() => expect(resolveDefaultBaseBranch).toHaveBeenCalled());
+    await service.beforeThreadStart(main);
+    base.resolve(null);
+    expect(await background).toEqual({ status: "skipped", reason: "expired" });
+    expect(head()).toBe(before);
+  });
+
+  it("leaves the main checkout alone when the thread starts in a linked worktree", async () => {
+    const linked = path.join(root, "linked");
+    git(main, "worktree", "add", "-q", "-b", "feature", linked);
+    const before = head();
+    await setup().service.beforeThreadStart(linked);
+    expect(head()).toBe(before);
+  });
+
+  it("resolves when the update fails or the directory isn't a repository", async () => {
+    const { service } = setup({
+      listProjects: async () => {
+        throw new Error("registry unavailable");
+      },
+    });
+    await expect(service.beforeThreadStart(main)).resolves.toBeUndefined();
+    await expect(service.beforeThreadStart(root)).resolves.toBeUndefined();
+  });
+});

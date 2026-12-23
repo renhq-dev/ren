@@ -1,0 +1,483 @@
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
+import type { DiffCompare, DiffState } from "@ren/client";
+import { createByteLru } from "../byteLru";
+import { baseName, shortRefName } from "./gitHistory";
+import type { DiffLine } from "./lineDiff";
+import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { errorText } from "../errorText";
+import { formatAheadBehind } from "../locations/location";
+
+export function formatFileCount(count: number): string {
+  return `${count} ${count === 1 ? "file" : "files"}`;
+}
+
+export type LocationDiffFile = Extract<DiffState, { phase: "ready" }>["files"][number];
+
+export type DiffMode = "uncommitted" | "branch";
+
+export type GitTab = "changes" | "commits";
+
+export interface ChangesView {
+  tab: GitTab;
+  path: string | null;
+  sha: string | null;
+}
+
+export type GitViewKey = DiffMode | "commits";
+
+export interface GitViewItem {
+  id: GitViewKey;
+  label: string;
+  count?: string;
+  countLabel?: string;
+  tooltip?: string;
+}
+
+type GitDepth = 0 | 1 | 2;
+
+export interface DiffSource {
+  hostId: string | null;
+  cwd: string | null;
+  baseRef: string | null;
+}
+
+export interface DiffComparison {
+  files: Accessor<readonly LocationDiffFile[]>;
+  error: Accessor<string | null>;
+  loading: Accessor<boolean>;
+  settled: Accessor<boolean>;
+  source: Accessor<DiffSource>;
+  retry: () => void;
+}
+
+export interface LocationDiffStore extends DiffComparison {
+  mode: Accessor<DiffMode>;
+  setMode: (mode: DiffMode) => void;
+  hostId: Accessor<string | null>;
+  baseRef: Accessor<string | null>;
+  uncommitted: DiffComparison;
+  branch: DiffComparison;
+}
+
+const MAX_CACHE_ENTRIES = 32;
+export const MAX_DIFF_CACHE_BYTES = 8 * 1024 * 1024;
+
+export function estimateDiffFilesBytes(files: readonly LocationDiffFile[]): number {
+  let bytes = 0;
+  for (const file of files) {
+    bytes += (file.path.length + (file.oldPath?.length ?? 0)) * 2;
+    for (const hunk of file.hunks) {
+      for (const line of hunk.lines) {
+        bytes += line.content.length * 2;
+      }
+    }
+  }
+  return bytes;
+}
+
+const diffCache = createByteLru<readonly LocationDiffFile[]>({
+  maxBytes: MAX_DIFF_CACHE_BYTES,
+  maxEntries: MAX_CACHE_ENTRIES,
+  sizeOf: estimateDiffFilesBytes,
+});
+
+function setCachedDiff(key: string, files: readonly LocationDiffFile[]): void {
+  diffCache.set(key, files);
+}
+
+const diffCacheKey = (hostId: string | null, cwd: string, ref: string | null) =>
+  `${hostId ?? ""}\0${cwd}\0${ref ? "branch" : "uncommitted"}\0${ref ?? ""}`;
+
+export function trimLocationDiffCache(
+  targetBytes: number,
+  activeCwd: string | null = null,
+): number {
+  return diffCache.trim(
+    targetBytes,
+    (key) => activeCwd !== null && key.split("\0")[1] === activeCwd,
+  );
+}
+
+export function locationDiffCacheStats(): { entries: number; bytes: number } {
+  return { entries: diffCache.size, bytes: diffCache.bytes };
+}
+
+export function clearLocationDiffCache(): void {
+  diffCache.clear();
+}
+
+export function splitFilePath(filePath: string): { dir: string; name: string } {
+  const idx = filePath.lastIndexOf("/");
+  if (idx === -1) return { dir: "", name: filePath };
+  return { dir: filePath.slice(0, idx + 1), name: filePath.slice(idx + 1) };
+}
+
+export function splitFileExtension(name: string): { stem: string; extension: string } {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot === name.length - 1) return { stem: name, extension: "" };
+  return { stem: name.slice(0, dot), extension: name.slice(dot) };
+}
+
+export function summarizeDiffFiles(
+  files: readonly Pick<LocationDiffFile, "additions" | "deletions">[],
+): {
+  additions: number;
+  deletions: number;
+} {
+  let additions = 0;
+  let deletions = 0;
+  for (const file of files) {
+    additions += file.additions;
+    deletions += file.deletions;
+  }
+  return { additions, deletions };
+}
+
+export function fileChangeTag(file: LocationDiffFile): string | null {
+  if (file.status === "binary") return "Binary";
+  if (file.oldPath && file.oldPath !== file.path) return "Renamed";
+  if (file.isNew) return "New";
+  if (file.isDeleted) return "Deleted";
+  return null;
+}
+
+export function defaultDiffMode(input: {
+  baseRef: string | null;
+  uncommittedFiles: number;
+  uncommittedClean: boolean;
+  branchFiles: number;
+}): DiffMode {
+  if (!input.baseRef || input.uncommittedFiles > 0 || !input.uncommittedClean) return "uncommitted";
+  return input.branchFiles > 0 ? "branch" : "uncommitted";
+}
+
+export function gitViewKey(tab: GitTab, mode: DiffMode): GitViewKey {
+  return tab === "commits" ? "commits" : mode;
+}
+
+export function gitViewLabel(key: GitViewKey, baseRef: string | null): string {
+  if (key === "commits") return "Commits";
+  if (key === "branch" && baseRef) return `vs ${baseName(baseRef)}`;
+  return "Uncommitted";
+}
+
+export function gitViewItems(input: {
+  baseRef: string | null;
+  uncommitted: { files: number; settled: boolean };
+  branch: { files: number; settled: boolean };
+  ahead: number;
+  behind: number;
+}): GitViewItem[] {
+  const fileCount = (side: { files: number; settled: boolean }) =>
+    side.files > 0 || side.settled
+      ? { count: String(side.files), countLabel: formatFileCount(side.files) }
+      : {};
+  const items: GitViewItem[] = [
+    { id: "uncommitted", label: "Uncommitted", ...fileCount(input.uncommitted) },
+  ];
+  if (input.baseRef) {
+    const base = baseName(input.baseRef);
+    items.push({
+      id: "branch",
+      label: `vs ${base}`,
+      tooltip: `Everything changed since ${base}`,
+      ...fileCount(input.branch),
+    });
+  }
+  const commits = formatAheadBehind(input);
+  items.push({ id: "commits", label: "Commits", ...(commits ? { count: commits } : {}) });
+  return items;
+}
+
+export function selectGitView(input: {
+  view: ChangesView;
+  diff: Pick<LocationDiffStore, "mode" | "setMode">;
+  key: GitViewKey;
+  onViewChange: (view: ChangesView) => void;
+}): void {
+  const { view, diff, key } = input;
+  if (key === gitViewKey(view.tab, diff.mode())) return;
+  batch(() => {
+    if (key !== "commits") diff.setMode(key);
+    input.onViewChange({ tab: key === "commits" ? "commits" : "changes", path: null, sha: null });
+  });
+}
+
+export function gitDepth(view: ChangesView | null, isMobile: boolean, single = false): GitDepth {
+  if (!view) return 0;
+  if (view.tab === "changes") return isMobile && view.path !== null ? 1 : 0;
+  if (view.sha === null) return 0;
+  if (isMobile) return view.path !== null ? 2 : 1;
+  return view.path !== null && !single ? 1 : 0;
+}
+
+export function gitBack(view: ChangesView, isMobile: boolean, single = false): ChangesView {
+  const depth = gitDepth(view, isMobile, single);
+  if (view.tab === "commits" && depth === (isMobile ? 2 : 1)) return { ...view, path: null };
+  return { tab: view.tab, path: null, sha: null };
+}
+
+export function shownChangePath(input: {
+  picked: string | null;
+  previous: string | null;
+  paths: readonly string[];
+  scopeChanged: boolean;
+}): string | null {
+  const first = input.paths[0] ?? null;
+  if (input.scopeChanged) return first;
+  const listed = (entry: string | null): entry is string =>
+    entry !== null && (input.paths.length === 0 || input.paths.includes(entry));
+  if (listed(input.picked)) return input.picked;
+  if (listed(input.previous)) return input.previous;
+  return first;
+}
+
+export function emptyChangesLabel(baseRef: string | null): string {
+  return baseRef ? `No changes against ${shortRefName(baseRef)}` : "No uncommitted changes";
+}
+
+export interface KeyedDiffLine {
+  key: string;
+  line: DiffLine;
+}
+
+const contentKey = (line: DiffLine) =>
+  line.kind === "gap" ? `gap\0${line.count}` : `${line.kind}\0${line.text}`;
+
+export function reuseDiffLines(
+  previous: readonly KeyedDiffLine[],
+  next: readonly KeyedDiffLine[],
+): KeyedDiffLine[] {
+  if (previous.length === 0) return [...next];
+  const byKey = new Map(previous.map((entry) => [entry.key, entry]));
+  const used = new Set<KeyedDiffLine>();
+  const matched = next.map((entry) => {
+    const hit = byKey.get(entry.key);
+    if (!hit || used.has(hit)) return null;
+    used.add(hit);
+    return hit;
+  });
+  const pool = new Map<string, KeyedDiffLine[]>();
+  for (const entry of previous) {
+    if (used.has(entry)) continue;
+    const key = contentKey(entry.line);
+    const list = pool.get(key);
+    if (list) list.push(entry);
+    else pool.set(key, [entry]);
+  }
+  return next.map((entry, i) => {
+    const hit = matched[i] ?? pool.get(contentKey(entry.line))?.shift();
+    return hit ? { key: entry.key, line: hit.line } : entry;
+  });
+}
+
+const note = (text: string): KeyedDiffLine[] => [
+  { key: `note\0${text}`, line: { kind: "note", text } },
+];
+
+export function keyedDiffLines(file: LocationDiffFile): KeyedDiffLine[] {
+  if (file.status === "binary") {
+    if (file.isNew) return note("New binary file");
+    if (file.isDeleted) return note("Deleted binary file");
+    return note("Binary file changed");
+  }
+  if (file.status === "too_large") return note("Diff too large to display");
+
+  const lines: KeyedDiffLine[] = [];
+  if (file.oldPath && file.oldPath !== file.path)
+    lines.push(...note(`Renamed from ${file.oldPath}`));
+
+  let nextOldLine = 1;
+  for (const hunk of file.hunks) {
+    const start = hunk.oldStart + (hunk.oldCount === 0 ? 1 : 0);
+    if (start > nextOldLine) {
+      const count = start - nextOldLine;
+      lines.push({ key: `gap\0${nextOldLine}\0${count}`, line: { kind: "gap", count } });
+    }
+    nextOldLine = start + hunk.oldCount;
+    let oldLine = hunk.oldStart;
+    let newLine = hunk.newStart;
+    for (const line of hunk.lines) {
+      if (line.type === "header") continue;
+      const text = line.content.replace(/\r?\n$/, "");
+      const at = line.type === "add" ? `+${newLine}` : `${oldLine}`;
+      lines.push({ key: `${line.type}\0${at}\0${text}`, line: { kind: line.type, text } });
+      if (line.type !== "add") oldLine++;
+      if (line.type !== "remove") newLine++;
+    }
+  }
+
+  if (lines.length === 0) {
+    if (file.isNew) return note("Empty new file");
+    if (file.isDeleted) return note("Deleted empty file");
+    return note("No line changes");
+  }
+
+  return lines;
+}
+
+function buildDiffCompare(cwd: string, baseRef: string | null): DiffCompare {
+  return baseRef
+    ? {
+        cwd,
+        base: { kind: "rev", rev: baseRef },
+        head: { kind: "worktree" },
+        mergeBase: true,
+        ignoreWhitespace: true,
+      }
+    : {
+        cwd,
+        base: { kind: "rev", rev: "HEAD" },
+        head: { kind: "worktree" },
+        ignoreWhitespace: true,
+      };
+}
+
+interface DiffStoreOptions {
+  client: Accessor<Pick<RenDaemonClient, "observeDiff"> | null>;
+  clientEpoch: Accessor<number>;
+  connState: Accessor<DaemonConnState>;
+  cwd: Accessor<string | null>;
+  hostId?: Accessor<string | null>;
+  enabled: Accessor<boolean>;
+  isClean?: Accessor<boolean>;
+  baseRef?: Accessor<string | null>;
+  baseResolved?: Accessor<boolean>;
+}
+
+function createDiffComparison(
+  options: Omit<DiffStoreOptions, "baseRef"> & { compareRef: Accessor<string | null> },
+): DiffComparison {
+  const [shownFiles, setFiles] = createSignal<readonly LocationDiffFile[]>([]);
+  const [error, setError] = createSignal<string | null>(null);
+  const [fetching, setLoading] = createSignal(false);
+  const [answered, setAnswered] = createSignal(false);
+  const baseResolved = () => options.baseResolved?.() ?? true;
+  const files = () => (baseResolved() ? shownFiles() : []);
+  const loading = () => fetching() || (!baseResolved() && error() === null);
+  const [source, setSource] = createSignal<DiffSource>({ hostId: null, cwd: null, baseRef: null });
+  const [attempt, setAttempt] = createSignal(0);
+  const unavailable = createMemo(() => options.connState() === "error");
+
+  const settle = (nextFiles: readonly LocationDiffFile[], nextError: string | null) =>
+    batch(() => {
+      setFiles(nextFiles);
+      setError(nextError);
+      setLoading(false);
+      setAnswered(nextError === null);
+    });
+
+  createEffect(() => {
+    const client = options.client();
+    void options.clientEpoch();
+    void attempt();
+    const cwd = options.cwd()?.trim() || null;
+    const hostId = options.hostId?.() ?? null;
+    const enabled = options.enabled();
+    const ref = options.compareRef();
+
+    if (!cwd) {
+      batch(() => {
+        setSource({ hostId, cwd: null, baseRef: null });
+        settle([], null);
+        setAnswered(false);
+      });
+      return;
+    }
+
+    const cacheKey = diffCacheKey(hostId, cwd, ref);
+    const cached = diffCache.get(cacheKey);
+    const knownClean = !ref && untrack(() => options.isClean?.() ?? false);
+    const initial = knownClean ? [] : cached;
+    batch(() => {
+      setSource({ hostId, cwd, baseRef: ref });
+      setFiles(initial ?? []);
+      setError(null);
+      setLoading(!initial);
+      setAnswered(cached !== undefined && (!knownClean || cached.length === 0));
+    });
+
+    if (!enabled || !client || unavailable()) {
+      batch(() => {
+        setLoading(enabled && !initial && !unavailable());
+        if (enabled && !cached && unavailable()) setError("Not connected");
+      });
+      return;
+    }
+
+    let active = true;
+    let obs: ReturnType<RenDaemonClient["observeDiff"]> | null = null;
+    let unsub: (() => void) | null = null;
+
+    try {
+      obs = client.observeDiff(buildDiffCompare(cwd, ref));
+      unsub = obs.subscribe({
+        snapshot: (state) => {
+          if (!active) return;
+          if (state.phase === "loading") return;
+          if (state.phase === "ready") {
+            setCachedDiff(cacheKey, state.files);
+            settle(state.files, null);
+            return;
+          }
+          diffCache.delete(cacheKey);
+          settle([], errorText(state.error, { fallback: "Couldn't load changes" }));
+        },
+        update: () => {},
+      });
+    } catch (err) {
+      settle([], errorText(err, { fallback: "Couldn't load changes" }));
+    }
+
+    onCleanup(() => {
+      active = false;
+      unsub?.();
+      if (obs) void obs.release().catch(() => {});
+    });
+  });
+
+  return {
+    files,
+    error,
+    loading,
+    settled: () => baseResolved() && answered(),
+    source,
+    retry: () => setAttempt((value) => value + 1),
+  };
+}
+
+export function createLocationDiffStore(options: DiffStoreOptions): LocationDiffStore {
+  const baseRef = createMemo(() => options.baseRef?.()?.trim() || null);
+  const [requestedMode, setMode] = createSignal<DiffMode>("uncommitted");
+  const mode = () => (requestedMode() === "branch" && baseRef() ? "branch" : "uncommitted");
+  const uncommitted = createDiffComparison({ ...options, compareRef: () => null });
+  const branch = createDiffComparison({
+    ...options,
+    cwd: () => (baseRef() ? options.cwd() : null),
+    compareRef: baseRef,
+  });
+  const active = () => (mode() === "branch" ? branch : uncommitted);
+
+  return {
+    files: () => active().files(),
+    error: () => active().error(),
+    loading: () => active().loading(),
+    settled: () => active().settled(),
+    source: () => active().source(),
+    retry: () => active().retry(),
+    mode,
+    setMode,
+    hostId: () => options.hostId?.() ?? null,
+    baseRef,
+    uncommitted,
+    branch,
+  };
+}

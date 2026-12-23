@@ -1,0 +1,181 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import fsp from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const REPO = path.resolve(import.meta.dirname, "..");
+const PACKAGES = "packages/daemon/packages";
+const SOURCE = `${PACKAGES}/protocol/src/index.ts`;
+const GENERATED = `${PACKAGES}/protocol/src/generated/validation/message-defaults.ts`;
+const PNPM = `#!/bin/sh
+set -eu
+echo "$*" >> "$PNPM_LOG"
+cd ${PACKAGES}
+if [ -n "\${EDIT_AND_REVERT:-}" ]; then
+  cp protocol/src/index.ts "$PNPM_LOG.source"
+  echo transient > protocol/src/index.ts
+fi
+while [ "$1" = --filter ]; do
+  name="\${2#@ren/}"
+  mkdir -p "$name/dist"
+  cat protocol/src/index.ts > "$name/dist/index.js"
+  if [ "$name" = protocol ]; then
+    mkdir -p protocol/src/generated/validation
+    echo generated > protocol/src/generated/validation/message-defaults.ts
+  fi
+  shift 2
+done
+if [ -n "\${EDIT_AND_REVERT:-}" ]; then cat "$PNPM_LOG.source" > protocol/src/index.ts; fi
+`;
+
+describe("build-daemon", () => {
+  let root = "";
+  let cache = "";
+  beforeEach(async () => {
+    root = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-build-daemon-"));
+    cache = path.join(root, "state/daemon-builds");
+    await fsp.mkdir(path.join(root, "bin"));
+    await fsp.writeFile(path.join(root, "bin/pnpm"), PNPM, { mode: 0o755 });
+  });
+  afterEach(() => fsp.rm(root, { recursive: true, force: true }));
+
+  const checkout = async (name: string, source: string) => {
+    const dir = path.join(root, name);
+    for (const file of [
+      "scripts/build-daemon.mjs",
+      "server/layout.ts",
+      "src/lib/platform/devServer.ts",
+      ".gitignore",
+    ]) {
+      await fsp.mkdir(path.dirname(path.join(dir, file)), { recursive: true });
+      await fsp.copyFile(path.join(REPO, file), path.join(dir, file));
+    }
+    await fsp.mkdir(path.dirname(path.join(dir, SOURCE)), { recursive: true });
+    await fsp.writeFile(path.join(dir, SOURCE), source);
+    await fsp.writeFile(path.join(dir, "package.json"), '{"type":"module"}');
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    return dir;
+  };
+
+  const build = (dir: string, env: Record<string, string> = {}, args: string[] = []) => {
+    const log = path.join(root, "pnpm.log");
+    const before = existsSync(log) ? readFileSync(log, "utf8").length : 0;
+    execFileSync(process.execPath, ["scripts/build-daemon.mjs", ...args], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        PATH: `${path.join(root, "bin")}${path.delimiter}${process.env.PATH}`,
+        PNPM_LOG: log,
+        REN_STATE_DIR: path.join(root, "state"),
+        ...env,
+      },
+      stdio: "pipe",
+    });
+    return existsSync(log) && readFileSync(log, "utf8").length > before;
+  };
+  const output = (dir: string, name = "server") =>
+    readFileSync(path.join(dir, PACKAGES, name, "dist/index.js"), "utf8");
+  const stamp = (dir: string) =>
+    readFileSync(path.join(dir, PACKAGES, "server/dist/.ren-build"), "utf8");
+
+  it("restores an identical build into a new checkout without compiling", async () => {
+    const first = await checkout("first", "one");
+    const second = await checkout("second", "one");
+    expect(build(first)).toBe(true);
+    expect(build(second)).toBe(false);
+    for (const name of ["protocol", "client", "plugin", "server", "cli"]) {
+      expect(output(second, name)).toBe("one");
+    }
+    expect(readFileSync(path.join(second, GENERATED), "utf8")).toBe("generated\n");
+    expect(stamp(second)).toBe(stamp(first));
+    expect(build(second)).toBe(false);
+    expect(build(second, {}, ["--force"])).toBe(true);
+  });
+
+  it("stamps the build time under the hash, and keeps a valid cached one on restore", async () => {
+    const first = await checkout("first", "one");
+    build(first);
+    expect(stamp(first)).toMatch(/^[0-9a-f]{12}\n\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\n$/);
+    const [hash = ""] = stamp(first).split("\n");
+    const [entry = ""] = readdirSync(cache);
+    const cached = path.join(cache, entry, "server/dist/.ren-build");
+    expect(readFileSync(cached, "utf8")).toBe(stamp(first));
+
+    const old = "2025-12-22T10:42:00.000Z";
+    const restore = async (name: string, content: string) => {
+      writeFileSync(cached, content);
+      const dir = await checkout(name, "one");
+      expect(build(dir)).toBe(false);
+      return stamp(dir).split("\n");
+    };
+    expect(await restore("valid", `${hash}\n${old}\n`)).toEqual([hash, old, ""]);
+    for (const [name, content] of [
+      ["legacy", hash],
+      ["invalid", `${hash}\nyesterday\n`],
+      ["foreign", `ba9876543210\n${old}\n`],
+    ] as const) {
+      const [build = "", builtAt = ""] = await restore(name, content);
+      expect(build).toBe(hash);
+      expect(Date.now() - Date.parse(builtAt)).toBeLessThan(60_000);
+    }
+  });
+
+  it("compiles when the daemon source differs", async () => {
+    expect(build(await checkout("first", "one"))).toBe(true);
+    const second = await checkout("second", "two");
+    expect(build(second)).toBe(true);
+    expect(output(second)).toBe("two");
+  });
+
+  it("never caches a build whose source was edited and reverted while compiling", async () => {
+    const first = await checkout("first", "one");
+    build(first, { EDIT_AND_REVERT: "1" });
+    expect(output(first)).toBe("transient\n");
+    expect(readFileSync(path.join(first, SOURCE), "utf8")).toBe("one");
+    const second = await checkout("second", "one");
+    expect(build(second)).toBe(true);
+    expect(output(second)).toBe("one");
+  });
+
+  it("neither caches nor replaces a dist that already holds older output", async () => {
+    const first = await checkout("first", "one");
+    build(first);
+    await fsp.writeFile(path.join(first, SOURCE), "two");
+    expect(build(first)).toBe(true);
+    expect(build(await checkout("second", "two"))).toBe(true);
+    await fsp.writeFile(path.join(first, SOURCE), "one");
+    expect(build(first)).toBe(true);
+  });
+
+  it("drops output whose source is gone when it compiles over an older dist", async () => {
+    const first = await checkout("first", "one");
+    build(first);
+    const stale = path.join(first, PACKAGES, "server/dist/server/loop/service.js");
+    await fsp.mkdir(path.dirname(stale), { recursive: true });
+    await fsp.writeFile(stale, "stale");
+    await fsp.writeFile(path.join(first, SOURCE), "two");
+    expect(build(first)).toBe(true);
+    expect(existsSync(stale)).toBe(false);
+    expect(output(first)).toBe("two");
+  });
+
+  it("evicts the least recently used build beyond eight", async () => {
+    build(await checkout("first", "one"));
+    const [used = ""] = await fsp.readdir(cache);
+    const age = async (name: string, minutes: number) => {
+      const at = new Date(Date.now() - minutes * 60_000);
+      await fsp.mkdir(path.join(cache, name), { recursive: true });
+      await fsp.utimes(path.join(cache, name), at, at);
+    };
+    await age(used, 60);
+    for (let i = 1; i < 8; i += 1) await age(`other-${i}`, i);
+    expect(build(await checkout("second", "one"))).toBe(false);
+    build(await checkout("third", "two"));
+    const kept = await fsp.readdir(cache);
+    expect(kept).toHaveLength(8);
+    expect(kept).toContain(used);
+    expect(kept).not.toContain("other-7");
+  });
+});

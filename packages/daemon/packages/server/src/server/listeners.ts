@@ -1,0 +1,272 @@
+import type { Server as HttpServer } from "node:http";
+import { createServer, isIPv4, type Socket } from "node:net";
+import { networkInterfaces } from "node:os";
+
+export function formatHostForHttpUrl(host: string): string {
+  return host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+}
+
+export type ListenTarget =
+  | { type: "tcp"; host: string; port: number }
+  | { type: "socket"; path: string }
+  | { type: "pipe"; path: string };
+
+// Matches a Windows drive-letter path like C:\ or D:\
+const WINDOWS_DRIVE_RE = /^[A-Za-z]:\\/;
+
+function parseSocketTarget(listen: string): ListenTarget | undefined {
+  // Windows named pipes: \\.\pipe\... or pipe://...
+  if (listen.startsWith("\\\\.\\pipe\\") || listen.startsWith("pipe://")) {
+    return {
+      type: "pipe",
+      path: listen.startsWith("pipe://") ? listen.slice("pipe://".length) : listen,
+    };
+  }
+  // Explicit unix:// prefix
+  if (listen.startsWith("unix://")) {
+    return { type: "socket", path: listen.slice(7) };
+  }
+  // POSIX absolute path (/ or ~) — Unix socket
+  if (listen.startsWith("/") || listen.startsWith("~")) {
+    return { type: "socket", path: listen };
+  }
+}
+
+export function parseListenString(listen: string): ListenTarget {
+  const socket = parseSocketTarget(listen);
+  if (socket) return socket;
+  if (WINDOWS_DRIVE_RE.test(listen)) {
+    throw new Error(`Invalid listen string (Windows path is not a valid listen target): ${listen}`);
+  }
+  // Pure numeric — TCP port on 127.0.0.1
+  const trimmed = listen.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const port = parseInt(trimmed, 10);
+    return { type: "tcp", host: "127.0.0.1", port };
+  }
+  // host:port — TCP
+  if (listen.includes(":")) {
+    const lastColonIdx = listen.lastIndexOf(":");
+    const host = listen.slice(0, lastColonIdx);
+    const portStr = listen.slice(lastColonIdx + 1);
+    const parsedPort = parseInt(portStr, 10);
+    if (!Number.isFinite(parsedPort)) {
+      throw new Error(`Invalid port in listen string: ${listen}`);
+    }
+    const cleanHost = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+    return { type: "tcp", host: cleanHost || "127.0.0.1", port: parsedPort };
+  }
+  throw new Error(`Invalid listen string: ${listen}`);
+}
+
+export function formatListenTarget(listenTarget: ListenTarget | null): string | null {
+  if (!listenTarget) {
+    return null;
+  }
+  if (listenTarget.type === "tcp") {
+    return `${formatHostForHttpUrl(listenTarget.host)}:${listenTarget.port}`;
+  }
+  return listenTarget.path;
+}
+
+export function splitListen(listen: string): [main: string, ...extras: string[]] {
+  if (parseSocketTarget(listen)) return [listen];
+  const [main = "", ...extras] = listen.split(",").map((entry) => entry.trim());
+  for (const entry of extras) parseExtra(entry);
+  return [main, ...new Set(extras)];
+}
+
+export function getMainListenAddress(listen: string): string {
+  return parseSocketTarget(listen) ? listen : listen.split(",", 1)[0].trim();
+}
+
+function parseExtra(address: string) {
+  const target = parseListenString(address);
+  if (
+    target.type !== "tcp" ||
+    target.port < 1 ||
+    target.port > 65535 ||
+    !/^.+:\d+$/.test(address)
+  ) {
+    throw new Error(`Invalid extra TCP listen address: ${address}`);
+  }
+  return target;
+}
+
+export function createExtraListeners(http: HttpServer, retryMs = 2_000) {
+  const active = new Map<string, ReturnType<typeof open>>();
+  function open(address: string) {
+    const { port, host } = parseExtra(address);
+    const sockets = new Set<Socket>();
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let pending: Promise<void> | null = null;
+    let stopped = false;
+    const server = createServer((socket) => {
+      sockets.add(socket);
+      socket.once("close", () => sockets.delete(socket));
+      http.emit("connection", socket);
+    });
+    function listen(): Promise<void> {
+      if (pending) return pending;
+      if (stopped || server.listening) return Promise.resolve();
+      clearTimeout(retry);
+      retry = undefined;
+      pending = new Promise<void>((resolve) => {
+        const settled = () => {
+          server.off("listening", onListening);
+          server.off("error", settled);
+          server.off("close", settled);
+          pending = null;
+          resolve();
+        };
+        const onListening = () => {
+          settled();
+          if (stopped) server.close();
+        };
+        server.once("listening", onListening);
+        server.once("error", settled);
+        server.once("close", settled);
+        server.listen(port, host);
+      });
+      return pending;
+    }
+    server.on("error", () => {
+      if (stopped) return;
+      clearTimeout(retry);
+      retry = setTimeout(() => void listen(), retryMs).unref();
+    });
+    return {
+      ready: listen(),
+      retry: listen,
+      state: () => (server.listening ? ("listening" as const) : ("waiting" as const)),
+      close() {
+        stopped = true;
+        clearTimeout(retry);
+        retry = undefined;
+        server.close();
+        // Let the request that removed this listener queue its response first.
+        setImmediate(() => {
+          for (const socket of sockets) socket.destroy();
+        });
+      },
+    };
+  }
+  return {
+    async apply(addresses: readonly string[]) {
+      const desired = new Set(addresses);
+      for (const [address, listener] of active) {
+        if (desired.has(address)) continue;
+        listener.close();
+        active.delete(address);
+      }
+      for (const address of desired) {
+        if (!active.has(address)) active.set(address, open(address));
+      }
+      await Promise.all(Array.from(active.values(), (listener) => listener.ready));
+    },
+    async retryWaiting() {
+      const waiting = Array.from(active.values()).filter(
+        (listener) => listener.state() === "waiting",
+      );
+      if (waiting.length === 0) return;
+      await Promise.all(waiting.map((listener) => listener.retry()));
+    },
+    status() {
+      return Array.from(active, ([address, listener]) => ({ address, state: listener.state() }));
+    },
+  };
+}
+
+function isTailnetIPv4(address: string) {
+  const [first, second = ""] = address.split(".");
+  return isIPv4(address) && first === "100" && Number(second) >= 64 && Number(second) <= 127;
+}
+
+export interface TailscaleNetwork {
+  addresses: readonly string[];
+  otherAddresses: ReadonlySet<string>;
+}
+
+export function inspectTailscaleNetwork(readInterfaces = networkInterfaces): TailscaleNetwork {
+  const tailscaleAddresses: string[] = [];
+  const otherAddresses = new Set<string>();
+  for (const [name, addresses] of Object.entries(readInterfaces())) {
+    if (!addresses) continue;
+    const isTailscale =
+      /^tailscale/i.test(name) ||
+      addresses.some(({ address }) => address.toLowerCase().startsWith("fd7a:115c:a1e0:"));
+    for (const { address } of addresses) {
+      if (!isTailnetIPv4(address)) continue;
+      if (isTailscale) tailscaleAddresses.push(address);
+      else otherAddresses.add(address);
+    }
+  }
+  return {
+    addresses: tailscaleAddresses.filter((address) => !otherAddresses.has(address)),
+    otherAddresses,
+  };
+}
+
+export function createDaemonListeners(options: {
+  http: HttpServer;
+  listen: string;
+  overridden: boolean;
+  retryMs?: number;
+  getMain: () => ListenTarget | null;
+  getTailscaleNetwork?: () => TailscaleNetwork;
+}) {
+  const {
+    http,
+    listen,
+    overridden,
+    retryMs,
+    getMain,
+    getTailscaleNetwork = inspectTailscaleNetwork,
+  } = options;
+  const [startupMain] = splitListen(listen);
+  const extras = createExtraListeners(http, retryMs);
+  let stopped = false;
+
+  async function applyLive(addresses: readonly string[]) {
+    if (!stopped) await extras.apply(addresses);
+  }
+
+  function status() {
+    return { extraListeners: extras.status() };
+  }
+
+  function isTailscaleEndpoint(localEndpoint?: string): boolean {
+    if (!localEndpoint) return false;
+    try {
+      const target = parseListenString(localEndpoint);
+      if (target.type !== "tcp") return false;
+      const network = getTailscaleNetwork();
+      return !network.otherAddresses.has(target.host) && network.addresses.includes(target.host);
+    } catch {
+      return false;
+    }
+  }
+
+  return {
+    status,
+    isTailscaleEndpoint,
+    async refreshStatus() {
+      if (!stopped) await extras.retryWaiting();
+      return status();
+    },
+    async apply(persisted: string | undefined) {
+      const [main, ...addresses] = splitListen(overridden ? listen : (persisted ?? listen));
+      const before = extras.status().map(({ address }) => address);
+      const applicable = getMain()?.type === "tcp" ? addresses : [];
+      await applyLive(applicable);
+      return {
+        restartRequired: main !== startupMain,
+        applied: JSON.stringify(before) !== JSON.stringify(applicable),
+      };
+    },
+    stop() {
+      stopped = true;
+      return extras.apply([]);
+    },
+  };
+}

@@ -1,0 +1,581 @@
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  createRoot,
+  createSignal,
+  onCleanup,
+  untrack,
+} from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  bindDialog,
+  createDeferredClose,
+  createDragDismissal,
+  createEnterPhase,
+  createExitVariant,
+  forwardKeyDown,
+  resolveDialogExitMs,
+  type DialogExitVariant,
+} from "./dialog";
+import { stubFrames } from "../../test/domStubs";
+import { pickLocationSurface } from "../locations/locationSurface";
+import { bindOverlay, isModalOpen, wrapFocus } from "./overlay";
+import { createPresence, MODAL_EXIT_MS, PROMOTE_EXIT_MS, SHEET_EXIT_MS } from "../motion/presence";
+
+let active: FakeElement;
+class FakeElement {
+  parent: FakeElement | null = null;
+  children: FakeElement[] = [];
+  hidden = false;
+  tabIndex: number;
+  #inert = false;
+  constructor(
+    readonly tagName: string,
+    readonly attributes: Record<string, number | string | true> = {},
+  ) {
+    this.tabIndex = typeof attributes.tabindex === "number" ? attributes.tabindex : 0;
+  }
+  get ownerDocument() {
+    return document;
+  }
+  get inert() {
+    return this.#inert;
+  }
+  set inert(next: boolean) {
+    this.#inert = next;
+    if (next && this.contains(active)) active = body;
+  }
+  get isRendered(): boolean {
+    return !this.hidden && (this === body || Boolean(this.parent?.isRendered));
+  }
+  get isConnected(): boolean {
+    return this === body || Boolean(this.parent?.isConnected);
+  }
+  get offsetParent(): FakeElement | null {
+    return this.isRendered ? this.parent : null;
+  }
+  append(...children: FakeElement[]) {
+    for (const child of children) {
+      child.parent = this;
+      this.children.push(child);
+    }
+    return this;
+  }
+  remove() {
+    if (this.contains(active)) active = body;
+    this.parent?.children.splice(this.parent.children.indexOf(this), 1);
+    this.parent = null;
+  }
+  contains(other: unknown): boolean {
+    return other === this || this.children.some((c) => c.contains(other));
+  }
+  closest(selector: "[inert]" | '[aria-hidden="true"]'): FakeElement | null {
+    const hit = selector === "[inert]" ? this.inert : this.attributes["aria-hidden"] === "true";
+    return hit ? this : (this.parent?.closest(selector) ?? null);
+  }
+  hasAttribute(name: string) {
+    return name in this.attributes;
+  }
+  getAttribute(name: string) {
+    return name in this.attributes ? String(this.attributes[name]) : null;
+  }
+  setAttribute(name: string, value: string) {
+    this.attributes[name] = value;
+  }
+  removeAttribute(name: string) {
+    delete this.attributes[name];
+  }
+  descendants(): FakeElement[] {
+    return this.children.flatMap((c) => [c, ...c.descendants()]);
+  }
+  matches(selector: string) {
+    return selector === ":disabled" && this.hasAttribute("disabled");
+  }
+  querySelectorAll(): FakeElement[] {
+    return this.children.flatMap((c) => [
+      ...(c.tagName === "DIV" ? [] : [c]),
+      ...c.querySelectorAll(),
+    ]);
+  }
+  focus() {
+    focusFake(this);
+  }
+  blur() {
+    if (active === this) active = body;
+  }
+}
+
+function focusFake(el: FakeElement) {
+  if (!el.offsetParent || el.closest("[inert]") || el.hasAttribute("disabled")) return;
+  const from = active;
+  active = el;
+  const ev = new Event("focusin");
+  Object.defineProperty(ev, "target", { value: el });
+  Object.defineProperty(ev, "relatedTarget", { value: from === body ? null : from });
+  events.dispatchEvent(ev);
+}
+
+const asEl = (el: FakeElement) => el as unknown as HTMLElement;
+let body: FakeElement;
+let root: FakeElement;
+let coarse: boolean;
+let reducedMotion: boolean;
+let events: EventTarget;
+let frames: ReturnType<typeof stubFrames>;
+let disposers: (() => void)[];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  body = new FakeElement("BODY");
+  root = new FakeElement("DIV");
+  body.append(root);
+  active = body;
+  coarse = false;
+  reducedMotion = false;
+  events = new EventTarget();
+  frames = stubFrames();
+  disposers = [];
+  vi.stubGlobal("window", {
+    matchMedia: (q: string) => ({
+      matches: q.includes("prefers-reduced-motion") ? reducedMotion : coarse,
+    }),
+  });
+  vi.stubGlobal("document", {
+    body,
+    get activeElement() {
+      return active;
+    },
+    getElementById: () => root,
+    querySelectorAll: (sel: string) => {
+      const [, name, value] = /^\[([\w-]+)="([^"]*)"\]$/.exec(sel) ?? [];
+      return body
+        .descendants()
+        .filter((el) => name !== undefined && el.getAttribute(name) === value);
+    },
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+  });
+});
+
+afterEach(() => {
+  for (const dispose of disposers.slice().reverse()) dispose();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const pageHidden = () => root.getAttribute("aria-hidden") === "true";
+const key = (name: string, init: Partial<KeyboardEvent> = {}) => {
+  const ev = Object.assign(new Event("keydown", { cancelable: true }), { key: name, ...init });
+  events.dispatchEvent(ev);
+  return ev;
+};
+const focusIn = (parent: FakeElement, tag = "BUTTON") => {
+  const el = new FakeElement(tag);
+  parent.append(el);
+  el.focus();
+  return el;
+};
+
+function mountDialog(
+  opts: {
+    contents?: FakeElement[];
+    returnFocus?: () => FakeElement | null;
+    restoreFocus?: () => boolean;
+    initialFocus?: () => FakeElement | null | undefined;
+    passKey?: (e: KeyboardEvent) => boolean;
+  } = {},
+) {
+  const host = new FakeElement("DIV");
+  const panel = new FakeElement("DIV").append(...(opts.contents ?? [new FakeElement("BUTTON")]));
+  host.append(panel);
+  body.append(host);
+  const [isOpen, setOpen] = createSignal(false);
+  let veto = false;
+  let close!: ReturnType<typeof bindDialog>;
+  createRoot((dispose) => {
+    disposers.push(dispose);
+    onCleanup(() => host.remove());
+    close = bindDialog({
+      isOpen,
+      host: () => asEl(host),
+      panel: () => asEl(panel),
+      returnFocus: () => opts.returnFocus?.() as unknown as HTMLElement | null | undefined,
+      restoreFocus: opts.restoreFocus,
+      initialFocus: opts.initialFocus
+        ? () => opts.initialFocus!() as unknown as HTMLElement | null | undefined
+        : undefined,
+      passKey: opts.passKey,
+      onClose: () => {
+        if (!veto) setOpen(false);
+      },
+    });
+    createRenderEffect(() => {
+      host.inert = !isOpen();
+    });
+  });
+  return {
+    host,
+    panel,
+    contents: opts.contents ?? panel.children,
+    isOpen,
+    setOpen,
+    open: () => (setOpen(true), frames.flush()),
+    close: () => (close("dismiss"), frames.flush()),
+    escape: () => (key("Escape"), frames.flush()),
+    refuse: (next: boolean) => (veto = next),
+  };
+}
+
+describe("bindDialog focus and stacking", () => {
+  it("moves focus in on the first frame, hides page after focus leaves, traps focus, and restores opener", () => {
+    const opener = focusIn(root);
+    const dialog = mountDialog();
+    dialog.setOpen(true);
+    expect([pageHidden(), isModalOpen(), active]).toEqual([false, true, opener]);
+    frames.flush();
+    expect([pageHidden(), active]).toEqual([true, dialog.panel]);
+    opener.focus();
+    expect(active).toBe(dialog.panel);
+    dialog.escape();
+    expect([pageHidden(), active]).toEqual([false, opener]);
+  });
+
+  it("handles coarse-pointer rules, refused Escape, restoreFocus:false, and rapid close-before-focus", () => {
+    const field = focusIn(root, "TEXTAREA");
+    coarse = true;
+    const dialog = mountDialog();
+    dialog.open();
+    dialog.close();
+    expect(active).toBe(body);
+
+    dialog.open();
+    dialog.refuse(true);
+    dialog.escape();
+    expect(dialog.isOpen()).toBe(true);
+    dialog.refuse(false);
+    dialog.setOpen(false);
+    frames.flush();
+    expect(active).toBe(body);
+
+    coarse = false;
+    field.focus();
+    for (let i = 0; i < 3; i++) {
+      dialog.setOpen(true);
+      dialog.close();
+      expect([pageHidden(), isModalOpen(), active]).toEqual([false, false, field]);
+    }
+
+    const noRestore = mountDialog({ restoreFocus: () => false });
+    noRestore.open();
+    noRestore.close();
+    expect(active).toBe(body);
+
+    const opener = focusIn(root);
+    const composer = new FakeElement("TEXTAREA");
+    root.append(composer);
+    const queued = mountDialog({ returnFocus: () => opener });
+    queued.open();
+    queued.setOpen(false);
+    requestAnimationFrame(() => {
+      composer.focus();
+      return 0;
+    });
+    frames.flush();
+    expect(active).toBe(composer);
+  });
+
+  it.each<[string, (opener: FakeElement) => void]>([
+    ["disconnected", (o) => o.remove()],
+    ["hidden", (o) => (o.hidden = true)],
+    ["disabled", (o) => (o.attributes.disabled = true)],
+    ["inert", (o) => (o.parent!.inert = true)],
+  ])("skips a %s opener", (_label, change) => {
+    const pane = new FakeElement("DIV");
+    root.append(pane);
+    const opener = focusIn(pane);
+    const dialog = mountDialog();
+    dialog.open();
+    change(opener);
+    dialog.escape();
+    expect(active).toBe(body);
+  });
+
+  it("returns focus to a moved data-focus-key utility twin and skips aria-hidden ghosts", () => {
+    const from = new FakeElement("DIV");
+    const to = new FakeElement("DIV");
+    root.append(from);
+    const opener = new FakeElement("BUTTON", { "data-focus-key": "settings" });
+    from.append(opener);
+    opener.focus();
+    const dialog = mountDialog({ returnFocus: () => opener });
+    dialog.open();
+    from.remove();
+    const ghostWrap = new FakeElement("DIV", { "aria-hidden": "true" });
+    ghostWrap.append(new FakeElement("BUTTON", { "data-focus-key": "settings" }));
+    const twin = new FakeElement("BUTTON", { "data-focus-key": "settings" });
+    to.append(twin);
+    root.append(ghostWrap, to);
+    dialog.escape();
+    expect(active).toBe(twin);
+  });
+
+  it("returns to covered dialog, hands opener across back-to-back dialogs, and releases on dispose", () => {
+    const opener = focusIn(root);
+    const lower = mountDialog();
+    lower.open();
+    lower.contents[0].focus();
+    const upper = mountDialog();
+    upper.open();
+    expect([lower.host.inert, active]).toEqual([true, upper.panel]);
+    upper.escape();
+    expect([lower.host.inert, pageHidden(), active]).toEqual([false, true, lower.contents[0]]);
+
+    const next = mountDialog();
+    lower.setOpen(false);
+    active = lower.contents[0];
+    next.setOpen(true);
+    frames.flush();
+    next.escape();
+    expect(active).toBe(opener);
+
+    const solo = mountDialog();
+    solo.open();
+    disposers.pop()!();
+    frames.flush();
+    expect([isModalOpen(), pageHidden(), active]).toEqual([false, false, opener]);
+  });
+
+  it("restores to the latest return target when it changes while open", () => {
+    const first = focusIn(root);
+    const second = new FakeElement("BUTTON");
+    root.append(second);
+    let target = first;
+    const dialog = mountDialog({ returnFocus: () => target });
+    dialog.open();
+    target = second;
+    dialog.escape();
+    expect(active).toBe(second);
+  });
+
+  it("returns to the popover trigger when a dialog opens over a popover", () => {
+    const trigger = new FakeElement("BUTTON");
+    root.append(trigger);
+    const popover = new FakeElement("DIV");
+    body.append(popover);
+    focusIn(popover, "INPUT");
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      bindOverlay({
+        modal: false,
+        contains: (el) => popover.contains(el),
+        opener: () => asEl(trigger),
+        onClose: () => popover.remove(),
+      });
+    });
+    const dialog = mountDialog();
+    dialog.open();
+    dialog.escape();
+    expect(active).toBe(trigger);
+  });
+
+  it("handles initialFocus including shadow roots and falls back when target is outside", () => {
+    const innerHost = new FakeElement("DIV");
+    const textarea = new FakeElement("TEXTAREA");
+    Object.defineProperty(textarea, "parentNode", { value: { parentNode: null, host: innerHost } });
+    textarea.parent = innerHost;
+    const dialog = mountDialog({ contents: [innerHost], initialFocus: () => textarea });
+    dialog.open();
+    expect(active).toBe(textarea);
+
+    const outside = new FakeElement("BUTTON");
+    root.append(outside);
+    const bad = mountDialog({ initialFocus: () => outside });
+    bad.open();
+    expect(active).toBe(bad.panel);
+  });
+});
+
+describe("Tab trap and passKey", () => {
+  it("wraps Tab at ends, respects media/iframe focus edges, honors passKey, and ignores handled Tab", () => {
+    const edge = () => new FakeElement("SPAN", { "data-focus-edge": true, tabindex: 0 });
+    const btn = new FakeElement("BUTTON");
+    const frame = new FakeElement("IFRAME", { tabindex: 0 });
+    const { open, panel } = mountDialog({ contents: [edge(), btn, frame, edge()] });
+    open();
+    frame.focus();
+    expect(key("Tab").defaultPrevented).toBe(false);
+    wrapFocus(asEl(panel), "end");
+    expect(active).toBe(btn);
+    expect(key("Tab", { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(active).toBe(frame);
+
+    const term = new FakeElement("TEXTAREA");
+    const other = new FakeElement("BUTTON");
+    const pass = mountDialog({ contents: [other, term], passKey: () => active === term });
+    pass.open();
+    term.focus();
+    expect([key("Escape").defaultPrevented, key("Tab").defaultPrevented, pass.isOpen()]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    other.focus();
+    const handled = Object.assign(new Event("keydown", { cancelable: true }), { key: "Tab" });
+    handled.preventDefault();
+    events.dispatchEvent(handled);
+    expect(active).toBe(other);
+    expect(key("Escape").defaultPrevented).toBe(true);
+    expect(pass.isOpen()).toBe(false);
+  });
+
+  it("swaps popover/sheet responsively and closes sheet turning into popover under a dialog", () => {
+    const trigger = focusIn(root);
+    const host = new FakeElement("DIV").append(new FakeElement("DIV"));
+    body.append(host);
+    const [open, setOpen] = createSignal(false);
+    const [isShort, setShort] = createSignal(false);
+    const surface = () => pickLocationSurface(open(), false, isShort());
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      bindDialog({
+        isOpen: createMemo(() => surface() === "sheet"),
+        host: () => asEl(host),
+        panel: () => asEl(host.children[0]),
+        returnFocus: () => asEl(trigger),
+        onClose: () => setOpen(false),
+      });
+      createEffect(() => {
+        if (surface() !== "popover") return;
+        bindOverlay({
+          modal: false,
+          contains: () => false,
+          onClose: () => {
+            if (surface() === "popover") setOpen(false);
+          },
+        });
+      });
+    });
+    setOpen(true);
+    frames.flush();
+    expect([surface(), pageHidden()]).toEqual(["popover", false]);
+    setShort(true);
+    frames.flush();
+    expect([surface(), pageHidden()]).toEqual(["sheet", true]);
+    mountDialog().open();
+    setShort(false);
+    expect([open(), pageHidden()]).toEqual([false, true]);
+  });
+});
+
+describe("lifecycle helpers", () => {
+  it("runs enter phase after two frames, immediately when immediate, and cancels cleanly", () => {
+    const [mounted, setMounted] = createSignal(false);
+    const [visible, setVisible] = createSignal(false);
+    let entered!: () => boolean;
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      entered = createEnterPhase({ mounted, visible, immediate: () => false });
+    });
+    batch(() => {
+      setMounted(true);
+      setVisible(true);
+    });
+    expect(entered()).toBe(false);
+    frames.flush();
+    expect(entered()).toBe(false);
+    frames.flush();
+    expect(entered()).toBe(true);
+    setVisible(false);
+    setVisible(true);
+    expect(entered()).toBe(true);
+  });
+
+  it("defers drag dismissal, withholds keys while leaving, and cancels on catch/dispose", () => {
+    const [isOpen, setOpen] = createSignal(true);
+    const onClose = vi.fn(() => setOpen(false));
+    const dismissal = createRoot(
+      (dispose) => (disposers.push(dispose), createDragDismissal(isOpen, onClose)),
+    );
+    const onKey = vi.fn();
+    const fwd = forwardKeyDown(() => onKey, dismissal.isActive);
+    dismissal.start(200);
+    fwd({ key: "Enter" } as Parameters<typeof fwd>[0]);
+    expect(onKey).not.toHaveBeenCalled();
+    dismissal.cancel();
+    fwd({ key: "Enter" } as Parameters<typeof fwd>[0]);
+    expect(onKey).toHaveBeenCalledTimes(1);
+    dismissal.start(200);
+    vi.advanceTimersByTime(200);
+    expect([onClose.mock.calls.length, isOpen()]).toEqual([1, false]);
+  });
+
+  it("resolves and latches promote vs dismiss exit timings including reduced motion", () => {
+    expect([
+      resolveDialogExitMs({ sheet: false }),
+      resolveDialogExitMs({ sheet: true }),
+      resolveDialogExitMs({ sheet: false, exitVariant: "promote" }),
+    ]).toEqual([MODAL_EXIT_MS, SHEET_EXIT_MS, PROMOTE_EXIT_MS]);
+    reducedMotion = true;
+    expect(resolveDialogExitMs({ sheet: true, exitVariant: "promote" })).toBe(0);
+    reducedMotion = false;
+
+    const [open, setOpen] = createSignal(true);
+    const [variant, setVariant] = createSignal<DialogExitVariant>("dismiss");
+    let presence!: ReturnType<typeof createPresence>;
+    let activeExit!: ReturnType<typeof createExitVariant>;
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      presence = createPresence(open, () =>
+        resolveDialogExitMs({ sheet: false, exitVariant: untrack(variant) }),
+      );
+      activeExit = createExitVariant(presence.exiting, variant);
+    });
+    batch(() => {
+      setVariant("promote");
+      setOpen(false);
+    });
+    setVariant("dismiss");
+    vi.advanceTimersByTime(249);
+    expect([presence.mounted(), activeExit()]).toEqual([true, "promote"]);
+    vi.advanceTimersByTime(1);
+    expect([presence.mounted(), activeExit()]).toEqual([false, undefined]);
+  });
+
+  it("defers close by two frames, deduplicates handoff, and cancels on error or cleanup", () => {
+    let cleanup!: () => void;
+    const deferred = createRoot((dispose) => ((cleanup = dispose), createDeferredClose()));
+    const log: string[] = [];
+    expect(
+      deferred.handoff(
+        () => log.push("commit"),
+        () => log.push("close"),
+      ),
+    ).toBe(true);
+    expect(
+      deferred.handoff(
+        () => log.push("dup"),
+        () => log.push("dup-close"),
+      ),
+    ).toBe(false);
+    frames.flush();
+    expect(log).toEqual(["commit"]);
+    frames.flush();
+    expect(log).toEqual(["commit", "close"]);
+    expect(() =>
+      deferred.handoff(
+        () => {
+          throw new Error("boom");
+        },
+        () => log.push("never"),
+      ),
+    ).toThrow("boom");
+    expect(deferred.pending()).toBe(false);
+    deferred.schedule(() => log.push("drop"));
+    cleanup();
+    frames.flush();
+    frames.flush();
+    expect(log).toEqual(["commit", "close"]);
+  });
+});

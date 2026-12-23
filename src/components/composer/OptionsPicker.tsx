@@ -1,0 +1,458 @@
+import { createEffect, createMemo, createUniqueId, Match, Show, Switch } from "solid-js";
+import ListTodo from "lucide-solid/icons/list-todo";
+import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
+import Workflow from "lucide-solid/icons/workflow";
+import Zap from "lucide-solid/icons/zap";
+import {
+  activeChoiceLabel,
+  countActiveOptions,
+  isOptionNonDefault,
+  resolveOptionValue,
+  type OptionValues,
+  type HarnessOption,
+  type SelectOption,
+  type ToggleOption,
+} from "../../lib/harnesses/options";
+import { Keyed } from "../../lib/keyed";
+import { CHECKED_CHOICE_FIRST, MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
+import {
+  ACTION_PENDING_DELAY_MS,
+  createDelayedPending,
+  PANE_LOADING_DELAY_MS,
+} from "../../lib/pending";
+import { haptic } from "../../lib/platform/platform";
+import { placePicker } from "../../lib/interaction/placement";
+import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { Button } from "../ui/Button";
+import { ChoiceRow } from "../ui/ChoiceRow";
+import rows from "../ui/MenuRows.module.css";
+import list from "../ui/PickerList.module.css";
+import { Popover } from "../ui/Popover";
+import { DelayedSpinner } from "../ui/States";
+import { Switch as Toggle } from "../ui/Switch";
+import { Tabs } from "../ui/Tabs";
+import picker from "./Picker.module.css";
+import styles from "./OptionsPicker.module.css";
+
+const MAX_SEGMENTS = 3;
+
+interface OptionsPickerProps {
+  options: readonly HarnessOption[];
+  values: OptionValues | null;
+  defaults: OptionValues | null;
+  onChange: (patch: OptionValues) => void;
+  pending: boolean;
+  applying: readonly string[];
+  disabled: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+interface OptionRowProps<T extends HarnessOption> {
+  option: T;
+  value: boolean | string | null;
+  active: boolean;
+  onPick: (value: boolean | string) => void;
+}
+
+const OPTION_ICONS = new Set(["zap", "workflow", "list-todo"]);
+
+const hasOptionIcon = (option: HarnessOption) => OPTION_ICONS.has(option.icon?.toLowerCase() ?? "");
+
+function OptionIcon(props: { icon?: string; size: number; class?: string }) {
+  return (
+    <Switch>
+      <Match when={props.icon?.toLowerCase() === "zap"}>
+        <Zap size={props.size} strokeWidth={1.85} class={props.class} />
+      </Match>
+      <Match when={props.icon?.toLowerCase() === "workflow"}>
+        <Workflow size={props.size} strokeWidth={1.85} class={props.class} />
+      </Match>
+      <Match when={props.icon?.toLowerCase() === "list-todo"}>
+        <ListTodo size={props.size} strokeWidth={1.85} class={props.class} />
+      </Match>
+    </Switch>
+  );
+}
+
+function OptionTitle(props: { option: HarnessOption; active: boolean; id?: string }) {
+  return (
+    <span class={styles.title}>
+      <OptionIcon
+        icon={props.option.icon}
+        size={14}
+        class={props.active ? styles.iconActive : styles.icon}
+      />
+      <span id={props.id} class={styles.label}>
+        {props.option.label}
+      </span>
+    </span>
+  );
+}
+
+function ToggleRow(props: OptionRowProps<ToggleOption>) {
+  const descId = createUniqueId();
+  return (
+    <label class={`${rows.row} ${styles.toggle}`} data-tooltip={props.option.tooltip}>
+      <span class={styles.text}>
+        <OptionTitle option={props.option} active={props.active} />
+        <Show when={props.option.description}>
+          <span id={descId} class={styles.desc}>
+            {props.option.description}
+          </span>
+        </Show>
+      </span>
+      <Toggle
+        size="sm"
+        checked={props.value === true}
+        aria-label={props.option.label}
+        aria-describedby={props.option.description ? descId : undefined}
+        onChange={(checked) => props.onPick(checked)}
+      />
+    </label>
+  );
+}
+
+function SelectRow(props: OptionRowProps<SelectOption>) {
+  const labelId = createUniqueId();
+  const descId = createUniqueId();
+  const groupName = createUniqueId();
+  const segmented = () => props.option.choices.length <= MAX_SEGMENTS;
+  const segments = createMemo(() =>
+    props.option.choices.map((choice) => ({
+      id: choice.value,
+      label: choice.label,
+      tooltip: choice.description,
+    })),
+  );
+  const pick = (value: string) => {
+    if (value !== props.value) props.onPick(value);
+  };
+
+  return (
+    <div class={styles.select}>
+      <div class={styles.selectHead}>
+        <OptionTitle option={props.option} active={props.active} id={labelId} />
+        <Show when={props.option.description}>
+          <span id={descId} class={styles.desc}>
+            {props.option.description}
+          </span>
+        </Show>
+      </div>
+      <Show
+        when={segmented()}
+        fallback={
+          <div
+            role="radiogroup"
+            aria-labelledby={labelId}
+            aria-describedby={props.option.description ? descId : undefined}
+            class={styles.choices}
+          >
+            <Keyed each={props.option.choices} by={(choice) => choice.value}>
+              {(choice) => (
+                <ChoiceRow
+                  type="radio"
+                  name={groupName}
+                  checked={choice().value === props.value}
+                  label={choice().label}
+                  description={choice().description}
+                  onChange={() => pick(choice().value)}
+                />
+              )}
+            </Keyed>
+          </div>
+        }
+      >
+        <Tabs
+          variant="rail"
+          size="sm"
+          stretch
+          role="radiogroup"
+          class={styles.rail}
+          aria-labelledby={labelId}
+          aria-describedby={props.option.description ? descId : undefined}
+          items={segments()}
+          value={typeof props.value === "string" ? props.value : ""}
+          onChange={pick}
+        />
+      </Show>
+    </div>
+  );
+}
+
+interface OptionButtonsProps {
+  options: readonly HarnessOption[];
+  values: OptionValues | null;
+  defaults: OptionValues | null;
+  onChange: (patch: OptionValues) => void;
+  pending: boolean;
+  applying: readonly string[];
+  disabled: boolean;
+  openKey: string | null;
+  onOpenChange: (key: string, open: boolean) => void;
+  class?: string;
+}
+
+function ToggleButton(props: {
+  option: ToggleOption;
+  on: boolean;
+  disabled: boolean;
+  applying: boolean;
+  onToggle: () => void;
+}) {
+  const labeled = () => !hasOptionIcon(props.option);
+  return (
+    <Button
+      type="button"
+      variant={props.on ? "secondary" : "ghost"}
+      size="md"
+      icon={!labeled()}
+      class={`${styles.optionButton} ${labeled() ? styles.optionButtonLabeled : ""} ${props.on ? styles.active : ""}`}
+      disabled={props.disabled}
+      pending={props.applying}
+      onClick={() => {
+        haptic("select");
+        props.onToggle();
+      }}
+      aria-pressed={props.on}
+      data-labeled={labeled() ? "" : undefined}
+      aria-label={props.option.label}
+      data-tooltip={props.option.label}
+      data-tooltip-detail={props.on ? "On" : "Off"}
+    >
+      <Show
+        when={!labeled()}
+        fallback={<span class={picker.triggerLabel}>{props.option.label}</span>}
+      >
+        <OptionIcon icon={props.option.icon} size={16} />
+      </Show>
+    </Button>
+  );
+}
+
+function SelectButton(props: {
+  option: SelectOption;
+  values: OptionValues | null;
+  defaults: OptionValues | null;
+  disabled: boolean;
+  applying: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onPick: (value: string) => void;
+}) {
+  let triggerEl: HTMLButtonElement | undefined;
+  const choice = () => activeChoiceLabel(props.option, props.values, props.defaults);
+  const current = () => {
+    const value = resolveOptionValue(props.option, props.values, props.defaults);
+    return props.option.choices.find((c) => c.value === value)?.label ?? "Default";
+  };
+  const label = () => choice() ?? (hasOptionIcon(props.option) ? null : props.option.label);
+  return (
+    <>
+      <Button
+        ref={(el) => {
+          triggerEl = el;
+        }}
+        type="button"
+        variant={choice() ? "secondary" : "ghost"}
+        size="md"
+        icon={!label()}
+        class={`${styles.optionButton} ${label() ? styles.optionButtonLabeled : ""} ${choice() ? styles.active : ""} ${props.open ? picker.triggerOpen : ""}`}
+        disabled={props.disabled}
+        pending={props.applying}
+        onClick={() => props.onOpenChange(!props.open)}
+        aria-expanded={props.open}
+        aria-haspopup="dialog"
+        data-labeled={label() ? "" : undefined}
+        aria-label={`${props.option.label}: ${current()}`}
+        data-tooltip={props.option.label}
+        data-tooltip-detail={current()}
+      >
+        <OptionIcon icon={props.option.icon} size={16} />
+        <Show when={label()}>{(text) => <span class={picker.triggerLabel}>{text()}</span>}</Show>
+      </Button>
+      <Popover
+        when={props.open}
+        anchor={() => triggerEl}
+        place={placePicker}
+        onClose={() => props.onOpenChange(false)}
+        initialFocus={CHECKED_CHOICE_FIRST}
+        class={`${picker.popover} ${styles.singlePopover}`}
+        role="dialog"
+        aria-label={props.option.label}
+        data-picker-popover="option"
+      >
+        {() => (
+          <div
+            ref={(el) => {
+              attachScrollFade(el);
+              attachHoverGlide(el, { rows: "label" });
+            }}
+            class={`${list.scroll} ${styles.singleScroll}`}
+          >
+            <SelectRow
+              option={props.option}
+              value={resolveOptionValue(props.option, props.values, props.defaults)}
+              active={Boolean(choice())}
+              onPick={(value) => {
+                props.onOpenChange(false);
+                props.onPick(value as string);
+              }}
+            />
+          </div>
+        )}
+      </Popover>
+    </>
+  );
+}
+
+export function OptionButtons(props: OptionButtonsProps) {
+  return (
+    <div class={`${styles.buttons} ${props.class ?? ""}`} aria-busy={props.pending}>
+      <Keyed each={props.options} by={(option) => option.key}>
+        {(option) => {
+          const pick = (next: boolean | string) => props.onChange({ [option().key]: next });
+          const disabled = () => props.disabled || props.pending;
+          const applying = createDelayedPending(
+            () => props.applying.includes(option().key),
+            ACTION_PENDING_DELAY_MS,
+          );
+          return (
+            <Show
+              when={option().type === "toggle"}
+              fallback={
+                <SelectButton
+                  option={option() as SelectOption}
+                  values={props.values}
+                  defaults={props.defaults}
+                  disabled={disabled()}
+                  applying={applying()}
+                  open={props.openKey === option().key}
+                  onOpenChange={(open) => props.onOpenChange(option().key, open)}
+                  onPick={pick}
+                />
+              }
+            >
+              <ToggleButton
+                option={option() as ToggleOption}
+                on={resolveOptionValue(option(), props.values, props.defaults) === true}
+                disabled={disabled()}
+                applying={applying()}
+                onToggle={() =>
+                  pick(resolveOptionValue(option(), props.values, props.defaults) !== true)
+                }
+              />
+            </Show>
+          );
+        }}
+      </Keyed>
+    </div>
+  );
+}
+
+export function OptionsPicker(props: OptionsPickerProps) {
+  const hasHarnessOptions = createMemo(() => props.options.length > 0);
+  const activeCount = createMemo(() =>
+    countActiveOptions(props.options, props.values, props.defaults),
+  );
+  const summary = () => (activeCount() > 0 ? `${activeCount()} on` : "Default");
+  const slow = createDelayedPending(() => props.pending, PANE_LOADING_DELAY_MS);
+  const applyingSlow = createDelayedPending(
+    () => props.applying.length > 0,
+    ACTION_PENDING_DELAY_MS,
+  );
+  let triggerEl: HTMLButtonElement | undefined;
+
+  createEffect(() => {
+    if (props.open && !hasHarnessOptions()) props.onOpenChange(false);
+  });
+
+  return (
+    <Show when={hasHarnessOptions()}>
+      <Button
+        ref={(el) => {
+          triggerEl = el;
+        }}
+        type="button"
+        variant={activeCount() > 0 ? "secondary" : "ghost"}
+        size="md"
+        icon
+        class={`${styles.trigger} ${activeCount() > 0 ? styles.active : ""} ${props.open ? picker.triggerOpen : ""}`}
+        disabled={props.disabled}
+        pending={applyingSlow()}
+        onClick={() => props.onOpenChange(!props.open)}
+        aria-expanded={props.open}
+        aria-haspopup="dialog"
+        aria-label={`Options: ${summary()}`}
+        data-tooltip="Options"
+        data-tooltip-detail={summary()}
+      >
+        <SlidersHorizontal size={16} strokeWidth={1.85} />
+        <Show when={activeCount() > 0}>
+          <span class={styles.dot} aria-hidden="true" />
+        </Show>
+      </Button>
+
+      <Popover
+        when={props.open}
+        anchor={() => triggerEl}
+        place={placePicker}
+        onClose={() => props.onOpenChange(false)}
+        initialFocus={MENU_ITEM_FIRST}
+        class={picker.popover}
+        role="dialog"
+        aria-label="Options"
+        data-picker-popover="options"
+      >
+        {() => (
+          <>
+            <div class={list.headingRow}>
+              <div class={list.heading}>Options</div>
+              <Show when={slow()}>
+                <DelayedSpinner size={14} label="Loading options" shown />
+              </Show>
+            </div>
+            <div
+              ref={(el) => {
+                attachScrollFade(el);
+                attachHoverGlide(el, { rows: "label" });
+              }}
+              class={`${list.scroll} ${styles.list} ${slow() ? styles.listSlow : ""}`}
+              inert={props.pending}
+              aria-busy={props.pending}
+            >
+              <Keyed each={props.options} by={(option) => option.key}>
+                {(option) => {
+                  const value = () => resolveOptionValue(option(), props.values, props.defaults);
+                  const active = () => isOptionNonDefault(option(), props.values, props.defaults);
+                  const pick = (next: boolean | string) => props.onChange({ [option().key]: next });
+                  return (
+                    <Show
+                      when={option().type === "toggle"}
+                      fallback={
+                        <SelectRow
+                          option={option() as SelectOption}
+                          value={value()}
+                          active={active()}
+                          onPick={pick}
+                        />
+                      }
+                    >
+                      <ToggleRow
+                        option={option() as ToggleOption}
+                        value={value()}
+                        active={active()}
+                        onPick={pick}
+                      />
+                    </Show>
+                  );
+                }}
+              </Keyed>
+            </div>
+          </>
+        )}
+      </Popover>
+    </Show>
+  );
+}

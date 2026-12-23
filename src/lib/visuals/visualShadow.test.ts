@@ -1,0 +1,407 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+interface Jsdom {
+  window: Window & typeof globalThis;
+}
+
+const { JSDOM } = (await import("jsdom")) as {
+  JSDOM: new (html: string, options: { url: string }) => Jsdom;
+};
+
+const openExternalUrl = vi.fn((_url: string) => true);
+vi.mock("../links", () => ({ openExternalUrl: (url: string) => openExternalUrl(url) }));
+
+const {
+  analyzeVisual,
+  detectVisualMode,
+  mountVisualShadow,
+  safeImageSrc,
+  safeLinkHref,
+  sanitizeVisual,
+  shadowSelectionActive,
+  verifyCss,
+  visualPathOpens,
+} = await import("./visualShadow");
+const { stripVisualBridge } = await import("./visualBridge");
+
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+const TOKEN = "fetch-token-1";
+const BRIDGE = `<style id="ren-visual-fit">html,body{max-width:none!important}</style><script id="ren-visual-bridge">(function(){var T="${TOKEN}",CAP=4000;window.parent.postMessage({type:"ren-visual:ready",token:T},"*");})();</script>`;
+const LINKS =
+  '<script id="ren-visual-links">document.addEventListener("click",function(){});</script>';
+
+let dom: Jsdom;
+const parse = (html: string) => new dom.window.DOMParser().parseFromString(html, "text/html");
+const served = (body: string, head = "") =>
+  `<!DOCTYPE html><html><head><style id="ren-visual-theme">:root{--bg:#1b1f22}</style>${LINKS}${head}</head><body>${body}${BRIDGE}</body></html>`;
+
+const page = (body: string, head = "") => parse(stripVisualBridge(served(body, head), TOKEN) ?? "");
+
+function render(body: string, head = "") {
+  const visual = sanitizeVisual(page(body, head), dom.window.document);
+  const holder = dom.window.document.createElement("div");
+  holder.appendChild(visual.content.cloneNode(true));
+  return { html: holder.innerHTML, css: visual.css, holder };
+}
+
+beforeEach(() => {
+  dom = new JSDOM("<!DOCTYPE html><html><body></body></html>", {
+    url: "https://ren.test/?thread=t1",
+  });
+  openExternalUrl.mockClear();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  dom.window.close();
+});
+
+describe("visual mode detection", () => {
+  it("strips exactly the bridge the server injected for this fetch token", () => {
+    const html = served("<p>hi</p>");
+    const stripped = stripVisualBridge(html, TOKEN);
+    expect(stripped).toBe(html.replace(BRIDGE, ""));
+    expect(stripVisualBridge(html, "other-token")).toBeNull();
+    expect(
+      stripVisualBridge(html.replace("</body>", `<p>var T="${TOKEN}"</p></body>`), TOKEN),
+    ).toBeNull();
+    const forged = `<script id="ren-visual-bridge">evil()</script>${served("<p>x</p>")}`;
+    expect(stripVisualBridge(forged, TOKEN)).toContain("evil()");
+  });
+
+  it("treats plain HTML, CSS, SVG, ren's link bootstrap, and data scripts as static", () => {
+    expect(detectVisualMode(parse(served("<p>hi</p>")))).toBe("interactive");
+    expect(detectVisualMode(page("<p>hi</p><svg><rect/></svg>"))).toBe("static");
+    expect(
+      detectVisualMode(
+        page(
+          '<script type="application/json">{"a":1}</script><script type=" APPLICATION/LD+JSON ">{}</script><details><summary>More</summary>x</details>',
+        ),
+      ),
+    ).toBe("static");
+  });
+
+  it.each([
+    ['<meta name="ren-visual-mode" content="interactive">', ""],
+    ['<meta name=" REN-VISUAL-MODE " content=" Interactive ">', ""],
+    ["", "<script>let x = 1</script>"],
+    ["", '<script type="module">import x from "y"</script>'],
+    ["", '<script type="text/javascript">1</script>'],
+    ["", "<svg><script>alert(1)</script></svg>"],
+    ["", '<button onclick="go()">Go</button>'],
+    ["", '<svg onload="go()"></svg>'],
+    ["", '<input oninput="calc()">'],
+    ["", "<canvas width=10 height=10></canvas>"],
+  ])("detects an interactive prototype from %s%s", (head, body) => {
+    expect(detectVisualMode(page(body, head))).toBe("interactive");
+  });
+
+  it("classifies the served document after removing its bridge", () => {
+    vi.stubGlobal("DOMParser", dom.window.DOMParser);
+    vi.stubGlobal("document", dom.window.document);
+    const analysis = analyzeVisual(served("<p>Static</p>"), TOKEN);
+    expect(analysis.mode).toBe("static");
+    expect(analysis.visual?.content.textContent).toBe("Static");
+    expect(analyzeVisual(served("<canvas></canvas>"), TOKEN)).toEqual({
+      mode: "interactive",
+      visual: null,
+    });
+    expect(analyzeVisual(served("<p>x</p>"), "wrong-token")).toEqual({
+      mode: "interactive",
+      visual: null,
+    });
+  });
+});
+
+describe("visual Shadow DOM sanitizer", () => {
+  it.each([
+    "<script>alert(1)</script>",
+    '<iframe src="https://evil.test" srcdoc="<script>alert(1)</script>"></iframe>',
+    '<object data="x.swf"></object>',
+    '<embed src="x.swf">',
+    '<base href="https://evil.test/">',
+    '<meta http-equiv="refresh" content="0;url=https://evil.test">',
+    '<link rel="stylesheet" href="https://evil.test/x.css">',
+    "<noscript><p>fallback</p></noscript>",
+    "<template><script>alert(1)</script></template>",
+    "<svg><script>alert(1)</script></svg>",
+    '<svg><foreignObject><iframe src="https://evil.test"></iframe></foreignObject></svg>',
+    "<canvas></canvas>",
+    '<video src="x.mp4"></video>',
+    '<math><annotation-xml encoding="text/html"><script>alert(1)</script></annotation-xml></math>',
+  ])("removes the dangerous element in %s", (body) => {
+    const { html } = render(`<p>ok</p>${body}`);
+    expect(html).not.toMatch(
+      /<(?:script|iframe|object|embed|base|meta|link|noscript|template|canvas|video|annotation-xml)\b/i,
+    );
+    expect(html).not.toContain("alert(1)");
+    expect(html).not.toContain("evil.test");
+  });
+
+  it("strips every event handler, srcdoc, formaction, form action, autofocus, ping, target, and popover attribute", () => {
+    const { html } = render(
+      '<img src="' +
+        PNG +
+        '" onerror="alert(1)" srcset="https://evil.test/x.png 2x"><div onclick="x()" ONMOUSEOVER="y()" style="color:red">t</div>' +
+        '<form action="/api/open-local" method="post"><input name="q" formaction="https://evil.test" autofocus><button formaction="/x" popovertarget="p">Go</button></form>' +
+        '<a href="https://ok.test" ping="https://evil.test/ping" target="_top">x</a><div popover id="p">pop</div><svg onload="x()"><a xlink:href="javascript:alert(1)"><text>t</text></a></svg>',
+    );
+    expect(html).not.toMatch(/\son[a-z]+=/i);
+    for (const banned of [
+      "srcset",
+      "formaction",
+      "action=",
+      "autofocus",
+      "ping=",
+      "target=",
+      "popover",
+      "<form",
+      "javascript:",
+    ]) {
+      expect(html).not.toContain(banned);
+    }
+    expect(html).toContain(`<img src="${PNG}">`);
+    expect(html).toContain('<div style="color:red">t</div>');
+    expect(html).toContain('<input name="q">');
+  });
+
+  it.each([
+    ['<a href="javascript:alert(1)">x</a>', null],
+    ['<a href=" JaVaScRiPt:alert(1)">x</a>', null],
+    ['<a href="java&#9;script:alert(1)">x</a>', null],
+    ['<a href="data:text/html,<script>alert(1)</script>">x</a>', null],
+    ['<a href="file:///etc/passwd">x</a>', null],
+    ['<a href="vbscript:msgbox(1)">x</a>', null],
+    ['<a href="/api/daemon">x</a>', null],
+    ['<a href="//evil.test/x">x</a>', null],
+    ['<a href="notes.html">x</a>', null],
+    ['<a href="https://example.com/a b">x</a>', "https://example.com/a%20b"],
+    ['<a href="http://example.com">x</a>', "http://example.com/"],
+    ['<a href="mailto:hi@example.com">x</a>', "mailto:hi@example.com"],
+    ['<a href="#notes">x</a>', "#notes"],
+    ['<map name="m"><area href="javascript:alert(1)" alt="a"></map>', null],
+  ])("allows only safe link targets in %s", (body, expected) => {
+    const { holder } = render(body);
+    const link = holder.querySelector("a, area");
+    expect(link).not.toBeNull();
+    expect(link?.getAttribute("href")).toBe(expected);
+  });
+
+  it.each([
+    ["https://evil.test/x.png", null],
+    ["http://evil.test/x.png", null],
+    ["file:///tmp/x.png", null],
+    ["/api/daemon", null],
+    ["data:text/html;base64,PHNjcmlwdD4=", null],
+    ["data:image/svg+xml,<svg onload=alert(1)>", null],
+    ["data:image/png,rawbytes", null],
+    [PNG, PNG],
+    ["data:image/svg+xml;base64,PHN2Zz4=", "data:image/svg+xml;base64,PHN2Zz4="],
+    ["data:image/avif;base64,AAAA", "data:image/avif;base64,AAAA"],
+  ])("allows only base64 data images as <img src>: %s", (src, expected) => {
+    const { holder } = render(`<img src="${src}" alt="a">`);
+    expect(holder.querySelector("img")?.getAttribute("src") ?? null).toBe(expected);
+    expect(safeImageSrc(src)).toBe(expected);
+  });
+
+  it("keeps SVG fragment references and rejects external ones", () => {
+    const { holder } = render(
+      '<svg viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient>' +
+        '<marker id="arr" refX="7" refY="4" orient="auto"><path d="M0,1 L7,4 Z"/></marker></defs>' +
+        '<rect id="a" fill="url(#g)" mask="url(https://evil.test/m.svg#m)" clip-path="\\75 rl(//evil.test/c)" marker-end="url(#arr)"/>' +
+        '<use href="#a"/><use xlink:href="#a"/><use href="https://evil.test/sprite.svg#icon"/><use xlink:href="sprite.svg#i"/>' +
+        `<image href="${PNG}"/><image href="https://evil.test/x.png"/><a href="javascript:alert(1)"><text>t</text></a>` +
+        '<set attributeName="href" to="javascript:alert(1)"/><animate attributeName="xlink:href" values="javascript:alert(1)"/>' +
+        '<animate attributeName="opacity" values="0;1" dur="1s"/></svg>',
+    );
+    const rect = holder.querySelector("rect");
+    expect(rect?.getAttribute("fill")).toBe("url(#g)");
+    expect(rect?.getAttribute("marker-end")).toBe("url(#arr)");
+    expect(rect?.hasAttribute("mask")).toBe(false);
+    expect(rect?.hasAttribute("clip-path")).toBe(false);
+    const uses = Array.from(holder.querySelectorAll("use")).map(
+      (use) =>
+        use.getAttribute("href") ?? use.getAttributeNS("http://www.w3.org/1999/xlink", "href"),
+    );
+    expect(uses).toEqual(["#a", "#a", null, null]);
+    expect(
+      Array.from(holder.querySelectorAll("image")).map((image) => image.getAttribute("href")),
+    ).toEqual([PNG, null]);
+    expect(holder.querySelector("svg a")?.hasAttribute("href")).toBe(false);
+    expect(holder.querySelector("set")).toBeNull();
+    expect(
+      Array.from(holder.querySelectorAll("animate")).map((el) => el.getAttribute("attributeName")),
+    ).toEqual(["opacity"]);
+    expect(holder.querySelector("svg")?.namespaceURI).toBe("http://www.w3.org/2000/svg");
+    expect(holder.querySelector("linearGradient")?.localName).toBe("linearGradient");
+  });
+
+  it("keeps pure CSS interactivity, tables, and MathML", () => {
+    const { holder } = render(
+      '<details open name="g"><summary>More</summary><p>Body</p></details><input type="checkbox" id="t" checked><label for="t">Toggle</label>' +
+        '<table><tr><td colspan="2">x</td></tr></table><math><mfrac><mi>a</mi><mn>2</mn></mfrac></math><my-widget><b>kept</b></my-widget>',
+    );
+    expect(holder.querySelector("details")?.hasAttribute("open")).toBe(true);
+    expect(holder.querySelector("input")?.getAttribute("type")).toBe("checkbox");
+    expect(holder.querySelector("label")?.getAttribute("for")).toBe("t");
+    expect(holder.querySelector("td")?.getAttribute("colspan")).toBe("2");
+    expect(holder.querySelector("mfrac")?.namespaceURI).toBe("http://www.w3.org/1998/Math/MathML");
+    expect(holder.querySelector("my-widget")).toBeNull();
+    expect(holder.querySelector("b")?.textContent).toBe("kept");
+  });
+
+  it("wraps the body in the visual root, keeps its class and style, and scopes every stylesheet", () => {
+    const visual = sanitizeVisual(
+      parse(
+        '<!doctype html><html><head><style>:root{--accent:#82bfa8} html{background:var(--bg)} body{padding:16px} .body-text{color:red} @import "x.css";</style><link rel="stylesheet" href="https://evil.test/x.css"></head>' +
+          '<body class="wide" id="main" style="color:red;background:url(https://evil.test/bg.png)"><p class="body-text">x</p><svg><style>.n{fill:url(https://evil.test/p)}</style></svg></body></html>',
+      ),
+      dom.window.document,
+    );
+    const root = visual.content.firstElementChild as HTMLElement;
+    expect(root.className).toBe("ren-visual-root wide");
+    expect(root.hasAttribute("id")).toBe(false);
+    expect(root.getAttribute("style")).toBe("color:red");
+    expect(visual.css).toBe(
+      [
+        ":host{--accent:#82bfa8}",
+        ":host{background:var(--bg)}",
+        ".ren-visual-root{padding:16px}",
+        ".body-text{color:red}",
+        ".n{}",
+      ].join("\n"),
+    );
+    expect(root.querySelector("style")).toBeNull();
+  });
+});
+
+describe("visual stylesheet conditions and verification", () => {
+  it("keeps a stylesheet's media condition instead of applying it everywhere", () => {
+    const { css } = render(
+      "<p>Visible</p>",
+      '<style media="print">body{display:none}</style><style media="(max-width: 480px)">p{color:red}</style><style media="all">p{margin:0}</style>',
+    );
+    expect(css).toContain("@media print{.ren-visual-root{display:none}}");
+    expect(css).toContain("@container (max-width: 480px){p{color:red}}");
+    expect(css).toContain("p{margin:0}");
+    expect(css).not.toMatch(/^\.ren-visual-root\{display:none\}/m);
+  });
+
+  it("checks parsed declarations, so a string that mentions @import or url( keeps the sheet", () => {
+    vi.stubGlobal("CSSStyleSheet", dom.window.CSSStyleSheet);
+    expect(verifyCss('p::before{content:"@import"}')).toBe(true);
+    expect(verifyCss('p::before{content:"@import url(x) image-set("}')).toBe(true);
+    expect(verifyCss('p{background:url("https://evil.test/x.png")}')).toBe(false);
+    expect(verifyCss('p{background:image-set("#a" 1x)}')).toBe(false);
+    expect(verifyCss("p{background:url(https://evil.test/x.png)}")).toBe(false);
+    expect(verifyCss("@media screen{p{background:url(#grad)}}")).toBe(true);
+    expect(verifyCss("@media screen{p{background:url(https://evil.test/x.png)}}")).toBe(false);
+    const { css } = render("<p>CSS</p>", '<style>p::before{content:"@import"}</style>');
+    expect(css).toContain(":host{--bg:#1b1f22}");
+    expect(css).toContain("p::before");
+  });
+
+  it("drops only the sheet that fails verification and keeps the theme", () => {
+    vi.stubGlobal("CSSStyleSheet", dom.window.CSSStyleSheet);
+    const { css } = render("<p>x</p>", "<style>p{color:red}</style>");
+    expect(css).toContain(":host{--bg:#1b1f22}");
+    expect(css).toContain("p{color:red}");
+  });
+
+  it("never treats inherited object keys as allowlisted elements", () => {
+    const { html } = render(
+      '<constructor foo="hi">X</constructor><toString title="t">Y</toString>',
+    );
+    expect(html).toBe('<div class="ren-visual-root">XY</div>');
+    vi.stubGlobal("DOMParser", dom.window.DOMParser);
+    vi.stubGlobal("document", dom.window.document);
+    expect(analyzeVisual(served('<constructor foo="hi">X</constructor>'), TOKEN).mode).toBe(
+      "static",
+    );
+  });
+});
+
+describe("visual Shadow DOM mount", () => {
+  function mount(body: string) {
+    const doc = dom.window.document;
+    const visual = sanitizeVisual(page(body), doc);
+    const host = doc.createElement("div");
+    doc.body.appendChild(host);
+    const unmount = mountVisualShadow(host, visual);
+    return { doc, host, root: host.shadowRoot!, unmount };
+  }
+
+  it("renders into an isolated open shadow root with no iframe and no light DOM leakage", () => {
+    const { doc, host, root, unmount } = mount("<p class=body-text>Static</p>");
+    expect(root.querySelector(".ren-visual-root p")?.textContent).toBe("Static");
+    expect(root.querySelectorAll("style")).toHaveLength(2);
+    expect(root.querySelector("style")?.textContent).toContain(":host{all:initial");
+    expect(doc.querySelectorAll("iframe, .ren-visual-root, style")).toHaveLength(0);
+    expect(host.children).toHaveLength(0);
+    unmount();
+    expect(root.childNodes).toHaveLength(0);
+  });
+
+  it("opens external links through ren, scrolls fragments inside the root, and never navigates the app", () => {
+    const { doc, root } = mount(
+      '<a id="out" href="https://example.com/x">out</a><a id="frag" href="#notes">notes</a><h2 id="notes">Notes</h2><a id="mail" href="mailto:a@b.test">mail</a>',
+    );
+    const notes = root.getElementById("notes")!;
+    const scroll = vi.fn();
+    notes.scrollIntoView = scroll;
+
+    const out = new dom.window.MouseEvent("click", {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+    root.getElementById("out")!.dispatchEvent(out);
+    expect(out.defaultPrevented).toBe(true);
+    expect(openExternalUrl).toHaveBeenCalledWith("https://example.com/x");
+
+    const frag = new dom.window.MouseEvent("click", {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+    root.getElementById("frag")!.dispatchEvent(frag);
+    expect(frag.defaultPrevented).toBe(true);
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    expect(doc.location.hash).toBe("");
+
+    const mail = new dom.window.MouseEvent("click", {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+    root.getElementById("mail")!.dispatchEvent(mail);
+    expect(mail.defaultPrevented).toBe(false);
+    expect(openExternalUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets taps on inner controls stay in the visual while plain areas open it", () => {
+    const { host, root } = mount(
+      "<details><summary>More</summary><p>Body</p></details><p id=plain>Plain</p>",
+    );
+    const card = host.parentElement!;
+    const path = (el: Element) => {
+      const nodes: EventTarget[] = [];
+      for (
+        let node: Node | null = el;
+        node;
+        node = node instanceof dom.window.ShadowRoot ? node.host : node.parentNode
+      )
+        nodes.push(node);
+      return nodes;
+    };
+    expect(visualPathOpens(path(root.querySelector("summary")!), card)).toBe(false);
+    expect(visualPathOpens(path(root.querySelector("details p")!), card)).toBe(false);
+    expect(visualPathOpens(path(root.getElementById("plain")!), card)).toBe(true);
+    expect(shadowSelectionActive(host)).toBe(false);
+  });
+
+  it("refuses unsafe link helpers on their own", () => {
+    expect(safeLinkHref("java\nscript:alert(1)")).toBeNull();
+    expect(safeLinkHref("HTTPS://Example.com")).toBe("https://example.com/");
+  });
+});

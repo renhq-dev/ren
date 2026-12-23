@@ -1,0 +1,466 @@
+import { createEffect, createSignal, Match, onCleanup, Show, Switch, type JSX } from "solid-js";
+import type { RenAgent } from "@ren/client";
+import Archive from "lucide-solid/icons/archive";
+import ChevronLeft from "lucide-solid/icons/chevron-left";
+import ChevronRight from "lucide-solid/icons/chevron-right";
+import CircleDot from "lucide-solid/icons/circle-dot";
+import Eye from "lucide-solid/icons/eye";
+import FolderInput from "lucide-solid/icons/folder-input";
+import Pencil from "lucide-solid/icons/pencil";
+import Pin from "lucide-solid/icons/pin";
+import PinOff from "lucide-solid/icons/pin-off";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
+import Search from "lucide-solid/icons/search";
+import Split from "lucide-solid/icons/split";
+import LinkBroken from "lucide-solid/icons/link-broken";
+import { createDeferredClose } from "../../lib/interaction/dialog";
+import { MAX_THREAD_TITLE_LENGTH, normalizeThreadTitle } from "../../lib/threads/threads";
+import { createDelayedPending } from "../../lib/pending";
+import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import { FolderMenuRows, requestNewFolder } from "../ui/FolderMenuRows";
+import { requestName } from "../ui/NameDialog";
+import { bindTrailSlide } from "../ui/DialogTrail";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import type { SidebarState } from "@ren/protocol/ren/sidebar";
+import {
+  canDetachThread,
+  createInterruptConfirm,
+  isTurnActive,
+  type ThreadAction,
+  type ThreadActionState,
+} from "../../lib/threads/threadActions";
+import rows from "../ui/MenuRows.module.css";
+import { attachMenuGlide } from "../ui/menuGlide";
+import { Spinner } from "../ui/Spinner";
+import { ErrorBanner } from "../ui/States";
+import styles from "./ThreadActions.module.css";
+
+export interface ThreadActionHandlers {
+  rename: (threadId: string, name: string) => Promise<void>;
+  togglePin: (threadId: string) => void;
+  setUnread: (threadId: string, unread: boolean) => void;
+  moveToFolder: (threadId: string, folderId: string | null) => void;
+  createFolder: (name: string, moveThreadId?: string) => void;
+  dismissFailed: (threadId: string) => void;
+  isConnected: () => boolean;
+  powerState: (threadId: string) => ThreadActionState | null;
+  runPower: (threadId: string, action: ThreadAction) => Promise<boolean>;
+  clearPowerError: (threadId: string, shown?: ThreadActionState) => void;
+  registerPowerMenu: (threadId: string) => () => void;
+}
+
+interface ThreadActionsProps {
+  thread: RenAgent;
+  sidebarState: SidebarState;
+  isSubagent?: boolean;
+  isCreating?: boolean;
+  actions: ThreadActionHandlers;
+  onFindInThread?: () => void;
+  canPeek?: boolean;
+  onPeek?: () => void;
+  onClose: () => void;
+  onRegisterEscape?: (step: (() => boolean) | null) => void;
+}
+
+type ThreadActionsView = "main" | "folders";
+
+const POWER_LABELS: Record<ThreadAction, string> = {
+  fork: "Fork",
+  reload: "Reload",
+  detach: "Detach",
+  archive: "Archive",
+};
+
+const CONFIRM_RELOAD_LABEL = "Confirm reload (running)";
+
+export function ThreadActions(props: ThreadActionsProps) {
+  const [view, setView] = createSignal<ThreadActionsView>("main");
+  const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
+  const [interrupting, setInterrupting] = createSignal(false);
+  const peekClose = createDeferredClose();
+  const threadId = props.thread.id;
+  let disposed = false;
+  let moveToEl: HTMLButtonElement | undefined;
+  let mainEl: HTMLDivElement | undefined;
+  let shownError: ThreadActionState | null = null;
+  let foldersBackEl: HTMLButtonElement | undefined;
+  let bodyEl: HTMLDivElement | undefined;
+  bindTrailSlide({
+    host: () => bodyEl,
+    content: () => bodyEl,
+    place: () => ({ tab: "actions", depth: view() === "folders" ? 1 : 0 }),
+  });
+
+  const isPinned = () => props.sidebarState.pinnedIds.includes(props.thread.id);
+  const isUnread = () =>
+    props.sidebarState.unreadIds.includes(props.thread.id) ||
+    Boolean(props.thread.requiresAttention);
+  const isRunning = () => isTurnActive(props.thread.status);
+  const powerState = () => props.actions.powerState(props.thread.id);
+  const powerSlow = createDelayedPending(() => Boolean(powerState()?.pending));
+  const powerDisabled = () => Boolean(powerState()?.pending) || !props.actions.isConnected();
+  const currentFolder = () => {
+    const id = props.sidebarState.agentFolders[props.thread.id];
+    return props.sidebarState.folders.find((f) => f.id === id) ?? null;
+  };
+
+  const switchView = (next: ThreadActionsView, focusTarget?: () => HTMLElement | undefined) => {
+    setView(next);
+    if (!focusTarget) return;
+    requestAnimationFrame(() => {
+      const target = focusTarget();
+      if (target?.isConnected) target.focus();
+    });
+  };
+
+  const stepBack = () => {
+    switchView("main", () => moveToEl);
+    return true;
+  };
+  createEffect(() => props.onRegisterEscape?.(view() === "folders" ? stepBack : null));
+  onCleanup(() => props.onRegisterEscape?.(null));
+
+  const rename = () => {
+    const id = props.thread.id;
+    requestName({
+      title: "Rename",
+      inputLabel: "Thread name",
+      placeholder: "Thread name…",
+      maxLength: MAX_THREAD_TITLE_LENGTH,
+      initialValue: props.thread.title?.trim() ?? "",
+      submitLabel: "Save",
+      errorFallback: "Couldn't rename thread.",
+      normalize: normalizeThreadTitle,
+      onSubmit: (name) => props.actions.rename(id, name),
+    });
+    props.onClose();
+  };
+
+  const newFolder = () => {
+    const id = props.thread.id;
+    requestNewFolder((name) => props.actions.createFolder(name, id));
+    props.onClose();
+  };
+
+  const moveTo = (folderId: string | null) => {
+    props.actions.moveToFolder(props.thread.id, folderId);
+    props.onClose();
+  };
+
+  createEffect(() => {
+    const state = powerState();
+    if (
+      state?.error &&
+      view() === "main" &&
+      !mainEl?.closest('[inert], [data-popover-exiting="true"]')
+    ) {
+      shownError = state;
+    }
+  });
+
+  const unregisterPowerMenu = props.actions.registerPowerMenu(threadId);
+  onCleanup(() => {
+    disposed = true;
+    if (shownError) props.actions.clearPowerError(threadId, shownError);
+    unregisterPowerMenu();
+  });
+
+  const runPower = async (action: ThreadAction) => {
+    const done = await props.actions.runPower(props.thread.id, action);
+    if (done && !disposed) props.onClose();
+  };
+
+  const confirm = createInterruptConfirm({
+    running: isRunning,
+    view,
+    onConfirm: (action) => {
+      if (action === "archive") {
+        if (!props.isCreating) return void runPower("archive");
+        props.actions.dismissFailed(props.thread.id);
+        props.onClose();
+        return;
+      }
+      setInterrupting(isRunning());
+      void runPower("reload").finally(() => setInterrupting(false));
+    },
+  });
+  const confirmArchive = () => confirm.isArmed("archive");
+
+  const confirmReload = () => confirm.isArmed("reload") || interrupting();
+
+  const isSlow = (action: ThreadAction) => powerSlow() && powerState()?.pending === action;
+
+  const powerLabel = (action: ThreadAction, confirmLabel?: string) => (
+    <span class={rows.rowLabel}>
+      {confirmReload() && confirmLabel ? confirmLabel : POWER_LABELS[action]}
+    </span>
+  );
+
+  const powerIcon = (action: ThreadAction, icon: () => JSX.Element) => (
+    <Show when={isSlow(action)} fallback={icon()}>
+      <Spinner fade size={15} inheritColor={action === "reload" && confirmReload()} />
+    </Show>
+  );
+
+  return (
+    <div
+      ref={(el) => {
+        bodyEl = el;
+      }}
+      class={styles.body}
+    >
+      <Switch>
+        <Match when={view() === "folders"}>
+          <div class={styles.subview}>
+            <div class={rows.backHeader}>
+              <button
+                ref={(el) => {
+                  foldersBackEl = el;
+                }}
+                type="button"
+                class={rows.back}
+                onClick={stepBack}
+                aria-label="Back to thread menu"
+              >
+                <ChevronLeft size={15} strokeWidth={1.85} />
+                <span>Move to</span>
+              </button>
+            </div>
+            <div
+              ref={(el) => {
+                attachScrollFade(el);
+                attachMenuGlide(el);
+              }}
+              class={rows.scroll}
+              role="menu"
+              aria-label="Move to"
+              onKeyDown={moveInMenu}
+            >
+              <FolderMenuRows
+                folders={props.sidebarState.folders}
+                currentId={isPinned() ? undefined : (currentFolder()?.id ?? null)}
+                onPick={moveTo}
+                onNewFolder={newFolder}
+              />
+            </div>
+          </div>
+        </Match>
+
+        <Match when={view() === "main"}>
+          <div
+            ref={(el) => {
+              mainEl = el;
+              attachMenuGlide(el);
+              attachScrollFade(el);
+            }}
+            class={rows.scroll}
+            role="menu"
+            aria-label="Thread actions"
+            onKeyDown={moveInMenu}
+          >
+            <Show when={props.canPeek}>
+              <button
+                role="menuitem"
+                type="button"
+                class={rows.row}
+                onClick={() => {
+                  peekClose.handoff(
+                    () => props.onPeek?.(),
+                    () => props.onClose(),
+                  );
+                }}
+              >
+                <span class={rows.rowLeft}>
+                  <Eye size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                  <span class={rows.rowLabel}>Peek thread</span>
+                </span>
+                <kbd class={styles.shortcut} aria-hidden="true">
+                  ⌥ Click
+                </kbd>
+              </button>
+              <div class={rows.divider} role="separator" />
+            </Show>
+            <Show when={props.onFindInThread}>
+              <button
+                role="menuitem"
+                type="button"
+                class={rows.row}
+                onClick={(e) => {
+                  e.currentTarget.focus({ preventScroll: true });
+                  props.onFindInThread?.();
+                  props.onClose();
+                }}
+              >
+                <span class={rows.rowLeft}>
+                  <Search size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                  <span class={rows.rowLabel}>Find in thread</span>
+                </span>
+                <kbd class={styles.shortcut} aria-hidden="true">
+                  ⌘F
+                </kbd>
+              </button>
+              <div class={rows.divider} role="separator" />
+            </Show>
+
+            <Show when={!props.isCreating}>
+              <button type="button" role="menuitem" class={rows.row} onClick={rename}>
+                <span class={rows.rowLeft}>
+                  <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                  <span class={rows.rowLabel}>Rename</span>
+                </span>
+              </button>
+            </Show>
+
+            <Show when={!props.isSubagent}>
+              <button
+                role="menuitem"
+                type="button"
+                class={rows.row}
+                onClick={() => {
+                  props.actions.togglePin(props.thread.id);
+                  props.onClose();
+                }}
+              >
+                <span class={rows.rowLeft}>
+                  <Show
+                    when={isPinned()}
+                    fallback={<Pin size={15} strokeWidth={1.85} class={rows.rowIcon} />}
+                  >
+                    <PinOff size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                  </Show>
+                  <span class={rows.rowLabel}>{isPinned() ? "Unpin" : "Pin"}</span>
+                </span>
+              </button>
+            </Show>
+
+            <button
+              role="menuitem"
+              type="button"
+              class={rows.row}
+              onClick={() => {
+                props.actions.setUnread(props.thread.id, !isUnread());
+                props.onClose();
+              }}
+            >
+              <span class={rows.rowLeft}>
+                <CircleDot size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                <span class={rows.rowLabel}>{isUnread() ? "Mark as read" : "Mark as unread"}</span>
+              </span>
+            </button>
+
+            <Show when={!props.isSubagent}>
+              <button
+                role="menuitem"
+                ref={(el) => {
+                  moveToEl = el;
+                }}
+                type="button"
+                class={rows.row}
+                onClick={() => switchView("folders", () => foldersBackEl)}
+              >
+                <span class={rows.rowLeft}>
+                  <FolderInput size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                  <span class={rows.rowLabel}>Move to</span>
+                </span>
+                <span class={rows.rowMeta}>
+                  <span class={rows.rowMetaText}>
+                    {isPinned() ? "Pinned" : (currentFolder()?.name ?? "Inbox")}
+                  </span>
+                  <ChevronRight size={14} strokeWidth={1.85} />
+                </span>
+              </button>
+            </Show>
+
+            <Show when={!props.isCreating}>
+              <div class={rows.divider} role="separator" />
+
+              <button
+                role="menuitem"
+                type="button"
+                class={`${rows.row} ${styles.powerRow}`}
+                disabled={powerDisabled()}
+                onClick={() => void runPower("fork")}
+              >
+                <span class={rows.rowLeft}>
+                  {powerIcon("fork", () => (
+                    <Split size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                  ))}
+                  {powerLabel("fork")}
+                </span>
+              </button>
+
+              <button
+                role="menuitem"
+                type="button"
+                class={`${rows.row} ${styles.powerRow} ${confirmReload() ? rows.rowDanger : ""}`}
+                data-arm="reload"
+                disabled={powerDisabled()}
+                onClick={() => confirm.press("reload")}
+                onBlur={confirm.blur}
+              >
+                <span class={rows.rowLeft}>
+                  {powerIcon("reload", () => (
+                    <RefreshCw
+                      size={15}
+                      strokeWidth={1.85}
+                      class={confirmReload() ? undefined : rows.rowIcon}
+                    />
+                  ))}
+                  {powerLabel("reload", CONFIRM_RELOAD_LABEL)}
+                </span>
+              </button>
+
+              <Show when={canDetachThread(props.thread, props.isCreating)}>
+                <button
+                  role="menuitem"
+                  type="button"
+                  class={`${rows.row} ${styles.powerRow}`}
+                  disabled={powerDisabled()}
+                  onClick={() => void runPower("detach")}
+                >
+                  <span class={rows.rowLeft}>
+                    {powerIcon("detach", () => (
+                      <LinkBroken size={15} strokeWidth={1.85} class={rows.rowIcon} />
+                    ))}
+                    {powerLabel("detach")}
+                  </span>
+                </button>
+              </Show>
+
+              <ErrorBanner
+                class={styles.powerError}
+                message={powerState()?.error}
+                onDismiss={() => props.actions.clearPowerError(threadId)}
+              />
+            </Show>
+
+            <div class={rows.divider} role="separator" />
+
+            <button
+              role="menuitem"
+              type="button"
+              class={`${rows.row} ${styles.powerRow} ${confirmArchive() ? rows.rowDanger : ""}`}
+              data-arm="archive"
+              disabled={!props.isCreating && powerDisabled()}
+              onClick={() => confirm.press("archive")}
+              onBlur={confirm.blur}
+            >
+              <span class={rows.rowLeft}>
+                {powerIcon("archive", () => (
+                  <Archive
+                    size={15}
+                    strokeWidth={1.85}
+                    class={confirmArchive() ? undefined : rows.rowIcon}
+                  />
+                ))}
+                <span class={rows.rowLabel}>
+                  {confirmArchive() ? "Confirm archive (running)" : "Archive"}
+                </span>
+              </span>
+            </button>
+          </div>
+        </Match>
+      </Switch>
+    </div>
+  );
+}

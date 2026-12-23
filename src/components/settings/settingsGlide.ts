@@ -1,0 +1,13 @@
+import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import list from "../ui/SettingsList.module.css";
+import split from "./SplitRow.module.css";
+
+const SETTINGS_ROWS = `button.${list.row}:not(:disabled)`;
+
+export function glideSettingsRows(el: HTMLElement) {
+  attachHoverGlide(el, { rows: SETTINGS_ROWS });
+}
+
+export function glideSplitRows(el: HTMLElement) {
+  attachHoverGlide(el, { rows: `.${split.row}:has(> .${split.open}:hover:not(:disabled))` });
+}

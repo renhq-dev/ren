@@ -1,0 +1,290 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeAnimatable, FakeAnimation } from "../../test/waapi";
+import {
+  bindBottomSheetDrag,
+  bindMobileDrawerDrag,
+  classifyAxisDrag,
+  completeDurationMs,
+  DRAWER_OVERSHOOT_LIMIT_PX,
+  parseTranslate,
+  releaseCompletes,
+  rubberband,
+  SHEET_OVERSHOOT_LIMIT_PX,
+  snapBackDurationMs,
+  visibleExtent,
+} from "./gestures";
+
+class PhasedTarget extends EventTarget {
+  readonly captured = new EventTarget();
+  override addEventListener(
+    type: string,
+    listener: EventListener,
+    options?: AddEventListenerOptions,
+  ) {
+    if (options?.capture) this.captured.addEventListener(type, listener, options);
+    else super.addEventListener(type, listener, options);
+  }
+}
+class FakeElement extends PhasedTarget {
+  static activeAnimations = new Set<FakeAnimation>();
+  readonly anim = new FakeAnimatable();
+  parentElement: FakeElement | null = null;
+  dataset: Record<string, string> = {};
+  style: Record<string, string> = {};
+  attributes: Record<string, string> = {};
+  computed: Record<string, string> = {};
+  offsetHeight = 400;
+  offsetWidth = 300;
+  clientWidth = 300;
+  scrollWidth = 300;
+  captureFails = false;
+  rect = { left: 0, right: 0, top: 0, bottom: 0 };
+  animate(keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+    const a = this.anim.animate(keyframes, options);
+    FakeElement.activeAnimations.add(a);
+    const oc = a.cancel.bind(a);
+    a.cancel = () => (FakeElement.activeAnimations.delete(a), oc());
+    const of = a.finish.bind(a);
+    a.finish = () => (FakeElement.activeAnimations.delete(a), of());
+    return a;
+  }
+  getAttribute(n: string) {
+    return n in this.attributes ? this.attributes[n] : null;
+  }
+  setAttribute(n: string, v: string) {
+    this.attributes[n] = v;
+  }
+  removeAttribute(n: string) {
+    delete this.attributes[n];
+  }
+  append(...children: FakeElement[]) {
+    for (const c of children) c.parentElement = this;
+    return this;
+  }
+  contains(o: FakeElement | null) {
+    for (let c = o; c; c = c.parentElement) if (c === this) return true;
+    return false;
+  }
+  closest() {
+    return null;
+  }
+  getBoundingClientRect() {
+    return this.rect;
+  }
+  setPointerCapture() {
+    if (this.captureFails) throw new Error("NotFoundError");
+  }
+  releasePointerCapture() {}
+}
+class FakeMO {
+  static active = new Set<FakeMO>();
+  targets: unknown[] = [];
+  constructor(readonly cb: () => void) {}
+  observe(t: unknown) {
+    this.targets.push(t);
+    FakeMO.active.add(this);
+  }
+  disconnect() {
+    FakeMO.active.delete(this);
+  }
+}
+
+describe("gestures", () => {
+  it("computes rubberband, dismiss thresholds, axis classification, and transforms", () => {
+    expect([
+      rubberband(0, 120),
+      Math.abs(rubberband(-100_000, SHEET_OVERSHOOT_LIMIT_PX)) < SHEET_OVERSHOOT_LIMIT_PX,
+      rubberband(100_000, DRAWER_OVERSHOOT_LIMIT_PX) < DRAWER_OVERSHOOT_LIMIT_PX,
+    ]).toEqual([0, true, true]);
+    expect([visibleExtent(420, 100, 300), visibleExtent(90, 130, 360)]).toEqual([320, 1]);
+    expect([
+      releaseCompletes(160, 400, 0),
+      releaseCompletes(14, 400, 3000),
+      completeDurationMs(300, 4),
+      snapBackDurationMs(900),
+    ]).toEqual([true, false, 220, 320]);
+    expect([
+      classifyAxisDrag(9, 0, 1.2),
+      classifyAxisDrag(10, 0, 1.2),
+      classifyAxisDrag(-10, 0, 1.2),
+      classifyAxisDrag(12, -10, 1.2),
+    ]).toEqual(["pending", "commit", "abort", "commit"]);
+    expect(parseTranslate("matrix(1, 0, 0, 1, -140, 24.5)")).toEqual({ x: -140, y: 24.5 });
+  });
+
+  let win: PhasedTarget;
+  let doc: PhasedTarget & { hidden: boolean };
+  let unbind = () => {};
+  let reduced = false;
+  let selected = "";
+  beforeEach(() => {
+    vi.useFakeTimers();
+    reduced = false;
+    selected = "";
+    FakeElement.activeAnimations.clear();
+    FakeMO.active.clear();
+    win = Object.assign(new PhasedTarget(), {
+      innerWidth: 390,
+      getComputedStyle: (el: FakeElement) => ({
+        transform: "none",
+        opacity: "1",
+        overflowX: "visible",
+        overflowY: "visible",
+        touchAction: "auto",
+        ...el.computed,
+      }),
+      getSelection: () =>
+        selected
+          ? { isCollapsed: false, toString: () => selected, removeAllRanges: () => {} }
+          : null,
+      matchMedia: () => ({ matches: reduced }),
+    });
+    doc = Object.assign(new PhasedTarget(), { hidden: false });
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("HTMLElement", FakeElement);
+    vi.stubGlobal("MutationObserver", FakeMO);
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
+      setTimeout(() => cb(performance.now()), 16),
+    );
+    vi.stubGlobal("cancelAnimationFrame", (id: ReturnType<typeof setTimeout>) => clearTimeout(id));
+  });
+  afterEach(() => {
+    unbind();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const fire = (
+    target: FakeElement | null,
+    type: string,
+    x = 0,
+    y = 0,
+    pointer: { pointerId?: number; isPrimary?: boolean; pointerType?: string } = {},
+  ) => {
+    const ev = Object.assign(new Event(type, { cancelable: true }), {
+      pointerId: pointer.pointerId ?? 1,
+      isPrimary: pointer.isPrimary ?? true,
+      pointerType: pointer.pointerType ?? "touch",
+      button: 0,
+      clientX: x,
+      clientY: y,
+    });
+    let stopped = false;
+    ev.stopPropagation = () => (stopped = true);
+    Object.defineProperty(ev, "target", { value: target ?? win });
+    const route: PhasedTarget[] = [];
+    for (let c = target; c; c = c.parentElement) route.push(c);
+    route.push(win);
+    for (const phase of [
+      route
+        .map((el) => el.captured)
+        .slice()
+        .reverse(),
+      route,
+    ])
+      for (const el of phase) if (!stopped) el.dispatchEvent(ev);
+    return ev;
+  };
+  const asEl = (el: FakeElement) => el as unknown as HTMLElement;
+
+  it("suppresses trailing click after sheet drag, enforces guarded/handle-only dismissal, and cleans up on cancel/blur/hidden/unbind", () => {
+    let dirty = true;
+    let allowed = true;
+    const sheet = new FakeElement();
+    const header = new FakeElement();
+    const btn = new FakeElement();
+    sheet.append(new FakeElement(), header, btn);
+    const onDismiss = vi.fn();
+    const requestDismiss = vi.fn(() => !dirty);
+    unbind = bindBottomSheetDrag({
+      sheetEl: asEl(sheet),
+      scrimEl: asEl(new FakeElement()),
+      onDismiss,
+      canDismiss: () => allowed,
+      requestDismiss,
+      dragHandle: () => asEl(header),
+    });
+    fire(btn, "pointerdown", 100, 100);
+    fire(btn, "pointermove", 100, 250);
+    fire(btn, "pointermove", 100, 400);
+    fire(btn, "pointerup", 100, 400);
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fire(header, "pointerdown", 100, 100);
+    fire(header, "pointermove", 100, 250);
+    fire(header, "pointermove", 100, 400);
+    fire(header, "pointerup", 100, 400);
+    expect([
+      requestDismiss.mock.calls.length,
+      onDismiss.mock.calls.length,
+      fire(header, "click").defaultPrevented,
+    ]).toEqual([1, 0, true]);
+    expect(fire(header, "click").defaultPrevented).toBe(false);
+
+    dirty = false;
+    allowed = true;
+    fire(header, "pointerdown", 100, 100, { pointerId: 5 });
+    fire(header, "pointermove", 100, 300, { pointerId: 5 });
+    win.dispatchEvent(new Event("blur"));
+    expect(sheet.dataset.swiping).toBeUndefined();
+    fire(header, "pointerdown", 100, 100, { pointerId: 6 });
+    fire(header, "pointermove", 100, 250, { pointerId: 6 });
+    fire(header, "pointermove", 100, 400, { pointerId: 6 });
+    fire(header, "pointerup", 100, 400, { pointerId: 6 });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("guards mobile drawer swipes against horizontal scrollers, mouse pointers, selection, and mode exit", () => {
+    let drawerMode = true;
+    const shell = new FakeElement();
+    const aside = new FakeElement();
+    const main = new FakeElement();
+    const row = Object.assign(new FakeElement(), {
+      scrollWidth: 428,
+      computed: { overflowX: "auto", touchAction: "auto" },
+    });
+    const chip = new FakeElement();
+    shell.append(aside, main.append(row.append(chip)));
+    const calls: string[] = [];
+    unbind = bindMobileDrawerDrag({
+      shellEl: asEl(shell),
+      mainEl: asEl(main),
+      asideEl: asEl(aside),
+      getScrimEl: () => undefined,
+      isDrawer: () => drawerMode,
+      isEnabled: () => true,
+      isOpen: () => false,
+      onOpen: () => calls.push("open"),
+      onOpenCommit: () => calls.push("commit"),
+      onClose: () => calls.push("close"),
+    });
+    fire(chip, "pointerdown", 60, 400);
+    fire(chip, "pointermove", 200, 400);
+    fire(chip, "pointerup", 200, 400);
+    fire(chip, "pointerdown", 60, 400, { pointerType: "mouse" });
+    fire(chip, "pointermove", 200, 400, { pointerType: "mouse" });
+    fire(chip, "pointerup", 200, 400, { pointerType: "mouse" });
+    expect(calls).toEqual([]);
+    unbind();
+    unbind = bindMobileDrawerDrag({
+      shellEl: asEl(shell),
+      mainEl: asEl(main),
+      asideEl: asEl(aside),
+      getScrimEl: () => undefined,
+      isDrawer: () => drawerMode,
+      isEnabled: () => true,
+      isOpen: () => true,
+      onOpen: () => calls.push("open"),
+      onOpenCommit: () => calls.push("commit"),
+      onClose: () => calls.push("close"),
+    });
+
+    fire(aside, "pointerdown", 250, 400);
+    fire(aside, "pointermove", 200, 400);
+    expect(aside.dataset.swiping).toBe("true");
+    drawerMode = false;
+    for (const obs of Array.from(FakeMO.active)) if (obs.targets.includes(aside)) obs.cb();
+    expect([aside.dataset.swiping, aside.style.transform]).toEqual([undefined, ""]);
+  });
+});

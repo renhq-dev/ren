@@ -1,0 +1,186 @@
+import { createRoot, createSignal } from "solid-js";
+import type { HostSummary } from "@ren/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createHostScope } from "./hostScope";
+import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
+import type { HarnessCatalogEntry } from "../harnesses/models";
+import type { DaemonConnState, RenDaemonClient } from "./daemon";
+
+const catalogs = vi.hoisted(() => ({
+  pending: [] as Array<(entries: HarnessCatalogEntry[] | null, settled?: boolean) => void>,
+  cached: [] as HarnessCatalogEntry[],
+  onLoad: null as (() => void) | null,
+}));
+vi.mock("../harnesses/harnesses", () => ({
+  hostHarnessCatalog: () => ({
+    getCached: () => catalogs.cached,
+    load: () =>
+      new Promise<{ entries: HarnessCatalogEntry[]; settled: boolean } | null>((resolve) => {
+        catalogs.pending.push((entries, settled = true) =>
+          resolve(entries && { entries, settled }),
+        );
+        catalogs.onLoad?.();
+      }),
+  }),
+}));
+
+const entry = (provider: string) => ({ provider }) as unknown as HarnessCatalogEntry;
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function fakeClient() {
+  const listeners = new Set<() => void>();
+  const client = {
+    providers: {
+      subscribe: (fn: () => void) => (listeners.add(fn), () => listeners.delete(fn)),
+    },
+  } as unknown as RenDaemonClient;
+  return { client, listeners };
+}
+
+const daemonWithPeer = (client: RenDaemonClient) =>
+  fakeDaemon({
+    getClient: () => client,
+    hostPool: fakeHostPool({ connectedChannels: () => [fakePeer("srv_gpu", client)] }),
+  });
+
+describe("createHostScope", () => {
+  afterEach(() => {
+    catalogs.pending.length = 0;
+    catalogs.cached = [];
+    catalogs.onLoad = null;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("hears a harness update that lands while the first load is still running", async () => {
+    const { client, listeners } = fakeClient();
+    catalogs.onLoad = () => {
+      catalogs.onLoad = null;
+      for (const update of listeners) update();
+    };
+    await createRoot(async (dispose) => {
+      const { catalog } = createHostScope({
+        daemon: daemonWithPeer(client),
+        hostId: () => "srv_gpu",
+        primaryCatalog: () => [],
+      });
+      await flush();
+      expect(catalogs.pending.length).toBe(2);
+      catalogs.pending[0]([], false);
+      catalogs.pending[1]([entry("codex")]);
+      await flush();
+      expect(catalog().map((item) => item.provider)).toEqual(["codex"]);
+      dispose();
+    });
+  });
+
+  it("stays zero-overhead on primary host without remote subscriptions or host labels", () => {
+    const primary = [entry("claude")];
+    const result = createRoot((dispose) => {
+      const scope = createHostScope({
+        daemon: fakeDaemon(),
+        hostId: () => null,
+        primaryCatalog: () => primary,
+      });
+      return { scope, dispose };
+    });
+
+    expect(result.scope.catalog()).toBe(primary);
+    expect(result.scope.hostLabel()).toBeNull();
+    expect(result.scope.offlineNotice()).toBeNull();
+    expect(result.scope.offlinePlaceholder()).toBeNull();
+    expect(result.scope.offlineBusy()).toBe(false);
+    expect(result.scope.offlineConnecting()).toBe(false);
+    expect(catalogs.pending).toHaveLength(0);
+    result.dispose();
+  });
+
+  it("tracks remote catalog, offline peer notices, and retry countdown clock", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-20T10:00:00.000Z"));
+    vi.stubGlobal("window", { setInterval, clearInterval });
+
+    const peer = fakeClient();
+    const offlineHost: HostSummary = {
+      registrationId: "reg-1",
+      serverId: "srv_gpu",
+      label: "GPU",
+      enabled: true,
+      status: "offline",
+      nextRetryAt: "2026-12-20T10:00:05.000Z",
+    } as HostSummary;
+    const primary = [entry("codex")];
+    const remote = [entry("claude")];
+
+    const ctx = createRoot((dispose) => {
+      const [hostId, setHostId] = createSignal<string | null>("srv_gpu");
+      const [online, setOnline] = createSignal(false);
+      const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+      const scope = createHostScope({
+        daemon: fakeDaemon({
+          connState,
+          getClient: () => peer.client,
+          hostPool: fakeHostPool({
+            hosts: () => [offlineHost],
+            connectedChannels: () =>
+              online()
+                ? [
+                    fakePeer("srv_gpu", peer.client, {
+                      profiles: fakeProfiles({ list: () => [{ id: "p-gpu" } as never] }),
+                      alternateAccounts: () => [{ id: "acc-gpu" } as never],
+                    }),
+                  ]
+                : [],
+          }),
+        }),
+        hostId,
+        primaryCatalog: () => primary,
+      });
+      return { scope, setHostId, setOnline, setConnState, dispose };
+    });
+
+    expect(ctx.scope.hostLabel()).toBe("GPU");
+    expect(ctx.scope.offlineBusy()).toBe(true);
+    expect(ctx.scope.offlineNotice()).toContain("GPU");
+    expect(ctx.scope.offlineNotice()).toContain("5s");
+    expect(ctx.scope.offlinePlaceholder()).not.toContain("5s");
+    expect([ctx.scope.profiles(), ctx.scope.alternateAccounts()]).toEqual([[], []]);
+
+    vi.advanceTimersByTime(2000);
+    expect(ctx.scope.offlineNotice()).toContain("3s");
+
+    ctx.setOnline(true);
+    expect(ctx.scope.offlineNotice()).toBeNull();
+    expect(ctx.scope.profiles()).toEqual([{ id: "p-gpu" }]);
+    expect(ctx.scope.alternateAccounts()).toEqual([{ id: "acc-gpu" }]);
+    expect(ctx.scope.offlineBusy()).toBe(false);
+    expect(ctx.scope.remoteCatalogLoaded()).toBe(false);
+    catalogs.pending.shift()?.(remote, true);
+    vi.useRealTimers();
+    await flush();
+    expect([ctx.scope.catalog(), ctx.scope.remoteCatalogLoaded()]).toEqual([remote, true]);
+
+    ctx.setHostId(null);
+    expect(ctx.scope.catalog()).toBe(primary);
+    expect(peer.listeners.size).toBe(0);
+    ctx.dispose();
+  });
+
+  it("shows a cached remote catalog at once but reports it loaded only after a fresh load", async () => {
+    const peer = fakeClient();
+    catalogs.cached = [entry("cached-claude")];
+    const { scope, dispose } = createRoot((dispose) => ({
+      scope: createHostScope({
+        daemon: daemonWithPeer(peer.client),
+        hostId: () => "srv_gpu",
+        primaryCatalog: () => [],
+      }),
+      dispose,
+    }));
+    expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([catalogs.cached, false]);
+    catalogs.pending.at(-1)?.([entry("live-claude")], true);
+    await flush();
+    expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([[entry("live-claude")], true]);
+    dispose();
+  });
+});

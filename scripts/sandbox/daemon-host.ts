@@ -1,0 +1,498 @@
+import fsp from "node:fs/promises";
+import path from "node:path";
+import { DaemonClient } from "@ren/client/internal/daemon-client";
+import {
+  BuiltinPluginLoader,
+  SqliteTimelineBackend,
+  buildVisualHtml,
+  createRenDaemon,
+  createRootLogger,
+  openDaemonDatabase,
+  timelineSchema,
+  type AgentTimelineItem,
+  type RenDaemon,
+  type StoredAgentRecord,
+} from "@ren/server/sandbox";
+import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
+import { createSandboxAgentClients, installedProvidersForMode } from "./fake-providers.ts";
+import { setupSandboxRepos } from "./git-fixtures.ts";
+import { visualPlaceholder } from "./presets.ts";
+import type { HostSeedConfig, SeededThreadSpec } from "./types.ts";
+
+interface DaemonHostInput {
+  hostRoot: string;
+  stateDir: string;
+  renHome: string;
+  homeDir: string;
+  config: HostSeedConfig;
+}
+
+interface DaemonHostReadyPayload {
+  type: "ready";
+  port: number;
+  serverId: string;
+  daemonUrl: string;
+  stateDir: string;
+  threads: Record<string, string>;
+  workspaces: Record<string, string>;
+}
+
+function substituteVisuals(text: string, visualPaths: Record<string, string>): string {
+  let out = text;
+  for (const [key, fullPath] of Object.entries(visualPaths)) {
+    out = out.replaceAll(visualPlaceholder(key), fullPath);
+  }
+  return out;
+}
+
+function hydrateTimelineItem(
+  item: AgentTimelineItem,
+  visualPaths: Record<string, string>,
+): AgentTimelineItem {
+  if (
+    item.type === "assistant_message" ||
+    item.type === "user_message" ||
+    item.type === "reasoning"
+  ) {
+    return { ...item, text: substituteVisuals(item.text, visualPaths) };
+  }
+  return item;
+}
+
+async function createSeededDaemon(
+  renHome: string,
+  providerMode: HostSeedConfig["providerMode"],
+): Promise<{ daemon: RenDaemon; port: number }> {
+  const logger = createRootLogger({ level: "error" });
+  const daemon = await createRenDaemon(
+    {
+      listen: "127.0.0.1:0",
+      renHome,
+      corsAllowedOrigins: [],
+      hostnames: true,
+      mcpEnabled: false,
+      mcpDebug: false,
+      agentClients: createSandboxAgentClients(providerMode),
+      ...(providerMode === "disabled" && {
+        providerOverrides: Object.fromEntries(
+          installedProvidersForMode(providerMode).map((provider) => [provider, { enabled: false }]),
+        ),
+      }),
+      agentStoragePath: path.join(renHome, "agents"),
+      pluginsEnabled: false,
+    },
+    logger,
+    {
+      builtinPlugins: new BuiltinPluginLoader(undefined, []),
+      renFeatures: true,
+      lazyTerminalWorker: true,
+    },
+  );
+  await daemon.start();
+  const listenTarget = daemon.getListenTarget();
+  if (!listenTarget || listenTarget.type !== "tcp") {
+    await daemon.stop().catch(() => undefined);
+    throw new Error("Sandbox daemon failed to bind TCP listen target");
+  }
+  return { daemon, port: listenTarget.port };
+}
+
+async function pollUntil(predicate: () => Promise<boolean>, timeoutMs = 6000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await predicate()) return;
+    await new Promise((r) => setTimeout(r, 80));
+  }
+}
+
+type LiveAgent = NonNullable<Awaited<ReturnType<DaemonClient["fetchAgent"]>>>["agent"];
+
+const LIVE_SCENARIOS: Record<
+  NonNullable<SeededThreadSpec["liveScenario"]>,
+  { prompt: string; ready: (agent: LiveAgent) => boolean; followUp?: string }
+> = {
+  streaming: {
+    prompt: "Profile token stream coalescing across 120 Hz frames.",
+    ready: (agent) => agent.status === "running",
+  },
+  permission: {
+    prompt: "Push feat/stream-cache with lease protection.",
+    ready: (agent) => agent.pendingPermissions.length > 0,
+  },
+  subagent: {
+    prompt: "Spawn an Explore subagent to audit scroll anchoring edge cases.",
+    ready: (agent) => agent.status === "running" && (agent.backgroundWork?.count ?? 0) > 0,
+  },
+  queued: {
+    prompt: "Run the full regression suite and summarize failures.",
+    ready: (agent) => agent.status === "running",
+    followUp: "Once tests finish, update the changelog and summarize regressions.",
+  },
+  error: {
+    prompt: "Retry the stalled remote migration check.",
+    ready: (agent) => Boolean(agent.lastError),
+  },
+};
+
+async function triggerLiveScenarios(
+  port: number,
+  liveSpecs: readonly SeededThreadSpec[],
+  repoPaths: Record<string, string>,
+  workspaceIds: Record<string, string>,
+): Promise<Record<string, string>> {
+  const createdIds: Record<string, string> = {};
+  if (!liveSpecs.length) return createdIds;
+
+  const client = new DaemonClient({
+    url: `ws://127.0.0.1:${port}/ws`,
+    clientId: "sandbox-live-seed",
+  });
+  await client.connect();
+  try {
+    for (const spec of liveSpecs) {
+      const cwd = repoPaths[spec.repoKey];
+      const workspaceId = workspaceIds[spec.repoKey];
+      const created = await client.createAgent({
+        provider: spec.provider,
+        cwd,
+        workspaceId,
+        title: spec.title,
+        modeId: spec.modeId,
+        model: spec.model,
+        thinkingOptionId: spec.thinkingOptionId ?? undefined,
+        systemPrompt: spec.liveScenario ? `sandbox:${spec.liveScenario}` : undefined,
+        labels: spec.labels,
+      });
+      createdIds[spec.alias] = created.id;
+
+      if (!spec.liveScenario) continue;
+      const { prompt, ready, followUp } = LIVE_SCENARIOS[spec.liveScenario];
+      await client.sendMessage(created.id, prompt);
+      await pollUntil(async () => {
+        const snap = await client.fetchAgent(created.id);
+        return Boolean(snap && ready(snap.agent));
+      });
+      if (followUp) await client.sendMessage(created.id, followUp, { activeTurnBehavior: "queue" });
+    }
+  } finally {
+    await client.close();
+  }
+  return createdIds;
+}
+
+async function runHost(input: DaemonHostInput): Promise<void> {
+  const { hostRoot, stateDir, renHome, homeDir, config } = input;
+  const visualsDir = path.join(stateDir, "visuals");
+  const agentsDir = path.join(renHome, "agents");
+  const schedulesDir = path.join(renHome, "schedules");
+
+  await fsp.mkdir(homeDir, { recursive: true });
+  await fsp.mkdir(visualsDir, { recursive: true });
+  await fsp.mkdir(agentsDir, { recursive: true });
+  await fsp.mkdir(schedulesDir, { recursive: true });
+
+  const repoPaths = await setupSandboxRepos(path.join(hostRoot, "repos"), homeDir, config.repos);
+
+  const visualPaths: Record<string, string> = {};
+  for (const vis of config.visuals) {
+    const fullPath = path.join(visualsDir, vis.filename);
+    await fsp.writeFile(fullPath, await buildVisualHtml(vis.html, vis.mode), "utf8");
+    visualPaths[vis.key] = fullPath;
+  }
+
+  const workspaceIds: Record<string, string> = {};
+  if (config.repos.length > 0) {
+    const seedDaemon = await createSeededDaemon(renHome, config.providerMode);
+    try {
+      const client = new DaemonClient({
+        url: `ws://127.0.0.1:${seedDaemon.port}/ws`,
+        clientId: "sandbox-ws-seed",
+      });
+      await client.connect();
+      try {
+        for (const repo of config.repos) {
+          const res = await client.createWorkspace({
+            source: { kind: "directory", path: repoPaths[repo.key] },
+          });
+          if (!res.workspace) {
+            throw new Error(`Failed to create workspace for repo "${repo.key}"`);
+          }
+          workspaceIds[repo.key] = res.workspace.id;
+        }
+      } finally {
+        await client.close();
+      }
+    } finally {
+      await seedDaemon.daemon.stop();
+    }
+  }
+
+  const staticSpecs = config.threads.filter((t) => !t.liveScenario);
+  const liveSpecs = config.threads.filter((t) => Boolean(t.liveScenario));
+  const threadIds: Record<string, string> = {};
+  const now = Date.now();
+  const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+
+  for (const spec of staticSpecs) {
+    threadIds[spec.alias] = spec.id;
+    const record: StoredAgentRecord = {
+      id: spec.id,
+      provider: spec.provider,
+      cwd: repoPaths[spec.repoKey],
+      workspaceId: workspaceIds[spec.repoKey],
+      createdAt: isoAgo(spec.createdAgoMin),
+      updatedAt: isoAgo(spec.updatedAgoMin),
+      lastActivityAt: isoAgo(spec.updatedAgoMin),
+      lastUserMessageAt: isoAgo(spec.updatedAgoMin + 1),
+      title: spec.title,
+      labels: spec.labels ?? {},
+      metadata: {},
+      lastStatus: "idle",
+      lastModeId: spec.modeId ?? "acceptEdits",
+      config: {
+        modeId: spec.modeId ?? "acceptEdits",
+        model: spec.model,
+        thinkingOptionId: spec.thinkingOptionId ?? "high",
+      },
+      runtimeInfo: {
+        provider: spec.provider,
+        sessionId: `sandbox-${spec.id.slice(0, 8)}`,
+        model: spec.model,
+        thinkingOptionId: spec.thinkingOptionId ?? "high",
+        modeId: spec.modeId ?? "acceptEdits",
+      },
+      persistence: { provider: spec.provider, sessionId: `sandbox-${spec.id.slice(0, 8)}` },
+      lastError: null,
+      requiresAttention: Boolean(spec.attention),
+      attentionReason: spec.attention ?? null,
+      attentionTimestamp: spec.attention ? isoAgo(spec.updatedAgoMin) : null,
+      archivedAt: null,
+    };
+    await fsp.writeFile(
+      path.join(agentsDir, `${spec.id}.json`),
+      JSON.stringify(record, null, 2),
+      "utf8",
+    );
+  }
+
+  if (staticSpecs.some((spec) => spec.timeline && spec.timeline.length > 0)) {
+    const db = openDaemonDatabase({
+      path: path.join(renHome, "ren.db"),
+      modules: [timelineSchema],
+      logger: createRootLogger({ level: "error" }),
+    });
+    try {
+      const backend = new SqliteTimelineBackend(db);
+      for (const spec of staticSpecs) {
+        if (!spec.timeline?.length) continue;
+        backend.create({ agentId: spec.id }, { epoch: `e-${spec.id.slice(0, 6)}` });
+        backend.append(
+          { agentId: spec.id },
+          spec.timeline.map((item) => ({
+            provider: spec.provider,
+            item: hydrateTimelineItem(item, visualPaths),
+          })),
+        );
+      }
+    } finally {
+      db.close();
+    }
+  }
+
+  for (const sched of config.schedules ?? []) {
+    const cwd = repoPaths[sched.repoKey];
+    const nextRun = sched.status === "active" ? new Date(now + 6 * 3_600_000).toISOString() : null;
+    const lastRun = isoAgo(180);
+    const storedSchedule = {
+      id: sched.id,
+      name: sched.name,
+      prompt: sched.prompt,
+      cadence: { type: "cron", expression: sched.cronExpression, timezone: sched.timezone },
+      target: {
+        type: "new-agent",
+        config: {
+          provider: sched.provider,
+          cwd,
+          model: sched.model,
+          archiveOnFinish: true,
+        },
+      },
+      status: sched.status,
+      createdAt: isoAgo(1440),
+      updatedAt: isoAgo(180),
+      nextRunAt: nextRun,
+      lastRunAt: lastRun,
+      pausedAt: sched.status === "paused" ? isoAgo(120) : null,
+      expiresAt: null,
+      maxRuns: null,
+      runs: sched.lastRunStatus
+        ? [
+            {
+              id: `run-${sched.id}-1`,
+              scheduledFor: lastRun,
+              startedAt: lastRun,
+              endedAt: isoAgo(179),
+              status: sched.lastRunStatus,
+              agentId: null,
+              workspaceId: workspaceIds[sched.repoKey] ?? null,
+              output: sched.lastRunOutput ?? null,
+              error: sched.lastRunError ?? null,
+            },
+          ]
+        : [],
+    };
+    await fsp.writeFile(
+      path.join(schedulesDir, `${sched.id}.json`),
+      JSON.stringify(storedSchedule, null, 2),
+      "utf8",
+    );
+  }
+
+  if (config.prWatches?.length) {
+    const watches = config.prWatches.map((w) => {
+      const agentId = threadIds[w.threadAlias] ?? w.threadAlias;
+      const finishedChecksCursor = [
+        w.headSha,
+        ...Array.from({ length: w.checksTotal }, (_, idx) => `run:${1000 + idx}`).sort(),
+      ].join(" ");
+      return {
+        id: w.id,
+        agentId,
+        prs: [w.url],
+        wakeOn: ["check_failed", "checks_finished", "review_or_comment", "ready_to_merge"],
+        workflow: null,
+        ignore: [],
+        startedAt: isoAgo(20),
+        status: "active",
+        endReason: null,
+        endedAt: null,
+        endDetail: null,
+        seq: 1,
+        cursors: {
+          [w.url]: {
+            baselined: true,
+            head: w.headSha,
+            failedKeys: [],
+            finishedChecks: finishedChecksCursor,
+            seenActivity: [],
+            ready: w.mergeStateStatus === "CLEAN",
+            conflicting: false,
+            state: "open",
+            mergeCommitSha: null,
+            mergedAt: null,
+            workflowRunId: null,
+            done: false,
+          },
+        },
+        statuses: {
+          [w.url]: {
+            url: w.url,
+            repo: w.repo,
+            number: w.number,
+            title: w.title,
+            state: "open",
+            isDraft: false,
+            headSha: w.headSha,
+            checks: {
+              total: w.checksTotal,
+              passed: w.checksPassed,
+              pending: w.checksTotal - w.checksPassed,
+              failed: [],
+              other: 0,
+              ignored: 0,
+            },
+            reviewDecision: w.reviewDecision,
+            comments: 2,
+            mergeStateStatus: w.mergeStateStatus,
+            mergeable: "MERGEABLE",
+            autoMerge: false,
+            inMergeQueue: false,
+            workflowRun: null,
+            fetchedAt: isoAgo(1),
+            error: null,
+          },
+        },
+        pending: null,
+        wakes: [],
+      };
+    });
+    await fsp.writeFile(
+      path.join(stateDir, "pr-watch.json"),
+      JSON.stringify({ version: 1, watches }, null, 2),
+      "utf8",
+    );
+  }
+
+  const sidebar: SidebarState = {
+    ...DEFAULT_SIDEBAR_STATE,
+    ...config.sidebar,
+    version: 1,
+    rev: 1,
+  };
+  await fsp.writeFile(
+    path.join(stateDir, "sidebar.json"),
+    JSON.stringify(sidebar, null, 2),
+    "utf8",
+  );
+
+  const running = await createSeededDaemon(renHome, config.providerMode);
+  const liveIds = await triggerLiveScenarios(running.port, liveSpecs, repoPaths, workspaceIds);
+  Object.assign(threadIds, liveIds);
+
+  if (liveSpecs.length > 0 && liveIds.streaming) {
+    const liveSidebar: SidebarState = {
+      ...sidebar,
+      rev: 2,
+      pinnedIds: [liveIds.streaming],
+      agentFolders: Object.fromEntries(
+        Object.values(liveIds)
+          .filter((id) => id !== liveIds.streaming)
+          .map((id) => [id, "fld-live"]),
+      ),
+    };
+    await fsp.writeFile(
+      path.join(stateDir, "sidebar.json"),
+      JSON.stringify(liveSidebar, null, 2),
+      "utf8",
+    );
+  }
+
+  const ready: DaemonHostReadyPayload = {
+    type: "ready",
+    port: running.port,
+    serverId: running.daemon.getServerId(),
+    daemonUrl: `ws://127.0.0.1:${running.port}`,
+    stateDir,
+    threads: threadIds,
+    workspaces: workspaceIds,
+  };
+
+  let stopping = false;
+  const shutdown = async () => {
+    if (stopping) return;
+    stopping = true;
+    await running.daemon.stop().catch(() => undefined);
+    process.exit(0);
+  };
+  process.on("SIGTERM", () => void shutdown());
+  process.on("SIGINT", () => void shutdown());
+
+  process.stdout.write(`${JSON.stringify(ready)}\n`);
+}
+
+async function main(): Promise<void> {
+  const specPath = process.argv[2];
+  if (!specPath) {
+    throw new Error("daemon-host: missing spec file path");
+  }
+  const raw = await fsp.readFile(specPath, "utf8");
+  const input = JSON.parse(raw) as DaemonHostInput;
+  await runHost(input);
+}
+
+main().catch((error) => {
+  process.stderr.write(
+    `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+  );
+  process.exit(1);
+});

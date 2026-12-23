@@ -1,0 +1,52 @@
+{
+  "name": "@ren/protocol",
+  "version": "0.22.4",
+  "private": true,
+  "description": "ren shared protocol schemas and wire types",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/renhq-dev/ren.git",
+    "directory": "packages/daemon/packages/protocol"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md"
+  ],
+  "type": "module",
+  "exports": {
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
+    },
+    "./addresses": {
+      "types": "./dist/addresses.d.ts",
+      "default": "./dist/addresses.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "clean": "node ../../scripts/clean-package-dist.mjs",
+    "build": "node ../../node_modules/typescript-native/bin/tsc -p tsconfig.json --incremental false",
+    "build:clean": "npm run clean && npm run build",
+    "prepack": "npm run build:clean",
+    "test": "vitest run",
+    "generate:validators": "node --import tsx scripts/generate-validation-aot.mjs",
+    "prebuild": "npm run generate:validators",
+    "pretest": "npm run generate:validators"
+  },
+  "dependencies": {
+    "semver": "7.8.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.37",
+    "@types/semver": "7.8.0",
+    "tsx": "4.21.0",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

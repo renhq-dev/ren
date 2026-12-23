@@ -1,0 +1,128 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChoiceRow } from "./ChoiceRow";
+import { DialogFooter } from "./DialogFooter";
+import { PickerList, PickerOption } from "./PickerList";
+import { Switch } from "./Switch";
+import { Tabs } from "./Tabs";
+
+const TABS = [
+  { id: "a", label: "A" },
+  { id: "b", label: "B" },
+] as const;
+
+describe("haptics in shared controls", () => {
+  const invoke = vi.fn(async (_command: string, _args: { style: string }) => null);
+  const played = () => invoke.mock.calls.splice(0).map(([, { style }]) => style);
+  let root: HTMLElement;
+  let dispose = () => {};
+
+  beforeEach(() => {
+    vi.stubGlobal("__REN_SHELL__", {
+      platform: "ios",
+      home: "tauri://localhost",
+      commands: ["haptic_tap"],
+    });
+    vi.stubGlobal("__TAURI_INTERNALS__", { invoke });
+    root = document.body.appendChild(document.createElement("div"));
+  });
+
+  afterEach(() => {
+    dispose();
+    root.remove();
+    invoke.mockClear();
+    vi.unstubAllGlobals();
+  });
+
+  const tap = (selector: string, index = 0) =>
+    root.querySelectorAll<HTMLElement>(selector)[index].click();
+
+  it("ticks once when a value changes, and not when it stays the same", () => {
+    dispose = render(() => {
+      const [on, setOn] = createSignal(false);
+      const [rail, setRail] = createSignal<"a" | "b">("a");
+      const [picked, setPicked] = createSignal<"a" | "b">("a");
+      const [chosen, setChosen] = createSignal(false);
+      return (
+        <>
+          <label>
+            <span id="switch-label">Label</span>
+            <Switch checked={on()} onChange={setOn} />
+          </label>
+          <Tabs variant="rail" role="radiogroup" items={TABS} value={rail()} onChange={setRail} />
+          <PickerList label="Pick">
+            <PickerOption selected={picked() === "a"} onPick={() => setPicked("a")}>
+              A
+            </PickerOption>
+            <PickerOption selected={picked() === "b"} onPick={() => setPicked("b")}>
+              B
+            </PickerOption>
+          </PickerList>
+          <ChoiceRow
+            type="radio"
+            checked={chosen()}
+            label="Choice"
+            onChange={() => setChosen(true)}
+          />
+        </>
+      );
+    }, root);
+
+    tap("#switch-label");
+    expect(played()).toEqual(["selection"]);
+    tap('button[role="radio"]', 1);
+    expect(played()).toEqual(["selection"]);
+    tap('button[role="radio"]', 1);
+    expect(played()).toEqual([]);
+    tap('[role="option"]', 1);
+    expect(played()).toEqual(["selection"]);
+    tap('[role="option"]', 1);
+    expect(played()).toEqual([]);
+    tap('input[type="radio"]');
+    expect(played()).toEqual(["selection"]);
+    tap('input[type="radio"]');
+    expect(played()).toEqual([]);
+  });
+
+  it("stays silent for browsing tabs and for a value the app changes itself", () => {
+    const [rail, setRail] = createSignal<"a" | "b">("a");
+    dispose = render(() => {
+      const [view, setView] = createSignal<"a" | "b">("a");
+      return (
+        <>
+          <Tabs variant="underline" items={TABS} value={view()} onChange={setView} />
+          <Tabs variant="rail" role="radiogroup" items={TABS} value={rail()} onChange={setRail} />
+        </>
+      );
+    }, root);
+
+    tap('[role="tab"]', 1);
+    setRail("b");
+    expect(played()).toEqual([]);
+  });
+
+  it("plays the confirm tap for a discard strip, and nothing for keeping", () => {
+    const onKeep = vi.fn();
+    const onConfirm = vi.fn();
+    dispose = render(
+      () => (
+        <DialogFooter
+          confirm={{
+            prompt: "Discard?",
+            keepLabel: "Keep",
+            confirmLabel: "Discard",
+            onKeep,
+            onConfirm,
+          }}
+        />
+      ),
+      root,
+    );
+    tap("button", 0);
+    expect(played()).toEqual([]);
+    tap("button", 1);
+    expect(played()).toEqual(["medium"]);
+    expect([onKeep, onConfirm].map((fn) => fn.mock.calls.length)).toEqual([1, 1]);
+  });
+});

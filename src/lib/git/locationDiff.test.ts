@@ -1,0 +1,403 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DiffState } from "@ren/client";
+import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import {
+  clearLocationDiffCache,
+  createLocationDiffStore,
+  defaultDiffMode,
+  emptyChangesLabel,
+  estimateDiffFilesBytes,
+  fileChangeTag,
+  gitBack,
+  gitDepth,
+  gitViewItems,
+  gitViewLabel,
+  keyedDiffLines,
+  locationDiffCacheStats,
+  MAX_DIFF_CACHE_BYTES,
+  reuseDiffLines,
+  selectGitView,
+  shownChangePath,
+  splitFileExtension,
+  splitFilePath,
+  summarizeDiffFiles,
+  trimLocationDiffCache,
+  type LocationDiffFile,
+} from "./locationDiff";
+
+const makeFile = (overrides: Partial<LocationDiffFile> = {}): LocationDiffFile => ({
+  path: "src/App.tsx",
+  isNew: false,
+  isDeleted: false,
+  additions: 1,
+  deletions: 1,
+  hunks: [],
+  status: "ok",
+  ...overrides,
+});
+const makeObserve = () => {
+  const observers: Array<{ snapshot: (s: DiffState & { subscriptionId: string }) => void }> = [];
+  const release = vi.fn().mockResolvedValue(undefined);
+  const observeDiff = vi.fn<RenDaemonClient["observeDiff"]>(() => ({
+    subscriptionId: "sub",
+    ready: new Promise<never>(() => {}),
+    subscribe: (obs) => {
+      observers.push(obs);
+      return () => {};
+    },
+    release,
+  }));
+  return { observers, release, observeDiff };
+};
+const ready = (files: LocationDiffFile[]) => ({
+  subscriptionId: "sub",
+  phase: "ready" as const,
+  revision: 1,
+  resolved: { baseSha: "abc", headSha: "", mergeBaseSha: "" },
+  diffTooLarge: false,
+  files,
+});
+
+afterEach(() => clearLocationDiffCache());
+
+describe("locationDiff pure helpers", () => {
+  it("splits paths/extensions, summarizes counts, and maps hunks/edge states to lines", () => {
+    expect(splitFileExtension("Composer.module.css")).toEqual({
+      stem: "Composer.module",
+      extension: ".css",
+    });
+    expect(splitFileExtension(".env")).toEqual({ stem: ".env", extension: "" });
+    expect(splitFilePath("src/a/b.tsx")).toEqual({ dir: "src/a/", name: "b.tsx" });
+    expect(
+      summarizeDiffFiles([
+        makeFile({ additions: 12, deletions: 3 }),
+        makeFile({ additions: 4, deletions: 0 }),
+      ]),
+    ).toEqual({ additions: 16, deletions: 3 });
+    expect(fileChangeTag(makeFile({ status: "binary" }))).toBe("Binary");
+    expect(fileChangeTag(makeFile({ path: "b.ts", oldPath: "a.ts" }))).toBe("Renamed");
+    expect(fileChangeTag(makeFile({ isNew: true }))).toBe("New");
+    expect(emptyChangesLabel(null)).toBe("No uncommitted changes");
+    expect(emptyChangesLabel("refs/remotes/origin/main")).toBe("No changes against origin/main");
+
+    const lines = keyedDiffLines(
+      makeFile({
+        hunks: [
+          {
+            oldStart: 10,
+            oldCount: 2,
+            newStart: 10,
+            newCount: 2,
+            lines: [
+              { type: "context", content: "a\n" },
+              { type: "remove", content: "b\r\n" },
+              { type: "add", content: "c" },
+            ],
+          },
+          {
+            oldStart: 25,
+            oldCount: 1,
+            newStart: 25,
+            newCount: 1,
+            lines: [{ type: "context", content: "end" }],
+          },
+        ],
+      }),
+    ).map((e) => e.line);
+    expect(lines).toEqual([
+      { kind: "gap", count: 9 },
+      { kind: "context", text: "a" },
+      { kind: "remove", text: "b" },
+      { kind: "add", text: "c" },
+      { kind: "gap", count: 13 },
+      { kind: "context", text: "end" },
+    ]);
+    expect(keyedDiffLines(makeFile({ status: "too_large" }))[0].line).toEqual({
+      kind: "note",
+      text: "Diff too large to display",
+    });
+    expect(keyedDiffLines(makeFile({ status: "binary", isNew: true }))[0].line).toEqual({
+      kind: "note",
+      text: "New binary file",
+    });
+  });
+
+  it("reuses diff line objects stably by position first then text, and handles git view/depth/navigation", () => {
+    const hunk = (start: number, content: string) => ({
+      oldStart: start,
+      oldCount: 1,
+      newStart: start,
+      newCount: 1,
+      lines: [{ type: "add" as const, content }],
+    });
+    const prev = keyedDiffLines(makeFile({ hunks: [hunk(5, "x")] }));
+    const moved = keyedDiffLines(makeFile({ hunks: [hunk(8, "x")] }));
+    expect(reuseDiffLines(prev, moved)[1].line).toBe(prev[1].line);
+
+    const base = {
+      baseRef: "refs/remotes/origin/main",
+      uncommittedFiles: 0,
+      uncommittedClean: true,
+      branchFiles: 9,
+    };
+    expect(defaultDiffMode(base)).toBe("branch");
+    expect(defaultDiffMode({ ...base, uncommittedClean: false })).toBe("uncommitted");
+    expect(defaultDiffMode({ ...base, baseRef: null })).toBe("uncommitted");
+    expect(
+      shownChangePath({
+        picked: "c.ts",
+        previous: "c.ts",
+        paths: ["a.ts", "c.ts"],
+        scopeChanged: true,
+      }),
+    ).toBe("a.ts");
+    expect(
+      shownChangePath({
+        picked: "gone.ts",
+        previous: "c.ts",
+        paths: ["a.ts", "c.ts"],
+        scopeChanged: false,
+      }),
+    ).toBe("c.ts");
+
+    const fileView = { tab: "commits" as const, sha: "abc", path: "src/a.ts" };
+    expect([
+      gitDepth(fileView, true),
+      gitDepth(fileView, false),
+      gitDepth(fileView, false, true),
+    ]).toEqual([2, 1, 0]);
+    expect(gitBack(fileView, true)).toEqual({ tab: "commits", sha: "abc", path: null });
+    const items = (ahead: number, behind: number) =>
+      gitViewItems({
+        baseRef: "refs/remotes/origin/main",
+        uncommitted: { files: 2, settled: true },
+        branch: { files: 1, settled: true },
+        ahead,
+        behind,
+      });
+    expect(items(3, 0).map((i) => i.id)).toEqual(["uncommitted", "branch", "commits"]);
+    expect(
+      [items(0, 0), items(3, 0), items(0, 5), items(2, 5)].map((list) => list[2].count),
+    ).toEqual([undefined, "3 ahead", "5 behind", "2 ahead, 5 behind"]);
+    expect(gitViewLabel("branch", null)).toBe("Uncommitted");
+
+    let mode: "uncommitted" | "branch" = "uncommitted";
+    const onViewChange = vi.fn();
+    selectGitView({
+      view: { tab: "changes", path: "a.ts", sha: null },
+      diff: { mode: () => mode, setMode: (m) => (mode = m) },
+      key: "branch",
+      onViewChange,
+    });
+    expect([mode, onViewChange.mock.calls[0]?.[0]]).toEqual([
+      "branch",
+      { tab: "changes", path: null, sha: null },
+    ]);
+  });
+});
+
+describe("createLocationDiffStore & byte cache", () => {
+  it("subscribes only when enabled, drops stale snapshots after cwd switch, reports errors, and watches both modes", () => {
+    const { observers, release, observeDiff } = makeObserve();
+    const { store, setEnabled, setCwd, setConn, setBaseRef, dispose } = createRoot((d) => {
+      const [enabled, setEnabled] = createSignal(false);
+      const [cwd, setCwd] = createSignal<string | null>("/repo/a");
+      const [conn, setConn] = createSignal<DaemonConnState>("connected");
+      const [baseRef, setBaseRef] = createSignal<string | null>("refs/remotes/origin/main");
+      return {
+        store: createLocationDiffStore({
+          client: () => ({ observeDiff }),
+          clientEpoch: () => 1,
+          connState: conn,
+          cwd,
+          enabled,
+          baseRef,
+        }),
+        setEnabled,
+        setCwd,
+        setConn,
+        setBaseRef,
+        dispose: d,
+      };
+    });
+    try {
+      expect(observeDiff).not.toHaveBeenCalled();
+      setEnabled(true);
+      expect(observeDiff).toHaveBeenCalledTimes(2);
+      observers[0].snapshot(ready([makeFile({ path: "dirty.ts" })]));
+      observers[1].snapshot(ready([makeFile({ path: "branch.ts" })]));
+      expect(store.files().map((f) => f.path)).toEqual(["dirty.ts"]);
+      store.setMode("branch");
+      expect(store.files().map((f) => f.path)).toEqual(["branch.ts"]);
+      setBaseRef(null);
+      expect([store.mode(), store.files().map((f) => f.path)]).toEqual([
+        "uncommitted",
+        ["dirty.ts"],
+      ]);
+
+      const stale = observers[0];
+      setCwd("/repo/b");
+      stale.snapshot(ready([makeFile({ path: "stale.ts" })]));
+      expect(store.files()).toEqual([]);
+
+      observers.at(-1)!.snapshot({
+        subscriptionId: "sub",
+        phase: "error",
+        revision: 0,
+        error: { code: "UNKNOWN", message: "Git failed" },
+      });
+      expect([store.files(), store.error()]).toEqual([[], "Git failed"]);
+      expect(release).toHaveBeenCalled();
+      setConn("error");
+      expect([store.loading(), store.error()]).toEqual([false, "Not connected"]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("keeps its files and subscription through a reconnect, and shows loading instead of an error while cold", () => {
+    const { observers, release, observeDiff } = makeObserve();
+    const { store, setConn, setCwd, setOnline, dispose } = createRoot((d) => {
+      const [conn, setConn] = createSignal<DaemonConnState>("connecting");
+      const [cwd, setCwd] = createSignal<string | null>("/repo/a");
+      const [online, setOnline] = createSignal(true);
+      const client = { observeDiff };
+      return {
+        store: createLocationDiffStore({
+          client: () => (online() ? client : null),
+          clientEpoch: () => 1,
+          connState: conn,
+          cwd,
+          enabled: () => true,
+        }),
+        setConn,
+        setCwd,
+        setOnline,
+        dispose: d,
+      };
+    });
+    const status = () => [store.files().map((f) => f.path), store.loading(), store.error()];
+    try {
+      expect(status()).toEqual([[], true, null]);
+      setConn("connected");
+      observers[0].snapshot(ready([makeFile({ path: "kept.ts" })]));
+      clearLocationDiffCache();
+      setConn("reconnecting");
+      expect(status()).toEqual([["kept.ts"], false, null]);
+      observers[0].snapshot({ subscriptionId: "", phase: "loading", revision: 0, entries: [] });
+      setConn("connected");
+      expect(status()).toEqual([["kept.ts"], false, null]);
+      expect([observeDiff.mock.calls.length, release.mock.calls.length]).toEqual([1, 0]);
+
+      setConn("reconnecting");
+      setCwd("/repo/cold");
+      expect(status()).toEqual([[], true, null]);
+      observers[1].snapshot(ready([makeFile({ path: "cold.ts" })]));
+      expect(status()).toEqual([["cold.ts"], false, null]);
+      setOnline(false);
+      setCwd("/repo/peer");
+      expect(status()).toEqual([[], true, null]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("settles revisited cached clean worktrees immediately without trusting uncached or stale-dirty clean hints", () => {
+    const { observers, observeDiff } = makeObserve();
+    const { store, setCwd, setIsClean, dispose } = createRoot((d) => {
+      const [cwd, setCwd] = createSignal<string | null>("/repo/clean");
+      const [isClean, setIsClean] = createSignal(true);
+      return {
+        store: createLocationDiffStore({
+          client: () => ({ observeDiff }),
+          clientEpoch: () => 1,
+          connState: () => "connected",
+          cwd,
+          enabled: () => true,
+          isClean,
+        }),
+        setCwd,
+        setIsClean,
+        dispose: d,
+      };
+    });
+    try {
+      expect([store.uncommitted.settled(), store.uncommitted.loading()]).toEqual([false, false]);
+      observers[0].snapshot(ready([]));
+      expect(store.uncommitted.settled()).toBe(true);
+
+      setIsClean(false);
+      setCwd("/repo/dirty");
+      observers[1].snapshot(ready([makeFile({ path: "a.ts" })]));
+      expect(store.uncommitted.files().map((f) => f.path)).toEqual(["a.ts"]);
+
+      setIsClean(true);
+      setCwd("/repo/clean");
+      expect([
+        store.uncommitted.settled(),
+        store.uncommitted.loading(),
+        store.uncommitted.files(),
+      ]).toEqual([true, false, []]);
+
+      setCwd("/repo/dirty");
+      expect([
+        store.uncommitted.settled(),
+        store.uncommitted.loading(),
+        store.uncommitted.files(),
+      ]).toEqual([false, false, []]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("evicts oldest diffs past MAX_DIFF_CACHE_BYTES, skips oversized diffs, and trims to target", () => {
+    const { observers, observeDiff } = makeObserve();
+    const { store, setCwd, dispose } = createRoot((d) => {
+      const [cwd, setCwd] = createSignal<string | null>("/repo/1");
+      return {
+        store: createLocationDiffStore({
+          client: () => ({ observeDiff }),
+          clientEpoch: () => 1,
+          connState: () => "connected",
+          cwd,
+          enabled: () => true,
+        }),
+        setCwd,
+        dispose: d,
+      };
+    });
+    const big = (name: string, chars: number) =>
+      makeFile({
+        path: name,
+        hunks: [
+          {
+            oldStart: 1,
+            oldCount: 1,
+            newStart: 1,
+            newCount: 1,
+            lines: [{ type: "add", content: "a".repeat(chars) }],
+          },
+        ],
+      });
+    try {
+      const chunk = [big("a.ts", 512 * 1024 * 3)];
+      expect(estimateDiffFilesBytes(chunk)).toBe((4 + 512 * 1024 * 3) * 2);
+      observers[0].snapshot(ready(chunk));
+      setCwd("/repo/2");
+      observers[1].snapshot(ready([big("b.ts", 512 * 1024 * 3)]));
+      setCwd("/repo/3");
+      observers[2].snapshot(ready([big("c.ts", 512 * 1024 * 3)]));
+      expect(locationDiffCacheStats().entries).toBe(2);
+      expect(locationDiffCacheStats().bytes).toBeLessThanOrEqual(MAX_DIFF_CACHE_BYTES);
+      setCwd("/repo/4");
+      observers[3].snapshot(ready([big("huge.ts", MAX_DIFF_CACHE_BYTES)]));
+      expect(locationDiffCacheStats().entries).toBe(2);
+      expect(trimLocationDiffCache(Math.floor(MAX_DIFF_CACHE_BYTES * 0.25))).toBe(2);
+      expect(locationDiffCacheStats()).toEqual({ entries: 0, bytes: 0 });
+      expect(store.files()).toHaveLength(1);
+    } finally {
+      dispose();
+    }
+  });
+});

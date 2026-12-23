@@ -1,0 +1,51 @@
+@layer primitives {
+  .toggle {
+    width: 100%;
+    min-height: 34px;
+    padding: 0 var(--pad-row-x);
+    border-radius: var(--radius-lg);
+    corner-shape: var(--corner-shape, round);
+    display: flex;
+    align-items: center;
+    gap: var(--gap-inline);
+    text-align: left;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    font-weight: 400;
+    color: var(--text-muted);
+    transition:
+      background var(--dur-press) ease,
+      color var(--dur-press) ease;
+  }
+
+  @media (any-hover: hover) {
+    .toggle:hover {
+      color: var(--text-secondary);
+    }
+
+    .toggle:hover:where(:not([data-hover-glide] *)) {
+      background: var(--bg-hover);
+    }
+  }
+
+  .toggle:active:not(:disabled) {
+    background: var(--bg-active);
+    color: var(--text-primary);
+    transition-duration: var(--dur-press-in);
+  }
+
+  .label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 767px) {
+    .toggle {
+      min-height: 44px;
+    }
+  }
+}

@@ -1,0 +1,277 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DaemonRpcError } from "@ren/client/internal/daemon-client";
+import { fakePluginClient } from "../../test/fakePluginClient";
+import { actionFailure, dismissActionFailure } from "../actionFailure";
+import type { PluginRpcClient } from "../daemon/pluginSubscription";
+import { DEFAULT_SIDEBAR_STATE, setThreadPinned, type SidebarState } from "./sidebar";
+import { createSidebarStore } from "./sidebarStore";
+import type { UsageReportEntry } from "../usage/usageReconcile";
+import { moveUsageReport, toggleUsageHidden, toggleUsagePin } from "../usage/usagePrefs";
+
+const UI_KEY = "ren.sidebar.ui.v1";
+const STATE_KEY = "ren.sidebar.state.v1";
+const settle = () => new Promise((r) => setTimeout(r, 0));
+const rejection = () =>
+  new DaemonRpcError({ requestId: "r1", error: "sidebar.json must contain a JSON object." });
+
+function fakeHost(initial: Partial<SidebarState> = {}) {
+  const host = {
+    state: { ...DEFAULT_SIDEBAR_STATE, rev: 3, ...initial } as SidebarState,
+    saves: [] as SidebarState[],
+    before: async () => {},
+  };
+  const plugin = fakePluginClient(async (_plugin, _method, input) => {
+    const next = input as SidebarState;
+    host.saves.push(next);
+    await host.before();
+    if (next.rev !== host.state.rev) return { saved: false, state: host.state };
+    host.state = { ...next, rev: next.rev + 1 };
+    return { saved: true, state: host.state };
+  });
+  return Object.assign(host, { plugin, sync: () => plugin.push(host.state) });
+}
+
+function mount(initial: PluginRpcClient | null) {
+  const [client, setClient] = createSignal(initial);
+  return createRoot((dispose) => ({ store: createSidebarStore(client), setClient, dispose }));
+}
+
+describe("createSidebarStore", () => {
+  let storage: Map<string, string>;
+  beforeEach(() => {
+    storage = new Map();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => storage.set(k, v),
+    });
+    dismissActionFailure();
+  });
+  afterEach(() => {
+    dismissActionFailure();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the cached sidebar until the host answers, then follows its changes and caches them", () => {
+    storage.set(
+      STATE_KEY,
+      JSON.stringify({ ...DEFAULT_SIDEBAR_STATE, rev: 9, pinnedIds: ["cached"] }),
+    );
+    const host = fakeHost({ pinnedIds: ["a1"] });
+    const { store, setClient, dispose } = mount(null);
+    expect([store.state().pinnedIds, store.initialSettled()]).toEqual([["cached"], false]);
+
+    setClient(host.plugin.client);
+    host.sync();
+    expect([store.state().pinnedIds, store.initialSettled()]).toEqual([["a1"], true]);
+    const shown = store.state();
+    host.sync();
+    expect(store.state()).toBe(shown);
+
+    host.plugin.push({ ...host.state, rev: 4, pinnedIds: ["a1", "a2"] });
+    host.plugin.push({ ...host.state, rev: 3, pinnedIds: [] });
+    expect(store.state().pinnedIds).toEqual(["a1", "a2"]);
+    expect(JSON.parse(storage.get(STATE_KEY)!)).toMatchObject({ rev: 4, pinnedIds: ["a1", "a2"] });
+    dispose();
+    expect(host.plugin.subs[0].released).toBe(true);
+  });
+
+  it("settles on the cached sidebar when the host can't serve it", async () => {
+    const { client, fail } = fakePluginClient();
+    const { store, dispose } = mount(client);
+    fail("Request failed: Plugin is not available: ren-sidebar");
+    await settle();
+    expect(store.initialSettled()).toBe(true);
+    dispose();
+  });
+
+  it("keeps a change made while the connection is down and saves it once the host is back", async () => {
+    const host = fakeHost();
+    const { store, dispose } = mount(host.plugin.client);
+    host.sync();
+    host.before = async () => {
+      throw new Error("Not connected");
+    };
+    store.mutate((s) => setThreadPinned(s, "a1", true));
+    await settle();
+    expect([host.saves.length, store.state().pinnedIds, actionFailure()]).toEqual([
+      1,
+      ["a1"],
+      null,
+    ]);
+    host.before = async () => {};
+    host.sync();
+    await settle();
+    expect([host.saves.length, host.state.pinnedIds, store.state().rev]).toEqual([2, ["a1"], 4]);
+    dispose();
+  });
+
+  it("drops only the change the host rejects, reports it, and still saves edits queued behind it", async () => {
+    const host = fakeHost();
+    const { store, dispose } = mount(host.plugin.client);
+    host.sync();
+    let reject!: (err: Error) => void;
+    host.before = () =>
+      new Promise((_, r) => {
+        reject = r;
+      });
+    store.mutate((s) => setThreadPinned(s, "a1", true));
+    await settle();
+    store.mutate((s) => setThreadPinned(s, "b1", true));
+    host.before = async () => {};
+    reject(rejection());
+    await settle();
+    expect(host.saves.map((state) => state.pinnedIds)).toEqual([["a1"], ["b1"]]);
+    expect([store.state().pinnedIds, actionFailure()]).toEqual([
+      ["b1"],
+      "Couldn't save the sidebar change",
+    ]);
+    dispose();
+  });
+
+  it("keeps section and folder collapse side by side, starting from values saved before sections collapsed", () => {
+    storage.set(UI_KEY, JSON.stringify({ collapsedFolders: { work: true } }));
+    const { store, dispose } = mount(null);
+    expect([store.collapsedSections(), store.collapsedFolders()]).toEqual([{}, { work: true }]);
+    store.toggleSectionCollapsed("folders");
+    store.toggleSectionCollapsed("inbox");
+    store.toggleFolderCollapsed("home");
+    dispose();
+
+    const { store: reloaded, dispose: disposeReloaded } = mount(null);
+    expect(reloaded.collapsedSections()).toEqual({ folders: true, inbox: true });
+    expect(reloaded.collapsedFolders()).toEqual({ work: true, home: true });
+    reloaded.expandSection("pinned");
+    expect(reloaded.collapsedSections()).toEqual({ folders: true, inbox: true });
+    reloaded.expandFolder("home");
+    expect(reloaded.collapsedSections()).toEqual({ folders: false, inbox: true });
+    expect(reloaded.collapsedFolders()).toEqual({ work: true, home: false });
+    expect(JSON.parse(storage.get(UI_KEY)!)).toEqual({
+      collapsedFolders: { work: true, home: false },
+      collapsedSections: { folders: false, inbox: true },
+    });
+    disposeReloaded();
+  });
+
+  it("replays a change over the newer state when the host refuses a stale save, and tracks explicit API key unpins", async () => {
+    const host = fakeHost({ usagePins: ["claude:1/window/weekly"] });
+    const { store, dispose } = mount(host.plugin.client);
+    host.sync();
+    host.state = { ...host.state, rev: 4, usageHidden: ["codex:1"] };
+    toggleUsageHidden(store, "claude:1/window/weekly");
+    await settle();
+    expect(host.saves.map((state) => state.rev)).toEqual([3, 4]);
+    expect(host.state.usageHidden).toEqual(["codex:1", "claude:1/window/weekly"]);
+
+    const defaults = ["claude:1/window/weekly", "antigravity:1/api-key"];
+    toggleUsagePin(store, "antigravity:1/api-key", defaults);
+    await settle();
+    expect(host.state.usageUnpinned).toEqual(["antigravity:1/api-key"]);
+    toggleUsagePin(store, "antigravity:1/api-key", defaults);
+    await settle();
+    expect("usageUnpinned" in host.state).toBe(false);
+    dispose();
+  });
+
+  it("captures fixed target state so same-target conflicts never undo hide/pin or double-move reorder", async () => {
+    const reports = [
+      {
+        id: "r1",
+        sourceId: "claude",
+        sourceLabel: "Claude",
+        report: { status: "available", windows: [] },
+      },
+      {
+        id: "r2",
+        sourceId: "codex",
+        sourceLabel: "Codex",
+        report: { status: "available", windows: [] },
+      },
+      {
+        id: "r3",
+        sourceId: "gemini",
+        sourceLabel: "Gemini",
+        report: { status: "available", windows: [] },
+      },
+    ] as unknown as UsageReportEntry[];
+    const defaults = ["claude:1/window/weekly", "antigravity:1/api-key"];
+    const host = fakeHost({
+      usagePins: ["claude:1/window/weekly"],
+      usageOrder: ["r1", "r2", "r3"],
+    });
+    const conflict = (patch: Partial<SidebarState>) => {
+      host.state = { ...host.state, ...patch, rev: host.state.rev + 1 };
+    };
+    const { store, dispose } = mount(host.plugin.client);
+    host.sync();
+
+    conflict({ usageHidden: ["codex:1"] });
+    toggleUsageHidden(store, "codex:1");
+    await settle();
+    expect(host.state.usageHidden).toEqual(["codex:1"]);
+
+    conflict({ usageUnpinned: ["antigravity:1/api-key"] });
+    toggleUsagePin(store, "antigravity:1/api-key", defaults);
+    await settle();
+    expect(host.state.usageUnpinned).toEqual(["antigravity:1/api-key"]);
+
+    conflict({
+      usageHidden: ["antigravity:1/api-key", "other:1"],
+      usageUnpinned: ["antigravity:1/api-key"],
+    });
+    toggleUsagePin(store, "antigravity:1/api-key", defaults, true, "antigravity:1/api-key");
+    await settle();
+    expect(host.state.usageHidden).toEqual(["other:1"]);
+    expect("usageUnpinned" in host.state).toBe(false);
+    expect(host.state.usagePins).toContain("antigravity:1/api-key");
+
+    conflict({ usageOrder: ["r2", "r1", "r3"] });
+    moveUsageReport(store, "r2", -1, reports);
+    await settle();
+    expect(host.state.usageOrder).toEqual(["r2", "r1", "r3"]);
+
+    conflict({ usageOrder: ["r2", "r3", "r1"] });
+    moveUsageReport(store, "r3", -1, reports);
+    await settle();
+    expect(host.state.usageOrder).toEqual(["r2", "r3", "r1"]);
+    dispose();
+  });
+
+  it("preserves unrelated concurrent usage reorders when replaying after a conflict", async () => {
+    const reports = [
+      {
+        id: "r1",
+        sourceId: "claude",
+        sourceLabel: "Claude",
+        report: { status: "available", windows: [] },
+      },
+      {
+        id: "r2",
+        sourceId: "codex",
+        sourceLabel: "Codex",
+        report: { status: "available", windows: [] },
+      },
+      {
+        id: "r3",
+        sourceId: "gemini",
+        sourceLabel: "Gemini",
+        report: { status: "available", windows: [] },
+      },
+      {
+        id: "r4",
+        sourceId: "antigravity",
+        sourceLabel: "Antigravity",
+        report: { status: "available", windows: [] },
+      },
+    ] as unknown as UsageReportEntry[];
+    const host = fakeHost({ usageOrder: ["r1", "r2", "r3", "r4"] });
+    const { store, dispose } = mount(host.plugin.client);
+    host.sync();
+
+    host.state = { ...host.state, rev: host.state.rev + 1, usageOrder: ["r1", "r2", "r4", "r3"] };
+    moveUsageReport(store, "r2", -1, reports);
+    await settle();
+    expect(host.state.usageOrder).toEqual(["r2", "r1", "r4", "r3"]);
+    dispose();
+  });
+});

@@ -1,0 +1,204 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it } from "vitest";
+import { resolveOptionValue, verifiedOptions } from "../harnesses/options";
+import { createDraftOptions, type DraftOptionsTarget } from "./newThreadOptions";
+import type { DaemonConnState } from "../daemon/daemon";
+import { buildSwitchPayload } from "../composer/pendingHarnessSwitch";
+
+const claude: DraftOptionsTarget = {
+  provider: "claude",
+  modelId: "opus",
+  thinkingOptionId: "high",
+  permissionId: "plan",
+  providerOptions: null,
+  cwd: "/ren",
+};
+const toggle = (key: string) => ({ type: "toggle", key, label: key });
+const tier = (...values: string[]) => ({
+  type: "select",
+  key: "tier",
+  label: "Tier",
+  choices: values.map((v) => ({ value: v, label: v })),
+});
+let dispose = () => {};
+
+function setup(initial: DraftOptionsTarget | null = claude, fallbackHasOptions?: () => boolean) {
+  const requests: {
+    input: unknown;
+    settle: (res: unknown) => Promise<void>;
+    fail: () => Promise<void>;
+  }[] = [];
+  const tick = () => new Promise<void>((r) => setTimeout(r));
+  const listControls = (input: unknown) =>
+    new Promise((resolve, reject) =>
+      requests.push({
+        input,
+        settle: (res) => (resolve(res), tick()),
+        fail: () => (reject(new Error("offline")), tick()),
+      }),
+    );
+  const client = { providers: { listControls } };
+  return createRoot((disposeRoot) => {
+    dispose = disposeRoot;
+    const [target, setTarget] = createSignal(initial);
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const [epoch, setEpoch] = createSignal(1);
+    const draft = createDraftOptions({
+      client: () => client as never,
+      clientEpoch: epoch,
+      connState,
+      target,
+      fallbackHasOptions,
+      onOptionsChange: (providerOptions) =>
+        setTarget((prev) => prev && { ...prev, providerOptions, carriesOptions: false }),
+    });
+    return {
+      draft,
+      requests,
+      target,
+      setTarget,
+      setConnState,
+      setEpoch,
+      patch: (p: Partial<DraftOptionsTarget>) => setTarget((prev) => prev && { ...prev, ...p }),
+      pickModel: (modelId: string) =>
+        setTarget((prev) => prev && { ...prev, modelId, carriesOptions: true }),
+      options: () => target()?.providerOptions,
+      keys: () => draft.options().map((c) => c.key),
+    };
+  });
+}
+
+describe("createDraftOptions", () => {
+  afterEach(() => dispose());
+
+  it("refetches only on model/cwd change, ignores stale edits, and filters carried options on model switch", async () => {
+    const { draft, requests, pickModel, patch, keys, options } = setup({
+      ...claude,
+      providerOptions: { fast_mode: true },
+    });
+    expect(requests[0].input).toEqual({
+      provider: "claude/opus",
+      cwd: "/ren",
+      modeId: "plan",
+      thinkingOptionId: "high",
+      providerOptions: { fast_mode: true },
+    });
+    patch({ providerOptions: { a: 1 }, thinkingOptionId: "low", permissionId: "ask" });
+    expect(requests).toHaveLength(1);
+    await requests[0].settle({
+      controls: [toggle("fast_mode"), toggle("ultracode"), tier("normal", "flex")],
+    });
+    draft.edit({ fast_mode: true, ultracode: false, tier: "flex" });
+
+    pickModel("haiku");
+    pickModel("sonnet");
+    expect(draft.ready()).toBe(false);
+    draft.edit({ fast_mode: false });
+    await requests[2].settle({ controls: [toggle("ultracode"), tier("normal", "priority")] });
+    await requests[1].settle({ controls: [toggle("haiku_only")] });
+    expect([keys(), options()]).toEqual([["ultracode", "tier"], { ultracode: false }]);
+  });
+
+  it("drops unsupported options on a pending harness switch even if initial lookup failed and warms cached models", async () => {
+    const { draft, requests, pickModel, target, setEpoch, keys, options } = setup({
+      ...claude,
+      providerOptions: { fast_mode: true },
+    });
+    const payload = () => buildSwitchPayload({ ...target()!, provider: "claude" });
+    await requests[0].fail();
+    expect(payload()).toMatchObject({ model: "opus", providerOptions: { fast_mode: true } });
+    pickModel("sonnet");
+    expect(payload()).not.toHaveProperty("providerOptions");
+    await requests[1].settle({ controls: [toggle("ultracode")] });
+    expect(options()).toBeNull();
+
+    pickModel("opus");
+    await requests[2].settle({ controls: [tier("normal", "flex")] });
+    draft.edit({ tier: "flex" });
+    pickModel("haiku");
+    pickModel("opus");
+    expect([draft.ready(), verifiedOptions(target()!)]).toEqual([true, { tier: "flex" }]);
+
+    setEpoch(2);
+    expect([draft.ready(), requests.length]).toEqual([false, 5]);
+    await requests[4].settle({ controls: [toggle("fresh")] });
+    expect([draft.ready(), keys()]).toEqual([true, ["fresh"]]);
+  });
+
+  it("gates edits after reconnect/epoch change, holds reserving slot across harnesses, and scopes errors cleanly", async () => {
+    const { draft, requests, patch, setConnState, keys, options } = setup();
+    await requests[0].settle({ controls: [toggle("fast_mode")] });
+    setConnState("reconnecting");
+    expect(draft.ready()).toBe(true);
+    setConnState("connected");
+    expect(draft.ready()).toBe(false);
+    draft.edit({ fast_mode: true });
+    expect(options()).toBeNull();
+    await requests[1].settle({ controls: [toggle("fast_mode")] });
+
+    patch({ provider: "codex", modelId: "gpt", carriesOptions: true });
+    expect([draft.reserving(), keys()]).toEqual([true, []]);
+    await requests[2].settle({ controls: [toggle("plan")] });
+    expect([draft.reserving(), keys()]).toEqual([false, ["plan"]]);
+
+    patch({ provider: "claude", modelId: "opus" });
+    expect([draft.reserving(), keys(), requests.length]).toEqual([false, ["fast_mode"], 3]);
+
+    patch({ provider: "gemini", modelId: "neon" });
+    await requests[3].fail();
+    expect(draft.error()).toBe("offline");
+    draft.dismissError();
+    expect(draft.error()).toBeNull();
+    dispose();
+
+    const withLive = setup(null, () => true);
+    withLive.setTarget({ ...claude, provider: "codex", modelId: "gpt", carriesOptions: true });
+    expect(withLive.draft.reserving()).toBe(true);
+  });
+
+  it("refetches when switching host clients on identical model/cwd and preserves host defaults on profile override", async () => {
+    const asked: string[] = [];
+    const mkClient = (name: string) => ({
+      providers: {
+        listControls: () => (
+          asked.push(name),
+          Promise.resolve({ controls: [toggle(`${name}_mode`)] })
+        ),
+      },
+    });
+    const ctx = createRoot((d) => {
+      dispose = d;
+      const [client, setClient] = createSignal(mkClient("gpu"));
+      return {
+        draft: createDraftOptions({
+          client: client as never,
+          clientEpoch: () => 1,
+          connState: () => "connected",
+          target: () => claude,
+          onOptionsChange: () => {},
+        }),
+        setClient,
+      };
+    });
+    await new Promise((r) => setTimeout(r));
+    ctx.setClient(mkClient("lab"));
+    await new Promise((r) => setTimeout(r));
+    expect([asked, ctx.draft.options().map((c) => c.key)]).toEqual([["gpu", "lab"], ["lab_mode"]]);
+    dispose();
+
+    const def = setup();
+    await def.requests[0].settle({
+      controls: [toggle("fast_mode")],
+      options: { fast_mode: false },
+      defaults: { fast_mode: true },
+    });
+    def.draft.edit({ fast_mode: false });
+    expect(resolveOptionValue(def.draft.options()[0], def.options(), def.draft.defaults())).toBe(
+      false,
+    );
+    def.patch({ providerOptions: { web: true } });
+    expect(resolveOptionValue(def.draft.options()[0], def.options(), def.draft.defaults())).toBe(
+      true,
+    );
+  });
+});

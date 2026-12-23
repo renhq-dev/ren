@@ -1,0 +1,3654 @@
+import {
+  FrameTransport,
+  FrameTransportProtocolError,
+  type FrameCodec,
+} from "@ren/protocol/frame-transport";
+import { createNodeDeflateRawCodec } from "@ren/protocol/node-frame-codec";
+import { type WorkspaceRuntimeStore } from "./workspace-runtime-store/index.js";
+import { renServerInfo } from "./ren/server-info.js";
+import {
+  createAgentMessageDelivery,
+  createMemoryAgentMessageQueueStore,
+  type AgentMessageDelivery,
+  type AgentMessageQueueStore,
+} from "./agent/agent-messages/index.js";
+import { createAgentQueueBackend, type AgentQueueBackend } from "./session/agent-queue-source.js";
+import {
+  sendPreparedPromptToAgent,
+  waitForAgentRunStartWithTimeout,
+  waitForQueuedRunStart,
+} from "./agent/agent-prompt.js";
+import { runQueuedProviderSwitch } from "./agent/provider-switch-turn.js";
+import { loadAgentHistory } from "./agent/agent-loading.js";
+import { createToolHosts } from "./agent/host-operations/index.js";
+import { DaemonLinkEndpoint, VirtualHostSocket } from "./connected-hosts/index.js";
+import { ConnectedHosts } from "./connected-hosts/index.js";
+import {
+  buildConnectedClientsSnapshot,
+  type ConnectedClientIdentity,
+  type ConnectedClientRecord,
+} from "./connected-clients.js";
+import { stat } from "node:fs/promises";
+import {
+  createWorkspaceBaseBranchService,
+  type WorkspaceBaseBranchService,
+} from "./session/workspace-base-branch/service.js";
+import {
+  KNOWN_HELLO_REJECTED_REASONS,
+  type CreationSnapshot,
+  type KnownHelloRejectedReason,
+  type WSHelloRejectedMessage,
+} from "@ren/protocol/messages";
+import type { ProjectConfigStore } from "../utils/ren-config-file.js";
+import { CreationService } from "./creation/index.js";
+import { MessageReceipts } from "./message-receipts/index.js";
+import { WebSocket, WebSocketServer } from "ws";
+import type { IncomingMessage, Server as HTTPServer } from "http";
+import { join } from "path";
+import { getHostName } from "./host-name.js";
+import { randomUUID } from "node:crypto";
+import { monitorEventLoopDelay } from "node:perf_hooks";
+import type {
+  AgentManager,
+  AgentMetricsSnapshot,
+} from "./agent/agent-manager.js";
+import type { AgentStorage, StoredAgentRecord } from "./agent/agent-storage.js";
+import type { TerminalManager } from "../terminal/terminal-manager.js";
+import type pino from "pino";
+import type { ProjectRegistry, WorkspaceRegistry } from "./workspace-registry.js";
+import type { ProjectUpdate } from "./workspace-reconciliation-service.js";
+import type { ScheduleService } from "./schedule/service.js";
+import type { CheckoutDiffManager, CheckoutDiffMetrics } from "./checkout-diff-manager.js";
+import {
+  type DaemonConfigStore,
+  type MutableDaemonConfig,
+} from "./daemon-config-store.js";
+import {
+  type ServerInfoStatusPayload,
+  type SessionOutboundMessage,
+  type WSHelloMessage,
+  type WSInboundMessage,
+  WSInboundMessageSchema,
+  type ServerCapabilityState,
+  type ServerCapabilities,
+  type WSOutboundMessage,
+  wrapSessionMessage,
+} from "./messages.js";
+import {
+  asUint8Array,
+  decodeBinaryFrame,
+  HOST_ROUTE_OPCODE,
+  PluginFrameOpcode,
+} from "@ren/protocol/binary-frames/index";
+import { MAX_WEBSOCKET_MESSAGE_BYTES } from "@ren/protocol/websocket-message-limit";
+import {
+  safeParseSkippingUnknownVariants,
+  type WirePath,
+} from "@ren/protocol/validation/unknown-variants";
+import type { HostnamesConfig } from "./hostnames.js";
+import { isHostnameAllowed } from "./hostnames.js";
+import {
+  Session,
+  type SessionLifecycleIntent,
+  type SessionOptions,
+  type SessionRuntimeMetrics,
+} from "./session.js";
+import { WorkspaceSetupObservation } from "./workspace-setup-observation.js";
+import { WorkspaceSetupRuntime } from "./workspace-setup-runtime.js";
+import { WorkspaceArchiveOperations } from "./workspace-archive-operations.js";
+import type { WorkspaceArchiveFactory } from "./workspace-archive/index.js";
+
+function resolveWorkspaceArchiveOperations(
+  operations: WorkspaceArchiveOperations | undefined,
+): WorkspaceArchiveOperations {
+  return operations ?? new WorkspaceArchiveOperations();
+}
+
+function resolveAgentMessageQueueStore(
+  store: AgentMessageQueueStore | undefined,
+): AgentMessageQueueStore {
+  return store ?? createMemoryAgentMessageQueueStore();
+}
+import { ProviderSnapshotManager } from "./agent/provider-snapshot-manager.js";
+import { attachMutableProviderConfigOwner } from "./agent/mutable-provider-config-owner.js";
+import type {
+  WorkspaceGitRuntimeSnapshot,
+  WorkspaceGitService,
+} from "./workspace-git-service.js";
+import { sharedSuspendGapDetector, SuspendGapDetector } from "../utils/suspend-gap-detector.js";
+import { createPluginClientId, isPluginClientId } from "./plugins/plugin-session-identity.js";
+import type { WorkspaceAutoName } from "./workspace-auto-name.js";
+import type { SpeechReadinessState, SpeechService } from "./speech/speech-runtime.js";
+import { createGitHubService } from "../services/github-service.js";
+import type { ForgeService } from "../services/forge-service.js";
+import {
+  extractHttpBearerToken,
+  extractWsBearerProtocol,
+  extractWsBearerToken,
+  type DaemonAuthConfig,
+} from "./auth.js";
+import { DaemonPasswordStore } from "./auth/daemon-password-store.js";
+import { isOwnerSocket } from "./owner-ipc.js";
+import { resolveSessionAdmission } from "./session-admission-auth.js";
+import {
+  WebSocketRuntimeMetricsWindow,
+  type WebSocketRuntimeCounters,
+  type WebSocketRuntimeDiagnosticSnapshot,
+} from "./websocket/runtime-metrics.js";
+import { getProcessMemoryDiagnostics, getProcessUptimeSeconds } from "./process-diagnostics.js";
+import {
+  CLIENT_SHUTDOWN_RPC_REASON,
+  normalizeClientRestartRpcReason,
+} from "./lifecycle-reasons.js";
+import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
+
+import type { DaemonRuntimeConfig } from "./session/daemon/daemon-session.js";
+import { DirectorySyncService } from "./directory-sync/index.js";
+import { OWNER_PERMISSIONS, type DaemonPermission } from "./authorization/index.js";
+import {
+  APPLICATION_SOCKET_LEASE_CHECK_INTERVAL_MS,
+  ApplicationSocketLease,
+  MAX_PHYSICAL_SOCKET_BUFFERED_BYTES,
+  outboundFrameByteLength,
+  physicalSocketHasCapacity,
+  sendBoundedPhysicalFrameAndWait,
+  sendBoundedPhysicalFrame,
+} from "./websocket/physical-socket.js";
+
+const WS_CLOSE_DAEMON_AUTH_FAILED = 4401;
+const WS_CLOSE_TRY_AGAIN_LATER = 1013;
+// Give clients intermediate messages that count as progress during large transfers.
+const DIRECT_WEBSOCKET_FRAME_BYTES = 512 * 1024;
+
+export type SessionAuthMethod =
+  | "local_credential"
+  | "password"
+  | "unprotected"
+  | "header_bearer"
+  | "plugin";
+
+export interface SessionAdmission {
+  principalId: string;
+  permissions: readonly DaemonPermission[];
+  authMethod?: SessionAuthMethod;
+}
+
+interface SocketDetachDetails {
+  code?: number;
+  reason?: unknown;
+  error?: Error;
+}
+
+interface PendingConnection {
+  connectionLogger: pino.Logger;
+  helloTimeout: ReturnType<typeof setTimeout> | null;
+  identity: WebSocketConnectionIdentity;
+  admission: SessionAdmission | null;
+  authenticating: boolean;
+}
+
+interface WebSocketConnectionIdentity {
+  connectionId: string;
+  transport: "direct";
+  peer: "loopback" | "local_ipc" | "external";
+  browserOrigin: boolean;
+  host?: string;
+  origin?: string;
+  userAgent?: string;
+  remoteAddress?: string;
+  clientId?: string;
+  sessionId?: string;
+  appVersion?: string;
+}
+
+interface WebSocketServerConfig {
+  allowedOrigins?: Set<string>;
+  hostnames?: HostnamesConfig;
+  getAllowedOrigins?: () => Set<string>;
+  getHostnames?: () => HostnamesConfig | undefined;
+  startPaused?: boolean;
+  monotonicNow?: () => number;
+  suspendGapDetector?: SuspendGapDetector;
+  projectConfigStore: ProjectConfigStore;
+  mainCheckoutAutoUpdate?: SessionOptions["mainCheckoutAutoUpdate"];
+}
+
+interface InflightRequestTracker {
+  session: Session;
+  sessionPeak: number;
+  daemonPeak: number;
+}
+
+function resolveSuspendGapDetector(
+  wsConfig: WebSocketServerConfig,
+  monotonicNow: () => number,
+): SuspendGapDetector {
+  if (wsConfig.suspendGapDetector) return wsConfig.suspendGapDetector;
+  if (wsConfig.monotonicNow) return new SuspendGapDetector({ now: monotonicNow });
+  return sharedSuspendGapDetector;
+}
+
+type WebSocketRuntimeMetrics = SessionRuntimeMetrics & CheckoutDiffMetrics;
+type WebSocketRuntimeDiagnosticPayload = WebSocketRuntimeDiagnosticSnapshot<
+  WebSocketRuntimeMetrics,
+  AgentMetricsSnapshot
+>;
+
+function createFallbackWorkspaceGitSnapshot(cwd: string): WorkspaceGitRuntimeSnapshot {
+  return {
+    cwd,
+    git: {
+      isGit: false,
+      repoRoot: null,
+      mainRepoRoot: null,
+      worktreeRelativeCwd: null,
+      currentBranch: null,
+      remoteUrl: null,
+      isRenOwnedWorktree: false,
+      isDirty: null,
+      baseRef: null,
+      defaultBaseRef: null,
+      baseRefBranch: null,
+      aheadBehind: null,
+      upstreamRef: null,
+      aheadOfOrigin: null,
+      behindOfOrigin: null,
+      upstreamState: "none",
+      hasRemote: false,
+      pullRemote: null,
+      pushRemote: null,
+      firstPushRemote: null,
+      diffStat: null,
+    },
+  };
+}
+
+function createFallbackWorkspaceGitService(): WorkspaceGitService {
+  return {
+    registerWorkspace: () => ({
+      unsubscribe: () => {},
+    }),
+    onSnapshotUpdated: () => ({
+      unsubscribe: () => {},
+    }),
+    onSnapshotInvalidated: () => ({
+      unsubscribe: () => {},
+    }),
+    getCheckout: async (cwd: string) => ({
+      cwd,
+      isGit: false,
+      currentBranch: null,
+      remoteUrl: null,
+      worktreeRoot: null,
+      isRenOwnedWorktree: false,
+      mainRepoRoot: null,
+    }),
+    getSnapshot: async (cwd: string) => createFallbackWorkspaceGitSnapshot(cwd),
+    resolveForge: async () => null,
+    suggestBranchesForCwd: async () => [],
+    resolveRepoRoot: async (cwd: string) => cwd,
+    refresh: async () => {},
+    requestWorkingTreeWatch: async () => ({
+      repoRoot: null,
+      unsubscribe: () => {},
+    }),
+    scheduleRefreshForCwd: () => {},
+    onWorkspaceStateMayHaveChanged: () => {},
+    markUnwatchedStateStale: () => {},
+    invalidateForge: () => {},
+    getMetrics: () => ({
+      workspaceTargetCount: 0,
+      workspaceListenerCount: 0,
+      repositoryTargetCount: 0,
+      repositoryWorkspaceLinkCount: 0,
+      workingTreeWatchTargetCount: 0,
+      workingTreeWatchListenerCount: 0,
+      workspaceObservationSetupInFlightCount: 0,
+      workingTreeWatchSetupInFlightCount: 0,
+      workspaceRefreshInFlightCount: 0,
+      workspaceRefreshQueuedCount: 0,
+      workspaceRefreshAdmissionActiveCount: 0,
+      workspaceRefreshAdmissionPendingCount: 0,
+      workspaceObservationSetupAdmissionActiveCount: 0,
+      workspaceObservationSetupAdmissionPendingCount: 0,
+      fetchInFlightCount: 0,
+      snapshotUpdatedListenerCount: 0,
+      watcherErrorCallbackCount: 0,
+      fileObserver: {
+        activeObservationCount: 0,
+        nativeHandleCount: 0,
+        nativeTrackedFileCount: 0,
+        pendingEventCount: 0,
+        pendingReconciliationWorkCount: 0,
+        pendingClassificationCount: 0,
+        reconciliationInFlightCount: 0,
+        reconciliationCount: 0,
+        scopedReconciliationCount: 0,
+        fullReconciliationCount: 0,
+        reconciliationFailureCount: 0,
+        observerFailureCount: 0,
+        directoryLimitFailureCount: 0,
+        nativeEventCount: 0,
+        nativeChangeEventCount: 0,
+        nativeRenameEventCount: 0,
+        nativePathlessEventCount: 0,
+        nativeClassificationCount: 0,
+        nativeShallowScanCount: 0,
+        lastReconciliationDurationMs: 0,
+        maxReconciliationDurationMs: 0,
+      },
+    }),
+    dispose: async () => {},
+  };
+}
+
+function createNoopProjectRegistry(): ProjectRegistry {
+  return {
+    initialize: async () => {},
+    list: async () => [],
+    get: async () => null,
+    getOrCreateActiveByRoot: async (input) => ({
+      projectId: "prj_noop",
+      rootPath: input.rootPath,
+      kind: input.kind,
+      displayName: input.displayName,
+      projectKey: input.projectKey ?? null,
+      customName: null,
+      defaultBaseBranch: null,
+      createdAt: input.timestamp,
+      updatedAt: input.timestamp,
+      archivedAt: null,
+    }),
+    upsert: async () => {},
+    update: async () => null,
+    archive: async () => {},
+    remove: async () => {},
+  };
+}
+
+function createNoopWorkspaceRegistry(): WorkspaceRegistry {
+  return {
+    initialize: async () => {},
+    listAll: async () => [],
+    listActive: async () => [],
+    get: async () => null,
+    update: async () => null,
+    upsert: async () => {},
+    archive: async () => false,
+    remove: async () => {},
+  };
+}
+
+function toServerCapabilityState(
+  state: SpeechReadinessState,
+): ServerCapabilityState {
+  return {
+    enabled: state.enabled,
+    reason: state.available ? "" : state.message,
+  };
+}
+
+function buildServerCapabilities(params: {
+  readiness: SpeechReadinessState | null;
+}): ServerCapabilities | undefined {
+  const readiness = params.readiness;
+  if (!readiness) {
+    return undefined;
+  }
+  return {
+    voice: {
+      dictation: toServerCapabilityState(readiness),
+    },
+  };
+}
+
+function areServerCapabilitiesEqual(
+  current: ServerCapabilities | undefined,
+  next: ServerCapabilities | undefined,
+): boolean {
+  return JSON.stringify(current ?? null) === JSON.stringify(next ?? null);
+}
+
+function bufferFromWsData(data: Buffer | ArrayBuffer | Buffer[] | string): Buffer {
+  if (typeof data === "string") return Buffer.from(data, "utf8");
+  if (Array.isArray(data)) {
+    return Buffer.concat(
+      data.map((item) => (Buffer.isBuffer(item) ? item : Buffer.from(item as ArrayBuffer))),
+    );
+  }
+  if (Buffer.isBuffer(data)) return data;
+  return Buffer.from(data);
+}
+
+export interface WebSocketLike {
+  maxFrameBytes?: number;
+  supportsConcurrentWrites?: boolean;
+  readyState: number;
+  bufferedAmount?: number;
+  send: (
+    data: string | Uint8Array | ArrayBuffer,
+    callback?: (error?: Error) => void,
+  ) => void | Promise<void>;
+  close: (code?: number, reason?: string) => void;
+  terminate?: () => void;
+  on: (event: "message" | "close" | "error", listener: (...args: unknown[]) => void) => void;
+  once: (event: "close" | "error", listener: (...args: unknown[]) => void) => void;
+}
+
+interface SessionConnectionBase {
+  permissionCeiling?: readonly DaemonPermission[];
+  session: Session;
+  principalId: string;
+  authMethod: SessionAuthMethod;
+  sessionKey: string;
+  clientId: string;
+  clientType: WSHelloMessage["clientType"];
+  clientInfo: NonNullable<WSHelloMessage["clientInfo"]> | null;
+  appVersion: string | null;
+  clientCapabilities: Record<string, unknown> | null;
+  connectedAt: string;
+  viaSessionId: string | null;
+  servesHostLink: boolean;
+  lastIdentity: ConnectedClientIdentity | null;
+  connectionLogger: pino.Logger;
+  sockets: Set<WebSocketLike>;
+}
+
+interface ReconnectableSessionConnection extends SessionConnectionBase {
+  lifecycle: "reconnectable";
+  externalDisconnectCleanupTimeout: ReturnType<typeof setTimeout> | null;
+}
+
+interface PluginSessionConnection extends SessionConnectionBase {
+  lifecycle: "ephemeral-plugin";
+  pluginId: string;
+}
+
+type SessionConnection = ReconnectableSessionConnection | PluginSessionConnection;
+
+interface SocketSessionOptions {
+  principalId: string;
+  sourceId?: string;
+  clientId: string;
+  clientCapabilities: Record<string, unknown> | null;
+  permissions: readonly DaemonPermission[];
+  connectionLogger: pino.Logger;
+  onMessage: (message: SessionOutboundMessage) => void;
+  onMessageToSource?: (source: object, message: SessionOutboundMessage) => void | Promise<void>;
+  onBinaryMessage?: (frame: Uint8Array) => void;
+  onBinaryMessageToSource?: (source: object, frame: Uint8Array) => Promise<void>;
+  getTransportBufferedAmount?: (source?: object) => number | null;
+  onLifecycleIntent?: (intent: SessionLifecycleIntent) => void;
+  listConnectedClients?: SessionOptions["listConnectedClients"];
+  getPasswordStatus?: SessionOptions["getPasswordStatus"];
+  setDaemonPassword?: SessionOptions["setDaemonPassword"];
+}
+
+interface ClosePhysicalSocketParams {
+  ws: WebSocketLike;
+  logMessage: string;
+  logFields?: Record<string, unknown>;
+}
+
+const SLOW_REQUEST_THRESHOLD_MS = 500;
+const EXTERNAL_SESSION_DISCONNECT_GRACE_MS = 90_000;
+const HELLO_TIMEOUT_MS = 15_000;
+// Leave time for the rest of daemon cleanup before the worker's shutdown deadline.
+const SHUTDOWN_SOCKET_CLOSE_GRACE_MS = 1_000;
+const WS_CLOSE_HELLO_TIMEOUT = 4001;
+const WS_CLOSE_INVALID_HELLO = 4002;
+const WS_CLOSE_INCOMPATIBLE_PROTOCOL = 4003;
+const WS_CLOSE_SERVER_SHUTDOWN = 1001;
+const WS_PROTOCOL_VERSION = 1;
+const WS_RUNTIME_METRICS_FLUSH_MS = 30_000;
+const OWNER_SESSION_ADMISSION: SessionAdmission = {
+  principalId: "owner",
+  permissions: OWNER_PERMISSIONS,
+};
+
+export class MissingDaemonVersionError extends Error {
+  constructor() {
+    super("VoiceAssistantWebSocketServer requires a non-empty daemonVersion.");
+    this.name = "MissingDaemonVersionError";
+  }
+}
+
+export interface HelloRejectionSpec {
+  readonly reason: string;
+  readonly accepts?: readonly string[];
+  readonly message?: string;
+}
+
+const KNOWN_HELLO_REJECTED_REASON_SET = new Set<string>(KNOWN_HELLO_REJECTED_REASONS);
+
+export function formatHelloRejectedFrame(
+  hello: WSHelloMessage,
+  rejection: HelloRejectionSpec,
+): WSHelloRejectedMessage | null {
+  const accepts = rejection.accepts ? [...rejection.accepts] : [];
+  if (hello.capabilities?.[CLIENT_CAPS.evolvableHelloRejection] === true) {
+    return {
+      type: "hello.rejected",
+      reason: rejection.reason,
+      accepts,
+      ...(rejection.message ? { message: rejection.message } : {}),
+    };
+  }
+  // Older clients discard unknown frames, then use the close code and reason.
+  // They never send hello.auth, so avoid sending an unknown envelope to them.
+  if (!hello.auth && hello.capabilities?.[CLIENT_CAPS.helloRejection] !== true) {
+    return null;
+  }
+  // COMPAT(evolvableHelloRejection): added in v0.20.0, remove after 2027-06-03 once client floor >= v0.20.0.
+  const acceptsPassword = accepts.includes("password");
+  let legacyReason: KnownHelloRejectedReason;
+  if (KNOWN_HELLO_REJECTED_REASON_SET.has(rejection.reason)) {
+    legacyReason = rejection.reason as KnownHelloRejectedReason;
+  } else if (acceptsPassword) {
+    legacyReason = "password_required";
+  } else {
+    legacyReason = "incompatible_protocol";
+  }
+  const legacyAccepts =
+    legacyReason !== "incompatible_protocol" && acceptsPassword ? ["password"] : [];
+  return {
+    type: "hello.rejected",
+    reason: legacyReason,
+    accepts: legacyAccepts,
+  };
+}
+
+function closeReasonForHelloRejection(reason: string): string {
+  switch (reason) {
+    case "password_required":
+      return "Password required";
+    case "incorrect_password":
+      return "Incorrect password";
+    case "incompatible_protocol":
+      return "Incompatible protocol version";
+    default:
+      return "Connection refused";
+  }
+}
+
+interface RequiredWebSocketServices {
+  scheduleService: ScheduleService;
+  checkoutDiffManager: CheckoutDiffManager;
+}
+
+function requireWebSocketServices(params: {
+  scheduleService?: ScheduleService;
+  checkoutDiffManager?: CheckoutDiffManager;
+}): RequiredWebSocketServices {
+  const { scheduleService, checkoutDiffManager } = params;
+  if (!scheduleService) {
+    throw new Error("VoiceAssistantWebSocketServer requires a schedule service.");
+  }
+  if (!checkoutDiffManager) {
+    throw new Error("VoiceAssistantWebSocketServer requires a checkout diff manager.");
+  }
+  return { scheduleService, checkoutDiffManager };
+}
+
+/**
+ * WebSocket server that only accepts sockets + parses/forwards messages to the session layer.
+ */
+export class VoiceAssistantWebSocketServer {
+  private readonly logger: pino.Logger;
+  private readonly wss: WebSocketServer;
+  private readonly hostLinks = new Map<WebSocketLike, DaemonLinkEndpoint>();
+  private readonly pendingConnections: Map<WebSocketLike, PendingConnection> = new Map();
+  private readonly sessions: Map<WebSocketLike, SessionConnection> = new Map();
+  private readonly socketLocalEndpoints = new WeakMap<object, string>();
+  private readonly socketViaSessionIds = new WeakMap<WebSocketLike, string>();
+  private readonly socketIdentities: Map<WebSocketLike, WebSocketConnectionIdentity> = new Map();
+  private readonly externalSessionsByKey: Map<string, ReconnectableSessionConnection> = new Map();
+  private readonly pluginSocketIds = new WeakMap<WebSocketLike, string>();
+  private readonly pluginSocketCleanup = new WeakMap<WebSocketLike, () => void>();
+  private readonly serverId: string;
+  private readonly daemonVersion: string;
+  private readonly daemonRuntimeConfig: DaemonRuntimeConfig | undefined;
+  private readonly agentManager: AgentManager;
+  private readonly agentStorage: AgentStorage;
+  public readonly messageReceipts: MessageReceipts;
+  readonly agentMessages: AgentMessageDelivery;
+  /** Synced agent queues. Callers evict an agent's partition when it is archived or deleted. */
+  readonly agentQueue: AgentQueueBackend;
+  private readonly projectConfigStore: ProjectConfigStore;
+  private readonly mainCheckoutAutoUpdate: SessionOptions["mainCheckoutAutoUpdate"];
+  private readonly creationService: CreationService;
+  private readonly projectRegistry: ProjectRegistry;
+  private readonly workspaceRegistry: WorkspaceRegistry;
+  private readonly workspaceBaseBranch: WorkspaceBaseBranchService;
+  private readonly scheduleService: ScheduleService;
+  private readonly checkoutDiffManager: CheckoutDiffManager;
+  private readonly github: ForgeService;
+  private readonly workspaceGitService: WorkspaceGitService;
+  private readonly workspaceAutoName: WorkspaceAutoName;
+  private readonly renHome: string;
+  private readonly connectedHosts: ConnectedHosts;
+
+  toolHosts(permissions: readonly DaemonPermission[]) {
+    return createToolHosts(this.connectedHosts, permissions);
+  }
+  private readonly passwordStore: DaemonPasswordStore;
+  private readonly worktreesRoot: string | undefined;
+  private readonly daemonConfigStore: DaemonConfigStore;
+  private readonly mcpBaseUrl: string | null;
+  private speech!: SpeechService | null;
+  private terminalManager!: TerminalManager | null;
+  private dictation!: {
+    finalTimeoutMs?: number;
+  } | null;
+  private readonly workspaceSetupObservation = new WorkspaceSetupObservation();
+  private readonly workspaceSetupRuntime: WorkspaceSetupRuntime;
+  // One lane per workspace and per checkout across the daemon, so archive, undo, and restore
+  // from any client or background caller coordinate through one boundary.
+  private readonly workspaceArchiveOperations: WorkspaceArchiveOperations;
+  private readonly providerSnapshotManager: ProviderSnapshotManager;
+  private onLifecycleIntent!: ((intent: SessionLifecycleIntent) => void) | null;
+  private onBranchChanged!:
+    | ((workspaceId: string, oldBranch: string | null, newBranch: string | null) => void)
+    | null;
+  private serverCapabilities: ServerCapabilities | undefined;
+  private readonly runtimeMetrics = new WebSocketRuntimeMetricsWindow();
+  private readonly monotonicNow: () => number;
+  private readonly suspendGapDetector: SuspendGapDetector;
+  private daemonInflightRequests = 0;
+  private readonly sessionInflightCounts = new WeakMap<Session, number>();
+  private readonly activeInflightTrackers = new Set<InflightRequestTracker>();
+  private lastRuntimeMetricsSnapshot: WebSocketRuntimeDiagnosticPayload | null = null;
+  private runtimeMetricsInterval: ReturnType<typeof setInterval> | null = null;
+  private applicationSocketLeaseInterval: ReturnType<typeof setInterval> | null = null;
+  private readonly applicationSocketLease = new ApplicationSocketLease<WebSocketLike>();
+  private eventLoopDelayMonitor: ReturnType<typeof monitorEventLoopDelay> | null = null;
+  private unsubscribeSpeechReadiness: (() => void) | null = null;
+  private unsubscribeDaemonConfigChange: (() => void) | null = null;
+  private unsubscribePasswordChange: (() => void) | null = null;
+  private unsubscribeWorkspaceMutations: (() => void) | null = null;
+  private connectionLifecycle: "starting" | "accepting" | "stopping" = "accepting";
+  private readonly directorySync = new DirectorySyncService();
+  private readonly pluginRuntime: SessionOptions["pluginRuntime"];
+
+  private async validateCompletedCreation(snapshot: CreationSnapshot): Promise<void> {
+    if (snapshot.workspace && snapshot.kind === "workspace") {
+      const workspace = await this.workspaceRegistry.get(snapshot.workspace.id);
+      if (!workspace) throw new Error("Previously created workspace no longer exists");
+      const directory = await stat(workspace.cwd).catch(() => null);
+      if (!directory?.isDirectory())
+        throw Object.assign(new Error(`Directory not found: ${workspace.cwd}`), {
+          code: "directory_not_found",
+        });
+    }
+    if (
+      snapshot.agentId &&
+      !this.agentManager.getAgent(snapshot.agentId) &&
+      !(await this.agentStorage.get(snapshot.agentId))
+    ) {
+      throw new Error("Previously created agent no longer exists");
+    }
+  }
+
+  constructor(
+    server: HTTPServer,
+    logger: pino.Logger,
+    serverId: string,
+    agentManager: AgentManager,
+    agentStorage: AgentStorage,
+    renHome: string,
+    daemonConfigStore: DaemonConfigStore,
+    mcpBaseUrl: string | null,
+    wsConfig: WebSocketServerConfig,
+    workspaceAutoName: WorkspaceAutoName,
+    private readonly workspaceRuntimeStore: WorkspaceRuntimeStore,
+    auth?: DaemonAuthConfig,
+    speech?: SpeechService | null,
+    terminalManager?: TerminalManager | null,
+    dictation?: {
+      finalTimeoutMs?: number;
+    },
+    daemonVersion?: string,
+    onLifecycleIntent?: (intent: SessionLifecycleIntent) => void,
+    projectRegistry?: ProjectRegistry,
+    workspaceRegistry?: WorkspaceRegistry,
+    scheduleService?: ScheduleService,
+    checkoutDiffManager?: CheckoutDiffManager,
+    onBranchChanged?: (
+      workspaceId: string,
+      oldBranch: string | null,
+      newBranch: string | null,
+    ) => void,
+    workspaceGitService?: WorkspaceGitService,
+    github?: ForgeService,
+    providerSnapshotManager?: ProviderSnapshotManager,
+    daemonRuntimeConfig?: DaemonRuntimeConfig,
+    workspaceSetupRuntime: WorkspaceSetupRuntime = new WorkspaceSetupRuntime(),
+    pluginRuntime?: SessionOptions["pluginRuntime"],
+    workspaceArchiveOperations?: WorkspaceArchiveOperations,
+    agentMessageQueueStore?: AgentMessageQueueStore,
+    private readonly createWorkspaceArchive?: WorkspaceArchiveFactory,
+  ) {
+    this.logger = logger.child({ module: "websocket-server" });
+    this.projectConfigStore = wsConfig.projectConfigStore;
+    this.mainCheckoutAutoUpdate = wsConfig.mainCheckoutAutoUpdate;
+    this.workspaceSetupRuntime = workspaceSetupRuntime;
+    this.workspaceArchiveOperations = resolveWorkspaceArchiveOperations(workspaceArchiveOperations);
+    this.connectionLifecycle = wsConfig.startPaused === true ? "starting" : "accepting";
+    this.monotonicNow = wsConfig.monotonicNow ?? (() => performance.now());
+    this.suspendGapDetector = resolveSuspendGapDetector(wsConfig, this.monotonicNow);
+    this.serverId = serverId;
+    if (typeof daemonVersion !== "string" || daemonVersion.trim().length === 0) {
+      throw new MissingDaemonVersionError();
+    }
+    this.daemonVersion = daemonVersion.trim();
+    this.daemonRuntimeConfig = daemonRuntimeConfig;
+    this.pluginRuntime = pluginRuntime;
+    this.agentManager = agentManager;
+    this.agentStorage = agentStorage;
+    this.agentMessages = createAgentMessageDelivery({
+      store: resolveAgentMessageQueueStore(agentMessageQueueStore),
+      renHome,
+      recipientStatus: async (agentId) => {
+        const record = await agentStorage.get(agentId);
+        if (!record) return { status: "deleted" };
+        return {
+          status: record.archivedAt ? "archived" : "active",
+          ...(record.archivedQueueIds?.length
+            ? { clearedMessageIds: record.archivedQueueIds }
+            : {}),
+        };
+      },
+      onClearedMessageIdsPurged: (agentId, purgedIds) =>
+        agentManager.removeArchivedQueueIds(agentId, purgedIds),
+      readHistory: async (agentId) => {
+        // Saved history is read without opening the provider, so it also reads when the
+        // provider cannot be opened.
+        await loadAgentHistory(agentId, {
+          agentManager,
+          agentStorage,
+          logger: this.logger,
+          purpose: "history",
+        });
+        return agentManager.getTimeline(agentId);
+      },
+      onDelivered: async ({ recipientId, id, fingerprint }) => {
+        if (fingerprint)
+          await this.messageReceipts.complete({
+            agentId: recipientId,
+            messageId: id,
+            fingerprint,
+          });
+      },
+      tryRunOutOfBand: (request, onAccepted) =>
+        agentManager.tryRunOutOfBand(
+          request.recipientId,
+          request.prompt,
+          {
+            clientMessageId: request.messageIds[0],
+            ...(request.uploadedImages.length > 0
+              ? { uploadedImages: request.uploadedImages }
+              : {}),
+            ...(request.uploadedImagesByMessageId.size > 0
+              ? { uploadedImagesByMessageId: request.uploadedImagesByMessageId }
+              : {}),
+          },
+          onAccepted,
+        ),
+      isRunning: (agentId) => agentManager.hasInFlightRun(agentId),
+      canSteer: (agentId) => agentManager.canSteer(agentId),
+      hasPendingPermission: (agentId) => agentManager.hasPendingPermissions(agentId),
+      subscribe: (notify) =>
+        agentManager.subscribe(
+          (event) => {
+            if (event.type === "agent_state") notify(event.agent.id);
+          },
+          { replayState: false },
+        ),
+      onStop: (notify) => agentManager.onStop(notify),
+      onFollowUpCleared: (agentId) => agentManager.releasePendingTurnClaim(agentId),
+      dispatch: async (batch) => {
+        const send = {
+          agentManager,
+          agentStorage,
+          agentId: batch.recipientId,
+          prompt: batch.prompt,
+          ...(batch.uploadedImages.length > 0 ? { uploadedImages: batch.uploadedImages } : {}),
+          ...(batch.uploadedImagesByMessageId.size > 0
+            ? { uploadedImagesByMessageId: batch.uploadedImagesByMessageId }
+            : {}),
+          activeTurnBehavior: batch.activeTurnBehavior,
+          idleOnly: batch.idleOnly,
+          admit: batch.admit,
+          clearPendingPermissions: batch.clearPendingPermissions,
+          unarchive: batch.unarchive,
+          logger: this.logger,
+        };
+        const dispatch = batch.providerSwitch
+          ? await runQueuedProviderSwitch({
+              ...send,
+              providerSwitch: batch.providerSwitch,
+              messageId: batch.messageIds[0]!,
+            })
+          : await sendPreparedPromptToAgent({
+              ...send,
+              replaceRunning: batch.replaceRunning,
+              sessionMode: batch.sessionMode,
+              runOptions: { clientMessageId: batch.messageIds[0] },
+            });
+        if (dispatch.disposition === "turn_started")
+          await waitForQueuedRunStart(agentManager, batch.recipientId, dispatch.started);
+        return dispatch.disposition;
+      },
+      awaitStart: (agentId, started) =>
+        waitForAgentRunStartWithTimeout(agentManager, agentId, started),
+      onError: (err, batch) =>
+        this.logger.error(
+          { err, agentId: batch.recipientId, messageIds: batch.messageIds },
+          "Agent message delivery failed",
+        ),
+    });
+    agentManager.setQueuedFollowUpHook({
+      hasReadyFollowUp: (agentId) => this.agentMessages.hasReadyFollowUp(agentId),
+      onForegroundTurnFinalized: (agentId) => this.agentMessages.notifyTurnEnded(agentId),
+    });
+    this.agentQueue = createAgentQueueBackend({
+      agentMessages: this.agentMessages,
+      onError: (err, { agentId }) =>
+        this.logger.error({ err, agentId }, "Failed to emit agent queue update"),
+    });
+    this.messageReceipts = new MessageReceipts(join(renHome, "agent-requests"));
+    this.creationService = new CreationService(
+      join(renHome, "creations"),
+      this.logger.child({ module: "creation" }),
+      (snapshot) => this.validateCompletedCreation(snapshot),
+    );
+    this.projectRegistry = projectRegistry ?? createNoopProjectRegistry();
+    this.workspaceRegistry = workspaceRegistry ?? createNoopWorkspaceRegistry();
+    this.unsubscribeWorkspaceMutations = this.forgetSetupOfInactiveWorkspaces();
+    const requiredServices = requireWebSocketServices({
+      scheduleService,
+      checkoutDiffManager,
+    });
+    this.scheduleService = requiredServices.scheduleService;
+    this.checkoutDiffManager = requiredServices.checkoutDiffManager;
+    this.github = github ?? createGitHubService();
+    this.workspaceGitService = workspaceGitService ?? createFallbackWorkspaceGitService();
+    this.worktreesRoot = daemonRuntimeConfig?.worktreesRoot;
+    this.workspaceBaseBranch = createWorkspaceBaseBranchService({
+      renHome,
+      worktreesRoot: this.worktreesRoot,
+      workspaceRegistry: this.workspaceRegistry,
+      workspaceGitService: this.workspaceGitService,
+    });
+    this.workspaceAutoName = workspaceAutoName;
+    this.renHome = renHome;
+    this.connectedHosts = new ConnectedHosts({
+      home: renHome,
+      self: { serverId, label: getHostName(), version: this.daemonVersion },
+      logger: logger.child({ module: "connected-hosts" }),
+    });
+    this.passwordStore = this.resolvePasswordStore(auth, daemonConfigStore);
+    this.daemonConfigStore = daemonConfigStore;
+    this.unsubscribePasswordChange = this.bindPasswordReloadListener();
+    this.mcpBaseUrl = mcpBaseUrl;
+    this.assignOptionalServices({
+      speech,
+      terminalManager,
+      dictation,
+      onLifecycleIntent,
+      onBranchChanged,
+    });
+    if (!providerSnapshotManager) {
+      throw new Error("providerSnapshotManager is required");
+    }
+    this.providerSnapshotManager = providerSnapshotManager;
+    this.serverCapabilities = buildServerCapabilities({
+      readiness: this.speech?.getReadiness() ?? null,
+    });
+    this.unsubscribeSpeechReadiness =
+      this.speech?.onReadinessChange((snapshot) => {
+        this.publishSpeechReadiness(snapshot);
+      }) ?? null;
+    const unsubscribeProviderConfig = attachMutableProviderConfigOwner({
+      store: this.daemonConfigStore,
+      providerSnapshotManager: this.providerSnapshotManager,
+      updateProviderRegistry: (state) => this.agentManager.updateProviderRegistry(state),
+    });
+    const unsubscribeChange = this.daemonConfigStore.onChange((config) => {
+      this.broadcastDaemonConfigChanged(config);
+    });
+    this.unsubscribeDaemonConfigChange = () => {
+      unsubscribeProviderConfig();
+      unsubscribeChange();
+    };
+
+    this.wss = this.createWebSocketServer(server, wsConfig, auth);
+    this.startRuntimeMetricsInterval();
+    this.startApplicationSocketLeaseInterval();
+
+    this.logger.info("WebSocket server initialized on /ws");
+  }
+
+  private assignOptionalServices(params: {
+    speech: SpeechService | null | undefined;
+    terminalManager: TerminalManager | null | undefined;
+    dictation: { finalTimeoutMs?: number } | undefined;
+    onLifecycleIntent: ((intent: SessionLifecycleIntent) => void) | undefined;
+    onBranchChanged:
+      | ((workspaceId: string, oldBranch: string | null, newBranch: string | null) => void)
+      | undefined;
+  }): void {
+    this.speech = params.speech ?? null;
+    this.terminalManager = params.terminalManager ?? null;
+    this.dictation = params.dictation ?? null;
+    this.onLifecycleIntent = params.onLifecycleIntent ?? null;
+    this.onBranchChanged = params.onBranchChanged ?? null;
+  }
+
+  private createWebSocketServer(
+    server: HTTPServer,
+    wsConfig: WebSocketServerConfig,
+    _auth: DaemonAuthConfig | undefined,
+  ): WebSocketServer {
+    const wss = new WebSocketServer({
+      server,
+      path: "/ws",
+      maxPayload: MAX_WEBSOCKET_MESSAGE_BYTES,
+      handleProtocols: (protocols) =>
+        selectWebSocketProtocol(protocols, this.passwordStore.getPasswordHash()),
+      verifyClient: ({ req }, callback) => {
+        this.verifyWsUpgrade(
+          req,
+          wsConfig.getAllowedOrigins?.() ?? wsConfig.allowedOrigins ?? new Set(),
+          wsConfig.getHostnames?.() ?? wsConfig.hostnames,
+          callback,
+        );
+      },
+    });
+    wss.on("connection", (ws, request) => {
+      const socket = Object.assign(ws, { maxFrameBytes: DIRECT_WEBSOCKET_FRAME_BYTES });
+      void this.attachAuthenticatedSocket(socket, request);
+    });
+    return wss;
+  }
+
+  private startRuntimeMetricsInterval(): void {
+    this.suspendGapDetector.start();
+    this.eventLoopDelayMonitor = monitorEventLoopDelay({ resolution: 10 });
+    this.eventLoopDelayMonitor.enable();
+    const runtimeMetricsInterval = setInterval(() => {
+      this.flushRuntimeMetrics();
+    }, WS_RUNTIME_METRICS_FLUSH_MS);
+    this.runtimeMetricsInterval = runtimeMetricsInterval;
+    (runtimeMetricsInterval as unknown as { unref?: () => void }).unref?.();
+  }
+
+  private startApplicationSocketLeaseInterval(): void {
+    const interval = setInterval(() => {
+      for (const ws of this.applicationSocketLease.listExpired()) {
+        this.closePhysicalSocket({
+          ws,
+          logMessage: "Closing physical WebSocket with expired application lease",
+        });
+      }
+    }, APPLICATION_SOCKET_LEASE_CHECK_INTERVAL_MS);
+    this.applicationSocketLeaseInterval = interval;
+    (interval as unknown as { unref?: () => void }).unref?.();
+  }
+
+  // Main-loop stall visibility: terminal frames and agent traffic share one event
+  // loop, so delay percentiles here are the ground truth for "the daemon is busy".
+  private snapshotEventLoopDelay(): { p50Ms: number; p99Ms: number; maxMs: number } | null {
+    const monitor = this.eventLoopDelayMonitor;
+    if (!monitor) {
+      return null;
+    }
+    const toMs = (nanoseconds: number): number => Math.round(nanoseconds / 1e5) / 10;
+    const snapshot = {
+      p50Ms: toMs(monitor.percentile(50)),
+      p99Ms: toMs(monitor.percentile(99)),
+      maxMs: toMs(monitor.max),
+    };
+    monitor.reset();
+    return snapshot;
+  }
+
+  private verifyWsUpgrade(
+    req: IncomingMessage,
+    allowedOrigins: Set<string>,
+    hostnames: HostnamesConfig | undefined,
+    callback: (res: boolean, code?: number, message?: string) => void,
+  ): void {
+    if (this.connectionLifecycle !== "accepting") {
+      callback(false, 503, "Server not ready");
+      return;
+    }
+
+    const requestMetadata = extractSocketRequestMetadata(req);
+    const origin = requestMetadata.origin;
+    const requestHost = requestMetadata.host ?? null;
+    if (requestHost && !isHostnameAllowed(requestHost, hostnames)) {
+      this.incrementRuntimeCounter("hostRejected");
+      this.logger.warn(
+        { ...requestMetadata, host: requestHost },
+        "Rejected connection from disallowed host",
+      );
+      callback(false, 403, "Host not allowed");
+      return;
+    }
+    if (!origin || isDaemonOriginAllowed(origin, requestHost, allowedOrigins)) {
+      callback(true);
+    } else {
+      this.incrementRuntimeCounter("originRejected");
+      this.logger.warn({ ...requestMetadata, origin }, "Rejected connection from origin");
+      callback(false, 403, "Origin not allowed");
+    }
+  }
+
+  private async attachAuthenticatedSocket(ws: WebSocket, request: IncomingMessage): Promise<void> {
+    // Header validation is asynchronous. Buffer frames until the socket has a
+    // pending hello handler so an eager client cannot lose its first message.
+    ws.pause();
+    try {
+      // COMPAT(headerAuth): added in v0.9.1, remove after 2027-03-24.
+      const protocol = extractWsBearerProtocol(request.headers["sec-websocket-protocol"]);
+      const token =
+        extractHttpBearerToken(request.headers.authorization) ?? extractWsBearerToken(protocol);
+      const hasHeaderCredential = token !== null;
+      const password = this.passwordStore.getPasswordHash();
+      const versionBefore = this.passwordStore.getVersion();
+      let preAdmitted: SessionAdmission | null = null;
+      if (isOwnerSocket(request.socket)) {
+        preAdmitted = { ...OWNER_SESSION_ADMISSION, authMethod: "local_credential" };
+      } else if (password && hasHeaderCredential) {
+        const requestMetadata = extractSocketRequestMetadata(request);
+        const verification = await this.passwordStore.verify(token);
+        if (!verification.ok) {
+          if (verification.throttled) {
+            this.logger.warn(
+              { ...requestMetadata, hasToken: true },
+              "Throttled WebSocket connection due to password verification load",
+            );
+            ws.close(WS_CLOSE_TRY_AGAIN_LATER, "Too many password attempts");
+            return;
+          }
+          const reason = "Incorrect password";
+          this.logger.warn(
+            { ...requestMetadata, hasToken: true },
+            "Rejected WebSocket connection with invalid daemon password",
+          );
+          ws.close(WS_CLOSE_DAEMON_AUTH_FAILED, reason);
+          return;
+        }
+        if (
+          this.passwordStore.getVersion() !== versionBefore &&
+          this.passwordStore.getPasswordHash()
+        ) {
+          this.logger.warn(
+            { ...requestMetadata, hasToken: true },
+            "Rejected WebSocket connection after daemon password rotated during authentication",
+          );
+          ws.close(WS_CLOSE_DAEMON_AUTH_FAILED, "Incorrect password");
+          return;
+        }
+        preAdmitted = {
+          ...OWNER_SESSION_ADMISSION,
+          authMethod: "header_bearer",
+        };
+      }
+
+      await this.attachSocket(ws, request, false, preAdmitted);
+    } finally {
+      ws.resume();
+    }
+  }
+
+  public broadcast(message: WSOutboundMessage): void {
+    // External setup producers (MCP and schedules) publish once, including when no
+    // clients are connected. Session-owned observers perform the source routing.
+    if (message.type === "session" && message.message.type === "workspace_setup_progress") {
+      const { workspaceId, subscriptionId: _subscriptionId, ...snapshot } = message.message.payload;
+      this.workspaceSetupObservation.publish(workspaceId, snapshot);
+      return;
+    }
+    if (message.type === "session") {
+      for (const connection of new Set(this.sessions.values())) {
+        connection.session.publish(message.message);
+      }
+      return;
+    }
+    this.sendMessageToSockets(this.sessions.keys(), message);
+  }
+
+  public listSessions(): Session[] {
+    return Array.from(
+      new Set(
+        [...this.sessions.values(), ...this.externalSessionsByKey.values()].map(
+          (connection) => connection.session,
+        ),
+      ),
+    );
+  }
+
+  public async publishWorkspaceUpdates(workspaceIds: Iterable<string>): Promise<void> {
+    const ids = Array.from(workspaceIds);
+    await Promise.all(
+      this.listSessions().map(async (session) => {
+        try {
+          await session.emitWorkspaceUpdatesForExternalWorkspaceIds(ids);
+        } catch (error) {
+          this.logger.warn({ err: error }, "Failed to publish workspace updates");
+        }
+      }),
+    );
+  }
+
+  public async publishStoredAgentRecord(record: StoredAgentRecord): Promise<void> {
+    await Promise.all(
+      this.listSessions().map(async (session) => {
+        try {
+          await session.emitExternalStoredAgentRecord(record);
+        } catch (error) {
+          this.logger.warn({ err: error }, "Failed to publish stored agent update");
+        }
+      }),
+    );
+  }
+
+  public publishProjectUpdate(update: ProjectUpdate): void {
+    for (const session of this.listSessions()) {
+      void session
+        .emitProjectUpdate(update)
+        .catch((error) => this.logger.warn({ err: error }, "Failed to publish project update"));
+    }
+  }
+
+  public publishSpeechReadiness(readiness: SpeechReadinessState | null): void {
+    this.updateServerCapabilities(buildServerCapabilities({ readiness }));
+  }
+
+  public updateServerCapabilities(capabilities: ServerCapabilities | null | undefined): void {
+    const next = capabilities ?? undefined;
+    if (areServerCapabilitiesEqual(this.serverCapabilities, next)) {
+      return;
+    }
+    this.serverCapabilities = next;
+    this.broadcastCapabilitiesUpdate();
+  }
+
+  public async attachPluginSocket(
+    pluginId: string,
+    ws: WebSocketLike,
+  ): Promise<{ closed: Promise<void> }> {
+    if (this.connectionLifecycle === "stopping") {
+      throw new Error(`Cannot attach plugin session while shutting down: ${pluginId}`);
+    }
+    let resolve: () => void = () => undefined;
+    const closed = new Promise<void>((finish) => {
+      resolve = finish;
+    });
+    this.pluginSocketIds.set(ws, pluginId);
+    this.pluginSocketCleanup.set(ws, resolve);
+    try {
+      await this.attachSocket(ws, undefined, true, {
+        ...OWNER_SESSION_ADMISSION,
+        authMethod: "plugin",
+      });
+    } catch (error) {
+      this.pluginSocketIds.delete(ws);
+      this.finishPluginSocketCleanup(ws);
+      throw error;
+    }
+    return { closed };
+  }
+
+  public updatePrincipalPermissions(
+    principalId: string,
+    permissions: readonly DaemonPermission[],
+  ): void {
+    for (const [socket, link] of this.hostLinks) {
+      if (this.sessions.get(socket)?.principalId === principalId) {
+        link.close("permission_denied");
+        this.hostLinks.delete(socket);
+      }
+    }
+    for (const pending of this.pendingConnections.values()) {
+      if (pending.admission?.principalId === principalId) {
+        pending.admission = { ...pending.admission, permissions };
+      }
+    }
+    for (const connection of new Set(this.externalSessionsByKey.values())) {
+      if (connection.principalId === principalId) {
+        connection.session.setPermissions(
+          connection.permissionCeiling
+            ? permissions.filter((permission) => connection.permissionCeiling!.includes(permission))
+            : permissions,
+        );
+      }
+    }
+  }
+
+  public prepareForShutdown(): void {
+    this.connectionLifecycle = "stopping";
+  }
+
+  public beginAcceptingConnections(): void {
+    if (this.connectionLifecycle === "starting") {
+      this.connectionLifecycle = "accepting";
+    }
+  }
+
+  /** An archived or removed workspace keeps no setup snapshot in daemon memory. */
+  private forgetSetupOfInactiveWorkspaces(): (() => void) | null {
+    return (
+      this.workspaceRegistry.subscribeToMutations?.((mutation) => {
+        if (mutation.kind === "archive" || mutation.kind === "remove") {
+          this.workspaceSetupObservation.remove(mutation.workspaceId);
+        }
+      }) ?? null
+    );
+  }
+
+  public async close(): Promise<void> {
+    this.prepareForShutdown();
+    this.agentQueue.close();
+    await this.agentMessages.close();
+    await this.connectedHosts.close();
+    this.unsubscribeSpeechReadiness?.();
+    this.unsubscribeSpeechReadiness = null;
+    this.unsubscribeDaemonConfigChange?.();
+    this.unsubscribeDaemonConfigChange = null;
+    this.unsubscribePasswordChange?.();
+    this.unsubscribePasswordChange = null;
+    this.unsubscribeWorkspaceMutations?.();
+    this.unsubscribeWorkspaceMutations = null;
+    if (this.runtimeMetricsInterval) {
+      clearInterval(this.runtimeMetricsInterval);
+      this.runtimeMetricsInterval = null;
+      this.suspendGapDetector.stop();
+    }
+    if (this.applicationSocketLeaseInterval) {
+      clearInterval(this.applicationSocketLeaseInterval);
+      this.applicationSocketLeaseInterval = null;
+    }
+    this.applicationSocketLease.clear();
+    this.flushRuntimeMetrics({ final: true });
+    this.eventLoopDelayMonitor?.disable();
+    this.eventLoopDelayMonitor = null;
+
+    const uniqueConnections = new Set<SessionConnection>([
+      ...this.sessions.values(),
+      ...this.externalSessionsByKey.values(),
+    ]);
+
+    const pendingSockets = new Set<WebSocketLike>(this.pendingConnections.keys());
+    for (const pending of this.pendingConnections.values()) {
+      if (pending.helloTimeout) {
+        clearTimeout(pending.helloTimeout);
+        pending.helloTimeout = null;
+      }
+    }
+
+    const cleanupPromises: Promise<void>[] = [];
+    for (const connection of uniqueConnections) {
+      if (connection.lifecycle === "reconnectable" && connection.externalDisconnectCleanupTimeout) {
+        clearTimeout(connection.externalDisconnectCleanupTimeout);
+        connection.externalDisconnectCleanupTimeout = null;
+      }
+
+      cleanupPromises.push(Promise.resolve(connection.session.cleanup()));
+      for (const ws of connection.sockets) {
+        cleanupPromises.push(this.closeSocketForShutdown(ws));
+      }
+    }
+
+    for (const ws of pendingSockets) {
+      cleanupPromises.push(this.closeSocketForShutdown(ws));
+    }
+
+    await Promise.all(cleanupPromises);
+    this.providerSnapshotManager.destroy();
+    await this.checkoutDiffManager.dispose();
+    await this.workspaceGitService.dispose();
+    this.pendingConnections.clear();
+    this.sessions.clear();
+    this.socketIdentities.clear();
+    this.externalSessionsByKey.clear();
+    this.wss.close();
+  }
+
+  private async closeSocketForShutdown(ws: WebSocketLike): Promise<void> {
+    if (ws.readyState === 3) return; // WebSocket.CLOSED
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        timer = setTimeout(() => {
+          try {
+            ws.terminate?.();
+            resolve();
+          } catch (error) {
+            reject(error);
+          }
+        }, SHUTDOWN_SOCKET_CLOSE_GRACE_MS);
+        ws.once("close", () => resolve());
+        ws.close();
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private sendToClient(ws: WebSocketLike, message: WSOutboundMessage): void {
+    this.sendMessageToSockets([ws], message, true);
+  }
+
+  private sendMessageToSockets(
+    sockets: Iterable<WebSocketLike>,
+    message: WSOutboundMessage,
+    reportRejection = false,
+  ): void {
+    const prepared = this.prepareJsonDelivery(sockets, message, reportRejection);
+    if (!prepared) return;
+    for (const ws of prepared.sockets) {
+      this.sendFrameToClient(ws, prepared.payload, prepared.bytes, () => {
+        this.runtimeMetrics.recordOutboundMessage(message, ws.bufferedAmount);
+      });
+    }
+  }
+
+  private prepareJsonDelivery(
+    sockets: Iterable<WebSocketLike>,
+    message: WSOutboundMessage,
+    reportRejection: boolean,
+  ): { sockets: WebSocketLike[]; payload: string; bytes: number } | null {
+    const writableSockets = [...sockets].filter((ws) => {
+      if (
+        message.type === "session" &&
+        this.sessions.get(ws)?.session.delivery.permits(ws, message.message) !== true
+      ) {
+        this.incrementRuntimeCounter("applicationJsonRejected");
+        // Legacy broadcasts intentionally exclude modern sockets. Targeted failures are bugs.
+        if (reportRejection)
+          this.logger.warn(
+            {
+              messageType: message.message.type,
+              status:
+                message.message.type === "status" ? message.message.payload.status : undefined,
+            },
+            "ws_application_delivery_denied",
+          );
+        return false;
+      }
+      return this.ensureOutboundCapacity(ws, 0);
+    });
+    if (writableSockets.length === 0) {
+      return null;
+    }
+
+    let payload: string;
+    try {
+      payload = JSON.stringify(message);
+    } catch (err) {
+      this.logger.warn({ err }, "ws_serialize_failed");
+      return null;
+    }
+
+    return { sockets: writableSockets, payload, bytes: outboundFrameByteLength(payload) };
+  }
+
+  private sendHelloResponse(
+    ws: WebSocketLike,
+    connection: SessionConnection,
+    hello: WSHelloMessage,
+  ): void {
+    // server_info goes out before chunking or a codec applies, as a plain text frame. The client
+    // learns our support from it, so it cannot decode an encoded server_info, and the relay E2EE
+    // downgrade check reads it as text. frame-compression.e2e.test.ts guards this.
+    this.sendToClient(ws, this.createServerInfoMessage(connection));
+    const transport = this.frameSocket(ws);
+    transport.enabled = hello.capabilities?.[CLIENT_CAPS.binaryChunkingV1] === true;
+    // COMPAT(frameCodecs): added in v0.20.0; older clients omit frame_codecs and stay uncompressed.
+    const clientCodecs = hello.capabilities?.[CLIENT_CAPS.frameCodecs];
+    transport.codec = Array.isArray(clientCodecs)
+      ? this.frameCodecs.find((codec) => clientCodecs.includes(codec.id))
+      : undefined;
+  }
+
+  private readonly frameCodecs: readonly FrameCodec[] = [createNodeDeflateRawCodec()];
+  private readonly frameSockets = new WeakMap<WebSocketLike, FrameTransport>();
+
+  private frameSocket(ws: WebSocketLike): FrameTransport {
+    let transport = this.frameSockets.get(ws);
+    if (!transport) {
+      transport = new FrameTransport({
+        frameBytes: ws.maxFrameBytes ?? 32 * 1024 * 1024,
+        supportsConcurrentWrites: ws.supportsConcurrentWrites,
+        onFailure: (err) =>
+          this.closePhysicalSocket({
+            ws,
+            logMessage: "Closing physical WebSocket after outbound framing failure",
+            logFields: { err },
+          }),
+        onProtocolError: () => {
+          ws.close(1002, "Invalid frame transport");
+        },
+        send: (frame, waitForDrain) => {
+          const params = {
+            socket: ws,
+            frame,
+            onHighWater: () => this.closeAtOutboundHighWater(ws),
+          };
+          if (waitForDrain)
+            return sendBoundedPhysicalFrameAndWait(params).then((sent) => {
+              if (!sent) throw new Error("Source is closed");
+              return undefined;
+            });
+          if (!sendBoundedPhysicalFrame(params)) throw new Error("Source is closed");
+        },
+        deliver: (frame) =>
+          this.handleRawMessage(ws, typeof frame === "string" ? frame : Buffer.from(frame)),
+      });
+      this.frameSockets.set(ws, transport);
+    }
+    return transport;
+  }
+
+  private socketBufferedAmount(ws: WebSocketLike): number | null {
+    const queued = this.frameSockets.get(ws)?.queuedByteLength ?? 0;
+    if (typeof ws.bufferedAmount === "number") return ws.bufferedAmount + queued;
+    return queued > 0 ? queued : null;
+  }
+
+  private sendSocketFrame(
+    ws: WebSocketLike,
+    frame: string | Uint8Array,
+    bytes: number,
+    waitForDrain = false,
+  ): Promise<void> {
+    const transport = this.frameSocket(ws);
+    const admittedBytes = transport.isWriting
+      ? bytes
+      : Math.min(bytes, ws.maxFrameBytes ?? 32 * 1024 * 1024);
+    if (!this.ensureOutboundCapacity(ws, admittedBytes))
+      return Promise.reject(new Error("Source is closed"));
+    return transport.send(frame, { waitForDrain, byteLength: bytes });
+  }
+
+  private async sendMessageToClientAndWait(
+    ws: WebSocketLike,
+    message: WSOutboundMessage,
+  ): Promise<void> {
+    const prepared = this.prepareJsonDelivery([ws], message, true);
+    if (!prepared) throw new Error("Source message delivery unavailable");
+    try {
+      await this.sendSocketFrame(ws, prepared.payload, prepared.bytes, true);
+      this.runtimeMetrics.recordOutboundMessage(message, ws.bufferedAmount);
+    } catch (err) {
+      this.logger.warn({ err }, "ws_send_failed");
+      throw err;
+    }
+  }
+
+  private sendBinaryToClient(ws: WebSocketLike, frame: Uint8Array, reportRejection = true): void {
+    if (!this.sessions.get(ws)?.session.delivery.permitsBinary(ws, frame)) {
+      this.incrementRuntimeCounter("applicationBinaryRejected");
+      if (reportRejection)
+        this.logger.warn({ bytes: frame.byteLength }, "ws_application_binary_delivery_denied");
+      return;
+    }
+    this.sendFrameToClient(ws, frame, outboundFrameByteLength(frame), () => {
+      this.runtimeMetrics.recordOutboundBinaryFrame(ws.bufferedAmount);
+    });
+  }
+
+  private async sendBinaryToClientAndWait(ws: WebSocketLike, frame: Uint8Array): Promise<void> {
+    if (!this.sessions.get(ws)?.session.delivery.permitsBinary(ws, frame)) {
+      this.incrementRuntimeCounter("applicationBinaryRejected");
+      this.logger.warn({ bytes: frame.byteLength }, "ws_application_binary_delivery_denied");
+      return;
+    }
+    try {
+      await this.sendSocketFrame(ws, frame, frame.byteLength, true);
+      this.runtimeMetrics.recordOutboundBinaryFrame(ws.bufferedAmount);
+    } catch (err) {
+      this.logger.warn({ err }, "ws_send_failed");
+      throw err;
+    }
+  }
+
+  private sendFrameToClient(
+    ws: WebSocketLike,
+    frame: string | Uint8Array,
+    frameBytes: number,
+    recordSent: () => void,
+  ): void {
+    try {
+      void this.sendSocketFrame(ws, frame, frameBytes).then(recordSent, (err) => {
+        this.logger.warn({ err }, "ws_send_failed");
+      });
+    } catch (err) {
+      this.logger.warn({ err }, "ws_send_failed");
+    }
+  }
+
+  private ensureOutboundCapacity(ws: WebSocketLike, frameBytes: number): boolean {
+    if (ws.readyState !== 1) return false;
+    if (
+      physicalSocketHasCapacity(
+        { bufferedAmount: this.socketBufferedAmount(ws) ?? undefined },
+        frameBytes,
+      )
+    )
+      return true;
+
+    this.closeAtOutboundHighWater(ws);
+    return false;
+  }
+
+  private closeAtOutboundHighWater(ws: WebSocketLike): void {
+    this.closePhysicalSocket({
+      ws,
+      logMessage: "Closing physical WebSocket at outbound high-water mark",
+      logFields: {
+        bufferedAmount: ws.bufferedAmount,
+        maxBufferedBytes: MAX_PHYSICAL_SOCKET_BUFFERED_BYTES,
+      },
+    });
+  }
+
+  private closePhysicalSocket(params: ClosePhysicalSocketParams): void {
+    const { ws, logMessage, logFields } = params;
+    this.applicationSocketLease.release(ws);
+    if (ws.readyState !== 1) {
+      return;
+    }
+    const identity = this.socketIdentities.get(ws);
+    this.logger.warn(
+      {
+        ...(identity ? toConnectionLogFields(identity) : {}),
+        ...logFields,
+      },
+      logMessage,
+    );
+    try {
+      // A close frame queues behind application data, so it cannot enforce a
+      // hard memory cutoff. Production transports expose terminate().
+      if (ws.terminate) {
+        ws.terminate();
+      } else {
+        ws.close();
+      }
+    } catch (err) {
+      this.logger.warn(
+        { err, ...(identity ? toConnectionLogFields(identity) : {}) },
+        "ws_close_failed",
+      );
+    }
+  }
+
+  private sendToConnection(connection: SessionConnection, message: WSOutboundMessage): void {
+    this.sendMessageToSockets(connection.sockets, message);
+  }
+
+  private sendBinaryToConnection(connection: SessionConnection, frame: Uint8Array): void {
+    for (const ws of connection.sockets) {
+      this.sendBinaryToClient(ws, frame, false);
+    }
+  }
+
+  private async attachSocket(
+    ws: WebSocketLike,
+    request?: unknown,
+    allowDuringStartup = false,
+    admission: SessionAdmission | null = null,
+  ): Promise<void> {
+    if (
+      this.connectionLifecycle === "stopping" ||
+      (this.connectionLifecycle === "starting" && !allowDuringStartup)
+    ) {
+      try {
+        ws.close(WS_CLOSE_SERVER_SHUTDOWN, "Server shutting down");
+      } catch {
+        // ignore close errors
+      }
+      return;
+    }
+
+    const requestMetadata = extractSocketRequestMetadata(request);
+    const identity = createWebSocketConnectionIdentity(requestMetadata);
+    if (requestMetadata.localEndpoint)
+      this.socketLocalEndpoints.set(ws, requestMetadata.localEndpoint);
+    this.socketIdentities.set(ws, identity);
+    const connectionLogger = this.logger.child(toConnectionLogFields(identity));
+
+    const pending: PendingConnection = {
+      connectionLogger,
+      helloTimeout: null,
+      identity,
+      admission,
+      authenticating: false,
+    };
+    const timeout = setTimeout(() => {
+      if (this.pendingConnections.get(ws) !== pending) {
+        return;
+      }
+      pending.helloTimeout = null;
+      this.pendingConnections.delete(ws);
+      pending.connectionLogger.warn(
+        { ...toConnectionLogFields(identity), timeoutMs: HELLO_TIMEOUT_MS },
+        "Closing connection due to missing hello",
+      );
+      try {
+        ws.close(WS_CLOSE_HELLO_TIMEOUT, "Hello timeout");
+      } catch {
+        // ignore close errors
+      }
+    }, HELLO_TIMEOUT_MS);
+    pending.helloTimeout = timeout;
+    (timeout as unknown as { unref?: () => void }).unref?.();
+
+    this.pendingConnections.set(ws, pending);
+    this.incrementRuntimeCounter("connectedAwaitingHello");
+    this.bindSocketHandlers(ws);
+
+    pending.connectionLogger.info(
+      {
+        ...toConnectionLogFields(identity),
+        totalPendingConnections: this.pendingConnections.size,
+      },
+      "Client connected; awaiting hello",
+    );
+  }
+
+  private createSessionConnection(params: {
+    ws: WebSocketLike;
+    clientId: string;
+    clientType: WSHelloMessage["clientType"];
+    clientInfo: NonNullable<WSHelloMessage["clientInfo"]> | null;
+    servesHostLink: boolean;
+    appVersion: string | null;
+    clientCapabilities: Record<string, unknown> | null;
+    connectionLogger: pino.Logger;
+    lifecycle: { kind: "reconnectable" } | { kind: "ephemeral-plugin"; pluginId: string };
+    admission: SessionAdmission;
+    identity: WebSocketConnectionIdentity;
+  }): SessionConnection {
+    const {
+      ws,
+      clientId,
+      clientType,
+      clientInfo,
+      servesHostLink,
+      appVersion,
+      clientCapabilities,
+      connectionLogger,
+      lifecycle,
+      admission,
+      identity,
+    } = params;
+    let connection: SessionConnection | null = null;
+
+    const session = this.createSocketSession({
+      principalId: admission.principalId,
+      clientId,
+      clientCapabilities,
+      permissions: admission.permissions,
+      sourceId:
+        lifecycle.kind === "ephemeral-plugin"
+          ? `plugin:${lifecycle.pluginId}`
+          : admission.principalId,
+      connectionLogger,
+      listConnectedClients: (options) =>
+        this.listConnectedClientsForSession(connection?.session ?? null, options),
+      getPasswordStatus: () => this.passwordStore.getStatus(),
+      setDaemonPassword: (input) => {
+        if (!connection) {
+          throw new Error("Session connection is not initialized");
+        }
+        return this.handleSessionSetDaemonPassword(connection, input);
+      },
+      onMessage: (msg) => {
+        if (!connection) {
+          return;
+        }
+        this.sendToConnection(connection, wrapSessionMessage(msg));
+      },
+      onMessageToSource: async (source, msg) => {
+        if (!connection || !connection.sockets.has(source as WebSocketLike)) {
+          return;
+        }
+        await this.sendMessageToClientAndWait(source as WebSocketLike, wrapSessionMessage(msg));
+      },
+      onBinaryMessage: (frame) => {
+        if (!connection) {
+          return;
+        }
+        this.sendBinaryToConnection(connection, frame);
+      },
+      onBinaryMessageToSource: async (source, frame) => {
+        if (!connection || !connection.sockets.has(source as WebSocketLike)) {
+          throw new Error("File transfer source socket is no longer attached");
+        }
+        await this.sendBinaryToClientAndWait(source as WebSocketLike, frame);
+      },
+      getTransportBufferedAmount: (source) => {
+        if (!connection) {
+          return null;
+        }
+        if (source) return this.socketBufferedAmount(source as WebSocketLike);
+        // Relay-attached sockets are a WebSocketLike that doesn't expose
+        // bufferedAmount. Return null when no socket gives a signal so the
+        // terminal fallback can't mistake "no signal" for "client keeping up";
+        // a direct ws reports its real buffered bytes (0 when drained).
+        let maxBuffered: number | null = null;
+        for (const socket of connection.sockets) {
+          const buffered = this.socketBufferedAmount(socket);
+          if (buffered !== null) maxBuffered = Math.max(maxBuffered ?? 0, buffered);
+        }
+        return maxBuffered;
+      },
+      onLifecycleIntent: (intent) => {
+        this.onLifecycleIntent?.(intent);
+      },
+    });
+
+    const base: SessionConnectionBase = {
+      session,
+      principalId: admission.principalId,
+      authMethod: admission.authMethod ?? "unprotected",
+      sessionKey: sessionConnectionKey(
+        admission.principalId,
+        clientId,
+        admission.authMethod ?? "unprotected",
+      ),
+      clientId,
+      clientType,
+      clientInfo,
+      servesHostLink,
+      appVersion,
+      clientCapabilities,
+      connectedAt: new Date().toISOString(),
+      viaSessionId: this.socketViaSessionIds.get(ws) ?? null,
+      lastIdentity: this.toConnectedClientIdentity(ws, identity),
+      connectionLogger,
+      sockets: new Set([ws]),
+    };
+    connection =
+      lifecycle.kind === "ephemeral-plugin"
+        ? { ...base, lifecycle: "ephemeral-plugin", pluginId: lifecycle.pluginId }
+        : { ...base, lifecycle: "reconnectable", externalDisconnectCleanupTimeout: null };
+    session.updateClientCapabilities(clientCapabilities, ws);
+    return connection;
+  }
+
+  private createSocketSession(options: SocketSessionOptions): Session {
+    return new Session({
+      connectedHosts: this.connectedHosts,
+      getConnectedHostBufferedAmount: () => {
+        let total = 0;
+        for (const socket of this.sessions.keys()) {
+          if (socket instanceof VirtualHostSocket) continue;
+          const buffered = this.socketBufferedAmount(socket);
+          if (buffered === null) return null;
+          total += buffered;
+        }
+        return total;
+      },
+      sourceId: options.sourceId,
+      clientId: options.clientId,
+      clientCapabilities: options.clientCapabilities,
+      permissions: options.permissions,
+      onMessage: options.onMessage,
+      onMessageToSource: options.onMessageToSource,
+      onBinaryMessage: options.onBinaryMessage,
+      onBinaryMessageToSource: options.onBinaryMessageToSource,
+      getTransportBufferedAmount: options.getTransportBufferedAmount,
+      onLifecycleIntent: options.onLifecycleIntent,
+      logger: options.connectionLogger.child({ module: "session" }),
+      publishWorkspaceArchiveUpdates: (workspaceIds) => this.publishWorkspaceUpdates(workspaceIds),
+      onWorkspaceRecovered: async (workspace) => {
+        await Promise.all(
+          this.listSessions().map((activeSession) =>
+            activeSession.refreshRecoveredWorkspaceForExternalMutation(workspace),
+          ),
+        );
+      },
+      renHome: this.renHome,
+      worktreesRoot: this.worktreesRoot,
+      agentManager: this.agentManager,
+      agentStorage: this.agentStorage,
+      messageReceipts: this.messageReceipts,
+      agentMessages: this.agentMessages,
+      agentQueue: this.agentQueue,
+      projectConfigStore: this.projectConfigStore,
+      mainCheckoutAutoUpdate: this.mainCheckoutAutoUpdate,
+      creationService: this.creationService,
+      projectRegistry: this.projectRegistry,
+      workspaceRegistry: this.workspaceRegistry,
+      workspaceBaseBranch: this.workspaceBaseBranch,
+      directorySync: this.directorySync,
+      scheduleService: this.scheduleService,
+      checkoutDiffManager: this.checkoutDiffManager,
+      github: this.github,
+      workspaceGitService: this.workspaceGitService,
+      workspaceRuntimeStore: this.workspaceRuntimeStore,
+      workspaceAutoName: this.workspaceAutoName,
+      daemonConfigStore: this.daemonConfigStore,
+      pluginRuntime: this.pluginRuntime,
+      mcpBaseUrl: this.mcpBaseUrl,
+      speechModels: this.speech,
+      terminalManager: this.terminalManager,
+      providerSnapshotManager: this.providerSnapshotManager,
+      workspaceSetupObservation: this.workspaceSetupObservation,
+      workspaceSetupRuntime: this.workspaceSetupRuntime,
+      workspaceArchiveOperations: this.workspaceArchiveOperations,
+      createWorkspaceArchive: this.createWorkspaceArchive,
+      onBranchChanged: this.onBranchChanged ?? undefined,
+      dictation:
+        this.dictation || this.speech
+          ? {
+              finalTimeoutMs: this.dictation?.finalTimeoutMs,
+              stt: () => this.speech?.resolveDictationStt() ?? null,
+              getSpeechReadiness: () => this.speech!.getReadiness(),
+              downloadMissingSpeechModels: () => this.speech!.downloadMissingLocalModels(),
+            }
+          : undefined,
+      serverId: this.serverId,
+      daemonVersion: this.daemonVersion,
+      daemonRuntimeConfig: this.daemonRuntimeConfig,
+      getWebSocketRuntimeMetrics: () => this.lastRuntimeMetricsSnapshot,
+      listConnectedClients: options.listConnectedClients,
+      getPasswordStatus: options.getPasswordStatus,
+      setDaemonPassword: options.setDaemonPassword,
+    });
+  }
+
+  private toConnectedClientIdentity(
+    ws: WebSocketLike,
+    identity: WebSocketConnectionIdentity | undefined,
+  ): ConnectedClientIdentity | null {
+    if (!identity) return null;
+    const localEndpoint = this.socketLocalEndpoints.get(ws);
+    return {
+      transport: identity.transport,
+      peer: identity.peer,
+      ...(identity.userAgent ? { userAgent: identity.userAgent } : {}),
+      ...(identity.remoteAddress ? { remoteAddress: identity.remoteAddress } : {}),
+      ...(localEndpoint ? { localEndpoint } : {}),
+    };
+  }
+
+  private listConnectedClientsForSession(
+    callerSession: Session | null,
+    options?: { includeInternal?: boolean },
+  ) {
+    const allConnections = new Set<SessionConnection>([
+      ...this.sessions.values(),
+      ...this.externalSessionsByKey.values(),
+    ]);
+
+    const records: ConnectedClientRecord[] = [];
+    for (const connection of allConnections) {
+      let servesHostLink = connection.servesHostLink;
+      let identity = connection.lastIdentity;
+      let liveViaSessionId: string | null = null;
+      for (const socket of connection.sockets) {
+        if (this.hostLinks.has(socket)) servesHostLink = true;
+        if (!liveViaSessionId) {
+          liveViaSessionId = this.socketViaSessionIds.get(socket) ?? null;
+        }
+        const current = this.toConnectedClientIdentity(socket, this.socketIdentities.get(socket));
+        if (current) identity = current;
+      }
+      const viaSessionId = connection.sockets.size > 0 ? liveViaSessionId : connection.viaSessionId;
+      records.push({
+        sessionId: connection.session.getSessionId(),
+        clientId: connection.clientId,
+        principalId: connection.principalId,
+        authMethod: connection.authMethod,
+        clientType: connection.clientType,
+        clientInfo: connection.clientInfo,
+        appVersion: connection.appVersion,
+        permissions: connection.session.getPermissions(),
+        connectedAt: connection.connectedAt,
+        socketCount: connection.sockets.size,
+        isCurrentSession: callerSession !== null && connection.session === callerSession,
+        isEphemeralPlugin: connection.lifecycle === "ephemeral-plugin",
+        pluginId: connection.lifecycle === "ephemeral-plugin" ? connection.pluginId : null,
+        viaSessionId,
+        servesHostLink,
+        identity,
+      });
+    }
+
+    return buildConnectedClientsSnapshot(records, {
+      includeInternal: options?.includeInternal === true,
+      isTailscaleEndpoint: (localEndpoint) =>
+        this.daemonRuntimeConfig?.isTailscaleEndpoint?.(localEndpoint) === true,
+    });
+  }
+
+  private clearPendingConnection(ws: WebSocketLike): PendingConnection | null {
+    const pending = this.pendingConnections.get(ws);
+    if (!pending) {
+      return null;
+    }
+    if (pending.helloTimeout) {
+      clearTimeout(pending.helloTimeout);
+      pending.helloTimeout = null;
+    }
+    this.pendingConnections.delete(ws);
+    return pending;
+  }
+
+  private async handleHello(params: {
+    ws: WebSocketLike;
+    message: WSHelloMessage;
+    pending: PendingConnection;
+  }): Promise<void> {
+    const { ws, message, pending } = params;
+
+    if (message.protocolVersion < 1) {
+      this.clearPendingConnection(ws);
+      pending.connectionLogger.warn(
+        {
+          receivedProtocolVersion: message.protocolVersion,
+          expectedProtocolVersion: WS_PROTOCOL_VERSION,
+        },
+        "Rejected hello due to protocol version mismatch",
+      );
+      await this.rejectHello(ws, message, { reason: "incompatible_protocol", accepts: [] });
+      return;
+    }
+
+    pending.authenticating = true;
+    if (!pending.admission && !(await this.admitPendingHello(ws, message, pending))) return;
+
+    const clientId = message.clientId.trim();
+    if (clientId.length === 0) {
+      this.clearPendingConnection(ws);
+      pending.connectionLogger.warn("Rejected hello with empty clientId");
+      try {
+        ws.close(WS_CLOSE_INVALID_HELLO, "Invalid hello");
+      } catch {
+        // ignore close errors
+      }
+      return;
+    }
+
+    const pluginId = this.pluginSocketIds.get(ws);
+    const expectedPluginClientId = pluginId ? createPluginClientId(pluginId) : null;
+    if (
+      (expectedPluginClientId !== null && clientId !== expectedPluginClientId) ||
+      (expectedPluginClientId === null && isPluginClientId(clientId))
+    ) {
+      this.clearPendingConnection(ws);
+      pending.connectionLogger.warn({ clientId }, "Rejected reserved plugin clientId");
+      ws.close(WS_CLOSE_INVALID_HELLO, "Invalid plugin clientId");
+      return;
+    }
+
+    this.clearPendingConnection(ws);
+    const admitted = applySessionPermissionCeiling(pending.admission, message.sessionPermissions);
+    pending.admission = admitted;
+    pending.identity.clientId = clientId;
+    if (message.appVersion) {
+      pending.identity.appVersion = message.appVersion;
+    }
+    const sessionKey = sessionConnectionKey(
+      admitted.principalId,
+      clientId,
+      admitted.authMethod ?? "unprotected",
+    );
+    const existing = pluginId ? undefined : this.externalSessionsByKey.get(sessionKey);
+    if (existing) {
+      this.resumeSession({ ws, message, pending, existing });
+      return;
+    }
+
+    const connectionLogger = pending.connectionLogger.child({ clientId });
+    this.incrementRuntimeCounter("helloNew");
+    const connection = this.createSessionConnection({
+      ws,
+      clientId,
+      clientType: message.clientType,
+      clientInfo: message.clientInfo ?? null,
+      servesHostLink: message.hostLink === true,
+      appVersion: message.appVersion ?? null,
+      clientCapabilities: message.capabilities ?? null,
+      connectionLogger,
+      lifecycle: pluginId ? { kind: "ephemeral-plugin", pluginId } : { kind: "reconnectable" },
+      admission: admitted,
+      identity: pending.identity,
+    });
+    connection.permissionCeiling = message.sessionPermissions;
+    connection.session.setRouted(message.routed === true);
+    this.assignHostSource(connection, message, admitted.principalId, pluginId);
+    this.sessions.set(ws, connection);
+    if (connection.lifecycle === "reconnectable") {
+      this.externalSessionsByKey.set(sessionKey, connection);
+    }
+    pending.identity.sessionId = connection.session.getSessionId();
+    this.sendHelloResponse(ws, connection, message);
+    connection.connectionLogger.info(
+      {
+        ...toConnectionLogFields(pending.identity),
+        resumed: false,
+        totalSessions: this.sessions.size,
+      },
+      "Client connected via hello",
+    );
+  }
+
+  private handleHelloSafely(params: {
+    ws: WebSocketLike;
+    message: WSHelloMessage;
+    pending: PendingConnection;
+  }): Promise<void> {
+    return this.handleHello(params).catch((error: unknown) => {
+      try {
+        this.handleRawMessageError({
+          ws: params.ws,
+          data: "",
+          error,
+          log: params.pending.connectionLogger,
+        });
+      } catch {
+        // The error reporter must not turn a connection failure into a process failure.
+      } finally {
+        try {
+          params.ws.close(WS_CLOSE_INVALID_HELLO, "Invalid hello");
+        } catch {
+          // The transport may already be closed.
+        }
+      }
+    });
+  }
+
+  private async admitPendingHello(
+    ws: WebSocketLike,
+    message: WSHelloMessage,
+    pending: PendingConnection,
+  ): Promise<boolean> {
+    if (pending.admission) return true;
+    try {
+      const versionBefore = this.passwordStore.getVersion();
+      const resolved = await resolveSessionAdmission({
+        credential: message.auth,
+        passwordHash: this.passwordStore.getPasswordHash(),
+        verifyPassword: (candidate) => this.passwordStore.verify(candidate),
+      });
+      if (this.pendingConnections.get(ws) !== pending) return false;
+      if ("rejection" in resolved) {
+        this.clearPendingConnection(ws);
+        if (resolved.rejection === "throttled") {
+          this.closeThrottledHello(ws);
+        } else {
+          await this.rejectHello(ws, message, {
+            reason: resolved.rejection,
+            accepts: ["password"],
+          });
+        }
+        return false;
+      }
+      if (
+        resolved.admission.authMethod !== "local_credential" &&
+        this.passwordStore.getVersion() !== versionBefore &&
+        this.passwordStore.getPasswordHash()
+      ) {
+        this.clearPendingConnection(ws);
+        await this.rejectHello(ws, message, {
+          reason: message.auth ? "incorrect_password" : "password_required",
+          accepts: ["password"],
+        });
+        return false;
+      }
+      pending.admission = resolved.admission;
+      return true;
+    } catch (error) {
+      pending.connectionLogger.error({ err: error }, "Failed to resolve hello credential");
+      if (this.pendingConnections.get(ws) === pending) {
+        this.clearPendingConnection(ws);
+        await this.rejectHello(ws, message, {
+          reason: "incorrect_password",
+          accepts: ["password"],
+        });
+      }
+      return false;
+    }
+  }
+
+  private closeThrottledHello(ws: WebSocketLike): void {
+    try {
+      ws.close(WS_CLOSE_TRY_AGAIN_LATER, "Too many password attempts");
+    } catch {
+      // Ignore a transport that closed while the rejection was sent.
+    }
+  }
+
+  private async rejectHello(
+    ws: WebSocketLike,
+    hello: WSHelloMessage,
+    rejection: HelloRejectionSpec,
+  ): Promise<void> {
+    const frame = formatHelloRejectedFrame(hello, rejection);
+    if (frame) {
+      try {
+        await ws.send(JSON.stringify(frame));
+      } catch {
+        // The close reason remains the compatibility signal.
+      }
+    }
+    const closeReason = closeReasonForHelloRejection(rejection.reason);
+    try {
+      ws.close(
+        rejection.reason === "incompatible_protocol"
+          ? WS_CLOSE_INCOMPATIBLE_PROTOCOL
+          : WS_CLOSE_DAEMON_AUTH_FAILED,
+        closeReason,
+      );
+    } catch {
+      // Ignore a transport that closed while the rejection was sent.
+    }
+  }
+
+  private resumeSession(params: {
+    ws: WebSocketLike;
+    message: WSHelloMessage;
+    pending: PendingConnection;
+    existing: ReconnectableSessionConnection;
+  }): void {
+    const { ws, message, pending, existing } = params;
+    this.incrementRuntimeCounter("helloResumed");
+    if (existing.externalDisconnectCleanupTimeout) {
+      clearTimeout(existing.externalDisconnectCleanupTimeout);
+      existing.externalDisconnectCleanupTimeout = null;
+    }
+    for (const socket of existing.sockets) {
+      this.hostLinks.get(socket)?.close("permission_denied");
+      this.hostLinks.delete(socket);
+    }
+    existing.permissionCeiling = message.sessionPermissions;
+    existing.authMethod = pending.admission?.authMethod ?? existing.authMethod;
+    existing.clientType = message.clientType;
+    if (message.clientInfo) existing.clientInfo = message.clientInfo;
+    if (message.hostLink) existing.servesHostLink = true;
+    existing.viaSessionId = this.socketViaSessionIds.get(ws) ?? null;
+    existing.lastIdentity = this.toConnectedClientIdentity(ws, pending.identity);
+    existing.session.setPermissions(pending.admission!.permissions);
+    existing.session.setRouted(message.routed === true);
+    this.assignHostSource(existing, message, pending.admission!.principalId);
+    const newAppVersion = message.appVersion ?? null;
+    if (newAppVersion && newAppVersion !== existing.appVersion) {
+      existing.appVersion = newAppVersion;
+    }
+    const newClientCapabilities = message.capabilities ?? null;
+    // COMPAT(selectiveAgentTimeline): added in v0.1.106. Every capable resumed
+    // hello resets membership before server_info so stale retained-session
+    // state cannot leak. Remove after 2027-01-12.
+    existing.session.updateClientCapabilities(newClientCapabilities, ws);
+    if (
+      JSON.stringify(existing.clientCapabilities ?? null) !==
+      JSON.stringify(newClientCapabilities ?? null)
+    ) {
+      existing.clientCapabilities = newClientCapabilities;
+    }
+    existing.sockets.add(ws);
+    this.sessions.set(ws, existing);
+    pending.identity.sessionId = existing.session.getSessionId();
+    this.sendHelloResponse(ws, existing, message);
+    pending.connectionLogger.info(
+      {
+        ...toConnectionLogFields(pending.identity),
+        resumed: true,
+        totalSessions: this.sessions.size,
+      },
+      "Client connected via hello",
+    );
+  }
+
+  private assignHostSource(
+    connection: SessionConnection,
+    hello: WSHelloMessage,
+    principalId: string,
+    pluginId?: string,
+  ): void {
+    if (pluginId) return;
+    const producer = hello.producer;
+    const sourceId =
+      hello.routed && producer
+        ? `route:${[principalId, producer.serverId, producer.sourceId].map(encodeURIComponent).join(":")}`
+        : principalId;
+    connection.session.setHostSource(sourceId);
+  }
+
+  private buildServerInfoStatusPayload(connection: SessionConnection): ServerInfoStatusPayload {
+    const session = connection.session;
+    const passwordStatus = this.passwordStore.getStatus();
+    return {
+      status: "server_info",
+      protocolVersion: WS_PROTOCOL_VERSION,
+      serverId: this.serverId,
+      hostname: getHostName(),
+      version: this.daemonVersion,
+      ...renServerInfo(),
+      sourceId: session.getHostSourceId(),
+      permissions: session.getPermissions(),
+      passwordConfigured: passwordStatus.configured,
+      passwordManagedByEnv: passwordStatus.managedByEnv,
+      localCredentialAuth: connection.authMethod === "local_credential",
+      ...(this.serverCapabilities ? { capabilities: this.serverCapabilities } : {}),
+      features: {
+        connectedHosts: true,
+        hostMultiplexing: true,
+        usageSetting: true,
+        usageSources: true,
+        // COMPAT(daemonToolsConfig): added in v0.18.2, remove gate after 2027-06-01.
+        daemonToolsConfig: true,
+        providerInstallation: true,
+        ownedSubscriptions: true,
+        entityMetadata: true,
+        binaryChunkingV1: true,
+        ...(this.frameCodecs.length > 0
+          ? { frameCodecs: this.frameCodecs.map((codec) => codec.id) }
+          : {}),
+        workspaceRequestReceipts: true,
+        // COMPAT(toolPolicyEvaluation): added in v0.21.0; remove gate after 2027-06-08.
+        toolPolicyEvaluation: true,
+        backgroundWorkspaces: true,
+        // COMPAT(backgroundAgents): added in v0.15.0; remove gate after 2027-05-03.
+        backgroundAgents: true,
+        workspaceBaseBranch: true,
+        // COMPAT(directorySync): added in v0.3.x, remove gate after 2027-02-12.
+        directorySync: true,
+        // COMPAT(discoveryQuery): added in v0.20.x, remove gate after 2027-06-06.
+        discoveryQuery: true,
+        terminalCollection: true,
+        // COMPAT(workspaceSetupRun): added in v0.7.3, remove gate after 2027-09-02.
+        workspaceSetupRun: true,
+        workspaceSetupObservation: true,
+        workspaceSortTimes: true,
+        // COMPAT(providersSnapshot): keep optional until all clients rely on snapshot flow.
+        providersSnapshot: true,
+        // COMPAT(providersSnapshotCwd): added in v0.3.2, remove gate after 2027-02-10.
+        providersSnapshotCwd: true,
+        // COMPAT(daemonStatusRpc): added in v0.1.76, remove gate after 2026-11-18.
+        daemonStatusRpc: true,
+        // COMPAT(daemonConfigReload): added in v0.4.0, remove gate after 2027-02-14.
+        daemonConfigReload: true,
+        // COMPAT(connectedClients): added in v0.19.0, remove gate after 2027-06-01.
+        connectedClients: true,
+        // COMPAT(speechSettings): added in v0.12.0, remove gate after 2027-04-18.
+        speechSettings: true,
+        // COMPAT(plugins): added in v0.3.0, remove gate after 2027-08-07.
+        plugins: true,
+        pluginManagement: true,
+        // COMPAT(pluginRequired): added in v0.20.4, remove gate after 2027-06-09.
+        pluginRequired: true,
+        pluginGitManagement: true,
+        pluginSourceInstallation: true,
+        pluginSourceUpdates: true,
+        pluginLogs: true,
+        pluginSettings: true,
+        pluginTimelineItems: true,
+        // COMPAT(pluginSubscriptions): added in v0.15.0, remove gate after 2027-05-02.
+        pluginSubscriptions: true,
+        // COMPAT(pluginNotifications): added in v0.18.0, remove gate after 2027-06-01.
+        pluginNotifications: true,
+        // COMPAT(usageReportUpdates): added in v0.18.2, remove gate after 2027-05-27.
+        usageReportUpdates: true,
+        // COMPAT(skillManagement): added in v0.4.0, remove gate after 2027-08-16.
+        skillManagement: true,
+        // COMPAT(idleRuntimeCleanupSetting): added in v0.13.0, remove gate after 2027-04-26.
+        idleRuntimeCleanupSetting: true,
+        // COMPAT(metadataGenerationInstructions): added in v0.18.0, remove gate after 2027-06-01.
+        metadataGenerationInstructions: true,
+        // COMPAT(terminalRestoreModes): added in v0.1.81, remove gate after 2026-11-23.
+        "terminal-restore-modes": true,
+        // COMPAT(terminalInputModeReplay): added in v0.2.6, remove gate after 2027-02-02.
+        "terminal-input-mode-replay": true,
+        // COMPAT(terminalSizeOwnership): added in v0.2.6, remove gate after 2027-02-02.
+        "terminal-size-ownership": true,
+        // COMPAT(terminalPaletteOwnership): added in v0.18.0, remove gate after 2027-06-01.
+        "terminal-palette-ownership": true,
+        // COMPAT(terminalGraphemeWidths): added in v0.15.0, remove gate after 2027-05-01.
+        "terminal-grapheme-widths": true,
+        workspaceTerminals: true,
+        // COMPAT(rewind): added in v0.1.X, drop the gate when floor >= v0.1.X.
+        rewind: true,
+        // COMPAT(timelineRewindOperations): added in v0.18.0, remove gate after 2027-05-25.
+        timelineRewindOperations: true,
+        // COMPAT(providerSwitching): added in v0.18.0, remove gate after 2027-05-25.
+        providerSwitching: true,
+        // COMPAT(agentHistorySearch): added in v0.3.0, remove gate after 2027-02-07.
+        agentHistorySearch: true,
+        // COMPAT(workspaceMultiplicity): added in v0.1.97, drop the gate when floor >= v0.1.97
+        workspaceMultiplicity: true,
+        // COMPAT(projectRemove): added in v0.1.97, drop the gate when floor >= v0.1.97.
+        projectRemove: true,
+        // COMPAT(projectAdd): added in v0.1.97, drop the gate when floor >= v0.1.97.
+        projectAdd: true,
+        // COMPAT(projectList): added in v0.2.4, drop the gate when floor >= v0.2.4.
+        projectList: true,
+        // COMPAT(worktreeRestore): keep through 2027-01-11 for clients older than v0.1.105.
+        worktreeRestore: true,
+        // COMPAT(workspaceRecovery): added in v0.1.105, remove after 2027-01-11 once daemon floor >= v0.1.105.
+        workspaceRecovery: true,
+        // COMPAT(workspaceArchiveList): added in v0.21.0, remove gate after 2027-06-07.
+        workspaceArchiveList: true,
+        // COMPAT(archivedAgentsFilter): added in v0.21.0, remove gate after 2027-06-08.
+        archivedAgentsFilter: true,
+        // COMPAT(agentDetach): added in v0.1.98, remove gate after 2026-12-19 once daemon floor >= v0.1.98.
+        agentDetach: true,
+        // COMPAT(agentThinkingUpdate): added in v0.2.4, remove gate after 2027-01-28.
+        agentThinkingUpdate: true,
+        // COMPAT(daemonDiagnostics): added in v0.1.100, remove gate after 2026-12-25 once daemon floor >= v0.1.100.
+        daemonDiagnostics: true,
+        // COMPAT(terminalsSurviveRestart): added in v0.12.0, remove gate after 2027-04-21.
+        terminalsSurviveRestart: true,
+        // COMPAT(agentForkContext): added in v0.1.102, remove gate after 2026-12-28.
+        agentForkContext: true,
+        // COMPAT(agentForkContextCursor): added in v0.1.108, remove gate after 2027-01-14.
+        agentForkContextCursor: true,
+        // COMPAT(providerSubagents): added in v0.1.107, remove gate after 2027-01-12.
+        providerSubagents: true,
+        // COMPAT(agentBackgroundWork): added after v0.11.0-beta.5, remove gate after 2027-04-06.
+        agentBackgroundWork: true,
+        // COMPAT(agentBackgroundWorkStop): added after v0.15.0, remove after 2027-05-03.
+        agentBackgroundWorkStop: true,
+        // COMPAT(projectedSubagentTimeline): added after v0.8.0, remove gates after 2027-03-14; retain advertisement.
+        projectedSubagentTimeline: true,
+        wholeTurnTimeline: true,
+        // COMPAT(providerSubagentNesting): added in v0.7, remove gate after 2027-03-04.
+        providerSubagentNesting: true,
+        // COMPAT(projectGithubClone): added in v0.1.108, remove gate after 2027-01-15.
+        projectGithubClone: true,
+        // COMPAT(workspaceGithubRepositorySearch): added in v0.1.108, remove gate after 2027-01-15.
+        workspaceGithubRepositorySearch: true,
+        // COMPAT(projectCreateDirectory): added in v0.1.108, remove gate after 2027-01-15.
+        projectCreateDirectory: true,
+        // COMPAT(commitsList): added in v0.1.110, remove gate after 2027-01-16.
+        commitsList: true,
+        // COMPAT(commitBaseClassification): added in v0.2.0, remove gate after 2027-01-23.
+        commitBaseClassification: true,
+        // COMPAT(providerRemoval): added in v0.1.105, drop the gate when floor >= v0.1.105.
+        providerRemoval: true,
+        hopliteProvider: this.providerSnapshotManager.supportsConfigRequiredProvider("hoplite"),
+        // COMPAT(fxProvider): added after v0.15.3, remove after 2027-05-09 once host floor includes the bundled adapter.
+        fxProvider: this.providerSnapshotManager.supportsConfigRequiredProvider("fx"),
+        // COMPAT(gooseProvider): added in v0.17.0, remove after 2027-05-20 once host floor includes the bundled adapter.
+        gooseProvider: this.providerSnapshotManager.supportsConfigRequiredProvider("goose"),
+        // COMPAT(hermesProvider): added in v0.17.4, remove after 2027-05-23 once host floor includes the bundled adapter.
+        hermesProvider: this.providerSnapshotManager.supportsConfigRequiredProvider("hermes"),
+        // COMPAT(importSessionWorkspaceTarget): added in v0.1.110, remove gate after 2027-01-16.
+        importSessionWorkspaceTarget: true,
+        // COMPAT(importSessionSearch): added in v0.7.3, remove gate after 2027-03-02.
+        importSessionSearch: true,
+        // COMPAT(selectiveAgentTimeline): added in v0.1.106, remove after 2027-01-12.
+        selectiveAgentTimeline: true,
+        // COMPAT(timelineFreshnessCheck): added after v0.15.3, remove after 2027-05-09.
+        timelineFreshnessCheck: true,
+        explicitEventSubscriptions: true,
+        // COMPAT(canonicalSubmittedPrompts): added in v0.2.6, remove gate after 2027-01-30.
+        canonicalSubmittedPrompts: true,
+        agentMessageProvenance: true,
+        agentMessageBatching: true,
+        // COMPAT(agentActiveTurnBehaviors): added in v0.17.2, remove gate after 2027-05-22.
+        agentActiveTurnBehaviors: true,
+        // COMPAT(nonAgentMessageQueue): added in v0.18.2, remove gate after 2027-06-01.
+        nonAgentMessageQueue: true,
+        // COMPAT(agentMessageQueue): added in v0.18.2, remove gate after 2027-06-01.
+        agentMessageQueue: true,
+        // COMPAT(stableProjectIdentity): added in v0.1.109, remove gate after 2027-01-15.
+        stableProjectIdentity: true,
+        checkoutDiffAll: true,
+        // COMPAT(agentProfiles): added in v0.3.2, remove gate after 2027-02-11.
+        agentProfiles: true,
+        // COMPAT(agentConfigApply): added in v0.3.2, remove gate after 2027-02-11.
+        agentConfigApply: true,
+        // COMPAT(providerShownModels): added in v0.18.1, remove gate after 2027-05-28.
+        providerShownModels: true,
+        // COMPAT(uploadedImageAttachments): added in v0.18.2, remove gate after 2027-06-01.
+        uploadedImageAttachments: true,
+        // COMPAT(daemonPasswordManagement): added in v0.19.x, remove gate after 2027-06-15.
+        daemonPasswordManagement: true,
+        // COMPAT(projectlessWorkspaces): added in v0.22.0, remove gate after 2027-06-10.
+        projectlessWorkspaces: true,
+        // COMPAT(workspaceArchiveWarnings): added in v0.22.0, remove gate after 2027-06-15.
+        workspaceArchiveWarnings: true,
+      },
+    };
+  }
+
+  private createServerInfoMessage(connection: SessionConnection): WSOutboundMessage {
+    return {
+      type: "session",
+      message: {
+        type: "status",
+        payload: this.buildServerInfoStatusPayload(connection),
+      },
+    };
+  }
+
+  private createDaemonConfigChangedMessage(config: MutableDaemonConfig): WSOutboundMessage {
+    return wrapSessionMessage({
+      type: "status",
+      payload: {
+        status: "daemon_config_changed",
+        config,
+      },
+    });
+  }
+
+  private broadcastServerInfoUpdate(): void {
+    for (const connection of new Set(this.sessions.values())) {
+      if (
+        ![...connection.sockets].some((socket) =>
+          connection.session.wantsSourceEvent(socket, "status.server_info"),
+        )
+      )
+        continue;
+      connection.session.publish({
+        type: "status",
+        payload: this.buildServerInfoStatusPayload(connection),
+      });
+    }
+  }
+
+  private broadcastCapabilitiesUpdate(): void {
+    this.broadcastServerInfoUpdate();
+  }
+
+  private async handleSessionSetDaemonPassword(
+    connection: SessionConnection,
+    input: { password: string | null; currentPassword?: string },
+  ): Promise<{ passwordConfigured: boolean; disconnectedSessionCount: number }> {
+    const result = await this.passwordStore.setPassword({
+      password: input.password,
+      currentPassword: input.currentPassword,
+      isLocalCredential: connection.authMethod === "local_credential",
+    });
+    if (!result.changed) {
+      return {
+        passwordConfigured: result.passwordConfigured,
+        disconnectedSessionCount: 0,
+      };
+    }
+    if (result.passwordConfigured) {
+      const disconnectedSessionCount = await this.evictSessionsAfterPasswordChange({
+        exceptSessionId: connection.session.getSessionId(),
+        closeReason: result.previousConfigured ? "Incorrect password" : "Password required",
+      });
+      return {
+        passwordConfigured: true,
+        disconnectedSessionCount,
+      };
+    }
+    this.broadcastServerInfoUpdate();
+    return {
+      passwordConfigured: false,
+      disconnectedSessionCount: 0,
+    };
+  }
+
+  private resolvePasswordStore(
+    auth: DaemonAuthConfig | undefined,
+    daemonConfigStore: DaemonConfigStore,
+  ): DaemonPasswordStore {
+    return (
+      auth?.passwordStore ??
+      new DaemonPasswordStore({
+        initialHash: auth?.password,
+        managedByEnv: auth?.managedByEnv === true,
+        persistHash: (hash) => daemonConfigStore.persistAuthPasswordHash(hash),
+      })
+    );
+  }
+
+  private bindPasswordReloadListener(): () => void {
+    return this.passwordStore.onChange((event) => {
+      if (event.source !== "reload") return;
+      if (event.configured) {
+        void this.evictSessionsAfterPasswordChange({
+          closeReason: event.previousConfigured ? "Incorrect password" : "Password required",
+        });
+      } else {
+        this.broadcastServerInfoUpdate();
+      }
+    });
+  }
+
+  public async evictSessionsAfterPasswordChange(options: {
+    exceptSessionId?: string;
+    closeReason: "Password required" | "Incorrect password";
+  }): Promise<number> {
+    this.evictPendingNonLocalConnections(options.closeReason);
+
+    const uniqueConnections = new Set<SessionConnection>([
+      ...this.sessions.values(),
+      ...this.externalSessionsByKey.values(),
+    ]);
+
+    const evictedConnections = [...uniqueConnections].filter(
+      (connection) =>
+        !this.shouldPreserveSessionOnPasswordChange(connection, options.exceptSessionId),
+    );
+
+    for (const connection of evictedConnections) {
+      await this.evictConnectionAfterPasswordChange(connection, options.closeReason);
+    }
+
+    this.broadcastServerInfoUpdate();
+    return evictedConnections.length;
+  }
+
+  private evictPendingNonLocalConnections(
+    closeReason: "Password required" | "Incorrect password",
+  ): void {
+    // Drop in-flight non-local handshakes so they cannot race past the password change.
+    for (const [ws, pending] of Array.from(this.pendingConnections.entries())) {
+      if (
+        pending.admission?.authMethod === "local_credential" ||
+        this.pluginSocketIds.has(ws)
+      ) {
+        continue;
+      }
+      this.clearPendingConnection(ws);
+      this.socketIdentities.delete(ws);
+      this.applicationSocketLease.release(ws);
+      try {
+        ws.close(WS_CLOSE_DAEMON_AUTH_FAILED, closeReason);
+      } catch {
+        // ignore close errors on already-closing sockets
+      }
+    }
+  }
+
+  private shouldPreserveSessionOnPasswordChange(
+    connection: SessionConnection,
+    exceptSessionId: string | undefined,
+  ): boolean {
+    return (
+      connection.session.getSessionId() === exceptSessionId ||
+      connection.authMethod === "local_credential" ||
+      connection.lifecycle === "ephemeral-plugin"
+    );
+  }
+
+  private async evictConnectionAfterPasswordChange(
+    connection: SessionConnection,
+    closeReason: "Password required" | "Incorrect password",
+  ): Promise<void> {
+    if (connection.lifecycle === "reconnectable") {
+      if (connection.externalDisconnectCleanupTimeout) {
+        clearTimeout(connection.externalDisconnectCleanupTimeout);
+        connection.externalDisconnectCleanupTimeout = null;
+      }
+      if (this.externalSessionsByKey.get(connection.sessionKey) === connection) {
+        this.externalSessionsByKey.delete(connection.sessionKey);
+      }
+    }
+    for (const socket of Array.from(connection.sockets)) {
+      this.hostLinks.get(socket)?.close("permission_denied");
+      this.hostLinks.delete(socket);
+      this.sessions.delete(socket);
+      this.socketIdentities.delete(socket);
+      this.applicationSocketLease.release(socket);
+      try {
+        socket.close(WS_CLOSE_DAEMON_AUTH_FAILED, closeReason);
+      } catch {
+        // ignore close errors
+      }
+    }
+    await this.cleanupConnection(connection, "Session evicted after daemon password change");
+  }
+
+  private broadcastDaemonConfigChanged(config: MutableDaemonConfig): void {
+    this.broadcast(this.createDaemonConfigChangedMessage(config));
+  }
+
+  private bindSocketHandlers(ws: WebSocketLike): void {
+    ws.on("message", (...args: unknown[]) => {
+      const data = args[0] as Buffer | ArrayBuffer | Buffer[] | string;
+      try {
+        this.frameSocket(ws).receive(typeof data === "string" ? data : bufferFromWsData(data));
+      } catch (error) {
+        if (!(error instanceof FrameTransportProtocolError)) throw error;
+        ws.close(1002, "Invalid frame transport");
+      }
+    });
+
+    ws.on("close", async (...args: unknown[]) => {
+      const code = args[0];
+      const reason = args[1];
+      await this.releaseSocket(ws, {
+        code: typeof code === "number" ? code : undefined,
+        reason,
+      });
+    });
+
+    ws.on("error", async (...args: unknown[]) => {
+      const error = args[0];
+      const err = error instanceof Error ? error : new Error(String(error));
+      const active = this.sessions.get(ws);
+      const pending = this.pendingConnections.get(ws);
+      const log = active?.connectionLogger ?? pending?.connectionLogger ?? this.logger;
+      log.error({ err }, "Client error");
+      await this.releaseSocket(ws, { error: err });
+    });
+  }
+
+  /**
+   * Socket teardown after error or close. Frames the peer sent before the socket failed still
+   * apply, as they do uncompressed, so the session stays attached until they are delivered.
+   * Responses to them stop at the closed socket.
+   */
+  private async releaseSocket(ws: WebSocketLike, details: SocketDetachDetails): Promise<void> {
+    const transport = this.frameSockets.get(ws);
+    await transport?.flushInbound();
+    transport?.close();
+    await this.detachSocket(ws, details);
+  }
+
+  private async detachSocket(ws: WebSocketLike, details: SocketDetachDetails): Promise<void> {
+    this.hostLinks.get(ws)?.close();
+    this.hostLinks.delete(ws);
+
+    this.applicationSocketLease.release(ws);
+    const identity = this.socketIdentities.get(ws);
+    const identityFields = identity ? toConnectionLogFields(identity) : {};
+    const pending = this.clearPendingConnection(ws);
+    if (pending) {
+      this.incrementRuntimeCounter("pendingDisconnected");
+      pending.connectionLogger.info(
+        {
+          ...identityFields,
+          code: details.code,
+          reason: stringifyCloseReason(details.reason),
+        },
+        "Pending client disconnected",
+      );
+      this.socketIdentities.delete(ws);
+      this.finishPluginSocketCleanup(ws);
+      return;
+    }
+
+    const connection = this.sessions.get(ws);
+    if (!connection) {
+      if (identity) {
+        this.logger.info(
+          {
+            ...identityFields,
+            code: details.code,
+            reason: stringifyCloseReason(details.reason),
+          },
+          "Client socket closed without active session",
+        );
+        this.socketIdentities.delete(ws);
+      }
+      this.finishPluginSocketCleanup(ws);
+      return;
+    }
+
+    this.sessions.delete(ws);
+    connection.sockets.delete(ws);
+    connection.session.clearAgentTimelineSubscription(ws);
+    this.socketIdentities.delete(ws);
+
+    if (connection.sockets.size === 0) {
+      if (connection.lifecycle === "ephemeral-plugin") {
+        this.pluginSocketIds.delete(ws);
+        await this.cleanupConnection(connection, "Plugin session disconnected");
+        this.finishPluginSocketCleanup(ws);
+        return;
+      }
+      if (connection.session.isRouted()) {
+        await this.cleanupConnection(connection, "Routed session disconnected");
+        return;
+      }
+      // Shutdown owns cleanup of reconnectable sessions, including sockets closed by close().
+      if (this.connectionLifecycle === "stopping") return;
+      this.incrementRuntimeCounter("sessionDisconnectedWaitingReconnect");
+      if (connection.externalDisconnectCleanupTimeout) {
+        clearTimeout(connection.externalDisconnectCleanupTimeout);
+      }
+      const timeout = setTimeout(() => {
+        if (connection.externalDisconnectCleanupTimeout !== timeout) {
+          return;
+        }
+        connection.externalDisconnectCleanupTimeout = null;
+        void this.cleanupConnection(connection, "Client disconnected (grace timeout)");
+      }, EXTERNAL_SESSION_DISCONNECT_GRACE_MS);
+      connection.externalDisconnectCleanupTimeout = timeout;
+
+      connection.connectionLogger.info(
+        {
+          ...identityFields,
+          code: details.code,
+          reason: stringifyCloseReason(details.reason),
+          reconnectGraceMs: EXTERNAL_SESSION_DISCONNECT_GRACE_MS,
+        },
+        "Client disconnected; waiting for reconnect",
+      );
+      return;
+    }
+
+    if (connection.sockets.size > 0) {
+      this.incrementRuntimeCounter("sessionSocketDisconnectedAttached");
+      connection.connectionLogger.info(
+        {
+          ...identityFields,
+          remainingSockets: connection.sockets.size,
+          code: details.code,
+          reason: stringifyCloseReason(details.reason),
+        },
+        "Client socket disconnected; session remains attached",
+      );
+      return;
+    }
+
+    await this.cleanupConnection(connection, "Client disconnected");
+    this.finishPluginSocketCleanup(ws);
+  }
+
+  private finishPluginSocketCleanup(ws: WebSocketLike): void {
+    const resolve = this.pluginSocketCleanup.get(ws);
+    if (!resolve) return;
+    this.pluginSocketCleanup.delete(ws);
+    resolve();
+  }
+
+  private async cleanupConnection(
+    connection: SessionConnection,
+    logMessage: string,
+  ): Promise<void> {
+    this.incrementRuntimeCounter("sessionCleanup");
+    if (connection.lifecycle === "reconnectable" && connection.externalDisconnectCleanupTimeout) {
+      clearTimeout(connection.externalDisconnectCleanupTimeout);
+      connection.externalDisconnectCleanupTimeout = null;
+    }
+
+    for (const socket of connection.sockets) {
+      this.sessions.delete(socket);
+      this.socketIdentities.delete(socket);
+    }
+    connection.sockets.clear();
+    if (connection.lifecycle === "reconnectable") {
+      const existing = this.externalSessionsByKey.get(connection.sessionKey);
+      if (existing === connection) {
+        this.externalSessionsByKey.delete(connection.sessionKey);
+      }
+    }
+
+    connection.connectionLogger.trace(
+      { clientId: connection.clientId, totalSessions: this.sessions.size },
+      logMessage,
+    );
+    await connection.session.cleanup();
+  }
+
+  private handleInvalidInboundMessage(args: {
+    ws: WebSocketLike;
+    parsed: unknown;
+    parsedMessage: { success: false; error: { message: string } } & Record<string, unknown>;
+    pendingConnection: PendingConnection | undefined;
+    activeConnection: SessionConnection | undefined;
+    log: pino.Logger;
+  }): void {
+    const { ws, parsed, parsedMessage, pendingConnection, activeConnection, log } = args;
+    this.incrementRuntimeCounter("validationFailed");
+    if (pendingConnection) {
+      pendingConnection.connectionLogger.warn(
+        { error: parsedMessage.error.message },
+        "Rejected pending message before hello",
+      );
+      this.clearPendingConnection(ws);
+      try {
+        ws.close(WS_CLOSE_INVALID_HELLO, "Invalid hello");
+      } catch {
+        // ignore close errors
+      }
+      return;
+    }
+
+    const requestInfo = extractRequestInfoFromUnknownWsInbound(parsed);
+    const isUnknownSchema =
+      requestInfo?.requestId != null &&
+      typeof parsed === "object" &&
+      parsed != null &&
+      "type" in parsed &&
+      (parsed as { type?: unknown }).type === "session";
+
+    log.warn(
+      {
+        clientId: activeConnection?.clientId,
+        requestId: requestInfo?.requestId,
+        requestType: requestInfo?.requestType,
+        error: parsedMessage.error.message,
+      },
+      "WS inbound message validation failed",
+    );
+
+    activeConnection?.session.delivery.protocolFailure(ws, {
+      ...requestInfo,
+      error: isUnknownSchema
+        ? `Unknown request, try upgrading the daemon (currently v${this.daemonVersion})`
+        : `Invalid message: ${parsedMessage.error.message}`,
+      code: isUnknownSchema ? "unknown_schema" : "invalid_message",
+    });
+  }
+
+  private maybeHandleBinaryFrame(params: {
+    ws: WebSocketLike;
+    buffer: Buffer;
+    activeConnection: SessionConnection | undefined;
+    log: pino.Logger;
+  }): boolean {
+    const { ws, buffer, activeConnection, log } = params;
+    const asBytes = asUint8Array(buffer);
+    if (!asBytes) {
+      return false;
+    }
+    const decodedFrame = decodeBinaryFrame(asBytes);
+    if (asBytes[0] === HOST_ROUTE_OPCODE && !decodedFrame) {
+      ws.close(1008, "Invalid host routing frame");
+      return true;
+    }
+    if (decodedFrame?.kind === "host_route" && this.hostLinks.get(ws)?.binary(decodedFrame.frame))
+      return true;
+    if (!decodedFrame) {
+      return false;
+    }
+    if (!activeConnection) {
+      this.incrementRuntimeCounter("binaryBeforeHelloRejected");
+      log.warn("Rejected binary frame before hello");
+      this.clearPendingConnection(ws);
+      try {
+        ws.close(WS_CLOSE_INVALID_HELLO, "Session message before hello");
+      } catch {
+        // ignore close errors
+      }
+      return true;
+    }
+    let handling: Promise<void>;
+    if (decodedFrame.kind === "plugin") {
+      const { frame } = decodedFrame;
+      if (frame.opcode !== PluginFrameOpcode.Input) return true;
+      handling = this.dispatchSessionMessage(ws, activeConnection, {
+        type: "session",
+        message: {
+          type: "plugin.rpc.invoke.request",
+          requestId: frame.requestId,
+          pluginId: frame.pluginId,
+          method: frame.method,
+          input: frame.payload,
+        },
+      });
+    } else {
+      handling = activeConnection.session.handleBinaryFrame(decodedFrame, ws);
+    }
+    void Promise.resolve(handling).catch((error: unknown) => {
+      this.handleRawMessageError({
+        ws,
+        data: buffer,
+        error,
+        log: activeConnection.connectionLogger,
+      });
+    });
+    return true;
+  }
+
+  private handlePendingConnectionMessage(params: {
+    ws: WebSocketLike;
+    message: WSInboundMessage;
+    pendingConnection: PendingConnection;
+  }): void {
+    const { ws, message, pendingConnection } = params;
+    if (message.type === "hello" && !pendingConnection.authenticating) {
+      void this.handleHelloSafely({
+        ws,
+        message,
+        pending: pendingConnection,
+      });
+      return;
+    }
+
+    pendingConnection.connectionLogger.warn(
+      {
+        messageType: message.type,
+      },
+      "Rejected pending message before hello",
+    );
+    this.incrementRuntimeCounter("pendingMessageRejectedBeforeHello");
+    this.clearPendingConnection(ws);
+    try {
+      ws.close(WS_CLOSE_INVALID_HELLO, "Session message before hello");
+    } catch {
+      // ignore close errors
+    }
+  }
+
+  private handleRawMessage(
+    ws: WebSocketLike,
+    data: Buffer | ArrayBuffer | Buffer[] | string,
+  ): void {
+    if (
+      this.connectionLifecycle === "stopping" ||
+      (this.connectionLifecycle === "starting" && !this.pluginSocketIds.has(ws))
+    ) {
+      return;
+    }
+
+    this.applicationSocketLease.renew(ws);
+
+    const activeConnection = this.sessions.get(ws);
+    const pendingConnection = this.pendingConnections.get(ws);
+    const log =
+      activeConnection?.connectionLogger ?? pendingConnection?.connectionLogger ?? this.logger;
+
+    try {
+      const buffer = bufferFromWsData(data);
+      const binaryHandled = this.maybeHandleBinaryFrame({
+        ws,
+        buffer,
+        activeConnection,
+        log,
+      });
+      if (binaryHandled) {
+        return;
+      }
+
+      const parsed = JSON.parse(buffer.toString());
+      const parsedMessage = safeParseSkippingUnknownVariants(WSInboundMessageSchema, parsed);
+      if (!parsedMessage.success) {
+        this.handleInvalidInboundMessage({
+          ws,
+          parsed,
+          parsedMessage,
+          pendingConnection,
+          activeConnection,
+          log,
+        });
+        return;
+      }
+
+      const message = parsedMessage.data;
+      this.recordInboundMessageType(message.type);
+      logSkippedInboundElements(log, message, parsedMessage.skipped);
+
+      if (message.type === "ping" && activeConnection) {
+        // A plugin socket is IPC to a child this daemon already supervises, not
+        // an abandonable application socket.
+        if (!this.pluginSocketIds.has(ws)) {
+          this.applicationSocketLease.claim(ws);
+        }
+        this.sendToClient(ws, { type: "pong" });
+        return;
+      }
+
+      if (pendingConnection) {
+        this.handlePendingConnectionMessage({
+          ws,
+          message,
+          pendingConnection,
+        });
+        return;
+      }
+
+      if (!activeConnection) {
+        this.incrementRuntimeCounter("missingConnectionForMessage");
+        this.logger.error("No connection found for websocket");
+        return;
+      }
+
+      if (isHandshakeMessage(message)) {
+        this.incrementRuntimeCounter("unexpectedHelloOnActiveConnection");
+        activeConnection.connectionLogger.warn(
+          { messageType: message.type },
+          "Received unexpected handshake on active connection",
+        );
+        try {
+          ws.close(WS_CLOSE_INVALID_HELLO, "Unexpected hello");
+        } catch {
+          // ignore close errors
+        }
+        return;
+      }
+
+      if (message.type === "session") {
+        void this.dispatchSessionMessage(ws, activeConnection, message).catch((error: unknown) => {
+          this.handleRawMessageError({ ws, data, error, log: activeConnection.connectionLogger });
+        });
+      }
+    } catch (error) {
+      this.handleRawMessageError({ ws, data, error, log });
+    }
+  }
+
+  private hostLink(ws: WebSocketLike, connection: SessionConnection): DaemonLinkEndpoint {
+    let link = this.hostLinks.get(ws);
+    if (!link) {
+      link = new DaemonLinkEndpoint({
+        identity: JSON.stringify([connection.principalId, connection.clientId]),
+        permissions: () => connection.session.getPermissions(),
+        routed: () => connection.session.isRouted(),
+        bufferedAmount: () => this.socketBufferedAmount(ws),
+        delivery: connection.session.delivery,
+        admit: (socket, permissions) => {
+          this.socketViaSessionIds.set(socket, connection.session.getSessionId());
+          return this.attachSocket(socket, undefined, false, {
+            principalId: connection.principalId,
+            permissions,
+            authMethod: connection.authMethod,
+          });
+        },
+      });
+      this.hostLinks.set(ws, link);
+      connection.servesHostLink = true;
+    }
+    return link;
+  }
+
+  private async dispatchSessionMessage(
+    ws: WebSocketLike,
+    activeConnection: SessionConnection,
+    message: Extract<WSInboundMessage, { type: "session" }>,
+  ): Promise<void> {
+    const link =
+      message.message.type === "hosts.link.open.request" || this.hostLinks.has(ws)
+        ? this.hostLink(ws, activeConnection)
+        : null;
+    if (link?.handles(message.message)) {
+      await activeConnection.session.delivery.request(ws, message.message, () =>
+        link.dispatch(message.message),
+      );
+      return;
+    }
+    this.recordInboundSessionRequestType(message.message.type);
+    const controlRpc = getControlRpcLogInfo(message.message);
+    if (controlRpc) {
+      const identity = this.socketIdentities.get(ws);
+      let connectionFields: Record<string, unknown>;
+      if (identity) {
+        connectionFields = toConnectionLogFields(identity);
+      } else {
+        connectionFields = { clientId: activeConnection.clientId };
+      }
+      activeConnection.connectionLogger.warn(
+        {
+          ...connectionFields,
+          ...controlRpc,
+        },
+        "ws_control_rpc_received",
+      );
+    }
+    const session = activeConnection.session;
+    const sessionInflightAtStart = (this.sessionInflightCounts.get(session) ?? 0) + 1;
+    this.sessionInflightCounts.set(session, sessionInflightAtStart);
+    const daemonInflightAtStart = this.daemonInflightRequests + 1;
+    this.daemonInflightRequests = daemonInflightAtStart;
+    const tracker: InflightRequestTracker = {
+      session,
+      sessionPeak: sessionInflightAtStart,
+      daemonPeak: daemonInflightAtStart,
+    };
+    for (const active of this.activeInflightTrackers) {
+      if (active.session === session && sessionInflightAtStart > active.sessionPeak) {
+        active.sessionPeak = sessionInflightAtStart;
+      }
+      if (daemonInflightAtStart > active.daemonPeak) {
+        active.daemonPeak = daemonInflightAtStart;
+      }
+    }
+    this.activeInflightTrackers.add(tracker);
+
+    const startMs = this.monotonicNow();
+    try {
+      await session.handleMessage(message.message, ws);
+    } finally {
+      this.activeInflightTrackers.delete(tracker);
+      this.daemonInflightRequests = Math.max(0, this.daemonInflightRequests - 1);
+      const nextSessionInflight = (this.sessionInflightCounts.get(session) ?? 1) - 1;
+      if (nextSessionInflight <= 0) {
+        this.sessionInflightCounts.delete(session);
+      } else {
+        this.sessionInflightCounts.set(session, nextSessionInflight);
+      }
+    }
+    const endMs = this.monotonicNow();
+    const durationMs = endMs - startMs;
+    this.recordRequestLatency(message.message.type, durationMs);
+
+    if (durationMs >= SLOW_REQUEST_THRESHOLD_MS) {
+      const suspend = this.suspendGapDetector.measureOverlap(startMs, endMs);
+      activeConnection.connectionLogger.warn(
+        {
+          requestType: message.message.type,
+          ...getPluginRpcLogFields(message.message),
+          durationMs: Math.round(durationMs),
+          inflightRequests: tracker.sessionPeak,
+          inflightAtStart: sessionInflightAtStart,
+          daemonInflightRequests: tracker.daemonPeak,
+          daemonInflightAtStart,
+          ...(suspend.spannedSuspend
+            ? { spannedSuspend: true, suspendGapMs: suspend.suspendGapMs }
+            : {}),
+        },
+        "ws_slow_request",
+      );
+    }
+  }
+
+  private handleRawMessageError(params: {
+    ws: WebSocketLike;
+    data: Buffer | ArrayBuffer | Buffer[] | string;
+    error: unknown;
+    log: pino.Logger;
+  }): void {
+    const { ws, data, error, log } = params;
+    const err = error instanceof Error ? error : new Error(String(error));
+    // Inbound frames can contain hello.auth.password or session secrets.
+    log.error({ errorName: err.name }, "Failed to parse/handle message");
+
+    if (this.pendingConnections.has(ws)) {
+      this.clearPendingConnection(ws);
+      try {
+        ws.close(WS_CLOSE_INVALID_HELLO, "Invalid hello");
+      } catch {
+        // ignore close errors
+      }
+      return;
+    }
+
+    const requestInfo = extractRequestInfoFromUnknownWsInbound(
+      this.decodeRawMessagePayloadForError(data),
+    );
+    this.sessions.get(ws)?.session.delivery.protocolFailure(ws, {
+      ...requestInfo,
+      error: `Invalid message: ${err.message}`,
+      code: "invalid_message",
+    });
+  }
+
+  private decodeRawMessagePayloadForError(data: Buffer | ArrayBuffer | Buffer[] | string): unknown {
+    try {
+      return JSON.parse(bufferFromWsData(data).toString());
+    } catch {
+      return null;
+    }
+  }
+
+  private incrementRuntimeCounter(counter: keyof WebSocketRuntimeCounters): void {
+    this.runtimeMetrics.incrementCounter(counter);
+  }
+
+  private recordInboundMessageType(type: string): void {
+    this.runtimeMetrics.recordInboundMessage(type);
+  }
+
+  private recordInboundSessionRequestType(type: string): void {
+    this.runtimeMetrics.recordInboundSessionRequest(type);
+  }
+
+  private recordRequestLatency(type: string, durationMs: number): void {
+    this.runtimeMetrics.recordRequestLatency(type, durationMs);
+  }
+
+  private collectSessionRuntimeMetrics(): WebSocketRuntimeMetrics {
+    const uniqueConnections = new Set<SessionConnection>(this.externalSessionsByKey.values());
+    let terminalDirectorySubscriptionCount = 0;
+    let terminalSubscriptionCount = 0;
+    let workspaceGitWatchedDirectoryCount = 0;
+    let workspaceGitWorkspaceRecordCount = 0;
+    let workspaceGitSubscriptionCount = 0;
+    let inflightRequests = 0;
+    let peakInflightRequests = 0;
+
+    for (const connection of uniqueConnections) {
+      const sessionMetrics = connection.session.getRuntimeMetrics();
+      terminalDirectorySubscriptionCount += sessionMetrics.terminalDirectorySubscriptionCount;
+      terminalSubscriptionCount += sessionMetrics.terminalSubscriptionCount;
+      workspaceGitWatchedDirectoryCount += sessionMetrics.workspaceGitWatchedDirectoryCount;
+      workspaceGitWorkspaceRecordCount += sessionMetrics.workspaceGitWorkspaceRecordCount;
+      workspaceGitSubscriptionCount += sessionMetrics.workspaceGitSubscriptionCount;
+      inflightRequests += sessionMetrics.inflightRequests;
+      peakInflightRequests = Math.max(peakInflightRequests, sessionMetrics.peakInflightRequests);
+      connection.session.resetPeakInflight();
+    }
+
+    return {
+      ...this.checkoutDiffManager.getMetrics(),
+      terminalDirectorySubscriptionCount,
+      terminalSubscriptionCount,
+      workspaceGitWatchedDirectoryCount,
+      workspaceGitWorkspaceRecordCount,
+      workspaceGitSubscriptionCount,
+      inflightRequests,
+      peakInflightRequests,
+    };
+  }
+
+  private flushRuntimeMetrics(options?: { final?: boolean }): void {
+    const runtimeMetrics = this.runtimeMetrics.snapshotAndReset();
+    const activeConnections = new Set<SessionConnection>(this.sessions.values()).size;
+    const activeSockets = this.sessions.size;
+    const pendingConnections = this.pendingConnections.size;
+    const reconnectGraceSessions = [...this.externalSessionsByKey.values()].filter(
+      (connection) =>
+        connection.sockets.size === 0 && connection.externalDisconnectCleanupTimeout !== null,
+    ).length;
+    const sessionMetrics = this.collectSessionRuntimeMetrics();
+    const agentSnapshot = this.agentManager.getMetricsSnapshot();
+    this.lastRuntimeMetricsSnapshot = {
+      collectedAt: new Date().toISOString(),
+      windowMs: runtimeMetrics.windowMs,
+      final: Boolean(options?.final),
+      sessions: {
+        activeConnections,
+        externalSessionKeys: this.externalSessionsByKey.size,
+        reconnectGraceSessions,
+      },
+      sockets: {
+        activeSockets,
+        pendingConnections,
+      },
+      counters: runtimeMetrics.counters,
+      inboundMessageTypesTop: runtimeMetrics.inboundMessageTypesTop,
+      inboundSessionRequestTypesTop: runtimeMetrics.inboundSessionRequestTypesTop,
+      outboundMessageTypesTop: runtimeMetrics.outboundMessageTypesTop,
+      outboundSessionMessageTypesTop: runtimeMetrics.outboundSessionMessageTypesTop,
+      outboundAgentStreamTypesTop: runtimeMetrics.outboundAgentStreamTypesTop,
+      outboundAgentStreamAgentsTop: runtimeMetrics.outboundAgentStreamAgentsTop,
+      outboundBinaryFrameTypesTop: runtimeMetrics.outboundBinaryFrameTypesTop,
+      bufferedAmount: runtimeMetrics.bufferedAmount,
+      eventLoopDelay: this.snapshotEventLoopDelay(),
+      uptimeSeconds: getProcessUptimeSeconds(),
+      memory: getProcessMemoryDiagnostics(),
+      runtime: sessionMetrics,
+      latency: runtimeMetrics.latency,
+      agents: agentSnapshot,
+    };
+  }
+
+  public sendPluginNotification(params: {
+    pluginId: string;
+    notificationId: string;
+    title: string;
+    body: string;
+    open?: import("@ren/protocol/messages").PluginNotificationOpenTarget;
+    data?: Record<string, import("@ren/protocol/agent-types").JsonValue>;
+  }): void {
+    for (const [ws, connection] of this.sessions) {
+      if (this.pluginSocketIds.has(ws)) {
+        continue;
+      }
+      if (!connection.session.wantsSourceEvent(ws, "plugin.notification")) {
+        continue;
+      }
+      const message = wrapSessionMessage({
+        type: "plugin.notification",
+        payload: {
+          serverId: this.serverId,
+          pluginId: params.pluginId,
+          notificationId: params.notificationId,
+          title: params.title,
+          body: params.body,
+          ...(params.open ? { open: params.open } : {}),
+          ...(params.data ? { data: params.data } : {}),
+        },
+      });
+      if (message.type === "session" && this.sessions.get(ws)?.session.delivery.isModern(ws))
+        this.sessions.get(ws)!.session.publishToSource(ws, message.message);
+      else this.sendToClient(ws, message);
+    }
+  }
+}
+
+interface SocketRequestMetadata {
+  localEndpoint?: string;
+  host?: string;
+  origin?: string;
+  userAgent?: string;
+  remoteAddress?: string;
+}
+
+function createWebSocketConnectionIdentity(
+  requestMetadata: SocketRequestMetadata,
+): WebSocketConnectionIdentity {
+  return {
+    connectionId: `conn_${randomUUID().replaceAll("-", "")}`,
+    transport: "direct",
+    peer: resolveConnectionPeer(requestMetadata),
+    browserOrigin: requestMetadata.origin !== undefined,
+    ...(requestMetadata.host ? { host: requestMetadata.host } : {}),
+    ...(requestMetadata.origin ? { origin: requestMetadata.origin } : {}),
+    ...(requestMetadata.userAgent ? { userAgent: requestMetadata.userAgent } : {}),
+    ...(requestMetadata.remoteAddress ? { remoteAddress: requestMetadata.remoteAddress } : {}),
+  };
+}
+
+function logSkippedInboundElements(
+  log: pino.Logger,
+  message: WSInboundMessage,
+  skipped: readonly WirePath[],
+): void {
+  if (skipped.length === 0) return;
+  log.warn(
+    {
+      messageType: message.type === "session" ? message.message.type : message.type,
+      skipped: skipped.map((path) => path.join(".")),
+    },
+    "Skipped inbound message elements this daemon does not recognize",
+  );
+}
+
+function isHandshakeMessage(message: WSInboundMessage): boolean {
+  return message.type === "hello";
+}
+
+function applySessionPermissionCeiling(
+  admission: SessionAdmission | null,
+  sessionPermissions: readonly DaemonPermission[] | undefined,
+): SessionAdmission {
+  if (!admission) throw new Error("Admitted hello has no session admission");
+  if (!sessionPermissions) return admission;
+  return {
+    ...admission,
+    permissions: admission.permissions.filter((permission) =>
+      sessionPermissions.includes(permission),
+    ),
+  };
+}
+
+function sessionConnectionKey(
+  principalId: string,
+  clientId: string,
+  authMethod: SessionAuthMethod,
+): string {
+  const trustScope = authMethod === "local_credential" ? authMethod : "remote";
+  return JSON.stringify([principalId, trustScope, clientId]);
+}
+
+function toConnectionLogFields(identity: WebSocketConnectionIdentity): Record<string, string> {
+  return {
+    connectionId: identity.connectionId,
+    transport: identity.transport,
+    peer: identity.peer,
+    ...(identity.host ? { host: identity.host } : {}),
+    ...(identity.origin ? { origin: identity.origin } : {}),
+    ...(identity.userAgent ? { userAgent: identity.userAgent } : {}),
+    ...(identity.remoteAddress ? { remoteAddress: identity.remoteAddress } : {}),
+    ...(identity.clientId ? { clientId: identity.clientId } : {}),
+    ...(identity.sessionId ? { sessionId: identity.sessionId } : {}),
+    ...(identity.appVersion ? { appVersion: identity.appVersion } : {}),
+  };
+}
+
+function resolveConnectionPeer(
+  requestMetadata: SocketRequestMetadata,
+): WebSocketConnectionIdentity["peer"] {
+  if (!requestMetadata.remoteAddress) return "local_ipc";
+  return isLoopbackAddress(requestMetadata.remoteAddress) ? "loopback" : "external";
+}
+
+function isLoopbackAddress(address: string): boolean {
+  const normalized = address.toLowerCase();
+  if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") return true;
+  const ipv4 = normalized.startsWith("::ffff:") ? normalized.slice("::ffff:".length) : normalized;
+  return ipv4.startsWith("127.");
+}
+
+function extractSocketRequestMetadata(request: unknown): SocketRequestMetadata {
+  if (!request || typeof request !== "object") {
+    return {};
+  }
+
+  const record = request as {
+    headers?: {
+      host?: unknown;
+      origin?: unknown;
+      "user-agent"?: unknown;
+    };
+    url?: unknown;
+    socket?: {
+      remoteAddress?: unknown;
+      localAddress?: unknown;
+      localPort?: unknown;
+    };
+  };
+
+  const host = typeof record.headers?.host === "string" ? record.headers.host : undefined;
+  const origin = typeof record.headers?.origin === "string" ? record.headers.origin : undefined;
+  const userAgent =
+    typeof record.headers?.["user-agent"] === "string" ? record.headers["user-agent"] : undefined;
+  const remoteAddress =
+    typeof record.socket?.remoteAddress === "string" ? record.socket.remoteAddress : undefined;
+
+  return {
+    ...(typeof record.socket?.localAddress === "string" &&
+    typeof record.socket.localPort === "number"
+      ? { localEndpoint: `${record.socket.localAddress}:${record.socket.localPort}` }
+      : {}),
+    ...(host ? { host } : {}),
+    ...(origin ? { origin } : {}),
+    ...(userAgent ? { userAgent } : {}),
+    ...(remoteAddress ? { remoteAddress } : {}),
+  };
+}
+
+interface HostAuthority {
+  hostname: string;
+  port: string | null;
+}
+
+function stripIpv6Brackets(hostname: string): string {
+  return hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+}
+
+function parseHostAuthority(host: string): HostAuthority | null {
+  const trimmed = host.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  if (trimmed.startsWith("[")) {
+    const end = trimmed.indexOf("]");
+    if (end === -1) {
+      return null;
+    }
+    const hostname = stripIpv6Brackets(trimmed.slice(0, end + 1)).toLowerCase();
+    const rest = trimmed.slice(end + 1);
+    if (!rest) {
+      return { hostname, port: null };
+    }
+    if (!rest.startsWith(":")) {
+      return null;
+    }
+    const port = rest.slice(1);
+    return port ? { hostname, port } : null;
+  }
+
+  const firstColon = trimmed.indexOf(":");
+  if (firstColon === -1) {
+    return { hostname: trimmed.toLowerCase(), port: null };
+  }
+  if (trimmed.indexOf(":", firstColon + 1) !== -1) {
+    return { hostname: trimmed.toLowerCase(), port: null };
+  }
+  const hostname = trimmed.slice(0, firstColon).toLowerCase();
+  const port = trimmed.slice(firstColon + 1);
+  return hostname && port ? { hostname, port } : null;
+}
+
+function defaultPortForOriginProtocol(protocol: string): string | null {
+  if (protocol === "http:") {
+    return "80";
+  }
+  if (protocol === "https:") {
+    return "443";
+  }
+  return null;
+}
+
+const CANONICAL_LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "0:0:0:0:0:0:0:1"]);
+
+// Only canonical loopback hosts are interchangeable; *.localhost subdomains and
+// sibling 127.x.y.z addresses remain distinct origins.
+function isLoopbackAlias(hostname: string): boolean {
+  const normalized = stripIpv6Brackets(hostname).toLowerCase();
+  return CANONICAL_LOOPBACK_HOSTS.has(normalized);
+}
+
+/**
+ * Whether a page at `origin` may talk to the daemon reached at `requestHost`. The WebSocket
+ * upgrade and the HTTP CORS check both use it, so a page that can connect can also fetch.
+ */
+export function isDaemonOriginAllowed(
+  origin: string,
+  requestHost: string | null,
+  allowedOrigins: Set<string>,
+): boolean {
+  return (
+    allowedOrigins.has("*") ||
+    allowedOrigins.has(origin) ||
+    isWebSocketSameOrigin(origin, requestHost)
+  );
+}
+
+export function isWebSocketSameOrigin(
+  origin: string | undefined,
+  requestHost: string | null,
+): boolean {
+  if (!origin || !requestHost) {
+    return false;
+  }
+
+  if (origin === `http://${requestHost}` || origin === `https://${requestHost}`) {
+    return true;
+  }
+
+  let originUrl: URL;
+  try {
+    originUrl = new URL(origin);
+  } catch {
+    return false;
+  }
+  const originPort = originUrl.port || defaultPortForOriginProtocol(originUrl.protocol);
+  if (!originPort) {
+    return false;
+  }
+
+  const requestAuthority = parseHostAuthority(requestHost);
+  if (!requestAuthority) {
+    return false;
+  }
+  const requestPort = requestAuthority.port || defaultPortForOriginProtocol(originUrl.protocol);
+  if (originPort !== requestPort) {
+    return false;
+  }
+
+  return isLoopbackAlias(originUrl.hostname) && isLoopbackAlias(requestAuthority.hostname);
+}
+
+function selectWebSocketProtocol(
+  protocols: Set<string>,
+  password: string | undefined,
+): string | false {
+  if (!password) {
+    return protocols.values().next().value ?? false;
+  }
+
+  for (const protocol of protocols) {
+    const token = extractWsBearerToken(protocol);
+    if (token !== null) {
+      return protocol;
+    }
+  }
+
+  return false;
+}
+
+function stringifyCloseReason(reason: unknown): string | null {
+  if (typeof reason === "string") {
+    return reason.length > 0 ? reason : null;
+  }
+  if (Buffer.isBuffer(reason)) {
+    const text = reason.toString();
+    return text.length > 0 ? text : null;
+  }
+  if (reason == null) {
+    return null;
+  }
+  const text = String(reason);
+  return text.length > 0 ? text : null;
+}
+
+/** Every plugin RPC shares one request type; name the plugin and method so a slow one can be found. */
+function getPluginRpcLogFields(
+  message: Extract<WSInboundMessage, { type: "session" }>["message"],
+): { pluginId: string; method: string } | null {
+  if (
+    message.type === "plugin.rpc.invoke.request" ||
+    message.type === "plugin.rpc.subscribe.request"
+  ) {
+    return { pluginId: message.pluginId, method: message.method };
+  }
+  return null;
+}
+
+function getControlRpcLogInfo(
+  message: Extract<WSInboundMessage, { type: "session" }>["message"],
+): { requestType: string; requestId: string; reason?: string } | null {
+  if (message.type === "shutdown_server_request") {
+    return {
+      requestType: message.type,
+      requestId: message.requestId,
+      reason: CLIENT_SHUTDOWN_RPC_REASON,
+    };
+  }
+  if (message.type === "restart_server_request") {
+    const reason = normalizeClientRestartRpcReason(message.reason);
+    return {
+      requestType: message.type,
+      requestId: message.requestId,
+      reason,
+    };
+  }
+  return null;
+}
+
+function extractRequestInfoFromUnknownWsInbound(
+  payload: unknown,
+): { requestId: string; requestType?: string } | null {
+  if (!payload || typeof payload !== "object") {
+    return null;
+  }
+
+  const record = payload as {
+    type?: unknown;
+    requestId?: unknown;
+    message?: unknown;
+  };
+
+  // Session-wrapped messages
+  if (record.type === "session" && record.message && typeof record.message === "object") {
+    const msg = record.message as { requestId?: unknown; type?: unknown };
+    if (typeof msg.requestId === "string") {
+      return {
+        requestId: msg.requestId,
+        ...(typeof msg.type === "string" ? { requestType: msg.type } : {}),
+      };
+    }
+  }
+
+  // Non-session messages (future-proof)
+  if (typeof record.requestId === "string") {
+    return {
+      requestId: record.requestId,
+      ...(typeof record.type === "string" ? { requestType: record.type } : {}),
+    };
+  }
+
+  return null;
+}

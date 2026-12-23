@@ -1,0 +1,130 @@
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: 6px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-raised);
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.title {
+  display: flex;
+  min-width: 0;
+  font-size: var(--text-sm);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.counts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  flex-shrink: 0;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.add {
+  color: var(--diff-add);
+}
+
+.del {
+  color: var(--diff-del);
+}
+
+.tag {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.body {
+  composes: body from "../../styles/scroll.module.css";
+  --pad-compact-x: 18px;
+  touch-action: pan-y;
+  padding: var(--space-2) 0 var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  tab-size: 2;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.body[data-virtualized="true"] {
+  overflow-x: auto;
+  overflow-anchor: none;
+  line-height: var(--diff-line-h);
+  white-space: pre;
+  overflow-wrap: normal;
+  touch-action: pan-x pan-y;
+}
+
+.lines {
+  min-width: 100%;
+}
+
+.body[data-virtualized="true"] .lines {
+  width: max-content;
+  min-width: max(100%, calc(var(--pad-compact-x) * 2 + var(--max-cols, 0) * 1ch));
+}
+
+.spacer {
+  flex-shrink: 0;
+}
+
+.body[data-virtualized="true"] .rows > div {
+  box-sizing: border-box;
+  height: var(--diff-line-h);
+  line-height: var(--diff-line-h);
+  overflow: hidden;
+}
+
+.body[data-virtualized="true"] .rows > div[data-kind="gap"],
+.body[data-virtualized="true"] .rows > div[data-kind="note"] {
+  height: var(--diff-meta-h);
+  padding-block: 3px;
+}
+
+.body:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+@media (forced-colors: active) {
+  .body:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+.bodyStage {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-height: 420px) {
+  .head {
+    min-height: 28px;
+    padding-block: 4px;
+  }
+
+  .body {
+    padding-block: var(--space-1) 6px;
+  }
+}

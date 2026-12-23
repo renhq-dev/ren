@@ -1,0 +1,569 @@
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  lazy,
+  on,
+  Show,
+  type Accessor,
+  type JSX,
+} from "solid-js";
+import { Dynamic } from "solid-js/web";
+import BellDot from "lucide-solid/icons/bell-dot";
+import CalendarClock from "lucide-solid/icons/calendar-clock";
+import Folder from "lucide-solid/icons/folder";
+import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
+import Keyboard from "lucide-solid/icons/keyboard";
+import PanelLeft from "lucide-solid/icons/panel-left";
+import PanelRight from "lucide-solid/icons/panel-right";
+import Search from "lucide-solid/icons/search";
+import Settings from "lucide-solid/icons/settings";
+import SquarePen from "lucide-solid/icons/square-pen";
+import Terminal from "lucide-solid/icons/terminal";
+import X from "lucide-solid/icons/x";
+import type {
+  ArchivedThread,
+  ArchivedWorktree,
+  HistoryClient,
+  RecentSession,
+} from "../../lib/threads/archiveHistory";
+import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { createDeferredClose } from "../../lib/interaction/dialog";
+import { activateOnEnter } from "../../lib/interaction/heldEnter";
+import { allEnabled, moveListIndex } from "../../lib/interaction/listNav";
+import { preloadSoon } from "../../lib/idle";
+import { Keyed } from "../../lib/keyed";
+import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
+import {
+  defersQuickSwitcherClose,
+  searchQuickSwitcher,
+  splitShortcutKeys,
+  type QuickSwitcherAction,
+  type QuickSwitcherItem,
+} from "../../lib/sidebar/quickSwitcher";
+import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
+import { THREAD_STATUS_LABELS } from "../../lib/threads/threads";
+import { AccountTag } from "../ui/AccountTag";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+import { LazyBoundary } from "../ui/LazyBoundary";
+import { SearchField } from "../ui/SearchField";
+import { StateGlyph } from "../ui/StateGlyph";
+import { InlineEmpty } from "../ui/States";
+import { LocationKindIcon } from "../ui/LocationKindIcon";
+import { TerminalGlyph } from "../ui/TerminalGlyph";
+import { SectionHeader } from "../ui/SectionHeader";
+import { Tabs } from "../ui/Tabs";
+import styles from "./QuickSwitcher.module.css";
+
+const SwitcherHistory = lazy(() => import("./SwitcherHistory"));
+
+type SwitcherTab = "active" | HistoryTab;
+
+const TABS: ReadonlyArray<{ id: SwitcherTab; label: string }> = [
+  { id: "active", label: "Active" },
+  { id: "archived", label: "Archived" },
+  { id: "sessions", label: "Sessions" },
+];
+
+const PLACEHOLDERS: Record<SwitcherTab, string> = {
+  active: "Search threads, folders, projects…",
+  archived: "Search archived threads and worktrees…",
+  sessions: "Search recent sessions…",
+};
+
+const SEARCH_LABELS: Record<SwitcherTab, string> = {
+  active: "Search threads, folders, projects, terminals, and actions",
+  archived: "Search archived threads and worktrees",
+  sessions: "Search recent sessions",
+};
+
+interface SwitcherHistoryActions {
+  client: HistoryClient | null;
+  onResume: (thread: ArchivedThread) => Promise<string>;
+  onRestore: (worktree: ArchivedWorktree) => Promise<string | null>;
+  onImport: (session: RecentSession) => Promise<string>;
+  onOpenThread: (threadId: string) => void;
+  onOpenWorktree: (worktree: ArchivedWorktree) => void;
+  hostLabel?: string | null;
+}
+
+export interface SwitcherHistoryNav {
+  activeOptionId: () => string | undefined;
+  listIds: () => string[];
+  move: (delta: 1 | -1) => void;
+  activate: () => boolean;
+}
+
+export interface SwitcherHistoryProps extends SwitcherHistoryActions {
+  tab: HistoryTab | null;
+  query: string;
+  open: boolean;
+  listIds: readonly [string, string];
+  optionId: (key: string) => string;
+  register: (nav: SwitcherHistoryNav | null) => void;
+  onBusy: (busy: boolean, shown: boolean) => void;
+  onActionPending: (pending: boolean) => void;
+  scrollToTop: () => void;
+  onPromote: (commit: () => void) => boolean;
+}
+
+interface QuickSwitcherProps {
+  open: boolean;
+  isMobile: boolean;
+  items: readonly QuickSwitcherItem[];
+  currentThreadId: string | null;
+  history: SwitcherHistoryActions;
+  onClose: (promoted?: boolean) => void;
+  onSelect: (item: QuickSwitcherItem) => void;
+}
+
+const ACTION_ICONS: Record<QuickSwitcherAction, typeof Search> = {
+  newThread: SquarePen,
+  nextAttention: BellDot,
+  toggleLeftSidebar: PanelLeft,
+  toggleRightSidebar: PanelRight,
+  openGitChanges: GitCompareArrows,
+  openTerminals: Terminal,
+  openSchedules: CalendarClock,
+  openShortcuts: Keyboard,
+  openSettings: Settings,
+};
+
+const itemKey = (item: QuickSwitcherItem) => item.key;
+
+function iconFor(
+  item: Extract<QuickSwitcherItem, { kind: "action" } | { kind: "folder" }>,
+): typeof Search {
+  return item.kind === "action" ? ACTION_ICONS[item.action] : Folder;
+}
+
+export function QuickSwitcher(props: QuickSwitcherProps) {
+  preloadSoon(() => SwitcherHistory.preload());
+  const [query, setQuery] = createSignal("");
+  const [activeKey, setActiveKey] = createSignal<string | null>(null);
+  const [tab, setTab] = createSignal<SwitcherTab>("active");
+  const [historyVisited, setHistoryVisited] = createSignal(false);
+  const [historyNav, setHistoryNav] = createSignal<SwitcherHistoryNav | null>(null);
+  const [historyBusy, setHistoryBusy] = createSignal({ busy: false, shown: false });
+  const [historyActionPending, setHistoryActionPending] = createSignal(false);
+  const [restoreFocus, setRestoreFocus] = createSignal(true);
+  const deferredClose = createDeferredClose();
+  const isActionLocked = () => deferredClose.pending() || historyActionPending();
+  const listId = createUniqueId();
+  const historyListIds = [`${listId}-history-a`, `${listId}-history-b`] as const;
+  const optionId = (key: string) => `${listId}-${key}`;
+  const historyTab = () => {
+    const current = tab();
+    return current === "active" ? null : current;
+  };
+  const emptyHint = createMemo(() => (props.isMobile ? null : messageSearchHint() || null));
+  let inputEl: HTMLInputElement | undefined;
+  let clearEl: HTMLButtonElement | undefined;
+  let closeEl: HTMLButtonElement | undefined;
+  let tabsEl: HTMLDivElement | undefined;
+  let scrollEl: HTMLDivElement | undefined;
+  let hoverGlide: HoverGlideHandle | undefined;
+  let lastPointerPos: { x: number; y: number } | null = null;
+
+  createEffect(() => {
+    if (isActionLocked()) hoverGlide?.reset();
+  });
+
+  const items = createMemo<readonly QuickSwitcherItem[]>(
+    (prev) => (props.open && !deferredClose.pending() ? props.items : prev),
+    [],
+  );
+  const groups = createMemo<ReturnType<typeof searchQuickSwitcher>>(
+    (prev) =>
+      props.open && !deferredClose.pending()
+        ? searchQuickSwitcher(items(), query(), props.currentThreadId)
+        : prev,
+    [],
+  );
+  const results = createMemo(() => groups().flatMap((group) => group.items));
+  const activeItem = createMemo<QuickSwitcherItem | undefined>(
+    () => results().find((item) => item.key === activeKey()) ?? results()[0],
+  );
+
+  const resetActive = () => {
+    setActiveKey(results()[0]?.key ?? null);
+    if (scrollEl && tab() === "active") scrollEl.scrollTop = 0;
+  };
+
+  const search = (next: string) => {
+    setQuery(next);
+    resetActive();
+  };
+
+  createEffect(() => {
+    if (props.open && activeItem()?.key !== (activeKey() ?? undefined)) resetActive();
+  });
+
+  const moveActive = (delta: 1 | -1) => {
+    const list = results();
+    const current = activeItem();
+    const next = moveListIndex(
+      allEnabled(list.length),
+      current ? list.indexOf(current) : -1,
+      delta > 0 ? "next" : "previous",
+      true,
+    );
+    if (next < 0) return;
+    setActiveKey(list[next].key);
+    if (next === 0) scrollEl!.scrollTop = 0;
+    else document.getElementById(optionId(list[next].key))?.scrollIntoView({ block: "nearest" });
+  };
+
+  const closeManual = () => {
+    deferredClose.cancel();
+    batch(() => {
+      setRestoreFocus(true);
+      props.onClose();
+    });
+  };
+
+  const promote = (commit: () => void): boolean =>
+    deferredClose.handoff(commit, () => {
+      batch(() => {
+        setRestoreFocus(false);
+        props.onClose(true);
+      });
+    });
+
+  const select = (item: QuickSwitcherItem) => {
+    if (isActionLocked()) return;
+    if (defersQuickSwitcherClose(item)) {
+      promote(() => props.onSelect(item));
+      return;
+    }
+    props.onClose();
+    props.onSelect(item);
+  };
+
+  const activate = () => {
+    if (isActionLocked()) return false;
+    if (tab() !== "active") return historyNav()?.activate() ?? false;
+    const item = activeItem();
+    if (!item) return false;
+    select(item);
+    return true;
+  };
+
+  createEffect(
+    on(
+      () => props.open,
+      (open) => {
+        deferredClose.cancel();
+        if (!open) return;
+        setHistoryActionPending(false);
+        setRestoreFocus(true);
+        lastPointerPos = null;
+        setTab("active");
+        setHistoryVisited(false);
+        search("");
+      },
+    ),
+  );
+
+  const changeTab = (next: SwitcherTab) => {
+    if (isActionLocked() || next === tab()) return;
+    batch(() => {
+      setTab(next);
+      if (next !== "active") setHistoryVisited(true);
+      search("");
+    });
+    if (scrollEl) scrollEl.scrollTop = 0;
+    if (!tabsEl?.contains(document.activeElement) && !(props.isMobile && isCoarsePointer())) {
+      inputEl?.focus({ preventScroll: true });
+    }
+  };
+
+  const tabStops = (): HTMLElement[] => {
+    const selectedTab = tabsEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    const resultButtons = scrollEl
+      ? [
+          ...scrollEl.querySelectorAll<HTMLElement>("button:not([tabindex='-1']):not(:disabled)"),
+        ].filter((el) => !el.closest("[hidden]"))
+      : [];
+    return [inputEl, clearEl, selectedTab, ...resultButtons, closeEl].filter(
+      (el): el is HTMLElement => Boolean(el?.isConnected),
+    );
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const stops = tabStops();
+      const index = stops.findIndex((el) => el === document.activeElement);
+      const next =
+        index === -1 ? (e.shiftKey ? -1 : 0) : (index + (e.shiftKey ? -1 : 1)) % stops.length;
+      stops.at(next)?.focus();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (isActionLocked()) return;
+      if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
+      const delta = e.key === "ArrowDown" ? 1 : -1;
+      if (tab() === "active") moveActive(delta);
+      else historyNav()?.move(delta);
+    } else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault();
+      if (!isActionLocked()) activateOnEnter(e, activate);
+    }
+  };
+
+  const activeDescendant = () => {
+    if (tab() !== "active") return historyNav()?.activeOptionId();
+    const item = activeItem();
+    return item ? optionId(item.key) : undefined;
+  };
+
+  const renderLeading = (item: Accessor<QuickSwitcherItem>): JSX.Element => {
+    const current = item();
+    if (current.kind === "terminal") {
+      return (
+        <span class={styles.glyphSlot}>
+          <TerminalGlyph badge size={16} />
+        </span>
+      );
+    }
+    if (current.kind === "project") {
+      const project = () => item() as typeof current;
+      return <LocationKindIcon kind={project().locationKind} size={16} class={styles.icon} />;
+    }
+    if (current.kind !== "thread") {
+      return (
+        <Dynamic component={iconFor(current)} size={16} strokeWidth={1.85} class={styles.icon} />
+      );
+    }
+    const thread = () => item() as typeof current;
+    return <StateGlyph kind={thread().status} model={thread().model} harness={thread().harness} />;
+  };
+
+  const renderItem = (item: Accessor<QuickSwitcherItem>) => {
+    const { key, kind } = item();
+    const active = () => activeItem()?.key === key;
+    const status = () => {
+      const current = item();
+      return current.kind === "thread" ? THREAD_STATUS_LABELS[current.status] : null;
+    };
+    const idle = () => {
+      const current = item();
+      return current.kind === "thread" && current.status === "idle";
+    };
+    const shortcut = () => {
+      const current = item();
+      return current.kind === "action" ? current.shortcut : null;
+    };
+    const locationKind = () => {
+      const current = item();
+      return current.kind === "terminal" ? current.locationKind : null;
+    };
+    const hostLabel = () => {
+      const current = item();
+      return current.kind === "thread" || current.kind === "project" || current.kind === "terminal"
+        ? (current.hostLabel ?? null)
+        : null;
+    };
+    const shortId = () => {
+      const current = item();
+      return current.kind === "thread" ? current.shortId : null;
+    };
+    return (
+      <button
+        type="button"
+        id={optionId(key)}
+        role="option"
+        tabIndex={-1}
+        aria-selected={active()}
+        data-thread-row={kind === "thread" ? "true" : undefined}
+        data-thread-row-active={kind === "thread" && active() ? "true" : undefined}
+        class={`${styles.row} ${active() ? styles.rowActive : ""} ${idle() ? styles.rowIdle : ""}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onPointerMove={(e) => {
+          if (e.pointerType !== "mouse") return;
+          const moved =
+            lastPointerPos && (lastPointerPos.x !== e.clientX || lastPointerPos.y !== e.clientY);
+          lastPointerPos = { x: e.clientX, y: e.clientY };
+          if (moved && !isActionLocked()) setActiveKey(key);
+        }}
+        onClick={() => select(item())}
+      >
+        {renderLeading(item)}
+        <span class={styles.title}>{item().title}</span>
+        <Show when={status()}>{(label) => <span class={styles.srOnly}>({label()})</span>}</Show>
+        <Show when={item().detail}>
+          {(detail) => (
+            <Show when={locationKind()} fallback={<span class={styles.detail}>{detail()}</span>}>
+              {(kind) => (
+                <span class={`${styles.detail} ${styles.location}`}>
+                  <LocationKindIcon kind={kind()} size={13} class={styles.locationIcon} />
+                  <span class={styles.locationText}>{detail()}</span>
+                </span>
+              )}
+            </Show>
+          )}
+        </Show>
+        <Show when={shortId()}>{(id) => <span class={styles.shortId}>{id()}</span>}</Show>
+        <AccountTag
+          class={`${styles.hostTag} ${item().detail || shortId() ? "" : styles.hostTagEnd}`}
+          label={hostLabel()}
+        />
+        <Show when={shortcut()}>
+          {(keys) => (
+            <Show when={!props.isMobile} fallback={<kbd class={styles.shortcut}>{keys()}</kbd>}>
+              <span class={styles.keycaps}>
+                <For each={splitShortcutKeys(keys())}>
+                  {(token) => <kbd class={styles.keycap}>{token}</kbd>}
+                </For>
+              </span>
+            </Show>
+          )}
+        </Show>
+      </button>
+    );
+  };
+
+  const renderContent = () => (
+    <>
+      <SearchField
+        variant="strip"
+        inputRef={(el) => {
+          inputEl = el;
+        }}
+        clearRef={(el) => {
+          clearEl = el;
+        }}
+        query={query()}
+        onQuery={(next) => {
+          if (!isActionLocked()) search(next);
+        }}
+        readOnly={isActionLocked()}
+        clear={props.isMobile ? "text" : "icon"}
+        busy={tab() !== "active" && historyBusy().busy}
+        busyShown={historyBusy().shown}
+        busyLabel="Searching"
+        role="combobox"
+        placeholder={PLACEHOLDERS[tab()]}
+        aria-label={SEARCH_LABELS[tab()]}
+        aria-expanded="true"
+        aria-controls={tab() === "active" ? listId : historyNav()?.listIds().join(" ") || undefined}
+        aria-autocomplete="list"
+        aria-activedescendant={activeDescendant()}
+        enterkeyhint="go"
+      >
+        <Show when={props.isMobile}>
+          <Button
+            ref={(el) => {
+              closeEl = el;
+            }}
+            icon
+            size="xs"
+            class={styles.close}
+            onClick={closeManual}
+            aria-label="Close quick switcher"
+            data-tooltip="Close"
+          >
+            <X size={16} strokeWidth={1.85} />
+          </Button>
+        </Show>
+      </SearchField>
+      <div
+        ref={(el) => {
+          tabsEl = el;
+        }}
+        class={styles.tabsRow}
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        <Tabs
+          variant="underline"
+          size="sm"
+          items={TABS}
+          value={tab()}
+          aria-label="Search in"
+          onChange={changeTab}
+        />
+      </div>
+      <div
+        ref={(el) => {
+          scrollEl = el;
+          attachScrollFade(el);
+          hoverGlide = attachHoverGlide(el, {
+            rows: `.${styles.row}`,
+            cursor: '[aria-selected="true"]',
+            isSelected: () => false,
+            suspended: isActionLocked,
+          });
+        }}
+        class={styles.results}
+      >
+        <div hidden={tab() !== "active"}>
+          <div id={listId} role="listbox" aria-label="Results">
+            <Keyed each={groups()} by={(group) => group.label}>
+              {(group) => (
+                <div role="group" aria-label={group().label} class={styles.group}>
+                  <Show when={!query().trim()}>
+                    <SectionHeader class={styles.groupLabel} aria-hidden="true">
+                      {group().label}
+                    </SectionHeader>
+                  </Show>
+                  <Keyed each={group().items} by={itemKey}>
+                    {renderItem}
+                  </Keyed>
+                </div>
+              )}
+            </Keyed>
+          </div>
+          <Show when={results().length === 0}>
+            <InlineEmpty detail={emptyHint()}>No matches for “{query().trim()}”</InlineEmpty>
+          </Show>
+        </div>
+        <Show when={historyVisited()}>
+          <div class={styles.historyPane} hidden={tab() === "active"}>
+            <LazyBoundary title="Couldn't load history" label="Loading history">
+              <SwitcherHistory
+                {...props.history}
+                tab={historyTab()}
+                query={query()}
+                open={props.open}
+                listIds={historyListIds}
+                optionId={optionId}
+                register={(nav) => setHistoryNav(() => nav)}
+                onBusy={(busy, shown) => setHistoryBusy({ busy, shown })}
+                onActionPending={setHistoryActionPending}
+                scrollToTop={() => {
+                  if (scrollEl) scrollEl.scrollTop = 0;
+                }}
+                onPromote={promote}
+              />
+            </LazyBoundary>
+          </div>
+        </Show>
+      </div>
+    </>
+  );
+
+  return (
+    <Dialog
+      when={props.open}
+      sheet={props.isMobile}
+      surface={props.isMobile ? "opaque" : "glass"}
+      motion="fade"
+      restoreFocus={restoreFocus()}
+      initialFocus={() => (props.isMobile && isCoarsePointer() ? undefined : inputEl)}
+      expandForKeyboard
+      class={props.isMobile ? styles.sheet : styles.modal}
+      aria-label="Quick switcher"
+      onClose={closeManual}
+      onKeyDown={onKeyDown}
+    >
+      {renderContent}
+    </Dialog>
+  );
+}

@@ -1,0 +1,346 @@
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
+import { Keyed } from "../../lib/keyed";
+import {
+  formatHarnessLabel,
+  resolveModelBrand,
+  resolveModelIconLabel,
+  resolveParentHarness,
+  shouldShowHarnessPrefix,
+  type ModelOption,
+  type HarnessCatalogEntry,
+} from "../../lib/harnesses/models";
+import {
+  getAccountHarnessSpec,
+  groupCatalogByParent,
+  resolveHarnessIdentity,
+  type AlternateAccount,
+} from "../../lib/harnesses/harnessAccounts";
+import {
+  formatProfileDetail,
+  formatProfileTarget,
+  type Profile,
+} from "../../lib/harnesses/profiles";
+import { placeModelPicker } from "../../lib/interaction/placement";
+import { AccountTag } from "../ui/AccountTag";
+import { ModelIcon } from "../ui/ModelIcon";
+import { ModelPickerBody } from "../ui/ModelPickerBody";
+import { PickerList, PickerOption } from "../ui/PickerList";
+import list from "../ui/PickerList.module.css";
+import { Tabs, type TabItem } from "../ui/Tabs";
+import { Picker } from "./Picker";
+import styles from "./Picker.module.css";
+import local from "./ModelPicker.module.css";
+
+const PICKER_VIEWS: readonly TabItem<"profiles" | "models">[] = [
+  { id: "profiles", label: "Profiles" },
+  { id: "models", label: "All models" },
+];
+
+export interface ModelPickerProps {
+  harness: string | null;
+  currentHarness: string | null;
+  harnesses: readonly HarnessCatalogEntry[];
+  alternateAccounts?: readonly AlternateAccount[];
+  profiles: readonly Profile[];
+  matchedProfileId: string | null;
+  pending: boolean;
+  applying?: boolean;
+  entry: HarnessCatalogEntry | null;
+  activeModel: ModelOption | null;
+  value: string | null;
+  onSelectModel: (harnessId: string | null, modelId: string) => void;
+  onSelectProfile: (profile: Profile) => void;
+  disabled: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+export function ModelPicker(props: ModelPickerProps) {
+  const [pickerView, setPickerView] = createSignal<"profiles" | "models">("profiles");
+
+  const activeHarnessId = () => props.harness;
+  const activeModelId = () => props.value;
+
+  const hasProfiles = () => props.profiles.length > 0;
+  const activeView = () => (hasProfiles() ? pickerView() : "models");
+
+  const tabEntries = createMemo<readonly HarnessCatalogEntry[]>(() => {
+    const { entry, harnesses: entries } = props;
+    return entry && entry.models.length > 0 && !entries.includes(entry)
+      ? [entry, ...entries]
+      : entries;
+  });
+
+  const activeIdentity = createMemo(() =>
+    resolveHarnessIdentity(activeHarnessId(), props.harnesses, props.alternateAccounts),
+  );
+  const parentHarnessByAccountId = () => activeIdentity().parentHarnessByAccountId;
+
+  const tabById = createMemo(() => new Map(tabEntries().map((entry) => [entry.provider, entry])));
+
+  const parentGroups = createMemo(() =>
+    groupCatalogByParent(tabEntries(), parentHarnessByAccountId(), props.alternateAccounts),
+  );
+  const parentGroupById = createMemo(
+    () => new Map(parentGroups().map((group) => [group.parentHarnessId, group])),
+  );
+  const harnessToGroupId = createMemo(() => {
+    const map = new Map<string, string>();
+    for (const group of parentGroups()) {
+      for (const account of group.accounts) {
+        map.set(account.harnessId.trim().toLowerCase(), group.parentHarnessId);
+      }
+    }
+    return map;
+  });
+
+  const resolveParentFor = (harnessId: string | null): string | null => {
+    if (!harnessId) return null;
+    const clean = harnessId.trim().toLowerCase();
+    const grouped = harnessToGroupId().get(clean);
+    if (grouped) return grouped;
+    const entry = tabById().get(harnessId);
+    const candidate =
+      entry?.parentProvider?.trim().toLowerCase() ??
+      resolveParentHarness(clean, parentHarnessByAccountId());
+    if (candidate && getAccountHarnessSpec(candidate)) return candidate;
+    return clean || null;
+  };
+
+  const activeParent = createMemo(() => resolveParentFor(activeHarnessId()));
+
+  const showHarnessTabs = createMemo(() => {
+    const groups = parentGroups();
+    if (groups.length > 1) return true;
+    const parent = activeParent();
+    return Boolean(groups.length === 1 && parent && groups[0].parentHarnessId !== parent);
+  });
+
+  const hasAnyModels = createMemo(
+    () =>
+      tabEntries().some((entry) => entry.models.length > 0) || Boolean(props.entry?.models.length),
+  );
+
+  const canOpen = () => hasProfiles() || hasAnyModels() || tabEntries().length > 0 || props.pending;
+  const isOpen = () => props.open && canOpen();
+
+  createEffect(() => {
+    if (props.open && !canOpen()) props.onOpenChange(false);
+  });
+
+  const profileAccountTag = (harnessId: string) =>
+    resolveAccountTag(harnessId, props.alternateAccounts, activeIdentity().disabledBaseHarnesses);
+
+  const activeAccountTag = () => activeIdentity().accountTag;
+
+  const parentHarnessLabel = () => {
+    const parent = activeParent();
+    if (!parent) return "";
+    return (
+      parentGroupById().get(parent)?.label ??
+      formatHarnessLabel(parent, undefined, parentHarnessByAccountId())
+    );
+  };
+
+  const harnessLabel = () => {
+    const harnessId = activeHarnessId();
+    if (!harnessId) return "";
+    const tag = activeAccountTag();
+    const base =
+      parentHarnessLabel() ||
+      tabById().get(harnessId)?.label ||
+      formatHarnessLabel(harnessId, undefined, parentHarnessByAccountId());
+    if (tag) return `${base} (${tag})`;
+    return (
+      tabById().get(harnessId)?.label ??
+      formatHarnessLabel(harnessId, undefined, parentHarnessByAccountId())
+    );
+  };
+
+  const activeLabel = () => {
+    const id = activeModelId();
+    if (!id) return (activeAccountTag() ? parentHarnessLabel() : harnessLabel()) || "Model";
+    return props.activeModel?.label ?? id;
+  };
+
+  const showHarnessPrefix = () =>
+    shouldShowHarnessPrefix(
+      activeModelId(),
+      activeHarnessId(),
+      parentHarnessByAccountId(),
+      props.harnesses,
+    );
+
+  const applyingTitle = () => `Switching to ${activeLabel()}…`;
+
+  const settingsOnly = () =>
+    Boolean(props.currentHarness) && activeHarnessId() === props.currentHarness;
+
+  const triggerDetail = () => {
+    if (props.applying) return undefined;
+    const harness = activeModelId() ? harnessLabel() : "";
+    if (!props.pending) return harness || undefined;
+    if (settingsOnly()) return "Applying updated settings on next message";
+    return harness ? `Switching to ${harness} on next message` : "Switching on next message";
+  };
+
+  const triggerTitle = () => {
+    const provLabel = harnessLabel();
+    const label = activeLabel();
+    const full = provLabel ? (activeModelId() ? `${provLabel} / ${label}` : provLabel) : label;
+    if (!props.pending) return full;
+    if (settingsOnly()) {
+      return `Applying updated settings (${full}) on next message`;
+    }
+    return `Switching to ${full} on next message`;
+  };
+
+  return (
+    <Picker
+      name="model"
+      class={`${styles.trigger} ${styles.triggerModel} ${props.pending ? styles.triggerPending : ""}`}
+      disabled={props.disabled || !canOpen()}
+      open={isOpen()}
+      onOpenChange={(open) => {
+        if (open) setPickerView(hasProfiles() ? "profiles" : "models");
+        props.onOpenChange(open);
+      }}
+      label={triggerTitle()}
+      tooltip={activeModelId() ? activeLabel() : harnessLabel() || activeLabel()}
+      data-tooltip-detail={triggerDetail()}
+      applying={props.applying}
+      applyingLabel={applyingTitle()}
+      applyingTooltip={applyingTitle()}
+      glyph={
+        <ModelIcon
+          brand={resolveModelBrand(activeModelId(), activeHarnessId(), parentHarnessByAccountId())}
+          label={
+            props.activeModel?.label ??
+            resolveModelIconLabel(props.harnesses, activeHarnessId(), activeModelId())
+          }
+          size={15}
+          class={styles.brandIcon}
+        />
+      }
+      trigger={
+        <>
+          <Show when={showHarnessPrefix()}>
+            <span class={styles.triggerHarnessTag}>
+              {activeAccountTag() ? parentHarnessLabel() : harnessLabel()}
+            </span>
+          </Show>
+          <span class={styles.triggerLabel}>{activeLabel()}</span>
+          <AccountTag label={activeAccountTag()} class={styles.triggerAccountTag} />
+        </>
+      }
+      place={placeModelPicker}
+      popoverClass={`${styles.popover} ${hasProfiles() ? styles.popoverWide : ""}`}
+    >
+      <div class={list.headingRow}>
+        <Show
+          when={hasProfiles()}
+          fallback={
+            <span class={list.heading}>
+              {!showHarnessTabs() && parentHarnessLabel()
+                ? `${parentHarnessLabel()} model`
+                : "Model"}
+            </span>
+          }
+        >
+          <Tabs
+            variant="underline"
+            size="sm"
+            aria-label="Model picker view"
+            items={PICKER_VIEWS}
+            value={activeView()}
+            onChange={setPickerView}
+          />
+        </Show>
+      </div>
+
+      <Show
+        when={activeView() === "profiles"}
+        fallback={
+          <ModelPickerBody
+            entries={tabEntries()}
+            alternateAccounts={props.alternateAccounts}
+            activeHarnessId={activeHarnessId()}
+            activeModelId={activeModelId()}
+            showHarnessTabs={showHarnessTabs()}
+            listClass={local.fill}
+            onSelectModel={(nextHarnessId, modelId) => {
+              props.onOpenChange(false);
+              props.onSelectModel(nextHarnessId, modelId);
+            }}
+          />
+        }
+      >
+        <PickerList label="Select profile" class={local.fill}>
+          <Keyed each={props.profiles} by={(p) => p.id}>
+            {(p) => {
+              const targetLabel = () =>
+                formatProfileTarget(p(), props.harnesses, {
+                  omitAccount: Boolean(profileAccountTag(p().provider)),
+                  parentHarnessByAccountId: parentHarnessByAccountId(),
+                });
+              return (
+                <PickerOption
+                  class={list.optionTop}
+                  selected={props.matchedProfileId === p().id}
+                  onPick={() => {
+                    props.onOpenChange(false);
+                    props.onSelectProfile(p());
+                  }}
+                >
+                  <div class={list.optionLeft}>
+                    <ModelIcon
+                      brand={resolveModelBrand(p().model, p().provider, parentHarnessByAccountId())}
+                      label={resolveModelIconLabel(
+                        props.harnesses,
+                        p().provider,
+                        p().model ?? null,
+                      )}
+                      size={16}
+                      class={styles.brandIcon}
+                    />
+                    <div class={list.optionText}>
+                      <div class={styles.profileTop}>
+                        <span
+                          class={styles.profileName}
+                          data-tooltip={p().name}
+                          data-tooltip-overflow="true"
+                        >
+                          {p().name}
+                        </span>
+                        <AccountTag label={profileAccountTag(p().provider)} />
+                        <span
+                          class={styles.profileTarget}
+                          data-tooltip={targetLabel()}
+                          data-tooltip-overflow="true"
+                        >
+                          {targetLabel()}
+                        </span>
+                      </div>
+                      <Show when={formatProfileDetail(p(), props.harnesses)}>
+                        {(detail) => (
+                          <div
+                            class={styles.profileDesc}
+                            data-tooltip={detail()}
+                            data-tooltip-overflow="true"
+                          >
+                            {detail()}
+                          </div>
+                        )}
+                      </Show>
+                    </div>
+                  </div>
+                </PickerOption>
+              );
+            }}
+          </Keyed>
+        </PickerList>
+      </Show>
+    </Picker>
+  );
+}

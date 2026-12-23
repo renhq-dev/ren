@@ -1,0 +1,307 @@
+import { createMemo, createSignal, mapArray, Show, untrack } from "solid-js";
+import { Portal } from "solid-js/web";
+import Download from "lucide-solid/icons/download";
+import FileQuestion from "lucide-solid/icons/file-question-mark";
+import X from "lucide-solid/icons/x";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { bindDialog } from "../../lib/interaction/dialog";
+import { hasPopover } from "../../lib/interaction/overlay";
+import { placeMenu } from "../../lib/interaction/placement";
+import { isMacDesktop } from "../../lib/links";
+import { glassSheen } from "../../lib/motion/glassSheen";
+import { Keyed } from "../../lib/keyed";
+import { createImageFile, type ImageFileFailure } from "../../lib/media/imageFile";
+import { previewHostAttr } from "../../lib/media/filePreview";
+import { createLightboxController } from "../../lib/media/lightboxController";
+import type { ImageFileTarget, LightboxImage } from "../../lib/media/lightboxGallery";
+import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
+import { isZoomed } from "../../lib/media/zoom";
+import { Button } from "./Button";
+import { CopyPathButton, FileActionsMenu } from "./FileActions";
+import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "./States";
+import styles from "./ImageLightbox.module.css";
+
+export interface ImageLightboxProps {
+  image: LightboxImage | null;
+  items?: readonly LightboxImage[];
+  index?: number;
+  readFile?: RenDaemonClient["readFile"] | null;
+  onIndexChange?: (index: number) => void;
+  onClose: () => void;
+}
+
+const FAILURE_COPY: Record<ImageFileFailure["reason"], { title: string; detail: string | null }> = {
+  missing: { title: "Image not found", detail: "It may have been moved or deleted." },
+  too_large: { title: "Too large to preview", detail: "Image previews stop at 8 MB." },
+  not_file: { title: "Not a file", detail: "This path is a directory or a special file." },
+  unreadable: { title: "Couldn't show the image", detail: "The file may be damaged." },
+  offline: { title: "Not connected", detail: "The image loads after reconnecting." },
+  error: { title: "Couldn't load the image", detail: null },
+};
+
+const failureTitle = (failure: ImageFileFailure, file: ImageFileTarget | undefined) =>
+  failure.reason === "offline" && file?.hostId
+    ? "Host is offline"
+    : FAILURE_COPY[failure.reason].title;
+
+export default function ImageLightboxView(props: ImageLightboxProps) {
+  let resetSave: (() => void) | undefined;
+
+  const ctrl = createLightboxController({
+    image: () => props.image,
+    items: () => props.items,
+    index: () => props.index,
+    onIndexChange: (index) => props.onIndexChange?.(index),
+    onClose: () => props.onClose(),
+    onSlideReset: () => resetSave?.(),
+  });
+
+  const activeFile = () => ctrl.activeItem()?.file ?? null;
+  const mountedFiles = createMemo(() =>
+    ctrl.visibleSlides().flatMap((index) => ctrl.activeItems()[index]?.file ?? []),
+  );
+  const slideFiles = createMemo(
+    mapArray(mountedFiles, (target) => ({
+      target,
+      image: createImageFile({ file: () => target, readFile: () => props.readFile ?? null }),
+    })),
+  );
+  const imageFileOf = (item: LightboxImage | null) =>
+    slideFiles().find((slide) => slide.target === item?.file)?.image ?? null;
+  const activeImageFile = createMemo(() => imageFileOf(ctrl.activeItem()));
+  const srcOf = (item: LightboxImage | null) =>
+    (item?.file ? imageFileOf(item)?.url() : item?.src) || undefined;
+  const [openError, setOpenError] = createSignal<string | null>(null);
+
+  const retry = () => {
+    ctrl.overlayRef()?.focus({ preventScroll: true });
+    activeImageFile()?.retry();
+  };
+
+  const save = createSaveMediaAction(
+    () => (activeFile() ? activeImageFile()?.blob() : ctrl.activeItem()?.src),
+    "image",
+    () => (activeFile() ? ctrl.activeItem()?.alt : undefined),
+  );
+  resetSave = () => {
+    save.reset();
+    setOpenError(null);
+  };
+
+  bindDialog({
+    isOpen: ctrl.holdsPage,
+    host: ctrl.overlayRef,
+    panel: ctrl.overlayRef,
+    returnFocus: () => undefined,
+    onClose: ctrl.requestClose,
+  });
+
+  const position = createMemo(() =>
+    ctrl.activeItems().length > 1
+      ? `${ctrl.activeIndex() + 1} / ${ctrl.activeItems().length}`
+      : null,
+  );
+
+  return (
+    <Show when={ctrl.activeItem()}>
+      {(img) => (
+        <Portal>
+          <div class={styles.shield} aria-hidden="true" onMouseDown={(e) => e.preventDefault()} />
+          <div
+            ref={ctrl.setOverlayEl}
+            class={styles.overlay}
+            data-dialog-host=""
+            data-host-id={previewHostAttr(img().file)}
+            data-state={ctrl.entered() ? "open" : "closed"}
+            data-chrome={ctrl.chromeHidden() ? "hidden" : undefined}
+            data-swiping={ctrl.swiping() ? "true" : undefined}
+            data-closing={ctrl.closing() ? "true" : undefined}
+            inert={ctrl.closing()}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label={img().alt || "Image preview"}
+            onKeyDown={ctrl.onKeyDown}
+          >
+            <div ref={ctrl.setBackdropEl} class={styles.backdrop} />
+            <Show when={!img().file && position()}>
+              <div class={styles.counter} data-lightbox-counter="" aria-live="polite">
+                {position()}
+              </div>
+            </Show>
+            <Show when={ctrl.awaitingFile()}>
+              <div class={styles.fileState}>
+                <Show
+                  when={activeImageFile()?.failure()}
+                  fallback={<LoadingPane canvas label="Loading image" />}
+                >
+                  {(failure) => (
+                    <MessagePane
+                      canvas
+                      error={failure().reason === "error"}
+                      icon={<FileQuestion size={18} strokeWidth={2} aria-hidden="true" />}
+                      title={failureTitle(failure(), img().file)}
+                      detail={FAILURE_COPY[failure().reason].detail ?? failure().message}
+                    >
+                      <PaneAction onClick={retry}>Retry</PaneAction>
+                    </MessagePane>
+                  )}
+                </Show>
+              </div>
+            </Show>
+            <ErrorBanner
+              class={styles.openError}
+              message={openError()}
+              onDismiss={() => setOpenError(null)}
+            />
+            <div
+              ref={ctrl.setActionsEl}
+              class={`${styles.actions} ${img().file ? styles.fileBar : ""}`}
+            >
+              <Show when={img().file}>
+                {(file) => (
+                  <div ref={glassSheen} class={styles.fileInfo}>
+                    <div class={styles.fileTitle}>
+                      <span
+                        class={styles.fileName}
+                        data-tooltip={img().alt}
+                        data-tooltip-overflow="true"
+                      >
+                        {img().alt}
+                      </span>
+                      <Show when={position()}>
+                        <span
+                          class={styles.filePosition}
+                          data-lightbox-counter=""
+                          aria-live="polite"
+                        >
+                          {position()}
+                        </span>
+                      </Show>
+                    </div>
+                    <CopyPathButton path={file().path} />
+                  </div>
+                )}
+              </Show>
+              <Show when={save.failed()}>
+                <span ref={glassSheen} class={styles.saveError} role="status">
+                  Couldn't save
+                </span>
+              </Show>
+              <Show when={isMacDesktop() && img().file?.local && img().file}>
+                {(file) => (
+                  <FileActionsMenu
+                    path={file().path}
+                    variant="secondary"
+                    size="lg"
+                    iconSize={18}
+                    place={placeMenu}
+                    class={styles.actionBtn}
+                    style={{ "--button-lg": "40px" }}
+                    triggerRef={glassSheen}
+                    onError={setOpenError}
+                  />
+                )}
+              </Show>
+              <Button
+                type="button"
+                variant="secondary"
+                icon
+                size="lg"
+                ref={glassSheen}
+                class={`${styles.actionBtn} ${styles.saveBtn}`}
+                style={{ "--button-lg": "40px" }}
+                disabled={save.busy() || ctrl.awaitingFile()}
+                pending={save.slow()}
+                done={save.done()}
+                onClick={() => void save.start()}
+                aria-label="Save image"
+                data-tooltip="Save image"
+              >
+                <Download size={18} strokeWidth={2} />
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                icon
+                size="lg"
+                ref={glassSheen}
+                class={styles.actionBtn}
+                style={{ "--button-lg": "40px" }}
+                onClick={ctrl.requestClose}
+                aria-label="Close preview"
+                data-tooltip="Close"
+              >
+                <X size={18} strokeWidth={2} />
+              </Button>
+            </div>
+
+            <div
+              ref={ctrl.bindStage}
+              class={`${styles.stage} ${isZoomed(ctrl.view()) ? styles.stageZoomed : ""} ${ctrl.dragging() ? styles.stageDragging : ""}`}
+              onPointerDown={(e) => {
+                if (!hasPopover()) ctrl.onPointerDown(e);
+              }}
+              onPointerMove={ctrl.onPointerMove}
+              onPointerUp={(e) => ctrl.releasePointer(e, false)}
+              onPointerCancel={(e) => ctrl.releasePointer(e, true)}
+              onLostPointerCapture={(e) => ctrl.releasePointer(e, true)}
+              onWheel={ctrl.onWheel}
+            >
+              <div ref={ctrl.setTrackEl} class={styles.track} data-lightbox-track="">
+                <Keyed each={ctrl.visibleSlides()} by={(i) => String(i)}>
+                  {(slideIndex) => {
+                    const item = () => ctrl.activeItems()[slideIndex()];
+                    const slot = () => slideIndex() - ctrl.activeIndex();
+                    return (
+                      <Show when={item()}>
+                        {(slideItem) => (
+                          <div
+                            class={styles.slide}
+                            data-slot={String(slot())}
+                            data-slide-index={String(slideIndex())}
+                            data-adjacent={slot() !== 0 ? "true" : undefined}
+                          >
+                            <div class={styles.imgFrame}>
+                              <img
+                                ref={(el) =>
+                                  ctrl.bindSlideImg(
+                                    el,
+                                    untrack(slideIndex),
+                                    untrack(slideItem).sourceEl,
+                                  )
+                                }
+                                src={srcOf(slideItem())}
+                                alt={slideItem().alt || ""}
+                                class={styles.img}
+                                data-active-slide={slot() === 0 ? "true" : undefined}
+                                data-awaiting={
+                                  (slot() === 0 && ctrl.awaitingFile()) || !srcOf(slideItem())
+                                    ? "true"
+                                    : undefined
+                                }
+                                draggable={false}
+                                onLoad={(e) =>
+                                  ctrl.onSlideImageLoad(untrack(slideIndex), e.currentTarget)
+                                }
+                                onError={(e) => {
+                                  if (untrack(slideItem).file)
+                                    imageFileOf(untrack(slideItem))?.markUnreadable();
+                                  else ctrl.onSlideImageError(untrack(slideIndex), e.currentTarget);
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </Show>
+                    );
+                  }}
+                </Keyed>
+              </div>
+            </div>
+          </div>
+        </Portal>
+      )}
+    </Show>
+  );
+}

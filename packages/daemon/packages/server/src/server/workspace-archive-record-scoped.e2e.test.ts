@@ -1,0 +1,788 @@
+import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { runRenCli } from "./test-utils/cli.js";
+import { checkoutCompare, readDiff } from "./test-utils/read-diff.js";
+import { afterEach, beforeEach, expect, test } from "vitest";
+
+import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
+import { getFullAccessConfig } from "./daemon-e2e/agent-configs.js";
+import { readRenWorktreeMetadata } from "../utils/worktree-metadata.js";
+import {
+  createDaemonTestContext,
+  DaemonClient,
+  type DaemonTestContext,
+} from "./test-utils/index.js";
+
+// Archive is scoped to a single workspace RECORD (by workspaceId), not
+// to a directory on disk. A directory can back multiple workspaces, so archiving
+// one must never tear down a sibling's agents/terminals, and must never delete a
+// directory another workspace still references. On-disk worktree removal is
+// gated on scope, the last active reference, ownership, and checkout cleanliness.
+
+let ctx: DaemonTestContext;
+const tempRoots: string[] = [];
+
+beforeEach(async () => {
+  ctx = await createDaemonTestContext();
+});
+
+afterEach(async () => {
+  await ctx.cleanup();
+  for (const tempRoot of tempRoots.splice(0)) {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  tempRoots.push(dir);
+  return dir;
+}
+
+function createGitRepo(): string {
+  const tempRoot = makeTempDir("workspace-archive-repo-");
+  const repoDir = path.join(tempRoot, "repo");
+  execFileSync("git", ["init", "-b", "main", repoDir], { stdio: "pipe" });
+  execFileSync("git", ["config", "user.email", "test@ren.local"], {
+    cwd: repoDir,
+    stdio: "pipe",
+  });
+  execFileSync("git", ["config", "user.name", "ren Test"], { cwd: repoDir, stdio: "pipe" });
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "initial"], {
+    cwd: repoDir,
+    stdio: "pipe",
+  });
+  return repoDir;
+}
+
+function runCliResult(args: string[], cwd: string) {
+  return runRenCli({ daemon: ctx.daemon, args, cwd });
+}
+
+async function runCli(args: string[], cwd: string): Promise<string> {
+  const result = await runCliResult(args, cwd);
+  if (result.exitCode !== 0) {
+    throw new Error(`CLI failed (${result.exitCode}): ${result.stderr || result.stdout}`);
+  }
+  return result.stdout;
+}
+
+async function createLocalWorkspace(cwd: string, title: string): Promise<string> {
+  const result = await ctx.client.createWorkspace({
+    source: { kind: "directory", path: cwd },
+    title,
+  });
+  if (!result.workspace) {
+    throw new Error(result.error ?? "Failed to create local workspace");
+  }
+  return result.workspace.id;
+}
+
+async function activeWorkspaceIds(): Promise<Set<string>> {
+  const workspaces = await ctx.client.fetchWorkspaces();
+  return new Set(workspaces.entries.map((entry) => entry.id));
+}
+
+async function activeAgentIds(): Promise<Set<string>> {
+  const agents = await ctx.client.fetchAgents();
+  return new Set(agents.entries.map((entry) => entry.agent.id));
+}
+
+async function archivedAgentIds(): Promise<Set<string>> {
+  const agents = await ctx.client.fetchAgents({ filter: { includeArchived: true } });
+  return new Set(
+    agents.entries
+      .filter((entry) => entry.agent.archivedAt !== null && entry.agent.archivedAt !== undefined)
+      .map((entry) => entry.agent.id),
+  );
+}
+
+async function terminalIdsForWorkspace(cwd: string, workspaceId: string): Promise<Set<string>> {
+  const listed = await ctx.client.listTerminals(cwd, undefined, { workspaceId });
+  return new Set(listed.terminals.map((terminal) => terminal.id));
+}
+
+function collectWorkspaceRemovals(client: DaemonClient): {
+  workspaceIds: string[];
+  stop: () => void;
+} {
+  const workspaceIds: string[] = [];
+  const stop = client.on("workspace_update", (message) => {
+    if (message.payload.kind === "remove") {
+      workspaceIds.push(message.payload.id);
+    }
+  });
+  return { workspaceIds, stop };
+}
+
+function collectWorkspaceTitles(client: DaemonClient): {
+  workspaces: Array<{ id: string; name: string; title: string | null }>;
+  stop: () => void;
+} {
+  const workspaces: Array<{ id: string; name: string; title: string | null }> = [];
+  const stop = client.on("workspace_update", (message) => {
+    if (message.payload.kind === "upsert") {
+      const { id, name, title } = message.payload.workspace;
+      workspaces.push({ id, name, title });
+    }
+  });
+  return { workspaces, stop };
+}
+
+test("archiving one of two workspaces sharing a cwd spares the sibling and the directory", async () => {
+  const cwd = makeTempDir("workspace-archive-shared-cwd-");
+
+  const workspaceA = await createLocalWorkspace(cwd, "workspace-a");
+  const workspaceB = await createLocalWorkspace(cwd, "workspace-b");
+  expect(workspaceA).not.toBe(workspaceB);
+
+  const agentA = await ctx.client.createAgent({
+    ...getFullAccessConfig("codex"),
+    cwd,
+    workspaceId: workspaceA,
+    title: "A agent",
+    initialPrompt: "Say done.",
+  });
+  const agentB = await ctx.client.createAgent({
+    ...getFullAccessConfig("codex"),
+    cwd,
+    workspaceId: workspaceB,
+    title: "B agent",
+    initialPrompt: "Say done.",
+  });
+  expect(agentA.workspaceId).toBe(workspaceA);
+  expect(agentB.workspaceId).toBe(workspaceB);
+
+  const terminalA = await ctx.client.createTerminal(cwd, "A terminal", undefined, {
+    workspaceId: workspaceA,
+  });
+  const terminalB = await ctx.client.createTerminal(cwd, "B terminal", undefined, {
+    workspaceId: workspaceB,
+  });
+  const terminalAId = terminalA.terminal?.id;
+  const terminalBId = terminalB.terminal?.id;
+  if (!terminalAId || !terminalBId) {
+    throw new Error("Expected both terminals to be created");
+  }
+
+  // Both workspaces, both agents, and both terminals exist before the archive.
+  expect(await activeWorkspaceIds()).toContain(workspaceA);
+  expect(await activeWorkspaceIds()).toContain(workspaceB);
+  expect(await activeAgentIds()).toContain(agentA.id);
+  expect(await activeAgentIds()).toContain(agentB.id);
+  expect(await terminalIdsForWorkspace(cwd, workspaceA)).toContain(terminalAId);
+  expect(await terminalIdsForWorkspace(cwd, workspaceB)).toContain(terminalBId);
+
+  // Archive workspace A by its workspaceId. Because two workspaces share the cwd,
+  // teardown must be scoped to A's workspaceId, not the directory.
+  const archive = await ctx.client.archiveWorkspace(workspaceA);
+  expect(archive.error).toBe(null);
+
+  await expect
+    .poll(async () => (await activeWorkspaceIds()).has(workspaceA), {
+      timeout: 10000,
+      interval: 100,
+    })
+    .toBe(false);
+
+  // A's record is gone; B's survives.
+  const remainingWorkspaces = await activeWorkspaceIds();
+  expect(remainingWorkspaces.has(workspaceA)).toBe(false);
+  expect(remainingWorkspaces.has(workspaceB)).toBe(true);
+
+  // A's agent is archived; B's agent stays active.
+  expect((await activeAgentIds()).has(agentA.id)).toBe(false);
+  expect(await archivedAgentIds()).toContain(agentA.id);
+  expect((await activeAgentIds()).has(agentB.id)).toBe(true);
+
+  // A's terminal is killed; B's terminal survives.
+  expect((await terminalIdsForWorkspace(cwd, workspaceA)).has(terminalAId)).toBe(false);
+  expect((await terminalIdsForWorkspace(cwd, workspaceB)).has(terminalBId)).toBe(true);
+
+  // The shared directory is never deleted — a sibling still references it.
+  expect(existsSync(cwd)).toBe(true);
+
+  await ctx.client.killTerminal(terminalBId);
+}, 60000);
+
+test("archiving a workspace removes it from every subscribed client", async () => {
+  const cwd = makeTempDir("workspace-archive-global-");
+  const workspaceId = await createLocalWorkspace(cwd, "shared workspace");
+  const observer = new DaemonClient({
+    url: `ws://127.0.0.1:${ctx.daemon.port}/ws`,
+    reconnect: { enabled: false },
+  });
+
+  await observer.connect();
+  const initiatingClientRemovals = collectWorkspaceRemovals(ctx.client);
+  const removals = collectWorkspaceRemovals(observer);
+
+  try {
+    await ctx.client.fetchWorkspaces({ subscribe: {} });
+    await observer.fetchWorkspaces({ subscribe: {} });
+
+    const archive = await ctx.client.archiveWorkspace(workspaceId);
+    await observer.ping({ requestId: "archive-observer-barrier" });
+
+    expect(archive.error).toBe(null);
+    expect(initiatingClientRemovals.workspaceIds).toEqual([workspaceId]);
+    expect(removals.workspaceIds).toEqual([workspaceId]);
+  } finally {
+    initiatingClientRemovals.stop();
+    removals.stop();
+    await observer.close();
+  }
+});
+
+test("renaming a workspace updates every subscribed client", async () => {
+  const cwd = makeTempDir("workspace-rename-global-");
+  const workspaceId = await createLocalWorkspace(cwd, "shared workspace");
+  const observer = new DaemonClient({
+    url: `ws://127.0.0.1:${ctx.daemon.port}/ws`,
+    reconnect: { enabled: false },
+  });
+
+  await observer.connect();
+  const titles = collectWorkspaceTitles(observer);
+
+  try {
+    await observer.fetchWorkspaces({ subscribe: {} });
+
+    const renamed = await ctx.client.setWorkspaceTitle(workspaceId, "Renamed workspace");
+    await observer.ping({ requestId: "rename-observer-barrier" });
+
+    expect(renamed).toEqual({ title: "Renamed workspace" });
+    expect(titles.workspaces).toEqual([
+      { id: workspaceId, name: "Renamed workspace", title: "Renamed workspace" },
+    ]);
+  } finally {
+    titles.stop();
+    await observer.close();
+  }
+});
+
+test("detaching an agent sends subscribers its workspace without the parent link", async () => {
+  const cwd = makeTempDir("workspace-detach-");
+  const workspaceId = await createLocalWorkspace(cwd, "child workspace");
+  const config = { ...getFullAccessConfig("codex"), cwd };
+  const parent = await ctx.client.createAgent({ ...config, title: "Parent" });
+  const child = await ctx.client.createAgent({
+    ...config,
+    workspaceId,
+    title: "Child",
+    labels: { "ren.parent-agent-id": parent.id, "ren.parent-server-id": "srv-parent" },
+  });
+  await ctx.client.setWorkspaceMetadata(workspaceId, { parentAgentId: parent.id, color: "blue" });
+  await ctx.client.fetchWorkspaces({ subscribe: {} });
+  const metadata: unknown[] = [];
+  const stop = ctx.client.on("workspace_update", (message) => {
+    if (message.payload.kind === "upsert" && message.payload.workspace.id === workspaceId) {
+      metadata.push(message.payload.workspace.metadata);
+    }
+  });
+
+  try {
+    await ctx.client.detachAgent(child.id);
+    await expect.poll(() => metadata.at(-1)).toEqual({ color: "blue" });
+    const labels = (await ctx.client.fetchAgent({ agentId: child.id }))?.agent.labels;
+    expect(labels).not.toHaveProperty("ren.parent-agent-id");
+    expect(labels).not.toHaveProperty("ren.parent-server-id");
+  } finally {
+    stop();
+  }
+});
+
+test("a local checkout rejects a base change without creating worktree metadata", async () => {
+  const repo = createGitRepo();
+  const id = await createLocalWorkspace(repo, "Local");
+  await expect(
+    ctx.client.setWorkspaceBaseBranch({ workspaceId: id, baseRef: "refs/heads/main" }),
+  ).rejects.toThrow("not a ren worktree");
+  expect(await readRenWorktreeMetadata(repo)).toBeNull();
+});
+
+async function changedFiles(cwd: string): Promise<string[]> {
+  const status = await ctx.client.getCheckoutStatus(cwd);
+  if (!status.isGit || !status.comparisonBaseRef) throw new Error("Missing comparison base");
+  const compare = checkoutCompare(cwd, { mode: "base", baseRef: status.comparisonBaseRef });
+  return (await readDiff(ctx.client, compare)).files.map((file) => file.path);
+}
+
+test("changing a worktree base changes its comparison and persists across restart", async () => {
+  const repo = createGitRepo();
+  execFileSync("git", ["checkout", "-b", "release"], { cwd: repo });
+  writeFileSync(path.join(repo, "release.txt"), "release\n");
+  execFileSync("git", ["add", "release.txt"], { cwd: repo });
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-m", "release"], { cwd: repo });
+  const created = await ctx.client.createWorkspace({
+    source: { kind: "worktree", cwd: repo, worktreeSlug: "base-refresh", baseBranch: "main" },
+  });
+  const workspace = created.workspace;
+  if (!workspace) throw new Error(created.error ?? "Failed to create workspace");
+  const cwd = workspace.workspaceDirectory;
+  execFileSync("git", ["merge", "--ff-only", "release"], { cwd });
+  expect(await changedFiles(cwd)).toContain("release.txt");
+  await ctx.client.setWorkspaceBaseBranch({
+    workspaceId: workspace.id,
+    baseRef: "refs/heads/release",
+  });
+  expect(await changedFiles(cwd)).not.toContain("release.txt");
+  await expect(
+    ctx.client.setWorkspaceBaseBranch({ workspaceId: workspace.id, baseRef: "refs/heads/missing" }),
+  ).rejects.toThrow("Base branch not found");
+  execFileSync("git", ["update-ref", "refs/remotes/origin/vanished", "release"], { cwd });
+  await ctx.client.setWorkspaceBaseBranch({
+    workspaceId: workspace.id,
+    baseRef: "refs/remotes/origin/vanished",
+  });
+  execFileSync("git", ["update-ref", "-d", "refs/remotes/origin/vanished"], { cwd });
+  await ctx.client.setWorkspaceBaseBranch({
+    workspaceId: workspace.id,
+    baseRef: "refs/heads/main",
+  });
+  expect(await changedFiles(cwd)).toContain("release.txt");
+  await ctx.client.setWorkspaceBaseBranch({
+    workspaceId: workspace.id,
+    baseRef: "refs/heads/release",
+  });
+  const previous = ctx;
+  const renHomeRoot = path.dirname(previous.daemon.renHome);
+  await previous.client.close();
+  await previous.daemon.daemon.stop();
+  tempRoots.push(previous.daemon.workDir);
+  ctx = await createDaemonTestContext({ renHomeRoot });
+  expect((await ctx.client.getCheckoutStatus(cwd)).baseRefExact).toBe("refs/heads/release");
+}, 30_000);
+
+test("a managed workspace restores its changed base after archival removes the checkout", async () => {
+  const repo = createGitRepo();
+  execFileSync("git", ["branch", "release"], { cwd: repo });
+  const created = await ctx.client.createWorkspace({
+    source: { kind: "worktree", cwd: repo, worktreeSlug: "changed-base", baseBranch: "main" },
+  });
+  const workspace = created.workspace;
+  if (!workspace) throw new Error(created.error ?? "Failed to create workspace");
+  await ctx.client.setWorkspaceBaseBranch({
+    workspaceId: workspace.id,
+    baseRef: "refs/heads/release",
+  });
+  const joinedId = await createLocalWorkspace(
+    workspace.workspaceDirectory,
+    "Joined after changing base",
+  );
+  expect((await ctx.client.archiveWorkspace(workspace.id)).error).toBe(null);
+  expect(existsSync(workspace.workspaceDirectory)).toBe(true);
+  expect((await ctx.client.archiveWorkspace(joinedId)).error).toBe(null);
+  expect(existsSync(workspace.workspaceDirectory)).toBe(false);
+  await ctx.client.restoreWorkspace(joinedId);
+  expect((await readRenWorktreeMetadata(workspace.workspaceDirectory))?.baseRef).toBe(
+    "refs/heads/release",
+  );
+  expect((await ctx.client.getCheckoutStatus(workspace.workspaceDirectory)).baseRefExact).toBe(
+    "refs/heads/release",
+  );
+});
+
+test("an archived workspace keeps its base when a later workspace reuses its path", async () => {
+  const repo = createGitRepo();
+  execFileSync("git", ["branch", "release"], { cwd: repo });
+  const source = { kind: "worktree", cwd: repo, worktreeSlug: "reused-path", baseBranch: "main" };
+  const first = (await ctx.client.createWorkspace({ source })).workspace;
+  if (!first) throw new Error("Failed to create first workspace");
+  expect((await ctx.client.archiveWorkspace(first.id)).error).toBe(null);
+  expect(existsSync(first.workspaceDirectory)).toBe(false);
+  const second = (await ctx.client.createWorkspace({ source })).workspace;
+  if (!second) throw new Error("Failed to create second workspace");
+  expect(second.workspaceDirectory).toBe(first.workspaceDirectory);
+  await ctx.client.setWorkspaceBaseBranch({
+    workspaceId: second.id,
+    baseRef: "refs/heads/release",
+  });
+  expect((await ctx.client.archiveWorkspace(second.id)).error).toBe(null);
+  await ctx.client.restoreWorkspace(first.id);
+  expect((await readRenWorktreeMetadata(first.workspaceDirectory))?.baseRef).toBe(
+    "refs/heads/main",
+  );
+});
+
+test("workspace archive blocks a late untracked file in default mode without mutating state", async () => {
+  const repoDir = createGitRepo();
+  const sibling = await ctx.client.createWorkspace({
+    source: { kind: "worktree", cwd: repoDir, baseBranch: "main", worktreeSlug: "control" },
+  });
+  if (!sibling.workspace) throw new Error(sibling.error ?? "Failed to create control worktree");
+
+  const created = await ctx.client.createWorkspace({
+    source: { kind: "worktree", cwd: repoDir, baseBranch: "main", worktreeSlug: "late-file" },
+  });
+  const workspace = created.workspace;
+  if (!workspace) throw new Error(created.error ?? "Failed to create worktree workspace");
+
+  const cwd = workspace.workspaceDirectory;
+  const status = () =>
+    execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd }).toString();
+  expect(status()).toBe("");
+  const lateFile = path.join(cwd, "late-untracked.txt");
+  writeFileSync(lateFile, "disposable fixture\n");
+  expect(status()).toBe("?? late-untracked.txt\n");
+
+  const blocked = await runCliResult(["workspace", "archive", workspace.id, "--json"], repoDir);
+  expect(blocked.exitCode).toBe(1);
+  const parsed = JSON.parse(blocked.stderr);
+  expect(parsed.error.code).toBe("WORKSPACE_ARCHIVE_BLOCKED");
+  expect(parsed.error.details.warnings).toEqual([
+    {
+      code: "worktree.uncommitted_changes",
+      params: { files: 1, additions: 1, deletions: 0 },
+      message: "1 file has uncommitted changes that will be deleted.",
+    },
+  ]);
+  expect(await activeWorkspaceIds()).toContain(workspace.id);
+  expect(await activeWorkspaceIds()).toContain(sibling.workspace.id);
+  expect(existsSync(sibling.workspace.workspaceDirectory)).toBe(true);
+  expect(readFileSync(lateFile, "utf8")).toBe("disposable fixture\n");
+});
+
+test("workspace archive removes a late untracked file when --force is passed", async () => {
+  const repoDir = createGitRepo();
+  const sibling = await ctx.client.createWorkspace({
+    source: { kind: "worktree", cwd: repoDir, baseBranch: "main", worktreeSlug: "control" },
+  });
+  if (!sibling.workspace) throw new Error(sibling.error ?? "Failed to create control worktree");
+
+  const created = await ctx.client.createWorkspace({
+    source: { kind: "worktree", cwd: repoDir, baseBranch: "main", worktreeSlug: "late-file" },
+  });
+  const workspace = created.workspace;
+  if (!workspace) throw new Error(created.error ?? "Failed to create worktree workspace");
+
+  const cwd = workspace.workspaceDirectory;
+  const lateFile = path.join(cwd, "late-untracked.txt");
+  writeFileSync(lateFile, "disposable fixture\n");
+
+  const archived = JSON.parse(
+    await runCli(["workspace", "archive", workspace.id, "--json", "--force"], repoDir),
+  );
+  expect(archived.status).toBe("archived");
+  expect(await activeWorkspaceIds()).not.toContain(workspace.id);
+  expect(await activeWorkspaceIds()).toContain(sibling.workspace.id);
+  expect(existsSync(sibling.workspace.workspaceDirectory)).toBe(true);
+  expect(existsSync(lateFile)).toBe(false);
+  expect(archived.removedDirectory).toBe(true);
+});
+
+test("archiving an orphaned worktree is blocked until forced", async () => {
+  const repoDir = createGitRepo();
+  const { workspace, error } = await ctx.client.createWorkspace({
+    source: { kind: "worktree", cwd: repoDir, baseBranch: "main", worktreeSlug: "orphaned" },
+  });
+  if (!workspace) throw new Error(error ?? "Failed to create worktree workspace");
+
+  const cwd = workspace.workspaceDirectory;
+  const gitDir = execFileSync("git", ["rev-parse", "--absolute-git-dir"], { cwd })
+    .toString()
+    .trim();
+  rmSync(gitDir, { recursive: true, force: true });
+
+  const client = new DaemonClient({
+    url: `ws://127.0.0.1:${ctx.daemon.port}/ws`,
+    capabilities: { [CLIENT_CAPS.workspaceArchiveWarnings]: true },
+    reconnect: { enabled: false },
+  });
+  await client.connect();
+  try {
+    const blocked = await client.archiveWorkspace(workspace.id);
+    expect(blocked.archivedAt).toBeNull();
+    expect(blocked.warnings).toEqual([
+      expect.objectContaining({
+        code: "check_failed",
+        message: "Git could not check the worktree for uncommitted changes.",
+      }),
+    ]);
+    expect(await activeWorkspaceIds()).toContain(workspace.id);
+    expect(existsSync(cwd)).toBe(true);
+
+    expect(await client.archiveWorkspace(workspace.id, undefined, { force: true })).toMatchObject({
+      archivedAt: expect.any(String),
+      removedDirectory: true,
+      error: null,
+    });
+    expect(await activeWorkspaceIds()).not.toContain(workspace.id);
+    expect(existsSync(cwd)).toBe(false);
+  } finally {
+    await client.close();
+  }
+});
+
+test("archiving the last reference to a worktree removes it from disk", async () => {
+  const repoDir = createGitRepo();
+
+  const keepResult = await ctx.client.createWorkspace({
+    source: { kind: "worktree", cwd: repoDir, worktreeSlug: "keep-on-disk", baseBranch: "main" },
+  });
+  const keepWorkspace = keepResult.workspace;
+  if (!keepWorkspace?.workspaceDirectory) {
+    throw new Error(keepResult.error ?? "Failed to create worktree workspace");
+  }
+  const keepDir = keepWorkspace.workspaceDirectory;
+  expect(existsSync(keepDir)).toBe(true);
+
+  const keepArchive = await ctx.client.archiveWorkspace(keepWorkspace.id);
+  expect(keepArchive.error).toBeNull();
+  await expect
+    .poll(async () => (await activeWorkspaceIds()).has(keepWorkspace.id), {
+      timeout: 10000,
+      interval: 100,
+    })
+    .toBe(false);
+  await expect.poll(() => existsSync(keepDir), { timeout: 10000, interval: 100 }).toBe(false);
+}, 60000);
+
+async function createWorktreeWithTeardown(
+  slug: string,
+  worktreeConfig: { teardown: string; teardownTimeoutMs?: number },
+): Promise<{ workspaceId: string; worktreePath: string }> {
+  const repoDir = createGitRepo();
+  writeFileSync(path.join(repoDir, "ren.json"), JSON.stringify({ worktree: worktreeConfig }));
+  execFileSync("git", ["add", "ren.json"], { cwd: repoDir, stdio: "pipe" });
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-m", "add teardown"], {
+    cwd: repoDir,
+    stdio: "pipe",
+  });
+  const result = await ctx.client.createWorkspace({
+    source: { kind: "worktree", cwd: repoDir, worktreeSlug: slug, baseBranch: "main" },
+  });
+  const workspace = result.workspace;
+  if (!workspace?.workspaceDirectory) {
+    throw new Error(result.error ?? "Failed to create worktree workspace");
+  }
+  return { workspaceId: workspace.id, worktreePath: workspace.workspaceDirectory };
+}
+
+function isProcessRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+test.skipIf(process.platform === "win32")(
+  "a ren.json teardown that never exits is stopped and the archive answers",
+  async () => {
+    const pidFile = path.join(makeTempDir("hanging-teardown-"), "sleep.pid");
+    const { workspaceId, worktreePath } = await createWorktreeWithTeardown("hanging-teardown", {
+      teardown: `sleep 600 & echo $! > ${JSON.stringify(pidFile)}; wait`,
+      teardownTimeoutMs: 2000,
+    });
+
+    try {
+      const archive = await ctx.client.archiveWorkspace(workspaceId);
+
+      expect({
+        error: archive.error,
+        workspaceActive: (await activeWorkspaceIds()).has(workspaceId),
+        worktreeOnDisk: existsSync(worktreePath),
+      }).toEqual({ error: null, workspaceActive: false, worktreeOnDisk: true });
+      const sleepPid = Number(readFileSync(pidFile, "utf8").trim());
+      await expect.poll(() => isProcessRunning(sleepPid), { timeout: 5000 }).toBe(false);
+    } finally {
+      if (existsSync(pidFile)) {
+        const sleepPid = Number(readFileSync(pidFile, "utf8").trim());
+        if (isProcessRunning(sleepPid)) process.kill(sleepPid, "SIGKILL");
+      }
+    }
+  },
+  30000,
+);
+
+test.skipIf(process.platform === "win32")(
+  "a ren.json teardown that prints more than 1 MiB still removes the worktree",
+  async () => {
+    const { workspaceId, worktreePath } = await createWorktreeWithTeardown("chatty-teardown", {
+      teardown: `node -e "process.stdout.write('x'.repeat(2 * 1024 * 1024))"`,
+    });
+
+    const archive = await ctx.client.archiveWorkspace(workspaceId);
+
+    expect({
+      error: archive.error,
+      workspaceActive: (await activeWorkspaceIds()).has(workspaceId),
+      worktreeOnDisk: existsSync(worktreePath),
+    }).toEqual({ error: null, workspaceActive: false, worktreeOnDisk: false });
+  },
+  60000,
+);
+
+test.skipIf(process.platform === "win32")(
+  "a teardown that handles SIGTERM and exits zero still leaves the worktree",
+  async () => {
+    const { workspaceId, worktreePath } = await createWorktreeWithTeardown("teardown-trap", {
+      teardown: `trap 'exit 0' TERM; sleep 5 & wait`,
+      teardownTimeoutMs: 2000,
+    });
+
+    const archive = await ctx.client.archiveWorkspace(workspaceId);
+
+    expect({
+      error: archive.error,
+      workspaceActive: (await activeWorkspaceIds()).has(workspaceId),
+      worktreeOnDisk: existsSync(worktreePath),
+    }).toEqual({ error: null, workspaceActive: false, worktreeOnDisk: true });
+  },
+  15000,
+);
+
+test.skipIf(process.platform === "win32")(
+  "the archive answers when an exited teardown shell's child holds its output open",
+  async () => {
+    const pidFile = path.join(makeTempDir("teardown-open-output-"), "sleep.pid");
+    const { workspaceId, worktreePath } = await createWorktreeWithTeardown("teardown-open-output", {
+      teardown: `sleep 12 & echo $! > ${JSON.stringify(pidFile)}`,
+      teardownTimeoutMs: 2000,
+    });
+
+    try {
+      const archive = await ctx.client.archiveWorkspace(workspaceId);
+
+      expect({
+        error: archive.error,
+        workspaceActive: (await activeWorkspaceIds()).has(workspaceId),
+        worktreeOnDisk: existsSync(worktreePath),
+      }).toEqual({ error: null, workspaceActive: false, worktreeOnDisk: true });
+    } finally {
+      if (existsSync(pidFile)) {
+        const sleepPid = Number(readFileSync(pidFile, "utf8").trim());
+        if (isProcessRunning(sleepPid)) process.kill(sleepPid, "SIGKILL");
+      }
+    }
+  },
+  10000,
+);
+
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "repeating archive removes a residual worktree for an already-archived workspace",
+  async () => {
+    const repoDir = createGitRepo();
+    const result = await ctx.client.createWorkspace({
+      source: {
+        kind: "worktree",
+        cwd: repoDir,
+        worktreeSlug: "self-heal-archive",
+        baseBranch: "main",
+      },
+    });
+    const workspace = result.workspace;
+    if (!workspace?.workspaceDirectory) {
+      throw new Error(result.error ?? "Failed to create worktree workspace");
+    }
+
+    const directory = workspace.workspaceDirectory;
+    const originalMode = statSync(directory).mode & 0o777;
+    // Deny removal of entries such as .git until the second archive request.
+    chmodSync(directory, originalMode & ~0o222);
+    try {
+      const firstArchive = await ctx.client.archiveWorkspace(workspace.id);
+
+      expect(firstArchive.error).toBeNull();
+      expect((await activeWorkspaceIds()).has(workspace.id)).toBe(false);
+      expect(existsSync(directory)).toBe(true);
+    } finally {
+      if (existsSync(directory)) chmodSync(directory, originalMode);
+    }
+
+    const retry = await ctx.client.archiveWorkspace(workspace.id, undefined, { force: true });
+
+    expect(retry.error).toBeNull();
+    expect(existsSync(directory)).toBe(false);
+  },
+  60000,
+);
+
+test("worktree archive targets the explicit workspaceId when a directory backs multiple workspaces", async () => {
+  const repoDir = createGitRepo();
+
+  const worktreeResult = await ctx.client.createWorkspace({
+    source: {
+      kind: "worktree",
+      cwd: repoDir,
+      worktreeSlug: "targeted-worktree",
+      baseBranch: "main",
+    },
+  });
+  const worktreeWorkspace = worktreeResult.workspace;
+  if (!worktreeWorkspace?.workspaceDirectory) {
+    throw new Error(worktreeResult.error ?? "Failed to create worktree workspace");
+  }
+  const worktreeDir = worktreeWorkspace.workspaceDirectory;
+
+  // A local workspace records the SAME directory as its cwd.
+  const localWorkspaceId = await createLocalWorkspace(worktreeDir, "local-sibling");
+  expect(localWorkspaceId).not.toBe(worktreeWorkspace.id);
+
+  const archive = await ctx.client.archiveWorkspace(localWorkspaceId);
+  expect(archive.error).toBeNull();
+
+  // Exactly the targeted workspace is archived; the worktree-backed sibling stays.
+  await expect
+    .poll(async () => (await activeWorkspaceIds()).has(localWorkspaceId), {
+      timeout: 10000,
+      interval: 100,
+    })
+    .toBe(false);
+  const remaining = await activeWorkspaceIds();
+  expect(remaining.has(localWorkspaceId)).toBe(false);
+  expect(remaining.has(worktreeWorkspace.id)).toBe(true);
+  expect(existsSync(worktreeDir)).toBe(true);
+}, 60000);
+
+test("keeps the worktree on disk when a sibling workspace still references it", async () => {
+  const repoDir = createGitRepo();
+
+  const worktreeResult = await ctx.client.createWorkspace({
+    source: {
+      kind: "worktree",
+      cwd: repoDir,
+      worktreeSlug: "shared-worktree",
+      baseBranch: "main",
+    },
+  });
+  const worktreeWorkspace = worktreeResult.workspace;
+  if (!worktreeWorkspace?.workspaceDirectory) {
+    throw new Error(worktreeResult.error ?? "Failed to create worktree workspace");
+  }
+  const worktreeDir = worktreeWorkspace.workspaceDirectory;
+  expect(existsSync(worktreeDir)).toBe(true);
+
+  // A second workspace records the SAME worktree directory as its cwd.
+  const siblingWorkspaceId = await createLocalWorkspace(worktreeDir, "sibling");
+  expect(siblingWorkspaceId).not.toBe(worktreeWorkspace.id);
+
+  // Archive the worktree-backed workspace. It is NOT the last reference, so the
+  // directory must survive.
+  const archive = await ctx.client.archiveWorkspace(worktreeWorkspace.id);
+  expect(archive.error).toBeNull();
+
+  await expect
+    .poll(async () => (await activeWorkspaceIds()).has(worktreeWorkspace.id), {
+      timeout: 10000,
+      interval: 100,
+    })
+    .toBe(false);
+
+  const remaining = await activeWorkspaceIds();
+  expect(remaining.has(worktreeWorkspace.id)).toBe(false);
+  expect(remaining.has(siblingWorkspaceId)).toBe(true);
+  expect(existsSync(worktreeDir)).toBe(true);
+}, 60000);

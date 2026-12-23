@@ -1,0 +1,971 @@
+import type { RenAgentQueueItem, RenAgentTimelineHandle } from "@ren/client";
+import type {
+  AgentTaskItem,
+  AgentTimelineItem,
+  ProviderSwitchTimelineItem,
+  ToolCallTimelineItem,
+} from "@ren/protocol/agent-types";
+import { isVideoPath } from "../links";
+
+export interface UserImageRef {
+  id: string;
+  path: string;
+  fileName?: string;
+  mimeType?: string;
+}
+
+type UserFileKind = "video" | "file" | "text";
+
+type SentAttachment = NonNullable<RenAgentQueueItem["attachments"]>[number];
+
+export interface UserFileRef {
+  id?: string;
+  path?: string;
+  fileName: string;
+  mimeType?: string;
+  size?: number;
+  kind?: UserFileKind;
+}
+
+interface McpToolIdentity {
+  server: string;
+  tool: string;
+}
+
+export type NoticeLevel = "info" | "warning" | "error";
+
+interface HarnessSwitchContext {
+  includedItems: number;
+  truncated: boolean;
+}
+
+export interface HarnessSwitch {
+  fromHarness: string;
+  toHarness: string;
+  fromModel: string | null;
+  toModel: string | null;
+  context: HarnessSwitchContext | null;
+}
+
+export type ThreadMessageEvent =
+  | "message"
+  | "finished"
+  | "errored"
+  | "canceled"
+  | "closed"
+  | "needs_input";
+
+export interface ThreadMessage {
+  event: ThreadMessageEvent;
+  senderId: string | null;
+  senderTitle: string | null;
+  senderServerId?: string;
+  text: string;
+}
+
+export interface TimelineItem {
+  key: string;
+  type: string;
+  epoch?: string;
+  seqStart?: number;
+  seqEnd?: number;
+  timestamp?: string;
+  text?: string;
+  name?: string;
+  status?: string;
+  callId?: string;
+  messageId?: string;
+  clientMessageId?: string;
+  images?: UserImageRef[];
+  files?: UserFileRef[];
+  attachments?: SentAttachment[];
+  error?: unknown;
+  mcp?: McpToolIdentity;
+  detail?: Record<string, unknown>;
+  activeTodo?: string;
+  level?: NoticeLevel;
+  preTokens?: number;
+  harnessSwitch?: HarnessSwitch;
+  threadMessage?: ThreadMessage;
+}
+
+const REFETCH_EVENT_TYPES = new Set([
+  "replacement",
+  "rewind",
+  "subscription_restored",
+  "turn_completed",
+  "turn_failed",
+  "turn_canceled",
+]);
+
+export function shouldRefetchOnEvent(eventType: string | undefined): boolean {
+  return typeof eventType === "string" && REFETCH_EVENT_TYPES.has(eventType);
+}
+
+type FileAttachment = Extract<SentAttachment, { type: "uploaded_file" }>;
+
+function parseUploadedFile(att: FileAttachment): UserFileRef | null {
+  const { id, path, size } = att;
+  const mimeType = att.mimeType.toLowerCase();
+  if (!path.startsWith("/") || path.startsWith("//")) return null;
+  if (att.role === "image" || mimeType.startsWith("image/")) return null;
+  return {
+    id,
+    path,
+    fileName: att.fileName || "Attached file",
+    mimeType,
+    size,
+    kind: isVideoPath(path) ? "video" : "file",
+  };
+}
+
+function parseUserFile(att: SentAttachment): UserFileRef | null {
+  if (att.type === "uploaded_file") return parseUploadedFile(att);
+  return att.type === "text"
+    ? { fileName: att.title?.trim() || "Pasted text", kind: "text" }
+    : null;
+}
+
+export function parseUserFiles(
+  attachments: readonly SentAttachment[] | undefined,
+): UserFileRef[] | undefined {
+  const files = attachments?.map(parseUserFile).filter((file) => file !== null);
+  return files?.length ? files : undefined;
+}
+
+const MEDIA_URL_RE = /^(https?:\/\/|data:video\/|blob:)/i;
+
+export function userVideoSrc(file: UserFileRef): string | null {
+  if (file.kind !== "video" || !file.path) return null;
+  if (file.path.startsWith("/") && !file.path.startsWith("//")) {
+    return isVideoPath(file.path) ? `/local-video?path=${encodeURIComponent(file.path)}` : null;
+  }
+  return MEDIA_URL_RE.test(file.path) ? file.path : null;
+}
+
+function parseActiveTodo(tasks: readonly AgentTaskItem[]): string | undefined {
+  for (const task of tasks) {
+    if (task.completed || task.status !== "in_progress") continue;
+    const label = task.activeForm?.trim() || task.text.trim();
+    if (label) return label;
+  }
+  return undefined;
+}
+
+function toHarnessSwitch(raw: ProviderSwitchTimelineItem): HarnessSwitch {
+  const { includedItems, truncated } = raw.context;
+  return {
+    fromHarness: raw.fromProvider,
+    toHarness: raw.toProvider,
+    fromModel: raw.fromModel || null,
+    toModel: raw.toModel || null,
+    context: { includedItems, truncated },
+  };
+}
+
+type RawThreadMessage = NonNullable<ToolCallTimelineItem["agentMessage"]>;
+
+const LIFECYCLE_EVENTS: Record<RawThreadMessage["event"], ThreadMessageEvent> = {
+  message: "message",
+  finished: "finished",
+  errored: "errored",
+  closed: "closed",
+  "permission-required": "needs_input",
+};
+
+const NOTICE_SECTIONS: readonly [RegExp, string][] = [
+  [/^Status of agent \S+ \(.*\) is unknown\.$/s, "Its status is unknown."],
+  [/^Your subscription to this agent has been removed\.$/, ""],
+];
+
+function cleanNoticeText(text: string): string {
+  return text
+    .split("\n\n")
+    .map(
+      (section) =>
+        NOTICE_SECTIONS.find(([pattern]) => pattern.test(section.trim()))?.[1] ?? section,
+    )
+    .filter((section) => section.trim())
+    .join("\n\n")
+    .trim();
+}
+
+export function toThreadMessage(
+  sender: { id: string; title?: string | null; serverId?: string },
+  event: RawThreadMessage["event"],
+  text: string,
+  canceled = false,
+): ThreadMessage {
+  const known = LIFECYCLE_EVENTS[event];
+  return {
+    event: known === "errored" && canceled ? "canceled" : known,
+    senderId: sender.id,
+    senderTitle: sender.title?.trim() || null,
+    ...(sender.serverId ? { senderServerId: sender.serverId } : {}),
+    text: known === "message" ? text.trim() : cleanNoticeText(text),
+  };
+}
+
+function parseThreadMessage(call: ToolCallTimelineItem): ThreadMessage | undefined {
+  if (call.agentNotification) {
+    const { sender, event, body, canceled } = call.agentNotification;
+    return toThreadMessage(sender, event, body, canceled);
+  }
+  const message = call.agentMessage;
+  return message && toThreadMessage(message.sender, message.event, message.text);
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: string): boolean {
+  return UUID_RE.test(value);
+}
+
+export function isThreadMessageItem(item: TimelineItem): boolean {
+  return item.type === "tool_call" && Boolean(item.threadMessage);
+}
+
+export function isToolRunning(status: string | undefined): boolean {
+  return status === "running";
+}
+
+function minSeq(a: number | undefined, b: number | undefined): number | undefined {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return Math.min(a, b);
+}
+
+function maxSeq(a: number | undefined, b: number | undefined): number | undefined {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return Math.max(a, b);
+}
+
+function sameTimelineEpoch(a: string | undefined, b: string | undefined): boolean {
+  return !a || !b || a === b;
+}
+
+interface TimelineItemMeta {
+  epoch?: string;
+  seqStart?: number;
+  seqEnd?: number;
+}
+
+export interface TimelineCursor {
+  epoch: string;
+  seq: number;
+}
+
+export interface TimelineRetirement {
+  seq: number;
+  retireFromSeq: number;
+}
+
+export interface TimelinePageFetchOptions {
+  direction: "tail" | "before";
+  cursor?: TimelineCursor;
+  limit: number;
+  wholeTurns: boolean;
+}
+
+type FetchedPage = Awaited<ReturnType<RenAgentTimelineHandle["refetch"]>>;
+
+export type RawTimelinePageEntry = Pick<
+  FetchedPage["entries"][number],
+  "item" | "timestamp" | "seqStart" | "seqEnd"
+>;
+
+export interface RawTimelinePageResult<TThread = unknown> extends Pick<
+  FetchedPage,
+  "epoch" | "reset" | "staleCursor" | "startCursor" | "hasOlder" | "retirements"
+> {
+  agent?: TThread;
+  window: Pick<FetchedPage["window"], "maxSeq">;
+  entries: readonly RawTimelinePageEntry[];
+}
+
+interface FetchTimelineMessagePageOptions {
+  direction: "tail" | "before";
+  cursor?: TimelineCursor;
+  minMessages?: number;
+  limit?: number;
+  bridgeEpoch?: string;
+  bridgeToSeq?: number;
+  untilSeq?: number;
+  shouldContinue?: () => boolean;
+}
+
+interface FetchTimelineMessagePageInput<TThread> extends FetchTimelineMessagePageOptions {
+  firstPage?: Promise<RawTimelinePageResult<TThread>>;
+}
+
+interface TimelineMessagePage<TThread = unknown> {
+  items: TimelineItem[];
+  agent?: TThread;
+  epoch: string;
+  reset: boolean;
+  staleCursor: boolean;
+  gapReset: boolean;
+  minEntrySeq: number;
+  maxEntrySeq: number;
+  windowMaxSeq: number;
+  startCursor: TimelineCursor | null;
+  hasOlder: boolean;
+  retirements: TimelineRetirement[];
+  aborted: boolean;
+}
+
+export const TIMELINE_BATCH_LIMIT = 150;
+export const FIRST_TAIL_REQUEST: TimelinePageFetchOptions = {
+  direction: "tail",
+  limit: TIMELINE_BATCH_LIMIT,
+  wholeTurns: true,
+};
+export const TIMELINE_TARGET_MESSAGES = 20;
+const TIMELINE_MAX_PAGES = 12;
+
+export function sameTimelineCursor(
+  a: TimelineCursor | null | undefined,
+  b: TimelineCursor | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.epoch === b.epoch && a.seq === b.seq;
+}
+
+export function isVisibleMessageItem(item: TimelineItem): boolean {
+  if (item.type === "user_message" || item.type === "error") return true;
+  if (isThreadMessageItem(item)) return true;
+  if (item.type === "assistant_message") {
+    return Boolean(item.text?.trim());
+  }
+  return false;
+}
+
+function isTurnTriggerItem(item: TimelineItem): boolean {
+  return item.type === "user_message" || isThreadMessageItem(item);
+}
+
+function isStableReplacementKey(item: TimelineItem): boolean {
+  return (
+    (item.type === "tool_call" && Boolean(item.callId)) ||
+    (item.type === "user_message" && item.key.startsWith("user:"))
+  );
+}
+
+function splitsSteeredReply(items: readonly TimelineItem[], cut: number): boolean {
+  if (cut <= 0 || cut >= items.length) return false;
+  let right = cut;
+  while (right < items.length && items[right].type === "user_message") right++;
+  const rightItem = items[right];
+  if (!rightItem || rightItem.type !== "assistant_message" || !rightItem.messageId) return false;
+  let left = cut - 1;
+  while (left >= 0 && items[left].type === "user_message") left--;
+  const leftItem = items[left];
+  if (
+    !leftItem ||
+    leftItem.type !== "assistant_message" ||
+    leftItem.messageId !== rightItem.messageId
+  ) {
+    return false;
+  }
+  let coveredThrough = leftItem.seqEnd ?? -1;
+  for (let i = left + 1; i < right; i++) {
+    coveredThrough = Math.max(coveredThrough, items[i].seqEnd ?? -1);
+  }
+  return rightItem.seqStart === undefined || coveredThrough + 1 === rightItem.seqStart;
+}
+
+export function sliceCachedTimelineTail(
+  items: TimelineItem[],
+  targetMessages = TIMELINE_TARGET_MESSAGES,
+): { older: TimelineItem[]; visible: TimelineItem[] } {
+  if (targetMessages <= 0 || items.length === 0) {
+    return { older: [], visible: items };
+  }
+
+  let visibleCount = 0;
+  let minCut = -1;
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (!isVisibleMessageItem(items[i])) continue;
+    visibleCount++;
+    if (visibleCount === targetMessages) {
+      minCut = i;
+    }
+  }
+
+  if (visibleCount <= targetMessages) {
+    return { older: [], visible: items };
+  }
+
+  let cut = minCut;
+  while (cut > 0 && (!isTurnTriggerItem(items[cut]) || splitsSteeredReply(items, cut))) {
+    cut--;
+  }
+
+  return {
+    older: items.slice(0, cut),
+    visible: items.slice(cut),
+  };
+}
+
+export function mapRawPageEntries(
+  entries: readonly RawTimelinePageEntry[],
+  epoch: string,
+): { items: TimelineItem[]; minSeq: number; maxSeq: number } {
+  let minSeq = Number.POSITIVE_INFINITY;
+  let maxSeq = -1;
+  const items = entries.map(({ item, timestamp, seqStart, seqEnd }) => {
+    minSeq = Math.min(minSeq, seqStart);
+    maxSeq = Math.max(maxSeq, seqEnd);
+    return toTimelineItem(item, `${epoch}:${seqStart}`, timestamp, { epoch, seqStart, seqEnd });
+  });
+  return { items, minSeq, maxSeq };
+}
+
+export async function fetchTimelineMessagePage<TThread = unknown>(
+  fetchPage: (opts: TimelinePageFetchOptions) => Promise<RawTimelinePageResult<TThread>>,
+  options: FetchTimelineMessagePageInput<TThread>,
+): Promise<TimelineMessagePage<TThread>> {
+  const limit = options.limit ?? TIMELINE_BATCH_LIMIT;
+  const minMessages = options.minMessages ?? TIMELINE_TARGET_MESSAGES;
+  const untilSeq = options.untilSeq ?? Number.POSITIVE_INFINITY;
+  const shouldContinue = options.shouldContinue ?? (() => true);
+
+  const first = await (options.firstPage ??
+    fetchPage({
+      direction: options.direction,
+      cursor: options.direction === "before" ? options.cursor : undefined,
+      limit,
+      wholeTurns: true,
+    }));
+
+  const epoch = first.epoch;
+  const firstMapped = mapRawPageEntries(first.entries, epoch);
+  const windowMaxSeq = first.window.maxSeq;
+  let startCursor: TimelineCursor | null = first.startCursor;
+  let hasOlder = first.hasOlder && startCursor !== null;
+  let minEntrySeq = firstMapped.minSeq;
+  const maxEntrySeq = firstMapped.maxSeq;
+  let visibleCount = firstMapped.items.filter(isVisibleMessageItem).length;
+  const chunks: TimelineItem[][] = [firstMapped.items];
+  const retirements: TimelineRetirement[] = first.retirements ? [...first.retirements] : [];
+
+  const abortedResult = (): TimelineMessagePage<TThread> => ({
+    items: [],
+    agent: first.agent,
+    epoch,
+    reset: first.reset,
+    staleCursor: false,
+    gapReset: false,
+    minEntrySeq,
+    maxEntrySeq,
+    windowMaxSeq,
+    startCursor,
+    hasOlder,
+    retirements,
+    aborted: true,
+  });
+
+  if (!shouldContinue()) {
+    return abortedResult();
+  }
+
+  if (options.direction === "before" && (first.staleCursor || first.reset)) {
+    return {
+      items: [],
+      agent: first.agent,
+      epoch,
+      reset: first.reset,
+      staleCursor: first.staleCursor,
+      gapReset: false,
+      minEntrySeq: Number.POSITIVE_INFINITY,
+      maxEntrySeq: -1,
+      windowMaxSeq,
+      startCursor: null,
+      hasOlder: false,
+      retirements,
+      aborted: false,
+    };
+  }
+
+  const bridging =
+    options.direction === "tail" &&
+    !first.reset &&
+    Boolean(options.bridgeEpoch && epoch === options.bridgeEpoch) &&
+    typeof options.bridgeToSeq === "number" &&
+    options.bridgeToSeq >= 0;
+
+  let pages = 1;
+  const needsMore = () => {
+    if (!hasOlder || !startCursor) return false;
+    if (bridging) {
+      return Number.isFinite(minEntrySeq) && minEntrySeq > options.bridgeToSeq! + 1;
+    }
+    return visibleCount < minMessages || minEntrySeq > untilSeq;
+  };
+
+  let staleMidLoop = false;
+  while (pages < TIMELINE_MAX_PAGES && needsMore()) {
+    const prevCursor = startCursor!;
+    const next = await fetchPage({
+      direction: "before",
+      cursor: prevCursor,
+      limit,
+      wholeTurns: true,
+    });
+    pages++;
+
+    if (!shouldContinue()) {
+      return abortedResult();
+    }
+
+    if (next.reset || next.staleCursor || next.epoch !== epoch) {
+      staleMidLoop = true;
+      break;
+    }
+
+    if (next.retirements && next.retirements.length > 0) {
+      retirements.push(...next.retirements);
+    }
+
+    if (next.entries.length === 0) {
+      hasOlder = false;
+      startCursor = null;
+      break;
+    }
+
+    const nextMapped = mapRawPageEntries(next.entries, epoch);
+    chunks.push(nextMapped.items);
+    if (nextMapped.minSeq < minEntrySeq) minEntrySeq = nextMapped.minSeq;
+    visibleCount += nextMapped.items.filter(isVisibleMessageItem).length;
+
+    const nextCursor = next.startCursor;
+    if (
+      !next.hasOlder ||
+      !nextCursor ||
+      (nextCursor.epoch === prevCursor.epoch && nextCursor.seq >= prevCursor.seq)
+    ) {
+      hasOlder = false;
+      startCursor = null;
+      break;
+    }
+    startCursor = nextCursor;
+  }
+
+  const items = chunks.length === 1 ? chunks[0] : chunks.slice().reverse().flat();
+  const gapReset =
+    bridging && Number.isFinite(minEntrySeq) && minEntrySeq > options.bridgeToSeq! + 1 && hasOlder;
+
+  return {
+    items,
+    agent: first.agent,
+    epoch,
+    reset: first.reset,
+    staleCursor: staleMidLoop,
+    gapReset,
+    minEntrySeq,
+    maxEntrySeq,
+    windowMaxSeq,
+    startCursor,
+    hasOlder,
+    retirements,
+    aborted: false,
+  };
+}
+
+export function toTimelineItem(
+  raw: AgentTimelineItem,
+  fallbackKey: string,
+  timestamp?: string,
+  meta?: TimelineItemMeta,
+): TimelineItem {
+  const item: TimelineItem = {
+    key: fallbackKey,
+    type: raw.type,
+    epoch: meta?.epoch,
+    seqStart: meta?.seqStart,
+    seqEnd: meta?.seqEnd ?? meta?.seqStart,
+    timestamp,
+  };
+  switch (raw.type) {
+    case "user_message":
+      return {
+        ...item,
+        key: raw.clientMessageId ? `user:${raw.clientMessageId}` : fallbackKey,
+        text: raw.text,
+        messageId: raw.messageId,
+        clientMessageId: raw.clientMessageId || undefined,
+        images: raw.images?.length ? raw.images : undefined,
+        files: parseUserFiles(raw.attachments),
+        attachments: raw.attachments?.length ? raw.attachments : undefined,
+      };
+    case "assistant_message":
+      return { ...item, text: raw.text, messageId: raw.messageId };
+    case "reasoning":
+      return { ...item, text: raw.text };
+    case "tool_call":
+      return {
+        ...item,
+        key: raw.callId ? `call:${raw.callId}` : fallbackKey,
+        name: raw.name,
+        status: raw.status,
+        callId: raw.callId,
+        error: raw.error,
+        mcp: raw.mcp,
+        detail: raw.detail,
+        threadMessage: parseThreadMessage(raw),
+      };
+    case "todo":
+      return { ...item, activeTodo: parseActiveTodo(raw.items) };
+    case "error":
+      return { ...item, text: raw.message };
+    case "notification":
+      return { ...item, text: raw.message, level: raw.level };
+    case "compaction":
+      return { ...item, status: raw.status, preTokens: raw.preTokens || undefined };
+    case "provider_switch":
+      return { ...item, harnessSwitch: toHarnessSwitch(raw) };
+    case "plugin":
+      return item;
+  }
+}
+
+function appendStreamText(prev: TimelineItem, chunk: TimelineItem): TimelineItem {
+  return {
+    ...prev,
+    seqEnd: maxSeq(prev.seqEnd ?? prev.seqStart, chunk.seqEnd ?? chunk.seqStart),
+    timestamp: chunk.timestamp ?? prev.timestamp,
+    text: (prev.text ?? "") + (chunk.text ?? ""),
+  };
+}
+
+export function mergeTimelineItem(
+  prev: readonly TimelineItem[],
+  incoming: TimelineItem,
+  allowStreamAppend = true,
+): TimelineItem[] {
+  if (
+    (incoming.type === "tool_call" && incoming.callId) ||
+    (incoming.type === "user_message" && incoming.key.startsWith("user:"))
+  ) {
+    const idx = prev.findIndex((p) => p.key === incoming.key);
+    if (idx !== -1) {
+      const existing = prev[idx];
+      let replacement = incoming;
+      if (
+        existing.type === "tool_call" &&
+        incoming.detail?.type === "unknown" &&
+        existing.detail &&
+        existing.detail.type !== "unknown"
+      ) {
+        replacement = { ...incoming, detail: existing.detail };
+      }
+      if (existing.type === "tool_call" && sameTimelineEpoch(existing.epoch, incoming.epoch)) {
+        const seqStart = minSeq(existing.seqStart, incoming.seqStart);
+        const seqEnd = maxSeq(
+          existing.seqEnd ?? existing.seqStart,
+          incoming.seqEnd ?? incoming.seqStart,
+        );
+        if (seqStart !== incoming.seqStart || seqEnd !== incoming.seqEnd) {
+          replacement = { ...replacement, seqStart, seqEnd };
+        }
+      }
+      return prev.map((p, i) => (i === idx ? replacement : p));
+    }
+  }
+
+  if (incoming.type === "assistant_message" || incoming.type === "reasoning") {
+    const last = prev[prev.length - 1];
+    const sameStream =
+      allowStreamAppend &&
+      last &&
+      last.type === incoming.type &&
+      (!incoming.messageId || !last.messageId || last.messageId === incoming.messageId);
+    const anchored = prev.findLastIndex((p) => p.key === incoming.key && p.type === incoming.type);
+    const target = anchored === -1 && sameStream ? prev.length - 1 : anchored;
+    if (target !== -1) {
+      return prev.map((p, i) => (i === target ? appendStreamText(p, incoming) : p));
+    }
+  }
+
+  return [...prev, incoming];
+}
+
+function sameImages(a?: readonly UserImageRef[], b?: readonly UserImageRef[]): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].id !== b[i].id || a[i].path !== b[i].path) return false;
+  }
+  return true;
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!sameValue(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const aRec = a as Record<string, unknown>;
+  const bRec = b as Record<string, unknown>;
+  const aKeys = Object.keys(aRec);
+  const bKeys = Object.keys(bRec);
+  if (aKeys.length !== bKeys.length) return false;
+  for (const k of aKeys) {
+    if (!Object.prototype.hasOwnProperty.call(bRec, k) || !sameValue(aRec[k], bRec[k])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sameItemContent(a: TimelineItem, b: TimelineItem): boolean {
+  return (
+    a.type === b.type &&
+    a.epoch === b.epoch &&
+    a.seqStart === b.seqStart &&
+    a.seqEnd === b.seqEnd &&
+    a.callId === b.callId &&
+    a.messageId === b.messageId &&
+    a.clientMessageId === b.clientMessageId &&
+    a.text === b.text &&
+    a.status === b.status &&
+    a.name === b.name &&
+    a.timestamp === b.timestamp &&
+    a.activeTodo === b.activeTodo &&
+    a.level === b.level &&
+    a.preTokens === b.preTokens &&
+    sameValue(a.harnessSwitch, b.harnessSwitch) &&
+    sameValue(a.threadMessage, b.threadMessage) &&
+    sameValue(a.error, b.error) &&
+    sameValue(a.mcp, b.mcp) &&
+    sameImages(a.images, b.images) &&
+    sameValue(a.files, b.files) &&
+    sameValue(a.detail, b.detail)
+  );
+}
+
+function itemFallbackSignature(item: TimelineItem): string | null {
+  if (item.callId) return null;
+  return `${item.type}\0${item.messageId ?? ""}\0${item.text ?? ""}\0${item.name ?? ""}\0${item.status ?? ""}`;
+}
+
+export function reconcileTimelineItems(
+  prev: readonly TimelineItem[],
+  next: readonly TimelineItem[],
+): TimelineItem[] {
+  const prevByKey = new Map<string, TimelineItem>();
+  const prevBySig = new Map<string, TimelineItem[]>();
+  for (const item of prev) {
+    prevByKey.set(item.key, item);
+    const sig = itemFallbackSignature(item);
+    if (sig) {
+      const list = prevBySig.get(sig);
+      if (list) list.push(item);
+      else prevBySig.set(sig, [item]);
+    }
+  }
+
+  const usedItems = new Set<TimelineItem>();
+  const usedKeys = new Set<string>();
+
+  const ensureUniqueKey = (item: TimelineItem, index: number): TimelineItem => {
+    if (!usedKeys.has(item.key)) {
+      usedKeys.add(item.key);
+      return item;
+    }
+    let suffix = 1;
+    let uniqueKey = `${item.key}#${index}`;
+    while (usedKeys.has(uniqueKey)) {
+      suffix++;
+      uniqueKey = `${item.key}#${index}:${suffix}`;
+    }
+    usedKeys.add(uniqueKey);
+    return { ...item, key: uniqueKey };
+  };
+
+  return next.map((item, index) => {
+    const byKey = prevByKey.get(item.key);
+    if (byKey && !usedItems.has(byKey) && byKey.type === item.type) {
+      usedItems.add(byKey);
+      if (sameItemContent(byKey, item) && !usedKeys.has(byKey.key)) {
+        usedKeys.add(byKey.key);
+        return byKey;
+      }
+      return ensureUniqueKey(item, index);
+    }
+
+    const sig = itemFallbackSignature(item);
+    if (sig) {
+      const candidates = prevBySig.get(sig);
+      if (candidates) {
+        const match = candidates.find(
+          (c) => !usedItems.has(c) && !usedKeys.has(c.key) && sameItemContent(c, item),
+        );
+        if (match) {
+          usedItems.add(match);
+          usedKeys.add(match.key);
+          return match;
+        }
+      }
+    }
+
+    return ensureUniqueKey(item, index);
+  });
+}
+
+function isRetiredItem(
+  item: TimelineItem,
+  retirements: readonly TimelineRetirement[] | undefined,
+): boolean {
+  if (!retirements || retirements.length === 0) return false;
+  const anchor = typeof item.seqStart === "number" ? item.seqStart : item.seqEnd;
+  if (typeof anchor !== "number") return false;
+  for (const r of retirements) {
+    if (anchor >= r.retireFromSeq && anchor < r.seq) return true;
+  }
+  return false;
+}
+
+export function pruneRetiredTimelineItems(
+  items: readonly TimelineItem[],
+  retirements: readonly TimelineRetirement[] | undefined,
+): TimelineItem[] {
+  if (!retirements || retirements.length === 0 || items.length === 0)
+    return items as TimelineItem[];
+  const kept = items.filter((item) => !isRetiredItem(item, retirements));
+  return kept.length === items.length ? (items as TimelineItem[]) : kept;
+}
+
+export function stripReplacedTimelineKeys(
+  older: readonly TimelineItem[],
+  newer: readonly TimelineItem[],
+): TimelineItem[] {
+  if (older.length === 0 || newer.length === 0) return older as TimelineItem[];
+  const replaced = new Set<string>();
+  for (const item of newer) {
+    if (isStableReplacementKey(item)) replaced.add(item.key);
+  }
+  if (replaced.size === 0) return older as TimelineItem[];
+  const kept = older.filter((item) => !replaced.has(item.key));
+  return kept.length === older.length ? (older as TimelineItem[]) : kept;
+}
+
+export function filterTimelineOlderPrefix(
+  prev: readonly TimelineItem[],
+  incoming: readonly TimelineItem[],
+  epoch: string,
+  pageMinSeq: number,
+  reset = false,
+  retirements?: readonly TimelineRetirement[],
+): TimelineItem[] {
+  if (reset || !epoch || pageMinSeq <= 0 || prev.length === 0) {
+    return [];
+  }
+  const incomingStableKeys = new Set<string>();
+  for (const item of incoming) {
+    if (isStableReplacementKey(item)) {
+      incomingStableKeys.add(item.key);
+    }
+  }
+  const kept = prev.filter(
+    (item) =>
+      item.epoch === epoch &&
+      typeof item.seqEnd === "number" &&
+      item.seqEnd < pageMinSeq &&
+      !incomingStableKeys.has(item.key) &&
+      !isRetiredItem(item, retirements),
+  );
+  return kept.length === prev.length ? (prev as TimelineItem[]) : kept;
+}
+
+export function mergeTimelineTailPage(
+  prev: readonly TimelineItem[],
+  incoming: readonly TimelineItem[],
+  epoch: string,
+  pageMinSeq: number,
+  reset = false,
+  retirements?: readonly TimelineRetirement[],
+): TimelineItem[] {
+  const olderPrefix = filterTimelineOlderPrefix(
+    prev,
+    incoming,
+    epoch,
+    pageMinSeq,
+    reset,
+    retirements,
+  );
+  return reconcileTimelineItems(
+    prev,
+    olderPrefix.length === 0 ? incoming : [...olderPrefix, ...incoming],
+  );
+}
+
+interface OptimisticTimelineEntry {
+  id: string;
+  item: TimelineItem;
+}
+
+export function isMessageEcho(
+  item: Pick<TimelineItem, "type" | "clientMessageId" | "messageId">,
+  id: string,
+): boolean {
+  return item.type === "user_message" && (item.clientMessageId === id || item.messageId === id);
+}
+
+export function findMatchedOptimisticIds(
+  serverItems: readonly TimelineItem[],
+  pending: readonly OptimisticTimelineEntry[],
+): string[] {
+  return pending
+    .filter(({ id }) => serverItems.some((item) => isMessageEcho(item, id)))
+    .map(({ id }) => id);
+}
+
+const previewedItemCache = new WeakMap<TimelineItem, TimelineItem>();
+
+type ImagePreviews = (id: string) => readonly UserImageRef[] | undefined;
+
+function withLocalPreviews(item: TimelineItem, previewsFor?: ImagePreviews): TimelineItem {
+  if (item.type !== "user_message" || !item.images?.length || !previewsFor) return item;
+  const previews =
+    (item.clientMessageId && previewsFor(item.clientMessageId)) ||
+    (item.messageId && previewsFor(item.messageId));
+  if (!previews) return item;
+  const images = item.images.map(
+    (image) => previews.find((local) => local.id === image.id) ?? image,
+  );
+  if (sameImages(images, item.images)) return item;
+  const cached = previewedItemCache.get(item);
+  if (cached && sameImages(cached.images, images)) return cached;
+  const previewed: TimelineItem = { ...item, images };
+  previewedItemCache.set(item, previewed);
+  return previewed;
+}
+
+export function mergeOptimisticItems(
+  serverItems: readonly TimelineItem[],
+  pending: readonly OptimisticTimelineEntry[],
+  previewsFor?: ImagePreviews,
+): TimelineItem[] {
+  const previewed = serverItems.map((item) => withLocalPreviews(item, previewsFor));
+  const baseServer = previewed.some((item, i) => item !== serverItems[i])
+    ? previewed
+    : (serverItems as TimelineItem[]);
+  if (pending.length === 0) return baseServer;
+  const matchedIds = new Set(findMatchedOptimisticIds(baseServer, pending));
+  const extra: TimelineItem[] = [];
+  for (const entry of pending) {
+    if (!matchedIds.has(entry.id)) {
+      extra.push(entry.item);
+    }
+  }
+  if (extra.length === 0) return baseServer;
+  return [...baseServer, ...extra];
+}

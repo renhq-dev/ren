@@ -1,0 +1,228 @@
+@layer primitives {
+  .tabs {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: flex-start;
+    width: fit-content;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .stretch {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(min-content, 1fr);
+    width: auto;
+  }
+
+  .tab {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+    height: var(--tab-h);
+    padding: 0 var(--tab-pad-x);
+    border-radius: var(--tab-r, 0);
+    corner-shape: var(--corner-shape, round);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gap-inline);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--tab-ink);
+    transition:
+      background var(--dur-press) ease,
+      color var(--dur-press) ease;
+  }
+
+  .active {
+    color: var(--text-primary);
+  }
+
+  @media (any-hover: hover) {
+    .tab:hover:not(:disabled, [aria-disabled="true"], .active) {
+      color: var(--tab-hover-ink);
+    }
+  }
+
+  .tab:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-active);
+    color: var(--text-primary);
+    transition-duration: var(--dur-press-in);
+  }
+
+  .tab:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .count {
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+  }
+
+  .dot {
+    flex-shrink: 0;
+    width: 5px;
+    height: 5px;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+  }
+
+  .indicator {
+    position: absolute;
+    z-index: 0;
+    left: 0;
+    width: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .indicator[data-ready] {
+    opacity: 1;
+  }
+
+  .tabs[aria-disabled="true"] > .indicator[data-ready] {
+    opacity: 0.45;
+  }
+
+  .underline {
+    --tab-h: 38px;
+    --tab-pad-x: 10px;
+    --tab-ink: var(--text-muted);
+    --tab-hover-ink: var(--text-secondary);
+    gap: var(--space-1);
+  }
+
+  .underline.stretch {
+    gap: 0;
+  }
+
+  .underline > .tab {
+    border-radius: var(--radius-sm);
+    corner-shape: var(--corner-shape, round);
+  }
+
+  .underline > .tab:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .underline > .indicator {
+    bottom: -1px;
+    height: 2px;
+    transform-origin: left center;
+    border-radius: var(--radius-full);
+    background: var(--text-primary);
+  }
+
+  .rail {
+    --tab-ink: var(--text-muted);
+    --tab-hover-ink: var(--text-secondary);
+    gap: var(--gap-list);
+    padding: var(--pad-rail-frame);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--rail-r);
+    corner-shape: var(--corner-shape, round);
+    background: var(--bg-surface);
+  }
+
+  .md {
+    --tab-h: 30px;
+    --tab-pad-x: 10px;
+    --rail-r: var(--radius-md);
+    --tab-r: calc(var(--rail-r) - var(--pad-rail-frame) - 1px);
+  }
+
+  .sm {
+    --tab-h: 26px;
+    --tab-pad-x: 9px;
+    --rail-r: var(--radius-sm);
+    --tab-r: calc(var(--rail-r) - var(--pad-rail-frame) - 1px);
+  }
+
+  .underlineSm {
+    --tab-h: 32px;
+  }
+
+  .rail > .tab:focus-visible {
+    outline-offset: 1px;
+  }
+
+  .rail > .active .count {
+    color: var(--text-secondary);
+  }
+
+  .rail > .indicator {
+    top: var(--pad-rail-frame);
+    bottom: var(--pad-rail-frame);
+    border-radius: var(--tab-r);
+    corner-shape: var(--corner-shape, round);
+    background: var(--bg-control);
+    box-shadow: var(--specular);
+  }
+
+  .shell {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .railShell {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--rail-r);
+    corner-shape: var(--corner-shape, round);
+    background: var(--bg-surface);
+  }
+
+  .scroller {
+    composes: hidden from "../../styles/scroll.module.css";
+    max-width: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .shell > .scroller {
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .scroller.underline {
+    box-shadow: inset 0 -1px 0 var(--border-subtle);
+  }
+
+  .scroller.underline > .indicator {
+    bottom: 0;
+  }
+
+  @media (max-width: 767px) {
+    .tab::before {
+      content: "";
+      position: absolute;
+      inset: calc(50% - 22px) 0;
+    }
+
+    .scroller,
+    .underlineSm {
+      --tab-h: 38px;
+    }
+
+    .scroller .tab::before {
+      inset: calc(-1 * var(--pad-rail-frame)) 0;
+    }
+
+    .scroller.underline {
+      padding-block: var(--pad-rail-frame);
+    }
+  }
+}

@@ -1,0 +1,157 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  CliError,
+  daemonRelease,
+  EX_TEMPFAIL,
+  PACKAGE_NAME,
+  release,
+  resolveLayout,
+  run,
+  stateDirOf,
+  type Env,
+  type Io,
+  type Layout,
+} from "./layout.ts";
+import { runService } from "./service.ts";
+import { runUp, serve, watchForUpgrade } from "./up.ts";
+import { runUpdate } from "./update.ts";
+
+export const USAGE = `usage: ren <command>
+
+  up                         run ren's server and daemon in this terminal
+  service install|uninstall|restart|status
+                             manage the dev.renhq.server LaunchAgent (macOS)
+  update [--check] [--force] update ren to its latest release
+  daemon <command> [args]    run ren-daemon daemon <command> against ren's daemon home
+  --version                  print ren's and its daemon's versions`;
+
+interface CliOptions {
+  entry?: string;
+  env?: Env;
+  io?: Io;
+  platform?: NodeJS.Platform;
+  uid?: number;
+  execPath?: string;
+  onUp?: (stop: () => Promise<void>, layout: Layout, io: Io) => Promise<number>;
+}
+
+const defaultIo: Io = {
+  out: (line) => process.stdout.write(`${line}\n`),
+  err: (line) => process.stderr.write(`${line}\n`),
+};
+
+function versionLine(layout: Layout): string {
+  const daemon = daemonRelease(layout);
+  return `${PACKAGE_NAME} ${layout.version} (daemon ${release(daemon.version || "unknown", daemon.build)})`;
+}
+
+export function daemonArgs(args: readonly string[], home: string): string[] {
+  const targeted = args.some((arg) => /^--(home|host)(=|$)/.test(arg));
+  const help = args.some((arg) => arg === "--help" || arg === "-h");
+  const command = args.some((arg) => arg === "--" || !arg.startsWith("-"));
+  if (targeted || help || !command) return ["daemon", ...args];
+  const split = args.indexOf("--");
+  const head = split === -1 ? [...args] : args.slice(0, split);
+  const tail = split === -1 ? [] : args.slice(split);
+  return ["daemon", ...head, "--home", home, ...tail];
+}
+
+function holdUp(stop: () => Promise<void>, layout: Layout, io: Io, env: Env): Promise<number> {
+  return new Promise((resolve) => {
+    let unwatch = () => {};
+    const finish = (code: number) => {
+      unwatch();
+      process.off("SIGINT", onSignal);
+      process.off("SIGTERM", onSignal);
+      void stop().finally(() => resolve(code));
+    };
+    const onSignal = (signal: NodeJS.Signals) => {
+      if (signal === "SIGINT") {
+        const stopDaemon =
+          layout.mode === "package" ? "ren daemon stop" : "node server/cli.ts daemon stop";
+        io.out(`up: stopped serving ren; ren-daemon is still running (${stopDaemon} stops it)`);
+      }
+      finish(0);
+    };
+    process.on("SIGINT", onSignal);
+    process.on("SIGTERM", onSignal);
+    if (layout.mode === "package") {
+      unwatch = watchForUpgrade(path.join(layout.root, "package.json"), layout.version, (next) => {
+        io.out(
+          env.REN_SERVER_MODE?.trim() === "service"
+            ? `up: ${PACKAGE_NAME} ${next} was installed; exiting so launchd relaunches it`
+            : `up: ${PACKAGE_NAME} ${next} was installed; run ren up again to serve it`,
+        );
+        finish(EX_TEMPFAIL);
+      });
+    }
+  });
+}
+
+export async function main(argv: readonly string[], options: CliOptions = {}): Promise<number> {
+  const io = options.io ?? defaultIo;
+  const env = options.env ?? process.env;
+  const [command, ...rest] = argv;
+  try {
+    if (command === undefined || command === "help" || command === "--help" || command === "-h") {
+      io.out(USAGE);
+      return 0;
+    }
+    const layout = resolveLayout(options.entry ?? fileURLToPath(import.meta.url), env);
+    const shared = {
+      layout,
+      env,
+      out: io.out,
+      err: io.err,
+      uid: options.uid ?? process.getuid?.() ?? 0,
+      execPath: options.execPath ?? process.execPath,
+      platform: options.platform ?? process.platform,
+    };
+    switch (command) {
+      case "--version":
+      case "-v":
+      case "version":
+        io.out(versionLine(layout));
+        return 0;
+      case "up": {
+        const stop = await runUp({ ...shared, serve: (serveOptions) => serve(serveOptions, io) });
+        if (!stop) return 0;
+        return await (options.onUp ?? ((s, l, i) => holdUp(s, l, i, env)))(stop, layout, io);
+      }
+      case "service":
+        if (rest.length !== 1)
+          throw new CliError("usage: ren service install|uninstall|restart|status", 2);
+        await runService(rest[0], shared);
+        return 0;
+      case "update":
+        await runUpdate(rest, shared);
+        return 0;
+      case "daemon": {
+        const stateDir = stateDirOf(env);
+        const result = await run(
+          [...layout.daemon, ...daemonArgs(rest, path.join(stateDir, "daemon"))],
+          {
+            env: { ...env, REN_STATE_DIR: stateDir },
+            inherit: true,
+          },
+        );
+        return result.code;
+      }
+      default:
+        io.err(USAGE);
+        return 2;
+    }
+  } catch (error) {
+    if (error instanceof CliError) {
+      if (error.message) io.err(error.message);
+      return error.code;
+    }
+    io.err(`ren: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+    return 1;
+  }
+}
+
+if (import.meta.main) {
+  process.exitCode = await main(process.argv.slice(2));
+}

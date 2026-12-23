@@ -1,0 +1,143 @@
+.card {
+  position: relative;
+  width: 100%;
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-raised);
+  contain: layout paint style;
+  transition: border-color var(--dur-press) ease;
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.shadowHost {
+  display: block;
+}
+
+.envelope {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-press) ease,
+    border-color var(--dur-press) ease;
+}
+
+.envelope:focus-visible {
+  outline: 1.5px solid var(--ring);
+  outline-offset: -1px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+}
+
+.title,
+.subtitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.title {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.subtitle {
+  color: var(--text-muted);
+}
+
+.cue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: color var(--dur-press) ease;
+}
+
+@media (any-hover: hover) {
+  .card:hover {
+    border-color: var(--border-default);
+  }
+
+  .envelope:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-default);
+  }
+
+  .envelope:hover .cue {
+    color: var(--text-primary);
+  }
+}
+
+.envelope:active:not(:disabled) {
+  background: var(--bg-active);
+  border-color: var(--border-default);
+  transition-duration: var(--dur-press-in);
+}
+
+.card[data-arrive="materialize"],
+.envelope[data-arrive="materialize"] {
+  animation: visualMaterialize var(--dur-reveal) var(--ease-reveal) backwards;
+}
+
+@keyframes visualMaterialize {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+
+  .card[data-arrive="materialize"],
+  .envelope[data-arrive="materialize"] {
+    animation: none;
+  }
+}

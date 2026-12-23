@@ -1,0 +1,192 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { isNode, parseProgram, walk } from "../ast";
+
+const SRC = path.resolve(import.meta.dirname, "../..");
+const RAW_ERROR = /instanceof\s+Error\s*\?\s*\w+\.message\b|\berr\.message\s*(?:\|\||\?\?)/g;
+
+const isFunction = (value: unknown) =>
+  isNode(value) &&
+  /^(ArrowFunctionExpression|FunctionExpression|FunctionDeclaration)$/.test(value.type);
+const nameOf = (value: unknown) => {
+  if (!isNode(value)) return "";
+  if (value.type === "Identifier" || value.type === "PrivateIdentifier") return String(value.name);
+  return value.type === "Literal" ? String(value.value) : "";
+};
+
+const HELPER_NAME: Record<string, [string, string]> = {
+  FunctionDeclaration: ["id", "self"],
+  VariableDeclarator: ["id", "init"],
+  Property: ["key", "value"],
+  MethodDefinition: ["key", "value"],
+  PropertyDefinition: ["key", "value"],
+  AssignmentExpression: ["left", "right"],
+};
+
+function findErrorMessageHelpers(file: string, code: string): number[] {
+  const found: number[] = [];
+  walk(parseProgram(file, code), (node) => {
+    const slots = HELPER_NAME[node.type];
+    if (!slots) return;
+    const [nameSlot, valueSlot] = slots;
+    const target = node[nameSlot];
+    const name =
+      isNode(target) && target.type === "MemberExpression"
+        ? nameOf(target.property)
+        : nameOf(target);
+    if (name === "errorMessage" && isFunction(valueSlot === "self" ? node : node[valueSlot]))
+      found.push(node.start);
+  });
+  return found;
+}
+
+const RAW_ERROR_ALLOWED: readonly { file: string; count: number; reason: string }[] = [
+  {
+    file: "src/lib/voice/voiceChoice.ts",
+    count: 1,
+    reason: "ren's own server words the voice settings error",
+  },
+  {
+    file: "src/components/ui/FileActions.tsx",
+    count: 1,
+    reason: "ren's own server words the open-local error",
+  },
+  {
+    file: "src/components/rightSidebar/RightSidebar.tsx",
+    count: 1,
+    reason: "ren's own server words the open-local error",
+  },
+  {
+    file: "src/lib/platform/appUpdates.ts",
+    count: 1,
+    reason: "ren's own server serves the bundle manifest",
+  },
+  {
+    file: "src/lib/composer/fileAttachments.ts",
+    count: 1,
+    reason: "A FileReader failure names the local file, which errorText would reword",
+  },
+];
+
+const lineAt = (code: string, index: number) => code.slice(0, index).split("\n").length;
+
+const findRawErrors = (code: string, file = "planted.ts") =>
+  [
+    ...[...code.matchAll(RAW_ERROR)].map((found) => ({
+      match: found[0].replace(/\s+/g, " "),
+      index: found.index,
+    })),
+    ...findErrorMessageHelpers(file, code).map((index) => ({
+      match: "errorMessage helper",
+      index,
+    })),
+  ]
+    .slice()
+    .sort((a, b) => a.index - b.index)
+    .map(({ match, index }) => ({ match, line: lineAt(code, index) }));
+
+const rawErrors = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+  .filter((file) => /(?<!\.test)\.tsx?$/.test(file) && file !== "lib/errorText.ts")
+  .flatMap((file) =>
+    findRawErrors(readFileSync(path.join(SRC, file), "utf8"), file).map((found) => ({
+      ...found,
+      file: `src/${file}`,
+    })),
+  );
+
+const countIn = (file: string) => rawErrors.filter((found) => found.file === file).length;
+
+describe("daemon error text", () => {
+  it("reaches the screen only through errorText", () => {
+    expect(
+      rawErrors
+        .filter(({ file }) => !RAW_ERROR_ALLOWED.some((entry) => entry.file === file))
+        .map(({ file, line, match }) => `${file}:${line} ${match}`),
+    ).toEqual([]);
+  });
+
+  it("allows each exception exactly as often as it is listed", () => {
+    expect(
+      RAW_ERROR_ALLOWED.filter(({ file, count }) => countIn(file) !== count).map(
+        ({ file, count }) => `${file}: listed ${count}, found ${countIn(file)}`,
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a raw message with a String fallback",
+      "setError(err instanceof Error ? err.message : String(err));",
+    ],
+    [
+      "a raw message with a copy fallback",
+      'setError(err instanceof Error ? err.message : "Couldn\'t open");',
+    ],
+    ["a raw message on another name", 'const text = error instanceof Error ? error.message : "";'],
+    [
+      "a ternary split across lines",
+      "setError(\n  err instanceof Error\n    ? err.message\n    : String(err)\n);",
+    ],
+    ["a private errorMessage helper", "const errorMessage = (err: unknown) => String(err);"],
+    [
+      "a private errorMessage function",
+      "function errorMessage(err: unknown) { return String(err); }",
+    ],
+    [
+      "an errorMessage method",
+      "class Store {\n  errorMessage(err: Error) {\n    return err.message;\n  }\n}",
+    ],
+    [
+      "an errorMessage method with a return type",
+      "const api = { errorMessage(err: Error): string { return err.message; } };",
+    ],
+    ["an errorMessage property", "const api = { errorMessage: (err: Error) => err.message };"],
+    [
+      "an errorMessage class field",
+      "class Store {\n  errorMessage = (err: Error) => err.message;\n}",
+    ],
+    [
+      "an errorMessage class field function",
+      "class Store { errorMessage = function (err: Error) { return err.message; }; }",
+    ],
+    [
+      "a private errorMessage class field",
+      "class Store { #errorMessage = (err: Error) => err.message; }",
+    ],
+    [
+      "a generic errorMessage method",
+      "const api = { errorMessage<T extends Error>(err: T) { return err.message; } };",
+    ],
+    [
+      "a generic errorMessage arrow",
+      "const errorMessage = <T extends Error>(err: T): string => err.message;",
+    ],
+    ["an errorMessage assigned to an object", "api.errorMessage = (err: Error) => err.message;"],
+    ["a raw message with an || fallback", 'setError(err.message || "Couldn\'t connect");'],
+  ])("flags %s", (_, code) => {
+    expect(findRawErrors(code)).toHaveLength(1);
+  });
+
+  it("counts a second raw message in the same file", () => {
+    const code =
+      "a(err instanceof Error ? err.message : String(err));\nb(e instanceof Error\n  ? e.message\n  : String(e));";
+    expect(findRawErrors(code).map(({ line }) => line)).toEqual([1, 2]);
+  });
+
+  it.each([
+    ["errorText", "setError(errorText(err));"],
+    ["errorText with a fallback", 'setError(errorText(err, { fallback: "Couldn\'t open." }));'],
+    [
+      "a check on the raw message",
+      'const gone = (err: unknown) => err instanceof Error && err.message.includes("gone");',
+    ],
+    ["a call that passes a field named errorMessage", "show({ errorMessage: text });"],
+    ["a type with an errorMessage field", "interface Failure { errorMessage: string }"],
+    ["a class field that holds data", 'class Store { errorMessage = ""; errorMessage2 = null; }'],
+    ["a method type", "interface Api { errorMessage(err: Error): string }"],
+    ["a call to a helper defined elsewhere", "show(errorMessage(err));"],
+  ])("allows %s", (_, code) => {
+    expect(findRawErrors(code)).toEqual([]);
+  });
+});

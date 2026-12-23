@@ -1,0 +1,413 @@
+export interface SpringPreset {
+  readonly stiffness: number;
+  readonly damping: number;
+  readonly mass: number;
+}
+
+export interface SpringRest {
+  readonly restDelta: number;
+  readonly restSpeed: number;
+}
+
+interface SpringOptions extends Partial<SpringRest> {
+  preset?: SpringPreset;
+}
+
+export const SPRING_UI: SpringPreset = { stiffness: 360, damping: 2 * Math.sqrt(360), mass: 1 };
+export const SPRING_FLICK: SpringPreset = { stiffness: 310, damping: 29, mass: 1 };
+export const SPRING_OVERLAY_IN: SpringPreset = {
+  stiffness: 600,
+  damping: 2 * Math.sqrt(600),
+  mass: 1,
+};
+export const SPRING_OVERLAY_OUT: SpringPreset = {
+  stiffness: 900,
+  damping: 2 * Math.sqrt(900),
+  mass: 1,
+};
+export const SPRING_OVERLAY_FADE: SpringPreset = {
+  stiffness: 1200,
+  damping: 2 * Math.sqrt(1200),
+  mass: 1,
+};
+
+export const REST_PX: SpringRest = { restDelta: 0.5, restSpeed: 2 };
+export const REST_UNIT: SpringRest = { restDelta: 0.001, restSpeed: 0.01 };
+export const REST_OVERLAY: SpringRest = { restDelta: 0.015, restSpeed: 0.12 };
+
+const CRITICAL_BAND = 1e-6;
+
+export function dampingRatio(preset: SpringPreset): number {
+  return preset.damping / (2 * Math.sqrt(preset.stiffness * preset.mass));
+}
+
+export function launchVelocity(preset: SpringPreset, from: number, to: number): number {
+  return Math.sqrt(preset.stiffness / preset.mass) * (to - from);
+}
+
+export function evaluateSpring(
+  preset: SpringPreset,
+  displacement: number,
+  velocity: number,
+  t: number,
+): [displacement: number, velocity: number] {
+  const w0 = Math.sqrt(preset.stiffness / preset.mass);
+  const zeta = dampingRatio(preset);
+  if (Math.abs(zeta - 1) < CRITICAL_BAND) {
+    const a = displacement;
+    const b = velocity + w0 * displacement;
+    const decay = Math.exp(-w0 * t);
+    return [decay * (a + b * t), decay * (b - w0 * (a + b * t))];
+  }
+  if (zeta < 1) {
+    const wd = w0 * Math.sqrt(1 - zeta * zeta);
+    const a = displacement;
+    const b = (velocity + zeta * w0 * displacement) / wd;
+    const decay = Math.exp(-zeta * w0 * t);
+    const cos = Math.cos(wd * t);
+    const sin = Math.sin(wd * t);
+    return [
+      decay * (a * cos + b * sin),
+      decay * ((wd * b - zeta * w0 * a) * cos - (wd * a + zeta * w0 * b) * sin),
+    ];
+  }
+  const root = Math.sqrt(zeta * zeta - 1);
+  const r1 = -w0 * (zeta - root);
+  const r2 = -w0 * (zeta + root);
+  const c2 = (velocity - r1 * displacement) / (r2 - r1);
+  const c1 = displacement - c2;
+  const e1 = Math.exp(r1 * t);
+  const e2 = Math.exp(r2 * t);
+  return [c1 * e1 + c2 * e2, r1 * c1 * e1 + r2 * c2 * e2];
+}
+
+const SETTLE_STEP_SEC = 1 / 120;
+const SETTLE_LIMIT_MS = 2000;
+
+export function settleMs(
+  preset: SpringPreset,
+  displacement: number,
+  velocity: number,
+  rest: SpringRest = REST_PX,
+): number {
+  for (let t = 0; t * 1000 < SETTLE_LIMIT_MS; t += SETTLE_STEP_SEC) {
+    const [x, v] = evaluateSpring(preset, displacement, velocity, t);
+    if (Math.abs(x) <= rest.restDelta && Math.abs(v) <= rest.restSpeed) return Math.round(t * 1000);
+  }
+  return SETTLE_LIMIT_MS;
+}
+
+export class Spring {
+  value: number;
+  velocity = 0;
+  target: number;
+  preset: SpringPreset;
+  readonly restDelta: number;
+  readonly restSpeed: number;
+
+  constructor(value = 0, options: SpringOptions = {}) {
+    this.value = value;
+    this.target = value;
+    this.preset = options.preset ?? SPRING_UI;
+    this.restDelta = options.restDelta ?? REST_PX.restDelta;
+    this.restSpeed = options.restSpeed ?? REST_PX.restSpeed;
+  }
+
+  isAtRest(): boolean {
+    return this.value === this.target && this.velocity === 0;
+  }
+
+  setTarget(target: number, preset?: SpringPreset): void {
+    this.target = target;
+    if (preset) this.preset = preset;
+  }
+
+  snap(value: number): void {
+    this.value = value;
+    this.target = value;
+    this.velocity = 0;
+  }
+
+  set(value: number, velocity = this.velocity): void {
+    this.value = value;
+    this.velocity = velocity;
+  }
+
+  step(dtSec: number): void {
+    advance(this, dtSec);
+    if (withinRest(this)) settle(this);
+  }
+}
+
+function advance(spring: Spring, dtSec: number): void {
+  if (spring.isAtRest() || dtSec <= 0) return;
+  if (!Number.isFinite(dtSec)) {
+    settle(spring);
+    return;
+  }
+  const [x, v] = evaluateSpring(
+    spring.preset,
+    spring.value - spring.target,
+    spring.velocity,
+    dtSec,
+  );
+  spring.value = spring.target + x;
+  spring.velocity = v;
+}
+
+function withinRest(spring: Spring): boolean {
+  return (
+    Math.abs(spring.value - spring.target) <= spring.restDelta &&
+    Math.abs(spring.velocity) <= spring.restSpeed
+  );
+}
+
+function settle(spring: Spring): void {
+  spring.value = spring.target;
+  spring.velocity = 0;
+}
+
+export interface SpringRectValue {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  radius: number;
+}
+
+const VELOCITY_WINDOW_MS = 90;
+
+interface Velocity {
+  vx: number;
+  vy: number;
+}
+
+interface Sample {
+  x: number;
+  y: number;
+  t: number;
+}
+
+export class VelocityTracker {
+  private samples: Sample[] = [];
+
+  constructor(private readonly windowMs = VELOCITY_WINDOW_MS) {}
+
+  add(x: number, y = 0, timeMs = performance.now()): void {
+    const last = this.samples.at(-1);
+    if (last && timeMs < last.t) this.samples = [];
+    if (last && timeMs === last.t) this.samples.pop();
+    this.samples.push({ x, y, t: timeMs });
+    const cutoff = timeMs - this.windowMs;
+    while (this.samples.length > 2 && this.samples[0].t < cutoff) this.samples.shift();
+  }
+
+  velocity(nowMs?: number): Velocity {
+    const last = this.samples.at(-1);
+    if (!last) return { vx: 0, vy: 0 };
+    const now = nowMs ?? last.t;
+    const cutoff = now - this.windowMs;
+    if (last.t < cutoff) return { vx: 0, vy: 0 };
+    const first = this.samples.find((sample) => sample.t >= cutoff) ?? last;
+    const dt = last.t - first.t;
+    if (dt <= 0) return { vx: 0, vy: 0 };
+    return { vx: ((last.x - first.x) / dt) * 1000, vy: ((last.y - first.y) / dt) * 1000 };
+  }
+
+  reset(): void {
+    this.samples = [];
+  }
+}
+
+const DECELERATION_NORMAL = 0.998;
+
+export function projectMomentum(
+  position: number,
+  velocityPxPerSec: number,
+  decelerationRate = DECELERATION_NORMAL,
+): number {
+  return position + ((velocityPxPerSec / 1000) * decelerationRate) / (1 - decelerationRate);
+}
+
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+const FRAME_SEC = 1 / 120;
+
+export interface SpringAnimation {
+  currentTime: CSSNumberish | null;
+  onfinish: ((...args: never[]) => unknown) | null;
+  cancel(): void;
+}
+
+export interface SpringAnimatable {
+  animate(keyframes: Keyframe[], options: KeyframeAnimationOptions): SpringAnimation;
+}
+
+export interface SpringLayer {
+  el: SpringAnimatable | undefined;
+  pseudoElement?: string;
+  pose: (values: readonly number[]) => Keyframe;
+}
+
+export interface SpringChannel {
+  from: number;
+  to: number;
+  velocity?: number;
+  rest?: SpringRest;
+}
+
+export interface SpringState {
+  value: number[];
+  velocity: number[];
+}
+
+interface WaapiSpringOptions {
+  channels: readonly SpringChannel[];
+  layers: readonly SpringLayer[];
+  preset?: SpringPreset;
+  reducedMotion?: () => boolean;
+  onRest?: () => void;
+}
+
+export interface WaapiSpringHandle {
+  readonly duration: number;
+  target(): number[];
+  state(): SpringState;
+  isRunning(): boolean;
+  stop(): SpringState;
+}
+
+export function springChannels(
+  state: SpringState,
+  to: readonly number[],
+  rest?: SpringRest,
+): SpringChannel[] {
+  return to.map((target, i) => ({
+    from: state.value[i] ?? target,
+    to: target,
+    velocity: state.velocity[i] ?? 0,
+    rest,
+  }));
+}
+
+const animatable = (el: SpringAnimatable | undefined): el is SpringAnimatable =>
+  typeof el?.animate === "function";
+
+export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
+  const preset = options.preset ?? SPRING_UI;
+  const channels = options.channels.map((c) => ({
+    from: c.from,
+    to: c.to,
+    velocity: c.velocity ?? 0,
+    rest: c.rest ?? REST_PX,
+  }));
+  const targets = channels.map((c) => c.to);
+  const duration = Math.max(
+    0,
+    ...channels.map((c) => settleMs(preset, c.from - c.to, c.velocity, c.rest)),
+  );
+  const layers = options.layers.filter((layer) => animatable(layer.el));
+  let animations: SpringAnimation[] = [];
+  let startedAt = 0;
+
+  const at = (ms: number): SpringState => {
+    if (ms >= duration) return { value: [...targets], velocity: channels.map(() => 0) };
+    const sampled = channels.map((c) =>
+      evaluateSpring(preset, c.from - c.to, c.velocity, ms / 1000),
+    );
+    return { value: sampled.map(([x], i) => targets[i] + x), velocity: sampled.map(([, v]) => v) };
+  };
+
+  const elapsed = () => {
+    const time = animations[0]?.currentTime;
+    return typeof time === "number" ? time : performance.now() - startedAt;
+  };
+
+  const release = () => {
+    const running = animations;
+    animations = [];
+    for (const animation of running) {
+      animation.onfinish = null;
+      animation.cancel();
+    }
+  };
+
+  const frames = (layer: SpringLayer): Keyframe[] => {
+    const count = Math.max(1, Math.round(duration / 1000 / FRAME_SEC));
+    return Array.from({ length: count + 1 }, (_, i) =>
+      layer.pose(at((i / count) * duration).value),
+    );
+  };
+
+  const handle: WaapiSpringHandle = {
+    duration,
+    target: () => [...targets],
+    state: () => (animations.length > 0 ? at(elapsed()) : at(duration)),
+    isRunning: () => animations.length > 0,
+    stop() {
+      const live = handle.state();
+      release();
+      return live;
+    },
+  };
+
+  const reduced = (options.reducedMotion ?? prefersReducedMotion)();
+  if (duration === 0 || reduced || layers.length === 0) {
+    options.onRest?.();
+    return handle;
+  }
+
+  const timing: KeyframeAnimationOptions = { duration, easing: "linear", fill: "none" };
+  startedAt = performance.now();
+  animations = layers.map((layer) =>
+    layer.el!.animate(
+      frames(layer),
+      layer.pseudoElement ? { ...timing, pseudoElement: layer.pseudoElement } : timing,
+    ),
+  );
+  animations[0].onfinish = () => {
+    if (animations.length === 0) return;
+    release();
+    options.onRest?.();
+  };
+  return handle;
+}
+
+export interface SpringSlot {
+  play(options: WaapiSpringOptions): WaapiSpringHandle;
+  current(): WaapiSpringHandle | null;
+  stop(): SpringState | null;
+}
+
+export function createSpringSlot(): SpringSlot {
+  let running: WaapiSpringHandle | null = null;
+
+  const stop = () => {
+    const live = running?.stop() ?? null;
+    running = null;
+    return live;
+  };
+
+  return {
+    play(options) {
+      stop();
+      const next = animateSpring({
+        ...options,
+        onRest: () => {
+          running = null;
+          options.onRest?.();
+        },
+      });
+      if (next.isRunning()) running = next;
+      return next;
+    },
+    current: () => running,
+    stop,
+  };
+}

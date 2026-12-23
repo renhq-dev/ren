@@ -1,0 +1,59 @@
+@layer primitives {
+  .controls {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-list);
+    flex-shrink: 0;
+  }
+
+  .move {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: var(--radius-full);
+    background: var(--reorder-bg, var(--bg-control));
+    color: var(--text-secondary);
+    transition:
+      background var(--dur-press) ease,
+      color var(--dur-press) ease,
+      opacity var(--dur-press) ease;
+  }
+
+  .move:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  @media (any-hover: hover) {
+    .move:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--reorder-bg-hover, var(--bg-surface-3));
+      color: var(--text-primary);
+    }
+  }
+
+  .move:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-active);
+    color: var(--text-primary);
+    transition-duration: var(--dur-press-in);
+  }
+
+  @media (max-width: 767px) {
+    .controls {
+      gap: var(--space-5);
+    }
+
+    .move::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 44px;
+      height: 44px;
+      transform: translate(-50%, -50%);
+    }
+  }
+}

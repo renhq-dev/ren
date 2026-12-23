@@ -1,0 +1,685 @@
+import { execFileSync } from "node:child_process";
+import fsp from "node:fs/promises";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CliError, type Layout } from "./layout.ts";
+import { runService, stableNode } from "./service.ts";
+
+const LABEL = "dev.renhq.server";
+const ODD = ` & <x> "q" 'a'`;
+const uid = process.getuid?.() ?? 0;
+
+const STUBS: Record<string, string> = {
+  launchctl: `#!/bin/sh
+printf 'launchctl %s\\n' "$*" >> "$STUB_DIR/calls.log"
+case "$1" in
+  print)
+    [ -f "$STUB_DIR/print" ] || { echo "Could not find service" >&2; exit 113; }
+    cat "$STUB_DIR/print" ;;
+  kickstart)
+    [ ! -f "$STUB_DIR/kickstart-fails" ] || exit 113 ;;
+  bootout)
+    [ ! -f "$STUB_DIR/bootout-fails" ] || exit 5 ;;
+esac
+exit 0
+`,
+  curl: `#!/bin/sh
+for last; do :; done
+printf 'curl %s\\n' "$last" >> "$STUB_DIR/calls.log"
+[ -f "$STUB_DIR/curl-ok" ] || exit 7
+case "$last" in
+  */api/daemon) printf '{"address":"127.0.0.1:6768"}' ;;
+  *) printf '200 text/html; charset=utf-8' ;;
+esac
+`,
+  pnpm: `#!/bin/sh
+printf 'pnpm %s\\n' "$*" >> "$STUB_DIR/calls.log"
+printf '%s\\n%s\\n' "$(pwd -P)" "$REN_STATE_DIR" > "$STUB_DIR/deploy-env"
+mkdir -p "$REN_STATE_DIR/app"
+printf '<html>' > "$REN_STATE_DIR/app/index.html"
+`,
+  "ren-daemon": `#!/bin/sh
+printf 'ren-daemon %s\\n' "$*" >> "$STUB_DIR/calls.log"
+case "$1 $2" in
+  "daemon restart")
+    [ ! -f "$STUB_DIR/restart-fails" ] || { echo "daemon restart failed" >&2; exit 1; }
+    exit 0 ;;
+  *)
+    cat "$STUB_DIR/daemon.json" 2>/dev/null || exit 1 ;;
+esac
+`,
+};
+
+interface Run {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  calls: string[];
+}
+
+function decode(value: string): string {
+  return value
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
+}
+
+function readPlist(xml: string) {
+  for (const [, raw] of xml.matchAll(/<string>([^]*?)<\/string>/g)) {
+    expect(raw).toMatch(/^(?:[^<>"'&]|&(?:amp|lt|gt|quot|apos);)*$/);
+  }
+  const strings = (block: string) =>
+    Object.fromEntries(
+      [...block.matchAll(/<key>([^<]+)<\/key>\s*<string>([^]*?)<\/string>/g)].map(
+        ([, key, value]) => [key, decode(value)],
+      ),
+    );
+  const env = xml.match(/<key>EnvironmentVariables<\/key>\s*<dict>([^]*?)<\/dict>/)?.[1] ?? "";
+  const args = xml.match(/<key>ProgramArguments<\/key>\s*<array>([^]*?)<\/array>/)?.[1] ?? "";
+  return {
+    top: strings(xml.replace(env, "")),
+    env: strings(env),
+    args: [...args.matchAll(/<string>([^]*?)<\/string>/g)].map(([, value]) => decode(value)),
+  };
+}
+
+describe("ren service", () => {
+  let root = "";
+  let work = "";
+  let home = "";
+  let state = "";
+  let agents = "";
+  let stub = "";
+  let bin = "";
+  let plist = "";
+  const oddPath = `/opt/odd dir${ODD}/bin`;
+
+  beforeEach(async () => {
+    root = await fsp.realpath(await fsp.mkdtemp(path.join(os.tmpdir(), "ren-service-")));
+    work = path.join(root, `repo${ODD}`);
+    home = path.join(root, `home${ODD}`);
+    state = path.join(root, `state${ODD}`);
+    agents = path.join(root, `agents${ODD}`);
+    stub = path.join(root, "stub");
+    bin = path.join(root, "bin");
+    plist = path.join(agents, `${LABEL}.plist`);
+    await Promise.all([work, home, stub, bin].map((dir) => fsp.mkdir(dir, { recursive: true })));
+    await Promise.all(
+      Object.entries(STUBS).map(([name, body]) =>
+        fsp.writeFile(path.join(bin, name), body, { mode: 0o755 }),
+      ),
+    );
+    await fsp.symlink(process.execPath, path.join(bin, "node"));
+  });
+
+  afterEach(() => fsp.rm(root, { recursive: true, force: true }));
+
+  const layoutFor = (env: Record<string, string | undefined>): Layout => ({
+    mode: "checkout",
+    root: work,
+    entry: path.join(work, "server/cli.ts"),
+    version: "0.0.1",
+    daemon: [env.REN_DAEMON_BIN ?? path.join(bin, "ren-daemon")],
+    daemonManifest: path.join(work, "missing/package.json"),
+    daemonStamp: path.join(work, "missing/.ren-build"),
+    appSource: null,
+  });
+
+  const run = async (
+    command: string,
+    overrides: Record<string, string | undefined> = {},
+    platform: NodeJS.Platform = "darwin",
+    mode: Layout["mode"] = "checkout",
+  ): Promise<Run> => {
+    const env = {
+      ...process.env,
+      XDG_STATE_HOME: undefined,
+      PORT: undefined,
+      HOST: undefined,
+      REN_ALLOWED_HOSTS: undefined,
+      REN_NO_UPDATE_CHECK: undefined,
+      HOME: home,
+      REN_STATE_DIR: state,
+      REN_LAUNCH_AGENTS_DIR: agents,
+      LAUNCHCTL_BIN: path.join(bin, "launchctl"),
+      CURL_BIN: path.join(bin, "curl"),
+      PNPM_BIN: path.join(bin, "pnpm"),
+      REN_DAEMON_BIN: path.join(bin, "ren-daemon"),
+      PATH: `${bin}:${process.env.PATH}:${oddPath}`,
+      STUB_DIR: stub,
+      SERVICE_READY_SECONDS: "0",
+      ...overrides,
+    };
+    let stdout = "";
+    let stderr = "";
+    let code: number | null = 0;
+    try {
+      await runService(command || undefined, {
+        layout: { ...layoutFor(env), mode },
+        env,
+        platform,
+        uid,
+        execPath: process.execPath,
+        out: (line) => (stdout += `${line}\n`),
+        err: (line) => (stderr += `${line}\n`),
+      });
+    } catch (error) {
+      if (!(error instanceof CliError)) throw error;
+      stderr += `${error.message}\n`;
+      code = error.code;
+    }
+    const log = await fsp.readFile(path.join(stub, "calls.log"), "utf8").catch(() => "");
+    await fsp.rm(path.join(stub, "calls.log"), { force: true });
+    return { code, stdout, stderr, calls: log.split("\n").filter(Boolean) };
+  };
+
+  const deployed = async () => {
+    await fsp.mkdir(path.join(state, "app"), { recursive: true });
+    await fsp.writeFile(path.join(state, "app/index.html"), "<html>");
+  };
+
+  it("writes an escaped LaunchAgent plist that runs ren up from this checkout with the resolved state dir", async () => {
+    await deployed();
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    const { code } = await run("install");
+    expect(code).toBe(0);
+    const xml = await fsp.readFile(plist, "utf8");
+    expect((await fsp.stat(plist)).mode & 0o777).toBe(0o644);
+    expect(await fsp.readdir(agents)).toEqual([`${LABEL}.plist`]);
+    expect(xml).toContain("<key>RunAtLoad</key>\n  <true/>");
+    expect(xml).toContain(
+      "<key>KeepAlive</key>\n  <dict>\n    <key>SuccessfulExit</key>\n    <false/>\n  </dict>",
+    );
+    const parsed = readPlist(xml);
+    expect(parsed.args).toEqual([path.join(bin, "node"), path.join(work, "server/cli.ts"), "up"]);
+    expect(parsed.top).toEqual({
+      Label: LABEL,
+      WorkingDirectory: work,
+      StandardOutPath: path.join(state, "ren-app.log"),
+      StandardErrorPath: path.join(state, "ren-app.log"),
+    });
+    expect(parsed.env).toEqual({
+      PATH: `${bin}:${process.env.PATH}:${oddPath}`,
+      HOME: home,
+      REN_STATE_DIR: state,
+      REN_SERVER_MODE: "service",
+    });
+    if (process.platform === "darwin") {
+      const plutil = JSON.parse(
+        execFileSync("plutil", ["-convert", "json", "-o", "-", plist], { encoding: "utf8" }),
+      );
+      expect(plutil).toEqual({
+        Label: LABEL,
+        ProgramArguments: parsed.args,
+        WorkingDirectory: work,
+        RunAtLoad: true,
+        KeepAlive: { SuccessfulExit: false },
+        EnvironmentVariables: parsed.env,
+        StandardOutPath: path.join(state, "ren-app.log"),
+        StandardErrorPath: path.join(state, "ren-app.log"),
+      });
+    }
+  });
+
+  it("resolves the state dir like ren up and bakes only PATH, HOME, REN_STATE_DIR, and REN_SERVER_MODE into a default plist", async () => {
+    const xdg = path.join(root, `xdg${ODD}`);
+    await fsp.mkdir(path.join(xdg, "ren/app"), { recursive: true });
+    await fsp.writeFile(path.join(xdg, "ren/app/index.html"), "<html>");
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    const { code } = await run("install", {
+      REN_STATE_DIR: "  ",
+      XDG_STATE_HOME: `  ${xdg}\t`,
+      PORT: " ",
+      HOST: "",
+    });
+    expect(code).toBe(0);
+    const { env, top } = readPlist(await fsp.readFile(plist, "utf8"));
+    expect(env.REN_STATE_DIR).toBe(path.join(xdg, "ren"));
+    expect(Object.keys(env).slice().sort()).toEqual([
+      "HOME",
+      "PATH",
+      "REN_SERVER_MODE",
+      "REN_STATE_DIR",
+    ]);
+    expect(top.StandardOutPath).toBe(path.join(xdg, "ren/ren-app.log"));
+    await fsp.rm(plist);
+    await fsp.mkdir(path.join(home, ".local/state/ren/app"), { recursive: true });
+    await fsp.writeFile(path.join(home, ".local/state/ren/app/index.html"), "<html>");
+    await run("install", { REN_STATE_DIR: undefined });
+    expect(readPlist(await fsp.readFile(plist, "utf8")).env.REN_STATE_DIR).toBe(
+      path.join(home, ".local/state/ren"),
+    );
+  });
+
+  it("deploys first when the app isn't published, then loads the LaunchAgent", async () => {
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    const { code, calls, stdout } = await run("install");
+    expect(code).toBe(0);
+    expect(calls.slice(0, 3)).toEqual([
+      "pnpm run deploy",
+      `launchctl bootout gui/${uid} ${plist}`,
+      `launchctl bootstrap gui/${uid} ${plist}`,
+    ]);
+    expect((await fsp.readFile(path.join(stub, "deploy-env"), "utf8")).split("\n")).toEqual([
+      work,
+      state,
+      "",
+    ]);
+    expect(stdout).toContain(`service: installed ${plist}`);
+    expect(stdout).toContain("LaunchAgent: installed, not loaded");
+  });
+
+  it("fails when the deploy doesn't publish the app, before writing a plist", async () => {
+    await fsp.writeFile(
+      path.join(bin, "pnpm"),
+      `#!/bin/sh\nprintf 'pnpm %s\\n' "$*" >> "$STUB_DIR/calls.log"\n`,
+      {
+        mode: 0o755,
+      },
+    );
+    const { code, calls, stderr } = await run("install");
+    expect(code).toBe(1);
+    expect(calls).toEqual(["pnpm run deploy"]);
+    expect(stderr).toContain("didn't publish");
+    await expect(fsp.stat(plist)).rejects.toThrow();
+  });
+
+  it("skips the deploy when the app is published and reinstalls idempotently", async () => {
+    await deployed();
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    const first = await run("install");
+    const before = await fsp.readFile(plist, "utf8");
+    const second = await run("install");
+    expect([first.code, second.code]).toEqual([0, 0]);
+    expect(await fsp.readFile(plist, "utf8")).toBe(before);
+    for (const { calls } of [first, second]) {
+      expect(
+        calls.filter(
+          (call) =>
+            !call.startsWith("launchctl print") &&
+            !call.startsWith("curl") &&
+            !call.startsWith("ren-daemon"),
+        ),
+      ).toEqual([
+        `launchctl bootout gui/${uid} ${plist}`,
+        `launchctl bootstrap gui/${uid} ${plist}`,
+      ]);
+    }
+    expect(second.stdout).toContain("server: up at http://127.0.0.1:5173");
+  });
+
+  it("fails when nothing answers after the install, naming the address and the log", async () => {
+    await deployed();
+    const { code, stdout, stderr } = await run("install");
+    expect(code).toBe(1);
+    expect(stdout).toBe(`service: installed ${plist}\n`);
+    expect(stderr).toBe(
+      `service: installed, but nothing answers at http://127.0.0.1:5173 yet; check ${path.join(state, "ren-app.log")}\n`,
+    );
+  });
+
+  it("fails clearly when launchctl can't load the plist", async () => {
+    await deployed();
+    await fsp.writeFile(
+      path.join(bin, "launchctl"),
+      `#!/bin/sh\nprintf 'launchctl %s\\n' "$*" >> "$STUB_DIR/calls.log"\n[ "$1" = bootstrap ] && exit 5\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const { code, stderr } = await run("install");
+    expect(code).toBe(1);
+    expect(stderr).toContain(`launchctl couldn't load ${plist}`);
+  });
+
+  it("restarts the LaunchAgent, waits for server_up, and restarts a previously running daemon", async () => {
+    await deployed();
+    await run("install");
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "running" }));
+    const { code, calls, stdout, stderr } = await run("restart");
+    expect(code).toBe(0);
+    expect(stderr).toBe("");
+    expect(calls).toEqual([
+      `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
+      `launchctl kickstart -k gui/${uid}/${LABEL}`,
+      "curl http://127.0.0.1:5173/api/daemon",
+      "curl http://127.0.0.1:5173/",
+      `ren-daemon daemon restart --home ${path.join(state, "daemon")}`,
+    ]);
+    expect(stdout).toBe(
+      `service: restarted ${LABEL}\nservice: restarted daemon in ${path.join(state, "daemon")}\n`,
+    );
+  });
+
+  it("skips a redundant daemon restart when the daemon was stopped before kickstart", async () => {
+    await deployed();
+    await run("install");
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "stopped" }));
+    const { code, calls, stdout, stderr } = await run("restart");
+    expect(code).toBe(0);
+    expect(stderr).toBe("");
+    expect(calls).toEqual([
+      `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
+      `launchctl kickstart -k gui/${uid}/${LABEL}`,
+      "curl http://127.0.0.1:5173/api/daemon",
+      "curl http://127.0.0.1:5173/",
+    ]);
+    expect(stdout).toBe(`service: restarted ${LABEL}\n`);
+  });
+
+  it("handles missing ren-daemon binary, server_up timeout, and daemon restart failures safely", async () => {
+    await deployed();
+    await run("install");
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    const missingBin = await run("restart", {
+      REN_DAEMON_BIN: path.join(root, "missing-ren-daemon"),
+    });
+    expect(missingBin.code).toBe(0);
+    expect(missingBin.stderr).toBe("");
+    expect(missingBin.stdout).toBe(`service: restarted ${LABEL}\n`);
+    expect(missingBin.calls.some((call) => call.startsWith("ren-daemon "))).toBe(false);
+
+    const unreachable = await run("restart");
+    expect(unreachable.code).toBe(0);
+    expect(unreachable.stderr).toBe("");
+    expect(unreachable.stdout).toBe(`service: restarted ${LABEL}\n`);
+    expect(unreachable.calls).toEqual([
+      `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
+      `launchctl kickstart -k gui/${uid}/${LABEL}`,
+      "curl http://127.0.0.1:5173/api/daemon",
+      "curl http://127.0.0.1:5173/",
+    ]);
+
+    await fsp.rm(path.join(stub, "curl-ok"));
+    await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "running" }));
+    const timedOut = await run("restart");
+    expect(timedOut.code).toBe(1);
+    expect(timedOut.stderr).toContain("skipped daemon restart");
+    expect(timedOut.calls).toEqual([
+      `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
+      `launchctl kickstart -k gui/${uid}/${LABEL}`,
+      "curl http://127.0.0.1:5173/api/daemon",
+    ]);
+
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "restart-fails"), "");
+    const daemonFailed = await run("restart");
+    expect(daemonFailed.code).toBe(1);
+    expect(daemonFailed.stderr).toContain(
+      `couldn't restart the daemon in ${path.join(state, "daemon")}`,
+    );
+  });
+
+  it("refuses to restart when the LaunchAgent isn't installed", async () => {
+    const { code, calls, stderr } = await run("restart");
+    expect(code).toBe(1);
+    expect(calls).toEqual([]);
+    expect(stderr).toContain("run pnpm run service:install first");
+  });
+
+  it("reports a kickstart that launchctl rejects", async () => {
+    await deployed();
+    await run("install");
+    await fsp.writeFile(path.join(stub, "kickstart-fails"), "");
+    const { code, stderr } = await run("restart");
+    expect(code).toBe(1);
+    expect(stderr).toContain("run pnpm run service:install again");
+  });
+
+  it("uninstalls the LaunchAgent and leaves the daemon home and state alone", async () => {
+    await deployed();
+    await run("install");
+    await fsp.mkdir(path.join(state, "daemon"), { recursive: true });
+    await fsp.writeFile(path.join(state, "daemon/config.json"), '{"daemon":{}}');
+    await fsp.writeFile(path.join(state, "sidebar.json"), "{}");
+    const { code, calls } = await run("uninstall");
+    expect(code).toBe(0);
+    expect(calls).toEqual([`launchctl bootout gui/${uid} ${plist}`]);
+    await expect(fsp.stat(plist)).rejects.toThrow();
+    expect(await fsp.readFile(path.join(state, "daemon/config.json"), "utf8")).toBe(
+      '{"daemon":{}}',
+    );
+    expect((await fsp.readdir(state)).slice().sort()).toEqual(["app", "daemon", "sidebar.json"]);
+    const again = await run("uninstall");
+    expect(again.code).toBe(0);
+  });
+
+  it("keeps the plist and fails when launchctl can't unload a job that is still loaded", async () => {
+    await deployed();
+    await run("install");
+    await fsp.writeFile(path.join(stub, "bootout-fails"), "");
+    await fsp.writeFile(
+      path.join(stub, "print"),
+      `gui/${uid}/${LABEL} = {\n\tstate = running\n}\n`,
+    );
+    const { code, calls, stderr } = await run("uninstall");
+    expect(code).toBe(1);
+    expect(calls).toEqual([
+      `launchctl bootout gui/${uid} ${plist}`,
+      `launchctl print gui/${uid}/${LABEL}`,
+    ]);
+    expect(stderr).toContain(`launchctl couldn't unload ${LABEL}`);
+    expect((await fsp.stat(plist)).isFile()).toBe(true);
+  });
+
+  it("removes the plist when bootout fails because launchd has no such job", async () => {
+    await deployed();
+    await run("install");
+    await fsp.writeFile(path.join(stub, "bootout-fails"), "");
+    const { code, calls } = await run("uninstall");
+    expect(code).toBe(0);
+    expect(calls).toEqual([
+      `launchctl bootout gui/${uid} ${plist}`,
+      `launchctl print gui/${uid}/${LABEL}`,
+    ]);
+    await expect(fsp.stat(plist)).rejects.toThrow();
+  });
+
+  it("reports a missing LaunchAgent, a silent server, and an unreachable daemon", async () => {
+    const { code, calls, stdout } = await run("status");
+    expect(code).toBe(0);
+    expect(stdout.split("\n").slice(0, 3)).toEqual([
+      "LaunchAgent: not installed",
+      "server: not answering at http://127.0.0.1:5173",
+      "daemon: unreachable",
+    ]);
+    expect(calls).toEqual([
+      "curl http://127.0.0.1:5173/api/daemon",
+      `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
+    ]);
+  });
+
+  it("probes the LaunchAgent's own address whatever PORT and HOST the shell exports", async () => {
+    await deployed();
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    const install = await run("install");
+    const status = await run("status", { PORT: "3000", HOST: "0.0.0.0" });
+    for (const { code, calls, stdout } of [install, status]) {
+      expect(code).toBe(0);
+      expect(stdout).toContain("server: up at http://127.0.0.1:5173\n");
+      expect([...new Set(calls.filter((call) => call.startsWith("curl")))]).toEqual([
+        "curl http://127.0.0.1:5173/api/daemon",
+        "curl http://127.0.0.1:5173/",
+      ]);
+    }
+  });
+
+  it("keeps PORT, HOST, REN_ALLOWED_HOSTS, and REN_NO_UPDATE_CHECK from the install and probes that address afterwards", async () => {
+    await deployed();
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    const install = await run("install", {
+      PORT: " 5174 ",
+      HOST: "0.0.0.0",
+      REN_ALLOWED_HOSTS: "ren.example.com,.corp.internal",
+      REN_NO_UPDATE_CHECK: "1",
+    });
+    expect(readPlist(await fsp.readFile(plist, "utf8")).env).toMatchObject({
+      PORT: "5174",
+      HOST: "0.0.0.0",
+      REN_ALLOWED_HOSTS: "ren.example.com,.corp.internal",
+      REN_NO_UPDATE_CHECK: "1",
+    });
+    const status = await run("status");
+    const restart = await run("restart");
+    for (const { code, calls } of [install, status, restart]) {
+      expect(code).toBe(0);
+      expect([...new Set(calls.filter((call) => call.startsWith("curl")))]).toEqual([
+        "curl http://127.0.0.1:5174/api/daemon",
+        "curl http://127.0.0.1:5174/",
+      ]);
+    }
+    await run("install", { HOST: "::1" });
+    expect((await run("status")).stdout).toContain("server: up at http://[::1]:5173\n");
+  });
+
+  it("reports only a server that answers like ren as up, using real curl against loopback servers", async () => {
+    const curl = execFileSync("sh", ["-c", "command -v curl"], { encoding: "utf8" }).trim();
+    const serve = async (handler: http.RequestListener) => {
+      const server = http.createServer(handler);
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const { stdout } = await run("status", { CURL_BIN: curl, REN_SERVICE_URL: url });
+      await new Promise((resolve) => server.close(resolve));
+      return stdout.split("\n")[1];
+    };
+    const html = (res: http.ServerResponse) =>
+      res.writeHead(200, { "Content-Type": "text/html" }).end("<html>");
+    const json = (res: http.ServerResponse, body: string) =>
+      res.writeHead(200, { "Content-Type": "application/json" }).end(body);
+    const spa = await serve((_req, res) => html(res));
+    expect(spa).toMatch(/^server: not answering at /);
+    const noAddress = await serve((req, res) =>
+      req.url === "/" ? html(res) : json(res, '{"address":""}'),
+    );
+    expect(noAddress).toMatch(/^server: not answering at /);
+    const jsonPage = await serve((_req, res) => json(res, '{"address":"127.0.0.1:6768"}'));
+    expect(jsonPage).toMatch(/^server: not answering at /);
+    const redirect = await serve((req, res) =>
+      req.url === "/"
+        ? res.writeHead(302, { Location: "https://example.com/" }).end()
+        : json(res, '{"address":"127.0.0.1:6768"}'),
+    );
+    expect(redirect).toMatch(/^server: not answering at /);
+    const ren = await serve((req, res) =>
+      req.url === "/" ? html(res) : json(res, '{"address":"127.0.0.1:6768"}'),
+    );
+    expect(ren).toMatch(/^server: up at http:\/\/127\.0\.0\.1:\d+$/);
+  });
+
+  it("reports an installed LaunchAgent launchd hasn't loaded and a stopped daemon", async () => {
+    await deployed();
+    await run("install");
+    await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "stopped" }));
+    const { stdout } = await run("status");
+    expect(stdout.split("\n").slice(0, 3)).toEqual([
+      "LaunchAgent: installed, not loaded",
+      "server: not answering at http://127.0.0.1:5173",
+      "daemon: stopped",
+    ]);
+  });
+
+  it("reports a running LaunchAgent with its pid, a healthy server, and the running daemon", async () => {
+    await deployed();
+    await run("install");
+    await fsp.writeFile(
+      path.join(stub, "print"),
+      `gui/${uid}/${LABEL} = {\n\tendpoints = {\n\t\tstate = active\n\t}\n\tstate = running\n\tpid = 4242\n}\n`,
+    );
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(
+      path.join(stub, "daemon.json"),
+      JSON.stringify({
+        localDaemon: "running",
+        daemonVersion: "0.21.4",
+        listen: "127.0.0.1:6768,/tmp/p.sock",
+      }),
+    );
+    const { code, calls, stdout } = await run("status");
+    expect(code).toBe(0);
+    expect(stdout.split("\n")).toEqual([
+      "LaunchAgent: loaded, running (pid 4242)",
+      "server: up at http://127.0.0.1:5173",
+      "daemon: running 0.21.4 on 127.0.0.1:6768",
+      `plist: ${plist}`,
+      `daemon home: ${path.join(state, "daemon")}`,
+      `log: ${path.join(state, "ren-app.log")}`,
+      "",
+    ]);
+    expect(calls[0]).toBe(`launchctl print gui/${uid}/${LABEL}`);
+  });
+
+  it("reports ren's daemon build beside its base version", async () => {
+    await deployed();
+    await run("install");
+    await fsp.writeFile(
+      path.join(stub, "daemon.json"),
+      JSON.stringify({
+        localDaemon: "running",
+        daemonVersion: "0.22.1",
+        renBuild: "edc3c2275470",
+        listen: "127.0.0.1:6768",
+      }),
+    );
+    const { stdout } = await run("status");
+    expect(stdout.split("\n")).toContain(
+      "daemon: running 0.22.1 (build edc3c2275470) on 127.0.0.1:6768",
+    );
+  });
+
+  it("reports a loaded LaunchAgent whose server stopped", async () => {
+    await deployed();
+    await run("install");
+    await fsp.writeFile(
+      path.join(stub, "print"),
+      `gui/${uid}/${LABEL} = {\n\tstate = not running\n}\n`,
+    );
+    const { stdout } = await run("status");
+    expect(stdout.split("\n")[0]).toBe("LaunchAgent: loaded, stopped");
+  });
+
+  it("prints usage for an unknown or missing subcommand", async () => {
+    for (const command of ["start", ""]) {
+      const { code, stderr, calls } = await run(command);
+      expect(code).not.toBe(0);
+      expect(stderr).toContain("usage: ren service install|uninstall|restart|status");
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it("explains how to keep ren running on Linux, without touching launchctl", async () => {
+    const { code, calls, stderr } = await run("install", {}, "linux");
+    expect(code).toBe(1);
+    expect(calls).toEqual([]);
+    expect(stderr).toBe(
+      "service: ren service is macOS-only. On Linux, keep pnpm run up running in tmux or a systemd user unit, and check it with node server/cli.ts daemon status.\n",
+    );
+    const packaged = await run("install", {}, "linux", "package");
+    expect(packaged.stderr).toBe(
+      "service: ren service is macOS-only. On Linux, keep ren up running in tmux or a systemd user unit, and check it with ren daemon status.\n",
+    );
+    await expect(fsp.stat(plist)).rejects.toThrow();
+  });
+});
+
+describe("stableNode", () => {
+  it("prefers the PATH node that resolves to the running binary, and falls back to the binary itself", async () => {
+    const root = await fsp.realpath(await fsp.mkdtemp(path.join(os.tmpdir(), "ren-node-")));
+    const linked = path.join(root, "linked");
+    const other = path.join(root, "other");
+    await fsp.mkdir(linked);
+    await fsp.mkdir(other);
+    await fsp.symlink(process.execPath, path.join(linked, "node"));
+    await fsp.writeFile(path.join(other, "node"), "#!/bin/sh\n", { mode: 0o755 });
+    expect(stableNode(`${path.join(root, "missing")}:${linked}:${other}`, process.execPath)).toBe(
+      path.join(linked, "node"),
+    );
+    expect(stableNode(`${other}:${linked}`, process.execPath)).toBe(process.execPath);
+    expect(stableNode("", process.execPath)).toBe(process.execPath);
+    await fsp.rm(root, { recursive: true, force: true });
+  });
+});

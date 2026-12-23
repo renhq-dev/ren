@@ -1,0 +1,92 @@
+import { createEffect, createMemo, on, untrack, type Accessor } from "solid-js";
+import type { RenAgent } from "@ren/client";
+import { hostIdFromKey, isRemoteHostKey } from "../daemon/hostRef";
+import {
+  createRightSidebarView,
+  isSettledLine,
+  type LocationGitStore,
+  type RightSidebarView,
+} from "../git/locationGitStore";
+import { isPrWatchWork } from "../prWatch/prWatchDetails";
+import type { PrWatchStore } from "../prWatch/prWatchStore";
+import type { InstructionsStore } from "../settings/instructionsStore";
+import type { StageSwitch } from "./stageSwitch";
+import type { ThreadActivityStore, ThreadRelations } from "./threadActivity";
+
+interface StageDetailsOptions {
+  stage: Pick<StageSwitch, "createHeld">;
+  thread: Accessor<RenAgent | null>;
+  shown: Accessor<boolean>;
+  locationGit: Pick<LocationGitStore, "location" | "locationDiff" | "draft" | "host" | "remote">;
+  activity: ThreadActivityStore;
+  relations: ThreadRelations;
+  instructions: Pick<InstructionsStore, "status" | "file" | "applied" | "loadApplied">;
+  prWatch: Accessor<Pick<PrWatchStore, "hostState"> | null>;
+}
+
+export type StageDetails = ReturnType<typeof createStageDetails>["details"];
+
+export function createStageDetails(options: StageDetailsOptions) {
+  const { locationGit, activity, instructions } = options;
+  const { createHeld } = options.stage;
+  const next = createRightSidebarView({
+    location: locationGit.location,
+    diff: locationGit.locationDiff,
+  });
+  const threadId = createMemo(() => options.thread()?.id ?? null);
+
+  const instructionsKey = createMemo(() => {
+    const thread = options.thread();
+    if (!thread || !options.shown() || instructions.status() !== "ready") return null;
+    if (locationGit.remote() || isRemoteHostKey(thread.id)) return null;
+    return [thread.id, thread.provider, thread.model ?? "", thread.status].join("\n");
+  });
+  createEffect(
+    on([instructionsKey, instructions.file], ([key]) => {
+      const id = untrack(threadId);
+      if (key && id) void instructions.loadApplied(id);
+    }),
+  );
+
+  const settled = createMemo(() => {
+    const thread = options.thread();
+    if (!thread || !options.shown()) return true;
+    const { id } = thread;
+    return (
+      (!next.isGit() || isSettledLine(next.changes())) &&
+      (!instructionsKey() || instructions.applied(id) !== undefined) &&
+      (!thread.backgroundWork || activity.bgKnown()) &&
+      (Boolean(options.prWatch()?.hostState(hostIdFromKey(id))) ||
+        !activity.bgItems().some(isPrWatchWork))
+    );
+  });
+
+  const view: RightSidebarView = {
+    location: createHeld(next.location),
+    isGit: createHeld(next.isGit),
+    baseRef: createHeld(next.baseRef),
+    changes: createHeld(next.changes),
+    error: createHeld(next.error),
+    retry: next.retry,
+  };
+  const shownActivity: ThreadActivityStore = {
+    ...options.relations,
+    bgItems: createHeld(activity.bgItems),
+    bgKnown: createHeld(activity.bgKnown),
+    stoppingIds: createHeld(activity.stoppingIds),
+    stopError: createHeld(activity.stopError),
+    stopWork: activity.stopWork,
+    clearStopError: activity.clearStopError,
+  };
+
+  return {
+    settled,
+    details: {
+      view,
+      activity: shownActivity,
+      host: createHeld(locationGit.host),
+      remote: createHeld(locationGit.remote),
+      draft: createHeld(locationGit.draft),
+    },
+  };
+}

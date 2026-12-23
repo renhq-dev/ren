@@ -1,0 +1,258 @@
+import { createMemo, createRoot, createSignal, indexArray } from "solid-js";
+import { describe, expect, it } from "vitest";
+import {
+  computeCodeLines,
+  countCodeLines,
+  createCodeBlockLines,
+  planCodeLineFade,
+  reconcileCodeTokenLines,
+  splitCodeTokenLines,
+} from "./codeLines";
+import { loadLanguage, normalizeLanguage, tokenize, type CodeToken } from "./highlight";
+
+describe("codeLines", () => {
+  it("splits tokenized output into lines while preserving exact whitespace and newlines", () => {
+    expect(splitCodeTokenLines([{ kind: null, text: "" }])).toEqual([]);
+    expect(countCodeLines("")).toBe(0);
+
+    const samples: readonly CodeToken[][] = [
+      [{ kind: null, text: "const a = 1;" }],
+      [{ kind: null, text: "const a = 1;\n" }],
+      [{ kind: null, text: "\n" }],
+      [{ kind: null, text: "a\n\nb" }],
+      [{ kind: null, text: "  indented\n\t\ttabbed\n" }],
+      [
+        { kind: "keyword", text: "const" },
+        { kind: null, text: " msg = " },
+        { kind: "string", text: "`line 1\nline 2\nline 3`" },
+        { kind: "punctuation", text: ";" },
+      ],
+    ];
+
+    for (const tokens of samples) {
+      const joined = tokens.map((t) => t.text).join("");
+      const lines = splitCodeTokenLines(tokens);
+      expect(lines.length).toBe(countCodeLines(joined));
+      expect(
+        lines
+          .flat()
+          .map((t) => t.text)
+          .join(""),
+      ).toBe(joined);
+    }
+
+    const multi = splitCodeTokenLines([
+      { kind: "comment", text: "/*\n * note\n */\n" },
+      { kind: "keyword", text: "return" },
+      { kind: null, text: " 1;" },
+    ]);
+    expect(multi).toEqual([
+      [{ kind: "comment", text: "/*\n" }],
+      [{ kind: "comment", text: " * note\n" }],
+      [{ kind: "comment", text: " */\n" }],
+      [
+        { kind: "keyword", text: "return" },
+        { kind: null, text: " 1;" },
+      ],
+    ]);
+  });
+
+  it("fades only newly appended lines while streaming or arriving and stays 0ms on hydration or rewrites", () => {
+    const hydrated = planCodeLineFade(undefined, "a\nb\nc", false);
+    expect(hydrated).toEqual({ code: "a\nb\nc", count: 3, fadeFrom: 3 });
+
+    const hydratedGrow = planCodeLineFade(hydrated, "a\nb\nc\nd", false);
+    expect(hydratedGrow).toEqual({ code: "a\nb\nc\nd", count: 4, fadeFrom: 4 });
+
+    const opening = planCodeLineFade(undefined, "", true);
+    expect(opening).toEqual({ code: "", count: 0, fadeFrom: 0 });
+
+    const firstLine = planCodeLineFade(opening, "const a = 1;", true);
+    expect(firstLine).toEqual({ code: "const a = 1;", count: 1, fadeFrom: 0 });
+
+    const trailingNl = planCodeLineFade(firstLine, "const a = 1;\n", true);
+    expect(trailingNl).toEqual({ code: "const a = 1;\n", count: 1, fadeFrom: 1 });
+
+    const secondLine = planCodeLineFade(trailingNl, "const a = 1;\nconst b = 2;", true);
+    expect(secondLine).toEqual({ code: "const a = 1;\nconst b = 2;", count: 2, fadeFrom: 1 });
+
+    const sameLineGrow = planCodeLineFade(secondLine, "const a = 1;\nconst b = 20;", true);
+    expect(sameLineGrow).toEqual({ code: "const a = 1;\nconst b = 20;", count: 2, fadeFrom: 2 });
+
+    const rewritten = planCodeLineFade(sameLineGrow, "let x = 1;\nlet y = 2;\nlet z = 3;", true);
+    expect(rewritten).toEqual({
+      code: "let x = 1;\nlet y = 2;\nlet z = 3;",
+      count: 3,
+      fadeFrom: 3,
+    });
+  });
+
+  it("keeps hydrated history 0ms and never re-fades already-rendered lines when loadLanguage resolves", async () => {
+    const hydrated = createRoot((dispose) => {
+      const state = createCodeBlockLines({
+        code: () => "x = 1\ny = 2",
+        language: () => normalizeLanguage("python"),
+        streaming: () => false,
+        hydrating: () => true,
+        arrive: false,
+      });
+      const mounted = createMemo(
+        indexArray(state.lines, (line, index) => ({
+          index,
+          fadedOnMount: state.shouldFadeLine(index),
+          tokens: line,
+        })),
+      );
+      return { state, mounted, dispose };
+    });
+
+    const initialMounted = hydrated.mounted();
+    expect(hydrated.state.arriving()).toBe(false);
+    expect(initialMounted).toHaveLength(2);
+    expect(initialMounted.every((entry) => !entry.fadedOnMount)).toBe(true);
+    expect(
+      initialMounted
+        .flatMap((entry) => entry.tokens())
+        .map((t) => t.text)
+        .join(""),
+    ).toBe("x = 1\ny = 2");
+
+    await loadLanguage("python");
+    const afterLoad = hydrated.mounted();
+    expect(afterLoad[0]).toBe(initialMounted[0]);
+    expect(afterLoad[1]).toBe(initialMounted[1]);
+    expect(afterLoad.every((entry) => !entry.fadedOnMount)).toBe(true);
+    expect(afterLoad.flatMap((entry) => entry.tokens()).some((t) => t.kind !== null)).toBe(true);
+    expect(tokenize("python", "x = 1\ny = 2").some((t) => t.kind !== null)).toBe(true);
+    hydrated.dispose();
+  });
+
+  it("fades newly appended streaming lines without re-fading earlier lines across loadLanguage upgrades, suppresses snapshot catch-up hydration, and settles cleanly", async () => {
+    const stream = createRoot((dispose) => {
+      const [code, setCode] = createSignal("fn main() {");
+      const [streaming, setStreaming] = createSignal(true);
+      const [hydrating, setHydrating] = createSignal(false);
+      const state = createCodeBlockLines({
+        code,
+        language: () => normalizeLanguage("rust"),
+        streaming,
+        hydrating,
+        arrive: true,
+      });
+      const mounted = createMemo(
+        indexArray(state.lines, (line, index) => ({
+          index,
+          fadedOnMount: state.shouldFadeLine(index),
+          tokens: line,
+        })),
+      );
+      return { state, mounted, setCode, setStreaming, setHydrating, dispose };
+    });
+
+    expect(stream.state.arriving()).toBe(true);
+    const step1 = stream.mounted();
+    expect(step1).toHaveLength(1);
+    expect(step1[0].fadedOnMount).toBe(false);
+
+    stream.setCode("fn main() {\n    let x = 1;");
+    const step2 = stream.mounted();
+    expect(step2).toHaveLength(2);
+    expect(step2[0]).toBe(step1[0]);
+    expect(step2[0].fadedOnMount).toBe(false);
+    expect(step2[1].fadedOnMount).toBe(true);
+    expect(
+      step2
+        .flatMap((entry) => entry.tokens())
+        .map((t) => t.text)
+        .join(""),
+    ).toBe("fn main() {\n    let x = 1;");
+
+    await loadLanguage("rust");
+    const afterGrammar = stream.mounted();
+    expect(afterGrammar[0]).toBe(step2[0]);
+    expect(afterGrammar[1]).toBe(step2[1]);
+    expect(afterGrammar[0].fadedOnMount).toBe(false);
+    expect(afterGrammar[1].fadedOnMount).toBe(true);
+    expect(afterGrammar.flatMap((entry) => entry.tokens()).some((t) => t.kind !== null)).toBe(true);
+
+    stream.setHydrating(true);
+    stream.setCode("fn main() {\n    let x = 1;\n    let y = 2;");
+    const catchUp = stream.mounted();
+    expect(catchUp).toHaveLength(3);
+    expect(catchUp[2].fadedOnMount).toBe(false);
+    stream.setHydrating(false);
+
+    stream.setCode("fn main() {\n    let x = 1;\n    let y = 2;\n}");
+    const step3 = stream.mounted();
+    expect(step3).toHaveLength(4);
+    expect(step3[0]).toBe(step2[0]);
+    expect(step3[1]).toBe(step2[1]);
+    expect(step3[2]).toBe(catchUp[2]);
+    expect(step3[3].fadedOnMount).toBe(true);
+
+    const selfTarget = {} as EventTarget;
+    const childTarget = {} as EventTarget;
+    stream.state.settle({ target: childTarget, currentTarget: selfTarget });
+    expect(stream.state.arriving()).toBe(true);
+    stream.state.settle({ target: selfTarget, currentTarget: selfTarget });
+    expect(stream.state.arriving()).toBe(false);
+
+    stream.setStreaming(false);
+    stream.setCode("fn main() {\n    let x = 1;\n    let y = 2;\n}\n// settled");
+    const step4 = stream.mounted();
+    expect(step4).toHaveLength(5);
+    expect(step4[4].fadedOnMount).toBe(false);
+
+    stream.dispose();
+  });
+
+  it("reuses unchanged completed line token references across streaming appends and matches full tokenize bit-for-bit", async () => {
+    await loadLanguage("typescript");
+    await loadLanguage("python");
+
+    const plain1 = computeCodeLines(undefined, null, "line 1\nline 2\npartial");
+    const plain2 = computeCodeLines(plain1, null, "line 1\nline 2\npartial grown\nline 4");
+    expect(plain2.lines).toHaveLength(4);
+    expect(plain2.lines[0]).toBe(plain1.lines[0]);
+    expect(plain2.lines[1]).toBe(plain1.lines[1]);
+    expect(plain2.lines[2]).not.toBe(plain1.lines[2]);
+    expect(plain2.lines).toEqual(splitCodeTokenLines([{ kind: null, text: plain2.code }]));
+
+    const tsSteps = [
+      "const a = 1;\n",
+      "const a = 1;\nconst b = 2;\n",
+      "const a = 1;\nconst b = 2;\n/* open comment\n",
+      "const a = 1;\nconst b = 2;\n/* open comment\nstill comment\n*/\nconst c = `tpl\n",
+      "const a = 1;\nconst b = 2;\n/* open comment\nstill comment\n*/\nconst c = `tpl\nline`;\nreturn a + b;",
+      "let x = 99;\nconst b = 2;\nconst c = 3;",
+    ];
+    let state = undefined;
+    for (const step of tsSteps) {
+      const prev = state;
+      state = computeCodeLines(prev, "typescript", step);
+      expect(state.lines).toEqual(splitCodeTokenLines(tokenize("typescript", step)));
+      if (prev && step.startsWith(prev.code)) {
+        expect(state.lines[0]).toBe(prev.lines[0]);
+      }
+      if (prev && step.startsWith("let x = 99;")) {
+        expect(state.lines[0]).not.toBe(prev.lines[0]);
+        expect(state.lines[1]).toBe(prev.lines[1]);
+      }
+    }
+
+    const pySteps = ['x = 1\n"""doc\n', 'x = 1\n"""doc\nline 2\n"""\ny = 2'];
+    let pyState = undefined;
+    for (const step of pySteps) {
+      pyState = computeCodeLines(pyState, "python", step);
+      expect(pyState.lines).toEqual(splitCodeTokenLines(tokenize("python", step)));
+    }
+
+    expect(state).toBeDefined();
+    if (!state) return;
+    const unchanged = reconcileCodeTokenLines(
+      state.lines,
+      splitCodeTokenLines(tokenize("typescript", state.code)),
+    );
+    expect(unchanged).toBe(state.lines);
+  });
+});

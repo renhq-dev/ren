@@ -1,0 +1,503 @@
+import { batch, createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import { createEnterPhase } from "../interaction/dialog";
+import { errorText } from "../errorText";
+import type { RenDaemonClient } from "../daemon/daemon";
+import { createPresence, PRESENCE_EXIT_MS } from "../motion/presence";
+import type { TimelineItem } from "./timeline";
+
+export const SEARCH_DEBOUNCE_MS = 200;
+export const SEARCH_LIVE_REFRESH_MS = 1000;
+const SEARCH_MAX_PAGES = 20;
+
+type SearchPage = Awaited<ReturnType<RenDaemonClient["searchAgentTimeline"]>>;
+
+export interface SearchLocation {
+  seq: number;
+  role: "user" | "assistant";
+  count: number;
+}
+
+export interface SearchMatch {
+  seq: number;
+  occurrence: number;
+}
+
+interface SearchResults {
+  query: string;
+  epoch: string;
+  locations: readonly SearchLocation[];
+  truncated: boolean;
+}
+
+type SearchPhase = "idle" | "searching" | "loading" | "ready" | "error";
+
+interface SearchState {
+  phase: SearchPhase;
+  results: SearchResults | null;
+  active: SearchMatch | null;
+  error: string | null;
+}
+
+interface TextPoint {
+  chunk: number;
+  offset: number;
+}
+
+interface TextMatch {
+  start: TextPoint;
+  end: TextPoint;
+}
+
+interface SearchView {
+  anchorSeq: () => number | null;
+  ensureLoaded: (
+    location: SearchLocation,
+    epoch: string,
+    isCurrent: () => boolean,
+  ) => boolean | Promise<boolean>;
+  measure: (
+    location: SearchLocation,
+    results: SearchResults,
+  ) => { count: number; scrollTo: (occurrence: number) => void };
+  stopScroll: () => void;
+}
+
+interface TimelineSearchOptions {
+  threadId: () => string | null;
+  search: (threadId: string, query: string, cursor: number | undefined) => Promise<SearchPage>;
+  view: SearchView;
+}
+
+const IDLE: SearchState = { phase: "idle", results: null, active: null, error: null };
+
+const ROLE_ITEM_TYPE = { user: "user_message", assistant: "assistant_message" } as const;
+
+export function buildSearchPattern(query: string): RegExp | null {
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return null;
+  const source = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  return new RegExp(source, "giu");
+}
+
+export function findTextMatches(chunks: readonly string[], pattern: RegExp): TextMatch[] {
+  const matches: TextMatch[] = [];
+  let chunk = 0;
+  let chunkStart = 0;
+  const locate = (at: number, isEnd: boolean): TextPoint => {
+    while (
+      chunk < chunks.length - 1 &&
+      (isEnd ? at > chunkStart + chunks[chunk].length : at >= chunkStart + chunks[chunk].length)
+    ) {
+      chunkStart += chunks[chunk].length;
+      chunk++;
+    }
+    return { chunk, offset: at - chunkStart };
+  };
+  for (const match of chunks.join("").matchAll(pattern)) {
+    const start = locate(match.index, false);
+    matches.push({ start, end: locate(match.index + match[0].length, true) });
+  }
+  return matches;
+}
+
+export async function collectSearchResults(
+  query: string,
+  fetchPage: (cursor: number | undefined) => Promise<SearchPage>,
+  isCurrent: () => boolean,
+  maxPages = SEARCH_MAX_PAGES,
+): Promise<SearchResults | null> {
+  const locations: SearchLocation[] = [];
+  let epoch = "";
+  let cursor: number | undefined;
+  for (let page = 0; page < maxPages; page++) {
+    const next = await fetchPage(cursor);
+    if (!isCurrent()) return null;
+    if (page > 0 && next.epoch !== epoch) throw new Error("History changed, search again");
+    epoch = next.epoch;
+    for (const { seq, seqStart, role, count } of next.locations) {
+      locations.push({ seq: seqStart ?? seq, role, count: count ?? 1 });
+    }
+    if (next.nextCursor === null || next.nextCursor <= (cursor ?? -1)) {
+      return { query, epoch, locations, truncated: false };
+    }
+    cursor = next.nextCursor;
+  }
+  return { query, epoch, locations, truncated: true };
+}
+
+export function findLocationItem(
+  items: readonly TimelineItem[],
+  epoch: string,
+  { seq, role }: Pick<SearchLocation, "seq" | "role">,
+): TimelineItem | undefined {
+  return items.find(
+    (item) =>
+      item.type === ROLE_ITEM_TYPE[role] &&
+      (!item.epoch || item.epoch === epoch) &&
+      item.seqStart !== undefined &&
+      item.seqStart <= seq &&
+      seq <= (item.seqEnd ?? item.seqStart),
+  );
+}
+
+export function nearestMatch(
+  locations: readonly SearchLocation[],
+  anchorSeq: number | null,
+): SearchMatch | null {
+  const location =
+    (anchorSeq === null ? undefined : locations.find(({ seq }) => seq >= anchorSeq)) ??
+    locations.at(-1);
+  return location ? { seq: location.seq, occurrence: 0 } : null;
+}
+
+export function retainMatch(
+  locations: readonly SearchLocation[],
+  active: SearchMatch | null,
+): SearchMatch | null {
+  if (!active) return null;
+  const location = locations.find(({ seq }) => seq === active.seq);
+  if (!location) return nearestMatch(locations, active.seq);
+  return { seq: active.seq, occurrence: Math.min(active.occurrence, location.count - 1) };
+}
+
+export function retryStep(
+  locations: readonly SearchLocation[],
+  target: SearchMatch,
+  delta: 1 | -1,
+  wasLast: boolean,
+): SearchMatch | null {
+  const kept = locations.find(({ seq }) => seq === target.seq);
+  const location =
+    kept ??
+    (delta > 0
+      ? (locations.find(({ seq }) => seq > target.seq) ?? locations[0])
+      : (locations.findLast(({ seq }) => seq < target.seq) ?? locations.at(-1)));
+  if (!location) return null;
+  const last = location.count - 1;
+  if (delta < 0 && (!kept || wasLast)) return { seq: location.seq, occurrence: last };
+  return { seq: location.seq, occurrence: kept ? Math.min(target.occurrence, last) : 0 };
+}
+
+export function stepMatch(
+  locations: readonly SearchLocation[],
+  active: SearchMatch,
+  delta: 1 | -1,
+): SearchMatch | null {
+  const index = locations.findIndex(({ seq }) => seq === active.seq);
+  if (index < 0) return nearestMatch(locations, active.seq);
+  const occurrence = active.occurrence + delta;
+  if (occurrence >= 0 && occurrence < locations[index].count) {
+    return { seq: active.seq, occurrence };
+  }
+  const next = locations[(index + delta + locations.length) % locations.length];
+  return { seq: next.seq, occurrence: delta > 0 ? 0 : next.count - 1 };
+}
+
+export function applyRenderedCounts(
+  locations: readonly SearchLocation[],
+  counts: ReadonlyMap<number, number>,
+): readonly SearchLocation[] {
+  const next = locations.flatMap((location) => {
+    const count = counts.get(location.seq) ?? location.count;
+    if (count === 0) return [];
+    return [count === location.count ? location : { ...location, count }];
+  });
+  return next.length === locations.length && next.every((location, i) => location === locations[i])
+    ? locations
+    : next;
+}
+
+export function canRetrySearch({
+  phase,
+  results,
+}: Pick<SearchState, "phase" | "results">): boolean {
+  return phase === "error" && !results;
+}
+
+export function formatMatchStatus({ phase, results, active }: SearchState): string {
+  if (phase === "error") return results ? "Couldn't load match" : "Search failed";
+  if (!results || phase === "searching") return "";
+  if (!active) return "No matches";
+  let total = 0;
+  let position = 0;
+  for (const { seq, count } of results.locations) {
+    if (seq === active.seq) position = total + active.occurrence + 1;
+    total += count;
+  }
+  return `${position} of ${total}${results.truncated ? "+" : ""}`;
+}
+
+export function resolveRevealTop(
+  match: { top: number; bottom: number },
+  viewport: { top: number; bottom: number },
+  scrollTop: number,
+): number | null {
+  if (match.top >= viewport.top && match.bottom <= viewport.bottom) return null;
+  const free = Math.max(0, viewport.bottom - viewport.top - (match.bottom - match.top));
+  return Math.round(scrollTop + match.top - viewport.top - free * 0.35);
+}
+
+export function createTimelineSearch({ threadId, search, view }: TimelineSearchOptions) {
+  const [query, setQuerySignal] = createSignal("");
+  const [state, setState] = createSignal<SearchState>(IDLE);
+  let runId = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let requested = "";
+  let historyVersion = 0;
+  let searchedVersion = 0;
+  let liveVersion = 0;
+  let searchedLive = 0;
+  let liveTimer: ReturnType<typeof setTimeout> | undefined;
+  let fetchingRun = 0;
+  let suspended = false;
+  let pending: { anchorSeq: number | null; step?: 1 | -1 } | null = null;
+
+  const patch = (next: Partial<SearchState>) => setState((prev) => ({ ...prev, ...next }));
+
+  const invalidate = () => {
+    clearTimeout(timer);
+    runId++;
+  };
+
+  const cancel = () => {
+    invalidate();
+    clearTimeout(liveTimer);
+    liveTimer = undefined;
+    view.stopScroll();
+  };
+
+  const reset = () => {
+    cancel();
+    requested = "";
+    pending = null;
+    batch(() => {
+      setQuerySignal("");
+      setState(IDLE);
+    });
+  };
+
+  const beginRun = () => {
+    invalidate();
+    const id = runId;
+    const forThread = untrack(threadId);
+    return { forThread, isCurrent: () => id === runId && untrack(threadId) === forThread };
+  };
+
+  const reveal = async (
+    found: SearchResults,
+    from: SearchMatch | null,
+    delta: 1 | -1,
+    isCurrent: () => boolean,
+  ) => {
+    let results = found;
+    let index = results.locations.findIndex(({ seq }) => seq === from?.seq);
+    let occurrence = from?.occurrence ?? 0;
+    while (index >= 0) {
+      const location = results.locations[index];
+      const { seq } = location;
+      const ready = view.ensureLoaded(location, results.epoch, isCurrent);
+      if (ready !== true) {
+        const active = { seq, occurrence };
+        setState({ phase: "loading", results, active, error: null });
+        const loaded = await ready;
+        if (!isCurrent()) return;
+        if (!loaded) {
+          const error = "This match couldn't be loaded";
+          setState({ phase: "error", results, active, error });
+          return;
+        }
+      }
+      const { count, scrollTo } = view.measure(location, results);
+      const locations = applyRenderedCounts(results.locations, new Map([[seq, count]]));
+      if (locations !== results.locations) results = { ...results, locations };
+      if (count > 0) {
+        const fromEnd = delta < 0 && occurrence === location.count - 1;
+        const settled = fromEnd ? count - 1 : Math.min(occurrence, count - 1);
+        pending = null;
+        setState({ phase: "ready", results, active: { seq, occurrence: settled }, error: null });
+        scrollTo(settled);
+        return;
+      }
+      if (locations.length === 0) break;
+      index = (delta > 0 ? index : index - 1 + locations.length) % locations.length;
+      occurrence = delta > 0 ? 0 : locations[index].count - 1;
+    }
+    pending = null;
+    setState({ phase: "ready", results, active: null, error: null });
+  };
+
+  const scheduleLiveRefresh = () => {
+    if (suspended || untrack(state).phase === "idle") return;
+    liveTimer ??= setTimeout(() => {
+      liveTimer = undefined;
+      const isStale = searchedLive !== liveVersion && fetchingRun !== runId;
+      if (isStale && untrack(state).phase === "ready") void run(true);
+    }, SEARCH_LIVE_REFRESH_MS);
+  };
+
+  const catchUp = async (isCurrent: () => boolean) => {
+    if (!isCurrent()) return;
+    if (searchedVersion !== historyVersion) await run(untrack(state).phase === "ready");
+    else if (searchedLive !== liveVersion) scheduleLiveRefresh();
+  };
+
+  const run = async (refreshing: boolean): Promise<void> => {
+    const { forThread, isCurrent } = beginRun();
+    const text = requested;
+    if (!forThread || !text) {
+      setState(IDLE);
+      return;
+    }
+    const version = historyVersion;
+    const live = liveVersion;
+    const before = untrack(state);
+    fetchingRun = runId;
+    if (!refreshing) patch({ phase: "searching", error: null });
+    let results: SearchResults | null;
+    try {
+      results = await collectSearchResults(
+        text,
+        (cursor) => search(forThread, text, cursor),
+        isCurrent,
+      );
+    } catch (err) {
+      if (!isCurrent()) return;
+      fetchingRun = 0;
+      if (version !== historyVersion) return run(refreshing);
+      pending = null;
+      const error = errorText(err);
+      setState({ ...IDLE, phase: "error", error });
+      return;
+    }
+    if (!results || !isCurrent()) return;
+    fetchingRun = 0;
+    if (version !== historyVersion) return run(refreshing);
+    searchedVersion = version;
+    searchedLive = live;
+    const { locations } = results;
+    const current = (refreshing && untrack(state).active) || before.active;
+    const previous = before.results?.locations.find(({ seq }) => seq === current?.seq);
+    if (refreshing) {
+      let nextResults = results;
+      let nextLocations = locations;
+      const candidate = nextLocations.find(({ seq }) => seq === current?.seq);
+      if (candidate) {
+        const { count } = view.measure(candidate, nextResults);
+        if (count > 0) {
+          nextLocations = applyRenderedCounts(nextLocations, new Map([[candidate.seq, count]]));
+          if (nextLocations !== nextResults.locations) {
+            nextResults = { ...nextResults, locations: nextLocations };
+          }
+        }
+      }
+      const active = current
+        ? retainMatch(nextLocations, current)
+        : nearestMatch(nextLocations, view.anchorSeq());
+      setState({ phase: "ready", results: nextResults, active, error: null });
+    } else {
+      pending ??= { anchorSeq: current?.seq ?? view.anchorSeq() };
+      const { anchorSeq, step } = pending;
+      const wasLast = current?.occurrence === (previous?.count ?? 0) - 1;
+      const from =
+        step && current
+          ? retryStep(locations, current, step, wasLast)
+          : nearestMatch(locations, anchorSeq);
+      await reveal(results, from, step ?? 1, isCurrent);
+    }
+    await catchUp(isCurrent);
+  };
+
+  const refresh = () => {
+    if (suspended) return;
+    historyVersion++;
+    const { phase } = untrack(state);
+    if (phase !== "idle" && phase !== "searching") void run(phase === "ready");
+  };
+
+  return {
+    query,
+    state,
+    reset,
+    suspend() {
+      suspended = true;
+      if (untrack(state).phase === "ready") cancel();
+      else reset();
+    },
+    resume() {
+      suspended = false;
+      refresh();
+    },
+    setQuery(next: string) {
+      setQuerySignal(next);
+      const text = next.trim().replace(/\s+/g, " ");
+      if (text === requested) return;
+      requested = text;
+      if (pending) pending = { anchorSeq: pending.anchorSeq };
+      cancel();
+      if (!text) {
+        pending = null;
+        setState(IDLE);
+        return;
+      }
+      patch({ phase: "searching", error: null });
+      timer = setTimeout(() => void run(false), SEARCH_DEBOUNCE_MS);
+    },
+    retry() {
+      if (canRetrySearch(untrack(state))) void run(false);
+    },
+    step(delta: 1 | -1) {
+      const { phase, results, active } = untrack(state);
+      if (canRetrySearch({ phase, results })) {
+        void run(false);
+        return;
+      }
+      if (phase === "searching" || !results || !active) return;
+      const { isCurrent } = beginRun();
+      const next = stepMatch(results.locations, active, delta);
+      pending = next && { anchorSeq: next.seq, step: delta };
+      void reveal(results, next, delta, isCurrent).then(() => catchUp(isCurrent));
+    },
+    refresh,
+    refreshLive() {
+      liveVersion++;
+      scheduleLiveRefresh();
+    },
+    reconcile(counts: ReadonlyMap<number, number>) {
+      const { phase, results, active } = untrack(state);
+      if (phase !== "ready" || !results) return;
+      const locations = applyRenderedCounts(results.locations, counts);
+      if (locations === results.locations) return;
+      patch({ results: { ...results, locations }, active: retainMatch(locations, active) });
+    },
+  };
+}
+
+export type TimelineSearch = ReturnType<typeof createTimelineSearch>;
+
+export function createSearchBarPresence(
+  open: Accessor<boolean>,
+  search: Pick<TimelineSearch, "query" | "state">,
+) {
+  const presence = createPresence(open, PRESENCE_EXIT_MS);
+  const entered = createEnterPhase({
+    mounted: presence.mounted,
+    visible: presence.visible,
+    immediate: () => !presence.animated(),
+  });
+  const query = createMemo<string>(
+    (prev) => (open() ? search.query() : prev),
+    untrack(search.query),
+  );
+  const state = createMemo<SearchState>(
+    (prev) => (open() ? search.state() : prev),
+    untrack(search.state),
+  );
+  return {
+    mounted: presence.mounted,
+    exiting: presence.exiting,
+    animated: presence.animated,
+    entered,
+    query,
+    state,
+  };
+}

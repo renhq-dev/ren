@@ -1,0 +1,7 @@
+.section {
+  margin-top: var(--gap-section);
+}
+
+.build {
+  align-self: flex-start;
+}

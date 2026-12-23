@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js",
+    "types": ["vite/client"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noUncheckedSideEffectImports": true,
+    "skipLibCheck": true
+  },
+  "include": ["src"],
+  "exclude": [
+    "src/test/ast.ts",
+    "src/test/contracts/copyCorpus.ts",
+    "src/test/contracts/copy.test.ts",
+    "src/test/contracts/terminology.test.ts",
+    "src/test/contracts/docsBudget.test.ts",
+    "src/test/contracts/repoContracts.test.ts",
+    "src/components/settings/settingsBoundary.test.ts",
+    "src/components/ui/TooltipHost.test.ts"
+  ]
+}

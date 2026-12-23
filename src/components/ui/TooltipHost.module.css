@@ -1,0 +1,147 @@
+.positioner {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: var(--z-tooltip);
+  pointer-events: none;
+}
+
+.tooltip {
+  composes: onGlass from "../../styles/material.module.css";
+  composes: glassMicro from "../../styles/material.module.css";
+  --tooltip-shift-y: 3px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
+  pointer-events: none;
+  user-select: none;
+  transform: translate3d(0, var(--tooltip-shift-y), 0) scale(0.97);
+  transition: transform var(--dur-tooltip-out) var(--ease-out);
+}
+
+.tooltip[data-side="bottom"] {
+  --tooltip-shift-y: -3px;
+}
+
+.glass {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: calc(var(--radius-sm) - 1px);
+  corner-shape: var(--corner-shape, round);
+  background: var(--glass-micro-bg);
+  -webkit-backdrop-filter: var(--glass-micro-blur);
+  backdrop-filter: var(--glass-micro-blur);
+  pointer-events: none;
+}
+
+.tooltip::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border: 1px solid var(--glass-edge);
+  border-radius: inherit;
+  corner-shape: inherit;
+  box-shadow: var(--shadow-micro-drop), var(--glass-bevel-micro);
+  pointer-events: none;
+}
+
+.tooltip > *,
+.tooltip::before,
+.tooltip::after {
+  opacity: 0;
+  transition: opacity var(--dur-tooltip-out) var(--ease-exit);
+}
+
+.tooltip[data-state="open"] {
+  transform: none;
+  transition: transform var(--dur-tooltip-in) var(--ease-out);
+}
+
+.tooltip[data-state="open"] > *,
+.tooltip[data-state="open"]::before,
+.tooltip[data-state="open"]::after {
+  opacity: 1;
+  transition: opacity var(--dur-tooltip-in) var(--ease-out);
+}
+
+.tooltip[data-instant],
+.tooltip[data-instant] > *,
+.tooltip[data-instant]::before,
+.tooltip[data-instant]::after {
+  transition-duration: 0s;
+  transition-delay: 0s;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: min(240px, calc(100dvh - 32px));
+  overflow: hidden;
+}
+
+.lines {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--gap-list);
+}
+
+.primary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.tooltip[data-tone="warn"] .detail {
+  color: var(--warn);
+}
+
+.tooltip[data-tone="danger"] .detail {
+  color: var(--danger-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tooltip,
+  .tooltip > *,
+  .tooltip::before,
+  .tooltip::after {
+    transform: none;
+    transition-duration: 0s;
+  }
+}

@@ -1,0 +1,288 @@
+import { createSignal, type Accessor } from "solid-js";
+import type { RenAgent, RenWorkspace } from "@ren/client";
+import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
+import { createArmConfirm } from "../interaction/confirm";
+import { isRemoteHostKey, parseHostKey } from "../daemon/hostRef";
+import { formatLocationLabel, type NewThreadCatalog } from "../locations/locationCatalog";
+import type { DaemonConnState } from "../daemon/daemon";
+import { isForkTranscript, type QueueAttachment } from "../composer/queue";
+import { moveThreadToFolder } from "../sidebar/sidebar";
+import type { NewThreadLocation, SidebarState } from "@ren/protocol/ren/sidebar";
+import type { TimelineCursor, TimelineItem } from "../timeline/timeline";
+import { errorText } from "../errorText";
+
+export type RewindMode = "conversation" | "files" | "both";
+
+export type ForkBoundary = { boundaryMessageId: string } | { boundaryCursor: TimelineCursor };
+
+export type ForkContextAttachment = Extract<QueueAttachment, { type: "text" }>;
+
+export type ThreadAction = "fork" | "reload" | "detach" | "archive";
+
+export interface ThreadActionState {
+  pending: ThreadAction | null;
+  error: string | null;
+  failed?: ThreadAction;
+}
+
+export const EMPTY_MESSAGE_LABEL = "Message with attachments";
+
+const ACTION_FAILURES: Record<ThreadAction | "rewind", string> = {
+  fork: "Couldn't fork this thread.",
+  reload: "Couldn't reload this thread.",
+  detach: "Couldn't detach this thread.",
+  archive: "Couldn't archive this thread.",
+  rewind: "Couldn't rewind this thread.",
+};
+
+const STALE_REWIND_TARGET = "is not in the tracked conversation";
+
+export function formatThreadActionError(action: ThreadAction | "rewind", err: unknown): string {
+  if (action === "rewind" && err instanceof Error && err.message.includes(STALE_REWIND_TARGET)) {
+    return "An earlier rewind made this message unavailable. Rewind to a newer message, or fork from here instead.";
+  }
+  return errorText(err, { fallback: ACTION_FAILURES[action] });
+}
+
+export function describeBackgroundActionError(
+  action: ThreadAction,
+  threadName: string,
+  message: string,
+): string {
+  const headline = `Couldn't ${action} “${threadName}”`;
+  return message === ACTION_FAILURES[action] ? headline : `${headline}. ${message}`;
+}
+
+export function isTurnActive(status: RenAgent["status"] | null | undefined): boolean {
+  return status === "running" || status === "initializing";
+}
+
+type InterruptingAction = "archive" | "reload";
+
+export function createInterruptConfirm(options: {
+  running: Accessor<boolean>;
+  view: Accessor<string>;
+  onConfirm: (action: InterruptingAction) => void;
+}) {
+  const confirm = createArmConfirm({
+    targetKey: () => (options.running() ? options.view() : null),
+    onConfirm: (action) => options.onConfirm(action as InterruptingAction),
+  });
+  return {
+    isArmed: (action: InterruptingAction) => confirm.isArmed(action),
+    press: (action: InterruptingAction) => {
+      if (options.running()) confirm.press(action);
+      else options.onConfirm(action);
+    },
+    blur: confirm.blur,
+  };
+}
+
+export function availableRewindModes(
+  capabilities: Partial<RenAgent["capabilities"]> | null | undefined,
+): RewindMode[] {
+  const modes: RewindMode[] = [];
+  if (capabilities?.supportsRewindConversation) modes.push("conversation");
+  if (capabilities?.supportsRewindFiles) modes.push("files");
+  if (capabilities?.supportsRewindBoth) modes.push("both");
+  return modes;
+}
+
+function confirmedCursor(item: TimelineItem): TimelineCursor | null {
+  return item.epoch && typeof item.seqEnd === "number"
+    ? { epoch: item.epoch, seq: item.seqEnd }
+    : null;
+}
+
+export function canRewindTurn(item: TimelineItem, modes: readonly RewindMode[]): boolean {
+  return (
+    item.type === "user_message" &&
+    Boolean(item.messageId?.trim()) &&
+    confirmedCursor(item) !== null &&
+    modes.length > 0
+  );
+}
+
+export function rewindRevertsFiles(mode: RewindMode): boolean {
+  return mode !== "conversation";
+}
+
+export function rewoundMessage(
+  item: TimelineItem,
+  mode: RewindMode,
+): { text: string; attachments: QueueAttachment[] } | null {
+  if (mode === "files") return null;
+  return { text: item.text ?? "", attachments: item.attachments ?? [] };
+}
+
+export function rewindBlockedReason(
+  connState: DaemonConnState,
+  turnActive: boolean,
+  loadFailed: boolean,
+): string | null {
+  if (connState !== "connected") return "Reconnect before rewinding";
+  if (loadFailed) return "Retry loading the thread before rewinding";
+  return turnActive ? "Stop the current turn before rewinding" : null;
+}
+
+export function forkBlockedReason(connState: DaemonConnState, streaming: boolean): string | null {
+  if (connState !== "connected") return "Reconnect before forking";
+  return streaming ? "Wait for this reply to finish before forking" : null;
+}
+
+export function resolveForkBoundary(item: TimelineItem): ForkBoundary | null {
+  const cursor = confirmedCursor(item);
+  if (!cursor) return null;
+  const messageId = item.messageId?.trim() || item.clientMessageId?.trim();
+  return messageId ? { boundaryMessageId: messageId } : { boundaryCursor: cursor };
+}
+
+export function prepareForkAttachment(
+  attachment: ForkContextAttachment,
+  threadTitle: string,
+): ForkContextAttachment {
+  return { ...attachment, title: attachment.title?.trim() || `Forked from ${threadTitle}` };
+}
+
+export function replaceForkAttachment(
+  attachments: readonly QueueAttachment[],
+  next: ForkContextAttachment,
+): QueueAttachment[] {
+  return [...attachments.filter((att) => !isForkTranscript(att)), next];
+}
+
+export function resolveForkSourceTitle(
+  sourceTitle: string | null,
+  attachments: readonly QueueAttachment[],
+): string | null {
+  return sourceTitle && attachments.some(isForkTranscript) ? sourceTitle : null;
+}
+
+export function resolveForkLocation(
+  source: Pick<RenAgent, "cwd" | "workspaceId"> & { id?: string },
+  locations: readonly RenWorkspace[],
+  catalog: NewThreadCatalog,
+): NewThreadLocation | null {
+  const listed = source.workspaceId ? catalog.locationById.get(source.workspaceId) : undefined;
+  if (listed) {
+    const location = {
+      kind: "workspace",
+      workspaceId: listed.location.id,
+      projectId: listed.projectId,
+    } as const;
+    return { ...location, label: formatLocationLabel(location, catalog) };
+  }
+  if (source.workspaceId && isRemoteHostKey(source.workspaceId)) {
+    const remoteLocation = locations.find((w) => w.id === source.workspaceId);
+    const label =
+      remoteLocation?.workspaceDirectory?.split("/").filter(Boolean).at(-1) ||
+      source.cwd?.trim().split("/").filter(Boolean).at(-1) ||
+      "Remote location";
+    return {
+      kind: "workspace",
+      workspaceId: source.workspaceId,
+      projectId: remoteLocation?.projectId,
+      label,
+    };
+  }
+  const directoryPath = source.cwd?.trim();
+  if (!directoryPath) return null;
+  const projectId = locations.find((w) => w.id === source.workspaceId)?.projectId;
+  const remoteHostId =
+    (source.id ? parseHostKey(source.id).hostId : null) ??
+    (source.workspaceId ? parseHostKey(source.workspaceId).hostId : null);
+  return {
+    kind: "directory",
+    projectId,
+    directoryPath,
+    ...(remoteHostId ? { serverId: remoteHostId } : {}),
+  };
+}
+
+export function canDetachThread(thread: Pick<RenAgent, "labels">, isCreating = false): boolean {
+  return Boolean(thread.labels?.[PARENT_AGENT_ID_LABEL]) && !isCreating;
+}
+
+export function landDetachedThread(state: SidebarState, threadId: string): SidebarState {
+  return {
+    ...moveThreadToFolder(state, threadId, null),
+    pinnedIds: state.pinnedIds.filter((id) => id !== threadId),
+  };
+}
+
+export function createThreadRefresh(options: {
+  refreshThread: (threadId: string) => Promise<{ historyDiverged: boolean }>;
+  setDiverged: (threadId: string, diverged: boolean) => void;
+  refreshTimeline: (threadId: string) => void;
+}) {
+  return {
+    reload: async (threadId: string) => {
+      const { historyDiverged } = await options.refreshThread(threadId);
+      options.setDiverged(threadId, historyDiverged);
+      options.refreshTimeline(threadId);
+    },
+    restartOnCredential: async (threadId: string) => {
+      await options.refreshThread(threadId);
+      options.refreshTimeline(threadId);
+    },
+  };
+}
+
+export function createThreadActionState(
+  options: {
+    onBackgroundError?: (threadId: string, action: ThreadAction, message: string) => void;
+  } = {},
+) {
+  const [states, setStates] = createSignal<Readonly<Record<string, ThreadActionState>>>({});
+  const menus = new Map<string, number>();
+
+  const patch = (threadId: string, state: ThreadActionState | null) =>
+    setStates(({ [threadId]: _previous, ...rest }) =>
+      state ? { ...rest, [threadId]: state } : rest,
+    );
+
+  return {
+    stateFor: (threadId: string): ThreadActionState | null => states()[threadId] ?? null,
+    run: async (
+      threadId: string,
+      action: ThreadAction,
+      task: () => Promise<void>,
+    ): Promise<boolean> => {
+      if (states()[threadId]?.pending) return false;
+      patch(threadId, { pending: action, error: null });
+      try {
+        await task();
+        patch(threadId, null);
+        return true;
+      } catch (err) {
+        const error = formatThreadActionError(action, err);
+        if (menus.has(threadId)) {
+          patch(threadId, { pending: null, error, failed: action });
+        } else {
+          patch(threadId, null);
+          options.onBackgroundError?.(threadId, action, error);
+        }
+        return false;
+      }
+    },
+    registerMenu: (threadId: string) => {
+      menus.set(threadId, (menus.get(threadId) ?? 0) + 1);
+      return () => {
+        const left = (menus.get(threadId) ?? 1) - 1;
+        if (left > 0) {
+          menus.set(threadId, left);
+          return;
+        }
+        menus.delete(threadId);
+        const unseen = states()[threadId];
+        if (!unseen?.error || !unseen.failed) return;
+        patch(threadId, null);
+        options.onBackgroundError?.(threadId, unseen.failed, unseen.error);
+      };
+    },
+    clearError: (threadId: string, shown?: ThreadActionState) => {
+      const current = states()[threadId];
+      if (current?.error && (!shown || current === shown)) patch(threadId, null);
+    },
+  };
+}

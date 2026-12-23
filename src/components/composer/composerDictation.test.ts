@@ -1,0 +1,227 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DictationAnchor } from "../../lib/voice/dictation";
+import type { DraftMentionBinding } from "../../lib/composer/mentions";
+import { setHostDictationEnabled } from "../../lib/voice/hostDictation";
+import { createComposerDictation } from "./composerDictation";
+
+const fake = vi.hoisted(() => ({
+  options: null as null | {
+    onTranscript: (transcript: string, anchor: DictationAnchor) => void;
+  },
+  start: vi.fn(async (_anchor: unknown) => {}),
+  cancel: vi.fn(),
+  setPhase: (_phase: "idle" | "recording" | "transcribing") => {},
+  setPartial: (_partial: string) => {},
+  setWaveform: (_waveform: readonly number[]) => {},
+  setSeconds: (_seconds: number) => {},
+}));
+
+vi.mock("../../lib/voice/dictation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/voice/dictation")>();
+  const { createSignal: signal } = await import("solid-js");
+  return {
+    ...actual,
+    createDictation: (options: typeof fake.options) => {
+      fake.options = options;
+      const [phase, setPhase] = signal("idle");
+      const [partial, setPartial] = signal("");
+      const [waveform, setWaveform] = signal([]);
+      const [seconds, setSeconds] = signal(0);
+      fake.setPhase = setPhase;
+      fake.setPartial = setPartial;
+      fake.setWaveform = setWaveform;
+      fake.setSeconds = setSeconds;
+      return {
+        phase,
+        engine: () => null,
+        anchor: () => null,
+        partial,
+        waveform,
+        seconds,
+        start: fake.start,
+        finish: vi.fn(),
+        cancel: fake.cancel,
+        blocksClick: () => false,
+      };
+    },
+  };
+});
+vi.mock("../../lib/voice/dictationAudio", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/voice/dictationAudio")>()),
+  canDictate: () => true,
+}));
+vi.mock("../../lib/interaction/overlay", () => ({ bindOverlay: vi.fn() }));
+vi.mock("../../lib/voice/voiceConfigStore", () => ({
+  getVoiceConfigStore: () => ({
+    geminiActive: () => false,
+    engineKnown: () => true,
+    config: () => ({ engine: "host", gemini: {} }),
+  }),
+}));
+
+let dispose = () => {};
+afterEach(() => {
+  dispose();
+  fake.start.mockClear();
+  fake.cancel.mockClear();
+  fake.setPhase("idle");
+  fake.setPartial("");
+  fake.setWaveform([]);
+  fake.setSeconds(0);
+  setHostDictationEnabled(null);
+});
+
+function setup(draft: { text: string; mentions: DraftMentionBinding[] }, caret: number) {
+  const field = {
+    element: () => undefined,
+    selection: () => ({ start: caret, end: caret }),
+    replace: vi.fn(),
+    focus: vi.fn(),
+    focusRange: vi.fn(),
+    refocus: vi.fn(),
+    resize: vi.fn(),
+    settle: vi.fn(),
+    collapse: vi.fn(),
+    closeSuggestions: vi.fn(),
+    reset: vi.fn(),
+  };
+  const onStart = vi.fn();
+  const onError = vi.fn();
+  return createRoot((disposeRoot) => {
+    dispose = disposeRoot;
+    const [sessionKey, setSessionKey] = createSignal<string | null>("a");
+    const [locked, setLocked] = createSignal(false);
+    const [held, setHeld] = createSignal(false);
+    const dictation = createComposerDictation({
+      client: () => ({}) as never,
+      sessionKey,
+      locked,
+      held,
+      offline: () => false,
+      draft: () => draft,
+      skills: () => null,
+      field: () => field,
+      onStart,
+      onError,
+    });
+    return { dictation, field, onStart, onError, setSessionKey, setLocked, setHeld };
+  });
+}
+
+describe("createComposerDictation", () => {
+  it("splices a transcript for the current session across the anchored mention", () => {
+    const text = "ping @Alpha now";
+    const t = setup({ text, mentions: [{ start: 5, end: 11, label: "Alpha", threadId: "a1" }] }, 7);
+    t.dictation.toggle(true);
+    const anchor = fake.start.mock.calls[0][0] as DictationAnchor;
+    expect(anchor.range).toEqual({ start: 5, end: 11 });
+    fake.options!.onTranscript("hello", anchor);
+    expect(t.field.replace).toHaveBeenCalledTimes(1);
+    const [replaced, inserted, next] = t.field.replace.mock.calls[0];
+    expect(replaced).toEqual({ start: 5, end: 11 });
+    expect(next.text.slice(0, 5)).toBe("ping ");
+    expect(next.text).toContain(inserted.trim());
+    expect(next.mentions).toEqual([]);
+  });
+
+  it("refuses to start while voice dictation is Off, and starts once the host turns it back on", () => {
+    const t = setup({ text: "hello", mentions: [] }, 5);
+    setHostDictationEnabled(false);
+    t.dictation.toggle(true);
+    expect(fake.start).not.toHaveBeenCalled();
+    setHostDictationEnabled(true);
+    t.dictation.toggle(true);
+    expect(fake.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels on a session change and rejects a late transcript anchored to the old session", () => {
+    const text = "hello";
+    const t = setup({ text, mentions: [] }, 5);
+    t.dictation.toggle(true);
+    const anchor = fake.start.mock.calls[0][0] as DictationAnchor;
+
+    t.setSessionKey("b");
+    expect(fake.cancel).toHaveBeenCalledTimes(1);
+
+    fake.options!.onTranscript("stale words", anchor);
+    expect(t.field.replace).not.toHaveBeenCalled();
+    expect(t.field.focusRange).not.toHaveBeenCalled();
+
+    fake.options!.onTranscript("fresh words", { ...anchor, targetKey: "b" });
+    expect(t.field.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels when the composer locks, drops a late transcript, and refuses to start while locked", () => {
+    const t = setup({ text: "hello", mentions: [] }, 5);
+    t.dictation.toggle(true);
+    const anchor = fake.start.mock.calls[0][0] as DictationAnchor;
+
+    t.setLocked(true);
+    expect(fake.cancel).toHaveBeenCalledTimes(1);
+
+    fake.options!.onTranscript("late words", anchor);
+    expect(t.field.replace).not.toHaveBeenCalled();
+    expect(t.field.focusRange).not.toHaveBeenCalled();
+
+    t.dictation.toggle(true);
+    expect(fake.start).toHaveBeenCalledTimes(1);
+    expect(t.dictation.ready()).toBe(false);
+
+    t.setLocked(false);
+    expect(fake.cancel).toHaveBeenCalledTimes(1);
+    fake.options!.onTranscript("fresh words", anchor);
+    expect(t.field.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels and refuses to start while the composer holds the previous thread", () => {
+    const t = setup({ text: "hello", mentions: [] }, 5);
+    t.dictation.toggle(true);
+    t.setHeld(true);
+    expect(fake.cancel).toHaveBeenCalledTimes(1);
+    t.dictation.toggle(true);
+    expect(fake.start).toHaveBeenCalledTimes(1);
+    t.setHeld(false);
+    t.dictation.toggle(true);
+    expect(fake.start).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an empty draft listening through recording and transcribing until live words arrive", () => {
+    const t = setup({ text: "", mentions: [] }, 0);
+    expect(t.dictation.listening()).toBe(false);
+
+    fake.setPhase("recording");
+    expect(t.dictation.listening()).toBe(true);
+
+    fake.setPartial("hello there");
+    expect(t.dictation.listening()).toBe(false);
+    fake.setPartial("");
+
+    fake.setPhase("transcribing");
+    expect(t.dictation.listening()).toBe(true);
+
+    fake.setPhase("idle");
+    expect(t.dictation.listening()).toBe(false);
+  });
+
+  it("keeps the captured waveform and final time in the row while transcribing", () => {
+    const t = setup({ text: "", mentions: [] }, 0);
+    const levels = [0.2, 0.8, 0.5];
+    fake.setPhase("recording");
+    fake.setWaveform(levels);
+    fake.setSeconds(8);
+    fake.setPhase("transcribing");
+    expect(t.dictation.view()).toEqual({
+      phase: "transcribing",
+      live: false,
+      seconds: 8,
+      waveform: levels,
+    });
+  });
+
+  it("never shows the listening hint inside existing text", () => {
+    const t = setup({ text: "hello", mentions: [] }, 5);
+    fake.setPhase("recording");
+    expect(t.dictation.listening()).toBe(false);
+  });
+});

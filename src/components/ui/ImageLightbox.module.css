@@ -1,0 +1,362 @@
+.overlay {
+  position: fixed;
+  top: var(--vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vv-height, 100dvh);
+  z-index: var(--z-dialog);
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+
+.shield {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+}
+
+.overlay[inert] {
+  pointer-events: none;
+}
+
+.overlay[data-state="open"] {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-media);
+  will-change: opacity;
+}
+
+.counter {
+  composes: glassPill from "../../styles/material.module.css";
+  position: absolute;
+  top: calc(var(--safe-top) + var(--space-4));
+  left: max(var(--space-4), env(safe-area-inset-left, 0px));
+  z-index: var(--z-raised);
+  height: 40px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-full);
+  background: var(--glass-pill-bg);
+  -webkit-backdrop-filter: var(--glass-pill-blur);
+  backdrop-filter: var(--glass-pill-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow-floating-glass);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-exit) var(--ease-exit);
+}
+
+.overlay[data-state="open"] .counter {
+  opacity: 1;
+  transition: opacity var(--dur-popover) var(--ease-out);
+}
+
+.overlay[data-chrome="hidden"] .counter,
+.overlay[data-swiping="true"] .counter {
+  opacity: 0;
+  transition: opacity var(--dur-exit) var(--ease-exit);
+}
+
+.actions {
+  position: absolute;
+  top: calc(var(--safe-top) + var(--space-4));
+  right: max(var(--space-4), env(safe-area-inset-right, 0px));
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-exit);
+}
+
+.overlay[data-state="open"] .actions {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--dur-popover) var(--ease-out);
+}
+
+.overlay[data-chrome="hidden"] .actions:not(:has(:focus-visible)),
+.overlay[data-swiping="true"] .actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-exit);
+}
+
+.fileBar {
+  left: max(var(--space-4), env(safe-area-inset-left, 0px));
+  justify-content: flex-end;
+}
+
+.overlay[data-state="open"] .fileBar {
+  pointer-events: none;
+}
+
+.overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"]) .fileBar > *,
+.overlay[data-state="open"]:not([data-swiping="true"]) .fileBar:has(:focus-visible) > * {
+  pointer-events: auto;
+}
+
+.fileInfo {
+  composes: glassPill from "../../styles/material.module.css";
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  max-width: 520px;
+  height: 40px;
+  margin-right: auto;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--glass-pill-bg);
+  -webkit-backdrop-filter: var(--glass-pill-blur);
+  backdrop-filter: var(--glass-pill-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow-floating-glass);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 17px;
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.fileInfo > * {
+  max-width: 100%;
+}
+
+.fileTitle {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.filePosition {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.fileName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.openError {
+  position: absolute;
+  top: calc(var(--safe-top) + var(--space-4) + 40px + var(--space-3));
+  right: max(var(--space-4), env(safe-area-inset-right, 0px));
+  z-index: var(--z-raised);
+  max-width: min(360px, calc(100% - var(--space-8)));
+  border-color: var(--glass-danger-border);
+  background: var(--glass-danger-bg);
+  box-shadow: var(--shadow-floating-glass);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-exit);
+}
+
+.overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"]) .openError {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--dur-popover) var(--ease-out);
+}
+
+.fileState {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-exit) var(--ease-exit);
+}
+
+.overlay[data-state="open"] .fileState {
+  opacity: 1;
+  transition: opacity var(--dur-popover) var(--ease-out);
+}
+
+.overlay:not([data-state="open"]) .fileState * {
+  pointer-events: none;
+}
+
+.actionBtn {
+  composes: glassPill from "../../styles/material.module.css";
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--radius-full);
+  background: var(--glass-pill-bg);
+  -webkit-backdrop-filter: var(--glass-pill-blur);
+  backdrop-filter: var(--glass-pill-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow-floating-glass);
+}
+
+@media (any-hover: hover) {
+  .actions .actionBtn:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--glass-hover);
+    border-color: var(--glass-edge);
+  }
+}
+
+.actions .actionBtn:active:not(:disabled, [aria-disabled="true"]) {
+  transform: none;
+  background: var(--glass-active);
+  transition-duration: var(--dur-press-in);
+}
+
+.actions .actionBtn[aria-expanded="true"] {
+  background: var(--glass-active);
+}
+
+.saveBtn [data-status="done"] {
+  color: var(--success);
+}
+
+.saveError {
+  composes: glassPill from "../../styles/material.module.css";
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--glass-pill-bg);
+  -webkit-backdrop-filter: var(--glass-pill-blur);
+  backdrop-filter: var(--glass-pill-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow-floating-glass);
+  color: var(--danger-text);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  white-space: nowrap;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+  padding: var(--space-6);
+  container-type: size;
+  cursor: zoom-in;
+}
+
+.fileState ~ .stage {
+  cursor: default;
+}
+
+.stageZoomed {
+  cursor: grab;
+}
+
+.stageDragging {
+  cursor: grabbing;
+}
+
+.track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+.slide[data-slot="-1"] {
+  transform: translate3d(calc(-100% - var(--space-6)), 0, 0);
+}
+
+.slide[data-slot="0"] {
+  transform: none;
+}
+
+.slide[data-slot="1"] {
+  transform: translate3d(calc(100% + var(--space-6)), 0, 0);
+}
+
+.overlay[data-swiping="true"] .slide[data-adjacent="true"],
+.overlay[data-closing="true"] .slide[data-adjacent="true"],
+.stageZoomed .slide[data-adjacent="true"] {
+  visibility: hidden;
+}
+
+.imgFrame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  transform-origin: center center;
+  will-change: transform;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.img[data-awaiting="true"] {
+  visibility: hidden;
+}
+
+.img[data-sized] {
+  max-width: none;
+  max-height: none;
+  width: min(calc(var(--nw) * 1px), 100cqw, calc(100cqh * var(--nw) / var(--nh)));
+  height: auto;
+  aspect-ratio: var(--nw) / var(--nh);
+}
+
+@media (max-width: 767px) {
+  .counter {
+    left: max(var(--space-3), env(safe-area-inset-left, 0px));
+  }
+
+  .actions {
+    right: max(var(--space-3), env(safe-area-inset-right, 0px));
+  }
+
+  .fileBar {
+    left: max(var(--space-3), env(safe-area-inset-left, 0px));
+  }
+
+  .openError {
+    right: max(var(--space-3), env(safe-area-inset-right, 0px));
+  }
+
+  .stage {
+    padding: 0;
+  }
+
+  .img {
+    border-radius: 0;
+  }
+}

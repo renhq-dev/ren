@@ -1,0 +1,278 @@
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  onMount,
+  type Component,
+} from "solid-js";
+import { Portal } from "solid-js/web";
+import Copy from "lucide-solid/icons/copy";
+import Download from "lucide-solid/icons/download";
+import Eye from "lucide-solid/icons/eye";
+import FolderOpen from "lucide-solid/icons/folder-open";
+import Maximize2 from "lucide-solid/icons/maximize-2";
+import RotateCcw from "lucide-solid/icons/rotate-ccw";
+import Split from "lucide-solid/icons/split";
+import { reportActionFailure } from "../../lib/actionFailure";
+import { copyText } from "../../lib/platform/clipboard";
+import {
+  codeMenuItems,
+  CONTEXT_SCOPE,
+  fileMenuItems,
+  imageMenuItems,
+  resolveContextTarget,
+  setContextMenuOpener,
+  threadMenuItems,
+  type ContextMenuAction,
+  type ContextMenuItem,
+  type ContextMenuProvider,
+} from "../../lib/interaction/contextMenu";
+import { createDeferredClose } from "../../lib/interaction/dialog";
+import { contentHostId } from "../../lib/daemon/hostRef";
+import { canTakeFocus, nearestFocusable } from "../../lib/interaction/overlay";
+import { isMacDesktop, openLocalPath } from "../../lib/links";
+import { followThreadLink, threadLinkId } from "../../lib/threads/threadLinks";
+import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
+import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import { placeMenu } from "../../lib/interaction/placement";
+import { BaseButton } from "./BaseButton";
+import rows from "./MenuRows.module.css";
+import { attachMenuGlide } from "./menuGlide";
+import { Popover, type VirtualAnchor } from "./Popover";
+import styles from "./ContextMenu.module.css";
+
+interface OpenContextMenu {
+  anchor: VirtualAnchor;
+  items: readonly ContextMenuItem[];
+  source: Element;
+  returnTo: HTMLElement | undefined;
+}
+
+interface ActionInfo {
+  label: string;
+  icon: Component<{ size: number; strokeWidth: number; class: string }>;
+  defersClose?: boolean;
+}
+
+const ACTIONS: Record<ContextMenuAction, ActionInfo> = {
+  "copy-message": { label: "Copy message", icon: Copy },
+  fork: { label: "Fork from here", icon: Split },
+  rewind: { label: "Rewind to here", icon: RotateCcw },
+  "copy-code": { label: "Copy code", icon: Copy },
+  "open-preview": { label: "Open preview", icon: Maximize2 },
+  "save-image": { label: "Save image", icon: Download },
+  "copy-path": { label: "Copy path", icon: Copy },
+  reveal: { label: "Reveal in Finder", icon: FolderOpen },
+  "peek-thread": { label: "Peek thread", icon: Eye, defersClose: true },
+  "open-thread": { label: "Open thread", icon: Maximize2, defersClose: true },
+  "copy-thread-id": { label: "Copy thread ID", icon: Copy },
+};
+
+const providers = new WeakMap<Element, ContextMenuProvider>();
+
+export function provideContextMenu(el: Element, provider: ContextMenuProvider): void {
+  providers.set(el, provider);
+}
+
+const copy = (text: string) =>
+  void copyText(text).then((copied) => {
+    if (!copied) reportActionFailure("Couldn't copy");
+  });
+
+function returnTarget(focused: HTMLElement | null, source: Element): HTMLElement | undefined {
+  if (focused?.isConnected && canTakeFocus(focused)) return focused;
+  return (
+    nearestFocusable(source, CONTEXT_SCOPE) ??
+    source.closest<HTMLElement>('[role="dialog"]') ??
+    undefined
+  );
+}
+
+const saveImage = async (src: string) => {
+  try {
+    const { saveMedia } = await import("../../lib/media/saveMedia");
+    await saveMedia(src, "image");
+  } catch {
+    reportActionFailure("Couldn't save the image");
+  }
+};
+
+const reveal = (path: string) =>
+  void openLocalPath(path, true).catch(() => reportActionFailure("Couldn't reveal the file"));
+
+function itemsFor(target: Element): { el: Element; items: readonly ContextMenuItem[] } | null {
+  const found = resolveContextTarget(target, (el) => providers.get(el));
+  if (!found) return null;
+  const open = () => (found.el as HTMLElement).click();
+  if (found.kind === "thread") {
+    const { threadRef } = found;
+    const sourceHostId = found.el.closest<HTMLElement>("[data-host-id]")?.dataset.hostId || null;
+    return {
+      el: found.el,
+      items: threadMenuItems({
+        peek: () => followThreadLink(threadRef, "peek", sourceHostId),
+        open: () => followThreadLink(threadRef, "open", sourceHostId),
+        copyId: () => copy(threadLinkId(threadRef, sourceHostId)),
+      }),
+    };
+  }
+  if (found.kind === "file") {
+    const { path } = found;
+    const isLocal = contentHostId(found.el) === null;
+    return {
+      el: found.el,
+      items: fileMenuItems({
+        path,
+        open,
+        copy,
+        reveal: isMacDesktop() && isLocal ? reveal : undefined,
+      }),
+    };
+  }
+  if (found.kind === "code") return { el: found.el, items: codeMenuItems(found.code, copy) };
+  if (found.kind === "image") {
+    const src = (found.el as HTMLImageElement).src || found.src;
+    return { el: found.el, items: imageMenuItems(open, () => void saveImage(src)) };
+  }
+  return found;
+}
+
+export function ContextMenuHost() {
+  const [menu, setMenu] = createSignal<OpenContextMenu | null>(null);
+  const deferredClose = createDeferredClose();
+  const menuId = createUniqueId();
+  let anchorEl: HTMLSpanElement | undefined;
+  let anchorHome: HTMLElement | null = null;
+  let committing = false;
+
+  const placeAnchor = (source: Element) => {
+    if (!anchorEl) return;
+    anchorHome ??= anchorEl.parentElement;
+    const home = source.closest<HTMLElement>("[role='dialog']") ?? anchorHome;
+    if (home && anchorEl.parentElement !== home) home.appendChild(anchorEl);
+  };
+
+  const restoreMenuFocus = (open: OpenContextMenu) => {
+    const panel = document.getElementById(menuId);
+    const active = document.activeElement;
+    const lost = !active || active === document.body || Boolean(panel?.contains(active));
+    if (lost && open.returnTo?.isConnected) open.returnTo.focus({ preventScroll: true });
+  };
+
+  const close = () => {
+    deferredClose.cancel();
+    setMenu(null);
+  };
+
+  onMount(() =>
+    onCleanup(
+      setContextMenuOpener(({ target, x, y, restoreFocus }) => {
+        const found = itemsFor(target);
+        if (!found) return false;
+        deferredClose.cancel();
+        const point = { left: x, top: y, width: 0, height: 0 };
+        placeAnchor(found.el);
+        setMenu({
+          anchor: { element: anchorEl!, rect: () => point },
+          items: found.items,
+          source: found.el,
+          returnTo: returnTarget(restoreFocus, found.el),
+        });
+        return true;
+      }),
+    ),
+  );
+
+  createEffect(() => {
+    const open = menu();
+    if (!open) return;
+    const watch = new MutationObserver(() => {
+      if (!deferredClose.pending() && !open.source.isConnected) close();
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    onCleanup(() => watch.disconnect());
+  });
+
+  const focusFirst = (panel: HTMLElement) => {
+    const frame = requestAnimationFrame(() =>
+      panel.querySelector<HTMLElement>(FIRST_MENU_ITEM)?.focus({ preventScroll: true }),
+    );
+    onCleanup(() => cancelAnimationFrame(frame));
+  };
+
+  const move = createRovingFocus({ items: MENU_ITEMS });
+
+  return (
+    <>
+      <Portal>
+        <span ref={(el) => (anchorEl = el)} class={styles.anchor} aria-hidden="true" />
+      </Portal>
+      <Popover
+        when={menu()}
+        anchor={() => menu()?.anchor}
+        place={placeMenu}
+        portal
+        returnFocus={() => menu()?.returnTo}
+        onClose={(reason) => {
+          if (reason === "dismiss" && committing) return;
+          close();
+        }}
+        id={menuId}
+        class={styles.menu}
+        role="menu"
+        aria-label="Actions"
+        data-context-menu=""
+        onKeyDown={move}
+      >
+        {(open) => (
+          <div
+            ref={(el) => {
+              focusFirst(el);
+              attachMenuGlide(el);
+            }}
+            class={rows.scroll}
+          >
+            <For each={open().items}>
+              {(item) => {
+                const { label, icon: Icon, defersClose } = ACTIONS[item.action];
+                return (
+                  <BaseButton
+                    role="menuitem"
+                    class={`${rows.row} ${styles.item}`}
+                    disabled={Boolean(item.blocked)}
+                    data-tooltip={item.blocked ?? undefined}
+                    onClick={() => {
+                      if (deferredClose.pending()) return;
+                      if (defersClose) {
+                        const current = open();
+                        deferredClose.handoff(() => {
+                          committing = true;
+                          try {
+                            if (item.action === "peek-thread") restoreMenuFocus(current);
+                            item.run();
+                          } finally {
+                            committing = false;
+                          }
+                        }, close);
+                        return;
+                      }
+                      close();
+                      item.run();
+                    }}
+                  >
+                    <span class={rows.rowLeft}>
+                      <Icon size={14} strokeWidth={1.85} class={rows.rowIcon} />
+                      <span class={rows.rowLabel}>{label}</span>
+                    </span>
+                  </BaseButton>
+                );
+              }}
+            </For>
+          </div>
+        )}
+      </Popover>
+    </>
+  );
+}

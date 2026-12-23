@@ -1,0 +1,288 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RenAgent, RenAgentQueueItem } from "@ren/client";
+import { createComposerSettings } from "./composerSettings";
+import { hostHarnessCatalog, primaryHarnessCatalog } from "../harnesses/harnesses";
+import type { HarnessCatalogEntry } from "../harnesses/models";
+import type { Profile } from "../harnesses/profiles";
+import type { SendState } from "./pendingHarnessSwitch";
+
+vi.mock("solid-js", () => import("solid-js/dist/dev.js"));
+
+const effort = (...ids: string[]) => ids.map((id) => ({ id, label: id }));
+const harness = (provider: string, modes: [string, string | null][]): HarnessCatalogEntry => ({
+  provider,
+  label: provider,
+  defaultModeId: modes[0]?.[0] ?? null,
+  models: [
+    {
+      id: "m1",
+      label: "M1",
+      thinkingOptions: effort("low", "high"),
+      defaultThinkingOptionId: "low",
+    },
+    {
+      id: "m2",
+      label: "M2",
+      thinkingOptions: effort("low", "high"),
+      defaultThinkingOptionId: "low",
+    },
+  ],
+  modes: modes.map(([id, permissionTier]) => ({ id, label: id, permissionTier })),
+});
+const claude = harness("claude", [
+  ["plan", "planning"],
+  ["default", "safe"],
+  ["auto", "moderate"],
+  ["bypassPermissions", "dangerous"],
+]);
+const codex = harness("codex", [
+  ["auto", "moderate"],
+  ["full-access", "dangerous"],
+]);
+const thread = (patch: Partial<RenAgent> = {}) =>
+  ({
+    id: "a",
+    provider: "claude",
+    model: "m1",
+    thinkingOptionId: "high",
+    currentModeId: "auto",
+    availableModes: [],
+    options: null,
+    controls: null,
+    cwd: "/ren",
+    status: "idle",
+    pendingPermissions: [],
+    ...patch,
+  }) as unknown as RenAgent;
+type QueuedSwitch = NonNullable<RenAgentQueueItem["providerSwitch"]>;
+
+let dispose = () => {};
+afterEach(() => {
+  dispose();
+  vi.restoreAllMocks();
+});
+
+function setup(
+  initial = thread(),
+  opts: { catalog?: HarnessCatalogEntry[]; remote?: boolean } = {},
+) {
+  const listModels = new Map<string, PromiseWithResolvers<unknown>>();
+  const client = {
+    setAgentModel: vi.fn(async () => {}),
+    setAgentThinkingOption: vi.fn(async () => {}),
+    setAgentMode: vi.fn(async () => {}),
+    setAgentOptions: vi.fn(async () => {}),
+    applyAgentConfig: vi.fn(async () => {}),
+    providers: {
+      listControls: vi.fn(() => new Promise(() => {})),
+      listModels: vi.fn((p: string) => {
+        const d = Promise.withResolvers<unknown>();
+        listModels.set(p, d);
+        return d.promise;
+      }),
+      listModes: vi.fn(async () => null),
+    },
+  };
+  const errors: Record<string, string | null> = {};
+  return createRoot((d) => {
+    dispose = d;
+    const [agent, setAgent] = createSignal<RenAgent | null>(initial);
+    const [queuedSwitch, setQueuedSwitch] = createSignal<QueuedSwitch | null>(null);
+    const [sendState, setSendState] = createSignal<SendState>("idle");
+    const [running, setRunning] = createSignal(false);
+    const settings = createComposerSettings({
+      thread: agent,
+      threadId: () => agent()?.id ?? null,
+      draft: () => null,
+      creating: () => false,
+      catalog: () => opts.catalog ?? [claude, codex],
+      profiles: () => [],
+      harnessPrefs: () => ({}),
+      client: () => client as never,
+      clientEpoch: () => 1,
+      remote: opts.remote ? () => true : undefined,
+      connState: () => "connected",
+      running,
+      sendState,
+      queuedSwitch,
+      setError: (id, msg) => {
+        errors[id] = msg;
+      },
+      setComposerError: (msg) => {
+        errors.composer = msg;
+      },
+    });
+    return {
+      settings,
+      client,
+      errors,
+      listModels,
+      setAgent,
+      setQueuedSwitch,
+      setSendState,
+      setRunning,
+    };
+  });
+}
+
+describe("createComposerSettings contract", () => {
+  it("isolates remote fallback lookups and drops stale lookups after switching threads", async () => {
+    const t = setup(thread({ id: "srv_gpu:a", provider: "gemini", model: "gpu" }), {
+      catalog: [],
+      remote: true,
+    });
+    t.client.providers.listModes.mockResolvedValueOnce({
+      modes: [{ id: "ask", label: "Ask" }],
+    } as never);
+    t.listModels.get("gemini")!.resolve({ models: [{ id: "gpu", label: "GPU" }] });
+    await vi.waitFor(() =>
+      expect(t.settings.effectiveEntry()?.models.map((m) => m.id)).toEqual(["gpu"]),
+    );
+    expect(
+      hostHarnessCatalog(t.client as never)
+        .getKnown("gemini")
+        ?.models.map((m) => m.id),
+    ).toEqual(["gpu"]);
+    expect(primaryHarnessCatalog.getKnown("gemini")).toBeNull();
+    dispose();
+
+    const t2 = setup(thread({ provider: "ghost" }));
+    t2.setAgent(thread({ id: "b", provider: "phantom" }));
+    t2.listModels.get("ghost")!.resolve({ models: [{ id: "g1", label: "G1" }] });
+    await new Promise((r) => setTimeout(r));
+    expect(t2.settings.effectiveEntry()).toBeNull();
+    t2.listModels.get("phantom")!.resolve({ models: [{ id: "p1", label: "P1" }] });
+    await vi.waitFor(() => expect(t2.settings.effectiveEntry()?.provider).toBe("phantom"));
+  });
+
+  it("stages switches behind queued/in-flight sends, compares identity on clear, and blocks null permissions", () => {
+    const t = setup();
+    t.setRunning(true);
+    t.setQueuedSwitch({
+      provider: "codex",
+      model: "m1",
+      modeId: "auto",
+      thinkingOptionId: "low",
+    } as QueuedSwitch);
+    t.settings.pickModel("claude", "m2");
+    expect(t.client.setAgentModel).not.toHaveBeenCalled();
+    expect(t.settings.transferPlan()).toMatchObject({
+      switchQueued: true,
+      sameHarness: true,
+      delivery: "queue",
+    });
+    t.settings.pickModel("claude", "m1");
+    t.setSendState("switch");
+    t.setQueuedSwitch(null);
+    t.settings.resetPendingHarnessSwitch();
+    expect(t.settings.pendingHarnessSwitch()).not.toBeNull();
+    t.setSendState("idle");
+    expect(t.settings.pendingHarnessSwitch()).toBeNull();
+
+    t.settings.pickModel("codex", "m1");
+    const delivered = t.settings.pendingHarnessSwitch()!;
+    t.settings.patchPendingHarnessSwitch({ permissionId: "full-access" });
+    const newer = t.settings.pendingHarnessSwitch()!;
+    t.settings.clearPendingHarnessSwitch("a", delivered);
+    expect(t.settings.pendingHarnessSwitch()).toBe(newer);
+    t.settings.clearPendingHarnessSwitch("a", newer);
+    expect(t.settings.pendingHarnessSwitch()).toBeNull();
+
+    const tNull = setup(thread({ currentModeId: null }));
+    tNull.settings.pickModel("codex", "m1");
+    expect(tNull.settings.transferPlan()?.issue).toBe("permissions");
+    tNull.settings.pickPermissions("auto");
+    expect(tNull.settings.transferPlan()?.issue).toBeNull();
+  });
+
+  it("applies live picks optimistically, reverts on failure, keeps newest rapid pick, and leaves pending switch flags alone", async () => {
+    const warn = vi.spyOn(console, "warn");
+    const t = setup();
+    const r1 = Promise.withResolvers<void>();
+    const r2 = Promise.withResolvers<void>();
+    t.client.setAgentThinkingOption
+      .mockImplementationOnce(() => r1.promise)
+      .mockImplementationOnce(() => r2.promise);
+    t.settings.pickReasoning("low");
+    t.settings.pickReasoning("high");
+    t.setAgent(thread({ thinkingOptionId: "low" }));
+    r1.resolve();
+    await new Promise((r) => setTimeout(r));
+    expect(t.settings.applyingReasoning()).toBe(true);
+    expect(t.settings.reasoningId()).toBe("high");
+    t.setAgent(thread({ thinkingOptionId: "high" }));
+    r2.resolve();
+    await vi.waitFor(() => expect(t.settings.applyingReasoning()).toBe(false));
+
+    let failMode!: (e: Error) => void;
+    t.client.setAgentMode.mockImplementationOnce(
+      () => new Promise<void>((_, rej) => (failMode = rej)),
+    );
+    t.settings.pickPermissions("default");
+    expect(t.settings.selection().permissionId).toBe("default");
+    failMode(new Error("Mode rejected"));
+    await vi.waitFor(() => expect(t.settings.selection().permissionId).toBe("auto"));
+    expect(t.errors.a).toBe("Mode rejected");
+
+    t.client.setAgentModel.mockImplementationOnce(() => new Promise<void>(() => {}));
+    t.settings.pickModel("claude", "m2");
+    t.settings.pickModel("codex", "m1");
+    expect(t.settings.applyingModel()).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("applies same-harness profiles optimistically using LiveSettings keys, translates back for applyAgentConfig, reverts on failure, and informs pending transfer warnings", async () => {
+    const t = setup(thread({ currentModeId: "auto", thinkingOptionId: "high", model: "m1" }));
+    const profile: Profile = {
+      id: "p-safe",
+      name: "Safe low",
+      provider: "claude",
+      model: "m2",
+      modeId: "default",
+      thinkingOptionId: "low",
+      options: { fast_mode: false },
+    };
+
+    let failProfile!: (e: Error) => void;
+    t.client.applyAgentConfig.mockImplementationOnce(
+      () => new Promise<void>((_, rej) => (failProfile = rej)),
+    );
+    t.settings.pickProfile(profile);
+    expect(t.settings.selection()).toEqual({
+      modelId: "m2",
+      permissionId: "default",
+      thinkingOptionId: "low",
+    });
+    expect(t.settings.reasoningId()).toBe("low");
+    expect([
+      t.settings.applyingModel(),
+      t.settings.applyingPermissions(),
+      t.settings.applyingReasoning(),
+    ]).toEqual([true, true, true]);
+    expect(t.client.applyAgentConfig).toHaveBeenCalledWith(
+      "a",
+      { modelId: "m2", modeId: "default", thinkingOptionId: "low", options: { fast_mode: false } },
+      "claude",
+    );
+
+    failProfile(new Error("Profile rejected"));
+    await vi.waitFor(() => expect(t.settings.applyingPermissions()).toBe(false));
+    expect(t.settings.selection()).toEqual({
+      modelId: "m1",
+      permissionId: "auto",
+      thinkingOptionId: "high",
+    });
+    expect(t.settings.reasoningId()).toBe("high");
+    expect(t.errors.a).toBe("Profile rejected");
+
+    const pendingReq = Promise.withResolvers<void>();
+    t.client.applyAgentConfig.mockImplementationOnce(() => pendingReq.promise);
+    t.settings.pickProfile(profile);
+    expect(t.settings.selection().permissionId).toBe("default");
+    expect(t.settings.reasoningId()).toBe("low");
+
+    t.settings.pickModel("codex", "m1");
+    expect(t.settings.pendingHarnessSwitch()?.looserThan).toBe("default in Claude Code");
+  });
+});

@@ -1,0 +1,76 @@
+import type { JSX } from "solid-js";
+import { escapeStepsBack } from "../../lib/interaction/overlay";
+import { placeBarPopover } from "../../lib/interaction/placement";
+import { Button } from "../ui/Button";
+import { Popover } from "../ui/Popover";
+import styles from "./TopBarPopover.module.css";
+
+interface TopBarPopoverProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onTriggerClick?: (e: MouseEvent) => void;
+  expanded?: boolean;
+  escapeStep?: () => (() => boolean) | null;
+  initialFocus?: readonly string[];
+  align: "center" | "right";
+  label: string;
+  triggerLabel: string;
+  triggerTooltip: string;
+  triggerTooltipOverflow?: boolean;
+  triggerIcon?: boolean;
+  triggerClass?: string;
+  triggerFocusKey?: string;
+  triggerRef?: (el: HTMLButtonElement) => void;
+  trigger: JSX.Element;
+  children: JSX.Element;
+}
+
+const ALIGN = {
+  center: styles.alignCenter,
+  right: styles.alignRight,
+};
+
+export function TopBarPopover(props: TopBarPopoverProps) {
+  let triggerEl: HTMLButtonElement | undefined;
+
+  return (
+    <div class={styles.wrap}>
+      <Button
+        ref={(el) => {
+          triggerEl = el;
+          props.triggerRef?.(el);
+        }}
+        size="lg"
+        icon={props.triggerIcon}
+        class={`${styles.trigger} ${props.triggerClass ?? ""} ${props.open ? styles.triggerOpen : ""}`}
+        data-focus-key={props.triggerFocusKey}
+        onClick={(e) => {
+          if (props.onTriggerClick) props.onTriggerClick(e);
+          else props.onOpenChange(!props.open);
+        }}
+        aria-haspopup={props.onTriggerClick ? undefined : "dialog"}
+        aria-expanded={props.expanded ?? props.open}
+        aria-label={props.triggerLabel}
+        data-tooltip={props.triggerTooltip}
+        data-tooltip-overflow={props.triggerTooltipOverflow ? "true" : undefined}
+      >
+        {props.trigger}
+      </Button>
+      <Popover
+        when={props.open}
+        anchor={() => triggerEl}
+        place={placeBarPopover}
+        initialFocus={props.initialFocus}
+        onClose={(reason) => {
+          if (!escapeStepsBack(reason, props.escapeStep?.() ?? null)) props.onOpenChange(false);
+        }}
+        class={`${styles.popover} ${ALIGN[props.align]}`}
+        data-tauri-drag-region="false"
+        role="dialog"
+        aria-label={props.label}
+      >
+        {() => props.children}
+      </Popover>
+    </div>
+  );
+}

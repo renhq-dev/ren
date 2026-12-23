@@ -1,0 +1,120 @@
+# Releasing and Maintaining ren
+
+Covers native app development (`src-tauri/`), web deploys, GitHub/TestFlight releases, and upgrading the daemon. For installation and everyday use, see [README.md](../README.md); for the command ACL, `ServerPin`, and native checks, see [src-tauri/AGENTS.md](../src-tauri/AGENTS.md).
+
+## Native App Development
+
+`src-tauri/` wraps `ren` in Tauri v2 for macOS, iPhone, and iPad. Both apps load the web build from `ren`'s server so `/api/*`, `/local-*`, and `/ws` stay same-origin. [AGENTS.md](../AGENTS.md#shipping) says which changes need a native build, and when `deploy:ios` or a `v*` tag may run.
+
+```sh
+pnpm run tauri:dev    # macOS app against Vite dev server (:5174)
+pnpm run deploy:app   # unsigned ren.app -> /Applications (override with REN_APP_DEST)
+pnpm run deploy:ios   # signed IPA built on this Mac -> TestFlight
+```
+
+Start `pnpm run dev` before `tauri:dev`. `deploy:app` builds without updater signatures unless `TAURI_SIGNING_PRIVATE_KEY` is set.
+
+For iOS, `src-tauri/gen/apple` holds the Xcode project (`dev.renhq.ren` and Apple Developer Team ID live in `src-tauri/tauri.conf.json` and `src-tauri/gen/apple/project.yml`). Forks signing under their own Apple account replace Team ID `93G3LD2DVJ` and the bundle ID in both files and set `APPLE_DEVELOPMENT_TEAM`. Run `pnpm exec tauri ios init` after changing `tauri.conf.json` iOS settings, and `pnpm exec tauri icon` from a `1024px` opaque source to regenerate icons.
+
+```sh
+pnpm exec tauri ios dev "iPhone 17 Pro"   # Simulator against :5174
+pnpm exec tauri ios dev --open            # choose a device in Xcode
+pnpm exec tauri ios build                 # IPA in src-tauri/gen/apple/build
+```
+
+In a worktree, share one [build cache](../src-tauri/AGENTS.md#verification) between Cargo, Clippy, and Tauri commands. Preview launch screens in Vite dev with `?ren-shell=ios` or `?ren-shell=macos`.
+
+## Deploy Web Updates
+
+```sh
+pnpm run deploy
+```
+
+Run from a clean checkout at `origin/main`. `deploy` runs `build:daemon` (rewrites `packages/daemon/packages/*/dist` only when vendored sources changed), builds into a temporary directory, runs `scripts/check-bundle.mjs` (fails if `dist/assets/index-*.js` reaches `3 MB`; warns above `2 MB`), and publishes to `~/.local/state/ren/app`: hashed assets first (superseded assets kept 24 h), then `index.html`, then `manifest.json`. Open clients never auto-reload; they offer `Update ready` with `Reload` (or prompt for a native update when `minNativeApi` exceeds the shell).
+
+A deploy restarts nothing. [What to restart](ARCHITECTURE.md#what-to-restart) covers changes to server modules and the daemon.
+
+## Release the Apps
+
+Pushing a `v*` tag matching `package.json`'s `version` triggers `.github/workflows/release.yml`:
+
+- **`macos-release`:** runs `pnpm run check`, builds Apple silicon `ren.app`, signs and notarizes it, and publishes a GitHub release with `.dmg`, signed `.app.tar.gz`, and `latest.json`. Installed Mac apps fetch `releases/latest/download/latest.json` without credentials, so auto-updates work only while the repo (or mirror) is public.
+- **`ios-testflight`:** builds a signed IPA with build number `GITHUB_RUN_NUMBER` and uploads it to TestFlight.
+- **`npm-publish`:** runs `pnpm run build` and `node scripts/pack.mjs`, installs both tarballs into a scratch prefix and boots their daemon, then publishes `@renhq/daemon` and `renhq` with `--provenance` through npm Trusted Publishing (OIDC, no token), skipping a version npm already has.
+- **`homebrew-tap`:** hashes the release's `ren_<version>_aarch64.dmg`, renders [packaging/homebrew/ren.rb](../packaging/homebrew/ren.rb) into `Casks/ren.rb` in `renhq-dev/homebrew-tap`, and pushes it.
+
+Run `workflow_dispatch` from the Actions tab for a dry run (builds workflow artifacts and runs `npm publish --dry-run`; skips the tap); tick `upload_testflight` to also upload that untagged iOS build.
+
+### Upload to TestFlight from This Mac
+
+`pnpm run deploy:ios` (`scripts/deploy-ios.sh`) builds and uploads between tagged releases:
+
+- Reads `apple-dist.p12`, `apple-dist.pass`, and `AuthKey_<APPLE_API_KEY>.p8` from `~/.local/state/ren/signing` (`REN_SIGNING_DIR`, else `<stateDir>/signing`).
+- Imports the cert into a temporary keychain placed first in the search list, stages the API key in `~/.appstoreconnect/private_keys` only if absent, builds via `pnpm tauri ios build`, and uploads with `xcrun altool`.
+- On exit (success or failure), restores the keychain search list, deletes the temp keychain, removes any key it staged, and restores `src-tauri/gen/apple/ren_iOS/Info.plist` (refuses to start if that file has uncommitted changes).
+- Pass a build number (`pnpm run deploy:ios 12`) or omit it to pick `latest + 1` from App Store Connect (`scripts/asc_build.py`). Avoid collisions with `GITHUB_RUN_NUMBER`.
+
+Required variables (set in the environment or `<signingDir>/deploy.env`; env wins):
+
+```sh
+APPLE_API_KEY=ABC123DEF4
+APPLE_API_ISSUER=00000000-0000-0000-0000-000000000000
+APPLE_DEVELOPMENT_TEAM=ABCDE12345
+REN_ASC_APP_ID=1234567890
+```
+
+`deploy.env` is parsed strictly as `KEY=VALUE` lines (never sourced): blank lines, `#` comments, optional `export `, and matching quotes are allowed; unknown keys are ignored.
+
+### GitHub Actions Secrets
+
+| Secret | Purpose |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | Minisign private key matching `plugins.updater.pubkey` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Password for the signing key |
+| `APPLE_CERTIFICATE` | Base64 `.p12` of the Developer ID Application cert |
+| `APPLE_CERTIFICATE_PASSWORD` | Its password |
+| `APPLE_SIGNING_IDENTITY` | Cert name (e.g. `Developer ID Application: Name (TEAMID)`) |
+| `APPLE_API_KEY` | App Store Connect API key ID (notarization, provisioning, upload) |
+| `APPLE_API_ISSUER` | Its issuer ID |
+| `APPLE_API_KEY_P8` | Base64 `.p8` key file |
+| `APPLE_TEAM_ID` | Apple Developer team ID |
+| `IOS_DISTRIBUTION_CERTIFICATE` | Base64 `.p12` of the Apple Distribution cert |
+| `IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` | Its password |
+| `HOMEBREW_TAP_TOKEN` | Fine-grained PAT with `Contents: write` on `renhq-dev/homebrew-tap` only |
+
+### Release Checklist
+
+1. Bump `version` in `package.json` and `src-tauri/Cargo.toml` to the same `X.Y.Z` (`tauri.conf.json` reads `../package.json`).
+2. Add the release to `CHANGELOG.md`.
+3. Only if the web build [needs a new native command](../src-tauri/AGENTS.md#adding-a-command) without a web fallback, bump `APP_NATIVE_API` and `MIN_NATIVE_API` together. Deploy that web build only after the new native apps ship.
+4. Run `pnpm run check && pnpm run build`, and the [native checks](../src-tauri/AGENTS.md#verification).
+5. Commit, and push an annotated tag once it is [approved](../AGENTS.md#shipping): `git tag -a vX.Y.Z -m "ren vX.Y.Z" && git push origin vX.Y.Z`.
+6. Once Apple finishes processing, App Store Connect's `Internal` TestFlight group (`hasAccessToAllBuilds: true`) receives the build automatically.
+
+## npm Packages and Homebrew
+
+`node scripts/pack.mjs [--out <dir>]` (after `pnpm run build`) stages and packs two lockstep packages into `.release/`, both at the root `package.json` version and `engines.node >=22.16.0`:
+
+- **`@renhq/daemon`** (`ren-daemon`) bundles `@ren/{cli,server,client,protocol,plugin}` (each package's `files` plus `server/dist/.ren-build`), pnpm-patched dependencies such as `@opencode-ai/sdk`, an esbuild bundle of `@opencode/client`'s Promise entrypoints (without `effect`), and `@anthropic-ai/claude-agent-sdk`'s JavaScript (without its ~353 MB platform binaries; see [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md)) as `bundleDependencies`. Their manifests lose every dependency and peer so npm never tries to install `@ren/*`; third-party and native dependencies (`node-pty`, `sherpa-onnx-node`, `esbuild`) are hoisted to `@renhq/daemon`, and a conflicting pin is nested under its owner.
+- **`renhq`** (`ren`) ships the web `dist/` and `bin/ren.mjs`, `server/cli.ts` compiled by esbuild for `node22` (Node won't strip types inside `node_modules`), and pins `@renhq/daemon` exactly.
+
+npm 12 skips install scripts for global installs; neither package needs them (`node-pty` loads its prebuilt `spawn-helper`). `ren up` copies `dist/` into `<stateDir>/app` like `deploy`; the LaunchAgent runs `node <global>/renhq/bin/ren.mjs up`, which survives `npm i -g renhq@latest`.
+
+Launch checklist (once):
+
+1. Create the `renhq` npm org, then publish the first version of each package by hand from `.release/` (`npm publish <tgz> --access public`): npm can't attach a trusted publisher to a package that doesn't exist yet.
+2. On each package's npm settings (or `npm trust`), add the GitHub Actions trusted publisher `renhq-dev/ren`, workflow `release.yml`, then require 2FA and disallow tokens.
+3. Create the public `renhq-dev/homebrew-tap` repo and add the `HOMEBREW_TAP_TOKEN` secret. Users then run `brew install --cask renhq-dev/tap/ren`; the cask sets `auto_updates true` because the Tauri updater keeps `ren.app` current.
+
+## Upgrading the Daemon
+
+`packages/daemon/` is a maintained fork of Paseo, so upgrades are ports, not version bumps (baseline, kept names, and porting steps in [packages/daemon/UPSTREAM.md](../packages/daemon/UPSTREAM.md)):
+
+1. Read Paseo's release notes for protocol, RPC, and feature-flag changes.
+2. Check every **Removable when** in [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) and every **Drop when** in `UPSTREAM.md`. Delete what no longer applies, with its guard and entry.
+3. Bring in the changes with `pnpm run paseo`, following [Porting Upstream Fixes](../packages/daemon/UPSTREAM.md#porting-upstream-fixes), and move every vendored `version` and `@ren/*` pin to the new baseline together. Then run `pnpm install && pnpm run build:daemon && pnpm run test:daemon`.
+4. Port changes to the Paseo app's `ACP_PROVIDER_CATALOG` and `ACP_PROVIDER_ICON_SVGS` into `packages/daemon/packages/protocol/src/acp-catalog.ts` (`acp-catalog.test.ts` pins the count).
+5. Run `pnpm run check && pnpm run build`. If `check-bundle` fails at `3 MB`, restore the `browser` fields in `packages/daemon/packages/client/package.json`.
+6. Grep `node_modules/@ren/client/dist/*.d.ts` for changed RPC types and update `src/lib/daemon/daemon.ts`.
+7. Smoke-test on a scratch daemon (`ren-daemon daemon run --home <dir>`).
+8. Deploy, then run `pnpm run up` (or `ren up`) to upgrade the running daemon with `--keep-terminals`.

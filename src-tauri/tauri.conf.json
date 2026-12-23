@@ -1,0 +1,68 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "ren",
+  "version": "../package.json",
+  "identifier": "dev.renhq.ren",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://127.0.0.1:5174",
+    "beforeDevCommand": "",
+    "beforeBuildCommand": "pnpm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "ren",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 768,
+        "minHeight": 540,
+        "center": true,
+        "theme": "Dark",
+        "backgroundColor": "#151a20",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 19, "y": 28 },
+        "dragDropEnabled": false,
+        "create": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "category": "DeveloperTool",
+    "shortDescription": "Workspace for AI coding agents",
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.png"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "entitlements": "./Entitlements.plist"
+    },
+    "iOS": {
+      "developmentTeam": "93G3LD2DVJ",
+      "minimumSystemVersion": "17.0"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFBREVFMzYwMUVENjU4NkEKUldScVdOWWVZT1BlcXVqZHdXZHpTVmRXNzRLZ3krbVZIKzdvQzNnS0FDOFRxck11cEJucklXWWUK",
+      "endpoints": [
+        "https://github.com/renhq-dev/ren/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

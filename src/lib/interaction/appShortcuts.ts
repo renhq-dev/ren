@@ -1,0 +1,156 @@
+import { createEffect, onCleanup, onMount } from "solid-js";
+import type { RenAgent } from "@ren/client";
+import { createDeferredClose } from "./dialog";
+import { isModalOpen, isOverlayOpen } from "./overlay";
+import { resolveShortcut, type ShortcutAction } from "./shortcuts";
+import { isTurnActive } from "../threads/threadActions";
+
+interface AppShortcutsOptions {
+  hasBooted: () => boolean;
+  isMobile: () => boolean;
+  mobileLeftSidebarOpen: () => boolean;
+  closeMobileLeftSidebar: () => void;
+  quickSwitcherOpen: () => boolean;
+  setQuickSwitcherOpen: (open: boolean | ((open: boolean) => boolean)) => void;
+  newThreadOpen: () => boolean;
+  draftHasContent: () => boolean;
+  hasThreads: () => boolean;
+  closeDraft: () => void;
+  readyThread: () => RenAgent | null;
+  holding: () => boolean;
+  afterSwitch: (run: () => void) => void;
+  connected: () => boolean;
+  stopThread: (threadId: string) => void;
+  findInThread: () => void;
+  canDictate: () => boolean;
+  toggleDictation: () => void;
+  mainEl: () => HTMLElement | undefined;
+  runWhenMainInteractive?: (run: () => void) => void;
+  focusDraftComposer: () => void;
+  terminalOpen: () => boolean;
+  closeTerminal: () => void;
+  openTerminal: () => void;
+  newThread: () => void;
+  toggleRightSidebar: () => void;
+  toggleLeftSidebar: () => void;
+  toggleSettings: () => void;
+  nextAttentionThreadId: () => string | null;
+  adjacentThreadId: (direction: "next" | "previous") => string | null;
+  selectThread: (threadId: string) => void;
+}
+
+export function createAppShortcuts(options: AppShortcutsOptions) {
+  const switcherHandoff = createDeferredClose();
+  createEffect(() => {
+    if (!options.quickSwitcherOpen()) switcherHandoff.cancel();
+  });
+
+  const focusField = () =>
+    options
+      .mainEl()
+      ?.querySelector<HTMLTextAreaElement>("textarea:not(:disabled)")
+      ?.focus({ preventScroll: true });
+
+  const focusComposer = () => {
+    options.closeMobileLeftSidebar();
+    const run = () => {
+      const from = document.activeElement;
+      if (options.newThreadOpen()) options.focusDraftComposer();
+      focusField();
+      if (!options.holding()) return;
+      options.afterSwitch(() => {
+        const { activeElement } = document;
+        if (activeElement === document.body || activeElement === from) focusField();
+      });
+    };
+    if (options.runWhenMainInteractive) options.runWhenMainInteractive(run);
+    else run();
+  };
+
+  const runShortcut = (action: ShortcutAction) => {
+    if (action === "newThread") options.newThread();
+    else if (action === "toggleRightSidebar") options.toggleRightSidebar();
+    else if (action === "toggleLeftSidebar") options.toggleLeftSidebar();
+    else if (action === "toggleSettings") options.toggleSettings();
+    else if (action === "toggleTerminals") {
+      if (options.terminalOpen()) options.closeTerminal();
+      else {
+        options.closeMobileLeftSidebar();
+        options.openTerminal();
+      }
+    } else if (action === "focusComposer") focusComposer();
+    else if (action === "historyBack") window.history.back();
+    else if (action === "historyForward") window.history.forward();
+    else {
+      const nextId =
+        action === "nextAttention"
+          ? options.nextAttentionThreadId()
+          : options.adjacentThreadId(action === "nextThread" ? "next" : "previous");
+      if (nextId) options.selectThread(nextId);
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!options.hasBooted()) return;
+    const switcherOpen = options.quickSwitcherOpen();
+    const action = resolveShortcut(e, {
+      overlayOpen: isOverlayOpen(),
+      otherModalOpen: isModalOpen() && !switcherOpen,
+    });
+    if (!action) return;
+    if (action === "escape") {
+      if (options.isMobile() && options.mobileLeftSidebarOpen()) options.closeMobileLeftSidebar();
+      else if (options.newThreadOpen() && !options.draftHasContent() && options.hasThreads()) {
+        options.closeDraft();
+      }
+      return;
+    }
+    if (action === "stopTurn") {
+      const thread = options.readyThread();
+      if (!thread || options.holding() || !isTurnActive(thread.status) || !options.connected())
+        return;
+      e.preventDefault();
+      options.stopThread(thread.id);
+      return;
+    }
+    if (action === "findInThread") {
+      if (!options.readyThread() || options.holding() || isModalOpen()) return;
+      e.preventDefault();
+      options.findInThread();
+      return;
+    }
+    if (action === "toggleDictation") {
+      if (!options.canDictate() || options.holding() || switcherOpen || options.mainEl()?.inert)
+        return;
+      e.preventDefault();
+      options.toggleDictation();
+      return;
+    }
+    if (action === "toggleTerminals" && !options.terminalOpen()) {
+      if (isModalOpen() && !switcherOpen) return;
+    }
+    e.preventDefault();
+    if (e.repeat) return;
+    if (action === "quickSwitcher") {
+      switcherHandoff.cancel();
+      options.setQuickSwitcherOpen((open) => !open);
+    } else if (switcherOpen && action === "newThread") {
+      switcherHandoff.handoff(
+        () => options.newThread(),
+        () => {
+          options.setQuickSwitcherOpen(false);
+          options.focusDraftComposer();
+        },
+      );
+    } else if (switcherOpen) {
+      switcherHandoff.cancel();
+      options.setQuickSwitcherOpen(false);
+      requestAnimationFrame(() => runShortcut(action));
+    } else runShortcut(action);
+  };
+
+  onMount(() => {
+    window.addEventListener("keydown", onKeyDown);
+    onCleanup(() => window.removeEventListener("keydown", onKeyDown));
+  });
+}

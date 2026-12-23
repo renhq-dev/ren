@@ -1,0 +1,87 @@
+.dot {
+  position: relative;
+  display: inline-block;
+  width: var(--live-dot-size, 6.5px);
+  height: var(--live-dot-size, 6.5px);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  flex-shrink: 0;
+  animation: breathe var(--dur-loader) cubic-bezier(0.38, 0.04, 0.3, 1) infinite;
+}
+
+.dot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
+  background: var(--accent-sky);
+  pointer-events: none;
+  animation: shiftSky var(--dur-loader) cubic-bezier(0.38, 0.04, 0.3, 1) infinite;
+}
+
+.dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 3.5px 0 color-mix(in srgb, var(--accent-sky) 34%, transparent);
+  pointer-events: none;
+  animation: glow var(--dur-loader) cubic-bezier(0.38, 0.04, 0.3, 1) infinite;
+}
+
+@keyframes breathe {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.95);
+  }
+  26% {
+    opacity: 0.98;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 0.72;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes shiftSky {
+  0% {
+    opacity: 0.02;
+  }
+  26% {
+    opacity: 0.36;
+  }
+  58% {
+    opacity: 0.14;
+  }
+  100% {
+    opacity: 0.02;
+  }
+}
+
+@keyframes glow {
+  0% {
+    opacity: 0.1;
+    transform: scale(0.92);
+  }
+  26% {
+    opacity: 0.58;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.1;
+    transform: scale(0.92);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+
+  .dot::before,
+  .dot::after {
+    animation: none;
+    opacity: 0;
+  }
+}

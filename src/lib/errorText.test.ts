@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import { errorText, isDiagnosticText } from "./errorText";
+
+describe("errorText", () => {
+  it("leaves the request type and code out of daemon errors", () => {
+    const err = Object.assign(new Error("Disk is full requestType=x.request code=y"), {
+      userMessage: "Disk is full",
+    });
+    expect(errorText(err)).toBe("Disk is full");
+  });
+
+  it("strips request details from a message when there is no user message", () => {
+    expect(errorText(new Error("Disk is full requestType=fs.write code=ENOSPC"))).toBe(
+      "Disk is full",
+    );
+    expect(errorText(new Error("Timed out code=timeout"))).toBe("Timed out");
+    expect(errorText(new Error("Exit code=1 from git status"))).toBe("Exit code=1 from git status");
+  });
+
+  it("strips request details from thrown strings and user messages too", () => {
+    expect(errorText("Timed out requestType=fetch_agent code=timeout")).toBe("Timed out");
+    expect(errorText({ userMessage: "Disk is full requestType=fs.write code=ENOSPC" })).toBe(
+      "Disk is full",
+    );
+    expect(errorText("Exit code=1 from git status")).toBe("Exit code=1 from git status");
+  });
+
+  it("falls back when only request details remain", () => {
+    expect(errorText("requestType=x code=y")).toBe("Something went wrong");
+    expect(errorText({ userMessage: "code=timeout", message: "Timed out code=timeout" })).toBe(
+      "Timed out",
+    );
+  });
+
+  it("falls back to the message when the user message is blank", () => {
+    const err = Object.assign(new Error("Denied requestType=x code=y"), { userMessage: "   " });
+    expect(errorText(err)).toBe("Denied");
+    expect(errorText({ userMessage: 42, message: "Denied" })).toBe("Denied");
+  });
+
+  it("reads plain errors and thrown strings", () => {
+    expect(errorText(new Error("Timed out"))).toBe("Timed out");
+    expect(errorText("Not connected")).toBe("Not connected");
+    expect(errorText("  Not\n  connected  ")).toBe("Not connected");
+  });
+
+  it("says something went wrong when there is nothing to show", () => {
+    for (const err of [null, undefined, "", "   ", {}, new Error(""), { message: 3 }]) {
+      expect(errorText(err)).toBe("Something went wrong");
+    }
+    expect(errorText(0)).toBe("0");
+    expect(errorText(new Error(" "), { fallback: "Could not load changes" })).toBe(
+      "Could not load changes",
+    );
+  });
+
+  it("uses ren's nouns for the daemon's, keeping case and plurals", () => {
+    expect(errorText(new Error("Agent not found"))).toBe("Thread not found");
+    expect(errorText("2 agents are still running")).toBe("2 threads are still running");
+    expect(errorText("Providers failed to load")).toBe("Harnesses failed to load");
+    expect(errorText("Unknown provider: codex")).toBe("Unknown harness: codex");
+    expect(errorText("Workspace is archived")).toBe("Location is archived");
+    expect(errorText("No workspaces matched")).toBe("No locations matched");
+  });
+
+  it("fixes the article in front of a renamed noun", () => {
+    expect(errorText("Could not start an agent")).toBe("Could not start a thread");
+    expect(errorText("An agent is required")).toBe("A thread is required");
+    expect(errorText("Pick a workspace")).toBe("Pick a location");
+    expect(errorText("Plan agent failed")).toBe("Plan thread failed");
+  });
+
+  it("leaves identifiers, paths, and command names alone", () => {
+    expect(errorText("agentId is required")).toBe("agentId is required");
+    expect(errorText("No file at /Users/me/workspace/repo/agent.ts")).toBe(
+      "No file at /Users/me/workspace/repo/agent.ts",
+    );
+    expect(errorText("Cannot open ~/agents")).toBe("Cannot open ~/agents");
+    expect(errorText("agent-browser exited")).toBe("agent-browser exited");
+    expect(errorText("Unknown method workspace.create")).toBe("Unknown method workspace.create");
+    expect(errorText("Branch feature/provider-switch is gone")).toBe(
+      "Branch feature/provider-switch is gone",
+    );
+    expect(errorText("provider_switch failed")).toBe("provider_switch failed");
+  });
+
+  it("lets a caller name a noun more precisely", () => {
+    expect(
+      errorText("The archived workspace has 2 agents", { terms: { workspace: "worktree" } }),
+    ).toBe("The archived worktree has 2 threads");
+  });
+});
+
+describe("isDiagnosticText", () => {
+  it.each([
+    "ENOENT: no such file or directory, open '/Users/me/repo/notes.md'",
+    "connect ECONNREFUSED 127.0.0.1:6768",
+    "read ECONNRESET",
+    "getaddrinfo EAI_AGAIN buildbox",
+    "Cannot load module: ERR_MODULE_NOT_FOUND",
+    "Request failed with HTTP 502",
+    "WebSocket closed before the connection was established",
+    "No file at /Users/me/repo/notes.md",
+    "Cannot open ~/repo/notes.md",
+    "Cannot open ~/文書/notes.md",
+    "No file at /Volumes/バックアップ/repo/notes.md",
+    "spawn(/usr/local/bin/codex) failed",
+  ])("treats %j as technical", (text) => {
+    expect(isDiagnosticText(text)).toBe(true);
+  });
+
+  it.each([
+    "Not connected",
+    "Request timed out",
+    "The host's terminal list didn't load.",
+    "Close this window and try again.",
+    "Check the read/write permissions and/or try again.",
+    "Every harness on this host is turned off.",
+    "See https://example.com/help for setup.",
+    "",
+  ])("leaves %j as prose", (text) => {
+    expect(isDiagnosticText(text)).toBe(false);
+  });
+});

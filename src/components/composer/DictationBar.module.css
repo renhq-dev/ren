@@ -1,0 +1,144 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  opacity: 0;
+  transform: scale(0.985);
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fade) var(--ease-exit),
+    transform var(--dur-morph) var(--ease-out);
+}
+
+.row[data-state="open"] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.row .finish:is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+}
+
+.discard:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin-left: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--danger);
+  opacity: 0;
+  transition: opacity var(--dur-fade) var(--ease-exit);
+}
+
+.row[data-phase="recording"] .dot {
+  opacity: 1;
+  animation: dictationPulse 1.4s ease-in-out infinite;
+}
+
+.meter {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.wave {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 22px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 0.35) 7%, #000 20%);
+  mask-image: linear-gradient(to right, transparent, rgb(0 0 0 / 0.35) 7%, #000 20%);
+  transition: opacity var(--dur-fade) var(--ease-exit);
+}
+
+.wave i {
+  position: relative;
+  flex-shrink: 0;
+  width: 2px;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  opacity: calc(0.5 + var(--bar) * 0.5);
+  transform: scaleY(var(--bar));
+  transition:
+    transform 110ms linear,
+    opacity 110ms linear;
+}
+
+.wave i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
+  background: var(--accent-sky);
+  opacity: clamp(0, (var(--bar) - 0.3) / 0.65, 1);
+  transition: opacity 110ms linear;
+}
+
+.time {
+  flex-shrink: 0;
+  min-width: 30px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-align: right;
+  transition: color var(--dur-fade) var(--ease-out);
+}
+
+.row[data-phase="transcribing"] .wave {
+  opacity: 0.28;
+}
+
+.row[data-phase="transcribing"] .time {
+  color: var(--text-muted);
+}
+
+@keyframes dictationPulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (max-width: 767px) {
+  .wave {
+    gap: var(--space-1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transform: none;
+    transition: opacity var(--dur-fade) var(--ease-exit);
+  }
+
+  .row[data-phase="recording"] .dot {
+    animation: none;
+  }
+
+  .wave i {
+    opacity: calc(0.3 + var(--bar) * 0.7);
+    transform: scaleY(0.3);
+    transition: none;
+  }
+
+  .wave i::after {
+    transition: none;
+  }
+}

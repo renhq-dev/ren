@@ -1,0 +1,3810 @@
+import { registerPluginTools } from "./plugin-tools.js";
+import type { AgentSubscriptions } from "../agent-subscriptions/index.js";
+import type { AgentMessageDelivery } from "../agent-messages/index.js";
+import type { AgentMessageReceipt } from "../agent-messages/delivery.js";
+import {
+  describeSubscribedUpdates,
+  TOP_LEVEL_QUEUED_PROMPT_GUIDANCE,
+} from "../agent-messages/guidance.js";
+import {
+  createHostResolver,
+  type HostOperation,
+  type HostOperations,
+  type ToolHosts,
+} from "../host-operations/index.js";
+import { AgentDirectory } from "../directory.js";
+import { randomUUID } from "node:crypto";
+import { stat } from "node:fs/promises";
+import { z } from "zod";
+import type { JsonValue } from "@ren/protocol/agent-types";
+import { HostDirectorySchema } from "@ren/protocol/hosts";
+import { resolveWorkspaceIsolation } from "@ren/protocol/workspace-isolation";
+import { ensureValidJson } from "../../json-utils.js";
+import { CompactUsageReportSchema, projectCompactUsageReport } from "./usage-projection.js";
+import type { TargetUsageReport } from "../../plugins/usage-sources/index.js";
+import { applyRecordPatch } from "../../record-patch.js";
+import type { Logger } from "pino";
+
+import type { AgentMode, AgentProvider, AgentSessionConfig } from "../agent-sdk-types.js";
+import type { AgentManager, ManagedAgent } from "../agent-manager.js";
+import {
+  AgentActiveTurnBehaviorSchema,
+  AgentProfileSchema,
+} from "@ren/protocol/messages";
+import type { DaemonConfigStore } from "../../daemon-config-store.js";
+import { normalizeDaemonToolGroups, type ResolvedDaemonToolsConfig } from "../../tools-config.js";
+import {
+  BUILTIN_TOOL_METADATA,
+  isBuiltInToolGroup,
+  isToolAllowedInScope,
+  type BuiltInToolName,
+} from "./tool-metadata.js";
+import { featuresFromControls } from "@ren/protocol/option-controls";
+import {
+  AgentFeatureSchema,
+  AgentPermissionRequestPayloadSchema,
+  AgentPermissionResponseSchema,
+  AgentSnapshotPayloadSchema,
+} from "../../messages.js";
+import { buildStoredAgentPayload, toAgentPayload } from "../agent-projections.js";
+import {
+  AgentDiscoveryItemSchema,
+  toAgentMcpListItem,
+  toWorkspaceMcpInspectPayload,
+  toWorkspaceMcpListItem,
+  WorkspaceDiscoveryItemSchema,
+  WorkspaceInspectPayloadSchema,
+} from "../discovery-projections.js";
+import { summarizeAgentActivity } from "../activity-curator.js";
+import type { AgentStorage, StoredAgentRecord } from "../agent-storage.js";
+import {
+  AgentNotFoundError,
+  ensureUnarchivedAgentLoaded,
+  loadAgentHistory,
+} from "../agent-loading.js";
+import { isStoredAgentProviderAvailable } from "../../persistence-hooks.js";
+import {
+  killTerminalsForWorkspace,
+  requireActiveWorkspaceForArchive,
+  type ArchiveDependencies,
+} from "../../workspace-archive-service.js";
+import { createWorkspaceArchive, type WorkspaceArchive } from "../../workspace-archive/index.js";
+import { createAgentCommand, resolveChildAgentCwd } from "../create-agent/create.js";
+import { inheritWorkspaceBackground } from "../create-agent/intent.js";
+import type { FirstAgentContext } from "../../messages.js";
+import { expandUserPath, resolvePathFromBase } from "../../path-utils.js";
+import type { TerminalManager } from "../../../terminal/terminal-manager.js";
+import { encodeTerminalKeyInput } from "@ren/protocol/terminal-key-input";
+import { TerminalInputModeTracker } from "@ren/protocol/terminal-input-mode";
+import type { CreateRenWorktreeWorkflowFn } from "../../worktree-session.js";
+import { validateScheduleCadence } from "../../schedule/cron.js";
+import {
+  InvalidScheduleIdError,
+  ScheduleNotFoundError,
+  ScheduleStateConflictError,
+  type ScheduleService,
+} from "../../schedule/service.js";
+import {
+  ScheduleRunSchema,
+  ScheduleSummarySchema,
+  StoredScheduleSchema,
+  type ScheduleCadence,
+  type UpdateScheduleInput,
+} from "@ren/protocol/schedule/types";
+import type { ProviderSnapshotManager } from "../provider-snapshot-manager.js";
+import {
+  AgentModelSchema,
+  AgentProviderEnum,
+  AgentStatusEnum,
+  ProviderModeSchema,
+  ProviderSummarySchema,
+  parseDurationString,
+  resolveRequiredProviderModel,
+  sanitizePermissionRequest,
+  serializeSnapshotWithMetadata,
+  toScheduleSummary,
+} from "../mcp-shared.js";
+import {
+  resolveLocalSenderTitle,
+  sendPromptToAgent,
+  waitForAgentRunStartWithTimeout,
+} from "../agent-prompt.js";
+import { respondToAgentPermission } from "../permission-response.js";
+import {
+  archiveAgentCommand,
+  cancelAgentRunCommand,
+  closeAgentCommand,
+  setAgentModeCommand,
+  updateAgentCommand,
+} from "../lifecycle-command.js";
+import type { ForgeService } from "../../../services/forge-service.js";
+import type { WorkspaceGitService } from "../../workspace-git-service.js";
+import {
+  type PersistedWorkspaceRecord,
+  type ProjectRegistry,
+  resolveProjectDisplayName,
+  resolveWorkspaceDisplayName,
+  type WorkspaceRegistry,
+} from "../../workspace-registry.js";
+import { checkoutFromPersistedWorkspacePlacement } from "../../workspace-registry-model.js";
+import {
+  projectWorkspaceDescriptorRecord,
+  resolveWorkspaceDescriptorName,
+  WorkspaceDirectory,
+} from "../../workspace-directory.js";
+import type { WorkspaceRuntimeStore } from "../../workspace-runtime-store/index.js";
+import { resolveWorktreeSourceCwd } from "../../workspace-source.js";
+import {
+  type CreateRenWorktreeCommandInput,
+  createRenWorktreeCommand,
+} from "../../worktree/commands.js";
+import { registerRenTools, type RenTool } from "../../ren/tools.js";
+import {
+  RenToolInputError,
+  type RenToolCatalog,
+  type RenToolConfig,
+  type RenToolDefinition,
+  type RenToolExecutionContext,
+  type RenToolResult,
+} from "./types.js";
+import type { ProviderRenToolsPolicy } from "@ren/protocol/provider-config";
+import { isRenToolEnabled } from "../ren-tool-policy.js";
+import { createAgentCallerPolicy } from "../agent-caller-policy.js";
+
+export interface RenToolHostDependencies {
+  resolveTargetUsageReports?: (
+    targets: { provider: string; model?: string }[],
+  ) => Promise<TargetUsageReport[][]>;
+  agentMessages?: () => AgentMessageDelivery;
+  agentSubscriptions?: () => AgentSubscriptions;
+  serverId?: string;
+  hosts?: () => ToolHosts;
+  agentManager: AgentManager;
+  agentStorage: AgentStorage;
+  terminalManager?: TerminalManager | null;
+  scheduleService?: ScheduleService | null;
+  providerSnapshotManager: ProviderSnapshotManager;
+  daemonConfigStore?: Pick<DaemonConfigStore, "get">;
+  github?: ForgeService;
+  workspaceGitService?: Pick<WorkspaceGitService, "resolveRepoRoot" | "scheduleRefreshForCwd">;
+  projectConfigStore: ArchiveDependencies["projectConfigStore"];
+  worktreeManagers?: ArchiveDependencies["worktreeManagers"];
+  workspaceArchiveOperations?: ArchiveDependencies["workspaceArchiveOperations"];
+  /** Centralized daemon WorkspaceArchive factory; when provided, skips re-assembling archive deps. */
+  createWorkspaceArchive?: (overrides?: Partial<ArchiveDependencies>) => WorkspaceArchive;
+  assertWorkspaceAutomationAllowed?: ArchiveDependencies["assertWorkspaceAutomationAllowed"];
+  isCheckoutUntrusted?: ArchiveDependencies["isCheckoutUntrusted"];
+  listActiveWorkspaces?: ArchiveDependencies["listActiveWorkspaces"];
+  archiveWorkspaceRecord?: ArchiveDependencies["archiveWorkspaceRecord"];
+  emitWorkspaceUpdatesForWorkspaceIds?: ArchiveDependencies["emitWorkspaceUpdatesForWorkspaceIds"];
+  workspaceRegistry?: Pick<WorkspaceRegistry, "get" | "listActive" | "upsert" | "update">;
+  projectRegistry?: Pick<ProjectRegistry, "get" | "list">;
+  workspaceRuntimeStore?: WorkspaceRuntimeStore;
+  getArchivingAt?: (workspaceId: string) => string | null;
+  createDirectoryWorkspace?: (
+    cwd: string,
+    title?: string | null,
+    projectId?: string,
+    context?: {
+      background?: boolean;
+      callerWorkspaceId?: string;
+      metadata?: Record<string, JsonValue>;
+    },
+  ) => Promise<PersistedWorkspaceRecord>;
+  createManagedDirectoryWorkspace?: (input: {
+    workspaceId?: string;
+    title?: string | null;
+    metadata?: Record<string, JsonValue>;
+    background?: boolean;
+    callerWorkspaceId?: string;
+  }) => Promise<PersistedWorkspaceRecord>;
+  markWorkspaceArchiving?: ArchiveDependencies["markWorkspaceArchiving"];
+  clearWorkspaceArchiving?: ArchiveDependencies["clearWorkspaceArchiving"];
+  lifecycle?: ArchiveDependencies["lifecycle"];
+  createRenWorktree?: CreateRenWorktreeWorkflowFn;
+  // Mints a fresh directory workspace for a cwd and returns its id.
+  ensureWorkspaceForCreate?: (
+    cwd: string,
+    firstAgentContext?: FirstAgentContext,
+    context?: { background?: boolean; callerWorkspaceId?: string },
+  ) => Promise<string>;
+  toolsConfig?: ResolvedDaemonToolsConfig;
+  renTools?: readonly RenTool[];
+  renToolPolicy?: ProviderRenToolsPolicy;
+  renHome?: string;
+  worktreesRoot?: string;
+  /**
+   * ID of the agent that is using this tool catalog.
+   * Used for cwd/mode inheritance when agents spawn child agents.
+   */
+  callerAgentId?: string;
+  logger: Logger;
+}
+
+interface ProviderSummary {
+  id: AgentProvider;
+  label: string;
+  description: string;
+  enabled: boolean;
+  modes: AgentMode[];
+  status: string;
+  error?: string;
+}
+
+const FULL_AGENT_UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+const AGENT_ID_INPUT_SCHEMA = z
+  .string()
+  .describe("Full agent UUID or a unique ID prefix (for example, from list_agents or ren-daemon ls).");
+
+function formatAmbiguousAgentMatches(ids: readonly string[]): string {
+  const preview = ids.slice(0, 5).join(", ");
+  return ids.length > 5 ? `${preview}, …` : preview;
+}
+
+const WorkspaceAutomationSummarySchema = z.object({
+  parentWorkspaceId: z.string().optional(),
+  workspaceId: z.string(),
+  projectId: z.string().nullable(),
+  cwd: z.string(),
+  isolation: z.enum(["local", "worktree", "managed"]),
+  kind: z.enum(["directory", "local_checkout", "worktree"]),
+  title: z.string().nullable(),
+  background: z.boolean().optional(),
+  metadata: z.record(z.string(), z.unknown()),
+});
+
+function toWorkspaceAutomationSummary(workspace: PersistedWorkspaceRecord) {
+  return {
+    workspaceId: workspace.workspaceId,
+    projectId: workspace.projectId,
+    cwd: workspace.cwd,
+    isolation: resolveWorkspaceIsolation({
+      workspaceKind: workspace.kind,
+      projectId: workspace.projectId,
+      isRenOwnedDirectory: workspace.isRenOwnedDirectory,
+    }),
+    kind: workspace.kind,
+    title: workspace.title,
+    background: workspace.background,
+    parentWorkspaceId: workspace.parentWorkspaceId,
+    metadata: workspace.metadata ?? {},
+  };
+}
+
+function validateWorkspaceMetadataPatch(
+  metadata: Record<string, unknown>,
+): Record<string, JsonValue> {
+  try {
+    const serialized = JSON.stringify(metadata, (_key, value) => {
+      if (typeof value === "number" && !Number.isFinite(value)) {
+        throw new RenToolInputError("Invalid metadata value: numbers must be finite");
+      }
+      if (
+        value === undefined ||
+        typeof value === "function" ||
+        typeof value === "symbol" ||
+        typeof value === "bigint"
+      ) {
+        throw new RenToolInputError("Invalid metadata value: values must be JSON-serializable");
+      }
+      return value;
+    });
+    return JSON.parse(serialized) as Record<string, JsonValue>;
+  } catch (error) {
+    if (error instanceof RenToolInputError) throw error;
+    throw new RenToolInputError(
+      `Invalid metadata value: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+type WorkspaceWorktreeMode = "branch-off" | "checkout-branch" | "checkout-pr";
+
+interface WorkspaceWorktreeOptions {
+  mode?: WorkspaceWorktreeMode;
+  worktreeSlug?: string;
+  branchName?: string;
+  baseBranch?: string;
+  branch?: string;
+  prNumber?: number;
+  forge?: string;
+}
+
+type WorkspaceWorktreeTarget = Pick<
+  CreateRenWorktreeCommandInput,
+  "action" | "branchName" | "refName" | "checkoutSource"
+>;
+
+function assertOptionsAbsent(
+  options: Array<[name: string, value: unknown]>,
+  message: string,
+): void {
+  if (options.some(([, value]) => value !== undefined)) {
+    throw new RenToolInputError(message);
+  }
+}
+
+async function isExistingDirectory(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch (error) {
+    if (isMissingPathError(error)) return false;
+    throw error;
+  }
+}
+
+function isMissingPathError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  return error.code === "ENOENT" || error.code === "ENOTDIR";
+}
+
+function resolveWorkspaceWorktreeTarget(input: WorkspaceWorktreeOptions): WorkspaceWorktreeTarget {
+  switch (input.mode ?? "branch-off") {
+    case "branch-off":
+      assertOptionsAbsent(
+        [
+          ["branch", input.branch],
+          ["prNumber", input.prNumber],
+          ["forge", input.forge],
+        ],
+        "branch, prNumber, and forge require a checkout mode",
+      );
+      return {
+        action: "branch-off",
+        ...(input.branchName ? { branchName: input.branchName } : {}),
+        ...(input.baseBranch ? { refName: input.baseBranch } : {}),
+      };
+    case "checkout-branch":
+      if (!input.branch) {
+        throw new RenToolInputError("branch is required for checkout-branch mode");
+      }
+      assertOptionsAbsent(
+        [
+          ["branchName", input.branchName],
+          ["baseBranch", input.baseBranch],
+          ["prNumber", input.prNumber],
+          ["forge", input.forge],
+        ],
+        "branchName, baseBranch, prNumber, and forge are not valid for checkout-branch mode",
+      );
+      return { action: "checkout", refName: input.branch };
+    case "checkout-pr":
+      if (input.prNumber === undefined) {
+        throw new RenToolInputError("prNumber is required for checkout-pr mode");
+      }
+      assertOptionsAbsent(
+        [
+          ["branchName", input.branchName],
+          ["baseBranch", input.baseBranch],
+          ["branch", input.branch],
+        ],
+        "branchName, baseBranch, and branch are not valid for checkout-pr mode",
+      );
+      return {
+        action: "checkout",
+        checkoutSource: {
+          kind: "change_request",
+          ...(input.forge ? { forge: input.forge } : {}),
+          number: input.prNumber,
+        },
+      };
+  }
+}
+
+function toProviderSummary(entry: {
+  provider: AgentProvider;
+  label?: string;
+  description?: string;
+  enabled: boolean;
+  modes?: AgentMode[];
+  status: string;
+  error?: string;
+}): ProviderSummary {
+  return {
+    id: entry.provider,
+    label: entry.label ?? entry.provider,
+    description: entry.description ?? "",
+    enabled: entry.enabled,
+    modes: entry.modes ?? [],
+    status: entry.status === "ready" ? "available" : entry.status,
+    ...(entry.error ? { error: entry.error } : {}),
+  };
+}
+
+function resolveScheduleProviderAndModel(params: {
+  provider?: string;
+  defaultProvider: AgentProvider;
+}): { provider: AgentProvider; model?: string } {
+  const providerInput = params.provider?.trim() || params.defaultProvider;
+  const slashIndex = providerInput.indexOf("/");
+  if (slashIndex === -1) {
+    return { provider: providerInput };
+  }
+
+  const provider = providerInput.slice(0, slashIndex).trim();
+  const model = providerInput.slice(slashIndex + 1).trim();
+  if (!provider || !model) {
+    throw new RenToolInputError("provider must be <provider> or <provider>/<model>");
+  }
+
+  return {
+    provider: provider,
+    model,
+  };
+}
+
+function resolveScheduleUpdateProviderAndModel(params: {
+  provider?: string;
+  model?: string | null;
+}): { provider?: string; model?: string | null } {
+  const providerInput = params.provider?.trim();
+  const modelInput = typeof params.model === "string" ? params.model.trim() : params.model;
+
+  if (params.model !== undefined && modelInput === "") {
+    throw new RenToolInputError("model cannot be empty");
+  }
+
+  if (!providerInput) {
+    return params.model !== undefined ? { model: modelInput } : {};
+  }
+
+  const slashIndex = providerInput.indexOf("/");
+  if (slashIndex === -1) {
+    return {
+      provider: providerInput,
+      ...(params.model !== undefined ? { model: modelInput } : {}),
+    };
+  }
+
+  const provider = providerInput.slice(0, slashIndex).trim();
+  const modelFromProvider = providerInput.slice(slashIndex + 1).trim();
+  if (!provider || !modelFromProvider) {
+    throw new RenToolInputError("provider must be <provider> or <provider>/<model>");
+  }
+  if (params.model === null) {
+    throw new RenToolInputError("provider specifies a model but model is null");
+  }
+  if (typeof modelInput === "string" && modelInput !== modelFromProvider) {
+    throw new RenToolInputError("Conflicting model values provided");
+  }
+
+  return {
+    provider,
+    model: modelInput ?? modelFromProvider,
+  };
+}
+
+interface ScheduleUpdateToolInput {
+  id: string;
+  cron?: string;
+  timezone?: string;
+  name?: string | null;
+  prompt?: string;
+  maxRuns?: number | null;
+  provider?: string;
+  model?: string | null;
+  mode?: string | null;
+  cwd?: string;
+  archiveOnFinish?: boolean;
+  expiresIn?: string;
+  clearExpires?: boolean;
+}
+
+function normalizeScheduleCadenceArg(value: string | undefined): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  return trimmed;
+}
+
+function normalizeScheduleTimeZoneArg(value: string | undefined): string | undefined {
+  return normalizeScheduleCadenceArg(value);
+}
+
+function addScheduleCadenceIssue(
+  input: { cron?: string; timezone?: string },
+  context: z.RefinementCtx,
+): void {
+  const expression = input.cron?.trim();
+  if (!expression) {
+    return;
+  }
+  const cadence: ScheduleCadence = {
+    type: "cron",
+    expression,
+    ...(input.timezone !== undefined ? { timezone: input.timezone.trim() } : {}),
+  };
+  try {
+    validateScheduleCadence(cadence);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    context.addIssue({
+      code: "custom",
+      path: [message.startsWith("Invalid cron time zone:") ? "timezone" : "cron"],
+      message,
+    });
+  }
+}
+
+function parseToolArguments<T>(schema: z.ZodType<T>, input: unknown): T {
+  const result = schema.safeParse(input);
+  if (!result.success) {
+    throw new RenToolInputError(result.error.message, result.error.issues);
+  }
+  return result.data;
+}
+
+function addScheduleDurationIssue(value: string, context: z.RefinementCtx): void {
+  try {
+    parseDurationString(value);
+  } catch (error) {
+    context.addIssue({
+      code: "custom",
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+const scheduleDurationInputSchema = z.string().superRefine(addScheduleDurationIssue);
+
+function resolveScheduleUpdateCadence(input: ScheduleUpdateToolInput): ScheduleCadence | undefined {
+  const cron = normalizeScheduleCadenceArg(input.cron);
+  const timeZone = normalizeScheduleTimeZoneArg(input.timezone);
+
+  if (timeZone !== undefined && cron === undefined) {
+    throw new RenToolInputError("timezone can only be used with cron");
+  }
+  if (cron !== undefined) {
+    return {
+      type: "cron",
+      expression: cron,
+      ...(timeZone !== undefined ? { timezone: timeZone } : {}),
+    };
+  }
+  return undefined;
+}
+
+function resolveScheduleUpdateExpiresAt(input: ScheduleUpdateToolInput): string | null | undefined {
+  if (input.expiresIn !== undefined && input.clearExpires) {
+    throw new RenToolInputError("Specify at most one of expiresIn or clearExpires");
+  }
+  if (input.expiresIn !== undefined) {
+    return new Date(Date.now() + parseDurationString(input.expiresIn)).toISOString();
+  }
+  if (input.clearExpires) {
+    return null;
+  }
+  return undefined;
+}
+
+function resolveScheduleCwd(baseCwd: string, cwd: string): string {
+  return resolvePathFromBase(baseCwd, cwd.trim());
+}
+
+function buildScheduleUpdateInput(
+  input: ScheduleUpdateToolInput,
+  getBaseCwd: () => string,
+): UpdateScheduleInput {
+  const cadence = resolveScheduleUpdateCadence(input);
+  const expiresAt = resolveScheduleUpdateExpiresAt(input);
+  const providerModelPatch = resolveScheduleUpdateProviderAndModel({
+    provider: input.provider,
+    model: input.model,
+  });
+  const newAgentConfig = {
+    ...(providerModelPatch.provider !== undefined ? { provider: providerModelPatch.provider } : {}),
+    ...(providerModelPatch.model !== undefined ? { model: providerModelPatch.model } : {}),
+    ...(input.mode !== undefined ? { modeId: input.mode } : {}),
+    ...(input.cwd !== undefined ? { cwd: resolveScheduleCwd(getBaseCwd(), input.cwd) } : {}),
+    ...(input.archiveOnFinish !== undefined ? { archiveOnFinish: input.archiveOnFinish } : {}),
+  };
+
+  return {
+    id: input.id,
+    ...(input.name !== undefined ? { name: input.name } : {}),
+    ...(input.prompt !== undefined ? { prompt: input.prompt } : {}),
+    ...(cadence !== undefined ? { cadence } : {}),
+    ...(input.maxRuns !== undefined ? { maxRuns: input.maxRuns } : {}),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+    ...(Object.keys(newAgentConfig).length > 0 ? { newAgentConfig } : {}),
+  };
+}
+
+const TerminalSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  cwd: z.string(),
+});
+
+interface TerminalKeyTokenInput {
+  key: string;
+  literal: boolean;
+  preamble: string;
+}
+
+function resolveTerminalKeyToken({ key, literal, preamble }: TerminalKeyTokenInput): string {
+  if (literal) {
+    return key;
+  }
+
+  const match = /^((?:[CMS]-)*)(.+)$/.exec(key);
+  if (!match) {
+    return key;
+  }
+  const [, modifiers, token] = match;
+  const aliases: Record<string, string> = {
+    Up: "ArrowUp",
+    Down: "ArrowDown",
+    Left: "ArrowLeft",
+    Right: "ArrowRight",
+    BSpace: "Backspace",
+    Space: " ",
+  };
+  const inputMode = new TerminalInputModeTracker();
+  inputMode.feed(preamble);
+  const encodedKey = Object.hasOwn(aliases, token) ? aliases[token] : token;
+  return (
+    encodeTerminalKeyInput(
+      {
+        key: encodedKey,
+        ctrl: modifiers.includes("C-"),
+        alt: modifiers.includes("M-"),
+        shift: modifiers.includes("S-"),
+      },
+      { inputMode: inputMode.getState() },
+    ) || key
+  );
+}
+
+export function createRenToolCatalog(options: RenToolHostDependencies): RenToolCatalog {
+  return createToolCatalog(options, options.callerAgentId ? "agent" : "top-level");
+}
+
+export function createRenAgentToolManifest(
+  options: RenToolHostDependencies,
+): Pick<RenToolCatalog, "tools"> {
+  // Plugins register before a caller exists, but every execution uses an agent-bound catalog.
+  return { tools: createToolCatalog(options, "agent").tools };
+}
+
+function createToolCatalog(
+  options: RenToolHostDependencies,
+  scope: "agent" | "top-level",
+): RenToolCatalog {
+  const {
+    agentManager,
+    agentStorage,
+    terminalManager,
+    scheduleService,
+    providerSnapshotManager,
+    daemonConfigStore,
+    callerAgentId,
+    logger,
+  } = options;
+  const childLogger = logger.child({ module: "agent", component: "ren-tool-catalog" });
+  const callerPolicy = createAgentCallerPolicy({
+    callerAgentId,
+    serverId: options.serverId,
+    agentManager,
+    agentStorage,
+    providerSnapshotManager,
+  });
+
+  const parseToolInput = async (tool: RenToolDefinition, input: unknown): Promise<unknown> => {
+    const inputSchema = tool.inputSchema;
+    if (!inputSchema) {
+      return input;
+    }
+    const schema =
+      typeof inputSchema === "object" &&
+      inputSchema !== null &&
+      typeof (inputSchema as { safeParseAsync?: unknown }).safeParseAsync === "function"
+        ? (inputSchema as z.ZodType)
+        : z.object(inputSchema as z.ZodRawShape).passthrough();
+    const result = await schema.safeParseAsync(input);
+    if (!result.success) {
+      throw new RenToolInputError(result.error.message, result.error.issues);
+    }
+    return result.data;
+  };
+
+  function agentMessages(): AgentMessageDelivery {
+    if (!options.agentMessages) throw new Error("Agent message delivery is not configured");
+    return options.agentMessages();
+  }
+  function agentSubscriptions(): AgentSubscriptions {
+    if (!options.agentSubscriptions) throw new Error("Agent subscriptions are not configured");
+    return options.agentSubscriptions();
+  }
+  /** Settings apply to a running session, so a stored agent is resumed first, as the app does. */
+  async function loadAgentForSettings(agentId: string): Promise<void> {
+    // Reject first, like the app's settings path: a call that waits out a provider switch would
+    // otherwise land on the replacement provider's session.
+    agentManager.assertSettingsMutationAllowedDuringSwitch(agentId);
+    await ensureUnarchivedAgentLoaded(agentId, {
+      agentManager,
+      agentStorage,
+      logger: childLogger,
+    });
+  }
+  async function resolveToolAgentId(requestedId: string): Promise<string> {
+    const trimmed = requestedId.trim();
+    if (!trimmed) {
+      throw new RenToolInputError("Agent ID cannot be empty");
+    }
+
+    const liveAgents = agentManager.listAgents();
+    const liveExact = liveAgents.find((agent) => !agent.internal && agent.id === trimmed);
+    if (liveExact) {
+      return liveExact.id;
+    }
+
+    const storedRecords = await agentStorage.listActive({ includeArchived: true });
+    const knownIds = new Set<string>();
+    for (const agent of liveAgents) {
+      if (!agent.internal) {
+        knownIds.add(agent.id);
+      }
+    }
+    for (const record of storedRecords) {
+      if (!record.internal) {
+        knownIds.add(record.id);
+      }
+    }
+
+    if (knownIds.has(trimmed)) {
+      return trimmed;
+    }
+
+    const normalized = trimmed.toLowerCase();
+    if (FULL_AGENT_UUID_PATTERN.test(trimmed)) {
+      for (const id of knownIds) {
+        if (id.toLowerCase() === normalized) {
+          return id;
+        }
+      }
+      return trimmed;
+    }
+
+    const prefixMatches = Array.from(knownIds).filter((id) =>
+      id.toLowerCase().startsWith(normalized),
+    );
+    if (prefixMatches.length === 1 && prefixMatches[0]) {
+      return prefixMatches[0];
+    }
+    if (prefixMatches.length > 1) {
+      throw new RenToolInputError(
+        `Agent ID prefix "${trimmed}" is ambiguous (${formatAmbiguousAgentMatches(prefixMatches)}). Pass a longer prefix or the full agent UUID.`,
+      );
+    }
+
+    return trimmed;
+  }
+
+  const subscribedCreateGuidance = (callerCanSteer: boolean) =>
+    `You have a durable subscription to this agent and will be notified when it settles (idle with no active work or PR watches), errors, needs input, or closes while active. ${describeSubscribedUpdates(callerCanSteer)} Call unsubscribe_agent to stop receiving updates.`;
+  const UNSUBSCRIBED_CREATE_GUIDANCE =
+    "Creation acknowledged. You are not subscribed to this agent; call subscribe_agent if you want lifecycle updates, or check with get_agent_status/get_agent_activity.";
+  const TOP_LEVEL_CREATE_GUIDANCE =
+    "Creation acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.";
+
+  function createAgentGuidance(subscribed: boolean): string {
+    if (!callerAgentId) return TOP_LEVEL_CREATE_GUIDANCE;
+    return subscribed
+      ? subscribedCreateGuidance(agentManager.canSteer(callerAgentId))
+      : UNSUBSCRIBED_CREATE_GUIDANCE;
+  }
+
+  async function registerRemoteCreation(
+    name: string,
+    destination: string | undefined,
+    input: Record<string, unknown>,
+    response: RenToolResult,
+  ): Promise<{ detached: boolean; subscribed: boolean; guidance: string } | undefined> {
+    if (name !== "create_agent" || destination === options.serverId || response.isError) {
+      return undefined;
+    }
+    const detached = input.detached === true;
+    const shouldSubscribe = Boolean(
+      callerAgentId && (input.subscribe === undefined ? !detached : input.subscribe === true),
+    );
+    if (shouldSubscribe && callerAgentId) {
+      const targetAgentId = (response.structuredContent as { agentId: string }).agentId;
+      const hasInitialPrompt =
+        typeof input.initialPrompt === "string" && input.initialPrompt.trim().length > 0;
+      await agentSubscriptions().subscribe({
+        subscriberAgentId: callerAgentId,
+        targetAgentId,
+        targetServerId: destination,
+        boundToParent: !detached,
+        initiallyActive: hasInitialPrompt,
+        awaitingInitialRun: hasInitialPrompt,
+      });
+    }
+    return {
+      detached,
+      subscribed: shouldSubscribe,
+      guidance: createAgentGuidance(shouldSubscribe),
+    };
+  }
+  const localHostOperations = new Map<string, HostOperation>();
+  const tools = new Map<string, RenToolDefinition>();
+  const builtinNames = new Set<string>();
+  const hostTools = new Map([
+    ["create_agent", "createAgent"],
+    ["create_workspace", "createWorkspace"],
+    ["list_workspaces", "listWorkspaces"],
+    ["inspect_workspace", "inspectWorkspace"],
+    ["update_workspace", "updateWorkspace"],
+    ["send_agent_prompt", "sendPrompt"],
+    ["get_agent_status", "getStatus"],
+    ["get_agent_activity", "getActivity"],
+    ["list_agents", "listAgents"],
+  ] as const satisfies ReadonlyArray<readonly [string, keyof HostOperations]>);
+  const hostResolver = createHostResolver({
+    serverId: options.serverId ?? "self",
+    callerAgentId,
+    caller: () => resolveCallerAgent(),
+    callerPolicy,
+    hosts: () => {
+      if (!options.hosts) throw new Error("Connected hosts are not configured");
+      return options.hosts();
+    },
+    local: {
+      createAgent: (args, context) => localHostOperations.get("create_agent")!(args, context),
+      createWorkspace: (args, context) =>
+        localHostOperations.get("create_workspace")!(args, context),
+      listWorkspaces: (args, context) => localHostOperations.get("list_workspaces")!(args, context),
+      inspectWorkspace: (args, context) =>
+        localHostOperations.get("inspect_workspace")!(args, context),
+      updateWorkspace: (args, context) =>
+        localHostOperations.get("update_workspace")!(args, context),
+      sendPrompt: (args, context) => localHostOperations.get("send_agent_prompt")!(args, context),
+      getStatus: (args, context) => localHostOperations.get("get_agent_status")!(args, context),
+      getActivity: (args, context) => localHostOperations.get("get_agent_activity")!(args, context),
+      listAgents: (args, context) => localHostOperations.get("list_agents")!(args, context),
+    },
+  });
+  const toolsConfig: ResolvedDaemonToolsConfig = options.toolsConfig ?? {
+    enabled: true,
+    groups: normalizeDaemonToolGroups(),
+  };
+  const registerTool = (
+    name: BuiltInToolName,
+    config: RenToolConfig,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Tool handlers are schema-validated at registration boundaries.
+    handler: (input: any, context: RenToolExecutionContext) => Promise<RenToolResult>,
+  ) => {
+    builtinNames.add(name);
+    const metadata = BUILTIN_TOOL_METADATA[name];
+    if (!isToolAllowedInScope(metadata.scope, scope)) {
+      return;
+    }
+    if (scope === "agent" && !toolsConfig.enabled) {
+      return;
+    }
+    if (isBuiltInToolGroup(metadata.group) && !toolsConfig.groups[metadata.group]) {
+      return;
+    }
+    if (!isRenToolEnabled(options.renToolPolicy, name)) {
+      return;
+    }
+    const operation = hostTools.get(name as Parameters<typeof hostTools.get>[0]);
+    if (operation) {
+      localHostOperations.set(name, handler);
+      const original = config.inputSchema;
+      const selector = {
+        serverId: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Destination server ID from list_hosts; omit for this host."),
+      };
+      config = {
+        ...config,
+        inputSchema:
+          original instanceof z.ZodObject
+            ? original.extend(selector)
+            : { ...(original as z.ZodRawShape), ...selector },
+      };
+      handler = async ({ serverId, ...input }, context) => {
+        const destination = serverId ?? options.serverId;
+        const operationContext =
+          name === "send_agent_prompt" && destination !== options.serverId && callerAgentId
+            ? {
+                ...context,
+                remoteCaller: {
+                  canSteer: agentManager.canSteer(callerAgentId),
+                  isSubscribed: (resolvedAgentId: string) =>
+                    options.agentSubscriptions?.().isSubscribed({
+                      subscriberAgentId: callerAgentId,
+                      targetAgentId: resolvedAgentId,
+                      targetServerId: destination,
+                    }) ?? false,
+                },
+              }
+            : context;
+        try {
+          const response = await hostResolver.use(serverId, (host) =>
+            host[operation](input, operationContext),
+          );
+          const remoteCreateMeta = await registerRemoteCreation(name, destination, input, response);
+          return {
+            ...response,
+            structuredContent: {
+              ...(response.structuredContent as object),
+              ...remoteCreateMeta,
+              ...(destination ? { serverId: destination } : {}),
+            },
+          };
+        } catch (error) {
+          if (!options.serverId) throw error;
+          const failure = {
+            serverId: destination,
+            error: error instanceof Error ? error.message : String(error),
+            ...(error instanceof Error && "code" in error ? { code: error.code } : {}),
+            ...(error instanceof Error && "outcome" in error ? { outcome: error.outcome } : {}),
+          };
+          return {
+            isError: true,
+            content: [{ type: "text", text: JSON.stringify(failure) }],
+            structuredContent: failure,
+          };
+        }
+      };
+    }
+    tools.set(name, {
+      name,
+      title: config.title,
+      description: config.description ?? name,
+      group: metadata.group,
+      scope: metadata.scope,
+      permission: metadata.permission,
+      inputSchema: config.inputSchema,
+      outputSchema: config.outputSchema,
+      handler: handler as RenToolDefinition["handler"],
+    });
+  };
+  const toCatalog = (): RenToolCatalog => ({
+    tools,
+    getTool(name: string): RenToolDefinition | undefined {
+      return tools.get(name);
+    },
+    async executeTool(
+      name: string,
+      input: unknown,
+      context: RenToolExecutionContext = {},
+    ): Promise<RenToolResult> {
+      const tool = tools.get(name);
+      if (!tool) {
+        throw new RenToolInputError(`ren tool not found: ${name}`);
+      }
+      return tool.handler(await parseToolInput(tool, input), context);
+    },
+  });
+
+  const buildCronScheduleCadence = (input: {
+    cron: string | undefined;
+    timezone?: string;
+  }): ScheduleCadence => {
+    const expression = input.cron?.trim() ?? "";
+    if (!expression) {
+      throw new RenToolInputError("cron is required");
+    }
+    const timezone = normalizeScheduleTimeZoneArg(input.timezone);
+    return {
+      type: "cron",
+      expression,
+      ...(timezone !== undefined ? { timezone } : {}),
+    };
+  };
+
+  const buildScheduleExpiry = (expiresIn: string | undefined): string | undefined => {
+    return expiresIn === undefined
+      ? undefined
+      : new Date(Date.now() + parseDurationString(expiresIn)).toISOString();
+  };
+
+  const resolveCallerAgent = () => {
+    if (!callerAgentId) {
+      return null;
+    }
+    const parentAgent = agentManager.getAgent(callerAgentId);
+    if (!parentAgent) {
+      throw new RenToolInputError(`Parent agent ${callerAgentId} not found`);
+    }
+    return parentAgent;
+  };
+
+  const workspaceBackgroundIntent = (background: boolean | undefined) => {
+    const caller = resolveCallerAgent();
+    return {
+      background: inheritWorkspaceBackground(background, caller),
+      callerWorkspaceId: caller?.workspaceId,
+    };
+  };
+
+  const resolveCreateAgentConfig = (
+    selectedProvider: string,
+    rawSystemPrompt?: string,
+  ): Partial<AgentSessionConfig> | undefined => {
+    const inheritedConfig = resolveInheritedProviderConfig(selectedProvider);
+    const systemPrompt = rawSystemPrompt?.trim();
+    if (!inheritedConfig && !systemPrompt) {
+      return undefined;
+    }
+    return {
+      ...inheritedConfig,
+      ...(systemPrompt ? { systemPrompt } : {}),
+    };
+  };
+
+  const resolveInheritedProviderConfig = (
+    selectedProvider: string,
+  ): Pick<AgentSessionConfig, "providerOptions"> | undefined => {
+    const callerAgent = resolveCallerAgent();
+    if (callerAgent?.provider !== selectedProvider || !callerAgent.config?.providerOptions) {
+      return undefined;
+    }
+    return { providerOptions: callerAgent.config.providerOptions };
+  };
+
+  const resolveScopedCwd = (requestedCwd?: string, opts?: { required?: boolean }): string => {
+    const callerAgent = resolveCallerAgent();
+    if (callerAgent) {
+      return resolveChildAgentCwd({
+        parentCwd: callerAgent.cwd,
+        requestedCwd,
+      });
+    }
+
+    const trimmedCwd = requestedCwd?.trim();
+    if (!trimmedCwd) {
+      if (opts?.required) {
+        throw new RenToolInputError("cwd is required");
+      }
+      throw new RenToolInputError("cwd is required outside an agent-scoped session");
+    }
+
+    return expandUserPath(trimmedCwd);
+  };
+
+  async function resolveTerminalWorkspaceId(resolvedCwd: string): Promise<string> {
+    // An agent-spawned terminal belongs to the caller agent's workspace. Only if
+    // the caller has no workspace do we mint one for the cwd.
+    const callerAgent = callerAgentId ? agentManager.getAgent(callerAgentId) : null;
+    if (callerAgent?.workspaceId) {
+      return callerAgent.workspaceId;
+    }
+
+    if (!options.ensureWorkspaceForCreate) {
+      if (callerAgentId) {
+        throw new Error(
+          `Caller agent ${callerAgentId} has no workspace and workspace minting is not configured`,
+        );
+      }
+      throw new RenToolInputError("workspaceId is required outside an agent-scoped session");
+    }
+
+    return options.ensureWorkspaceForCreate(resolvedCwd);
+  }
+
+  function resolveWorkspaceIdForUpdate(requestedWorkspaceId?: string): string {
+    const explicitWorkspaceId = requestedWorkspaceId?.trim();
+    if (explicitWorkspaceId) {
+      return explicitWorkspaceId;
+    }
+
+    if (callerAgentId) {
+      const callerAgent = resolveCallerAgent();
+      if (!callerAgent?.workspaceId) {
+        throw new RenToolInputError(`Caller agent ${callerAgentId} has no current workspace`);
+      }
+      return callerAgent.workspaceId;
+    }
+    throw new RenToolInputError("workspaceId is required outside an agent-scoped session");
+  }
+
+  const buildCallerAgentScheduleConfigExtras = (
+    callerAgent: NonNullable<ReturnType<typeof resolveCallerAgent>>,
+    resolvedProvider: string,
+  ): Record<string, unknown> => {
+    return {
+      ...(callerAgent.config.thinkingOptionId
+        ? { thinkingOptionId: callerAgent.config.thinkingOptionId }
+        : {}),
+      ...(callerAgent.provider === resolvedProvider && callerAgent.config.providerOptions
+        ? { providerOptions: callerAgent.config.providerOptions }
+        : {}),
+      ...(callerAgent.config.systemPrompt ? { systemPrompt: callerAgent.config.systemPrompt } : {}),
+      ...(callerAgent.config.mcpServers ? { mcpServers: callerAgent.config.mcpServers } : {}),
+    };
+  };
+
+  const buildCallerAgentScheduleConfig = (
+    callerAgent: NonNullable<ReturnType<typeof resolveCallerAgent>>,
+    params?: { provider?: string; cwd?: string },
+  ) => {
+    const hasProviderOverride = params?.provider !== undefined;
+    const resolvedProviderModel = hasProviderOverride
+      ? resolveScheduleProviderAndModel({
+          provider: params?.provider,
+          defaultProvider: callerAgent.provider,
+        })
+      : null;
+    const resolvedProvider = resolvedProviderModel?.provider ?? callerAgent.provider;
+    let resolvedModel: string | undefined;
+    if (resolvedProviderModel?.model) {
+      resolvedModel = resolvedProviderModel.model;
+    } else if (!hasProviderOverride && callerAgent.config.model) {
+      resolvedModel = callerAgent.config.model;
+    }
+    return {
+      provider: resolvedProvider,
+      cwd: params?.cwd?.trim() ? resolveScheduleCwd(callerAgent.cwd, params.cwd) : callerAgent.cwd,
+      ...(callerAgent.currentModeId && callerAgent.provider === resolvedProvider
+        ? {
+            modeId: callerAgent.currentModeId,
+          }
+        : {}),
+      ...(resolvedModel ? { model: resolvedModel } : {}),
+      ...buildCallerAgentScheduleConfigExtras(callerAgent, resolvedProvider),
+    };
+  };
+
+  const resolveNewAgentScheduleTarget = (params?: {
+    provider?: string;
+    cwd?: string;
+    isolation?: "local" | "worktree";
+    archiveOnFinish?: boolean;
+  }) => {
+    const archiveOnFinish =
+      params?.archiveOnFinish === undefined ? {} : { archiveOnFinish: params.archiveOnFinish };
+    const callerAgent = resolveCallerAgent();
+    if (callerAgent) {
+      return {
+        type: "new-agent" as const,
+        config: {
+          ...buildCallerAgentScheduleConfig(callerAgent, params),
+          ...(params?.isolation ? { isolation: params.isolation } : {}),
+          ...archiveOnFinish,
+        },
+      };
+    }
+
+    if (!params?.provider?.trim()) {
+      throw new RenToolInputError("provider is required when target is new-agent");
+    }
+
+    const resolvedProviderModel = resolveScheduleProviderAndModel({
+      provider: params?.provider,
+      defaultProvider: params.provider,
+    });
+    return {
+      type: "new-agent" as const,
+      config: {
+        provider: resolvedProviderModel.provider,
+        cwd: params?.cwd?.trim() ? expandUserPath(params.cwd) : process.cwd(),
+        ...(resolvedProviderModel.model ? { model: resolvedProviderModel.model } : {}),
+        ...(params?.isolation ? { isolation: params.isolation } : {}),
+        ...archiveOnFinish,
+      },
+    };
+  };
+
+  async function requireScheduleTarget(id: string, type: "agent" | "new-agent") {
+    if (!scheduleService) {
+      throw new Error("Schedule service is not configured");
+    }
+    let schedule: Awaited<ReturnType<ScheduleService["inspect"]>>;
+    try {
+      schedule = await scheduleService.inspect(id);
+    } catch (error) {
+      if (error instanceof ScheduleNotFoundError || error instanceof InvalidScheduleIdError) {
+        throw new RenToolInputError(error.message);
+      }
+      throw error;
+    }
+    if (schedule.target.type !== type) {
+      throw new RenToolInputError(
+        type === "agent" ? `Heartbeat not found: ${id}` : `Schedule not found: ${id}`,
+      );
+    }
+    return schedule;
+  }
+
+  async function runScheduleAction<T>(action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    } catch (error) {
+      if (error instanceof ScheduleStateConflictError || error instanceof InvalidScheduleIdError) {
+        throw new RenToolInputError(error.message);
+      }
+      throw error;
+    }
+  }
+
+  async function requireCallerHeartbeat(id: string) {
+    if (!callerAgentId) {
+      throw new RenToolInputError("Heartbeat operations require an agent-scoped session");
+    }
+    const schedule = await requireScheduleTarget(id, "agent");
+    if (schedule.target.type !== "agent" || schedule.target.agentId !== callerAgentId) {
+      throw new RenToolInputError(`Heartbeat ${id} does not belong to caller ${callerAgentId}`);
+    }
+    return schedule;
+  }
+  const ProviderModelInputSchema = AgentProviderEnum.trim()
+    .refine((value) => value.includes("/"), {
+      message: "provider must be provider/model, for example codex/gpt-5.4",
+    })
+    .refine(
+      (value) => {
+        if (!value.includes("/")) {
+          return true;
+        }
+        try {
+          resolveRequiredProviderModel(value);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      { message: "provider must be provider/model, for example codex/gpt-5.4" },
+    );
+  const ProviderOrProviderModelInputSchema = AgentProviderEnum.trim()
+    .min(1, "provider is required")
+    .refine(
+      (value) => {
+        if (!value.includes("/")) {
+          return true;
+        }
+        try {
+          resolveRequiredProviderModel(value);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      { message: "provider must be provider or provider/model, for example codex/gpt-5.4" },
+    );
+  const CreateAgentSettingsInputSchema = z
+    .object({
+      modeId: z.string().optional().describe("Session mode to configure before the first run."),
+      thinkingOptionId: z.string().optional().describe("Thinking option ID."),
+      features: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe('Provider-specific feature values, for example { service_tier: "fast" } for Codex.'),
+      systemPrompt: z
+        .string()
+        .optional()
+        .describe("Optional system prompt applied to the new agent."),
+    })
+    .strict();
+  const UpdateAgentSettingsInputSchema = z
+    .object({
+      modeId: z.string().optional().describe("Session mode ID."),
+      model: z.string().nullable().optional().describe("Model ID. Pass null to clear."),
+      thinkingOptionId: z
+        .string()
+        .nullable()
+        .optional()
+        .describe("Thinking option ID. Pass null to clear."),
+      features: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe('Provider-specific feature values, for example { service_tier: "fast" } for Codex.'),
+    })
+    .strict();
+  const InspectProviderSettingsInputSchema = z
+    .object({
+      modeId: z.string().optional().describe("Draft session mode ID."),
+      model: z.string().optional().describe("Draft model ID."),
+      thinkingOptionId: z.string().optional().describe("Draft thinking option ID."),
+      features: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe("Draft provider feature values."),
+    })
+    .strict();
+  const commonCreateAgentFields = {
+    title: z
+      .string()
+      .trim()
+      .min(1, "Title is required")
+      .max(60, "Title must be 60 characters or fewer")
+      .describe("Short descriptive title (<= 60 chars) summarizing the agent's focus."),
+    provider: ProviderModelInputSchema.describe(
+      "Required provider/model pair, for example codex/gpt-5.4.",
+    ),
+    labels: z.record(z.string(), z.string()).optional().describe("Labels to set on the agent"),
+    settings: CreateAgentSettingsInputSchema.optional().describe(
+      "Initial runtime settings for the new agent.",
+    ),
+    initialPrompt: z
+      .string()
+      .trim()
+      .min(1, "initialPrompt is required")
+      .describe("Required first task to run immediately after creation."),
+    background: z
+      .boolean()
+      .optional()
+      .describe(
+        "Hide the agent from the UI. Inherits your visibility when omitted. Omit unless the user asks for a specific value.",
+      ),
+  };
+  const canonicalCreateAgentFields = {
+    ...commonCreateAgentFields,
+    workspaceId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Existing workspace id. Agent-scoped calls default to the caller workspace; top-level calls create a new local workspace when omitted.",
+      ),
+  };
+  const agentToAgentInputSchema = {
+    ...canonicalCreateAgentFields,
+    detached: z
+      .boolean()
+      .optional()
+      .default(false)
+      .describe(
+        "Create an independent agent with no parent link, UI nesting, or archive cascade. Defaults to false (attached subagent). Setting true flips the default for subscribe to false.",
+      ),
+    subscribe: z
+      .boolean()
+      .optional()
+      .describe(
+        "Create a durable subscription to receive updates when this agent settles (idle with no active work or PR watches), errors, needs input, or closes while active. Defaults to true for attached subagents and false when detached.",
+      ),
+  };
+  const canonicalTopLevelInputSchema = {
+    ...canonicalCreateAgentFields,
+    detached: z
+      .boolean()
+      .optional()
+      .describe("Agent-scoped only: create an independent agent with no parent link."),
+    subscribe: z
+      .boolean()
+      .optional()
+      .default(false)
+      .describe(
+        "Agent-scoped only: create a durable subscription for lifecycle updates from the created agent.",
+      ),
+  };
+  const createAgentInputSchema = z
+    .object(scope === "agent" ? agentToAgentInputSchema : canonicalTopLevelInputSchema)
+    .strict();
+  const agentToAgentCreateAgentArgsSchema = z.object(agentToAgentInputSchema).strict();
+  const canonicalTopLevelCreateAgentArgsSchema = z.object(canonicalTopLevelInputSchema).strict();
+  const commonSendAgentPromptInputSchema = {
+    agentId: AGENT_ID_INPUT_SCHEMA,
+    prompt: z.string(),
+    sessionMode: z.string().optional().describe("Optional mode to set before running the prompt."),
+  };
+  const agentToAgentSendAgentPromptInputSchema = {
+    ...commonSendAgentPromptInputSchema,
+    activeTurnBehavior: AgentActiveTurnBehaviorSchema.optional().describe(
+      'Default "steer": the message joins the running turn, or waits until the turn ends if the provider cannot steer. "queue": the message waits until the running turn ends. "interrupt": the running turn stops and a new turn starts with the message. A steer or interrupt carries earlier agent-queued messages ahead of it (never human-queued items), in order.',
+    ),
+  };
+  const topLevelSendAgentPromptInputSchema = {
+    ...commonSendAgentPromptInputSchema,
+    activeTurnBehavior: AgentActiveTurnBehaviorSchema.optional().describe(
+      'Default "interrupt": the running turn stops and a new turn starts with the prompt. "steer": the prompt joins the running turn; a provider that cannot steer interrupts the turn instead. "queue": ordinary prompts wait for the running turn to end. Some provider commands can run alongside an active turn.',
+    ),
+  };
+  const sendAgentPromptInputSchema =
+    scope === "agent" ? agentToAgentSendAgentPromptInputSchema : topLevelSendAgentPromptInputSchema;
+  const inspectProviderInputSchema = {
+    provider: ProviderOrProviderModelInputSchema.describe(
+      "Provider ID, optionally with a model ID (for example codex or codex/gpt-5.4).",
+    ),
+    cwd: z
+      .string()
+      .optional()
+      .describe("Working directory used to resolve provider feature availability."),
+    settings: InspectProviderSettingsInputSchema.optional().describe(
+      "Draft provider settings used to compute available features.",
+    ),
+  };
+  type AgentToAgentCreateAgentArgs = z.infer<typeof agentToAgentCreateAgentArgsSchema>;
+  type TopLevelCreateAgentArgs = z.infer<typeof canonicalTopLevelCreateAgentArgsSchema>;
+
+  registerTool(
+    "list_hosts",
+    {
+      title: "List hosts",
+      description: "Discover this host and registered destination hosts for fleet tools.",
+      inputSchema: {},
+      outputSchema: HostDirectorySchema.shape,
+    },
+    async () => ({
+      content: [],
+      structuredContent: ensureValidJson(await hostResolver.directory()),
+    }),
+  );
+
+  registerTool(
+    "create_workspace",
+    {
+      title: "Create workspace",
+      description:
+        "Create a workspace using an existing local checkout, a new ren-managed worktree, or a standalone ren-managed directory without a project.",
+      inputSchema: {
+        isolation: z.enum(["local", "worktree", "managed"]),
+        path: z
+          .string()
+          .optional()
+          .describe(
+            "Local directory or source checkout. Defaults to your current workspace. Local isolation adopts an existing directory and never creates one. Forbidden for managed isolation.",
+          ),
+        projectId: z
+          .string()
+          .optional()
+          .describe("Existing project id to own the workspace. Forbidden for managed isolation."),
+        title: z.string().trim().min(1).optional(),
+        background: z
+          .boolean()
+          .optional()
+          .describe(
+            "Hide the workspace from the UI. Inherits your visibility when omitted. Omit unless the user asks for a specific value.",
+          ),
+        mode: z
+          .enum(["branch-off", "checkout-branch", "checkout-pr"])
+          .optional()
+          .describe("Worktree creation mode. Defaults to branch-off."),
+        worktreeSlug: z.string().trim().min(1).optional(),
+        branchName: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe("New branch name for branch-off mode."),
+        baseBranch: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe(
+            "Base ref for branch-off mode. Defaults to the repository default branch. A bare branch name resolves remote-first (origin/<name>); pass refs/heads/<name> to branch from local commits.",
+          ),
+        branch: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe("Existing branch for checkout-branch mode."),
+        prNumber: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe("Pull request or change request number for checkout-pr mode."),
+        forge: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe("Forge for checkout-pr mode. Defaults to the source checkout."),
+        metadata: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe(
+            "Optional structured metadata to attach to the workspace (top-level JSON keys; null values are omitted). Common keys include issues (array of issue URLs or refs) and body/summary/notes; any JSON-serializable custom keys are allowed.",
+          ),
+      },
+      outputSchema: WorkspaceAutomationSummarySchema.shape,
+    },
+    async ({
+      isolation,
+      path,
+      projectId,
+      title,
+      background,
+      mode,
+      worktreeSlug,
+      branchName,
+      baseBranch,
+      branch,
+      prNumber,
+      forge,
+      metadata,
+    }) => {
+      const initialMetadata =
+        metadata !== undefined
+          ? applyRecordPatch<JsonValue>({}, validateWorkspaceMetadataPatch(metadata))
+          : undefined;
+      let workspace: PersistedWorkspaceRecord;
+      const worktreeOnlyOptions: Array<[string, unknown]> = [
+        ["mode", mode],
+        ["worktreeSlug", worktreeSlug],
+        ["branchName", branchName],
+        ["baseBranch", baseBranch],
+        ["branch", branch],
+        ["prNumber", prNumber],
+        ["forge", forge],
+      ];
+      if (isolation === "managed") {
+        assertOptionsAbsent([["path", path]], "path cannot be set when isolation is managed");
+        assertOptionsAbsent(
+          [["projectId", projectId]],
+          "projectId cannot be set when isolation is managed",
+        );
+        assertOptionsAbsent(worktreeOnlyOptions, "Worktree options require isolation worktree");
+        if (!options.createManagedDirectoryWorkspace) {
+          throw new Error("Workspace provisioning is not configured");
+        }
+        workspace = await options.createManagedDirectoryWorkspace({
+          ...(title ? { title } : {}),
+          ...workspaceBackgroundIntent(background),
+          ...(initialMetadata !== undefined ? { metadata: initialMetadata } : {}),
+        });
+      } else if (isolation === "local") {
+        const cwd = resolveScopedCwd(path, { required: true });
+        if (!(await isExistingDirectory(cwd))) {
+          throw new RenToolInputError(`Directory not found: ${cwd}`);
+        }
+        assertOptionsAbsent(worktreeOnlyOptions, "Worktree options require isolation worktree");
+        if (!options.createDirectoryWorkspace) {
+          throw new Error("Workspace provisioning is not configured");
+        }
+        workspace = await options.createDirectoryWorkspace(cwd, title, projectId, {
+          ...workspaceBackgroundIntent(background),
+          ...(initialMetadata !== undefined ? { metadata: initialMetadata } : {}),
+        });
+      } else {
+        let cwd =
+          path !== undefined || !projectId ? resolveScopedCwd(path, { required: true }) : null;
+        if (!cwd) {
+          if (!options.projectRegistry) {
+            throw new Error("Project registry is not configured");
+          }
+          cwd = await resolveWorktreeSourceCwd({ projectId }, options.projectRegistry);
+        }
+        const worktreeTarget = resolveWorkspaceWorktreeTarget({
+          mode,
+          worktreeSlug,
+          branchName,
+          baseBranch,
+          branch,
+          prNumber,
+          forge,
+        });
+        const result = await createRenWorktreeCommand(
+          {
+            renHome: options.renHome,
+            worktreesRoot: options.worktreesRoot,
+            createRenWorktreeWorkflow: options.createRenWorktree,
+          },
+          {
+            cwd,
+            ...(projectId ? { projectId } : {}),
+            ...(worktreeSlug ? { worktreeSlug } : {}),
+            ...worktreeTarget,
+            ...(title ? { title } : {}),
+            ...(initialMetadata !== undefined ? { metadata: initialMetadata } : {}),
+            ...workspaceBackgroundIntent(background),
+          },
+        );
+        if (!result.ok) {
+          throw result.cause;
+        }
+        workspace = result.createdWorktree.workspace;
+      }
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson(toWorkspaceAutomationSummary(workspace)),
+      };
+    },
+  );
+
+  let cachedAgentDirectory: AgentDirectory | undefined;
+
+  function getAgentDirectory(): AgentDirectory {
+    if (!cachedAgentDirectory) {
+      if (!options.workspaceRegistry) {
+        throw new Error("Workspace registry is not configured");
+      }
+      const workspaceRegistry = options.workspaceRegistry;
+      cachedAgentDirectory = new AgentDirectory({
+        manager: agentManager,
+        storage: agentStorage,
+        workspaces: workspaceRegistry,
+        resolveProjectPlacement: async (workspaceId) => {
+          const workspace = await workspaceRegistry.get(workspaceId);
+          if (!workspace) return null;
+          if (!workspace.projectId) return null;
+          const project = await options.projectRegistry?.get(workspace.projectId);
+          if (!project) return null;
+          const snapshot = options.workspaceRuntimeStore?.get(workspace.cwd);
+          return {
+            projectKey: project.projectId,
+            projectName: resolveProjectDisplayName(project),
+            workspaceName: resolveWorkspaceDisplayName(workspace),
+            checkout: checkoutFromPersistedWorkspacePlacement({
+              workspace,
+              fallbackBranch: snapshot?.git.currentBranch ?? null,
+              fallbackWorktreeRoot: snapshot?.git.repoRoot,
+            }),
+          };
+        },
+        projectLive: (agent) =>
+          projectLiveAgentSnapshot({ agentManager, agentStorage, logger: childLogger }, agent),
+        projectStored: (record) =>
+          projectStoredAgentSnapshot({ agentManager, providerSnapshotManager }, record),
+        isStoredProviderAvailable: (record) =>
+          isStoredAgentProviderAvailable(
+            record,
+            new Set(providerSnapshotManager.listRegisteredProviderIds()),
+          ),
+      });
+    }
+    return cachedAgentDirectory;
+  }
+
+  function getWorkspaceDirectory(): WorkspaceDirectory {
+    if (!options.workspaceRegistry) {
+      throw new Error("Workspace registry is not configured");
+    }
+    const workspaceRegistry = options.workspaceRegistry;
+    const agentDirectory = getAgentDirectory();
+    return new WorkspaceDirectory({
+      logger: childLogger,
+      projectRegistry: options.projectRegistry ?? { list: async () => [], get: async () => null },
+      workspaceRegistry,
+      getArchivingAt: options.getArchivingAt ?? (() => null),
+      listAgentPayloads: (workspaceIds) =>
+        agentDirectory.list({
+          workspaceIds,
+          includeBackground: true,
+          includeAncestors: true,
+        }),
+      workspaceLastUserMessageTimes: (workspaceIds) =>
+        agentDirectory.workspaceLastUserMessageTimes(workspaceIds),
+      listProviderSubagentActivity: async () =>
+        typeof agentManager.listProviderSubagentActivity === "function"
+          ? agentManager.listProviderSubagentActivity()
+          : [],
+      resolveWorkspaceName: (workspace, nameOptions) =>
+        resolveWorkspaceDescriptorName({
+          workspace,
+          includeGitData: nameOptions.includeGitData,
+          snapshot: options.workspaceRuntimeStore?.get(workspace.cwd),
+        }),
+      resolveWorkspaceBranch: (workspace) =>
+        options.workspaceRuntimeStore?.get(workspace.cwd)?.git.currentBranch ??
+        workspace.branch ??
+        null,
+      buildWorkspaceDescriptor: async ({ workspace, projectRecord, includeGitData }) => {
+        const resolvedProjectRecord =
+          projectRecord ??
+          (workspace.projectId ? await options.projectRegistry?.get(workspace.projectId) : null) ??
+          null;
+        return projectWorkspaceDescriptorRecord({
+          workspace,
+          resolvedProjectRecord,
+          snapshot: options.workspaceRuntimeStore?.get(workspace.cwd),
+          includeGitData,
+        });
+      },
+    });
+  }
+
+  registerTool(
+    "list_workspaces",
+    {
+      title: "List workspaces",
+      description:
+        "List active workspaces as compact summaries. Supports search query, projectId, and cwd filtering, bounded by limit (default 20, max 100).",
+      inputSchema: {
+        query: z
+          .string()
+          .optional()
+          .describe(
+            "Search query ranked across workspace name, title, branch, project, directory path, workspaceId, labels, and metadata.",
+          ),
+        projectId: z.string().min(1).optional().describe("Filter to an exact project ID."),
+        cwd: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Filter to exact or descendant directory path (expands leading ~)."),
+        includeBackground: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Include background workspaces (defaults to false)."),
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .max(100)
+          .optional()
+          .default(20)
+          .describe("Maximum number of workspaces to return (default 20, max 100)."),
+      },
+      outputSchema: {
+        workspaces: z.array(WorkspaceDiscoveryItemSchema),
+        totalCount: z.number().int().nonnegative(),
+        hasMore: z.boolean(),
+      },
+    },
+    async ({ query, projectId, cwd, includeBackground = false, limit = 20 }) => {
+      const result = await getWorkspaceDirectory().queryWorkspaces({
+        query: query?.trim() || undefined,
+        projectId: projectId?.trim() || undefined,
+        cwd: cwd?.trim() || undefined,
+        includeBackground,
+        limit,
+      });
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          workspaces: result.workspaces.map(toWorkspaceMcpListItem),
+          totalCount: result.totalCount,
+          hasMore: result.hasMore,
+        }),
+      };
+    },
+  );
+
+  registerTool(
+    "inspect_workspace",
+    {
+      title: "Inspect workspace",
+      description:
+        "Inspect a single active workspace in full detail, including metadata, branches, labels, status, and timestamps. Omit workspaceId on the local host to inspect your current workspace.",
+      inputSchema: {
+        workspaceId: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe(
+            "Workspace ID to inspect. Omit on the local host to inspect your current workspace.",
+          ),
+      },
+      outputSchema: WorkspaceInspectPayloadSchema.shape,
+    },
+    async ({ workspaceId: requestedWorkspaceId }) => {
+      const workspaceId = resolveWorkspaceIdForUpdate(requestedWorkspaceId);
+      const workspace = await getWorkspaceDirectory().getWorkspace(workspaceId);
+      if (!workspace) {
+        throw new RenToolInputError(`Workspace ${workspaceId} not found`);
+      }
+      return {
+        content: [],
+        structuredContent: ensureValidJson(toWorkspaceMcpInspectPayload(workspace)),
+      };
+    },
+  );
+
+  registerTool(
+    "archive_workspace",
+    {
+      title: "Archive workspace",
+      description:
+        "Archive a workspace. If archiving would delete or interrupt something, the call fails and lists the warnings without changing anything. Report them to the user. Pass force: true only when the user agreed or the work is known to be disposable.",
+      inputSchema: { workspaceId: z.string().min(1), force: z.boolean().optional() },
+      outputSchema: {
+        workspaceId: z.string(),
+        archivedAgentIds: z.array(z.string()),
+        removedDirectory: z.boolean(),
+        directoryLeftBehind: z.object({ path: z.string(), reason: z.string() }).optional(),
+      },
+    },
+    async ({ workspaceId, force }) => {
+      if (!options.listActiveWorkspaces) {
+        throw new Error("Active workspace lister is required to archive workspaces");
+      }
+      const workspace = await requireActiveWorkspaceForArchive(
+        { listActiveWorkspaces: options.listActiveWorkspaces },
+        workspaceId,
+      );
+      const workspaceArchive = options.createWorkspaceArchive
+        ? options.createWorkspaceArchive({ sessionLogger: childLogger })
+        : createWorkspaceArchive(
+            archiveWorktreeDependencies(options, {
+              agentManager,
+              agentStorage,
+              terminalManager: terminalManager ?? null,
+              logger: childLogger,
+            }),
+          );
+      const result = await workspaceArchive.archive({
+        requestId: "mcp:archive_workspace",
+        force,
+        ...(callerAgentId ? { actorAgentId: callerAgentId } : {}),
+        scope: { kind: "workspace", workspaceId: workspace.workspaceId },
+      });
+      if (result.status === "blocked") {
+        const message = [
+          "Archive blocked:",
+          ...result.warnings.map((warning) => `- ${warning.message}`),
+          "Nothing was changed.",
+        ].join("\n");
+        return {
+          isError: true,
+          content: [{ type: "text", text: message }],
+          structuredContent: ensureValidJson({
+            workspaceId,
+            blocked: true,
+            warnings: result.warnings,
+            error: message,
+          }),
+        };
+      }
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          workspaceId,
+          archivedAgentIds: result.archivedAgentIds,
+          removedDirectory: result.removedDirectory,
+          ...(result.directoryLeftBehind
+            ? { directoryLeftBehind: result.directoryLeftBehind }
+            : {}),
+        }),
+      };
+    },
+  );
+
+  registerTool(
+    "create_agent",
+    {
+      title: "Create agent",
+      description:
+        "Create an agent. Agent-scoped creation defaults to your workspace, attaches it as your subagent, and creates a durable subscription so you hear when it settles (idle with no active work or PR watches), errors, needs input, or closes while active. Pass detached=true to create an independent agent with no parent link or archive cascade (defaults subscribe to false). Top-level creation without workspaceId creates a new local workspace. Requires provider/model (for example codex/gpt-5.4) and an initial prompt. For a different provider, set settings.modeId from inspect_provider; omission is accepted for targets with no modes and for unattended execution supported by the target. Do not guess; call list_providers and list_models first if uncertain.",
+      inputSchema: createAgentInputSchema,
+      outputSchema: {
+        agentId: z.string(),
+        type: AgentProviderEnum,
+        status: AgentStatusEnum,
+        cwd: z.string(),
+        workspaceId: z.string().optional(),
+        currentModeId: z.string().nullable(),
+        availableModes: z.array(ProviderModeSchema),
+        detached: z.boolean().optional(),
+        subscribed: z.boolean().optional(),
+        guidance: z.string().optional(),
+      },
+    },
+    async (args: unknown) => {
+      const resolvedArgs = await resolveCreateAgentToolArgs(args);
+      const { parsedArgs } = resolvedArgs;
+      const settings = parsedArgs.settings ?? {};
+      const detached = resolvedArgs.detached;
+      const subscribe =
+        resolvedArgs.kind === "agent-scoped" ? (parsedArgs.subscribe ?? !detached) : false;
+      const selectedProvider = resolveRequiredProviderModel(parsedArgs.provider).provider;
+      const createConfig = resolveCreateAgentConfig(selectedProvider, settings.systemPrompt);
+      callerPolicy.assertMutableLabels(parsedArgs.labels);
+      const { snapshot } = await createAgentCommand(
+        {
+          agentManager,
+          agentStorage,
+          agentSubscriptions: options.agentSubscriptions?.(),
+          logger: childLogger,
+          renHome: options.renHome,
+          worktreesRoot: options.worktreesRoot,
+          terminalManager,
+          providerSnapshotManager,
+          createRenWorktree: options.createRenWorktree,
+          ...(options.ensureWorkspaceForCreate
+            ? { ensureWorkspaceForCreate: options.ensureWorkspaceForCreate }
+            : {}),
+        },
+        {
+          kind: "mcp",
+          provider: parsedArgs.provider,
+          title: parsedArgs.title,
+          initialPrompt: parsedArgs.initialPrompt,
+          config: createConfig,
+          cwd: resolvedArgs.cwd,
+          workspaceId: resolvedArgs.workspaceId,
+          thinking: settings.thinkingOptionId,
+          providerOptions: settings.features,
+          labels: {
+            ...parsedArgs.labels,
+            ...(callerAgentId && !detached && options.serverId
+              ? { "ren.parent-server-id": options.serverId }
+              : {}),
+          },
+          mode: settings.modeId,
+          promptFailure: "throw",
+          subscribe,
+          background: parsedArgs.background,
+          detached,
+          callerAgentId,
+        },
+      );
+
+      // Return immediately for async creation.
+      const currentSnapshot = agentManager.getAgent(snapshot.id) ?? snapshot;
+      const subscribed = Boolean(callerAgentId && subscribe);
+      const guidance = createAgentGuidance(subscribed);
+      const response = {
+        content: [],
+        structuredContent: ensureValidJson({
+          agentId: currentSnapshot.id,
+          type: snapshot.provider,
+          status: currentSnapshot.lifecycle,
+          cwd: currentSnapshot.cwd,
+          ...(currentSnapshot.workspaceId ? { workspaceId: currentSnapshot.workspaceId } : {}),
+          currentModeId: currentSnapshot.currentModeId,
+          availableModes: currentSnapshot.availableModes,
+          detached,
+          subscribed,
+          ...(guidance ? { guidance } : {}),
+        }),
+      };
+      return response;
+    },
+  );
+
+  type ResolvedCreateAgentToolArgs =
+    | {
+        kind: "agent-scoped";
+        parsedArgs: AgentToAgentCreateAgentArgs;
+        detached: boolean;
+        cwd: string | undefined;
+        workspaceId: string | undefined;
+      }
+    | {
+        kind: "top-level";
+        parsedArgs: TopLevelCreateAgentArgs;
+        detached: boolean;
+        cwd: string | undefined;
+        workspaceId: string | undefined;
+      };
+
+  async function resolveCreateAgentToolArgs(args: unknown): Promise<ResolvedCreateAgentToolArgs> {
+    if (callerAgentId) {
+      const parsed = parseToolArguments(agentToAgentCreateAgentArgsSchema, args);
+      const { cwd, workspaceId } = await resolveCreateAgentWorkspace(parsed.workspaceId, {
+        prompt: parsed.initialPrompt,
+      });
+      return {
+        kind: "agent-scoped",
+        parsedArgs: parsed,
+        detached: parsed.detached,
+        cwd,
+        workspaceId,
+      };
+    }
+    const parsedArgs = parseToolArguments(canonicalTopLevelCreateAgentArgsSchema, args);
+    const { cwd, workspaceId } = await resolveCreateAgentWorkspace(
+      parsedArgs.workspaceId,
+      { prompt: parsedArgs.initialPrompt },
+    );
+    return {
+      kind: "top-level",
+      parsedArgs,
+      detached: parsedArgs.detached ?? false,
+      cwd,
+      workspaceId,
+    };
+  }
+
+  async function resolveCreateAgentWorkspace(
+    workspaceId?: string,
+    firstAgentContext?: FirstAgentContext,
+  ): Promise<{
+    cwd: string | undefined;
+    workspaceId: string;
+  }> {
+    if (workspaceId) {
+      if (!options.listActiveWorkspaces) {
+        throw new Error("Workspace lookup is not configured");
+      }
+      const existingWorkspace = (await options.listActiveWorkspaces()).find(
+        (candidate) => candidate.workspaceId === workspaceId,
+      );
+      if (!existingWorkspace) {
+        throw new RenToolInputError(`Workspace ${workspaceId} not found`);
+      }
+      const { cwd } = existingWorkspace;
+      return { cwd, workspaceId };
+    }
+    if (!callerAgentId) {
+      if (!options.ensureWorkspaceForCreate) {
+        throw new Error("Workspace creation is not configured");
+      }
+      const cwd = process.cwd();
+      return {
+        cwd,
+        workspaceId: await options.ensureWorkspaceForCreate(
+          cwd,
+          firstAgentContext,
+          workspaceBackgroundIntent(undefined),
+        ),
+      };
+    }
+    const caller = resolveCallerAgent();
+    if (!caller?.workspaceId) {
+      throw new RenToolInputError(`Caller agent ${callerAgentId} has no current workspace`);
+    }
+    return { cwd: undefined, workspaceId: caller.workspaceId };
+  }
+
+  const subscribedPromptGuidance = (callerCanSteer: boolean) =>
+    `You are subscribed to this agent and will be notified when it settles, errors, needs input, or closes while active. ${describeSubscribedUpdates(callerCanSteer)}`;
+  const promptSubscriptionGuidance = (subscribed: boolean, subscriberAgentId: string) =>
+    subscribed
+      ? subscribedPromptGuidance(agentManager.canSteer(subscriberAgentId))
+      : UNSUBSCRIBED_PROMPT_GUIDANCE;
+  const UNSUBSCRIBED_PROMPT_GUIDANCE =
+    "You are not subscribed to this agent and will not be notified automatically. Call subscribe_agent if you want lifecycle updates.";
+
+  async function assertQueueRecipientExists(agentId: string): Promise<void> {
+    if (!agentManager.getAgent(agentId) && !(await agentStorage.get(agentId))) {
+      throw new RenToolInputError(`Agent ${agentId} not found`);
+    }
+  }
+
+  registerTool(
+    "send_agent_prompt",
+    {
+      title: "Send agent prompt",
+      description:
+        scope === "agent"
+          ? "Send a message to another agent. The response returns at once without changing your subscriptions and reports `subscribed: true | false`. Its guidance says whether the message steers the running turn, waits for it to end, or interrupts it, and whether you will be notified automatically (call subscribe_agent if you are not subscribed and want lifecycle updates). By default activeTurnBehavior is steer (or queue if the provider cannot steer); pass queue to wait for turn end. The recipient reads your messages in the order you sent them. ren supplies caller identity."
+          : "Send a prompt to an agent. With activeTurnBehavior queue, ordinary prompts wait for a running turn to end. Some provider commands can run alongside an active turn. The default is interrupt.",
+      inputSchema: sendAgentPromptInputSchema,
+      outputSchema: {
+        success: z.boolean(),
+        disposition: z.enum(["turn_started", "out_of_band", "steered"]).optional(),
+        deliveryStatus: z.literal("queued").optional(),
+        messageId: z.string().optional(),
+        activeTurnBehavior: AgentActiveTurnBehaviorSchema.optional(),
+        status: AgentStatusEnum,
+        subscribed: z.boolean().optional(),
+        guidance: z.string().optional(),
+      },
+    },
+    async ({ agentId: requestedAgentId, prompt, sessionMode, activeTurnBehavior }) => {
+      const agentId = await resolveToolAgentId(requestedAgentId);
+      const useQueue = Boolean(callerAgentId) || activeTurnBehavior === "queue";
+      if (useQueue) await assertQueueRecipientExists(agentId);
+      if (sessionMode !== undefined) {
+        await callerPolicy.assertSelfWithinCeiling({ agentId, modeId: sessionMode });
+      }
+      const messageId = callerAgentId ? randomUUID() : undefined;
+      const subscribed = callerAgentId
+        ? (options.agentSubscriptions?.().isSubscribed({
+            subscriberAgentId: callerAgentId,
+            targetAgentId: agentId,
+          }) ?? false)
+        : false;
+      function formatQueuedResponse(receipt: AgentMessageReceipt) {
+        const baseGuidance = callerAgentId ? receipt.guidance : TOP_LEVEL_QUEUED_PROMPT_GUIDANCE;
+        const guidance = callerAgentId
+          ? `${baseGuidance} ${promptSubscriptionGuidance(subscribed, callerAgentId)}`
+          : baseGuidance;
+        return {
+          content: [],
+          structuredContent: {
+            success: true,
+            deliveryStatus: receipt.status,
+            messageId: receipt.messageId,
+            activeTurnBehavior: receipt.activeTurnBehavior,
+            status: agentManager.getAgent(agentId)?.lifecycle ?? "idle",
+            subscribed,
+            guidance,
+          },
+        };
+      }
+
+      if (useQueue) {
+        const receipt = await agentMessages().enqueue({
+          recipientId: agentId,
+          messageId,
+          text: prompt,
+          source: callerAgentId
+            ? {
+                kind: "agent-message",
+                agentId: callerAgentId,
+                title: await resolveLocalSenderTitle(callerAgentId, agentManager, agentStorage),
+              }
+            : undefined,
+          sessionMode,
+          activeTurnBehavior: activeTurnBehavior ?? "steer",
+        });
+        return formatQueuedResponse(receipt);
+      }
+
+      const dispatch = await sendPromptToAgent({
+        agentMessages: agentMessages(),
+        agentManager,
+        agentStorage,
+        agentId,
+        prompt,
+        source: undefined,
+        sessionMode,
+        activeTurnBehavior,
+        logger: childLogger,
+      }).catch((error) => {
+        if (error instanceof AgentNotFoundError) {
+          throw new RenToolInputError(error.message);
+        }
+        throw error;
+      });
+
+      // Return once the provider has accepted the turn, so the status reports it running.
+      if (dispatch.disposition === "queued") {
+        return formatQueuedResponse(dispatch.receipt);
+      }
+      const { disposition } = dispatch;
+      if (dispatch.disposition === "turn_started") {
+        await waitForAgentRunStartWithTimeout(agentManager, agentId, dispatch.started);
+      }
+      const currentSnapshot = agentManager.getAgent(agentId);
+
+      const responseData = {
+        success: true,
+        disposition,
+        status: currentSnapshot?.lifecycle ?? "idle",
+        subscribed,
+        guidance: callerAgentId
+          ? `Dispatch acknowledged. ${promptSubscriptionGuidance(subscribed, callerAgentId)}`
+          : "Dispatch acknowledged. Observe completion using get_agent_status/get_agent_activity or SDK/RPC subscriptions and wait APIs.",
+      };
+      const validJson = ensureValidJson(responseData);
+
+      const response = {
+        content: [],
+        structuredContent: validJson,
+      };
+      return response;
+    },
+  );
+
+  function isLocalSubscribeTargetActive(
+    agentId: string,
+    targetStatus: z.infer<typeof AgentStatusEnum>,
+    targetWaitingOn: number,
+  ): boolean {
+    return (
+      agentManager.hasInFlightRun(agentId) ||
+      targetStatus === "running" ||
+      targetStatus === "initializing" ||
+      targetWaitingOn > 0 ||
+      agentManager.hasPendingWakeup(agentId) ||
+      agentManager.hasPendingPermissions(agentId) ||
+      (options.agentMessages?.().hasPending(agentId) ?? false)
+    );
+  }
+
+  async function resolveLocalSubscribeTarget(
+    requestedAgentId: string,
+    subscriberId: string,
+  ): Promise<{
+    resolvedAgentId: string;
+    targetStatus: z.infer<typeof AgentStatusEnum>;
+    targetWaitingOn: number;
+    initiallyActive: boolean;
+    initialSettledTurnId: string | null | undefined;
+  }> {
+    const resolvedAgentId = await resolveToolAgentId(requestedAgentId);
+    if (resolvedAgentId === subscriberId) {
+      throw new RenToolInputError("An agent cannot subscribe to itself");
+    }
+    const live = agentManager.getAgent(resolvedAgentId);
+    const stored = await agentStorage.get(resolvedAgentId);
+    if (!live && !stored) {
+      throw new RenToolInputError(`Agent ${requestedAgentId} not found`);
+    }
+    if (stored?.archivedAt) {
+      throw new RenToolInputError(`Agent ${resolvedAgentId} is archived`);
+    }
+    const targetStatus = live ? live.lifecycle : (stored!.lastStatus ?? "closed");
+    const targetWaitingOn = agentManager.getAgentWaitingOn(resolvedAgentId);
+    const initiallyActive = isLocalSubscribeTargetActive(
+      resolvedAgentId,
+      targetStatus,
+      targetWaitingOn,
+    );
+    const settledTurnId = live?.lastSettledTurnId ?? stored?.lastSettledTurnId ?? null;
+    const initialSettledTurnId = initiallyActive ? undefined : (settledTurnId ?? "settled:initial");
+    return {
+      resolvedAgentId,
+      targetStatus,
+      targetWaitingOn,
+      initiallyActive,
+      initialSettledTurnId,
+    };
+  }
+
+  async function resolveRemoteSubscribeTarget(
+    requestedAgentId: string,
+    targetServerId: string,
+  ): Promise<{
+    resolvedAgentId: string;
+    targetStatus: z.infer<typeof AgentStatusEnum>;
+    targetWaitingOn: number;
+    initiallyActive: boolean;
+    initialSettledTurnId: string | null | undefined;
+  }> {
+    if (!options.hosts) {
+      throw new Error("Connected hosts are not configured");
+    }
+    const remote = await options.hosts().use(targetServerId, async (client) => {
+      const entry = await client.fetchAgent(requestedAgentId);
+      return entry?.agent ?? null;
+    });
+    if (!remote) {
+      throw new RenToolInputError(`Agent ${requestedAgentId} not found`);
+    }
+    if (remote.archivedAt) {
+      throw new RenToolInputError(`Agent ${remote.id} is archived`);
+    }
+    const targetWaitingOn = remote.waitingOn ?? 0;
+    // COMPAT(localWaitingOn): added in v0.22.0, remove after 2027-06-14 once connected-host floor >= v0.22.0.
+    const remoteLocalWaitingOn = remote.localWaitingOn ?? targetWaitingOn;
+    const initiallyActive =
+      remote.status === "running" ||
+      remote.status === "initializing" ||
+      remoteLocalWaitingOn > 0 ||
+      remote.pendingPermissions.length > 0;
+    let initialSettledTurnId: string | undefined;
+    if (!initiallyActive) {
+      initialSettledTurnId = remote.updatedAt ? `remote:${remote.updatedAt}` : "settled:initial";
+    }
+    return {
+      resolvedAgentId: remote.id,
+      targetStatus: remote.status,
+      targetWaitingOn,
+      initiallyActive,
+      initialSettledTurnId,
+    };
+  }
+
+  registerTool(
+    "subscribe_agent",
+    {
+      title: "Subscribe to agent",
+      description:
+        "Create or keep a durable subscription to another agent so you are notified whenever it settles (idle with no active work or PR watches), errors, needs input, or closes while active. Idempotent. Supports local and remote hosts via serverId.",
+      inputSchema: {
+        agentId: AGENT_ID_INPUT_SCHEMA,
+        serverId: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Destination server ID from list_hosts; omit for this host."),
+      },
+      outputSchema: {
+        subscription: z.object({
+          agentId: z.string(),
+          serverId: z.string().optional(),
+          boundToParent: z.boolean(),
+          createdAt: z.string(),
+        }),
+        targetStatus: AgentStatusEnum,
+        targetWaitingOn: z.number().int().nonnegative(),
+        guidance: z.string(),
+      },
+    },
+    async ({ agentId: requestedAgentId, serverId }) => {
+      if (!callerAgentId) {
+        throw new RenToolInputError("subscribe_agent requires an agent-scoped session");
+      }
+      const isRemote = Boolean(serverId && serverId !== options.serverId);
+      const target = isRemote
+        ? await resolveRemoteSubscribeTarget(requestedAgentId, serverId!)
+        : await resolveLocalSubscribeTarget(requestedAgentId, callerAgentId);
+
+      const record = await agentSubscriptions().subscribe({
+        subscriberAgentId: callerAgentId,
+        targetAgentId: target.resolvedAgentId,
+        targetServerId: isRemote ? serverId! : null,
+        initiallyActive: target.initiallyActive,
+        awaitingInitialRun: false,
+        ...(target.initialSettledTurnId !== undefined
+          ? { initialSettledTurnId: target.initialSettledTurnId }
+          : {}),
+      });
+
+      const guidance = target.initiallyActive
+        ? "Subscribed. This agent is currently active; you will be notified when it settles, errors, needs input, or closes. Call unsubscribe_agent to stop receiving updates."
+        : "Subscribed. This agent is currently idle; you will be notified on future turns when it settles, errors, needs input, or closes while active. Call unsubscribe_agent to stop receiving updates.";
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          subscription: {
+            agentId: record.targetAgentId,
+            ...(record.targetServerId ? { serverId: record.targetServerId } : {}),
+            boundToParent: record.boundToParent,
+            createdAt: record.createdAt,
+          },
+          targetStatus: target.targetStatus,
+          targetWaitingOn: target.targetWaitingOn,
+          guidance,
+        }),
+      };
+    },
+  );
+
+  registerTool(
+    "unsubscribe_agent",
+    {
+      title: "Unsubscribe from agent",
+      description:
+        "Remove your durable subscription to another agent. Idempotent; succeeds even if already unsubscribed or if the target host is offline.",
+      inputSchema: {
+        agentId: AGENT_ID_INPUT_SCHEMA,
+        serverId: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Destination server ID from list_hosts; omit for this host."),
+      },
+      outputSchema: {
+        unsubscribed: z.boolean(),
+        agentId: z.string(),
+        serverId: z.string().optional(),
+      },
+    },
+    async ({ agentId: requestedAgentId, serverId }) => {
+      if (!callerAgentId) {
+        throw new RenToolInputError("unsubscribe_agent requires an agent-scoped session");
+      }
+      const trimmed = requestedAgentId.trim();
+      if (!trimmed) {
+        throw new RenToolInputError("Agent ID cannot be empty");
+      }
+      const isRemote = Boolean(serverId && serverId !== options.serverId);
+      const targetServerId = isRemote ? serverId! : null;
+      let resolvedAgentId = trimmed;
+      const existing = await agentSubscriptions().listBySubscriber(callerAgentId);
+      const scoped = existing.filter((entry) => (entry.serverId ?? null) === targetServerId);
+      const exactSub = scoped.find((entry) => entry.agentId === trimmed);
+      if (exactSub) {
+        resolvedAgentId = exactSub.agentId;
+      } else {
+        const lower = trimmed.toLowerCase();
+        const prefixSubs = scoped.filter((entry) => entry.agentId.toLowerCase().startsWith(lower));
+        if (prefixSubs.length === 1 && prefixSubs[0]) {
+          resolvedAgentId = prefixSubs[0].agentId;
+        } else if (prefixSubs.length > 1) {
+          throw new RenToolInputError(
+            `Agent ID prefix "${trimmed}" is ambiguous (${formatAmbiguousAgentMatches(prefixSubs.map((s) => s.agentId))}). Pass a longer prefix or the full agent UUID.`,
+          );
+        } else if (!isRemote) {
+          resolvedAgentId = await resolveToolAgentId(trimmed);
+        }
+      }
+
+      const unsubscribed = await agentSubscriptions().unsubscribe({
+        subscriberAgentId: callerAgentId,
+        targetAgentId: resolvedAgentId,
+        targetServerId,
+      });
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          unsubscribed,
+          agentId: resolvedAgentId,
+          ...(targetServerId ? { serverId: targetServerId } : {}),
+        }),
+      };
+    },
+  );
+
+  registerTool(
+    "list_agent_subscriptions",
+    {
+      title: "List agent subscriptions",
+      description:
+        "List all active durable agent subscriptions owned by this agent across all hosts.",
+      inputSchema: {},
+      outputSchema: {
+        subscriptions: z.array(
+          z.object({
+            agentId: z.string(),
+            serverId: z.string().optional(),
+            title: z.string().optional(),
+            targetStatus: AgentStatusEnum.optional(),
+            targetWaitingOn: z.number().int().nonnegative().optional(),
+            boundToParent: z.boolean(),
+            createdAt: z.string(),
+          }),
+        ),
+      },
+    },
+    async () => {
+      if (!callerAgentId) {
+        throw new RenToolInputError("list_agent_subscriptions requires an agent-scoped session");
+      }
+      const subscriptions = await agentSubscriptions().listBySubscriber(callerAgentId);
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ subscriptions }),
+      };
+    },
+  );
+
+  // Match the WebSocket snapshot: idle agents can still own background work.
+  function projectLiveAgent(agent: ManagedAgent) {
+    return projectLiveAgentSnapshot({ agentManager, agentStorage, logger: childLogger }, agent);
+  }
+
+  function projectStoredAgent(record: StoredAgentRecord) {
+    return projectStoredAgentSnapshot({ agentManager, providerSnapshotManager }, record);
+  }
+
+  registerTool(
+    "get_agent_status",
+    {
+      title: "Get agent status",
+      description:
+        "Return the latest snapshot for an agent, including lifecycle state, capabilities, and pending permissions.",
+      inputSchema: {
+        agentId: AGENT_ID_INPUT_SCHEMA,
+      },
+      outputSchema: {
+        status: AgentStatusEnum,
+        snapshot: AgentSnapshotPayloadSchema,
+      },
+    },
+    async ({ agentId: requestedAgentId }) => {
+      const agentId = await resolveToolAgentId(requestedAgentId);
+      const snapshot = agentManager.getAgent(agentId);
+      if (snapshot) {
+        const structuredSnapshot = await projectLiveAgent(snapshot);
+        return {
+          content: [],
+          structuredContent: ensureValidJson({
+            status: snapshot.lifecycle,
+            snapshot: structuredSnapshot,
+          }),
+        };
+      }
+
+      const record = await agentStorage.get(agentId);
+      if (!record || record.internal) {
+        throw new RenToolInputError(`Agent ${agentId} not found`);
+      }
+
+      const structuredSnapshot = projectStoredAgent(record);
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          status: structuredSnapshot.status,
+          snapshot: structuredSnapshot,
+        }),
+      };
+    },
+  );
+
+  registerTool(
+    "list_agents",
+    {
+      title: "List agents",
+      description:
+        "List recent agents as compact summaries across the host. Supports search query, workspaceId, cwd, statuses, and labels filtering, bounded by limit (default 20, max 100).",
+      inputSchema: {
+        query: z
+          .string()
+          .optional()
+          .describe(
+            "Search query ranked across title, ID, directory path, workspace name, branch, project name, and provider/model.",
+          ),
+        workspaceId: z.string().min(1).optional().describe("Filter to an exact workspace ID."),
+        cwd: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Filter to exact or descendant directory path (expands leading ~)."),
+        statuses: z.array(AgentStatusEnum).optional().describe("Filter by agent lifecycle status."),
+        labels: z
+          .record(z.string(), z.string())
+          .optional()
+          .describe("Filter by exact label key=value pairs."),
+        includeArchived: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Include archived agents (defaults to false)."),
+        includeBackground: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe(
+            "Include background agents and agents in background workspaces (defaults to false).",
+          ),
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .max(100)
+          .optional()
+          .default(20)
+          .describe("Maximum number of agents to return (default 20, max 100)."),
+      },
+      outputSchema: {
+        agents: z.array(AgentDiscoveryItemSchema),
+        totalCount: z.number().int().nonnegative(),
+        hasMore: z.boolean(),
+      },
+    },
+    async ({
+      query,
+      workspaceId,
+      cwd,
+      statuses,
+      labels,
+      includeArchived = false,
+      includeBackground = false,
+      limit = 20,
+    }) => {
+      const result = await getAgentDirectory().queryAgents({
+        query: query?.trim() || undefined,
+        order: "attention",
+        workspaceId: workspaceId?.trim() || undefined,
+        cwd: cwd?.trim() || undefined,
+        statuses,
+        labels,
+        includeArchived,
+        includeBackground,
+        limit,
+      });
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          agents: result.entries.map((entry) => toAgentMcpListItem(entry.agent)),
+          totalCount: result.totalCount,
+          hasMore: result.hasMore,
+        }),
+      };
+    },
+  );
+
+  registerTool(
+    "cancel_agent",
+    {
+      title: "Cancel agent run",
+      description: "Abort the agent's current run but keep the agent alive for future tasks.",
+      inputSchema: {
+        agentId: AGENT_ID_INPUT_SCHEMA,
+      },
+      outputSchema: {
+        success: z.boolean(),
+      },
+    },
+    async ({ agentId: requestedAgentId }) => {
+      const agentId = await resolveToolAgentId(requestedAgentId);
+      const { cancelled } = await cancelAgentRunCommand(
+        { agentManager, agentStorage, logger: childLogger },
+        agentId,
+      );
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: cancelled }),
+      };
+    },
+  );
+
+  registerTool(
+    "archive_agent",
+    {
+      title: "Archive agent",
+      description:
+        "Archive an agent (soft-delete). The agent is interrupted if running and removed from the active list.",
+      inputSchema: {
+        agentId: AGENT_ID_INPUT_SCHEMA,
+      },
+      outputSchema: {
+        success: z.boolean(),
+      },
+    },
+    async ({ agentId: requestedAgentId }) => {
+      const agentId = await resolveToolAgentId(requestedAgentId);
+      await archiveAgentCommand(
+        {
+          agentManager,
+          agentStorage,
+          logger: childLogger,
+        },
+        agentId,
+        callerAgentId ? { actorAgentId: callerAgentId } : undefined,
+      );
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: true }),
+      };
+    },
+  );
+
+  registerTool(
+    "kill_agent",
+    {
+      title: "Kill agent",
+      description: "Terminate an agent session permanently.",
+      inputSchema: {
+        agentId: AGENT_ID_INPUT_SCHEMA,
+      },
+      outputSchema: {
+        success: z.boolean(),
+      },
+    },
+    async ({ agentId: requestedAgentId }) => {
+      const agentId = await resolveToolAgentId(requestedAgentId);
+      await closeAgentCommand({ agentManager }, agentId);
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: true }),
+      };
+    },
+  );
+
+  registerTool(
+    "update_agent",
+    {
+      title: "Update agent",
+      description: "Update an agent name, labels, and/or runtime settings.",
+      inputSchema: {
+        agentId: AGENT_ID_INPUT_SCHEMA,
+        name: z.string().optional(),
+        labels: z.record(z.string(), z.string()).optional().describe("Labels to set on the agent"),
+        settings: UpdateAgentSettingsInputSchema.optional().describe(
+          "Runtime settings to apply to the agent.",
+        ),
+      },
+      outputSchema: {
+        success: z.boolean(),
+      },
+    },
+    async ({ agentId: requestedAgentId, name, labels, settings }) => {
+      const agentId = await resolveToolAgentId(requestedAgentId);
+      callerPolicy.assertMutableLabels(labels);
+      await callerPolicy.assertSelfWithinCeiling({
+        agentId,
+        modeId: settings?.modeId,
+        featurePatch: settings?.features,
+      });
+      const hasRuntimeSettings =
+        settings?.modeId !== undefined ||
+        settings?.model !== undefined ||
+        settings?.thinkingOptionId !== undefined ||
+        Boolean(settings?.features);
+      if (hasRuntimeSettings) {
+        await loadAgentForSettings(agentId);
+      }
+      if (settings?.modeId !== undefined) {
+        await agentManager.setAgentMode(agentId, settings.modeId);
+      }
+      if (settings?.model !== undefined) {
+        await agentManager.setAgentModel(agentId, settings.model);
+      }
+      if (settings?.thinkingOptionId !== undefined) {
+        await agentManager.setAgentThinkingOption(agentId, settings.thinkingOptionId);
+      }
+      if (settings?.features) {
+        await agentManager.setAgentOptions(agentId, settings.features);
+      }
+
+      await updateAgentCommand({ agentManager }, { agentId, name, labels });
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: true }),
+      };
+    },
+  );
+
+  registerTool(
+    "update_workspace",
+    {
+      title: "Update workspace",
+      description:
+        "Update a workspace's title and/or structured metadata. Omit workspaceId to update your current workspace. Metadata is a top-level patch where keys replace their values and null removes a key. Common keys include issues (array of issue URLs or refs) and body/summary/notes; any JSON-serializable custom keys are allowed.",
+      inputSchema: {
+        workspaceId: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe("Workspace id to update. Omit to update your current workspace."),
+        title: z
+          .string()
+          .trim()
+          .min(1, "title cannot be empty")
+          .nullable()
+          .optional()
+          .describe(
+            "New user-visible workspace title. Pass null to clear and revert to the derived name.",
+          ),
+        metadata: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe(
+            "Structured metadata patch (top-level keys replace; null removes a key). Common keys include issues (array of issue URLs or refs) and body/summary/notes; any JSON-serializable custom keys are allowed.",
+          ),
+      },
+      outputSchema: WorkspaceAutomationSummarySchema.shape,
+    },
+    async ({ workspaceId: requestedWorkspaceId, title, metadata }) => {
+      if (title === undefined && metadata === undefined) {
+        throw new RenToolInputError("Specify at least one field to update: title or metadata");
+      }
+      if (!options.workspaceRegistry) {
+        throw new Error("Workspace registry is required to update workspaces");
+      }
+      if (!options.emitWorkspaceUpdatesForWorkspaceIds) {
+        throw new Error("Workspace update emitter is required to update workspaces");
+      }
+
+      const validatedPatch =
+        metadata !== undefined ? validateWorkspaceMetadataPatch(metadata) : undefined;
+      const workspaceId = resolveWorkspaceIdForUpdate(requestedWorkspaceId);
+      const updated = await options.workspaceRegistry.update(workspaceId, (existing) => {
+        if (existing.archivedAt) {
+          throw new RenToolInputError(`Workspace ${workspaceId} is archived`);
+        }
+        return {
+          ...existing,
+          ...(title !== undefined ? { title } : {}),
+          ...(validatedPatch !== undefined
+            ? { metadata: applyRecordPatch<JsonValue>(existing.metadata, validatedPatch) }
+            : {}),
+          updatedAt: new Date().toISOString(),
+        };
+      });
+      if (!updated) {
+        throw new RenToolInputError(`Workspace ${workspaceId} not found`);
+      }
+      await options.emitWorkspaceUpdatesForWorkspaceIds([workspaceId]);
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson(toWorkspaceAutomationSummary(updated)),
+      };
+    },
+  );
+
+  registerTool(
+    "list_terminals",
+    {
+      title: "List terminals",
+      description: "List terminals for a working directory or across all working directories.",
+      inputSchema: {
+        cwd: z
+          .string()
+          .optional()
+          .describe("Optional working directory. Defaults to your current working directory."),
+        all: z.boolean().optional().describe("List terminals across all working directories."),
+      },
+      outputSchema: {
+        terminals: z.array(TerminalSummarySchema),
+      },
+    },
+    async ({ cwd, all }) => {
+      if (!terminalManager) {
+        throw new Error("Terminal manager is not configured");
+      }
+
+      const terminals = all
+        ? (
+            await Promise.all(
+              terminalManager.listDirectories().map(async (directory) =>
+                (await terminalManager.getTerminals(directory)).map((terminal) => ({
+                  id: terminal.id,
+                  name: terminal.name,
+                  cwd: terminal.cwd,
+                })),
+              ),
+            )
+          ).flat()
+        : (await terminalManager.getTerminals(resolveScopedCwd(cwd, { required: true }))).map(
+            (terminal) => ({
+              id: terminal.id,
+              name: terminal.name,
+              cwd: terminal.cwd,
+            }),
+          );
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ terminals }),
+      };
+    },
+  );
+
+  registerTool(
+    "create_terminal",
+    {
+      title: "Create terminal",
+      description: "Create a terminal session for a working directory.",
+      inputSchema: {
+        cwd: z
+          .string()
+          .optional()
+          .describe("Optional working directory. Defaults to your current working directory."),
+        name: z.string().optional().describe("Optional terminal name."),
+      },
+      outputSchema: TerminalSummarySchema.shape,
+    },
+    async ({ cwd, name }) => {
+      if (!terminalManager) {
+        throw new Error("Terminal manager is not configured");
+      }
+
+      const resolvedCwd = resolveScopedCwd(cwd, { required: true });
+      const workspaceId = await resolveTerminalWorkspaceId(resolvedCwd);
+
+      const terminal = await terminalManager.createTerminal({
+        origin: { source: "agent" },
+        cwd: resolvedCwd,
+        workspaceId,
+        ...(name?.trim() ? { name: name.trim() } : {}),
+      });
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          id: terminal.id,
+          name: terminal.name,
+          cwd: terminal.cwd,
+        }),
+      };
+    },
+  );
+
+  registerTool(
+    "kill_terminal",
+    {
+      title: "Kill terminal",
+      description: "Kill an existing terminal session.",
+      inputSchema: {
+        terminalId: z.string(),
+      },
+      outputSchema: {
+        success: z.boolean(),
+      },
+    },
+    async ({ terminalId }) => {
+      if (!terminalManager) {
+        throw new Error("Terminal manager is not configured");
+      }
+
+      const terminal = terminalManager.getTerminal(terminalId);
+      if (!terminal) {
+        throw new RenToolInputError(`Terminal ${terminalId} not found`);
+      }
+
+      terminal.kill();
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: true }),
+      };
+    },
+  );
+
+  registerTool(
+    "capture_terminal",
+    {
+      title: "Capture terminal",
+      description: "Capture plain-text terminal output lines from a terminal session.",
+      inputSchema: {
+        terminalId: z.string(),
+        start: z.number().optional(),
+        end: z.number().optional(),
+        scrollback: z.boolean().optional(),
+        stripAnsi: z.boolean().optional().default(true),
+      },
+      outputSchema: {
+        terminalId: z.string(),
+        lines: z.array(z.string()),
+        totalLines: z.number().int().nonnegative(),
+      },
+    },
+    async ({ terminalId, start, end, scrollback, stripAnsi = true }) => {
+      if (!terminalManager) {
+        throw new Error("Terminal manager is not configured");
+      }
+
+      if (!terminalManager.getTerminal(terminalId)) {
+        throw new RenToolInputError(`Terminal ${terminalId} not found`);
+      }
+
+      const capture = await terminalManager.captureTerminal(terminalId, {
+        start: scrollback ? 0 : start,
+        end,
+        stripAnsi,
+      });
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          terminalId,
+          lines: capture.lines,
+          totalLines: capture.totalLines,
+        }),
+      };
+    },
+  );
+
+  registerTool(
+    "send_terminal_keys",
+    {
+      title: "Send terminal keys",
+      description:
+        "Send text or a key token: Enter, Tab, Escape, Space, BSpace, Up, Down, Left, Right, Home, End, Insert, Delete, PageUp, PageDown, or F1-F12. Combine C- (Ctrl), M- (Alt), and S- (Shift) prefixes, e.g. C-r, S-Tab, or C-M-Left. Set literal=true to send the text unchanged.",
+      inputSchema: {
+        terminalId: z.string(),
+        keys: z.string(),
+        literal: z.boolean().optional(),
+      },
+      outputSchema: {
+        success: z.boolean(),
+      },
+    },
+    async ({ terminalId, keys, literal = false }) => {
+      if (!terminalManager) {
+        throw new Error("Terminal manager is not configured");
+      }
+
+      const terminal = terminalManager.getTerminal(terminalId);
+      if (!terminal) {
+        throw new RenToolInputError(`Terminal ${terminalId} not found`);
+      }
+
+      terminal.send({
+        type: "input",
+        data: resolveTerminalKeyToken({
+          key: keys,
+          literal,
+          preamble: terminal.getReplayPreamble(),
+        }),
+      });
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: true }),
+      };
+    },
+  );
+
+  registerTool(
+    "create_schedule",
+    {
+      title: "Create schedule",
+      description: "Create a recurring schedule that starts a new agent on a cron cadence.",
+      inputSchema: z
+        .object({
+          prompt: z.string().trim().min(1, "prompt is required"),
+          cron: z.string().trim().min(1, "cron is required"),
+          timezone: z
+            .string()
+            .trim()
+            .min(1)
+            .optional()
+            .describe("IANA time zone for the cron cadence. For example: America/New_York."),
+          name: z.string().optional(),
+          provider: (scope === "agent" ? AgentProviderEnum.optional() : AgentProviderEnum).describe(
+            "Provider, or provider/model (for example: codex or codex/gpt-5.4). Defaults to the caller's provider in an agent-scoped session.",
+          ),
+          cwd: z.string().optional(),
+          isolation: z.enum(["local", "worktree"]).optional(),
+          archiveOnFinish: z
+            .boolean()
+            .optional()
+            .describe(
+              "Archive each run's workspace and agent when the run ends. Defaults to true; pass false to keep them active.",
+            ),
+          maxRuns: z.number().int().positive().optional(),
+          expiresIn: scheduleDurationInputSchema.optional(),
+        })
+        .superRefine(addScheduleCadenceIssue),
+      outputSchema: ScheduleSummarySchema.shape,
+    },
+    async ({
+      prompt,
+      cron,
+      timezone,
+      name,
+      provider,
+      cwd,
+      isolation,
+      archiveOnFinish,
+      maxRuns,
+      expiresIn,
+    }) => {
+      if (!scheduleService) {
+        throw new Error("Schedule service is not configured");
+      }
+
+      const expiresAt = buildScheduleExpiry(expiresIn);
+      const schedule = await scheduleService.createOrReplace({
+        prompt: prompt.trim(),
+        cadence: buildCronScheduleCadence({
+          cron,
+          ...(timezone !== undefined ? { timezone } : {}),
+        }),
+        target: resolveNewAgentScheduleTarget({ provider, cwd, isolation, archiveOnFinish }),
+        ...(name?.trim() ? { name: name.trim() } : {}),
+        ...(maxRuns === undefined ? {} : { maxRuns }),
+        ...(expiresAt === undefined ? {} : { expiresAt }),
+      });
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson(toScheduleSummary(schedule)),
+      };
+    },
+  );
+
+  registerTool(
+    "create_heartbeat",
+    {
+      title: "Create heartbeat",
+      description: "Create a recurring heartbeat that sends you a prompt on a cron cadence.",
+      inputSchema: z
+        .object({
+          prompt: z.string().trim().min(1, "prompt is required"),
+          cron: z.string().trim().min(1, "cron is required"),
+          timezone: z
+            .string()
+            .trim()
+            .min(1)
+            .optional()
+            .describe("IANA time zone for the cron cadence. For example: America/New_York."),
+          name: z.string().optional(),
+          maxRuns: z.number().int().positive().optional(),
+          expiresIn: scheduleDurationInputSchema.optional(),
+        })
+        .superRefine(addScheduleCadenceIssue),
+      outputSchema: ScheduleSummarySchema.shape,
+    },
+    async ({ prompt, cron, timezone, name, maxRuns, expiresIn }) => {
+      if (!scheduleService) {
+        throw new Error("Schedule service is not configured");
+      }
+      if (!callerAgentId) {
+        throw new RenToolInputError("create_heartbeat requires an agent-scoped session");
+      }
+      resolveCallerAgent();
+
+      const expiresAt = buildScheduleExpiry(expiresIn);
+      const schedule = await scheduleService.createOrReplace({
+        prompt: prompt.trim(),
+        cadence: buildCronScheduleCadence({
+          cron,
+          ...(timezone !== undefined ? { timezone } : {}),
+        }),
+        target: { type: "agent", agentId: callerAgentId },
+        ...(name?.trim() ? { name: name.trim() } : {}),
+        ...(maxRuns === undefined ? {} : { maxRuns }),
+        ...(expiresAt === undefined ? {} : { expiresAt }),
+      });
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson(toScheduleSummary(schedule)),
+      };
+    },
+  );
+
+  registerTool(
+    "delete_heartbeat",
+    {
+      title: "Delete heartbeat",
+      description: "Delete one of your heartbeats.",
+      inputSchema: { id: z.string().min(1) },
+      outputSchema: { success: z.boolean() },
+    },
+    async ({ id }) => {
+      if (!scheduleService) {
+        throw new Error("Schedule service is not configured");
+      }
+      await requireCallerHeartbeat(id);
+      await scheduleService.delete(id);
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: true }),
+      };
+    },
+  );
+
+  registerTool(
+    "list_schedules",
+    {
+      title: "List schedules",
+      description: "List all schedules managed by the daemon.",
+      inputSchema: {},
+      outputSchema: {
+        schedules: z.array(ScheduleSummarySchema),
+      },
+    },
+    async () => {
+      if (!scheduleService) {
+        throw new Error("Schedule service is not configured");
+      }
+
+      const schedules = (await scheduleService.list())
+        .filter((schedule) => schedule.target.type === "new-agent")
+        .map((schedule) => toScheduleSummary(schedule));
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ schedules }),
+      };
+    },
+  );
+
+  registerTool(
+    "inspect_schedule",
+    {
+      title: "Inspect schedule",
+      description: "Inspect a schedule and its run history.",
+      inputSchema: {
+        id: z.string(),
+      },
+      outputSchema: StoredScheduleSchema.shape,
+    },
+    async ({ id }) => {
+      if (!scheduleService) {
+        throw new Error("Schedule service is not configured");
+      }
+
+      const schedule = await requireScheduleTarget(id, "new-agent");
+      return {
+        content: [],
+        structuredContent: ensureValidJson(schedule),
+      };
+    },
+  );
+
+  registerTool(
+    "pause_schedule",
+    {
+      title: "Pause schedule",
+      description: "Pause an active schedule.",
+      inputSchema: {
+        id: z.string(),
+      },
+      outputSchema: {
+        success: z.boolean(),
+      },
+    },
+    async ({ id }) => {
+      if (!scheduleService) {
+        throw new Error("Schedule service is not configured");
+      }
+
+      await requireScheduleTarget(id, "new-agent");
+      await runScheduleAction(() => scheduleService.pause(id));
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: true }),
+      };
+    },
+  );
+
+  registerTool(
+    "resume_schedule",
+    {
+      title: "Resume schedule",
+      description: "Resume a paused schedule.",
+      inputSchema: {
+        id: z.string(),
+      },
+      outputSchema: {
+        success: z.boolean(),
+      },
+    },
+    async ({ id }) => {
+      if (!scheduleService) {
+        throw new Error("Schedule service is not configured");
+      }
+
+      await requireScheduleTarget(id, "new-agent");
+      await runScheduleAction(() => scheduleService.resume(id));
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: true }),
+      };
+    },
+  );
+
+  registerTool(
+    "delete_schedule",
+    {
+      title: "Delete schedule",
+      description: "Delete a schedule permanently.",
+      inputSchema: {
+        id: z.string(),
+      },
+      outputSchema: {
+        success: z.boolean(),
+      },
+    },
+    async ({ id }) => {
+      if (!scheduleService) {
+        throw new Error("Schedule service is not configured");
+      }
+
+      await requireScheduleTarget(id, "new-agent");
+      await scheduleService.delete(id);
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: true }),
+      };
+    },
+  );
+
+  registerTool(
+    "update_schedule",
+    {
+      title: "Update schedule",
+      description:
+        "Update an existing schedule. Only provided fields are changed; omitted fields remain unchanged.",
+      inputSchema: z
+        .object({
+          id: z.string(),
+          cron: z.string().optional().describe("New cron expression."),
+          timezone: z
+            .string()
+            .trim()
+            .min(1)
+            .optional()
+            .describe(
+              "IANA time zone for cron cadence; requires cron. For example: America/New_York.",
+            ),
+          name: z.string().nullable().optional().describe("New name (null to clear)."),
+          prompt: z.string().trim().min(1).optional().describe("New prompt text."),
+          maxRuns: z
+            .number()
+            .int()
+            .positive()
+            .nullable()
+            .optional()
+            .describe("New max runs limit (null to clear)."),
+          provider: z
+            .string()
+            .trim()
+            .min(1)
+            .optional()
+            .describe("New provider for new-agent target."),
+          model: z
+            .string()
+            .trim()
+            .min(1)
+            .nullable()
+            .optional()
+            .describe("New model for new-agent target (null to clear)."),
+          mode: z
+            .string()
+            .trim()
+            .min(1)
+            .nullable()
+            .optional()
+            .describe("New mode for new-agent target (null to clear)."),
+          cwd: z.string().trim().min(1).optional().describe("New cwd for new-agent target."),
+          archiveOnFinish: z
+            .boolean()
+            .optional()
+            .describe("Archive the workspace and agent of later runs when each run ends."),
+          expiresIn: scheduleDurationInputSchema
+            .optional()
+            .describe("New relative expiry duration (for example: 1h, 2d)."),
+          clearExpires: z.boolean().optional().describe("Clear any schedule expiry."),
+        })
+        .strict()
+        .superRefine(addScheduleCadenceIssue),
+      outputSchema: StoredScheduleSchema.shape,
+    },
+    async (input) => {
+      if (!scheduleService) {
+        throw new Error("Schedule service is not configured");
+      }
+
+      await requireScheduleTarget(input.id, "new-agent");
+      const schedule = await scheduleService.update(
+        buildScheduleUpdateInput(input, () => resolveCallerAgent()?.cwd ?? process.cwd()),
+      );
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson(schedule),
+      };
+    },
+  );
+
+  registerTool(
+    "schedule_logs",
+    {
+      title: "Schedule logs",
+      description: "Get the run history (logs) for a schedule.",
+      inputSchema: {
+        id: z.string(),
+      },
+      outputSchema: {
+        runs: z.array(ScheduleRunSchema),
+      },
+    },
+    async ({ id }) => {
+      if (!scheduleService) {
+        throw new Error("Schedule service is not configured");
+      }
+
+      await requireScheduleTarget(id, "new-agent");
+      const runs = await scheduleService.logs(id);
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ runs }),
+      };
+    },
+  );
+
+  registerTool(
+    "run_schedule_once",
+    {
+      title: "Run schedule once",
+      description:
+        "Start a schedule run immediately without changing its cron cadence. Returns once the run starts; read its result with schedule_logs.",
+      inputSchema: { id: z.string().min(1) },
+      outputSchema: StoredScheduleSchema.shape,
+    },
+    async ({ id }) => {
+      if (!scheduleService) {
+        throw new Error("Schedule service is not configured");
+      }
+      await requireScheduleTarget(id, "new-agent");
+      const { schedule } = await runScheduleAction(() => scheduleService.runOnce(id));
+      return {
+        content: [],
+        structuredContent: ensureValidJson(schedule),
+      };
+    },
+  );
+
+  registerTool(
+    "list_providers",
+    {
+      title: "List providers",
+      description: "List configured agent providers, availability, and their modes.",
+      inputSchema: {},
+      outputSchema: {
+        providers: z.array(ProviderSummarySchema),
+      },
+    },
+    async () => {
+      const providers = (await providerSnapshotManager.listProviders({ wait: true })).map(
+        toProviderSummary,
+      );
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ providers }),
+      };
+    },
+  );
+
+  registerTool(
+    "list_models",
+    {
+      title: "List models",
+      description: "List models for an agent provider.",
+      inputSchema: {
+        provider: AgentProviderEnum,
+      },
+      outputSchema: {
+        provider: z.string(),
+        models: z.array(AgentModelSchema),
+      },
+    },
+    async ({ provider }) => {
+      const models = await providerSnapshotManager.listModels({
+        provider,
+        cwd: resolveCallerAgent()?.cwd,
+        wait: true,
+      });
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          provider,
+          models,
+        }),
+      };
+    },
+  );
+
+  registerTool(
+    "list_profiles",
+    {
+      title: "List agent profiles",
+      description:
+        "List agent profiles: named provider/model/mode bundles a human configured for specific " +
+        "kinds of work. Read each profile's `notes` to pick the one that fits the task you're " +
+        "delegating, then map it into create_agent (there is no `profile` parameter): " +
+        "`provider` and `model` combined as `provider/model` go to `provider`, `modeId` to " +
+        "`settings.modeId`, `thinkingOptionId` to `settings.thinkingOptionId`, `systemPrompt` " +
+        "to `settings.systemPrompt`, and `options` to `settings.features`. " +
+        "Returns an empty list if none are configured. When host usage reporting is enabled, " +
+        "usage is keyed by report ID and matching profiles reference it in usageReportIds. " +
+        "Factor usage, exhaustion, reset times and staleness into profile choice alongside notes.",
+      inputSchema: {},
+      outputSchema: {
+        usage: z.record(z.string(), CompactUsageReportSchema).optional(),
+        profiles: z.array(
+          AgentProfileSchema.extend({ usageReportIds: z.array(z.string()).optional() }),
+        ),
+      },
+    },
+    async () => {
+      const profiles = daemonConfigStore?.get().agentProfiles ?? [];
+      let output: {
+        usage?: Record<string, z.infer<typeof CompactUsageReportSchema>>;
+        profiles: typeof profiles;
+      } = { profiles };
+      if (options.resolveTargetUsageReports && profiles.length) {
+        try {
+          const reports = await options.resolveTargetUsageReports(
+            profiles.map(({ provider, model }) => ({ provider, model })),
+          );
+          const usage: Record<string, z.infer<typeof CompactUsageReportSchema>> = {};
+          const matched = profiles.map((profile, index) => {
+            const entries = reports[index] ?? [];
+            for (const entry of entries) usage[entry.id] = projectCompactUsageReport(entry);
+            return entries.length
+              ? Object.assign({}, profile, { usageReportIds: entries.map((entry) => entry.id) })
+              : profile;
+          });
+          if (Object.keys(usage).length) output = { usage, profiles: matched };
+        } catch (error) {
+          childLogger.warn({ err: error }, "Failed to resolve profile usage");
+        }
+      }
+      return {
+        content: [],
+        structuredContent: ensureValidJson(JSON.parse(JSON.stringify(output))),
+      };
+    },
+  );
+
+  registerTool(
+    "inspect_provider",
+    {
+      title: "Inspect provider",
+      description:
+        "Inspect compact provider capabilities for orchestration, including modes and draft feature settings. Use list_models for the full model list.",
+      inputSchema: inspectProviderInputSchema,
+      outputSchema: {
+        provider: AgentProviderEnum,
+        label: z.string().nullable().optional(),
+        description: z.string().nullable().optional(),
+        enabled: z.boolean(),
+        status: z.string(),
+        modes: z.array(ProviderModeSchema).nullish(),
+        selectedModel: z.string().nullable(),
+        features: z.array(AgentFeatureSchema),
+      },
+    },
+    async ({ provider, cwd, settings }) => {
+      const resolvedProviderModel = resolveScheduleProviderAndModel({
+        provider,
+        defaultProvider: provider,
+      });
+      const providerId = resolvedProviderModel.provider;
+      const resolvedCwd = resolveScopedCwd(cwd, { required: true });
+      const entry = await providerSnapshotManager.getProvider({
+        cwd: resolvedCwd,
+        provider: providerId,
+        wait: true,
+      });
+      const summary = toProviderSummary(entry);
+      if (!entry.enabled) {
+        throw new RenToolInputError(`Provider '${providerId}' is disabled`);
+      }
+      if (entry.status !== "ready") {
+        throw new RenToolInputError(entry.error ?? `Provider '${providerId}' is unavailable`);
+      }
+      const selectedModel = settings?.model ?? resolvedProviderModel.model;
+      const { controls, options: effectiveOptions } = await agentManager.listDraftControls({
+        provider: providerId,
+        cwd: resolvedCwd,
+        ...(settings?.modeId ? { modeId: settings.modeId } : {}),
+        ...(selectedModel ? { model: selectedModel } : {}),
+        ...(settings?.thinkingOptionId ? { thinkingOptionId: settings.thinkingOptionId } : {}),
+        ...(settings?.features ? { providerOptions: settings.features } : {}),
+      });
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          provider: providerId,
+          label: summary.label,
+          description: summary.description,
+          enabled: summary.enabled,
+          status: summary.status,
+          modes: summary.modes,
+          selectedModel: selectedModel ?? null,
+          features: featuresFromControls({ controls, options: effectiveOptions }),
+        }),
+      };
+    },
+  );
+
+  registerTool(
+    "get_agent_activity",
+    {
+      title: "Get agent activity",
+      description: "Return recent agent timeline entries as a curated summary.",
+      inputSchema: {
+        agentId: AGENT_ID_INPUT_SCHEMA,
+        limit: z
+          .number()
+          .optional()
+          .describe("Optional limit for number of activities to include (most recent first)."),
+      },
+      outputSchema: {
+        agentId: z.string(),
+        updateCount: z.number(),
+        currentModeId: z.string().nullable(),
+        content: z.string(),
+      },
+    },
+    async ({ agentId: requestedAgentId, limit }) => {
+      const agentId = await resolveToolAgentId(requestedAgentId);
+      const source = await loadAgentHistory(agentId, {
+        agentManager,
+        agentStorage,
+        logger: childLogger,
+      }).catch((error) => {
+        if (error instanceof AgentNotFoundError) {
+          throw new RenToolInputError(error.message);
+        }
+        throw error;
+      });
+      const timeline = await agentManager.getTimeline(agentId);
+      const currentModeId =
+        source.kind === "live"
+          ? (agentManager.getAgent(agentId) ?? source.agent).currentModeId
+          : (source.record.lastModeId ?? null);
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson({
+          agentId,
+          ...summarizeAgentActivity(timeline, limit),
+          currentModeId: currentModeId ?? null,
+        }),
+      };
+    },
+  );
+
+  registerTool(
+    "set_agent_mode",
+    {
+      title: "Set agent session mode",
+      description:
+        "Switch the agent's session mode (plan, bypassPermissions, read-only, auto, etc.).",
+      inputSchema: {
+        agentId: AGENT_ID_INPUT_SCHEMA,
+        modeId: z.string(),
+      },
+      outputSchema: {
+        success: z.boolean(),
+        newMode: z.string(),
+      },
+    },
+    async ({ agentId: requestedAgentId, modeId }) => {
+      const agentId = await resolveToolAgentId(requestedAgentId);
+      await callerPolicy.assertSelfWithinCeiling({ agentId, modeId });
+      await loadAgentForSettings(agentId);
+      const result = await setAgentModeCommand({ agentManager }, { agentId, modeId });
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: true, newMode: result.modeId }),
+      };
+    },
+  );
+
+  registerTool(
+    "list_pending_permissions",
+    {
+      title: "List pending permissions",
+      description:
+        "Return all pending permission requests across all agents with the normalized payloads.",
+      inputSchema: {},
+      outputSchema: {
+        permissions: z.array(
+          z.object({
+            agentId: z.string(),
+            status: AgentStatusEnum,
+            request: AgentPermissionRequestPayloadSchema,
+          }),
+        ),
+      },
+    },
+    async () => {
+      const visibleAgents: ManagedAgent[] = [];
+      for (const agent of agentManager.listAgents()) {
+        if (await callerPolicy.isDescendant({ agentId: agent.id, labels: agent.labels })) {
+          visibleAgents.push(agent);
+        }
+      }
+      const permissions = visibleAgents.flatMap((agent) => {
+        const payload = toAgentPayload(agent);
+        return payload.pendingPermissions.map((request) => ({
+          agentId: agent.id,
+          status: payload.status,
+          request: sanitizePermissionRequest(request),
+        }));
+      });
+
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ permissions }),
+      };
+    },
+  );
+
+  registerTool(
+    "respond_to_permission",
+    {
+      title: "Respond to permission",
+      description:
+        "Approve or deny a pending permission request with an AgentManager-compatible response payload.",
+      inputSchema: {
+        agentId: AGENT_ID_INPUT_SCHEMA,
+        requestId: z.string(),
+        response: AgentPermissionResponseSchema,
+      },
+      outputSchema: {
+        success: z.boolean(),
+      },
+    },
+    async ({ agentId: requestedAgentId, requestId, response }) => {
+      const agentId = await resolveToolAgentId(requestedAgentId);
+      await callerPolicy.assertDescendant({ agentId }, "respond to permissions for");
+      await respondToAgentPermission({
+        agentManager,
+        agentId,
+        requestId,
+        response,
+        logger: childLogger,
+      });
+      return {
+        content: [],
+        structuredContent: ensureValidJson({ success: true }),
+      };
+    },
+  );
+
+  registerRenTools({ tools: options.renTools ?? [], callerAgentId, registerTool });
+
+  registerPluginTools({
+    agentManager,
+    callerAgentId,
+    scope,
+    toolsEnabled: toolsConfig.enabled,
+    tools,
+    builtinNames,
+    policy: options.renToolPolicy,
+  });
+  return toCatalog();
+}
+
+interface ArchiveWorktreeCommandContext {
+  agentManager: AgentManager;
+  agentStorage: AgentStorage;
+  terminalManager: TerminalManager | null;
+  logger: Logger;
+}
+
+function archiveWorktreeDependencies(
+  options: RenToolHostDependencies,
+  context: ArchiveWorktreeCommandContext,
+): ArchiveDependencies {
+  if (!options.github) {
+    throw new Error("GitHub service is required to archive worktrees");
+  }
+  if (!options.workspaceGitService) {
+    throw new Error("WorkspaceGitService is required to archive worktrees");
+  }
+  if (!options.archiveWorkspaceRecord) {
+    throw new Error("Workspace registry archiver is required to archive worktrees");
+  }
+  if (!options.listActiveWorkspaces) {
+    throw new Error("Active workspace lister is required to archive worktrees");
+  }
+  if (!options.emitWorkspaceUpdatesForWorkspaceIds) {
+    throw new Error("Workspace update emitter is required to archive worktrees");
+  }
+  if (!options.markWorkspaceArchiving) {
+    throw new Error("Workspace archiving marker is required to archive worktrees");
+  }
+  if (!options.clearWorkspaceArchiving) {
+    throw new Error("Workspace archiving clearer is required to archive worktrees");
+  }
+  if (!options.assertWorkspaceAutomationAllowed) {
+    throw new Error("Workspace automation gate is required to archive worktrees");
+  }
+  if (!options.isCheckoutUntrusted) {
+    throw new Error("Checkout trust lookup is required to archive worktrees");
+  }
+  return {
+    lifecycle: options.lifecycle ?? null,
+    renHome: options.renHome,
+    renWorktreesBaseRoot: options.worktreesRoot,
+    worktreeManagers: options.worktreeManagers,
+    workspaceArchiveOperations: options.workspaceArchiveOperations,
+    assertWorkspaceAutomationAllowed: options.assertWorkspaceAutomationAllowed,
+    isCheckoutUntrusted: options.isCheckoutUntrusted,
+    github: options.github,
+    workspaceGitService: options.workspaceGitService,
+    projectConfigStore: options.projectConfigStore,
+    agentManager: context.agentManager,
+    agentStorage: context.agentStorage,
+    ...(options.workspaceRegistry
+      ? { getWorkspace: (workspaceId: string) => options.workspaceRegistry!.get(workspaceId) }
+      : {}),
+    listActiveWorkspaces: options.listActiveWorkspaces,
+    archiveWorkspaceRecord: options.archiveWorkspaceRecord,
+    emitWorkspaceUpdatesForWorkspaceIds: options.emitWorkspaceUpdatesForWorkspaceIds,
+    markWorkspaceArchiving: options.markWorkspaceArchiving,
+    clearWorkspaceArchiving: options.clearWorkspaceArchiving,
+    killTerminalsForWorkspace: (workspaceId: string) =>
+      killTerminalsForWorkspace(
+        {
+          terminalManager: context.terminalManager,
+          sessionLogger: context.logger,
+        },
+        workspaceId,
+      ),
+    sessionLogger: context.logger,
+  };
+}
+
+async function projectLiveAgentSnapshot(
+  deps: { agentManager: AgentManager; agentStorage: AgentStorage; logger: Logger },
+  agent: ManagedAgent,
+) {
+  const snapshot = await serializeSnapshotWithMetadata(deps.agentStorage, agent, deps.logger);
+  const backgroundWork = deps.agentManager.getAgentBackgroundWorkSummary(agent.id);
+  const waitingPeers = deps.agentManager.getAgentWaitingPeers(agent.id);
+  return {
+    ...snapshot,
+    ...(backgroundWork ? { backgroundWork } : {}),
+    waitingOn: deps.agentManager.getAgentWaitingOn(agent.id),
+    localWaitingOn:
+      typeof deps.agentManager.getAgentLocalWaitingOn === "function"
+        ? deps.agentManager.getAgentLocalWaitingOn(agent.id)
+        : deps.agentManager.getAgentWaitingOn(agent.id),
+    ...(waitingPeers.length ? { waitingPeers } : {}),
+    subscribedTo: deps.agentManager.getAgentSubscribedTo(agent.id),
+  };
+}
+
+function projectStoredAgentSnapshot(
+  deps: { agentManager: AgentManager; providerSnapshotManager: ProviderSnapshotManager },
+  record: StoredAgentRecord,
+) {
+  return buildStoredAgentPayload(
+    record,
+    new Set(deps.providerSnapshotManager.listRegisteredProviderIds()),
+    (provider, own) => deps.agentManager.effectiveOptionsFor(provider, own),
+    deps.agentManager.getAgentBackgroundWorkSummary(record.id),
+    deps.agentManager.getAgentWaitingOn(record.id),
+    typeof deps.agentManager.getAgentLocalWaitingOn === "function"
+      ? deps.agentManager.getAgentLocalWaitingOn(record.id)
+      : deps.agentManager.getAgentWaitingOn(record.id),
+    deps.agentManager.getAgentWaitingPeers(record.id),
+    deps.agentManager.getAgentSubscribedTo(record.id),
+    deps.agentManager.storedCapabilitiesFor(record),
+  );
+}

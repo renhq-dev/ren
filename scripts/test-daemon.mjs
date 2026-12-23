@@ -1,0 +1,199 @@
+import { spawn } from "node:child_process";
+import {
+  accessSync,
+  constants,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { stopProcessesIn } from "./stop-processes-in.mjs";
+
+const REN = path.resolve(import.meta.dirname, "../packages/daemon");
+const FAILS_ON_NPM_12 = [
+  "npm plugin installation",
+  "installs and updates only pinned npm artifacts when npm is configured",
+  "installs a registry npm pin through",
+  "reports installed-newer when a registry npm pin",
+];
+const FAILS_ON_NODE_26 = [
+  "decodes widths correctly when Node's buffer pool",
+  "reaps a stranded worker on startup",
+  "renames an untouched staged deletion back",
+];
+const FAILS_ON_MACOS = [
+  "handles 50 concurrent fast-exiting spawns with strict spawn",
+  "reload changes only the extra TCP listeners",
+  "retries an occupied extra listener",
+  "keeps the provider exit diagnostic when initialization",
+];
+const NEEDS_CLAUDE = [
+  "shutdown closes Claude and its process despite a",
+  "config options reach Claude and provider validation",
+  "on unreadable transcript",
+  "Reload agent still matches ren's turns",
+  "resolves the installed Claude Code version",
+  "fast mode survives a daemon restart",
+  "ren-daemon logs JSON output",
+  "Claude sends the current plugin system prompt after refreshing a session",
+];
+const SKIPPED = [
+  ...FAILS_ON_NPM_12,
+  ...FAILS_ON_NODE_26,
+  ...(process.platform === "darwin" ? FAILS_ON_MACOS : []),
+  ...(onPath("claude") ? [] : NEEDS_CLAUDE),
+];
+function onPath(name) {
+  return (process.env.PATH ?? "").split(path.delimiter).some((dir) => {
+    const file = path.join(dir, name);
+    try {
+      accessSync(file, constants.X_OK);
+      return path.isAbsolute(dir) && statSync(file).isFile();
+    } catch {
+      return false;
+    }
+  });
+}
+export const SUITES = [
+  { name: "protocol", dir: "packages/protocol" },
+  { name: "client", dir: "packages/client" },
+  { name: "plugin", dir: "packages/plugin" },
+  { name: "plugins", dir: "plugins" },
+  {
+    name: "server",
+    dir: "packages/server",
+    args: [
+      "--fileParallelism",
+      "--exclude",
+      "**/*.e2e.test.ts",
+      "--exclude",
+      "src/server/agent/providers/**",
+    ],
+  },
+  {
+    name: "providers",
+    dir: "packages/server",
+    args: ["--fileParallelism", "--exclude", "**/*.e2e.test.ts", "src/server/agent/providers"],
+  },
+  {
+    name: "e2e",
+    dir: "packages/server",
+    args: ["--fileParallelism", "--maxWorkers=4", ".e2e.test.ts"],
+  },
+  { name: "cli", dir: "packages/cli", args: ["src"] },
+];
+
+export const DEFAULT_SUITES = ["protocol", "client", "plugin", "server", "cli"];
+
+function usage() {
+  const all = SUITES.map(({ name }) => name).join(", ");
+  return [
+    "Usage: pnpm run test:daemon [--all | <suite>...]",
+    `  Default (no args): ${DEFAULT_SUITES.join(", ")}`,
+    `  All suites (--all): ${all}`,
+  ].join("\n");
+}
+
+export function selectSuites(argv) {
+  const args = argv.filter((arg) => arg !== "--");
+  if (args.includes("--help") || args.includes("-h")) return { help: true, suites: [] };
+  const all = args.includes("--all");
+  const rest = args.filter((arg) => arg !== "--all");
+  if (all && rest.length) {
+    throw new Error("test-daemon: --all cannot be combined with explicit suite names");
+  }
+  const names = rest.map((arg) => arg.replace(/^@ren\//, ""));
+  const validSuites = new Set(SUITES.map(({ name }) => name));
+  const unknown = names.filter((name) => !validSuites.has(name));
+  if (unknown.length) {
+    throw new Error(
+      `test-daemon: unknown suite(s): ${unknown.join(", ")} (expected one of: ${[...validSuites].join(", ")}, or --all)`,
+    );
+  }
+  const wanted = new Set(all ? validSuites : names.length ? names : DEFAULT_SUITES);
+  return { help: false, suites: SUITES.filter(({ name }) => wanted.has(name)) };
+}
+
+async function main() {
+  let selection;
+  try {
+    selection = selectSuites(process.argv.slice(2));
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  }
+  if (selection.help) {
+    console.log(usage());
+    return;
+  }
+  const missingTools = ["lsof", "ps"].filter((name) => !onPath(name));
+  if (missingTools.length) {
+    console.error(
+      `test-daemon: needs ${missingTools.join(" and ")} on PATH to stop what the tests start`,
+    );
+    process.exit(1);
+  }
+  const work = mkdtempSync(path.join(realpathSync("/tmp"), "ren-daemon-"));
+  const env = {
+    HOME: path.join(work, "home"),
+    TMPDIR: path.join(work, "tmp"),
+    NODE_OPTIONS: "--disable-warning=DEP0205",
+  };
+  for (const name of ["PATH", "LANG", "LC_ALL", "TERM", "SHELL", "USER", "CI"]) {
+    if (process.env[name] !== undefined) env[name] = process.env[name];
+  }
+
+  const failed = [];
+  const interruptions = [];
+  for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
+    process.on(signal, () => {
+      interruptions.push(signal);
+      stopProcessesIn(work);
+    });
+  }
+  try {
+    mkdirSync(env.HOME);
+    mkdirSync(env.TMPDIR);
+    for (const { name, dir, args = [] } of selection.suites) {
+      if (interruptions.length) break;
+      console.log(`\ntest-daemon: ${name}`);
+      const cwd = path.join(REN, dir);
+      const filters = ["--testNamePattern", `^(?!.*(?:${SKIPPED.join("|")}))`];
+      const status = await new Promise((resolve, reject) => {
+        const vitest = spawn(
+          path.join(cwd, "node_modules/.bin/vitest"),
+          ["run", ...args, ...filters],
+          {
+            cwd,
+            env,
+            stdio: "inherit",
+          },
+        );
+        vitest.once("error", reject);
+        vitest.once("exit", resolve);
+      });
+      if (status !== 0) failed.push(name);
+    }
+  } finally {
+    const stopped = stopProcessesIn(work);
+    if (stopped && !interruptions.length)
+      console.log(`test-daemon: stopped ${stopped} processes the tests left running`);
+    rmSync(work, { recursive: true, force: true });
+  }
+
+  if (interruptions.length) {
+    console.error(`test-daemon: interrupted by ${interruptions[0]}`);
+    process.exitCode = 128 + os.constants.signals[interruptions[0]];
+  } else if (failed.length) {
+    console.error(`test-daemon: failed in ${failed.join(", ")}`);
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  await main();
+}

@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  attachFiles,
+  attachImages,
+  cancelUpload,
+  describeFileRejection,
+  dragCarriesFiles,
+  hasPendingUploads,
+  isFileNameListing,
+  isUploadPending,
+  MAX_UPLOAD_FILE_BYTES,
+  partitionFiles,
+  readPastedFiles,
+  removeAttachment,
+  removeImage,
+  type FileDraft,
+} from "./fileAttachments";
+import type { RenDaemonClient } from "../daemon/daemon";
+
+type UploadResult = Awaited<ReturnType<RenDaemonClient["uploadFile"]>>;
+type UploadInput = Parameters<RenDaemonClient["uploadFile"]>[0];
+
+const file = (name: string, type = "text/plain", body = "data") =>
+  new File([body], name, { type, lastModified: Date.UTC(2026, 11, 14) });
+const oversized = (name: string) => ({ name, type: "", size: MAX_UPLOAD_FILE_BYTES + 1 }) as File;
+const uploaded = (id: string, fileName: string, mimeType = "text/plain"): UploadResult => ({
+  requestId: id,
+  error: null,
+  file: {
+    type: "uploaded_file",
+    id,
+    fileName,
+    mimeType,
+    size: 4,
+    path: `/uploads/${id}/${fileName}`,
+  },
+});
+const started = () => new Promise((r) => setTimeout(r, 0));
+
+function setup() {
+  const drafts: Record<string, FileDraft> = {};
+  const read = (id: string) =>
+    drafts[id] ?? { images: [], attachments: [], uploads: [], error: null };
+  const target = (id: string) => ({
+    update: (fn: (d: FileDraft) => FileDraft) => {
+      drafts[id] = fn(read(id));
+    },
+    isPending: (uploadId: string) => isUploadPending(read(id), uploadId),
+  });
+  const calls: Array<{
+    input: UploadInput;
+    resolve: (r: UploadResult) => void;
+    reject: (e: Error) => void;
+  }> = [];
+  const client = {
+    uploadFile: (input: UploadInput) =>
+      new Promise<UploadResult>((resolve, reject) => calls.push({ input, resolve, reject })),
+  };
+  const names = (id: string) =>
+    read(id).attachments.map((a) => (a.type === "uploaded_file" ? a.fileName : a.type));
+  return { read, target, calls, client, names };
+}
+
+describe("fileAttachments", () => {
+  it("partitions files, enforces 25 MB limit, and detects file drags/pastes/Finder name listings", () => {
+    const { images, others } = partitionFiles([
+      file("shot.png", "image/png"),
+      file("spec.pdf", "application/pdf"),
+      file("Makefile", ""),
+    ]);
+    expect([images.map((f) => f.name), others.map((f) => f.name)]).toEqual([
+      ["shot.png"],
+      ["spec.pdf", "Makefile"],
+    ]);
+    expect([
+      describeFileRejection({ name: "empty.txt", size: 0 }),
+      describeFileRejection({ name: "big.zip", size: MAX_UPLOAD_FILE_BYTES + 1 }),
+    ]).toEqual([null, "big.zip exceeds the 25 MB limit"]);
+    expect([
+      dragCarriesFiles({ types: ["Files"] }),
+      dragCarriesFiles({ types: ["text/plain"] }),
+      dragCarriesFiles({ types: [], items: [{ kind: "file" }] as unknown as DataTransferItemList }),
+    ]).toEqual([true, false, true]);
+    const pdf = file("spec.pdf", "application/pdf");
+    expect(
+      readPastedFiles({
+        files: [] as unknown as FileList,
+        items: [{ kind: "file", getAsFile: () => pdf }] as unknown as DataTransferItemList,
+      }),
+    ).toEqual([pdf]);
+    expect([
+      isFileNameListing("spec.pdf\r\nnotes.md", [pdf, file("notes.md")]),
+      isFileNameListing("See assets/image.png", [file("image.png", "image/png")]),
+    ]).toEqual([true, false]);
+  });
+
+  it("uploads per thread, handles remove/cancel mid-flight and mid-read, and reports failed uploads", async () => {
+    const { read, target, calls, client, names } = setup();
+    const slowReads: Array<(b: ArrayBuffer) => void> = [];
+    const slow = (n: string) =>
+      Object.assign(file(n), {
+        arrayBuffer: () => new Promise<ArrayBuffer>((r) => slowReads.push(r)),
+      });
+    const d1 = attachFiles(client, [slow("a.log"), slow("b.log")], target("a"));
+    target("a").update((d) => cancelUpload(d, read("a").uploads[0].id));
+    slowReads.forEach((r) => r(new ArrayBuffer(1)));
+    await started();
+    expect(calls.map((c) => c.input.fileName)).toEqual(["b.log"]);
+    calls[0].resolve(uploaded("u-b", "b.log"));
+    await d1;
+    expect(names("a")).toEqual(["b.log"]);
+    target("a").update((d) => removeAttachment(d, d.attachments[0]));
+    expect(names("a")).toEqual([]);
+
+    const d2 = attachFiles(
+      client,
+      [oversized("big.zip"), file("x.log"), file("y.log")],
+      target("a"),
+    );
+    await started();
+    calls[1].reject(new Error("boom"));
+    calls[2].resolve({ requestId: "r", file: null, error: "Disk full" });
+    await d2;
+    expect(hasPendingUploads(read("a"))).toBe(false);
+    expect(read("a").error?.split("; ").slice().sort()).toEqual([
+      "big.zip exceeds the 25 MB limit",
+      "x.log failed to upload: boom",
+      "y.log failed to upload: Disk full",
+    ]);
+  });
+
+  describe("images", () => {
+    class InstantFileReader {
+      result: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsDataURL(blob: File) {
+        void blob.text().then((text) => {
+          if (text === "unreadable") return this.onerror?.();
+          this.result = `data:${blob.type};base64,${btoa(text)}`;
+          this.onload?.();
+        });
+      }
+    }
+    beforeEach(() => vi.stubGlobal("FileReader", InstantFileReader));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("previews images, drops removed in-flight uploads, and reports unreadable/oversized/disconnected errors", async () => {
+      const { read, target, calls, client } = setup();
+      const png = (n: string, body = "png") => file(n, "image/png", body);
+      const done = attachImages(
+        client,
+        [png("a.png"), png("b.png"), png("bad.png", "unreadable")],
+        target("t"),
+      );
+      await started();
+      target("t").update((d) => removeImage(d, d.images[0].id));
+      calls[0].resolve(uploaded("u1", "a.png", "image/png"));
+      calls[1].resolve(uploaded("u2", "b.png", "image/png"));
+      await done;
+      expect([read("t").images.map((i) => i.uploaded?.id), read("t").error]).toEqual([
+        ["u2"],
+        "Couldn't read bad.png.",
+      ]);
+
+      await attachImages(null, [png("off.png")], target("t2"));
+      expect(read("t2")).toMatchObject({
+        images: [],
+        error: "off.png failed to upload: Not connected",
+      });
+    });
+  });
+});

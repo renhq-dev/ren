@@ -1,0 +1,139 @@
+.trigger {
+  composes: glassPill from "../../styles/material.module.css";
+}
+
+.trigger[aria-expanded] {
+  --button-lg: var(--bar-button);
+  max-width: 100%;
+  padding: 0 12px 0 14px;
+  gap: var(--space-1);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-full);
+  background: var(--glass-pill-bg);
+  box-shadow: var(--shadow-seated-glass);
+  -webkit-backdrop-filter: var(--glass-pill-blur);
+  backdrop-filter: var(--glass-pill-blur);
+  color: var(--text-primary);
+}
+
+@media (any-hover: hover) {
+  .trigger[aria-expanded="false"]:hover:not(:disabled) {
+    background: var(--glass-hover);
+  }
+
+  .trigger[aria-expanded="true"]:hover:not(:disabled) {
+    background: var(--glass-active);
+  }
+}
+
+.trigger[aria-expanded="true"],
+.trigger[aria-expanded]:active:not(:disabled) {
+  background: var(--glass-active);
+}
+
+.trigger[aria-expanded]:active:not(:disabled) {
+  transform: none;
+  transition-duration: var(--dur-press-in);
+}
+
+.titleSlot {
+  position: relative;
+  display: block;
+  min-width: 0;
+  max-width: 400px;
+}
+
+.title {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-primary);
+}
+
+.parent {
+  flex: 0 1000 auto;
+  min-width: 0;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-muted);
+}
+
+@media (min-width: 768px) {
+  .parent {
+    margin-left: 2px;
+  }
+}
+
+@media (max-width: 767px) {
+  .parent {
+    display: none;
+  }
+}
+
+.hostTag {
+  max-width: 88px;
+  margin-left: 2px;
+}
+
+.titleIn {
+  animation: titleFadeIn var(--dur-morph) var(--ease-out) both;
+}
+
+.titleOut {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-primary);
+  pointer-events: none;
+  animation: titleFadeOut var(--dur-exit) var(--ease-exit) both;
+}
+
+@keyframes titleFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes titleFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .titleIn,
+  .titleOut {
+    animation: none;
+  }
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}

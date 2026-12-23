@@ -1,0 +1,628 @@
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import fsSync from "node:fs";
+import fsp from "node:fs/promises";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRenApi } from "@ren/client";
+import { DaemonClient } from "@ren/client/internal/daemon-client";
+import { seedHostStubs, writeHostStubs } from "./host-stubs.ts";
+import { buildPresetHostPlans } from "./presets.ts";
+import type {
+  HostSeedConfig,
+  RunningSandbox,
+  SandboxHostInfo,
+  SandboxManifest,
+  SandboxServerMode,
+  StartSandboxOptions,
+} from "./types.ts";
+
+const SANDBOX_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(SANDBOX_DIR, "../..");
+const DAEMON_HOST_SCRIPT = path.join(SANDBOX_DIR, "daemon-host.ts");
+const UNREACHABLE_DAEMON_URL = "ws://127.0.0.1:1";
+const RESERVED_PORTS = new Set([5173, 6767, 6768]);
+const SHADOWED_HARNESS_BINS = [
+  "claude",
+  "codex",
+  "opencode",
+  "copilot",
+  "pi",
+  "omp",
+  "agy",
+  "antigravity",
+] as const;
+
+interface SpawnedDaemonHost {
+  child: ChildProcess;
+  port: number;
+  serverId: string;
+  daemonUrl: string;
+  stateDir: string;
+  homeDir: string;
+  xdgStateHome: string;
+  threads: Record<string, string>;
+  workspaces: Record<string, string>;
+}
+
+export function assertAllowedSandboxPort(port: number): void {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`qa-sandbox: port must be between 1 and 65535, got "${port}"`);
+  }
+  if (RESERVED_PORTS.has(port)) {
+    throw new Error(`qa-sandbox: port ${port} is reserved`);
+  }
+}
+
+export function buildIsolatedEnv(
+  baseEnv: NodeJS.ProcessEnv,
+  overrides: Record<string, string>,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...baseEnv };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("REN_")) {
+      delete env[key];
+    }
+  }
+  return { ...env, REN_NO_UPDATE_CHECK: "1", ...overrides };
+}
+
+function assertPortFree(host: string, port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once("error", () => {
+      reject(new Error(`qa-sandbox: port ${port} on ${host} is already in use`));
+    });
+    srv.listen(port, host, () => {
+      srv.close(() => resolve());
+    });
+  });
+}
+
+function getFreePort(host = "127.0.0.1"): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once("error", reject);
+    srv.listen(0, host, () => {
+      const address = srv.address();
+      if (!address || typeof address === "string") {
+        srv.close(() => reject(new Error("Could not resolve ephemeral port")));
+        return;
+      }
+      const { port } = address;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitSandboxWebReady(
+  url: string,
+  child: ChildProcess,
+  timeoutMs = 20_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(
+        `Sandbox web server exited early (code=${child.exitCode}, signal=${child.signalCode})`,
+      );
+    }
+    try {
+      const res = await fetch(`${url}/api/daemon`);
+      if (res.status === 200) {
+        const body = (await res.json()) as { address?: unknown };
+        if (typeof body?.address === "string" && body.address.length > 0) return;
+      }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`Timed out waiting for sandbox web server at ${url}`);
+}
+
+async function stopChild(child: ChildProcess | null | undefined): Promise<void> {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    child.kill("SIGTERM");
+  } catch {
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {}
+      resolve();
+    }, 5000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+function resolveGitBin(): string | null {
+  try {
+    const resolved = execFileSync("/usr/bin/which", ["git"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return resolved || null;
+  } catch {
+    return fsSync.existsSync("/usr/bin/git") ? "/usr/bin/git" : null;
+  }
+}
+
+async function writeSandboxBinStubs(binDir: string): Promise<void> {
+  await fsp.mkdir(binDir, { recursive: true });
+  const graphqlPayload = JSON.stringify({
+    data: {
+      repository: {
+        pullRequest: {
+          number: 142,
+          title: "Stream coalescer buckets",
+          url: "https://github.com/acme/horizon/pull/142",
+          state: "OPEN",
+          isDraft: false,
+          totalCommentsCount: 2,
+          mergeable: "MERGEABLE",
+          mergeStateStatus: "CLEAN",
+          reviewDecision: "APPROVED",
+          isInMergeQueue: false,
+          autoMergeRequest: null,
+          headRefOid: "c32eb84",
+          headRefName: "feat/stream-cache",
+          baseRefName: "main",
+          author: { login: "alex" },
+          mergeCommit: null,
+          commits: {
+            nodes: [
+              {
+                commit: {
+                  oid: "c32eb84",
+                  statusCheckRollup: {
+                    state: "SUCCESS",
+                    contexts: {
+                      totalCount: 6,
+                      nodes: [
+                        "typecheck",
+                        "lint",
+                        "unit-tests",
+                        "a11y",
+                        "build",
+                        "bundle-budget",
+                      ].map((name, idx) => ({
+                        __typename: "CheckRun",
+                        databaseId: 1000 + idx,
+                        name,
+                        status: "COMPLETED",
+                        conclusion: "SUCCESS",
+                        detailsUrl: `https://github.com/acme/horizon/actions/runs/${1000 + idx}`,
+                        title: name,
+                        checkSuite: null,
+                      })),
+                    },
+                  },
+                },
+              },
+            ],
+          },
+          reviews: { nodes: [] },
+          comments: { nodes: [] },
+          reviewThreads: { nodes: [] },
+        },
+      },
+    },
+  });
+  const ghPath = path.join(binDir, "gh");
+  const ghScript = [
+    "#!/bin/sh",
+    'case "$*" in',
+    '  --version) echo "gh version 2.80.0" ;;',
+    '  *" user") echo "{}" ;;',
+    `  *graphql*) printf '%s\\n' '${graphqlPayload}' ;;`,
+    "  *) exit 1 ;;",
+    "esac",
+    "",
+  ].join("\n");
+  await fsp.writeFile(ghPath, ghScript, { mode: 0o755 });
+
+  for (const binName of SHADOWED_HARNESS_BINS) {
+    await fsp.writeFile(path.join(binDir, binName), "#!/bin/sh\nexit 127\n", { mode: 0o755 });
+  }
+
+  await fsp.symlink(process.execPath, path.join(binDir, "node"));
+
+  const gitBin = resolveGitBin();
+  if (gitBin && path.dirname(gitBin) !== "/usr/bin" && path.dirname(gitBin) !== "/bin") {
+    await fsp.symlink(gitBin, path.join(binDir, "git")).catch(() => undefined);
+  }
+}
+
+function buildSandboxPath(binDir: string): string {
+  return [binDir, "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(path.delimiter);
+}
+
+async function spawnDaemonHost(
+  rootDir: string,
+  hostEnv: Record<string, string>,
+  config: HostSeedConfig,
+): Promise<SpawnedDaemonHost> {
+  const hostRoot = path.join(rootDir, `host-${config.name}`);
+  const stateDir = path.join(hostRoot, "state");
+  const renHome = path.join(stateDir, "daemon");
+  const homeDir = path.join(hostRoot, "home");
+  const xdgStateHome = path.join(hostRoot, "xdg-state");
+  await fsp.mkdir(hostRoot, { recursive: true });
+  await fsp.mkdir(homeDir, { recursive: true });
+  await fsp.mkdir(xdgStateHome, { recursive: true });
+
+  const specPath = path.join(hostRoot, "seed-spec.json");
+  await fsp.writeFile(
+    specPath,
+    JSON.stringify({ hostRoot, stateDir, renHome, homeDir, config }),
+    "utf8",
+  );
+
+  const env = buildIsolatedEnv(process.env, {
+    HOME: homeDir,
+    XDG_STATE_HOME: xdgStateHome,
+    REN_STATE_DIR: stateDir,
+    REN_DAEMON_HOME: renHome,
+    ...hostEnv,
+  });
+
+  const child = spawn(process.execPath, [DAEMON_HOST_SCRIPT, specPath], {
+    cwd: REPO_ROOT,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  let stdoutBuf = "";
+  let stderrBuf = "";
+
+  const ready = await new Promise<Omit<SpawnedDaemonHost, "child" | "homeDir" | "xdgStateHome">>(
+    (resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new Error(`Timed out starting sandbox daemon "${config.name}":\n${stderrBuf}`));
+      }, 25_000);
+
+      const cleanupListeners = () => {
+        clearTimeout(timer);
+        child.stdout.off("data", onStdout);
+        child.stderr.off("data", onStderr);
+        child.off("exit", onExit);
+        child.off("error", onError);
+      };
+
+      const onStderr = (chunk: Buffer) => {
+        stderrBuf += chunk.toString("utf8");
+      };
+
+      const onStdout = (chunk: Buffer) => {
+        stdoutBuf += chunk.toString("utf8");
+        const nl = stdoutBuf.indexOf("\n");
+        if (nl === -1) return;
+        const line = stdoutBuf.slice(0, nl).trim();
+        if (!line) return;
+        try {
+          const parsed = JSON.parse(line) as {
+            type?: string;
+            port: number;
+            serverId: string;
+            daemonUrl: string;
+            stateDir: string;
+            threads: Record<string, string>;
+            workspaces: Record<string, string>;
+          };
+          if (parsed.type === "ready") {
+            cleanupListeners();
+            resolve({
+              port: parsed.port,
+              serverId: parsed.serverId,
+              daemonUrl: parsed.daemonUrl,
+              stateDir: parsed.stateDir,
+              threads: parsed.threads,
+              workspaces: parsed.workspaces,
+            });
+          }
+        } catch (error) {
+          cleanupListeners();
+          reject(
+            new Error(`Invalid ready payload from "${config.name}": ${line} (${String(error)})`),
+          );
+        }
+      };
+
+      const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+        cleanupListeners();
+        reject(
+          new Error(
+            `Sandbox daemon "${config.name}" exited early (code=${code}, signal=${signal}):\n${stderrBuf}`,
+          ),
+        );
+      };
+
+      const onError = (error: Error) => {
+        cleanupListeners();
+        reject(error);
+      };
+
+      child.stdout.on("data", onStdout);
+      child.stderr.on("data", onStderr);
+      child.on("exit", onExit);
+      child.on("error", onError);
+    },
+  ).catch(async (error) => {
+    await stopChild(child);
+    throw error;
+  });
+
+  return { child, homeDir, xdgStateHome, ...ready };
+}
+
+async function linkPeers(
+  primaryDaemonUrl: string,
+  peers: ReadonlyArray<{ label: string; connection: string; expectOnline: boolean }>,
+): Promise<void> {
+  if (!peers.length) return;
+  const client = new DaemonClient({
+    url: `${primaryDaemonUrl}/ws`,
+    clientId: "sandbox-host-linker",
+    reconnect: { enabled: false },
+  });
+  await client.connect();
+  const ren = createRenApi(client);
+  try {
+    for (const peer of peers) {
+      await ren.hosts.add({ connection: peer.connection, label: peer.label });
+    }
+    const onlineLabels = new Set(peers.filter((p) => p.expectOnline).map((p) => p.label));
+    if (onlineLabels.size > 0) {
+      const deadline = Date.now() + 15_000;
+      while (Date.now() < deadline) {
+        const dir = await ren.hosts.list();
+        const ready = [...onlineLabels].every((label) =>
+          dir.hosts.some((h) => h.label === label && h.status === "online"),
+        );
+        if (ready) return;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      throw new Error(
+        `Timed out waiting for peer hosts (${[...onlineLabels].join(", ")}) to come online`,
+      );
+    }
+  } finally {
+    await ren.dispose();
+    await client.close();
+  }
+}
+
+async function startWebServer(options: {
+  built: boolean;
+  host: string;
+  port: number;
+  stateDir: string;
+  homeDir: string;
+  xdgStateHome: string;
+  daemonUrl: string;
+  hostEnv: Record<string, string>;
+  serverMode?: SandboxServerMode;
+}): Promise<{ child: ChildProcess; url: string }> {
+  const { built, host, port, stateDir, homeDir, xdgStateHome, daemonUrl, hostEnv, serverMode } =
+    options;
+  await assertPortFree(host, port);
+
+  const env = buildIsolatedEnv(process.env, {
+    HOME: homeDir,
+    XDG_STATE_HOME: xdgStateHome,
+    REN_STATE_DIR: stateDir,
+    REN_DAEMON_URL: daemonUrl,
+    ...(serverMode && { REN_SERVER_MODE: serverMode, REN_DEV_SERVER_MODE: serverMode }),
+    ...hostEnv,
+  });
+
+  let child: ChildProcess;
+  if (built) {
+    const distDir = path.join(REPO_ROOT, "dist");
+    if (!fsSync.existsSync(path.join(distDir, "index.html"))) {
+      throw new Error("qa-sandbox --built requires dist/index.html; run `pnpm run build` first");
+    }
+    child = spawn(
+      process.execPath,
+      [
+        path.join(REPO_ROOT, "server/index.ts"),
+        "--host",
+        host,
+        "--port",
+        String(port),
+        "--appDir",
+        distDir,
+      ],
+      { cwd: REPO_ROOT, env, stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } else {
+    const viteBin = path.join(REPO_ROOT, "node_modules/.bin/vite");
+    child = spawn(viteBin, ["--host", host, "--port", String(port), "--strictPort"], {
+      cwd: REPO_ROOT,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  }
+
+  let stderrBuf = "";
+  child.stderr?.on("data", (chunk: Buffer) => {
+    stderrBuf += chunk.toString("utf8");
+  });
+
+  const url = `http://${host}:${port}`;
+  try {
+    await Promise.race([
+      waitSandboxWebReady(url, child, 25_000),
+      new Promise<never>((_, reject) => {
+        child.once("exit", (code, signal) => {
+          reject(
+            new Error(
+              `Sandbox web server exited early (code=${code}, signal=${signal}):\n${stderrBuf}`,
+            ),
+          );
+        });
+      }),
+    ]);
+  } catch (error) {
+    await stopChild(child);
+    throw error;
+  }
+
+  return { child, url };
+}
+
+export async function startSandbox(options: StartSandboxOptions): Promise<RunningSandbox> {
+  const host = options.host ?? "127.0.0.1";
+  const built = options.built ?? false;
+  const withWebServer = options.webServer ?? true;
+  const { state, serverMode, tailscale = "missing" } = options;
+  if (state && options.preset !== "empty") {
+    throw new Error("qa-sandbox: --state requires --preset empty");
+  }
+  if (withWebServer && options.port !== undefined) {
+    assertAllowedSandboxPort(options.port);
+    await assertPortFree(host, options.port);
+  }
+  const rootDir = await fsp.mkdtemp(path.join(os.tmpdir(), `ren-qa-sandbox-${options.preset}-`));
+  const binDir = path.join(rootDir, "bin");
+  const children: ChildProcess[] = [];
+
+  const cleanup = async (): Promise<void> => {
+    for (const child of children.splice(0).toReversed()) {
+      await stopChild(child);
+    }
+    await fsp.rm(rootDir, { recursive: true, force: true }).catch(() => undefined);
+  };
+
+  try {
+    await writeSandboxBinStubs(binDir);
+    const webPort = withWebServer ? (options.port ?? (await getFreePort(host))) : null;
+    const hostEnv = {
+      PATH: buildSandboxPath(binDir),
+      REN_SERVICE_URL: `http://${host}:${webPort ?? 1}`,
+      ...(await writeHostStubs(binDir, tailscale)),
+    };
+    const initialPlans = buildPresetHostPlans(options.preset, { state });
+
+    let peerDaemon: SpawnedDaemonHost | null = null;
+    if (initialPlans.peer) {
+      peerDaemon = await spawnDaemonHost(rootDir, hostEnv, initialPlans.peer);
+      children.push(peerDaemon.child);
+    }
+
+    const finalPlans = peerDaemon
+      ? buildPresetHostPlans(options.preset, { peerServerId: peerDaemon.serverId })
+      : initialPlans;
+
+    const primaryDaemon = await spawnDaemonHost(rootDir, hostEnv, finalPlans.primary);
+    children.push(primaryDaemon.child);
+
+    const peerLinks: Array<{ label: string; connection: string; expectOnline: boolean }> = [];
+    if (peerDaemon) {
+      peerLinks.push({
+        label: initialPlans.peer!.name,
+        connection: `tcp://127.0.0.1:${peerDaemon.port}`,
+        expectOnline: true,
+      });
+    }
+    for (const offline of finalPlans.offlinePeers ?? []) {
+      peerLinks.push({
+        label: offline.label,
+        connection: offline.connection,
+        expectOnline: false,
+      });
+    }
+    await linkPeers(primaryDaemon.daemonUrl, peerLinks);
+
+    const daemonDown = state === "daemon-down";
+    if (daemonDown) await stopChild(primaryDaemon.child);
+    const daemonUrl = daemonDown ? UNREACHABLE_DAEMON_URL : primaryDaemon.daemonUrl;
+
+    let webUrl = "";
+    if (webPort !== null) {
+      const appDir = path.join(primaryDaemon.stateDir, "app");
+      await fsp.mkdir(appDir, { recursive: true });
+      await fsp.writeFile(path.join(appDir, "index.html"), "<!doctype html>");
+      await seedHostStubs({
+        binDir,
+        homeDir: primaryDaemon.homeDir,
+        port: webPort,
+        tailscale,
+        serverMode,
+      });
+      const web = await startWebServer({
+        built,
+        host,
+        port: webPort,
+        stateDir: primaryDaemon.stateDir,
+        homeDir: primaryDaemon.homeDir,
+        xdgStateHome: primaryDaemon.xdgStateHome,
+        daemonUrl,
+        hostEnv,
+        serverMode,
+      });
+      children.push(web.child);
+      webUrl = web.url;
+    }
+
+    const threads: Record<string, string> = { ...primaryDaemon.threads };
+    const workspaces: Record<string, string> = { ...primaryDaemon.workspaces };
+    const hosts: Record<string, SandboxHostInfo> = {
+      primary: {
+        daemonUrl,
+        serverId: primaryDaemon.serverId,
+        label: "primary",
+        status: daemonDown ? "offline" : "primary",
+      },
+    };
+
+    if (peerDaemon) {
+      for (const [alias, id] of Object.entries(peerDaemon.threads)) {
+        threads[alias] = `${peerDaemon.serverId}:${id}`;
+      }
+      for (const [key, id] of Object.entries(peerDaemon.workspaces)) {
+        workspaces[`${initialPlans.peer!.name}:${key}`] = `${peerDaemon.serverId}:${id}`;
+      }
+      hosts[initialPlans.peer!.name] = {
+        daemonUrl: peerDaemon.daemonUrl,
+        serverId: peerDaemon.serverId,
+        label: initialPlans.peer!.name,
+        status: "online",
+      };
+    }
+
+    for (const offline of finalPlans.offlinePeers ?? []) {
+      hosts[offline.alias] = {
+        daemonUrl: offline.connection,
+        serverId: null,
+        label: offline.label,
+        status: "offline",
+      };
+    }
+
+    const manifest: SandboxManifest = {
+      preset: options.preset,
+      state: state ?? null,
+      tailscale,
+      serverMode: serverMode ?? (built ? "terminal" : "dev"),
+      url: webUrl,
+      daemonUrl,
+      stateDir: primaryDaemon.stateDir,
+      rootDir,
+      threads,
+      workspaces,
+      hosts,
+    };
+
+    return { manifest, close: cleanup };
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+}

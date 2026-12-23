@@ -1,0 +1,40 @@
+@layer primitives {
+  .target {
+    --target-model-color: var(--text-primary);
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .triggerDisabled .target {
+    --target-model-color: var(--text-muted);
+  }
+
+  .emptyDetail {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
+  }
+
+  .panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: var(--model-field-w);
+    max-width: min(360px, calc(100vw - 32px));
+  }
+
+  .panelWide {
+    width: max(var(--model-field-w), 320px);
+    max-width: min(360px, calc(100vw - 32px));
+  }
+
+  .panelSingle {
+    width: max(var(--model-field-w), 288px);
+    max-width: min(360px, calc(100vw - 32px));
+  }
+}

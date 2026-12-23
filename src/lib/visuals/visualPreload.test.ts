@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from "vitest";
+import type { TimelineItem } from "../timeline/timeline";
+import type { VisualDoc } from "./visualStore";
+import { preloadVisuals, visualPaths } from "./visualPreload";
+
+const assistant = (key: string, ...paths: string[]): TimelineItem => ({
+  key,
+  type: "assistant_message",
+  text: ["Intro", ...paths.map((p) => `[Figure](file://${p} "visual")`), "Outro"].join("\n\n"),
+});
+
+const doc: VisualDoc = { mode: "interactive", visual: null, template: null };
+
+describe("visual preload", () => {
+  it("lists each rendered visual once and ignores ones that only appear as text", () => {
+    const items: TimelineItem[] = [
+      { ...assistant("u", "/v/quoted.html"), type: "user_message" },
+      assistant("a", "/v/one.html", "/v/two.html"),
+      assistant("b", "/v/two.html"),
+      { key: "c", type: "assistant_message", text: '```\n[F](file:///v/code.html "visual")\n```' },
+    ];
+    expect(visualPaths(items)).toEqual(["/v/one.html", "/v/two.html"]);
+  });
+
+  it("fetches only uncached visuals and waits for them so rows mount at their real height", async () => {
+    const fetched: string[] = [];
+    const docs = {
+      peek: (path: string) => (path === "/v/cached.html" ? doc : null),
+      fetchDoc: vi.fn(async (path: string) => {
+        fetched.push(path);
+        return doc;
+      }),
+    };
+    await preloadVisuals([assistant("a", "/v/cached.html", "/v/new.html")], "local-1", docs);
+    expect(fetched).toEqual(["/v/new.html"]);
+  });
+
+  it("never preloads a remote thread's visuals through this host's server", async () => {
+    const docs = { peek: () => null, fetchDoc: vi.fn(async () => doc) };
+    await preloadVisuals([assistant("a", "/home/peer/v.html")], "srv_gpu:remote-1", docs);
+    expect(docs.fetchDoc).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting at its deadline and leaves the fetch running for the frame to join", async () => {
+    vi.useFakeTimers();
+    let resolve: (value: VisualDoc | null) => void = () => {};
+    const docs = {
+      peek: () => null,
+      fetchDoc: vi.fn(() => new Promise<VisualDoc | null>((done) => (resolve = done))),
+    };
+    let settled = false;
+    const waiting = preloadVisuals([assistant("a", "/v/slow.html")], "local-1", docs, 500).then(
+      () => {
+        settled = true;
+      },
+    );
+    await vi.advanceTimersByTimeAsync(499);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await waiting;
+    expect(settled).toBe(true);
+    expect(docs.fetchDoc).toHaveBeenCalledWith("/v/slow.html");
+    resolve(doc);
+    vi.useRealTimers();
+  });
+});

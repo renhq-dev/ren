@@ -1,0 +1,221 @@
+.wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.wrap[data-offstage] {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.overlayLayer {
+  display: contents;
+}
+
+.embeddedState {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-raised);
+  min-height: 0;
+  pointer-events: none;
+}
+
+.embeddedState > * {
+  pointer-events: auto;
+}
+
+.scroll {
+  composes: body from "../../styles/scroll.module.css";
+  --timeline-pad-top: calc(var(--space-4) + var(--bar-inset, 0px));
+  position: relative;
+  isolation: isolate;
+  scrollbar-gutter: stable both-edges;
+  overflow-anchor: none;
+  touch-action: pan-y;
+  padding: var(--timeline-pad-top) var(--space-5) 0;
+}
+
+.scroll[data-search-pad] {
+  --timeline-pad-top: calc(var(--space-4) + var(--bar-inset, 0px) + 52px);
+}
+
+.scrollAnchored {
+  overflow-anchor: auto;
+}
+
+.column {
+  --timeline-pad-top: 0px;
+  --timeline-clearance: 0px;
+  --notice-top: 0px;
+  --notice-shift: 0px;
+  --setup-shift: 0px;
+  max-width: var(--column-max-w);
+  margin: 0 auto;
+  transition: opacity var(--dur-press) var(--ease-out);
+}
+
+.column > :has(+ .workingSlot) {
+  margin-bottom: 0;
+}
+
+.column > :not([data-chapter], [data-user-message]):has(+ [data-steps-group]) {
+  margin-bottom: var(--turn-attach-gap);
+}
+
+.column > [data-user-message]:has(+ .workingSlot:not([data-slot="idle"])) {
+  margin-bottom: calc(var(--space-4) - var(--turn-attach-gap));
+}
+
+.columnHidden {
+  opacity: 0;
+  transition: none;
+}
+
+.columnReady {
+  opacity: 1;
+  transition-delay: 0ms;
+}
+
+.column[data-handoff] {
+  transition: none;
+}
+
+.columnSwitching {
+  opacity: 0.56;
+  pointer-events: none;
+  transition: opacity 340ms var(--ease-exit) 280ms;
+}
+
+.columnLeaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-exit);
+}
+
+.noticeWrap {
+  position: absolute;
+  top: calc(var(--notice-top, var(--space-2)) + var(--notice-shift, 0px) + var(--setup-shift, 0px));
+  left: var(--space-4);
+  right: var(--space-4);
+  z-index: var(--z-notice);
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+
+.createError {
+  margin-bottom: var(--space-4);
+}
+
+.loadOlderRow {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 36px;
+  margin-bottom: var(--space-4);
+}
+
+.loadOlderError {
+  width: 100%;
+}
+
+.workingSlot {
+  pointer-events: none;
+}
+
+.srOnly {
+  composes: srOnly from "../../styles/layout.module.css";
+}
+
+.workingSlot[data-slot="reserve"] {
+  margin-top: 0;
+  height: calc(var(--turn-attach-gap) + var(--turn-footer-h));
+}
+
+.workingSlot[data-slot="reserve-double"] {
+  margin-top: 0;
+  height: calc(2 * (var(--turn-attach-gap) + var(--turn-footer-h)));
+}
+
+.workingSlot[data-slot="idle"] {
+  margin-top: 0;
+  height: 0;
+}
+
+.clearance {
+  height: var(--timeline-clearance);
+  overflow-anchor: none;
+}
+
+.jumpBtn {
+  composes: glassPill from "../../styles/material.module.css";
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  transform: translateY(6px) scale(0.96);
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  z-index: var(--z-floating);
+  border-radius: var(--radius-full);
+  --button-border: 1px solid var(--glass-edge);
+  --button-corner: round;
+  background: var(--glass-pill-bg);
+  box-shadow: var(--shadow-floating-glass);
+  -webkit-backdrop-filter: var(--glass-pill-blur);
+  backdrop-filter: var(--glass-pill-blur);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-exit) var(--ease-exit),
+    transform var(--dur-exit) var(--ease-out),
+    background var(--dur-press) ease,
+    border-color var(--dur-press) ease,
+    color var(--dur-press) ease;
+}
+
+.jumpBtn[data-state="open"] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition:
+    opacity var(--dur-popover) var(--ease-out),
+    transform var(--dur-popover) var(--ease-out),
+    background var(--dur-press) ease,
+    border-color var(--dur-press) ease,
+    color var(--dur-press) ease;
+}
+
+@media (any-hover: hover) {
+  .jumpBtn[data-state="open"]:hover:not(:disabled) {
+    background: var(--glass-hover);
+    border-color: var(--glass-edge);
+  }
+}
+
+.jumpBtn[data-state="open"]:active:not(:disabled) {
+  background: var(--glass-active);
+  transform: none;
+  transition-duration: var(--dur-press-in);
+}
+
+@media (max-width: 767px) {
+  .jumpBtn::before {
+    content: "";
+    position: absolute;
+    inset: -5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jumpBtn,
+  .jumpBtn[data-state="open"] {
+    transform: none;
+  }
+}

@@ -1,0 +1,284 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { UsageReportEntry } from "./usageReconcile";
+import { createUsageStore } from "./usageStore";
+
+const report = (sourceId: string, fetchedAt = "2026-12-13T13:00:00.000Z"): UsageReportEntry => ({
+  id: `${sourceId}:1`,
+  sourceId,
+  sourceLabel: sourceId,
+  account: {},
+  fetchedAt,
+  successfulAt: fetchedAt,
+  refresh: "manual",
+  report: {
+    status: "available",
+    windows: [
+      { id: "week", label: "Weekly", summary: true, usedPct: 10, remainingPct: 90, tone: "ok" },
+    ],
+  },
+});
+
+interface Call {
+  onReport: (entry: UsageReportEntry) => void;
+  resolve: (reports: UsageReportEntry[]) => void;
+  reject: (err: Error) => void;
+}
+
+let dispose = () => {};
+afterEach(() => dispose());
+
+function setup() {
+  const calls: Call[] = [];
+  const pushes: ((entry: UsageReportEntry) => void)[] = [];
+  const client = {
+    listUsageReports: (_opts: unknown, onReport: (entry: UsageReportEntry) => void) =>
+      new Promise((resolve, reject) =>
+        calls.push({
+          onReport,
+          resolve: (reports) => resolve({ reports }),
+          reject,
+        }),
+      ),
+    subscribeUsageReportChanges: (listener: (entry: UsageReportEntry) => void) => {
+      pushes.push(listener);
+      return () => {};
+    },
+  } as unknown as RenDaemonClient;
+  return createRoot((d) => {
+    dispose = d;
+    const [connState] = createSignal<DaemonConnState>("connected");
+    const store = createUsageStore({ getClient: () => client, clientEpoch: () => 1, connState });
+    const ids = () => store.reports().map((entry) => entry.sourceId);
+    const push = (entry: UsageReportEntry) => pushes.forEach((listener) => listener(entry));
+    return { store, calls, ids, push };
+  });
+}
+
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve));
+
+describe("createUsageStore", () => {
+  it("holds the first list back until it is complete, then shows it in its final order", async () => {
+    const { store, calls, ids } = setup();
+    const seen: string[][] = [];
+    calls[0].onReport(report("codex"));
+    seen.push(ids());
+    calls[0].onReport(report("claude"));
+    seen.push(ids());
+    expect(seen).toEqual([[], []]);
+    expect(store.loaded()).toBe(false);
+
+    calls[0].resolve([report("claude"), report("codex")]);
+    await settle();
+    expect(store.loaded()).toBe(true);
+    expect(ids()).toEqual(["claude", "codex"]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("streams reports into place on later refreshes", async () => {
+    const { store, calls, ids } = setup();
+    calls[0].resolve([report("codex")]);
+    await settle();
+    void store.refreshAll();
+    expect(calls).toHaveLength(2);
+    calls[1].onReport(report("claude", "2026-12-13T14:00:00.000Z"));
+    expect(ids()).toEqual(["claude", "codex"]);
+  });
+
+  it("keeps what streamed in when the first list fails", async () => {
+    const { store, calls, ids } = setup();
+    calls[0].onReport(report("codex"));
+    calls[0].reject(new Error("offline"));
+    await settle();
+    expect(store.error()).toBe("offline");
+    expect(store.loaded()).toBe(false);
+    expect(ids()).toEqual(["codex"]);
+  });
+
+  it("recovers only reports the failed first list sent, at their newest value", async () => {
+    const { store, calls, ids, push } = setup();
+    calls[0].onReport(report("codex"));
+    push(report("claude"));
+    push(report("codex", "2026-12-13T15:00:00.000Z"));
+    calls[0].reject(new Error("offline"));
+    await settle();
+    expect(ids()).toEqual(["codex"]);
+    expect(store.reports()[0].fetchedAt).toBe("2026-12-13T15:00:00.000Z");
+  });
+
+  it("keeps every report and subscription through a reconnect, and refetches quietly once restored", async () => {
+    const makeClient = (source: string) => {
+      const subs: { onRestored?: () => void; release: ReturnType<typeof vi.fn> }[] = [];
+      const list = vi.fn(async () => ({ reports: [report(source)] }));
+      const client = {
+        listUsageReports: list,
+        subscribeUsageReportChanges: (_handler: unknown, onRestored?: () => void) => {
+          const release = vi.fn();
+          subs.push({ ...(onRestored ? { onRestored } : {}), release });
+          return release;
+        },
+      } as unknown as RenDaemonClient;
+      return { client, subs, list };
+    };
+    const primary = makeClient("codex");
+    const peer = makeClient("claude");
+    await createRoot(async (d) => {
+      dispose = d;
+      const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+      const peers = [{ serverId: "srv_gpu", hostLabel: "GPU", client: peer.client }];
+      const store = createUsageStore({
+        getClient: () => primary.client,
+        clientEpoch: () => 1,
+        connState,
+        getPeers: () => peers,
+      });
+      await settle();
+      const shown = store.reports().map((entry) => entry.sourceId);
+      expect(shown).toHaveLength(2);
+
+      primary.list.mockRejectedValueOnce(new Error("Connection lost"));
+      void store.refreshAll();
+      setConnState("reconnecting");
+      await settle();
+      expect([store.reports().map((entry) => entry.sourceId), store.error()]).toEqual([
+        shown,
+        null,
+      ]);
+
+      setConnState("connected");
+      const peerCalls = peer.list.mock.calls.length;
+      peer.subs[0].onRestored?.();
+      await settle();
+      expect(peer.list.mock.calls.length).toBe(peerCalls + 1);
+      expect(store.reports().map((entry) => entry.sourceId)).toEqual(shown);
+      for (const { subs } of [primary, peer]) {
+        expect([subs.length, subs[0].release.mock.calls.length]).toEqual([1, 0]);
+      }
+    });
+  });
+
+  it("shows the last good reports at once after a reload, and drops a peer's once it is offline", async () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => saved.set(key, value),
+    });
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const makeClient = (reports: UsageReportEntry[]) => {
+      const gate: (() => void)[] = [];
+      const client = {
+        listUsageReports: () => new Promise((resolve) => gate.push(() => resolve({ reports }))),
+        subscribeUsageReportChanges: () => () => {},
+      } as unknown as RenDaemonClient;
+      return { client, open: () => gate.splice(0).forEach((release) => release()) };
+    };
+    const failed: UsageReportEntry = {
+      ...report("copilot"),
+      report: { status: "error", error: "Signed out" },
+    };
+    const primary = makeClient([report("codex"), failed]);
+    const gpu = makeClient([report("claude")]);
+    const mount = (peerOpen: boolean) =>
+      createRoot((d) => {
+        dispose = d;
+        const [connected, setConnected] = createSignal(peerOpen);
+        const [expected, setExpected] = createSignal(true);
+        const store = createUsageStore({
+          getClient: () => primary.client,
+          clientEpoch: () => 1,
+          connState: () => "connected",
+          getPeers: () =>
+            connected() ? [{ serverId: "srv_gpu", hostLabel: "GPU", client: gpu.client }] : [],
+          isPeerExpected: expected,
+        });
+        return {
+          store,
+          setConnected,
+          setExpected,
+          shown: () => store.reports().map((entry) => [entry.sourceId, entry.hostLabel ?? null]),
+        };
+      });
+    const first = mount(true);
+    expect([first.store.loaded(), first.shown()]).toEqual([false, []]);
+    primary.open();
+    gpu.open();
+    await settle();
+    expect(first.shown()).toEqual([
+      ["claude", "GPU"],
+      ["codex", null],
+      ["copilot", null],
+    ]);
+    dispose();
+
+    const second = mount(false);
+    expect([second.store.loaded(), second.shown()]).toEqual([
+      true,
+      [
+        ["claude", "GPU"],
+        ["codex", null],
+      ],
+    ]);
+    second.setConnected(true);
+    expect(second.shown()).toEqual([
+      ["claude", "GPU"],
+      ["codex", null],
+    ]);
+    second.setConnected(false);
+    second.setExpected(false);
+    expect(second.shown()).toEqual([["codex", null]]);
+    dispose();
+
+    saved.set(
+      "ren.usageReports.v1",
+      JSON.stringify({
+        primary: [
+          { id: "x" },
+          { ...report("codex"), report: { status: "available", windows: null } },
+          report("claude"),
+        ],
+        peers: { a: null },
+      }),
+    );
+    expect(mount(false).shown()).toEqual([["claude", null]]);
+    dispose();
+
+    const unnamed = {
+      ...report("codex"),
+      report: { status: "available", windows: [{ remainingPct: 90, summary: true }] },
+    };
+    const mislabeled = { ...report("codex"), account: { label: 7 } };
+    const misplaced = [{ hostLabel: 7 }, { rawReportId: 7 }].map((extra) => ({
+      ...report("codex"),
+      ...extra,
+    }));
+    saved.set(
+      "ren.usageReports.v1",
+      JSON.stringify({
+        primary: [unnamed, mislabeled, ...misplaced],
+        peers: { srv_gpu: { hostLabel: "GPU", reports: [report("claude")] } },
+      }),
+    );
+    const peerOnly = mount(false);
+    expect([peerOnly.store.loaded(), peerOnly.store.refreshingAll(), peerOnly.shown()]).toEqual([
+      true,
+      true,
+      [["claude", "GPU"]],
+    ]);
+  });
+
+  it("syncs its clock on demand while the menu is closed", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.parse("2026-12-14T04:00:00Z"));
+      const { store } = setup();
+      const before = store.nowMs();
+      vi.setSystemTime(Date.parse("2026-12-14T04:04:00Z"));
+      expect(store.nowMs()).toBe(before);
+      store.syncClock();
+      expect(store.nowMs()).toBe(Date.parse("2026-12-14T04:04:00Z"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

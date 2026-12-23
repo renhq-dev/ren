@@ -1,0 +1,191 @@
+@layer primitives {
+  .scroll {
+    composes: thin from "../../styles/scroll.module.css";
+    flex: 1;
+    min-height: 0;
+    padding: var(--pad-popover-frame);
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-list);
+  }
+
+  .row {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    min-height: var(--menu-row-min-h, 38px);
+    padding: var(--menu-row-pad-y, 7px) var(--pad-row-x);
+    border-radius: var(--radius-lg);
+    corner-shape: var(--corner-shape, round);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--menu-row-gap, var(--gap-row));
+    text-align: left;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    color: var(--text-primary);
+    transition:
+      background var(--dur-press) ease,
+      color var(--dur-press) ease;
+  }
+
+  .row::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--row-hit-gap, var(--gap-list)) / -2) 0;
+    z-index: -1;
+  }
+
+  :where([data-hover-glide="cursor"]) .row {
+    transition-duration: 0s;
+  }
+
+  @media (any-hover: hover) {
+    .row:hover:where(:not(:disabled, [aria-disabled="true"]):not([data-hover-glide] *)) {
+      background: var(--bg-hover);
+    }
+  }
+
+  .row:active:where(:not(:disabled, [aria-disabled="true"])) {
+    background: var(--bg-active);
+    transition-duration: var(--dur-press-in);
+  }
+
+  .row:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .rowActive {
+    background: var(--bg-active);
+  }
+
+  @media (any-hover: hover) {
+    .rowActive:hover {
+      background: var(--bg-active);
+    }
+  }
+
+  .rowActive:active:where(:not(:disabled, [aria-disabled="true"])) {
+    background: var(--bg-surface-3);
+    transition-duration: var(--dur-press-in);
+  }
+
+  .rowDanger {
+    background: var(--danger-soft);
+    color: var(--danger-text);
+  }
+
+  @media (any-hover: hover) {
+    .rowDanger:hover:where(:not([data-hover-glide] *)) {
+      background: var(--danger-soft);
+      color: var(--danger-text);
+    }
+  }
+
+  .row[data-hover-glide-row]:not(:active) {
+    background: transparent;
+  }
+
+  .rowDanger:active:where(:not(:disabled, [aria-disabled="true"])) {
+    background: var(--danger-soft-active);
+    color: var(--danger-text);
+    transition-duration: var(--dur-press-in);
+  }
+
+  .rowLeft {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-row);
+    min-width: 0;
+    flex: 1;
+  }
+
+  .rowIcon {
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+
+  .rowLabel {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .rowMeta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    letter-spacing: var(--text-sm-tracking);
+    max-width: 104px;
+    flex-shrink: 0;
+  }
+
+  .rowMeta > svg {
+    flex-shrink: 0;
+  }
+
+  .rowMetaText {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .divider {
+    height: 1px;
+    background: var(--border-subtle);
+    margin: 4px var(--pad-row-x);
+  }
+
+  .backHeader {
+    flex-shrink: 0;
+    padding: var(--pad-popover-frame);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .back {
+    width: 100%;
+    min-height: 34px;
+    padding: 0 var(--pad-row-x);
+    border-radius: var(--radius-lg);
+    corner-shape: var(--corner-shape, round);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-inline);
+    font-size: var(--text-sm);
+    letter-spacing: var(--text-sm-tracking);
+    font-weight: 500;
+    color: var(--text-secondary);
+    transition:
+      background var(--dur-press) ease,
+      color var(--dur-press) ease;
+  }
+
+  @media (any-hover: hover) {
+    .back:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+  }
+
+  .back:active:not(:disabled) {
+    background: var(--bg-active);
+    color: var(--text-primary);
+    transition-duration: var(--dur-press-in);
+  }
+
+  @media (max-width: 767px) {
+    .row {
+      min-height: var(--menu-row-min-h, 44px);
+    }
+
+    .back {
+      min-height: 44px;
+    }
+  }
+}

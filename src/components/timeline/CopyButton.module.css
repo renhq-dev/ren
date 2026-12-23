@@ -1,0 +1,17 @@
+.btn {
+  color: var(--text-muted);
+}
+
+button.btn.copied {
+  color: var(--success);
+}
+
+@media (any-hover: hover) {
+  button.btn:hover:not(:disabled, .copied) {
+    color: var(--copy-hover-ink, var(--text-primary));
+  }
+
+  button.btn.copied:hover:not(:disabled) {
+    color: var(--success);
+  }
+}

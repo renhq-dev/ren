@@ -1,0 +1,1 @@
+{ "id": "goose-provider", "requirements": { "ren": ">=0.17.0" } }

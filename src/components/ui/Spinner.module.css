@@ -1,0 +1,52 @@
+.spinner {
+  display: block;
+  flex-shrink: 0;
+  animation: uiSpin 1.05s linear infinite;
+}
+
+.fade {
+  animation:
+    uiSpin 1.05s linear infinite,
+    stateIn var(--dur-popover) var(--ease-out) backwards;
+}
+
+.accent {
+  color: var(--accent);
+}
+
+@keyframes uiSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes stateIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes uiPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: uiPulse 1.8s ease-in-out infinite;
+  }
+
+  .fade {
+    animation:
+      uiPulse 1.8s ease-in-out infinite,
+      stateIn var(--dur-popover) var(--ease-out) backwards;
+  }
+}

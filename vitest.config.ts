@@ -1,0 +1,61 @@
+import path from "node:path";
+import type { Plugin } from "vite";
+import solid from "vite-plugin-solid";
+import { defineConfig } from "vitest/config";
+import pkg from "./package.json" with { type: "json" };
+
+const SRC = path.join(import.meta.dirname, "src") + path.sep;
+
+function registerLazyImports(): Plugin {
+  return {
+    name: "ren:register-lazy-imports",
+    enforce: "post",
+    async transform(code, id) {
+      if (!id.startsWith(SRC) || /\.test\.tsx?$/.test(id)) return null;
+      const ids = new Set<string>();
+      for (const [, specifier] of code.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) {
+        const resolved = await this.resolve(specifier, id);
+        if (resolved?.id.startsWith(SRC)) ids.add(resolved.id);
+      }
+      if (!ids.size) return null;
+      return {
+        code: `${code}\nglobalThis.__registerLazyImports?.(${JSON.stringify([...ids])});`,
+        map: null,
+      };
+    },
+  };
+}
+
+export default defineConfig({
+  define: {
+    __REN_VERSION__: JSON.stringify(pkg.version),
+    __REN_BUNDLE_MANIFEST__: JSON.stringify({
+      bundleId: "test",
+      builtAt: "2026-01-01T00:00:00.000Z",
+      minNativeApi: 1,
+      appVersion: pkg.version,
+    }),
+  },
+  test: {
+    execArgv: ["--no-experimental-webstorage"],
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
+    projects: [
+      {
+        extends: true,
+        resolve: { alias: [{ find: /^solid-js$/, replacement: "solid-js/dist/solid.js" }] },
+        test: { name: "node", include: ["{src,server,scripts}/**/*.test.ts"] },
+      },
+      {
+        extends: true,
+        plugins: [solid(), registerLazyImports()],
+        test: {
+          name: "dom",
+          include: ["src/**/*.test.tsx"],
+          environment: "jsdom",
+          setupFiles: ["src/test/lazyImports.ts", "src/test/resizeObserver.ts"],
+        },
+      },
+    ],
+  },
+});

@@ -1,0 +1,116 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LocationDiffFile } from "../../lib/git/locationDiff";
+import { FileDiff } from "./FileDiff";
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+});
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+const diffFile = (
+  path: string,
+  lines: Array<{ type: "context" | "add" | "remove"; content: string }>,
+): LocationDiffFile => ({
+  path,
+  status: "ok",
+  isNew: false,
+  isDeleted: false,
+  additions: lines.filter((l) => l.type === "add").length,
+  deletions: lines.filter((l) => l.type === "remove").length,
+  hunks: [
+    {
+      oldStart: 1,
+      oldCount: lines.filter((l) => l.type !== "add").length,
+      newStart: 1,
+      newCount: lines.filter((l) => l.type !== "remove").length,
+      lines,
+    },
+  ],
+});
+
+describe("FileDiff contract", () => {
+  it("formats headers cleanly and drops empty root bars", () => {
+    const check = (
+      path: string,
+      expected: { additions: number; deletions: number; tag: string | null },
+    ) => {
+      dispose?.();
+      dispose = render(
+        () => (
+          <FileDiff
+            path={path}
+            showHeader
+            file={null}
+            expected={expected}
+            loading={false}
+            fallback="Empty"
+          />
+        ),
+        host,
+      );
+      return host.querySelector('[role="region"]')!.previousElementSibling?.textContent ?? null;
+    };
+    expect(check("src/lib/one.ts", { additions: 3, deletions: 1, tag: null })).toBe("src/lib/+3−1");
+    expect(check("README.md", { additions: 0, deletions: 0, tag: null })).toBeNull();
+    expect(check("logo.png", { additions: 0, deletions: 0, tag: "Binary" })).toBe("Binary");
+  });
+
+  it("keys diff DOM by path, resets scroll on switch, and keeps DOM on same-path refresh", () => {
+    const [active, setActive] = createSignal(
+      diffFile("src/a.ts", [{ type: "add", content: "alpha" }]),
+    );
+    dispose = render(
+      () => <FileDiff path={active().path} file={active()} loading={false} fallback="Empty" />,
+      host,
+    );
+    const region = host.querySelector<HTMLElement>('[role="region"]')!;
+    const firstLines = region.firstElementChild!;
+    region.scrollTop = 180;
+    setActive(diffFile("src/b.ts", [{ type: "add", content: "beta" }]));
+    expect(region.scrollTop).toBe(0);
+    const secondLines = region.firstElementChild!;
+    expect(secondLines).not.toBe(firstLines);
+    setActive(
+      diffFile("src/b.ts", [
+        { type: "add", content: "beta" },
+        { type: "add", content: "gamma" },
+      ]),
+    );
+    expect(region.firstElementChild).toBe(secondLines);
+  });
+
+  it("virtualizes diffs strictly over 1000 rows, updates on scroll, and preserves scroll when crossing 1000 -> 1001", () => {
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ type: "context" as const, content: `row ${i + 1}` }));
+    const [active, setActive] = createSignal(diffFile("src/grow.ts", rows(1000)));
+    dispose = render(
+      () => <FileDiff path={active().path} file={active()} loading={false} fallback="Empty" />,
+      host,
+    );
+    const region = host.querySelector<HTMLElement>('[role="region"]')!;
+    Object.defineProperty(region, "clientHeight", { value: 600, configurable: true });
+    expect(region.getAttribute("data-virtualized")).toBeNull();
+    expect(region.querySelectorAll("[data-kind]").length).toBe(1000);
+    region.scrollTop = 500 * 20;
+
+    setActive(diffFile("src/grow.ts", rows(1001)));
+    expect(region.getAttribute("data-virtualized")).toBe("true");
+    expect(region.scrollTop).toBe(500 * 20);
+    expect(region.querySelectorAll("[data-kind]").length).toBeLessThan(120);
+    expect(region.textContent).toContain("row 501");
+
+    setActive(diffFile("src/other.ts", rows(1200)));
+    expect(region.scrollTop).toBe(0);
+    expect(region.textContent).toContain("row 1");
+  });
+});

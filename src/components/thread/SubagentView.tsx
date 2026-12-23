@@ -1,0 +1,299 @@
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import type { RenAgent } from "@ren/client";
+import { Keyed } from "../../lib/keyed";
+import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
+import {
+  appendWorkingBlock,
+  createSubagentTimeline,
+  groupSubagentBlocks,
+  INITIAL_SUBAGENT_STREAM,
+  settleSubagentItems,
+  trackSubagentStreamingKey,
+  type SubagentStreamState,
+  type SubagentTimeline,
+} from "../../lib/threads/subagentTimeline";
+import { bindBottomAnchor, type BottomAnchor } from "../../lib/motion/scrollAnchor";
+import { attachEdgeFade } from "../../lib/motion/scrollFade";
+import { buildThreadNameMap, sameThreadNames } from "../../lib/threads/threads";
+import type { TimelineItem } from "../../lib/timeline/timeline";
+import { createDelayedPending } from "../../lib/pending";
+import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
+import type { TimelineBlock } from "../../lib/timeline/turns";
+import { preloadVisuals } from "../../lib/visuals/visualPreload";
+import { StepsGroup } from "../timeline/StepsGroup";
+import { TimelineRow } from "../timeline/TimelineRow";
+import { Button } from "../ui/Button";
+import { ReadingError, ReadingTranscript } from "../ui/ReadingDialog";
+import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import type { SubagentDialogProps } from "./SubagentDialog";
+import styles from "./SubagentDialog.module.css";
+import { LinkPreview } from "../ui/LinkPreview";
+import { hostIdFromKey } from "../../lib/daemon/hostRef";
+
+interface TranscriptProps {
+  timeline: SubagentTimeline;
+  subagent: HarnessSubagentInfo;
+  cwd: string | null;
+  hostId: string | null;
+  client: RenDaemonClient | null;
+  threads: readonly RenAgent[];
+  frameEl: HTMLDivElement;
+}
+
+function Transcript(props: TranscriptProps) {
+  const [stickToBottom, setStickToBottom] = createSignal(true);
+  const [revealed, setRevealed] = createSignal(false);
+  let scrollEl!: HTMLDivElement;
+  let columnEl!: HTMLDivElement;
+  let anchor!: BottomAnchor;
+  let revealFrame = 0;
+
+  const state = () => props.timeline.state();
+  const loaded = createMemo(() => state().loaded);
+  const items = createMemo<readonly TimelineItem[]>(
+    (prev) => settleSubagentItems(prev, state().items, props.subagent.status),
+    [],
+  );
+  const streamState = createMemo<SubagentStreamState>(
+    (prev) => trackSubagentStreamingKey(prev, items(), props.subagent.status),
+    INITIAL_SUBAGENT_STREAM,
+  );
+  const streamingKey = () => (streamState().streaming ? streamState().key : null);
+  const messageBlocks = createMemo<TimelineBlock[]>(
+    (prev) => groupSubagentBlocks(prev, items()),
+    [],
+  );
+  const blocks = createMemo(() =>
+    appendWorkingBlock(
+      messageBlocks(),
+      loaded() && props.subagent.status === "running" && streamingKey() === null,
+    ),
+  );
+  const threadNames = createMemo(() => buildThreadNameMap(props.threads), undefined, {
+    equals: sameThreadNames,
+  });
+  const startedAtMs = () => Date.parse(props.subagent.createdAt);
+  const groupScope = createMemo(() => `subagent:${props.hostId ?? ""}:${props.subagent.id}`);
+  const groupKey = (blockKey: string) => `${groupScope()}:${blockKey}`;
+
+  onMount(() => {
+    anchor = bindBottomAnchor({
+      scrollEl,
+      contentEl: columnEl,
+      isEnabled: revealed,
+      onChange: setStickToBottom,
+    });
+    attachEdgeFade(scrollEl, {
+      frameEl: props.frameEl,
+      contentEl: columnEl,
+      suppressEnd: stickToBottom,
+    });
+    onCleanup(() => {
+      cancelAnimationFrame(revealFrame);
+      anchor.dispose();
+    });
+  });
+
+  createEffect(
+    on(loaded, (isLoaded) => {
+      cancelAnimationFrame(revealFrame);
+      revealFrame = 0;
+      if (!isLoaded) {
+        setRevealed(false);
+        return;
+      }
+      anchor.grace(450);
+      revealFrame = requestAnimationFrame(() => {
+        revealFrame = 0;
+        anchor.grace(450);
+        if (stickToBottom()) anchor.write();
+        setRevealed(true);
+        revealFrame = requestAnimationFrame(() => {
+          revealFrame = 0;
+          if (stickToBottom()) {
+            anchor.grace(350);
+            anchor.sync();
+          }
+        });
+      });
+    }),
+  );
+
+  const loadOlder = () => void props.timeline.loadOlder((apply) => anchor.holdOffset(apply));
+  const olderSlow = createDelayedPending(() => state().loadingOlder);
+
+  return (
+    <div
+      ref={(el) => {
+        scrollEl = el;
+      }}
+      class={`${styles.body} ${stickToBottom() ? "" : styles.bodyAnchored}`}
+      tabIndex={0}
+      role="region"
+      aria-label={`Messages from ${props.subagent.title}`}
+      aria-busy={!loaded()}
+    >
+      <div
+        ref={(el) => {
+          columnEl = el;
+        }}
+        class={`${styles.column} ${revealed() ? styles.columnReady : styles.columnHidden}`}
+      >
+        <Show when={state().hasOlder}>
+          <div class={styles.loadOlderRow}>
+            <Show
+              when={!state().loadingOlder && state().olderFailed}
+              fallback={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={state().loadingOlder}
+                  pending={olderSlow()}
+                  onClick={loadOlder}
+                >
+                  Load earlier messages
+                </Button>
+              }
+            >
+              <ErrorBanner
+                class={styles.loadOlderError}
+                message="Couldn't load earlier messages."
+                action="Retry"
+                onAction={loadOlder}
+              />
+            </Show>
+          </div>
+        </Show>
+        <Keyed each={blocks()} by={(block) => block.key}>
+          {(block, index) => {
+            const steps = () => {
+              const b = block();
+              return b.kind === "steps" ? b : null;
+            };
+            const message = () => {
+              const b = block();
+              return b.kind === "item" ? b : null;
+            };
+            const active = createMemo(
+              () => props.subagent.status === "running" && index() === blocks().length - 1,
+            );
+            return (
+              <>
+                <Show when={message()}>
+                  {(b) => (
+                    <TimelineRow
+                      item={b().item}
+                      hostId={props.hostId}
+                      client={props.client}
+                      threads={props.threads}
+                      isTurnStart={b().isTurnStart}
+                      isTurnEnd={b().isTurnEnd}
+                      turnDurationMs={b().turnDurationMs}
+                      streaming={b().item.key === streamingKey()}
+                      hydrating
+                    />
+                  )}
+                </Show>
+                <Show when={steps()}>
+                  {(b) => (
+                    <StepsGroup
+                      items={b().items}
+                      toolImages={b().toolImages}
+                      hostId={props.hostId}
+                      readFile={props.client?.readFile ?? null}
+                      cwd={props.cwd}
+                      threadNames={threadNames()}
+                      open={stepsGroupOpen.isOpen(groupKey(b().key))}
+                      active={active()}
+                      startedAtMs={startedAtMs()}
+                      onToggle={() => {
+                        const key = groupKey(b().key);
+                        anchor.holdToggle(() => stepsGroupOpen.toggle(key), {
+                          isLast: index() === blocks().length - 1,
+                        });
+                      }}
+                      holdPosition={(apply) =>
+                        anchor.holdToggle(apply, { isLast: index() === blocks().length - 1 })
+                      }
+                    />
+                  )}
+                </Show>
+              </>
+            );
+          }}
+        </Keyed>
+      </div>
+      <Show when={loaded() && blocks().length === 0 && !state().hasOlder}>
+        <MessagePane class={styles.placeholder} title="No messages yet" />
+      </Show>
+      <Show when={!loaded()}>
+        <Show
+          when={state().error}
+          fallback={<LoadingPane class={styles.placeholder} label="Loading subagent" />}
+        >
+          {(message) => (
+            <MessagePane
+              class={styles.placeholder}
+              error
+              title="Couldn't load subagent"
+              detail={message()}
+            >
+              <PaneAction onClick={() => props.timeline.refresh()}>Retry</PaneAction>
+            </MessagePane>
+          )}
+        </Show>
+      </Show>
+      <LinkPreview root={() => scrollEl} />
+    </div>
+  );
+}
+
+export default function SubagentView(
+  props: SubagentDialogProps & {
+    shown: HarnessSubagentInfo;
+  },
+) {
+  const parentThreadId = createMemo(() => props.parentThreadId);
+  const timeline = createSubagentTimeline({
+    client: () => props.client,
+    subscription: () => props.subscription,
+    recover: () => props.onRecover(),
+    parentThreadId,
+    subagentId: () => props.subagent?.id ?? null,
+    onTimeline: (handler) => props.onTimeline(handler),
+    prepare: (items) => preloadVisuals(items, parentThreadId()),
+  });
+
+  let transcriptEl!: HTMLDivElement;
+
+  return (
+    <>
+      <ReadingError
+        message={timeline()?.state().loaded ? timeline()?.state().error : null}
+        action="Retry"
+        onAction={() => timeline()?.refresh()}
+      />
+      <ReadingTranscript
+        ref={(el) => {
+          transcriptEl = el;
+        }}
+        class={styles.transcript}
+        safeBottom
+      >
+        <Show when={timeline()} keyed>
+          {(current) => (
+            <Transcript
+              timeline={current}
+              subagent={props.shown}
+              cwd={props.shown.cwd ?? props.cwd}
+              hostId={hostIdFromKey(parentThreadId())}
+              client={props.client}
+              threads={props.threads}
+              frameEl={transcriptEl}
+            />
+          )}
+        </Show>
+      </ReadingTranscript>
+    </>
+  );
+}

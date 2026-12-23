@@ -1,0 +1,51 @@
+@layer primitives {
+  :where([data-hover-glide]) {
+    position: relative;
+    isolation: isolate;
+  }
+
+  :where([data-hover-glide]) > :where(:not([data-hover-glide-plane])) {
+    position: relative;
+    z-index: var(--z-raised);
+  }
+
+  .plane {
+    --hover-glide-fade: 140ms var(--ease-exit);
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: var(--radius-lg);
+    corner-shape: var(--corner-shape, round);
+    background-color: var(--hover-glide-bg, var(--bg-hover));
+    opacity: 0;
+    pointer-events: none;
+    contain: layout style;
+    transform-origin: 0 0;
+    transition:
+      background-color 140ms ease,
+      opacity var(--hover-glide-fade);
+  }
+
+  .plane[data-shown] {
+    --hover-glide-fade: 120ms var(--ease-out);
+    opacity: 1;
+  }
+
+  .plane[data-seated] {
+    --hover-glide-fade: var(--dur-press-in) ease;
+  }
+
+  .plane[data-tone="danger"] {
+    background-color: var(--danger-soft);
+  }
+
+  .plane[data-pressed] {
+    background-color: transparent;
+    transition-duration: var(--dur-press-in);
+  }
+
+  .plane[data-instant] {
+    transition: none;
+  }
+}

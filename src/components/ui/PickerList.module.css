@@ -1,0 +1,92 @@
+@layer primitives {
+  .headingRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 10px var(--pad-surface-x) 6px;
+    flex-shrink: 0;
+  }
+
+  .headingRow:has([role="tablist"]) {
+    padding: 2px 9px 0 var(--pad-popover-frame);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .heading {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    font-weight: 500;
+    color: var(--text-muted);
+    padding: 10px var(--pad-surface-x) 6px;
+    flex-shrink: 0;
+  }
+
+  .headingRow .heading {
+    padding: 0;
+  }
+
+  .scroll {
+    --menu-row-min-h: auto;
+    --menu-row-pad-y: 8px;
+    --menu-row-gap: var(--space-2);
+    composes: thin from "../../styles/scroll.module.css";
+    padding: 0 var(--pad-popover-frame) var(--pad-popover-frame);
+  }
+
+  .headingRow:has([role="tablist"]) + .scroll {
+    padding-top: var(--pad-popover-frame);
+  }
+
+  button.optionTop,
+  .optionTop > .optionLeft {
+    align-items: flex-start;
+  }
+
+  .optionTop > svg,
+  .optionTop > .optionLeft > :first-child {
+    margin-top: 2px;
+  }
+
+  .optionLeft {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-row);
+    min-width: 0;
+    flex: 1;
+  }
+
+  .optionText {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .optionLabel {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .optionDesc {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    color: var(--text-muted);
+    margin-top: 2px;
+    overflow-wrap: anywhere;
+  }
+
+  .check {
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 767px) {
+    .scroll {
+      --menu-row-min-h: 44px;
+    }
+  }
+}

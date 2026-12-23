@@ -1,0 +1,115 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakePluginClient } from "../../test/fakePluginClient";
+import { createPrWatchStore, type PrWatchHost } from "./prWatchStore";
+
+const snap = (agentId: string) => ({
+  watches: [
+    {
+      id: "pw_a",
+      agentId,
+      prs: ["https://github.com/acme/app/pull/12"],
+      wakeOn: ["check_failed"],
+      status: "active",
+      statuses: [],
+      wakes: [
+        { seq: 1, messageId: "pr-watch:pw_a:1", events: [{ kind: "conflicts", number: 12 }] },
+      ],
+    },
+  ],
+});
+
+describe("prWatchStore contract", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  async function mount(hosts: () => PrWatchHost[]) {
+    const m = createRoot((dispose) => ({
+      store: createPrWatchStore({ hosts, primaryHostId: () => "srv_self" }),
+      dispose,
+    }));
+    await vi.advanceTimersByTimeAsync(0);
+    return m;
+  }
+
+  it("indexes watches/wakes per host, routes stop RPCs, and drops disconnected hosts", async () => {
+    const self = fakePluginClient();
+    const peer = fakePluginClient();
+    const [hosts, setHosts] = createSignal<PrWatchHost[]>([
+      { serverId: "srv_self", client: self.client },
+      { serverId: "srv_peer", client: peer.client },
+    ]);
+    const { store, dispose } = await mount(hosts);
+    self.push(snap("t1"));
+    peer.push(snap("t2"));
+    expect(store.watchesFor("t1").map((w) => w.id)).toEqual(["pw_a"]);
+    expect(store.watchesFor("srv_peer:t2").map((w) => w.agentId)).toEqual(["t2"]);
+    expect(store.wakeFor(null, "pr-watch:pw_a:1")?.events[0].kind).toBe("conflicts");
+    await store.stop("srv_peer", "pw_b", "https://github.com/acme/app/pull/12");
+    expect(peer.invoke).toHaveBeenCalledWith("ren-pr-watch", "stop", {
+      watchId: "pw_b",
+      pr: "https://github.com/acme/app/pull/12",
+    });
+    await expect(store.stop("srv_gone", "pw_a")).rejects.toThrow("offline");
+    setHosts([{ serverId: "srv_self", client: self.client }]);
+    expect(peer.subs[0].released).toBe(true);
+    expect(store.hostState("srv_peer")).toBeNull();
+    dispose();
+  });
+
+  it("resubscribes with backoff on a closed or failed stream, keeping the last snapshot", async () => {
+    const peer = fakePluginClient();
+    const { store, dispose } = await mount(() => [{ serverId: "srv_peer", client: peer.client }]);
+    peer.push(snap("t1"));
+    peer.close();
+    expect(store.hostState("srv_peer")).toMatchObject({ available: false });
+    expect(store.watchesFor("srv_peer:t1")).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(peer.subs).toHaveLength(2);
+    peer.fail("timeout");
+    await vi.advanceTimersByTimeAsync(14_900);
+    expect(peer.subs).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(peer.subs).toHaveLength(3);
+    dispose();
+  });
+
+  it("keeps its subscription and watches through a reconnect", async () => {
+    const host = fakePluginClient();
+    const { store, dispose } = await mount(() => [{ serverId: "srv_peer", client: host.client }]);
+    host.push(snap("t1"));
+    for (const status of ["disconnected", "connecting"]) {
+      host.setStatus(status);
+      expect(store.watchesFor("srv_peer:t1")).toHaveLength(1);
+      expect(store.hostState("srv_peer")).toMatchObject({ available: true });
+    }
+    host.setStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    expect([host.subs.length, host.subs[0].released]).toEqual([1, false]);
+    dispose();
+  });
+
+  it("keeps retrying a failing host every minute, and at once after it reconnects", async () => {
+    const host = fakePluginClient();
+    const { store, dispose } = await mount(() => [{ serverId: "srv_peer", client: host.client }]);
+    for (const [wait, subs] of [
+      [5_000, 2],
+      [15_000, 3],
+      [60_000, 4],
+      [60_000, 5],
+    ]) {
+      host.fail("Request failed: Plugin is not available: ren-pr-watch");
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(host.subs).toHaveLength(subs);
+    }
+    host.fail("Request failed: Plugin is not available: ren-pr-watch");
+    await vi.advanceTimersByTimeAsync(0);
+    host.setStatus("disconnected");
+    host.setStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.subs).toHaveLength(6);
+    host.push(snap("t1"));
+    expect(store.hostState("srv_peer")).toMatchObject({ available: true });
+    dispose();
+  });
+});

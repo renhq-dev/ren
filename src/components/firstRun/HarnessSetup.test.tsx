@@ -1,0 +1,166 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
+import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
+import { fakeStore } from "../settings/settingsTrail.fixtures";
+import { HarnessSetupView } from "./HarnessSetup";
+
+let dispose: (() => void) | null = null;
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+});
+
+const harness = (provider: string, patch: Partial<Harness> = {}): Harness => ({
+  provider,
+  label: provider,
+  status: "unavailable",
+  enabled: false,
+  error: null,
+  modelCount: 0,
+  ...patch,
+});
+const details = (status: "installed" | "not_installed", ...ids: string[]) => {
+  const found = new Map<string, HarnessDetail>();
+  for (const id of ids) {
+    const installation = {
+      inspection: { status, version: "1.0.0" },
+      installUrl: `https://${id}.example/`,
+      canUpdate: false,
+    };
+    found.set(id, { installation, updateCheck: null });
+  }
+  return found;
+};
+
+const mount = (
+  list: readonly Harness[] | null,
+  detail = new Map<string, HarnessDetail>(),
+  fields: Record<string, unknown> = {},
+) => {
+  const [harnesses, setHarnesses] = createSignal(list);
+  const setEnabled = vi.fn(async () => {});
+  const refresh = vi.fn(async () => {});
+  const onReady = vi.fn();
+  const store = fakeStore<HarnessesStore>({
+    harnesses,
+    details: () => detail,
+    switching: () => new Map(),
+    setEnabled,
+    refresh,
+    ...fields,
+  });
+  const root = document.createElement("div");
+  document.body.append(root);
+  const unmount = render(
+    () => (
+      <HarnessSetupView
+        store={store}
+        hostLabel={null}
+        onOpenHarnesses={() => {}}
+        onReady={onReady}
+      />
+    ),
+    root,
+  );
+  dispose = unmount;
+  const leave = () => {
+    unmount();
+    dispose = null;
+  };
+  return { root, setHarnesses, setEnabled, refresh, onReady, leave };
+};
+const switches = (root: HTMLElement) => [
+  ...root.querySelectorAll<HTMLButtonElement>('[role="switch"]'),
+];
+const button = (root: HTMLElement, label: string) =>
+  [...root.querySelectorAll("button")].find((b) => b.textContent === label);
+
+describe("HarnessSetup", () => {
+  it("turns on an installed harness in place, then hands over to the composer", async () => {
+    const { root, setHarnesses, setEnabled, onReady, leave } = mount(
+      [harness("claude"), harness("codex")],
+      details("installed", "claude", "codex"),
+    );
+    const [, codex] = switches(root);
+    codex.click();
+    expect(setEnabled).toHaveBeenCalledWith("codex", true);
+    setHarnesses([harness("claude"), harness("codex", { enabled: true, status: "loading" })]);
+    expect(switches(root)[1]).toBe(codex);
+    expect(codex.getAttribute("aria-checked")).toBe("true");
+    leave();
+    expect(onReady).toHaveBeenCalledOnce();
+  });
+
+  it("leaves focus alone when the user goes elsewhere without turning one on", () => {
+    const { onReady, leave } = mount([harness("claude")], details("installed", "claude"));
+    leave();
+    expect(onReady).not.toHaveBeenCalled();
+  });
+
+  it("links to installs and checks again when nothing is installed", () => {
+    const { root, refresh } = mount(
+      [harness("claude", { enabled: true })],
+      details("not_installed", "claude"),
+    );
+    expect(root.querySelector("a")!.href).toBe("https://claude.example/");
+    expect(switches(root)).toEqual([]);
+    button(root, "Check again")!.click();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("puts focus back on Check again", async () => {
+    const { root } = mount(
+      [harness("claude", { enabled: true })],
+      details("not_installed", "claude"),
+    );
+    const again = button(root, "Check again")!;
+    again.focus();
+    again.click();
+    again.blur();
+    await vi.waitFor(() => expect(document.activeElement).toBe(again));
+  });
+
+  it("shows every blocked harness with its own error, and checks again from there", async () => {
+    const { root, refresh } = mount(
+      [
+        harness("claude", { enabled: true, status: "error", error: "spawn claude EACCES" }),
+        harness("codex", { enabled: true, status: "error", error: "not signed in" }),
+      ],
+      details("installed", "claude", "codex"),
+    );
+    expect(root.textContent).toContain("No harness is ready");
+    expect(root.textContent).toContain("spawn claude EACCES");
+    expect(root.textContent).toContain("not signed in");
+    const again = button(root, "Check again")!;
+    again.focus();
+    again.click();
+    again.blur();
+    expect(refresh).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(document.activeElement).toBe(again));
+  });
+
+  it("moves focus to the new card when a check finds another problem", async () => {
+    let next = () => {};
+    const refresh = vi.fn(async () => next());
+    const { root, setHarnesses } = mount(
+      [harness("claude", { enabled: true, status: "error", error: "spawn claude EACCES" })],
+      details("installed", "claude"),
+      { refresh },
+    );
+    next = () => setHarnesses([harness("claude")]);
+    const again = button(root, "Check again")!;
+    again.focus();
+    again.click();
+    await vi.waitFor(() => expect(switches(root)).toHaveLength(1));
+    await vi.waitFor(() => expect(document.activeElement).toBe(button(root, "Open harnesses")));
+  });
+
+  it("offers a retry when harnesses can't be read", () => {
+    const { root } = mount(null, undefined, { loadError: () => "Timed out" });
+    expect(root.textContent).toContain("Timed out");
+    expect(button(root, "Retry")).toBeDefined();
+  });
+});

@@ -1,0 +1,280 @@
+import { createRoot } from "solid-js";
+import { DaemonRpcError } from "@ren/client/internal/daemon-client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { imageAttachment, pdfUpload } from "./attachments.fixtures";
+import {
+  createComposerDelivery,
+  createTextSender,
+  deliveryPlan,
+  type DeliveryRequest,
+} from "./composerDelivery";
+import { EMPTY_DRAFT, type ThreadDraft } from "./composerDrafts";
+import type { HarnessSelection } from "../harnesses/models";
+import type { PromptRequest } from "./prompts";
+import type { TransferPlan } from "./pendingHarnessSwitch";
+
+const tick = () => new Promise<void>((r) => setTimeout(r));
+const prompt = (id: string, provider: string, name: string) =>
+  ({ id, provider, name, kind: "tool", input: {} }) as unknown as PromptRequest;
+const codexSwitch = (patch: Partial<HarnessSelection> = {}): HarnessSelection => ({
+  provider: "codex",
+  modelId: "m1",
+  thinkingOptionId: "low",
+  permissionId: "auto",
+  ...patch,
+});
+const planFor = (target: HarnessSelection, patch: Partial<TransferPlan> = {}): TransferPlan => ({
+  target,
+  issue: null,
+  sameHarness: false,
+  switchQueued: false,
+  delivery: "send",
+  ...patch,
+});
+
+let dispose = () => {};
+afterEach(() => dispose());
+
+function setup() {
+  const drafts: Record<string, ThreadDraft> = {};
+  let pendingHarnessSwitch: HarnessSelection | null = null;
+  const ops = {
+    optimistic: {
+      startSend: vi.fn(),
+      ackSend: vi.fn(),
+      rejectSend: vi.fn(),
+      confirmMessages: vi.fn(),
+      startQueue: vi.fn(),
+      ackQueue: vi.fn(),
+      dismissQueue: vi.fn(),
+      rejectQueue: vi.fn(),
+    },
+    updateDraft: vi.fn((id: string, fn: (c: ThreadDraft) => ThreadDraft) => {
+      drafts[id] = fn(drafts[id] ?? EMPTY_DRAFT);
+    }),
+    setError: vi.fn(),
+    clearCarriedOptions: vi.fn(() => {
+      if (pendingHarnessSwitch)
+        pendingHarnessSwitch = {
+          ...pendingHarnessSwitch,
+          providerOptions: null,
+          carriesOptions: false,
+        };
+    }),
+    clearPendingHarnessSwitch: vi.fn((_id: string, expected: HarnessSelection) => {
+      if (pendingHarnessSwitch === expected) pendingHarnessSwitch = null;
+    }),
+    onHarnessSwitched: vi.fn(),
+    onEngage: vi.fn(),
+    onAccepted: vi.fn(),
+    onRejected: vi.fn(),
+  };
+  const sends: PromiseWithResolvers<{ deliveryStatus?: string; messageId: string }>[] = [];
+  const switches: PromiseWithResolvers<{ deliveryStatus?: "queued" }>[] = [];
+  const client = {
+    sendAgentMessage: vi.fn(() => {
+      const d = Promise.withResolvers<{ deliveryStatus?: string; messageId: string }>();
+      sends.push(d);
+      return d.promise;
+    }),
+    switchAgentProvider: vi.fn(() => {
+      const d = Promise.withResolvers<{ deliveryStatus?: "queued" }>();
+      switches.push(d);
+      return d.promise;
+    }),
+  };
+  const delivery = createRoot((d) => {
+    dispose = d;
+    return createComposerDelivery(ops);
+  });
+  const request = (patch: Partial<DeliveryRequest> = {}): DeliveryRequest => ({
+    client: client as never,
+    threadId: "a",
+    mode: "send",
+    draft: { ...EMPTY_DRAFT, text: "hello" },
+    reading: false,
+    plan: null,
+    pendingHarnessSwitch: () => pendingHarnessSwitch,
+    prompts: [],
+    running: false,
+    ...patch,
+  });
+  return {
+    delivery,
+    ops,
+    client,
+    drafts,
+    sends,
+    switches,
+    request,
+    switchTo: (n: HarnessSelection | null) => {
+      pendingHarnessSwitch = n;
+    },
+    pendingHarnessSwitch: () => pendingHarnessSwitch,
+  };
+}
+
+describe("composerDelivery contract", () => {
+  it("drops the pending switch plan on pending prompt, steers without consuming switch, then runs switch on next send", async () => {
+    const t = setup();
+    const target = codexSwitch({ providerOptions: { fast: true }, carriesOptions: true });
+    expect(deliveryPlan(planFor(target), [prompt("p", "claude", "Bash")])).toBeNull();
+    t.switchTo(target);
+
+    const steer = t.delivery.deliver(
+      t.request({
+        plan: planFor(target),
+        prompts: [prompt("a", "codex", "request_user_input_async"), prompt("b", "claude", "Bash")],
+        running: true,
+      }),
+    );
+    expect(t.client.switchAgentProvider).not.toHaveBeenCalled();
+    expect(t.client.sendAgentMessage).toHaveBeenCalledWith(
+      "a",
+      "hello",
+      expect.objectContaining({ activeTurnBehavior: "steer" }),
+    );
+    t.sends[0].resolve({ messageId: "srv-1" });
+    await steer;
+    expect(t.pendingHarnessSwitch()).toBe(target);
+
+    const next = t.delivery.deliver(
+      t.request({ draft: { ...EMPTY_DRAFT, text: "again" }, plan: planFor(target) }),
+    );
+    const patched = t.pendingHarnessSwitch();
+    expect(t.delivery.sendState("a")).toBe("switch");
+    t.switches[0].resolve({});
+    await next;
+    expect(t.ops.clearPendingHarnessSwitch).toHaveBeenCalledWith("a", patched);
+    expect(t.pendingHarnessSwitch()).toBeNull();
+    expect(t.delivery.sendState("a")).toBe("idle");
+  });
+
+  it("steers with an ordinary send, waits with a queued one, and leaves a harness switch alone", async () => {
+    const t = setup();
+    const wire = { messageId: expect.any(String) };
+    for (const running of [true, false]) {
+      const send = t.delivery.deliver(t.request({ running }));
+      expect(t.client.sendAgentMessage).toHaveBeenLastCalledWith("a", "hello", {
+        ...wire,
+        activeTurnBehavior: "steer",
+      });
+      t.sends.at(-1)!.resolve({ messageId: "srv" });
+      await send;
+    }
+
+    const queued = t.delivery.deliver(t.request({ mode: "queue", running: true }));
+    expect(t.client.sendAgentMessage).toHaveBeenLastCalledWith("a", "hello", {
+      ...wire,
+      activeTurnBehavior: "queue",
+    });
+    t.sends.at(-1)!.resolve({ deliveryStatus: "queued", messageId: "srv-q" });
+    await queued;
+
+    const switched = t.delivery.deliver(t.request({ plan: planFor(codexSwitch()) }));
+    expect(t.client.switchAgentProvider).toHaveBeenCalledWith(
+      "a",
+      expect.not.objectContaining({ activeTurnBehavior: expect.anything() }),
+    );
+    t.switches[0].resolve({});
+    await switched;
+  });
+
+  it("carries image uploads and files through a harness switch", async () => {
+    const t = setup();
+    const target = codexSwitch();
+    t.switchTo(target);
+    const shot = imageAttachment();
+    const pdf = pdfUpload();
+    const send = t.delivery.deliver(
+      t.request({
+        draft: { ...EMPTY_DRAFT, text: "look", images: [shot], attachments: [pdf] },
+        plan: planFor(target),
+      }),
+    );
+    expect(t.client.switchAgentProvider).toHaveBeenCalledWith(
+      "a",
+      expect.objectContaining({
+        provider: "codex",
+        text: "look",
+        attachments: [shot.uploaded, pdf],
+      }),
+    );
+    expect(t.client.switchAgentProvider).not.toHaveBeenCalledWith(
+      "a",
+      expect.objectContaining({ images: expect.anything() }),
+    );
+    t.switches[0].resolve({});
+    await send;
+  });
+
+  it("blocks invalid sends, isolates per-thread sendState, and handles queued vs direct acks", async () => {
+    const t = setup();
+    await t.delivery.deliver(t.request({ reading: true }));
+    await t.delivery.deliver(t.request({ draft: { ...EMPTY_DRAFT, text: "   " } }));
+    const broken = codexSwitch();
+    t.switchTo(broken);
+    await t.delivery.deliver(t.request({ plan: planFor(broken, { issue: "model" }) }));
+    expect(t.client.sendAgentMessage).not.toHaveBeenCalled();
+    t.switchTo(null);
+
+    const s1 = t.delivery.deliver(t.request({ running: true }));
+    await t.delivery.deliver(t.request({ draft: { ...EMPTY_DRAFT, text: "dup" } }));
+    const s2 = t.delivery.deliver(t.request({ threadId: "b", mode: "queue" }));
+    expect(t.client.sendAgentMessage).toHaveBeenCalledTimes(2);
+    expect(t.delivery.sendState("a")).toBe("ordinary");
+    t.sends[0].resolve({ deliveryStatus: "queued", messageId: "srv-q" });
+    t.sends[1].resolve({ messageId: "srv-b" });
+    await Promise.all([s1, s2]);
+    expect(t.ops.optimistic.ackQueue).toHaveBeenCalledOnce();
+    expect(t.ops.optimistic.dismissQueue).toHaveBeenCalledOnce();
+    expect(t.delivery.sendState("a")).toBe("idle");
+  });
+
+  it("restores rejected sends with ren nouns or beside newer drafts, and exposes createTextSender", async () => {
+    const t = setup();
+    const m = { start: 5, end: 11, label: "Alpha", threadId: "x1" };
+    const f1 = t.delivery.deliver(
+      t.request({ draft: { ...EMPTY_DRAFT, text: " ask @Alpha ", mentions: [m] } }),
+    );
+    t.sends[0].reject(new Error("The agent is gone requestType=send code=404"));
+    await f1;
+    expect(t.drafts.a).toMatchObject({
+      text: "ask @Alpha",
+      mentions: [{ ...m, start: 4, end: 10 }],
+      error: "The thread is gone",
+      failedSend: null,
+    });
+
+    const f2 = t.delivery.deliver(t.request({ draft: { ...EMPTY_DRAFT, text: "retry" } }));
+    t.drafts.a = { ...t.drafts.a, text: "newer" };
+    t.sends[1].reject(
+      new DaemonRpcError({
+        requestId: "r1",
+        error: "",
+        requestType: "send_agent_message_request",
+        code: "timeout",
+      }),
+    );
+    await f2;
+    await tick();
+    expect(t.drafts.a).toMatchObject({
+      text: "newer",
+      error: "Couldn't send message.",
+      failedSend: { text: "retry" },
+    });
+
+    const send = createRoot(() => createTextSender(t.ops));
+    const tx = send(t.client as never, "a", "continue");
+    await tick();
+    expect(t.client.sendAgentMessage).toHaveBeenLastCalledWith(
+      "a",
+      "continue",
+      expect.objectContaining({ activeTurnBehavior: "steer" }),
+    );
+    await expect(send(t.client as never, "a", "continue")).rejects.toThrow("already sending");
+    t.sends[2].resolve({ messageId: "m1" });
+    await tx;
+    expect(t.ops.onEngage).toHaveBeenCalledWith("a");
+  });
+});

@@ -1,0 +1,271 @@
+.shell {
+  --stage-top: var(--space-2);
+  --stage-bottom: var(--space-2);
+  --stage-bar-pad: var(--space-2);
+  --stage-bar-h: calc(var(--stage-top) + var(--bar-button) + var(--stage-bar-pad));
+  position: relative;
+  display: flex;
+  min-height: 188px;
+  overflow: hidden;
+  background: var(--bg-shell);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+}
+
+.mainWrap {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.main {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  border: 0;
+  border-radius: 0;
+  corner-shape: none;
+  box-shadow: none;
+}
+
+.resizer + .mainWrap > .main {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.mainWrap:has(+ .resizer) > .main,
+.mainWrap:has(+ .rightSidebar) > .main {
+  border-right: 1px solid var(--border-subtle);
+}
+
+.paneSlice {
+  --button-lg: var(--bar-button);
+  flex: 0 1 180px;
+  min-width: 0;
+  padding: var(--stage-top) var(--space-2) 0;
+}
+
+.paneSliceEnd {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--gap-inline);
+}
+
+.utilityGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+}
+
+.topBar {
+  composes: onGlass from "../../styles/material.module.css";
+  --button-lg: var(--bar-button);
+  --bar-side: calc(var(--bar-button) * 3 + var(--bar-gap, 6px) + var(--space-2));
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--z-top-bar);
+  height: var(--stage-bar-h);
+  padding: var(--stage-top) var(--space-2) var(--stage-bar-pad);
+  display: grid;
+  grid-template-columns: minmax(var(--bar-side), 1fr) minmax(0, auto) minmax(var(--bar-side), 1fr);
+  align-items: center;
+  column-gap: var(--space-2);
+}
+
+.barStart,
+.barEnd {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.barEnd {
+  justify-content: flex-end;
+}
+
+.barTitle {
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.barPill {
+  composes: glassPill from "../../styles/material.module.css";
+}
+
+.barStart > button,
+.barEnd > button {
+  background: var(--glass-pill-bg);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow-seated-glass);
+  color: var(--on-glass-text-pill);
+  -webkit-backdrop-filter: var(--glass-pill-blur);
+  backdrop-filter: var(--glass-pill-blur);
+}
+
+@media (any-hover: hover) {
+  .barStart > button:hover:not(:disabled),
+  .barEnd > button:hover:not(:disabled) {
+    background: var(--glass-hover);
+    color: var(--text-primary);
+  }
+}
+
+.barStart > button:active:not(:disabled),
+.barEnd > button:active:not(:disabled) {
+  transform: none;
+  background: var(--glass-active);
+  transition-duration: var(--dur-press-in);
+}
+
+.stageLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+}
+
+.topBar + .stageLines {
+  padding-top: calc(var(--stage-bar-h) + var(--space-4));
+}
+
+.stageLines > span {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--bg-control);
+}
+
+.stageLines > span:nth-child(2) {
+  width: 78%;
+}
+
+.stageLines > span:nth-child(3) {
+  width: 52%;
+}
+
+.stageSlice {
+  flex: 1 1 0;
+  min-width: 24px;
+  margin: 0;
+  background: var(--bg-canvas);
+  border: 0;
+  border-right: 1px solid var(--border-subtle);
+  border-radius: 0;
+  corner-shape: none;
+  box-shadow: none;
+}
+
+.rightSidebar {
+  flex: 0 1 var(--right-w);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rightSidebarEmpty {
+  min-height: 320px;
+}
+
+.rightSidebarHeader {
+  --button-lg: var(--bar-button);
+  flex-shrink: 0;
+  height: calc(var(--stage-top) + var(--bar-button) + var(--stage-bar-pad));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-inline);
+  padding: var(--stage-top) var(--space-2) var(--stage-bar-pad);
+}
+
+.rightSidebarBody {
+  padding: var(--space-3) var(--space-2);
+}
+
+.composerControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+}
+
+.composerStage {
+  --safe-bottom: 0px;
+  padding-top: var(--space-2);
+}
+
+.tokenStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section);
+}
+
+.dictationStage {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 240px;
+  padding-bottom: var(--space-6);
+}
+
+.dictationProse {
+  max-width: var(--column-max-w);
+  margin: 0 auto -96px;
+  padding: 0 var(--space-4);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+  color: var(--text-primary);
+  font-size: var(--text-base);
+  line-height: var(--text-base-leading);
+  letter-spacing: var(--text-base-tracking);
+}
+
+.dictationProse p + p {
+  margin-top: var(--space-3);
+}
+
+.dictationColumn {
+  width: 100%;
+}
+
+@media (max-width: 767px) {
+  .shell:not(:has(.rightSidebar)) {
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .shell:not(:has(.rightSidebar)) .main {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .topBar {
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  }
+}
+
+.leftSidebarFooter {
+  --stage-bottom: var(--space-2);
+  --stage-bar-pad: var(--space-2);
+  width: var(--left-w);
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--bg-shell);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+}
+
+.leftSidebarFooterPhone {
+  width: 295px;
+  background: var(--bg-surface);
+}

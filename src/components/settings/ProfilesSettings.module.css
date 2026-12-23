@@ -1,0 +1,47 @@
+.container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.titleLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--gap-inline);
+  min-width: 0;
+}
+
+.name {
+  flex: 1 1 96px;
+  max-width: max-content;
+}
+
+.promptBadge {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  padding: 0 7px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.rowNotes {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.optionSelect {
+  width: auto;
+  max-width: 50%;
+  flex-shrink: 0;
+  padding: 0 8px;
+}

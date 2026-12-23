@@ -1,0 +1,400 @@
+import type { RenAgent } from "@ren/client";
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isDisabled } from "../../lib/interaction/disabled";
+import { resolveWaitingActivity, type WaitingActivity } from "../../lib/threads/activeWork";
+import { createOptimisticStore } from "../../lib/composer/optimistic";
+import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import { RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
+import type { SidebarNode } from "../../lib/sidebar/sidebar";
+import { REPLY_HANDOFF_MS } from "../../lib/timeline/statusRow";
+import { getThreadStatusKind } from "../../lib/threads/threads";
+import { toTimelineItem } from "../../lib/timeline/timeline";
+import { Timeline, type TimelineHandle } from "./Timeline";
+import { stubMatchMedia } from "../../test/domStubs";
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  stubMatchMedia();
+  vi.stubGlobal("CSS", { escape: (value: string) => value, supports: () => false });
+  host = document.createElement("div");
+  document.body.append(host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+function makeClient(items: () => readonly Record<string, unknown>[]) {
+  let listener: ((event: Record<string, unknown>) => void) | null = null;
+  let seq = 0;
+  const client = {
+    agents: {
+      ref: () => ({
+        timeline: {
+          subscribe: (cb: (event: Record<string, unknown>) => void) => {
+            listener = cb;
+            return Object.assign(
+              () => {
+                if (listener === cb) listener = null;
+              },
+              { ready: Promise.resolve() },
+            );
+          },
+          refetch: () => {
+            const list = items();
+            seq = list.length;
+            const entries = list.map((item, idx) => ({
+              seqStart: idx + 1,
+              seqEnd: idx + 1,
+              timestamp: "2026-12-18T10:00:00.000Z",
+              item,
+            }));
+            return Promise.resolve({
+              epoch: "e1",
+              entries,
+              window: { maxSeq: entries.length },
+              startCursor: entries.length > 0 ? { epoch: "e1", seq: 1 } : null,
+              hasOlder: false,
+              agent: { status: "idle" },
+            });
+          },
+        },
+      }),
+    },
+  } as unknown as RenDaemonClient;
+  const push = (item: Record<string, unknown>) => {
+    seq += 1;
+    listener?.({
+      type: "agent_stream",
+      epoch: "e1",
+      seq,
+      timestamp: "2026-12-18T10:00:00.000Z",
+      event: { type: "timeline", item },
+    });
+  };
+  return Object.assign(client, { push });
+}
+
+function mount(opts: {
+  client: RenDaemonClient;
+  threadId?: () => string;
+  status?: () => RenAgent["status"];
+  waiting?: () => WaitingActivity | null;
+  bottomInset?: () => number;
+  embedded?: boolean;
+  optimistic?: ReturnType<typeof createOptimisticStore>;
+  onReadyChange?: (id: string | null) => void;
+  connState?: () => DaemonConnState;
+  onFork?: () => Promise<void>;
+  searchOpen?: () => boolean;
+  handleRef?: (handle: TimelineHandle | null) => void;
+}) {
+  dispose = render(
+    () => (
+      <Timeline
+        embedded={opts.embedded}
+        client={opts.client}
+        threadId={opts.threadId ? opts.threadId() : "t-1"}
+        thread={{ status: opts.status ? opts.status() : "idle" } as RenAgent}
+        waitingActivity={opts.waiting ? opts.waiting() : null}
+        optimistic={opts.optimistic}
+        onReadyChange={opts.onReadyChange}
+        connState={opts.connState ? opts.connState() : "connected"}
+        bottomInset={opts.bottomInset ? opts.bottomInset() : 108}
+        searchOpen={opts.searchOpen?.() ?? false}
+        handleRef={opts.handleRef}
+        onCloseSearch={() => {}}
+        isMobile={false}
+        refresh={null}
+        historyDiverged={false}
+        onDismissHistoryDiverged={() => {}}
+        onRewind={() => Promise.resolve()}
+        onFork={opts.onFork ?? (() => Promise.resolve())}
+      />
+    ),
+    host,
+  );
+}
+
+describe("Timeline bottom space and node stability", () => {
+  it("hands over one handle that reads sent prompts and focuses search, and takes it back on unmount", async () => {
+    const handles: (TimelineHandle | null)[] = [];
+    const [searchOpen, setSearchOpen] = createSignal(false);
+    const client = makeClient(() => [{ type: "user_message", text: "Hello", messageId: "u1" }]);
+    mount({ client, searchOpen, handleRef: (handle) => handles.push(handle) });
+    const [handle] = handles;
+    await vi.waitFor(() => expect(handle!.readSentPrompts("t-1")).toEqual(["Hello"]));
+    expect(handle!.readSentPrompts("t-2")).toEqual([]);
+
+    setSearchOpen(true);
+    const input = await vi.waitFor(() => {
+      const field = host.querySelector<HTMLInputElement>('input[aria-label="Find in thread"]');
+      expect(field).not.toBeNull();
+      return field!;
+    });
+    input.blur();
+    handle!.focusSearch();
+    expect(document.activeElement).toBe(input);
+
+    dispose!();
+    dispose = null;
+    expect(handles).toEqual([handle, null]);
+  });
+
+  it("keeps Fork enabled through a brief reconnect without forking, then disables it on a longer one", async () => {
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const onFork = vi.fn(() => Promise.resolve());
+    const client = makeClient(() => [
+      { type: "user_message", text: "Hello", messageId: "u1" },
+      { type: "assistant_message", text: "Hi", messageId: "a1" },
+    ]);
+    mount({ client, connState, onFork });
+    const fork = () =>
+      [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Fork from here"]')].at(-1)!;
+    await vi.waitFor(() => expect(isDisabled(fork())).toBe(false));
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    setConnState("reconnecting");
+    expect(isDisabled(fork())).toBe(false);
+    fork().click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onFork).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Reconnect before forking");
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_NOTICE_DELAY_MS);
+    expect(isDisabled(fork())).toBe(true);
+    setConnState("connected");
+    expect(isDisabled(fork())).toBe(false);
+  });
+
+  it("applies dock clearance, unifies Working… inside StepsGroup, keeps workingSlot 2-state, and updates aria-live without timer", async () => {
+    const [status, setStatus] = createSignal<RenAgent["status"]>("running");
+    const [waiting, setWaiting] = createSignal<WaitingActivity | null>(null);
+    const client = makeClient(() => [{ type: "user_message", text: "Hello", messageId: "u1" }]);
+    mount({ client, status, waiting });
+
+    const scroll = await vi.waitFor(() =>
+      host.querySelector<HTMLElement>("[style*='--timeline-clearance']")!,
+    );
+    expect(scroll.style.getPropertyValue("--timeline-clearance")).toContain("108px");
+    const live = host.querySelector<HTMLElement>("[aria-live='polite']")!;
+    expect(live.closest("[data-steps-group]")).toBeNull();
+
+    await vi.waitFor(() => {
+      const group = host.querySelector<HTMLElement>("[data-steps-group]");
+      expect(group?.textContent).toContain("Working…");
+      expect(group?.hasAttribute("data-working-status")).toBe(true);
+      expect(group?.hasAttribute("data-arrive")).toBe(false);
+      expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("idle");
+      expect(live.textContent).toBe("Working…");
+    });
+
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    client.push({ type: "assistant_message", text: "Streaming reply", messageId: "a1" });
+    vi.advanceTimersToNextFrame();
+    await vi.advanceTimersByTimeAsync(REPLY_HANDOFF_MS);
+    expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("reserve");
+
+    setStatus("idle");
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("idle");
+      expect(live.textContent).toBe("");
+    });
+
+    setWaiting({
+      label: "Waiting on 1 subagent…",
+      startedAtMs: Date.now(),
+      targets: { threadIds: ["c1"], harnessSubagentIds: [], bgItemIds: [] },
+      target: { kind: "menu" as const },
+    });
+    await vi.waitFor(() =>
+      expect(host.querySelector("[data-steps-group]")?.textContent).toContain(
+        "Waiting on 1 subagent…",
+      ),
+    );
+    expect(host.querySelectorAll("[aria-live='polite']")).toHaveLength(1);
+    expect(host.querySelector("[aria-live='polite']")).toBe(live);
+  });
+
+  it("centers empty states below the top bar and open search on the main stage, and in the whole frame when embedded", async () => {
+    const [searchOpen, setSearchOpen] = createSignal(false);
+    const client = makeClient(() => []);
+    const emptyState = () =>
+      vi.waitFor(() => {
+        const title = [...host.querySelectorAll("p")].find(
+          (el) => el.textContent === "No messages yet",
+        );
+        expect(title).toBeDefined();
+        return title!.parentElement!;
+      });
+    const topInset = () =>
+      host
+        .querySelector<HTMLElement>("[data-context-scope]")!
+        .style.getPropertyValue("--canvas-top-inset");
+
+    mount({ client, searchOpen });
+    expect((await emptyState()).style.getPropertyValue("--canvas-bottom-inset")).toBe("108px");
+    const closedInset = topInset();
+    expect(closedInset).toContain("--bar-inset");
+    setSearchOpen(true);
+    expect(topInset()).toContain("--bar-inset");
+    expect(topInset()).not.toBe(closedInset);
+    setSearchOpen(false);
+    expect(topInset()).toBe(closedInset);
+    dispose!();
+
+    mount({ client, embedded: true });
+    expect((await emptyState()).style.getPropertyValue("--canvas-bottom-inset")).toBe("");
+    expect(topInset()).toBe("");
+  });
+
+  it("keeps the exact same StepsGroup DOM node across ackSend, server user echo, and first tool call", async () => {
+    const optimistic = createOptimisticStore();
+    const [status, setStatus] = createSignal<RenAgent["status"]>("idle");
+    const client = makeClient(() => [{ type: "user_message", text: "Older", messageId: "u0" }]);
+    mount({ client, status, optimistic });
+    await vi.waitFor(() => expect(host.textContent).toContain("Older"));
+
+    optimistic.startSend({
+      id: "client-s1",
+      threadId: "t-1",
+      startWorking: true,
+      item: toTimelineItem(
+        { type: "user_message", text: "direct", clientMessageId: "client-s1" },
+        "user:client-s1",
+      ),
+    });
+    const group = await vi.waitFor(() => host.querySelector<HTMLElement>("[data-steps-group]")!);
+    const pill = group.querySelector("[class*='pill']")!;
+    const shimmer = group.querySelector("[data-shimmer]")!;
+
+    optimistic.ackSend("t-1", "client-s1");
+    setStatus("running");
+    client.push({
+      type: "user_message",
+      text: "direct",
+      clientMessageId: "client-s1",
+      messageId: "client-s1",
+    });
+    await vi.waitFor(() => expect(optimistic.messagesFor("t-1")).toHaveLength(0));
+    expect(host.querySelector("[data-steps-group]")).toBe(group);
+
+    client.push({ type: "tool_call", callId: "c1", name: "Read", status: "running" });
+    await vi.waitFor(() => expect(group.querySelector("[role='button']")).toBe(pill));
+    expect(host.querySelector("[data-steps-group]")).toBe(group);
+    expect(group.querySelector("[data-shimmer]")).toBe(shimmer);
+  });
+
+  it("balances workingSlot using real resolveWaitingActivity across ordinary replies, error-tail turn_failed, and running-subagent completion", async () => {
+    const [status, setStatus] = createSignal<RenAgent["status"]>("running");
+    const [subagents, setSubagents] = createSignal<SidebarNode[]>([]);
+    const makeNode = (s: RenAgent["status"], children: SidebarNode[]): SidebarNode => {
+      const thread = {
+        id: "t-1",
+        title: "parent",
+        status: s,
+        provider: "codex",
+        model: "gpt-6.3-astra",
+      } as RenAgent;
+      const ownStatus = getThreadStatusKind(thread);
+      return {
+        thread,
+        location: null,
+        parentId: null,
+        contextLabel: null,
+        ownStatus,
+        effectiveStatus: ownStatus,
+        latestActivityAt: "2026-12-18T10:00:00.000Z",
+        children,
+      };
+    };
+    const waiting = () =>
+      resolveWaitingActivity(
+        makeNode(status(), subagents()),
+        [],
+        [],
+        subagents().map((node) => ({ threadId: node.thread.id, name: "", node })),
+      );
+    const client = makeClient(() => [{ type: "user_message", text: "Hello", messageId: "u1" }]);
+    mount({ client, threadId: () => "t-working", status, waiting });
+
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-working-status]")?.textContent).toContain("Working…");
+      expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("idle");
+    });
+
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    client.push({ type: "assistant_message", text: "Normal reply.", messageId: "a0" });
+    vi.advanceTimersToNextFrame();
+    await vi.advanceTimersByTimeAsync(REPLY_HANDOFF_MS);
+    expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("reserve");
+
+    setStatus("idle");
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-working-status]")).toBeNull();
+      expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("idle");
+      expect(host.querySelector('button[aria-label="Copy message"]')).not.toBeNull();
+    });
+
+    client.push({ type: "user_message", text: "Run build", messageId: "u2" });
+    client.push({ type: "error", message: "Command exited 1" });
+    setStatus("running");
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-working-status]")?.textContent).toContain("Working…");
+      expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("idle");
+    });
+
+    setStatus("error");
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-working-status]")).toBeNull();
+      expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("reserve");
+    });
+
+    const child: SidebarNode = {
+      thread: {
+        id: "c1",
+        title: "worker",
+        status: "running",
+        provider: "codex",
+        model: "gpt-6.3-astra",
+      } as RenAgent,
+      location: null,
+      parentId: "t-1",
+      contextLabel: null,
+      ownStatus: "working",
+      effectiveStatus: "working",
+      latestActivityAt: "2026-12-18T10:00:00.000Z",
+      children: [],
+    };
+    setSubagents([child]);
+    setStatus("running");
+    client.push({ type: "assistant_message", text: "Delegated work.", messageId: "a1" });
+    vi.advanceTimersToNextFrame();
+    await vi.advanceTimersByTimeAsync(REPLY_HANDOFF_MS);
+    expect(host.querySelector("[data-working-status]")).toBeNull();
+    expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("reserve-double");
+
+    setStatus("idle");
+    await vi.waitFor(() => {
+      expect(host.querySelector("[data-working-status]")?.textContent).toContain(
+        "Waiting on worker…",
+      );
+      expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("idle");
+      expect(
+        host.querySelectorAll('button[aria-label="Copy message"]').length,
+      ).toBeGreaterThanOrEqual(2);
+    });
+  });
+});

@@ -1,0 +1,45 @@
+import { createRoot, createSignal } from "solid-js";
+import { describe, expect, it } from "vitest";
+import { createSettledToggles } from "./harnessToggles";
+
+function setup() {
+  return createRoot((dispose) => {
+    const [pending, setPending] = createSignal<ReadonlyMap<string, boolean>>(new Map());
+    const settled: string[][] = [];
+    const watch = createSettledToggles(pending, (providers) => settled.push([...providers]));
+    return { pending, setPending, settled, watch, dispose };
+  });
+}
+
+describe("createSettledToggles", () => {
+  it("waits for the host to confirm a toggle, not for the request to return", () => {
+    const { setPending, settled, watch, dispose } = setup();
+    setPending(new Map([["codex", false]]));
+    watch("codex");
+    expect(settled).toEqual([]);
+    setPending(new Map());
+    expect(settled).toEqual([["codex"]]);
+    setPending(new Map([["claude", true]]));
+    setPending(new Map());
+    expect(settled).toEqual([["codex"]]);
+    dispose();
+  });
+
+  it("follows every harness toggled before the host confirms, and settles each once", () => {
+    const { setPending, settled, watch, dispose } = setup();
+    setPending(
+      new Map([
+        ["codex", false],
+        ["claude", false],
+      ]),
+    );
+    watch("codex");
+    watch("claude");
+    watch("codex");
+    setPending(new Map([["codex", false]]));
+    expect(settled).toEqual([["claude"]]);
+    setPending(new Map());
+    expect(settled).toEqual([["claude"], ["codex"]]);
+    dispose();
+  });
+});

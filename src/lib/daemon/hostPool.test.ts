@@ -1,0 +1,665 @@
+import { createEffect, createMemo, createRoot, onCleanup } from "solid-js";
+import type {
+  HostDirectory,
+  HostSummary,
+  RenAgent,
+  RenApi,
+  RenProject,
+  RenWorkspace,
+} from "@ren/client";
+import type { DaemonClient } from "@ren/client/internal/daemon-client";
+import { describe, expect, it, vi } from "vitest";
+import { actionFailure, dismissActionFailure } from "../actionFailure";
+import { createHostRouting } from "./hostRouting";
+import {
+  createHostPool,
+  PEER_GRACE_MS,
+  type HostPoolOrigin,
+  type RoutedHostChannel,
+} from "./hostPool";
+import { formatOfflineHostNotice, hasPendingRetryCountdown } from "./hostsAdmin";
+import { createRoutedRenDaemonClient, type RenDaemonClient } from "./client";
+
+const makeHost = (overrides: Partial<HostSummary> = {}): HostSummary => ({
+  registrationId: "reg_1",
+  serverId: "srv_linux",
+  label: "Linux Box",
+  source: { id: "manual", key: "k1" },
+  metadata: {},
+  enabled: true,
+  status: "online",
+  targetDescription: "ssh dev@linux-box",
+  lastOnlineAt: "2026-12-18T10:00:00.000Z",
+  nextRetryAt: null,
+  error: null,
+  ...overrides,
+});
+
+function makeFakeSub<T>() {
+  let handlers: {
+    snapshot?: (s: T) => void;
+    update?: (m: unknown) => void;
+    error?: (e: unknown) => void;
+  } = {};
+  const release = vi.fn(async () => {});
+  return {
+    sub: {
+      subscriptionId: "sub_1",
+      ready: Promise.resolve({} as T),
+      subscribe: (obs: typeof handlers) => {
+        handlers = obs;
+        return () => {
+          handlers = {};
+        };
+      },
+      release,
+    },
+    emitSnapshot: (s: T) => handlers.snapshot?.(s),
+    emitUpdate: (m: unknown) => handlers.update?.(m),
+    emitError: (e: unknown) => handlers.error?.(e),
+    release,
+  };
+}
+
+function makeFakeOrigin() {
+  const hostsSub = makeFakeSub<HostDirectory>();
+  const origin: HostPoolOrigin = {
+    daemon: {
+      getLastServerInfoMessage: () => ({ serverId: "srv_mac", hostname: "Mac Studio" }),
+    } as unknown as DaemonClient,
+    api: {
+      hosts: {
+        observe: () => hostsSub.sub,
+        list: vi.fn(async (): Promise<HostDirectory> => ({
+          self: { serverId: "srv_mac", label: "Mac Studio" },
+          hosts: [],
+        })),
+        add: vi.fn(async () => makeHost()),
+        update: vi.fn(async () => makeHost()),
+        remove: vi.fn(async () => {}),
+      },
+    } as unknown as RenApi,
+  };
+  return { origin, hostsSub };
+}
+
+function makeFakePeer() {
+  const agentsSub = makeFakeSub<{ entries: Array<{ agent: RenAgent }> }>();
+  const workspacesSub = makeFakeSub<{ entries: RenWorkspace[] }>();
+  const projectSubs: ReturnType<typeof makeFakeSub<unknown>>[] = [];
+  const statusListeners = new Set<(state: { status: string }) => void>();
+  const events: ({ event: string } & ReturnType<typeof makeFakeSub<unknown>>)[] = [];
+  const listProjects = vi.fn(async () => ({ projects: [] as RenProject[] }));
+  const dispose = vi.fn(async () => {});
+  const routed: RoutedHostChannel = {
+    daemon: {
+      observeAgents: () => agentsSub.sub,
+      observeWorkspaces: () => workspacesSub.sub,
+      subscribeConnectionStatus: (l: (s: { status: string }) => void) => {
+        statusListeners.add(l);
+        return () => statusListeners.delete(l);
+      },
+    } as unknown as DaemonClient,
+    api: {
+      agents: { list: async () => ({ entries: [] }), ref: vi.fn() },
+      workspaces: { list: async () => ({ entries: [] }) },
+      projects: { list: listProjects },
+      config: { get: async () => ({ config: {} }), patch: async () => ({ config: {} }) },
+      providers: {
+        snapshot: vi.fn(),
+        refresh: vi.fn(),
+        diagnostic: vi.fn(),
+        listModels: vi.fn(),
+        listModes: vi.fn(),
+        listControls: vi.fn(),
+        subscribe: vi.fn(() => () => {}),
+        waitForReady: vi.fn(),
+      },
+      observeEvents: ([event]: string[]) => {
+        const sub = makeFakeSub<unknown>();
+        events.push({ event, ...sub });
+        if (event === "project.update") projectSubs.push(sub);
+        return sub.sub;
+      },
+    } as unknown as RenApi,
+    dispose,
+  };
+  return {
+    routed,
+    agentsSub,
+    workspacesSub,
+    projectSubs,
+    listProjects,
+    statusListeners,
+    dispose,
+    events,
+    pushProject: (payload: unknown) =>
+      projectSubs.at(-1)!.emitUpdate({ type: "project.update", payload }),
+    setStatus: (status: string) => statusListeners.forEach((l) => l({ status })),
+  };
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 10));
+
+describe("createHostPool", () => {
+  it("reopens a peer's route as soon as the primary reconnects", async () => {
+    const statusListeners = new Set<(state: { status: string }) => void>();
+    const rawListeners = new Set<(message: unknown) => void>();
+    let status = "connected";
+    let routes = 0;
+    const setStatus = (next: string) => {
+      status = next;
+      for (const listener of statusListeners) listener({ status });
+    };
+    const { origin, hostsSub } = makeFakeOrigin();
+    const openHostRoute = vi.fn(async () => `route_${++routes}`);
+    Object.assign(origin.daemon, {
+      openHostRoute,
+      cancelHostRoute: () => {},
+      closeHostRoute: () => {},
+      getFrameCodecs: () => [],
+      subscribeHostFrames: () => () => {},
+      subscribeRawMessages: (listener: (message: unknown) => void) => (
+        rawListeners.add(listener),
+        () => rawListeners.delete(listener)
+      ),
+      subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+        statusListeners.add(listener);
+        listener({ status });
+        return () => statusListeners.delete(listener);
+      },
+      sendHostFrame: async (routeId: string, data: string) => {
+        if (JSON.parse(data).type !== "hello") return;
+        const info = {
+          status: "server_info",
+          serverId: "srv_linux",
+          hostname: null,
+          version: null,
+          features: { ownedSubscriptions: true },
+        };
+        const frame = JSON.stringify({
+          type: "session",
+          message: { type: "status", payload: info },
+        });
+        for (const listener of rawListeners)
+          listener({
+            type: "hosts.route.frame",
+            payload: { subscriptionId: routeId, data: frame },
+          });
+      },
+    });
+    await createRoot(async (cleanup) => {
+      const pool = createHostPool();
+      pool.attach(origin);
+      hostsSub.emitSnapshot({
+        self: { serverId: "srv_mac", label: "Mac Studio" },
+        hosts: [makeHost()],
+      });
+      await flush();
+      const channel = pool.getChannel("srv_linux")!;
+      expect(channel.daemon.isConnected).toBe(true);
+      setStatus("disconnected");
+      await flush();
+      expect([channel.daemon.isConnected, openHostRoute.mock.calls.length]).toEqual([false, 1]);
+      setStatus("connected");
+      await flush();
+      expect([channel.daemon.isConnected, openHostRoute.mock.calls.length]).toEqual([true, 2]);
+      expect(pool.getChannel("srv_linux")).toBe(channel);
+      pool.detach();
+      cleanup();
+    });
+  });
+
+  it("keeps routed subscriptions when the directory comes back unchanged", async () => {
+    const peer = makeFakePeer();
+    const { origin, hostsSub } = makeFakeOrigin();
+    const directory = () => ({
+      self: { serverId: "srv_mac", label: "Mac Studio" },
+      hosts: [makeHost()],
+    });
+    const release = vi.fn();
+    const subscribe = vi.fn(() => ({ ready: Promise.resolve(), release }));
+    const primary = { subscribeProviderSubagents: subscribe } as unknown as RenDaemonClient;
+    let opened = 0;
+    const { pool, cleanup } = createRoot((cleanup) => {
+      const pool = createHostPool({ openChannel: async () => peer.routed });
+      const routing = createHostRouting({
+        hostPool: pool,
+        connection: () => null,
+        connected: () => true,
+        primaryContext: vi.fn(),
+      });
+      const routed = routing.createRoutedClient(primary);
+      createEffect(() => {
+        if (!pool.connectedChannels().length) return;
+        routed.agents.ref("srv_linux:a");
+        const sub = routed.subscribeProviderSubagents(vi.fn(), vi.fn());
+        opened++;
+        onCleanup(sub.release);
+      });
+      return { pool, cleanup };
+    });
+    pool.attach(origin);
+    hostsSub.emitSnapshot(directory());
+    await flush();
+    expect([opened, subscribe.mock.calls.length]).toEqual([1, 1]);
+    hostsSub.emitSnapshot(directory());
+    expect([opened, release.mock.calls.length]).toEqual([1, 0]);
+    pool.detach();
+    cleanup();
+  });
+
+  it("shows what a plugin on a connected host reports", async () => {
+    dismissActionFailure();
+    const peer = makeFakePeer();
+    const { origin, hostsSub } = makeFakeOrigin();
+    const { pool, cleanup } = createRoot((cleanup) => ({
+      pool: createHostPool({ openChannel: async () => peer.routed }),
+      cleanup,
+    }));
+    pool.attach(origin);
+    hostsSub.emitSnapshot({
+      self: { serverId: "srv_mac", label: "Mac Studio" },
+      hosts: [makeHost()],
+    });
+    await flush();
+    const sub = peer.events.find(({ event }) => event === "plugin.notification")!;
+    sub.emitUpdate({
+      type: "plugin.notification",
+      payload: { title: "Setup failed", body: "ws-1: exit code 1" },
+    });
+    expect(actionFailure()).toBe("Setup failed. ws-1: exit code 1");
+    dismissActionFailure();
+    pool.detach();
+    await flush();
+    expect(sub.release).toHaveBeenCalledOnce();
+    cleanup();
+  });
+
+  it("renews a failed subscription only when its own host reconnects, leaving every other one open", async () => {
+    const gpu = makeFakePeer();
+    const linux = makeFakePeer();
+    const work: { fail: () => void; release: () => void }[] = [];
+    vi.mocked(gpu.routed.api.agents.ref).mockReturnValue({
+      backgroundWork: {
+        subscribe: (_listener: unknown, { onError }: { onError: (err: unknown) => void }) => {
+          const release = vi.fn();
+          work.push({ fail: () => onError(new Error("timed out")), release });
+          return release;
+        },
+      },
+    } as never);
+    const { origin, hostsSub } = makeFakeOrigin();
+    const primaryRelease = vi.fn();
+    const primarySubscribe = vi.fn(() => ({ ready: Promise.resolve(), release: primaryRelease }));
+    const primary = { subscribeProviderSubagents: primarySubscribe } as unknown as RenDaemonClient;
+    const { pool, routed, cleanup } = createRoot((cleanup) => {
+      const pool = createHostPool({
+        openChannel: async (_origin, serverId) => (serverId === "srv_gpu" ? gpu : linux).routed,
+      });
+      const routing = createHostRouting({
+        hostPool: pool,
+        connection: () => null,
+        connected: () => true,
+        primaryContext: vi.fn(),
+      });
+      return { pool, routed: routing.createRoutedClient(primary), cleanup };
+    });
+    pool.attach(origin);
+    hostsSub.emitSnapshot({
+      self: { serverId: "srv_mac", label: "Mac Studio" },
+      hosts: [makeHost(), makeHost({ registrationId: "reg_2", serverId: "srv_gpu", label: "GPU" })],
+    });
+    await flush();
+    const lifecycle = { onRestored: vi.fn(), onFailed: vi.fn() };
+    const usageRestored = vi.fn();
+    const subagents = routed.subscribeProviderSubagents(vi.fn(), vi.fn(), lifecycle);
+    const stopUsage = pool
+      .getChannel("srv_gpu")!
+      .client.subscribeUsageReportChanges(vi.fn(), usageRestored);
+    const stopWork = routed.subscribeBackgroundWork("srv_gpu:a", vi.fn());
+    const opened = (peer: typeof gpu, event: string) =>
+      peer.events.filter((sub) => sub.event === event);
+    const counts = () => [
+      opened(gpu, "agent.provider_subagents.update").length,
+      opened(gpu, "status.usage_report_changed").length,
+      work.length,
+      opened(linux, "agent.provider_subagents.update").length,
+      primarySubscribe.mock.calls.length,
+    ];
+    const reconnect = (peer: typeof gpu) => {
+      peer.setStatus("disconnected");
+      peer.setStatus("connected");
+    };
+    reconnect(gpu);
+    expect(counts()).toEqual([1, 1, 1, 1, 1]);
+
+    opened(gpu, "agent.provider_subagents.update")[0].emitError(new Error("timed out"));
+    opened(gpu, "status.usage_report_changed")[0].emitError(new Error("timed out"));
+    work[0].fail();
+    expect(lifecycle.onFailed.mock.calls).toEqual([["srv_gpu"]]);
+    reconnect(linux);
+    expect(counts()).toEqual([1, 1, 1, 1, 1]);
+    reconnect(gpu);
+    expect(counts()).toEqual([2, 2, 2, 1, 1]);
+    expect(work[0].release).toHaveBeenCalledOnce();
+    opened(gpu, "agent.provider_subagents.update")[1].emitSnapshot({});
+    opened(gpu, "status.usage_report_changed")[1].emitSnapshot({});
+    expect([lifecycle.onRestored.mock.calls, usageRestored.mock.calls.length]).toEqual([
+      [["srv_gpu"]],
+      1,
+    ]);
+    reconnect(gpu);
+    expect(counts()).toEqual([2, 2, 2, 1, 1]);
+    expect(
+      [primaryRelease, opened(linux, "agent.provider_subagents.update")[0].release].map(
+        (fn) => fn.mock.calls.length,
+      ),
+    ).toEqual([0, 0]);
+
+    opened(gpu, "agent.provider_subagents.update")[1].emitError(new Error("timed out"));
+    subagents.release();
+    stopUsage();
+    stopWork();
+    reconnect(gpu);
+    expect(counts()).toEqual([2, 2, 2, 1, 1]);
+    pool.detach();
+    cleanup();
+  });
+
+  it("stays invisible when empty, keeps primaryHost on stream failure, and classifies pending peers", async () => {
+    const openChannel = vi.fn();
+    await createRoot(async (cleanup) => {
+      const pool = createHostPool({ openChannel });
+      const { origin, hostsSub } = makeFakeOrigin();
+      pool.attach(origin);
+      hostsSub.emitSnapshot({ self: { serverId: "srv_mac", label: "Mac Studio" }, hosts: [] });
+      await flush();
+      expect([pool.loaded(), pool.multiHost(), openChannel.mock.calls.length]).toEqual([
+        true,
+        false,
+        0,
+      ]);
+      hostsSub.emitSnapshot({
+        self: { serverId: "srv_mac", label: "Mac Studio" },
+        hosts: [
+          makeHost({ serverId: "srv_off", status: "offline" }),
+          makeHost({ serverId: "srv_dis", status: "disabled", enabled: false }),
+        ],
+      });
+      await flush();
+      expect([
+        pool.isPeerOfflineOrPending("srv_off"),
+        pool.isPeerOfflineOrPending("srv_dis"),
+        pool.isPeerOfflineOrPending("srv_gone"),
+      ]).toEqual([true, false, false]);
+      hostsSub.emitError(new Error("boom"));
+      await flush();
+      expect(pool.primaryHost()).toEqual({ serverId: "srv_mac", label: "Mac Studio" });
+      pool.detach();
+      cleanup();
+    });
+  });
+
+  it("acquires peer channels lazily, pushes live project updates, recovers failed project subs, and tears down cleanly", async () => {
+    const peer = makeFakePeer();
+    const openChannel = vi.fn(async () => peer.routed);
+    const listed: string[] = [];
+    await createRoot(async (cleanup) => {
+      const pool = createHostPool({
+        openChannel,
+        onPeerThreadsListed: (serverId, threads) =>
+          listed.push(`${serverId}:${threads.map((a) => a.id).join(",")}`),
+      });
+      const { origin, hostsSub } = makeFakeOrigin();
+      pool.attach(origin);
+      hostsSub.emitSnapshot({
+        self: { serverId: "srv_mac", label: "Mac Studio" },
+        hosts: [makeHost()],
+      });
+      await flush();
+      const ch = pool.getChannel("srv_linux")!;
+      const agent = { id: "p1", status: "idle", updatedAt: "2026-12-18T10:00:00.000Z" } as RenAgent;
+      peer.agentsSub.emitSnapshot({ entries: [{ agent }] });
+      peer.agentsSub.emitUpdate({ type: "agent_update", payload: { kind: "upsert", agent } });
+      expect(listed).toEqual(["srv_linux:p1"]);
+      const lab = {
+        projectId: "p_lab",
+        projectDisplayName: "lab",
+        projectRootPath: "/lab",
+        projectKind: "git",
+      } as RenProject;
+      peer.pushProject({ kind: "upsert", project: lab });
+      expect(ch.projects().map((p) => p.projectId)).toEqual(["p_lab"]);
+      peer.projectSubs[0].emitError(new Error("timeout"));
+      peer.setStatus("disconnected");
+      peer.setStatus("connected");
+      await flush();
+      expect([peer.projectSubs.length, peer.listProjects.mock.calls.length]).toEqual([2, 2]);
+
+      hostsSub.emitUpdate({
+        type: "hosts.changed",
+        payload: {
+          subscriptionId: "sub_1",
+          directory: {
+            self: { serverId: "srv_mac", label: "Mac Studio" },
+            hosts: [makeHost({ status: "offline" })],
+          },
+        },
+      });
+      await flush();
+      expect([
+        pool.getChannel("srv_linux"),
+        peer.dispose.mock.calls.length,
+        peer.statusListeners.size,
+      ]).toEqual([null, 1, 0]);
+      pool.detach();
+      cleanup();
+    });
+  });
+
+  it("lists a peer once its threads and locations are in, and holds them through a short drop", async () => {
+    vi.useFakeTimers();
+    try {
+      const peers = [makeFakePeer(), makeFakePeer(), makeFakePeer()];
+      let opened = 0;
+      await createRoot(async (cleanup) => {
+        const pool = createHostPool({ openChannel: async () => peers[opened++].routed });
+        const { origin, hostsSub } = makeFakeOrigin();
+        pool.attach(origin);
+        const setHost = async (patch: Partial<HostSummary>) => {
+          hostsSub.emitSnapshot({
+            self: { serverId: "srv_mac", label: "Mac Studio" },
+            hosts: [makeHost(patch)],
+          });
+          await vi.advanceTimersByTimeAsync(0);
+        };
+        const load = (i: number, title: string) => {
+          peers[i].agentsSub.emitSnapshot({
+            entries: [
+              {
+                agent: {
+                  id: "p1",
+                  title,
+                  status: "idle",
+                  updatedAt: "2026-12-18T10:00:00.000Z",
+                } as RenAgent,
+              },
+            ],
+          });
+          const early = pool.listedChannels().map((peer) => peer.threads()[0].title);
+          peers[i].workspacesSub.emitSnapshot({ entries: [{ id: "ws1" } as RenWorkspace] });
+          return early;
+        };
+        const listed = () =>
+          pool.listedChannels().map((peer) => [peer.threads()[0].title, peer.locations().length]);
+
+        await setHost({});
+        expect(load(0, "first")).toEqual([]);
+        expect(listed()).toEqual([["first", 1]]);
+
+        await setHost({ status: "offline" });
+        expect([pool.getChannel("srv_linux"), listed(), pool.isPeerExpected("srv_linux")]).toEqual([
+          null,
+          [["first", 1]],
+          true,
+        ]);
+        await setHost({ status: "online" });
+        expect(listed()).toEqual([["first", 1]]);
+        expect(load(1, "second")).toEqual(["first"]);
+        expect(listed()).toEqual([["second", 1]]);
+        await vi.advanceTimersByTimeAsync(PEER_GRACE_MS);
+        expect(listed()).toEqual([["second", 1]]);
+
+        await setHost({ status: "offline" });
+        await vi.advanceTimersByTimeAsync(PEER_GRACE_MS);
+        expect([listed(), pool.isPeerExpected("srv_linux")]).toEqual([[], false]);
+
+        await setHost({ status: "online" });
+        load(2, "third");
+        await setHost({ status: "disabled", enabled: false });
+        expect(listed()).toEqual([]);
+        pool.detach();
+        cleanup();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("aborts handshake when peer disables mid-flight and retries flaky peers without bumping peerEpoch until open", async () => {
+    let resolveOpen!: (ch: RoutedHostChannel) => void;
+    let aborted = false;
+    const late = makeFakePeer();
+    const abortPool = createHostPool({
+      openChannel: (_o, _id, signal) =>
+        new Promise((res) => {
+          signal.addEventListener("abort", () => (aborted = true));
+          resolveOpen = res;
+        }),
+    });
+    const aOrig = makeFakeOrigin();
+    abortPool.attach(aOrig.origin);
+    aOrig.hostsSub.emitSnapshot({
+      self: { serverId: "srv_mac", label: "Mac Studio" },
+      hosts: [makeHost()],
+    });
+    aOrig.hostsSub.emitUpdate({
+      type: "hosts.changed",
+      payload: {
+        subscriptionId: "sub_1",
+        directory: {
+          self: { serverId: "srv_mac", label: "Mac Studio" },
+          hosts: [makeHost({ status: "disabled", enabled: false })],
+        },
+      },
+    });
+    resolveOpen(late.routed);
+    await flush();
+    expect([aborted, abortPool.getChannel("srv_linux"), late.dispose.mock.calls.length]).toEqual([
+      true,
+      null,
+      1,
+    ]);
+    abortPool.detach();
+
+    vi.useFakeTimers();
+    try {
+      const peer = makeFakePeer();
+      let attempts = 0;
+      await createRoot(async (cleanup) => {
+        const pool = createHostPool({
+          openChannel: vi.fn(async () => {
+            if (++attempts < 4) throw new Error("refused");
+            return peer.routed;
+          }),
+          retryDelayMs: 10,
+        });
+        const orig = makeFakeOrigin();
+        pool.attach(orig.origin);
+        orig.hostsSub.emitSnapshot({
+          self: { serverId: "srv_mac", label: "Mac Studio" },
+          hosts: [makeHost()],
+        });
+        const before = pool.peerEpoch();
+        const tracked = createMemo(() => pool.getChannel("srv_linux"));
+        await vi.advanceTimersByTimeAsync(35);
+        expect([tracked(), pool.peerEpoch()]).toEqual([null, before]);
+        await vi.advanceTimersByTimeAsync(100);
+        expect([tracked() !== null, pool.peerEpoch(), pool.peerEpochFor("srv_mac")]).toEqual([
+          true,
+          before + 1,
+          0,
+        ]);
+        pool.detach();
+        cleanup();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("formats offline notices with countdowns", () => {
+    const now = Date.parse("2026-12-18T10:00:00.000Z");
+    const retrying = makeHost({ status: "offline", nextRetryAt: "2026-12-18T10:00:12.000Z" });
+    expect(formatOfflineHostNotice("GPU", retrying, now)).toBe("GPU is offline, retrying in 12s");
+    expect(formatOfflineHostNotice("GPU", makeHost({ status: "connecting" }), now)).toBe(
+      "Connecting to GPU…",
+    );
+    expect([
+      hasPendingRetryCountdown([retrying], now),
+      hasPendingRetryCountdown([makeHost({ status: "offline" })], now),
+    ]).toEqual([true, false]);
+  });
+});
+
+describe("createRoutedRenDaemonClient", () => {
+  it("routes prefixed keys with raw IDs and resolves combined subagent readiness safely", async () => {
+    const primarySend = vi.fn(async () => ({}));
+    const peerSend = vi.fn(async () => ({}));
+    const peerFetch = vi.fn(async ({ agentId }: { agentId: string }) => ({
+      agent: { id: agentId, workspaceId: "ws9" } as RenAgent,
+    }));
+    let resolvePeerReady!: () => void;
+    const primary = {
+      sendAgentMessage: primarySend,
+      subscribeProviderSubagents: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })),
+    } as unknown as RenDaemonClient;
+    const peer = {
+      sendAgentMessage: peerSend,
+      fetchAgent: peerFetch,
+      subscribeProviderSubagents: vi.fn(() => ({
+        ready: new Promise<void>((r) => (resolvePeerReady = r)),
+        release: vi.fn(),
+      })),
+    } as unknown as RenDaemonClient;
+    const routed = createRoutedRenDaemonClient({
+      primary,
+      resolveHostClient: (id) => (id === "srv_gpu" ? peer : primary),
+      resolvePrimaryHostId: () => "srv_mac",
+      listPeerClients: () => [{ serverId: "srv_gpu", client: peer }],
+    });
+
+    await routed.sendAgentMessage("local_1", "hello");
+    await routed.sendAgentMessage("srv_gpu:remote_2", "run");
+    const fetched = await routed.fetchAgent({ agentId: "srv_gpu:remote_2" });
+    expect([primarySend.mock.calls[0], peerSend.mock.calls[0]]).toEqual([
+      ["local_1", "hello"],
+      ["remote_2", "run"],
+    ]);
+    expect([fetched?.agent.id, fetched?.agent.workspaceId]).toEqual([
+      "srv_gpu:remote_2",
+      "srv_gpu:ws9",
+    ]);
+
+    const sub = routed.subscribeProviderSubagents(vi.fn(), vi.fn());
+    let settled = false;
+    void sub.ready.then(() => (settled = true));
+    await flush();
+    expect(settled).toBe(false);
+    resolvePeerReady();
+    await flush();
+    expect(settled).toBe(true);
+    sub.release();
+  });
+});

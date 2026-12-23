@@ -1,0 +1,47 @@
+.banner {
+  margin-inline: var(--pad-row-x);
+}
+
+.form {
+  padding: var(--space-3);
+}
+
+.hint {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.trail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.mode {
+  flex-wrap: wrap;
+}
+
+.mode > .modeText {
+  flex: 1 1 172px;
+}
+
+.mode > .modeActions {
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.detail {
+  font-variant-numeric: tabular-nums;
+}
+
+.failed {
+  color: var(--danger-text);
+}
+
+.spend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+}

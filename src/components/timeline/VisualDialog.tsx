@@ -1,0 +1,261 @@
+import {
+  createSignal,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+  untrack,
+  type Accessor,
+} from "solid-js";
+import LayoutPanelTop from "lucide-solid/icons/layout-panel-top";
+import { copyText } from "../../lib/platform/clipboard";
+import { openExternalUrl } from "../../lib/links";
+import { topModalPanel } from "../../lib/interaction/overlay";
+import { visualFrameSrc } from "../../lib/visuals/visualDocs";
+import { visualDocs, type VisualDoc } from "../../lib/visuals/visualStore";
+import {
+  clampVisualHeight,
+  createVisualDialogMessageSession,
+  createVisualRevealGate,
+  type VisualDialogTarget,
+} from "../../lib/visuals/visualInteract";
+import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
+import { LoadingPane, MessagePane } from "../ui/States";
+import { VisualShadow } from "./VisualShadow";
+import styles from "./VisualDialog.module.css";
+
+interface VisualDialogProps {
+  target: VisualDialogTarget | null;
+  isMobile: boolean;
+  onClose: () => void;
+}
+
+const DEFAULT_VISUAL_HEIGHT = 280;
+
+interface VisualDialogFrameProps {
+  target: VisualDialogTarget;
+  panelEl: Accessor<HTMLDivElement | undefined>;
+  onClose: () => void;
+}
+
+interface VisualDialogContentProps extends VisualDialogFrameProps {
+  onHeaderRef: (el: HTMLDivElement | undefined) => void;
+}
+
+function VisualDialogFrame(props: VisualDialogFrameProps) {
+  const frameToken = crypto.randomUUID();
+  const remoteSource = () =>
+    props.target.hostId
+      ? { hostId: props.target.hostId, readFile: props.target.readFile ?? null }
+      : null;
+  const isRemote = () => Boolean(props.target.hostId);
+  const [height, setHeight] = createSignal(clampVisualHeight(DEFAULT_VISUAL_HEIGHT));
+  const [ready, setReady] = createSignal(false);
+  const [mounted, setMounted] = createSignal(false);
+  const [doc, setDoc] = createSignal<string | null | undefined>(
+    untrack(() => visualDocs.cached(props.target.path, frameToken, props.target.hostId)) ??
+      undefined,
+  );
+
+  let frameEl: HTMLIFrameElement | undefined;
+  let messageBound = false;
+  let disposed = false;
+  const docLoad = new AbortController();
+
+  const revealGate = createVisualRevealGate(() => {
+    if (!disposed) setReady(true);
+  });
+
+  const session = createVisualDialogMessageSession(frameToken, () => frameEl?.contentWindow, {
+    onResize: (nextHeight) => {
+      setHeight(nextHeight);
+      revealGate.reveal();
+    },
+    onCopyText: (text) => {
+      void copyText(text);
+    },
+    onOpenUrl: (url) => {
+      openExternalUrl(url);
+    },
+    onEscape: () => {
+      const top = topModalPanel();
+      if (top && top !== props.panelEl()) return;
+      if (top) {
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        );
+      } else {
+        props.onClose();
+      }
+    },
+  });
+
+  const onMessage = (event: MessageEvent) => {
+    session.handleMessage(event);
+  };
+
+  onMount(() => {
+    window.addEventListener("message", onMessage);
+    messageBound = true;
+    setMounted(true);
+
+    if (doc() === undefined) {
+      void visualDocs
+        .load(props.target.path, frameToken, docLoad.signal, remoteSource())
+        .then((html) => {
+          if (!disposed) setDoc(html);
+        });
+    }
+  });
+
+  onCleanup(() => {
+    disposed = true;
+    docLoad.abort();
+    if (messageBound) {
+      window.removeEventListener("message", onMessage);
+      messageBound = false;
+    }
+    revealGate.dispose();
+  });
+
+  const title = () => props.target.title || "Visual";
+
+  return (
+    <div
+      class={`${styles.canvas} ${ready() ? "" : styles.canvasPending}`}
+      style={{ height: ready() ? `${height()}px` : undefined }}
+    >
+      <Show when={!ready() && !(isRemote() && doc() === null)}>
+        <LoadingPane class={styles.pending} label="Loading visual" />
+      </Show>
+      <Show when={isRemote() && doc() === null}>
+        <MessagePane
+          title="Couldn't load visual"
+          detail="This visual isn't available from the remote host right now."
+        />
+      </Show>
+      <Show when={mounted() && doc() !== undefined && !(isRemote() && doc() === null)}>
+        <iframe
+          ref={(el) => {
+            frameEl = el;
+            const clearFallback = revealGate.onFrameMount(untrack(doc) !== null);
+            onCleanup(() => {
+              if (frameEl === el) frameEl = undefined;
+              clearFallback();
+            });
+          }}
+          class={`${styles.frame} ${ready() ? styles.frameReady : ""}`}
+          title={title()}
+          src={
+            !isRemote() && untrack(doc) === null
+              ? visualFrameSrc(
+                  untrack(() => props.target.path),
+                  frameToken,
+                )
+              : undefined
+          }
+          srcdoc={untrack(doc) ?? undefined}
+          sandbox="allow-scripts"
+          tabIndex={0}
+          style={{ height: `${height()}px` }}
+          onLoad={() => {
+            session.onFrameLoad();
+            revealGate.reveal();
+          }}
+        />
+      </Show>
+    </div>
+  );
+}
+
+function VisualDialogContent(props: VisualDialogContentProps) {
+  const remoteSource = () =>
+    props.target.hostId
+      ? { hostId: props.target.hostId, readFile: props.target.readFile ?? null }
+      : null;
+  const [entry, setEntry] = createSignal<VisualDoc | null | undefined>(
+    untrack(() => visualDocs.peek(props.target.path, props.target.hostId)) ?? undefined,
+  );
+  const docLoad = new AbortController();
+
+  onMount(() => {
+    if (entry() !== undefined) return;
+    void visualDocs.fetchDoc(props.target.path, docLoad.signal, remoteSource()).then((next) => {
+      if (!docLoad.signal.aborted) setEntry(next);
+    });
+  });
+
+  onCleanup(() => docLoad.abort());
+
+  const title = () => props.target.title || "Visual";
+
+  return (
+    <>
+      <ReadingHeader
+        ref={(el) => {
+          props.onHeaderRef(el);
+          onCleanup(() => props.onHeaderRef(undefined));
+        }}
+        title={title()}
+        leading={
+          <LayoutPanelTop
+            size={14}
+            strokeWidth={1.85}
+            class={styles.headerIcon}
+            aria-hidden="true"
+          />
+        }
+        closeLabel="Close visual"
+        onClose={() => props.onClose()}
+      />
+      <div class={styles.body} data-host-id={props.target.hostId ?? ""}>
+        <Switch fallback={<LoadingPane class={styles.loading} label="Loading visual" />}>
+          <Match when={entry()?.visual}>
+            {(visual) => <VisualShadow class={styles.shadowHost} visual={visual()} />}
+          </Match>
+          <Match when={entry() !== undefined}>
+            <VisualDialogFrame
+              target={props.target}
+              panelEl={props.panelEl}
+              onClose={props.onClose}
+            />
+          </Match>
+        </Switch>
+      </div>
+    </>
+  );
+}
+
+export function VisualDialog(props: VisualDialogProps) {
+  const [panelEl, setPanelEl] = createSignal<HTMLDivElement>();
+  let headerEl: HTMLDivElement | undefined;
+
+  return (
+    <ReadingDialog
+      kind="visual"
+      when={props.target}
+      sheet={props.isMobile}
+      aria-label={props.target?.title || "Visual"}
+      ref={setPanelEl}
+      returnFocus={() => props.target?.returnFocus?.()}
+      dragHandle={() => headerEl}
+      onClose={() => props.onClose()}
+    >
+      {(target) => (
+        <Show when={`${target().hostId ?? ""}\0${target().path}`} keyed>
+          {(_key) => (
+            <VisualDialogContent
+              target={target()}
+              panelEl={panelEl}
+              onHeaderRef={(el) => {
+                headerEl = el;
+              }}
+              onClose={() => props.onClose()}
+            />
+          )}
+        </Show>
+      )}
+    </ReadingDialog>
+  );
+}

@@ -1,0 +1,238 @@
+import { createRenderEffect, createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../test/resizeObserver";
+import { createPresence } from "./presence";
+import {
+  attachEdgeFade,
+  attachScrollFade,
+  bindScrollFadeRefresh,
+  computeEdgeFade,
+  computeScrollFade,
+  SCROLL_FADE_SM,
+  type ScrollFadeHandle,
+} from "./scrollFade";
+
+function createFakeEl(
+  initial: Partial<
+    Record<
+      "scrollTop" | "scrollHeight" | "clientHeight" | "scrollLeft" | "scrollWidth" | "clientWidth",
+      number
+    >
+  > = {},
+) {
+  const attrs = new Map<string, string>();
+  const styleProps = new Map<string, string>();
+  const listeners = new Map<string, Set<() => void>>();
+  const el = {
+    scrollTop: initial.scrollTop ?? 0,
+    scrollHeight: initial.scrollHeight ?? 0,
+    clientHeight: initial.clientHeight ?? 0,
+    scrollLeft: initial.scrollLeft ?? 0,
+    scrollWidth: initial.scrollWidth ?? 0,
+    clientWidth: initial.clientWidth ?? 0,
+    setAttribute: (k: string, v: string) => attrs.set(k, v),
+    removeAttribute: (k: string) => attrs.delete(k),
+    getAttribute: (k: string) => attrs.get(k) ?? null,
+    hasAttribute: (k: string) => attrs.has(k),
+    style: {
+      setProperty: (k: string, v: string) => styleProps.set(k, v),
+      removeProperty: (k: string) => styleProps.delete(k),
+      getPropertyValue: (k: string) => styleProps.get(k) ?? "",
+    },
+    addEventListener: (t: string, fn: () => void) => {
+      let s = listeners.get(t);
+      if (!s) listeners.set(t, (s = new Set()));
+      s.add(fn);
+    },
+    removeEventListener: (t: string, fn: () => void) => listeners.get(t)?.delete(fn),
+    dispatch: (t: string) => listeners.get(t)?.forEach((fn) => fn()),
+  };
+  return { el, attrs, styleProps, listeners };
+}
+
+function stubFrames() {
+  const queue: FrameRequestCallback[] = [];
+  vi.stubGlobal(
+    "requestAnimationFrame",
+    vi.fn((cb: FrameRequestCallback) => queue.push(cb)),
+  );
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  return {
+    queue,
+    flush: () => {
+      while (queue.length > 0) queue.shift()!(0);
+    },
+  };
+}
+
+describe("scrollFade math & attachments", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("computes scroll fade depths, boundary ramps, caps, and edge-fade suppression", () => {
+    expect(computeScrollFade({ scrollPos: 0, scrollSize: 301, clientSize: 300 }, 24)).toEqual({
+      active: false,
+      startPx: 0,
+      endPx: 0,
+    });
+    expect(computeScrollFade({ scrollPos: 0, scrollSize: 600, clientSize: 200 }, 24)).toEqual({
+      active: true,
+      startPx: 0,
+      endPx: 24,
+    });
+    expect(computeScrollFade({ scrollPos: 9, scrollSize: 600, clientSize: 200 }, 24)).toEqual({
+      active: true,
+      startPx: 9,
+      endPx: 24,
+    });
+    expect(computeScrollFade({ scrollPos: 30, scrollSize: 200, clientSize: 36 }, 24)).toEqual({
+      active: true,
+      startPx: 12,
+      endPx: 12,
+    });
+    expect(
+      computeEdgeFade({ scrollPos: 150, scrollSize: 400, clientSize: 100 }, { start: true }),
+    ).toEqual({ start: false, end: true });
+    expect(computeEdgeFade({ scrollPos: 299.5, scrollSize: 400, clientSize: 100 })).toEqual({
+      start: true,
+      end: false,
+    });
+  });
+
+  it("applies matching mask-image/-webkit-mask-image on rAF, updates on x/y scroll and sync ResizeObserver, and cleans up on Solid dispose", () => {
+    const { queue, flush } = stubFrames();
+    let roCb: (() => void) | null = null;
+    const observed = new Set<object>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          roCb = cb;
+        }
+        observe(t: object) {
+          observed.add(t);
+        }
+        disconnect() {
+          observed.clear();
+        }
+      },
+    );
+    vi.stubGlobal(
+      "MutationObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+
+    const { el, attrs, styleProps, listeners } = createFakeEl({
+      scrollHeight: 200,
+      clientHeight: 200,
+    });
+    const dispose = createRoot((d) => {
+      attachScrollFade(el as unknown as HTMLElement, { contentEl: {} as HTMLElement });
+      return d;
+    });
+    flush();
+    expect(attrs.has("data-scroll-fade")).toBe(false);
+    el.scrollHeight = 420;
+    roCb!();
+    expect([
+      queue.length,
+      attrs.get("data-scroll-fade"),
+      styleProps.get("mask-image") === styleProps.get("-webkit-mask-image"),
+    ]).toEqual([0, "y", true]);
+    dispose();
+    expect([listeners.get("scroll")?.size, observed.size, attrs.size, styleProps.size]).toEqual([
+      0, 0, 0, 0,
+    ]);
+
+    const h = createFakeEl({ scrollLeft: 40, scrollWidth: 400, clientWidth: 200 });
+    const handle = attachScrollFade(h.el as unknown as HTMLElement, {
+      axis: "x",
+      size: SCROLL_FADE_SM,
+      observeMutations: false,
+    });
+    flush();
+    expect([
+      h.attrs.get("data-scroll-fade"),
+      h.styleProps.get("mask-image")?.includes("16px"),
+    ]).toEqual(["x", true]);
+    handle.stop();
+    handle.stop();
+    expect(h.attrs.size).toBe(0);
+  });
+
+  it("refreshes synchronously after Disclosure collapse and coalesces refresh signals", async () => {
+    const { queue, flush } = stubFrames();
+    const { el, attrs } = createFakeEl({ scrollHeight: 140, clientHeight: 200 });
+    let setExpanded!: (next: Record<string, boolean>) => void;
+    const refreshSpy = vi.fn();
+    const fakeHandle: ScrollFadeHandle = { update: vi.fn(), refresh: refreshSpy, stop: vi.fn() };
+    const dispose = createRoot((d) => {
+      const [expanded, setE] = createSignal<Record<string, boolean>>({});
+      setExpanded = setE;
+      const handle = attachScrollFade(el as unknown as HTMLElement, { observeMutations: false });
+      bindScrollFadeRefresh(expanded, () => handle);
+      bindScrollFadeRefresh(expanded, () => fakeHandle);
+      const presence = createPresence(() => !!expanded()["a"], 0);
+      createRenderEffect(() => {
+        el.scrollHeight = presence.mounted() ? 420 : 140;
+      });
+      return d;
+    });
+    flush();
+    setExpanded({ a: true });
+    await Promise.resolve();
+    expect(attrs.get("data-scroll-fade")).toBe("y");
+    queue.length = 0;
+    setExpanded({ a: false });
+    setExpanded({ b: false });
+    await Promise.resolve();
+    expect([queue.length, attrs.has("data-scroll-fade"), refreshSpy.mock.calls.length]).toEqual([
+      0,
+      false,
+      2,
+    ]);
+    dispose();
+  });
+
+  it("toggles data-fade attributes without redundant writes or inline styles and honors suppression signals", () => {
+    const { flush } = stubFrames();
+    const scroller = createFakeEl({ scrollTop: 0, scrollHeight: 400, clientHeight: 100 });
+    const frame = createFakeEl();
+    let writes = 0;
+    const set = frame.el.setAttribute;
+    const rem = frame.el.removeAttribute;
+    frame.el.setAttribute = (k, v) => {
+      writes++;
+      return set(k, v);
+    };
+    frame.el.removeAttribute = (k) => {
+      writes++;
+      return rem(k);
+    };
+    const [stuck, setStuck] = createSignal(true);
+    const dispose = createRoot((d) => {
+      attachEdgeFade(scroller.el as unknown as HTMLElement, {
+        frameEl: frame.el as unknown as HTMLElement,
+        suppressEnd: stuck,
+      });
+      return d;
+    });
+    flush();
+    expect([frame.attrs.size, frame.styleProps.size, scroller.styleProps.size]).toEqual([0, 0, 0]);
+    scroller.el.scrollTop = 150;
+    setStuck(false);
+    expect([frame.attrs.has("data-fade-start"), frame.attrs.has("data-fade-end")]).toEqual([
+      true,
+      true,
+    ]);
+    const settled = writes;
+    scroller.el.scrollTop = 160;
+    scroller.el.dispatch("scroll");
+    flush();
+    expect(writes).toBe(settled);
+    dispose();
+    expect(frame.attrs.size).toBe(0);
+  });
+});

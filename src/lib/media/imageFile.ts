@@ -1,0 +1,114 @@
+import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import type { RenDaemonClient } from "../daemon/daemon";
+import { errorText } from "../errorText";
+import { fileBaseName, fileDirName } from "../links";
+import { classifyReadError, PREVIEW_TIMEOUT_MS, type PreviewFailure } from "./filePreview";
+import type { ImageFileTarget } from "./lightboxGallery";
+import { MAX_REMOTE_IMAGE_BYTES } from "./remoteMedia";
+
+export interface ImageFileFailure {
+  reason: PreviewFailure | "unreadable" | "offline";
+  message: string;
+}
+
+type ImageFileState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; url: string; blob: Blob }
+  | { status: "failed"; failure: ImageFileFailure };
+
+interface ImageFileInput {
+  file: () => ImageFileTarget | null;
+  readFile: () => RenDaemonClient["readFile"] | null;
+}
+
+export function createImageFile(input: ImageFileInput) {
+  const [state, setState] = createSignal<ImageFileState>({ status: "idle" });
+  let token = 0;
+
+  const replace = (next: ImageFileState) => {
+    const current = untrack(state);
+    setState(next);
+    if (current.status === "ready") URL.revokeObjectURL(current.url);
+  };
+
+  const fail = (reason: ImageFileFailure["reason"], message = "") => {
+    token++;
+    replace({ status: "failed", failure: { reason, message } });
+  };
+
+  const load = async () => {
+    const file = untrack(input.file);
+    if (!file) return;
+    const readFile = untrack(input.readFile);
+    if (!readFile) {
+      fail("offline");
+      return;
+    }
+    const current = ++token;
+    replace({ status: "loading" });
+    try {
+      const result = await readFile(
+        fileDirName(file.path),
+        fileBaseName(file.path),
+        undefined,
+        MAX_REMOTE_IMAGE_BYTES,
+        PREVIEW_TIMEOUT_MS,
+      );
+      if (current !== token) return;
+      if (result.kind !== "image") {
+        fail("unreadable");
+        return;
+      }
+      const blob = new Blob([result.bytes as BlobPart], { type: result.mime });
+      replace({ status: "ready", url: URL.createObjectURL(blob), blob });
+    } catch (err) {
+      if (current !== token) return;
+      fail(untrack(input.readFile) ? classifyReadError(err) : "offline", errorText(err));
+    }
+  };
+
+  const file = createMemo(input.file);
+  const online = createMemo(() => input.readFile() !== null);
+
+  createEffect(
+    on([file, online], ([target, isOnline], previous) => {
+      if (!target) {
+        token++;
+        replace({ status: "idle" });
+        return;
+      }
+      if (previous?.[0] !== target) {
+        void load();
+        return;
+      }
+      const current = untrack(state);
+      const waits =
+        current.status === "failed" &&
+        (current.failure.reason === "offline" || current.failure.reason === "error");
+      if (isOnline && waits) void load();
+    }),
+  );
+
+  onCleanup(() => {
+    token++;
+    replace({ status: "idle" });
+  });
+
+  return {
+    url: () => {
+      const current = state();
+      return current.status === "ready" ? current.url : null;
+    },
+    blob: () => {
+      const current = state();
+      return current.status === "ready" ? current.blob : null;
+    },
+    failure: () => {
+      const current = state();
+      return current.status === "failed" ? current.failure : null;
+    },
+    retry: () => void load(),
+    markUnreadable: () => fail("unreadable"),
+  };
+}

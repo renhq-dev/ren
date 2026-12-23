@@ -1,0 +1,41 @@
+.title {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 10px calc(var(--pad-row-x) + var(--pad-popover-frame)) 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.hosts {
+  flex-shrink: 0;
+  padding: 8px var(--pad-popover-field) 4px;
+}
+
+.heading {
+  padding-top: 8px;
+}
+
+.location:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.kind {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.detail {
+  flex-shrink: 999;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  letter-spacing: var(--text-sm-tracking);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

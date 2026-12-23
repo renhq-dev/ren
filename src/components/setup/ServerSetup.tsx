@@ -1,0 +1,325 @@
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+} from "solid-js";
+import Server from "lucide-solid/icons/server";
+import { SLOW_BOOT_MS, type BootPhase } from "../../lib/boot";
+import { browserStorage } from "../../lib/platform/browserStorage";
+import { errorText } from "../../lib/errorText";
+import {
+  blockedNavigationText,
+  chromeDragRegion,
+  forgetServerUrl,
+  isChangeRequest,
+  parseServerUrl,
+  readServerUrl,
+  saveServerUrl,
+  type LaunchScreen,
+} from "../../lib/platform/platform";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import {
+  attachLocalServer,
+  onNavigationBlocked,
+  probeServer,
+} from "../../lib/platform/shellBridge";
+import { bindVisualViewport } from "../../lib/platform/viewport";
+import { Button } from "../ui/Button";
+import { EditorialSplitCard, EditorialSteps } from "../ui/EditorialCard";
+import forms from "../ui/FormControls.module.css";
+import { SplashScreen } from "../ui/SplashScreen";
+import { BusyLabel } from "../ui/States";
+import styles from "./ServerSetup.module.css";
+
+const BEFORE_YOU_CONNECT = [
+  { title: "On your host", detail: "Open Settings › Remote access and copy the address." },
+  {
+    title: "On this device",
+    detail: "Sign in to the same Tailscale network, then paste the address here.",
+  },
+];
+
+const CHECKS = [
+  { detail: "Tailscale is connected on this device and on the host, on the same network." },
+  { detail: "ren is running on the host, and the host is awake." },
+  { detail: "Remote access is on, and the address matches it, including the number at the end." },
+];
+
+function createBootSplash(initial: BootPhase) {
+  const [phase, setPhase] = createSignal<BootPhase>(initial);
+  let timer: number | undefined;
+  const wait = () => {
+    window.clearTimeout(timer);
+    setPhase("booting");
+    timer = window.setTimeout(
+      () => setPhase((current) => (current === "booting" ? "slow" : current)),
+      SLOW_BOOT_MS,
+    );
+  };
+  const settle = (next: BootPhase) => {
+    window.clearTimeout(timer);
+    setPhase(next);
+  };
+  onCleanup(() => window.clearTimeout(timer));
+  return { phase, wait, settle };
+}
+
+function useNavigationBlocked(listener: (target: string) => void) {
+  let stop: (() => void) | null = null;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    stop?.();
+  });
+  void onNavigationBlocked(listener).then((unlisten) => {
+    if (disposed) unlisten();
+    else stop = unlisten;
+  });
+}
+
+function LocalStartup() {
+  const splash = createBootSplash("booting");
+  const [error, setError] = createSignal<string | null>(null);
+  let server = "";
+
+  const start = async () => {
+    setError(null);
+    splash.wait();
+    try {
+      server = await attachLocalServer();
+      window.location.replace(server);
+    } catch (err) {
+      setError(errorText(err, { fallback: "Couldn't reach ren's web server." }));
+      splash.settle("error");
+    }
+  };
+
+  useNavigationBlocked((target) => {
+    setError(blockedNavigationText(server, target));
+    splash.settle("error");
+  });
+
+  onMount(() => void start());
+
+  return (
+    <SplashScreen
+      phase={splash.phase()}
+      error={error()}
+      onRetry={() => void start()}
+      onExited={() => {}}
+    />
+  );
+}
+
+interface PairServerViewProps {
+  as?: "h1" | "h3";
+  address: string;
+  error: string | null;
+  busy: boolean;
+  troubled: boolean;
+  cancellable: boolean;
+  onInput: (address: string) => void;
+  onConnect: () => void;
+  onCancel: () => void;
+}
+
+export function PairServerView(props: PairServerViewProps) {
+  const errorId = createUniqueId();
+  let errorEl: HTMLParagraphElement | undefined;
+  const [errorOverflows, setErrorOverflows] = createSignal(false);
+  createEffect(() => {
+    void props.error;
+    setErrorOverflows(errorEl !== undefined && errorEl.scrollHeight > errorEl.clientHeight + 1);
+  });
+  return (
+    <EditorialSplitCard
+      as={props.as ?? "h1"}
+      class={styles.card}
+      icon={<Server size={18} strokeWidth={1.85} aria-hidden="true" />}
+      title="Connect to your host"
+      detail="Pair this device with the Mac running ren."
+      asideTone={props.troubled ? "danger" : "neutral"}
+      aside={
+        <div class={styles.panels}>
+          <div class={styles.panel} data-shown={!props.troubled} aria-hidden={props.troubled}>
+            <EditorialSteps title="Before you connect" steps={BEFORE_YOU_CONNECT} />
+          </div>
+          <div class={styles.panel} data-shown={props.troubled} aria-hidden={!props.troubled}>
+            <EditorialSteps title="Check that" steps={CHECKS} />
+          </div>
+        </div>
+      }
+    >
+      <form
+        class={styles.form}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!props.busy) props.onConnect();
+        }}
+      >
+        <input
+          class={forms.input}
+          type="url"
+          inputmode="url"
+          autocomplete="url"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck={false}
+          enterkeyhint="go"
+          placeholder="https://your-host.tailnet.ts.net:5173"
+          aria-label="Web server address"
+          aria-invalid={props.error ? "true" : undefined}
+          aria-describedby={errorId}
+          value={props.address}
+          disabled={props.busy}
+          onInput={(e) => props.onInput(e.currentTarget.value)}
+        />
+        <p
+          ref={(el) => {
+            errorEl = el;
+            attachScrollFade(el);
+          }}
+          id={errorId}
+          class={styles.error}
+          role="alert"
+          tabIndex={errorOverflows() ? 0 : undefined}
+          data-selectable="true"
+        >
+          {props.error}
+        </p>
+        <div class={styles.actions}>
+          <Show when={props.cancellable}>
+            <Button
+              variant="secondary"
+              size="lg"
+              class={styles.button}
+              disabled={props.busy}
+              onClick={() => props.onCancel()}
+            >
+              Cancel
+            </Button>
+          </Show>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            class={styles.button}
+            aria-busy={props.busy}
+          >
+            <BusyLabel busy={props.busy} label="Connecting" inheritColor>
+              Connect
+            </BusyLabel>
+          </Button>
+        </div>
+      </form>
+    </EditorialSplitCard>
+  );
+}
+
+function PairServer() {
+  const store = browserStorage();
+  const saved = readServerUrl(store);
+  const changing = isChangeRequest(window.location.search);
+  const resuming = saved !== null && !changing;
+  const splash = createBootSplash(resuming ? "booting" : "ready");
+  const [address, setAddress] = createSignal(saved ?? "");
+  const [error, setError] = createSignal<string | null>(null);
+  const [busy, setBusy] = createSignal(false);
+  const [troubled, setTroubled] = createSignal(false);
+  const [formShown, setFormShown] = createSignal(!resuming);
+
+  let pending: string | null = null;
+
+  const fail = (url: string, message: string) => {
+    pending = null;
+    setAddress(url);
+    setError(message);
+    setTroubled(true);
+    setBusy(false);
+    setFormShown(true);
+    splash.settle("ready");
+  };
+
+  const connect = async (raw: string) => {
+    const parsed = parseServerUrl(raw);
+    if (parsed.error !== undefined) {
+      setError(parsed.error);
+      return;
+    }
+    const { url } = parsed;
+    setBusy(true);
+    setError(null);
+    try {
+      await probeServer(url);
+      saveServerUrl(store, url);
+      pending = url;
+      window.location.replace(url);
+    } catch (err) {
+      fail(url, errorText(err, { fallback: "Couldn't reach that address." }));
+    }
+  };
+
+  useNavigationBlocked((target) => {
+    const url = pending;
+    if (!url) return;
+    forgetServerUrl(store, url);
+    fail(url, blockedNavigationText(url, target));
+  });
+
+  onMount(() => {
+    if (!resuming || !saved) return;
+    splash.wait();
+    void connect(saved);
+  });
+
+  return (
+    <>
+      <Show when={formShown()}>
+        <main class={styles.screen}>
+          <PairServerView
+            address={address()}
+            error={error()}
+            busy={busy()}
+            troubled={troubled()}
+            cancellable={changing && saved !== null}
+            onInput={(value) => {
+              setAddress(value);
+              setError(null);
+            }}
+            onConnect={() => void connect(address())}
+            onCancel={() => saved && void connect(saved)}
+          />
+        </main>
+      </Show>
+      <SplashScreen phase={splash.phase()} error={null} onRetry={() => {}} onExited={() => {}} />
+    </>
+  );
+}
+
+export default function ServerSetup(props: { screen: Exclude<LaunchScreen, "app"> }) {
+  onCleanup(bindVisualViewport());
+  const drag = chromeDragRegion(document.documentElement.dataset.shell);
+  return (
+    <>
+      <Switch>
+        <Match when={props.screen === "local"}>
+          <LocalStartup />
+        </Match>
+        <Match when={props.screen === "setup"}>
+          <PairServer />
+        </Match>
+      </Switch>
+      <Show when={drag}>
+        {(region) => (
+          <div class={styles.drag} data-tauri-drag-region={region()} aria-hidden="true" />
+        )}
+      </Show>
+    </>
+  );
+}

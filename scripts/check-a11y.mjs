@@ -1,0 +1,520 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { chromium } from "playwright-core";
+import { build, createServer, preview } from "vite";
+import { cliArgs } from "./sandbox/args.ts";
+
+const root = path.resolve(import.meta.dirname, "..");
+const require = createRequire(import.meta.url);
+const AXE_SOURCE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+
+const FAIL_IMPACTS = ["serious", "critical"];
+
+const VIEWPORTS = [
+  { name: "desktop", width: 1440, height: 900, mobile: false },
+  { name: "phone", width: 390, height: 844, mobile: true },
+];
+
+const SECTIONS = [
+  "foundations",
+  "motion",
+  "buttons",
+  "inputs",
+  "overlays",
+  "states",
+  "timeline",
+  "chrome",
+];
+
+const COPY_MODES = ["Normal", "Stress"];
+
+const INTERACTIONS = [
+  {
+    name: "Empty draft details",
+    steps: ["Empty draft"],
+    scope: '[data-design-section="chrome"]',
+    ready: '[data-design-section="chrome"] aside [role="status"]',
+    reset: ["Thread"],
+  },
+  {
+    name: "Usage menu with the API key off",
+    steps: ["Subscription", '[data-tooltip="Usage details"]'],
+    scope: '[role="dialog"]',
+    ready: '[role="dialog"] [data-usage-api-key="off"]',
+    overlay: true,
+    reset: ["No key"],
+  },
+];
+
+const OVERLAYS = [
+  { trigger: "Open popover", surface: '[role="menu"][aria-label="Specimen menu"]' },
+  { trigger: "Rename thread", surface: '[role="dialog"]' },
+  { trigger: "Rewind thread", surface: '[role="dialog"]' },
+  { trigger: "Archive worktree", surface: '[role="dialog"]' },
+  { trigger: "Open split window", surface: '[role="dialog"]' },
+  { trigger: "Open sheet", surface: '[role="dialog"]' },
+  { trigger: "Open mention picker", surface: '[role="listbox"][aria-label="Mention thread"]' },
+  {
+    trigger: '[data-design-section="inputs"] [aria-haspopup="listbox"]',
+    surface: '[role="listbox"]',
+  },
+  { trigger: "[data-lightbox-gallery] button", surface: '[role="dialog"]' },
+];
+
+const HOVERS = [
+  {
+    name: "Hovered choice card",
+    target:
+      '[data-design-section="inputs"] label:has(> input[type="radio"]:not(:checked):not(:disabled)):has([class*="description"])',
+  },
+  {
+    name: "Hovered settings group row",
+    target: '[data-design-section="inputs"] [class*="groupCard"] > button:has([class*="subtitle"])',
+  },
+];
+
+const EXCLUSIONS = [
+  {
+    rule: "color-contrast",
+    selector: '[data-design-section="foundations"] [data-ink="--text-placeholder"]',
+    reason: "Foundations swatch that prints the --text-placeholder ink itself.",
+  },
+  {
+    rule: "color-contrast",
+    selector: "[data-placeholder]",
+    reason:
+      "An unselected Select shows its placeholder in --text-placeholder, the same ink as input ::placeholder, which axe never measures.",
+  },
+  {
+    rule: "label-content-name-mismatch",
+    selector: '[data-timeline-key] > button[aria-expanded][aria-label*=" to "]',
+    reason:
+      "The harness-switch divider draws an arrow between its two models, and its name says to instead.",
+  },
+  {
+    rule: "label-content-name-mismatch",
+    selector: '[data-tooltip="Usage details"]',
+    reason: "The Usage trigger shows bare values, not a label, so its name describes them instead.",
+  },
+  {
+    rule: "scrollable-region-focusable",
+    selector: '[role="alert"] [data-selectable]',
+    reason:
+      "Error text scrolls only past 96px of unbroken text; it stays selectable and fully read by screen readers, and a tab stop on every error costs keyboard users more than the rare overflow.",
+  },
+];
+
+const DISABLED_RULES = [
+  {
+    rule: "link-in-text-block",
+    reason:
+      "Links are marked by --accent alone with no resting underline by design (DESIGN_SYSTEM.md, Prose links).",
+  },
+];
+
+const INK_CHECKS = [
+  {
+    name: "Thread status model icons",
+    selector:
+      '[data-state-glyph]:not([data-state-glyph="finished"]) > :is(svg, [data-lettermark]):first-child',
+    kind: "icon",
+    min: 3,
+  },
+  {
+    name: "Text on its own fill",
+    selector: "*",
+    kind: "filled-text",
+    min: 4.5,
+  },
+];
+
+const PAGE_HELPERS = String.raw`
+window.__a11y = (() => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const until = async (test, label, ms = 15000) => {
+    const end = performance.now() + ms;
+    while (performance.now() < end) {
+      if (test()) return;
+      await sleep(50);
+    }
+    throw new Error("timed out waiting for " + label);
+  };
+  const stage = () => document.querySelector("[data-design-section]")?.closest("main");
+  const button = (target) =>
+    /^[[.#]/.test(target)
+      ? document.querySelector(target)
+      : [...document.querySelectorAll("button, [role=radio]")].find((el) => el.textContent.trim() === target);
+  const parse = (value) => {
+    const m = value.match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    return [p[0], p[1], p[2], p[3] ?? 1];
+  };
+  const over = (fg, bg) => [0, 1, 2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3])).concat(1);
+  const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const ratio = (a, b) => {
+    const x = lum(a);
+    const y = lum(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  const backdrop = (el) => {
+    const layers = [];
+    for (let e = el; e; e = e.parentElement) {
+      const c = parse(getComputedStyle(e).backgroundColor);
+      if (c && c[3] > 0) {
+        layers.push(c);
+        if (c[3] >= 1) break;
+      }
+    }
+    let bg = parse(getComputedStyle(document.documentElement).backgroundColor) || [0, 0, 0, 1];
+    if (bg[3] < 1) bg = over(bg, [255, 255, 255, 1]);
+    for (let i = layers.length - 1; i >= 0; i--) bg = over(layers[i], bg);
+    return bg;
+  };
+  const opacity = (el) => {
+    let o = 1;
+    for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+    return o;
+  };
+  const describe = (el) => {
+    const parts = [];
+    for (let e = el; e && parts.length < 4; e = e.parentElement) {
+      const cls = typeof e.className === "string" ? e.className : e.className?.baseVal || "";
+      parts.unshift(e.tagName.toLowerCase() + (cls ? "." + cls.split(" ")[0] : ""));
+    }
+    return parts.join(" > ");
+  };
+  return {
+    async ready() {
+      await until(() => document.querySelectorAll("[data-design-section]").length === ${SECTIONS.length}, "design sections");
+      await document.fonts.ready;
+      await frames();
+    },
+    stageHeight() {
+      const s = stage();
+      return Math.ceil(s.getBoundingClientRect().top + s.scrollHeight + 1);
+    },
+    async click(label) {
+      const el = button(label);
+      if (!el) throw new Error("no control matching " + label);
+      el.scrollIntoView({ block: "center" });
+      await frames();
+      el.click();
+      await frames();
+    },
+    point(selector) {
+      const el = document.querySelector(selector);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 12) };
+    },
+    async settle() {
+      await frames();
+      for (const anim of document.getAnimations?.() ?? []) {
+        if (anim.playState !== "running") continue;
+        const timing = anim.effect?.getComputedTiming?.();
+        if (Number.isFinite(timing?.endTime)) {
+          try {
+            anim.finish();
+          } catch {}
+        }
+      }
+      await frames();
+    },
+    async waitFor(selector) {
+      await until(() => document.querySelector(selector), selector);
+      await this.settle();
+    },
+    async dismiss(selector) {
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await until(() => !document.querySelector(selector), selector + " to close");
+      await frames();
+    },
+    async axe(context, exclusions, impacts) {
+      const result = await axe.run(context, {
+        resultTypes: ["violations", "passes", "incomplete"],
+        elementRef: true,
+        rules: ${JSON.stringify(Object.fromEntries(DISABLED_RULES.map((r) => [r.rule, { enabled: false }])))},
+      });
+      const count = (kind) =>
+        result[kind].filter((r) => r.id === "color-contrast").reduce((n, r) => n + r.nodes.length, 0);
+      const contrastChecked = count("violations") + count("passes");
+      const contrastIncomplete = count("incomplete");
+      const violations = result.violations
+        .filter((v) => impacts.includes(v.impact))
+        .map((v) => ({
+          id: v.id,
+          impact: v.impact,
+          help: v.help,
+          nodes: v.nodes
+            .filter((n) => !exclusions.some((x) => x.rule === v.id && n.element?.closest(x.selector)))
+            .map((n) => ({
+              target: n.target.join(" "),
+              summary: (n.any[0] || n.all[0] || n.none[0])?.message ?? n.failureSummary,
+              html: n.html.slice(0, 200),
+            })),
+        }))
+        .filter((v) => v.nodes.length);
+      return { violations, contrastChecked, contrastIncomplete };
+    },
+    inks(checks, scope) {
+      const failures = [];
+      let checked = 0;
+      for (const check of checks) {
+        for (const el of document.querySelectorAll(scope + " " + check.selector)) {
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          if (!r.width || !r.height || cs.visibility === "hidden") continue;
+          const op = opacity(el);
+          if (op === 0) continue;
+          let min = check.min;
+          if (check.kind === "filled-text") {
+            const own = parse(cs.backgroundColor);
+            const text = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+            if (!text || !own || own[3] === 0 || op < 1) continue;
+            if (el.closest(":disabled, [aria-disabled='true']")) continue;
+            const size = parseFloat(cs.fontSize);
+            if (size >= 24 || (size >= 18.66 && Number(cs.fontWeight) >= 700)) min = 3;
+          }
+          const paint = check.kind === "icon" && cs.stroke !== "none" ? cs.stroke : check.kind === "icon" ? cs.fill : cs.color;
+          const color = parse(paint) || parse(cs.color);
+          if (!color) continue;
+          checked++;
+          const bg = backdrop(el);
+          const fg = over([color[0], color[1], color[2], color[3] * op], bg);
+          const cr = ratio(fg, bg);
+          if (cr < min)
+            failures.push({ check: check.name, target: describe(el), text: el.textContent.trim().slice(0, 40), ratio: Number(cr.toFixed(2)), min, opacity: Number(op.toFixed(2)) });
+        }
+      }
+      return { failures, checked };
+    },
+  };
+})();
+`;
+
+async function openGallery(browser, origin, viewport) {
+  const context = await browser.newContext({
+    viewport: { width: viewport.width, height: viewport.height },
+    isMobile: viewport.mobile,
+    hasTouch: viewport.mobile,
+    reducedMotion: "reduce",
+  });
+  if (viewport.mobile) {
+    await context.addInitScript(() =>
+      Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5 }),
+    );
+  }
+  const page = await context.newPage();
+  await page.goto(`${origin}/?design`);
+  await page.waitForSelector("[data-design-section]", { state: "attached" });
+  await page.evaluate(AXE_SOURCE);
+  await page.evaluate(PAGE_HELPERS);
+  return page;
+}
+
+async function runViewport(browser, origin, viewport) {
+  const runs = [];
+  const violations = [];
+  const inkFailures = [];
+  const coverage = [];
+  const page = await openGallery(browser, origin, viewport);
+  const call = (method, ...args) =>
+    page.evaluate(([name, params]) => window.__a11y[name](...params), [method, args]);
+  const resize = (height) => page.setViewportSize({ width: viewport.width, height });
+
+  const runAxe = async (state, scope, context) => {
+    const { violations: found, ...counts } = await call("axe", context, EXCLUSIONS, FAIL_IMPACTS);
+    for (const v of found)
+      for (const node of v.nodes)
+        violations.push({
+          viewport: viewport.name,
+          state,
+          scope,
+          rule: v.id,
+          impact: v.impact,
+          ...node,
+        });
+    return counts;
+  };
+
+  const runInks = async (state, scope) => {
+    const { failures, checked } = await call("inks", INK_CHECKS, scope);
+    for (const failure of failures)
+      inkFailures.push({ viewport: viewport.name, state, ...failure });
+    return checked;
+  };
+
+  const runSurface = async (state, section, selector) => {
+    const counts = await runAxe(state, section, { include: [[selector]] });
+    const inks = await runInks(state, selector);
+    coverage.push({ viewport: viewport.name, state, section, ...counts, inks, overlay: true });
+    runs.push({ viewport: viewport.name, state });
+  };
+
+  await call("ready");
+  for (const mode of COPY_MODES) {
+    await call("click", mode);
+    let height = viewport.height;
+    for (let i = 0; i < 4; i++) {
+      const next = Math.max(viewport.height, await call("stageHeight"));
+      if (next === height) break;
+      height = next;
+      await resize(height);
+      await call("ready");
+    }
+    const state = mode.toLowerCase();
+    await runAxe(state, "page", { exclude: [["[data-design-section]"]] });
+    for (const section of SECTIONS) {
+      const counts = await runAxe(state, section, {
+        include: [[`[data-design-section="${section}"]`]],
+      });
+      coverage.push({ viewport: viewport.name, state, section, ...counts });
+    }
+    coverage.push({
+      viewport: viewport.name,
+      state,
+      section: "inks",
+      contrastChecked: await runInks(state, "body"),
+    });
+    runs.push({ viewport: viewport.name, state, height });
+    if (mode !== COPY_MODES[0] || viewport.mobile) continue;
+    for (const hover of HOVERS) {
+      const point = await call("point", hover.target);
+      let counts = { contrastChecked: 0, contrastIncomplete: 0 };
+      if (point) {
+        await page.mouse.move(point.x, point.y);
+        await call("settle");
+        counts = await runAxe(hover.name, "hover", { include: [[hover.target]] });
+      }
+      coverage.push({ viewport: viewport.name, state: hover.name, section: "hover", ...counts });
+      runs.push({ viewport: viewport.name, state: hover.name });
+      await page.mouse.move(0, 0);
+    }
+  }
+
+  await call("click", "Normal");
+  for (const interaction of INTERACTIONS) {
+    for (const step of interaction.steps) await call("click", step);
+    await call("waitFor", interaction.ready);
+    await runSurface(interaction.name, "interaction", interaction.scope);
+    if (interaction.overlay) await call("dismiss", interaction.scope);
+    for (const step of interaction.reset) await call("click", step);
+  }
+  await resize(viewport.height);
+  for (const overlay of OVERLAYS) {
+    await call("click", overlay.trigger);
+    await call("waitFor", overlay.surface);
+    await runSurface(overlay.trigger, "overlay", overlay.surface);
+    await call("dismiss", overlay.surface);
+  }
+  return { runs, violations, inkFailures, coverage };
+}
+
+async function serveGallery(built) {
+  const shared = { root, configFile: path.join(root, "vite.config.ts"), logLevel: "error" };
+  if (!built) {
+    const server = await createServer({
+      ...shared,
+      server: { host: "127.0.0.1", port: 0, hmr: false },
+    });
+    await server.listen();
+    return { origin: new URL(server.resolvedUrls.local[0]).origin, close: () => server.close() };
+  }
+  const outDir = mkdtempSync(path.join(tmpdir(), "ren-gallery-"));
+  const removeBuild = () => rmSync(outDir, { recursive: true, force: true });
+  try {
+    await build({ ...shared, mode: "gallery", build: { outDir } });
+    const server = await preview({
+      ...shared,
+      build: { outDir },
+      preview: { host: "127.0.0.1", port: 0, proxy: {} },
+    });
+    return {
+      origin: new URL(server.resolvedUrls.local[0]).origin,
+      close: () => server.close().finally(removeBuild),
+    };
+  } catch (error) {
+    removeBuild();
+    throw error;
+  }
+}
+
+async function main() {
+  const { values: args } = parseArgs({
+    args: cliArgs(process.argv.slice(2)),
+    options: { json: { type: "string" }, built: { type: "boolean", default: false } },
+  });
+  const executablePath = process.env.CHROME_PATH;
+  const browser = await chromium.launch({
+    ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    chromiumSandbox: !process.env.CI,
+  });
+  const report = { runs: [], violations: [], inkFailures: [], coverage: [] };
+  let gallery;
+  try {
+    gallery = await serveGallery(args.built);
+    const { origin } = gallery;
+    const results = await Promise.all(
+      VIEWPORTS.map((viewport) => runViewport(browser, origin, viewport)),
+    );
+    for (const key of Object.keys(report)) report[key] = results.flatMap((result) => result[key]);
+  } finally {
+    await browser.close();
+    await gallery?.close();
+  }
+
+  const blind = report.coverage.filter((c) =>
+    c.overlay ? c.contrastChecked + c.contrastIncomplete + c.inks === 0 : c.contrastChecked === 0,
+  );
+  if (args.json) writeFileSync(args.json, `${JSON.stringify(report, null, 2)}\n`);
+
+  const groups = new Map();
+  for (const v of report.violations) {
+    const key = `${v.rule}|${v.target}|${v.summary}`;
+    const group = groups.get(key) ?? { ...v, seen: [] };
+    group.seen.push(`${v.viewport}/${v.state}`);
+    groups.set(key, group);
+  }
+  for (const g of groups.values())
+    console.error(
+      `✗ ${g.rule} (${g.impact}) ${g.target}\n    ${g.summary}\n    in ${[...new Set(g.seen)].join(", ")}`,
+    );
+  const inkGroups = new Map();
+  for (const f of report.inkFailures) {
+    const key = `${f.check}|${f.target}|${f.ratio}`;
+    const group = inkGroups.get(key) ?? { ...f, seen: new Set() };
+    group.seen.add(`${f.viewport}/${f.state}`);
+    inkGroups.set(key, group);
+  }
+  for (const f of inkGroups.values())
+    console.error(
+      `✗ ink-contrast ${f.check} ${f.target}: ${f.ratio}:1 < ${f.min}:1 at opacity ${f.opacity}\n    in ${[...f.seen].join(", ")}`,
+    );
+  for (const b of blind)
+    console.error(`✗ coverage: no contrast checks ran in ${b.section} (${b.viewport}/${b.state})`);
+
+  const byRule = {};
+  for (const g of groups.values()) byRule[g.rule] = (byRule[g.rule] ?? 0) + 1;
+  if (inkGroups.size) byRule["ink-contrast"] = inkGroups.size;
+  const failed = groups.size + inkGroups.size + blind.length;
+  const checked = report.coverage.reduce((n, c) => n + c.contrastChecked, 0);
+  const incomplete = report.coverage.reduce((n, c) => n + (c.contrastIncomplete ?? 0), 0);
+  if (failed) {
+    console.error(
+      `check-a11y: ${failed} failure(s) ${JSON.stringify(byRule)} across ${report.runs.length} runs`,
+    );
+    process.exit(1);
+  }
+  console.log(
+    `check-a11y: no serious or critical violations across ${report.runs.length} runs (${checked} contrast checks, ${incomplete} left incomplete by axe)`,
+  );
+}
+
+await main();

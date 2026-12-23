@@ -1,0 +1,152 @@
+import Server from "lucide-solid/icons/server";
+import { createMemo, createUniqueId, onCleanup, onMount, Show, type Accessor } from "solid-js";
+import type { HostOption } from "../../lib/daemon/hostOptions";
+import { Keyed } from "../../lib/keyed";
+import { LOCATION_KIND_LABELS } from "../../lib/locations/location";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import type {
+  TerminalLocation,
+  TerminalLocationSections,
+} from "../../lib/terminals/terminalLocations";
+import { BaseButton } from "../ui/BaseButton";
+import { LocationKindIcon } from "../ui/LocationKindIcon";
+import rows from "../ui/MenuRows.module.css";
+import { attachMenuGlide } from "../ui/menuGlide";
+import { SectionHeader } from "../ui/SectionHeader";
+import { InlineEmpty } from "../ui/States";
+import { Tabs } from "../ui/Tabs";
+import styles from "./TerminalLocationMenu.module.css";
+
+export const TERMINAL_LOCATION_MENU_TITLE = "New terminal in";
+
+interface TerminalLocationMenuProps {
+  sections: TerminalLocationSections;
+  hosts?: readonly HostOption[];
+  selectedHost?: string;
+  onHostChange?: (value: string) => void;
+  disabled: boolean;
+  autofocus: boolean;
+  onPick: (location: TerminalLocation) => void;
+}
+
+export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
+  let listEl: HTMLDivElement | undefined;
+  let hostsEl: HTMLDivElement | undefined;
+  const currentId = createUniqueId();
+  const worktreesId = createUniqueId();
+  const hasWorktrees = createMemo(() => props.sections.worktrees.length > 0);
+  const hasLocationsAboveHome = createMemo(() => props.sections.current !== null || hasWorktrees());
+
+  onMount(() => {
+    if (!props.autofocus) return;
+    const frame = requestAnimationFrame(() =>
+      (
+        listEl?.querySelector<HTMLElement>(
+          '[role="menuitem"]:not(:disabled, [aria-disabled="true"])',
+        ) ?? hostsEl?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
+      )?.focus({ preventScroll: true }),
+    );
+    onCleanup(() => cancelAnimationFrame(frame));
+  });
+
+  const row = (location: Accessor<TerminalLocation>) => (
+    <BaseButton
+      role="menuitem"
+      class={`${rows.row} ${styles.location}`}
+      data-tooltip={location().scope.cwd}
+      disabled={props.disabled}
+      onClick={() => props.onPick(location())}
+    >
+      <span class={rows.rowLeft}>
+        <span class={styles.kind} role="img" aria-label={LOCATION_KIND_LABELS[location().kind]}>
+          <LocationKindIcon kind={location().kind} class={rows.rowIcon} />
+        </span>
+        <span class={rows.rowLabel}>{location().label}</span>
+        <Show when={location().detail}>
+          {(detail) => <span class={styles.detail}>{detail()}</span>}
+        </Show>
+      </span>
+    </BaseButton>
+  );
+
+  return (
+    <>
+      <p class={styles.title} aria-hidden="true">
+        {TERMINAL_LOCATION_MENU_TITLE}
+      </p>
+      <Show when={(props.hosts?.length ?? 0) >= 2 && props.onHostChange ? props.hosts : null}>
+        {(hosts) => (
+          <div
+            ref={(el) => {
+              hostsEl = el;
+            }}
+            class={styles.hosts}
+            data-terminal-host-picker=""
+          >
+            <Tabs
+              variant="rail"
+              role="radiogroup"
+              size="sm"
+              stretch
+              scrollable
+              aria-label="Host"
+              items={hosts().map((host) => ({
+                id: host.value,
+                label: host.label,
+                icon: () => <Server size={13} strokeWidth={1.85} aria-hidden="true" />,
+              }))}
+              value={props.selectedHost ?? ""}
+              onChange={(value) => props.onHostChange?.(value)}
+            />
+          </div>
+        )}
+      </Show>
+      <Show
+        when={hasLocationsAboveHome() || props.sections.home}
+        fallback={<InlineEmpty>No locations</InlineEmpty>}
+      >
+        <div
+          ref={(el) => {
+            listEl = el;
+            attachScrollFade(el);
+            attachMenuGlide(el);
+          }}
+          class={rows.scroll}
+          role="menu"
+          aria-label={TERMINAL_LOCATION_MENU_TITLE}
+        >
+          <Show when={props.sections.current}>
+            {(current) => (
+              <div role="group" aria-labelledby={currentId}>
+                <SectionHeader id={currentId} class={styles.heading}>
+                  This thread
+                </SectionHeader>
+                {row(current)}
+              </div>
+            )}
+          </Show>
+          <Show when={hasWorktrees()}>
+            <div role="group" aria-labelledby={worktreesId}>
+              <SectionHeader id={worktreesId} class={styles.heading}>
+                Worktrees
+              </SectionHeader>
+              <Keyed each={props.sections.worktrees} by={(location) => location.key}>
+                {(location) => row(location)}
+              </Keyed>
+            </div>
+          </Show>
+          <Show when={props.sections.home}>
+            {(home) => (
+              <>
+                <Show when={hasLocationsAboveHome()}>
+                  <div class={rows.divider} role="separator" />
+                </Show>
+                {row(home)}
+              </>
+            )}
+          </Show>
+        </div>
+      </Show>
+    </>
+  );
+}

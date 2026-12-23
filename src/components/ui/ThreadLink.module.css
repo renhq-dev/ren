@@ -1,0 +1,14 @@
+@layer primitives {
+  .truncate {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .truncate .label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

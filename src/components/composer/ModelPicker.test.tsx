@@ -1,0 +1,178 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
+import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
+import { ModelPicker } from "./ModelPicker";
+import { stubMatchMedia } from "../../test/domStubs";
+import { makeModel } from "../../test/builders";
+
+let dispose: (() => void) | null = null;
+beforeEach(() => {
+  stubMatchMedia();
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  delete (Element.prototype as Partial<Element>).scrollIntoView;
+});
+
+const CLAUDE: HarnessCatalogEntry = {
+  provider: "claude",
+  label: "Claude",
+  models: [makeModel("opus", "Opus"), makeModel("sonnet", "Sonnet"), makeModel("haiku", "Haiku")],
+  modes: [],
+};
+const CLAUDE_WORK: HarnessCatalogEntry = {
+  provider: "claude-work",
+  label: "Work",
+  parentProvider: "claude",
+  models: [makeModel("sonnet", "Sonnet")],
+  modes: [],
+};
+
+const mount = (props: Partial<Parameters<typeof ModelPicker>[0]> = {}) => {
+  dispose = render(
+    () => (
+      <ModelPicker
+        harness="claude"
+        currentHarness="claude"
+        harnesses={[CLAUDE]}
+        profiles={[]}
+        matchedProfileId={null}
+        pending={false}
+        entry={CLAUDE}
+        activeModel={CLAUDE.models[0]}
+        value="opus"
+        onSelectModel={() => {}}
+        onSelectProfile={() => {}}
+        disabled={false}
+        open
+        onOpenChange={() => {}}
+        {...props}
+      />
+    ),
+    document.body,
+  );
+};
+
+describe("ModelPicker contract", () => {
+  it("supports wrapping Arrow/Home/End/typeahead keyboard navigation", () => {
+    mount();
+    const opts = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    opts[0].focus();
+    press("ArrowDown");
+    expect(document.activeElement).toBe(opts[1]);
+    press("End");
+    expect(document.activeElement).toBe(opts[2]);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(opts[0]);
+    press("ArrowUp");
+    expect(document.activeElement).toBe(opts[2]);
+    press("Home");
+    expect(document.activeElement).toBe(opts[0]);
+    press("s");
+    expect(document.activeElement).toBe(opts[1]);
+  });
+
+  it("browses multi-account tabs without switching until a model row is picked", () => {
+    const onSelectModel = vi.fn();
+    mount({
+      harnesses: [CLAUDE, CLAUDE_WORK],
+      alternateAccounts: [
+        {
+          id: "claude-work",
+          parentHarnessId: "claude",
+          label: "Work",
+          configDir: null,
+          enabled: true,
+        },
+      ],
+      onSelectModel,
+    });
+    const tabs = [...document.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]')];
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(["Default", "Work"]);
+    expect(tabs.some((t) => t.textContent?.includes("%"))).toBe(false);
+    tabs[1].click();
+    expect(onSelectModel).not.toHaveBeenCalled();
+    const opts = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+    expect(opts[0].getAttribute("aria-selected")).not.toBe("true");
+    opts[0].click();
+    expect(onSelectModel).toHaveBeenCalledWith("claude-work", "sonnet");
+  });
+
+  it("puts the model on the first tooltip line and the harness or pending switch on the second", () => {
+    const [state, setState] = createSignal({ harness: "claude", pending: false, applying: false });
+    mount({
+      open: false,
+      get harness() {
+        return state().harness;
+      },
+      get pending() {
+        return state().pending;
+      },
+      get applying() {
+        return state().applying;
+      },
+    });
+    const trigger = document.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+    const lines = () => [
+      trigger.getAttribute("data-tooltip"),
+      trigger.getAttribute("data-tooltip-detail"),
+    ];
+    expect(lines()).toEqual(["Opus", "Claude"]);
+    setState({ harness: "claude", pending: true, applying: false });
+    expect(lines()).toEqual(["Opus", "Applying updated settings on next message"]);
+    setState({ harness: "codex", pending: true, applying: false });
+    expect(lines()).toEqual(["Opus", "Switching to Codex on next message"]);
+    setState({ harness: "codex", pending: true, applying: true });
+    expect(lines()).toEqual(["Opus", null]);
+  });
+
+  it("delays aria-busy spinner, and omits Default when base harness is disabled", () => {
+    vi.useFakeTimers();
+    try {
+      const [applying, setApplying] = createSignal(true);
+      mount({
+        open: false,
+        activeModel: CLAUDE.models[1],
+        value: "sonnet",
+        get applying() {
+          return applying();
+        },
+      });
+      const trigger = document.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+      expect(trigger.getAttribute("aria-busy")).toBeNull();
+      vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+      expect(trigger.getAttribute("aria-busy")).toBe("true");
+      setApplying(false);
+      expect(trigger.getAttribute("aria-busy")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+    dispose?.();
+    mount({
+      open: false,
+      harnesses: [CLAUDE_WORK],
+      activeModel: CLAUDE.models[1],
+      value: "sonnet",
+      alternateAccounts: [
+        {
+          id: "claude-work",
+          parentHarnessId: "claude",
+          label: "Work",
+          configDir: null,
+          enabled: true,
+        },
+      ],
+    });
+    expect(document.querySelector("[data-account-tag]")).toBeNull();
+  });
+});

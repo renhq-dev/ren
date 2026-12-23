@@ -1,0 +1,18 @@
+@layer primitives {
+  .srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .firstLineIcon {
+    align-self: start;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 1lh;
+  }
+}

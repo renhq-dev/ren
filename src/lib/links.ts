@@ -1,0 +1,176 @@
+import { nativeShell } from "./platform/platform";
+
+export function isAppleTouchDevice(
+  userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "",
+  platform = typeof navigator !== "undefined" ? navigator.platform : "",
+  maxTouchPoints = typeof navigator !== "undefined" ? navigator.maxTouchPoints : 0,
+): boolean {
+  if (/iPad|iPhone|iPod/i.test(userAgent)) return true;
+  if (platform === "MacIntel" && maxTouchPoints > 1) return true;
+  return false;
+}
+
+function isAppleStandalonePwa(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  if (!isAppleTouchDevice()) return false;
+  const nav = navigator as Navigator & { standalone?: boolean };
+  return (
+    nav.standalone === true || window.matchMedia?.("(display-mode: standalone)").matches === true
+  );
+}
+
+function normalizeExternalUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+type ExternalLinkHost = "browser" | "standalone" | "native";
+
+export function externalLinkHost(): ExternalLinkHost {
+  if (nativeShell() !== null) return "native";
+  return isAppleStandalonePwa() ? "standalone" : "browser";
+}
+
+export function toExternalHref(raw: string, host: ExternalLinkHost): string | null {
+  const normalized = normalizeExternalUrl(raw);
+  if (!normalized) return null;
+  if (host === "native" || (host === "standalone" && normalized.startsWith("https:"))) {
+    return `x-safari-${normalized}`;
+  }
+  return normalized;
+}
+
+export function opensLinksOutside(): boolean {
+  return externalLinkHost() !== "browser";
+}
+
+export function openExternalUrl(raw: string): boolean {
+  const target = toExternalHref(raw, externalLinkHost());
+  if (!target) return false;
+  if (target.startsWith("x-safari-")) {
+    window.location.href = target;
+  } else {
+    window.open(target, "_blank", "noopener,noreferrer");
+  }
+  return true;
+}
+
+export interface FileLink {
+  path: string;
+  line: number | null;
+  endLine: number | null;
+}
+
+const LINE_FRAGMENT_RE = /^L(\d+)(?:-L?(\d+))?$/i;
+const SANDBOX_HREF_RE = /^sandbox:(\/(?!\/).*)$/i;
+const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+)|:\d+)?$/;
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv)$/i;
+const IMAGE_FILE_RE = /[^/]\.(png|jpe?g|gif|webp|svg)$/i;
+const LOCAL_ROOT_RE = /^\/(Users|home|tmp|var\/folders|private)\//;
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+export function parseFileHref(href: string): FileLink | null {
+  const trimmed = href.trim();
+  const sandboxPath = SANDBOX_HREF_RE.exec(trimmed)?.[1];
+  if (!sandboxPath && !/^file:\/\//i.test(trimmed)) return null;
+  const rest = sandboxPath ?? trimmed.slice("file://".length).replace(/^localhost(?=\/)/i, "");
+  if (!rest.startsWith("/")) return null;
+  const hashAt = rest.indexOf("#");
+  const rawPath = (hashAt === -1 ? rest : rest.slice(0, hashAt)).split("?")[0];
+  const fragment = hashAt === -1 ? "" : rest.slice(hashAt + 1);
+  const suffix = sandboxPath ? LINE_SUFFIX_RE.exec(rawPath) : null;
+  const path = safeDecode(suffix ? rawPath.slice(0, suffix.index) : rawPath);
+  if (!path || path === "/") return null;
+  const range = LINE_FRAGMENT_RE.exec(fragment) ?? suffix;
+  const start = range ? Number(range[1]) : null;
+  const end = range?.[2] ? Number(range[2]) : null;
+  const line = start && start > 0 ? start : null;
+  return {
+    path,
+    line,
+    endLine: line && end && end > line ? end : null,
+  };
+}
+
+export function fileBaseName(filePath: string): string {
+  const parts = filePath.split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? filePath;
+}
+
+export function formatHomePath(filePath: string): string {
+  return filePath.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
+}
+
+export function fileDirName(filePath: string): string {
+  const cut = filePath.replace(/\/+$/, "").lastIndexOf("/");
+  return cut <= 0 ? "/" : filePath.slice(0, cut);
+}
+
+export function formatLineRange(link: Pick<FileLink, "line" | "endLine">): string {
+  if (!link.line) return "";
+  return link.endLine ? `${link.line}–${link.endLine}` : String(link.line);
+}
+
+export function isVideoPath(value: string): boolean {
+  return VIDEO_EXT_RE.test(value);
+}
+
+export function isImageFilePath(value: string): boolean {
+  return IMAGE_FILE_RE.test(value);
+}
+
+export function isLocalPath(value: string): boolean {
+  return LOCAL_ROOT_RE.test(value);
+}
+
+export function isAbsoluteFsPath(value: string): boolean {
+  return value.startsWith("/") && !value.startsWith("//");
+}
+
+export function resolveVideoSrc(href: string): string | null {
+  const file = parseFileHref(href);
+  if (file)
+    return isVideoPath(file.path) ? `/local-video?path=${encodeURIComponent(file.path)}` : null;
+  if (isLocalPath(href)) {
+    return isVideoPath(href) ? `/local-video?path=${encodeURIComponent(href)}` : null;
+  }
+  if (!/^https?:\/\//i.test(href)) return null;
+  try {
+    return isVideoPath(new URL(href).pathname) ? href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isMacDesktop(
+  platform = typeof navigator !== "undefined" ? navigator.platform : "",
+  userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "",
+  maxTouchPoints = typeof navigator !== "undefined" ? navigator.maxTouchPoints : 0,
+): boolean {
+  if (isAppleTouchDevice(userAgent, platform, maxTouchPoints)) return false;
+  return /^Mac/i.test(platform) || /Macintosh/i.test(userAgent);
+}
+
+export async function openLocalPath(filePath: string, reveal: boolean): Promise<void> {
+  const res = await fetch("/api/open-local", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path: filePath, reveal }),
+  });
+  if (!res.ok) {
+    const message = (await res.text().catch(() => "")).trim();
+    throw new Error(message || `Couldn't open (${res.status}).`);
+  }
+}

@@ -1,0 +1,265 @@
+import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import type { RenAgentQueueItem } from "@ren/client";
+import {
+  PROMOTE_HANDOFF_DELAY_MS,
+  QUEUE_NOT_FOUND_ERROR,
+  type OptimisticStore,
+} from "./optimistic";
+import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { errorText } from "../errorText";
+import { prefersReducedMotion } from "../motion/spring";
+import { haptic } from "../platform/platform";
+import { canRoundTripEdit, landsAsUserMessage, sameQueue, type QueueAttachment } from "./queue";
+import { createQueueIntents, type QueueExit } from "./queueRows";
+
+export interface ThreadQueueSource {
+  threadId: string;
+  client: RenDaemonClient | null;
+  clientEpoch: number;
+}
+
+interface ThreadQueueOptions {
+  client: () => RenDaemonClient | null;
+  clientEpoch: () => number;
+  connState: () => DaemonConnState;
+  threadId: () => string | null;
+  upcoming?: () => ThreadQueueSource | null;
+  optimistic: OptimisticStore;
+  running: () => boolean;
+  onEdit: (threadId: string, item: RenAgentQueueItem) => void;
+  onError: (threadId: string, message: string) => void;
+  onEngage: (threadId: string) => void;
+}
+
+type QueueAction = "sendNow" | "edit" | "remove";
+
+export type ThreadQueue = ReturnType<typeof createThreadQueue>;
+
+function reuseQueueItems(
+  prev: readonly RenAgentQueueItem[],
+  next: readonly RenAgentQueueItem[],
+): RenAgentQueueItem[] {
+  const byId = new Map(prev.map((it) => [it.id, it]));
+  return next.map((it) => {
+    const old = byId.get(it.id);
+    return old && sameQueue([old], [it]) ? old : it;
+  });
+}
+
+export function keyQueueAttachments(
+  attachments: readonly QueueAttachment[] | undefined,
+): { key: string; attachment: QueueAttachment }[] {
+  const seen = new Map<string, number>();
+  return (attachments ?? []).map((attachment, index) => {
+    const base =
+      attachment.type === "uploaded_file"
+        ? `file:${attachment.id || attachment.path}`
+        : `${attachment.type}:${index}`;
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return { key: count === 0 ? base : `${base}:${count}`, attachment };
+  });
+}
+
+export function createThreadQueue(options: ThreadQueueOptions) {
+  const { threadId, optimistic } = options;
+  const [serverByThread, setServerByThread] = createSignal<Record<string, RenAgentQueueItem[]>>({});
+  const [serverFilled, setServerFilled] = createSignal(false);
+  const [hydratedId, setHydratedId] = createSignal<string | null>(null);
+  const [actions, setActions] = createSignal<Readonly<Record<string, QueueAction>>>({});
+  const intents = createQueueIntents();
+
+  const sourceId = createMemo(() => options.upcoming?.()?.threadId ?? threadId());
+  const sourceClient = createMemo(() => {
+    const upcoming = options.upcoming?.();
+    return upcoming ? upcoming.client : options.client();
+  });
+  const sourceEpoch = createMemo(() => options.upcoming?.()?.clientEpoch ?? options.clientEpoch());
+
+  const serverItemsFor = (id: string | null) => serverByThread()[id ?? ""] ?? [];
+  const pendingItemsFor = (id: string | null) => {
+    const known = new Set(serverItemsFor(id).map((it) => it.id));
+    return optimistic.queueFor(id).filter((it) => !known.has(it.id));
+  };
+  const serverItems = createMemo(() => serverItemsFor(threadId()));
+  const sendingNowIds = createMemo(() => optimistic.sendingNowMaskFor(threadId()));
+  const pendingItems = createMemo(() => pendingItemsFor(threadId()));
+  const allItems = createMemo(() => [...serverItems(), ...pendingItems()]);
+  const items = createMemo(() => {
+    const masked = sendingNowIds();
+    const all = allItems();
+    return masked.size === 0 ? all : all.filter((it) => !masked.has(it.id));
+  });
+  const localFill = createMemo<{ empty: boolean; filled: boolean }>(
+    (prev) => {
+      if (hydratedId() !== threadId()) return { empty: false, filled: false };
+      if (items().length === 0) return { empty: true, filled: false };
+      const visibleServer = serverItems().some((it) => !sendingNowIds().has(it.id));
+      return { empty: false, filled: prev.filled || (prev.empty && !visibleServer) };
+    },
+    { empty: false, filled: false },
+  );
+  const animateIn = createMemo(() => serverFilled() || localFill().filled);
+  const queuedSwitch = createMemo(
+    () => allItems().findLast((it) => it.providerSwitch)?.providerSwitch ?? null,
+  );
+
+  createEffect(
+    on([threadId, options.client, options.clientEpoch, options.connState], () => setActions({})),
+  );
+
+  createEffect(() => {
+    const client = sourceClient();
+    void sourceEpoch();
+    const id = sourceId();
+    const connected = options.connState() === "connected";
+    batch(() => {
+      setServerFilled(false);
+      setHydratedId(null);
+    });
+    if (!client || !id || !connected) return;
+
+    let active = true;
+    let hydrated = false;
+    let unsub: (() => void) | null = null;
+    try {
+      unsub = client.agents.ref(id).queue.subscribe((state) => {
+        if (!active) return;
+        untrack(() => {
+          const known = serverItemsFor(id);
+          const same = sameQueue(known, state.items);
+          const wasMasked = optimistic.sendingNowMaskFor(id);
+          const wasEmpty = [...known, ...pendingItemsFor(id)].every((it) => wasMasked.has(it.id));
+          const wasHydrated = hydrated;
+          hydrated = true;
+          batch(() => {
+            optimistic.syncQueueSnapshot(id, state.items);
+            const masked = optimistic.sendingNowMaskFor(id);
+            const visibleCount = state.items.filter((it) => !masked.has(it.id)).length;
+            const shouldAnimate = threadId() === id && wasHydrated && wasEmpty && visibleCount > 0;
+            setHydratedId(id);
+            optimistic.confirmQueueIds(
+              id,
+              state.items.map((it) => it.id),
+            );
+            if (!same) {
+              setServerFilled(shouldAnimate);
+              setServerByThread((prev) => ({
+                ...prev,
+                [id]: reuseQueueItems(prev[id] ?? [], state.items),
+              }));
+            }
+          });
+        });
+      });
+    } catch {
+      return;
+    }
+
+    onCleanup(() => {
+      active = false;
+      unsub?.();
+    });
+  });
+
+  const serverItem = (id: string, messageId: string): RenAgentQueueItem | null =>
+    (serverByThread()[id] ?? []).find((it) => it.id === messageId) ?? null;
+
+  const setAction = (messageId: string, action: QueueAction | null) =>
+    setActions((prev) => {
+      const next = { ...prev };
+      if (action) next[messageId] = action;
+      else delete next[messageId];
+      return next;
+    });
+
+  const actionTarget = (messageId: string) => {
+    const client = options.client();
+    const id = threadId();
+    if (!client || !id || options.connState() !== "connected" || actions()[messageId]) return null;
+    return { id, queue: client.agents.ref(id).queue };
+  };
+
+  const sendNow = async (item: RenAgentQueueItem) => {
+    const target = actionTarget(item.id);
+    if (!target) return;
+    const { id, queue } = target;
+    haptic("commit");
+    setAction(item.id, "sendNow");
+    options.onEngage(id);
+    intents.intend(item.id, "launch");
+    const handoff = optimistic.startSendNow({
+      threadId: id,
+      item,
+      serverItem: serverItem(id, item.id),
+      landsAsUserMessage: landsAsUserMessage(item),
+      delayMs: prefersReducedMotion() ? 0 : PROMOTE_HANDOFF_DELAY_MS,
+      startWorking: !options.running(),
+    });
+    const settle = (receipt: Parameters<typeof handoff.settle>[0]) => {
+      const outcome = handoff.settle(receipt);
+      if (!outcome.rolledBack) return;
+      if (threadId() === id) intents.forget(item.id);
+      if (outcome.error) options.onError(id, outcome.error);
+    };
+    try {
+      const result = await queue.promote(item.id, "steer");
+      settle({ kind: "result", result, serverItemState: serverItem(id, item.id)?.state ?? null });
+    } catch (err) {
+      settle({ kind: "error", message: errorText(err) });
+    } finally {
+      setAction(item.id, null);
+    }
+  };
+
+  const takeBack = async (
+    messageId: string,
+    action: QueueAction,
+    exit: QueueExit,
+    onWithdrawn?: (threadId: string, item: RenAgentQueueItem) => void,
+  ) => {
+    const target = actionTarget(messageId);
+    if (!target) return;
+    const { id, queue } = target;
+    const fail = (message: string) => {
+      intents.forget(messageId);
+      options.onError(id, message);
+    };
+    setAction(messageId, action);
+    intents.intend(messageId, exit);
+    try {
+      const res = await queue.withdraw(messageId);
+      if (res.withdrawn) {
+        setServerByThread((prev) => ({
+          ...prev,
+          [id]: (prev[id] ?? []).filter((it) => it.id !== messageId),
+        }));
+        onWithdrawn?.(id, res.item);
+      } else {
+        fail(
+          res.reason === "already_dispatching"
+            ? "Queued message is already sending."
+            : QUEUE_NOT_FOUND_ERROR,
+        );
+      }
+    } catch (err) {
+      fail(errorText(err));
+    } finally {
+      setAction(messageId, null);
+    }
+  };
+
+  return {
+    items,
+    queuedSwitch,
+    animateIn,
+    intents,
+    isPending: (messageId: string) => pendingItems().some((it) => it.id === messageId),
+    actionFor: (messageId: string): QueueAction | null => actions()[messageId] ?? null,
+    sendNow,
+    editItem: async (item: RenAgentQueueItem) => {
+      if (canRoundTripEdit(item)) await takeBack(item.id, "edit", "withdraw", options.onEdit);
+    },
+    withdraw: (messageId: string) => takeBack(messageId, "remove", "remove"),
+  };
+}

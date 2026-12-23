@@ -1,0 +1,116 @@
+import { createSignal, onMount, Show } from "solid-js";
+import { normalizeKey } from "@ren/protocol/ren/credentials";
+import { CLAUDE_CONSOLE_KEYS_URL, GEMINI_KEY_URL } from "../../lib/usage/apiKeyFallback";
+import { errorText } from "../../lib/errorText";
+import { createDelayedPending } from "../../lib/pending";
+import { Button } from "./Button";
+import { InlineExternalLink } from "./InlineLink";
+import formControls from "./FormControls.module.css";
+import styles from "./ApiKeyForm.module.css";
+
+interface ApiKeyFormProps {
+  variant?: "antigravity" | "claude";
+  submitLabel: string;
+  hint?: string;
+  disabled?: boolean;
+  autofocus?: boolean;
+  class?: string;
+  onSubmit: (apiKey: string) => Promise<void>;
+  onCancel?: () => void;
+  cancelLabel?: string;
+}
+
+export function ApiKeyForm(props: ApiKeyFormProps) {
+  const isClaude = () => props.variant === "claude";
+  const [value, setValue] = createSignal("");
+  const [error, setError] = createSignal<string | null>(null);
+  const [saving, setSaving] = createSignal(false);
+  const slow = createDelayedPending(saving);
+  let inputEl: HTMLInputElement | undefined;
+
+  onMount(() => {
+    if (props.autofocus) inputEl?.focus({ preventScroll: true });
+  });
+
+  const submit = async (e: SubmitEvent) => {
+    e.preventDefault();
+    const apiKey = normalizeKey(value());
+    if (!apiKey) {
+      setError("Enter an API key.");
+      inputEl?.focus();
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await props.onSubmit(apiKey);
+      setValue("");
+    } catch (err) {
+      setError(errorText(err, { fallback: "Couldn't save the key." }));
+      inputEl?.focus();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form class={`${styles.form} ${props.class ?? ""}`} onSubmit={(e) => void submit(e)}>
+      <input
+        ref={(el) => {
+          inputEl = el;
+        }}
+        class={formControls.input}
+        type="password"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck={false}
+        placeholder={isClaude() ? "sk-ant-…" : "Paste a Gemini API key…"}
+        aria-label={isClaude() ? "Claude API key" : "Gemini API key"}
+        aria-invalid={Boolean(error()) || undefined}
+        value={value()}
+        disabled={saving()}
+        onInput={(e) => {
+          setValue(e.currentTarget.value);
+          setError(null);
+        }}
+      />
+      <div class={styles.actions}>
+        <Show when={props.onCancel}>
+          {(cancel) => (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={saving()}
+              onClick={() => cancel()()}
+            >
+              {props.cancelLabel ?? "Cancel"}
+            </Button>
+          )}
+        </Show>
+        <Button
+          type="submit"
+          variant="primary"
+          size="sm"
+          disabled={props.disabled || saving() || !value().trim()}
+          pending={slow()}
+          aria-busy={saving() || undefined}
+        >
+          {props.submitLabel}
+        </Button>
+      </div>
+      <p class={styles.hint}>
+        <Show when={error()} fallback={<span>{props.hint}</span>}>
+          {(message) => (
+            <span class={styles.error} role="alert">
+              {message()}
+            </span>
+          )}
+        </Show>
+        <InlineExternalLink href={isClaude() ? CLAUDE_CONSOLE_KEYS_URL : GEMINI_KEY_URL}>
+          {isClaude() ? "Create a key in Claude Console" : "Create a key in Google AI Studio"}
+        </InlineExternalLink>
+      </p>
+    </form>
+  );
+}

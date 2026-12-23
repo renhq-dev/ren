@@ -1,0 +1,290 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createGlassSheen,
+  SHEEN_PROXIMITY_PX,
+  SHEEN_QUERIES,
+  SHEEN_SCROLL_COOLDOWN_MS,
+  type SheenHost,
+  type SheenTarget,
+} from "./glassSheen";
+
+type Listener = (event: unknown) => void;
+function fakeHost(
+  initial: { hover?: boolean; reducedMotion?: boolean; reducedTransparency?: boolean } = {},
+) {
+  const listeners = new Map<string, Set<Listener>>();
+  const media = new Map<string, { matches: boolean; listeners: Set<Listener> }>([
+    [SHEEN_QUERIES.hover, { matches: initial.hover ?? true, listeners: new Set() }],
+    [
+      SHEEN_QUERIES.reducedMotion,
+      { matches: initial.reducedMotion ?? false, listeners: new Set() },
+    ],
+    [
+      SHEEN_QUERIES.reducedTransparency,
+      { matches: initial.reducedTransparency ?? false, listeners: new Set() },
+    ],
+  ]);
+  const frames = new Map<number, () => void>();
+  let next = 1;
+  let requested = 0;
+  const host = {
+    addEventListener: (t: string, fn: Listener) =>
+      (listeners.get(t) ?? listeners.set(t, new Set()).get(t)!).add(fn),
+    removeEventListener: (t: string, fn: Listener) => void listeners.get(t)?.delete(fn),
+    matchMedia: (q: string) => {
+      const e = media.get(q)!;
+      return {
+        get matches() {
+          return e.matches;
+        },
+        addEventListener: (_: string, fn: Listener) => void e.listeners.add(fn),
+        removeEventListener: (_: string, fn: Listener) => void e.listeners.delete(fn),
+      };
+    },
+    requestAnimationFrame: (fn: () => void) => (requested++, frames.set(next, fn), next++),
+    cancelAnimationFrame: (id: number) => void frames.delete(id),
+  } as unknown as SheenHost;
+  return {
+    host,
+    listeners: () => [...listeners.values()].reduce((s, set) => s + set.size, 0),
+    get requested() {
+      return requested;
+    },
+    flush: () => {
+      const list = [...frames.values()];
+      frames.clear();
+      for (const fn of list) fn();
+    },
+    emit: (t: string, ev: object) => {
+      for (const fn of listeners.get(t) ?? []) fn(ev);
+    },
+    move: (x: number, y: number, pointerType = "mouse") => {
+      for (const fn of listeners.get("pointermove") ?? [])
+        fn({ clientX: x, clientY: y, pointerType });
+    },
+    setMedia: (q: string, matches: boolean) => {
+      const e = media.get(q)!;
+      e.matches = matches;
+      for (const fn of e.listeners) fn({ matches });
+    },
+  };
+}
+function fakeEl(left: number, top: number, width: number, height: number, withBeam = false) {
+  const props = new Map<string, string>();
+  const writes: [string, string | null][] = [];
+  const beamProps = new Map<string, string>();
+  const beamWrites: [string, string | null][] = [];
+  let reads = 0;
+  const beam = withBeam
+    ? {
+        style: {
+          setProperty: (n: string, v: string) => (beamProps.set(n, v), beamWrites.push([n, v])),
+          removeProperty: (n: string) => (beamProps.delete(n), beamWrites.push([n, null]), ""),
+        },
+      }
+    : null;
+  const el: SheenTarget = {
+    getBoundingClientRect: () => (
+      reads++,
+      { left, top, right: left + width, bottom: top + height, width, height }
+    ),
+    style: {
+      setProperty: (n, v) => (props.set(n, v), writes.push([n, v])),
+      removeProperty: (n) => (props.delete(n), writes.push([n, null]), ""),
+    },
+    firstElementChild: beam,
+  };
+  return {
+    el,
+    props,
+    writes,
+    beamProps,
+    beamWrites,
+    get reads() {
+      return reads;
+    },
+  };
+}
+
+describe("glassSheen", () => {
+  it("gates on hover/reducedMotion/reducedTransparency/touch and tears down listeners when last surface unmounts", () => {
+    const noHover = fakeHost({ hover: false });
+    const s0 = createGlassSheen(noHover.host);
+    s0.register(fakeEl(0, 0, 40, 40).el);
+    expect([s0.listening, noHover.listeners()]).toEqual([false, 0]);
+    noHover.setMedia(SHEEN_QUERIES.hover, true);
+    expect([s0.listening, noHover.listeners()]).toEqual([true, 4]);
+
+    const env = fakeHost();
+    const s = createGlassSheen(env.host);
+    const pill = fakeEl(100, 100, 40, 40);
+    const stop = s.register(pill.el);
+    env.move(10, 10, "touch");
+    expect(env.requested).toBe(0);
+    env.move(120, 120);
+    env.flush();
+    expect(pill.props.get("--go")).toBe("1");
+    env.setMedia(SHEEN_QUERIES.reducedMotion, true);
+    expect([s.listening, env.listeners(), pill.props.size]).toEqual([false, 0, 0]);
+    env.setMedia(SHEEN_QUERIES.reducedMotion, false);
+    stop();
+    expect([s.size, s.listening, env.listeners()]).toEqual([0, false, 0]);
+  });
+
+  it("coalesces bursts into one rAF, writes only deltas within reach, and clears on leave/blur/unmount", () => {
+    const env = fakeHost();
+    const s = createGlassSheen(env.host);
+    const near = fakeEl(100, 100, 40, 40);
+    const far = fakeEl(100 + 40 + SHEEN_PROXIMITY_PX + 1, 100, 40, 40);
+    const stopNear = s.register(near.el);
+    s.register(far.el);
+    env.move(101, 101);
+    env.move(120, 120);
+    env.flush();
+    expect([near.reads, near.props.get("--gx"), near.props.get("--go"), far.writes]).toEqual([
+      1,
+      "20px",
+      "1",
+      [],
+    ]);
+    near.writes.length = 0;
+    env.move(120, 125);
+    env.flush();
+    expect(near.writes).toEqual([["--gy", "25px"]]);
+    env.emit("blur", {});
+    env.flush();
+    expect(near.props.get("--go")).toBe("0");
+    stopNear();
+    expect(near.props.size).toBe(0);
+  });
+
+  it("sleeps inside perimeter surface center and lights near all four edges only", () => {
+    const env = fakeHost();
+    const s = createGlassSheen(env.host);
+    const stage = fakeEl(0, 0, 1000, 800);
+    s.register(stage.el, { perimeter: true });
+    env.move(500, 400);
+    env.flush();
+    expect(stage.writes).toEqual([]);
+    env.move(SHEEN_PROXIMITY_PX, 400);
+    env.flush();
+    expect([stage.props.get("--go"), stage.props.get("--gx")]).toEqual([
+      "1",
+      `${SHEEN_PROXIMITY_PX}px`,
+    ]);
+    stage.writes.length = 0;
+    env.move(500, 400);
+    env.flush();
+    expect(stage.writes).toEqual([["--go", "0"]]);
+  });
+
+  it("gates pointermove reads and writes during active scroll plus 150ms cooldown", () => {
+    vi.useFakeTimers();
+    try {
+      const env = fakeHost();
+      const s = createGlassSheen(env.host);
+      const pill = fakeEl(100, 100, 40, 40);
+      s.register(pill.el);
+
+      env.move(110, 110);
+      env.emit("scroll", {});
+      env.flush();
+      expect([pill.reads, pill.writes]).toEqual([0, []]);
+
+      env.move(120, 120);
+      env.flush();
+      expect([pill.reads, pill.writes]).toEqual([0, []]);
+
+      vi.advanceTimersByTime(SHEEN_SCROLL_COOLDOWN_MS - 1);
+      env.move(122, 122);
+      env.flush();
+      expect([pill.reads, pill.writes]).toEqual([0, []]);
+
+      vi.advanceTimersByTime(1);
+      env.move(124, 124);
+      env.flush();
+      expect([
+        pill.reads,
+        pill.props.get("--gx"),
+        pill.props.get("--gy"),
+        pill.props.get("--go"),
+      ]).toEqual([1, "24px", "24px", "1"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drives rail beams with compositor-only transform/opacity, quadratic falloff, chord scaleY, and zero custom-property writes", () => {
+    vi.useFakeTimers();
+    try {
+      const env = fakeHost();
+      const s = createGlassSheen(env.host);
+      const rail = fakeEl(300, 100, 1, 800, true);
+      const stop = s.register(rail.el, { rail: true });
+
+      env.move(300 + 1 + SHEEN_PROXIMITY_PX + 1, 400);
+      env.flush();
+      expect([rail.writes, rail.beamWrites]).toEqual([[], []]);
+
+      env.move(300, 400);
+      env.flush();
+      expect([
+        rail.props.get("opacity"),
+        rail.props.has("--go"),
+        rail.props.has("--gx"),
+        rail.props.has("--gy"),
+        rail.beamProps.get("transform"),
+        rail.beamProps.get("opacity"),
+      ]).toEqual(["1", false, false, false, "translate3d(0, 300px, 0) scaleY(1.000)", "1.000"]);
+
+      rail.writes.length = 0;
+      rail.beamWrites.length = 0;
+      env.move(300, 400);
+      env.flush();
+      expect([rail.writes, rail.beamWrites]).toEqual([[], []]);
+
+      const halfDx = 70;
+      const expectedScale = "0.917";
+      env.move(300 + 1 + halfDx, 450);
+      env.flush();
+      expect([rail.writes, rail.beamProps.get("transform"), rail.beamProps.get("opacity")]).toEqual(
+        [[], `translate3d(0, 350px, 0) scaleY(${expectedScale})`, "0.250"],
+      );
+
+      rail.writes.length = 0;
+      rail.beamWrites.length = 0;
+      env.move(300 + 1 + halfDx, 470);
+      env.flush();
+      expect([rail.writes, rail.beamWrites]).toEqual([
+        [],
+        [["transform", `translate3d(0, 370px, 0) scaleY(${expectedScale})`]],
+      ]);
+
+      rail.writes.length = 0;
+      rail.beamWrites.length = 0;
+      const readsBeforeScroll = rail.reads;
+      env.emit("scroll", {});
+      env.move(300, 480);
+      env.flush();
+      expect([rail.reads, rail.writes, rail.beamWrites]).toEqual([readsBeforeScroll, [], []]);
+      vi.advanceTimersByTime(SHEEN_SCROLL_COOLDOWN_MS);
+
+      env.emit("pointerout", { relatedTarget: null });
+      env.flush();
+      expect(rail.props.get("opacity")).toBe("0");
+
+      env.move(300, 480);
+      env.flush();
+      expect(rail.props.get("opacity")).toBe("1");
+
+      env.emit("blur", {});
+      env.flush();
+      expect(rail.props.get("opacity")).toBe("0");
+
+      stop();
+      expect([rail.props.size, rail.beamProps.size]).toEqual([0, 0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

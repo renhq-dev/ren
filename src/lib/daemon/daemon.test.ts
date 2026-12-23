@@ -1,0 +1,1354 @@
+import { createEffect, createRoot, createSignal } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { HostDirectory, RenAgent, RenWorkspace } from "@ren/client";
+import { DaemonRpcError } from "@ren/client/internal/daemon-client";
+import { createNewThreadStore } from "../threads/newThreadStore";
+import { createOptimisticStore } from "../composer/optimistic";
+import { createClaudeKeyStore } from "../usage/apiKeyStore";
+import { fakeKeyHost } from "../../test/fakeKeyHost";
+import { actionFailure, dismissActionFailure } from "../actionFailure";
+import { createDaemonStore } from "./daemon";
+import { toHostKey } from "./hostRef";
+import { createThreadRouter } from "../threads/router";
+import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { makeLocation, makeThread } from "../../test/builders";
+
+type Observer<T> = {
+  snapshot: (snap: T) => void;
+  update: (msg: unknown) => void;
+  error?: (err: unknown) => void;
+};
+interface FakeSub<T> {
+  ready: Promise<T>;
+  subscribe: (observer: Observer<T>) => () => void;
+  release: ReturnType<typeof vi.fn<() => Promise<void>>>;
+  emitSnapshot: (snap: T) => void;
+  emitUpdate: (msg: unknown) => void;
+  emitError: (err: unknown) => void;
+}
+
+function createFakeSub<T>(initial?: T): FakeSub<T> {
+  let snapshot: T | undefined = initial;
+  const observers = new Set<Observer<T>>();
+  const buffered: unknown[] = [];
+  let resolveReady!: (value: T) => void;
+  let rejectReady!: (err: unknown) => void;
+  const ready = new Promise<T>((res, rej) => {
+    resolveReady = res;
+    rejectReady = rej;
+  });
+  void ready.catch(() => {});
+  if (initial !== undefined) resolveReady(initial);
+  const release = vi.fn(async () => {
+    observers.clear();
+  });
+  return {
+    ready,
+    subscribe(observer) {
+      observers.add(observer);
+      if (snapshot !== undefined) {
+        observer.snapshot(snapshot);
+        for (const msg of buffered) observer.update(msg);
+      }
+      return () => {
+        observers.delete(observer);
+      };
+    },
+    release,
+    emitSnapshot(next) {
+      snapshot = next;
+      buffered.length = 0;
+      resolveReady(next);
+      for (const observer of observers) observer.snapshot(next);
+    },
+    emitUpdate(msg) {
+      if (observers.size === 0) buffered.push(msg);
+      for (const observer of observers) observer.update(msg);
+    },
+    emitError(err) {
+      rejectReady(err);
+      for (const observer of observers) observer.error?.(err);
+      observers.clear();
+    },
+  };
+}
+
+const mockState = vi.hoisted(() => ({
+  statusHandlers: new Set<(state: Record<string, unknown>) => void>(),
+  statusHandler: null as ((state: Record<string, unknown>) => void) | null,
+  agentSubs: [] as FakeSub<{ entries: Array<{ agent: RenAgent }> }>[],
+  workspaceSubs: [] as FakeSub<{ entries: RenWorkspace[] }>[],
+  eventSubs: new Map<string, FakeSub<Record<string, unknown>>[]>(),
+  deferInitialSnapshots: false,
+  initialAgents: [] as RenAgent[],
+  initialWorkspaces: [] as RenWorkspace[],
+  listCommands: vi.fn(),
+  configGetCount: 0,
+  projectsListCount: 0,
+  hosts: null as HostDirectory | null,
+  listAgents: vi.fn<() => Promise<{ entries: Array<{ agent: RenAgent }> }>>(),
+  attentionHandlers: new Set<(event: unknown) => void>(),
+  messageHandlers: new Map<string, (msg: { payload: unknown }) => void>(),
+  threadRpcs: {
+    rewindAgent: vi.fn(),
+    buildAgentForkContext: vi.fn(),
+    refreshAgent: vi.fn(),
+    fetchAgent: vi.fn(),
+    fetchAgents: vi.fn(),
+    detachAgent: vi.fn(),
+    updateAgent: vi.fn(),
+    archiveAgent: vi.fn(),
+    addProject: vi.fn(),
+    cloneGithubProject: vi.fn(),
+    setWorkspaceBaseBranch: vi.fn(),
+    runWorkspaceSetup: vi.fn(),
+    getBranchSuggestions: vi.fn(),
+    clearAgentAttention: vi.fn(),
+    inspectWorkspaceRecovery: vi.fn(),
+    importAgent: vi.fn(),
+    setAgentModel: vi.fn(),
+    setAgentThinkingOption: vi.fn(),
+    setAgentMode: vi.fn(),
+    setAgentOptions: vi.fn(),
+    applyAgentConfig: vi.fn(),
+    switchAgentProvider: vi.fn(),
+  },
+  invokePluginRpc: vi.fn(),
+  createWorkspace: vi.fn(),
+  createAgent: vi.fn(),
+  projects: [] as unknown[] | Promise<unknown[]>,
+  agentProfiles: [] as unknown[] | Promise<unknown[]>,
+  harnessConfig: undefined as Record<string, unknown> | undefined,
+  diagnostic: vi.fn(),
+  snapshot: vi.fn<(...args: unknown[]) => Promise<{ entries: unknown[] }>>(async () => ({
+    entries: [],
+  })),
+}));
+
+vi.mock("@ren/client/internal/daemon-client", () => ({
+  AgentProviderSwitchError: class extends Error {},
+  DaemonRpcError: class extends Error {
+    constructor(input: { error: string }) {
+      super(input.error);
+    }
+  },
+  DaemonClient: class {
+    url: string;
+    constructor(config: { url: string }) {
+      this.url = config.url;
+    }
+    getLastServerInfoMessage = () =>
+      mockState.hosts ? { serverId: mockState.hosts.self.serverId } : null;
+    openHostRoute = async () => "route-1";
+    getFrameCodecs = () => [];
+    setReconnectEnabled = () => {};
+    connect = async () => {};
+    close = async () => {};
+    rewindAgent = mockState.threadRpcs.rewindAgent;
+    buildAgentForkContext = mockState.threadRpcs.buildAgentForkContext;
+    refreshAgent = mockState.threadRpcs.refreshAgent;
+    fetchAgent = mockState.threadRpcs.fetchAgent;
+    fetchAgents = mockState.threadRpcs.fetchAgents;
+    detachAgent = mockState.threadRpcs.detachAgent;
+    updateAgent = mockState.threadRpcs.updateAgent;
+    archiveAgent = mockState.threadRpcs.archiveAgent;
+    addProject = mockState.threadRpcs.addProject;
+    cloneGithubProject = mockState.threadRpcs.cloneGithubProject;
+    setWorkspaceBaseBranch = mockState.threadRpcs.setWorkspaceBaseBranch;
+    runWorkspaceSetup = mockState.threadRpcs.runWorkspaceSetup;
+    getBranchSuggestions = mockState.threadRpcs.getBranchSuggestions;
+    clearAgentAttention = mockState.threadRpcs.clearAgentAttention;
+    inspectWorkspaceRecovery = mockState.threadRpcs.inspectWorkspaceRecovery;
+    importAgent = mockState.threadRpcs.importAgent;
+    setAgentModel = mockState.threadRpcs.setAgentModel;
+    setAgentThinkingOption = mockState.threadRpcs.setAgentThinkingOption;
+    setAgentMode = mockState.threadRpcs.setAgentMode;
+    setAgentOptions = mockState.threadRpcs.setAgentOptions;
+    applyAgentConfig = mockState.threadRpcs.applyAgentConfig;
+    switchAgentProvider = mockState.threadRpcs.switchAgentProvider;
+    listCommands = mockState.listCommands;
+    invokePluginRpc = mockState.invokePluginRpc;
+    onAgentAttentionRequired = (h: (e: unknown) => void) => {
+      mockState.attentionHandlers.add(h);
+      return () => mockState.attentionHandlers.delete(h);
+    };
+    on = (type: string, h: (msg: { payload: unknown }) => void) => {
+      mockState.messageHandlers.set(type, h);
+      return () => mockState.messageHandlers.delete(type);
+    };
+    subscribeConnectionStatus = (h: (s: Record<string, unknown>) => void) => {
+      mockState.statusHandlers.add(h);
+      mockState.statusHandler = (state) => {
+        for (const handler of mockState.statusHandlers) handler(state);
+      };
+      return () => {
+        mockState.statusHandlers.delete(h);
+        if (mockState.statusHandlers.size === 0) mockState.statusHandler = null;
+      };
+    };
+    observeAgents = () => {
+      const sub = createFakeSub<{ entries: Array<{ agent: RenAgent }> }>(
+        mockState.deferInitialSnapshots
+          ? undefined
+          : { entries: mockState.initialAgents.map((agent) => ({ agent })) },
+      );
+      mockState.agentSubs.push(sub);
+      return sub;
+    };
+    observeWorkspaces = () => {
+      const sub = createFakeSub<{ entries: RenWorkspace[] }>(
+        mockState.deferInitialSnapshots ? undefined : { entries: mockState.initialWorkspaces },
+      );
+      mockState.workspaceSubs.push(sub);
+      return sub;
+    };
+  },
+}));
+vi.mock("@ren/client", () => ({
+  createRenApi: () => ({
+    agents: { ref: () => ({}), list: () => mockState.listAgents() },
+    ...(mockState.hosts ? { hosts: { observe: () => createFakeSub(mockState.hosts!) } } : {}),
+    providers: {
+      snapshot: (...args: unknown[]) => mockState.snapshot(...args),
+      listModels: async () => ({ models: [] }),
+      listModes: async () => ({ modes: [] }),
+      listControls: async () => ({ controls: [] }),
+      subscribe: () => () => {},
+      waitForReady: async () => {},
+      diagnostic: (...args: unknown[]) => mockState.diagnostic(...args),
+    },
+    observeEvents: (events: string[]) => {
+      const key = events[0] ?? "";
+      const sub = createFakeSub<Record<string, unknown>>({});
+      const list = mockState.eventSubs.get(key) ?? [];
+      list.push(sub);
+      mockState.eventSubs.set(key, list);
+      return sub;
+    },
+    projects: {
+      list: async () => {
+        mockState.projectsListCount++;
+        return { projects: await mockState.projects };
+      },
+    },
+    workspaces: {
+      create: mockState.createWorkspace,
+      list: async () => ({ entries: mockState.initialWorkspaces }),
+      ref: (id: string) => ({
+        agents: { create: (opts: unknown) => mockState.createAgent(id, opts) },
+      }),
+    },
+    config: {
+      get: async () => {
+        mockState.configGetCount++;
+        const providers = mockState.harnessConfig;
+        return {
+          config: {
+            agentProfiles: await mockState.agentProfiles,
+            ...(providers ? { providers } : {}),
+          },
+        };
+      },
+    },
+    dispose: async () => {},
+  }),
+}));
+
+const connected = async (
+  opts: Parameters<typeof createDaemonStore>[0] = { reconcileSelectedId: (id) => id },
+) => {
+  const store = createDaemonStore(opts);
+  await store.connect();
+  return store;
+};
+const reconnect = () => {
+  mockState.statusHandler?.({ status: "disconnected", nextRetryAt: Date.now() + 500 });
+  mockState.statusHandler?.({ status: "connected" });
+};
+
+describe("createDaemonStore", () => {
+  beforeEach(() => {
+    mockState.statusHandlers.clear();
+    mockState.statusHandler = null;
+    mockState.agentSubs = [];
+    mockState.workspaceSubs = [];
+    mockState.eventSubs.clear();
+    mockState.attentionHandlers.clear();
+    mockState.messageHandlers.clear();
+    mockState.deferInitialSnapshots = false;
+    mockState.initialAgents = [];
+    mockState.initialWorkspaces = [];
+    mockState.configGetCount = 0;
+    mockState.projectsListCount = 0;
+    mockState.hosts = null;
+    mockState.listAgents.mockReset().mockRejectedValue(new Error("offline"));
+    mockState.projects = [];
+    mockState.agentProfiles = [];
+    mockState.harnessConfig = undefined;
+    mockState.diagnostic.mockReset().mockResolvedValue({ diagnostic: "Status: Ready" });
+    mockState.createWorkspace
+      .mockReset()
+      .mockResolvedValue({ id: "ws-new", current: () => makeLocation("ws-new") });
+    mockState.createAgent
+      .mockReset()
+      .mockResolvedValue({ id: "a-new", current: () => makeThread("a-new") });
+    for (const rpc of Object.values(mockState.threadRpcs)) rpc.mockReset().mockResolvedValue(null);
+    vi.stubGlobal("window", { location: { protocol: "http:", host: "localhost" } });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("populates workspaces before reconciling selection, applies live deltas, and keeps/recreates subscriptions across reconnects", async () => {
+    mockState.initialWorkspaces = [makeLocation("ws-1")];
+    mockState.initialAgents = [makeThread("a1", { workspaceId: "ws-1" })];
+    let workspacesAtReconcile = -1;
+    const store = createDaemonStore({
+      reconcileSelectedId: () => {
+        workspacesAtReconcile = store.locations().length;
+        return store.threads()[0]?.id ?? null;
+      },
+    });
+    await store.connect();
+    expect([store.initialLoaded(), workspacesAtReconcile, store.selectedId()]).toEqual([
+      true,
+      1,
+      "a1",
+    ]);
+    mockState.agentSubs[0].emitUpdate({
+      type: "agent_update",
+      payload: {
+        kind: "upsert",
+        agent: makeThread("a2", { updatedAt: "2026-12-14T11:00:00.000Z" }),
+      },
+    });
+    mockState.agentSubs[0].emitUpdate({
+      type: "agent_update",
+      payload: { kind: "remove", agentId: "a1" },
+    });
+    expect([store.threads().map((a) => a.id), store.selectedId()]).toEqual([["a2"], "a2"]);
+    expect(mockState.eventSubs.get("agent_attention_required")).toBeUndefined();
+
+    reconnect();
+    expect([
+      mockState.agentSubs.length,
+      mockState.workspaceSubs.length,
+      mockState.projectsListCount,
+    ]).toEqual([1, 1, 2]);
+    mockState.agentSubs[0].emitError(new Error("timeout"));
+    reconnect();
+    expect(mockState.agentSubs).toHaveLength(2);
+    store.dispose();
+  });
+
+  it("shows what a plugin reports, until the connection closes", async () => {
+    dismissActionFailure();
+    const store = await connected();
+    const [sub] = mockState.eventSubs.get("plugin.notification")!;
+    sub.emitUpdate({
+      type: "plugin.notification",
+      payload: {
+        pluginId: "setup",
+        notificationId: "n1",
+        title: "Setup failed",
+        body: "ws-1: exit code 1\nLog: /tmp/setup.log",
+        shouldNotify: false,
+      },
+    });
+    expect(actionFailure()).toBe("Setup failed. ws-1: exit code 1");
+    dismissActionFailure();
+    store.dispose();
+    expect(sub.release).toHaveBeenCalledOnce();
+  });
+
+  it("announces a thread list only when a snapshot arrives, never for updates or local patches", async () => {
+    mockState.initialAgents = [
+      makeThread("a1", { requiresAttention: true, attentionReason: "finished" }),
+    ];
+    const listed: string[][] = [];
+    const store = await connected({
+      reconcileSelectedId: (id) => id,
+      onThreadsListed: (threads) => listed.push(threads.map((a) => `${a.id}:${a.updatedAt}`)),
+    });
+    expect(listed).toEqual([["a1:2026-12-14T10:00:00.000Z"]]);
+    mockState.agentSubs[0].emitUpdate({
+      type: "agent_update",
+      payload: {
+        kind: "upsert",
+        agent: makeThread("a1", { updatedAt: "2026-12-14T11:00:00.000Z" }),
+      },
+    });
+    store.patchThreadStatus("a1", "running");
+    await store.clearThreadAttention("a1");
+    expect(listed).toHaveLength(1);
+    mockState.agentSubs[0].emitSnapshot({
+      entries: [{ agent: makeThread("a1", { updatedAt: "2026-12-14T12:00:00.000Z" }) }],
+    });
+    expect(listed.slice(1)).toEqual([["a1:2026-12-14T12:00:00.000Z"]]);
+    store.dispose();
+  });
+
+  it("keeps invalid/archived/proto URL threads out of selection until snapshot proves liveness", async () => {
+    const boot = async (requestedId: string) => {
+      const saved = new Map([["ren.selectedAgent.v1", "last-used"]]);
+      vi.stubGlobal("localStorage", {
+        getItem: (k: string) => saved.get(k) ?? null,
+        setItem: (k: string, v: string) => saved.set(k, v),
+        removeItem: (k: string) => saved.delete(k),
+      });
+      const location = {
+        protocol: "http:",
+        host: "localhost",
+        pathname: "/",
+        search: `?thread=${requestedId}`,
+        hash: "",
+      };
+      const replaceState = vi.fn((_s: unknown, _t: string, url: string) => {
+        location.search = new URL(url, "http://localhost").search;
+      });
+      vi.stubGlobal("window", {
+        location,
+        history: { state: null, replaceState },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      });
+      mockState.agentSubs = [];
+      mockState.workspaceSubs = [];
+      mockState.deferInitialSnapshots = true;
+      const ctx = createRoot((dispose) => {
+        const isLive = (id: string | null) =>
+          store.threads().some((a) => a.id === id && !a.archivedAt);
+        const store = createDaemonStore({ reconcileSelectedId: (id) => (isLive(id) ? id : null) });
+        const optimistic = createOptimisticStore();
+        const [sidebarState] = createSignal(DEFAULT_SIDEBAR_STATE);
+        const newThread = createNewThreadStore({
+          daemon: store,
+          sidebar: {
+            state: sidebarState,
+            mutate: () => {},
+            expandFolder: () => {},
+            expandSection: () => {},
+          },
+          optimistic,
+          harnessCatalog: () => [],
+          fallbackThreadId: () => null,
+        });
+        createThreadRouter({
+          ready: store.initialLoaded,
+          currentThreadId: store.selectedId,
+          isSelectable: isLive,
+          fallbackId: store.selectedId,
+          showThread: store.setSelectedId,
+          showDraft: newThread.openDraft,
+        });
+        return {
+          store,
+          dispose: () => {
+            store.dispose();
+            optimistic.dispose();
+            dispose();
+          },
+        };
+      });
+      await ctx.store.connect();
+      const before = ctx.store.selectedId();
+      mockState.workspaceSubs[0].emitSnapshot({ entries: [] });
+      mockState.agentSubs[0].emitSnapshot({
+        entries: [
+          { agent: makeThread("last-used") },
+          { agent: makeThread("linked") },
+          { agent: makeThread("archived", { archivedAt: "2026-12-14T11:00:00.000Z" }) },
+        ],
+      });
+      const out = {
+        before,
+        after: ctx.store.selectedId(),
+        saved: saved.get("ren.selectedAgent.v1"),
+        urls: replaceState.mock.calls.map((c) => c[2]),
+      };
+      ctx.dispose();
+      return out;
+    };
+    for (const id of ["constructor", "__proto__", "toString", "gone", "archived"]) {
+      expect(await boot(id)).toEqual({
+        before: "last-used",
+        after: "last-used",
+        saved: "last-used",
+        urls: ["/?thread=last-used"],
+      });
+    }
+    expect(await boot("linked")).toEqual({
+      before: "last-used",
+      after: "linked",
+      saved: "linked",
+      urls: [],
+    });
+  });
+
+  it("recovers boot timeout, folds pre-boot deltas, and surfaces DaemonRpcError without disconnecting", async () => {
+    mockState.deferInitialSnapshots = true;
+    const store = await connected({ reconcileSelectedId: () => store.threads()[0]?.id ?? null });
+    mockState.workspaceSubs[0].emitSnapshot({ entries: [makeLocation("ws-1")] });
+    mockState.agentSubs[0].emitError(new Error("timeout"));
+    reconnect();
+    mockState.agentSubs[1].emitSnapshot({
+      entries: [{ agent: makeThread("a1", { workspaceId: "ws-1" }) }],
+    });
+    expect(store.initialLoaded()).toBe(false);
+    mockState.workspaceSubs[0].emitSnapshot({ entries: [makeLocation("ws-1")] });
+    expect([store.initialLoaded(), store.selectedId()]).toEqual([true, "a1"]);
+    store.dispose();
+
+    mockState.agentSubs = [];
+    mockState.workspaceSubs = [];
+    const rpcFail = await connected();
+    mockState.agentSubs[0].emitError(
+      new DaemonRpcError({ requestId: "req-1", error: "Subscription denied" }),
+    );
+    expect([rpcFail.initialLoaded(), rpcFail.connState(), rpcFail.error()]).toEqual([
+      false,
+      "error",
+      "Subscription denied",
+    ]);
+    rpcFail.dispose();
+  });
+
+  it("applies live project updates, recreates failed project subs, keeps added projects ahead of stale refresh, and ignores old-epoch adds", async () => {
+    mockState.projects = [{ projectId: "p_ren", projectDisplayName: "ren" }];
+    const store = await connected();
+    const subs = () => mockState.eventSubs.get("project.update") ?? [];
+    subs()[0].emitUpdate({
+      type: "project.update",
+      payload: { kind: "upsert", project: { projectId: "p_lab" } },
+    });
+    subs()[0].emitUpdate({
+      type: "project.update",
+      payload: { kind: "remove", projectId: "p_ren" },
+    });
+    expect([store.projects().map((p) => p.projectId), mockState.projectsListCount]).toEqual([
+      ["p_lab"],
+      1,
+    ]);
+
+    subs()[0].emitError(new Error("timeout"));
+    reconnect();
+    expect(subs()).toHaveLength(2);
+
+    let finishAdd!: (r: unknown) => void;
+    mockState.threadRpcs.addProject.mockReturnValueOnce(new Promise((res) => (finishAdd = res)));
+    const adding = store.projectsHost.addProject("~/new");
+    mockState.projects = [{ projectId: "p1" }];
+    await store.connect();
+    finishAdd({
+      project: { projectId: "p2", projectDisplayName: "new", projectKind: "git" },
+      error: null,
+    });
+    await adding;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(store.projects().map((p) => p.projectId)).toEqual(["p1"]);
+    store.dispose();
+  });
+
+  it("routes provider subagents, usage reports, dictation events, and commands", async () => {
+    const store = await connected();
+    const client = store.getClient()!;
+    const seenSubs: unknown[] = [];
+    const seenTimelines: unknown[] = [];
+    const subHandle = client.subscribeProviderSubagents(
+      (e) => seenSubs.push(e),
+      (r) => seenTimelines.push(r),
+    );
+    const providerSub = mockState.eventSubs.get("agent.provider_subagents.update")![0];
+    providerSub.emitUpdate({
+      type: "agent.provider_subagents.update",
+      payload: {
+        kind: "upsert",
+        subagent: {
+          id: "s1",
+          parentAgentId: "a1",
+          title: "Explore",
+          description: "Audit",
+          subtitle: "Explore · Haiku",
+          status: "running",
+          createdAt: "2026-12-14T06:00:00.000Z",
+        },
+      },
+    });
+    providerSub.emitUpdate({
+      type: "agent.provider_subagents.update",
+      payload: { kind: "timeline", parentAgentId: "a1", subagentId: "s1", seq: 4 },
+    });
+    const row = {
+      item: { type: "assistant_message", text: "Hi" },
+      timestamp: "2026-12-14T06:00:00.000Z",
+      epoch: "e1",
+      seqStart: 4,
+      seq: 5,
+    };
+    providerSub.emitUpdate({
+      type: "agent.provider_subagents.update",
+      payload: {
+        kind: "timeline",
+        parentAgentId: "a1",
+        subagentId: "s1",
+        provider: "claude",
+        ...row,
+      },
+    });
+    expect(seenSubs[0]).toMatchObject({ subagent: { title: "Audit", subtitle: "Explore, Haiku" } });
+    expect(seenTimelines).toEqual([
+      { parentAgentId: "a1", subagentId: "s1" },
+      { parentAgentId: "a1", subagentId: "s1", row },
+    ]);
+    subHandle.release();
+    expect(providerSub.release).toHaveBeenCalledOnce();
+
+    const onPartial = vi.fn();
+    const onError = vi.fn();
+    const offDict = client.subscribeDictationEvents({ onPartial, onError });
+    mockState.messageHandlers.get("dictation_stream_partial")?.({
+      payload: { dictationId: "d1", text: "hi" },
+    });
+    mockState.messageHandlers.get("dictation_stream_error")?.({
+      payload: { dictationId: "d1", error: "Off", retryable: false },
+    });
+    expect([onPartial.mock.calls.length, onError.mock.calls.length]).toEqual([1, 1]);
+    offDict();
+    expect(mockState.messageHandlers.size).toBe(0);
+
+    mockState.listCommands.mockResolvedValue({
+      commands: [{ name: "plan", description: "", argumentHint: "" }],
+      error: null,
+    });
+    await client.listCommands({ threadId: "a1", harnessId: "claude" });
+    expect(mockState.listCommands).toHaveBeenLastCalledWith({ agentId: "a1" });
+    await client.listCommands({ harnessId: "codex", model: "astra", cwd: "/ren" });
+    expect(mockState.listCommands).toHaveBeenLastCalledWith({
+      draftConfig: { provider: "codex", model: "astra", cwd: "/ren" },
+    });
+    store.dispose();
+  });
+
+  it("handles auto-read suppression, permission/error pass-through, stale-echo masking, and clear failures", async () => {
+    const T1 = "2026-12-16T10:00:00.000Z";
+    const T2 = "2026-12-16T10:05:00.000Z";
+    const attention = (
+      reason: "finished" | "permission" | "error",
+      ts: string,
+    ): Partial<RenAgent> => ({
+      status: reason === "error" ? "error" : "idle",
+      requiresAttention: true,
+      attentionReason: reason,
+      attentionTimestamp: ts,
+    });
+    mockState.initialAgents = [
+      makeThread("a1", { status: "running" }),
+      makeThread("a2", { updatedAt: "2026-12-14T11:00:00.000Z" }),
+    ];
+    const eligible = { value: true };
+    const seen: boolean[] = [];
+    const { store, dispose } = createRoot((d) => {
+      const created = createDaemonStore({
+        reconcileSelectedId: (id) => id,
+        canAutoClearAttention: () => eligible.value,
+      });
+      createEffect(() =>
+        seen.push(Boolean(created.threads().find((a) => a.id === "a1")?.requiresAttention)),
+      );
+      return { store: created, dispose: d };
+    });
+    await store.connect();
+    const finish = (patch: Partial<RenAgent>) =>
+      mockState.agentSubs[0].emitUpdate({
+        type: "agent_update",
+        payload: { kind: "upsert", agent: makeThread("a1", patch) },
+      });
+    const a1 = () => store.threads().find((a) => a.id === "a1")!;
+
+    let resolveClear!: () => void;
+    let rejectClear!: (err: unknown) => void;
+    mockState.threadRpcs.clearAgentAttention.mockReturnValueOnce(
+      new Promise<void>((res, rej) => {
+        resolveClear = res;
+        rejectClear = rej;
+      }),
+    );
+    finish(attention("finished", T1));
+    expect(seen.some(Boolean)).toBe(false);
+    eligible.value = false;
+    finish(attention("finished", T1));
+    expect(a1().requiresAttention).toBe(false);
+    finish(attention("finished", T2));
+    expect(a1()).toMatchObject({ requiresAttention: true, attentionTimestamp: T2 });
+    finish({ ...attention("finished", T1), title: "Echo" });
+    expect(a1()).toMatchObject({ title: "Echo", requiresAttention: true, attentionTimestamp: T2 });
+    rejectClear(new Error("offline"));
+    await Promise.resolve();
+    await Promise.resolve();
+    resolveClear();
+
+    finish(attention("permission", T1));
+    expect(a1()).toMatchObject({ requiresAttention: true, attentionReason: "permission" });
+    mockState.threadRpcs.clearAgentAttention.mockReturnValueOnce(
+      new Promise<void>((res) => (resolveClear = res)),
+    );
+    const manual = store.clearThreadAttention("a1");
+    expect(a1().requiresAttention).toBe(false);
+    finish(attention("permission", T1));
+    expect(a1().requiresAttention).toBe(false);
+    resolveClear();
+    await manual;
+
+    eligible.value = true;
+    mockState.threadRpcs.clearAgentAttention.mockClear();
+    for (const reason of ["permission", "error"] as const) {
+      finish(attention(reason, T2));
+      expect(a1()).toMatchObject({ requiresAttention: true, attentionReason: reason });
+      expect(mockState.threadRpcs.clearAgentAttention).not.toHaveBeenCalled();
+    }
+    store.dispose();
+    dispose();
+  });
+
+  it("handles thread RPCs (listAll, detach, refresh, rewind, fork, PR checkout, base branch, setup)", async () => {
+    const rpcs = mockState.threadRpcs;
+    mockState.initialWorkspaces = [makeLocation("ws-1", { baseBranch: "refs/heads/main" })];
+    mockState.initialAgents = [
+      makeThread("a1", {
+        labels: { "ren.parent-agent-id": "a0", "ren.parent-server-id": "s0", team: "web" },
+      }),
+    ];
+    const store = await connected();
+
+    rpcs.fetchAgents
+      .mockResolvedValueOnce({
+        entries: [{ agent: makeThread("a1") }],
+        pageInfo: { hasMore: true, nextCursor: "c1" },
+      })
+      .mockResolvedValueOnce({
+        entries: [{ agent: makeThread("a2") }],
+        pageInfo: { hasMore: false, nextCursor: null },
+      });
+    expect((await store.listAllThreads()).map((a) => a.id)).toEqual(["a1", "a2"]);
+
+    await store.detachThread("a1");
+    expect(rpcs.detachAgent).toHaveBeenLastCalledWith("a1");
+    expect(store.threads()[0].labels).toEqual({ team: "web" });
+
+    rpcs.refreshAgent.mockResolvedValueOnce({ historyDiverged: true });
+    rpcs.fetchAgent.mockResolvedValueOnce({ agent: makeThread("a1", { title: "Diverged" }) });
+    expect(await store.refreshThread("a1")).toEqual({ historyDiverged: true });
+
+    await store.rewindThread("a1", "m1", "both");
+    rpcs.buildAgentForkContext.mockResolvedValueOnce({ attachment: null });
+    await expect(store.buildForkContext("a1")).rejects.toThrow("history didn't load");
+
+    const onLocationCreated = vi.fn();
+    await store.createThread({
+      mode: "worktree",
+      projectId: "p1",
+      worktreeOptions: { mode: "checkout-pr", prNumber: 42 },
+      rawThreadId: "a-new",
+      harnessModel: "claude/opus",
+      clientMessageId: "m1",
+      onLocationCreated,
+    });
+    expect(onLocationCreated).toHaveBeenCalledWith("ws-new");
+    expect(mockState.createWorkspace).toHaveBeenCalledWith({
+      source: {
+        kind: "worktree",
+        projectId: "p1",
+        action: "checkout",
+        checkoutSource: { kind: "change_request", number: 42 },
+      },
+    });
+
+    await expect(store.getClient()!.projects.setWorktreeBaseBranch("ws-1", "  ")).rejects.toThrow(
+      "required",
+    );
+    rpcs.runWorkspaceSetup.mockResolvedValueOnce({ started: false, error: null });
+    await expect(store.getClient()!.runWorkspaceSetup("ws-1")).rejects.toThrow(
+      "Setup didn't start",
+    );
+    store.dispose();
+  });
+
+  it("keeps live profile changes ahead of stale fetch, translates profile errors, and releases old subs", async () => {
+    let resolveStale!: (p: unknown[]) => void;
+    mockState.agentProfiles = new Promise((r) => (resolveStale = r));
+    const providers = {
+      "claude-work": {
+        extends: "claude",
+        label: "Work",
+        env: { CLAUDE_CONFIG_DIR: "/home/sam/.claude-work" },
+      },
+    };
+    mockState.harnessConfig = providers;
+    const store = createDaemonStore({ reconcileSelectedId: (id) => id });
+    const connecting = store.connect();
+    await vi.waitFor(() =>
+      expect(mockState.eventSubs.get("status.daemon_config_changed")).toHaveLength(1),
+    );
+    const configSub = mockState.eventSubs.get("status.daemon_config_changed")![0];
+    configSub.emitUpdate({
+      type: "status",
+      payload: {
+        status: "daemon_config_changed",
+        config: {
+          agentProfiles: [{ id: "neon", name: "Neon", provider: "antigravity", model: "g" }],
+          providers,
+        },
+      },
+    });
+    resolveStale([{ id: "stale" }]);
+    await connecting;
+    expect(store.profiles.list().map((p) => p.id)).toEqual(["neon"]);
+
+    const oldAgents = mockState.agentSubs[0];
+    await store.connect();
+    expect([store.clientEpoch(), oldAgents.release.mock.calls.length]).toEqual([2, 1]);
+    store.dispose();
+
+    mockState.agentProfiles = Promise.reject(new Error("provider config offline"));
+    const failed = await connected();
+    expect([failed.profiles.loaded(), failed.profiles.error()]).toEqual([
+      false,
+      "harness config offline",
+    ]);
+    failed.dispose();
+  });
+
+  it("loads API keys in a store mounted before the first connection, once per connection", async () => {
+    const host = fakeKeyHost("claude", { key: "sk-ant-KEY1234", mode: "subscription" });
+    mockState.invokePluginRpc.mockReset().mockImplementation(host.admin.invokePluginRpc);
+    const { store, keys, dispose } = createRoot((dispose) => {
+      const store = createDaemonStore({ reconcileSelectedId: (id) => id });
+      const keys = createClaudeKeyStore({
+        client: store.getClient,
+        connected: () => store.connState() === "connected",
+        document: undefined,
+        listThreads: async () => [],
+        threads: () => [],
+        reports: () => [],
+        refreshThread: async () => {},
+        updateThreadLabels: async () => {},
+        refreshUsage: () => {},
+        sendText: async () => {},
+      });
+      return { store, keys, dispose };
+    });
+    await store.connect();
+    await vi.waitFor(() => expect(keys.view()?.hint).toBe("…1234"));
+    await store.connect();
+    expect(mockState.invokePluginRpc).toHaveBeenCalledTimes(2);
+    store.dispose();
+    dispose();
+    await store.connect();
+    expect(mockState.invokePluginRpc).toHaveBeenCalledTimes(2);
+    store.dispose();
+  });
+
+  it("tells its readers about each connection, swaps without a gap on reconnect, and clears on disposal", async () => {
+    const { store, seen, dispose } = createRoot((dispose) => {
+      const store = createDaemonStore({ reconcileSelectedId: (id) => id });
+      const seen: unknown[][] = [];
+      createEffect(() =>
+        seen.push([
+          store.getClient(),
+          store.getClientForHost(null),
+          store.getClientForThread("a1"),
+          store.getHostContext(null).client,
+        ]),
+      );
+      return { store, seen, dispose };
+    });
+    const live = () => [
+      store.getClient(),
+      store.getClientForHost(null),
+      store.getClientForThread("a1"),
+      store.getClientForHost(null),
+    ];
+    const none = [null, null, null, null];
+    const distinct = () =>
+      seen.filter(
+        (clients, i) => i === 0 || clients.some((client, j) => client !== seen[i - 1][j]),
+      );
+    await store.connect();
+    const first = live();
+    await store.connect();
+    const second = live();
+    expect(second[0]).not.toBe(first[0]);
+    store.dispose();
+    const states = distinct();
+    expect(states).toHaveLength(4);
+    [none, first, second, none].forEach((clients, i) =>
+      clients.forEach((client, j) => expect(states[i][j]).toBe(client)),
+    );
+    dispose();
+  });
+
+  it("drops the old connection when a new one can't be opened", async () => {
+    const store = await connected();
+    vi.stubGlobal("window", {
+      get location() {
+        throw new Error("no page");
+      },
+    });
+    await store.connect();
+    expect([store.getClient(), store.connState(), store.error()]).toEqual([
+      null,
+      "error",
+      "no page",
+    ]);
+    store.dispose();
+  });
+
+  it("keeps commands run inside an effect from following the connection", async () => {
+    const { store, runs, dispose } = createRoot((dispose) => {
+      const store = createDaemonStore({ reconcileSelectedId: (id) => id });
+      const runs = vi.fn(() => void store.refreshThreads());
+      createEffect(runs);
+      return { store, runs, dispose };
+    });
+    await store.connect();
+    store.dispose();
+    expect(runs).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+
+  it("forwards full arguments through provider snapshot and diagnostic wrappers", async () => {
+    mockState.snapshot.mockClear();
+    mockState.diagnostic.mockClear();
+    const store = await connected();
+    const client = store.getClient()!;
+    await client.providers.snapshot({ cwd: "/repo", requestId: "req-1" });
+    await client.providers.diagnostic("claude", { requestId: "req-2" });
+    expect(mockState.snapshot).toHaveBeenCalledWith({ cwd: "/repo", requestId: "req-1" });
+    expect(mockState.diagnostic).toHaveBeenCalledWith("claude", { requestId: "req-2" });
+    store.dispose();
+  });
+
+  it("never sends an offline host's thread to this host", async () => {
+    mockState.initialAgents = [makeThread("a1")];
+    mockState.hosts = { self: { serverId: "srv_mac", label: "Mac" }, hosts: [] };
+    const store = await connected();
+    expect([
+      store.getClientForHost("srv_off"),
+      store.getClientForThread("srv_off:a1"),
+      store.getHostContext("srv_off").client,
+    ]).toEqual([null, null, null]);
+    await expect(store.renameThread("srv_off:a1", "Renamed")).rejects.toThrow("Host is offline.");
+    expect(mockState.threadRpcs.updateAgent).not.toHaveBeenCalled();
+    expect(store.getClientForHost("srv_mac")).toBe(store.getClientForHost(null));
+    expect(store.getClientForThread("srv_mac:a1")).toBe(store.getClient());
+    store.dispose();
+  });
+
+  describe.each([
+    { host: "primary", serverId: null, url: "ws://localhost/ws" },
+    { host: "peer", serverId: "srv_linux", url: "ws://routed-host/ws" },
+  ])("threads and locations on the $host host", ({ serverId, url }) => {
+    const T1 = "2026-12-16T10:00:00.000Z";
+    const T2 = "2026-12-16T10:05:00.000Z";
+    const key = (id: string) => toHostKey(serverId, id);
+    const otherKey = (id: string) => toHostKey(serverId ? null : "srv_linux", id);
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    const lastCall = (rpc: ReturnType<typeof vi.fn>) => [
+      (rpc.mock.contexts.at(-1) as { url: string }).url,
+      ...rpc.mock.calls.at(-1)!,
+    ];
+    const boot = async (opts?: Parameters<typeof createDaemonStore>[0]) => {
+      mockState.hosts = {
+        self: { serverId: "srv_mac", label: "Mac" },
+        hosts: [
+          {
+            registrationId: "reg_1",
+            serverId: "srv_linux",
+            label: "Linux",
+            source: { id: "manual", key: "k1" },
+            metadata: {},
+            enabled: true,
+            status: "online",
+            targetDescription: "",
+            lastOnlineAt: null,
+            nextRetryAt: null,
+            error: null,
+          },
+        ],
+      };
+      const store = await connected(opts);
+      await vi.waitFor(() =>
+        expect(store.hostPool.getChannel("srv_linux")?.threadsLoaded()).toBe(true),
+      );
+      return {
+        store,
+        thread: (id: string) => store.threads().find((a) => a.id === id),
+        location: (id: string) => store.locations().find((w) => w.id === id),
+        push: (agent: RenAgent) =>
+          mockState.agentSubs[serverId ? 1 : 0].emitUpdate({
+            type: "agent_update",
+            payload: { kind: "upsert", agent },
+          }),
+        pushLocation: (workspace: RenWorkspace) =>
+          mockState.workspaceSubs[serverId ? 1 : 0].emitUpdate({
+            type: "workspace_update",
+            payload: { kind: "upsert", workspace },
+          }),
+      };
+    };
+    const holdLists = () => {
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      mockState.listAgents.mockImplementation(async () => {
+        const entries = mockState.initialAgents.map((agent) => ({ agent }));
+        await held;
+        return { entries };
+      });
+      return release;
+    };
+
+    const recordBaseBranch = (location: (id: string) => RenWorkspace | undefined) => {
+      const seen: (string | null | undefined)[] = [];
+      const stopRecording = createRoot((dispose) => {
+        createEffect(() => {
+          const baseBranch = location(key("ws-1"))?.baseBranch;
+          if (seen.at(-1) !== baseBranch) seen.push(baseBranch);
+        });
+        return dispose;
+      });
+      return { seen, stopRecording };
+    };
+
+    beforeEach(() => {
+      mockState.initialWorkspaces = [
+        makeLocation("ws-1", { baseBranch: "main" }),
+        makeLocation("ws-2"),
+      ];
+      mockState.initialAgents = [makeThread("a1"), makeThread("a2")];
+    });
+
+    it("lists a new thread's location before the thread, without waiting for a refresh", async () => {
+      const { store, thread, location } = await boot();
+      mockState.createWorkspace.mockResolvedValueOnce({
+        id: "ws-new",
+        current: () => makeLocation("ws-new", { baseBranch: "main" }),
+      });
+      mockState.createAgent.mockResolvedValueOnce({
+        id: "a-new",
+        current: () => makeThread("a-new", { workspaceId: "ws-new" }),
+      });
+      const seen: [boolean, boolean][] = [];
+      const stop = createRoot((dispose) => {
+        createEffect(() =>
+          seen.push([Boolean(location(key("ws-new"))), Boolean(thread(key("a-new")))]),
+        );
+        return dispose;
+      });
+      const listedOnCreate: boolean[] = [];
+      holdLists();
+      await store.createThread({
+        mode: "worktree",
+        projectId: "p1",
+        rawThreadId: "a-new",
+        harnessModel: "claude/opus",
+        clientMessageId: "m1",
+        ...(serverId ? { hostId: serverId } : {}),
+        onLocationCreated: () =>
+          queueMicrotask(() => listedOnCreate.push(Boolean(location(key("ws-new"))))),
+      });
+      expect(listedOnCreate).toEqual([true]);
+      expect(location(key("ws-new"))?.baseBranch).toBe("main");
+      expect(location(otherKey("ws-new"))).toBeUndefined();
+      expect(thread(key("a-new"))?.workspaceId).toBe(key("ws-new"));
+      expect(seen).toEqual([
+        [false, false],
+        [true, false],
+        [true, true],
+      ]);
+      stop();
+      store.dispose();
+    });
+
+    it("replaces only the thread or location that changed", async () => {
+      const { store, thread, location, push, pushLocation } = await boot();
+      const before = {
+        a1: thread(key("a1")),
+        a2: thread(key("a2")),
+        other: thread(otherKey("a1")),
+        ws1: location(key("ws-1")),
+        ws2: location(key("ws-2")),
+      };
+      push(makeThread("a1", { title: "Pushed" }));
+      pushLocation(makeLocation("ws-1", { name: "pushed" }));
+      expect([thread(key("a1"))?.title, location(key("ws-1"))?.name]).toEqual(["Pushed", "pushed"]);
+      await store.renameThread(key("a1"), "Renamed");
+      expect(lastCall(mockState.threadRpcs.updateAgent)).toEqual([url, "a1", { name: "Renamed" }]);
+      expect(thread(key("a1"))?.title).toBe("Renamed");
+      expect(thread(key("a2"))).toBe(before.a2);
+      expect(thread(otherKey("a1"))).toBe(before.other);
+      expect(location(key("ws-2"))).toBe(before.ws2);
+      store.dispose();
+    });
+
+    it("keeps the same objects for whatever a refresh or a new snapshot returns unchanged", async () => {
+      const { store, thread, location } = await boot();
+      const objects = () => [thread(key("a2")), location(key("ws-2"))];
+      const [a2, ws2] = objects();
+      const agents = () => [makeThread("a1", { title: "Server" }), makeThread("a2")];
+      mockState.listAgents.mockImplementation(async () => ({
+        entries: agents().map((agent) => ({ agent })),
+      }));
+      mockState.initialWorkspaces = [
+        makeLocation("ws-1", { name: "server" }),
+        makeLocation("ws-2"),
+      ];
+      await store.refreshThreads();
+      await flush();
+      expect([thread(key("a1"))?.title, location(key("ws-1"))?.name]).toEqual(["Server", "server"]);
+      expect(objects()[0]).toBe(a2);
+      expect(objects()[1]).toBe(ws2);
+      mockState.agentSubs[serverId ? 1 : 0].emitSnapshot({
+        entries: agents().map((agent) => ({ agent })),
+      });
+      mockState.workspaceSubs[serverId ? 1 : 0].emitSnapshot({ entries: [makeLocation("ws-2")] });
+      expect(objects()[0]).toBe(a2);
+      expect(objects()[1]).toBe(ws2);
+      store.dispose();
+    });
+
+    it("keeps a local rename when an older refresh answers late", async () => {
+      const { store, thread } = await boot();
+      const release = holdLists();
+      const refreshing = store.refreshThreads();
+      await store.renameThread(key("a1"), "Renamed");
+      mockState.initialAgents = [makeThread("a1", { title: "Renamed" }), makeThread("a3")];
+      release();
+      await refreshing;
+      expect(thread(key("a1"))?.title).toBe("Renamed");
+      await flush();
+      expect([thread(key("a1"))?.title, thread(key("a3"))?.title]).toEqual(["Renamed", "a3"]);
+      store.dispose();
+    });
+
+    it("keeps a local archive when an older refresh answers late", async () => {
+      const { store, thread } = await boot();
+      const release = holdLists();
+      const refreshing = store.refreshThreads();
+      await store.archiveThread(key("a2"));
+      expect(lastCall(mockState.threadRpcs.archiveAgent)).toEqual([url, "a2"]);
+      mockState.initialAgents = [makeThread("a1"), makeThread("a3")];
+      release();
+      await refreshing;
+      expect(thread(key("a2"))).toBeUndefined();
+      await flush();
+      expect([thread(key("a2")), thread(key("a3"))?.title]).toEqual([undefined, "a3"]);
+      store.dispose();
+    });
+
+    it("never shows the old base branch again when an older refresh answers late", async () => {
+      const { store, location } = await boot();
+      const { seen, stopRecording } = recordBaseBranch(location);
+      const release = holdLists();
+      const refreshing = store.refreshThreads();
+      mockState.threadRpcs.setWorkspaceBaseBranch.mockResolvedValueOnce({ baseRef: "develop" });
+      mockState.initialWorkspaces = [
+        makeLocation("ws-1", { baseBranch: "develop" }),
+        makeLocation("ws-2"),
+      ];
+      await store
+        .getClientForHost(serverId)!
+        .projects.setWorktreeBaseBranch(key("ws-1"), "develop");
+      release();
+      await refreshing;
+      await flush();
+      expect(seen).toEqual(["main", "develop"]);
+      stopRecording();
+      store.dispose();
+    });
+
+    describe("when the connection is replaced before the host answers", () => {
+      const replaceConnection = async (
+        rpc: ReturnType<typeof vi.fn>,
+        answer: unknown,
+        act: (store: ReturnType<typeof createDaemonStore>) => Promise<unknown>,
+      ) => {
+        const host = await boot();
+        let settle!: () => void;
+        rpc.mockReturnValueOnce(new Promise((r) => (settle = () => r(answer))));
+        const pending = act(host.store);
+        expect(rpc).toHaveBeenCalledOnce();
+        mockState.initialAgents = [makeThread("a1", { title: "New snapshot" }), makeThread("a2")];
+        mockState.initialWorkspaces = [makeLocation("ws-1", { baseBranch: "release" })];
+        await host.store.connect();
+        await vi.waitFor(() =>
+          expect(host.store.hostPool.getChannel("srv_linux")?.threadsLoaded()).toBe(true),
+        );
+        expect([host.thread(key("a1"))?.title, host.location(key("ws-1"))?.baseBranch]).toEqual([
+          "New snapshot",
+          "release",
+        ]);
+        const { seen, stopRecording } = recordBaseBranch(host.location);
+        const before = host.thread(key("a1"));
+        settle();
+        await pending;
+        await flush();
+        stopRecording();
+        return { ...host, seen, before };
+      };
+
+      it("ignores a rename", async () => {
+        const { store, thread } = await replaceConnection(
+          mockState.threadRpcs.updateAgent,
+          null,
+          (s) => s.renameThread(key("a1"), "Renamed"),
+        );
+        expect(thread(key("a1"))?.title).toBe("New snapshot");
+        store.dispose();
+      });
+
+      it("ignores an archive", async () => {
+        const { store, thread } = await replaceConnection(
+          mockState.threadRpcs.archiveAgent,
+          null,
+          (s) => s.archiveThread(key("a2")),
+        );
+        expect(thread(key("a2"))?.title).toBe("a2");
+        store.dispose();
+      });
+
+      type Store = ReturnType<typeof createDaemonStore>;
+      const stale = makeThread("a1", { title: "Stale" });
+      const { threadRpcs, createAgent } = mockState;
+      it.each<[string, ReturnType<typeof vi.fn>, unknown, (store: Store) => Promise<unknown>]>([
+        ["a detach", threadRpcs.detachAgent, null, (s) => s.detachThread(key("a1"))],
+        [
+          "a label change",
+          threadRpcs.updateAgent,
+          null,
+          (s) => s.updateThreadLabels(key("a1"), { late: "yes" }),
+        ],
+        [
+          "a model change",
+          threadRpcs.setAgentModel,
+          null,
+          (s) => s.getClient()!.setAgentModel(key("a1"), "late"),
+        ],
+        [
+          "a reasoning change",
+          threadRpcs.setAgentThinkingOption,
+          null,
+          (s) => s.getClient()!.setAgentThinkingOption(key("a1"), "late"),
+        ],
+        [
+          "a permissions change",
+          threadRpcs.setAgentMode,
+          null,
+          (s) => s.getClient()!.setAgentMode(key("a1"), "late"),
+        ],
+        [
+          "an options change",
+          threadRpcs.setAgentOptions,
+          null,
+          (s) => s.getClient()!.setAgentOptions(key("a1"), { late: true }, "claude"),
+        ],
+        [
+          "a profile change",
+          threadRpcs.applyAgentConfig,
+          null,
+          (s) => s.getClient()!.applyAgentConfig(key("a1"), { modelId: "late" }, "claude"),
+        ],
+        [
+          "a harness switch",
+          threadRpcs.switchAgentProvider,
+          { agent: stale },
+          (s) => s.getClient()!.switchAgentProvider(key("a1"), {} as never),
+        ],
+        [
+          "a resume",
+          threadRpcs.fetchAgent,
+          { agent: stale },
+          (s) => s.resumeThread({ id: key("a1") }),
+        ],
+        [
+          "a new thread",
+          createAgent,
+          { id: "a1", current: () => stale },
+          (s) =>
+            s.createThread({
+              mode: "reuse",
+              locationId: key("ws-1"),
+              rawThreadId: "a1",
+              harnessModel: "claude/m",
+              clientMessageId: "m1",
+            } as never),
+        ],
+      ])("ignores %s", async (_, rpc, answer, act) => {
+        const { store, thread, before } = await replaceConnection(rpc, answer, act);
+        expect(thread(key("a1"))).toBe(before);
+        store.dispose();
+      });
+
+      it
+        .runIf(!serverId)
+        .each<[string, ReturnType<typeof vi.fn>, unknown, (store: Store) => Promise<unknown>]>([
+          ["an import", threadRpcs.importAgent, stale, (s) => s.importSession({} as never)],
+          [
+            "a worktree restore",
+            threadRpcs.inspectWorkspaceRecovery,
+            { kind: "unavailable", reason: "workspace_not_archived" },
+            (s) => s.restoreWorktree({ id: "ws-1", lastThreadId: "a1" } as never),
+          ],
+        ])("ignores %s", async (_, rpc, answer, act) => {
+        threadRpcs.fetchAgents.mockResolvedValue({
+          entries: [{ agent: stale }],
+          pageInfo: { hasMore: false },
+        });
+        const { store, thread, before } = await replaceConnection(rpc, answer, act);
+        expect(thread(key("a1"))).toBe(before);
+        store.dispose();
+      });
+
+      it("ignores a base branch change", async () => {
+        const { store, seen } = await replaceConnection(
+          mockState.threadRpcs.setWorkspaceBaseBranch,
+          { baseRef: "develop" },
+          (s) =>
+            s.getClientForHost(serverId)!.projects.setWorktreeBaseBranch(key("ws-1"), "develop"),
+        );
+        expect(seen).toEqual(["release"]);
+        store.dispose();
+      });
+    });
+
+    it("strips finished attention before the list shows it and masks echoes until something newer finishes", async () => {
+      const finished = (attentionTimestamp: string) =>
+        makeThread("a1", {
+          requiresAttention: true,
+          attentionReason: "finished",
+          attentionTimestamp,
+        });
+      let eligible = true;
+      let settle!: () => void;
+      const { store, thread, push } = await boot({
+        reconcileSelectedId: (id) => id,
+        canAutoClearAttention: (a) => eligible && a.id === key("a1"),
+      });
+      mockState.threadRpcs.clearAgentAttention.mockReturnValueOnce(
+        new Promise<void>((r) => (settle = r)),
+      );
+      push(finished(T1));
+      expect(thread(key("a1"))?.requiresAttention).toBe(false);
+      expect(lastCall(mockState.threadRpcs.clearAgentAttention)).toEqual([url, "a1"]);
+      eligible = false;
+      push(finished(T1));
+      expect(thread(key("a1"))?.requiresAttention).toBe(false);
+      mockState.listAgents.mockResolvedValue({ entries: [{ agent: finished(T1) }] });
+      await store.refreshThreads();
+      await flush();
+      expect(thread(key("a1"))?.requiresAttention).toBe(false);
+      push(finished(T2));
+      expect(thread(key("a1"))).toMatchObject({ requiresAttention: true, attentionTimestamp: T2 });
+      settle();
+      store.dispose();
+    });
+  });
+});

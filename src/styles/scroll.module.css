@@ -1,0 +1,73 @@
+@layer primitives {
+  .thin,
+  .body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--bg-surface-3) transparent;
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+    scrollbar-gutter: stable;
+  }
+
+  .hidden {
+    scrollbar-width: none;
+  }
+
+  .hidden::-webkit-scrollbar {
+    display: none;
+  }
+
+  .edgeFade {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .edgeFade::before,
+  .edgeFade::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    height: var(--scroll-fade-size, 24px);
+    pointer-events: none;
+  }
+
+  .edgeFade::before {
+    top: -1px;
+    background: linear-gradient(
+      to bottom,
+      var(--edge-fade-surface, var(--bg-canvas)) 0px,
+      var(--edge-fade-surface, var(--bg-canvas)) 3px,
+      58%,
+      transparent 100%
+    );
+  }
+
+  .edgeFade::after {
+    bottom: -1px;
+    background: linear-gradient(
+      to top,
+      var(--edge-fade-surface, var(--bg-canvas)) 0px,
+      var(--edge-fade-surface, var(--bg-canvas)) 3px,
+      58%,
+      transparent 100%
+    );
+  }
+
+  .edgeFade:not([data-fade-start])::before,
+  .edgeFade:not([data-fade-end])::after {
+    opacity: 0;
+    transition: opacity var(--dur-press) ease;
+  }
+
+  .edgeFade[data-fade-start]::before,
+  .edgeFade[data-fade-end]::after {
+    opacity: 1;
+    transition: opacity var(--dur-press) ease;
+  }
+}

@@ -1,0 +1,203 @@
+.trigger {
+  position: relative;
+  color: var(--text-secondary);
+}
+
+.trigger:focus-visible,
+.optionButton:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+button.trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]),
+button.optionButton[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+button.active,
+button.active:focus-visible {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+  color: var(--accent);
+}
+
+button.active[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  color: var(--accent);
+}
+
+.dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+@media (any-hover: hover) {
+  .trigger:hover:not(:disabled, [aria-disabled="true"], .active),
+  .optionButton:hover:not(:disabled, [aria-disabled="true"], .active) {
+    color: var(--text-primary);
+  }
+
+  button.active:hover:not(:disabled, [aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+    color: var(--accent);
+  }
+}
+
+button.active:active:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent);
+  transition-duration: var(--dur-press-in);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+  transition: opacity var(--dur-press) ease;
+}
+
+.listSlow {
+  opacity: 0.45;
+}
+
+.toggle {
+  flex-shrink: 0;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+@media (max-width: 767px) {
+  .toggle {
+    min-height: 44px;
+  }
+}
+
+.text,
+.selectHead {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.label {
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.desc {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.icon,
+.iconActive {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.iconActive {
+  color: var(--accent);
+}
+
+.select {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-inline);
+}
+
+.select:not(:first-child)::before,
+.select:not(:last-child):not(:has(+ [data-hover-glide-plane]))::after {
+  content: "";
+  height: 1px;
+  margin-inline: var(--pad-row-x);
+  background: var(--border-subtle);
+}
+
+.select + .select::before {
+  content: none;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+}
+
+.choices > label {
+  position: relative;
+  isolation: isolate;
+}
+
+.choices > label::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--row-hit-gap, var(--gap-list)) / -2 - 1px) -1px;
+  z-index: -1;
+}
+
+.selectHead {
+  padding: 8px var(--pad-row-x) 0;
+}
+
+.rail {
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 0 var(--pad-row-x) 8px;
+}
+
+.buttons {
+  display: contents;
+}
+
+.optionButton {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.optionButtonLabeled {
+  gap: var(--gap-inline);
+  max-width: 140px;
+  min-width: 32px;
+  flex-shrink: 1;
+  padding: 0 9px 0 8px;
+}
+
+.singlePopover {
+  width: min(248px, calc(100% - 16px));
+}
+
+.singlePopover .singleScroll {
+  padding-top: var(--pad-popover-frame);
+}
+
+@container composer-toolbar (max-width: 390px) {
+  button.trigger[aria-haspopup] {
+    width: 30px;
+    height: 30px;
+  }
+}

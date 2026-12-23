@@ -1,0 +1,215 @@
+.layer {
+  --button-lg: var(--bar-button);
+  --chrome-gap: 6px;
+  --chrome-pair: calc(var(--button-lg) * 2 + var(--chrome-gap));
+  --chrome-out-inset: var(--stage-bar-pad);
+  --chrome-start-in: calc(env(safe-area-inset-left) + max(var(--space-2), var(--chrome-lead)));
+  --chrome-start-out: calc(
+    env(safe-area-inset-left) + max(var(--chrome-out-inset), var(--chrome-lead))
+  );
+  --chrome-end-in: calc(env(safe-area-inset-right) + var(--space-2));
+  --chrome-end-out: calc(env(safe-area-inset-right) + var(--chrome-out-inset));
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  z-index: var(--z-top-chrome);
+  pointer-events: none;
+}
+
+:root[data-shell="macos"] .layer {
+  --chrome-gap: var(--space-1);
+}
+
+.vibrant {
+  composes: onVibrancy from "../../styles/material.module.css";
+}
+
+.frosted {
+  composes: onGlass from "../../styles/material.module.css";
+}
+
+.glass {
+  composes: glassPill from "../../styles/material.module.css";
+  --button-lg: var(--bar-button);
+  display: flex;
+  align-items: center;
+  gap: var(--chrome-gap, var(--bar-gap, 6px));
+  border-radius: var(--radius-full);
+}
+
+.joined {
+  gap: 0;
+}
+
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  background: var(--glass-pill-bg);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow-seated-glass);
+  -webkit-backdrop-filter: var(--glass-pill-blur);
+  backdrop-filter: var(--glass-pill-blur);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.92);
+  transition:
+    opacity var(--chrome-morph, 0ms) var(--ease-drawer),
+    transform var(--chrome-morph, 0ms) var(--ease-drawer);
+}
+
+.glass::after {
+  --glass-rim-inset: 0px;
+  opacity: 0;
+  transform: scale(0.92);
+  transition:
+    --go var(--dur-morph) ease,
+    opacity var(--chrome-morph, 0ms) var(--ease-drawer),
+    transform var(--chrome-morph, 0ms) var(--ease-drawer);
+}
+
+.glass[data-collapsed]::before,
+.glass[data-collapsed]::after {
+  opacity: 1;
+  transform: none;
+}
+
+.glass > button,
+.glass > * > button {
+  position: relative;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  color: var(--text-secondary);
+}
+
+.glass[data-collapsed] > button,
+.glass[data-collapsed] > * > button {
+  color: var(--on-glass-text-pill);
+}
+
+.glass[data-collapsed] > * > button[aria-expanded="true"] {
+  background: var(--glass-tint-active) padding-box;
+  color: var(--text-primary);
+}
+
+@media (any-hover: hover) {
+  .glass[data-collapsed] > button:hover:not(:disabled),
+  .glass[data-collapsed] > * > button:hover:not(:disabled) {
+    background: var(--glass-tint-hover) padding-box;
+    color: var(--text-primary);
+  }
+}
+
+.glass[data-collapsed] > button:active:not(:disabled),
+.glass[data-collapsed] > * > button:active:not(:disabled) {
+  transform: none;
+  background: var(--glass-tint-active) padding-box;
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.soloHidden {
+  transition:
+    background var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out),
+    opacity var(--chrome-morph, 0ms) var(--ease-drawer);
+}
+
+.glass[data-solo] > .soloHidden {
+  position: absolute;
+  left: calc(100% + var(--chrome-gap));
+  opacity: 0;
+}
+
+.unit {
+  position: absolute;
+  top: var(--stage-top);
+  pointer-events: auto;
+}
+
+.unit[hidden] {
+  display: none;
+}
+
+.unit[data-chrome-side="left"] {
+  --chrome-morph: var(--chrome-morph-left, 0ms);
+}
+
+.unit[data-chrome-side="right"] {
+  --chrome-morph: var(--chrome-morph-right, 0ms);
+}
+
+.leftSidebarToggle {
+  left: var(--chrome-start-in);
+}
+
+.leftSidebarToggle[data-collapsed] {
+  left: var(--chrome-start-out);
+}
+
+.leftTools {
+  left: calc(var(--safe-inline) + var(--left-w) - var(--space-2) - var(--chrome-pair));
+}
+
+.leftTools[data-collapsed] {
+  left: calc(var(--chrome-start-out) + var(--button-lg) + var(--space-2));
+}
+
+.returnButton {
+  right: calc(
+    var(--chrome-end-out) + var(--button-lg) + var(--space-2) + var(--chrome-pair) + var(--space-2)
+  );
+}
+
+.returnButton[data-alone] {
+  right: calc(var(--chrome-end-out) + var(--chrome-pair) + var(--space-2));
+}
+
+.returnButton[data-docked] {
+  right: calc(var(--safe-inline) + var(--right-w) + 1px + var(--stage-bar-pad));
+}
+
+.rightTools {
+  right: calc(var(--safe-inline) + var(--right-w) - var(--space-2) - var(--chrome-pair));
+}
+
+.rightTools[data-collapsed] {
+  right: calc(var(--chrome-end-out) + var(--button-lg) + var(--space-2));
+}
+
+.rightTools[data-collapsed][data-alone] {
+  right: var(--chrome-end-out);
+}
+
+.rightSidebarToggle {
+  right: var(--chrome-end-in);
+}
+
+.rightSidebarToggle[data-collapsed] {
+  right: var(--chrome-end-out);
+}
+
+:root[data-window-active="false"] :is(.glass > button, .glass > * > button) {
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass::before,
+  .glass::after {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass::before,
+  .glass::after,
+  .soloHidden,
+  .glass > button,
+  .glass > * > button {
+    transition: none;
+  }
+}

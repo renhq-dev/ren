@@ -1,0 +1,316 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": [
+    "src-tauri/**",
+    "packages/daemon/**"
+  ],
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "promise",
+    "jsx-a11y",
+    "vitest"
+  ],
+  "jsPlugins": [
+    "eslint-plugin-solid"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": [
+      "error",
+      {
+        "checksVoidReturn": {
+          "attributes": false
+        }
+      }
+    ],
+    "typescript/await-thenable": "error",
+    "typescript/no-base-to-string": "error",
+    "typescript/no-redundant-type-constituents": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/restrict-plus-operands": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "typescript/return-await": ["error", "in-try-catch"],
+    "typescript/only-throw-error": "error",
+    "typescript/no-array-delete": "error",
+    "typescript/no-duplicate-enum-values": "error",
+    "typescript/no-mixed-enums": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "solid/no-destructure": "error",
+    "solid/reactivity": [
+      "error",
+      {
+        "customReactiveFunctions": [
+          "bindOfflineRetryClock",
+          "revealSelected",
+          "retain",
+          "createModeSwitch",
+          "createRailReturn"
+        ]
+      }
+    ],
+    "solid/prefer-for": "error",
+    "solid/components-return-once": "error",
+    "solid/jsx-no-duplicate-props": "error",
+    "solid/jsx-no-undef": "error",
+    "solid/no-innerhtml": "error",
+    "solid/no-react-specific-props": "error",
+    "solid/style-prop": "error",
+    "import/no-duplicates": "error",
+    "import/no-self-import": "error",
+    "import/no-cycle": "error",
+    "import/no-amd": "error",
+    "import/no-commonjs": "error",
+    "import/no-empty-named-blocks": "error",
+    "import/no-mutable-exports": "error",
+    "import/no-named-default": "error",
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "lucide-solid",
+            "message": "Use direct lucide-solid/icons/<kebab-name> imports."
+          }
+        ]
+      }
+    ],
+    "eslint/no-unmodified-loop-condition": "error",
+    "eslint/preserve-caught-error": "error",
+    "eslint/eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
+    "eslint/no-var": "error",
+    "eslint/no-eval": "error",
+    "eslint/no-implied-eval": "error",
+    "eslint/no-alert": "error",
+    "eslint/no-debugger": "error",
+    "eslint/no-proto": "error",
+    "eslint/no-extend-native": "error",
+    "eslint/no-self-compare": "error",
+    "eslint/no-unreachable-loop": "error",
+    "eslint/no-constructor-return": "error",
+    "eslint/no-return-assign": "error",
+    "eslint/default-case-last": "error",
+    "eslint/radix": "error",
+    "eslint/prefer-const": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "unicorn/require-post-message-target-origin": "error",
+    "unicorn/no-abusive-eslint-disable": "error",
+    "unicorn/no-instanceof-array": "error",
+    "unicorn/no-invalid-remove-event-listener": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "unicorn/throw-new-error": "error",
+    "promise/no-new-statics": "error",
+    "promise/valid-params": "error",
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    "typescript/require-array-sort-compare": "error",
+    "unicorn/consistent-function-scoping": "off",
+    "eslint/no-underscore-dangle": "off",
+    "promise/no-callback-in-promise": "off",
+    "jsx-a11y/alt-text": "error",
+    "jsx-a11y/anchor-is-valid": "error",
+    "jsx-a11y/aria-props": "error",
+    "jsx-a11y/aria-proptypes": "error",
+    "jsx-a11y/aria-role": "error",
+    "jsx-a11y/aria-unsupported-elements": "error",
+    "jsx-a11y/role-has-required-aria-props": "error",
+    "jsx-a11y/role-supports-aria-props": "error",
+    "jsx-a11y/tabindex-no-positive": "error",
+    "jsx-a11y/label-has-associated-control": "off",
+    "jsx-a11y/control-has-associated-label": "off",
+    "jsx-a11y/interactive-supports-focus": "off",
+    "jsx-a11y/click-events-have-key-events": "off",
+    "jsx-a11y/no-noninteractive-element-interactions": "off",
+    "jsx-a11y/no-static-element-interactions": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/no-noninteractive-tabindex": "off",
+    "jsx-a11y/media-has-caption": "off"
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "lucide-solid",
+                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
+              },
+              {
+                "name": "@ren/client/internal/daemon-client",
+                "allowTypeImports": true,
+                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/lib/composer/composerDelivery.ts",
+        "src/lib/daemon/**/*.{ts,tsx}",
+        "src/**/*.test.{ts,tsx}"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "lucide-solid",
+                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/components/sidebar/UsageSourceIcon.tsx",
+        "src/components/settings/AcpIcon.tsx"
+      ],
+      "rules": {
+        "solid/no-innerhtml": "off"
+      }
+    },
+    {
+      "files": [
+        "src/lib/voice/dictationAudio.ts"
+      ],
+      "rules": {
+        "unicorn/require-post-message-target-origin": "off"
+      }
+    },
+    {
+      "files": [
+        "src/**/*.test.ts",
+        "src/**/*.test.tsx",
+        "src/test/**/*.ts",
+        "server/**/*.test.ts",
+        "scripts/**/*.test.ts"
+      ],
+      "rules": {
+        "typescript/unbound-method": "off",
+        "typescript/no-implied-eval": "off",
+        "vitest/expect-expect": "error",
+        "vitest/no-focused-tests": "error",
+        "vitest/no-disabled-tests": "error",
+        "vitest/valid-expect": [
+          "error",
+          {
+            "maxArgs": 2
+          }
+        ],
+        "vitest/no-identical-title": "error",
+        "vitest/no-duplicate-hooks": "error",
+        "vitest/require-mock-type-parameters": "off",
+        "vitest/no-conditional-expect": "off",
+        "vitest/require-to-throw-message": "off"
+      }
+    },
+    {
+      "files": [
+        "src/components/AppOverlays.tsx",
+        "src/components/composer/Composer.tsx",
+        "src/components/composer/ComposerInput.tsx",
+        "src/components/ui/LocationFormView.tsx",
+        "src/components/composer/NewThreadFolderPill.tsx",
+        "src/components/composer/NewThreadLocationBar.tsx",
+        "src/components/composer/PickerLists.test.tsx",
+        "src/components/composer/PromptCard.test.tsx",
+        "src/components/composer/PromptCard.tsx",
+        "src/components/design/TimelineSection.tsx",
+        "src/components/settings/schedules/ScheduleDetail.tsx",
+        "src/components/settings/schedules/ScheduleEditor.tsx",
+        "src/components/settings/schedules/SchedulesSettings.tsx",
+        "src/components/settings/ApiKeySection.tsx",
+        "src/components/settings/DictationSettings.tsx",
+        "src/components/settings/GeneralSettings.tsx",
+        "src/components/settings/HarnessAccountsSection.tsx",
+        "src/components/settings/HarnessesSettings.add.test.tsx",
+        "src/components/settings/HarnessesSettings.tsx",
+        "src/components/settings/HostsSettings.test.tsx",
+        "src/components/settings/HostsSettings.tsx",
+        "src/components/settings/InstructionsSettings.tsx",
+        "src/components/settings/ProfileEditor.tsx",
+        "src/components/settings/ProfilesSettings.test.tsx",
+        "src/components/settings/ProjectsSettings.tsx",
+        "src/components/settings/SettingsDialog.test.tsx",
+        "src/components/settings/SettingsDialog.tsx",
+        "src/components/settings/SkillsSettings.tsx",
+        "src/components/settings/ThreadTitlesSection.tsx",
+        "src/components/sidebar/LeftSidebar.tsx",
+        "src/components/sidebar/QuickSwitcher.tsx",
+        "src/components/sidebar/SwitcherHistory.tsx",
+        "src/components/sidebar/ThreadList.tsx",
+        "src/components/rightSidebar/ActivityRows.tsx",
+        "src/components/git/GitView.tsx",
+        "src/components/ui/NameDialog.tsx",
+        "src/components/topBar/RightSidebarButton.tsx",
+        "src/components/rightSidebar/RightSidebarPanel.tsx",
+        "src/components/terminals/TerminalCanvas.tsx",
+        "src/components/terminals/TerminalDialog.test.tsx",
+        "src/components/terminals/TerminalView.tsx",
+        "src/components/thread/ThreadActions.tsx",
+        "src/components/thread/ThreadPeekDialog.test.tsx",
+        "src/components/thread/ThreadPeekDialog.tsx",
+        "src/components/topBar/TopBar.tsx",
+        "src/components/topBar/TopChrome.tsx",
+        "src/components/thread/WorktreeSetupBanner.tsx",
+        "src/components/git/git.fixtures.ts",
+        "src/components/timeline/OutOfQuotaTail.test.tsx",
+        "src/components/timeline/RewindDialog.test.tsx",
+        "src/components/timeline/StepsGroup.tsx",
+        "src/components/timeline/Timeline.tsx",
+        "src/components/timeline/TimelineBlocks.tsx",
+        "src/components/timeline/TimelineRow.tsx",
+        "src/components/timeline/timelineSearchView.ts",
+        "src/components/ui/Dialog.tsx",
+        "src/components/ui/DialogHeader.test.tsx",
+        "src/components/ui/ErrorBanner.test.tsx",
+        "src/components/ui/LazyBoundary.tsx",
+        "src/components/ui/SearchField.test.tsx",
+        "src/lib/harnesses/accountRegistry.test.ts",
+        "src/lib/usage/apiKeyStore.test.ts",
+        "src/lib/threads/archiveHistory.test.ts",
+        "src/lib/interaction/dialog.test.ts",
+        "src/lib/harnesses/harnessesStore.ts",
+        "src/lib/daemon/hostPool.test.ts",
+        "src/lib/daemon/hostScope.ts",
+        "src/lib/locations/locationFlow.test.ts",
+        "src/lib/locations/locationFlow.ts",
+        "src/lib/threads/pendingThreads.test.ts",
+        "src/lib/prWatch/prWatchStore.test.ts",
+        "src/lib/motion/scrollFade.test.ts",
+        "src/lib/shell/shellLayout.ts",
+        "src/lib/settings/systemStore.ts",
+        "src/lib/terminals/terminalsStore.ts",
+        "src/lib/timeline/timelineActivity.ts",
+        "src/lib/usage/usageStore.ts"
+      ],
+      "rules": {
+        "solid/reactivity": "off"
+      }
+    }
+  ]
+}

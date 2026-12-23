@@ -1,0 +1,182 @@
+import fsp from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { daemonArgs, main, USAGE } from "./cli.ts";
+import { resolveLayout } from "./layout.ts";
+
+const repo = path.resolve(import.meta.dirname, "..");
+
+describe("ren CLI", () => {
+  let root = "";
+  let pkgRoot = "";
+  let daemonRoot = "";
+
+  beforeEach(async () => {
+    root = await fsp.realpath(await fsp.mkdtemp(path.join(os.tmpdir(), "ren-cli-")));
+    pkgRoot = path.join(root, "lib/node_modules/renhq");
+    daemonRoot = path.join(pkgRoot, "node_modules/@renhq/daemon");
+    await fsp.mkdir(path.join(pkgRoot, "bin"), { recursive: true });
+    await fsp.mkdir(path.join(daemonRoot, "node_modules/@ren/cli"), { recursive: true });
+    await fsp.mkdir(path.join(daemonRoot, "node_modules/@ren/server/dist"), { recursive: true });
+    await fsp.writeFile(
+      path.join(pkgRoot, "package.json"),
+      JSON.stringify({ name: "renhq", version: "1.2.3" }),
+    );
+    await fsp.writeFile(
+      path.join(daemonRoot, "package.json"),
+      JSON.stringify({ name: "@renhq/daemon", version: "1.2.3" }),
+    );
+    await fsp.writeFile(
+      path.join(daemonRoot, "node_modules/@ren/cli/package.json"),
+      JSON.stringify({ version: "0.22.1" }),
+    );
+    await fsp.writeFile(
+      path.join(daemonRoot, "node_modules/@ren/server/dist/.ren-build"),
+      "0123456789ab\n2026-12-22T10:42:00.000Z\n",
+    );
+  });
+
+  afterEach(() => fsp.rm(root, { recursive: true, force: true }));
+
+  const capture = async (
+    argv: string[],
+    entry: string,
+    env: Record<string, string | undefined> = {},
+  ) => {
+    let stdout = "";
+    let stderr = "";
+    const code = await main(argv, {
+      entry,
+      env: { ...process.env, REN_DAEMON_BIN: undefined, ...env },
+      io: { out: (line) => (stdout += `${line}\n`), err: (line) => (stderr += `${line}\n`) },
+    });
+    return { code, stdout, stderr };
+  };
+
+  it("resolves an npm install to its bundled daemon and web build, and a checkout to its workspace", () => {
+    const packaged = resolveLayout(path.join(pkgRoot, "bin/ren.mjs"), {});
+    expect(packaged).toEqual({
+      mode: "package",
+      root: pkgRoot,
+      entry: path.join(pkgRoot, "bin/ren.mjs"),
+      version: "1.2.3",
+      daemon: [
+        process.execPath,
+        "--disable-warning=DEP0040",
+        path.join(daemonRoot, "bin/ren-daemon.mjs"),
+      ],
+      daemonManifest: path.join(daemonRoot, "node_modules/@ren/cli/package.json"),
+      daemonStamp: path.join(daemonRoot, "node_modules/@ren/server/dist/.ren-build"),
+      appSource: path.join(pkgRoot, "dist"),
+    });
+    const checkout = resolveLayout(path.join(repo, "server/cli.ts"), {
+      REN_DAEMON_BIN: " /stub/ren-daemon ",
+    });
+    expect(checkout).toMatchObject({
+      mode: "checkout",
+      root: repo,
+      daemon: ["/stub/ren-daemon"],
+      daemonManifest: path.join(repo, "packages/daemon/packages/cli/package.json"),
+      appSource: null,
+    });
+  });
+
+  it("prints renhq's version beside the bundled daemon's version and build", async () => {
+    const { code, stdout } = await capture(["--version"], path.join(pkgRoot, "bin/ren.mjs"));
+    expect(code).toBe(0);
+    expect(stdout).toBe("renhq 1.2.3 (daemon 0.22.1+0123456789ab)\n");
+  });
+
+  it("prints usage for no command, and fails with usage for an unknown one", async () => {
+    expect(await capture([], path.join(pkgRoot, "bin/ren.mjs"))).toEqual({
+      code: 0,
+      stdout: `${USAGE}\n`,
+      stderr: "",
+    });
+    expect(await capture(["start"], path.join(pkgRoot, "bin/ren.mjs"))).toEqual({
+      code: 2,
+      stdout: "",
+      stderr: `${USAGE}\n`,
+    });
+    const service = await capture(["service"], path.join(pkgRoot, "bin/ren.mjs"));
+    expect([service.code, service.stderr]).toEqual([
+      2,
+      "usage: ren service install|uninstall|restart|status\n",
+    ]);
+  });
+
+  it("defaults daemon commands to ren's daemon home unless the caller picks a target", () => {
+    expect(daemonArgs(["status", "--json"], "/s/daemon")).toEqual([
+      "daemon",
+      "status",
+      "--json",
+      "--home",
+      "/s/daemon",
+    ]);
+    expect(
+      daemonArgs(["config", "set", "daemon.listen", "127.0.0.1:6770", "--string"], "/s/daemon"),
+    ).toEqual([
+      "daemon",
+      "config",
+      "set",
+      "daemon.listen",
+      "127.0.0.1:6770",
+      "--string",
+      "--home",
+      "/s/daemon",
+    ]);
+    expect(daemonArgs(["run", "--", "--flag"], "/h")).toEqual([
+      "daemon",
+      "run",
+      "--home",
+      "/h",
+      "--",
+      "--flag",
+    ]);
+    expect(daemonArgs(["status", "--home=/other"], "/h")).toEqual([
+      "daemon",
+      "status",
+      "--home=/other",
+    ]);
+    expect(daemonArgs(["status", "--host", "box:6768"], "/h")).toEqual([
+      "daemon",
+      "status",
+      "--host",
+      "box:6768",
+    ]);
+    expect(daemonArgs(["stop", "--help"], "/h")).toEqual(["daemon", "stop", "--help"]);
+    expect(daemonArgs([], "/h")).toEqual(["daemon"]);
+    expect(daemonArgs(["--json", "status"], "/h")).toEqual([
+      "daemon",
+      "--json",
+      "status",
+      "--home",
+      "/h",
+    ]);
+    expect(daemonArgs(["--json"], "/h")).toEqual(["daemon", "--json"]);
+  });
+
+  it("passes daemon commands through to ren-daemon with ren's state dir and its exit code", async () => {
+    const stub = path.join(root, "ren-daemon");
+    const log = path.join(root, "calls.log");
+    await fsp.writeFile(
+      stub,
+      `#!/bin/sh\nprintf '%s|%s\\n' "$REN_STATE_DIR" "$*" >> "${log}"\nexit 3\n`,
+      { mode: 0o755 },
+    );
+    const state = path.join(root, "state");
+    const { code } = await capture(
+      ["daemon", "status", "--json"],
+      path.join(pkgRoot, "bin/ren.mjs"),
+      {
+        REN_DAEMON_BIN: stub,
+        REN_STATE_DIR: state,
+      },
+    );
+    expect(code).toBe(3);
+    expect(await fsp.readFile(log, "utf8")).toBe(
+      `${state}|daemon status --json --home ${path.join(state, "daemon")}\n`,
+    );
+  });
+});

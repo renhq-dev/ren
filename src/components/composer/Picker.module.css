@@ -1,0 +1,264 @@
+.trigger {
+  height: 32px;
+  padding: 0 9px 0 8px;
+  border-radius: var(--radius-full);
+  gap: var(--gap-inline);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.trigger:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+button.triggerModel {
+  --trigger-pad-end: 9px;
+  max-width: 260px;
+  color: var(--text-primary);
+}
+
+.triggerHarnessTag {
+  color: var(--text-muted);
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 100;
+  min-width: 0;
+}
+
+.triggerCompact {
+  max-width: 156px;
+}
+
+button.triggerOpen:not(:disabled, [aria-disabled="true"]),
+button.trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+button.triggerPending:not(:focus-visible) {
+  outline: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  outline-offset: -1px;
+}
+
+.triggerApplying .triggerLabel {
+  color: var(--text-secondary);
+}
+
+.spinnerSlot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.brandIcon {
+  flex-shrink: 0;
+  display: block;
+}
+
+.icon {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.trigger .icon {
+  color: currentColor;
+}
+
+.gaugeNeedle {
+  transform-box: view-box;
+  transform-origin: 12px 15px;
+}
+
+.trigger .gaugeNeedle {
+  transition: transform var(--dur-press) var(--ease-out);
+}
+
+.triggerLabel {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.popover {
+  width: min(304px, calc(100% - 16px));
+}
+
+.popoverCompact {
+  width: min(216px, calc(100% - 16px));
+}
+
+.popoverWide {
+  width: min(336px, calc(100% - 16px));
+}
+
+.profileTop {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.profileName {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 60%;
+  flex-shrink: 0;
+}
+
+.profileTarget {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.profileDesc {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-muted);
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container composer-toolbar (max-width: 574px) {
+  .triggerCompact {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .triggerCompact .triggerLabel {
+    display: none;
+  }
+}
+
+@container composer-toolbar (max-width: 518px) {
+  .triggerHarnessTag {
+    display: none;
+  }
+
+  button.triggerModel {
+    --trigger-pad-end: 7px;
+    padding: 0 7px 0 6px;
+    gap: var(--space-1);
+  }
+}
+
+@container composer-toolbar (max-width: 390px) {
+  button.triggerModel {
+    --trigger-pad-end: 5px;
+    padding: 0 5px 0 4px;
+  }
+
+  .triggerModel .triggerAccountTag {
+    display: none;
+  }
+
+  .triggerCompact {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+@container composer-toolbar (max-width: 310px) {
+  button.triggerModel {
+    position: relative;
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .triggerModel .triggerLabel {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .triggerCompact::before {
+    inset: calc(50% - 22px) -2px;
+  }
+
+  @container composer-toolbar (max-width: 390px) {
+    .triggerCompact::before {
+      inset: calc(50% - 22px) -1px;
+    }
+  }
+
+  @container composer-toolbar (max-width: 574px) {
+    button.triggerModel {
+      margin-right: calc(9px - var(--trigger-pad-end));
+    }
+
+    button.triggerModel::before {
+      right: calc(var(--trigger-pad-end) - 9px);
+    }
+
+    .triggerReasoning {
+      margin-inline: 2px;
+    }
+
+    .triggerReasoning::before {
+      inset: calc(50% - 22px) -4px;
+    }
+
+    .triggerReasoning .icon,
+    .triggerReasoning .spinnerSlot {
+      width: 19.5px;
+      height: 19.5px;
+      stroke-width: 1.5;
+      translate: 0 -0.4px;
+    }
+  }
+
+  @container composer-toolbar (max-width: 390px) {
+    button.triggerModel {
+      margin-right: calc(8px - var(--trigger-pad-end));
+    }
+
+    button.triggerModel::before {
+      right: calc(var(--trigger-pad-end) - 8px);
+    }
+
+    .triggerReasoning::before {
+      inset: calc(50% - 22px) -3px;
+    }
+  }
+
+  @container composer-toolbar (max-width: 310px) {
+    button.triggerModel {
+      margin-right: 0;
+    }
+
+    button.triggerModel::before {
+      right: 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger .gaugeNeedle {
+    transition: none;
+  }
+}

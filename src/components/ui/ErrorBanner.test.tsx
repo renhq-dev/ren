@@ -1,0 +1,101 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ErrorBanner } from "./States";
+
+let dispose: (() => void) | null = null;
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.innerHTML = "";
+});
+
+const banner = () => document.querySelector<HTMLElement>('[role="alert"]');
+const buttons = () => [...(banner()?.querySelectorAll("button") ?? [])];
+
+describe("ErrorBanner", () => {
+  it("dismisses with a × alone when there's no verb to offer", () => {
+    const [error, setError] = createSignal<string | null>("Couldn't save the profile.");
+    dispose = render(
+      () => <ErrorBanner message={error()} onDismiss={() => setError(null)} />,
+      document.body,
+    );
+    expect(
+      buttons().map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Dismiss"]);
+    expect(buttons()[0].textContent).toBe("");
+    buttons()[0].click();
+    expect(error()).toBeNull();
+    expect(banner()).toBeNull();
+  });
+
+  it("keeps a Retry pill beside a × that hides a load error until it changes or clears", () => {
+    const [error, setError] = createSignal<string | null>("Couldn't load usage.");
+    const retry = vi.fn();
+    dispose = render(
+      () => <ErrorBanner message={error()} action="Retry" dismissible onAction={retry} />,
+      document.body,
+    );
+    expect(
+      buttons().map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Retry", "Dismiss"]);
+    buttons()[0].click();
+    expect(retry).toHaveBeenCalledTimes(1);
+
+    buttons()[1].click();
+    expect(banner()).toBeNull();
+    setError("Couldn't load usage. Timed out.");
+    expect(banner()?.textContent).toContain("Timed out");
+
+    buttons()[1].click();
+    setError(null);
+    setError("Couldn't load usage. Timed out.");
+    expect(banner()).not.toBeNull();
+  });
+
+  it("shows again for a message it already hid once another message came between", () => {
+    const [error, setError] = createSignal<string | null>("Request timed out");
+    dispose = render(
+      () => <ErrorBanner message={error()} action="Retry" dismissible onAction={() => {}} />,
+      document.body,
+    );
+    buttons()[1].click();
+    setError("Not connected");
+    setError("Request timed out");
+    expect(banner()?.textContent).toContain("Request timed out");
+  });
+
+  it("shows an action failure that reuses a dismissed load error's text", () => {
+    const [actionError, setActionError] = createSignal<string | null>(null);
+    const loadError = "Request timed out";
+    dispose = render(
+      () => (
+        <ErrorBanner
+          message={actionError() ?? loadError}
+          action={actionError() ? undefined : "Retry"}
+          dismissible
+          onAction={() => {}}
+          onDismiss={() => actionError() && setActionError(null)}
+        />
+      ),
+      document.body,
+    );
+    buttons()[1].click();
+    expect(banner()).toBeNull();
+    setActionError("Request timed out");
+    expect(banner()?.textContent).toBe("Request timed out");
+    expect(
+      buttons().map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Dismiss"]);
+  });
+
+  it("stays put without a × when nothing else could bring Retry back", () => {
+    dispose = render(
+      () => (
+        <ErrorBanner message="Couldn't load earlier messages." action="Retry" onAction={() => {}} />
+      ),
+      document.body,
+    );
+    expect(buttons().map((button) => button.textContent)).toEqual(["Retry"]);
+  });
+});

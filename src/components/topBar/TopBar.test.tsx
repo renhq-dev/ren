@@ -1,0 +1,323 @@
+import { createSignal, type JSX } from "solid-js";
+import { render } from "solid-js/web";
+import type { RenAgent } from "@ren/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DraftDetails } from "../../lib/threads/newThreadSidebar";
+import { resolveTopBar } from "../../lib/shell/layout";
+import { TopBar } from "./TopBar";
+import { TopChrome } from "./TopChrome";
+import { FloatingNotice, NoticeAction } from "../ui/States";
+import { stubMatchMedia } from "../../test/domStubs";
+
+type TopBarProps = Parameters<typeof TopBar>[0];
+const thread = {
+  id: "aaaaaaaa-1111-4111-8111-111111111111",
+  title: "Ship the release",
+  provider: "codex",
+  status: "idle",
+  labels: {},
+  pendingPermissions: [],
+} as unknown as RenAgent;
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+const calls = {
+  toggleLeftSidebar: vi.fn(),
+  openNewThread: vi.fn(),
+  selectThread: vi.fn(),
+  openTerminals: vi.fn(),
+  setBarPopoverOpen: vi.fn(),
+};
+
+beforeEach(() => {
+  stubMatchMedia();
+  for (const c of Object.values(calls)) c.mockClear();
+  host = document.createElement("div");
+  document.body.append(host);
+});
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+function mount(scene: {
+  isMobile?: boolean;
+  leftSidebarVisible?: boolean;
+  thread?: RenAgent | null;
+  pendingThread?: RenAgent | null;
+  newThreadOpen?: boolean;
+  draft?: DraftDetails | null;
+  rightSidebarSlot?: boolean;
+  parent?: { id: string; title: string } | null;
+  returnTarget?: { id: string; title: string } | null;
+  onWheelForward?: ((e: WheelEvent) => void) | null;
+  notice?: () => JSX.Element;
+}) {
+  const isMobile = scene.isMobile ?? true;
+  const leftSidebarVisible = scene.leftSidebarVisible ?? false;
+  const rightSidebarSlot = scene.rightSidebarSlot ?? false;
+  const parent = scene.parent ?? null;
+  const [newThreadOpen, setDraftOpen] = createSignal(scene.newThreadOpen ?? false);
+  const [draft, setDraft] = createSignal<DraftDetails | null>(scene.draft ?? null);
+  const [returnTarget, setReturnTarget] = createSignal(
+    scene.returnTarget === undefined ? parent : scene.returnTarget,
+  );
+  const [selected, setSelected] = createSignal(scene.thread ?? null);
+  const [pending, setPending] = createSignal(scene.pendingThread ?? null);
+  const props = {
+    get bar() {
+      return resolveTopBar({
+        isMobile,
+        leftSidebarVisible,
+        rightSidebarSlot,
+        hasThread: (selected() ?? pending()) !== null,
+        isSubagent: parent !== null,
+        hasReturn: returnTarget() !== null,
+      });
+    },
+    layout: {
+      isMobile: () => isMobile,
+      leftSidebarOpen: () => leftSidebarVisible,
+      leftSidebarVisible: () => leftSidebarVisible,
+      rightSidebarDockable: () => false,
+      toggleLeftSidebar: calls.toggleLeftSidebar,
+      barPopover: () => null,
+      setBarPopoverOpen: calls.setBarPopoverOpen,
+    },
+    navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
+    details: { host: () => null, remote: () => false, draft, view: {}, activity: {} },
+    held: false,
+    afterSwitch: (run: () => void) => run(),
+    isSubagent: parent !== null,
+    parentTitle: parent?.title ?? null,
+    get newThreadOpen() {
+      return newThreadOpen();
+    },
+    get hasRightSidebarContent() {
+      return selected() !== null || newThreadOpen() || draft() !== null;
+    },
+    get thread() {
+      return selected();
+    },
+    get pendingThread() {
+      return pending();
+    },
+    get returnTarget() {
+      return returnTarget();
+    },
+    sidebarState: {},
+    sameWorktreeThreads: [],
+    recentThreads: [],
+    hasTerminals: false,
+    threadActions: {},
+    onFindInThread: () => {},
+    onOpenTerminals: calls.openTerminals,
+    onWheelForward: scene.onWheelForward ?? null,
+    get notice() {
+      return scene.notice?.();
+    },
+  } as unknown as TopBarProps;
+  dispose = render(() => <TopBar {...props} />, host);
+  return { setReturnTarget, setSelected, setPending, setDraftOpen, setDraft };
+}
+const cluster = (i: 0 | 2) => host.querySelector("header")!.children[i];
+const buttons = (i: 0 | 2) =>
+  [...cluster(i).querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+
+describe("TopBar & TopChrome", () => {
+  it("groups phone capsules, routes actions, keeps starting title inert until ready, and keeps Details mounted across Send handoff", () => {
+    const carriedDraft = {
+      projectId: "p1",
+      projectLabel: "ren",
+      worktreeBase: "main",
+      location: null,
+      workspace: null,
+    } as unknown as DraftDetails;
+    const starting = { ...thread, status: "initializing" } as RenAgent;
+    const scene = mount({ newThreadOpen: true, draft: carriedDraft });
+    const rightSidebarBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Open right sidebar"]',
+    )!;
+    expect([buttons(0), buttons(2)]).toEqual([
+      ["Open left sidebar"],
+      ["Terminals", "Open right sidebar"],
+    ]);
+
+    scene.setDraftOpen(false);
+    scene.setPending(starting);
+    const titleSlot = host
+      .querySelector<HTMLElement>('button[aria-label="Actions for Ship the release"]')!
+      .closest("header > div:nth-child(2)") as HTMLElement & { inert: boolean };
+    expect([
+      host.querySelector('button[aria-label="Open right sidebar"]') === rightSidebarBtn,
+      titleSlot.inert,
+    ]).toEqual([true, true]);
+
+    scene.setSelected(starting);
+    scene.setPending(null);
+    scene.setDraft(null);
+    expect([
+      host.querySelector('button[aria-label="Open right sidebar"]') === rightSidebarBtn,
+      titleSlot.inert,
+    ]).toEqual([true, false]);
+
+    host.querySelector<HTMLButtonElement>('button[aria-label="Open left sidebar"]')!.click();
+    host.querySelector<HTMLButtonElement>('button[aria-label="Terminals"]')!.click();
+    host.querySelector<HTMLButtonElement>('button[aria-label="Open right sidebar"]')!.click();
+    expect([
+      calls.toggleLeftSidebar.mock.calls.length,
+      calls.openTerminals.mock.calls.length,
+      calls.setBarPopoverOpen.mock.calls,
+    ]).toEqual([1, 1, [["rightSidebar", true]]]);
+  });
+
+  it("seats a notice in the free phone center with a working Retry, and gives the center back to the title", () => {
+    const retry = vi.fn();
+    const scene = mount({
+      newThreadOpen: true,
+      notice: () => (
+        <FloatingNotice
+          inline
+          danger
+          action={
+            <NoticeAction danger onClick={retry}>
+              Retry
+            </NoticeAction>
+          }
+        >
+          Disconnected
+        </FloatingNotice>
+      ),
+    });
+    const notice = host.querySelector<HTMLElement>('header > div:nth-child(2) > [role="alert"]')!;
+    const button = notice.querySelector("button")!;
+    for (let el: HTMLElement | null = button; el && el !== host; el = el.parentElement)
+      expect(Boolean(el.inert)).toBe(false);
+    button.click();
+    expect(retry).toHaveBeenCalledTimes(1);
+
+    scene.setPending(thread);
+    expect([
+      host.querySelector('[role="alert"]'),
+      host.querySelector('button[aria-label="Actions for Ship the release"]') !== null,
+    ]).toEqual([null, true]);
+  });
+
+  it("handles return × priority, restores focus after unmount, and shows parent suffix for subagents", async () => {
+    const scene = mount({
+      thread,
+      parent: { id: "parent", title: "Plan" },
+      returnTarget: { id: "origin", title: "Captain" },
+    });
+    expect(
+      host.querySelector('button[aria-label="Actions for Ship the release"]')?.textContent,
+    ).toBe("Ship the releasein Plan");
+    calls.selectThread.mockImplementationOnce(() => {
+      scene.setReturnTarget(null);
+      scene.setSelected({ ...thread, id: "origin", title: "Captain" } as RenAgent);
+    });
+    const back = host.querySelector<HTMLButtonElement>('button[aria-label="Back to Captain"]')!;
+    back.focus();
+    back.click();
+    expect(calls.selectThread).toHaveBeenCalledWith("origin");
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Actions for Captain");
+  });
+
+  it("renders desktop return × inside TopChrome outside TopBar and tracks docked/alone attributes", () => {
+    const [rightSidebarSlot, setRightSidebarSlot] = createSignal(true);
+    const [rightSidebarDockable, setRightSidebarDockable] = createSignal(true);
+    const [hasRightSidebarContent, setHasRightSidebarContent] = createSignal(true);
+    const [returnTarget, setReturnTarget] = createSignal<{ id: string; title: string } | null>({
+      id: "origin",
+      title: "Captain",
+    });
+    dispose = render(
+      () => (
+        <TopChrome
+          {...({
+            layout: {
+              refs: { chrome: () => {} },
+              leftSidebarOpen: () => true,
+              rightSidebarSlot,
+              rightSidebarDockable,
+              toggleLeftSidebar: calls.toggleLeftSidebar,
+              toggleRightSidebar: vi.fn(),
+              barPopover: () => null,
+              setBarPopoverOpen: calls.setBarPopoverOpen,
+            },
+            navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
+            details: {
+              host: () => null,
+              remote: () => false,
+              draft: () => null,
+              view: {},
+              activity: {},
+            },
+            held: false,
+            afterSwitch: (run: () => void) => run(),
+            newThreadOpen: false,
+            get hasRightSidebarContent() {
+              return hasRightSidebarContent();
+            },
+            thread,
+            get returnTarget() {
+              return returnTarget();
+            },
+            sameWorktreeThreads: [],
+            recentThreads: [],
+            hasTerminals: false,
+            onOpenQuickSwitcher: () => {},
+            onOpenTerminals: calls.openTerminals,
+            onOpenSettings: () => {},
+            onClick: () => {},
+          } as unknown as Parameters<typeof TopChrome>[0])}
+        />
+      ),
+      host,
+    );
+    const unit = () =>
+      host
+        .querySelector('button[aria-label="Back to Captain"]')!
+        .closest("[data-chrome-side]") as HTMLElement;
+    expect([unit().hasAttribute("data-docked"), unit().hasAttribute("data-alone")]).toEqual([
+      true,
+      false,
+    ]);
+    setRightSidebarSlot(false);
+    setHasRightSidebarContent(false);
+    setRightSidebarDockable(false);
+    expect([unit().hasAttribute("data-docked"), unit().hasAttribute("data-alone")]).toEqual([
+      false,
+      true,
+    ]);
+    setReturnTarget(null);
+    expect(host.querySelector('button[aria-label="Back to Captain"]')).toBeNull();
+  });
+
+  it("forwards wheel events from TopBar only under macOS shell while preserving drag-region attribute", () => {
+    const forward = vi.fn();
+    delete document.documentElement.dataset.shell;
+    mount({ isMobile: false, thread, onWheelForward: forward });
+    host
+      .querySelector("header")!
+      .dispatchEvent(new WheelEvent("wheel", { deltaY: 60, bubbles: true, cancelable: true }));
+    expect(forward).not.toHaveBeenCalled();
+    expect(host.querySelector("header")!.getAttribute("data-tauri-drag-region")).toBeNull();
+
+    dispose?.();
+    document.documentElement.dataset.shell = "macos";
+    try {
+      mount({ isMobile: false, thread, onWheelForward: forward });
+      const header = host.querySelector("header")!;
+      expect(header.getAttribute("data-tauri-drag-region")).toBe("deep");
+      header.dispatchEvent(
+        new WheelEvent("wheel", { deltaY: 60, bubbles: true, cancelable: true }),
+      );
+      expect(forward).toHaveBeenCalledTimes(1);
+    } finally {
+      delete document.documentElement.dataset.shell;
+    }
+  });
+});

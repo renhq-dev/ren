@@ -1,0 +1,352 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createArmConfirm } from "../../lib/interaction/confirm";
+import { SHARED_HOVER_CHANNEL } from "../../lib/interaction/linkPreview";
+import { dismissActiveTooltips } from "../../lib/interaction/tooltip";
+import { bindOverlay } from "../../lib/interaction/overlay";
+import { Button } from "./Button";
+import { TooltipHost } from "./TooltipHost";
+import { stubMatchMedia } from "../../test/domStubs";
+
+interface FakeAnimation {
+  el: Element;
+  frames: Keyframe[] | Record<string, unknown>;
+  options: KeyframeAnimationOptions;
+  currentTime: number | null;
+  onfinish: (() => void) | null;
+  canceled: boolean;
+  finish: () => void;
+}
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+let media: Record<string, boolean>;
+let animations: FakeAnimation[];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  media = {
+    "(any-hover: hover)": true,
+    "(any-pointer: fine)": true,
+    "(prefers-reduced-motion: reduce)": false,
+  };
+  animations = [];
+  stubMatchMedia((q) => media[q] ?? false);
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return (this.textContent ?? "").length * 10;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => 28);
+  Element.prototype.animate = function (this: Element, frames, options) {
+    const listeners: Record<string, (() => void)[]> = {};
+    const record: FakeAnimation = {
+      el: this,
+      frames: frames as Keyframe[] | Record<string, unknown>,
+      options: options as KeyframeAnimationOptions,
+      currentTime: 0,
+      onfinish: null,
+      canceled: false,
+      finish: () => {
+        record.onfinish?.();
+        listeners.finish?.forEach((r) => r());
+      },
+    };
+    animations.push(record);
+    return {
+      get currentTime() {
+        return record.currentTime;
+      },
+      set currentTime(v) {
+        record.currentTime = v;
+      },
+      get onfinish() {
+        return record.onfinish;
+      },
+      set onfinish(fn) {
+        record.onfinish = fn;
+      },
+      cancel: () => {
+        record.canceled = true;
+      },
+      addEventListener: (type: string, run: () => void) => (listeners[type] ??= []).push(run),
+    } as unknown as Animation;
+  };
+  host = document.createElement("div");
+  document.body.append(host);
+  dispose = render(() => <TooltipHost />, host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  SHARED_HOVER_CHANNEL.deactivate(() => {}, null);
+  Reflect.deleteProperty(Element.prototype, "animate");
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const trigger = (label: string, left: number, top = 400) => {
+  const b = document.createElement("button");
+  b.dataset.tooltip = label;
+  b.getBoundingClientRect = () => new DOMRect(left, top, 40, 40);
+  document.body.append(b);
+  return b;
+};
+const pointer = (type: string, el: Element, relatedTarget: Element | null, pointerType = "mouse") =>
+  el.dispatchEvent(new PointerEvent(type, { bubbles: true, relatedTarget, pointerType }));
+const move = (from: Element, to: Element) => {
+  pointer("pointerout", from, to);
+  pointer("pointerover", to, from);
+};
+const tip = () => document.querySelector<HTMLElement>('[role="tooltip"]');
+const positioner = () => tip()?.parentElement ?? null;
+const openCold = (el: Element) => {
+  pointer("pointerover", el, document.body);
+  vi.advanceTimersByTime(460);
+};
+
+describe("TooltipHost", () => {
+  it("opens after 420ms without gliding, glides warm neighbors, and cancels on distant jump or dismiss", () => {
+    const a = trigger("Search", 400);
+    const b = trigger("New thread", 440);
+    const far = trigger("Model", 760);
+    pointer("pointerover", a, document.body);
+    vi.advanceTimersByTime(419);
+    expect(tip()).toBeNull();
+    vi.advanceTimersByTime(41);
+    expect([
+      tip()?.dataset.state,
+      positioner()?.hasAttribute("data-glide"),
+      animations.length,
+    ]).toEqual(["open", false, 0]);
+
+    move(a, b);
+    expect([tip()?.textContent, positioner()?.hasAttribute("data-glide")]).toEqual([
+      "New thread",
+      true,
+    ]);
+    expect(animations.filter((an) => an.el === tip())).toEqual([]);
+
+    move(b, far);
+    expect([
+      positioner()?.hasAttribute("data-glide"),
+      tip()?.hasAttribute("data-instant"),
+      animations.every((an) => an.canceled),
+    ]).toEqual([false, true, true]);
+    dismissActiveTooltips();
+    expect(tip()).toBeNull();
+  });
+
+  it("ignores touch, snaps under reduced motion or coarse pointer, and follows live label edits without gliding", async () => {
+    const a = trigger("Search", 400);
+    const b = trigger("Copy path", 440);
+    pointer("pointerover", a, document.body, "touch");
+    vi.advanceTimersByTime(600);
+    expect(tip()).toBeNull();
+
+    openCold(a);
+    move(a, b);
+    b.dataset.tooltip = "Copied";
+    await vi.advanceTimersByTimeAsync(0);
+    expect([tip()?.textContent, positioner()?.hasAttribute("data-glide")]).toEqual([
+      "Copied",
+      false,
+    ]);
+
+    dismissActiveTooltips();
+    media["(prefers-reduced-motion: reduce)"] = true;
+    openCold(a);
+    move(a, b);
+    expect(positioner()?.hasAttribute("data-glide")).toBe(false);
+  });
+
+  it("gates pointerover and overflow layout reads during active scroll plus 150ms cooldown", () => {
+    const overflowEl = trigger("Long title", 400);
+    overflowEl.dataset.tooltipOverflow = "true";
+    const scrollWidthGetter = vi.spyOn(overflowEl, "scrollWidth", "get").mockReturnValue(200);
+    const clientWidthGetter = vi.spyOn(overflowEl, "clientWidth", "get").mockReturnValue(40);
+
+    window.dispatchEvent(new Event("scroll"));
+    pointer("pointerover", overflowEl, document.body);
+    vi.advanceTimersByTime(149);
+    pointer("pointerover", overflowEl, document.body);
+    vi.advanceTimersByTime(500);
+    expect(tip()).toBeNull();
+    expect(scrollWidthGetter).not.toHaveBeenCalled();
+    expect(clientWidthGetter).not.toHaveBeenCalled();
+
+    pointer("pointerover", overflowEl, document.body);
+    vi.advanceTimersByTime(460);
+    expect(tip()?.textContent).toBe("Long title");
+    expect(scrollWidthGetter).toHaveBeenCalled();
+  });
+
+  const pressEscape = () => {
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    document.body.dispatchEvent(event);
+    return event;
+  };
+  const focusByKeyboard = (el: HTMLElement) => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    el.focus();
+    vi.advanceTimersByTime(200);
+  };
+  const clip = (el: HTMLElement) => {
+    vi.spyOn(el, "scrollWidth", "get").mockReturnValue(200);
+    vi.spyOn(el, "clientWidth", "get").mockReturnValue(40);
+  };
+
+  it("spends Escape on an open tooltip before the overlay under it", () => {
+    const onClose = vi.fn();
+    const stop = render(() => {
+      bindOverlay({ modal: true, onClose });
+      return null;
+    }, host);
+    const a = trigger("Search", 400);
+    openCold(a);
+    expect(pressEscape().defaultPrevented).toBe(true);
+    expect([tip(), onClose.mock.calls.length]).toEqual([null, 0]);
+
+    pointer("pointerout", a, document.body);
+    pointer("pointerover", a, document.body);
+    vi.advanceTimersByTime(100);
+    pressEscape();
+    expect(onClose.mock.calls).toEqual([["escape"]]);
+    stop();
+  });
+
+  it("shows a disabled button's reason on hover and focus, and blocks every activation", () => {
+    const run = vi.fn();
+    const outer = vi.fn();
+    const submit = vi.fn((e: Event) => e.preventDefault());
+    const [blocked, setBlocked] = createSignal(true);
+    const form = document.createElement("form");
+    document.body.append(form);
+    form.addEventListener("click", outer);
+    form.addEventListener("submit", submit);
+    const stop = render(
+      () => (
+        <Button
+          type="submit"
+          disabled={blocked()}
+          data-tooltip="Reconnect before forking"
+          onClick={run}
+        >
+          Fork
+        </Button>
+      ),
+      form,
+    );
+    const button = form.querySelector("button")!;
+    button.getBoundingClientRect = () => new DOMRect(400, 400, 40, 40);
+    expect([button.disabled, button.getAttribute("aria-disabled")]).toEqual([false, "true"]);
+
+    openCold(button);
+    expect(tip()?.textContent).toBe("Reconnect before forking");
+    dismissActiveTooltips();
+    vi.advanceTimersByTime(1000);
+
+    focusByKeyboard(button);
+    expect([document.activeElement, tip()?.textContent]).toEqual([
+      button,
+      "Reconnect before forking",
+    ]);
+    expect(button.getAttribute("aria-describedby")).toBe(tip()?.id);
+
+    button.querySelector("span")!.click();
+    expect([run, outer, submit].map((fn) => fn.mock.calls.length)).toEqual([0, 0, 0]);
+
+    setBlocked(false);
+    expect([document.activeElement, button.hasAttribute("aria-disabled")]).toEqual([button, false]);
+    button.click();
+    expect([run, outer, submit].map((fn) => fn.mock.calls.length)).toEqual([1, 1, 1]);
+    stop();
+  });
+
+  it("explains a focused control without a hover device only after keyboard navigation", () => {
+    media["(any-hover: hover)"] = false;
+    const a = trigger("Reconnect before forking", 400);
+    a.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    a.focus();
+    vi.advanceTimersByTime(600);
+    expect(tip()).toBeNull();
+    a.blur();
+    focusByKeyboard(a);
+    expect(tip()?.textContent).toBe("Reconnect before forking");
+  });
+
+  it("closes a tooltip on the first Escape and cancels every armed confirmation on the next", () => {
+    const arms: ReturnType<typeof createArmConfirm>[] = [];
+    const stop = render(() => {
+      arms.push(
+        createArmConfirm({ onConfirm: () => {} }),
+        createArmConfirm({ onConfirm: () => {} }),
+      );
+      return null;
+    }, host);
+    for (const arm of arms) arm.arm("remove");
+    openCold(trigger("Search", 400));
+    pressEscape();
+    expect([tip(), ...arms.map((arm) => arm.isArmed("remove"))]).toEqual([null, true, true]);
+    pressEscape();
+    expect(arms.map((arm) => arm.isArmed("remove"))).toEqual([false, false]);
+    stop();
+  });
+
+  it("keeps a disabled button without a tooltip natively disabled", () => {
+    const stop = render(() => <Button disabled>Save</Button>, host);
+    const button = host.querySelector("button")!;
+    expect([button.disabled, button.hasAttribute("aria-disabled")]).toEqual([true, false]);
+    stop();
+  });
+
+  it("shows a focused button's clipped label, but not a fitting one, its wrapper's, or one that is expanded", () => {
+    const row = document.createElement("button");
+    const label = document.createElement("span");
+    label.dataset.tooltip = "A long thread title";
+    label.dataset.tooltipOverflow = "true";
+    label.getBoundingClientRect = () => new DOMRect(400, 400, 40, 20);
+    row.append(label);
+    const wrapper = document.createElement("div");
+    wrapper.dataset.tooltip = "Wrapper";
+    wrapper.append(row);
+    document.body.append(wrapper);
+
+    focusByKeyboard(row);
+    expect(tip()).toBeNull();
+
+    row.blur();
+    clip(label);
+    focusByKeyboard(row);
+    expect(tip()?.textContent).toBe("A long thread title");
+
+    row.blur();
+    expect(tip()).toBeNull();
+    row.setAttribute("aria-expanded", "true");
+    focusByKeyboard(row);
+    expect(tip()).toBeNull();
+  });
+
+  it("hides a clipped label inside an open popup's trigger, but keeps it inside an open disclosure", () => {
+    const row = document.createElement("button");
+    const label = document.createElement("span");
+    label.dataset.tooltip = "A long folder name";
+    label.dataset.tooltipOverflow = "true";
+    label.getBoundingClientRect = () => new DOMRect(400, 400, 40, 20);
+    clip(label);
+    row.append(label);
+    document.body.append(row);
+    row.setAttribute("aria-expanded", "true");
+    openCold(label);
+    expect(tip()?.textContent).toBe("A long folder name");
+
+    dismissActiveTooltips();
+    pointer("pointerout", label, document.body);
+    row.setAttribute("aria-haspopup", "listbox");
+    openCold(label);
+    expect(tip()).toBeNull();
+  });
+});

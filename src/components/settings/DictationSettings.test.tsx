@@ -1,0 +1,319 @@
+import { createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { SpeechModel } from "../../lib/settings/systemAdmin";
+import type { SystemStore } from "../../lib/settings/systemStore";
+import {
+  applyVoiceConfigUpdate,
+  GEMINI_BILLING_URL,
+  parseVoiceConfigUpdate,
+  redactVoiceConfig,
+  type StoredVoiceConfig,
+} from "../../lib/voice/voiceConfig";
+import { createVoiceConfigStore, type VoiceConfigStore } from "../../lib/voice/voiceConfigStore";
+import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
+
+const KEY = "AIzaTESTKEY0SUMA";
+const OUT_OF_CREDIT = "Gemini's API key is out of credit. Add credit in Google AI Studio.";
+const SAVED: StoredVoiceConfig = { engine: "gemini", gemini: { apiKey: KEY } };
+const server = {
+  outOfCredit: false,
+  testReply: {} as Record<string, unknown>,
+  loads: 0,
+  stored: SAVED,
+  failPut: false,
+  failGet: false,
+  writes: [] as string[],
+};
+const json = (body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+const fetchMock = async (url: string, init?: RequestInit) => {
+  if (url.endsWith("/test")) {
+    if (server.testReply.code === "quota") server.outOfCredit = true;
+    if (server.testReply.ok === true) server.outOfCredit = false;
+    return json(server.testReply);
+  }
+  if (init?.method === "PUT") {
+    server.writes.push("voice");
+    if (server.failPut)
+      return new Response(JSON.stringify({ error: "Couldn't write voice.json." }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      });
+    server.stored = applyVoiceConfigUpdate(
+      server.stored,
+      parseVoiceConfigUpdate(JSON.parse(typeof init.body === "string" ? init.body : "{}"))!,
+    );
+  } else {
+    server.loads += 1;
+    if (server.failGet)
+      return new Response(JSON.stringify({ error: "Voice settings are unavailable." }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" },
+      });
+  }
+  return json(redactVoiceConfig(server.stored, {}, server.outOfCredit));
+};
+
+let voice: VoiceConfigStore;
+const [hostFlag, setHostFlag] = createSignal<boolean | null>(null);
+const host = { refuse: null as string | null };
+const setDictationEnabled = vi.fn(async (enabled: boolean) => {
+  server.writes.push(`host:${enabled}`);
+  if (host.refuse) throw new Error(host.refuse);
+  setHostFlag(enabled);
+});
+const [models, setModels] = createSignal<readonly SpeechModel[] | null>(null);
+const speechModel = (id: string, patch: Partial<SpeechModel> = {}): SpeechModel => ({
+  id,
+  label: id,
+  description: "",
+  languages: ["en"],
+  downloadSizeBytes: 1000,
+  isDefault: false,
+  inUse: false,
+  status: "not_installed",
+  ...patch,
+});
+const systemStore = fakeStore<SystemStore>({
+  models,
+  pendingModels: () => new Set<string>(),
+  pendingDictation: () => null,
+  loaded: () => true,
+  loadError: () => null,
+  dictation: () => (hostFlag() === null ? null : { enabled: hostFlag()! }),
+  setDictationEnabled,
+});
+vi.mock("../../lib/voice/voiceConfigStore", async (load) => ({
+  ...(await load<object>()),
+  getVoiceConfigStore: () => voice,
+}));
+vi.mock("../../lib/settings/systemStore", async (load) => ({
+  ...(await load<object>()),
+  getSystemStore: () => systemStore,
+}));
+
+const { default: DictationSettings } = await import("./DictationSettings");
+const { dictationOff } = await import("../../lib/voice/hostDictation");
+const tick = () => new Promise((resolve) => setTimeout(resolve));
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await tick();
+};
+let view: MountedSettings | null = null;
+afterEach(() => {
+  view?.close();
+  view = null;
+  voice.dispose();
+  setHostFlag(null);
+  setModels(null);
+  host.refuse = null;
+  server.failPut = false;
+  server.failGet = false;
+  server.writes = [];
+  setDictationEnabled.mockClear();
+});
+
+const open = async (outOfCredit: boolean, stored: StoredVoiceConfig = SAVED) => {
+  server.outOfCredit = outOfCredit;
+  server.stored = stored;
+  server.loads = 0;
+  voice = createVoiceConfigStore({ fetch: fetchMock as never, onWake: () => () => {} });
+  await tick();
+  return (view = mountSettings((onRegisterCloseGuard) => (
+    <DictationSettings
+      client={{} as RenDaemonClient}
+      connected
+      onBack={() => {}}
+      onRegisterCloseGuard={onRegisterCloseGuard}
+      onRequestDialogClose={() => {}}
+    />
+  )));
+};
+const btn = (el: HTMLElement, text: string) =>
+  [...el.querySelectorAll("button")].find((b) => b.textContent === text);
+const choices = (el: HTMLElement) => [
+  ...el.querySelectorAll<HTMLInputElement>('input[name="voice-engine"]'),
+];
+const toggle = (el: HTMLElement, text: string) =>
+  [...el.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((b) =>
+    b.textContent?.startsWith(text),
+  )!;
+const modelField = (el: HTMLElement) => el.querySelector<HTMLInputElement>("#voice-gemini-model");
+const billingLinks = (el: HTMLElement) =>
+  [...el.querySelectorAll<HTMLAnchorElement>("a")].filter((a) => a.href === GEMINI_BILLING_URL);
+
+describe("DictationSettings", () => {
+  it("tracks Gemini quota error and passing Test across reloads with AI Studio billing links", async () => {
+    const { container } = await open(false);
+    server.testReply = { ok: false, error: OUT_OF_CREDIT, code: "quota" };
+    btn(container, "Test")!.click();
+    await settle();
+    expect([
+      container.textContent?.includes(OUT_OF_CREDIT),
+      billingLinks(container).length,
+    ]).toEqual([true, 2]);
+    server.testReply = { ok: true, model: "gemini-transcribe-live-1", latencyMs: 42 };
+    btn(container, "Test")!.click();
+    await settle();
+    expect([
+      container.textContent?.includes("Connected to gemini-transcribe-live-1"),
+      billingLinks(container).length,
+    ]).toEqual([true, 0]);
+  });
+
+  it("uses one radio group for Gemini/Host/Off, guards unavailable state, and commits or discards dirty drafts", async () => {
+    setHostFlag(true);
+    server.failGet = true;
+    const failed = await open(false, SAVED);
+    expect(choices(failed.container).map((i) => i.disabled)).toEqual([true, true, true]);
+    server.failGet = false;
+    btn(failed.container, "Retry")!.click();
+    await settle();
+    expect(choices(failed.container).map((i) => i.disabled)).toEqual([false, false, false]);
+    expect(failed.container.querySelector('[role="switch"]')).toBeNull();
+
+    choices(failed.container)[1].click();
+    await tick();
+    expect(failed.container.textContent).toContain("Unsaved");
+    btn(failed.container, "Discard")!.click();
+    await tick();
+    expect([choices(failed.container)[0].checked, btn(failed.container, "Save")]).toEqual([
+      true,
+      undefined,
+    ]);
+  });
+
+  it("stays calm while setting up Gemini, warns once it is saved without a key, and keeps Off disabled until host flag is known", async () => {
+    const unknown = await open(false, { engine: "host" });
+    expect(choices(unknown.container)[2].disabled).toBe(true);
+    choices(unknown.container)[0].click();
+    await tick();
+    expect(unknown.container.textContent).toContain("Falls back to Host");
+    expect(unknown.container.textContent).not.toContain("No key yet");
+    view?.close();
+    voice.dispose();
+
+    const saved = await open(false, { engine: "gemini" });
+    expect(saved.container.textContent).toContain("No key yet, so dictation uses Host");
+    view?.close();
+    voice.dispose();
+
+    setHostFlag(false);
+    const off = await open(false, { engine: "gemini" });
+    expect(off.container.textContent).toContain(
+      "No key yet, and host dictation is off, so dictation won't work",
+    );
+    expect(dictationOff()).toBe(false);
+  });
+
+  it("writes host flag before voice.json, stops on daemon error, and stays dirty if voice.json fails", async () => {
+    setHostFlag(true);
+    host.refuse = "read-only";
+    const { container } = await open(false, SAVED);
+    choices(container)[2].click();
+    await tick();
+    btn(container, "Save")!.click();
+    await settle();
+    expect([
+      server.writes,
+      server.stored.engine,
+      container.textContent?.includes("read-only"),
+    ]).toEqual([["host:false"], "gemini", true]);
+
+    host.refuse = null;
+    server.failPut = true;
+    server.writes = [];
+    btn(container, "Save")!.click();
+    await settle();
+    expect([
+      server.writes,
+      container.textContent?.includes("Couldn't write voice.json."),
+      container.textContent?.includes("Unsaved"),
+    ]).toEqual([["host:false", "voice"], true, true]);
+    btn(container, "Discard")!.click();
+    await tick();
+    expect(choices(container)[0].checked).toBe(true);
+  });
+
+  it("saves switching off Gemini even with an invalid hidden key, and surfaces inline field validation", async () => {
+    setHostFlag(true);
+    const { container } = await open(false, SAVED);
+    const key = container.querySelector<HTMLInputElement>("#voice-gemini-key")!;
+    expect(modelField(container)).toBeNull();
+    toggle(container, "Advanced").click();
+    await tick();
+    const model = modelField(container)!;
+    key.value = "has spaces";
+    key.dispatchEvent(new Event("input", { bubbles: true }));
+    model.value = "bad model";
+    model.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    expect([key.getAttribute("aria-describedby"), model.getAttribute("aria-describedby")]).toEqual([
+      "voice-gemini-key-error",
+      "voice-gemini-model-error",
+    ]);
+    choices(container)[2].click();
+    await tick();
+    btn(container, "Save")!.click();
+    await settle();
+    expect([server.writes, server.stored.engine, btn(container, "Save")]).toEqual([
+      ["host:false", "voice"],
+      "host",
+      undefined,
+    ]);
+  });
+
+  it("opens Advanced for a saved custom model, and keeps an invalid model in view until it is fixed", async () => {
+    const custom = await open(false, {
+      engine: "gemini",
+      gemini: { apiKey: KEY, model: "gemini-live-custom" },
+    });
+    expect(modelField(custom.container)?.value).toBe("gemini-live-custom");
+    view?.close();
+    voice.dispose();
+
+    setHostFlag(true);
+    const { container } = await open(false, SAVED);
+    toggle(container, "Advanced").click();
+    await tick();
+    const type = async (value: string) => {
+      const field = modelField(container)!;
+      field.value = value;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      await tick();
+    };
+    await type("bad model");
+    toggle(container, "Advanced").click();
+    await tick();
+    expect(modelField(container)).not.toBeNull();
+    choices(container)[1].click();
+    await tick();
+    choices(container)[0].click();
+    await tick();
+    expect(modelField(container)?.value).toBe("bad model");
+    await type("good-model");
+    expect(modelField(container)?.value).toBe("good-model");
+  });
+
+  it("shows only relevant local models under Host, with the rest one click away", async () => {
+    setHostFlag(true);
+    setModels([speechModel("Absent"), speechModel("Chosen", { inUse: true })]);
+    const { container } = await open(false, { engine: "host" });
+    const downloads = () =>
+      [...container.querySelectorAll('button[aria-label^="Download "]')].map((b) =>
+        b.getAttribute("aria-label"),
+      );
+    expect(downloads()).toEqual(["Download Chosen"]);
+    toggle(container, "Other local models (1)").click();
+    await tick();
+    expect(downloads()).toEqual(["Download Chosen", "Download Absent"]);
+
+    setModels([speechModel("Absent"), speechModel("Another")]);
+    await tick();
+    expect(downloads()).toEqual(["Download Absent", "Download Another"]);
+    expect(toggle(container, "Other local models")).toBeUndefined();
+  });
+});

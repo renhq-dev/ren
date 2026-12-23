@@ -1,0 +1,588 @@
+@layer primitives {
+  .popover {
+    composes: onGlass from "../../styles/material.module.css";
+    composes: glassSmoked from "../../styles/material.module.css";
+    --edge-fade-surface: var(--bg-raised);
+    position: absolute;
+    z-index: var(--z-raised);
+    display: flex;
+    flex-direction: column;
+    padding: 1px;
+    border-radius: var(--radius-xl);
+    corner-shape: var(--corner-shape, round);
+    border: 0;
+    transform: translateY(var(--popover-shift, 4px)) scale(0.97);
+    transform-origin: var(--popover-origin, center);
+    will-change: transform;
+    pointer-events: none;
+  }
+
+  .popoverFixed {
+    position: fixed;
+  }
+
+  .popoverGlass {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    corner-shape: inherit;
+    background: var(--glass-smoked-bg);
+    -webkit-backdrop-filter: var(--glass-smoked-blur);
+    backdrop-filter: var(--glass-smoked-blur);
+    opacity: 0;
+    will-change: opacity;
+    pointer-events: none;
+  }
+
+  .popoverBody {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: calc(var(--radius-xl) - 1px);
+    corner-shape: inherit;
+    opacity: 0;
+    will-change: opacity;
+  }
+
+  .popover::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid transparent;
+    border-radius: inherit;
+    corner-shape: inherit;
+    box-shadow: var(--shadow-popover-drop), var(--glass-bevel-smoked);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .popover::after {
+    --glass-rim-inset: 0px;
+    --glass-rim-edge: var(--glass-edge);
+    opacity: 0;
+    transition: none;
+  }
+
+  .popoverRim {
+    composes: sheenRim from "../../styles/material.module.css";
+    composes: sheenSmoked from "../../styles/material.module.css";
+    --glass-rim-inset: 0px;
+    z-index: 0;
+    opacity: 0;
+  }
+
+  .popover[data-popover-exiting="true"] {
+    pointer-events: none !important;
+    transition: transform var(--dur-exit) var(--ease-out);
+  }
+
+  .popover[data-popover-exiting="true"] * {
+    pointer-events: none !important;
+  }
+
+  .popover[data-popover-exiting="true"] > .popoverGlass,
+  .popover[data-popover-exiting="true"] > .popoverBody,
+  .popover[data-popover-exiting="true"]::before,
+  .popover[data-popover-exiting="true"]::after {
+    transition: opacity var(--dur-exit) var(--ease-exit);
+  }
+
+  .popover[data-popover-exiting="true"] > .popoverRim {
+    transition:
+      --go var(--dur-morph) ease,
+      opacity var(--dur-exit) var(--ease-exit);
+  }
+
+  .popover[data-state="open"] {
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+    transition: transform var(--dur-popover) var(--ease-out);
+  }
+
+  .popover[data-motion="fade"] {
+    transform: none;
+  }
+
+  .popover[data-state="open"] > .popoverGlass,
+  .popover[data-state="open"] > .popoverBody,
+  .popover[data-state="open"]::before,
+  .popover[data-state="open"]::after {
+    opacity: 1;
+    transition: opacity var(--dur-popover) var(--ease-out);
+  }
+
+  .popover[data-state="open"] > .popoverRim {
+    opacity: 1;
+    transition:
+      --go var(--dur-morph) ease,
+      opacity var(--dur-popover) var(--ease-out);
+  }
+
+  .host {
+    --scrim-enter: var(--dur-popover) var(--ease-out);
+    --scrim-exit: var(--dur-modal-exit) var(--ease-exit);
+    position: fixed;
+    top: var(--vv-top, 0px);
+    left: 0;
+    right: 0;
+    height: var(--vv-height, 100dvh);
+    z-index: var(--z-dialog);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-4);
+    pointer-events: none;
+  }
+
+  .host[inert][data-state="open"] {
+    z-index: calc(var(--z-dialog) - 1);
+  }
+
+  .hostSheet {
+    --scrim-enter: var(--dur-drawer) var(--ease-drawer);
+    --scrim-exit: var(--dur-drawer) var(--ease-drawer);
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .host[data-exit="promote"] {
+    --scrim-exit: 200ms var(--ease-exit);
+  }
+
+  .scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--bg-scrim);
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity;
+    transition: opacity var(--scrim-exit);
+  }
+
+  .scrim[data-state="open"] {
+    opacity: 1;
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+    transition: opacity var(--scrim-enter);
+  }
+
+  .host:not([inert]):not([aria-hidden="true"]) > :is(.scrim, .panel) {
+    pointer-events: auto;
+  }
+
+  .panel {
+    --dialog-tone: var(--bg-raised);
+    --edge-fade-surface: var(--dialog-tone);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid transparent;
+    background:
+      linear-gradient(var(--dialog-tone), var(--dialog-tone)) padding-box,
+      var(--glass-rim-smoked) border-box var(--window-edge);
+    outline: none;
+    pointer-events: none;
+  }
+
+  .toneCanvas {
+    --dialog-tone: var(--bg-canvas);
+  }
+
+  .toneSurface {
+    --dialog-tone: var(--bg-surface);
+  }
+
+  .panel:not(.panelLayered)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-raised);
+    border-radius: calc(var(--radius-xl) - 1px);
+    corner-shape: inherit;
+    box-shadow: var(--glass-bevel-smoked);
+    pointer-events: none;
+  }
+
+  .panel[data-state="open"] {
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  .content {
+    display: contents;
+  }
+
+  .focusEdge {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .modal {
+    width: min(var(--dialog-w, 560px), calc(100vw - 32px));
+    height: var(--dialog-h, auto);
+    max-height: calc(var(--vv-height, 100dvh) - 48px);
+    border-radius: var(--radius-xl);
+    corner-shape: var(--corner-shape, round);
+    box-shadow: var(--shadow-window);
+    transform: translateY(6px) scale(0.98);
+    will-change: transform;
+    transition:
+      opacity var(--dur-modal-exit) var(--ease-exit),
+      transform var(--dur-modal-exit) var(--ease-out);
+  }
+
+  .modal:not(.panelLayered) {
+    opacity: 0;
+    will-change: transform, opacity;
+  }
+
+  .modalGlint {
+    display: none;
+  }
+
+  @media (min-width: 768px) and (any-hover: hover) {
+    .modalGlint {
+      --go: 0;
+      --gx: 50%;
+      --gy: 50%;
+      display: block;
+      position: absolute;
+      inset: 0;
+      z-index: var(--z-raised);
+      padding: 1px;
+      border-radius: calc(var(--radius-xl) - 1px);
+      corner-shape: inherit;
+      background: radial-gradient(
+        circle 175px at var(--gx) var(--gy),
+        rgba(var(--glass-sheen-peak), calc(0.2 * var(--go))) 0%,
+        rgba(var(--glass-sheen-tail), calc(0.07 * var(--go))) 55%,
+        transparent 100%
+      );
+      -webkit-mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+      transition: --go var(--dur-morph) ease;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce) {
+    .modalGlint {
+      display: none;
+    }
+  }
+
+  :root[data-shell="macos"]:not([data-vibrancy="true"]) .modalGlint {
+    display: none;
+  }
+
+  .modal[data-state="open"] {
+    transform: translateY(0) scale(1);
+    transition:
+      opacity var(--dur-popover) var(--ease-out),
+      transform var(--dur-popover) var(--ease-out);
+  }
+
+  .modal:not(.panelLayered)[data-state="open"] {
+    opacity: 1;
+  }
+
+  .modal[data-motion="fade"] {
+    transform: none;
+  }
+
+  .modal[data-exit="promote"] {
+    transform: scale(1.045);
+    transition:
+      opacity 220ms var(--ease-exit),
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .modal:not(.panelLayered)[data-exit="promote"] {
+    opacity: 0;
+  }
+
+  .panelGlass {
+    composes: onGlass from "../../styles/material.module.css";
+    composes: glassSmoked from "../../styles/material.module.css";
+  }
+
+  .panelLayered {
+    z-index: 0;
+    overflow: visible;
+    padding: 1px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    will-change: transform;
+    transition: transform var(--dur-modal-exit) var(--ease-out);
+  }
+
+  .panelLayered[data-state="open"] {
+    transition: transform var(--dur-popover) var(--ease-out);
+  }
+
+  .panelLayered[data-exit="promote"] {
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .dialogGlass {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    corner-shape: inherit;
+    background: var(--glass-smoked-bg);
+    -webkit-backdrop-filter: var(--glass-smoked-blur);
+    backdrop-filter: var(--glass-smoked-blur);
+    opacity: 0;
+    pointer-events: none;
+    will-change: opacity;
+    transition: opacity var(--dur-modal-exit) var(--ease-exit);
+  }
+
+  .contentLayered {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: calc(var(--radius-xl) - 1px);
+    corner-shape: inherit;
+    opacity: 0;
+    will-change: opacity;
+    transition: opacity var(--dur-modal-exit) var(--ease-exit);
+  }
+
+  .panelGlass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid transparent;
+    border-radius: inherit;
+    corner-shape: inherit;
+    box-shadow: var(--shadow-window), var(--glass-bevel-smoked);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-modal-exit) var(--ease-exit);
+  }
+
+  .panelGlass::after {
+    --glass-rim-inset: 0px;
+    --glass-rim-edge: var(--window-edge);
+    opacity: 0;
+    transition: none;
+  }
+
+  .dialogRim {
+    composes: sheenRim from "../../styles/material.module.css";
+    composes: sheenSmoked from "../../styles/material.module.css";
+    --glass-rim-inset: 0px;
+    z-index: var(--z-raised);
+    opacity: 0;
+  }
+
+  .panelGlass:not([data-state="open"])::after {
+    transition: opacity var(--dur-modal-exit) var(--ease-exit);
+  }
+
+  .panelGlass:not([data-state="open"]) > .dialogRim {
+    transition:
+      --go var(--dur-morph) ease,
+      opacity var(--dur-modal-exit) var(--ease-exit);
+  }
+
+  .panelGlass[data-state="open"] > .dialogGlass,
+  .panelLayered[data-state="open"] > .contentLayered,
+  .panelGlass[data-state="open"]::before,
+  .panelGlass[data-state="open"]::after {
+    opacity: 1;
+    transition: opacity var(--dur-popover) var(--ease-out);
+  }
+
+  .panelGlass[data-state="open"] > .dialogRim {
+    opacity: 1;
+    transition:
+      --go var(--dur-morph) ease,
+      opacity var(--dur-popover) var(--ease-out);
+  }
+
+  .panelGlass[data-exit="promote"] > .dialogGlass,
+  .panelLayered[data-exit="promote"] > .contentLayered,
+  .panelGlass[data-exit="promote"]::before,
+  .panelGlass[data-exit="promote"]::after {
+    opacity: 0;
+    transition: opacity 220ms var(--ease-exit);
+  }
+
+  .panelGlass[data-exit="promote"] > .dialogRim {
+    opacity: 0;
+    transition:
+      --go var(--dur-morph) ease,
+      opacity 220ms var(--ease-exit);
+  }
+
+  .sheet {
+    --sheet-box-h: calc(var(--sheet-h) + var(--sheet-overshoot));
+    width: 100%;
+    height: var(--sheet-box-h, auto);
+    max-height: calc(
+      min(var(--sheet-max-h, 100%), calc(var(--vv-height, 100dvh) - var(--safe-top) - 12px)) +
+        var(--sheet-overshoot)
+    );
+    margin-bottom: calc(-1 * var(--sheet-overshoot));
+    padding-bottom: calc(max(8px, var(--safe-bottom)) + var(--sheet-overshoot));
+    border-bottom: 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    corner-shape: var(--corner-shape, round);
+    box-shadow: var(--shadow-modal-drop);
+    touch-action: pan-x;
+    transform: translate3d(0, 100%, 0);
+    transition: transform var(--dur-drawer) var(--ease-drawer);
+    will-change: transform;
+  }
+
+  @media (max-height: 420px) {
+    .host:not(.hostSheet) {
+      padding: var(--space-2);
+    }
+
+    .modal {
+      max-height: calc(var(--vv-height, 100dvh) - var(--space-4));
+    }
+  }
+
+  .sheet[data-state="open"] {
+    transform: translate3d(0, 0, 0);
+    transition:
+      transform var(--dur-drawer) var(--ease-drawer),
+      opacity var(--dur-popover) var(--ease-out);
+  }
+
+  .sheet[data-exit="promote"] {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1.025);
+    transition:
+      opacity 220ms var(--ease-exit),
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sheet[data-catchable="true"],
+  .hostSheet[aria-hidden="true"] > .sheet[data-catchable="true"] {
+    pointer-events: auto;
+  }
+
+  .grabber {
+    flex-shrink: 0;
+    padding: 8px 0 2px;
+    background: var(--bg-raised);
+  }
+
+  .grabber::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto;
+    border-radius: var(--radius-full);
+    background: var(--border-strong);
+  }
+
+  :global(:root[data-keyboard-open="true"]) .expandForKeyboard {
+    --sheet-box-h: calc(var(--dialog-h) + var(--sheet-overshoot));
+    max-height: calc(var(--vv-height, 100dvh) - var(--safe-top) - 8px + var(--sheet-overshoot));
+    padding-bottom: var(--sheet-overshoot);
+  }
+
+  :global(:root[data-keyboard-open="true"]) .expandForKeyboard .grabber {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hostSheet {
+      --scrim-enter: var(--dur-press) ease;
+      --scrim-exit: var(--dur-press) ease;
+    }
+
+    .popover,
+    .popover[data-state="open"],
+    .modal,
+    .modal[data-state="open"],
+    .sheet,
+    .sheet[data-state="open"] {
+      transform: none;
+    }
+
+    .sheet {
+      opacity: 0;
+      transition: opacity var(--dur-press) ease;
+    }
+
+    .sheet[data-state="open"] {
+      opacity: 1;
+      transition: opacity var(--dur-press) ease;
+    }
+
+    .sheet[data-state="open"]:not([data-swiping="true"]) {
+      transform: none !important;
+    }
+
+    .host[data-exit="promote"] {
+      --scrim-exit: 0ms;
+    }
+
+    .scrim[data-exit="promote"],
+    .modal[data-exit="promote"],
+    .panelLayered[data-exit="promote"],
+    .sheet[data-exit="promote"],
+    .panelGlass[data-exit="promote"] > .dialogGlass,
+    .panelGlass[data-exit="promote"] > .dialogRim,
+    .panelLayered[data-exit="promote"] > .contentLayered,
+    .panelGlass[data-exit="promote"]::before,
+    .panelGlass[data-exit="promote"]::after {
+      transform: none;
+      transition: none;
+    }
+  }
+
+  .scrim[data-swiping="true"],
+  .sheet[data-swiping="true"],
+  .popover[data-gliding="true"],
+  .popoverGlass[data-gliding="true"],
+  .popoverBody[data-gliding="true"],
+  .popoverRim[data-gliding="true"],
+  .scrim[data-gliding="true"],
+  .modal[data-gliding="true"],
+  .panelLayered[data-gliding="true"],
+  .dialogGlass[data-gliding="true"],
+  .dialogRim[data-gliding="true"],
+  .contentLayered[data-gliding="true"] {
+    transition: none;
+  }
+
+  .popover[data-gliding="true"]::before,
+  .popover[data-gliding="true"]::after,
+  .panelGlass[data-gliding="true"]::before,
+  .panelGlass[data-gliding="true"]::after {
+    transition: none;
+  }
+}

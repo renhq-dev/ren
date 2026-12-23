@@ -1,0 +1,463 @@
+import {
+  createComputed,
+  createEffect,
+  createMemo,
+  For,
+  lazy,
+  Match,
+  Show,
+  Suspense,
+  Switch,
+  untrack,
+  useContext,
+} from "solid-js";
+import type { RenAgent } from "@ren/client";
+import { API_KEY_SWITCH_TYPE } from "../../lib/usage/apiKeyFallback";
+import type { ArrivalMotion } from "../../lib/timeline/arrivals";
+import { copyText } from "../../lib/platform/clipboard";
+import { messageMenuItems, type ContextMenuItem } from "../../lib/interaction/contextMenu";
+import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
+import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
+import { Keyed } from "../../lib/keyed";
+import {
+  formatUserMessageSegmentsText,
+  hasPotentialRichUserText,
+  parseUserMessageMentions,
+  reconcileUserMessageSegments,
+  type UserMessageSegment,
+} from "../../lib/composer/mentions";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { isPrWakeMessage } from "../../lib/prWatch/prWatchCore";
+import {
+  parseMessageSegments,
+  reconcileSegments,
+  type MessageSegment,
+} from "../../lib/timeline/segments";
+import type { SkillEntry } from "../../lib/composer/skills";
+import {
+  canRewindTurn,
+  EMPTY_MESSAGE_LABEL,
+  resolveForkBoundary,
+  type ForkBoundary,
+  type RewindMode,
+} from "../../lib/threads/threadActions";
+import { userVideoSrc, type TimelineItem, type UserFileRef } from "../../lib/timeline/timeline";
+import { parseTurnFailure } from "../../lib/usage/turnFailure";
+import { provideContextMenu } from "../ui/ContextMenu";
+import { ThreadLink } from "../ui/ThreadLink";
+import { CodeBlock } from "./CodeBlock";
+import { Markdown } from "../ui/Markdown";
+import { createArrival } from "./MessageCard";
+import { ThreadMessageCard } from "./ThreadMessageCard";
+import { ApiKeyRule, CompactionRule, HarnessSwitchRule, TimelineNotice } from "./TimelineMarkers";
+import {
+  StandaloneImage,
+  StandaloneVideo,
+  UserFileChip,
+  userFileKey,
+  UserImage,
+  UserVideo,
+} from "./TimelineMedia";
+import slash from "../ui/SlashToken.module.css";
+import styles from "./TimelineRow.module.css";
+import { createForkRun, TurnFooter, TurnFooterReserve } from "./TurnFooter";
+import { VisualFrame } from "./VisualFrame";
+
+const PrTimelineRow = lazy(() => import("./PrWatchRows"));
+
+interface TimelineRowProps {
+  item: TimelineItem;
+  threadId?: string | null;
+  hostId?: string | null;
+  holdPosition?: (apply: () => void) => void;
+  arrival?: ArrivalMotion | null;
+  client?: RenDaemonClient | null;
+  threads?: readonly RenAgent[];
+  skills?: readonly SkillEntry[] | null;
+  isTurnStart?: boolean;
+  isTurnEnd?: boolean;
+  footerHeld?: boolean;
+  footerReserved?: boolean;
+  turnDurationMs?: number;
+  streaming?: boolean;
+  hydrating?: boolean;
+  searchActive?: boolean;
+  rewindModes?: readonly RewindMode[];
+  rewindBlocked?: string | null;
+  onRewind?: (item: TimelineItem, preview: string) => void;
+  forkBlocked?: string | null;
+  onFork?: (boundary: ForkBoundary) => Promise<void>;
+}
+
+type MessageMenuBuilder = (
+  text: string,
+  canFork: boolean,
+  rewind?: () => void,
+) => readonly ContextMenuItem[];
+
+function UserMessageRow(props: {
+  row: TimelineRowProps;
+  fork: ReturnType<typeof createForkRun>;
+  forkAction: () => (() => Promise<void>) | undefined;
+  messageMenu: MessageMenuBuilder;
+}) {
+  const item = () => props.row.item;
+  const hasImages = () => (item().images?.length ?? 0) > 0;
+  const videos = createMemo(() =>
+    (item().files ?? []).filter((file) => {
+      const src = userVideoSrc(file);
+      return Boolean(src && (!props.row.hostId || !src.startsWith("/local-video")));
+    }),
+  );
+  const chips = createMemo(() => {
+    const playable = new Set<UserFileRef>(videos());
+    return (item().files ?? []).filter((file) => !playable.has(file));
+  });
+  const hasFiles = () => (item().files?.length ?? 0) > 0;
+  const hasText = () => Boolean(item().text?.trim());
+  const isEmpty = () => !hasText() && !hasImages() && !hasFiles();
+  const userSegments = createMemo<UserMessageSegment[]>((prev) => {
+    const raw = item().text ?? "";
+    if (!raw) return prev.length === 0 ? prev : [];
+    if (!hasPotentialRichUserText(raw)) {
+      return reconcileUserMessageSegments(prev, [{ kind: "text", text: raw }]);
+    }
+    return reconcileUserMessageSegments(
+      prev,
+      parseUserMessageMentions(raw, props.row.threads ?? [], props.row.skills ?? null),
+    );
+  }, []);
+  const messageText = createMemo(() => formatUserMessageSegmentsText(userSegments()));
+  const rewind = () =>
+    props.row.onRewind && props.row.rewindModes && canRewindTurn(item(), props.row.rewindModes)
+      ? () => props.row.onRewind!(item(), messageText())
+      : undefined;
+  const arrival = createArrival(untrack(() => props.row.arrival));
+
+  return (
+    <div
+      ref={(el) => provideContextMenu(el, () => props.messageMenu(messageText(), true, rewind()))}
+      class={`${styles.userBlock} ${props.row.isTurnStart ? styles.turnStart : ""}`}
+      data-user-message=""
+      data-timeline-key={item().key}
+      data-search-match={props.row.searchActive ? "active" : undefined}
+    >
+      <div
+        class={styles.userRow}
+        data-arrive={arrival.motion()}
+        onAnimationEnd={arrival.settle}
+        onAnimationCancel={arrival.settle}
+      >
+        <div
+          class={`${styles.userBubble} ${(hasImages() || hasFiles()) && !hasText() ? styles.userBubbleMediaOnly : ""}`}
+          data-selectable="true"
+        >
+          <Show when={hasImages()}>
+            <div class={styles.userImages}>
+              <For each={item().images ?? []}>
+                {(img) => (
+                  <UserImage
+                    path={img.path}
+                    alt={img.fileName || "Attached image"}
+                    hostId={props.row.hostId}
+                    readFile={props.row.client?.readFile ?? null}
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
+          <Keyed each={videos()} by={userFileKey}>
+            {(file) => <UserVideo file={file()} />}
+          </Keyed>
+          <Show when={chips().length > 0}>
+            <div class={styles.userFiles}>
+              <Keyed each={chips()} by={userFileKey}>
+                {(file) => <UserFileChip file={file()} />}
+              </Keyed>
+            </div>
+          </Show>
+          <Show when={hasText()}>
+            <div class={styles.userText} data-search-text="">
+              <For each={userSegments()}>
+                {(seg) =>
+                  seg.kind === "mention" ? (
+                    <ThreadLink threadId={seg.threadId} label={seg.label} />
+                  ) : seg.kind === "slash" ? (
+                    <span class={`${slash.slash} ${styles.slashToken}`}>{seg.text}</span>
+                  ) : (
+                    seg.text
+                  )
+                }
+              </For>
+            </div>
+          </Show>
+          <Show when={isEmpty()}>
+            <span class={styles.userEmpty}>{EMPTY_MESSAGE_LABEL}</span>
+          </Show>
+        </div>
+      </div>
+      <TurnFooter
+        text={messageText()}
+        align="right"
+        timestamp={item().timestamp}
+        onRewind={rewind()}
+        rewindBlocked={props.row.rewindBlocked}
+        onFork={props.forkAction()}
+        forkBlocked={props.row.forkBlocked}
+        fork={props.fork}
+      />
+    </div>
+  );
+}
+
+function AssistantMessageRow(props: {
+  row: TimelineRowProps;
+  fork: ReturnType<typeof createForkRun>;
+  forkAction: () => (() => Promise<void>) | undefined;
+  messageMenu: MessageMenuBuilder;
+}) {
+  const item = () => props.row.item;
+  let wasHeld = untrack(() => Boolean(props.row.footerHeld));
+  let initialLive = untrack(() => props.row.arrival === "materialize");
+  createComputed(() => {
+    if (props.row.footerHeld) wasHeld = true;
+  });
+  const assistantText = createMemo(() => item().text ?? "");
+  const segments = createMemo<MessageSegment[]>(
+    (prev) =>
+      reconcileSegments(
+        prev,
+        parseMessageSegments(assistantText(), props.row.streaming ? prev : undefined),
+      ),
+    [],
+  );
+  createEffect(() => {
+    if (segments().length > 0) initialLive = false;
+  });
+  const showFooter = createMemo(() => Boolean(props.row.isTurnEnd && !props.row.footerHeld));
+
+  return (
+    <Show when={segments().length > 0}>
+      <div
+        ref={(el) => provideContextMenu(el, () => props.messageMenu(assistantText(), showFooter()))}
+        class={styles.row}
+        data-timeline-key={item().key}
+        data-search-match={props.row.searchActive ? "active" : undefined}
+      >
+        <div class={styles.segments}>
+          <Keyed each={segments()} by={(s) => s.key}>
+            {(s, segIndex) => {
+              const live = untrack(
+                () => !props.row.hydrating && (Boolean(props.row.streaming) || initialLive),
+              );
+              const isTailStreaming = createMemo(
+                () => Boolean(props.row.streaming) && segIndex() === segments().length - 1,
+              );
+              return (
+                <Switch>
+                  <Match when={s().kind === "visual"}>
+                    <VisualFrame
+                      title={(s() as Extract<MessageSegment, { kind: "visual" }>).title}
+                      path={(s() as Extract<MessageSegment, { kind: "visual" }>).path}
+                      hostId={props.row.hostId}
+                      readFile={props.row.client?.readFile ?? null}
+                      arrive={live}
+                    />
+                  </Match>
+                  <Match when={s().kind === "code"}>
+                    <CodeBlock
+                      lang={(s() as Extract<MessageSegment, { kind: "code" }>).lang}
+                      code={(s() as Extract<MessageSegment, { kind: "code" }>).code}
+                      arrive={live}
+                      streaming={isTailStreaming()}
+                      hydrating={props.row.hydrating}
+                    />
+                  </Match>
+                  <Match when={s().kind === "image"}>
+                    <StandaloneImage
+                      src={(s() as Extract<MessageSegment, { kind: "image" }>).src}
+                      alt={(s() as Extract<MessageSegment, { kind: "image" }>).alt}
+                      hostId={props.row.hostId}
+                      readFile={props.row.client?.readFile ?? null}
+                    />
+                  </Match>
+                  <Match when={s().kind === "video"}>
+                    <Show
+                      when={
+                        !props.row.hostId ||
+                        !(s() as Extract<MessageSegment, { kind: "video" }>).src.startsWith(
+                          "/local-video",
+                        )
+                      }
+                    >
+                      <StandaloneVideo
+                        src={(s() as Extract<MessageSegment, { kind: "video" }>).src}
+                        caption={(s() as Extract<MessageSegment, { kind: "video" }>).caption}
+                        arrive={live}
+                      />
+                    </Show>
+                  </Match>
+                  <Match when={s().kind === "markdown"}>
+                    <Markdown
+                      segment
+                      listCode={(block) => (
+                        <CodeBlock
+                          lang={block.lang}
+                          code={block.code}
+                          arrive={untrack(() => isTailStreaming() && !props.row.hydrating)}
+                          streaming={isTailStreaming()}
+                          hydrating={props.row.hydrating}
+                        />
+                      )}
+                      text={(s() as Extract<MessageSegment, { kind: "markdown" }>).text}
+                      streaming={isTailStreaming()}
+                      liveArrival={live}
+                      hydrating={props.row.hydrating}
+                      hostId={props.row.hostId}
+                      readFile={props.row.client?.readFile ?? null}
+                    />
+                  </Match>
+                </Switch>
+              );
+            }}
+          </Keyed>
+        </div>
+        <Show when={showFooter()}>
+          <TurnFooter
+            text={assistantText()}
+            align="left"
+            timestamp={item().timestamp}
+            durationMs={props.row.turnDurationMs}
+            onFork={props.forkAction()}
+            forkBlocked={props.row.forkBlocked}
+            arrive={wasHeld}
+            fork={props.fork}
+          />
+        </Show>
+        <Show when={props.row.footerReserved}>
+          <TurnFooterReserve />
+        </Show>
+      </div>
+    </Show>
+  );
+}
+
+function ErrorBox(props: { text: string | undefined }) {
+  return (
+    <div class={`${styles.row} ${styles.errorBox}`} data-selectable="true">
+      {props.text}
+    </div>
+  );
+}
+
+export function TimelineRow(props: TimelineRowProps) {
+  const item = () => props.item;
+  const forkAction = () => {
+    const onFork = props.onFork;
+    if (!onFork) return undefined;
+    const boundary = resolveForkBoundary(item());
+    return boundary ? () => onFork(boundary) : undefined;
+  };
+  const harnessScope = useContext(HarnessScopeContext);
+  const parentHarnessByAccountId = createMemo(
+    () =>
+      resolveHarnessIdentity(null, harnessScope?.catalog(), harnessScope?.alternateAccounts?.())
+        .parentHarnessByAccountId,
+  );
+  const fork = createForkRun();
+  const failure = createMemo(() =>
+    item().type === "assistant_message" ? parseTurnFailure(item().text) : null,
+  );
+  const messageMenu: MessageMenuBuilder = (text, canFork, rewind) => {
+    const forkNow = canFork && !fork.forking() ? forkAction() : undefined;
+    return messageMenuItems({
+      text,
+      copy: (value) => void copyText(value),
+      fork: forkNow ? { run: () => void fork.run(forkNow), blocked: props.forkBlocked } : undefined,
+      rewind: rewind ? { run: rewind, blocked: props.rewindBlocked } : undefined,
+    });
+  };
+
+  return (
+    <Switch fallback={<ErrorBox text={item().text} />}>
+      <Match when={isPrWakeMessage(item())}>
+        <Suspense>
+          <PrTimelineRow
+            item={item()}
+            hostId={props.hostId}
+            isTurnStart={props.isTurnStart}
+            searchActive={props.searchActive}
+            arrival={props.arrival}
+            holdPosition={props.holdPosition}
+          />
+        </Suspense>
+      </Match>
+      <Match when={item().type === "user_message"}>
+        <UserMessageRow row={props} fork={fork} forkAction={forkAction} messageMenu={messageMenu} />
+      </Match>
+      <Match when={failure()}>
+        {(failed) => (
+          <TimelineNotice
+            itemKey={item().key}
+            arrival={props.arrival}
+            level="error"
+            text={failed().lead}
+            detail={failed().detail}
+            code={failed().code}
+          />
+        )}
+      </Match>
+      <Match when={item().type === "assistant_message"}>
+        <AssistantMessageRow
+          row={props}
+          fork={fork}
+          forkAction={forkAction}
+          messageMenu={messageMenu}
+        />
+      </Match>
+      <Match when={item().type === "tool_call" ? item().threadMessage : undefined}>
+        {(message) => (
+          <ThreadMessageCard
+            itemKey={item().key}
+            arrival={props.arrival}
+            message={message()}
+            timestamp={item().timestamp}
+            isTurnStart={props.isTurnStart}
+            hostId={props.hostId}
+            client={props.client}
+            threads={props.threads}
+            holdPosition={props.holdPosition}
+            catalog={harnessScope?.catalog() ?? []}
+            parentHarnessByAccountId={parentHarnessByAccountId()}
+          />
+        )}
+      </Match>
+      <Match when={item().type === "provider_switch" ? item().harnessSwitch : undefined}>
+        {(change) => (
+          <HarnessSwitchRule
+            itemKey={item().key}
+            arrival={props.arrival}
+            change={change()}
+            catalog={harnessScope?.catalog() ?? []}
+            alternateAccounts={harnessScope?.alternateAccounts?.()}
+            holdPosition={props.holdPosition}
+          />
+        )}
+      </Match>
+      <Match when={item().type === "compaction"}>
+        <CompactionRule itemKey={item().key} arrival={props.arrival} preTokens={item().preTokens} />
+      </Match>
+      <Match when={item().type === API_KEY_SWITCH_TYPE}>
+        <ApiKeyRule itemKey={item().key} arrival={props.arrival} text={item().text ?? ""} />
+      </Match>
+      <Match when={item().type === "notification"}>
+        <TimelineNotice
+          itemKey={item().key}
+          arrival={props.arrival}
+          level={item().level}
+          text={item().text ?? ""}
+        />
+      </Match>
+    </Switch>
+  );
+}

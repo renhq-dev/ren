@@ -1,0 +1,438 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubFrames } from "../../test/domStubs";
+import { FakeAnimatable } from "../../test/waapi";
+
+vi.mock("../platform/viewport", () => ({
+  bindVisualViewport: () => () => {},
+  onVisualViewportResize: () => () => {},
+}));
+
+const { createShellLayout } = await import("./shellLayout");
+const { isPaneGliding, livePaneWidth, PANE_GLIDE_MS, stopChromeGlide, stopPaneGlide } =
+  await import("./paneGlide");
+
+let transitions = 0;
+let reduced = false;
+let dispose: (() => void) | undefined;
+
+const listeners = { addEventListener: () => {}, removeEventListener: () => {} };
+
+beforeEach(() => {
+  transitions = 0;
+  reduced = false;
+  const stored = JSON.stringify({
+    leftWidth: 260,
+    leftOpen: true,
+    detailsOpen: false,
+    detailsWidth: 320,
+  });
+  vi.stubGlobal("window", {
+    ...listeners,
+    innerWidth: 1000,
+    matchMedia: (query: string) => ({ matches: reduced && query.includes("reduce"), ...listeners }),
+  });
+  vi.stubGlobal("localStorage", { getItem: () => stored, setItem: () => {} });
+  vi.stubGlobal("document", {
+    ...listeners,
+    documentElement: { dataset: {}, style: { setProperty: () => {} } },
+    querySelector: () => null,
+    startViewTransition: () => {
+      transitions++;
+      throw new Error("no document transition");
+    },
+  });
+});
+
+afterEach(() => {
+  stopPaneGlide();
+  stopChromeGlide();
+  dispose?.();
+  vi.unstubAllGlobals();
+});
+
+const mount = () =>
+  createRoot((d) => {
+    dispose = d;
+    return createShellLayout({
+      hasBooted: () => true,
+      hasThread: () => true,
+      hasDraft: () => false,
+      readyThreadId: () => "t1",
+    });
+  });
+
+const makePane = () => {
+  const anim = new FakeAnimatable();
+  const widthWrites: string[] = [];
+  let width = "";
+  const el = Object.assign(anim, {
+    contains: () => false,
+    querySelector: () => null,
+    style: {
+      get width() {
+        return width;
+      },
+      set width(value: string) {
+        width = value;
+        widthWrites.push(value);
+      },
+    },
+  });
+  return { el, widthWrites };
+};
+
+function mountWithPanes() {
+  const layout = mount();
+  const aside = makePane();
+  const right = makePane();
+  const mainInner = makePane();
+  const mainCard = new FakeAnimatable();
+  const mainRightEdge = new FakeAnimatable();
+  const leftDivider = new FakeAnimatable();
+  const rightDivider = new FakeAnimatable();
+  layout.refs.aside(aside.el as unknown as HTMLElement);
+  layout.refs.rightAside(right.el as unknown as HTMLElement);
+  layout.refs.mainLeftEdge(mainCard as unknown as HTMLElement);
+  layout.refs.mainRightEdge(mainRightEdge as unknown as HTMLElement);
+  layout.refs.mainInner(mainInner.el as unknown as HTMLElement);
+  layout.refs.leftDivider(leftDivider as unknown as HTMLElement);
+  layout.refs.rightDivider(rightDivider as unknown as HTMLElement);
+  layout.refs.main({ querySelector: () => null } as unknown as HTMLElement);
+  return { layout, aside, right, mainCard, mainRightEdge, mainInner, leftDivider, rightDivider };
+}
+
+describe("createShellLayout", () => {
+  it("floors keyboard resizing at the macOS shell minimum only in the macOS shell", () => {
+    const shrink = () => {
+      const layout = mount();
+      for (let i = 0; i < 6; i++) layout.resizeLeftBy(-16);
+      const result = [layout.leftMin, layout.leftSidebarWidth()];
+      dispose?.();
+      return result;
+    };
+    expect(shrink()).toEqual([200, 200]);
+    document.documentElement.dataset.shell = "macos";
+    expect(shrink()).toEqual([216, 216]);
+  });
+
+  it("docks Details after sidebar closes at 1000px, commits rapid toggles, and returns focus from closing sidebar", () => {
+    const focused: string[] = [];
+    const toggle = { focus: () => focused.push("toggle") };
+    const row = {};
+    const layout = mount();
+    layout.refs.aside({
+      contains: (el: unknown) => el === row,
+      querySelector: () => null,
+    } as unknown as HTMLElement);
+    layout.refs.chrome({
+      style: { setProperty: () => {}, removeProperty: () => {} },
+      querySelector: () => toggle,
+    } as unknown as HTMLDivElement);
+    Object.defineProperty(document, "activeElement", { get: () => row, configurable: true });
+
+    expect(layout.rightSidebarDockable()).toBe(false);
+    layout.toggleLeftSidebar();
+    expect([layout.leftSidebarOpen(), focused]).toEqual([false, ["toggle"]]);
+    layout.toggleRightSidebar();
+    expect([layout.rightSidebarDocked(), layout.barPopover(), transitions]).toEqual([
+      true,
+      null,
+      0,
+    ]);
+  });
+
+  it("tracks splitter drag, ignores secondary mouse buttons, suppresses selectstart while dragging, and resets on double-click", () => {
+    const setItem = vi.fn<(key: string, value: string) => void>();
+    const stored = JSON.stringify({
+      leftWidth: 340,
+      leftOpen: true,
+      detailsOpen: true,
+      detailsWidth: 360,
+    });
+    const docListeners = new Set<(ev: Event) => void>();
+    vi.stubGlobal("window", Object.assign(Object.create(window), { innerWidth: 1440 }));
+    vi.stubGlobal("localStorage", { getItem: () => stored, setItem });
+    vi.stubGlobal(
+      "document",
+      Object.assign(Object.create(document), {
+        addEventListener: (type: string, fn: (ev: Event) => void, capture?: boolean) => {
+          if (type === "selectstart" && capture) docListeners.add(fn);
+        },
+        removeEventListener: (type: string, fn: (ev: Event) => void, capture?: boolean) => {
+          if (type === "selectstart" && capture) docListeners.delete(fn);
+        },
+      }),
+    );
+    const layout = mount();
+    const chromeVars = new Map<string, string>();
+    layout.refs.aside({ style: {} } as unknown as HTMLElement);
+    layout.refs.chrome({
+      style: {
+        setProperty: (k: string, v: string) => chromeVars.set(k, v),
+        removeProperty: (k: string) => chromeVars.delete(k),
+      },
+    } as unknown as HTMLDivElement);
+    const handlers: Record<string, (e: unknown) => void> = {};
+    const target = {
+      setPointerCapture: vi.fn(),
+      hasPointerCapture: () => true,
+      releasePointerCapture: vi.fn(),
+      setAttribute: () => {},
+      addEventListener: (t: string, fn: (e: unknown) => void) => (handlers[t] = fn),
+      removeEventListener: () => {},
+    };
+    const start = (button: number, x: number) =>
+      layout.startPaneResize("left", {
+        currentTarget: target,
+        pointerId: 1,
+        pointerType: "mouse",
+        button,
+        clientX: x,
+        preventDefault: vi.fn(),
+      } as unknown as PointerEvent);
+
+    start(2, 340);
+    expect(layout.draggingPane()).toBeNull();
+    start(0, 340);
+    const ev = { preventDefault: vi.fn() };
+    for (const fn of docListeners) fn(ev as unknown as Event);
+    expect(ev.preventDefault).toHaveBeenCalledTimes(1);
+    handlers.pointermove({ pointerId: 1, clientX: 380 });
+    expect(chromeVars.get("--left-w")).toBe("380px");
+    handlers.pointerup({ pointerId: 1, type: "pointerup" });
+    expect([layout.leftSidebarWidth(), chromeVars.has("--left-w")]).toEqual([380, false]);
+
+    start(0, 380);
+    handlers.pointerup({ pointerId: 1, type: "pointerup" });
+    layout.resetPaneWidth("left");
+    expect(layout.leftSidebarWidth()).toBe(260);
+    expect(JSON.parse(setItem.mock.lastCall?.[1] ?? "null")).toMatchObject({
+      leftWidth: 260,
+      detailsWidth: 360,
+    });
+  });
+
+  it("glides panes and 1px dividers on GPU transforms with zero aside/mainInner width writes and reverses cleanly mid-flight", () => {
+    const click = { detail: 1 } as unknown as MouseEvent;
+    const { layout, aside, mainCard, mainRightEdge, mainInner, leftDivider } = mountWithPanes();
+    const chromeVars = new Map<string, string>();
+    layout.refs.shell({
+      style: { setProperty: () => {} },
+      querySelectorAll: () => [],
+    } as unknown as HTMLDivElement);
+    layout.refs.chrome({
+      style: {
+        setProperty: (k: string, v: string) => chromeVars.set(k, v),
+        removeProperty: (k: string) => chromeVars.delete(k),
+      },
+    } as unknown as HTMLDivElement);
+
+    layout.toggleLeftSidebar(click);
+    expect([
+      layout.leftSidebarOpen(),
+      layout.leftSidebarPresent(),
+      layout.leftSidebarGliding(),
+      layout.mainGliding(),
+      chromeVars.get("--chrome-morph-left"),
+    ]).toEqual([false, true, true, true, `${PANE_GLIDE_MS}ms`]);
+    expect([aside.widthWrites, mainInner.widthWrites]).toEqual([[], []]);
+    expect([
+      mainCard.running.size,
+      mainRightEdge.running.size,
+      mainInner.el.running.size,
+      aside.el.running.size,
+      leftDivider.running.size,
+    ]).toEqual([1, 1, 1, 1, 1]);
+    expect(leftDivider.last()!.ends()).toEqual([
+      { transform: "translate3d(260px, 0, 0)" },
+      { transform: "translate3d(0px, 0, 0)" },
+    ]);
+    mainCard.last()!.seek(64);
+    const mid = livePaneWidth("left", 0);
+    expect(mid).toBeLessThan(260);
+    layout.toggleLeftSidebar("shortcut");
+    expect(livePaneWidth("left", 0)).toBeCloseTo(mid, 2);
+    mainCard.last()!.finish();
+    expect([
+      layout.leftSidebarGliding(),
+      isPaneGliding("left"),
+      layout.mainGliding(),
+      chromeVars.get("--chrome-morph-left"),
+    ]).toEqual([false, false, false, "0ms"]);
+
+    reduced = true;
+    layout.toggleLeftSidebar(click);
+    expect([layout.leftSidebarOpen(), layout.leftSidebarGliding()]).toEqual([false, false]);
+  });
+
+  it("glides docked Details and scopes its capped destination width to chromeEl so TopChrome glides without jumping at settlement", () => {
+    const stored = JSON.stringify({
+      leftWidth: 260,
+      leftOpen: false,
+      detailsOpen: true,
+      detailsWidth: 420,
+    });
+    vi.stubGlobal("window", Object.assign(Object.create(window), { innerWidth: 1180 }));
+    vi.stubGlobal("localStorage", { getItem: () => stored, setItem: () => {} });
+    const rootVars = new Map<string, string>();
+    const rootWrites: Array<[string, string]> = [];
+    vi.stubGlobal(
+      "document",
+      Object.assign(Object.create(document), {
+        documentElement: {
+          dataset: {},
+          style: {
+            setProperty: (k: string, v: string) => {
+              rootVars.set(k, v);
+              rootWrites.push([k, v]);
+            },
+          },
+        },
+      }),
+    );
+    const { layout, right, mainCard } = mountWithPanes();
+    const chromeVars = new Map<string, string>();
+    const rightTools = Object.assign(new FakeAnimatable(), {
+      dataset: { chromeSide: "right" },
+      getBoundingClientRect: () => {
+        const widthVar = chromeVars.get("--right-w") ?? rootVars.get("--right-w") ?? "0px";
+        return { left: 1180 - Number.parseFloat(widthVar), top: 8, width: 82 };
+      },
+    });
+    layout.refs.shell({
+      style: { setProperty: () => {} },
+      querySelectorAll: () => [rightTools],
+    } as unknown as HTMLDivElement);
+    layout.refs.chrome({
+      style: {
+        setProperty: (k: string, v: string) => chromeVars.set(k, v),
+        removeProperty: (k: string) => chromeVars.delete(k),
+      },
+    } as unknown as HTMLDivElement);
+
+    expect(rootVars.get("--right-w")).toBe("420px");
+    rootWrites.length = 0;
+    layout.toggleLeftSidebar({ detail: 1 } as unknown as MouseEvent);
+    expect([
+      layout.rightSidebarSlot(),
+      layout.rightSidebarGliding(),
+      layout.rightSidebarResizer(),
+    ]).toEqual([true, true, false]);
+    expect(right.el.last()!.ends()).toEqual([
+      { transform: "translate3d(0px, 0, 0)" },
+      { transform: "translate3d(182px, 0, 0)" },
+    ]);
+    expect(rootWrites.filter(([k]) => k === "--right-w")).toEqual([]);
+    expect(right.el.style.width).toBe("420px");
+    expect(chromeVars.get("--right-w")).toBe("238px");
+    expect(rightTools.last()!.ends()).toEqual([
+      { transform: "translate3d(-182px, 0px, 0)" },
+      { transform: "translate3d(0px, 0px, 0)" },
+    ]);
+    expect(mainCard.running.size).toBe(1);
+    mainCard.last()!.finish();
+    expect([
+      layout.rightSidebarGliding(),
+      layout.rightSidebarResizer(),
+      rootVars.get("--right-w"),
+    ]).toEqual([false, true, "238px"]);
+    expect(right.el.style.width).toBe("");
+    expect(chromeVars.has("--right-w")).toBe(false);
+  });
+
+  it("defers mobile drawer close and Details popover close by two frames, supersedes rapid re-triggers, and sets aria-hidden without Frame-0 inert", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("HTMLElement", class {});
+    const frames = stubFrames();
+    vi.stubGlobal("window", {
+      ...listeners,
+      innerWidth: 390,
+      matchMedia: (q: string) => ({ matches: q.includes("max-width"), ...listeners }),
+    });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+
+    const { layout, setReadyThreadId } = createRoot((d) => {
+      dispose = d;
+      const [readyThreadId, setReadyThreadId] = createSignal<string | undefined>("t1");
+      return {
+        layout: createShellLayout({
+          hasBooted: () => true,
+          hasThread: () => true,
+          hasDraft: () => false,
+          readyThreadId,
+        }),
+        setReadyThreadId,
+      };
+    });
+    const mkEl = () => {
+      const attrs = new Map<string, string>();
+      let inert = false;
+      const inertWrites: boolean[] = [];
+      return {
+        get inert() {
+          return inert;
+        },
+        set inert(v: boolean) {
+          inert = v;
+          inertWrites.push(v);
+        },
+        setAttribute: (k: string, v: string) => attrs.set(k, v),
+        removeAttribute: (k: string) => attrs.delete(k),
+        getAttribute: (k: string) => attrs.get(k) ?? null,
+        contains: () => false,
+        inertWrites,
+      };
+    };
+    const mainEl = mkEl();
+    const asideEl = mkEl();
+    layout.refs.main(mainEl as unknown as HTMLElement);
+    layout.refs.aside(asideEl as unknown as HTMLElement);
+
+    layout.setMobileLeftSidebarOpen(true);
+    expect(mainEl.getAttribute("aria-hidden")).toBe("true");
+    expect(mainEl.inertWrites).toEqual([]);
+    vi.advanceTimersByTime(900);
+    expect(mainEl.inert).toBe(true);
+
+    mainEl.inertWrites.length = 0;
+    const focusComposer = vi.fn();
+    layout.setMobileLeftSidebarOpen(false);
+    layout.runWhenMainInteractive(focusComposer);
+    expect([
+      focusComposer.mock.calls.length,
+      mainEl.getAttribute("aria-hidden"),
+      mainEl.inertWrites,
+    ]).toEqual([0, null, []]);
+    vi.advanceTimersByTime(900);
+    expect([mainEl.inert, focusComposer.mock.calls.length]).toEqual([false, 1]);
+
+    layout.setMobileLeftSidebarOpen(true);
+    const first = vi.fn();
+    const second = vi.fn();
+    layout.deferCloseMobileLeftSidebar(first);
+    frames.flush();
+    expect([layout.mobileLeftSidebarOpen(), first.mock.calls.length]).toEqual([true, 0]);
+    layout.deferCloseMobileLeftSidebar(second);
+    frames.flush();
+    expect([
+      layout.mobileLeftSidebarOpen(),
+      first.mock.calls.length,
+      second.mock.calls.length,
+    ]).toEqual([true, 0, 0]);
+    frames.flush();
+    expect([
+      layout.mobileLeftSidebarOpen(),
+      first.mock.calls.length,
+      second.mock.calls.length,
+    ]).toEqual([false, 0, 1]);
+
+    layout.setBarPopoverOpen("rightSidebar", true);
+    setReadyThreadId("t2");
+    expect(layout.barPopover()).toBe("rightSidebar");
+    frames.flush();
+    frames.flush();
+    expect(layout.barPopover()).toBeNull();
+    vi.useRealTimers();
+  });
+});

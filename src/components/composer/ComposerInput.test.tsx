@@ -1,0 +1,407 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { DraftMentionBinding } from "../../lib/composer/mentions";
+import { createSkills, type SkillEntry } from "../../lib/composer/skills";
+import slash from "../ui/SlashToken.module.css";
+import { ComposerInput, type ComposerInputHandle } from "./ComposerInput";
+import suggestions from "./SuggestionPopover.module.css";
+
+const PREDICTION = "Run the full check and build";
+
+let dispose: (() => void) | null = null;
+let host: HTMLDivElement | null = null;
+
+beforeAll(() => {
+  if (typeof Element.prototype.scrollIntoView !== "function") {
+    Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value() {} });
+  }
+  if (typeof document.execCommand !== "function") {
+    Object.defineProperty(document, "execCommand", { configurable: true, value: () => false });
+  }
+  if (!window.matchMedia) {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+        addListener() {},
+        removeListener() {},
+      }),
+    });
+  }
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host?.remove();
+  host = null;
+});
+
+const mount = (
+  entries: SkillEntry[] = [],
+  initialText = "",
+  threads: RenAgent[] = [],
+  locations: RenWorkspace[] = [],
+) => {
+  const onSubmit = vi.fn();
+  const [text, setText] = createSignal(initialText);
+  let handle: ComposerInputHandle | undefined;
+  host = document.createElement("div");
+  document.body.append(host);
+  dispose = render(() => {
+    const skills = createSkills({
+      client: () => ({ listCommands: async () => entries }),
+      connState: () => "connected",
+      session: () => "thread-1",
+      source: () => ({ threadId: "thread-1", harnessId: "codex" }),
+    });
+    return (
+      <ComposerInput
+        ref={(h) => (handle = h)}
+        text={text()}
+        mentions={[]}
+        sessionKey="thread-1"
+        threadId="thread-1"
+        draftMode={false}
+        focusKey={0}
+        threads={threads}
+        locations={locations}
+        unreadThreadIds={new Set()}
+        workingThreadIds={new Set()}
+        skills={skills}
+        creating={false}
+        recording={false}
+        held={false}
+        canQueue={false}
+        placeholder="Message"
+        prediction={PREDICTION}
+        preview={null}
+        transcribing={false}
+        listening={false}
+        anchorRect={() => new DOMRect()}
+        readSentPrompts={() => []}
+        onCommit={(next: string, _mentions: DraftMentionBinding[]) => setText(next)}
+        onFiles={() => {}}
+        onSubmit={onSubmit}
+        onFocusChange={() => {}}
+      >
+        {null}
+      </ComposerInput>
+    );
+  }, host);
+  const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
+  const ghost = () => host!.querySelector("[data-prediction-ghost]");
+  const accept = () =>
+    host!.querySelector<HTMLButtonElement>('button[aria-label="Accept suggestion"]');
+  return { text, textarea, ghost, accept, onSubmit, handle: () => handle! };
+};
+
+describe("ComposerInput refocus", () => {
+  it("selects an appended range so a merged queued message stands out", () => {
+    const view = mount([], "Draft\n\nQueued");
+    view.handle().refocus(true, 7);
+    expect(document.activeElement).toBe(view.textarea);
+    expect([view.textarea.selectionStart, view.textarea.selectionEnd]).toEqual([7, 13]);
+    view.handle().refocus(true);
+    expect([view.textarea.selectionStart, view.textarea.selectionEnd]).toEqual([13, 13]);
+  });
+});
+
+describe("ComposerInput prediction accept button", () => {
+  it("renders one accept button inside the ghost row while a prediction shows", () => {
+    const view = mount();
+    expect(view.ghost()?.textContent).toBe(PREDICTION);
+    expect(view.accept()).not.toBeNull();
+    expect(view.accept()!.type).toBe("button");
+    expect(view.ghost()!.querySelectorAll("button")).toHaveLength(1);
+  });
+
+  it("fills the draft with the caret at the end and clears the ghost without sending", () => {
+    const view = mount();
+    view.accept()!.click();
+    expect(view.text()).toBe(PREDICTION);
+    expect(view.textarea.value).toBe(PREDICTION);
+    expect(document.activeElement).toBe(view.textarea);
+    expect(view.textarea.selectionStart).toBe(PREDICTION.length);
+    expect(view.textarea.selectionEnd).toBe(PREDICTION.length);
+    expect(view.ghost()).toBeNull();
+    expect(view.accept()).toBeNull();
+    expect(view.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the input focused when the accept button is pressed", () => {
+    const view = mount();
+    view.textarea.focus();
+    const down = new MouseEvent("pointerdown", { bubbles: true, cancelable: true });
+    view.accept()!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(view.textarea);
+  });
+
+  it("leaves the draft empty when the input or ghost text is tapped instead", () => {
+    const view = mount();
+    view.textarea.focus();
+    view.textarea.click();
+    view.ghost()!.querySelector("span")!.click();
+    expect(view.text()).toBe("");
+    expect(view.textarea.value).toBe("");
+    expect(view.ghost()).not.toBeNull();
+    expect(view.onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("ComposerInput mention list", () => {
+  it("shows a short ID beside threads that would otherwise look identical", async () => {
+    const ws = {
+      id: "ws-1",
+      name: "ren",
+      projectDisplayName: "ren",
+      branch: "main",
+    } as RenWorkspace;
+    const untitled = (id: string) =>
+      ({
+        id,
+        title: null,
+        provider: "codex",
+        status: "idle",
+        workspaceId: "ws-1",
+        cwd: "/ren",
+      }) as unknown as RenAgent;
+    const view = mount(
+      [],
+      "",
+      [
+        untitled("aaaa1111-0000-4000-8000-000000000001"),
+        untitled("bbbb2222-0000-4000-8000-000000000002"),
+      ],
+      [ws],
+    );
+    view.textarea.focus();
+    view.textarea.value = "@";
+    view.textarea.setSelectionRange(1, 1);
+    view.textarea.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+    );
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(2));
+    expect([...document.querySelectorAll('[role="option"]')].map((row) => row.textContent)).toEqual(
+      ["ren threadren / mainaaaa1111-0000", "ren threadren / mainbbbb2222-0000"],
+    );
+  });
+});
+
+describe("ComposerInput mention keys", () => {
+  it("moves the highlighted thread with wrapping arrows and Ctrl+N or Ctrl+P", async () => {
+    const ws = {
+      id: "ws-1",
+      name: "ren",
+      projectDisplayName: "ren",
+      branch: "main",
+    } as RenWorkspace;
+    const agent = (id: string, title: string) =>
+      ({
+        id,
+        title,
+        provider: "codex",
+        status: "idle",
+        workspaceId: "ws-1",
+        cwd: "/ren",
+      }) as unknown as RenAgent;
+    const view = mount(
+      [],
+      "",
+      [
+        agent("aaaa1111-0000-4000-8000-000000000001", "Alpha"),
+        agent("bbbb2222-0000-4000-8000-000000000002", "Beta"),
+        agent("cccc3333-0000-4000-8000-000000000003", "Gamma"),
+      ],
+      [ws],
+    );
+    view.textarea.focus();
+    view.textarea.value = "@";
+    view.textarea.setSelectionRange(1, 1);
+    view.textarea.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+    );
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(3));
+    const highlighted = () =>
+      document
+        .querySelector('[role="option"][aria-selected="true"]')
+        ?.textContent?.match(/Alpha|Beta|Gamma/)?.[0];
+    const press = (key: string, init: KeyboardEventInit = {}) =>
+      view.textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+      );
+    const first = highlighted();
+    expect(first).toBeDefined();
+    const order = [...document.querySelectorAll('[role="option"]')].map(
+      (row) => row.textContent?.match(/Alpha|Beta|Gamma/)?.[0],
+    );
+    press("ArrowUp");
+    expect(highlighted()).toBe(order[2]);
+    press("ArrowDown");
+    expect(highlighted()).toBe(order[0]);
+    press("n", { ctrlKey: true });
+    expect(highlighted()).toBe(order[1]);
+    press("p", { ctrlKey: true });
+    expect(highlighted()).toBe(order[0]);
+  });
+});
+
+describe("ComposerInput mention highlight", () => {
+  it("keeps the first match highlighted when a wider query puts another thread above it", async () => {
+    const agent = (id: string, title: string) =>
+      ({
+        id,
+        title,
+        provider: "codex",
+        status: "idle",
+        workspaceId: "ws-1",
+        cwd: "/ren",
+      }) as unknown as RenAgent;
+    const view = mount(
+      [],
+      "",
+      [
+        agent("aaaa1111-0000-4000-8000-000000000001", "Adam"),
+        agent("bbbb2222-0000-4000-8000-000000000002", "Alpha"),
+      ],
+      [{ id: "ws-1", name: "ren", projectDisplayName: "ren" } as RenWorkspace],
+    );
+    const type = (value: string) => {
+      view.textarea.value = value;
+      view.textarea.setSelectionRange(value.length, value.length);
+      view.textarea.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+      );
+    };
+    const rows = () =>
+      [...document.querySelectorAll('[role="option"]')].map(
+        (row) =>
+          `${row.getAttribute("aria-selected") === "true" ? ">" : ""}${row.textContent?.match(/Adam|Alpha/)?.[0]}`,
+      );
+    view.textarea.focus();
+    type("@al");
+    await vi.waitFor(() => expect(rows()).toEqual([">Alpha"]));
+    type("@a");
+    await vi.waitFor(() => expect(rows()).toEqual(["Adam", ">Alpha"]));
+  });
+});
+
+describe("ComposerInput mention dismissal", () => {
+  it("stays closed for the @ that Escape dismissed, and opens for the next one", async () => {
+    const thread = {
+      id: "aaaa1111-0000-4000-8000-000000000001",
+      title: "Alpha",
+      provider: "codex",
+      status: "idle",
+      workspaceId: "ws-1",
+      cwd: "/ren",
+    } as unknown as RenAgent;
+    const view = mount(
+      [],
+      "",
+      [thread],
+      [{ id: "ws-1", name: "ren", projectDisplayName: "ren" } as RenWorkspace],
+    );
+    const type = (value: string) => {
+      view.textarea.value = value;
+      view.textarea.setSelectionRange(value.length, value.length);
+      view.textarea.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+      );
+    };
+    const open = () =>
+      document.querySelector(
+        '[role="listbox"][aria-label="Mention thread"][data-state="open"], [role="listbox"][aria-label="Mention thread"]:not([data-state])',
+      ) !== null;
+    const press = (key: string) =>
+      view.textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    view.textarea.focus();
+    type("@");
+    await vi.waitFor(() => expect(open()).toBe(true));
+    press("Escape");
+    await vi.waitFor(() => expect(open()).toBe(false));
+    type("@al");
+    press("Enter");
+    expect([view.text(), view.onSubmit.mock.calls.length]).toEqual(["@al", 1]);
+
+    type("@al ");
+    type("");
+    type("@");
+    await vi.waitFor(() => expect(open()).toBe(true));
+    press("Enter");
+    expect([view.text(), view.onSubmit.mock.calls.length]).toEqual(["@Alpha ", 1]);
+  });
+});
+
+describe("ComposerInput skill list", () => {
+  const ENTRIES: SkillEntry[] = [
+    { name: "compact", description: "Compact the thread", argumentHint: "", kind: "command" },
+    { name: "plan", description: "", argumentHint: "[task]" },
+    { name: "my-yeet", description: "Commit and push", argumentHint: "", kind: "skill" },
+  ];
+  const type = async (view: ReturnType<typeof mount>, value: string) => {
+    view.textarea.focus();
+    view.textarea.value = value;
+    view.textarea.setSelectionRange(value.length, value.length);
+    view.textarea.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+    );
+    await vi.waitFor(() => expect(list()).not.toBeNull());
+  };
+  const list = () => document.querySelector('[role="listbox"]');
+  const rows = () =>
+    [...list()!.querySelectorAll('[role="option"]')].map((row) =>
+      [...row.querySelectorAll("span")]
+        .filter((el) => !el.children.length)
+        .map((el) => el.textContent),
+    );
+
+  it.each([
+    [
+      "starts the message",
+      "/",
+      [
+        ["/compact", "Compact the thread"],
+        ["/plan", "[task]", ""],
+        ["/my-yeet", "Commit and push"],
+      ],
+    ],
+    ["follows other text", "ship it with /", [["/my-yeet", "Commit and push"]]],
+  ])("reads Skills without row tags when the slash %s", async (_, value, expected) => {
+    const view = mount(ENTRIES);
+    await type(view, value);
+    expect(list()!.getAttribute("aria-label")).toBe("Insert skill");
+    expect(list()!.querySelector(`.${suggestions.heading}`)!.textContent).toBe("Skills");
+    expect(rows()).toEqual(expected);
+  });
+
+  it("inserts the picked skill and highlights it, including fuzzy slash queries", async () => {
+    const view = mount([
+      ...ENTRIES,
+      {
+        name: "gh-make-pr",
+        description: "Creates a GitHub pull request",
+        argumentHint: "",
+        kind: "skill",
+      },
+    ]);
+    await type(view, "ship it with /ghpr");
+    expect(rows()).toEqual([["/gh-make-pr", "Creates a GitHub pull request"]]);
+    view.textarea.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    expect(view.text()).toBe("ship it with /gh-make-pr ");
+    expect(view.onSubmit).not.toHaveBeenCalled();
+    expect([...host!.querySelectorAll(`.${slash.slash}`)].map((el) => el.textContent)).toEqual([
+      "/gh-make-pr",
+    ]);
+  });
+});

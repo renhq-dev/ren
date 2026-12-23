@@ -1,0 +1,289 @@
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
+import { createKeybarState } from "../../lib/terminals/terminalKeybar";
+import { isTerminalShortcut } from "../../lib/interaction/shortcuts";
+import {
+  attachTerminal,
+  createTerminalOwnership,
+  createTerminalStream,
+  encodeTerminalKey,
+  toControlInput,
+  type TerminalKey,
+  type TerminalStatus,
+} from "../../lib/terminals/terminalProtocol";
+import {
+  bindTouchScroll,
+  loadTerminalRenderer,
+  type TerminalRenderer,
+} from "../../lib/terminals/terminalRenderer";
+import { FloatingNotice, LoadingPane, NoticeAction, NoticeDismiss } from "../ui/States";
+import { TerminalKeybar } from "./TerminalKeybar";
+import styles from "./TerminalDialog.module.css";
+
+interface TerminalCanvasProps {
+  open: boolean;
+  client: RenDaemonClient | null;
+  terminalId: string;
+  label: string;
+  keybar: boolean;
+  autofocus: boolean;
+  escapeCloses?: boolean;
+  railGliding?: boolean;
+}
+
+interface PaneNotice {
+  message: string;
+  danger?: boolean;
+  busy?: boolean;
+  action?: { label: string; run: () => void };
+  dismiss?: () => void;
+}
+
+type CreateRenderer = Awaited<ReturnType<typeof loadTerminalRenderer>>;
+
+export async function loadTerminalCanvas() {
+  const createRenderer = await loadTerminalRenderer();
+  return {
+    default: (props: TerminalCanvasProps) => (
+      <TerminalScreen {...props} createRenderer={createRenderer} />
+    ),
+  };
+}
+
+function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRenderer }) {
+  const [renderer, setRenderer] = createSignal<TerminalRenderer>();
+  const [dismissed, setDismissed] = createSignal<TerminalStatus | null>(null);
+  const [attempt, setAttempt] = createSignal(0);
+  const [revealed, setRevealed] = createSignal(false);
+  const keys = createKeybarState();
+  const autofocus = createMemo(() => props.autofocus);
+  const escapeCloses = createMemo(() => Boolean(props.escapeCloses));
+  let hostEl!: HTMLDivElement;
+  const offline = createDelayedPending(
+    () => props.open && !props.client,
+    RECONNECT_NOTICE_DELAY_MS,
+  );
+  const notice = (): PaneNotice | null => {
+    const current = status();
+    if (!props.client) {
+      return offline() ? { message: "Reconnecting…", busy: true } : null;
+    }
+    if (current.kind === "error") {
+      return {
+        message: current.message,
+        danger: true,
+        action: { label: "Retry", run: () => setAttempt((n) => n + 1) },
+      };
+    }
+    if (current.kind !== "exited" || dismissed() === current) return null;
+    return {
+      message: "Process exited",
+      dismiss: () => setDismissed(current),
+    };
+  };
+
+  const send = (message: Parameters<RenDaemonClient["sendTerminalInput"]>[1]) => {
+    try {
+      props.client?.sendTerminalInput(props.terminalId, message);
+    } catch {
+      return;
+    }
+  };
+  const ownership = createTerminalOwnership(send);
+  const stream = createTerminalStream({
+    open: () => props.open,
+    client: () => props.client,
+    screen: () => renderer()?.term,
+    attempt,
+    attach: (client, term, onStatus) => {
+      ownership.attach({ rows: term.rows, cols: term.cols }, { foreground: document.hasFocus() });
+      return attachTerminal({
+        client: {
+          observeTerminal: (terminalId, receive, options) =>
+            client.observeTerminal(
+              terminalId,
+              (event) => {
+                receive(event);
+                if (event.type === "output" || event.replay.type === "end") reveal();
+              },
+              options,
+            ),
+        },
+        terminalId: props.terminalId,
+        screen: term,
+        onStatus,
+      });
+    },
+  });
+  const status = stream.status;
+  const isLive = stream.live;
+
+  let frame = 0;
+  let lastFitWidth = 0;
+  let lastFitHeight = 0;
+  const runFit = () => {
+    const created = renderer();
+    const width = hostEl.clientWidth;
+    const height = hostEl.clientHeight;
+    if (!created || width === 0 || height === 0) return;
+    if (width === lastFitWidth && height === lastFitHeight) return;
+    lastFitWidth = width;
+    lastFitHeight = height;
+    created.fit.fit();
+    ownership.layout({ rows: created.term.rows, cols: created.term.cols });
+  };
+  const scheduleFit = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (props.railGliding) return;
+      runFit();
+    });
+  };
+
+  onMount(() => {
+    const created = props.createRenderer(hostEl);
+    const { term } = created;
+    setRenderer(created);
+
+    term.attachCustomKeyEventHandler(
+      (e) =>
+        !isTerminalShortcut(e) &&
+        !(escapeCloses() && e.key === "Escape") &&
+        (isLive() || (e.key !== "Escape" && e.key !== "Tab")),
+    );
+    term.onData((typed) => {
+      if (!isLive()) return;
+      if (created.isQueryReply()) return send({ type: "query_reply", data: typed });
+      const controlled = keys.consumeCtrl(typed);
+      ownership.input();
+      send({ type: "input", data: controlled ? toControlInput(typed) : typed });
+    });
+    term.textarea?.addEventListener("focus", ownership.focus);
+
+    const resizeObserver = new ResizeObserver(scheduleFit);
+    resizeObserver.observe(hostEl);
+    const unbindTouchScroll = bindTouchScroll(term, hostEl);
+
+    const focusFrame = requestAnimationFrame(() => {
+      if (autofocus() && !hostEl.contains(document.activeElement)) term.focus();
+    });
+
+    onCleanup(() => {
+      cancelAnimationFrame(focusFrame);
+      cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      unbindTouchScroll();
+      created.dispose();
+    });
+  });
+
+  createEffect(
+    on(
+      () => Boolean(props.railGliding),
+      (gliding, wasGliding) => {
+        if (!gliding && wasGliding) scheduleFit();
+      },
+      { defer: true },
+    ),
+  );
+
+  createEffect(() => {
+    renderer()?.term.textarea?.setAttribute("aria-label", props.label);
+  });
+
+  const reveal = () => {
+    const term = renderer()?.term;
+    if (!term || revealed()) return;
+    term.write("", () => requestAnimationFrame(() => setRevealed(true)));
+  };
+
+  createEffect(() => {
+    const kind = status().kind;
+    if (kind === "exited" || kind === "error") reveal();
+  });
+
+  createEffect(() => {
+    const term = renderer()?.term;
+    if (term) term.options.disableStdin = !isLive();
+  });
+
+  createEffect(
+    on(
+      () => props.keybar,
+      (shown) => {
+        if (!shown) keys.disarmCtrl();
+      },
+      { defer: true },
+    ),
+  );
+
+  const pressKey = (key: TerminalKey) => {
+    const term = renderer()?.term;
+    if (!term) return;
+    const data = encodeTerminalKey(key, {
+      ctrl: keys.ctrl(),
+      applicationCursor: term.modes.applicationCursorKeysMode,
+    });
+    keys.disarmCtrl();
+    term.input(data);
+  };
+
+  return (
+    <>
+      <div class={styles.screen}>
+        <div
+          ref={(el) => {
+            hostEl = el;
+          }}
+          class={`${styles.xterm} ${revealed() ? "" : styles.xtermPending}`}
+          data-selectable="true"
+          data-terminal-keys={isLive() ? "" : undefined}
+          {...{ [SHADOW_FOCUS_HOST]: "" }}
+        />
+        <Show when={!revealed()}>
+          <LoadingPane class={styles.replay} label="Loading terminal" />
+        </Show>
+        <div class={`${styles.notices} ${styles.paneNotices}`}>
+          <Show when={notice()}>
+            {(current) => (
+              <FloatingNotice
+                danger={current().danger}
+                busy={current().busy}
+                action={
+                  <>
+                    <Show when={current().action}>
+                      {(action) => (
+                        <NoticeAction danger={current().danger} onClick={() => action().run()}>
+                          {action().label}
+                        </NoticeAction>
+                      )}
+                    </Show>
+                    <Show when={current().dismiss}>
+                      {(dismiss) => (
+                        <NoticeDismiss aria-label="Dismiss notice" onClick={() => dismiss()()} />
+                      )}
+                    </Show>
+                  </>
+                }
+              >
+                {current().message}
+              </FloatingNotice>
+            )}
+          </Show>
+        </div>
+      </div>
+      <Show when={props.keybar}>
+        <TerminalKeybar
+          state={keys}
+          disabled={!isLive()}
+          onKey={pressKey}
+          onPaste={(text) => renderer()?.term.paste(text)}
+          onDone={() => renderer()?.term.focus()}
+        />
+      </Show>
+    </>
+  );
+}

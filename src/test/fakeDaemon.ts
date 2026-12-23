@@ -1,0 +1,120 @@
+import type { HostInfo } from "../lib/daemon/hostRef";
+import type { createDaemonStore, RenDaemonClient } from "../lib/daemon/daemon";
+import type { HostPool, PeerChannel } from "../lib/daemon/hostPool";
+import type { HostProfiles } from "../lib/daemon/profiles";
+import { createHostRouting } from "../lib/daemon/hostRouting";
+
+type DaemonStore = ReturnType<typeof createDaemonStore>;
+
+const offline = async () => {
+  throw new Error("Not connected");
+};
+
+export function fakeProfiles(overrides: Partial<HostProfiles> = {}): HostProfiles {
+  return {
+    list: () => [],
+    loaded: () => true,
+    error: () => null,
+    refresh: async () => [],
+    save: async () => [],
+    remove: async () => [],
+    move: async () => [],
+    ...overrides,
+  };
+}
+
+export function fakePeer(
+  hostId: string,
+  client: RenDaemonClient,
+  overrides: Partial<PeerChannel> = {},
+): PeerChannel {
+  return {
+    hostId,
+    client,
+    threads: () => [],
+    threadsLoaded: () => true,
+    locations: () => [],
+    projects: () => [],
+    profiles: fakeProfiles(),
+    alternateAccounts: () => [],
+    dispose: async () => {},
+    ...overrides,
+  } as PeerChannel;
+}
+
+export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
+  const pool: HostPool = {
+    loaded: () => true,
+    primaryHost: () => ({ serverId: "srv_mac", label: "Mac" }),
+    hosts: () => [],
+    onlinePeers: () => pool.hosts().filter((host) => host.enabled && host.status === "online"),
+    multiHost: () => pool.hosts().length > 0,
+    hostById: () =>
+      new Map(pool.hosts().flatMap((host) => (host.serverId ? [[host.serverId, host]] : []))),
+    peerEpoch: () => 0,
+    peerEpochFor: () => 0,
+    connectedChannels: () => [],
+    listedChannels: () => pool.connectedChannels(),
+    isPeerExpected: () => false,
+    getChannel: (hostId) => pool.connectedChannels().find((peer) => peer.hostId === hostId) ?? null,
+    isPeerPending: () => false,
+    isPeerOfflineOrPending: () => false,
+    hostLabelFor: (hostId) =>
+      hostId
+        ? (pool.hostById().get(hostId)?.label ?? hostId)
+        : (pool.primaryHost()?.label ?? "Mac"),
+    hostInfoFor: (hostId): HostInfo => ({
+      hostId: hostId ?? pool.primaryHost()?.serverId ?? "srv_mac",
+      label: pool.hostLabelFor(hostId),
+      isPrimary: !hostId,
+      status: hostId ? (pool.hostById().get(hostId)?.status ?? "offline") : "online",
+      enabled: true,
+      nextRetryAt: null,
+    }),
+    addHost: offline,
+    updateHost: offline,
+    removeHost: offline,
+    refreshHosts: async () => {},
+    attach: () => {},
+    ensureAttached: () => {},
+    detach: () => {},
+    ...overrides,
+  };
+  return pool;
+}
+
+export function fakeDaemon(overrides: Partial<DaemonStore> = {}) {
+  const base = {
+    connState: () => "connected" as const,
+    initialLoaded: () => true,
+    getClient: () => null,
+    hostPool: fakeHostPool(),
+    threads: () => [],
+    locations: () => [],
+    projects: () => [],
+    alternateAccounts: () => [],
+    profiles: fakeProfiles(),
+    selectedId: () => null,
+    setSelectedId: () => {},
+    connect: async () => {},
+    createThread: offline,
+    buildForkContext: offline,
+    epochForHost: () => 1,
+    ...overrides,
+  } satisfies Partial<DaemonStore>;
+  const { getClientForHost, getClientForThread, getHostContext } = createHostRouting({
+    hostPool: base.hostPool,
+    connection: () => {
+      const client = base.getClient();
+      return client ? { primaryClient: client, client } : null;
+    },
+    connected: () => base.connState() === "connected",
+    primaryContext: () => ({
+      projects: base.projects(),
+      locations: base.locations(),
+      profiles: base.profiles,
+      alternateAccounts: base.alternateAccounts(),
+    }),
+  });
+  return { getClientForHost, getClientForThread, getHostContext, ...base };
+}

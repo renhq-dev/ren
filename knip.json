@@ -1,0 +1,25 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "includeEntryExports": true,
+  "ignoreWorkspaces": [
+    "packages/daemon",
+    "packages/daemon/**"
+  ],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/index.tsx!",
+        "scripts/*.{mjs,ts}!",
+        "scripts/sandbox/daemon-host.ts!"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}!",
+        "server/**/*.ts!",
+        "scripts/**/*.{mjs,ts}!"
+      ],
+      "ignoreDependencies": [
+        "@ren/cli"
+      ]
+    }
+  }
+}

@@ -1,0 +1,312 @@
+import { createEffect, createRoot, createSignal } from "solid-js";
+import { describe, expect, it, vi } from "vitest";
+import {
+  baseName,
+  createCheckoutStatusStore,
+  createGitHistoryStore,
+  findCommitFile,
+  groupCommits,
+  isRowVisibleInList,
+  listKeyIndex,
+  railKeyIntent,
+  resolveCommitSelection,
+  scrollRowIntoView,
+  shortRefName,
+  stepCommitFile,
+  type GitCommit,
+  type GitHistoryClient,
+  type VerticalScrollHost,
+} from "./gitHistory";
+
+type CommitsResult = Awaited<ReturnType<GitHistoryClient["listCheckoutCommits"]>>;
+type FileResult = Awaited<ReturnType<GitHistoryClient["getCommitFileDiff"]>>;
+
+const commit = (sha: string, isOnBase?: boolean): GitCommit => ({
+  sha,
+  shortSha: sha.slice(0, 7),
+  subject: `Commit ${sha}`,
+  authorName: "Ada",
+  authorDate: "2026-12-01T00:00:00Z",
+  isOnRemote: true,
+  isOnBase,
+  files: [],
+});
+const fileResult = (path: string): FileResult => ({
+  file: { path, isNew: false, isDeleted: false, additions: 1, deletions: 0, hunks: [] },
+});
+const flush = () => new Promise((resolve) => setTimeout(resolve));
+
+function setup() {
+  const lists: PromiseWithResolvers<CommitsResult>[] = [];
+  const files: PromiseWithResolvers<FileResult>[] = [];
+  const client = {
+    listCheckoutCommits: vi.fn<GitHistoryClient["listCheckoutCommits"]>(() => {
+      const next = Promise.withResolvers<CommitsResult>();
+      lists.push(next);
+      return next.promise;
+    }),
+    getCommitFileDiff: vi.fn<GitHistoryClient["getCommitFileDiff"]>(() => {
+      const next = Promise.withResolvers<FileResult>();
+      files.push(next);
+      return next.promise;
+    }),
+  };
+  return createRoot((dispose) => {
+    const [cwd, setCwd] = createSignal<string | null>("/repo/a");
+    const [hostId, setHostId] = createSignal<string | null>(null);
+    const [connected, setConnected] = createSignal(true);
+    const history = createGitHistoryStore({ client: () => client, cwd, hostId, connected });
+    return { history, client, lists, files, setCwd, setHostId, setConnected, dispose };
+  });
+}
+
+describe("commit selection & labels", () => {
+  it("groups own vs base commits, resolves desktop/phone selection, and steps files", () => {
+    const { own, base } = groupCommits([commit("a", false), commit("b", true), commit("c")]);
+    expect([own.map((c) => c.sha), base.map((c) => c.sha)]).toEqual([["a"], ["b", "c"]]);
+    const file = (path: string) => ({
+      path,
+      additions: 1,
+      deletions: 0,
+      status: "modified" as const,
+    });
+    const many = { ...commit("many", false), files: [file("a.ts"), file("b.ts"), file("c.ts")] };
+    const one = { ...commit("one", true), files: [file("solo.ts")] };
+
+    expect(resolveCommitSelection([one, many], { sha: null, path: null }, false).commit?.sha).toBe(
+      "many",
+    );
+    expect(resolveCommitSelection([one, many], { sha: null, path: null }, true).commit).toBeNull();
+    expect(resolveCommitSelection([one], { sha: "one", path: null }, false)).toMatchObject({
+      path: "solo.ts",
+      single: true,
+      index: 0,
+      total: 1,
+    });
+    expect(resolveCommitSelection([one], { sha: "one", path: null }, true).path).toBeNull();
+    const picked = resolveCommitSelection([many], { sha: "many", path: "b.ts" }, false);
+    expect([
+      stepCommitFile(many.files, picked.index, -1),
+      stepCommitFile(many.files, picked.index, 1),
+      stepCommitFile(many.files, 2, 1),
+    ]).toEqual(["a.ts", "c.ts", null]);
+    expect([
+      shortRefName("refs/remotes/origin/feat/x"),
+      baseName("refs/remotes/upstream/feat/x"),
+      findCommitFile([many], { sha: "many", path: "a.ts" })?.additions,
+    ]).toEqual(["origin/feat/x", "feat/x", 1]);
+  });
+
+  it("handles list and rail keyboard navigation without capturing modified keys", () => {
+    expect([
+      listKeyIndex("ArrowDown", 0, 3),
+      listKeyIndex("Home", 2, 3),
+      listKeyIndex("End", 0, 0),
+    ]).toEqual([1, 0, null]);
+    const k = (key: string, mods = {}) => ({
+      key,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      ...mods,
+    });
+    const both = { drill: true, back: true };
+    expect(railKeyIntent(k("ArrowRight"), 1, 3, both)).toEqual({ kind: "drill" });
+    expect(railKeyIntent(k("ArrowRight"), -1, 3, both)).toBeNull();
+    expect(railKeyIntent(k("Backspace"), 1, 3, both)).toEqual({ kind: "back" });
+    expect(railKeyIntent(k("ArrowLeft", { metaKey: true }), 1, 3, both)).toBeNull();
+    expect(railKeyIntent(k("ArrowRight"), 1, 3, { drill: false, back: false })).toBeNull();
+  });
+});
+
+describe("createGitHistoryStore", () => {
+  it("loads, fails, retries, clears on host change, and drops stale worktree responses", async () => {
+    const { history, lists, setHostId, setCwd, dispose } = setup();
+    try {
+      void history.load();
+      lists[0].reject(new Error("Not a git repository"));
+      await flush();
+      expect(history.error()).toBe("Not a git repository");
+
+      void history.load();
+      lists[1].resolve({ baseRef: "refs/remotes/origin/main", commits: [commit("a")] });
+      await flush();
+      expect([history.commits()?.map((c) => c.sha), history.baseRef()]).toEqual([
+        ["a"],
+        "refs/remotes/origin/main",
+      ]);
+
+      setHostId("srv_gpu");
+      expect(history.commits()).toBeNull();
+      history.warm();
+      setCwd("/repo/b");
+      lists[2].resolve({ baseRef: null, commits: [commit("stale")] });
+      await flush();
+      expect(history.commits()).toBeNull();
+    } finally {
+      dispose();
+    }
+  });
+
+  it("retries failed commit and file loads once on reconnect", async () => {
+    const { history, client, lists, files, setConnected, dispose } = setup();
+    try {
+      void history.load();
+      void history.openFile({ sha: "a", path: "src/a.ts" });
+      setConnected(false);
+      lists[0].reject(new Error("Not connected"));
+      files[0].reject(new Error("Not connected"));
+      await flush();
+      setConnected(true);
+      lists[1].resolve({ baseRef: null, commits: [commit("a")] });
+      files[1].resolve(fileResult("src/a.ts"));
+      await flush();
+      expect([history.commits()?.map((c) => c.sha), history.file()?.path]).toEqual([
+        ["a"],
+        "src/a.ts",
+      ]);
+      setConnected(false);
+      setConnected(true);
+      expect([
+        client.listCheckoutCommits.mock.calls.length,
+        client.getCommitFileDiff.mock.calls.length,
+      ]).toEqual([2, 2]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("single-flights file diffs for the latest pick, caches per worktree, and ignores abandoned diffs", async () => {
+    const { history, client, files, setCwd, dispose } = setup();
+    try {
+      void history.openFile({ sha: "a", path: "one.ts" });
+      void history.openFile({ sha: "a", path: "two.ts" });
+      void history.openFile({ sha: "a", path: "three.ts" });
+      expect(client.getCommitFileDiff).toHaveBeenCalledTimes(1);
+      files[0].resolve(fileResult("one.ts"));
+      await flush();
+      expect(client.getCommitFileDiff).toHaveBeenLastCalledWith("/repo/a", "a", "three.ts");
+      files[1].resolve(fileResult("three.ts"));
+      await flush();
+      expect([history.file()?.path, history.fileLoading()]).toEqual(["three.ts", false]);
+
+      void history.openFile({ sha: "a", path: "one.ts" });
+      expect([history.file()?.path, client.getCommitFileDiff.mock.calls.length]).toEqual([
+        "one.ts",
+        2,
+      ]);
+
+      history.closeFile();
+      setCwd("/repo/b");
+      setCwd("/repo/a");
+      void history.openFile({ sha: "a", path: "one.ts" });
+      expect(client.getCommitFileDiff).toHaveBeenCalledTimes(3);
+      history.closeFile();
+      files[2].reject(new Error("gone"));
+      await flush();
+      expect([history.selected(), history.fileError()]).toEqual([null, null]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("shares a warm load and retries once on explicit load while docked warming runs", async () => {
+    const { history, client, lists, dispose } = setup();
+    const stopWarm = createRoot((stop) => (createEffect(() => history.warm()), stop));
+    try {
+      lists[0].reject(new Error("Git failed"));
+      await flush();
+      void history.load();
+      expect(client.listCheckoutCommits).toHaveBeenCalledTimes(2);
+      lists[1].resolve({ baseRef: null, commits: [commit("a")] });
+      await flush();
+      history.warm();
+      expect([
+        client.listCheckoutCommits.mock.calls.length,
+        history.commits()?.map((c) => c.sha),
+      ]).toEqual([2, ["a"]]);
+    } finally {
+      stopWarm();
+      dispose();
+    }
+  });
+});
+
+describe("createCheckoutStatusStore & scrollRowIntoView", () => {
+  it("scopes status and resolved state per worktree and branch", async () => {
+    let fail = false;
+    const getCheckoutStatus = vi.fn(async (cwd: string) => {
+      if (fail || cwd === "/repo/broken") throw new Error("not a repo");
+      return { cwd, isGit: true, currentBranch: "one" } as Awaited<
+        ReturnType<GitHistoryClient["getCheckoutStatus"]>
+      >;
+    });
+    const { store, setCwd, setBranch, dispose } = createRoot((dispose) => {
+      const [cwd, setCwd] = createSignal<string | null>("/repo/a");
+      const [branch, setBranch] = createSignal<string | null>("one");
+      return {
+        store: createCheckoutStatusStore({
+          client: () => ({ getCheckoutStatus }),
+          clientEpoch: () => 1,
+          connState: () => "connected",
+          cwd,
+          branch,
+          enabled: () => true,
+        }),
+        setCwd,
+        setBranch,
+        dispose,
+      };
+    });
+    try {
+      expect(store.resolved()).toBe(false);
+      await flush();
+      expect([store.resolved(), store.status()?.cwd]).toEqual([true, "/repo/a"]);
+      setCwd("/repo/broken");
+      expect([store.resolved(), store.status()]).toEqual([false, null]);
+      await flush();
+      expect([store.resolved(), store.status()]).toEqual([true, null]);
+      setCwd("/repo/a");
+      expect(store.status()?.cwd).toBe("/repo/a");
+      fail = true;
+      setBranch("two");
+      expect([store.resolved(), store.status()]).toEqual([false, null]);
+      await flush();
+      expect([store.resolved(), store.status()]).toEqual([true, null]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("scrolls vertically only, never touches scrollLeft or scrollIntoView, and skips hidden/visible rows", () => {
+    let scrollLeftWrites = 0;
+    const scrollTo = vi.fn((opts: ScrollToOptions) => {
+      if (typeof opts.top === "number") el.scrollTop = opts.top;
+    });
+    const el: VerticalScrollHost & { scrollLeft: number } = {
+      scrollTop: 100,
+      scrollHeight: 1400,
+      clientHeight: 400,
+      getBoundingClientRect: () => ({ top: 100, bottom: 500, height: 400 }),
+      scrollTo,
+      get scrollLeft() {
+        return 0;
+      },
+      set scrollLeft(_v: number) {
+        scrollLeftWrites++;
+      },
+    };
+    const row = (top: number) => ({
+      getBoundingClientRect: () => ({ top, bottom: top + 40, height: 40 }),
+      scrollIntoView: vi.fn(() => {
+        throw new Error("forbidden");
+      }),
+    });
+    expect(scrollRowIntoView(el, row(490), "auto", { top: 20, bottom: 20 })).toBe(true);
+    expect([el.scrollTop, scrollLeftWrites]).toEqual([150, 0]);
+    expect(isRowVisibleInList(el, row(220))).toBe(true);
+    expect(scrollRowIntoView(el, row(220), "smooth", { top: 20, bottom: 20 })).toBe(false);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+});

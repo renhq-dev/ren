@@ -1,0 +1,205 @@
+.column {
+  max-width: var(--column-max-w);
+  margin: 0 auto;
+  padding: var(--space-2) 0;
+}
+
+.markdownPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+
+@media (max-width: 767px) {
+  .markdownPair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.liveControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.liveGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-4) var(--space-6);
+  align-items: start;
+}
+
+.liveCell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-left: 8px;
+}
+
+.liveBrand {
+  grid-column: 1 / -1;
+}
+
+.brandPanels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-3);
+}
+
+.splashStage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 132px;
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  --edge-fade-surface: var(--bg-canvas);
+  background: var(--bg-canvas);
+}
+
+.splashMark,
+.mark {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  color: var(--text-primary);
+}
+
+.markBloom {
+  position: absolute;
+  inset: 0;
+  background: var(--brand-bloom-bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.splashMark {
+  font-size: 38px;
+}
+
+.splashMark .markBloom,
+.mark[data-reconnecting="true"] .markBloom {
+  animation: breatheSpecimenBloom var(--dur-loader) cubic-bezier(0.38, 0.04, 0.3, 1) infinite;
+}
+
+.mark {
+  font-size: 27px;
+}
+
+@keyframes breatheSpecimenBloom {
+  0% {
+    opacity: 0;
+  }
+  26% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splashMark .markBloom,
+  .mark[data-reconnecting="true"] .markBloom {
+    animation: none;
+  }
+}
+
+.splashHint {
+  display: inline-flex;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.markRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.markRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+}
+
+.stillRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.stillDot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.stillLabel {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.setupStage {
+  position: relative;
+  height: 340px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-canvas);
+}
+
+.setupProse {
+  padding: var(--space-6) var(--space-4);
+}
+
+.queueControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.queueStage {
+  --safe-bottom: 0px;
+  padding-top: var(--space-6);
+}
+
+.rhythmStage {
+  --safe-bottom: 0px;
+  padding: var(--space-4) var(--space-5) var(--space-4);
+  background: var(--bg-canvas);
+}
+
+.rhythmTail {
+  height: var(--timeline-tail-gap);
+}

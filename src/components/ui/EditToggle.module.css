@@ -1,0 +1,21 @@
+.toggle {
+  --button-pad-x: 10px;
+}
+
+button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+@media (any-hover: hover) {
+  button.active:hover:not(:disabled) {
+    background: var(--accent-soft-hover);
+    color: var(--accent);
+  }
+}
+
+button.active:active:not(:disabled) {
+  background: var(--accent-soft-active);
+  color: var(--accent);
+  transition-duration: var(--dur-press-in);
+}

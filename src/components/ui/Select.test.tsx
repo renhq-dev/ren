@@ -1,0 +1,139 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Select } from "./Select";
+
+let dispose: (() => void) | null = null;
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  vi.useRealTimers();
+});
+
+const OPTIONS = [
+  { value: "opus", label: "Opus" },
+  { value: "sonnet", label: "Sonnet", disabled: true },
+  { value: "haiku", label: "Haiku" },
+  { value: "gpt", label: "GPT-5" },
+  { value: "gemini", label: "Gemini Flash" },
+];
+
+function setup(disabled = false) {
+  const [value, setValue] = createSignal("opus");
+  const onChange = vi.fn((next: string) => setValue(next));
+  dispose = render(
+    () => (
+      <Select
+        aria-label="Model"
+        value={value()}
+        options={OPTIONS}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    ),
+    document.body,
+  );
+  const trigger = document.body.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+  const press = (key: string) =>
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  const active = () => {
+    const id = trigger.getAttribute("aria-activedescendant");
+    return id ? document.getElementById(id)?.textContent : null;
+  };
+  return { trigger, press, active, onChange, value };
+}
+
+describe("Select keyboard", () => {
+  it("opens on an arrow, clamps at the ends, skips disabled options, and chooses with Enter", () => {
+    const { trigger, press, active, onChange } = setup();
+    trigger.focus();
+    press("ArrowDown");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(active()).toBe("Opus");
+    press("ArrowUp");
+    expect(active()).toBe("Opus");
+    press("ArrowDown");
+    expect(active()).toBe("Haiku");
+    press("End");
+    expect(active()).toBe("Gemini Flash");
+    press("ArrowDown");
+    expect(active()).toBe("Gemini Flash");
+    press("Home");
+    expect(active()).toBe("Opus");
+    press("Enter");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("stays focusable while disabled so its clipped value can be read, and never opens", () => {
+    const { trigger, press, onChange } = setup(true);
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.querySelector("[data-tooltip-overflow]")?.getAttribute("data-tooltip")).toBe(
+      "Opus",
+    );
+    trigger.click();
+    press("ArrowDown");
+    press("h");
+    expect([trigger.getAttribute("aria-expanded"), trigger.getAttribute("aria-disabled")]).toEqual([
+      "false",
+      "true",
+    ]);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("jumps by typeahead, cycles a repeated letter, and lets Space continue typed text", () => {
+    vi.useFakeTimers();
+    const { trigger, press, active, onChange } = setup();
+    trigger.focus();
+    press("g");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(active()).toBe("GPT-5");
+    press("g");
+    expect(active()).toBe("Gemini Flash");
+    vi.advanceTimersByTime(600);
+    press("h");
+    expect(active()).toBe("Haiku");
+    press(" ");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    vi.advanceTimersByTime(600);
+    press(" ");
+    expect(onChange).toHaveBeenCalledWith("haiku", OPTIONS[2]);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("searches with keys typed on a closed searchable select and chooses the match", () => {
+    const zones = [
+      "Africa/Lagos",
+      "Africa/Lome",
+      "America/New_York",
+      "Europe/Madrid",
+      "Europe/Rome",
+    ].map((zone) => ({ value: zone, label: zone }));
+    const onChange = vi.fn();
+    dispose = render(
+      () => (
+        <Select
+          aria-label="Time zone"
+          searchable
+          value="Europe/Madrid"
+          options={zones}
+          onChange={onChange}
+        />
+      ),
+      document.body,
+    );
+    const trigger = document.body.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    const press = (key: string) =>
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    trigger.focus();
+    for (const key of "Rome") press(key);
+    expect(document.body.querySelector<HTMLInputElement>('input[aria-label="Search"]')!.value).toBe(
+      "Rome",
+    );
+    press("Enter");
+    expect(onChange).toHaveBeenCalledWith("Europe/Rome", zones[4]);
+  });
+});

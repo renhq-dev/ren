@@ -1,0 +1,131 @@
+import { batch, createEffect, createSignal, onCleanup } from "solid-js";
+import { errorText } from "../errorText";
+import type { RenDaemonClient } from "../daemon/daemon";
+
+export interface ProfileOption {
+  type: "toggle" | "select";
+  key: string;
+  label: string;
+  description?: string;
+  defaultValue?: boolean | string;
+  choices?: Array<{ value: string; label: string }>;
+}
+
+type ControlsClient = { providers: Pick<RenDaemonClient["providers"], "listControls"> };
+type ControlsReply = Awaited<ReturnType<ControlsClient["providers"]["listControls"]>>;
+
+function mapOptions(res: ControlsReply | undefined): ProfileOption[] {
+  const mapped: ProfileOption[] = [];
+  for (const ctrl of Array.isArray(res?.controls) ? res.controls : []) {
+    if (ctrl.type === "toggle") {
+      mapped.push({
+        type: "toggle",
+        key: ctrl.key,
+        label: ctrl.label,
+        description: ctrl.description,
+        defaultValue: ctrl.defaultValue,
+      });
+    } else if (ctrl.type === "select") {
+      mapped.push({
+        type: "select",
+        key: ctrl.key,
+        label: ctrl.label,
+        description: ctrl.description,
+        defaultValue: ctrl.defaultValue,
+        choices: ctrl.choices.map((c) => ({ value: c.value, label: c.label })),
+      });
+    }
+  }
+  return mapped;
+}
+
+export function createProfileOptions(input: {
+  client: () => ControlsClient | null;
+  connected: () => boolean;
+  cwd: () => string;
+  target: () => string | null;
+  onRemovedKeys: (keys: string[]) => void;
+}) {
+  const [available, setAvailable] = createSignal<ProfileOption[]>([]);
+  const [defaults, setDefaults] = createSignal<Record<string, unknown>>({});
+  const [loading, setLoading] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  const [unchecked, setUnchecked] = createSignal<ReadonlySet<string> | null>(null);
+  const [attempt, setAttempt] = createSignal(0);
+  let previousKeys: Set<string> | null = null;
+  let harness: string | null = null;
+
+  const clear = () =>
+    batch(() => {
+      setAvailable([]);
+      setDefaults({});
+      setLoading(false);
+    });
+
+  createEffect(() => {
+    void attempt();
+    const target = input.target();
+    const client = input.client();
+    const cwd = input.cwd();
+    const nextHarness = target ? target.slice(0, target.indexOf("/")) : null;
+    if (nextHarness !== harness) clear();
+    harness = nextHarness;
+    batch(() => {
+      setError(null);
+      setUnchecked(target === null ? null : previousKeys);
+    });
+    if (!target) return;
+    setLoading(true);
+    if (!client || !input.connected()) return;
+    let stale = false;
+    const fail = (err: unknown) => {
+      if (stale) return;
+      batch(() => {
+        clear();
+        setError(errorText(err));
+      });
+    };
+    try {
+      void client.providers.listControls({ provider: target, cwd }).then((res) => {
+        if (stale) return;
+        if (res?.error) return fail(res.error);
+        const mapped = mapOptions(res);
+        const nextKeys = new Set(mapped.map((c) => c.key));
+        const removed = previousKeys ? [...previousKeys].filter((k) => !nextKeys.has(k)) : [];
+        if (removed.length > 0) input.onRemovedKeys(removed);
+        previousKeys = nextKeys;
+        batch(() => {
+          setAvailable(mapped);
+          setDefaults(res?.options && typeof res.options === "object" ? { ...res.options } : {});
+          setLoading(false);
+          setUnchecked(null);
+        });
+      }, fail);
+    } catch (err) {
+      fail(err);
+    }
+    onCleanup(() => {
+      stale = true;
+    });
+  });
+
+  const reset = () => {
+    previousKeys = null;
+    setUnchecked(null);
+  };
+
+  return {
+    available,
+    defaults,
+    loading,
+    error,
+    holdsSave: (options: Readonly<Record<string, unknown>>) => {
+      const keys = unchecked();
+      return keys !== null && Object.keys(options).some((key) => keys.has(key));
+    },
+    retry: () => setAttempt((n) => n + 1),
+    reset,
+  };
+}
+
+export type ProfileOptions = ReturnType<typeof createProfileOptions>;

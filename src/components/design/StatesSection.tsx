@@ -1,0 +1,768 @@
+import { createSignal, For, onCleanup, Show } from "solid-js";
+import CalendarClock from "lucide-solid/icons/calendar-clock";
+import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
+import Download from "lucide-solid/icons/download";
+import ExternalLink from "lucide-solid/icons/external-link";
+import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
+import Plus from "lucide-solid/icons/plus";
+import Server from "lucide-solid/icons/server";
+import SquareCode from "lucide-solid/icons/square-code";
+import TimerReset from "lucide-solid/icons/timer-reset";
+import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
+import {
+  formatHarnessLabel,
+  resolveHarnessBrand,
+  resolveModelBrand,
+  type HarnessBrand,
+  type ModelBrand,
+} from "../../lib/harnesses/models";
+import { THREAD_STATUS_LABELS, type ThreadStatusKind } from "../../lib/threads/threads";
+import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
+import { encodeQr, qrPath } from "../../lib/platform/qrCode";
+import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
+import { AccountTag } from "../ui/AccountTag";
+import {
+  EditorialCommand,
+  EditorialCompactCard,
+  EditorialDiagnostic,
+  EditorialList,
+  EditorialPoints,
+  EditorialSplitCard,
+  EditorialStatus,
+} from "../ui/EditorialCard";
+import { HarnessIcon } from "../ui/HarnessIcon";
+import { LiveDot } from "../ui/LiveDot";
+import { ModelIcon } from "../ui/ModelIcon";
+import { GitHubMark, GitLabMark } from "../rightSidebar/RepoHostMark";
+import { Spinner } from "../ui/Spinner";
+import { StateGlyph } from "../ui/StateGlyph";
+import { TargetLabel } from "../ui/TargetLabel";
+import { AutoHint } from "../settings/ThreadTitlesSection";
+import { Button } from "../ui/Button";
+import list from "../ui/SettingsList.module.css";
+import {
+  ErrorBanner,
+  FloatingNotice,
+  InlineEmpty,
+  InlineLoading,
+  LoadingPane,
+  MessagePane,
+  NoticeAction,
+  NoticeDismiss,
+  PaneAction,
+} from "../ui/States";
+import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
+import { TerminalDot } from "../ui/TerminalDot";
+import {
+  AUTO_LINE_SOLE_ALTERNATE,
+  STRESS_PATH,
+  TARGET_SINGLE_DEFAULT,
+  TARGET_SOLE_ALTERNATE,
+} from "./fixtures";
+import { SetupSpecimens } from "./SetupSpecimens";
+import { Caption, Section, Specimen, useCopy } from "./Specimen";
+import s from "./Specimen.module.css";
+import styles from "./StatesSection.module.css";
+
+const STATUSES: readonly ThreadStatusKind[] = [
+  "needs_input",
+  "failed",
+  "working",
+  "waiting",
+  "finished",
+  "idle",
+];
+
+const GLYPH_MODELS: readonly { model: string; harness: string }[] = [
+  { model: "claude-opus-4-1", harness: "claude" },
+  { model: "gemini-2.5-pro", harness: "gemini" },
+  { model: "gpt-5-codex", harness: "codex" },
+  { model: "llama-4-maverick", harness: "muse" },
+  { model: "deepseek-v3", harness: "codewhale" },
+  { model: "kimi-k2", harness: "kimi" },
+];
+
+const MODEL_BRANDS: readonly { brand: ModelBrand; label: string }[] = [
+  ["claude-opus-4-1", "Claude"],
+  ["gemini-2.5-pro", "Gemini"],
+  ["gpt-5-codex", "OpenAI"],
+  ["grok-4", "Grok"],
+  ["deepseek-v3", "DeepSeek"],
+  ["qwen3-coder", "Qwen"],
+  ["meta-llama/llama-4-maverick", "Llama"],
+  ["mistral-large", "Mistral"],
+  ["kimi-k2", "Kimi"],
+  ["glm-4.6", "Z.ai"],
+  ["phi-4", "Phi"],
+].map(([model, label]) => ({ brand: resolveModelBrand(model), label }));
+
+const HARNESS_BRANDS: readonly { brand: HarnessBrand; label: string }[] = [
+  "claude",
+  "codex",
+  "antigravity",
+  "copilot",
+  "opencode",
+  "pi",
+  "omp",
+  "grok",
+  "codewhale",
+  "gemini",
+  "muse",
+  "cursor",
+  "amp-acp",
+  "devin",
+  "factory-droid",
+  "cline",
+  "mistral-vibe",
+  "qwen-code",
+  "kimi",
+  "fx",
+  "kilo",
+].map((harnessId) => ({
+  brand: resolveHarnessBrand(harnessId),
+  label: formatHarnessLabel(harnessId),
+}));
+
+const INSTALL_HARNESSES = [
+  { id: "claude", url: "https://code.claude.com/docs/en/setup" },
+  { id: "codex", url: "https://developers.openai.com/codex/cli" },
+  { id: "opencode", url: "https://opencode.ai/docs" },
+].map((harness) => ({
+  ...harness,
+  brand: resolveHarnessBrand(harness.id),
+  label: formatHarnessLabel(harness.id),
+}));
+
+const REMOTE_URL = "https://studio.tail0a1b2c.ts.net:5173";
+const REMOTE_QR_QUIET = 4;
+const REMOTE_QR = encodeQr(REMOTE_URL);
+const REMOTE_QR_SIZE = REMOTE_QR.length + REMOTE_QR_QUIET * 2;
+
+const REMOTE_POINTS = [
+  {
+    icon: Server,
+    title: "Runs on this host",
+    detail: "Your threads and files stay where they are.",
+  },
+  {
+    icon: MonitorSmartphone,
+    title: "Opens on every device",
+    detail: "Pick up the same thread on your phone.",
+  },
+];
+
+const SUBAGENT_STATUSES = ["running", "waiting", "completed", "failed", "canceled"] as const;
+
+function createBeat(ms = 900) {
+  const [active, setActive] = createSignal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+  const run = (done?: () => void) => {
+    if (active()) return;
+    setActive(true);
+    timer = setTimeout(() => {
+      setActive(false);
+      done?.();
+    }, ms);
+  };
+  return [active, run] as const;
+}
+
+function EditorialSpecimens() {
+  const copy = useCopy();
+  const [checking, check] = createBeat(1200);
+  const [turningOn, turnOn] = createBeat();
+  const [rechecking, recheck] = createBeat();
+  const [turningOff, turnOff] = createBeat();
+  const [continuing, resume] = createBeat();
+  const [installing, install] = createBeat();
+
+  return (
+    <Specimen
+      title="Editorial cards"
+      source="EditorialCard.tsx"
+      note="A split card owns a whole surface and pairs one decision with what it needs. A compact card interrupts a surface that already has content."
+      wide
+    >
+      <Caption>EditorialSplitCard</Caption>
+      <EditorialSplitCard
+        as="h3"
+        class={styles.harnessCard}
+        icon={<SquareCode size={18} strokeWidth={1.85} aria-hidden="true" />}
+        title="Install a harness to start"
+        detail={`Install a coding CLI on ${copy("this host", "aleksandra-wisniewska-kowalczyk-build-machine.tail0a1b2c.ts.net")}, sign in to it, then check again.`}
+        actions={
+          <>
+            <Button
+              variant="primary"
+              pending={checking()}
+              disabled={checking()}
+              onClick={() => check()}
+            >
+              Check again
+            </Button>
+            <Button variant="secondary">Open harnesses</Button>
+          </>
+        }
+        aside={
+          <EditorialList>
+            <Show when={!checking()} fallback={<LoadingPane label="Looking for harnesses" shown />}>
+              <For each={INSTALL_HARNESSES}>
+                {(harness) => (
+                  <a
+                    class={`${list.row} ${styles.installLink}`}
+                    href={harness.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <HarnessIcon brand={harness.brand} label={harness.label} size={18} />
+                    <span class={list.body}>
+                      <span class={list.title}>Install {harness.label}</span>
+                    </span>
+                    <ExternalLink
+                      size={14}
+                      strokeWidth={1.85}
+                      class={list.chevron}
+                      aria-hidden="true"
+                    />
+                  </a>
+                )}
+              </For>
+            </Show>
+          </EditorialList>
+        }
+      />
+      <EditorialSplitCard
+        as="h3"
+        tone="accent"
+        status={<EditorialStatus tone="success">Tailscale is connected</EditorialStatus>}
+        title="Remote access is on"
+        detail="Only devices on your Tailscale network can open ren."
+        actions={
+          <Button
+            variant="secondary"
+            pending={turningOff()}
+            disabled={turningOff()}
+            onClick={() => turnOff()}
+          >
+            Turn off
+          </Button>
+        }
+        aside={
+          <div class={styles.pairing}>
+            <svg
+              class={styles.qr}
+              viewBox={`0 0 ${REMOTE_QR_SIZE} ${REMOTE_QR_SIZE}`}
+              width={148}
+              height={148}
+              role="img"
+              aria-label={`QR code for ${REMOTE_URL}`}
+            >
+              <path d={qrPath(REMOTE_QR, REMOTE_QR_QUIET)} />
+            </svg>
+            <ol class={styles.pairingSteps}>
+              <li>Install Tailscale on the device and sign in to the same Tailscale network.</li>
+              <li>Scan the code with the Camera app to open ren in Safari.</li>
+              <li>Tap Share, then Add to Home Screen.</li>
+            </ol>
+          </div>
+        }
+      >
+        <EditorialPoints points={REMOTE_POINTS} />
+      </EditorialSplitCard>
+      <EditorialSplitCard
+        as="h3"
+        tone="warn"
+        icon={<TriangleAlert size={18} strokeWidth={1.85} aria-hidden="true" />}
+        title="Tailscale needs HTTPS"
+        detail="Turn on HTTPS certificates for your Tailscale network, then turn on remote access."
+        actions={
+          <Button
+            variant="primary"
+            pending={turningOn()}
+            disabled={turningOn()}
+            onClick={() => turnOn()}
+          >
+            Turn on
+          </Button>
+        }
+        aside={
+          <>
+            <EditorialStatus tone="success">Tailscale is connected</EditorialStatus>
+            <EditorialStatus tone="warn">HTTPS certificates are off</EditorialStatus>
+            <EditorialStatus>Remote access is off</EditorialStatus>
+          </>
+        }
+      />
+      <EditorialSplitCard
+        as="h3"
+        tone="danger"
+        icon={<CircleAlert size={18} strokeWidth={1.85} aria-hidden="true" />}
+        title="ren may be public"
+        detail="Tailscale Funnel opens ren's port to the internet through port 443. Stop it, then check again."
+        actions={
+          <Button
+            variant="primary"
+            pending={rechecking()}
+            disabled={rechecking()}
+            onClick={() => recheck()}
+          >
+            Check again
+          </Button>
+        }
+        aside={
+          <>
+            <EditorialCommand
+              label="Command to see what's there"
+              command="tailscale serve status"
+            />
+            <EditorialCommand
+              label="Command to stop it"
+              command={copy(
+                "tailscale funnel --https=443 off",
+                "/Applications/Tailscale.app/Contents/MacOS/Tailscale funnel --https=443 off",
+              )}
+            />
+          </>
+        }
+      />
+      <Caption>EditorialCompactCard</Caption>
+      <div class={styles.compactCards}>
+        <EditorialCompactCard
+          as="h3"
+          tone="accent"
+          icon={<Download size={15} strokeWidth={1.85} aria-hidden="true" />}
+          title="ren v0.28.4 available"
+          detail="Run this on your host, then reload."
+        >
+          <EditorialCommand command={UPDATE_COMMAND} note="v0.28.3 → v0.28.4" />
+        </EditorialCompactCard>
+        <EditorialCompactCard
+          as="h3"
+          tone="warn"
+          icon={<TimerReset size={15} strokeWidth={1.85} aria-hidden="true" />}
+          title={copy(
+            "Out of Claude quota",
+            "Out of Claude quota on the Enterprise Research Sandbox Organization account",
+          )}
+          badge="Resets in 2h 14m"
+          detail="Continue on your Claude API key, billed per token."
+          meta="Saved in Settings › Harnesses"
+          actions={
+            <>
+              <Button variant="ghost" size="sm" disabled={continuing()}>
+                Wait
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                pending={continuing()}
+                disabled={continuing()}
+                onClick={() => resume()}
+              >
+                Continue on API key
+              </Button>
+            </>
+          }
+        />
+        <EditorialCompactCard
+          as="h3"
+          tone="danger"
+          icon={<CircleAlert size={15} strokeWidth={1.85} aria-hidden="true" />}
+          title="Couldn't reach ren"
+          detail="The daemon isn't running on this host."
+          meta={<EditorialStatus live>Retrying…</EditorialStatus>}
+          actions={
+            <Button variant="secondary" size="sm">
+              Retry
+            </Button>
+          }
+        >
+          <EditorialCommand label="Start it with" command="ren up" />
+          <EditorialDiagnostic>
+            {copy(
+              "connect ECONNREFUSED 127.0.0.1:6768",
+              `ENOENT: no such file or directory, open ${STRESS_PATH}`,
+            )}
+          </EditorialDiagnostic>
+        </EditorialCompactCard>
+        <EditorialCompactCard
+          as="h3"
+          icon={<Server size={15} strokeWidth={1.85} aria-hidden="true" />}
+          title="ren is running in a terminal"
+          detail="The background service keeps it running after you close the terminal and starts it at login."
+          actions={
+            <Button
+              variant="primary"
+              size="sm"
+              pending={installing()}
+              disabled={installing()}
+              onClick={() => install()}
+            >
+              Install
+            </Button>
+          }
+        />
+      </div>
+    </Specimen>
+  );
+}
+
+export function StatesSection() {
+  const copy = useCopy();
+  const query = () => copy("tokens", "an-extremely-long-query-without-spaces-that-should-wrap");
+  const [creating, create] = createBeat();
+  const [loading, load] = createBeat();
+  const [retrying, retry] = createBeat();
+  const [starting, start] = createBeat();
+  const [reloading, reload] = createBeat(1200);
+  const [refreshing, refresh] = createBeat();
+  const [banner, setBanner] = createSignal(true);
+  const [notice, setNotice] = createSignal(true);
+  const [update, setUpdate] = createSignal(true);
+  const restore = () => {
+    setBanner(true);
+    setNotice(true);
+    setUpdate(true);
+  };
+
+  return (
+    <Section id="states" title="States & Icons" source="src/components/ui/States.tsx">
+      <Specimen
+        title="Stage"
+        source="LoadingPane MessagePane"
+        note="Fills an empty surface: one icon, a title, one detail, at most one pill. A wait past two seconds names itself, and a technical error sits in its own chip."
+        wide
+      >
+        <div class={styles.stages}>
+          <div class={styles.stageFrame}>
+            <LoadingPane label="Loading profiles" shown slow={false} />
+          </div>
+          <div class={styles.stageFrame}>
+            <LoadingPane label={copy("Loading thread", "Loading prompt predictions")} shown slow />
+          </div>
+          <div class={styles.stageFrame}>
+            <Show when={!creating()} fallback={<LoadingPane label="Creating schedule" shown />}>
+              <MessagePane
+                title={copy(
+                  "No schedules yet",
+                  "No schedules on this host for any project or worktree yet",
+                )}
+                detail="Create one here, or ask a thread to repeat a task, like “look for flaky tests every morning”."
+                icon={<CalendarClock size={18} strokeWidth={1.85} aria-hidden="true" />}
+              >
+                <PaneAction onClick={() => create()}>
+                  <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
+                  New schedule
+                </PaneAction>
+              </MessagePane>
+            </Show>
+          </div>
+          <div class={styles.stageFrame}>
+            <Show when={!loading()} fallback={<LoadingPane label="Loading harnesses" shown />}>
+              <MessagePane
+                error
+                title="Couldn't load harnesses"
+                detail="The host didn't answer in time."
+                diagnostic={copy(
+                  "connect ECONNREFUSED 127.0.0.1:6768",
+                  `ENOENT: no such file or directory, open ${STRESS_PATH}`,
+                )}
+              >
+                <PaneAction onClick={() => load()}>Retry</PaneAction>
+              </MessagePane>
+            </Show>
+          </div>
+          <div class={styles.stageFrame}>
+            <Show when={!refreshing()} fallback={<LoadingPane label="Loading harnesses" shown />}>
+              <MessagePane
+                title="Claude Code isn't ready"
+                detail="Open harnesses to see what it needs."
+                icon={<SquareCode size={18} strokeWidth={1.85} aria-hidden="true" />}
+              >
+                <PaneAction onClick={() => refresh()}>Open harnesses</PaneAction>
+              </MessagePane>
+            </Show>
+          </div>
+        </div>
+      </Specimen>
+
+      <EditorialSpecimens />
+
+      <SetupSpecimens />
+
+      <Specimen title="Inline" source="InlineLoading InlineEmpty">
+        <div class={s.recessed}>
+          <InlineLoading label="Loading commits" shown />
+        </div>
+        <div class={s.recessed}>
+          <InlineEmpty>{`No matches for “${query()}”`}</InlineEmpty>
+        </div>
+        <div class={s.recessed}>
+          <InlineEmpty detail={messageSearchHint()}>{`No matches for “${query()}”`}</InlineEmpty>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Notice"
+        source="ErrorBanner FloatingNotice"
+        note="Retry, Reload, and Dismiss play out here only and never reload the page."
+      >
+        <ErrorBanner
+          message={
+            banner()
+              ? copy(
+                  "Couldn't refresh the list.",
+                  "Couldn't refresh the list because the host returned an unexpectedly long error without any spaces: ECONNRESET_ECONNRESET_ECONNRESET.",
+                )
+              : null
+          }
+          action="Retry"
+          disabled={retrying()}
+          onAction={() => retry(() => setBanner(false))}
+          onDismiss={() => setBanner(false)}
+        />
+        <ErrorBanner
+          message={
+            notice()
+              ? copy(
+                  "Couldn't save the profile.",
+                  "Couldn't save the profile because the host refused a name that runs on and on without a break.",
+                )
+              : null
+          }
+          onDismiss={() => setNotice(false)}
+        />
+        <div class={styles.floatingFrame}>
+          <FloatingNotice busy animated={false}>
+            Reconnecting…
+          </FloatingNotice>
+          <FloatingNotice
+            danger={!starting()}
+            busy={starting()}
+            animated={false}
+            action={
+              <Show when={!starting()}>
+                <NoticeAction danger onClick={() => start()}>
+                  Retry
+                </NoticeAction>
+              </Show>
+            }
+          >
+            {starting()
+              ? "Starting the terminal…"
+              : copy(
+                  "Couldn't start the terminal",
+                  "Couldn't start the terminal in a directory with a very long path",
+                )}
+          </FloatingNotice>
+          <Show when={update()}>
+            <FloatingNotice
+              busy={reloading()}
+              animated={false}
+              action={
+                <Show when={!reloading()}>
+                  <NoticeAction onClick={() => reload(() => setUpdate(false))}>Reload</NoticeAction>
+                  <NoticeDismiss
+                    aria-label="Dismiss update notice"
+                    onClick={() => setUpdate(false)}
+                  />
+                </Show>
+              }
+            >
+              {reloading() ? "Reloading…" : "Update ready"}
+            </FloatingNotice>
+          </Show>
+        </div>
+        <Show when={!banner() || !notice() || !update()}>
+          <div class={s.row}>
+            <Button variant="ghost" size="sm" onClick={restore}>
+              Restore notices
+            </Button>
+          </div>
+        </Show>
+      </Specimen>
+
+      <Specimen title="Thread status" source="StateGlyph.tsx THREAD_STATUS_LABELS" wide>
+        <div class={styles.glyphGrid} role="group" aria-label="Thread status glyphs" tabIndex={0}>
+          <span />
+          <For each={STATUSES}>{(kind) => <Caption>{THREAD_STATUS_LABELS[kind]}</Caption>}</For>
+          <For each={GLYPH_MODELS}>
+            {(row) => (
+              <>
+                <Caption>{row.harness}</Caption>
+                <For each={STATUSES}>
+                  {(kind) => (
+                    <span class={styles.glyphCell}>
+                      <StateGlyph kind={kind} model={row.model} harness={row.harness} />
+                    </span>
+                  )}
+                </For>
+              </>
+            )}
+          </For>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Status marks"
+        source="LiveDot Spinner SubagentStatusIcon TerminalDot"
+        note="A breathing LiveDot marks work that keeps running on its own, and a Spinner marks a short wait on a request the user just made."
+      >
+        <div class={s.row}>
+          <For each={[6.5, 7]}>
+            {(size) => (
+              <span class={styles.mark}>
+                <LiveDot size={size} />
+                <Caption>{`Live ${size}`}</Caption>
+              </span>
+            )}
+          </For>
+          <For each={[11, 14, 18, 20]}>
+            {(size) => (
+              <span class={styles.mark}>
+                <Spinner size={size} />
+                <Caption>{`Wait ${size}`}</Caption>
+              </span>
+            )}
+          </For>
+        </div>
+        <div class={s.row}>
+          <For each={SUBAGENT_STATUSES}>
+            {(status) => (
+              <span class={styles.mark}>
+                <SubagentStatusIcon status={status} />
+                <Caption>{status}</Caption>
+              </span>
+            )}
+          </For>
+        </div>
+        <div class={s.row}>
+          <span class={styles.mark}>
+            <TerminalDot />
+            <Caption>Terminal</Caption>
+          </span>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Account tags"
+        source="AccountTag.tsx resolveAccountTag"
+        note="Tags an alternate account always and Default only beside another enabled account; a lone Default stays silent."
+      >
+        <div class={s.row}>
+          <span class={styles.accountSample}>
+            <ModelIcon brand="claude" label="Opus 5.5" size={15} />
+            <span>Opus 5.5</span>
+            <AccountTag label="Default" />
+          </span>
+          <span class={styles.accountSample}>
+            <ModelIcon brand="claude" label="Opus 5.5" size={15} />
+            <span>Opus 5.5</span>
+            <AccountTag label="Alternate" tooltip="alex@alternate.example" />
+          </span>
+          <span class={styles.accountSample}>
+            <HarnessIcon brand="codex" label="Codex" size={15} />
+            <span>Codex</span>
+            <AccountTag
+              label={copy("Personal", "Enterprise Research Sandbox Organization")}
+              tooltip="alex@enterprise.example"
+            />
+          </span>
+        </div>
+        <div class={styles.switchSample}>
+          <ModelIcon brand="claude" label="Opus 5.5" size={14} />
+          <span>Opus 5.5</span>
+          <AccountTag label="Default" />
+          <span class={styles.mutedMark} aria-hidden="true">
+            →
+          </span>
+          <ModelIcon brand="claude" label="Opus 5.5" size={14} />
+          <span>Opus 5.5</span>
+          <AccountTag label="Alternate" />
+        </div>
+      </Specimen>
+
+      <Specimen title="Target display" source="models.ts resolveTargetDisplay TargetLabel.tsx">
+        <div class={s.row}>
+          <TargetLabel display={TARGET_SOLE_ALTERNATE} iconSize={14} />
+          <TargetLabel display={TARGET_SINGLE_DEFAULT} iconSize={14} />
+        </div>
+        <AutoHint line={AUTO_LINE_SOLE_ALTERNATE} />
+      </Specimen>
+
+      <Specimen
+        title="Brand marks"
+        source="ModelIcon HarnessIcon RepoHostMark"
+        note="Each mark shows color and monochrome at 18px, color at 14px, and muted as on an inactive row."
+        wide
+      >
+        <Caption>ModelIcon</Caption>
+        <div class={styles.lineup}>
+          <For each={MODEL_BRANDS}>
+            {(item) => <ModelIcon brand={item.brand} label={item.label} size={18} />}
+          </For>
+        </div>
+        <div class={styles.brandGrid}>
+          <For each={MODEL_BRANDS}>
+            {(item) => (
+              <span class={styles.brand}>
+                <span class={styles.brandRow}>
+                  <ModelIcon brand={item.brand} label={item.label} size={18} />
+                  <ModelIcon brand={item.brand} label={item.label} size={18} monochrome />
+                  <ModelIcon brand={item.brand} label={item.label} size={14} />
+                  <ModelIcon
+                    brand={item.brand}
+                    label={item.label}
+                    size={18}
+                    monochrome
+                    class={styles.mutedMark}
+                  />
+                </span>
+                <Caption>{item.label}</Caption>
+              </span>
+            )}
+          </For>
+        </div>
+        <Caption>HarnessIcon</Caption>
+        <div class={styles.lineup}>
+          <For each={HARNESS_BRANDS}>
+            {(item) => <HarnessIcon brand={item.brand} label={item.label} size={18} />}
+          </For>
+        </div>
+        <div class={styles.brandGrid}>
+          <For each={HARNESS_BRANDS}>
+            {(item) => (
+              <span class={styles.brand}>
+                <span class={styles.brandRow}>
+                  <HarnessIcon brand={item.brand} label={item.label} size={18} />
+                  <HarnessIcon brand={item.brand} label={item.label} size={18} monochrome />
+                  <HarnessIcon brand={item.brand} label={item.label} size={14} />
+                  <HarnessIcon
+                    brand={item.brand}
+                    label={item.label}
+                    size={18}
+                    monochrome
+                    class={styles.mutedMark}
+                  />
+                </span>
+                <Caption>{item.label}</Caption>
+              </span>
+            )}
+          </For>
+        </div>
+        <Caption>RepoHostMark</Caption>
+        <div class={s.row}>
+          <span class={styles.brand}>
+            <GitHubMark size={14} aria-hidden="true" />
+            <Caption>GitHub</Caption>
+          </span>
+          <span class={styles.brand}>
+            <GitLabMark size={14} aria-hidden="true" />
+            <Caption>GitLab</Caption>
+          </span>
+        </div>
+      </Specimen>
+    </Section>
+  );
+}

@@ -1,0 +1,296 @@
+import { createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isDisabled } from "../../lib/interaction/disabled";
+import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
+import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
+import { emptyInstructions, type InstructionsFile } from "@ren/protocol/ren/instructions";
+import { InstructionsContext, type InstructionsStore } from "../../lib/settings/instructionsStore";
+import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
+import type { ApiKeyControls } from "./ApiKeySection";
+import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
+
+const harnesses: Harness[] = [
+  {
+    provider: "antigravity",
+    label: "Antigravity",
+    status: "ready",
+    enabled: true,
+    error: null,
+    modelCount: 3,
+  },
+  {
+    provider: "claude",
+    label: "Claude",
+    status: "ready",
+    enabled: true,
+    error: null,
+    modelCount: 2,
+  },
+];
+const [harnessList, setHarnessList] = createSignal<Harness[] | null>(harnesses);
+const [storeAccounts, setStoreAccounts] = createSignal<AlternateAccount[]>([]);
+const [details, setDetails] = createSignal<ReadonlyMap<string, HarnessDetail>>(new Map());
+const [phases, setPhases] = createSignal<ReadonlyMap<string, string>>(new Map());
+const refresh = vi.fn(async () => {});
+const update = vi.fn(async () => {});
+const addAccount = vi.fn(async (..._args: unknown[]): Promise<{ ok: boolean; error?: string }> => ({
+  ok: true,
+}));
+const harnessStore = fakeStore<object>({
+  harnesses: harnessList,
+  accounts: storeAccounts,
+  accountsSynced: () => true,
+  details,
+  phases,
+  switching: () => new Map(),
+  removingAccounts: () => new Set(),
+  accountStates: () => new Map(),
+  defaultConfigDirs: () => new Map(),
+  refresh,
+  update,
+  addAccount,
+  open: () => {},
+});
+vi.mock("../../lib/harnesses/harnessesStore", async (load) => ({
+  ...(await load<object>()),
+  getHarnessesStore: () => harnessStore,
+}));
+const { default: HarnessesSettings } = await import("./HarnessesSettings");
+
+let view: MountedSettings | null = null;
+afterEach(() => {
+  view?.close();
+  view = null;
+  setHarnessList(harnesses);
+  setStoreAccounts([]);
+  setDetails(new Map());
+  setPhases(new Map());
+  refresh.mockClear();
+  update.mockClear();
+  addAccount.mockReset().mockResolvedValue({ ok: true });
+  vi.unstubAllGlobals();
+});
+const mount = (usageReports: readonly UsageReportEntry[] = [], apiKey?: ApiKeyControls) =>
+  (view = mountSettings((onRegisterCloseGuard) => (
+    <HarnessesSettings
+      client={{} as RenDaemonClient}
+      connected
+      usageReports={usageReports}
+      apiKeys={apiKey && { antigravity: apiKey, claude: apiKey }}
+      onRegisterCloseGuard={onRegisterCloseGuard}
+      onRequestDialogClose={() => {}}
+    />
+  )));
+const updatable: HarnessDetail = {
+  installation: { canUpdate: true, inspection: { status: "installed", version: "0.46" } },
+  updateCheck: { status: "available", versions: ["0.48"] },
+};
+
+describe("HarnessesSettings", () => {
+  it("refreshes on root list only, handles empty list with Add harness, and keeps live updates without remounting", () => {
+    setHarnessList(null);
+    const loading = mount();
+    expect(loading.container.querySelector('[aria-label="Refresh harnesses"]')).toBeNull();
+    setHarnessList([]);
+    expect(loading.container.querySelector("[data-add-harness]")).not.toBeNull();
+    setHarnessList(harnesses);
+    loading.click('[aria-label="Refresh harnesses"]');
+    expect(refresh).toHaveBeenCalledOnce();
+
+    loading.click('[data-harness="antigravity"]');
+    expect(loading.container.querySelector('[aria-label="Refresh harnesses"]')).toBeNull();
+    const body = loading.container.querySelector("[data-probe-header] + * > *");
+    setHarnessList(
+      harnesses.map((h) => (h.provider === "antigravity" ? { ...h, label: "Antigravity 2" } : h)),
+    );
+    expect([
+      loading.title(),
+      loading.container.querySelector("[data-probe-header] + * > *") === body,
+    ]).toEqual(["Antigravity 2", true]);
+    setHarnessList(harnesses.filter((h) => h.provider !== "antigravity"));
+    expect([loading.title(), loading.depth()]).toEqual(["Settings", 0]);
+  });
+
+  it("updates harness from Version row and keeps button disabled until update completes", () => {
+    setDetails(new Map([["claude", updatable]]));
+    const s = mount();
+    s.click('[data-harness="claude"]');
+    expect(s.container.querySelector("[data-version-row]")!.textContent).toContain("0.46 → 0.48");
+    const btn = s.container.querySelector<HTMLButtonElement>("[data-version-row] button")!;
+    s.click('[aria-label="Update Claude"]');
+    expect(update).toHaveBeenCalledWith("claude");
+    setPhases(new Map([["claude", "updating"]]));
+    expect(s.container.querySelector("[data-version-row] button")).toBe(btn);
+    expect(isDisabled(btn)).toBe(true);
+    setDetails(new Map());
+    setPhases(new Map());
+    expect(s.container.querySelector("[data-version-row] button")).toBeNull();
+  });
+
+  it("guards dirty Add account form across Escape, Back, Discard, and submit without showing usage %", async () => {
+    setStoreAccounts([
+      {
+        id: "claude-work",
+        parentHarnessId: "claude",
+        label: "Work",
+        configDir: "/Users/me/.claude-work",
+        enabled: true,
+      },
+    ]);
+    const s = mount();
+    s.click('[data-harness="claude"]');
+    for (const row of s.container.querySelectorAll("[data-account-row]"))
+      expect(row.textContent).not.toMatch(/\d+\s*%/);
+
+    s.click("[data-add-account]");
+    expect([s.title(), s.depth()]).toEqual(["Add account", 2]);
+    expect(s.requestClose()).toBe(false);
+    expect(s.escape()).toBe(true);
+    expect(s.container.querySelector("[data-add-account-form]")).toBeNull();
+
+    s.click("[data-add-account]");
+    const name = s.container.querySelector<HTMLInputElement>("[data-account-name-input]")!;
+    name.value = "Alt";
+    name.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(s.escape()).toBe(true);
+    expect(s.container.textContent).toContain("Discard unsaved changes?");
+    s.back();
+    const discard = [...s.container.querySelectorAll("button")].find(
+      (b) => b.textContent === "Discard",
+    )!;
+    discard.click();
+    await vi.waitFor(() => expect(s.depth()).toBe(0));
+
+    let finish!: (r: { ok: boolean }) => void;
+    addAccount.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+    s.click('[data-harness="claude"]');
+    s.click("[data-add-account]");
+    const n2 = s.container.querySelector<HTMLInputElement>("[data-account-name-input]")!;
+    n2.value = "Team";
+    n2.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(s.requestClose()).toBe(true);
+    s.container
+      .querySelector<HTMLFormElement>("[data-add-account-form]")!
+      .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+    const { isActive } = addAccount.mock.calls[0][2] as { isActive: () => boolean };
+    finish({ ok: true });
+    await vi.waitFor(() => expect(s.container.querySelector("[data-add-account-form]")).toBeNull());
+    expect([s.title(), isActive()]).toEqual(["Claude", true]);
+    s.back();
+    expect(isActive()).toBe(false);
+  });
+
+  it("summarizes instructions pointer on local host and omits it on remote host", () => {
+    const catalog: HarnessCatalogEntry[] = [
+      {
+        provider: "claude",
+        label: "Claude Code",
+        models: [{ id: "claude-opus-5-5", label: "Opus 5.5", thinkingOptions: [] }],
+        modes: [],
+      },
+    ];
+    const open = vi.fn();
+    const file: InstructionsFile = {
+      ...emptyInstructions(),
+      harnesses: { claude: { text: "Small commits.", updatedAt: "2026-12-19T10:00:00.000Z" } },
+    };
+    const store = fakeStore<InstructionsStore>({ file: () => file, status: () => "ready", open });
+    view = mountSettings((onRegisterCloseGuard) => (
+      <InstructionsContext.Provider value={store}>
+        <HarnessesSettings
+          client={{} as RenDaemonClient}
+          connected
+          instructionsCatalog={catalog}
+          onRegisterCloseGuard={onRegisterCloseGuard}
+          onRequestDialogClose={() => {}}
+        />
+      </InstructionsContext.Provider>
+    ));
+    view.click('[data-harness="claude"]');
+    expect(view.container.querySelector("[data-instructions-pointer]")?.textContent).toContain(
+      "1 set",
+    );
+    view.click("[data-instructions-pointer]");
+    expect(open).toHaveBeenCalledWith({ scope: "harness", key: "claude", edit: false });
+    view.close();
+
+    view = mountSettings((onRegisterCloseGuard) => (
+      <InstructionsContext.Provider value={store}>
+        <HarnessesSettings
+          client={{} as RenDaemonClient}
+          connected
+          instructionsCatalog={undefined}
+          onRegisterCloseGuard={onRegisterCloseGuard}
+          onRequestDialogClose={() => {}}
+        />
+      </InstructionsContext.Provider>
+    ));
+    view.click('[data-harness="claude"]');
+    expect(view.container.querySelector("[data-instructions-pointer]")).toBeNull();
+  });
+
+  it("renders Antigravity single-account card above Gemini API key section and toggles explainer popover on click and Escape", async () => {
+    const fakeKey: ApiKeyControls = {
+      view: () => ({ hasKey: false, hint: null, mode: "subscription", keySince: null }),
+      loadError: () => null,
+      switching: () => false,
+      busy: () => false,
+      switchFailure: () => null,
+      retrySwitch: vi.fn(async () => {}),
+      load: vi.fn(async () => null),
+      saveKey: vi.fn(async () => {}),
+      removeKey: vi.fn(async () => {}),
+      planModeSwitch: vi.fn(async () => ({ restart: 0, busy: 0 })),
+      switchMode: vi.fn(async () => {}),
+    };
+    const s = mount([], fakeKey);
+    s.click('[data-harness="antigravity"]');
+
+    const card = s.container.querySelector("[data-accounts-card]")!;
+    const rows = card.querySelectorAll("[data-account-row]");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].getAttribute("data-account-row")).toBe("default");
+    expect(rows[0].textContent).toContain("Default");
+    expect(rows[0].textContent).toContain("~/.gemini/antigravity-cli");
+    expect(rows[0].textContent).toContain("Single account");
+    expect(s.container.querySelector("[data-add-account]")).toBeNull();
+
+    const infoBtn = s.container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Why only one account"]',
+    )!;
+    expect(infoBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(infoBtn.getAttribute("aria-haspopup")).toBe("dialog");
+    infoBtn.focus();
+    infoBtn.click();
+
+    const dialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Why only one account"]',
+    )!;
+    expect(infoBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(dialog.textContent).toContain("or use the Gemini API key below.");
+
+    dialog.focus();
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(infoBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(infoBtn);
+    expect(s.depth()).toBe(1);
+  });
+
+  it("omits the API key reference in the Antigravity explainer popover on remote hosts", () => {
+    const s = mount();
+    s.click('[data-harness="antigravity"]');
+
+    expect(s.container.querySelector("[data-accounts-card]")).not.toBeNull();
+    expect(s.container.querySelector("[data-api-key]")).toBeNull();
+    s.click('button[aria-label="Why only one account"]');
+    const dialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Why only one account"]',
+    )!;
+    expect(dialog.textContent).toContain("turn on AI credit overages in agy /settings.");
+    expect(dialog.textContent).not.toContain("Gemini API key below");
+  });
+});

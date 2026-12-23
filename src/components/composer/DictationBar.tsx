@@ -1,0 +1,120 @@
+import { createEffect, createMemo, Index, Show } from "solid-js";
+import Check from "lucide-solid/icons/check";
+import X from "lucide-solid/icons/x";
+import { createEnterPhase } from "../../lib/interaction/dialog";
+import { formatDictationTime, type DictationPhase } from "../../lib/voice/dictation";
+import { createDelayedPending } from "../../lib/pending";
+import { createPresenceValue } from "../../lib/motion/presence";
+import { Button } from "../ui/Button";
+import styles from "./DictationBar.module.css";
+
+export interface DictationView {
+  phase: Exclude<DictationPhase, "idle">;
+  live: boolean;
+  seconds: number;
+  waveform: readonly number[];
+}
+
+interface DictationBarProps {
+  view: DictationView | null;
+  sessionKey: string | null;
+  shouldFocusFinish: () => boolean;
+  onDiscard: () => void;
+  onFinish: () => void;
+}
+
+const BAR_REST = 0.1;
+const DICTATION_EXIT_MS = 220;
+
+export function DictationBar(props: DictationBarProps) {
+  let finishEl: HTMLButtonElement | undefined;
+  const presence = createPresenceValue(
+    () => props.view,
+    DICTATION_EXIT_MS,
+    () => props.sessionKey,
+  );
+  const entered = createEnterPhase({
+    mounted: () => presence.value() !== null,
+    visible: presence.visible,
+    immediate: () => !presence.animated(),
+  });
+  const isTranscribing = () => presence.value()?.phase === "transcribing";
+  const transcribeSlow = createDelayedPending(
+    () => props.view?.phase === "transcribing" && !props.view.live,
+  );
+  const showSpinner = createMemo<boolean>(
+    (shown) => (props.view ? transcribeSlow() : shown),
+    false,
+  );
+
+  const recording = createMemo(() => props.view?.phase === "recording");
+  const mounted = createMemo(() => presence.value() !== null);
+
+  createEffect(() => {
+    if (!recording() || !mounted() || !props.shouldFocusFinish()) return;
+    finishEl?.focus({ preventScroll: true });
+  });
+
+  return (
+    <Show when={presence.value()}>
+      {(view) => (
+        <div
+          class={styles.row}
+          data-state={entered() ? "open" : "closed"}
+          data-enter={presence.animated() ? "true" : undefined}
+          data-phase={view().phase}
+          inert={presence.exiting()}
+          role="group"
+          aria-label="Dictation"
+        >
+          <Button
+            variant="ghost"
+            size="lg"
+            icon
+            class={styles.discard}
+            onClick={() => props.onDiscard()}
+            aria-label="Discard dictation"
+            data-tooltip="Discard"
+          >
+            <X size={18} strokeWidth={2} />
+          </Button>
+          <span class={styles.dot} aria-hidden="true" />
+          <span class={styles.meter}>
+            <span class={styles.wave} aria-hidden="true">
+              <Index each={view().waveform}>
+                {(level) => (
+                  <i style={{ "--bar": (BAR_REST + level() * (1 - BAR_REST)).toFixed(3) }} />
+                )}
+              </Index>
+            </span>
+            <span
+              class={styles.time}
+              role="timer"
+              aria-label="Recording time"
+              aria-hidden={isTranscribing() || undefined}
+            >
+              {formatDictationTime(view().seconds)}
+            </span>
+          </span>
+          <Button
+            ref={(el) => {
+              finishEl = el;
+            }}
+            variant="primary"
+            size="lg"
+            icon
+            class={styles.finish}
+            pending={showSpinner()}
+            disabled={isTranscribing()}
+            aria-busy={isTranscribing() || undefined}
+            onClick={() => props.onFinish()}
+            aria-label="Finish dictation"
+            data-tooltip="Finish dictation"
+          >
+            <Check size={18} strokeWidth={2} />
+          </Button>
+        </div>
+      )}
+    </Show>
+  );
+}

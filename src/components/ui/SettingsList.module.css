@@ -1,0 +1,193 @@
+@layer primitives {
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-list);
+    padding: var(--space-2);
+  }
+
+  .list > button:not(.row) {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .list > button:not(.row)::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--gap-list) / -2) 0;
+    z-index: -1;
+  }
+
+  .row {
+    position: relative;
+    width: 100%;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-row);
+    padding-block: 9px;
+    text-align: left;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    color: var(--text-primary);
+    transition: background var(--dur-press) ease;
+  }
+
+  .icon {
+    flex-shrink: 0;
+    display: block;
+    color: var(--text-primary);
+  }
+
+  .body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-list);
+  }
+
+  .title {
+    min-width: 0;
+    max-width: 100%;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .subtitle {
+    min-width: 0;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .state {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .chevron {
+    flex-shrink: 0;
+    color: var(--text-muted);
+  }
+
+  .off .icon {
+    color: var(--text-muted);
+  }
+
+  .off .title {
+    color: var(--text-secondary);
+  }
+
+  .groupCard {
+    display: flex;
+    flex-direction: column;
+    background: color-mix(in srgb, var(--bg-control) 48%, var(--bg-raised));
+    border: 1px solid color-mix(in srgb, var(--border-default) 55%, transparent);
+    border-radius: var(--radius-lg);
+    corner-shape: var(--corner-shape, round);
+    margin-inline: var(--pad-row-x);
+    overflow: hidden;
+    --btn-ghost-hover: var(--bg-control);
+    --hover-glide-bg: var(--bg-control);
+    --reorder-bg: var(--bg-surface-3);
+    --reorder-bg-hover: var(--bg-surface-4);
+  }
+
+  .list > .groupCard + * {
+    margin-top: var(--gap-section);
+  }
+
+  .groupCard > :where(:not([data-hover-glide-plane])) {
+    position: relative;
+    border-radius: 0;
+  }
+
+  .groupCard .subtitle,
+  .groupCard .state {
+    color: var(--text-muted-raised);
+  }
+
+  .groupCard[data-muted="true"] .title {
+    color: var(--text-secondary);
+  }
+
+  .groupCard[data-muted="true"] .subtitle {
+    color: var(--text-muted);
+  }
+
+  .groupCard > .row {
+    padding-inline: var(--space-3);
+  }
+
+  .groupCard > :first-child {
+    border-top-left-radius: calc(var(--radius-lg) - 1px);
+    border-top-right-radius: calc(var(--radius-lg) - 1px);
+    corner-shape: var(--corner-shape, round);
+  }
+
+  .groupCard > :nth-last-child(1 of :not([data-hover-glide-plane])) {
+    border-bottom-left-radius: calc(var(--radius-lg) - 1px);
+    border-bottom-right-radius: calc(var(--radius-lg) - 1px);
+    corner-shape: var(--corner-shape, round);
+  }
+
+  .groupCard > :where(:not(:first-child, [data-hover-glide-plane]))::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: var(--space-3);
+    right: var(--space-3);
+    height: 1px;
+    background: var(--border-subtle);
+    pointer-events: none;
+  }
+
+  .groupCard > :is(button, a).row:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+
+  .groupCard > :is(button, a).row:focus-visible::before {
+    display: none;
+  }
+
+  @media (forced-colors: active) {
+    .groupCard > :is(button, a).row:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+
+  .groupCard > button.row:disabled .title {
+    color: var(--text-muted-raised);
+  }
+
+  @media (any-hover: hover) {
+    .groupCard > :is(button, a).row:where(:not([data-hover-glide] *)):hover:not(:disabled) {
+      background: var(--bg-control);
+    }
+
+    .groupCard > :is(button, a).row:hover:not(:disabled) :is(.subtitle, .state),
+    .groupCard > .row:has(> button:first-child:hover:not(:disabled)) :is(.subtitle, .state) {
+      color: var(--text-secondary);
+    }
+  }
+
+  .groupCard > :is(button, a).row:active:not(:disabled) {
+    transform: none;
+    background: var(--bg-active);
+    transition-duration: var(--dur-press-in);
+  }
+
+  @media (max-width: 767px) {
+    .row {
+      min-height: 56px;
+    }
+  }
+}

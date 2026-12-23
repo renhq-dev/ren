@@ -1,0 +1,360 @@
+import { batch, createRenderEffect, createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RenAgent } from "@ren/client";
+import type { WaitingActivity } from "../threads/activeWork";
+import { toTimelineItem, type TimelineItem } from "./timeline";
+import { makeToolCall } from "../../test/builders";
+import { REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
+import { createTimelineActivity, nextStartupOrigin, resolveTurnStartMs } from "./timelineActivity";
+import type { TimelineBlock } from "./turns";
+
+const userAt = (key: string, timestamp: string) =>
+  toTimelineItem({ type: "user_message", text: "hi" }, key, timestamp);
+const itemBlock = (key: string) =>
+  ({
+    kind: "item",
+    key,
+    item: toTimelineItem({ type: "assistant_message", text: "ok" }, key),
+  }) as TimelineBlock;
+const stepsBlock = (key: string) => ({ kind: "steps", key, items: [] }) as unknown as TimelineBlock;
+const disposers: (() => void)[] = [];
+afterEach(() => {
+  while (disposers.length) disposers.pop()!();
+  vi.useRealTimers();
+});
+
+function mount() {
+  const [activeView, setActiveView] = createSignal(true);
+  const [renderedId, setRenderedId] = createSignal<string | null>("a");
+  const [clockResets, setClockResets] = createSignal(0);
+  const [threadStatus, setThreadStatus] = createSignal<RenAgent["status"] | null>(null);
+  const [turnStartedAt, setTurnStartedAt] = createSignal<string | null>(null);
+  const [creatingStatus, setCreatingStatus] = createSignal<string | null>(null);
+  const [creating, setCreating] = createSignal(false);
+  const [promptStatus, setPromptStatus] = createSignal<string | null>(null);
+  const [waiting, setWaiting] = createSignal<WaitingActivity | null>(null);
+  const [streamBusy, setStreamBusy] = createSignal(false);
+  const [streamingKey, setStreamingKey] = createSignal<string | null>(null);
+  const [liveStart, setLiveStart] = createSignal<number | null>(null);
+  const [turnCompletions, setTurnCompletions] = createSignal(0);
+  const [items, setItems] = createSignal<readonly TimelineItem[]>([]);
+  const [blocks, setBlocks] = createSignal<readonly TimelineBlock[]>([]);
+  const [threadNames, setThreadNames] = createSignal<ReadonlyMap<string, string>>(new Map());
+  let activity!: ReturnType<typeof createTimelineActivity>;
+  const shown: boolean[] = [];
+  createRoot((dispose) => {
+    disposers.push(dispose);
+    activity = createTimelineActivity({
+      isActiveView: activeView,
+      renderedThreadId: renderedId,
+      clockResets,
+      creating,
+      creatingError: () => null,
+      creatingStatus,
+      threadStatus,
+      turnStartedAt,
+      promptStatus,
+      waitingActivity: waiting,
+      streamBusy,
+      streamingItemKey: streamingKey,
+      liveTurnStartMs: liveStart,
+      turnCompletions,
+      isStarting: () => false,
+      displayedItems: items,
+      blocks,
+      columnVisible: () => true,
+      threadNames,
+    });
+    createRenderEffect(() => shown.push(activity.showWorking()));
+  });
+  return {
+    activity,
+    shown,
+    setActiveView,
+    setRenderedId,
+    setClockResets,
+    setThreadStatus,
+    setTurnStartedAt,
+    setCreatingStatus,
+    setCreating,
+    setPromptStatus,
+    setWaiting,
+    setStreamBusy,
+    setStreamingKey,
+    setLiveStart,
+    setTurnCompletions,
+    setItems,
+    setBlocks,
+    setThreadNames,
+  };
+}
+
+describe("startup timer origin", () => {
+  it("captures Send time until first turn settles or hits a new turn boundary", () => {
+    const at = (ms: number, ran = false, turn: number | null = null, turnEnd = 0) => ({
+      ms,
+      ran,
+      turn,
+      turnEnd,
+    });
+    expect(
+      nextStartupOrigin(null, {
+        creating: true,
+        status: null,
+        sendMs: 1_000,
+        nowMs: 1_050,
+        turnMs: null,
+      }),
+    ).toEqual(at(1_000));
+    expect(
+      nextStartupOrigin(at(1_000), {
+        creating: false,
+        status: "running",
+        sendMs: null,
+        nowMs: 3_000,
+        turnMs: 2_000,
+      }),
+    ).toEqual(at(1_000, true, 2_000));
+    expect(
+      nextStartupOrigin(at(1_000, true, 2_000), {
+        creating: false,
+        status: "running",
+        sendMs: null,
+        nowMs: 3_000,
+        turnMs: 66_000,
+      }),
+    ).toBeNull();
+    expect(
+      nextStartupOrigin(at(1_000, true), {
+        creating: false,
+        status: "idle",
+        sendMs: null,
+        nowMs: 9_000,
+        turnMs: null,
+      }),
+    ).toBeNull();
+    expect(
+      resolveTurnStartMs({
+        startupOriginMs: 1_000,
+        serverStartedAt: new Date(2_400).toISOString(),
+        liveTs: 2_500,
+        fallbackMs: 900,
+      }),
+    ).toBe(1_000);
+    expect(
+      resolveTurnStartMs({
+        startupOriginMs: null,
+        serverStartedAt: new Date(2_400).toISOString(),
+        liveTs: null,
+        fallbackMs: 900,
+      }),
+    ).toBe(2_400);
+  });
+});
+
+describe("createTimelineActivity", () => {
+  it("holds working, streaming, turn start, and prompt status while switching threads", () => {
+    const t = mount();
+    t.setStreamBusy(true);
+    t.setStreamingKey("k1");
+    t.setTurnStartedAt("2026-12-16T10:00:00.000Z");
+    t.setPromptStatus("Waiting for your answer…");
+    t.setActiveView(false);
+    t.setStreamBusy(false);
+    t.setStreamingKey(null);
+    t.setTurnStartedAt(null);
+    t.setPromptStatus(null);
+    expect([t.activity.working(), t.activity.streamingKey(), t.activity.promptStatus()]).toEqual([
+      true,
+      "k1",
+      "Waiting for your answer…",
+    ]);
+    t.setActiveView(true);
+    expect([t.activity.working(), t.activity.streamingKey(), t.activity.promptStatus()]).toEqual([
+      false,
+      null,
+      null,
+    ]);
+  });
+
+  it("tracks one Send clock into thinking, resets on queued follow-up, and ignores stale server timestamp", () => {
+    const t = mount();
+    const sendTs = "2026-12-19T05:40:00.000Z";
+    const turn2Live = Date.parse("2026-12-19T05:40:05.000Z");
+    t.setItems([userAt("u1", sendTs)]);
+    t.setCreating(true);
+    t.setCreatingStatus("Creating worktree…");
+    t.setCreating(false);
+    t.setCreatingStatus(null);
+    t.setThreadStatus("running");
+    t.setTurnStartedAt("2026-12-19T05:40:01.000Z");
+    expect([t.activity.statusStartMs(), t.activity.statusLabel()]).toEqual([
+      Date.parse(sendTs),
+      "Thinking…",
+    ]);
+    batch(() => {
+      t.setTurnCompletions(1);
+      t.setLiveStart(turn2Live);
+    });
+    expect(t.activity.statusStartMs()).toBe(turn2Live);
+    t.setTurnStartedAt("2026-12-19T05:40:05.200Z");
+    expect(t.activity.statusStartMs()).toBe(Date.parse("2026-12-19T05:40:05.200Z"));
+  });
+
+  it("restarts fallback clock on clockResets and prefers live turn start over lagging server timestamp", () => {
+    const t = mount();
+    t.setItems([userAt("u1", "2026-12-16T10:00:00.000Z")]);
+    t.setStreamBusy(true);
+    t.setItems([userAt("u2", "2026-12-16T11:00:00.000Z")]);
+    expect(t.activity.turnStartMs()).toBe(Date.parse("2026-12-16T10:00:00.000Z"));
+    t.setClockResets(1);
+    expect(t.activity.turnStartMs()).toBe(Date.parse("2026-12-16T11:00:00.000Z"));
+    const live = Date.parse("2026-12-16T11:00:30.000Z");
+    t.setLiveStart(live);
+    t.setTurnStartedAt("2026-12-16T11:00:00.000Z");
+    expect(t.activity.turnStartMs()).toBe(live);
+  });
+
+  it("hides working row behind live steps, shows waiting/prompt/compaction/target names, and swaps prompt status immediately", () => {
+    const t = mount();
+    const captainId = "f84e0ba7-38ff-460e-b5e6-c3814fab8bd3";
+    t.setThreadNames(new Map([[captainId, "captain"]]));
+    t.setItems([
+      userAt("u1", "2026-12-16T10:00:00.000Z"),
+      toTimelineItem(
+        makeToolCall("p1", {
+          name: "mcp__ren__send_agent_prompt",
+          status: "running",
+          detail: { type: "unknown", input: { agentId: captainId, prompt: "Ping" }, output: null },
+        }),
+        "p1",
+      ),
+    ]);
+    t.setThreadStatus("running");
+    t.setBlocks([itemBlock("a"), stepsBlock("s")]);
+    expect([
+      t.activity.lastBlockIsSteps(),
+      t.activity.showWorking(),
+      t.activity.statusLabel(),
+    ]).toEqual([true, false, "Messaging captain…"]);
+    t.setPromptStatus("Waiting for approval…");
+    expect(t.activity.rowLabel()).toBe("Waiting for approval…");
+    t.setThreadStatus("idle");
+    t.setWaiting({
+      label: "Waiting on 2 subagents",
+      startedAtMs: 5,
+      targets: { threadIds: ["c1", "c2"], harnessSubagentIds: [], bgItemIds: [] },
+      target: { kind: "menu" as const },
+    });
+    expect([
+      t.activity.showWorking(),
+      t.activity.rowLabel(),
+      t.activity.statusStartMs(),
+      t.activity.promptStatus(),
+    ]).toEqual([true, "Waiting on 2 subagents", 5, null]);
+  });
+
+  it("hands status row to streaming prose after REPLY_HANDOFF_MS, cancels on thread switch, and restores for compaction/prompts/tools/todos", () => {
+    vi.useFakeTimers();
+    const t = mount();
+    const user = userAt("u1", "2026-12-16T10:00:00.000Z");
+    const prose = toTimelineItem({ type: "assistant_message", text: "Streaming reply" }, "a1");
+    t.setItems([user]);
+    t.setBlocks([itemBlock("u1")]);
+    t.setThreadStatus("running");
+    t.shown.length = 0;
+    batch(() => {
+      t.setItems([user, prose]);
+      t.setStreamingKey("a1");
+    });
+    t.setBlocks([itemBlock("u1"), itemBlock("a1")]);
+    expect(t.activity.showWorking()).toBe(true);
+    vi.advanceTimersByTime(REPLY_HANDOFF_MS);
+    expect(t.shown.filter((v, i) => i === 0 || v !== t.shown[i - 1])).toEqual([true, false]);
+
+    const todo = toTimelineItem(
+      {
+        type: "todo",
+        items: [
+          {
+            id: "1",
+            text: "Check",
+            completed: false,
+            status: "in_progress",
+            activeForm: "Checking tests",
+          },
+        ],
+      },
+      "todo1",
+    );
+    t.setItems([user, prose, todo]);
+    expect([t.activity.showWorking(), t.activity.rowLabel()]).toEqual([true, "Checking tests…"]);
+    t.setItems([user, prose, toTimelineItem({ type: "compaction", status: "loading" }, "comp1")]);
+    expect(t.activity.showWorking()).toBe(true);
+
+    batch(() => {
+      t.setRenderedId("b");
+      t.setItems([user, toTimelineItem({ type: "assistant_message", text: "Other" }, "b1")]);
+      t.setStreamingKey("b1");
+    });
+    vi.advanceTimersByTime(REPLY_HANDOFF_MS * 2);
+    expect(t.activity.showWorking()).toBe(false);
+  });
+
+  it("brings the working row back once a reply stops growing while the turn waits, naming real waiting work", () => {
+    vi.useFakeTimers();
+    const t = mount();
+    const user = userAt("u1", "2026-12-21T10:00:00.000Z");
+    const reply = (text: string) => toTimelineItem({ type: "assistant_message", text }, "a1");
+    const subagent = {
+      label: "Waiting on Scroll Regression Investigation…",
+      startedAtMs: null,
+      targets: { threadIds: [], harnessSubagentIds: ["s1"], bgItemIds: [] },
+      target: {
+        kind: "harness" as const,
+        subagentId: "s1",
+        name: "Scroll Regression Investigation",
+      },
+    };
+    t.setThreadStatus("running");
+    t.setBlocks([itemBlock("u1"), itemBlock("a1")]);
+    batch(() => {
+      t.setItems([user, reply("Investigating")]);
+      t.setStreamingKey("a1");
+    });
+    vi.advanceTimersByTime(REPLY_SETTLE_MS - 1);
+    t.setItems([user, reply("Investigating what landed")]);
+    vi.advanceTimersByTime(REPLY_SETTLE_MS - 1);
+    expect([t.activity.showWorking(), t.activity.tailWaiting()]).toEqual([false, null]);
+    vi.advanceTimersByTime(1);
+    expect([t.activity.showWorking(), t.activity.rowLabel(), t.activity.tailWaiting()]).toEqual([
+      true,
+      "Thinking…",
+      null,
+    ]);
+
+    t.setWaiting(subagent);
+    expect([t.activity.showWorking(), t.activity.rowLabel(), t.activity.tailWaiting()]).toEqual([
+      true,
+      subagent.label,
+      subagent,
+    ]);
+    t.setPromptStatus("Waiting for approval…");
+    expect([t.activity.rowLabel(), t.activity.tailWaiting()]).toEqual([
+      "Waiting for approval…",
+      null,
+    ]);
+    t.setPromptStatus(null);
+
+    t.setItems([user, reply("Investigating what landed around scrolling")]);
+    expect([t.activity.showWorking(), t.activity.tailWaiting()]).toEqual([false, null]);
+
+    batch(() => {
+      t.setStreamingKey(null);
+      t.setItems([user, reply("Reopened while the turn waits")]);
+    });
+    expect([t.activity.showWorking(), t.activity.rowLabel()]).toEqual([true, subagent.label]);
+    t.setThreadStatus("idle");
+    expect(t.activity.tailWaiting()).toBe(subagent);
+  });
+});

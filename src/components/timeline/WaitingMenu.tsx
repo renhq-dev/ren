@@ -1,0 +1,180 @@
+import {
+  createEffect,
+  createMemo,
+  lazy,
+  on,
+  onCleanup,
+  Show,
+  Suspense,
+  useContext,
+} from "solid-js";
+import {
+  selectWaitingThreads,
+  waitingPopupRole,
+  type WaitingTargets,
+} from "../../lib/threads/activeWork";
+import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
+import { prWatchWorkItemId, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
+import { Keyed } from "../../lib/keyed";
+import { placeStatusMenu } from "../../lib/timeline/statusMenuPlacement";
+import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
+import {
+  ACTIVITY_ROW_SELECTOR,
+  BackgroundRows,
+  HarnessSubagentRow,
+  ThreadRow,
+} from "../rightSidebar/ActivityRows";
+import rows from "../ui/MenuRows.module.css";
+import { Popover } from "../ui/Popover";
+import styles from "./WaitingMenu.module.css";
+
+const PrWatchBackgroundRows = lazy(() => import("../rightSidebar/PrWatchBackgroundRows"));
+
+const WAITING_POPUP_FOCUS = [MENU_ITEMS, "a[href]", "button:not(:disabled)", '[tabindex="-1"]'];
+
+interface WaitingMenuProps {
+  open: boolean;
+  anchor: () => HTMLElement | undefined;
+  targets: WaitingTargets;
+  activity: ThreadActivityStore;
+  threadId: string | null;
+  onOpenSubagent: (subagentId: string, returnFocusEl: HTMLElement | undefined) => void;
+  onClose: () => void;
+}
+
+export default function WaitingMenu(props: WaitingMenuProps) {
+  const move = createRovingFocus({ items: MENU_ITEMS, reveal: true });
+  let listEl: HTMLDivElement | undefined;
+  const close = createMemo(() => props.onClose);
+  const openSubagent = createMemo(() => props.onOpenSubagent);
+  const anchor = createMemo(() => props.anchor);
+  const threadIds = createMemo(() => new Set(props.targets.threadIds));
+  const harnessIds = createMemo(() => new Set(props.targets.harnessSubagentIds));
+  const bgIds = createMemo(() => new Set(props.targets.bgItemIds));
+  const threads = createMemo(() =>
+    selectWaitingThreads(props.activity.subagents(), props.activity.waitingPeers(), threadIds()),
+  );
+  const harness = createMemo(() =>
+    props.activity.harnessSubagents().filter((s) => harnessIds().has(s.id)),
+  );
+  const waitingWork = createMemo(() => props.activity.bgItems().filter((b) => bgIds().has(b.id)));
+  const prWatch = useContext(PrWatchContext);
+  const prRows = createMemo(() =>
+    props.threadId
+      ? (prWatch()?.watchedPrs(props.threadId) ?? []).filter((row) =>
+          bgIds().has(prWatchWorkItemId(row)),
+        )
+      : [],
+  );
+  const tasks = createMemo(() => withoutPrWatchWork(waitingWork(), prRows()));
+  const hasThreads = createMemo(() => threads().length + harness().length > 0);
+  const popupRole = createMemo(() =>
+    waitingPopupRole({
+      hasThreads: hasThreads(),
+      tasks: waitingWork(),
+      stopError: props.activity.stopError(),
+    }),
+  );
+  const asMenu = () => popupRole() === "menu";
+
+  const focusPopupTarget = () => {
+    if (!listEl?.isConnected) return;
+    for (const selector of WAITING_POPUP_FOCUS) {
+      const el = listEl.querySelector<HTMLElement>(selector);
+      if (el) {
+        el.focus({ preventScroll: true });
+        return;
+      }
+    }
+    if (!asMenu()) listEl.focus({ preventScroll: true });
+  };
+
+  createEffect(
+    on(
+      [threads, harness, tasks, prRows, popupRole],
+      () => {
+        const frame = requestAnimationFrame(() => {
+          const active = document.activeElement;
+          if (!listEl?.isConnected || (active && active !== document.body && active !== listEl))
+            return;
+          focusPopupTarget();
+        });
+        onCleanup(() => cancelAnimationFrame(frame));
+      },
+      { defer: true },
+    ),
+  );
+
+  return (
+    <Popover
+      when={props.open}
+      anchor={props.anchor}
+      place={placeStatusMenu}
+      portal
+      initialFocus={WAITING_POPUP_FOCUS}
+      onClose={() => close()()}
+      class={styles.menu}
+      data-waiting-menu=""
+      role={popupRole()}
+      aria-label="Waiting on"
+    >
+      {() => (
+        <div
+          ref={(el) => {
+            listEl = el;
+            attachScrollFade(el);
+            attachHoverGlide(el, { rows: ACTIVITY_ROW_SELECTOR });
+          }}
+          class={`${rows.scroll} ${styles.list}`}
+          role={asMenu() ? "none" : undefined}
+          tabIndex={asMenu() ? undefined : -1}
+          onKeyDown={(e) => {
+            if (asMenu()) move(e);
+          }}
+        >
+          <Keyed each={threads()} by={(n) => n.thread.id}>
+            {(n) => (
+              <ThreadRow
+                node={n()}
+                role={asMenu() ? "menuitem" : undefined}
+                onPick={() => close()()}
+              />
+            )}
+          </Keyed>
+          <Keyed each={harness()} by={(s) => s.id}>
+            {(s) => (
+              <HarnessSubagentRow
+                subagent={s()}
+                role={asMenu() ? "menuitem" : undefined}
+                onOpen={(id) => {
+                  const returnFocusEl = anchor()();
+                  close()();
+                  openSubagent()(id, returnFocusEl);
+                }}
+              />
+            )}
+          </Keyed>
+          <Show when={hasThreads() && tasks().length + prRows().length > 0}>
+            <div class={rows.divider} role="separator" />
+          </Show>
+          <BackgroundRows
+            items={tasks()}
+            activity={props.activity}
+            threadId={props.threadId}
+            role={asMenu() ? "menuitem" : undefined}
+          />
+          <Show when={prRows().length > 0 && props.threadId}>
+            {(threadKey) => (
+              <Suspense>
+                <PrWatchBackgroundRows threadKey={threadKey()} rows={prRows()} />
+              </Suspense>
+            )}
+          </Show>
+        </div>
+      )}
+    </Popover>
+  );
+}

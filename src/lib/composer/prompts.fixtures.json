@@ -1,0 +1,858 @@
+{
+  "acp shell": {
+    "id": "acp shell",
+    "provider": "copilot",
+    "name": "execute",
+    "kind": "tool",
+    "title": "Push the branch",
+    "detail": {
+      "type": "shell",
+      "command": "git push",
+      "cwd": "/elsewhere"
+    },
+    "actions": [
+      {
+        "id": "a",
+        "label": "Allow",
+        "behavior": "allow"
+      },
+      {
+        "id": "r",
+        "label": "Reject",
+        "behavior": "deny"
+      }
+    ],
+    "metadata": {
+      "rawRequest": {
+        "sessionId": "s",
+        "toolCall": {
+          "toolCallId": "t",
+          "kind": "execute",
+          "title": "Push the branch",
+          "rawInput": {
+            "command": "git push",
+            "cwd": "/elsewhere",
+            "sandbox": false
+          }
+        },
+        "options": [
+          {
+            "optionId": "a",
+            "name": "Allow",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "r",
+            "name": "Reject",
+            "kind": "reject_once"
+          }
+        ]
+      }
+    }
+  },
+  "acp two files, same order": {
+    "id": "acp two files, same order",
+    "provider": "copilot",
+    "name": "edit",
+    "kind": "tool",
+    "title": "Edit 2 files",
+    "detail": {
+      "type": "edit",
+      "filePath": "/a",
+      "oldString": "a1",
+      "newString": "a2"
+    },
+    "actions": [
+      {
+        "id": "a",
+        "label": "Allow",
+        "behavior": "allow"
+      },
+      {
+        "id": "r",
+        "label": "Reject",
+        "behavior": "deny"
+      }
+    ],
+    "metadata": {
+      "rawRequest": {
+        "sessionId": "s",
+        "toolCall": {
+          "toolCallId": "t",
+          "kind": "edit",
+          "title": "Edit 2 files",
+          "locations": [
+            {
+              "path": "/a"
+            },
+            {
+              "path": "/b"
+            }
+          ],
+          "content": [
+            {
+              "type": "diff",
+              "path": "/a",
+              "oldText": "a1",
+              "newText": "a2"
+            },
+            {
+              "type": "diff",
+              "path": "/b",
+              "oldText": null,
+              "newText": "b2"
+            }
+          ]
+        },
+        "options": [
+          {
+            "optionId": "a",
+            "name": "Allow",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "r",
+            "name": "Reject",
+            "kind": "reject_once"
+          }
+        ]
+      }
+    }
+  },
+  "acp two files, other order": {
+    "id": "acp two files, other order",
+    "provider": "copilot",
+    "name": "edit",
+    "kind": "tool",
+    "title": "Edit 2 files",
+    "detail": {
+      "type": "edit",
+      "filePath": "/a",
+      "oldString": "b1",
+      "newString": "b2"
+    },
+    "actions": [
+      {
+        "id": "a",
+        "label": "Allow",
+        "behavior": "allow"
+      },
+      {
+        "id": "r",
+        "label": "Reject",
+        "behavior": "deny"
+      }
+    ],
+    "metadata": {
+      "rawRequest": {
+        "sessionId": "s",
+        "toolCall": {
+          "toolCallId": "t",
+          "kind": "edit",
+          "title": "Edit 2 files",
+          "locations": [
+            {
+              "path": "/a"
+            },
+            {
+              "path": "/b"
+            }
+          ],
+          "content": [
+            {
+              "type": "diff",
+              "path": "/b",
+              "oldText": "b1",
+              "newText": "b2"
+            },
+            {
+              "type": "diff",
+              "path": "/a",
+              "oldText": "a1",
+              "newText": "a2"
+            }
+          ]
+        },
+        "options": [
+          {
+            "optionId": "a",
+            "name": "Allow",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "r",
+            "name": "Reject",
+            "kind": "reject_once"
+          }
+        ]
+      }
+    }
+  },
+  "acp delete": {
+    "id": "acp delete",
+    "provider": "copilot",
+    "name": "delete",
+    "kind": "tool",
+    "title": "Delete 2 files",
+    "detail": {
+      "type": "edit",
+      "filePath": "/a",
+      "newString": ""
+    },
+    "actions": [
+      {
+        "id": "a",
+        "label": "Allow",
+        "behavior": "allow"
+      },
+      {
+        "id": "r",
+        "label": "Reject",
+        "behavior": "deny"
+      }
+    ],
+    "metadata": {
+      "rawRequest": {
+        "sessionId": "s",
+        "toolCall": {
+          "toolCallId": "t",
+          "kind": "delete",
+          "title": "Delete 2 files",
+          "locations": [
+            {
+              "path": "/a"
+            },
+            {
+              "path": "/b"
+            }
+          ],
+          "rawInput": {
+            "path": "/a",
+            "recursive": true
+          }
+        },
+        "options": [
+          {
+            "optionId": "a",
+            "name": "Allow",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "r",
+            "name": "Reject",
+            "kind": "reject_once"
+          }
+        ]
+      }
+    }
+  },
+  "acp arguments only in the snapshot": {
+    "id": "acp arguments only in the snapshot",
+    "provider": "copilot",
+    "name": "other",
+    "kind": "tool",
+    "title": "Deploy",
+    "detail": {
+      "type": "unknown",
+      "input": {
+        "target": "prod"
+      },
+      "output": null
+    },
+    "actions": [
+      {
+        "id": "a",
+        "label": "Allow",
+        "behavior": "allow"
+      },
+      {
+        "id": "r",
+        "label": "Reject",
+        "behavior": "deny"
+      }
+    ],
+    "metadata": {
+      "rawRequest": {
+        "sessionId": "s",
+        "toolCall": {
+          "toolCallId": "t",
+          "title": "Deploy"
+        },
+        "options": [
+          {
+            "optionId": "a",
+            "name": "Allow",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "r",
+            "name": "Reject",
+            "kind": "reject_once"
+          }
+        ]
+      }
+    }
+  },
+  "acp text added to a snapshot": {
+    "id": "acp text added to a snapshot",
+    "provider": "copilot",
+    "name": "other",
+    "kind": "tool",
+    "title": "Deploy",
+    "detail": {
+      "type": "unknown",
+      "input": {
+        "target": "prod"
+      },
+      "output": null
+    },
+    "actions": [
+      {
+        "id": "a",
+        "label": "Allow",
+        "behavior": "allow"
+      },
+      {
+        "id": "r",
+        "label": "Reject",
+        "behavior": "deny"
+      }
+    ],
+    "metadata": {
+      "rawRequest": {
+        "sessionId": "s",
+        "toolCall": {
+          "toolCallId": "t",
+          "title": "Deploy",
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "This also restarts the database"
+              }
+            }
+          ]
+        },
+        "options": [
+          {
+            "optionId": "a",
+            "name": "Allow",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "r",
+            "name": "Reject",
+            "kind": "reject_once"
+          }
+        ]
+      }
+    }
+  },
+  "acp move": {
+    "id": "acp move",
+    "provider": "copilot",
+    "name": "move",
+    "kind": "tool",
+    "title": "Move file",
+    "detail": {
+      "type": "unknown",
+      "input": {
+        "src": "/a",
+        "dst": "/a",
+        "overwrite": true
+      },
+      "output": null
+    },
+    "actions": [
+      {
+        "id": "a",
+        "label": "Allow",
+        "behavior": "allow"
+      },
+      {
+        "id": "r",
+        "label": "Reject",
+        "behavior": "deny"
+      }
+    ],
+    "metadata": {
+      "rawRequest": {
+        "sessionId": "s",
+        "toolCall": {
+          "toolCallId": "t",
+          "kind": "move",
+          "title": "Move file",
+          "rawInput": {
+            "src": "/a",
+            "dst": "/a",
+            "overwrite": true
+          }
+        },
+        "options": [
+          {
+            "optionId": "a",
+            "name": "Allow",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "r",
+            "name": "Reject",
+            "kind": "reject_once"
+          }
+        ]
+      }
+    }
+  },
+  "acp switch mode": {
+    "id": "acp switch mode",
+    "provider": "copilot",
+    "name": "switch_mode",
+    "kind": "mode",
+    "title": "Switch to agent mode",
+    "detail": {
+      "type": "plain_text",
+      "label": "Switch to agent mode",
+      "icon": "sparkles",
+      "text": "Edits files without asking"
+    },
+    "actions": [
+      {
+        "id": "a",
+        "label": "Allow",
+        "behavior": "allow"
+      },
+      {
+        "id": "r",
+        "label": "Reject",
+        "behavior": "deny"
+      }
+    ],
+    "metadata": {
+      "rawRequest": {
+        "sessionId": "s",
+        "toolCall": {
+          "toolCallId": "t",
+          "kind": "switch_mode",
+          "title": "Switch to agent mode",
+          "rawInput": {
+            "mode": "agent"
+          },
+          "content": [
+            {
+              "type": "content",
+              "content": {
+                "type": "text",
+                "text": "Edits files without asking"
+              }
+            }
+          ]
+        },
+        "options": [
+          {
+            "optionId": "a",
+            "name": "Allow",
+            "kind": "allow_once"
+          },
+          {
+            "optionId": "r",
+            "name": "Reject",
+            "kind": "reject_once"
+          }
+        ]
+      }
+    }
+  },
+  "opencode bash": {
+    "id": "opencode bash",
+    "provider": "opencode",
+    "name": "bash",
+    "kind": "tool",
+    "title": "Run shell command",
+    "description": "Scope: git push",
+    "input": {
+      "patterns": ["git push"],
+      "metadata": {
+        "command": "git push",
+        "cwd": "/elsewhere"
+      },
+      "tool": {
+        "messageID": "m",
+        "callID": "c"
+      },
+      "command": "git push"
+    },
+    "detail": {
+      "type": "shell",
+      "command": "git push",
+      "cwd": "/elsewhere"
+    },
+    "actions": [
+      {
+        "id": "deny",
+        "label": "Deny",
+        "behavior": "deny",
+        "variant": "danger",
+        "intent": "dismiss"
+      },
+      {
+        "id": "allow_always",
+        "label": "Allow always",
+        "behavior": "allow",
+        "variant": "secondary"
+      },
+      {
+        "id": "allow_once",
+        "label": "Allow once",
+        "behavior": "allow",
+        "variant": "primary"
+      }
+    ]
+  },
+  "opencode external directory": {
+    "id": "opencode external directory",
+    "provider": "opencode",
+    "name": "external_directory",
+    "kind": "tool",
+    "title": "Access external directory",
+    "description": "Scope: /x/*",
+    "input": {
+      "patterns": ["/x/*"],
+      "metadata": {
+        "filepath": "/x/y",
+        "parentDir": "/x"
+      },
+      "tool": {
+        "messageID": "m",
+        "callID": "c"
+      }
+    },
+    "detail": {
+      "type": "unknown",
+      "input": {
+        "permission": "external_directory",
+        "patterns": ["/x/*"],
+        "metadata": {
+          "filepath": "/x/y",
+          "parentDir": "/x"
+        },
+        "tool": {
+          "messageID": "m",
+          "callID": "c"
+        }
+      },
+      "output": null
+    },
+    "actions": [
+      {
+        "id": "deny",
+        "label": "Deny",
+        "behavior": "deny",
+        "variant": "danger",
+        "intent": "dismiss"
+      },
+      {
+        "id": "allow_always",
+        "label": "Allow always",
+        "behavior": "allow",
+        "variant": "secondary"
+      },
+      {
+        "id": "allow_once",
+        "label": "Allow once",
+        "behavior": "allow",
+        "variant": "primary"
+      }
+    ]
+  },
+  "opencode mcp with a command": {
+    "id": "opencode mcp with a command",
+    "provider": "opencode",
+    "name": "example_run",
+    "mcp": {
+      "server": "example",
+      "tool": "run"
+    },
+    "kind": "tool",
+    "title": "Example Run",
+    "description": "Scope: *",
+    "input": {
+      "patterns": ["*"],
+      "metadata": {
+        "command": "list",
+        "target": "prod"
+      },
+      "tool": {
+        "messageID": "m",
+        "callID": "c"
+      },
+      "command": "list"
+    },
+    "detail": {
+      "type": "shell",
+      "command": "list"
+    },
+    "actions": [
+      {
+        "id": "deny",
+        "label": "Deny",
+        "behavior": "deny",
+        "variant": "danger",
+        "intent": "dismiss"
+      },
+      {
+        "id": "allow_always",
+        "label": "Allow always",
+        "behavior": "allow",
+        "variant": "secondary"
+      },
+      {
+        "id": "allow_once",
+        "label": "Allow once",
+        "behavior": "allow",
+        "variant": "primary"
+      }
+    ]
+  },
+  "claude bash": {
+    "id": "claude bash",
+    "provider": "claude",
+    "name": "Bash",
+    "kind": "tool",
+    "input": {
+      "command": "touch a",
+      "description": "Create a",
+      "timeout": 5000,
+      "dangerouslyDisableSandbox": true
+    },
+    "detail": {
+      "type": "shell",
+      "command": "touch a"
+    }
+  },
+  "claude edit": {
+    "id": "claude edit",
+    "provider": "claude",
+    "name": "Edit",
+    "kind": "tool",
+    "input": {
+      "file_path": "/a.ts",
+      "old_string": "one\ntwo",
+      "new_string": "",
+      "replace_all": true
+    },
+    "detail": {
+      "type": "edit",
+      "filePath": "/a.ts",
+      "oldString": "one\ntwo"
+    }
+  },
+  "claude multi edit": {
+    "id": "claude multi edit",
+    "provider": "claude",
+    "name": "MultiEdit",
+    "kind": "tool",
+    "input": {
+      "file_path": "/a.ts",
+      "edits": [
+        {
+          "old_string": "one",
+          "new_string": "two"
+        }
+      ]
+    },
+    "detail": {
+      "type": "edit",
+      "filePath": "/a.ts"
+    }
+  },
+  "claude write": {
+    "id": "claude write",
+    "provider": "claude",
+    "name": "Write",
+    "kind": "tool",
+    "input": {
+      "file_path": "/a.ts",
+      "content": "one\ntwo"
+    },
+    "detail": {
+      "type": "write",
+      "filePath": "/a.ts",
+      "content": "one\ntwo"
+    }
+  },
+  "claude grep": {
+    "id": "claude grep",
+    "provider": "claude",
+    "name": "Grep",
+    "kind": "tool",
+    "input": {
+      "pattern": "TODO",
+      "path": "/src",
+      "glob": "*.ts"
+    },
+    "detail": {
+      "type": "search",
+      "query": "TODO",
+      "toolName": "grep"
+    }
+  },
+  "claude glob": {
+    "id": "claude glob",
+    "provider": "claude",
+    "name": "Glob",
+    "kind": "tool",
+    "input": {
+      "pattern": "TODO",
+      "path": "/src"
+    },
+    "detail": {
+      "type": "search",
+      "query": "TODO",
+      "toolName": "glob"
+    }
+  },
+  "claude fetch": {
+    "id": "claude fetch",
+    "provider": "claude",
+    "name": "WebFetch",
+    "kind": "tool",
+    "input": {
+      "url": "https://example.com",
+      "prompt": "Summarize"
+    },
+    "detail": {
+      "type": "fetch",
+      "url": "https://example.com",
+      "prompt": "Summarize"
+    }
+  },
+  "claude mcp clearing a field": {
+    "id": "claude mcp clearing a field",
+    "provider": "claude",
+    "name": "mcp__linear__update_issue",
+    "mcp": {
+      "server": "linear",
+      "tool": "update_issue"
+    },
+    "kind": "tool",
+    "input": {
+      "id": "123",
+      "assignee": null,
+      "type": "bug",
+      "timeout": 5,
+      "target": {
+        "messageID": "m123"
+      }
+    },
+    "detail": {
+      "type": "unknown",
+      "input": {
+        "id": "123",
+        "assignee": null,
+        "type": "bug",
+        "timeout": 5,
+        "target": {
+          "messageID": "m123"
+        }
+      },
+      "output": null
+    }
+  },
+  "claude mcp with a command": {
+    "id": "claude mcp with a command",
+    "provider": "claude",
+    "name": "mcp__example__run",
+    "mcp": {
+      "server": "example",
+      "tool": "run"
+    },
+    "kind": "tool",
+    "input": {
+      "command": "list",
+      "target": "prod"
+    },
+    "detail": {
+      "type": "unknown",
+      "input": {
+        "command": "list",
+        "target": "prod"
+      },
+      "output": null
+    }
+  },
+  "omp bash": {
+    "id": "omp bash",
+    "provider": "omp",
+    "name": "bash",
+    "kind": "tool",
+    "title": "Allow tool: bash",
+    "description": "Command: git push\nTimeout: 5",
+    "detail": {
+      "type": "shell",
+      "command": "git push\nTimeout: 5"
+    },
+    "actions": [
+      {
+        "id": "deny",
+        "label": "Deny",
+        "behavior": "deny",
+        "variant": "danger",
+        "intent": "dismiss"
+      },
+      {
+        "id": "approve",
+        "label": "Approve",
+        "behavior": "allow",
+        "variant": "primary"
+      }
+    ]
+  },
+  "codex bash": {
+    "id": "codex bash",
+    "provider": "codex",
+    "name": "CodexBash",
+    "kind": "tool",
+    "title": "Run command: git push",
+    "description": "Needs network",
+    "input": {
+      "command": "git push",
+      "cwd": "/elsewhere"
+    },
+    "detail": {
+      "type": "shell",
+      "command": "git push",
+      "cwd": "/elsewhere"
+    }
+  },
+  "codex file change": {
+    "id": "codex file change",
+    "provider": "codex",
+    "name": "CodexFileChange",
+    "kind": "tool",
+    "title": "Apply file changes: /a.ts",
+    "description": "Outside the workspace",
+    "detail": {
+      "type": "edit",
+      "filePath": "/a.ts",
+      "unifiedDiff": "@@ -1 +1 @@\n-one\n+two"
+    }
+  },
+  "codex mcp": {
+    "id": "codex mcp",
+    "provider": "codex",
+    "name": "example.run",
+    "mcp": {
+      "server": "example",
+      "tool": "run"
+    },
+    "kind": "tool",
+    "title": "MCP approval: example",
+    "description": "Allow example to run run?",
+    "input": {
+      "mode": "form",
+      "requestedSchema": null,
+      "url": null
+    }
+  }
+}

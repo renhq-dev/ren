@@ -1,0 +1,58 @@
+.headerIcon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.body {
+  composes: thin from "../../styles/scroll.module.css";
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y;
+  padding-bottom: var(--reading-safe-bottom);
+  background: var(--bg-raised);
+  contain: layout paint;
+}
+
+.shadowHost {
+  display: block;
+}
+
+.loading {
+  height: 100%;
+}
+
+.canvas {
+  position: relative;
+  width: 100%;
+}
+
+.canvasPending {
+  height: 100%;
+  overflow: hidden;
+}
+
+.pending {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.frame {
+  display: block;
+  width: 100%;
+  border: none;
+  color-scheme: dark;
+  background: var(--bg-raised);
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity var(--dur-popover) var(--ease-out);
+}
+
+.frameReady {
+  opacity: 1;
+  transform: translateZ(0);
+}

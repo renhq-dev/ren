@@ -1,0 +1,388 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createDictation,
+  createDictationAnchor,
+  createDownsampler,
+  createWaveform,
+  DICTATION_FORMAT,
+  encodePcm16Base64,
+  formatDictationTime,
+  previewDictation,
+  spliceDictationText,
+  WAVEFORM_BARS,
+} from "./dictation";
+import {
+  canDictate,
+  describeMicrophoneError,
+  openMicrophone,
+  type AudioCaptureHandlers,
+} from "./dictationAudio";
+import type { DraftMentionBinding } from "../composer/mentions";
+import type { DictationEventHandlers } from "../daemon/daemon";
+
+const downsampleToPcm16 = (samples: Float32Array, inputRate: number) =>
+  createDownsampler(inputRate)(samples, true);
+const tone = (frequency: number, rate: number, seconds = 0.25, gain = 0.5) =>
+  Float32Array.from(
+    { length: Math.round(rate * seconds) },
+    (_, i) => gain * Math.sin((2 * Math.PI * frequency * i) / rate),
+  );
+const settled = (pcm: Int16Array) => pcm.subarray(200, pcm.length - 200);
+const rms = (pcm: Int16Array) =>
+  Math.sqrt(pcm.reduce((sum, v) => sum + (v / 32768) ** 2, 0) / pcm.length);
+const decodeBytes = (base64: string) => Array.from(atob(base64), (c) => c.charCodeAt(0));
+const flush = () => new Promise((resolve) => setTimeout(resolve));
+
+function deferred<T>() {
+  const pending = Promise.withResolvers<T>();
+  pending.promise.catch(() => {});
+  return pending;
+}
+
+describe("audio DSP, encoding, waveform, and availability", () => {
+  it.each([48000, 44100, 24000, 8000])(
+    "preserves 1 kHz tone from %i Hz and batches identically",
+    (rate) => {
+      const samples = tone(1000, rate);
+      const whole = downsampleToPcm16(samples, rate);
+      const expected = downsampleToPcm16(tone(1000, 16000), 16000);
+      expect(whole.length).toBe(expected.length);
+      expect(
+        settled(whole).reduce((m, v, i) => Math.max(m, Math.abs(v - settled(expected)[i])), 0),
+      ).toBeLessThan(330);
+      if (rate >= 44100)
+        expect(rms(settled(downsampleToPcm16(tone(12000, rate), rate)))).toBeLessThan(0.005);
+    },
+  );
+
+  it("clamps overdriven audio, encodes little-endian PCM16 slices, and updates waveform across sample rates", () => {
+    expect([...downsampleToPcm16(Float32Array.of(0, 1, -1, 2, -2), 16000)]).toEqual([
+      0, 32767, -32768, 32767, -32768,
+    ]);
+    expect(decodeBytes(encodePcm16Base64(Int16Array.of(1, -2, 32767, -32768)))).toEqual([
+      0x01, 0x00, 0xfe, 0xff, 0xff, 0x7f, 0x00, 0x80,
+    ]);
+    expect(decodeBytes(encodePcm16Base64(Int16Array.of(9, 8, 7).subarray(1, 2)))).toEqual([8, 0]);
+
+    const slow = createWaveform(4, 0.075);
+    const fast = createWaveform(4, 0.075);
+    slow.push(new Float32Array(16000 * 0.3).fill(0.05), 16000);
+    fast.push(new Float32Array(48000 * 0.3).fill(0.05), 48000);
+    expect(fast.levels()).toEqual(slow.levels());
+    expect([0, 7, 62, 600].map(formatDictationTime)).toEqual(["0:00", "0:07", "1:02", "10:00"]);
+    expect(
+      canDictate({
+        isSecureContext: false,
+        navigator: { mediaDevices: { getUserMedia: async () => ({}) as MediaStream } },
+      }),
+    ).toBe(false);
+    expect(
+      describeMicrophoneError(Object.assign(new Error("raw"), { name: "NotAllowedError" })),
+    ).toMatch(/blocked/);
+  });
+});
+
+describe("openMicrophone", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  async function openFake({ answersFlush = true } = {}) {
+    let createProcessor!: () => {
+      port: { onmessage?: (e: { data: unknown }) => void; postMessage: (d: unknown) => void };
+      process: (inputs: Float32Array[][]) => boolean;
+    };
+    let processor!: ReturnType<typeof createProcessor>;
+    const module = { source: "" };
+    const track = { stop: vi.fn(), addEventListener: () => {} };
+    const close = vi.fn(async () => {});
+    const node = { connect: () => {}, disconnect: () => {} };
+    vi.stubGlobal("navigator", {
+      mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track] }) },
+    });
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      void (blob as Blob).text().then((t) => (module.source = t));
+      return "blob:tap";
+    });
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        sampleRate = 48000;
+        destination = node;
+        audioWorklet = {
+          addModule: async () => {
+            await flush();
+            class WorkletProcessor {
+              port = { postMessage: () => {} };
+            }
+            new Function("AudioWorkletProcessor", "registerProcessor", module.source)(
+              WorkletProcessor,
+              (_n: string, P: new () => typeof processor) => {
+                createProcessor = () => new P();
+              },
+            );
+          },
+        };
+        resume = async () => {};
+        close = close;
+        createMediaStreamSource = () => node;
+      },
+    );
+    vi.stubGlobal(
+      "AudioWorkletNode",
+      class {
+        connect = node.connect;
+        disconnect = node.disconnect;
+        port = {
+          postMessage: (data: unknown) => {
+            if (answersFlush) queueMicrotask(() => processor.port.onmessage!({ data }));
+          },
+        };
+        constructor() {
+          processor = createProcessor();
+          processor.port.postMessage = (data) =>
+            queueMicrotask(() =>
+              (this.port as unknown as { onmessage: (e: { data: unknown }) => void }).onmessage({
+                data: structuredClone(data),
+              }),
+            );
+        }
+      },
+    );
+    const batches: Float32Array[] = [];
+    const microphone = openMicrophone({ onSamples: (s) => batches.push(s), onEnded: () => {} });
+    await microphone.ready;
+    return {
+      microphone,
+      batches,
+      track,
+      close,
+      render: (frames: number) => {
+        for (let i = 0; i < frames; i += 128)
+          processor.process([[new Float32Array(128).fill((i + 128) / 4096)]]);
+      },
+    };
+  }
+
+  it("flushes tail on stop({flush:true}), drops on discard, and closes when worklet ignores flush", async () => {
+    const flushed = await openFake();
+    flushed.render(2048 + 384);
+    await flushed.microphone.stop({ flush: true });
+    expect([flushed.batches.map((b) => b.length), flushed.close.mock.calls.length]).toEqual([
+      [2048, 384],
+      1,
+    ]);
+
+    const dropped = await openFake();
+    dropped.render(384);
+    void dropped.microphone.stop();
+    await flush();
+    expect([dropped.batches, dropped.close.mock.calls.length]).toEqual([[], 1]);
+
+    const stuck = await openFake({ answersFlush: false });
+    await stuck.microphone.stop({ flush: true });
+    expect(stuck.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe("spliceDictationText & previewDictation", () => {
+  const mention = (text: string, label: string): DraftMentionBinding => {
+    const start = text.indexOf(`@${label}`);
+    return { start, end: start + label.length + 1, label, threadId: "abc1234" };
+  };
+  const insert = (
+    marked: string,
+    transcript: string,
+    mentions: readonly DraftMentionBinding[] = [],
+  ) => {
+    const start = marked.indexOf("|");
+    const end = marked.lastIndexOf("|");
+    const text = marked.replaceAll("|", "");
+    const draft = { text, mentions };
+    return spliceDictationText(
+      draft,
+      createDictationAnchor("a", draft, { start, end: start === end ? end : end - 1 }),
+      transcript,
+    );
+  };
+
+  it("handles spacing, punctuation, selection replacement, mention shifting/replacement, and stale-anchor append", () => {
+    expect(insert("Fix|today", "this")?.text).toBe("Fix this today");
+    expect(insert("Fix|, please", "this")?.text).toBe("Fix this, please");
+    expect(insert("Use |the old| parser", "a new")?.text).toBe("Use a new parser");
+    expect(insert("Fix |this|", " \n ")).toBeNull();
+
+    const text = "Ask @Sidebar about @Router";
+    const mentions = [mention(text, "Sidebar"), mention(text, "Router")];
+    const shifted = insert("Ask @Sidebar| about @Router", "and the team", mentions)!;
+    expect(shifted.mentions.map((m) => shifted.text.slice(m.start, m.end))).toEqual([
+      "@Sidebar",
+      "@Router",
+    ]);
+    const replaced = insert("Ask @Si|deb|ar now", "everyone", [
+      mention("Ask @Sidebar now", "Sidebar"),
+    ])!;
+    expect([replaced.text, replaced.mentions]).toEqual(["Ask everyone now", []]);
+
+    const anchor = createDictationAnchor("a", { text: "Old", mentions: [] }, { start: 0, end: 3 });
+    expect(spliceDictationText({ text: "Restored", mentions: [] }, anchor, "more")?.text).toBe(
+      "Restored more",
+    );
+
+    const draft = {
+      text: "/compact @Sidebar",
+      mentions: [mention("/compact @Sidebar", "Sidebar")],
+    };
+    const preview = previewDictation(
+      draft,
+      createDictationAnchor("a", draft, { start: 9, end: 9 }),
+      "ship",
+      [{ name: "compact", description: "", argumentHint: "" }],
+    );
+    expect(preview.spoken).toBe("ship");
+    expect(preview.before[0]).toMatchObject({ text: "/compact", slash: true });
+    expect(preview.after[1]).toMatchObject({ text: "@Sidebar", mention: true });
+  });
+});
+
+describe("createDictation", () => {
+  function setup({ offline = false } = {}) {
+    const microphone = deferred<void>();
+    const accepted = deferred<void>();
+    const final = deferred<{ dictationId: string; text: string }>();
+    const handlers: { audio?: AudioCaptureHandlers; events?: DictationEventHandlers } = {};
+    const stopMicrophone = vi.fn(async () => {});
+    const unsubscribe = vi.fn();
+    const onTranscript = vi.fn();
+    const onError = vi.fn();
+    const client = {
+      startDictationStream: vi.fn((_id?: string, _fmt?: unknown) => accepted.promise),
+      sendDictationStreamChunk: vi.fn(),
+      finishDictationStream: vi.fn(() => final.promise),
+      cancelDictationStream: vi.fn(() => {
+        if (offline) throw new Error("Not connected");
+      }),
+      subscribeDictationEvents: (events: DictationEventHandlers) => {
+        handlers.events = events;
+        return unsubscribe;
+      },
+    };
+    const dictation = createDictation({
+      client: () => client,
+      onTranscript,
+      onError,
+      openCapture: (audio) => {
+        handlers.audio = audio;
+        return { ready: microphone.promise, stop: stopMicrophone };
+      },
+    });
+    const anchor = createDictationAnchor(
+      "a",
+      { text: "Draft", mentions: [] },
+      { start: 5, end: 5 },
+    );
+    const speak = (seconds: number) =>
+      handlers.audio!.onSamples(new Float32Array(16000 * seconds).fill(0.1), 16000);
+    const record = async () => {
+      void dictation.start(anchor);
+      microphone.resolve();
+      await flush();
+      accepted.resolve();
+      await flush();
+    };
+    const streamId = () => String(client.startDictationStream.mock.calls[0]?.[0] ?? "");
+    const sentSeqs = () => client.sendDictationStreamChunk.mock.calls.map((c) => c[1]);
+    return {
+      dictation,
+      client,
+      handlers,
+      microphone,
+      accepted,
+      final,
+      anchor,
+      onTranscript,
+      onError,
+      stopMicrophone,
+      unsubscribe,
+      speak,
+      record,
+      streamId,
+      sentSeqs,
+    };
+  }
+
+  it("streams chunks, handles partials, buffers pre-accept audio, delivers transcript, and guards post-end pointer clicks", async () => {
+    const t = setup();
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    void t.dictation.start(t.anchor);
+    t.microphone.resolve();
+    await flush();
+    t.speak(0.5);
+    expect(t.sentSeqs()).toEqual([]);
+    t.accepted.resolve();
+    await flush();
+    expect(t.client.startDictationStream).toHaveBeenCalledWith(t.streamId(), DICTATION_FORMAT);
+    expect(t.dictation.waveform()).toHaveLength(WAVEFORM_BARS);
+
+    t.handlers.events!.onPartial!({ dictationId: "other", text: "wrong" });
+    expect(t.dictation.partial()).toBe("");
+    t.handlers.events!.onPartial!({ dictationId: t.streamId(), text: "hello" });
+    expect(t.dictation.partial()).toBe("hello");
+
+    void t.dictation.finish();
+    await flush();
+    now.mockReturnValue(2000);
+    t.final.resolve({ dictationId: t.streamId(), text: "Hello there." });
+    await flush();
+    expect(t.onTranscript).toHaveBeenCalledExactlyOnceWith("Hello there.", t.anchor);
+    expect([
+      t.dictation.blocksClick({ timeStamp: 2100, detail: 1 }),
+      t.dictation.blocksClick({ timeStamp: 2100, detail: 0 }),
+      t.dictation.blocksClick({ timeStamp: 2350, detail: 1 }),
+    ]).toEqual([true, false, false]);
+    expect([t.dictation.phase(), t.unsubscribe.mock.calls.length]).toEqual(["idle", 1]);
+    now.mockRestore();
+  });
+
+  it("handles empty finish, cancel during start/record/transcribe, single error reporting, offline cancel, and mic unplug", async () => {
+    const empty = setup();
+    await empty.record();
+    await empty.dictation.finish();
+    expect([
+      empty.client.finishDictationStream.mock.calls.length,
+      empty.onTranscript.mock.calls[0]?.[0],
+    ]).toEqual([0, ""]);
+
+    const late = setup();
+    await late.record();
+    late.speak(0.2);
+    void late.dictation.finish();
+    await flush();
+    late.dictation.cancel();
+    late.final.resolve({ dictationId: late.streamId(), text: "Late" });
+    await flush();
+    expect([late.onTranscript.mock.calls.length, late.onError.mock.calls.length]).toEqual([0, 0]);
+
+    const err = setup();
+    await err.record();
+    err.handlers.events!.onError!({ dictationId: err.streamId(), error: "Crash", retryable: true });
+    err.handlers.events!.onError!({ dictationId: err.streamId(), error: "Crash", retryable: true });
+    expect(err.onError).toHaveBeenCalledExactlyOnceWith("Crash");
+
+    const offline = setup({ offline: true });
+    await offline.record();
+    offline.dictation.cancel("Connection lost");
+    expect([offline.onError.mock.calls[0]?.[0], offline.dictation.phase()]).toEqual([
+      "Connection lost",
+      "idle",
+    ]);
+
+    const unplug = setup();
+    await unplug.record();
+    unplug.speak(0.4);
+    unplug.handlers.audio!.onEnded();
+    await flush();
+    expect(unplug.client.finishDictationStream).toHaveBeenCalledWith(unplug.streamId(), 1);
+  });
+});

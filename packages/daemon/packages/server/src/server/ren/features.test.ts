@@ -1,0 +1,457 @@
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
+import { prWatchWorkId } from "@ren/protocol/ren/pr-watch";
+import type {
+  AgentClient,
+  AgentLaunchContext,
+  AgentSession,
+  AgentStreamEvent,
+} from "../agent/agent-sdk-types.js";
+import { Session } from "../session.js";
+import { DaemonClient } from "../test-utils/daemon-client.js";
+import { createTestAgentClient } from "../test-utils/fake-agent-client.js";
+import { createTestRenDaemon, type TestRenDaemon } from "../test-utils/ren-daemon.js";
+import { THREAD_LINK_NUDGE } from "./thread-links/contribute.js";
+import { VISUAL_NUDGE } from "./visuals/guide.js";
+
+const SIDEBAR_TOOLS = ["get_sidebar", "manage_folder", "organize_thread"];
+const VISUAL_TOOLS = ["render_visual", "visual_guide"];
+const PR_WATCH_TOOLS = [
+  "list_pull_request_watches",
+  "stop_pull_request_watch",
+  "watch_pull_request",
+];
+const REN_TOOLS = [...SIDEBAR_TOOLS, ...VISUAL_TOOLS, ...PR_WATCH_TOOLS].sort();
+const PR_URL = "https://github.com/acme/app/pull/7";
+const API_KEY = "test-key-00001234";
+
+const FAKE_GH = `#!/usr/bin/env node
+const fs = require("node:fs");
+const path = require("node:path");
+const gate = path.join(process.env.REN_STATE_DIR, "gh-gate");
+const gated = fs.existsSync(gate);
+if (gated) fs.writeFileSync(gate + "-reached", "");
+const reply = () => process.stdout.write(JSON.stringify({ data: { repository: { pullRequest: {
+  number: 7, title: "Fix queue edit", url: "${PR_URL}", state: "OPEN", isDraft: false,
+  mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED", headRefOid: "aaaaaaa1111",
+  headRefName: "fix", baseRefName: "main", author: { login: "author" },
+} } } }));
+if (process.argv[2] !== "api") setInterval(() => undefined, 1000);
+else if (!gated) reply();
+else {
+  const timer = setInterval(() => {
+    if (fs.existsSync(gate)) return;
+    clearInterval(timer);
+    reply();
+  }, 10);
+}
+`;
+
+function echoPrompts(session: AgentSession): AgentSession {
+  const listeners = new Set<(event: AgentStreamEvent) => void>();
+  const subscribe = session.subscribe.bind(session);
+  const startTurn = session.startTurn.bind(session);
+  session.subscribe = (listener) => {
+    listeners.add(listener);
+    const stop = subscribe(listener);
+    return () => {
+      listeners.delete(listener);
+      stop();
+    };
+  };
+  session.startTurn = async (prompt, options) => {
+    const turn = await startTurn(prompt, options);
+    const item = { type: "user_message" as const, text: String(prompt) };
+    for (const listener of listeners) {
+      listener({ type: "timeline", provider: "claude", turnId: turn.turnId, item });
+    }
+    return turn;
+  };
+  return session;
+}
+
+function recordingClient(provider: string, opens: Map<string, AgentLaunchContext>): AgentClient {
+  const client = createTestAgentClient(provider, { supportsMcpServers: true });
+  const createSession = client.createSession.bind(client);
+  client.createSession = async (config, context, options) => {
+    if (context?.agentId) opens.set(context.agentId, context);
+    return echoPrompts(await createSession(config, context, options));
+  };
+  return client;
+}
+
+async function callMcp(daemon: TestRenDaemon, agentId: string, method: string, params = {}) {
+  const token = daemon.daemon.agentManager.getAgentMcpToken(agentId);
+  const response = await fetch(`http://127.0.0.1:${daemon.port}/_internal/mcp/agents`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json, text/event-stream",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  const body = await response.text();
+  const json = body.startsWith("{") ? body : (/^data: (.*)$/m.exec(body)?.[1] ?? "");
+  return (JSON.parse(json) as { result: Record<string, unknown> }).result;
+}
+
+async function renToolNames(daemon: TestRenDaemon, agentId: string): Promise<string[]> {
+  const { tools } = (await callMcp(daemon, agentId, "tools/list")) as { tools: { name: string }[] };
+  return tools
+    .map(({ name }) => name)
+    .filter((name) => REN_TOOLS.includes(name))
+    .sort();
+}
+
+describe("native ren features", () => {
+  let stateDir = "";
+  let cwd = "";
+  let daemon: TestRenDaemon;
+  let client: DaemonClient;
+  let opens: Map<string, AgentLaunchContext>;
+
+  beforeEach(async () => {
+    stateDir = await mkdtemp(path.join(tmpdir(), "ren-features-"));
+    cwd = await mkdtemp(path.join(tmpdir(), "ren-features-cwd-"));
+    vi.stubEnv("REN_STATE_DIR", stateDir);
+    vi.stubEnv("HOME", path.join(stateDir, "home"));
+    await mkdir(path.join(stateDir, "bin"));
+    await mkdir(path.join(stateDir, "home"));
+    await writeFile(path.join(stateDir, "bin", "gh"), FAKE_GH, { mode: 0o755 });
+    vi.stubEnv("PATH", `${path.join(stateDir, "bin")}${path.delimiter}${process.env.PATH}`);
+    opens = new Map();
+    daemon = await createTestRenDaemon({
+      renFeatures: true,
+      pluginsEnabled: false,
+      agentClients: {
+        claude: recordingClient("claude", opens),
+        codex: recordingClient("codex", opens),
+      },
+    });
+    client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws`, appVersion: "0.21.4" });
+    await client.connect();
+  });
+
+  afterEach(async () => {
+    await client.close();
+    await daemon.close();
+    vi.unstubAllEnvs();
+    await rm(stateDir, { recursive: true, force: true });
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("stores instructions over RPC and appends them when a thread opens", async () => {
+    expect(await client.listPlugins()).toEqual([]);
+    expect(await client.getPluginLogs("ren-instructions")).toEqual([]);
+    expect(await client.invokePluginRpc("ren-instructions", "get", {})).toEqual({
+      harnesses: {},
+      families: {},
+      models: {},
+    });
+    const change = { scope: "harness", key: "claude", text: "Prefer small diffs." };
+    expect(await client.invokePluginRpc("ren-instructions", "update", change)).toMatchObject({
+      harnesses: { claude: { text: "Prefer small diffs." } },
+    });
+    await expect(
+      client.invokePluginRpc("ren-instructions", "update", { scope: "profile", key: "x" }),
+    ).rejects.toThrow("Invalid instructions change");
+
+    const thread = await client.createAgent({ provider: "claude", cwd });
+    expect(opens.get(thread.id)?.appendSystemPrompt).toEqual([
+      "Prefer small diffs.",
+      THREAD_LINK_NUDGE,
+      VISUAL_NUDGE,
+    ]);
+    expect(
+      await client.invokePluginRpc("ren-instructions", "applied", { threadId: thread.id }),
+    ).toMatchObject({ provider: "claude" });
+    expect(
+      await client.invokePluginRpc("ren-instructions", "applied", { threadId: "missing" }),
+    ).toBeNull();
+  }, 60_000);
+
+  it("serves the tools to threads, runs them, and keeps them from background threads", async () => {
+    const thread = await client.createAgent({ provider: "claude", cwd });
+    const helper = await client.createAgent({ provider: "claude", cwd, background: true });
+    expect(await renToolNames(daemon, thread.id)).toEqual(REN_TOOLS);
+    expect(await renToolNames(daemon, helper.id)).toEqual([]);
+    expect(opens.get(helper.id)?.appendSystemPrompt ?? []).toEqual([]);
+
+    const created = await callMcp(daemon, thread.id, "tools/call", {
+      name: "manage_folder",
+      arguments: { action: "create", name: "Work" },
+    });
+    expect(created.isError).not.toBe(true);
+    const organized = await callMcp(daemon, thread.id, "tools/call", {
+      name: "organize_thread",
+      arguments: { folder: "Work", pinned: true },
+    });
+    expect(organized.structuredContent).toMatchObject({
+      threadId: thread.id,
+      folder: { name: "Work" },
+      pinned: true,
+    });
+    const saved = JSON.parse(await readFile(path.join(stateDir, "sidebar.json"), "utf8"));
+    expect(saved.pinnedIds).toEqual([thread.id]);
+
+    const visual = await callMcp(daemon, thread.id, "tools/call", {
+      name: "render_visual",
+      arguments: { title: "Queue", html: "<p>depth</p>" },
+    });
+    expect((visual.structuredContent as { path: string }).path).toContain(
+      path.join(path.basename(stateDir), "visuals"),
+    );
+  }, 60_000);
+
+  it("saves the sidebar over the connection, refuses a stale save, and tells every client about changes", async () => {
+    const revs: number[] = [];
+    const subscription = client.observePluginRpc("ren-sidebar", "state", {});
+    const unsubscribe = subscription.subscribe({
+      snapshot: () => undefined,
+      update: (message) => {
+        if (message.type === "plugin.rpc.event") {
+          revs.push((message.payload.event as { rev: number }).rev);
+        }
+      },
+    });
+    await subscription.ready;
+    await expect.poll(() => revs.length).toBe(1);
+    const [rev] = revs;
+    const save = (state: unknown) => client.invokePluginRpc("ren-sidebar", "save", state);
+    const next = { rev, folders: [{ id: "f1", name: "Work" }], pinnedIds: ["a1"] };
+    expect(await save(next)).toMatchObject({ saved: true, state: { ...next, rev: rev + 1 } });
+    expect(await save({ rev, pinnedIds: [] })).toMatchObject({
+      saved: false,
+      state: { ...next, rev: rev + 1 },
+    });
+    await expect(save(null)).rejects.toThrow();
+
+    const thread = await client.createAgent({ provider: "claude", cwd });
+    await callMcp(daemon, thread.id, "tools/call", {
+      name: "organize_thread",
+      arguments: { folder: "Work" },
+    });
+    await expect.poll(() => revs).toEqual([rev, rev + 1, rev + 2]);
+    unsubscribe();
+    await subscription.release();
+  }, 60_000);
+
+  it("watches a pull request as the thread's own background work", async () => {
+    const thread = await client.createAgent({ provider: "claude", cwd });
+    const states: unknown[] = [];
+    const subscription = client.observePluginRpc("ren-pr-watch", "state", { agentId: thread.id });
+    const unsubscribe = subscription.subscribe({
+      snapshot: () => undefined,
+      update: (message) => {
+        if (message.type === "plugin.rpc.event") states.push(message.payload.event);
+      },
+    });
+    await subscription.ready;
+    const watched = await callMcp(daemon, thread.id, "tools/call", {
+      name: "watch_pull_request",
+      arguments: { prs: ["acme/app#7"], wakeOn: ["check_failed"] },
+    });
+    expect(watched.structuredContent).toMatchObject({ prs: [PR_URL], status: "active" });
+    const { watchId } = watched.structuredContent as { watchId: string };
+
+    const work = async () =>
+      (await client.fetchAgent({ agentId: thread.id }))?.agent.backgroundWork;
+    const workId = `daemon:change-request-watch:${prWatchWorkId(watchId, PR_URL)}`;
+    await expect.poll(work).toEqual({ count: 1 });
+    const items = await client.listAgentBackgroundWork(thread.id);
+    expect(items.map(({ id }) => id)).toEqual([workId]);
+    expect(states.at(-1)).toMatchObject({ watches: [{ id: watchId, status: "active" }] });
+
+    await client.invokePluginRpc("ren-pr-watch", "stop", { watchId, pr: PR_URL });
+    await expect.poll(work).toBeUndefined();
+    await expect
+      .poll(() => states.at(-1))
+      .toMatchObject({ watches: [{ id: watchId, status: "ended", endReason: "stopped" }] });
+    unsubscribe();
+    await subscription.release();
+  }, 60_000);
+
+  it.each(["archive", "delete"] as const)(
+    "leaves no pull request watch on %s, whether it was active or still being created",
+    async (mode) => {
+      const tracked = vi.spyOn(daemon.daemon.agentManager, "setDaemonBackgroundWork");
+      const removed = vi.spyOn(daemon.daemon.agentManager, "removeDaemonBackgroundWork");
+      const thread = await client.createAgent({ provider: "claude", cwd });
+      const watch = () =>
+        callMcp(daemon, thread.id, "tools/call", {
+          name: "watch_pull_request",
+          arguments: { prs: ["acme/app#7"], wakeOn: ["check_failed"] },
+        });
+      expect((await watch()).structuredContent).toMatchObject({ status: "active" });
+      await expect.poll(() => tracked.mock.calls.length).toBe(1);
+      const gate = path.join(stateDir, "gh-gate");
+      await writeFile(gate, "");
+      const creating = watch().catch(() => null);
+      await expect
+        .poll(() =>
+          access(`${gate}-reached`).then(
+            () => true,
+            () => false,
+          ),
+        )
+        .toBe(true);
+      if (mode === "archive") await client.archiveAgent(thread.id);
+      else await client.deleteAgent(thread.id);
+      await rm(gate);
+      await creating;
+
+      const expected = mode === "archive" ? [["ended", "archived"]] : [];
+      const states = (watches: { status: string; endReason: string | null }[]) =>
+        watches.map(({ status, endReason }) => [status, endReason]);
+      const persisted = async () =>
+        states(JSON.parse(await readFile(path.join(stateDir, "pr-watch.json"), "utf8")).watches);
+      await expect.poll(persisted).toEqual(expected);
+      await expect
+        .poll(() => removed.mock.calls.map(([{ agentId }]) => agentId))
+        .toEqual([thread.id]);
+      expect(tracked).toHaveBeenCalledOnce();
+    },
+    60_000,
+  );
+
+  it("tells clients about a closed child thread and its old parent's workspace on detach", async () => {
+    const childCwd = await mkdtemp(path.join(tmpdir(), "ren-features-child-"));
+    try {
+      const parent = await client.createAgent({ provider: "claude", cwd });
+      const child = await client.createAgent({
+        provider: "claude",
+        cwd: childCwd,
+        labels: { [PARENT_AGENT_ID_LABEL]: parent.id },
+      });
+      const { agentManager } = daemon.daemon;
+      const parentWorkspace = agentManager.getAgent(parent.id)?.workspaceId;
+      const childWorkspace = agentManager.getAgent(child.id)?.workspaceId;
+      expect(parentWorkspace).toBeTruthy();
+      expect(childWorkspace).not.toBe(parentWorkspace);
+      await agentManager.closeAgent(child.id);
+
+      const published = vi.spyOn(Session.prototype, "emitWorkspaceUpdatesForExternalWorkspaceIds");
+      const agents = await client.fetchAgents({ subscribe: {} });
+      const updates: { id: string; labels: Record<string, string> }[] = [];
+      const unsubscribe = client.on("agent_update", (message) => {
+        if (message.type === "agent_update" && message.payload.kind === "upsert")
+          updates.push(message.payload.agent);
+      });
+      const detached = await callMcp(daemon, parent.id, "tools/call", {
+        name: "organize_thread",
+        arguments: { threadId: child.id, detach: true },
+      });
+      expect(detached.isError).not.toBe(true);
+      await expect
+        .poll(() => updates.filter(({ id }) => id === child.id).map(({ labels }) => labels))
+        .toEqual([{}]);
+      expect(published.mock.calls.map(([ids]) => [...ids].sort())).toContainEqual(
+        [parentWorkspace, childWorkspace].sort(),
+      );
+      unsubscribe();
+      await agents.subscription.release();
+    } finally {
+      vi.restoreAllMocks();
+      await rm(childCwd, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("signs threads in with the saved key, and nothing else", async () => {
+    const credentials = (method: string, input: object) =>
+      client.invokePluginRpc("ren-credentials", method, input);
+    await mkdir(path.join(stateDir, "claude"));
+    await writeFile(path.join(stateDir, "claude", "key"), API_KEY, { mode: 0o600 });
+    expect(await credentials("view", { harness: "claude" })).toEqual({
+      hasKey: true,
+      hint: "…1234",
+      mode: "subscription",
+      keySince: null,
+    });
+    await expect(credentials("mode", { harness: "codex", mode: "key" })).rejects.toThrow();
+    await expect(credentials("mode", { harness: "antigravity", mode: "key" })).rejects.toThrow(
+      "Save an API key first.",
+    );
+    expect(await credentials("mode", { harness: "claude", mode: "key" })).toMatchObject({
+      mode: "key",
+      changed: true,
+    });
+
+    const thread = await client.createAgent({ provider: "claude", cwd });
+    const helper = await client.createAgent({ provider: "claude", cwd, background: true });
+    const codex = await client.createAgent({ provider: "codex", cwd });
+    expect(opens.get(thread.id)?.env?.ANTHROPIC_API_KEY).toBe(API_KEY);
+    expect(opens.get(thread.id)?.resumeArgs).toEqual(["--allow-account-switch"]);
+    for (const { id } of [helper, codex]) {
+      expect(opens.get(id)?.env).not.toHaveProperty("ANTHROPIC_API_KEY");
+      expect(opens.get(id)?.resumeArgs).toBeUndefined();
+    }
+
+    expect(await credentials("remove", { harness: "claude" })).toMatchObject({
+      hasKey: false,
+      mode: "subscription",
+      changed: true,
+    });
+    const later = await client.createAgent({ provider: "claude", cwd });
+    expect(opens.get(later.id)?.env).not.toHaveProperty("ANTHROPIC_API_KEY");
+  }, 60_000);
+
+  it("turns visuals off and on live", async () => {
+    await client.patchDaemonConfig({ ren: { visuals: { enabled: false } } });
+    const thread = await client.createAgent({ provider: "claude", cwd });
+    expect(opens.get(thread.id)?.appendSystemPrompt).toEqual([THREAD_LINK_NUDGE]);
+    expect(await renToolNames(daemon, thread.id)).toEqual(
+      [...SIDEBAR_TOOLS, ...PR_WATCH_TOOLS].sort(),
+    );
+
+    const { config } = await client.patchDaemonConfig({ ren: { visuals: { enabled: true } } });
+    expect(config.ren).toEqual({
+      threadTitles: { enabled: true },
+      visuals: { enabled: true },
+      promptPredictions: { enabled: true },
+      mainCheckoutAutoUpdate: { enabled: true },
+    });
+    expect(await renToolNames(daemon, thread.id)).toEqual(REN_TOOLS);
+  }, 60_000);
+
+  it("titles a thread in process and deletes the helper it used", async () => {
+    expect(await client.invokePluginRpc("ren-thread-titles", "auto", {})).toMatchObject({
+      kind: "model",
+      provider: "codex",
+    });
+    expect(await client.invokePluginRpc("ren-prompt-predictions", "auto", {})).toHaveProperty(
+      "kind",
+    );
+    await client.patchDaemonConfig({
+      ren: { threadTitles: { enabled: true, instructions: "Prefer Linear keys." } },
+    });
+    const thread = await client.createAgent({
+      provider: "claude",
+      cwd,
+      initialPrompt: 'Respond with exactly: {"title":"Sidebar ETA"}',
+    });
+    await expect
+      .poll(async () => (await daemon.daemon.agentStorage.get(thread.id))?.title, {
+        timeout: 20_000,
+      })
+      .toBe("sidebar eta");
+
+    const helpers = async () =>
+      (await daemon.daemon.agentStorage.listActive({ includeArchived: true })).filter(
+        (record) => record.metadata?.["ren.helper"] === "thread-titles",
+      );
+    expect(await helpers()).toHaveLength(1);
+    await client.patchDaemonConfig({ ren: { threadTitles: { enabled: false } } });
+    await expect.poll(helpers, { timeout: 20_000 }).toEqual([]);
+    await expect(client.invokePluginRpc("ren-thread-titles", "auto", {})).rejects.toThrow();
+    expect(await client.invokePluginRpc("ren-auto-model", "auto", {})).toMatchObject({
+      kind: "model",
+      provider: "codex",
+    });
+    await client.patchDaemonConfig({ ren: { threadTitles: { enabled: true } } });
+    expect(await client.invokePluginRpc("ren-thread-titles", "auto", {})).toHaveProperty("kind");
+  }, 60_000);
+});

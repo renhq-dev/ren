@@ -1,0 +1,76 @@
+.footer {
+  --copy-hover-ink: var(--text-secondary);
+  --icon-hit-top: 0;
+  --icon-hit-ty: 0;
+  --icon-hit-w: 30px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--turn-footer-h);
+  margin-top: var(--turn-attach-gap);
+  margin-left: -7px;
+}
+
+.reserve {
+  height: var(--turn-footer-h);
+  margin-top: var(--turn-attach-gap);
+}
+
+.footer[data-arrive] {
+  animation: footerIn var(--dur-popover) var(--ease-out);
+}
+
+@keyframes footerIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (any-hover: hover) {
+  .footer .action:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--text-secondary);
+  }
+}
+
+.right {
+  justify-content: flex-end;
+  margin-left: 0;
+  margin-right: -7px;
+}
+
+.right:not(:has(button)) {
+  margin-right: -4px;
+}
+
+.meta {
+  font-size: var(--text-base);
+  line-height: var(--text-base-leading);
+  letter-spacing: var(--text-base-tracking);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  padding: 0 4px;
+}
+
+.action {
+  color: var(--text-muted);
+}
+
+.action:is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+}
+
+.action:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) {
+  color: color-mix(in srgb, var(--text-muted) 45%, transparent);
+}
+
+.error {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-base);
+  line-height: var(--text-base-leading);
+  letter-spacing: var(--text-base-tracking);
+  color: var(--danger-text);
+  padding: 0 4px;
+}

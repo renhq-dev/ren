@@ -1,0 +1,278 @@
+import {
+  createPreviewIntent,
+  SHARED_HOVER_CHANNEL,
+  SHARED_WARM_MS,
+  type HoverChannel,
+  type PreviewIntent,
+} from "./linkPreview";
+import { clamp } from "./placement";
+
+type TooltipSide = "top" | "bottom";
+type TooltipTone = "warn" | "danger";
+
+export interface TooltipContent {
+  text: string;
+  detail: string | null;
+  tone: TooltipTone | null;
+  overflowOnly: boolean;
+}
+
+export interface TooltipAnchor {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+interface TooltipPlacement {
+  left: number;
+  top: number;
+  side: TooltipSide;
+  originX: number;
+  originY: number;
+}
+
+export const TOOLTIP_HOVER_DELAY_MS = 420;
+export const TOOLTIP_WARM_MS = SHARED_WARM_MS;
+export const TOOLTIP_FOCUS_DELAY_MS = 150;
+export const TOOLTIP_EXIT_MS = 100;
+const TOOLTIP_GLIDE_MAX_DIST_PX = 220;
+const TOOLTIP_GLIDE_EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
+const TOOLTIP_TEXT_FADE_MS = 90;
+export const TOOLTIP_INSET = 12;
+const TOOLTIP_GAP = 6;
+
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta"]);
+
+export function isModifierKey(key: string): boolean {
+  return MODIFIER_KEYS.has(key);
+}
+
+function parseTooltipTone(value: string | null | undefined): TooltipTone | null {
+  if (value === "warn" || value === "danger") return value;
+  return null;
+}
+
+export function readTooltipContent(el: Element): TooltipContent | null {
+  if (el.getAttribute("aria-expanded") === "true") return null;
+  const text = el.getAttribute("data-tooltip")?.trim() ?? "";
+  if (!text) return null;
+  const rawDetail = el.getAttribute("data-tooltip-detail")?.trim() ?? "";
+  return {
+    text,
+    detail: rawDetail || null,
+    tone: parseTooltipTone(el.getAttribute("data-tooltip-tone")),
+    overflowOnly: el.getAttribute("data-tooltip-overflow") === "true",
+  };
+}
+
+function isBoxOverflowing(el: HTMLElement): boolean {
+  if (el.scrollWidth > el.clientWidth + 1) return true;
+  if (el.scrollHeight > el.clientHeight + 1) {
+    const style = getComputedStyle(el);
+    if (style.overflowY === "hidden" || style.overflowY === "clip") return true;
+  }
+  return false;
+}
+
+export function isElementOverflowing(el: HTMLElement): boolean {
+  if (isBoxOverflowing(el)) return true;
+  if (el.children.length === 0) return false;
+  const stack: Element[] = Array.from(el.children);
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!(node instanceof HTMLElement)) continue;
+    if (node.hasAttribute("data-tooltip")) continue;
+    if (node.getAttribute("aria-hidden") === "true") continue;
+    if (node.offsetWidth > 0 && node.offsetHeight > 0) {
+      const style = getComputedStyle(node);
+      if (
+        (style.textOverflow === "ellipsis" ||
+          style.overflowX === "hidden" ||
+          style.overflowX === "clip") &&
+        node.scrollWidth > node.clientWidth + 1
+      ) {
+        return true;
+      }
+      if (
+        (style.overflowY === "hidden" || style.overflowY === "clip") &&
+        node.scrollHeight > node.clientHeight + 1
+      ) {
+        return true;
+      }
+    }
+    for (let i = node.children.length - 1; i >= 0; i--) {
+      stack.push(node.children[i]);
+    }
+  }
+  return false;
+}
+
+const OPEN_POPUP_TRIGGER = '[aria-haspopup][aria-expanded="true"]';
+
+const isEligible = (el: HTMLElement): boolean => {
+  const content = readTooltipContent(el);
+  if (!content || el.closest(OPEN_POPUP_TRIGGER)) return false;
+  return !content.overflowOnly || isElementOverflowing(el);
+};
+
+export function findTooltipTarget(node: EventTarget | null): HTMLElement | null {
+  if (!(node instanceof Element)) return null;
+  let current = node.closest<HTMLElement>("[data-tooltip]");
+  while (current) {
+    if (isEligible(current)) return current;
+    current = current.parentElement?.closest<HTMLElement>("[data-tooltip]") ?? null;
+  }
+  return null;
+}
+
+export function findFocusTooltipTarget(focused: EventTarget | null): HTMLElement | null {
+  if (!(focused instanceof HTMLElement)) return null;
+  if (isEligible(focused)) return focused;
+  if (
+    focused.getAttribute("aria-expanded") === "true" ||
+    !focused.matches("button, a[href], [role='button']")
+  )
+    return null;
+  for (const label of focused.querySelectorAll<HTMLElement>(
+    '[data-tooltip][data-tooltip-overflow="true"]',
+  )) {
+    if (isEligible(label)) return label;
+  }
+  return null;
+}
+
+export function placeTooltip(
+  anchor: TooltipAnchor,
+  size: { width: number; height: number },
+  viewport: { width: number; height: number },
+  inset = TOOLTIP_INSET,
+  gap = TOOLTIP_GAP,
+): TooltipPlacement {
+  const maxLeft = Math.max(inset, viewport.width - size.width - inset);
+  const maxTop = Math.max(inset, viewport.height - size.height - inset);
+  const centerX = anchor.left + anchor.width / 2;
+  const above = anchor.top - gap - size.height;
+  const below = anchor.bottom + gap;
+  const fitsAbove = above >= inset;
+  const fitsBelow = below + size.height <= viewport.height - inset;
+  const roomierAbove = anchor.top - inset >= viewport.height - inset - anchor.bottom;
+  const side = fitsAbove || (!fitsBelow && roomierAbove) ? "top" : "bottom";
+  const left = Math.round(clamp(centerX - size.width / 2, inset, maxLeft));
+  return {
+    left,
+    top: Math.round(clamp(side === "top" ? above : below, inset, maxTop)),
+    side,
+    originX: Math.round(clamp(centerX - left, 0, size.width)),
+    originY: side === "top" ? size.height : 0,
+  };
+}
+
+export function shouldGlideTooltip(
+  prevAnchor: TooltipAnchor | null,
+  nextAnchor: TooltipAnchor,
+  state: { warm: boolean; finePointer: boolean; reducedMotion: boolean },
+): boolean {
+  if (!prevAnchor || !state.warm || !state.finePointer || state.reducedMotion) return false;
+  const dx = nextAnchor.left + nextAnchor.width / 2 - (prevAnchor.left + prevAnchor.width / 2);
+  const dy = nextAnchor.top + nextAnchor.height / 2 - (prevAnchor.top + prevAnchor.height / 2);
+  return Math.hypot(dx, dy) <= TOOLTIP_GLIDE_MAX_DIST_PX;
+}
+
+interface MorphTarget {
+  animate: (frames: PropertyIndexedKeyframes, options: KeyframeAnimationOptions) => Animation;
+}
+
+interface TooltipMorphInput {
+  lines: MorphTarget;
+  textChanged: boolean;
+}
+
+export function createTooltipMorph() {
+  const running = new Set<Animation>();
+
+  const cancel = () => {
+    for (const animation of running) animation.cancel();
+    running.clear();
+  };
+
+  const play = ({ lines, textChanged }: TooltipMorphInput) => {
+    cancel();
+    if (!textChanged) return;
+    const animation = lines.animate(
+      { opacity: [0, 1] },
+      { duration: TOOLTIP_TEXT_FADE_MS, easing: TOOLTIP_GLIDE_EASE },
+    );
+    running.add(animation);
+    animation.addEventListener("finish", () => running.delete(animation), { once: true });
+  };
+
+  return { play, cancel, active: () => running.size > 0 };
+}
+
+export function addDescribedBy(el: Element, id: string): () => void {
+  const prev = el.getAttribute("aria-describedby");
+  const tokens = prev ? prev.split(/\s+/).filter(Boolean) : [];
+  if (!tokens.includes(id)) {
+    el.setAttribute("aria-describedby", [...tokens, id].join(" "));
+  }
+  return () => {
+    const current = el.getAttribute("aria-describedby");
+    if (!current) return;
+    const remaining = current.split(/\s+/).filter((token) => token && token !== id);
+    if (remaining.length > 0) el.setAttribute("aria-describedby", remaining.join(" "));
+    else el.removeAttribute("aria-describedby");
+  };
+}
+
+interface TooltipIntentOptions<T> {
+  open: (target: T, instant: boolean) => boolean;
+  close: (instant: boolean) => void;
+  stillFocused: (target: T) => boolean;
+  setTimer: (run: () => void, ms: number) => number;
+  clearTimer: (id: number) => void;
+  now: () => number;
+  channel?: HoverChannel;
+}
+
+const tooltipEscapes = new WeakSet<Event>();
+
+export function claimTooltipEscape(e: Event): void {
+  tooltipEscapes.add(e);
+  e.preventDefault();
+}
+
+export function closedTooltip(e: Event): boolean {
+  return tooltipEscapes.has(e);
+}
+
+const dismissListeners = new Set<() => void>();
+
+export function onTooltipDismiss(listener: () => void): () => void {
+  dismissListeners.add(listener);
+  return () => {
+    dismissListeners.delete(listener);
+  };
+}
+
+export function dismissActiveTooltips(): void {
+  for (const listener of dismissListeners) listener();
+}
+
+export function createTooltipIntent<T>(options: TooltipIntentOptions<T>): PreviewIntent<T> {
+  return createPreviewIntent<T>({
+    open: (target, instant) => options.open(target, instant),
+    close: options.close,
+    stillFocused: options.stillFocused,
+    setTimer: options.setTimer,
+    clearTimer: options.clearTimer,
+    now: options.now,
+    hoverDelayMs: TOOLTIP_HOVER_DELAY_MS,
+    warmMs: TOOLTIP_WARM_MS,
+    focusDelayMs: TOOLTIP_FOCUS_DELAY_MS,
+    focusInstant: false,
+    channel: options.channel ?? SHARED_HOVER_CHANNEL,
+  });
+}

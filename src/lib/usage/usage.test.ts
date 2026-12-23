@@ -1,0 +1,570 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "../sidebar/sidebar";
+import {
+  applyPushedUsageReport,
+  filterVisibleUsageReports,
+  mergeMultiHostUsageReports,
+  mergeUsageReport,
+  reconcileTargetedUsageRefresh,
+  reconcileUsageReportList,
+  type UsageReportEntry,
+  type UsageReportWindow,
+} from "./usageReconcile";
+import {
+  countUsageReportsBySource,
+  matchAccountUsageReport,
+  resolveUsageSectionIdentity,
+} from "./usageIdentity";
+import {
+  defaultUsagePins,
+  filterActiveUsageReports,
+  findDefaultClaudeUsageReport,
+  formatSidebarUsageTooltip,
+  moveUsageSource,
+  orderUsageReports,
+  resolveEffectiveUsagePins,
+  resolveUsageMetaRows,
+  selectSidebarApiKeyEntries,
+  selectSidebarUsageSources,
+  setUsagePin,
+  setUsageUnpinned,
+  toggleUsagePin,
+  usageApiKeyKey,
+  usageBalancePinKey,
+  usageExtraUsageHideKey,
+  usageWindowPinKey,
+} from "./usagePrefs";
+import { formatUsageReset, resolveWindowPace } from "./usageFormat";
+
+const HOUR = 3600;
+const NOW = Date.parse("2026-12-14T04:00:00Z");
+const at = (sec: number) => new Date(NOW + sec * 1000).toISOString();
+const win = (patch: Partial<UsageReportWindow>): UsageReportWindow => ({
+  id: "five_hour",
+  label: "5-hour",
+  usedPct: 20,
+  remainingPct: 80,
+  durationSeconds: 5 * HOUR,
+  resetsAt: at(3 * HOUR),
+  tone: "ok",
+  ...patch,
+});
+
+const AGY: UsageReportEntry = {
+  id: "antigravity:1",
+  sourceId: "antigravity",
+  sourceLabel: "Antigravity",
+  account: {},
+  fetchedAt: "2026-12-13T13:48:59.597Z",
+  successfulAt: "2026-12-13T13:49:04.262Z",
+  refresh: "manual",
+  report: {
+    status: "available",
+    windows: [
+      {
+        id: "gemini-weekly",
+        label: "Gemini · Weekly",
+        summary: true,
+        usedPct: 8.3,
+        remainingPct: 91.7,
+        tone: "ok",
+      },
+      { id: "gemini-5h", label: "Gemini · 5h", usedPct: 17.3, remainingPct: 82.7, tone: "ok" },
+      {
+        id: "3p-weekly",
+        label: "Claude and GPT · Weekly",
+        summary: true,
+        usedPct: 100,
+        remainingPct: 0,
+        tone: "danger",
+      },
+      {
+        id: "3p-5h",
+        label: "Claude and GPT · 5h · Disabled",
+        usedPct: null,
+        remainingPct: null,
+        tone: "default",
+      },
+    ],
+  },
+};
+
+const CLAUDE: UsageReportEntry = {
+  id: "claude:1",
+  sourceId: "claude",
+  sourceLabel: "Claude",
+  account: { label: "user@example.com" },
+  fetchedAt: "2026-12-14T03:52:17.913Z",
+  successfulAt: "2026-12-14T03:52:17.913Z",
+  report: {
+    status: "available",
+    planLabel: "Max 20x",
+    windows: [
+      { id: "weekly", label: "Weekly", summary: true, usedPct: 6, remainingPct: 94, tone: "ok" },
+      {
+        id: "weekly_model_fable",
+        label: "Weekly · Fable",
+        usedPct: 7,
+        remainingPct: 93,
+        tone: "ok",
+      },
+    ],
+    balances: [],
+    details: [{ id: "extra_usage", label: "Extra usage", value: "Disabled" }],
+  },
+};
+
+const CODEX: UsageReportEntry = {
+  id: "codex:1",
+  sourceId: "codex",
+  sourceLabel: "Codex",
+  account: { label: "user@example.com" },
+  fetchedAt: "2026-12-14T03:57:46.125Z",
+  successfulAt: "2026-12-14T03:57:47.069Z",
+  report: {
+    status: "available",
+    planLabel: "prolite",
+    windows: [
+      { id: "weekly", label: "Weekly", summary: true, usedPct: 38, remainingPct: 62, tone: "ok" },
+    ],
+    balances: [{ id: "credits", label: "Credits", remaining: 62500, unit: "credits", tone: "ok" }],
+    details: [],
+  },
+};
+
+const OPENCODE_OFF: UsageReportEntry = {
+  id: "opencode-go:1",
+  sourceId: "opencode-go",
+  sourceLabel: "OpenCode Go",
+  account: {},
+  fetchedAt: "2026-12-14T03:57:46.378Z",
+  defaultEnabled: false,
+  report: { status: "unavailable", problem: { kind: "no_quota", detail: "No subscription" } },
+};
+
+describe("usage merge and reconcile", () => {
+  it("merges live pushes without regressing newer updates, preserves defaultEnabled:false, and removes gone reports", () => {
+    let list = mergeUsageReport([], CODEX);
+    list = mergeUsageReport(list, CLAUDE);
+    list = mergeUsageReport(list, AGY);
+    expect(list.map((r) => r.sourceId)).toEqual(["antigravity", "claude", "codex"]);
+
+    const liveCodex: UsageReportEntry = {
+      ...CODEX,
+      fetchedAt: "2026-12-14T04:01:00.000Z",
+      report: {
+        status: "available",
+        windows: [{ id: "weekly", label: "Weekly", summary: true, usedPct: 68, remainingPct: 32 }],
+      },
+    };
+    list = applyPushedUsageReport(list, liveCodex);
+    const reconciled = reconcileUsageReportList(list, [AGY, CLAUDE, CODEX]);
+    const codexAfter = reconciled.find((r) => r.id === "codex:1")!;
+    expect(
+      codexAfter.report.status === "available" ? codexAfter.report.windows[0]?.remainingPct : null,
+    ).toBe(32);
+
+    expect(
+      applyPushedUsageReport(reconciled, { ...CODEX, id: "unlisted:99" }).some(
+        (r) => r.id === "unlisted:99",
+      ),
+    ).toBe(false);
+    expect(
+      applyPushedUsageReport([OPENCODE_OFF], {
+        ...OPENCODE_OFF,
+        defaultEnabled: undefined,
+        fetchedAt: "2026-12-14T04:05:00.000Z",
+      })[0]?.defaultEnabled,
+    ).toBe(false);
+
+    const buffered = new Map<string, UsageReportEntry>([
+      ["codex:1", liveCodex],
+      ["unlisted:99", { ...CODEX, id: "unlisted:99" }],
+    ]);
+    expect(reconcileUsageReportList([], [CODEX], buffered)).toHaveLength(1);
+
+    const afterRemoval = reconcileTargetedUsageRefresh(reconciled, "codex:1", []);
+    expect(afterRemoval.some((r) => r.id === "codex:1")).toBe(false);
+    const older: UsageReportEntry = { ...CODEX, fetchedAt: "2026-12-14T03:00:00.000Z" };
+    expect(applyPushedUsageReport([CODEX], older)).toEqual([CODEX]);
+    expect(reconcileTargetedUsageRefresh([CLAUDE, CODEX], "codex:1", [CLAUDE])).toEqual([CLAUDE]);
+  });
+
+  it("hides unavailable defaultEnabled:false reports and rejects past resets", () => {
+    expect(filterVisibleUsageReports([CODEX, OPENCODE_OFF, CLAUDE]).map((r) => r.id)).toEqual([
+      "codex:1",
+      "claude:1",
+    ]);
+    expect(
+      formatUsageReset("2026-12-14T03:00:00Z", NOW, { locale: "en-GB", timeZone: "UTC" }),
+    ).toBeNull();
+    expect(
+      formatUsageReset("2026-12-15T06:30:00Z", Date.parse("2026-12-15T04:00:00Z"), {
+        locale: "en-GB",
+        timeZone: "America/New_York",
+      })?.compact,
+    ).toBe("Tue 01:30");
+  });
+});
+
+describe("usage pins, hide, and order", () => {
+  const REPORTS = [CODEX, OPENCODE_OFF, CLAUDE, AGY];
+  const DEFAULTS = [
+    "antigravity:1/window/gemini-weekly",
+    "antigravity:1/window/3p-weekly",
+    "claude:1/window/weekly",
+    "codex:1/window/weekly",
+  ];
+
+  it("materializes defaults on first toggle, preserves stale pins, applies custom order, and moves by step", () => {
+    expect(defaultUsagePins(REPORTS)).toEqual(DEFAULTS);
+    expect(selectSidebarUsageSources(REPORTS, { pins: [] })).toEqual([]);
+    expect(formatSidebarUsageTooltip([])).toBe("Usage");
+    expect(setUsagePin(undefined, DEFAULTS, "claude:1/window/weekly", false)).toEqual(
+      DEFAULTS.filter((p) => p !== "claude:1/window/weekly"),
+    );
+    expect(setUsagePin(["gone:1/window/weekly"], DEFAULTS, "codex:1/window/weekly", true)).toEqual([
+      "gone:1/window/weekly",
+      "codex:1/window/weekly",
+    ]);
+    expect(
+      orderUsageReports(REPORTS, ["codex:1", "opencode-go:1", "antigravity:1"]).map((r) => r.id),
+    ).toEqual(["codex:1", "opencode-go:1", "antigravity:1", "claude:1"]);
+    expect(moveUsageSource(undefined, filterVisibleUsageReports(REPORTS), "codex:1", -1)).toEqual([
+      "antigravity:1",
+      "codex:1",
+      "claude:1",
+    ]);
+    const saved = ["opencode-go:1", "claude:1", "codex:1", "antigravity:1"];
+    expect(moveUsageSource(saved, filterVisibleUsageReports(REPORTS), "codex:1", -1)).toEqual([
+      "opencode-go:1",
+      "codex:1",
+      "claude:1",
+      "antigravity:1",
+    ]);
+    expect(moveUsageSource(saved, filterVisibleUsageReports(REPORTS), "claude:1", -1)).toEqual(
+      saved,
+    );
+
+    let state: SidebarState = {
+      ...DEFAULT_SIDEBAR_STATE,
+      usagePins: ["claude:1/window/weekly"],
+      usageHidden: ["codex:1/window/weekly", "other:1"],
+      usageUnpinned: ["antigravity:1/api-key"],
+    };
+    let mutations = 0;
+    const sidebar = {
+      state: () => state,
+      mutate: (updater: (cur: SidebarState) => SidebarState) => {
+        mutations++;
+        state = updater(state);
+      },
+    };
+    toggleUsagePin(sidebar, "codex:1/window/weekly", DEFAULTS, true, "codex:1/window/weekly");
+    expect(mutations).toBe(1);
+    expect(state.usagePins).toEqual(["claude:1/window/weekly", "codex:1/window/weekly"]);
+    expect(state.usageHidden).toEqual(["other:1"]);
+    toggleUsagePin(
+      sidebar,
+      "antigravity:1/api-key",
+      [...DEFAULTS, "antigravity:1/api-key"],
+      true,
+      "antigravity:1/api-key",
+    );
+    expect(state.usageUnpinned).toBeUndefined();
+    expect(state.usagePins).toContain("antigravity:1/api-key");
+  });
+
+  it("filters hidden sections/rows and unifies Extra usage status+spend under one hide key", () => {
+    expect(filterActiveUsageReports(REPORTS, ["codex:1"]).map((r) => r.id)).toEqual([
+      "claude:1",
+      "antigravity:1",
+    ]);
+    expect(
+      filterActiveUsageReports(REPORTS, [
+        usageWindowPinKey("codex:1", "weekly"),
+        usageBalancePinKey("codex:1", "credits"),
+      ]).map((r) => r.id),
+    ).toEqual(["claude:1", "antigravity:1"]);
+
+    const extraKey = usageExtraUsageHideKey("claude:1");
+    const withExtra: UsageReportEntry = {
+      ...CLAUDE,
+      report: {
+        status: "available",
+        windows: [{ id: "weekly", label: "Weekly", summary: true, usedPct: 6, remainingPct: 94 }],
+        balances: [
+          { id: "extra_usage_monthly", label: "Extra usage", used: 12.4, limit: 50, unit: "usd" },
+        ],
+        details: [
+          { id: "extra_usage", label: "Extra usage", value: "Enabled" },
+          { id: "tier", label: "Tier", value: "Pro" },
+        ],
+      },
+    };
+    const rows = resolveUsageMetaRows(
+      "claude:1",
+      withExtra.report.status === "available" ? withExtra.report : null,
+    );
+    expect(rows.map((r) => r.hideKey)).toEqual([extraKey, null]);
+    const hidden = filterActiveUsageReports([withExtra], [extraKey]);
+    expect(
+      resolveUsageMetaRows(
+        "claude:1",
+        hidden[0].report.status === "available" ? hidden[0].report : null,
+      ).map((r) => r.id),
+    ).toEqual(["detail:tier"]);
+  });
+
+  it("pins API keys strictly to Default local reports, never alternate accounts or remote hosts", () => {
+    const personal: UsageReportEntry = {
+      ...CLAUDE,
+      id: "claude:1.org-personal",
+      providerId: "claude",
+      account: { label: "sam@personal.test" },
+    };
+    const work: UsageReportEntry = {
+      ...CLAUDE,
+      id: "claude:2.org-work",
+      providerId: "claude-work",
+      account: { label: "sam@work.test" },
+    };
+    const remote: UsageReportEntry = {
+      ...CLAUDE,
+      id: "claude:1.org-personal@srv_gpu",
+      providerId: "claude",
+      hostId: "srv_gpu",
+      hostLabel: "GPU",
+      account: { label: "sam@personal.test" },
+    };
+    const accounts = [
+      { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true },
+    ];
+    const parentHarnessByAccountId = new Map([["claude-work", "claude"]]);
+    const opts = { accounts, parentHarnessByAccountId };
+
+    expect(
+      findDefaultClaudeUsageReport([personal, work, remote], accounts, parentHarnessByAccountId)
+        ?.id,
+    ).toBe(personal.id);
+    expect(
+      findDefaultClaudeUsageReport([work, remote], accounts, parentHarnessByAccountId),
+    ).toBeNull();
+    const pins = defaultUsagePins([personal, work, remote], { hasClaudeKey: true, ...opts });
+    expect(pins).toContain(usageApiKeyKey(personal.id));
+    expect(pins).not.toContain(usageApiKeyKey(work.id));
+    expect(pins).not.toContain(usageApiKeyKey(remote.id));
+
+    expect(
+      selectSidebarApiKeyEntries(
+        [personal, work],
+        new Set([usageApiKeyKey(personal.id)]),
+        new Set([usageApiKeyKey(personal.id)]),
+        { antigravity: false, claude: true, ...opts },
+      ),
+    ).toEqual([]);
+    expect(
+      selectSidebarApiKeyEntries([], new Set(), new Set(["antigravity:remote-agy@srv_gpu"]), {
+        antigravity: true,
+        claude: false,
+      }).map((entry) => entry.reportId),
+    ).toEqual(["antigravity"]);
+
+    const untagged: UsageReportEntry = { ...work, providerId: undefined };
+    expect(
+      findDefaultClaudeUsageReport(
+        [untagged],
+        [{ ...accounts[0], enabled: false }],
+        parentHarnessByAccountId,
+      ),
+    ).toBeNull();
+    expect(findDefaultClaudeUsageReport([untagged], [], new Map())?.id).toBe(work.id);
+    expect(findDefaultClaudeUsageReport([work], [], new Map())).toBeNull();
+
+    expect(
+      selectSidebarApiKeyEntries([work], new Set(), new Set([work.id]), {
+        antigravity: false,
+        claude: true,
+        ...opts,
+      }),
+    ).toEqual([]);
+    expect(
+      selectSidebarApiKeyEntries(
+        [{ ...work, sourceId: "claude-work", id: "claude-work:1" }],
+        new Set(),
+        new Set(),
+        { antigravity: false, claude: true, ...opts },
+      ),
+    ).toEqual([]);
+    expect(
+      selectSidebarApiKeyEntries([remote], new Set(), new Set(), {
+        antigravity: false,
+        claude: true,
+        ...opts,
+      }),
+    ).toEqual([{ harness: "claude", reportId: "claude", brand: "claude-code", label: "Claude" }]);
+    expect(
+      selectSidebarApiKeyEntries([], new Set(), new Set(), {
+        antigravity: false,
+        claude: true,
+        ...opts,
+      }),
+    ).toEqual([{ harness: "claude", reportId: "claude", brand: "claude-code", label: "Claude" }]);
+    expect(
+      selectSidebarApiKeyEntries([], new Set(), new Set(["claude:1.org-personal/api-key"]), {
+        antigravity: false,
+        claude: true,
+        ...opts,
+      }),
+    ).toEqual([]);
+    expect(
+      selectSidebarApiKeyEntries([], new Set(), new Set(["claude:1.org-personal"]), {
+        antigravity: false,
+        claude: true,
+        ...opts,
+      }),
+    ).toEqual([]);
+    expect(
+      selectSidebarApiKeyEntries([], new Set(), new Set(["claude"]), {
+        antigravity: false,
+        claude: true,
+        ...opts,
+      }),
+    ).toEqual([]);
+    expect(
+      selectSidebarApiKeyEntries([], new Set(), new Set(), {
+        antigravity: false,
+        claude: true,
+        unpinned: new Set(["claude:1.org-personal/api-key"]),
+        ...opts,
+      }),
+    ).toEqual([]);
+
+    const agyKey = usageApiKeyKey(AGY.id);
+    expect(
+      resolveEffectiveUsagePins(REPORTS, ["claude:1/window/weekly"], undefined, {
+        hasAntigravityKey: true,
+      }),
+    ).toEqual(["claude:1/window/weekly", agyKey]);
+    expect(
+      resolveEffectiveUsagePins(REPORTS, ["claude:1/window/weekly"], [agyKey], {
+        hasAntigravityKey: true,
+      }),
+    ).toEqual(["claude:1/window/weekly"]);
+    expect(setUsageUnpinned(undefined, agyKey, false)).toEqual([agyKey]);
+    expect(setUsageUnpinned([agyKey], agyKey, true)).toBeUndefined();
+  });
+});
+
+describe("usage pace", () => {
+  it("warns when the reported run-out comes before the reset, and clamps ticks", () => {
+    expect(resolveWindowPace(win({}), NOW)).toEqual({
+      tone: "default",
+      runOutLabel: null,
+      timeLeftPct: 60,
+    });
+    expect(resolveWindowPace(win({ runsOutAt: at(42 * 60) }), NOW)).toMatchObject({
+      tone: "warning",
+      runOutLabel: "Runs out in 42m",
+    });
+    expect(
+      resolveWindowPace(win({ usedPct: 90, remainingPct: 10, runsOutAt: at(4 * HOUR) }), NOW),
+    ).toMatchObject({ tone: "default", runOutLabel: null });
+    expect(
+      resolveWindowPace(win({ usedPct: 60, remainingPct: 40, runsOutAt: null }), NOW),
+    ).toMatchObject({ tone: "default", runOutLabel: null });
+    expect(resolveWindowPace(win({ usedPct: 100, remainingPct: 0 }), NOW)).toEqual({
+      tone: "danger",
+      runOutLabel: "Limit reached",
+      timeLeftPct: 60,
+    });
+    expect(resolveWindowPace(win({ resetsAt: at(-60), runsOutAt: at(60) }), NOW)).toEqual({
+      tone: "default",
+      runOutLabel: null,
+      timeLeftPct: null,
+    });
+    expect(resolveWindowPace(win({ resetsAt: at(6 * HOUR) }), NOW).timeLeftPct).toBe(100);
+  });
+});
+
+describe("usage multi-account and multi-host identity", () => {
+  const PERSONAL_ORG = "6f1d2c3b-4a59-4e8f-9a7b-1c2d3e4f5a6b";
+  const WORK_ORG = "9e8d7c6b-5a49-4f3e-8d2c-1b0a9f8e7d6c";
+  const PERSONAL_ID = `claude:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.${PERSONAL_ORG}`;
+  const WORK_ID = `claude:5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a.${WORK_ORG}`;
+  const make = (id: string, email: string, pct: number, providerId?: string): UsageReportEntry => ({
+    id,
+    sourceId: "claude",
+    ...(providerId ? { providerId } : {}),
+    sourceLabel: "Claude",
+    account: { label: email },
+    fetchedAt: "2026-12-14T03:59:00Z",
+    report: { status: "available", windows: [win({ remainingPct: pct, usedPct: 100 - pct })] },
+  });
+  const personal = make(PERSONAL_ID, "sam@personal.test", 64, "claude");
+  const work = make(WORK_ID, "sam@work.test", 92, "claude-work");
+  const accounts = [{ id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true }];
+  const parentHarnessByAccountId = new Map([["claude-work", "claude"]]);
+
+  it("labels and matches reports by the account the host tagged, never by guessing", () => {
+    const remote: UsageReportEntry = {
+      ...make("claude:lab@srv_gpu", "ml@lab.test", 80, "claude-work"),
+      hostId: "srv_gpu",
+    };
+    const stranger = make("claude:unclaimed", "pi@elsewhere.test", 32);
+    const reports = [personal, work, remote, stranger];
+    const counts = countUsageReportsBySource(reports, parentHarnessByAccountId);
+    const badge = (entry: UsageReportEntry) => {
+      const { accountBadge, accountTooltip } = resolveUsageSectionIdentity(
+        entry,
+        counts,
+        accounts,
+        parentHarnessByAccountId,
+      );
+      return [accountBadge, accountTooltip];
+    };
+    expect(badge(personal)).toEqual(["Default", "sam@personal.test"]);
+    expect(badge(work)).toEqual(["Work", "sam@work.test"]);
+    expect(badge(remote)).toEqual(["ml@lab.test", null]);
+    expect(badge(stranger)).toEqual(["pi@elsewhere.test", null]);
+
+    const workAccount = { id: "claude-work", parentHarnessId: "claude" };
+    const defaultAccount = { id: "claude", parentHarnessId: "claude" };
+    expect(
+      matchAccountUsageReport(reports, workAccount, accounts, parentHarnessByAccountId)?.id,
+    ).toBe(WORK_ID);
+    expect(
+      matchAccountUsageReport(reports, defaultAccount, accounts, parentHarnessByAccountId)?.id,
+    ).toBe(PERSONAL_ID);
+    expect(
+      matchAccountUsageReport([remote, stranger], workAccount, accounts, parentHarnessByAccountId),
+    ).toBeNull();
+    expect(
+      matchAccountUsageReport([work, stranger], defaultAccount, accounts, parentHarnessByAccountId),
+    ).toBeNull();
+  });
+
+  it("deduplicates shared remote accounts while keeping distinct users in the same org", () => {
+    const remoteShared = make("claude:different-local-id", "sam@personal.test", 64);
+    const remoteDistinct = make("claude:remote-lab.org99999", "ml@lab.test", 80);
+    const merged = mergeMultiHostUsageReports(
+      [personal],
+      [{ serverId: "srv_gpu", hostLabel: "GPU Box", reports: [remoteShared, remoteDistinct] }],
+      { parentHarnessByAccountId },
+    );
+    expect(merged.map((r) => [r.id, r.hostLabel ?? null])).toEqual([
+      [PERSONAL_ID, null],
+      ["claude:remote-lab.org99999@srv_gpu", "GPU Box"],
+    ]);
+
+    const sharedOrg = "org_shared_12345678";
+    const alice = make(`claude:acct_alice_0001.${sharedOrg}`, "alice@team.test", 50);
+    const bob = make(`claude:acct_bob_0002.${sharedOrg}`, "bob@team.test", 70);
+    const orgMerged = mergeMultiHostUsageReports(
+      [alice],
+      [{ serverId: "srv_gpu", hostLabel: "GPU Box", reports: [bob] }],
+      { parentHarnessByAccountId },
+    );
+    expect(orgMerged).toHaveLength(2);
+  });
+});

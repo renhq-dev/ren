@@ -1,0 +1,857 @@
+import { clamp, clampUnit } from "../interaction/placement";
+import {
+  animateSpring,
+  prefersReducedMotion,
+  projectMomentum,
+  REST_PX,
+  settleMs,
+  SPRING_FLICK,
+  SPRING_UI,
+  VelocityTracker,
+  type SpringLayer,
+  type SpringPreset,
+  type SpringState,
+  type WaapiSpringHandle,
+} from "./spring";
+
+export { prefersReducedMotion };
+
+export const DRAG_HYSTERESIS_PX = 10;
+
+const DISMISS_VELOCITY_PX_MS = 0.11;
+const DISMISS_RATIO = 0.4;
+const FLICK_MIN_PX = 14;
+const RUBBERBAND_CONSTANT = 0.55;
+const GHOST_CLICK_MS = 100;
+const REDUCED_RELEASE_MS = 160;
+const RELEASE_CLEANUP_SLACK_MS = 60;
+const ARRIVED_PX = { restDelta: 1, restSpeed: Number.POSITIVE_INFINITY };
+export const DRAWER_OVERSHOOT_LIMIT_PX = 90;
+export const SHEET_OVERSHOOT_LIMIT_PX = 120;
+
+export function rubberband(overshoot: number, dimension: number): number {
+  return (
+    (overshoot * dimension * RUBBERBAND_CONSTANT) /
+    (dimension + RUBBERBAND_CONSTANT * Math.abs(overshoot))
+  );
+}
+
+function dismissThreshold(dimension: number): number {
+  return Math.max(48, dimension * DISMISS_RATIO);
+}
+
+export function releaseCompletes(
+  distance: number,
+  dimension: number,
+  velocityPxPerSec: number,
+): boolean {
+  if (velocityPxPerSec < -DISMISS_VELOCITY_PX_MS * 1000) return false;
+  const threshold = dismissThreshold(dimension);
+  return (
+    distance >= threshold ||
+    (distance > FLICK_MIN_PX && projectMomentum(distance, velocityPxPerSec) >= threshold)
+  );
+}
+
+export function completeDurationMs(remainingPx: number, velocityPxMs: number): number {
+  const speed = Math.max(Math.abs(velocityPxMs), 0.45);
+  return clamp(Math.round(Math.max(0, remainingPx) / speed), 220, 420);
+}
+
+export function snapBackDurationMs(travelPx: number): number {
+  return clamp(Math.round(Math.abs(travelPx) / 0.9), 220, 320);
+}
+
+export function classifyAxisDrag(
+  along: number,
+  across: number,
+  lockRatio: number,
+): "pending" | "commit" | "abort" {
+  if (Math.hypot(along, across) < DRAG_HYSTERESIS_PX) return "pending";
+  if (along <= Math.abs(across)) return "abort";
+  if (along < DRAG_HYSTERESIS_PX) return "pending";
+  return along >= Math.abs(across) * lockRatio ? "commit" : "abort";
+}
+
+export function parseTranslate(transform: string): { x: number; y: number } {
+  const match = transform.match(/^matrix(3d)?\((.+)\)$/);
+  if (!match) return { x: 0, y: 0 };
+  const values = match[2].split(",").map(Number);
+  return match[1] ? { x: values[12], y: values[13] } : { x: values[4], y: values[5] };
+}
+
+export function visibleExtent(full: number, skirt: number, fallback: number): number {
+  return full > 0 ? Math.max(1, full - Math.max(0, skirt)) : fallback;
+}
+
+function readPx(value: string): number {
+  return Number.parseFloat(value) || 0;
+}
+
+function readLiveTranslate(el: HTMLElement): { x: number; y: number } {
+  return parseTranslate(window.getComputedStyle(el).transform);
+}
+
+function translateAlong(axis: "x" | "y", offset: number): string {
+  const px = `${offset.toFixed(1)}px`;
+  return axis === "x" ? `translate3d(${px}, 0, 0)` : `translate3d(0, ${px}, 0)`;
+}
+
+function scrollerOwnsDrag(
+  target: Element,
+  boundary: HTMLElement,
+  axis: "x" | "y",
+  delta: number,
+): boolean {
+  for (let cur: Element | null = target; cur && cur !== boundary; cur = cur.parentElement) {
+    if (!(cur instanceof HTMLElement)) continue;
+    const [position, visible, total] =
+      axis === "x"
+        ? [cur.scrollLeft, cur.clientWidth, cur.scrollWidth]
+        : [cur.scrollTop, cur.clientHeight, cur.scrollHeight];
+    if (total <= visible + 1) continue;
+    const style = window.getComputedStyle(cur);
+    const overflow = axis === "x" ? style.overflowX : style.overflowY;
+    if (!["auto", "scroll", "overlay"].includes(overflow)) continue;
+    if (axis === "x" && style.touchAction !== "pan-y") return true;
+    if (delta > 0 ? position > 1 : position + visible < total - 1) return true;
+  }
+  return false;
+}
+
+function hasActiveSelection(): boolean {
+  const selection = window.getSelection();
+  return !!selection && !selection.isCollapsed && selection.toString().length > 0;
+}
+
+function suppressGhostClick(target: EventTarget): () => void {
+  const listeners = new AbortController();
+  const stop = () => {
+    clearTimeout(timer);
+    listeners.abort();
+  };
+  const timer = setTimeout(stop, GHOST_CLICK_MS);
+  const options = { capture: true, signal: listeners.signal };
+  target.addEventListener(
+    "click",
+    (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      stop();
+    },
+    options,
+  );
+  window.addEventListener("pointerdown", stop, options);
+  return stop;
+}
+
+interface AxisDrag {
+  axis: "x" | "y";
+  direction: 1 | -1;
+  lockRatio: number;
+  scrollBoundary: HTMLElement;
+  start: () => number;
+  applied: (position: number) => number;
+  bound?: (position: number) => number;
+  scrimAt: (position: number) => number;
+  restingAt: () => number;
+  render: (position: number, held: boolean) => void;
+  completeAt: () => number;
+  cancelAt: () => number;
+  shouldComplete: (position: number, velocityPxPerSec: number) => boolean;
+  onComplete: (durationMs: number) => void;
+  afterFirstFrame?: () => void;
+  catches?: () => boolean;
+  onCatch?: () => void;
+  clearsSelection?: boolean;
+  maxHoldBeforeCommitMs?: number;
+}
+
+interface AxisDragSurface {
+  hostEl: HTMLElement;
+  panelEl: HTMLElement;
+  getScrimEl: () => HTMLElement | undefined;
+  begin: (e: PointerEvent, inFlight: boolean) => AxisDrag | null;
+  onFlightRest?: () => void;
+}
+
+interface AxisDragControl {
+  dispose: () => void;
+  glide: (drag: AxisDrag, from: number, to: number) => void;
+  stop: () => void;
+  isFlying: () => boolean;
+  isHolding: () => boolean;
+}
+
+interface Flight {
+  drag: AxisDrag;
+  target: number;
+  motion: WaapiSpringHandle;
+  layers: HTMLElement[];
+  scrimEl: HTMLElement | undefined;
+  watcher: MutationObserver;
+}
+
+function bindAxisDrag({
+  hostEl,
+  panelEl,
+  getScrimEl,
+  begin,
+  onFlightRest,
+}: AxisDragSurface): AxisDragControl {
+  const tracker = new VelocityTracker();
+  const listeners = new AbortController();
+
+  let drag: AxisDrag | null = null;
+  let committed = false;
+  let stopSuppressing: (() => void) | undefined;
+  let finishRelease: (() => void) | undefined;
+  let flight: Flight | null = null;
+  let pointerId = 0;
+  let startX = 0;
+  let startY = 0;
+  let startTimeMs = 0;
+  let startTarget: Element = hostEl;
+  let base = 0;
+  let anchor = 0;
+  let position = 0;
+  let painting: AxisDrag | null = null;
+  let frame = 0;
+  let settleFrame = 0;
+  let firstFrameHook: (() => void) | undefined;
+
+  const paint = () => {
+    frame = 0;
+    const target = painting;
+    painting = null;
+    if (!target) return;
+    target.render(position, true);
+    const hook = firstFrameHook;
+    firstFrameHook = undefined;
+    if (hook && !settleFrame) {
+      settleFrame = requestAnimationFrame(() => {
+        settleFrame = 0;
+        hook();
+      });
+    }
+  };
+
+  const flush = () => {
+    if (frame) cancelAnimationFrame(frame);
+    paint();
+  };
+
+  const setDuration = (duration: string) => {
+    for (const el of [panelEl, getScrimEl()]) if (el) el.style.transitionDuration = duration;
+  };
+
+  const afterRelease = (ms: number, settle: () => void) => {
+    const ended = new AbortController();
+    const finish = () => {
+      clearTimeout(timer);
+      ended.abort();
+      settle();
+      finishRelease = undefined;
+    };
+    const timer = setTimeout(finish, ms + RELEASE_CLEANUP_SLACK_MS);
+    panelEl.addEventListener(
+      "transitionend",
+      (e) => {
+        if (e.target !== panelEl) return;
+        if (e.propertyName === "transform" || e.propertyName === "opacity") finish();
+      },
+      { signal: ended.signal },
+    );
+    finishRelease = finish;
+  };
+
+  const retire = (current: Flight) => {
+    flight = null;
+    current.motion.stop();
+    current.watcher.disconnect();
+    delete panelEl.dataset.gliding;
+    if (current.scrimEl) delete current.scrimEl.dataset.gliding;
+  };
+
+  const land = () => {
+    const current = flight;
+    if (!current) return;
+    retire(current);
+    panelEl.style.transform = "";
+    if (current.scrimEl) {
+      current.scrimEl.style.opacity = "";
+      current.scrimEl.style.pointerEvents = "";
+    }
+    void panelEl.offsetHeight;
+    for (const el of current.layers) el.style.transition = "";
+  };
+
+  const hold = (): { state: SpringState; layers: HTMLElement[] } | null => {
+    const current = flight;
+    if (!current) return null;
+    const state = current.motion.state();
+    retire(current);
+    return { state, layers: current.layers };
+  };
+
+  const restingAlong = (current: Flight) => {
+    const rest = current.drag.restingAt();
+    return current.drag.bound?.(rest) ?? rest;
+  };
+
+  const retarget = (to: number, preset: SpringPreset) => {
+    const current = flight;
+    if (!current) return;
+    if (Math.abs(to - current.target) <= REST_PX.restDelta) return;
+    const live = current.motion.state();
+    const from = current.drag.bound?.(live.value[0]) ?? live.value[0];
+    const flying = current.drag;
+    retire(current);
+    fly(flying, from, live.velocity[0], to, preset);
+  };
+
+  const fly = (
+    flying: AxisDrag,
+    from: number,
+    velocity: number,
+    to: number,
+    preset: SpringPreset,
+    beforeStart?: () => void,
+  ) => {
+    const scrimEl = getScrimEl();
+    const layers = scrimEl ? [panelEl, scrimEl] : [panelEl];
+    for (const el of layers) {
+      el.style.transition = "none";
+      delete el.dataset.swiping;
+    }
+    panelEl.dataset.gliding = "true";
+    panelEl.style.transform = "";
+    if (scrimEl) {
+      scrimEl.dataset.gliding = "true";
+      scrimEl.style.opacity = "";
+      scrimEl.style.pointerEvents = "";
+    }
+    beforeStart?.();
+    const animLayers: SpringLayer[] = [
+      {
+        el: panelEl,
+        pose: ([p]) => ({ transform: translateAlong(flying.axis, flying.applied(p)) }),
+      },
+    ];
+    if (scrimEl) {
+      animLayers.push({ el: scrimEl, pose: ([p]) => ({ opacity: flying.scrimAt(p).toFixed(3) }) });
+    }
+    let nextFlight: Flight | null = null;
+    const motion = animateSpring({
+      channels: [{ from, to, velocity, rest: REST_PX }],
+      layers: animLayers,
+      preset,
+      reducedMotion: prefersReducedMotion,
+      onRest: () => {
+        if (nextFlight && flight === nextFlight) {
+          land();
+          onFlightRest?.();
+        }
+      },
+    });
+    const watcher = new MutationObserver(() => {
+      if (nextFlight && flight === nextFlight) retarget(restingAlong(flight), SPRING_UI);
+    });
+    for (const el of layers) {
+      watcher.observe(el, { attributes: true, attributeFilter: ["class", "data-state"] });
+    }
+    nextFlight = { drag: flying, target: to, motion, layers, scrimEl, watcher };
+    flight = nextFlight;
+    if (!motion.isRunning() || panelEl.isConnected === false) land();
+  };
+
+  const release = (released: AxisDrag, completed: boolean, velocity: number, disposing = false) => {
+    const scrimEl = getScrimEl();
+    const reduced = prefersReducedMotion();
+    const restAt = completed ? released.completeAt() : released.cancelAt();
+    if (!reduced && !disposing) {
+      const from = released.bound?.(position) ?? position;
+      const durationMs = settleMs(SPRING_FLICK, from - restAt, velocity, ARRIVED_PX);
+      fly(released, from, velocity, restAt, SPRING_FLICK, () => {
+        if (completed) released.onComplete(durationMs);
+      });
+      return;
+    }
+    const applied = released.applied(position);
+    let durationMs = REDUCED_RELEASE_MS;
+    if (!reduced) {
+      durationMs = completed
+        ? completeDurationMs((restAt - applied) * released.direction, velocity / 1000)
+        : snapBackDurationMs(applied - restAt);
+    }
+    void panelEl.offsetHeight;
+    delete panelEl.dataset.swiping;
+    delete scrimEl?.dataset.swiping;
+    void panelEl.offsetHeight;
+    if (!reduced) {
+      setDuration(`${durationMs}ms`);
+      afterRelease(durationMs, () => setDuration(""));
+    }
+    if (completed) released.onComplete(durationMs);
+    if (reduced && restAt !== 0) {
+      afterRelease(durationMs, () => {
+        panelEl.style.transform = "";
+      });
+    } else panelEl.style.transform = "";
+    if (!scrimEl) return;
+    scrimEl.style.opacity = "";
+    scrimEl.style.pointerEvents = "";
+  };
+
+  const commit = (committing: AxisDrag, slack: number) => {
+    committed = true;
+    firstFrameHook = committing.afterFirstFrame;
+    const held = hold();
+    const measured = committing.start();
+    base = held ? (committing.bound?.(held.state.value[0]) ?? held.state.value[0]) : measured;
+    const scrimEl = getScrimEl();
+    panelEl.dataset.swiping = "true";
+    if (scrimEl) scrimEl.dataset.swiping = "true";
+    for (const el of held?.layers ?? []) el.style.transition = "";
+    anchor = (committing.axis === "x" ? startX : startY) + committing.direction * slack;
+    const settling = finishRelease;
+    settling?.();
+    if (settling || held) committing.render(base, true);
+    if (committing.clearsSelection) window.getSelection()?.removeAllRanges();
+    try {
+      hostEl.setPointerCapture(pointerId);
+    } catch {
+      void 0;
+    }
+    tracker.reset();
+    tracker.add(base, 0, startTimeMs);
+  };
+
+  const follow = (following: AxisDrag, e: PointerEvent) => {
+    position = base + ((following.axis === "x" ? e.clientX : e.clientY) - anchor);
+    tracker.add(position, 0, performance.now());
+    painting = following;
+    if (!frame) frame = requestAnimationFrame(paint);
+  };
+
+  const abort = () => {
+    const aborted = drag;
+    if (!aborted) return;
+    drag = null;
+    if (!committed) return;
+    flush();
+    try {
+      hostEl.releasePointerCapture(pointerId);
+    } catch {
+      void 0;
+    }
+    release(aborted, false, 0);
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (drag) {
+      if (!e.isPrimary) return;
+      abort();
+    }
+    const target = e.target as Element;
+    const next = begin(e, flight !== null);
+    if (!next?.catches?.() && target.closest('input, textarea, select, [contenteditable="true"]'))
+      return;
+    drag = next;
+    committed = false;
+    pointerId = e.pointerId;
+    startX = e.clientX;
+    startY = e.clientY;
+    startTimeMs = performance.now();
+    startTarget = target;
+    tracker.reset();
+    if (!drag?.catches?.()) return;
+    commit(drag, 0);
+    follow(drag, e);
+    flush();
+    drag.onCatch?.();
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== pointerId) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    const [along, across] = drag.axis === "x" ? [dx, dy] : [dy, dx];
+
+    if (!committed) {
+      const verdict = classifyAxisDrag(along * drag.direction, across, drag.lockRatio);
+      if (verdict === "pending") return;
+      if (
+        verdict === "abort" ||
+        performance.now() - startTimeMs >
+          (drag.maxHoldBeforeCommitMs ?? Number.POSITIVE_INFINITY) ||
+        hasActiveSelection() ||
+        scrollerOwnsDrag(startTarget, drag.scrollBoundary, drag.axis, along)
+      ) {
+        drag = null;
+        return;
+      }
+      commit(drag, DRAG_HYSTERESIS_PX);
+    }
+    follow(drag, e);
+  };
+
+  const onPointerEnd = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== pointerId) return;
+    const released = drag;
+    drag = null;
+    if (!committed) return;
+    flush();
+    stopSuppressing = suppressGhostClick(hostEl);
+    const velocity = tracker.velocity(performance.now()).vx;
+    const completed = e.type === "pointerup" && released.shouldComplete(position, velocity);
+    release(released, completed, velocity);
+  };
+
+  const { signal } = listeners;
+  hostEl.addEventListener("pointerdown", onPointerDown, { signal });
+  window.addEventListener("pointermove", onPointerMove, { signal });
+  window.addEventListener("pointerup", onPointerEnd, { signal });
+  window.addEventListener("pointercancel", onPointerEnd, { signal });
+  window.addEventListener("blur", abort, { signal });
+  document.addEventListener(
+    "selectionchange",
+    () => {
+      if (drag && !committed && hasActiveSelection()) drag = null;
+    },
+    { signal },
+  );
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) abort();
+    },
+    { signal },
+  );
+  hostEl.addEventListener(
+    "lostpointercapture",
+    (e) => {
+      if (committed && e.target === hostEl && e.pointerId === pointerId) abort();
+    },
+    { signal },
+  );
+
+  return {
+    dispose: () => {
+      listeners.abort();
+      stopSuppressing?.();
+      if (frame) cancelAnimationFrame(frame);
+      if (settleFrame) cancelAnimationFrame(settleFrame);
+      frame = settleFrame = 0;
+      painting = null;
+      firstFrameHook = undefined;
+      if (drag && committed) release(drag, false, 0, true);
+      drag = null;
+      if (flight && panelEl.isConnected === false) land();
+      else if (flight) retarget(restingAlong(flight), SPRING_UI);
+      else if (!panelEl.style.transform) finishRelease?.();
+    },
+    glide: (gliding, from, to) => {
+      if (flight) retarget(to, SPRING_UI);
+      else if (Math.abs(to - from) > REST_PX.restDelta) fly(gliding, from, 0, to, SPRING_UI);
+    },
+    stop: () => {
+      if (drag && committed) {
+        flush();
+        release(drag, false, 0, true);
+      }
+      drag = null;
+      land();
+    },
+    isFlying: () => flight !== null,
+    isHolding: () => drag !== null && committed,
+  };
+}
+
+function isPointInside(el: HTMLElement, x: number, y: number): boolean {
+  const rect = el.getBoundingClientRect();
+  return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+}
+
+interface BottomSheetDragOptions {
+  sheetEl: HTMLElement;
+  scrimEl: HTMLElement;
+  isOpen?: () => boolean;
+  onDismiss: (durationMs: number) => void;
+  onRest?: (open: boolean) => void;
+  canDismiss?: () => boolean;
+  requestDismiss?: () => boolean;
+  isDismissing?: () => boolean;
+  isExiting?: () => boolean;
+  canReopen?: () => boolean;
+  onCatch?: () => void;
+  dragHandle?: () => HTMLElement | null | undefined;
+  grabber?: () => HTMLElement | null | undefined;
+}
+
+export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void {
+  const {
+    sheetEl,
+    scrimEl,
+    onDismiss,
+    onRest,
+    canDismiss,
+    isDismissing,
+    isExiting,
+    canReopen,
+    onCatch,
+    dragHandle,
+    grabber,
+  } = options;
+  const isOpen = options.isOpen ?? (() => sheetEl.dataset.state === "open");
+  let shownOpen = isOpen();
+  let control: AxisDragControl | undefined;
+  let measured = 0;
+  const measure = () =>
+    (measured = visibleExtent(
+      sheetEl.offsetHeight,
+      -readPx(window.getComputedStyle(sheetEl).marginBottom),
+      360,
+    ));
+  const height = () => measured || measure();
+  const isCatching = () =>
+    Boolean(
+      isDismissing?.() ||
+      (control?.isFlying() && (isExiting ? isExiting() : sheetEl.dataset.state === "closed")),
+    );
+  const canStart = (e: PointerEvent) =>
+    !dragHandle ||
+    [dragHandle(), grabber?.()].some(
+      (el) =>
+        el &&
+        (el.contains(e.target as Element) ||
+          (isCatching() && isPointInside(el, e.clientX, e.clientY))),
+    );
+  const applied = (y: number) => (y < 0 ? rubberband(y, SHEET_OVERSHOOT_LIMIT_PX) : y);
+  const scrimAt = (y: number) => 1 - clampUnit(y / height());
+
+  const drag: AxisDrag = {
+    axis: "y",
+    direction: 1,
+    lockRatio: 1.2,
+    scrollBoundary: sheetEl,
+    start: () => {
+      measure();
+      return Math.max(0, readLiveTranslate(sheetEl).y);
+    },
+    applied,
+    scrimAt,
+    restingAt: () => (isOpen() ? 0 : height()),
+    render: (y) => {
+      sheetEl.style.transform = translateAlong("y", applied(y));
+      scrimEl.style.opacity = scrimAt(y).toFixed(3);
+    },
+    completeAt: height,
+    cancelAt: () => 0,
+    shouldComplete: (y, velocity) =>
+      (canReopen ? !canReopen() : false) ||
+      ((canDismiss?.() ?? true) && releaseCompletes(y, height(), velocity)),
+    onComplete: onDismiss,
+    catches: isCatching,
+    onCatch,
+  };
+
+  const { requestDismiss } = options;
+  const guarded: AxisDrag = requestDismiss
+    ? {
+        ...drag,
+        shouldComplete: (y, velocity) =>
+          (canReopen ? !canReopen() : false) ||
+          (drag.shouldComplete(y, velocity) && requestDismiss()),
+      }
+    : drag;
+
+  control = bindAxisDrag({
+    hostEl: sheetEl,
+    panelEl: sheetEl,
+    getScrimEl: () => scrimEl,
+    onFlightRest: () => onRest?.(isOpen()),
+    begin: (e, inFlight) => {
+      if (inFlight && !isOpen() && canStart(e)) return guarded;
+      return canStart(e) && (isDismissing?.() || !hasActiveSelection()) ? guarded : null;
+    },
+  });
+
+  const watcher = new MutationObserver(() => {
+    const open = isOpen();
+    if (open === shownOpen) return;
+    shownOpen = open;
+    if (sheetEl.dataset.exit === "promote") {
+      control.stop();
+      return;
+    }
+    if (control.isHolding() || prefersReducedMotion()) return;
+    measure();
+    control.glide(guarded, open ? height() : 0, open ? 0 : height());
+  });
+  watcher.observe(sheetEl, { attributes: true, attributeFilter: ["class", "data-state"] });
+
+  return () => {
+    watcher.disconnect();
+    control.dispose();
+  };
+}
+
+interface MobileDrawerDragOptions {
+  shellEl: HTMLElement;
+  mainEl: HTMLElement;
+  asideEl: HTMLElement;
+  getScrimEl: () => HTMLElement | undefined;
+  isDrawer: () => boolean;
+  isEnabled: () => boolean;
+  isOpen: () => boolean;
+  onOpen: () => void;
+  onClose: () => void;
+  onOpenCommit: () => void;
+  onDragStart?: () => void;
+  onSettle?: (open: boolean) => void;
+}
+
+export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => void {
+  const {
+    shellEl,
+    mainEl,
+    asideEl,
+    getScrimEl,
+    isDrawer,
+    isEnabled,
+    isOpen,
+    onOpen,
+    onClose,
+    onOpenCommit,
+    onDragStart,
+    onSettle,
+  } = options;
+  let width = 300;
+  let shownOpen = isOpen();
+
+  const applied = (x: number) =>
+    x > 0 ? rubberband(x, DRAWER_OVERSHOOT_LIMIT_PX) : Math.max(-width, x);
+  const bound = (x: number) => Math.max(-width, x);
+
+  const scrimAt = (x: number) => clampUnit((x + width) / width);
+
+  const render = (x: number, held: boolean) => {
+    const progress = scrimAt(x);
+    asideEl.style.transform = translateAlong("x", applied(x));
+    const scrimEl = getScrimEl();
+    if (!scrimEl) return;
+    scrimEl.style.opacity = progress.toFixed(3);
+    scrimEl.style.pointerEvents = held ? (progress > 0.01 ? "auto" : "none") : "";
+  };
+
+  const measureLiveX = () => {
+    width = visibleExtent(
+      asideEl.offsetWidth,
+      readPx(window.getComputedStyle(asideEl).paddingLeft),
+      Math.min(window.innerWidth * 0.82, 320),
+    );
+    return readLiveTranslate(asideEl).x;
+  };
+  const clampToDrawer = (x: number) => Math.max(-width, Math.min(0, x));
+
+  const closing: AxisDrag = {
+    axis: "x",
+    direction: -1,
+    lockRatio: 1.2,
+    scrollBoundary: asideEl,
+    start: () => {
+      onDragStart?.();
+      return clampToDrawer(measureLiveX());
+    },
+    applied,
+    bound,
+    scrimAt,
+    restingAt: () => (isOpen() ? 0 : -width),
+    render,
+    completeAt: () => -width,
+    cancelAt: () => (isOpen() ? 0 : -width),
+    shouldComplete: (x, velocity) => releaseCompletes(-x, width, -velocity),
+    clearsSelection: true,
+    onComplete: () => {
+      shownOpen = false;
+      onClose();
+    },
+  };
+
+  const opening: AxisDrag = {
+    axis: "x",
+    direction: 1,
+    lockRatio: 1.5,
+    scrollBoundary: mainEl,
+    start: () => {
+      onDragStart?.();
+      const liveX = measureLiveX();
+      const hiddenAtRest =
+        Math.abs(liveX) < 1 && Number.parseFloat(window.getComputedStyle(asideEl).opacity) < 0.05;
+      return hiddenAtRest ? -width : clampToDrawer(liveX);
+    },
+    applied,
+    bound,
+    scrimAt,
+    restingAt: () => (isOpen() ? 0 : -width),
+    render,
+    completeAt: () => 0,
+    cancelAt: () => (isOpen() ? 0 : -width),
+    shouldComplete: (x, velocity) => releaseCompletes(x + width, width, velocity),
+    clearsSelection: true,
+    maxHoldBeforeCommitMs: 280,
+    onComplete: () => {
+      shownOpen = true;
+      onOpen();
+    },
+    afterFirstFrame: onOpenCommit,
+  };
+
+  const catching: AxisDrag = { ...opening, catches: () => true };
+
+  const control = bindAxisDrag({
+    hostEl: shellEl,
+    panelEl: asideEl,
+    getScrimEl,
+    onFlightRest: () => onSettle?.(isOpen()),
+    begin: (e, inFlight) => {
+      const target = e.target as Element;
+      if (!isEnabled() || shellEl.inert) return null;
+      if (inFlight && !isOpen() && isPointInside(asideEl, e.clientX, e.clientY)) return catching;
+      if (hasActiveSelection()) return null;
+      if (target.closest('[data-picker-popover], [data-sidebar-menu], [role="dialog"]'))
+        return null;
+      if (isOpen()) {
+        return asideEl.contains(target) || getScrimEl()?.contains(target) ? closing : null;
+      }
+      return e.pointerType !== "mouse" &&
+        !mainEl.inert &&
+        mainEl.getAttribute("aria-hidden") !== "true" &&
+        mainEl.contains(target)
+        ? opening
+        : null;
+    },
+  });
+
+  const watcher = new MutationObserver(() => {
+    const open = isOpen();
+    if (!isDrawer()) {
+      shownOpen = open;
+      control.stop();
+      return;
+    }
+    if (open === shownOpen) return;
+    shownOpen = open;
+    if (control.isHolding() || prefersReducedMotion()) return;
+    measureLiveX();
+    control.glide(open ? opening : closing, open ? -width : 0, open ? 0 : -width);
+  });
+  watcher.observe(asideEl, { attributes: true, attributeFilter: ["class", "data-state"] });
+
+  return () => {
+    watcher.disconnect();
+    control.dispose();
+  };
+}

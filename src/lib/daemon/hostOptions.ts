@@ -1,0 +1,33 @@
+import type { SelectOption } from "../interaction/select";
+import { hostDisplayLabel } from "./hostRef";
+
+export const PRIMARY_HOST_VALUE = "__self__";
+export const PRIMARY_HOST_LABEL = "Primary host";
+
+export interface HostOption extends SelectOption {
+  online: boolean;
+}
+
+type ListedHost = Parameters<typeof hostDisplayLabel>[0];
+
+export const hostValue = (hostId: string | null): string => hostId ?? PRIMARY_HOST_VALUE;
+
+export const hostIdFromValue = (value: string): string | null =>
+  value === PRIMARY_HOST_VALUE ? null : value;
+
+export function buildHostOptions<T extends ListedHost>(input: {
+  primaryLabel: string;
+  primaryOnline?: boolean;
+  remoteHosts: readonly T[];
+  isOnline?: (host: T) => boolean;
+}): HostOption[] {
+  const { primaryLabel, primaryOnline = true, remoteHosts, isOnline = () => true } = input;
+  return [
+    { value: PRIMARY_HOST_VALUE, label: primaryLabel, online: primaryOnline },
+    ...remoteHosts.map((host) => ({
+      value: host.serverId ?? `reg:${host.registrationId}`,
+      label: hostDisplayLabel(host),
+      online: isOnline(host),
+    })),
+  ];
+}

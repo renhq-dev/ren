@@ -1,0 +1,197 @@
+.listBanner {
+  margin-inline: var(--pad-row-x);
+}
+
+.notice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  margin: 0 var(--pad-row-x) calc(var(--space-2) - var(--gap-list));
+  padding: var(--pad-compact-y) var(--pad-compact-x);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--warn-soft);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.noticeIcon {
+  composes: firstLineIcon from "../../styles/layout.module.css";
+  color: var(--warn);
+}
+
+.noticeText {
+  min-width: 0;
+  text-wrap: pretty;
+}
+
+.section {
+  margin-top: var(--gap-section);
+}
+
+.diagnostic {
+  display: flex;
+  margin: var(--space-2) var(--pad-row-x) 0;
+}
+
+.diagnosticButton {
+  margin-inline-start: calc(-1 * var(--button-pad-x, 12px));
+}
+
+.meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.notable {
+  color: var(--text-secondary);
+}
+
+.danger {
+  color: var(--danger-text);
+}
+
+.dot,
+.live {
+  display: inline-block;
+  vertical-align: 1px;
+  margin-inline-end: var(--gap-inline);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.value {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  column-gap: var(--gap-inline);
+  flex-shrink: 1;
+  min-width: 0;
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.current {
+  color: var(--text-secondary);
+}
+
+.versionLabel {
+  flex: 1 0 auto;
+}
+
+.refresh {
+  --icon-hit-w: 32px;
+  margin-inline-end: 4px;
+}
+
+button.refreshing:is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+}
+
+.accountTrail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.accountDir {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+
+.accountHeading {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
+.accountBadge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.accountBadgeWarn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.accountBadgeSuccess {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.accountLive {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--gap-inline);
+}
+
+.accountLiveSlot {
+  composes: firstLineIcon from "../../styles/layout.module.css";
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.accountStatusWarn {
+  color: var(--warn);
+}
+
+.accountStatusError {
+  color: var(--danger-text);
+}
+
+.accountRowSetup {
+  background: var(--accent-tint);
+}
+
+.accountRowSuccess {
+  background: var(--success-tint);
+}
+
+.accountRowWarn {
+  background: var(--warn-tint);
+}
+
+@media (max-width: 767px) {
+  .accountTrail {
+    gap: var(--space-3);
+  }
+
+  .accountTrail > button.accountIconBtn {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+.addIcon {
+  color: var(--text-muted);
+}
+
+.linkRow {
+  color: inherit;
+  text-decoration: none;
+}

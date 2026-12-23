@@ -1,0 +1,423 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import type { RenAgent } from "@ren/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
+import { contentHostId } from "../../lib/daemon/hostRef";
+import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
+import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import { createSkillCache } from "../../lib/composer/skills";
+import { createThreadPeek, resolvePeekTarget } from "../../lib/threads/threadPeek";
+import { ThreadPeekDialog, type ThreadPeekSummary } from "./ThreadPeekDialog";
+import "./ThreadPeekView";
+import { stubMatchMedia } from "../../test/domStubs";
+
+const ID = "aaaaaaaa-1111-4111-8111-111111111111";
+const archived = {
+  id: ID,
+  title: "Ship the release",
+  provider: "claude",
+  status: "idle",
+  labels: {},
+  pendingPermissions: [],
+  archivedAt: "2026-12-18T09:00:00.000Z",
+} as unknown as RenAgent;
+const liveThread = (patch: Partial<RenAgent> = {}): RenAgent =>
+  ({
+    id: ID,
+    title: "Live peek thread",
+    provider: "codex",
+    status: "idle",
+    labels: {},
+    pendingPermissions: [],
+    archivedAt: null,
+    ...patch,
+  }) as unknown as RenAgent;
+const fakeTimelineClient = (items: readonly Record<string, unknown>[] = []): RenDaemonClient => {
+  const entries = items.map((item, i) => ({
+    seqStart: i + 1,
+    seqEnd: i + 1,
+    timestamp: "2026-12-18T10:00:00.000Z",
+    item,
+  }));
+  return {
+    agents: {
+      ref: () => ({
+        timeline: {
+          subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
+          refetch: () =>
+            Promise.resolve({
+              epoch: "e1",
+              entries,
+              window: { maxSeq: entries.length },
+              startCursor: entries.length ? { epoch: "e1", seq: 1 } : null,
+              hasOlder: false,
+              agent: { status: "idle" },
+            }),
+        },
+      }),
+    },
+  } as unknown as RenDaemonClient;
+};
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+beforeEach(() => {
+  stubMatchMedia();
+  vi.stubGlobal("CSS", { escape: (v: string) => v, supports: () => false });
+  host = document.createElement("div");
+  document.body.append(host);
+});
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+const openButton = (root: ParentNode) =>
+  [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Open thread") ?? null;
+const bashPrompt = (): Partial<RenAgent> => ({
+  status: "running",
+  pendingPermissions: [
+    { id: "p1", kind: "tool", name: "Bash", title: "Run", description: "pnpm test" },
+  ] as unknown as RenAgent["pendingPermissions"],
+});
+
+async function openPeek(
+  found: RenAgent | null | (() => RenAgent | null),
+  opts: {
+    client?: RenDaemonClient | null;
+    isMobile?: boolean;
+    id?: string;
+    hostLabel?: string | null;
+    hostOffline?: string | null;
+    canOpen?: boolean;
+    onOpen?: (id: string) => void;
+    onRespond?: (threadId: string, requestId: string) => Promise<void>;
+    onRestore?: (thread: RenAgent) => Promise<void>;
+    summary?: ThreadPeekSummary | ((t: RenAgent) => ThreadPeekSummary);
+    harnessCatalog?: () => readonly HarnessCatalogEntry[];
+    alternateAccounts?: AlternateAccount[];
+    outerCatalog?: readonly HarnessCatalogEntry[];
+  } = {},
+) {
+  const readFound = typeof found === "function" ? found : () => found;
+  const request = vi.fn();
+  const scope: Parameters<typeof ThreadPeekDialog>[0]["scope"] = {
+    client: () => opts.client ?? null,
+    epoch: () => 0,
+    catalog: opts.harnessCatalog ?? (() => []),
+    alternateAccounts: () => opts.alternateAccounts ?? [],
+    hostLabel: () => opts.hostLabel ?? null,
+    offlineNotice: () => opts.hostOffline ?? null,
+  };
+  let peek!: ReturnType<typeof createThreadPeek>;
+  dispose = render(() => {
+    peek = createThreadPeek();
+    peek.peek(opts.id ?? ID);
+    return (
+      <HarnessScopeContext.Provider
+        value={opts.outerCatalog ? { catalog: () => opts.outerCatalog! } : null}
+      >
+        <ThreadPeekDialog
+          peek={peek}
+          lookup={{ get: () => readFound(), request, reset: () => {} }}
+          scope={scope}
+          connState="connected"
+          threads={readFound() ? [readFound()!] : []}
+          skillCache={createSkillCache()}
+          isMobile={opts.isMobile ?? false}
+          summarize={(t) =>
+            typeof opts.summary === "function"
+              ? opts.summary(t)
+              : (opts.summary ?? { statusKind: "idle", context: null, modelLabel: null })
+          }
+          canOpen={() => opts.canOpen ?? false}
+          onOpen={(id) => opts.onOpen?.(id)}
+          onClick={() => {}}
+          onTurnStatusChange={() => {}}
+          onRespond={opts.onRespond ?? (() => Promise.resolve())}
+          onRestore={opts.onRestore ?? (() => Promise.resolve())}
+        />
+      </HarnessScopeContext.Provider>
+    );
+  }, host);
+  const body = await vi.waitFor(() => {
+    const el = document.querySelector<HTMLElement>("[data-peek-body]");
+    expect(el).not.toBeNull();
+    if (!readFound() || readFound()?.archivedAt) expect(el?.textContent).toBeTruthy();
+    return el!;
+  });
+  const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+  return { dialog, body, header: dialog.querySelector("h2")!.parentElement!, request, peek };
+}
+
+describe("ThreadPeekDialog", () => {
+  it("handles archived, unknown local, and offline remote host peek states", async () => {
+    const arch = await openPeek(archived);
+    expect([arch.header.textContent, arch.body.textContent?.includes("Restore thread")]).toEqual([
+      "Ship the release",
+      true,
+    ]);
+    dispose!();
+
+    const unknown = await openPeek(null);
+    expect([
+      contentHostId(unknown.body),
+      unknown.body.textContent?.includes("Unknown thread"),
+    ]).toEqual([null, true]);
+    dispose!();
+
+    const offline = await openPeek(null, {
+      id: `srv_gpu:${ID}`,
+      hostLabel: "GPU Box",
+      hostOffline: "GPU Box is offline",
+    });
+    expect([
+      offline.header.querySelector("[data-account-tag]")?.textContent,
+      offline.body.textContent?.includes("GPU Box is offline"),
+      offline.request.mock.calls.length,
+    ]).toEqual(["GPU Box", true, 0]);
+  });
+
+  it("opens from the footer or Cmd+Enter when allowed, pauses while promoting, and drops the footer otherwise", async () => {
+    const onOpen = vi.fn();
+    const t = await openPeek(liveThread(), { canOpen: true, onOpen });
+    expect(t.body.querySelector("[data-safe-bottom]")).toBeNull();
+    openButton(t.body)!.click();
+    t.dialog.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
+    );
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(onOpen).toHaveBeenCalledWith(ID);
+    t.peek.promote(() => {});
+    expect(openButton(t.body)!.disabled).toBe(true);
+    t.dialog.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
+    );
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    dispose!();
+
+    const locked = await openPeek(liveThread());
+    expect(openButton(locked.dialog)).toBeNull();
+    expect(locked.body.querySelector("[data-safe-bottom]")).not.toBeNull();
+  });
+
+  it("steps back from a nested peek and keeps the host tag beside the title", async () => {
+    const { dialog, peek } = await openPeek(liveThread(), {
+      hostLabel: "GPU Box",
+      summary: { statusKind: "idle", context: "worker / main", modelLabel: "Opus" },
+    });
+    const back = () => dialog.querySelector<HTMLButtonElement>('button[aria-label^="Back to"]');
+    expect(back()).toBeNull();
+    peek.peek("bbbbbbbb-1111-4111-8111-111111111111");
+    expect(back()?.getAttribute("aria-label")).toBe("Back to Live peek thread");
+    back()!.click();
+    expect([peek.threadId(), back()]).toEqual([ID, null]);
+    expect(
+      [...dialog.querySelector("h2")!.parentElement!.children].map((el) => el.textContent),
+    ).toEqual(["Live peek thread", "GPU Box"]);
+    expect(dialog.textContent).toContain("worker / main");
+    dialog.querySelector<HTMLButtonElement>('button[aria-label="Close peek"]')!.click();
+    expect(peek.threadId()).toBeNull();
+  });
+
+  it("hands safe-area bottom ownership between transcript and exiting PromptCard", async () => {
+    const client = fakeTimelineClient([{ type: "user_message", text: "Run", messageId: "u1" }]);
+    const [thread, setThread] = createSignal<RenAgent | null>(liveThread(bashPrompt()));
+    const { body } = await openPeek(thread, { client, isMobile: true });
+    await vi.waitFor(() => expect(body.querySelector("[data-steps-group]")).not.toBeNull());
+    expect(body.querySelector("[data-safe-bottom]")).toBeNull();
+    setThread(liveThread({ status: "idle", pendingPermissions: [] }));
+    await Promise.resolve();
+    expect(body.querySelector("[data-safe-bottom]")).toBeNull();
+    await new Promise((r) => setTimeout(r, PRESENCE_EXIT_MS + 40));
+    expect(body.querySelector("[data-safe-bottom]")).not.toBeNull();
+  });
+
+  it("keeps one bottom bar at a time as a prompt enters, fails, and exits, and returns focus to the dialog", async () => {
+    const [thread, setThread] = createSignal<RenAgent | null>(liveThread());
+    const onRespond = vi.fn(() => Promise.reject(new Error("Host went away")));
+    const { dialog, body } = await openPeek(thread, {
+      client: fakeTimelineClient(),
+      isMobile: true,
+      canOpen: true,
+      onRespond,
+    });
+    openButton(body)!.focus();
+    setThread(liveThread(bashPrompt()));
+    expect(openButton(body)).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(dialog));
+    [...body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Allow")!.click();
+    await vi.waitFor(() => expect(body.textContent).toContain("Host went away"));
+    setThread(liveThread());
+    await new Promise((r) => setTimeout(r, PRESENCE_EXIT_MS + 40));
+    expect([openButton(body), body.querySelector("[data-safe-bottom]")]).toEqual([null, null]);
+    [...body.querySelectorAll("button")]
+      .find((b) => b.getAttribute("aria-label")?.startsWith("Dismiss"))!
+      .click();
+    expect([Boolean(openButton(body)), body.querySelector("[data-safe-bottom]")]).toEqual([
+      true,
+      null,
+    ]);
+  });
+
+  it("keeps the footer when a response fails after stepping back to another thread", async () => {
+    const child = "bbbbbbbb-1111-4111-8111-111111111111";
+    const [thread, setThread] = createSignal<RenAgent | null>(liveThread());
+    let fail!: (err: Error) => void;
+    const onRespond = vi.fn(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    const { body, peek } = await openPeek(thread, {
+      client: fakeTimelineClient(),
+      canOpen: true,
+      onRespond,
+    });
+    setThread(liveThread({ ...bashPrompt(), id: child }));
+    peek.peek(child);
+    await vi.waitFor(() => expect(body.textContent).toContain("Allow"));
+    [...body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Allow")!.click();
+    expect(onRespond).toHaveBeenCalledWith(child, "p1", expect.anything());
+    setThread(liveThread());
+    peek.back();
+    fail(new Error("Host went away"));
+    await vi.waitFor(() => expect(openButton(body)).not.toBeNull());
+    await new Promise((r) => setTimeout(r, PRESENCE_EXIT_MS + 40));
+    expect([body.textContent?.includes("Host went away"), Boolean(openButton(body))]).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it("updates remote header, Default account tag, and model glyph reactively when catalog loads", async () => {
+    const remoteAccounts: AlternateAccount[] = [
+      {
+        id: "claude-alt",
+        parentHarnessId: "claude",
+        label: "Alternate",
+        enabled: true,
+        configDir: "",
+      },
+    ];
+    const [remoteCatalog, setRemoteCatalog] = createSignal<readonly HarnessCatalogEntry[]>([]);
+    const [remoteThread, setRemoteThread] = createSignal<RenAgent | null>(
+      liveThread({ id: `srv_remote:${ID}`, provider: "claude", model: "claude-opus-5-5" }),
+    );
+    const { dialog } = await openPeek(remoteThread, {
+      id: `srv_remote:${ID}`,
+      client: fakeTimelineClient([]),
+      harnessCatalog: remoteCatalog,
+      alternateAccounts: remoteAccounts,
+      summary: (t) => ({
+        statusKind: "idle",
+        context: null,
+        ...resolvePeekTarget({
+          harnessId: t.provider,
+          modelId: t.model,
+          isPrimary: false,
+          catalog: remoteCatalog(),
+          alternateAccounts: remoteAccounts,
+        }),
+      }),
+    });
+    expect([
+      dialog.querySelector("[data-account-tag]")?.textContent,
+      dialog.textContent?.includes("claude-opus-5-5"),
+    ]).toEqual(["Default", true]);
+    setRemoteCatalog([
+      {
+        provider: "claude",
+        label: "Claude Code",
+        models: [
+          { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] },
+        ],
+        modes: [],
+      },
+      {
+        provider: "opencode",
+        label: "OpenCode",
+        models: [{ id: "acme/custom-1", label: "Zenith 1", isDefault: true, thinkingOptions: [] }],
+        modes: [],
+      },
+    ]);
+    expect(dialog.textContent).toContain("Opus 5.5");
+    setRemoteThread(
+      liveThread({ id: `srv_remote:${ID}`, provider: "opencode", model: "acme/custom-1" }),
+    );
+    expect(
+      dialog.querySelector("[data-state-glyph] [data-lettermark]")?.getAttribute("data-lettermark"),
+    ).toBe("Z");
+    expect(dialog.querySelector("[data-state-glyph]")?.textContent).toBe("");
+  });
+
+  it("names models in a remote peek from the peeked host's catalog, not the one around it", async () => {
+    const naming = (label: string): HarnessCatalogEntry[] => [
+      {
+        provider: "claude",
+        label: "Claude Code",
+        models: [
+          { id: "m1", label, thinkingOptions: [] },
+          { id: "m2", label: `${label} next`, thinkingOptions: [] },
+        ],
+        modes: [],
+      },
+    ];
+    const client = fakeTimelineClient([
+      { type: "user_message", text: "Go", messageId: "u1" },
+      {
+        type: "provider_switch",
+        fromProvider: "claude",
+        toProvider: "claude",
+        fromModel: "m1",
+        toModel: "m2",
+        context: { includedItems: 1, truncated: false },
+      },
+      { type: "assistant_message", text: "Done", messageId: "a1" },
+    ]);
+    const { body } = await openPeek(liveThread({ id: `srv_gpu:${ID}`, provider: "claude" }), {
+      id: `srv_gpu:${ID}`,
+      client,
+      harnessCatalog: () => naming("Remote model"),
+      outerCatalog: naming("Local model"),
+    });
+    await vi.waitFor(() => expect(body.textContent).toContain("Remote model next"));
+    expect(body.textContent).not.toContain("Local model");
+  });
+
+  it("holds the archived stage until restore settles even if the thread becomes live mid-flight", async () => {
+    const [thread, setThread] = createSignal<RenAgent | null>(archived);
+    let finishRestore!: () => void;
+    const onRestore = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRestore = resolve;
+        }),
+    );
+    const { body } = await openPeek(thread, {
+      client: fakeTimelineClient([
+        { type: "user_message", text: "Restored message", messageId: "u1" },
+      ]),
+      canOpen: true,
+      onRestore,
+    });
+    const restoreBtn = [...body.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Restore thread"),
+    )!;
+    restoreBtn.click();
+    setThread(liveThread({ title: "Ship the release" }));
+    await Promise.resolve();
+    expect(body.textContent).toContain("Archived thread");
+    expect(openButton(body)).toBeNull();
+
+    finishRestore();
+    await vi.waitFor(() => expect(openButton(body)).not.toBeNull());
+    await vi.waitFor(() => expect(body.textContent).toContain("Restored message"));
+  });
+});

@@ -1,0 +1,887 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildHostOptions, type HostOption } from "../../lib/daemon/hostOptions";
+import type {
+  TerminalLocation,
+  TerminalLocationSections,
+  TerminalScope,
+} from "../../lib/terminals/terminalLocations";
+import type { TerminalInfo } from "../../lib/terminals/terminalProtocol";
+import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
+import { NameDialogHost } from "../ui/NameDialog";
+import { TerminalDialog } from "./TerminalDialog";
+import { stubMatchMedia } from "../../test/domStubs";
+
+const paneAutofocusCalls: Array<{ terminalId: string; autofocus: boolean }> = [];
+const paneProps: Array<{ client: unknown }> = [];
+
+const panelGate = vi.hoisted(() => {
+  let release = () => {};
+  return { ready: new Promise<void>((resolve) => (release = resolve)), release: () => release() };
+});
+
+vi.mock("./TerminalView", async (importOriginal) => {
+  await panelGate.ready;
+  return importOriginal();
+});
+
+vi.mock("./terminalPaneLoader", () => ({
+  preloadTerminalCanvas: async () => {},
+  TerminalCanvas: (props: { terminalId: string; autofocus: boolean; client: unknown }) => {
+    paneAutofocusCalls.push({ terminalId: props.terminalId, autofocus: props.autofocus });
+    paneProps.push(props);
+    return null;
+  },
+}));
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+const SCOPE: TerminalScope = { locationId: "wks_1", cwd: "/repo/worktree" };
+const OWL_SCOPE: TerminalScope = { locationId: "wks_owl", cwd: "/repo/calm-owl" };
+const place = (
+  scope: TerminalScope,
+  label: string,
+  over: Partial<TerminalLocation> = {},
+): TerminalLocation => ({
+  key: scope.cwd,
+  scope,
+  kind: "worktree",
+  label,
+  detail: null,
+  path: scope.cwd,
+  ...over,
+});
+const HERE = place(SCOPE, "lawful-liger", { detail: "ren" });
+const HOME = place({ locationId: null, cwd: "/Users/me" }, "Home", {
+  kind: "directory",
+  detail: "~",
+  path: "~",
+});
+const term = (id: string, over: Partial<TerminalInfo> = {}): TerminalInfo => ({
+  id,
+  name: "Terminal",
+  cwd: SCOPE.cwd,
+  ...over,
+});
+
+beforeEach(() => {
+  paneAutofocusCalls.length = 0;
+  paneProps.length = 0;
+  stubMatchMedia();
+  host = document.createElement("div");
+  document.body.append(host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+function openDialog(
+  signIn: boolean,
+  activeId: string | null,
+  extra?: {
+    isMobile?: boolean;
+    local?: TerminalInfo[];
+    other?: TerminalInfo[];
+    hostLabelFor?: (terminalId: string) => string | null;
+    onlineHosts?: HostOption[];
+    locationsFor?: (serverId?: string | null) => TerminalLocationSections;
+    actionError?: string;
+    scope?: TerminalScope;
+    rename?: (
+      id: string,
+      title: string,
+      setError: (message: string | null) => void,
+    ) => Promise<boolean>;
+  },
+) {
+  const [actionError, setActionError] = createSignal<string | null>(extra?.actionError ?? null);
+  const [local, setLocal] = createSignal<TerminalInfo[]>(extra?.local ?? []);
+  const [other, setOther] = createSignal<TerminalInfo[]>(extra?.other ?? []);
+  const [active, setActive] = createSignal<string | null>(activeId);
+  const [onlineHosts, setOnlineHosts] = createSignal<HostOption[]>(extra?.onlineHosts ?? []);
+  const all = () => [...local(), ...other()];
+  const create = vi.fn(async () => {});
+  const stop = vi.fn(async (id: string) => {
+    const order = all();
+    const idx = order.findIndex((t) => t.id === id);
+    const next = idx >= 0 ? (order[idx - 1]?.id ?? order[idx + 1]?.id ?? null) : null;
+    setLocal((prev) => prev.filter((t) => t.id !== id));
+    setOther((prev) => prev.filter((t) => t.id !== id));
+    if (active() === id) setActive(next);
+  });
+  const rename = vi.fn(async (id: string, title: string) =>
+    extra?.rename ? extra.rename(id, title, setActionError) : true,
+  );
+  const locations: TerminalLocationSections = {
+    current: HERE,
+    worktrees: [place(OWL_SCOPE, "calm-owl", { detail: "atlas" })],
+    home: HOME,
+  };
+  const store = {
+    isOpen: () => true,
+    client: () => null,
+    clientForTerminal: () => null,
+    hostLabelFor: (id: string) => extra?.hostLabelFor?.(id) ?? null,
+    onlineHosts,
+    connected: () => true,
+    creating: () => false,
+    groups: () => ({ local: local(), other: other() }),
+    ordered: all,
+    active: () => all().find((t) => t.id === active()) ?? null,
+    activeId: active,
+    actionError,
+    listState: () => "ready",
+    listError: () => null,
+    isStopping: () => false,
+    isRenaming: () => false,
+    quickCreateScope: () => extra?.scope ?? SCOPE,
+    locations: (serverId?: string | null) => extra?.locationsFor?.(serverId) ?? locations,
+    select: (id: string) => setActive(id),
+    create,
+    stop,
+    rename,
+    clearError: () => setActionError(null),
+    retryList() {},
+  } as unknown as TerminalsStore;
+  const onClose = vi.fn();
+  dispose = render(
+    () => (
+      <>
+        <TerminalDialog
+          store={store}
+          isMobile={extra?.isMobile ?? false}
+          signInSession={
+            signIn ? { parentHarnessId: "claude", accountId: "claude-work", label: "Work" } : null
+          }
+          onClose={onClose}
+        />
+        <NameDialogHost sheet={extra?.isMobile ?? false} />
+      </>
+    ),
+    host,
+  );
+  return {
+    dialog: document.querySelector<HTMLElement>('[role="dialog"]')!,
+    create,
+    stop,
+    rename,
+    activeId: active,
+    actionError,
+    setLocal,
+    setOther,
+    setActive,
+    setOnlineHosts,
+    onClose,
+  };
+}
+
+async function loadPanel() {
+  host = document.createElement("div");
+  document.body.append(host);
+  const { dialog } = openDialog(false, null);
+  await vi.waitFor(() => expect(dialog.textContent).toContain("No terminals"));
+  dispose?.();
+  dispose = null;
+  host.remove();
+}
+
+const createButtons = (dialog: HTMLElement) => [
+  ...dialog.querySelectorAll<HTMLButtonElement>('button[aria-label="New terminal"]'),
+];
+const createButton = (dialog: HTMLElement) => createButtons(dialog)[0];
+const emptyCreate = (dialog: HTMLElement) =>
+  dialog.querySelector<HTMLButtonElement>("[data-terminal-create]")!;
+const picker = () =>
+  document.querySelector<HTMLElement>(
+    '[role="dialog"][aria-label="New terminal in"][data-state="open"]',
+  );
+const pickerRows = () => [
+  ...(picker()?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []),
+];
+const press = (key: string) =>
+  document.activeElement!.dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+  );
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+describe("TerminalDialog loading", () => {
+  it("closes while loading and focuses New terminal once the panel arrives", async () => {
+    const first = openDialog(false, null);
+    expect(first.dialog.querySelector('[aria-busy="true"]')).not.toBeNull();
+    first.dialog.querySelector<HTMLButtonElement>('button[aria-label="Close terminals"]')!.click();
+    expect(first.onClose).toHaveBeenCalledTimes(1);
+    dispose?.();
+
+    const { dialog } = openDialog(false, null);
+    panelGate.release();
+    await import("./TerminalView");
+    await vi.waitFor(() => expect(dialog.textContent).toContain("No terminals"));
+    await vi.waitFor(() =>
+      expect(document.activeElement?.hasAttribute("data-terminal-create")).toBe(true),
+    );
+  });
+});
+
+describe("TerminalDialog behavior", () => {
+  beforeAll(loadPanel);
+
+  it("hides rail controls in sign-in mode and dismisses action errors via ×", () => {
+    const signIn = openDialog(true, "t1");
+    expect(signIn.dialog.querySelector('[data-tooltip="Toggle terminal list"]')).toBeNull();
+    signIn.dialog.querySelector<HTMLButtonElement>('button[aria-label="Close sign-in"]')!.click();
+    expect(signIn.onClose).toHaveBeenCalledTimes(1);
+    dispose?.();
+
+    const errored = openDialog(false, null, { actionError: "Couldn't stop the terminal." });
+    errored.dialog.querySelector<HTMLButtonElement>('button[aria-label="Dismiss error"]')!.click();
+    expect(errored.dialog.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("glides and reverses the collapsing rail, setting inert on departure and moving focus to toggle", () => {
+    const anims: Array<{
+      currentTime: number;
+      onfinish: (() => void) | null;
+      cancelled: boolean;
+      cancel: () => void;
+    }> = [];
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      configurable: true,
+      value() {
+        const anim = {
+          currentTime: 0,
+          onfinish: null as (() => void) | null,
+          cancelled: false,
+          cancel() {
+            anim.cancelled = true;
+          },
+        };
+        anims.push(anim);
+        return anim;
+      },
+    });
+    try {
+      const { dialog } = openDialog(false, "t1", { local: [term("t1", { title: "dev" })] });
+      const toggle = dialog.querySelector<HTMLButtonElement>('[aria-label="Hide terminal list"]')!;
+      const railRow = dialog.querySelector<HTMLButtonElement>(
+        '[data-terminal-row="t1"] > button[aria-keyshortcuts="F2"]',
+      )!;
+      railRow.focus();
+      toggle.click();
+      expect(document.activeElement).toBe(toggle);
+      expect(toggle.getAttribute("aria-label")).toBe("Show terminal list");
+      expect(dialog.getAttribute("data-rail-collapsed")).toBe("true");
+      const departing = dialog.querySelector<HTMLElement>(
+        '[role="group"][aria-label="Terminals"]',
+      )?.parentElement;
+      expect(departing?.inert).toBe(true);
+
+      anims.forEach((a) => (a.currentTime = 80));
+      toggle.click();
+      expect(departing?.inert).toBe(false);
+      expect(anims.slice(0, 4).every((a) => a.cancelled)).toBe(true);
+      anims[4].onfinish?.();
+      expect(dialog.getAttribute("data-rail-gliding")).toBeNull();
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, "animate");
+    }
+  });
+
+  it("requires two-step confirm to stop", async () => {
+    const scoped = openDialog(false, "t1", {
+      local: [term("t1", { title: "idle" }), term("t2", { title: "build" })],
+    });
+    const stopBtn = scoped.dialog.querySelector<HTMLButtonElement>('[aria-label="Stop idle"]')!;
+    stopBtn.click();
+    expect(scoped.stop).not.toHaveBeenCalled();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(stopBtn.textContent).not.toBe("Confirm stop");
+    stopBtn.click();
+    stopBtn.click();
+    await Promise.resolve();
+    expect(scoped.stop).toHaveBeenCalledExactlyOnceWith("t1");
+    expect(scoped.activeId()).toBe("t2");
+  });
+
+  it("lists this thread's terminals first by short live title and keeps the full title in the pane header", () => {
+    const { dialog } = openDialog(false, "t1", {
+      local: [term("t1", { title: "~/Code/horizon/stream-cache" })],
+      other: [
+        term("t2", { title: "sleep 20", cwd: "/elsewhere" }),
+        term("srv_gpu:t3", { title: "~", cwd: "/srv" }),
+      ],
+      hostLabelFor: (id) => (id.startsWith("srv_gpu:") ? "GPU Box" : null),
+    });
+    const list = dialog.querySelector<HTMLElement>('[role="group"][aria-label="Terminals"]')!;
+    const names = [...list.querySelectorAll('button[aria-keyshortcuts="F2"]')].map(
+      (row) => row.textContent,
+    );
+    expect(names).toEqual(["stream-cache", "sleep 20", "~GPU Box"]);
+    expect(list.textContent).not.toContain("Other");
+    expect(dialog.textContent).toContain("~/Code/horizon/stream-cache");
+    expect(dialog.textContent).not.toContain(SCOPE.cwd);
+  });
+
+  it("navigates context menu with keyboard, returns focus on Escape, renames via NameDialog, and retains focus on arrow nav", async () => {
+    const { dialog, rename, onClose } = openDialog(false, "t1", {
+      local: [term("t1", { title: "one" }), term("t2", { title: "two" })],
+    });
+    const tabs = [...dialog.querySelectorAll<HTMLButtonElement>('button[aria-keyshortcuts="F2"]')];
+    tabs[0].focus();
+    paneAutofocusCalls.length = 0;
+    tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(paneAutofocusCalls).toEqual([{ terminalId: "t2", autofocus: false }]);
+
+    tabs[0].focus();
+    tabs[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    press("ArrowDown");
+    press("Escape");
+    expect(document.activeElement).toBe(tabs[0]);
+
+    tabs[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find((el) => el.textContent?.includes("Rename"))!
+      .click();
+    const nameDialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Rename terminal"]',
+    )!;
+    expect(nameDialog).not.toBeNull();
+    expect(dialog.querySelector("input")).toBeNull();
+    expect(nameDialog.querySelector<HTMLInputElement>("input")!.value).toBe("one");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull(),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+
+    tabs[0].dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const renameDialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Rename terminal"]',
+    )!;
+    const input = renameDialog.querySelector<HTMLInputElement>("input")!;
+    input.value = "server";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    renameDialog.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull(),
+    );
+    expect(rename).toHaveBeenCalledExactlyOnceWith("t1", "server");
+  });
+
+  it("keeps NameDialog open and surfaces store.rename errors inside the dialog banner", async () => {
+    const { dialog, actionError } = openDialog(false, "t1", {
+      local: [term("t1", { title: "one" })],
+      rename: async (_id, _title, setError) => {
+        setError("Terminal not found");
+        return false;
+      },
+    });
+    const tab = dialog.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="F2"]')!;
+    tab.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const renameDialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Rename terminal"]',
+    )!;
+    const input = renameDialog.querySelector<HTMLInputElement>("input")!;
+    input.value = "logs";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    renameDialog.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    await vi.waitFor(() => expect(renameDialog.textContent).toContain("Terminal not found"));
+    expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).not.toBeNull();
+    expect(actionError()).toBeNull();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    [...renameDialog.querySelectorAll<HTMLButtonElement>("button")]
+      .find((el) => el.textContent === "Discard")!
+      .click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull(),
+    );
+  });
+
+  it("restores focus to the terminal textarea or row instead of document.body after double-click rename", async () => {
+    const { dialog } = openDialog(false, "t1", { local: [term("t1", { title: "one" })] });
+    const row = dialog.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="F2"]')!;
+    const paneBody = dialog.querySelector<HTMLElement>('[role="group"][aria-label="Terminals"]')
+      ?.parentElement?.nextElementSibling?.lastElementChild as HTMLElement;
+    const shadowHost = document.createElement("div");
+    shadowHost.setAttribute("data-shadow-focus", "");
+    shadowHost.tabIndex = -1;
+    const root = shadowHost.attachShadow({ mode: "open" });
+    const textarea = document.createElement("textarea");
+    textarea.className = "xterm-helper-textarea";
+    root.append(textarea);
+    const offsetDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.isConnected ? (this.parentElement ?? shadowHost) : null;
+      },
+    });
+    try {
+      paneBody.append(shadowHost);
+      textarea.focus();
+      row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      const renameDialog = document.querySelector<HTMLElement>(
+        '[role="dialog"][aria-label="Rename terminal"]',
+      )!;
+      const input = renameDialog.querySelector<HTMLInputElement>("input")!;
+      await vi.waitFor(() => expect(document.activeElement).toBe(input));
+      renameDialog.querySelector<HTMLFormElement>("form")!.requestSubmit();
+      await vi.waitFor(() =>
+        expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull(),
+      );
+      await vi.waitFor(() => expect(root.activeElement).toBe(textarea));
+    } finally {
+      shadowHost.remove();
+      if (offsetDesc) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetDesc);
+    }
+  });
+
+  it("keeps focus on a row when other terminals join the list and falls back to a usable terminal control when deleted", async () => {
+    const offsetDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.isConnected ? this.parentElement : null;
+      },
+    });
+    try {
+      const { dialog, setLocal, setOther, setActive } = openDialog(false, "t1", {
+        local: [term("t1", { title: "one" })],
+      });
+      const initialBtn = dialog.querySelector<HTMLButtonElement>('[data-focus-key="terminal:t1"]')!;
+      initialBtn.focus();
+      initialBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+      const renameDialog = () =>
+        document.querySelector<HTMLElement>('[role="dialog"][aria-label="Rename terminal"]');
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(renameDialog()!.querySelector("input")),
+      );
+      setOther([term("t_other", { title: "other", cwd: "/other/dir" })]);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await vi.waitFor(() => expect(renameDialog()).toBeNull());
+      await vi.waitFor(() => expect(document.activeElement).toBe(initialBtn));
+
+      initialBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(renameDialog()!.querySelector("input")),
+      );
+      setLocal([]);
+      setOther([]);
+      setActive(null);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await vi.waitFor(() => expect(renameDialog()).toBeNull());
+      await vi.waitFor(() => {
+        expect(document.activeElement).not.toBe(document.body);
+        expect(dialog.contains(document.activeElement)).toBe(true);
+      });
+    } finally {
+      if (offsetDesc) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetDesc);
+    }
+  });
+
+  it("opens the picker from + with this thread first, starts there on Enter, and closes on a second press or Escape", async () => {
+    const { dialog, create } = openDialog(false, "t1", { local: [term("t1", { title: "dev" })] });
+    const plus = createButton(dialog);
+    plus.focus();
+    plus.click();
+    await frame();
+    expect(plus.getAttribute("aria-expanded")).toBe("true");
+    expect(pickerRows().map((row) => row.textContent)).toEqual([
+      "lawful-ligerren",
+      "calm-owlatlas",
+      "Home~",
+    ]);
+    expect(document.activeElement).toBe(pickerRows()[0]);
+    press("Escape");
+    expect(document.activeElement).toBe(plus);
+    expect(plus.getAttribute("aria-expanded")).toBe("false");
+
+    plus.click();
+    plus.click();
+    expect(picker()).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+    plus.click();
+    pickerRows()[0].click();
+    expect(create).toHaveBeenCalledExactlyOnceWith(SCOPE);
+    expect(picker()).toBeNull();
+  });
+
+  it("closes the picker when pressing + first moves focus out of it", async () => {
+    const { dialog } = openDialog(false, "t1", { local: [term("t1", { title: "dev" })] });
+    const plus = createButton(dialog);
+    const click = () => plus.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    click();
+    await frame();
+    expect(document.activeElement).toBe(pickerRows()[0]);
+    plus.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    dialog.focus();
+    expect(picker()).toBeNull();
+    click();
+    expect(picker()).toBeNull();
+    plus.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    click();
+    expect(picker()).not.toBeNull();
+  });
+
+  it("keeps one + when the list is hidden, and closes the picker when the list toggles", () => {
+    const { dialog } = openDialog(false, "t1", { local: [term("t1", { title: "dev" })] });
+    createButton(dialog).click();
+    expect(picker()).not.toBeNull();
+    dialog.querySelector<HTMLButtonElement>('[aria-label="Hide terminal list"]')!.click();
+    expect(picker()).toBeNull();
+    expect(createButtons(dialog)).toHaveLength(1);
+    createButton(dialog).click();
+    expect(createButton(dialog).getAttribute("aria-expanded")).toBe("true");
+    expect(pickerRows()[0].textContent).toContain("lawful-liger");
+  });
+
+  it("names the thread's location in the empty state and starts there in one press", () => {
+    const { dialog, create } = openDialog(false, null);
+    expect(create).not.toHaveBeenCalled();
+    expect(emptyCreate(dialog).textContent).toBe("New terminal in lawful-liger");
+    emptyCreate(dialog).click();
+    expect(create).toHaveBeenCalledExactlyOnceWith(SCOPE);
+    expect(picker()).toBeNull();
+  });
+
+  it("opens the picker from the empty state when the thread's host is offline, without marking + as open", () => {
+    const { dialog, create } = openDialog(false, null, {
+      scope: { ...SCOPE, hostId: "srv_gpu" },
+      locationsFor: (serverId) => ({
+        current: serverId ? HERE : null,
+        worktrees: [place(OWL_SCOPE, "calm-owl")],
+        home: HOME,
+      }),
+    });
+    expect(emptyCreate(dialog).textContent).toBe("New terminal");
+    emptyCreate(dialog).click();
+    expect(create).not.toHaveBeenCalled();
+    expect(emptyCreate(dialog).getAttribute("aria-expanded")).toBe("true");
+    expect(createButton(dialog).getAttribute("aria-expanded")).toBe("false");
+    expect(pickerRows().map((row) => row.textContent)).toEqual(["calm-owl", "Home~"]);
+  });
+
+  it("starts in the only location without a picker, unless another host is online", () => {
+    const only = () => ({ current: null, worktrees: [], home: HOME });
+    const single = openDialog(false, null, { locationsFor: only });
+    createButton(single.dialog).click();
+    emptyCreate(single.dialog).click();
+    expect(single.create.mock.calls).toEqual([[HOME.scope], [HOME.scope]]);
+    expect(picker()).toBeNull();
+    dispose?.();
+
+    const multi = openDialog(false, null, {
+      locationsFor: only,
+      onlineHosts: buildHostOptions({
+        primaryLabel: "Mac Studio",
+        remoteHosts: [{ serverId: "srv_gpu", label: "GPU Box" }],
+      }),
+    });
+    createButton(multi.dialog).click();
+    expect(multi.create).not.toHaveBeenCalled();
+    expect(picker()).not.toBeNull();
+  });
+
+  it("hides This thread on another host without closing the picker, and starts the terminal on that host", () => {
+    const gpuScope: TerminalScope = {
+      locationId: "srv_gpu:wks_app",
+      cwd: "/srv/app",
+      hostId: "srv_gpu",
+    };
+    const { dialog, create } = openDialog(false, "t1", {
+      local: [term("t1", { title: "dev" })],
+      onlineHosts: buildHostOptions({
+        primaryLabel: "Mac Studio",
+        remoteHosts: [{ serverId: "srv_gpu", label: "GPU Box" }],
+      }),
+      locationsFor: (serverId) => ({
+        current: serverId ? null : HERE,
+        worktrees: serverId ? [place(gpuScope, "gpu-app")] : [],
+        home: null,
+      }),
+    });
+    createButton(dialog).click();
+    const radio = (name: string) =>
+      [
+        ...(picker()?.querySelectorAll<HTMLButtonElement>('[role="radiogroup"] [role="radio"]') ??
+          []),
+      ].find((el) => el.textContent?.includes(name))!;
+    expect(picker()!.textContent).toContain("This thread");
+    radio("GPU Box").click();
+    expect(radio("GPU Box").getAttribute("aria-checked")).toBe("true");
+    expect(picker()!.textContent).not.toContain("This thread");
+    pickerRows()
+      .find((el) => el.textContent?.includes("gpu-app"))!
+      .click();
+    expect(create).toHaveBeenCalledWith(gpuScope);
+  });
+
+  it("closes the picker and returns focus to + when the picked host goes offline or the dialog background is pressed", async () => {
+    const gpuScope: TerminalScope = {
+      locationId: "srv_gpu:wks_app",
+      cwd: "/srv/app",
+      hostId: "srv_gpu",
+    };
+    const { dialog, create, setOnlineHosts } = openDialog(false, "t1", {
+      local: [term("t1", { title: "dev" })],
+      scope: gpuScope,
+      onlineHosts: buildHostOptions({
+        primaryLabel: "Mac Studio",
+        remoteHosts: [{ serverId: "srv_gpu", label: "GPU Box" }],
+      }),
+      locationsFor: (serverId) => ({
+        current: serverId ? place(gpuScope, "gpu-app") : null,
+        worktrees: [],
+        home: HOME,
+      }),
+    });
+    const plus = createButton(dialog);
+    const openPicker = async () => {
+      plus.focus();
+      plus.click();
+      await frame();
+      expect(document.activeElement).toBe(pickerRows()[0]);
+    };
+    await openPicker();
+    dialog.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    dialog.focus();
+    expect(picker()).toBeNull();
+    await frame();
+    expect(document.activeElement).toBe(plus);
+
+    await openPicker();
+    setOnlineHosts([]);
+    expect(picker()).toBeNull();
+    await frame();
+    expect(document.activeElement).toBe(plus);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("focuses the host switch when the picked host has no locations", async () => {
+    const { dialog } = openDialog(false, "t1", {
+      local: [term("t1", { title: "dev" })],
+      onlineHosts: buildHostOptions({
+        primaryLabel: "Mac Studio",
+        remoteHosts: [{ serverId: "srv_gpu", label: "GPU Box" }],
+      }),
+      locationsFor: () => ({ current: null, worktrees: [], home: null }),
+    });
+    createButton(dialog).click();
+    await frame();
+    expect(picker()?.textContent).toContain("No locations");
+    expect(document.activeElement?.getAttribute("role")).toBe("radio");
+    expect(document.activeElement?.textContent).toContain("Mac Studio");
+  });
+
+  it("moves focus into the picker for a keyboard on a touch tablet but not for a tap", async () => {
+    stubMatchMedia((query) => query === "(pointer: coarse)");
+    const { dialog } = openDialog(false, "t1", { local: [term("t1", { title: "dev" })] });
+    const trigger = createButton(dialog);
+    const activate = async (detail: number) => {
+      trigger.focus();
+      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+      await frame();
+    };
+    await activate(1);
+    expect(picker()).not.toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    await activate(1);
+    await activate(0);
+    expect(document.activeElement).toBe(pickerRows()[0]);
+  });
+
+  it("reads client after await without creating computations outside a root", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    openDialog(false, "t1", { local: [term("t1")] });
+    await Promise.resolve();
+    expect(paneProps.at(-1)?.client).toBeNull();
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("createRoot");
+    warn.mockRestore();
+  });
+});
+
+describe("TerminalDialog phone switcher", () => {
+  beforeAll(loadPanel);
+
+  const three = () => [
+    term("t1", { title: "one" }),
+    term("t2", { title: "two" }),
+    term("t3", { title: "three" }),
+  ];
+  const switcherButton = (dialog: HTMLElement) =>
+    dialog.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+  const menu = () => document.querySelector<HTMLElement>('[role="menu"][aria-label="Terminals"]');
+
+  it("moves through terminals with arrow keys, returns focus on Escape, and focuses the picked terminal", async () => {
+    const { dialog, activeId } = openDialog(false, "t1", { isMobile: true, local: three() });
+    expect(dialog.querySelector('[role="group"][aria-label="Terminals"]')).toBeNull();
+    const trigger = switcherButton(dialog);
+    expect(trigger.textContent).toContain("3");
+    trigger.focus();
+    trigger.click();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    await frame();
+    const current = menu()!.querySelector<HTMLElement>(
+      '[role="menuitemradio"][aria-checked="true"]',
+    )!;
+    expect(current.textContent).toContain("one");
+    expect(document.activeElement).toBe(current);
+
+    press("ArrowDown");
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Stop one");
+    press("ArrowDown");
+    expect(document.activeElement?.textContent).toContain("two");
+    press("Escape");
+    expect(menu()?.getAttribute("data-state")).not.toBe("open");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.click();
+    await frame();
+    press("ArrowUp");
+    expect(document.activeElement?.textContent).toContain("three");
+    paneAutofocusCalls.length = 0;
+    (document.activeElement as HTMLButtonElement).click();
+    expect(activeId()).toBe("t3");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(paneAutofocusCalls).toEqual([{ terminalId: "t3", autofocus: true }]);
+  });
+
+  it("renames when the current row is tapped and stops it after a two-tap confirm", async () => {
+    const { dialog, rename, stop, activeId } = openDialog(false, "t2", {
+      isMobile: true,
+      local: three(),
+    });
+    const trigger = switcherButton(dialog);
+    trigger.click();
+    await frame();
+    expect(menu()!.querySelectorAll("[data-arm]")).toHaveLength(1);
+    const tap = (el: HTMLElement) => {
+      const down = new MouseEvent("pointerdown", { bubbles: true });
+      Object.defineProperty(down, "pointerType", { value: "touch" });
+      el.dispatchEvent(down);
+      el.click();
+    };
+    tap(menu()!.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]')!);
+    const renameDialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Rename terminal"]',
+    )!;
+    expect(renameDialog.querySelector<HTMLInputElement>("input")!.value).toBe("two");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    const input = renameDialog.querySelector<HTMLInputElement>("input")!;
+    input.value = "server";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    renameDialog.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull(),
+    );
+    expect(rename).toHaveBeenCalledExactlyOnceWith("t2", "server");
+
+    trigger.click();
+    await frame();
+    const stopButton = () => menu()!.querySelector<HTMLButtonElement>("[data-arm]")!;
+    stopButton().focus();
+    stopButton().click();
+    expect(stop).not.toHaveBeenCalled();
+    expect(stopButton().getAttribute("aria-label")).toBe("Confirm stop two");
+    stopButton().click();
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith("t2"));
+    expect(activeId()).toBe("t1");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(trigger.textContent).toContain("2");
+  });
+
+  it("keeps focus on a mouse-opened switcher until arrows enter the list", async () => {
+    const { dialog } = openDialog(false, "t2", { isMobile: true, local: three() });
+    const trigger = switcherButton(dialog);
+    const pointerClick = () =>
+      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    trigger.focus();
+    pointerClick();
+    await frame();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(trigger);
+    pointerClick();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    pointerClick();
+    await frame();
+    press("ArrowDown");
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement?.textContent).toContain("two");
+
+    trigger.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    trigger.focus();
+    pointerClick();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("focuses a keyboard-picked terminal on touch phones but not a tapped one", async () => {
+    stubMatchMedia((query) => query === "(pointer: coarse)");
+    const { dialog, activeId } = openDialog(false, "t1", { isMobile: true, local: three() });
+    const trigger = switcherButton(dialog);
+    const pick = async (title: string, detail: number) => {
+      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+      await frame();
+      [...menu()!.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+        .find((el) => el.textContent?.includes(title))!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+    };
+    paneAutofocusCalls.length = 0;
+    await pick("three", 0);
+    expect(activeId()).toBe("t3");
+    expect(paneAutofocusCalls).toEqual([{ terminalId: "t3", autofocus: true }]);
+    paneAutofocusCalls.length = 0;
+    await pick("one", 1);
+    expect(activeId()).toBe("t1");
+    expect(paneAutofocusCalls).toEqual([{ terminalId: "t1", autofocus: false }]);
+  });
+
+  it("creates from the + beside the switcher or the empty title, and never from the switcher or sign-in", () => {
+    const empty = openDialog(false, null, { isMobile: true });
+    expect(createButtons(empty.dialog)).toHaveLength(1);
+    createButton(empty.dialog).click();
+    expect(picker()!.textContent).toContain("This thread");
+    empty.setLocal(three());
+    expect(createButton(empty.dialog).getAttribute("aria-expanded")).toBe("true");
+    pickerRows()[1].click();
+    expect(empty.create).toHaveBeenCalledExactlyOnceWith(OWL_SCOPE);
+    dispose?.();
+
+    const listed = openDialog(false, "t1", { isMobile: true, local: three() });
+    expect(createButtons(listed.dialog)).toHaveLength(1);
+    switcherButton(listed.dialog).click();
+    expect(menu()!.querySelectorAll('[role="menuitemradio"]')).toHaveLength(3);
+    expect(menu()!.textContent).not.toContain("New terminal");
+    dispose?.();
+
+    expect(createButtons(openDialog(true, "t1", { isMobile: true }).dialog)).toHaveLength(0);
+  });
+
+  it("drops the count for a single terminal and renames the current terminal with F2", () => {
+    const { dialog } = openDialog(false, "t1", {
+      isMobile: true,
+      local: [term("t1", { title: "solo" })],
+    });
+    const trigger = switcherButton(dialog);
+    expect(trigger.textContent).toBe("solo, switch terminal");
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "F2", bubbles: true, cancelable: true }),
+    );
+    const renameDialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Rename terminal"]',
+    )!;
+    expect(renameDialog.querySelector<HTMLInputElement>("input")!.value).toBe("solo");
+  });
+});

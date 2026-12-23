@@ -1,0 +1,170 @@
+import { createMemo, Show, type JSX } from "solid-js";
+import type { RenAgent } from "@ren/client";
+import type { TopBar as TopBarSlots } from "../../lib/shell/layout";
+import { glassSheen } from "../../lib/motion/glassSheen";
+import { chromeDragRegion } from "../../lib/platform/platform";
+import { bindWheelPassthrough } from "../../lib/platform/wheelPassthrough";
+import type { ReturnTarget } from "../../lib/threads/returnTarget";
+import type { ShellLayout } from "../../lib/shell/shellLayout";
+import type { SidebarNode, SidebarState } from "../../lib/sidebar/sidebar";
+import type { StageDetails } from "../../lib/threads/stageDetails";
+import type { GitTab } from "../../lib/git/locationDiff";
+import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
+import type { ThreadActionHandlers } from "../thread/ThreadActions";
+import { ThreadTitleMenu } from "./ThreadTitleMenu";
+import { LeftSidebarToggleButton, NewThreadButton, ReturnToThreadButton } from "./topBarControls";
+import { RightSidebarButton } from "./RightSidebarButton";
+import { TerminalsButton } from "./UtilityButtons";
+import styles from "../../App.module.css";
+import chrome from "./TopChrome.module.css";
+
+interface TopBarProps {
+  bar: TopBarSlots | null;
+  layout: ShellLayout;
+  navigation: ThreadNavigation;
+  details: StageDetails;
+  held: boolean;
+  afterSwitch: (run: () => void) => void;
+  onOpenSubagent: (subagentId: string) => void;
+  onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null) => void;
+  onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null) => void;
+  newThreadOpen: boolean;
+  hasRightSidebarContent: boolean;
+  thread: RenAgent | null;
+  pendingThread?: RenAgent | null;
+  isSubagent: boolean;
+  parentTitle: string | null;
+  hostLabel?: string | null;
+  returnTarget: ReturnTarget | null;
+  sidebarState: SidebarState;
+  sameWorktreeThreads: readonly SidebarNode[];
+  recentThreads: readonly SidebarNode[];
+  hasTerminals: boolean;
+  notice?: JSX.Element;
+  threadActions: ThreadActionHandlers;
+  onFindInThread: () => void;
+  onOpenTerminals: (returnFocusEl: HTMLElement) => void;
+  onWheelForward?: ((e: WheelEvent) => void) | null;
+}
+
+export function TopBar(props: TopBarProps) {
+  const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
+  const { layout, navigation, details } = props;
+  const showRightSidebarControl = createMemo(
+    () => props.hasRightSidebarContent || layout.rightSidebarDockable(),
+  );
+
+  return (
+    <Show when={props.bar}>
+      {(bar) => (
+        <header
+          ref={(el) => bindWheelPassthrough(el, () => (chromeDrag ? props.onWheelForward : null))}
+          class={styles.topBar}
+          data-top-bar-header=""
+          data-tauri-drag-region={chromeDrag}
+          data-lead={!layout.isMobile() && layout.leftSidebarOpen() ? undefined : ""}
+          data-end={bar().end ? "" : undefined}
+        >
+          <div class={styles.barStart}>
+            <Show when={!layout.leftSidebarVisible()}>
+              <Show
+                when={layout.isMobile()}
+                fallback={
+                  <>
+                    <span class={styles.barSlot} aria-hidden="true" />
+                    <span
+                      class={props.newThreadOpen ? styles.barSlot : styles.barPair}
+                      aria-hidden="true"
+                    />
+                  </>
+                }
+              >
+                <div ref={glassSheen} class={`${chrome.glass} ${chrome.joined}`} data-collapsed="">
+                  <LeftSidebarToggleButton layout={layout} open={layout.leftSidebarVisible()} />
+                  <Show when={!props.newThreadOpen}>
+                    <NewThreadButton navigation={navigation} />
+                  </Show>
+                </div>
+              </Show>
+            </Show>
+          </div>
+          <div
+            class={styles.barTitle}
+            inert={props.held || (!props.thread && Boolean(props.pendingThread))}
+          >
+            <Show
+              when={bar().title ? (props.thread ?? props.pendingThread) : null}
+              fallback={props.notice}
+            >
+              {(thread) => (
+                <ThreadTitleMenu
+                  thread={thread()}
+                  isSubagent={props.isSubagent}
+                  parentTitle={props.parentTitle}
+                  hostLabel={props.hostLabel}
+                  sidebarState={props.sidebarState}
+                  actions={props.threadActions}
+                  onFindInThread={props.onFindInThread}
+                  open={layout.barPopover() === "title"}
+                  onOpenChange={(open) => layout.setBarPopoverOpen("title", open)}
+                />
+              )}
+            </Show>
+          </div>
+          <div class={styles.barEnd}>
+            <Show when={props.returnTarget}>
+              {(target) => (
+                <Show
+                  when={layout.isMobile()}
+                  fallback={<span class={styles.barSlot} aria-hidden="true" />}
+                >
+                  <ReturnToThreadButton
+                    ref={glassSheen}
+                    class={styles.barPill}
+                    navigation={navigation}
+                    target={target()}
+                    afterSwitch={props.afterSwitch}
+                  />
+                </Show>
+              )}
+            </Show>
+            <Show when={bar().end}>
+              <Show
+                when={layout.isMobile()}
+                fallback={
+                  <>
+                    <span class={styles.barPair} aria-hidden="true" />
+                    <Show when={showRightSidebarControl()}>
+                      <span class={styles.barSlot} aria-hidden="true" />
+                    </Show>
+                  </>
+                }
+              >
+                <div ref={glassSheen} class={`${chrome.glass} ${chrome.joined}`} data-collapsed="">
+                  <TerminalsButton
+                    hasTerminals={props.hasTerminals}
+                    onOpen={props.onOpenTerminals}
+                  />
+                  <Show when={props.hasRightSidebarContent}>
+                    <RightSidebarButton
+                      layout={layout}
+                      navigation={navigation}
+                      details={details}
+                      held={props.held}
+                      onOpenSubagent={props.onOpenSubagent}
+                      onOpenGit={props.onOpenGit}
+                      onOpenFiles={props.onOpenFiles}
+                      thread={props.thread}
+                      sameWorktreeThreads={props.sameWorktreeThreads}
+                      recentThreads={props.recentThreads}
+                    />
+                  </Show>
+                </div>
+              </Show>
+            </Show>
+          </div>
+        </header>
+      )}
+    </Show>
+  );
+}

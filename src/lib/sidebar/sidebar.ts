@@ -1,0 +1,572 @@
+import type { RenAgent, RenWorkspace } from "@ren/client";
+import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
+import { parseHostKey, toHostKey } from "../daemon/hostRef";
+import {
+  applyThreadStatusFloors,
+  threadDisplayName,
+  getThreadStatusKind,
+  statusRank,
+  type ThreadStatusFloors,
+  type ThreadStatusKind,
+} from "../threads/threads";
+
+import {
+  locationKey,
+  type NewThreadLocation,
+  type HarnessDraftPref,
+  type ProjectDefault,
+  type SidebarFolder,
+  type SidebarSortMode,
+  type SidebarState,
+} from "@ren/protocol/ren/sidebar";
+
+export {
+  DEFAULT_SIDEBAR_STATE,
+  normalizeSidebarState,
+  type HarnessDraftPref,
+  type ProjectDefault,
+  type SidebarSortMode,
+  type SidebarState,
+} from "@ren/protocol/ren/sidebar";
+
+export function addSidebarFolder(
+  state: SidebarState,
+  name: string,
+  id = crypto.randomUUID().slice(0, 8),
+): { state: SidebarState; folder: SidebarFolder | null } {
+  const trimmed = name.trim().slice(0, 48);
+  if (!trimmed) return { state, folder: null };
+  const existing = state.folders.find((f) => f.id === id);
+  if (existing) return { state, folder: existing };
+  const folder: SidebarFolder = { id, name: trimmed };
+  return {
+    folder,
+    state: {
+      ...state,
+      folders: [...state.folders, folder],
+    },
+  };
+}
+
+export function renameSidebarFolder(
+  state: SidebarState,
+  folderId: string,
+  name: string,
+): SidebarState {
+  const trimmed = name.trim().slice(0, 48);
+  if (!trimmed) return state;
+  return {
+    ...state,
+    folders: state.folders.map((f) => (f.id === folderId ? { ...f, name: trimmed } : f)),
+  };
+}
+
+export function deleteSidebarFolder(state: SidebarState, folderId: string): SidebarState {
+  const nextThreadFolders: Record<string, string> = {};
+  for (const [threadId, fid] of Object.entries(state.agentFolders)) {
+    if (fid !== folderId) nextThreadFolders[threadId] = fid;
+  }
+  return {
+    ...state,
+    folders: state.folders.filter((f) => f.id !== folderId),
+    agentFolders: nextThreadFolders,
+  };
+}
+
+export function moveThreadToFolder(
+  state: SidebarState,
+  threadId: string,
+  folderId: string | null,
+): SidebarState {
+  const next = { ...state.agentFolders };
+  if (!folderId || !state.folders.some((f) => f.id === folderId)) {
+    delete next[threadId];
+  } else {
+    next[threadId] = folderId;
+  }
+  return { ...state, agentFolders: next };
+}
+
+export function setThreadPinned(
+  state: SidebarState,
+  threadId: string,
+  pinned: boolean,
+): SidebarState {
+  const exists = state.pinnedIds.includes(threadId);
+  if (pinned && !exists) return { ...state, pinnedIds: [...state.pinnedIds, threadId] };
+  if (!pinned && exists) {
+    return { ...state, pinnedIds: state.pinnedIds.filter((id) => id !== threadId) };
+  }
+  return state;
+}
+
+export function moveAndUnpinThread(
+  state: SidebarState,
+  threadId: string,
+  folderId: string | null,
+): SidebarState {
+  return setThreadPinned(moveThreadToFolder(state, threadId, folderId), threadId, false);
+}
+
+export function setThreadUnread(
+  state: SidebarState,
+  threadId: string,
+  unread: boolean,
+): SidebarState {
+  const exists = state.unreadIds.includes(threadId);
+  if (unread && !exists) {
+    return { ...state, unreadIds: [...state.unreadIds, threadId] };
+  }
+  if (!unread && exists) {
+    return { ...state, unreadIds: state.unreadIds.filter((id) => id !== threadId) };
+  }
+  return state;
+}
+
+export function setSidebarSortMode(state: SidebarState, sortMode: SidebarSortMode): SidebarState {
+  return { ...state, sortMode };
+}
+
+export function setUsageHidden(state: SidebarState, key: string, hidden: boolean): SidebarState {
+  const clean = key.trim();
+  if (!clean) return state;
+  const current = state.usageHidden ?? [];
+  const exists = current.includes(clean);
+  if (hidden && !exists) return { ...state, usageHidden: [...current, clean] };
+  if (!hidden && exists) {
+    return { ...state, usageHidden: current.filter((item) => item !== clean) };
+  }
+  return state;
+}
+
+export function sameProjectDefault(
+  a: ProjectDefault | null | undefined,
+  b: ProjectDefault | null | undefined,
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  return a.kind === "harness"
+    ? b.kind === "harness" && a.provider === b.provider
+    : b.kind === "profile" && a.profileId === b.profileId;
+}
+
+export function setProjectDefault(
+  state: SidebarState,
+  projectId: string,
+  value: ProjectDefault | null,
+): SidebarState {
+  const id = projectId.trim();
+  if (!id) return state;
+  const clean: ProjectDefault | null =
+    value?.kind === "harness"
+      ? value.provider.trim()
+        ? { kind: "harness", provider: value.provider.trim() }
+        : null
+      : value?.kind === "profile"
+        ? value.profileId.trim()
+          ? { kind: "profile", profileId: value.profileId.trim() }
+          : null
+        : null;
+  const current = state.projectDefaults ?? {};
+  if (sameProjectDefault(current[id], clean)) return state;
+  const next = { ...current };
+  if (clean) next[id] = clean;
+  else delete next[id];
+  if (Object.keys(next).length > 0) return { ...state, projectDefaults: next };
+  const { projectDefaults: _, ...rest } = state;
+  return rest;
+}
+
+export function recordNewThreadChoice(
+  state: SidebarState,
+  input: {
+    location: NewThreadLocation | null;
+    threadId?: string | null;
+    folderId?: string | null;
+    harness?: string | null;
+    pref?: HarnessDraftPref | null;
+  },
+): SidebarState {
+  let next = state;
+  const validFolder =
+    input.folderId && state.folders.some((f) => f.id === input.folderId) ? input.folderId : null;
+  if (input.threadId && validFolder) {
+    next = moveThreadToFolder(next, input.threadId, validFolder);
+  }
+  const recentLocations = input.location
+    ? [
+        input.location,
+        ...next.recentDestinations.filter((d) => locationKey(d) !== locationKey(input.location!)),
+      ].slice(0, 8)
+    : next.recentDestinations;
+  const harnessId = input.harness?.trim();
+  if (harnessId && input.pref) {
+    next = recordHarnessPref(next, harnessId, input.pref);
+  } else if (harnessId) {
+    next = { ...next, lastProvider: harnessId };
+  }
+  return {
+    ...next,
+    recentDestinations: recentLocations,
+  };
+}
+
+export function recordHarnessPref(
+  state: SidebarState,
+  harnessId: string,
+  pref: HarnessDraftPref,
+): SidebarState {
+  const cleanHarnessId = harnessId.trim();
+  if (!cleanHarnessId) return state;
+  return {
+    ...state,
+    lastProvider: cleanHarnessId,
+    providerPrefs: {
+      ...state.providerPrefs,
+      [cleanHarnessId]: pref,
+    },
+  };
+}
+
+export interface SidebarNode {
+  thread: RenAgent;
+  location: RenWorkspace | null;
+  parentId: string | null;
+  contextLabel: string | null;
+  ownStatus: ThreadStatusKind;
+  effectiveStatus: ThreadStatusKind;
+  latestActivityAt: string;
+  children: SidebarNode[];
+}
+
+export interface SidebarFolderGroup {
+  folder: SidebarFolder;
+  nodes: SidebarNode[];
+}
+
+export type SidebarSectionKey = "pinned" | "folders" | "inbox";
+
+interface SidebarVisibilityInput {
+  pinned: number;
+  folders: number;
+  inbox: number;
+  hasDraftRow: boolean;
+}
+
+interface SidebarVisibility {
+  pinned: boolean;
+  folders: boolean;
+  inbox: boolean;
+  sortOn: SidebarSectionKey | null;
+  newFolderOn: SidebarSectionKey | null;
+  empty: boolean;
+}
+
+export function resolveSidebarVisibility(input: SidebarVisibilityInput): SidebarVisibility {
+  const pinned = input.pinned > 0;
+  const folders = input.folders > 0;
+  const inbox = input.inbox > 0 || input.hasDraftRow;
+  const sortOn: SidebarSectionKey | null = pinned
+    ? "pinned"
+    : folders
+      ? "folders"
+      : inbox
+        ? "inbox"
+        : null;
+  const newFolderOn: SidebarSectionKey | null = folders ? "folders" : sortOn;
+  return { pinned, folders, inbox, sortOn, newFolderOn, empty: !pinned && !folders && !inbox };
+}
+
+export interface SidebarSections {
+  pinned: SidebarNode[];
+  inbox: SidebarNode[];
+  folders: SidebarFolderGroup[];
+}
+
+interface BuiltSidebarSections extends SidebarSections {
+  bucketOrder: SidebarSections;
+  leadThreadId: string | null;
+}
+
+interface SidebarBuildOptions extends ThreadStatusFloors {
+  leadThreadId?: string | null;
+  primaryHostId?: string | null;
+}
+
+export interface LockedFocusTier {
+  threadId: string;
+  rank: number;
+}
+
+export function readParentThreadId(
+  thread: RenAgent,
+  location: RenWorkspace | null,
+  primaryHostId?: string | null,
+): string | null {
+  const ownHostId = parseHostKey(thread.id).hostId;
+  const labelParent = thread.labels?.[PARENT_AGENT_ID_LABEL];
+  if (typeof labelParent === "string" && labelParent.trim()) {
+    const rawParent = labelParent.trim();
+    const labelParentServer = thread.labels?.[PARENT_SERVER_ID_LABEL];
+    const parentServer =
+      typeof labelParentServer === "string" && labelParentServer.trim()
+        ? labelParentServer.trim()
+        : ownHostId;
+    return toHostKey(parentServer, rawParent, primaryHostId);
+  }
+  const metadataParentId = location?.metadata?.parentAgentId;
+  if (typeof metadataParentId === "string" && metadataParentId.trim()) {
+    const resolved = toHostKey(ownHostId, metadataParentId.trim(), primaryHostId);
+    if (resolved !== thread.id) return resolved;
+  }
+  return null;
+}
+
+function rollUpStatus(own: ThreadStatusKind, subagents: readonly SidebarNode[]): ThreadStatusKind {
+  if (own === "needs_input" || subagents.some((c) => c.effectiveStatus === "needs_input")) {
+    return "needs_input";
+  }
+  if (own === "failed" || subagents.some((c) => c.effectiveStatus === "failed")) {
+    return "failed";
+  }
+  return own;
+}
+
+function computeRollups(node: SidebarNode): void {
+  let latest = node.thread.updatedAt ?? node.thread.createdAt ?? "";
+
+  for (const subagent of node.children) {
+    computeRollups(subagent);
+    if (subagent.latestActivityAt > latest) latest = subagent.latestActivityAt;
+  }
+
+  node.effectiveStatus = rollUpStatus(node.ownStatus, node.children);
+  node.latestActivityAt = latest;
+}
+
+function lastPromptedAt(thread: RenAgent): string {
+  return thread.lastUserMessageAt ?? thread.createdAt;
+}
+
+function compareNodes(
+  a: SidebarNode,
+  b: SidebarNode,
+  mode: SidebarSortMode,
+  lockedFocusTier: LockedFocusTier | null,
+): number {
+  if (mode === "name") {
+    return threadDisplayName(a.thread).localeCompare(threadDisplayName(b.thread), undefined, {
+      sensitivity: "base",
+    });
+  }
+  if (mode === "attention") {
+    const aRank =
+      lockedFocusTier && lockedFocusTier.threadId === a.thread.id
+        ? lockedFocusTier.rank
+        : statusRank(a.effectiveStatus);
+    const bRank =
+      lockedFocusTier && lockedFocusTier.threadId === b.thread.id
+        ? lockedFocusTier.rank
+        : statusRank(b.effectiveStatus);
+    if (aRank !== bRank) return aRank - bRank;
+    return lastPromptedAt(b.thread).localeCompare(lastPromptedAt(a.thread));
+  }
+  return b.latestActivityAt.localeCompare(a.latestActivityAt);
+}
+
+function sortChildren(nodes: readonly SidebarNode[], mode: SidebarSortMode): void {
+  for (const node of nodes) {
+    if (node.children.length < 2) continue;
+    node.children.sort((a, b) => compareNodes(a, b, mode, null));
+    sortChildren(node.children, mode);
+  }
+}
+
+function sortRoots(
+  sections: SidebarSections,
+  mode: SidebarSortMode,
+  lock: LockedFocusTier | null,
+  leadThreadId: string | null,
+): SidebarSections {
+  const sorted = (nodes: readonly SidebarNode[]) =>
+    [...nodes].slice().sort((a, b) => compareNodes(a, b, mode, lock));
+  const led = (nodes: SidebarNode[]) => {
+    const lead = leadThreadId ? nodes.findIndex((n) => n.thread.id === leadThreadId) : -1;
+    if (lead > 0) nodes.unshift(...nodes.splice(lead, 1));
+    return nodes;
+  };
+  return {
+    pinned: sorted(sections.pinned),
+    inbox: led(sorted(sections.inbox)),
+    folders: sections.folders.map((g) => ({ folder: g.folder, nodes: led(sorted(g.nodes)) })),
+  };
+}
+
+function locationContextLabel(thread: RenAgent, location: RenWorkspace | null): string | null {
+  if (!location) return null;
+  const label = (location.projectDisplayName || location.name || "").trim();
+  if (!label) return null;
+  const title = threadDisplayName(thread).toLowerCase();
+  if (label.toLowerCase() === title) return null;
+  return label;
+}
+
+export function buildSidebarSections(
+  threads: readonly RenAgent[],
+  locations: readonly RenWorkspace[],
+  state: SidebarState,
+  options: SidebarBuildOptions = {},
+): BuiltSidebarSections {
+  const visible = threads.filter((a) => !a.archivedAt);
+  const locationById = new Map<string, RenWorkspace>();
+  for (const w of locations) locationById.set(w.id, w);
+
+  const threadById = new Map<string, RenAgent>();
+  for (const a of visible) threadById.set(a.id, a);
+
+  const unreadSet = new Set(state.unreadIds);
+
+  const nodeById = new Map<string, SidebarNode>();
+  for (const a of visible) {
+    const location = a.workspaceId ? (locationById.get(a.workspaceId) ?? null) : null;
+    const ownStatus = applyThreadStatusFloors(
+      getThreadStatusKind(a, unreadSet.has(a.id)),
+      a.id,
+      options,
+    );
+    nodeById.set(a.id, {
+      thread: a,
+      location,
+      parentId: null,
+      contextLabel: locationContextLabel(a, location),
+      ownStatus,
+      effectiveStatus: ownStatus,
+      latestActivityAt: a.updatedAt ?? a.createdAt ?? "",
+      children: [],
+    });
+  }
+
+  const primaryHostId = options.primaryHostId ?? null;
+  const subagentSet = new Set<string>();
+  const createsCycle = (threadId: string, parentThreadId: string): boolean => {
+    let cur: string | null = parentThreadId;
+    const seen = new Set<string>([threadId]);
+    while (cur) {
+      if (seen.has(cur)) return true;
+      seen.add(cur);
+      const a = threadById.get(cur);
+      if (!a) break;
+      const location = a.workspaceId ? (locationById.get(a.workspaceId) ?? null) : null;
+      cur = readParentThreadId(a, location, primaryHostId);
+    }
+    return false;
+  };
+
+  for (const a of visible) {
+    const node = nodeById.get(a.id)!;
+    const parentThreadId = readParentThreadId(a, node.location, primaryHostId);
+    const parentNode =
+      parentThreadId && parentThreadId !== a.id ? nodeById.get(parentThreadId) : undefined;
+    if (parentThreadId && parentNode && !createsCycle(a.id, parentThreadId)) {
+      node.parentId = parentThreadId;
+      parentNode.children.push(node);
+      subagentSet.add(a.id);
+    }
+  }
+
+  const roots = visible.filter((a) => !subagentSet.has(a.id)).map((a) => nodeById.get(a.id)!);
+  for (const root of roots) computeRollups(root);
+  sortChildren(roots, state.sortMode);
+
+  const pinnedSet = new Set(state.pinnedIds);
+  const pinned: SidebarNode[] = [];
+  for (const id of state.pinnedIds) {
+    const node = nodeById.get(id);
+    if (node && !subagentSet.has(id)) {
+      pinned.push(node);
+    }
+  }
+
+  const folderBuckets = new Map<string, SidebarNode[]>();
+  for (const f of state.folders) folderBuckets.set(f.id, []);
+
+  const inbox: SidebarNode[] = [];
+  for (const node of roots) {
+    if (pinnedSet.has(node.thread.id)) continue;
+    const fid = state.agentFolders[node.thread.id];
+    const bucket = fid ? folderBuckets.get(fid) : undefined;
+    if (bucket) bucket.push(node);
+    else inbox.push(node);
+  }
+
+  const folders = state.folders.map((folder) => ({
+    folder,
+    nodes: folderBuckets.get(folder.id) ?? [],
+  }));
+  const bucketOrder = { pinned, inbox, folders };
+  const leadThreadId = options.leadThreadId ?? null;
+  return {
+    ...sortRoots(bucketOrder, state.sortMode, null, leadThreadId),
+    bucketOrder,
+    leadThreadId,
+  };
+}
+
+export function applyFocusLock(
+  sections: BuiltSidebarSections,
+  mode: SidebarSortMode,
+  lock: LockedFocusTier | null,
+): SidebarSections {
+  return lock && mode === "attention"
+    ? sortRoots(sections.bucketOrder, mode, lock, sections.leadThreadId)
+    : sections;
+}
+
+export function indexSidebarNodes(sections: SidebarSections): Map<string, SidebarNode> {
+  const map = new Map<string, SidebarNode>();
+  const visit = (nodes: readonly SidebarNode[]) => {
+    for (const n of nodes) {
+      map.set(n.thread.id, n);
+      if (n.children.length > 0) visit(n.children);
+    }
+  };
+  visit(sections.pinned);
+  visit(sections.inbox);
+  for (const g of sections.folders) visit(g.nodes);
+  return map;
+}
+
+export function getSidebarAncestorIds(
+  nodeById: ReadonlyMap<string, SidebarNode>,
+  threadId: string,
+): string[] {
+  const ancestors: string[] = [];
+  const seen = new Set<string>([threadId]);
+  let cur = nodeById.get(threadId)?.parentId ?? null;
+  while (cur && !seen.has(cur)) {
+    seen.add(cur);
+    ancestors.push(cur);
+    cur = nodeById.get(cur)?.parentId ?? null;
+  }
+  return ancestors;
+}
+
+function firstSidebarThreadId(sections: SidebarSections): string | null {
+  const orderedRoots: SidebarNode[] = [
+    ...sections.pinned,
+    ...sections.folders.flatMap((g) => g.nodes),
+    ...sections.inbox,
+  ];
+  const topLevel = orderedRoots.find((n) => !readParentThreadId(n.thread, n.location));
+  return topLevel?.thread.id ?? null;
+}
+
+export function reconcileSidebarSelectedThreadId(
+  sections: SidebarSections,
+  currentId: string | null,
+): string | null {
+  if (currentId && indexSidebarNodes(sections).has(currentId)) {
+    return currentId;
+  }
+  return firstSidebarThreadId(sections);
+}
