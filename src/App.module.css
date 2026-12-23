@@ -13,10 +13,6 @@
   overflow: hidden;
 }
 
-:root[data-shell="macos"] .shell {
-  --stage-top: 10px;
-}
-
 @media (max-width: 767px) {
   .shell {
     --stage-bar-top: max(var(--space-2), calc(var(--safe-top) - 6px));
