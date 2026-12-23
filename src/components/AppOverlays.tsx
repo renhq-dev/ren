@@ -169,12 +169,13 @@ export function AppOverlays(props: AppOverlaysProps) {
   };
   const gitBranch = createMemo(() => locationGit.location()?.branch ?? null);
   const subagentHostId = createMemo(() => hostIdFromKey(threadDialogs.subagentParentThreadId()));
+  const subagentOpen = createMemo(() => threadDialogs.selectedSubagent() !== null);
   const subagentScope = createHostScope({
     daemon,
     hostId: subagentHostId,
     client: threadDialogs.subagentClient,
     primaryCatalog: props.harnessCatalog.catalog,
-    enabled: () => threadDialogs.selectedSubagent() !== null,
+    enabled: subagentOpen,
   });
   const aheadCount = createMemo(() => locationGit.location()?.aheadCount ?? 0);
   const behindCount = createMemo(() => locationGit.location()?.behindCount ?? 0);

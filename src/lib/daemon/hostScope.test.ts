@@ -183,4 +183,37 @@ describe("createHostScope", () => {
     expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([[entry("live-claude")], true]);
     dispose();
   });
+
+  it("does not restart remote catalog loading when enabled stays true across object updates", async () => {
+    const peer = fakeClient();
+    const [selected, setSelected] = createSignal<{ id: string; rev: number } | null>({
+      id: "sub-1",
+      rev: 1,
+    });
+    const { scope, dispose } = createRoot((dispose) => ({
+      scope: createHostScope({
+        daemon: daemonWithPeer(peer.client),
+        hostId: () => "srv_gpu",
+        primaryCatalog: () => [],
+        enabled: () => selected() !== null,
+      }),
+      dispose,
+    }));
+    expect(catalogs.pending).toHaveLength(1);
+    expect(peer.listeners.size).toBe(1);
+
+    setSelected({ id: "sub-1", rev: 2 });
+    setSelected({ id: "sub-1", rev: 3 });
+    expect(catalogs.pending).toHaveLength(1);
+    expect(peer.listeners.size).toBe(1);
+
+    const remote = [entry("remote-codex")];
+    catalogs.pending[0]?.(remote, true);
+    await flush();
+    expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([remote, true]);
+
+    setSelected(null);
+    expect(peer.listeners.size).toBe(0);
+    dispose();
+  });
 });

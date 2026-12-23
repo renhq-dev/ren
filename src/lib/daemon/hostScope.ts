@@ -70,11 +70,11 @@ export function createHostScope(options: HostScopeOptions): HostScope {
 
   const [remoteCatalog, setRemoteCatalog] = createSignal<readonly HarnessCatalogEntry[]>([]);
   const [remoteCatalogLoaded, setRemoteCatalogLoaded] = createSignal(false);
+  const enabled = createMemo(() => options.enabled?.() ?? true);
   createEffect(() => {
     const host = client();
-    const enabled = options.enabled?.() ?? true;
     const reachable =
-      enabled && hostId() !== null && daemon.connState() === "connected" ? host : null;
+      enabled() && hostId() !== null && daemon.connState() === "connected" ? host : null;
     batch(() => {
       setRemoteCatalog(reachable ? hostHarnessCatalog(reachable).getCached() : []);
       setRemoteCatalogLoaded(false);
