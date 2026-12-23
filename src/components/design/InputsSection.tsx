@@ -2,7 +2,7 @@ import { createMemo, createSignal, onCleanup, Show } from "solid-js";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import ExternalLink from "lucide-solid/icons/external-link";
-import FileDiff from "lucide-solid/icons/file-diff";
+import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
 import Mic from "lucide-solid/icons/mic";
 import Plus from "lucide-solid/icons/plus";
 import Sparkles from "lucide-solid/icons/sparkles";
@@ -455,7 +455,12 @@ export function InputsSection() {
                   />
                 </button>
                 <button type="button" class={list.row}>
-                  <FileDiff size={18} strokeWidth={2} class={list.icon} aria-hidden="true" />
+                  <GitCompareArrows
+                    size={18}
+                    strokeWidth={2}
+                    class={list.icon}
+                    aria-hidden="true"
+                  />
                   <span class={list.body}>
                     <span class={list.title}>Changes</span>
                     <span class={list.subtitle}>

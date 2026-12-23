@@ -42,6 +42,8 @@ function mount() {
         onOpenChange={setOpen}
         label={`Reasoning: ${value()}`}
         tooltip="Reasoning"
+        data-tooltip-detail={`Detail ${value()}`}
+        data-tooltip-tone="warn"
         applying={applying()}
         applyingLabel={`Updating to ${value()}`}
         applyingTooltip="Updating"
@@ -99,15 +101,23 @@ describe("Picker", () => {
 
   it("swaps the glyph and names for the applying state only once it is slow", () => {
     const { setApplying } = mount();
+    expect(trigger().getAttribute("data-tooltip-detail")).toBe("Detail b");
+    expect(trigger().getAttribute("data-tooltip-tone")).toBe("warn");
     setApplying(true);
+    expect(trigger().getAttribute("data-tooltip-detail")).toBeNull();
+    expect(trigger().getAttribute("data-tooltip-tone")).toBeNull();
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
     expect(trigger().getAttribute("aria-busy")).toBeNull();
     vi.advanceTimersByTime(1);
     expect(trigger().getAttribute("aria-busy")).toBe("true");
     expect(trigger().getAttribute("aria-label")).toBe("Updating to b");
+    expect(trigger().getAttribute("data-tooltip")).toBe("Updating");
+    expect(trigger().getAttribute("data-tooltip-detail")).toBeNull();
     expect(trigger().querySelector("[data-glyph]")).toBeNull();
     setApplying(false);
     expect(trigger().getAttribute("aria-label")).toBe("Reasoning: b");
+    expect(trigger().getAttribute("data-tooltip-detail")).toBe("Detail b");
+    expect(trigger().getAttribute("data-tooltip-tone")).toBe("warn");
     expect(trigger().querySelector("[data-glyph]")).not.toBeNull();
   });
 });

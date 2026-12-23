@@ -139,7 +139,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                     <MessagePane
                       canvas
                       error={failure().reason === "error"}
-                      icon={<FileQuestion size={18} strokeWidth={2} aria-hidden="true" />}
+                      icon={<FileQuestion size={18} strokeWidth={1.85} aria-hidden="true" />}
                       title={failureTitle(failure(), img().file)}
                       detail={FAILURE_COPY[failure().reason].detail ?? failure().message}
                     >

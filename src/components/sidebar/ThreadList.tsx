@@ -560,8 +560,8 @@ export function ThreadList(props: ThreadListProps) {
             }}
             onBlur={discardConfirm.blur}
           >
-            <Show when={discardConfirm.isArmed()} fallback={<X size={13} strokeWidth={2} />}>
-              Discard
+            <Show when={discardConfirm.isArmed()} fallback={<X size={13} strokeWidth={1.85} />}>
+              Confirm discard
             </Show>
           </button>
         </Show>
@@ -637,7 +637,7 @@ export function ThreadList(props: ThreadListProps) {
                 data-drag-ignore="true"
                 class={`${styles.rowAction} ${styles.folderAdd}`}
                 aria-label={`New thread in ${g().folder.name}`}
-                data-tooltip={`New thread in ${g().folder.name}`}
+                data-tooltip="New thread"
                 onClick={(e) => {
                   e.stopPropagation();
                   start()(fid);

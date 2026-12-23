@@ -277,6 +277,20 @@ describe("RightSidebar", () => {
     });
     expect(host.querySelector("[data-host-row]")?.textContent).toBe("GPU Box");
     expect(section("Location")!.querySelector('[aria-label="Reveal in Finder"]')).toBeNull();
+    expect(host.firstElementChild?.getAttribute("data-host-id")).toBe("srv_gpu");
+    mount({
+      hostInfo: {
+        hostId: "srv_local",
+        label: "This Mac",
+        isPrimary: true,
+        status: "online",
+        enabled: true,
+        nextRetryAt: null,
+      },
+    });
+    expect(host.firstElementChild?.getAttribute("data-host-id")).toBe("");
+    mount();
+    expect(host.firstElementChild?.getAttribute("data-host-id")).toBe("");
   });
 
   it("copies the absolute path and posts reveal requests to /api/open-local", async () => {

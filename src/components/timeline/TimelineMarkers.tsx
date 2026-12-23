@@ -76,6 +76,7 @@ function HarnessSwitchSide(props: {
         brand={resolveHarnessBrand(props.harness, props.parentHarnessByAccountId)}
         label={formatHarnessLabel(props.harness, undefined, props.parentHarnessByAccountId)}
         size={14}
+        monochrome={props.side === "from"}
         class={`${styles.ruleIcon}${fromIconClass()}`}
       />
       <span class={styles.ruleText}>
@@ -98,6 +99,7 @@ function HarnessSwitchSide(props: {
                 props.parentHarnessByAccountId,
               )}
               size={14}
+              monochrome={props.side === "from"}
               class={`${styles.ruleIcon} ${styles.ruleModelIcon}${fromIconClass()}`}
             />
             <span class={styles.ruleText}>
@@ -205,7 +207,7 @@ export function HarnessSwitchRule(props: {
         <Show when={trimmed()}>
           <TriangleAlert
             size={12}
-            strokeWidth={1.9}
+            strokeWidth={2}
             class={styles.ruleWarn}
             aria-hidden="true"
             data-rule-trimmed=""
@@ -234,6 +236,7 @@ export function HarnessSwitchRule(props: {
           parentHarnessByAccountId(),
         )}
         size={14}
+        monochrome
         class={`${styles.ruleIcon} ${styles.ruleFromIcon}`}
       />
       <span class={styles.ruleText}>{fromLabel()}</span>

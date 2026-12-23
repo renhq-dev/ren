@@ -17,12 +17,12 @@ import { instructionsEntry } from "@ren/protocol/ren/instructions";
 import { Dynamic } from "solid-js/web";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import ExternalLink from "lucide-solid/icons/external-link";
-import FileDiff from "lucide-solid/icons/file-diff";
 import Folder from "lucide-solid/icons/folder";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import FolderGit2 from "lucide-solid/icons/folder-git-2";
 import GitBranch from "lucide-solid/icons/git-branch";
 import GitCommitHorizontal from "lucide-solid/icons/git-commit-horizontal";
+import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import ScrollText from "lucide-solid/icons/scroll-text";
 import { createCopyFeedback } from "../../lib/copyFeedback";
@@ -137,7 +137,7 @@ function TailVal(props: { value: string }) {
 }
 
 interface GitRowProps {
-  icon: typeof FileDiff;
+  icon: typeof GitCompareArrows;
   label: string;
   tooltip: string;
   meta?: JSX.Element;
@@ -378,7 +378,7 @@ export function RightSidebar(props: RightSidebarProps) {
       }}
       class={`${props.class} ${styles.root} ${props.docked ? styles.docked : ""}`}
       inert={props.held}
-      data-host-id={hostInfo() && !hostInfo()!.isPrimary ? hostInfo()!.hostId : undefined}
+      data-host-id={hostInfo() && !hostInfo()!.isPrimary ? hostInfo()!.hostId : ""}
     >
       <Show when={location()}>
         {(info) => {
@@ -569,7 +569,7 @@ export function RightSidebar(props: RightSidebarProps) {
                   )}
                 </Show>
                 <GitRow
-                  icon={FileDiff}
+                  icon={GitCompareArrows}
                   label="Changes"
                   tooltip={changesTooltip(changes(), baseRef())}
                   meta={<ChangesMeta line={changes()} />}

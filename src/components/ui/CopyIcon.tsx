@@ -21,7 +21,7 @@ export function CopyIcon(props: CopyIconProps) {
       aria-hidden="true"
     >
       <span class={`${styles.layer} ${styles.copy}`}>
-        <Copy size={size()} strokeWidth={1.85} />
+        <Copy size={size()} strokeWidth={size() <= 12 ? 2 : 1.85} />
       </span>
       <Show when={state.engaged()}>
         <span class={`${styles.layer} ${styles.check} ${props.checkClass ?? ""}`}>

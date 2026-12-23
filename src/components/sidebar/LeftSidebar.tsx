@@ -235,7 +235,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
             aria-label="Settings"
             data-tooltip="Settings"
           >
-            <Settings size={18} strokeWidth={1.85} />
+            <Settings size={18} strokeWidth={2} />
           </Button>
         </Show>
       </div>

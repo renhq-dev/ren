@@ -1,5 +1,5 @@
 import { Match, onCleanup, Switch, untrack } from "solid-js";
-import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
+import Maximize2 from "lucide-solid/icons/maximize-2";
 import Play from "lucide-solid/icons/play";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createVisualFrameState, VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
@@ -140,7 +140,7 @@ export function VisualFrame(props: VisualFrameProps) {
           </span>
           <span class={styles.cue} aria-hidden="true">
             Open
-            <ArrowUpRight size={13} strokeWidth={1.9} />
+            <Maximize2 size={13} strokeWidth={1.85} />
           </span>
         </button>
       </Match>

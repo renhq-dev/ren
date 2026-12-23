@@ -201,7 +201,7 @@ function VideoSave(props: { src: string; label: string }) {
         onClick={() => void save.start()}
         aria-label={props.label}
       >
-        <Download size={13} strokeWidth={2} />
+        <Download size={13} strokeWidth={1.85} />
         Save
       </Button>
     </>

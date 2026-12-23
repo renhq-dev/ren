@@ -53,7 +53,7 @@ export function ComposerTransferBar(props: ComposerTransferBarProps) {
           aria-label="Cancel switch"
           data-tooltip="Cancel switch"
         >
-          <X size={13} strokeWidth={2} />
+          <X size={13} strokeWidth={1.85} />
         </Button>
       </Show>
     </div>

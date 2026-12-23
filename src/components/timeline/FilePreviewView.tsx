@@ -535,7 +535,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
           {(failed) => (
             <MessagePane
               error={failed().reason === "error"}
-              icon={<FileQuestion size={18} strokeWidth={2} aria-hidden="true" />}
+              icon={<FileQuestion size={18} strokeWidth={1.85} aria-hidden="true" />}
               title={failureCopy()[failed().reason].title}
               detail={failureCopy()[failed().reason].detail ?? failed().message}
             >
@@ -580,7 +580,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
                 >
                   {(binary) => (
                     <MessagePane
-                      icon={<FileQuestion size={18} strokeWidth={2} aria-hidden="true" />}
+                      icon={<FileQuestion size={18} strokeWidth={1.85} aria-hidden="true" />}
                       title="No preview for this file"
                       detail={[binary().mime, formatBytes(binary().size)]
                         .filter(Boolean)

@@ -125,7 +125,6 @@
 
 .line[data-highlighted="true"] .lineNumber {
   color: var(--accent);
-  opacity: 1;
 }
 
 .lineText {

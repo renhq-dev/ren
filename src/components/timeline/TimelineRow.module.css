@@ -396,13 +396,13 @@ button.rule:focus-visible .ruleLabel {
 }
 
 .ruleFromIcon {
-  opacity: 0.68;
+  color: color-mix(in srgb, var(--text-muted) 68%, transparent);
 }
 
 .ruleSwitch {
   flex-wrap: wrap;
   justify-content: center;
-  column-gap: 15px;
+  column-gap: var(--space-4);
   row-gap: var(--gap-list);
 }
 
@@ -447,8 +447,7 @@ button.rule:focus-visible .ruleLabel {
 
 .ruleArrow {
   flex-shrink: 0;
-  color: var(--text-muted);
-  opacity: 0.65;
+  color: color-mix(in srgb, var(--text-muted) 65%, transparent);
 }
 
 .ruleLabel:not(.ruleSwitch) > .ruleText + .ruleIcon {

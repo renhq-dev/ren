@@ -9,36 +9,29 @@
 }
 
 .modelIcon {
-  color: var(--text-muted);
-  opacity: 0.88;
-  transition:
-    color var(--dur-press) ease,
-    opacity var(--dur-press) ease;
+  color: color-mix(in srgb, var(--text-muted) 88%, transparent);
+  transition: color var(--dur-press) ease;
 }
 
 .modelIconIdle {
-  opacity: 0.75;
+  color: color-mix(in srgb, var(--text-muted) 75%, transparent);
 }
 
 .modelIconEmphasized {
-  color: var(--text-primary);
-  opacity: 0.88;
+  color: color-mix(in srgb, var(--text-primary) 88%, transparent);
 }
 
 .modelIconFinished {
   color: var(--text-primary);
-  opacity: 1;
 }
 
 :global([data-thread-row-active="true"]) .modelIcon {
   color: var(--text-primary);
-  opacity: 1;
 }
 
 @media (any-hover: hover) {
   :global([data-thread-row]:hover) .modelIcon {
     color: var(--text-primary);
-    opacity: 1;
   }
 }
 

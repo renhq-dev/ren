@@ -13,6 +13,8 @@ interface PickerProps extends Pick<ButtonProps, "variant" | "icon" | "class" | "
   onOpenChange: (open: boolean) => void;
   label: string;
   tooltip: string;
+  "data-tooltip-detail"?: string;
+  "data-tooltip-tone"?: string;
   applying?: boolean;
   applyingLabel: string;
   applyingTooltip: string;
@@ -32,6 +34,8 @@ export function Picker(props: PickerProps) {
     "onOpenChange",
     "label",
     "tooltip",
+    "data-tooltip-detail",
+    "data-tooltip-tone",
     "applying",
     "applyingLabel",
     "applyingTooltip",
@@ -59,6 +63,8 @@ export function Picker(props: PickerProps) {
         aria-busy={applyingSlow() || undefined}
         aria-label={applyingSlow() ? local.applyingLabel : local.label}
         data-tooltip={applyingSlow() ? local.applyingTooltip : local.tooltip}
+        data-tooltip-detail={local.applying ? undefined : local["data-tooltip-detail"]}
+        data-tooltip-tone={local.applying ? undefined : local["data-tooltip-tone"]}
         data-picker-trigger={local.name}
       >
         <Show when={applyingSlow()} fallback={local.glyph}>

@@ -481,7 +481,12 @@ export function TimelineSection() {
         note="Normal prose on the left, compact on the right (subagent messages and schedule runs). Hover the link for LinkPreview."
         wide
       >
-        <div class={styles.markdownPair} ref={(el) => (previewRoot = el)} data-selectable="true">
+        <div
+          class={styles.markdownPair}
+          ref={(el) => (previewRoot = el)}
+          data-selectable="true"
+          data-host-id=""
+        >
           <div class={s.stack}>
             <Caption>normal</Caption>
             <Markdown text={`${markdown()}\n\n${CODE_SAMPLE}`} />
@@ -759,7 +764,7 @@ export function TimelineSection() {
         note="G4 Smoked glass with the quiet uniform rim, so expanded setup logs stay legible over the scrolling stage."
         wide
       >
-        <div class={styles.setupStage}>
+        <div class={styles.setupStage} data-host-id="">
           <div class={styles.setupProse} aria-hidden="true">
             <Markdown text={MARKDOWN_SAMPLE} />
           </div>
@@ -769,7 +774,7 @@ export function TimelineSection() {
 
       <Specimen title="Prompt" source="PromptCard.tsx" wide>
         <WidthFrame>
-          <div class={styles.column}>
+          <div class={styles.column} data-host-id="">
             <Show
               when={!answered()}
               fallback={

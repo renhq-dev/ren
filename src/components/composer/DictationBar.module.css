@@ -59,7 +59,7 @@
   flex: 1 1 auto;
   justify-content: flex-end;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
   min-width: 0;
   height: 22px;
   overflow: hidden;
@@ -113,12 +113,6 @@
 @keyframes dictationPulse {
   50% {
     opacity: 0.35;
-  }
-}
-
-@media (max-width: 767px) {
-  .wave {
-    gap: var(--space-1);
   }
 }
 

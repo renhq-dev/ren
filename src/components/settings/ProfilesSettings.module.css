@@ -12,7 +12,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px var(--gap-inline);
+  gap: var(--gap-list) var(--gap-inline);
   min-width: 0;
 }
 

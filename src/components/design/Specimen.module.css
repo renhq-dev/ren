@@ -201,7 +201,7 @@
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 @media (max-width: 767px) {

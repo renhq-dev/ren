@@ -989,7 +989,7 @@ export function Composer(props: ComposerProps) {
                       aria-label="Queue message"
                       data-tooltip="Queue for after current turn"
                     >
-                      <ListPlus size={17} strokeWidth={1.9} />
+                      <ListPlus size={17} strokeWidth={2} />
                     </Button>
                   </Show>
 

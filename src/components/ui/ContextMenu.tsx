@@ -8,6 +8,7 @@ import {
   type Component,
 } from "solid-js";
 import { Portal } from "solid-js/web";
+import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import Copy from "lucide-solid/icons/copy";
 import Download from "lucide-solid/icons/download";
 import Eye from "lucide-solid/icons/eye";
@@ -66,7 +67,7 @@ const ACTIONS: Record<ContextMenuAction, ActionInfo> = {
   "copy-path": { label: "Copy path", icon: Copy },
   reveal: { label: "Reveal in Finder", icon: FolderOpen },
   "peek-thread": { label: "Peek thread", icon: Eye, defersClose: true },
-  "open-thread": { label: "Open thread", icon: Maximize2, defersClose: true },
+  "open-thread": { label: "Open thread", icon: ArrowUpRight, defersClose: true },
   "copy-thread-id": { label: "Copy thread ID", icon: Copy },
 };
 

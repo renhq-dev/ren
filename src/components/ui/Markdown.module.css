@@ -257,8 +257,7 @@
 }
 
 .prose a:not([href]):global(.ren-pending-link) {
-  color: var(--accent);
-  opacity: 0.85;
+  color: color-mix(in srgb, var(--accent) 85%, transparent);
 }
 
 .prose :not(pre) > code,

@@ -11,7 +11,7 @@ interface AttachmentKindIconProps {
 }
 
 export function AttachmentKindIcon(props: AttachmentKindIconProps) {
-  const stroke = () => (props.size >= 17 ? 2 : 1.85);
+  const stroke = () => (props.size <= 12 || props.size >= 17 ? 2 : 1.85);
   return (
     <Switch>
       <Match when={props.kind === "image"}>

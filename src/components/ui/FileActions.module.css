@@ -16,8 +16,8 @@
 }
 
 .pathButton > :last-child {
-  opacity: 0.7;
-  transition: opacity var(--dur-press) ease;
+  color: var(--text-muted);
+  transition: color var(--dur-press) ease;
 }
 
 .pathCopied {
@@ -25,7 +25,6 @@
 }
 
 .pathCopied > :last-child {
-  opacity: 1;
   color: var(--success);
 }
 
@@ -34,8 +33,8 @@
     color: var(--text-secondary);
   }
 
-  .pathButton:hover > :last-child {
-    opacity: 1;
+  .pathButton:not(.pathCopied):hover > :last-child {
+    color: var(--text-primary);
   }
 }
 

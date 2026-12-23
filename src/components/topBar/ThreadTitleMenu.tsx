@@ -69,7 +69,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
           <Show when={props.hostLabel}>
             {(host) => <AccountTag label={host()} class={styles.hostTag} />}
           </Show>
-          <ChevronDown size={14} strokeWidth={1.85} class={styles.chevron} />
+          <ChevronDown size={14} strokeWidth={1.85} class={styles.chevron} aria-hidden="true" />
         </>
       }
     >

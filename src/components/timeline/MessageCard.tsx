@@ -150,7 +150,7 @@ export function MessageCard(props: {
                   data-thread-card=""
                   data-host-id=""
                   aria-label={`Peek ${peek().label}`}
-                  data-tooltip={`Peek ${peek().label}`}
+                  data-tooltip="Peek"
                 />
               )}
             </Match>

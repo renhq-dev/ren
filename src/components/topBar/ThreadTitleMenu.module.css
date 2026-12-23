@@ -126,14 +126,23 @@
   }
 }
 
+.chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform var(--dur-press) var(--ease-out);
+}
+
+.trigger[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .titleIn,
   .titleOut {
     animation: none;
   }
-}
 
-.chevron {
-  flex-shrink: 0;
-  color: var(--text-muted);
+  .chevron {
+    transition: none;
+  }
 }

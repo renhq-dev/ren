@@ -5,24 +5,20 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted);
-  opacity: 0.45;
-  transition:
-    color var(--dur-press) ease,
-    opacity var(--dur-press) ease;
+  color: color-mix(in srgb, var(--text-muted) 45%, transparent);
+  transition: color var(--dur-press) ease;
 }
 
 .iconBadged {
-  opacity: 0.88;
+  color: color-mix(in srgb, var(--text-muted) 88%, transparent);
 }
 
 .iconCompleted {
-  opacity: 0.65;
+  color: color-mix(in srgb, var(--text-muted) 65%, transparent);
 }
 
 @media (any-hover: hover) {
   :global([data-subagent-row]:hover) .icon {
     color: var(--text-primary);
-    opacity: 1;
   }
 }

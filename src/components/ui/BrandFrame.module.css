@@ -17,7 +17,7 @@
   justify-content: center;
   font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, system-ui, sans-serif);
   font-size: calc(var(--lettermark-size) * 11 / 24);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1;
   color: currentColor;
   pointer-events: none;

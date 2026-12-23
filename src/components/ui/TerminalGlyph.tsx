@@ -4,9 +4,10 @@ import { TerminalDot } from "./TerminalDot";
 import styles from "./TerminalGlyph.module.css";
 
 export function TerminalGlyph(props: { badge: boolean; size: number }) {
+  const stroke = () => (props.size >= 20 ? 1.75 : props.size <= 12 || props.size >= 17 ? 2 : 1.85);
   return (
     <span class={styles.glyph} aria-hidden="true">
-      <Terminal size={props.size} strokeWidth={1.85} />
+      <Terminal size={props.size} strokeWidth={stroke()} />
       <Show when={props.badge}>
         <span class={styles.badge}>
           <TerminalDot />
