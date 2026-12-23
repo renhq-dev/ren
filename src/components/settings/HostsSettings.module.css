@@ -36,7 +36,7 @@
 
 .stateText {
   flex-shrink: 0;
-  color: var(--text-muted-raised);
+  color: var(--row-muted, var(--text-muted-raised));
   white-space: nowrap;
 }
 

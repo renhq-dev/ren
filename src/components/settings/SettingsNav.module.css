@@ -77,7 +77,7 @@
 
 .hostOffline {
   flex-shrink: 0;
-  color: var(--text-muted);
+  color: var(--row-muted, var(--text-muted));
   white-space: nowrap;
 }
 

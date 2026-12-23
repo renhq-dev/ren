@@ -101,7 +101,7 @@ button.railRowMain::after {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 400;
-  color: var(--text-muted);
+  color: var(--row-muted, var(--text-muted));
 }
 
 .hostTag {

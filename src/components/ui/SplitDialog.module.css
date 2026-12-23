@@ -284,6 +284,7 @@
   @media (any-hover: hover) {
     .railRow:hover:where(:not(:disabled, [aria-disabled="true"])),
     .railRowWrap:hover:where(:not(:has(> :first-child:is(:disabled, [aria-disabled="true"])))) {
+      --row-muted: var(--text-muted-raised);
       color: var(--text-primary);
     }
 
@@ -306,6 +307,7 @@
   }
 
   .railRowActive {
+    --row-muted: var(--text-secondary);
     background: var(--bg-active);
     box-shadow: var(--row-edge, none);
     color: var(--text-primary);
@@ -313,6 +315,7 @@
 
   @media (any-hover: hover) {
     .railRowActive:hover {
+      --row-muted: var(--text-secondary);
       background: var(--bg-active);
     }
   }
@@ -324,6 +327,7 @@
 
   .railRow:active:not(:disabled, [aria-disabled="true"]),
   .railRowWrap:has(> :first-child:active:not(:disabled, [aria-disabled="true"])) {
+    --row-muted: var(--text-secondary);
     background: var(--bg-active);
     color: var(--text-primary);
     transition-duration: var(--dur-press-in);
@@ -331,6 +335,7 @@
 
   .railRow.railRowActive:active:not(:disabled, [aria-disabled="true"]),
   .railRowWrap.railRowActive:has(> :first-child:active:not(:disabled, [aria-disabled="true"])) {
+    --row-muted: var(--text-secondary);
     background: var(--bg-surface-3);
     transition-duration: var(--dur-press-in);
   }

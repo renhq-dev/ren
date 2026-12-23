@@ -173,6 +173,11 @@
       background: var(--bg-control);
     }
 
+    .groupCard > :is(button, a).row:hover:not(:disabled, [aria-disabled="true"]),
+    .groupCard > .row:has(> button:first-child:hover:not(:disabled, [aria-disabled="true"])) {
+      --row-muted: var(--text-secondary);
+    }
+
     .groupCard
       > :is(button, a).row:hover:not(:disabled, [aria-disabled="true"])
       :is(.subtitle, .state),
@@ -184,9 +189,14 @@
   }
 
   .groupCard > :is(button, a).row:active:not(:disabled, [aria-disabled="true"]) {
+    --row-muted: var(--text-secondary);
     transform: none;
     background: var(--bg-active);
     transition-duration: var(--dur-press-in);
+  }
+
+  .groupCard > .row:has(> button:first-child:active:not(:disabled, [aria-disabled="true"])) {
+    --row-muted: var(--text-secondary);
   }
 
   .groupCard

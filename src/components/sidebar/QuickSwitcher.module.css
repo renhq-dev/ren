@@ -167,10 +167,14 @@
     :is(.detail, .shortId, .historyMeta, .historyReason) {
     color: var(--text-muted-raised);
   }
+
+  .row:hover:not(:disabled, [aria-disabled="true"]) .shortcut {
+    color: var(--text-secondary);
+  }
 }
 
 .row:active:not(:disabled, [aria-disabled="true"])
-  :is(.detail, .shortId, .historyMeta, .historyReason) {
+  :is(.detail, .shortId, .historyMeta, .historyReason, .shortcut) {
   color: var(--text-secondary);
 }
 
