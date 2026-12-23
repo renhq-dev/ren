@@ -144,6 +144,7 @@ These keep their `paseo` names, because something outside this fork reads them o
   - A Claude workflow row is named after its script (`workflow_name`) and keeps the summary as its first message, and its result is read from output files up to 16 MiB, because large runs pass upstream's 1 MiB and showed no result (`providers/claude/subagents/`). Claude and OpenCode subagent subtitles show a million tokens or more as `M`.
   - `listCommands` on an idle thread with a saved model uses its saved settings instead of starting its provider (`loadAgentCommands` in `ren/session/list-commands.ts`).
   - Subscriptions to a stored thread that isn't loaded settle when its background work clears (`agent/agent-subscriptions/internal/observation.ts`).
+  - `readAgentBackgroundWork` returns `[]` instead of throwing when a visible agent has no background work summary, matching `forwardBackgroundWork` without loading stored agents (`session.ts`).
 - **Changed in vendored packages (drafts, git, and terminals):**
   - A checkout comparison starts over, up to three times in total, when a listed file is deleted before it is read. The last try leaves out untracked files that vanished, because a test run or build that keeps writing temporary files makes every listing stale (`server/diff/git.ts`).
   - `path.inspect.request` reports whether a path exists, is a directory, and its Git branch (`server/path-inspection.ts`).

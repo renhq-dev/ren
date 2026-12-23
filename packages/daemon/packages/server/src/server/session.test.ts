@@ -47,6 +47,7 @@ import {
 import { OWNER_PERMISSIONS, type DaemonPermission } from "./authorization/index.js";
 import type { StoredAgentRecord } from "./agent/agent-storage.js";
 import type { AgentManagerEvent } from "./agent/agent-manager.js";
+import { AgentBackgroundWorkStore } from "./agent/background-work/index.js";
 import type { ProviderSnapshotManager } from "./agent/provider-snapshot-manager.js";
 import {
   createPersistedProjectRecord,
@@ -3481,7 +3482,7 @@ test("projects a stored thread's Rewind from the agent manager's stored capabili
   await session.cleanup();
 });
 
-test("reports an unavailable inventory for a stored agent without loading it", async () => {
+test("returns an empty background work inventory for a stored agent without loading it", async () => {
   const messages: SessionOutboundMessage[] = [];
   const resumeAgentFromPersistence = vi.fn();
   const createAgent = vi.fn();
@@ -3520,13 +3521,95 @@ test("reports an unavailable inventory for a stored agent without loading it", a
       requestId: "list-stored",
       agentId: "agent-a",
       items: [],
-      error: "Background work inventory is unavailable",
+      error: null,
     },
   });
   expect(resumeAgentFromPersistence).not.toHaveBeenCalled();
   expect(createAgent).not.toHaveBeenCalled();
   expect(listAgentBackgroundWork).not.toHaveBeenCalled();
 });
+
+test.each(["live", "dormant"] as const)(
+  "returns an empty background work inventory for a %s agent after daemon background work clears",
+  async (mode) => {
+    const messages: SessionOutboundMessage[] = [];
+    const store = new AgentBackgroundWorkStore();
+    store.setDaemonBackgroundWork({
+      agentId: "agent-a",
+      namespace: "heartbeat",
+      id: "heartbeat-a",
+      kind: "heartbeat",
+      description: "Check progress",
+      startedAt: "2026-10-06T10:00:00.000Z",
+      countsAsRunning: false,
+      stop: async () => {},
+    });
+    const listAgentBackgroundWork = vi.fn((agentId: string) => store.list(agentId));
+    const record =
+      mode === "dormant"
+        ? createStoredAgentRecord({ id: "agent-a", cwd: "/tmp/repo" })
+        : undefined;
+    const session = createSessionForTest({
+      messages,
+      permissions: ["workspace.read", "workspace.write", "automation.manage"],
+      agentManager: {
+        getAgent: () => (mode === "live" ? { id: "agent-a" } : undefined),
+        getAgentBackgroundWorkSummary: (agentId: string) => store.summary(agentId),
+        listAgentBackgroundWork,
+      },
+      agentStorage: { get: async () => record },
+    });
+
+    await session.handleMessage({
+      type: "agent.background_work.list.request",
+      agentId: "agent-a",
+      requestId: "list-before-clear",
+    });
+
+    expect(messages).toContainEqual({
+      type: "agent.background_work.list.response",
+      payload: {
+        requestId: "list-before-clear",
+        agentId: "agent-a",
+        items: [
+          expect.objectContaining({
+            id: "heartbeat:heartbeat-a",
+            kind: "heartbeat",
+            description: "Check progress",
+            canStop: true,
+          }),
+        ],
+        error: null,
+      },
+    });
+    expect(listAgentBackgroundWork).toHaveBeenCalledTimes(1);
+
+    store.removeDaemonBackgroundWork({
+      agentId: "agent-a",
+      namespace: "heartbeat",
+      id: "heartbeat-a",
+    });
+    expect(store.summary("agent-a")).toBeUndefined();
+
+    await session.handleMessage({
+      type: "agent.background_work.list.request",
+      agentId: "agent-a",
+      requestId: "list-after-clear",
+    });
+
+    expect(messages).toContainEqual({
+      type: "agent.background_work.list.response",
+      payload: {
+        requestId: "list-after-clear",
+        agentId: "agent-a",
+        items: [],
+        error: null,
+      },
+    });
+    expect(listAgentBackgroundWork).toHaveBeenCalledTimes(1);
+    await session.cleanup();
+  },
+);
 
 describe("resume_agent_request for a thread that is already active", () => {
   const handle = { provider: "claude", sessionId: "session-a" };

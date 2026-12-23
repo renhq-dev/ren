@@ -8127,7 +8127,7 @@ export class Session {
     const target = await this.resolveVisibleAgent(agentId);
     if ("error" in target) throw new Error(target.error);
     if (!this.agentManager.getAgentBackgroundWorkSummary(agentId)) {
-      throw new Error("Background work inventory is unavailable");
+      return [];
     }
     return this.projectBackgroundWorkItems(this.agentManager.listAgentBackgroundWork(agentId));
   }

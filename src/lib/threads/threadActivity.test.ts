@@ -2,6 +2,7 @@ import { createRoot, createSignal } from "solid-js";
 import { expect, it, vi } from "vitest";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import type { RenDaemonClient } from "../daemon/daemon";
+import type { SidebarNode } from "../sidebar/sidebar";
 import { createThreadActivityStore } from "./threadActivity";
 
 it("follows one thread's background work and shows its last known items at once on return", () => {
@@ -63,6 +64,102 @@ it("follows one thread's background work and shows its last known items at once 
   expect([stop.mock.calls.length, store.stoppingIds()]).toEqual([0, {}]);
   void store.stopWork("b", item);
   expect([ref.mock.calls, stop.mock.calls]).toEqual([[["b"]], [[item]]]);
+  dispose();
+  expect(subs.every((sub) => vi.mocked(sub.release).mock.calls.length === 1)).toBe(true);
+});
+
+it("clears stale cached background work on return when the node reports none without reacting to live node updates", () => {
+  const subs: {
+    threadId: string;
+    emit: (items: RenAgentBackgroundWorkItem[]) => void;
+    release: () => void;
+  }[] = [];
+  const client = {
+    agents: { ref: vi.fn() },
+    subscribeBackgroundWork: (
+      threadId: string,
+      emit: (items: RenAgentBackgroundWorkItem[]) => void,
+    ) => {
+      const release = vi.fn();
+      subs.push({ threadId, emit, release });
+      return release;
+    },
+  } as unknown as RenDaemonClient;
+  const nodeWith = (id: string, count: number | undefined): SidebarNode =>
+    ({
+      thread: {
+        id,
+        backgroundWork: count === undefined ? undefined : { count },
+      },
+      children: [],
+    }) as unknown as SidebarNode;
+
+  const { store, setThreadId, setNodes, dispose } = createRoot((d) => {
+    const [threadId, setThreadId] = createSignal("stale-undef");
+    const [nodes, setNodes] = createSignal<Record<string, SidebarNode | null>>({
+      "stale-undef": nodeWith("stale-undef", 1),
+      "stale-zero": nodeWith("stale-zero", 1),
+      "active-cached": nodeWith("active-cached", 1),
+      "null-node": null,
+      other: nodeWith("other", undefined),
+    });
+    const store = createThreadActivityStore({
+      client: () => client,
+      clientEpoch: () => 1,
+      threadId,
+      node: () => nodes()[threadId()] ?? null,
+      findNode: () => undefined,
+      primaryHostId: () => null,
+      hostLabelFor: () => null,
+      harnessSubagents: () => [],
+    });
+    return { store, setThreadId, setNodes, dispose: d };
+  });
+  const shown = () => store.bgItems().map((item) => item.id);
+
+  subs[0].emit([{ id: "heartbeat:1" } as RenAgentBackgroundWorkItem]);
+  expect(shown()).toEqual(["heartbeat:1"]);
+
+  setThreadId("stale-zero");
+  subs[1].emit([{ id: "heartbeat:2" } as RenAgentBackgroundWorkItem]);
+
+  setThreadId("active-cached");
+  subs[2].emit([{ id: "heartbeat:3" } as RenAgentBackgroundWorkItem]);
+
+  setThreadId("null-node");
+  subs[3].emit([{ id: "heartbeat:4" } as RenAgentBackgroundWorkItem]);
+
+  setThreadId("other");
+  setNodes((prev) => ({
+    ...prev,
+    "stale-undef": nodeWith("stale-undef", undefined),
+    "stale-zero": nodeWith("stale-zero", 0),
+  }));
+
+  setThreadId("stale-undef");
+  expect([shown(), store.bgKnown()]).toEqual([[], true]);
+
+  setThreadId("stale-zero");
+  expect([shown(), store.bgKnown()]).toEqual([[], true]);
+
+  setThreadId("active-cached");
+  expect([shown(), store.bgKnown()]).toEqual([["heartbeat:3"], true]);
+
+  setThreadId("null-node");
+  expect([shown(), store.bgKnown()]).toEqual([["heartbeat:4"], true]);
+
+  const subsBeforeLiveUpdate = subs.length;
+  setThreadId("stale-undef");
+  const liveSub = subs[subs.length - 1];
+  liveSub.emit([{ id: "heartbeat:new" } as RenAgentBackgroundWorkItem]);
+  expect(shown()).toEqual(["heartbeat:new"]);
+
+  setNodes((prev) => ({
+    ...prev,
+    "stale-undef": nodeWith("stale-undef", 0),
+  }));
+  expect([shown(), subs.length]).toEqual([["heartbeat:new"], subsBeforeLiveUpdate + 1]);
+
   dispose();
   expect(subs.every((sub) => vi.mocked(sub.release).mock.calls.length === 1)).toBe(true);
 });

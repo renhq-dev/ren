@@ -1,4 +1,12 @@
-import { batch, createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import {
   resolveWaitingPeers,
@@ -81,7 +89,12 @@ export function createThreadActivityStore(
     const client = options.client();
     void options.clientEpoch();
     const threadId = options.threadId();
-    const cached = threadId ? bgWorkCache.get(threadId) : undefined;
+    const node = untrack(options.node);
+    let cached = threadId ? bgWorkCache.get(threadId) : undefined;
+    if (threadId && cached?.length && node && !node.thread.backgroundWork?.count) {
+      cached = [];
+      bgWorkCache.set(threadId, cached);
+    }
     batch(() => {
       setBgItems(cached ?? []);
       setBgKnownId(cached || !client ? threadId : null);
