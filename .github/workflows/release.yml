@@ -170,6 +170,42 @@ jobs:
           fi
           rm -rf "$HOME/.appstoreconnect/private_keys"
 
+  ios-testflight-distribute:
+    needs: ios-testflight
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Write the App Store Connect API key
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          dir="$RUNNER_TEMP/private_keys"
+          mkdir -p "$dir"
+          key="$dir/AuthKey_$APPLE_API_KEY.p8"
+          printf '%s' "$APPLE_API_KEY_P8" | base64 --decode > "$key"
+          chmod 600 "$key"
+          echo "APPLE_API_KEY_PATH=$key" >> "$GITHUB_ENV"
+      - name: Attach to Public Beta and submit for Beta App Review
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          bundle_id="$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["identifier"])')"
+          python3 -I scripts/asc_build.py distribute \
+            "$APPLE_API_KEY_PATH" "$APPLE_API_KEY" "$APPLE_API_ISSUER" \
+            "$bundle_id" "$version" "$GITHUB_RUN_NUMBER" "Public Beta"
+      - name: Remove the App Store Connect API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/private_keys"
+
   npm-publish:
     needs: macos-release
     runs-on: ubuntu-latest

@@ -453,4 +453,99 @@ describe("scripts/asc_build.py", () => {
     );
     expect(stdout.trim().split("\n")).toEqual(["1", "3", "rejected"]);
   });
+
+  it("finds app IDs and external TestFlight groups while ignoring internal groups", async () => {
+    const { stdout } = await python(
+      [
+        "import asc_build",
+        "def fake(method, path, query=None, body=None):",
+        '    if path == "/v1/apps":',
+        '        return {"data": [{"id": "app-1"}]}',
+        '    return {"data": [',
+        '        {"id": "grp-int", "attributes": {"name": "Public Beta", "isInternalGroup": True}},',
+        '        {"id": "grp-ext", "attributes": {"name": "Public Beta", "isInternalGroup": False}},',
+        "    ]}",
+        'print(asc_build.find_app_id(fake, "dev.renhq.ren"))',
+        'print(asc_build.find_external_group_id(fake, "app-1", "Public Beta"))',
+        "try:",
+        '    asc_build.find_external_group_id(fake, "app-1", "Missing")',
+        "except ValueError:",
+        '    print("missing-group")',
+      ].join("\n"),
+    );
+    expect(stdout.trim().split("\n")).toEqual(["app-1", "grp-ext", "missing-group"]);
+  });
+
+  it("polls until a build becomes VALID, refreshes tokens per poll, retries transient HTTP errors, and fails fast on FAILED uploads or builds", async () => {
+    const { stdout } = await python(
+      [
+        "import urllib.error, asc_build",
+        "clock = [0]",
+        "sleeps = []",
+        "polls = [0]",
+        "def sleep(dt):",
+        "    sleeps.append(dt)",
+        "    clock[0] += dt",
+        "def make_poll():",
+        "    polls[0] += 1",
+        "    n = polls[0]",
+        "    def req(method, path, query=None, body=None):",
+        "        if n == 1:",
+        '            if path == "/v1/builds": return {"data": []}',
+        '            return {"data": [{"attributes": {"cfBundleShortVersionString": "0.1.0", "cfBundleVersion": "1", "state": {"state": "PROCESSING"}}}]}',
+        "        if n == 2:",
+        '            raise urllib.error.HTTPError("u", 503, "unavailable", {}, None)',
+        "        if n == 3:",
+        '            return {"data": [{"id": "b-1", "attributes": {"processingState": "PROCESSING"}}]}',
+        '        return {"data": [{"id": "b-1", "attributes": {"processingState": "VALID"}}]}',
+        "    return req",
+        'bid = asc_build.wait_for_valid_build(make_poll, "app-1", "0.1.0", "1", timeout_sec=300, interval_sec=60, now=lambda: clock[0], sleep=sleep)',
+        "print(bid, polls[0], sleeps)",
+        "def failed_upload():",
+        "    def req(method, path, query=None, body=None):",
+        '        if path == "/v1/builds": return {"data": []}',
+        '        return {"data": [{"attributes": {"cfBundleShortVersionString": "0.1.0", "cfBundleVersion": "1", "state": {"state": "FAILED"}}}]}',
+        "    return req",
+        "try:",
+        '    asc_build.wait_for_valid_build(failed_upload, "app-1", "0.1.0", "1", timeout_sec=60, interval_sec=10, now=lambda: 0, sleep=lambda _: None)',
+        "except RuntimeError:",
+        '    print("upload-failed")',
+        "def invalid_build():",
+        '    return lambda m, p, query=None, body=None: {"data": [{"id": "b-2", "attributes": {"processingState": "INVALID"}}]}',
+        "try:",
+        '    asc_build.wait_for_valid_build(invalid_build, "app-1", "0.1.0", "1", timeout_sec=60, interval_sec=10, now=lambda: 0, sleep=lambda _: None)',
+        "except RuntimeError:",
+        '    print("build-invalid")',
+      ].join("\n"),
+    );
+    expect(stdout.trim().split("\n")).toEqual([
+      "b-1 4 [60, 60, 60]",
+      "upload-failed",
+      "build-invalid",
+    ]);
+  });
+
+  it("attaches a build to the external group and treats HTTP 409 on review submission as already submitted", async () => {
+    const { stdout } = await python(
+      [
+        "import urllib.error, asc_build",
+        "calls = []",
+        "def req_ok(method, path, query=None, body=None):",
+        "    calls.append((method, path, body))",
+        "    return None",
+        'print(asc_build.distribute_build(req_ok, "b-1", "grp-1"))',
+        "print(len(calls), calls[0][1], calls[1][1])",
+        "def req_conflict(method, path, query=None, body=None):",
+        '    if path == "/v1/betaAppReviewSubmissions":',
+        '        raise urllib.error.HTTPError("u", 409, "conflict", {}, None)',
+        "    return None",
+        'print(asc_build.distribute_build(req_conflict, "b-1", "grp-1"))',
+      ].join("\n"),
+    );
+    expect(stdout.trim().split("\n")).toEqual([
+      "submitted",
+      "2 /v1/betaGroups/grp-1/relationships/builds /v1/betaAppReviewSubmissions",
+      "already-submitted",
+    ]);
+  });
 });

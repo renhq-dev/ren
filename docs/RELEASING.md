@@ -40,6 +40,7 @@ Pushing a `v*` tag matching `package.json`'s `version` triggers `.github/workflo
 
 - **`macos-release`:** runs `pnpm run check`, builds Apple silicon `ren.app`, signs and notarizes it, and publishes a GitHub release with `.dmg`, signed `.app.tar.gz`, and `latest.json`. Installed Mac apps fetch `releases/latest/download/latest.json` without credentials, so auto-updates work only while the repo (or mirror) is public.
 - **`ios-testflight`:** builds a signed IPA with build number `GITHUB_RUN_NUMBER` and uploads it to TestFlight.
+- **`ios-testflight-distribute`:** runs on `ubuntu-latest` after `ios-testflight` on tagged releases, waits for App Store Connect to mark the uploaded build `VALID`, attaches it to the `Public Beta` external group, and submits it for Beta App Review (`scripts/asc_build.py distribute`).
 - **`npm-publish`:** runs `pnpm run build` and `node scripts/pack.mjs`, installs both tarballs into a scratch prefix and boots their daemon, then publishes `@renhq/daemon` and `renhq` with `--provenance` through npm Trusted Publishing (OIDC, no token), skipping a version npm already has.
 - **`homebrew-tap`:** hashes the release's `ren_<version>_aarch64.dmg`, renders [packaging/homebrew/ren.rb](../packaging/homebrew/ren.rb) into `Casks/ren.rb` in `renhq-dev/homebrew-tap`, and pushes it.
 
@@ -105,7 +106,7 @@ REN_ASC_APP_ID=1234567890
    - **GitHub Release:** confirm `.dmg`, `.app.tar.gz`, and `latest.json` are attached, and paste the `CHANGELOG.md` notes into the release body if needed.
    - **npm:** confirm `npm view renhq version` and `npm view @renhq/daemon version` return `X.Y.Z`.
    - **Homebrew:** confirm `renhq-dev/homebrew-tap` updated `Casks/ren.rb` to `X.Y.Z` with the matching DMG SHA256.
-   - **TestFlight:** App Store Connect's `Internal` group (`hasAccessToAllBuilds: true`) receives the build automatically once Apple finishes processing. Add the processed build to the `Public Beta` external group (and submit for Beta App Review when `X.Y.Z` changes).
+   - **TestFlight:** `ios-testflight-distribute` automatically attaches the processed build to `Public Beta` and submits it for Beta App Review (while `Internal` receives every build automatically).
 
 ## npm Packages and Homebrew
 
