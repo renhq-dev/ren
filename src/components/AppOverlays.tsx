@@ -240,6 +240,7 @@ export function AppOverlays(props: AppOverlaysProps) {
         store={threadDialogs.terminals}
         isMobile={layout.isMobile()}
         signInSession={threadDialogs.pendingSignIn()}
+        onRetrySignIn={threadDialogs.retrySignIn}
         getReturnFocusEl={threadDialogs.terminalReturnFocus}
         onClose={threadDialogs.closeTerminal}
       />

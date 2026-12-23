@@ -89,12 +89,27 @@ const updatable: HarnessDetail = {
 };
 
 describe("HarnessesSettings", () => {
-  it("refreshes on root list only, handles empty list with Add harness, and keeps live updates without remounting", () => {
+  it("refreshes on root list only, handles empty list with Add harness, and keeps live updates without remounting", async () => {
     setHarnessList(null);
     const loading = mount();
     expect(loading.container.querySelector('[aria-label="Refresh harnesses"]')).toBeNull();
     setHarnessList([]);
     expect(loading.container.querySelector("[data-add-harness]")).not.toBeNull();
+    expect(loading.container.querySelector('[data-harness-group="installed"]')).toBeNull();
+    setHarnessList(harnesses.map((h) => ({ ...h, enabled: false })));
+    expect(loading.container.textContent).toContain("Turn on a harness to start threads");
+    expect(loading.container.textContent).toContain("2 harnesses are installed on this host");
+    const refreshBtn = [...loading.container.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Refresh",
+    )!;
+    refreshBtn.click();
+    expect(refresh).toHaveBeenCalledOnce();
+    await vi.waitFor(() =>
+      expect(isDisabled(loading.container.querySelector('[aria-label="Refresh harnesses"]')!)).toBe(
+        false,
+      ),
+    );
+    refresh.mockClear();
     setHarnessList(harnesses);
     loading.click('[aria-label="Refresh harnesses"]');
     expect(refresh).toHaveBeenCalledOnce();

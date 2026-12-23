@@ -165,6 +165,14 @@
     min-width: 0;
   }
 
+  .titleGroup {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-inline);
+    min-width: 0;
+  }
+
   .compact .title {
     font-family: var(--font-sans);
     font-size: var(--text-base);

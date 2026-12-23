@@ -72,7 +72,10 @@ import { createSelectedThread } from "./lib/threads/selectedThread";
 import { createThreadNavigation } from "./lib/threads/threadNavigation";
 import { createThreadAttention } from "./lib/threads/threadAttention";
 import { createLocationGitStore } from "./lib/git/locationGitStore";
-import { createThreadDialogs } from "./lib/threads/threadDialogs";
+import { createThreadDialogs, type SignInAccountRequest } from "./lib/threads/threadDialogs";
+import { buildAccountSignInCommand, getAccountHarnessSpec } from "./lib/harnesses/harnessAccounts";
+import { getHarnessesStore } from "./lib/harnesses/harnessesStore";
+import { formatHarnessLabel } from "./lib/harnesses/models";
 import { selectRecentProjectThreads } from "./lib/threads/newThreadSidebar";
 import { createAppNotices, createInlineNotice } from "./lib/interaction/appNotices";
 import { createAppOverlayStore } from "./lib/interaction/appOverlays";
@@ -485,6 +488,41 @@ export default function App() {
   };
 
   const openSettings = (returnFocusEl: HTMLElement) => settings.openSettings(null, returnFocusEl);
+  const resolveTimelineSignIn = (harnessId: string): SignInAccountRequest | null => {
+    const selectedHostId = hostIdFromKey(daemon.selectedId());
+    if (selectedHostId) return null;
+    const primaryClient = daemon.getClientForHost(null);
+    const harnessesStore = primaryClient ? getHarnessesStore(primaryClient) : null;
+    const clean = harnessId.trim().toLowerCase();
+    const alternate = harnessesStore
+      ?.accounts()
+      .find((entry) => entry.id.trim().toLowerCase() === clean);
+    if (alternate) {
+      if (!alternate.configDir) return null;
+      const command = buildAccountSignInCommand(alternate.parentHarnessId, alternate.configDir);
+      if (!command) return null;
+      return {
+        parentHarnessId: alternate.parentHarnessId,
+        accountId: alternate.id,
+        label: alternate.label,
+        command,
+        homeDir: harnessesStore?.homeDir() ?? null,
+      };
+    }
+    const spec = getAccountHarnessSpec(clean);
+    if (!spec) return null;
+    const configuredDir = harnessesStore?.defaultConfigDirs().get(spec.parentHarnessId) ?? null;
+    const command = configuredDir
+      ? (buildAccountSignInCommand(spec.parentHarnessId, configuredDir) ?? spec.loginCommand)
+      : spec.loginCommand;
+    return {
+      parentHarnessId: spec.parentHarnessId,
+      accountId: spec.parentHarnessId,
+      label: formatHarnessLabel(spec.parentHarnessId),
+      command,
+      homeDir: harnessesStore?.homeDir() ?? null,
+    };
+  };
 
   const forking = () => Boolean(newThread.forkSourceTitle());
   const harnessBlocked = createMemo(() => {
@@ -1284,6 +1322,22 @@ export default function App() {
                                 composer?.restoreMessage(threadId, message)
                               }
                               onFork={navigation.forkThread}
+                              onOpenHarnesses={(harnessId, opener) =>
+                                settings.openSettings(
+                                  harnessId
+                                    ? { tab: "harnesses", page: { harnessId } }
+                                    : "harnesses",
+                                  opener,
+                                  hostIdFromKey(daemon.selectedId()),
+                                )
+                              }
+                              canSignInHarness={(harnessId) =>
+                                resolveTimelineSignIn(harnessId) !== null
+                              }
+                              onSignInHarness={(harnessId) => {
+                                const request = resolveTimelineSignIn(harnessId);
+                                if (request) threadDialogs.startSignIn(request, null);
+                              }}
                               tail={outOfQuotaTail}
                               onTurnStatusChange={(status) => {
                                 const id = daemon.selectedId();

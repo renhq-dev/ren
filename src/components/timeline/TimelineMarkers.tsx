@@ -26,8 +26,10 @@ import {
   resolveSwitchHarnessLabel,
 } from "../../lib/timeline/turns";
 import { AccountTag } from "../ui/AccountTag";
+import { Button } from "../ui/Button";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
+import { EditorialCompactCard, EditorialDiagnostic } from "../ui/EditorialCard";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { ModelIcon } from "../ui/ModelIcon";
 import { createArrival } from "./MessageCard";
@@ -416,6 +418,77 @@ export function TimelineNotice(props: {
           </span>
         )}
       </Show>
+    </div>
+  );
+}
+
+export function TimelineSignInCard(props: {
+  itemKey: string;
+  arrival?: ArrivalMotion | null;
+  harnessLabel: string;
+  accountTag?: string | null;
+  diagnostic: string;
+  as?: "h2" | "h3";
+  onOpenHarnesses?: (opener: HTMLElement) => void;
+  onSignIn?: (opener: HTMLElement) => void;
+}) {
+  const arrival = createArrival(untrack(() => props.arrival));
+  const onOpenHarnesses = createMemo(() => props.onOpenHarnesses);
+  const onSignIn = createMemo(() => props.onSignIn);
+  const tag = createMemo(() =>
+    props.accountTag?.trim() ? <AccountTag label={props.accountTag} /> : undefined,
+  );
+  const detail = createMemo(() =>
+    onSignIn()
+      ? "Sign in again to continue this thread."
+      : "Open Settings › Harnesses to sign in again and continue this thread.",
+  );
+  const hasActions = createMemo(() => Boolean(onOpenHarnesses() || onSignIn()));
+  const actions = createMemo(() =>
+    hasActions() ? (
+      <>
+        <Show when={onOpenHarnesses()}>
+          {(run) => (
+            <Button
+              variant={onSignIn() ? "ghost" : "primary"}
+              size="sm"
+              onClick={(e) => run()(e.currentTarget)}
+            >
+              Open harnesses
+            </Button>
+          )}
+        </Show>
+        <Show when={onSignIn()}>
+          {(run) => (
+            <Button variant="primary" size="sm" onClick={(e) => run()(e.currentTarget)}>
+              Sign in
+            </Button>
+          )}
+        </Show>
+      </>
+    ) : undefined,
+  );
+
+  return (
+    <div
+      class={styles.row}
+      data-timeline-key={props.itemKey}
+      data-sign-in-recovery=""
+      data-arrive={arrival.motion()}
+      onAnimationEnd={arrival.settle}
+      onAnimationCancel={arrival.settle}
+    >
+      <EditorialCompactCard
+        as={props.as ?? "h3"}
+        tone="warn"
+        icon={<KeyRound size={15} strokeWidth={1.85} aria-hidden="true" />}
+        title={`${props.harnessLabel} needs sign-in`}
+        tag={tag()}
+        detail={detail()}
+        actions={actions()}
+      >
+        <EditorialDiagnostic>{props.diagnostic}</EditorialDiagnostic>
+      </EditorialCompactCard>
     </div>
   );
 }

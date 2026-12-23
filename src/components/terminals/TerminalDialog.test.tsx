@@ -149,6 +149,7 @@ function openDialog(
     retryList() {},
   } as unknown as TerminalsStore;
   const onClose = vi.fn();
+  const onRetrySignIn = vi.fn();
   dispose = render(
     () => (
       <>
@@ -158,6 +159,7 @@ function openDialog(
           signInSession={
             signIn ? { parentHarnessId: "claude", accountId: "claude-work", label: "Work" } : null
           }
+          onRetrySignIn={onRetrySignIn}
           onClose={onClose}
         />
         <NameDialogHost sheet={extra?.isMobile ?? false} />
@@ -177,6 +179,7 @@ function openDialog(
     setActive,
     setOnlineHosts,
     onClose,
+    onRetrySignIn,
   };
 }
 
@@ -230,11 +233,29 @@ describe("TerminalDialog loading", () => {
 describe("TerminalDialog behavior", () => {
   beforeAll(loadPanel);
 
-  it("hides rail controls in sign-in mode and dismisses action errors via ×", () => {
+  it("hides rail controls in sign-in mode, retries failed sign-in terminal, and dismisses action errors via ×", () => {
     const signIn = openDialog(true, "t1");
     expect(signIn.dialog.querySelector('[data-tooltip="Toggle terminal list"]')).toBeNull();
     signIn.dialog.querySelector<HTMLButtonElement>('button[aria-label="Close sign-in"]')!.click();
     expect(signIn.onClose).toHaveBeenCalledTimes(1);
+    dispose?.();
+
+    const failedSignIn = openDialog(true, null, {
+      actionError: "Couldn't find a directory to start sign-in.",
+    });
+    const failureCard = failedSignIn.dialog.querySelector("[data-sign-in-failure]")!;
+    expect(failureCard.textContent).toContain("Couldn't start sign-in terminal");
+    expect(failureCard.textContent).toContain("Couldn't find a directory to start sign-in.");
+    const retryBtn = [...failureCard.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Try again",
+    )!;
+    retryBtn.click();
+    expect(failedSignIn.onRetrySignIn).toHaveBeenCalledTimes(1);
+    const closeBtn = [...failureCard.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Close",
+    )!;
+    closeBtn.click();
+    expect(failedSignIn.onClose).toHaveBeenCalledTimes(1);
     dispose?.();
 
     const errored = openDialog(false, null, { actionError: "Couldn't stop the terminal." });

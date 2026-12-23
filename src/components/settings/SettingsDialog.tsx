@@ -149,6 +149,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const pageName = () =>
     props.tab === "general" ? "general settings" : settingsTabLabel(props.tab).toLowerCase();
   const isRemoteHost = () => Boolean(props.hostScope?.isRemote);
+  const remoteHostLabel = createMemo(() => {
+    const scope = props.hostScope;
+    if (!scope?.isRemote) return null;
+    return scope.options.find((opt) => opt.value === scope.value)?.label ?? null;
+  });
   const schedulesStore = () => schedulesStores().get(hostScopeKey()) ?? null;
   let contentEl: HTMLDivElement | undefined;
   let headerEl: HTMLDivElement | undefined;
@@ -525,6 +530,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                             <HarnessesSettings
                               client={props.client}
                               connected={props.connected}
+                              hostLabel={remoteHostLabel()}
                               accounts={props.alternateAccounts}
                               usageReports={isRemoteHost() ? [] : props.usageReports}
                               apiKeys={isRemoteHost() ? undefined : props.apiKeys}

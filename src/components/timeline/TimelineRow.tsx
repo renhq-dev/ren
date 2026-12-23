@@ -42,14 +42,24 @@ import {
   type RewindMode,
 } from "../../lib/threads/threadActions";
 import { userVideoSrc, type TimelineItem, type UserFileRef } from "../../lib/timeline/timeline";
-import { parseTurnFailure } from "../../lib/usage/turnFailure";
+import {
+  formatTurnFailureDiagnostic,
+  isSignInTurnFailure,
+  parseTurnFailure,
+} from "../../lib/usage/turnFailure";
 import { provideContextMenu } from "../ui/ContextMenu";
 import { ThreadLink } from "../ui/ThreadLink";
 import { CodeBlock } from "./CodeBlock";
 import { Markdown } from "../ui/Markdown";
 import { createArrival } from "./MessageCard";
 import { ThreadMessageCard } from "./ThreadMessageCard";
-import { ApiKeyRule, CompactionRule, HarnessSwitchRule, TimelineNotice } from "./TimelineMarkers";
+import {
+  ApiKeyRule,
+  CompactionRule,
+  HarnessSwitchRule,
+  TimelineNotice,
+  TimelineSignInCard,
+} from "./TimelineMarkers";
 import {
   StandaloneImage,
   StandaloneVideo,
@@ -87,6 +97,9 @@ interface TimelineRowProps {
   onRewind?: (item: TimelineItem, preview: string) => void;
   forkBlocked?: string | null;
   onFork?: (boundary: ForkBoundary) => Promise<void>;
+  onOpenHarnesses?: (harnessId: string | null, opener: HTMLElement) => void;
+  onSignInHarness?: (harnessId: string, opener: HTMLElement) => void;
+  canSignInHarness?: (harnessId: string) => boolean;
 }
 
 type MessageMenuBuilder = (
@@ -359,15 +372,41 @@ export function TimelineRow(props: TimelineRowProps) {
     return boundary ? () => onFork(boundary) : undefined;
   };
   const harnessScope = useContext(HarnessScopeContext);
-  const parentHarnessByAccountId = createMemo(
-    () =>
-      resolveHarnessIdentity(null, harnessScope?.catalog(), harnessScope?.alternateAccounts?.())
-        .parentHarnessByAccountId,
+  const currentThread = createMemo(() =>
+    props.threadId ? (props.threads?.find((t) => t.id === props.threadId) ?? null) : null,
   );
+  const harnessIdentity = createMemo(() =>
+    resolveHarnessIdentity(
+      currentThread()?.provider,
+      harnessScope?.catalog(),
+      harnessScope?.alternateAccounts?.(),
+    ),
+  );
+  const parentHarnessByAccountId = createMemo(() => harnessIdentity().parentHarnessByAccountId);
   const fork = createForkRun();
   const failure = createMemo(() =>
     item().type === "assistant_message" ? parseTurnFailure(item().text) : null,
   );
+  const signInFailure = createMemo(() => {
+    const failed = failure();
+    return failed && isSignInTurnFailure(failed) ? failed : null;
+  });
+  const onOpenHarnesses = createMemo(() => props.onOpenHarnesses);
+  const onSignInHarness = createMemo(() => props.onSignInHarness);
+  const canSignInHarness = createMemo(() => props.canSignInHarness);
+  const openSignInHarnesses = createMemo(() => {
+    const open = onOpenHarnesses();
+    if (!open) return undefined;
+    const targetId = harnessIdentity().parentId || null;
+    return (opener: HTMLElement) => open(targetId, opener);
+  });
+  const startSignIn = createMemo(() => {
+    const signIn = onSignInHarness();
+    const harnessId = harnessIdentity().id;
+    const canSignIn = canSignInHarness();
+    if (!signIn || !harnessId || (canSignIn && !canSignIn(harnessId))) return undefined;
+    return (opener: HTMLElement) => signIn(harnessId, opener);
+  });
   const messageMenu: MessageMenuBuilder = (text, canFork, rewind) => {
     const forkNow = canFork && !fork.forking() ? forkAction() : undefined;
     return messageMenuItems({
@@ -394,6 +433,19 @@ export function TimelineRow(props: TimelineRowProps) {
       </Match>
       <Match when={item().type === "user_message"}>
         <UserMessageRow row={props} fork={fork} forkAction={forkAction} messageMenu={messageMenu} />
+      </Match>
+      <Match when={signInFailure()}>
+        {(failed) => (
+          <TimelineSignInCard
+            itemKey={item().key}
+            arrival={props.arrival}
+            harnessLabel={harnessIdentity().baseLabel || "Harness"}
+            accountTag={harnessIdentity().accountTag}
+            diagnostic={formatTurnFailureDiagnostic(failed())}
+            onOpenHarnesses={openSignInHarnesses()}
+            onSignIn={startSignIn()}
+          />
+        )}
       </Match>
       <Match when={failure()}>
         {(failed) => (

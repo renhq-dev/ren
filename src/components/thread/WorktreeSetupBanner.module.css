@@ -9,6 +9,113 @@
   pointer-events: none;
 }
 
+.wrapInline {
+  position: static;
+  top: auto;
+  left: auto;
+  right: auto;
+  z-index: auto;
+  width: 100%;
+  pointer-events: auto;
+}
+
+.cardFrame {
+  --setup-glyph-w: 14px;
+  --setup-gap: var(--space-2);
+  width: 100%;
+  max-width: min(560px, 100%);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    transform var(--dur-exit) var(--ease-out),
+    opacity var(--dur-exit) var(--ease-exit);
+}
+
+.cardFrame[data-state="open"] {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  transition:
+    transform var(--dur-popover) var(--ease-out),
+    opacity var(--dur-popover) var(--ease-out);
+}
+
+.cardFrame[data-state="open"]:not([data-enter]) {
+  transition: none;
+}
+
+.card {
+  box-shadow: var(--shadow-floating-drop);
+}
+
+.wrapInline .cardFrame {
+  max-width: 100%;
+}
+
+.wrapInline .card {
+  box-shadow: none;
+}
+
+.sourceBadge {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+  color: var(--text-primary);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.exitBadge {
+  color: var(--danger-text);
+}
+
+.blockedCommands {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  list-style: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+}
+
+.blockedCommand {
+  min-width: 0;
+}
+
+.cardError {
+  margin: 0;
+  color: var(--danger-text);
+  overflow-wrap: anywhere;
+}
+
+.cardLogDisclosure {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cardLog {
+  composes: body from "../../styles/scroll.module.css";
+  touch-action: pan-y;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-2);
+  max-height: min(220px, calc(var(--vv-height, 100dvh) * 0.35));
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+}
+
+.logToggle {
+  margin-inline-start: calc(-1 * var(--button-pad-x, 12px));
+}
+
 .banner {
   composes: onGlass from "../../styles/material.module.css";
   composes: glassSmoked from "../../styles/material.module.css";
@@ -256,6 +363,11 @@
   .header {
     min-height: 44px;
   }
+
+  .logToggle {
+    min-height: 44px;
+    padding-inline: var(--space-3);
+  }
 }
 
 @media (max-width: 480px) {
@@ -276,7 +388,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .banner,
-  .banner[data-state="open"] {
+  .banner[data-state="open"],
+  .cardFrame,
+  .cardFrame[data-state="open"] {
     transform: none;
   }
 }

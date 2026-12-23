@@ -51,16 +51,19 @@ describe("describeWorktreeSetup", () => {
     const commands = [command(1, "completed"), command(2, "running")];
     expect(describeWorktreeSetup(snap("running", commands), idle)).toMatchObject({
       detail: "step 2",
+      badge: null,
       rerunLabel: null,
     });
     const failed = snap("failed", [command(1, "completed"), command(2, "failed")]);
     expect(describeWorktreeSetup(failed, idle)).toMatchObject({
-      detail: "step 2",
+      title: "Worktree setup failed",
+      badge: "Exit 1",
+      detail: "Stopped while running step 2.",
       rerunLabel: "Rerun setup",
     });
   });
 
-  it("says whose code blocked setup", () => {
+  it("says whose code blocked setup with fork repo and PR number", () => {
     const blockedSource = {
       kind: "change_request",
       forge: "github",
@@ -68,7 +71,9 @@ describe("describeWorktreeSetup", () => {
       headRepository: "fork/ren",
     } as const;
     expect(describeWorktreeSetup(snap("blocked", [], { blockedSource }), idle)).toMatchObject({
-      detail: "Code from fork/ren",
+      title: "Setup didn't run",
+      badge: "fork/ren #3",
+      detail: "Automatic setup doesn't run on external forks until you confirm.",
       rerunLabel: "Run setup",
     });
   });

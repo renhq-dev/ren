@@ -269,6 +269,7 @@ const QUEUE_COUNTS = [
 const SETUP_BANNER = {
   status: "running" as const,
   title: "Setting up worktree",
+  badge: null,
   detail: "pnpm install",
   commands: [
     {

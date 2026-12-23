@@ -49,6 +49,9 @@ interface TimelineBlocksProps {
   rewindBlocked: string | null;
   onRewind?: (item: TimelineItem, preview: string) => void;
   onFork?: (boundary: ForkBoundary) => Promise<void>;
+  onOpenHarnesses?: (harnessId: string | null, opener: HTMLElement) => void;
+  onSignInHarness?: (harnessId: string, opener: HTMLElement) => void;
+  canSignInHarness?: (harnessId: string) => boolean;
 }
 
 export function TimelineBlocks(props: TimelineBlocksProps) {
@@ -135,6 +138,9 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                   onRewind={props.onRewind}
                   forkBlocked={forkBlockedReason(props.connState, streaming())}
                   onFork={props.onFork}
+                  onOpenHarnesses={props.onOpenHarnesses}
+                  onSignInHarness={props.onSignInHarness}
+                  canSignInHarness={props.canSignInHarness}
                 />
               )}
             </Show>

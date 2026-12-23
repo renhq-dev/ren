@@ -40,6 +40,7 @@ import { createTerminalViewActions } from "../../lib/terminals/terminalViewActio
 import { touchKeyboardOpen } from "../../lib/platform/viewport";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
+import { EditorialCompactCard, EditorialDiagnostic } from "../ui/EditorialCard";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
@@ -289,6 +290,58 @@ function TerminalListItem(props: TerminalListItemProps) {
   );
 }
 
+export function SignInTerminalFailureCard(props: {
+  label?: string;
+  error: string | null;
+  as?: "h2" | "h3";
+  retrying?: boolean;
+  onClose: () => void;
+  onRetry?: () => void;
+}) {
+  const onClose = createMemo(() => props.onClose);
+  const onRetry = createMemo(() => props.onRetry);
+  const detail = createMemo(() =>
+    props.label
+      ? `The sign-in terminal for ${props.label} didn't start. Try again or close this window.`
+      : "The sign-in terminal didn't start. Try again or close this window.",
+  );
+  const actions = createMemo(() => (
+    <>
+      <Button variant="ghost" size="sm" onClick={() => onClose()()}>
+        Close
+      </Button>
+      <Show when={onRetry()}>
+        {(retry) => (
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={props.retrying}
+            pending={props.retrying}
+            onClick={() => retry()()}
+          >
+            Try again
+          </Button>
+        )}
+      </Show>
+    </>
+  ));
+
+  return (
+    <EditorialCompactCard
+      as={props.as ?? "h3"}
+      tone="danger"
+      icon={<TerminalIcon size={15} strokeWidth={1.85} aria-hidden="true" />}
+      title="Couldn't start sign-in terminal"
+      detail={detail()}
+      actions={actions()}
+    >
+      <Show when={props.error}>
+        {(message) => <EditorialDiagnostic>{message()}</EditorialDiagnostic>}
+      </Show>
+    </EditorialCompactCard>
+  );
+}
+
 const SWITCHER_FIRST: readonly string[] = [
   '[role="menuitemradio"][aria-checked="true"]',
   MENU_ITEMS,
@@ -443,11 +496,17 @@ export default function TerminalView(props: TerminalViewProps) {
               />
             }
           >
-            <MessagePane
-              error
-              title="Couldn't start sign-in terminal"
-              detail={store.actionError() ?? "Close this window and try again."}
-            />
+            {(session) => (
+              <div class={styles.signInFailure} data-sign-in-failure="">
+                <SignInTerminalFailureCard
+                  label={session().label}
+                  error={store.actionError()}
+                  retrying={store.creating()}
+                  onClose={props.onClose}
+                  onRetry={props.onRetrySignIn}
+                />
+              </div>
+            )}
           </Show>
         }
       >

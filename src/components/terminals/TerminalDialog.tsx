@@ -27,6 +27,7 @@ export interface TerminalDialogProps {
   store: TerminalsStore;
   isMobile: boolean;
   signInSession?: TerminalSignInSession | null;
+  onRetrySignIn?: () => void;
   getReturnFocusEl?: () => HTMLElement | null;
   onClose: () => void;
 }

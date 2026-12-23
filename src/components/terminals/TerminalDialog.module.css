@@ -457,6 +457,18 @@ button.railRowMain::after {
   background: var(--bg-surface);
 }
 
+.signInFailure {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+}
+
+.signInFailure > * {
+  max-width: 480px;
+}
+
 .create[aria-expanded="true"],
 .emptyCreate[aria-expanded="true"] {
   background: var(--bg-active);

@@ -1,0 +1,149 @@
+import { createMemo, createRoot, createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  describeWorktreeSetup,
+  type WorktreeSetupSnapshot,
+  type WorktreeSetupStore,
+} from "../../lib/locations/worktreeSetup";
+import { WorktreeSetupBanner } from "./WorktreeSetupBanner";
+
+let dispose: (() => void) | null = null;
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.innerHTML = "";
+});
+
+function mountBanner(initial: WorktreeSetupSnapshot) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  return createRoot((disposeRoot) => {
+    const [snapshot, setSnapshot] = createSignal<WorktreeSetupSnapshot | null>(initial);
+    const [expanded, setExpanded] = createSignal(false);
+    const dismiss = vi.fn(() => setSnapshot(null));
+    const rerun = vi.fn(async () => {});
+    const banner = createMemo(() => describeWorktreeSetup(snapshot(), { reran: false }));
+    const setup: WorktreeSetupStore = {
+      worktreeId: () => "wt-1",
+      banner,
+      starting: () => false,
+      rerunError: () => null,
+      expanded: () => expanded() && Boolean(banner()?.commands.length || banner()?.error),
+      setExpanded,
+      dismiss,
+      rerun,
+    };
+    const disposeRender = render(() => <WorktreeSetupBanner setup={setup} open />, host);
+    dispose = () => {
+      disposeRender();
+      disposeRoot();
+    };
+    const button = (label: string) =>
+      [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null;
+    return { host, button, dismiss, rerun, setSnapshot };
+  });
+}
+
+describe("WorktreeSetupBanner", () => {
+  it("renders blocked as an opaque card with full fork repository and PR number without fabricating commands", () => {
+    const { host, button, rerun, dismiss } = mountBanner({
+      status: "blocked",
+      blockedSource: {
+        kind: "change_request",
+        forge: "github",
+        number: 42,
+        headRepository: "contributor/ren",
+      },
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "pr-42",
+        log: "",
+        commands: [],
+      },
+      error: null,
+    });
+
+    const card = host.querySelector('[data-worktree-setup="blocked"]')!;
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain("Setup didn't run");
+    expect(card.textContent).toContain("contributor/ren #42");
+    expect(card.textContent).toContain("Commands from ren.json");
+    expect(card.querySelectorAll("li")).toHaveLength(0);
+
+    button("Run setup")!.click();
+    expect(rerun).toHaveBeenCalledOnce();
+    button("Dismiss")!.click();
+    expect(dismiss).toHaveBeenCalledOnce();
+  });
+
+  it("renders failed as an opaque card with exit badge, collapsible log toggle, and rerun/dismiss actions", () => {
+    const { host, button, rerun, dismiss } = mountBanner({
+      status: "failed",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat/x",
+        log: "",
+        commands: [
+          {
+            index: 0,
+            command: "pnpm install",
+            cwd: "/w",
+            status: "failed",
+            exitCode: 1,
+            log: "ERR_PNPM_LOCKFILE",
+          },
+        ],
+      },
+      error: null,
+    });
+
+    const card = host.querySelector('[data-worktree-setup="failed"]')!;
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain("Worktree setup failed");
+    expect(card.textContent).toContain("Exit 1");
+    expect(card.textContent).toContain("Stopped while running pnpm install.");
+
+    const toggle = button("Show setup log")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    toggle.click();
+    expect(button("Hide setup log")!.getAttribute("aria-expanded")).toBe("true");
+    expect(card.textContent).toContain("ERR_PNPM_LOCKFILE");
+
+    button("Rerun setup")!.click();
+    expect(rerun).toHaveBeenCalledOnce();
+    button("Dismiss")!.click();
+    expect(dismiss).toHaveBeenCalledOnce();
+  });
+
+  it("keeps running as a quiet Tier C pill without primary setup buttons", () => {
+    const { host, button } = mountBanner({
+      status: "running",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat/x",
+        log: "",
+        commands: [
+          {
+            index: 0,
+            command: "pnpm install",
+            cwd: "/w",
+            status: "running",
+            exitCode: null,
+            log: "",
+          },
+        ],
+      },
+      error: null,
+    });
+
+    const pill = host.querySelector('[data-worktree-setup="running"]')!;
+    expect(pill).not.toBeNull();
+    expect(pill.querySelector('[role="status"]')?.textContent).toContain("Setting up worktree…");
+    expect(button("Run setup")).toBeNull();
+    expect(button("Rerun setup")).toBeNull();
+  });
+});

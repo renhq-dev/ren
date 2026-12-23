@@ -93,6 +93,11 @@ describe("createThreadDialogs", () => {
       null,
     );
     expect(ctx.threadDialogs.pendingSignIn()?.accountId).toBe("claude-alt");
+    expect(ctx.threadDialogs.terminals.actionError()).toBe("Not connected");
+    ctx.threadDialogs.terminals.clearError();
+    expect(ctx.threadDialogs.terminals.actionError()).toBeNull();
+    ctx.threadDialogs.retrySignIn();
+    expect(ctx.threadDialogs.terminals.actionError()).toBe("Not connected");
     ctx.threadDialogs.closeTerminal();
     expect(ctx.threadDialogs.pendingSignIn()).toBeNull();
     expect(onVerifySignIn).toHaveBeenCalledWith({

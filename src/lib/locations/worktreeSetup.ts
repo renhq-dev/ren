@@ -19,6 +19,7 @@ type WorktreeSetupCommand = WorktreeSetupSnapshot["detail"]["commands"][number];
 interface WorktreeSetupBannerState {
   status: WorktreeSetupSnapshot["status"];
   title: string;
+  badge: string | null;
   detail: string | null;
   commands: WorktreeSetupCommand[];
   error: string | null;
@@ -56,6 +57,14 @@ export function cleanSetupLog(log: string | undefined): string {
     .trim();
 }
 
+function formatBlockedSource(source: WorktreeSetupSnapshot["blockedSource"]): string | null {
+  if (!source) return null;
+  const repo = source.headRepository?.trim() || null;
+  const num = typeof source.number === "number" ? `#${source.number}` : null;
+  if (repo && num) return `${repo} ${num}`;
+  return repo ?? num;
+}
+
 export function describeWorktreeSetup(
   snapshot: WorktreeSetupSnapshot | null,
   context: { reran: boolean },
@@ -63,7 +72,7 @@ export function describeWorktreeSetup(
   if (!snapshot) return null;
   const { status, error } = snapshot;
   const { commands } = snapshot.detail;
-  const base = { status, commands, error, rerunLabel: null };
+  const base = { status, badge: null as string | null, commands, error, rerunLabel: null };
   if (status === "running") {
     if (commands.length === 0 && !context.reran) return null;
     const current = commands.find((c) => c.status === "running") ?? commands.at(-1);
@@ -73,18 +82,27 @@ export function describeWorktreeSetup(
     return context.reran ? { ...base, title: "Setup finished", detail: null } : null;
   }
   if (status === "blocked") {
-    const source = snapshot.blockedSource?.headRepository;
+    const sourceBadge = formatBlockedSource(snapshot.blockedSource);
     return {
       ...base,
       title: "Setup didn't run",
-      detail: source ? `Code from ${source}` : null,
+      badge: sourceBadge,
+      detail: sourceBadge
+        ? "Automatic setup doesn't run on external forks until you confirm."
+        : "Automatic setup was held back until you confirm.",
       rerunLabel: "Run setup",
     };
   }
+  const failed = commands.find((c) => c.status === "failed");
+  const exitBadge =
+    failed && failed.exitCode !== null && failed.exitCode !== undefined
+      ? `Exit ${failed.exitCode}`
+      : "Failed";
   return {
     ...base,
-    title: "Setup failed",
-    detail: commands.find((c) => c.status === "failed")?.command ?? null,
+    title: "Worktree setup failed",
+    badge: exitBadge,
+    detail: failed ? `Stopped while running ${failed.command}.` : "Worktree setup couldn't finish.",
     rerunLabel: "Rerun setup",
   };
 }

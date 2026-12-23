@@ -52,6 +52,7 @@ import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
+import { EditorialCompactCard } from "../ui/EditorialCard";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import { ApiKeySection, type ApiKeyControls } from "./ApiKeySection";
 import { InlineAction } from "../ui/InlineLink";
@@ -472,7 +473,50 @@ function HarnessDetail(props: HarnessDetailProps) {
   );
 }
 
+export function HarnessesOffWarningCard(props: {
+  count: number;
+  hostLabel?: string | null;
+  connected: boolean;
+  refreshing?: boolean;
+  as?: "h2" | "h3";
+  class?: string;
+  onRefresh: () => void;
+}) {
+  const onRefresh = createMemo(() => props.onRefresh);
+  const badge = createMemo(() => `${props.count} off`);
+  const detail = createMemo(() => {
+    const subject = props.count === 1 ? "1 harness is" : `${props.count} harnesses are`;
+    const host = props.hostLabel?.trim() || "this host";
+    return `${subject} installed on ${host}, but turned off. Turn one on below to start threads.`;
+  });
+  const actions = createMemo(() => (
+    <Button
+      variant="secondary"
+      size="sm"
+      disabled={props.refreshing || !props.connected}
+      pending={props.refreshing}
+      onClick={() => onRefresh()()}
+    >
+      Refresh
+    </Button>
+  ));
+
+  return (
+    <EditorialCompactCard
+      as={props.as ?? "h3"}
+      tone="warn"
+      class={props.class}
+      icon={<TriangleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />}
+      title="Turn on a harness to start threads"
+      badge={badge()}
+      detail={detail()}
+      actions={actions()}
+    />
+  );
+}
+
 interface HarnessesSettingsProps extends AdminSettingsProps {
+  hostLabel?: string | null;
   accounts?: readonly AlternateAccount[];
   usageReports?: readonly UsageReportEntry[];
   apiKeys?: Record<ApiKeyHarness, ApiKeyControls>;
@@ -722,62 +766,74 @@ function HarnessesView(props: HarnessesViewProps) {
         onAction={() => void store.retry()}
         onDismiss={() => store.actionError() && store.dismissError()}
       />
-      <SettingsScroll>
-        <div class={list.list}>
-          <Show
-            when={listed().length > 0}
-            fallback={
-              <MessagePane
-                icon={<SquareCode size={18} strokeWidth={1.85} aria-hidden="true" />}
-                title="No harnesses"
-                detail="Install a supported CLI harness on this host, then refresh."
-              >
-                <PaneAction
-                  disabled={refresh.busy() || !props.connected}
-                  onClick={() => void refresh.start()}
-                >
-                  Refresh
-                </PaneAction>
-              </MessagePane>
-            }
+      <Show
+        when={listed().length > 0}
+        fallback={
+          <MessagePane
+            icon={<SquareCode size={18} strokeWidth={1.85} aria-hidden="true" />}
+            title="No harnesses"
+            detail="Install a supported CLI harness on this host, then refresh."
           >
+            <div class={styles.emptyActions}>
+              <Button variant="primary" data-add-harness onClick={() => setPage({ kind: "add" })}>
+                <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
+                Add harness…
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={refresh.busy() || !props.connected}
+                pending={refresh.slow()}
+                onClick={() => void refresh.start()}
+              >
+                Refresh
+              </Button>
+            </div>
+          </MessagePane>
+        }
+      >
+        <SettingsScroll>
+          <div class={list.list}>
             <p class={parts.lead}>
               The coding CLIs ren runs on this host. Turn them on, keep them updated, or connect
               extra accounts.
             </p>
-          </Show>
-          <Show when={needsHarnessTurnedOn(listed())}>
-            <div class={styles.notice} role="status">
-              <span class={styles.noticeIcon} aria-hidden="true">
-                <TriangleExclamationPoint size={13} strokeWidth={1.85} />
-              </span>
-              <span class={styles.noticeText}>Turn on a harness to start threads</span>
-            </div>
-          </Show>
-          <div ref={glideSplitRows} class={list.groupCard} data-harness-group="installed">
-            <Keyed each={listed()} by={(h) => h.provider}>
-              {renderRow}
-            </Keyed>
-            <SplitRow data-add-harness onClick={() => setPage({ kind: "add" })}>
-              <Plus
-                size={18}
-                strokeWidth={2}
-                class={`${list.icon} ${styles.addIcon}`}
-                aria-hidden="true"
+            <Show when={needsHarnessTurnedOn(listed())}>
+              <HarnessesOffWarningCard
+                count={listed().length}
+                hostLabel={props.hostLabel}
+                connected={props.connected}
+                refreshing={refresh.busy()}
+                class={styles.offWarning}
+                onRefresh={() => void refresh.start()}
               />
-              <span class={list.body}>
-                <span class={list.title}>Add harness…</span>
-              </span>
-            </SplitRow>
+            </Show>
+            <div ref={glideSplitRows} class={list.groupCard} data-harness-group="installed">
+              <Keyed each={listed()} by={(h) => h.provider}>
+                {renderRow}
+              </Keyed>
+              <SplitRow data-add-harness onClick={() => setPage({ kind: "add" })}>
+                <Plus
+                  size={18}
+                  strokeWidth={2}
+                  class={`${list.icon} ${styles.addIcon}`}
+                  aria-hidden="true"
+                />
+                <span class={list.body}>
+                  <span class={list.title}>Add harness…</span>
+                </span>
+              </SplitRow>
+            </div>
+            <Show when={props.onOpenProfiles}>
+              <p class={parts.crossLink}>
+                Reuse a model and permissions?{" "}
+                <InlineAction onClick={() => props.onOpenProfiles?.()}>
+                  Create a profile
+                </InlineAction>
+              </p>
+            </Show>
           </div>
-          <Show when={listed().length > 0 && props.onOpenProfiles}>
-            <p class={parts.crossLink}>
-              Reuse a model and permissions?{" "}
-              <InlineAction onClick={() => props.onOpenProfiles?.()}>Create a profile</InlineAction>
-            </p>
-          </Show>
-        </div>
-      </SettingsScroll>
+        </SettingsScroll>
+      </Show>
     </Show>
   );
 

@@ -131,6 +131,9 @@ interface TimelineProps {
   onRewind: (threadId: string, messageId: string, mode: RewindMode) => Promise<void>;
   onRewound?: (threadId: string, message: SentMessage) => void;
   onFork: (threadId: string, boundary: ForkBoundary) => Promise<void>;
+  onOpenHarnesses?: (harnessId: string | null, opener: HTMLElement) => void;
+  onSignInHarness?: (harnessId: string, opener: HTMLElement) => void;
+  canSignInHarness?: (harnessId: string) => boolean;
   embedded?: boolean;
   stage?: StageGate;
   offstage?: boolean;
@@ -756,6 +759,9 @@ export function Timeline(props: TimelineProps) {
             rewindBlocked={rewindBlockedAt(shownConnState())}
             onRewind={embedded ? undefined : openRewind}
             onFork={embedded ? undefined : forkFrom}
+            onOpenHarnesses={embedded ? undefined : props.onOpenHarnesses}
+            onSignInHarness={embedded ? undefined : props.onSignInHarness}
+            canSignInHarness={embedded ? undefined : props.canSignInHarness}
           />
 
           <Show when={!embedded && props.tail && ready() && renderedThreadId()} keyed>

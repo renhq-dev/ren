@@ -44,6 +44,8 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
   const [subagentOwnerThreadId, setSubagentOwnerThreadId] = createSignal<string | null>(null);
   const [subagentRestoreFocus, setSubagentRestoreFocus] = createSignal(true);
   const [pendingSignIn, setPendingSignIn] = createSignal<TerminalSignInSession | null>(null);
+  let lastSignInAttempt: { request: SignInAccountRequest; targetHostId: string | null } | null =
+    null;
   const subagentClose = createDeferredClose();
   let subagentReturnFocusEl: HTMLElement | null = null;
   let terminalReturnFocusEl: HTMLElement | null = null;
@@ -156,11 +158,13 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
 
   createEffect(() => {
     if (!terminals.isOpen() && pendingSignIn()) {
+      lastSignInAttempt = null;
       setPendingSignIn(null);
     }
   });
 
   const openTerminal = (terminalId: string | null, returnFocusEl?: HTMLElement | null) => {
+    lastSignInAttempt = null;
     setPendingSignIn(null);
     terminalReturnFocusEl = returnFocusEl ?? null;
     terminals.open(terminalId);
@@ -168,19 +172,23 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
 
   const closeTerminal = () => {
     const pending = pendingSignIn();
+    lastSignInAttempt = null;
     batch(() => {
       setPendingSignIn(null);
       terminals.close();
       if (pending) {
         options.onVerifySignIn?.({
           harnessId: pending.parentHarnessId,
-          verifyAccountId: pending.accountId,
+          ...(pending.accountId !== pending.parentHarnessId
+            ? { verifyAccountId: pending.accountId }
+            : {}),
         });
       }
     });
   };
 
   const startSignIn = (request: SignInAccountRequest, targetHostId: string | null) => {
+    lastSignInAttempt = { request, targetHostId };
     batch(() => {
       setPendingSignIn({
         parentHarnessId: request.parentHarnessId,
@@ -204,7 +212,13 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     });
   };
 
+  const retrySignIn = () => {
+    if (!lastSignInAttempt) return;
+    startSignIn(lastSignInAttempt.request, lastSignInAttempt.targetHostId);
+  };
+
   const closeForSettings = () => {
+    lastSignInAttempt = null;
     setPendingSignIn(null);
     closeSubagent();
     terminalReturnFocusEl = null;
@@ -225,6 +239,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     closeTerminal,
     terminalReturnFocus: () => (pendingSignIn() ? null : terminalReturnFocusEl),
     startSignIn,
+    retrySignIn,
     closeForSettings,
   };
 }

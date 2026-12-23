@@ -1,16 +1,27 @@
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
+import {
+  describeWorktreeSetup,
+  type WorktreeSetupSnapshot,
+  type WorktreeSetupStore,
+} from "../../lib/locations/worktreeSetup";
 import type { RemoteAccessAction, RemoteAccessStatus } from "../../lib/platform/remoteAccess";
 import type { RemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import type { HostSetupStep } from "../../lib/threads/hostSetup";
 import { HarnessSetupView } from "../firstRun/HarnessSetup";
 import { HostSetupCardView } from "../firstRun/HostSetupCard";
+import { HarnessesOffWarningCard } from "../settings/HarnessesSettings";
 import { RemoteAccessView } from "../settings/RemoteAccessSettings";
 import { PairServerView } from "../setup/ServerSetup";
+import { SignInTerminalFailureCard } from "../terminals/TerminalView";
+import { WorktreeSetupBanner } from "../thread/WorktreeSetupBanner";
+import { OutOfQuotaCard } from "../timeline/OutOfQuotaCard";
+import { TimelineSignInCard } from "../timeline/TimelineMarkers";
 import { Button } from "../ui/Button";
 import { STRESS_PATH } from "./fixtures";
 import { Caption, Specimen, useCopy } from "./Specimen";
+import s from "./Specimen.module.css";
 
 const REMOTE_URL = "https://studio.tail0a1b2c.ts.net:5173";
 const LONG_HOST = "aleksandra-wisniewska-kowalczyk-build-machine.tail0a1b2c.ts.net";
@@ -330,6 +341,258 @@ function FirstRunSpecimens() {
   );
 }
 
+const QUOTA_NOW_MS = Date.parse("2026-12-23T12:00:00.000Z");
+const QUOTA_RESETS_AT = "2026-12-23T14:14:00.000Z";
+const noopAsync = () => Promise.resolve();
+
+function createWorktreeSetupSpecimen(
+  getSnapshot: () => WorktreeSetupSnapshot,
+  initialExpanded = false,
+): WorktreeSetupStore & { dismissed: () => boolean; restore: () => void } {
+  const [expanded, setExpanded] = createSignal(initialExpanded);
+  const [dismissed, setDismissed] = createSignal(false);
+  const [starting, setStarting] = createSignal(false);
+  const banner = createMemo(() =>
+    dismissed() ? null : describeWorktreeSetup(getSnapshot(), { reran: false }),
+  );
+  return {
+    worktreeId: () => "specimen-wt",
+    banner,
+    starting,
+    rerunError: () => null,
+    expanded: () => expanded() && Boolean(banner()?.commands.length || banner()?.error),
+    setExpanded,
+    dismiss: () => setDismissed(true),
+    rerun: async () => {
+      setStarting(true);
+      await wait(900);
+      setStarting(false);
+    },
+    dismissed,
+    restore: () => setDismissed(false),
+  };
+}
+
+function OutOfQuotaSpecimens() {
+  const copy = useCopy();
+  const [continuing, setContinuing] = createSignal(false);
+  const runContinue = async () => {
+    setContinuing(true);
+    await wait(900);
+    setContinuing(false);
+  };
+  return (
+    <Specimen
+      title="Out of quota"
+      source="OutOfQuotaCard.tsx"
+      note="Shows the reset countdown badge in the header across every state, with API key continuation or inline key entry."
+      wide
+    >
+      <div class={s.specimenBody} data-recovery-specimen="out-of-quota">
+        <Caption>With saved API key</Caption>
+        <OutOfQuotaCard
+          as="h3"
+          card={{ harness: "claude", turnKey: "q1", claude: false, resetsAt: QUOTA_RESETS_AT }}
+          accountTag={copy("Default", "Enterprise Research Sandbox")}
+          hasKey
+          nowMs={QUOTA_NOW_MS}
+          connected
+          continuing={continuing()}
+          error={null}
+          onSaveKey={noopAsync}
+          onContinue={runContinue}
+          onWait={() => {}}
+        />
+        <Caption>Without API key</Caption>
+        <OutOfQuotaCard
+          as="h3"
+          card={{ harness: "antigravity", turnKey: "q2", claude: false, resetsAt: QUOTA_RESETS_AT }}
+          hasKey={false}
+          nowMs={QUOTA_NOW_MS}
+          connected
+          continuing={false}
+          error={null}
+          onSaveKey={noopAsync}
+          onContinue={noopAsync}
+          onWait={() => {}}
+        />
+        <Caption>Unsupported model</Caption>
+        <OutOfQuotaCard
+          as="h3"
+          card={{ harness: "antigravity", turnKey: "q3", claude: true, resetsAt: QUOTA_RESETS_AT }}
+          hasKey
+          nowMs={QUOTA_NOW_MS}
+          connected
+          continuing={false}
+          error={null}
+          onSaveKey={noopAsync}
+          onContinue={noopAsync}
+          onWait={() => {}}
+        />
+      </div>
+    </Specimen>
+  );
+}
+
+function WorktreeSetupSpecimens() {
+  const copy = useCopy();
+  const blocked = createWorktreeSetupSpecimen(() => ({
+    status: "blocked",
+    blockedSource: {
+      kind: "change_request",
+      forge: "github",
+      number: 42,
+      headRepository: copy(
+        "contributor/ren",
+        "aleksandra-wisniewska-kowalczyk-org/ren-editorial-worktree-fork",
+      ),
+    },
+    detail: {
+      type: "worktree_setup",
+      worktreePath: "/repo/wt",
+      branchName: "pr-42",
+      log: "",
+      commands: [],
+    },
+    error: null,
+  }));
+  const failed = createWorktreeSetupSpecimen(
+    () => ({
+      status: "failed",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/repo/wt",
+        branchName: "feat/editorial",
+        log: "",
+        commands: [
+          {
+            index: 0,
+            command: "pnpm install --frozen-lockfile",
+            cwd: "/repo/wt",
+            status: "completed",
+            exitCode: 0,
+            log: "Packages: +42\nDone in 2.4s",
+          },
+          {
+            index: 1,
+            command: "pnpm run build:daemon",
+            cwd: "/repo/wt",
+            status: "failed",
+            exitCode: 1,
+            log: "packages/server/src/index.ts:14:5 - error TS2304: Cannot find name 'DaemonConfig'.",
+          },
+        ],
+      },
+      error: null,
+    }),
+    true,
+  );
+  const running = createWorktreeSetupSpecimen(() => ({
+    status: "running",
+    detail: {
+      type: "worktree_setup",
+      worktreePath: "/repo/wt",
+      branchName: "feat/editorial",
+      log: "",
+      commands: [
+        {
+          index: 0,
+          command: "pnpm install --frozen-lockfile",
+          cwd: "/repo/wt",
+          status: "running",
+          exitCode: null,
+          log: "",
+        },
+      ],
+    },
+    error: null,
+  }));
+
+  return (
+    <Specimen
+      title="Worktree setup"
+      source="WorktreeSetupBanner.tsx"
+      note="Blocked and failed states render as opaque Tier B cards; running stays a quiet Tier C floating glass pill."
+      wide
+    >
+      <div class={s.specimenBody} data-recovery-specimen="worktree-setup">
+        <Caption>Blocked (external fork)</Caption>
+        <Show
+          when={!blocked.dismissed()}
+          fallback={<Button onClick={blocked.restore}>Restore blocked card</Button>}
+        >
+          <WorktreeSetupBanner setup={blocked} open inline as="h3" />
+        </Show>
+        <Caption>Failed (setup log open)</Caption>
+        <Show
+          when={!failed.dismissed()}
+          fallback={<Button onClick={failed.restore}>Restore failed card</Button>}
+        >
+          <WorktreeSetupBanner setup={failed} open inline as="h3" />
+        </Show>
+        <Caption>Running (Tier C pill)</Caption>
+        <WorktreeSetupBanner setup={running} open inline as="h3" />
+      </div>
+    </Specimen>
+  );
+}
+
+function RecoveryCardsSpecimens() {
+  const copy = useCopy();
+  const [refreshing, setRefreshing] = createSignal(false);
+  const [retrying, setRetrying] = createSignal(false);
+  return (
+    <Specimen
+      title="Sign-in and harness recovery"
+      source="TimelineMarkers.tsx TerminalView.tsx HarnessesSettings.tsx"
+      note="Inline sign-in recovery, failed sign-in terminal retry, and Settings › Harnesses off warning."
+      wide
+    >
+      <div class={s.specimenBody} data-recovery-specimen="recovery-cards">
+        <Caption>Timeline sign-in recovery</Caption>
+        <TimelineSignInCard
+          as="h3"
+          itemKey="specimen-signin"
+          harnessLabel="Claude Code"
+          accountTag={copy("Alternate", "Enterprise Research Sandbox")}
+          diagnostic={
+            "authentication_failed: Authentication failed\nPlease authenticate to continue. Run `/login` to log in."
+          }
+          onOpenHarnesses={() => {}}
+          onSignIn={() => {}}
+        />
+        <Caption>Failed sign-in terminal</Caption>
+        <SignInTerminalFailureCard
+          as="h3"
+          label={copy("Alternate", "Enterprise Research Sandbox")}
+          error={copy(
+            "Couldn't find a directory to start sign-in.",
+            `ENOENT: no such file or directory, chdir ${STRESS_PATH}`,
+          )}
+          retrying={retrying()}
+          onClose={() => {}}
+          onRetry={() => {
+            setRetrying(true);
+            void wait(900).then(() => setRetrying(false));
+          }}
+        />
+        <Caption>Settings › Harnesses warning</Caption>
+        <HarnessesOffWarningCard
+          as="h3"
+          count={2}
+          hostLabel={copy<string | null>(null, LONG_HOST)}
+          connected
+          refreshing={refreshing()}
+          onRefresh={() => {
+            setRefreshing(true);
+            void wait(900).then(() => setRefreshing(false));
+          }}
+        />
+      </div>
+    </Specimen>
+  );
+}
+
 export function SetupSpecimens() {
   return (
     <>
@@ -337,6 +600,9 @@ export function SetupSpecimens() {
       <RemoteAccessSpecimens />
       <PairingSpecimens />
       <FirstRunSpecimens />
+      <OutOfQuotaSpecimens />
+      <WorktreeSetupSpecimens />
+      <RecoveryCardsSpecimens />
     </>
   );
 }

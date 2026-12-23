@@ -27,6 +27,7 @@ interface EditorialSplitCardProps extends EditorialCardProps {
 }
 
 interface EditorialCompactCardProps extends EditorialCardProps {
+  tag?: JSX.Element;
   badge?: JSX.Element;
   dismiss?: JSX.Element;
   meta?: JSX.Element;
@@ -86,9 +87,12 @@ export function EditorialCompactCard(props: EditorialCompactCardProps) {
           <Show when={props.icon}>{(icon) => <span class={styles.well}>{icon()}</span>}</Show>
           <div class={styles.message} role={alertRole(props.tone)}>
             <div class={styles.titleRow}>
-              <Dynamic component={props.as ?? "h2"} id={titleId} class={styles.title}>
-                {props.title}
-              </Dynamic>
+              <div class={styles.titleGroup}>
+                <Dynamic component={props.as ?? "h2"} id={titleId} class={styles.title}>
+                  {props.title}
+                </Dynamic>
+                <Show when={props.tag}>{props.tag}</Show>
+              </div>
               <Show when={props.badge}>
                 {(badge) => <span class={styles.badge}>{badge()}</span>}
               </Show>

@@ -2,29 +2,18 @@
   margin-inline: var(--pad-row-x);
 }
 
-.notice {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--space-2);
-  margin: 0 var(--pad-row-x) calc(var(--space-2) - var(--gap-list));
-  padding: var(--pad-compact-y) var(--pad-compact-x);
-  border-radius: var(--radius-md);
-  corner-shape: var(--corner-shape, round);
-  background: var(--warn-soft);
-  color: var(--text-primary);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
+.offWarning {
+  width: auto;
+  margin: 0 var(--pad-row-x) var(--space-2);
 }
 
-.noticeIcon {
-  composes: firstLineIcon from "../../styles/layout.module.css";
-  color: var(--warn);
-}
-
-.noticeText {
-  min-width: 0;
-  text-wrap: pretty;
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .section {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTurnFailure } from "./turnFailure";
+import { formatTurnFailureDiagnostic, isSignInTurnFailure, parseTurnFailure } from "./turnFailure";
 
 describe("parseTurnFailure", () => {
   it("ignores replies that are not system errors", () => {
@@ -49,5 +49,37 @@ describe("parseTurnFailure", () => {
       detail: null,
       code: null,
     });
+  });
+
+  it("classifies authentication and sign-in turn failures without false positives", () => {
+    const authSamples = [
+      "[System Error] Authentication failed: Please authenticate to continue. Run `/login` to log in.",
+      "[System Error] Reauthentication required",
+      "[System Error] Provider run failed\n\ncode: authentication_failed",
+      "[System Error] Request rejected\n\ncode: 401",
+      "[System Error] OpenCode has no connected providers. Authenticate using opencode auth login.",
+      "[System Error] OAuth token expired",
+    ];
+    for (const sample of authSamples) {
+      expect(isSignInTurnFailure(parseTurnFailure(sample)), sample).toBe(true);
+    }
+
+    const nonAuthSamples = [
+      "[System Error] Sandbox provider error: upstream rate limit exceeded (HTTP 429). Retry or switch model.\n\ncode: rate_limit",
+      "[System Error] Provider run failed\n\ncode: exit_1\n\nstderr: missing binary",
+      "[System Error] OpenCode event stream first-record watchdog expired",
+      "[System Error] You have exhausted your quota on this model.",
+    ];
+    for (const sample of nonAuthSamples) {
+      expect(isSignInTurnFailure(parseTurnFailure(sample)), sample).toBe(false);
+    }
+
+    expect(
+      formatTurnFailureDiagnostic(
+        parseTurnFailure(
+          "[System Error] Authentication failed: Run `/login`.\n\ncode: authentication_failed",
+        )!,
+      ),
+    ).toBe("authentication_failed: Authentication failed\nRun `/login`.");
   });
 });

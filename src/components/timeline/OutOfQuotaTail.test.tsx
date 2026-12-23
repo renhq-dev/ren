@@ -329,4 +329,53 @@ describe("out-of-quota tail (personal Claude)", () => {
       }).host.querySelector("[data-out-of-quota]"),
     ).toBeNull();
   });
+
+  it("shows the reset countdown badge across hasKey, !hasKey, and unsupportedModel states and uses › in Settings › Harnesses", async () => {
+    vi.useFakeTimers({
+      now: Date.parse("2026-12-18T12:00:00.000Z"),
+      toFake: ["Date", "setInterval", "clearInterval"],
+    });
+    const resetsAt = "2026-12-18T14:14:00.000Z";
+    const claudeReport: UsageReportEntry = {
+      ...report(100, resetsAt),
+      report: {
+        status: "available",
+        windows: [
+          {
+            id: "claude-weekly",
+            label: "Claude · Weekly",
+            usedPct: 100,
+            remainingPct: 0,
+            resetsAt,
+            tone: "default",
+          },
+        ],
+      },
+    };
+
+    const withKey = mountAgy({ hasKey: true, reports: [report(100, resetsAt)] });
+    await flush();
+    expect(withKey.shown()!.querySelector("[data-out-of-quota-reset]")!.textContent).toBe(
+      "Resets in 2h 14m",
+    );
+    expect(withKey.shown()!.textContent).toContain("Settings › Harnesses");
+
+    const withoutKey = mountAgy({ hasKey: false, reports: [report(100, resetsAt)] });
+    await flush();
+    expect(withoutKey.shown()!.querySelector("[data-out-of-quota-reset]")!.textContent).toBe(
+      "Resets in 2h 14m",
+    );
+    expect(withoutKey.shown()!.textContent).toContain("Settings › Harnesses");
+    expect(withoutKey.shown()!.textContent).not.toContain("Settings → Harnesses");
+
+    const unsupported = mountAgy({
+      thread: agent({ model: "claude-sonnet-4-5" }),
+      hasKey: true,
+      reports: [claudeReport],
+    });
+    await flush();
+    expect(unsupported.shown()!.querySelector("[data-out-of-quota-reset]")!.textContent).toBe(
+      "Resets in 2h 14m",
+    );
+  });
 });
