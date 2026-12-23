@@ -208,9 +208,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
                 </span>
               )}
             </Show>
-            <Show when={!offered()}>
-              <UpdateStatus status={update.status()} />
-            </Show>
+            <UpdateStatus status={update.status()} class={offered() ? styles.srOnly : undefined} />
           </div>
           <span class={styles.lineSlot}>
             <Button

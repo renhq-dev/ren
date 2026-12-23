@@ -300,16 +300,30 @@ describe("HostsSettings contract", () => {
     expect(button("Change")).toBeUndefined();
     desktop.close();
 
+    const [iosState, setIosState] = createSignal<"release-available" | "update-ready">(
+      "release-available",
+    );
     mountHosts([], {
-      updates: appUpdates({ ...release, shell: { platform: "ios", home: "ren://home" } }),
+      updates: appUpdates({
+        ...release,
+        state: iosState,
+        shell: { platform: "ios", home: "ren://home" },
+      }),
     });
+    const liveStatus = container.querySelector('[data-self-host] [role="status"]');
+    expect(liveStatus?.textContent).toContain("Host update v0.13.0 available");
     expect(callout()?.textContent).toContain("Host update v0.13.0 available");
-    expect(callout()?.textContent).toContain("Run ren update in a terminal on");
+    expect(callout()?.textContent).toContain(
+      "Tap Check again once the host restarts, then reload.",
+    );
     expect(button("Copy command")).toBeUndefined();
     expect(callout()?.querySelector("code")).toBeNull();
     button("Check again")!.click();
     await settle();
     expect(checkNow).toHaveBeenCalledOnce();
+    setIosState("update-ready");
+    expect(liveStatus?.textContent).toBe("Update ready");
+    expect(container.querySelector('[data-update-callout="update-ready"]')).not.toBeNull();
     expect(button("Change")).toBeDefined();
   });
 

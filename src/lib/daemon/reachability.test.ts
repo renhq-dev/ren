@@ -126,7 +126,7 @@ describe("describeUnreachable", () => {
     expect(describeUnreachable({ kind: "daemon", address: "[::1]:6790" }, true)).toEqual({
       title: "Couldn't reach ren's daemon at [::1]:6790",
       command: "pnpm run up",
-      hint: "The daemon isn't running on this host.",
+      hint: "Check that ren's daemon is running on this host, then retry.",
     });
     expect(describeUnreachable({ kind: "daemon", address: "127.0.0.1:6767" }, true)).toEqual({
       title: "Couldn't reach ren's daemon at 127.0.0.1:6767",
@@ -136,7 +136,7 @@ describe("describeUnreachable", () => {
     expect(describeUnreachable({ kind: "daemon", address: "127.0.0.1:6768" }, false)).toEqual({
       title: "Couldn't reach ren's daemon at 127.0.0.1:6768",
       command: "ren daemon start",
-      hint: "The daemon isn't running on this host.",
+      hint: "Check that ren's daemon is running on this host, then retry.",
     });
     expect(describeUnreachable({ kind: "daemon", address: "127.0.0.1:6767" }, false)).toEqual({
       title: "Couldn't reach ren's daemon at 127.0.0.1:6767",

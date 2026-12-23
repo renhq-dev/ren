@@ -51,3 +51,7 @@
 .callout {
   margin: var(--space-2) var(--pad-row-x) 0;
 }
+
+.srOnly {
+  composes: srOnly from "../../styles/layout.module.css";
+}

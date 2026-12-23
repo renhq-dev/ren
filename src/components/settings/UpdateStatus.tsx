@@ -4,10 +4,10 @@ import type { AppUpdateStatus } from "../../lib/platform/appUpdates";
 import list from "../ui/SettingsList.module.css";
 import styles from "./UpdateStatus.module.css";
 
-export function UpdateStatus(props: { status: AppUpdateStatus | null }) {
+export function UpdateStatus(props: { status: AppUpdateStatus | null; class?: string }) {
   return (
     <span
-      class={`${list.subtitle} ${styles.status}`}
+      class={`${list.subtitle} ${styles.status} ${props.class ?? ""}`}
       data-tone={props.status?.tone ?? undefined}
       role="status"
     >

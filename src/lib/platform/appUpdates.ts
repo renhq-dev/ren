@@ -166,7 +166,7 @@ export function updateCallout(
       icon: "host",
       title,
       badge: hostName,
-      detail: `Run ${UPDATE_COMMAND} in a terminal on ${hostName ?? "your host"}. Your phone reloads once the host restarts.`,
+      detail: `Run ${UPDATE_COMMAND} in a terminal on ${hostName ?? "your host"}. Tap Check again once the host restarts, then reload.`,
       command: null,
       meta: null,
       action: "check-again",

@@ -80,7 +80,7 @@ export function createServerMode(
 }
 
 const DAEMON_HINT = "Start ren's daemon on this host and try again.";
-const START_HINT = "The daemon isn't running on this host.";
+const START_HINT = "Check that ren's daemon is running on this host, then retry.";
 
 export interface UnreachableCopy {
   title: string;
