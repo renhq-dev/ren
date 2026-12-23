@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { execCommand } from "@ren/plugin/server";
+import type { UsageScope } from "@ren/plugin/server/usage";
 import type { Input } from "../shared/input.js";
 
 /** The OpenCode installed for the daemon's user. */
@@ -34,7 +35,7 @@ const fileSchema = z.object({
   "opencode-go": z.object({ type: z.literal("api"), key: z.string().min(1) }).optional(),
 });
 const exportSchema = z.array(
-  z.object({ integrationID: z.string(), active: z.boolean(), value: z.unknown() }),
+  z.object({ integrationID: z.string(), active: z.boolean().nullish(), value: z.unknown() }),
 );
 /** The error of a process that Node stopped at its timeout. */
 const stoppedSchema = z.object({ killed: z.literal(true) });
@@ -51,9 +52,19 @@ const credentialSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
-export function installedOpenCode(env: NodeJS.ProcessEnv = process.env): OpenCodeInstall {
-  const dataHome = env.XDG_DATA_HOME || join(env.HOME || homedir(), ".local", "share");
-  return { command: "opencode", args: [], env, authFile: join(dataHome, "opencode", "auth.json") };
+export function installedOpenCode(
+  env: NodeJS.ProcessEnv = process.env,
+  launch?: UsageScope["launch"],
+): OpenCodeInstall {
+  const resolvedEnv = launch ? { ...env, ...launch.env } : env;
+  const dataHome =
+    resolvedEnv.XDG_DATA_HOME || join(resolvedEnv.HOME || homedir(), ".local", "share");
+  return {
+    command: launch?.command ?? "opencode",
+    args: launch ? [...launch.args] : [],
+    env: resolvedEnv,
+    authFile: join(dataHome, "opencode", "auth.json"),
+  };
 }
 
 /**
@@ -70,6 +81,13 @@ export async function loginStore(install: OpenCodeInstall): Promise<Input["store
     // A check that was cut off does not show which store OpenCode uses.
     if (stoppedSchema.safeParse(error).success)
       throw new Error("OpenCode did not report its version in time.", { cause: error });
+    const details = processErrorDetails(error);
+    if (details.code !== "ENOENT") {
+      console.warn(
+        { command: install.command, code: details.code, signal: details.signal },
+        "OpenCode version check failed; falling back to auth.json",
+      );
+    }
     // The daemon treats a missing or failing OpenCode as OpenCode 1 too.
     return "file";
   }
@@ -86,7 +104,9 @@ export async function readLogins(install: OpenCodeInstall, store: Input["store"]
   if (store === "file") return { opencode: null, go: await readFileLogin(install.authFile) };
   const credentials = await exportCredentials(install);
   const selected = (integrationID: string) => {
-    const entry = credentials.find((item) => item.integrationID === integrationID && item.active);
+    const entry =
+      credentials.find((item) => item.integrationID === integrationID && item.active === true) ??
+      credentials.find((item) => item.integrationID === integrationID && item.active == null);
     return entry ? goCredential(integrationID, entry.value) : null;
   };
   return {
@@ -125,10 +145,38 @@ async function exportCredentials(install: OpenCodeInstall) {
       maxBuffer: 16 * 1024 * 1024,
     });
     return exportSchema.parse(JSON.parse(stdout));
-  } catch {
+  } catch (error) {
+    console.warn(
+      { command: install.command, ...exportErrorDetails(error) },
+      "OpenCode credential export failed",
+    );
     // The command's output holds every secret, so its error is not passed on.
     throw new Error("OpenCode could not list its logins. OpenCode 2.0.20 or newer is required.");
   }
+}
+
+function processErrorDetails(error: unknown): {
+  code: number | string | null;
+  signal: string | null;
+  timedOut: boolean;
+} {
+  if (!error || typeof error !== "object") {
+    return { code: null, signal: null, timedOut: false };
+  }
+  const candidate = error as { code?: unknown; signal?: unknown; killed?: unknown };
+  const code =
+    typeof candidate.code === "number" || typeof candidate.code === "string"
+      ? candidate.code
+      : null;
+  const signal = typeof candidate.signal === "string" ? candidate.signal : null;
+  const timedOut = candidate.killed === true;
+  return { code, signal, timedOut };
+}
+
+function exportErrorDetails(error: unknown) {
+  if (error instanceof z.ZodError) return { reason: "invalid_schema" as const };
+  if (error instanceof SyntaxError) return { reason: "invalid_json" as const };
+  return { reason: "command_failed" as const, ...processErrorDetails(error) };
 }
 
 function goCredential(integrationID: string, value: unknown): GoCredential | null {

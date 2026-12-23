@@ -261,3 +261,42 @@ test("keeps native ren tools available when an external server is configured", a
     await local.shutdown();
   }
 });
+
+test("resolveUsageLaunch returns default, replace, and append commands with provider env", async () => {
+  const { OpenCodeRuntimeClient } = await import("./runtime-client.js");
+  const { createTestLogger } = await import("../../../../test-utils/test-logger.js");
+  const defaultClient = new OpenCodeRuntimeClient(createTestLogger());
+  const replaceClient = new OpenCodeRuntimeClient(createTestLogger(), {
+    command: { mode: "replace", argv: ["/custom/bin/opencode", "--profile", "work"] },
+    env: { OPENCODE_DB: "/work/opencode.db", PATH: "/custom/bin:/usr/bin" },
+  });
+  const appendClient = new OpenCodeRuntimeClient(createTestLogger(), {
+    command: { mode: "append", args: ["--flag"] },
+    env: { XDG_DATA_HOME: "/work/data" },
+  });
+  try {
+    expect(await defaultClient.resolveUsageLaunch()).toMatchObject({
+      command: "opencode",
+      args: [],
+    });
+    expect(await replaceClient.resolveUsageLaunch()).toMatchObject({
+      command: "/custom/bin/opencode",
+      args: ["--profile", "work"],
+      env: expect.objectContaining({
+        OPENCODE_DB: "/work/opencode.db",
+        PATH: "/custom/bin:/usr/bin",
+      }),
+    });
+    expect(await appendClient.resolveUsageLaunch()).toMatchObject({
+      command: "opencode",
+      args: ["--flag"],
+      env: expect.objectContaining({
+        XDG_DATA_HOME: "/work/data",
+      }),
+    });
+  } finally {
+    await defaultClient.shutdown();
+    await replaceClient.shutdown();
+    await appendClient.shutdown();
+  }
+});

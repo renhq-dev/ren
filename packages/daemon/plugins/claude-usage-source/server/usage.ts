@@ -335,6 +335,13 @@ function scopedWindows(limits: ScopedLimit[]): UsageWindow[] {
 }
 
 type ClaudeKeychainCommandRunner = (args: string[]) => Promise<string | null>;
+type SecurityCommandExec = (
+  file: string,
+  args: string[],
+  options: { timeout: number },
+) => Promise<{ stdout: string }>;
+
+const HEX_KEYCHAIN_PATTERN = /^(?:[0-9a-fA-F]{2})+$/;
 
 // Keep this in sync with Claude Code's Keychain account derivation.
 const CLAUDE_KEYCHAIN_ACCOUNT_PATTERN = /^[a-zA-Z0-9._-]+$/;
@@ -346,13 +353,61 @@ export function claudeKeychainAccount(
   return CLAUDE_KEYCHAIN_ACCOUNT_PATTERN.test(user) ? user : CLAUDE_KEYCHAIN_FALLBACK_ACCOUNT;
 }
 
-async function runSecurityCommand(args: string[]): Promise<string | null> {
+function decodeStoredJson(raw: string): { text: string; encoded: "hex" | "text" } {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) return { text: trimmed, encoded: "text" };
+  if (!HEX_KEYCHAIN_PATTERN.test(trimmed)) return { text: trimmed, encoded: "text" };
   try {
-    const { stdout } = await execFileAsync("security", args, {
+    const decoded = Buffer.from(trimmed, "hex").toString("utf8").trim();
+    return decoded.startsWith("{")
+      ? { text: decoded, encoded: "hex" }
+      : { text: trimmed, encoded: "text" };
+  } catch {
+    return { text: trimmed, encoded: "text" };
+  }
+}
+
+function securityErrorDetails(error: unknown): {
+  code: number | string | null;
+  signal: string | null;
+  timedOut: boolean;
+} {
+  if (!error || typeof error !== "object") {
+    return { code: null, signal: null, timedOut: false };
+  }
+  const candidate = error as { code?: unknown; signal?: unknown; killed?: unknown };
+  const code =
+    typeof candidate.code === "number" || typeof candidate.code === "string"
+      ? candidate.code
+      : null;
+  const signal = typeof candidate.signal === "string" ? candidate.signal : null;
+  const timedOut = candidate.killed === true;
+  return { code, signal, timedOut };
+}
+
+export async function runSecurityCommand(
+  args: string[],
+  exec: SecurityCommandExec = execFileAsync,
+): Promise<string | null> {
+  try {
+    const { stdout } = await exec("/usr/bin/security", args, {
       timeout: CLAUDE_KEYCHAIN_TIMEOUT_MS,
     });
     return stdout.trim() || null;
-  } catch {
+  } catch (error) {
+    const details = securityErrorDetails(error);
+    if (details.code === 44 && !details.timedOut) return null;
+    const serviceIndex = args.indexOf("-s");
+    const service = serviceIndex >= 0 ? args[serviceIndex + 1] : undefined;
+    console.warn(
+      {
+        service,
+        code: details.code,
+        signal: details.signal,
+        timedOut: details.timedOut,
+      },
+      "Claude Keychain lookup failed",
+    );
     return null;
   }
 }
@@ -371,10 +426,20 @@ export async function readClaudeKeychainCredentials(
   for (const args of lookups) {
     const raw = await run(args);
     if (!raw) continue;
+    const decoded = decodeStoredJson(raw);
     let parsed: unknown;
     try {
-      parsed = JSON.parse(raw);
+      parsed = JSON.parse(decoded.text);
     } catch {
+      console.warn(
+        {
+          service,
+          bytes: Buffer.byteLength(raw, "utf8"),
+          encoded: decoded.encoded,
+          reason: "invalid_json",
+        },
+        "Claude Keychain payload could not be parsed",
+      );
       continue;
     }
     const creds = ClaudeCredentialsSchema.safeParse(parsed);

@@ -32,40 +32,48 @@ export async function discover(install = installedOpenCode()): Promise<UsageAcco
   const store = await loginStore(install);
   const logins = await readLogins(install, store);
   if (!logins.opencode && !logins.go) return [];
+  const database =
+    store === "credentials" &&
+    install.env.OPENCODE_DB &&
+    install.env.OPENCODE_DB !== process.env.OPENCODE_DB
+      ? install.env.OPENCODE_DB
+      : undefined;
   // One OpenCode data directory holds one Go login, whichever store it lives in. Usage settings
   // are saved per account, so a login OpenCode 2 imports keeps the identity it had in auth.json.
-  return [{ key: hashAccountKey(install.authFile), input: { store } }];
+  return [
+    {
+      key: hashAccountKey(
+        database ? JSON.stringify([install.authFile, database]) : install.authFile,
+      ),
+      input: { store },
+    },
+  ];
+}
+
+export async function discoverGlobal(
+  scope: Extract<UsageScope, { kind: "global" }>,
+  install?: OpenCodeInstall,
+): Promise<UsageAccount[]> {
+  const target =
+    install ??
+    (scope.launch
+      ? installedOpenCode(withFallbackPath(scope.launch.env), scope.launch)
+      : installedOpenCode());
+  const accounts = await discover(target);
+  if (!accounts.length || install || !scope.launch) return accounts;
+  return withScopedInput(accounts, target);
 }
 
 export async function discoverSession(
   scope: Extract<UsageScope, { kind: "session" }>,
   install?: OpenCodeInstall,
 ): Promise<UsageAccount[]> {
-  if (scope.provider !== "opencode" || !scope.model?.startsWith("opencode-go/")) return [];
-  const target = install ?? installedOpenCode(scope.env);
+  if (scope.provider !== "opencode") return [];
+  if (scope.model !== undefined && !scope.model.startsWith("opencode-go/")) return [];
+  const target = install ?? installedOpenCode(withFallbackPath(scope.env, scope.launch), scope.launch);
   const accounts = await discover(target);
   if (!accounts.length || install) return accounts;
-  const defaultInstall = installedOpenCode();
-  const dataHome =
-    target.authFile !== defaultInstall.authFile ? dirname(dirname(target.authFile)) : undefined;
-  const database =
-    scope.env.OPENCODE_DB && scope.env.OPENCODE_DB !== process.env.OPENCODE_DB
-      ? scope.env.OPENCODE_DB
-      : undefined;
-  if (!dataHome && !database) return accounts;
-  const scoped: UsageAccount[] = [];
-  for (const account of accounts) {
-    const base = account.input as Input;
-    const input: Input = { store: base.store };
-    if (dataHome) input.dataHome = dataHome;
-    if (database) input.database = database;
-    scoped.push({
-      key: account.key,
-      ...(account.label ? { label: account.label } : {}),
-      input,
-    });
-  }
-  return scoped;
+  return withScopedInput(accounts, target);
 }
 
 export async function fetchUsage(
@@ -73,7 +81,7 @@ export async function fetchUsage(
   fetchApi: typeof fetch = fetch,
   install?: OpenCodeInstall,
 ): Promise<UsageReport> {
-  const target = install ?? installedOpenCode(envWithInput(process.env, input));
+  const target = install ?? installFromInput(input);
   const logins = await readLogins(target, input.store);
   const only = logins.opencode ?? logins.go;
   if (!only) throw new Error("OpenCode Go login no longer exists");
@@ -81,12 +89,65 @@ export async function fetchUsage(
   return readCredential(only, fetchApi, { workspaceKey: only === logins.opencode });
 }
 
+function withFallbackPath(
+  env: NodeJS.ProcessEnv,
+  launch?: UsageScope["launch"],
+): NodeJS.ProcessEnv {
+  const hasPath = env.PATH !== undefined || launch?.env.PATH !== undefined;
+  if (hasPath || process.env.PATH === undefined) return env;
+  return { PATH: process.env.PATH, ...env };
+}
+
+function withScopedInput(accounts: UsageAccount[], target: OpenCodeInstall): UsageAccount[] {
+  const scoped: UsageAccount[] = [];
+  for (const account of accounts) {
+    const base = account.input as Input;
+    scoped.push({
+      key: account.key,
+      ...(account.label ? { label: account.label } : {}),
+      input: buildInput(base.store, target),
+    });
+  }
+  return scoped;
+}
+
+function buildInput(store: Input["store"], target: OpenCodeInstall): Input {
+  const defaultInstall = installedOpenCode();
+  const dataHome =
+    target.authFile !== defaultInstall.authFile ? dirname(dirname(target.authFile)) : undefined;
+  const database =
+    target.env.OPENCODE_DB && target.env.OPENCODE_DB !== process.env.OPENCODE_DB
+      ? target.env.OPENCODE_DB
+      : undefined;
+  const input: Input = { store };
+  if (dataHome) input.dataHome = dataHome;
+  if (database) input.database = database;
+  if (store === "credentials") {
+    if (target.command !== "opencode") input.command = target.command;
+    if (target.args.length > 0) input.args = [...target.args];
+    if (target.env.PATH && target.env.PATH !== process.env.PATH) {
+      input.searchPath = target.env.PATH;
+    }
+  }
+  return input;
+}
+
+function installFromInput(input: Input): OpenCodeInstall {
+  const base = installedOpenCode(envWithInput(process.env, input));
+  return {
+    ...base,
+    ...(input.command ? { command: input.command } : {}),
+    ...(input.args ? { args: [...input.args] } : {}),
+  };
+}
+
 function envWithInput(env: NodeJS.ProcessEnv, input: Input): NodeJS.ProcessEnv {
-  if (!input.dataHome && !input.database) return env;
+  if (!input.dataHome && !input.database && !input.searchPath) return env;
   return {
     ...env,
     ...(input.dataHome ? { XDG_DATA_HOME: input.dataHome } : {}),
     ...(input.database ? { OPENCODE_DB: input.database } : {}),
+    ...(input.searchPath ? { PATH: input.searchPath } : {}),
   };
 }
 

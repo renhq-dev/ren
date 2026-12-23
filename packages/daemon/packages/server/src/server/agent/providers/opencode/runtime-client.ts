@@ -14,6 +14,8 @@ import type {
   ImportProviderSessionContext,
 } from "../../agent-sdk-types.js";
 import {
+  buildProviderUsageLaunch,
+  createProviderEnv,
   createProviderEnvSpec,
   resolveProviderLaunch,
   type ProviderRuntimeSettings,
@@ -147,6 +149,13 @@ export class OpenCodeRuntimeClient implements AgentClient {
       throw error;
     });
     return this.selected;
+  }
+  async resolveUsageLaunch() {
+    return buildProviderUsageLaunch(
+      "opencode",
+      this.settings,
+      createProviderEnv({ baseEnv: process.env, runtimeSettings: this.settings }),
+    );
   }
   async isAvailable() {
     const selection = await this.selectService();

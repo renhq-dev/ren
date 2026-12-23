@@ -5,6 +5,9 @@ export const inputSchema = z
     store: z.enum(["file", "credentials"]),
     dataHome: z.string().min(1).optional(),
     database: z.string().min(1).optional(),
+    command: z.string().min(1).optional(),
+    args: z.array(z.string()).optional(),
+    searchPath: z.string().min(1).optional(),
   })
   .strict();
 export type Input = z.infer<typeof inputSchema>;

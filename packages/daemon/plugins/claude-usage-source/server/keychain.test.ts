@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { claudeKeychainAccount, readClaudeKeychainCredentials } from "./usage.js";
+import { claudeKeychainAccount, readClaudeKeychainCredentials, runSecurityCommand } from "./usage.js";
 
 const SERVICE = "Claude Code-credentials";
 
@@ -74,15 +74,149 @@ describe("readClaudeKeychainCredentials", () => {
   });
 
   it("tries the next lookup when the item does not parse", async () => {
-    const run = vi.fn(async (args: string[]) =>
-      args.includes("-a")
-        ? "not-json"
-        : JSON.stringify({ claudeAiOauth: { accessToken: "at_legacy" } }),
-    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const run = vi.fn(async (args: string[]) =>
+        args.includes("-a")
+          ? "not-json"
+          : JSON.stringify({ claudeAiOauth: { accessToken: "at_legacy" } }),
+      );
 
-    expect(await readClaudeKeychainCredentials(run, "claude-code-user")).toEqual({
-      claudeAiOauth: { accessToken: "at_legacy" },
-    });
+      expect(await readClaudeKeychainCredentials(run, "claude-code-user")).toEqual({
+        claudeAiOauth: { accessToken: "at_legacy" },
+      });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("decodes hex-encoded UTF-8 Keychain JSON containing non-ASCII bytes and newlines", async () => {
+    const payload = {
+      claudeAiOauth: { accessToken: "at_hex_token", subscriptionType: "max" },
+      mcpOAuth: { label: "caf\u00e9\nline-two" },
+    };
+    const hex = Buffer.from(JSON.stringify(payload), "utf8").toString("hex");
+    const run = vi.fn(async () => hex);
+
+    expect(await readClaudeKeychainCredentials(run, "claude-code-user")).toEqual(payload);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("warns without leaking secrets when a plain or hex Keychain payload is truncated", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const truncated = '{"claudeAiOauth":{"accessToken":"secret_truncated_token';
+      const hexTruncated = Buffer.from(truncated, "utf8").toString("hex");
+      const run = vi.fn(async (args: string[]) => (args.includes("-a") ? hexTruncated : truncated));
+
+      expect(await readClaudeKeychainCredentials(run, "claude-code-user")).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(2);
+      const serialized = JSON.stringify(warn.mock.calls);
+      expect(serialized).not.toContain("secret_truncated_token");
+      expect(serialized).not.toContain(hexTruncated);
+      expect(warn).toHaveBeenNthCalledWith(
+        1,
+        {
+          service: SERVICE,
+          bytes: Buffer.byteLength(hexTruncated, "utf8"),
+          encoded: "hex",
+          reason: "invalid_json",
+        },
+        "Claude Keychain payload could not be parsed",
+      );
+      expect(warn).toHaveBeenNthCalledWith(
+        2,
+        {
+          service: SERVICE,
+          bytes: Buffer.byteLength(truncated, "utf8"),
+          encoded: "text",
+          reason: "invalid_json",
+        },
+        "Claude Keychain payload could not be parsed",
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe("runSecurityCommand", () => {
+  it("invokes /usr/bin/security and trims stdout", async () => {
+    const exec = vi.fn(async () => ({ stdout: '  {"claudeAiOauth":{"accessToken":"at_ok"}}\n' }));
+
+    const result = await runSecurityCommand(["find-generic-password", "-w", "-s", SERVICE], exec);
+
+    expect(result).toBe('{"claudeAiOauth":{"accessToken":"at_ok"}}');
+    expect(exec).toHaveBeenCalledWith(
+      "/usr/bin/security",
+      ["find-generic-password", "-w", "-s", SERVICE],
+      { timeout: 2_000 },
+    );
+  });
+
+  it("stays silent on normal item-not-found exit code 44", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const exec = vi.fn(async () => {
+        throw Object.assign(new Error("The specified item could not be found in the keychain."), {
+          code: 44,
+          killed: false,
+          signal: null,
+        });
+      });
+
+      expect(
+        await runSecurityCommand(["find-generic-password", "-w", "-s", SERVICE], exec),
+      ).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("warns with non-secret diagnostics on unexpected Keychain errors and timeouts", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const lockedExec = vi.fn(async () => {
+        throw Object.assign(new Error("Command failed with secret_err_token"), {
+          code: 36,
+          killed: false,
+          signal: null,
+          stdout: "secret_stdout_token",
+          stderr: "secret_stderr_token",
+        });
+      });
+      const timeoutExec = vi.fn(async () => {
+        throw Object.assign(new Error("Timed out with secret_timeout_token"), {
+          code: null,
+          killed: true,
+          signal: "SIGTERM",
+          stdout: "secret_partial_stdout",
+        });
+      });
+
+      expect(
+        await runSecurityCommand(["find-generic-password", "-w", "-s", SERVICE], lockedExec),
+      ).toBeNull();
+      expect(
+        await runSecurityCommand(["find-generic-password", "-w", "-s", SERVICE], timeoutExec),
+      ).toBeNull();
+
+      expect(warn).toHaveBeenNthCalledWith(
+        1,
+        { service: SERVICE, code: 36, signal: null, timedOut: false },
+        "Claude Keychain lookup failed",
+      );
+      expect(warn).toHaveBeenNthCalledWith(
+        2,
+        { service: SERVICE, code: null, signal: "SIGTERM", timedOut: true },
+        "Claude Keychain lookup failed",
+      );
+      const serialized = JSON.stringify(warn.mock.calls);
+      expect(serialized).not.toContain("secret_");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

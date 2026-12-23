@@ -1722,3 +1722,108 @@ test("documented custom provider configurations discover identical usage account
     await rm(root, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("OpenCode configured providers discover OpenCode Go through resolveUsageLaunch with migrated active: null rows", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "usage-opencode-launch-"));
+  const defaultData = path.join(root, "default-data");
+  const workData = path.join(root, "work-data");
+  const workDb = path.join(workData, "opencode", "work.db");
+  const plugins = path.join(root, "plugins");
+  await mkdir(path.join(defaultData, "opencode"), { recursive: true });
+  await mkdir(path.join(workData, "opencode"), { recursive: true });
+
+  const fakeCli = path.join(root, "fake-opencode.mjs");
+  await writeFile(
+    fakeCli,
+    `
+const args = process.argv.slice(2).join(" ");
+if (args === "--version") {
+  console.log("opencode v2.4.1");
+} else if (args === "auth export --standalone") {
+  const key = process.env.OPENCODE_DB === ${JSON.stringify(workDb)} ? "fixture-work-key" : "fixture-default-key";
+  process.stdout.write(JSON.stringify([
+    { integrationID: "openai", active: null, value: { type: "oauth", access: "oa" } },
+    { integrationID: "opencode-go", active: null, value: { type: "key", key } },
+  ]));
+} else {
+  process.exit(1);
+}
+`,
+  );
+
+  const directory = path.join(plugins, "opencode-go-usage-source");
+  await cp(path.join(resolveBuiltinPluginsRoot(), "opencode-go-usage-source"), directory, {
+    recursive: true,
+  });
+  await writeFile(
+    path.join(directory, "index.server.ts"),
+    `
+import { inputSchema } from "./shared/input.js";
+import { discoverGlobal, discoverSession, fetchUsage } from "./server/usage.js";
+async function fetchApi(url, init) {
+  if (String(url).includes("/console/api/go/status")) return new Response(null, { status: 500 });
+  const token = new Headers(init?.headers).get("Authorization");
+  const pct = token === "Bearer fixture-work-key" ? 64 : token === "Bearer fixture-default-key" ? 21 : null;
+  if (pct === null) return new Response(null, { status: 401 });
+  return Response.json({ usage: {
+    rolling: { status: "ok", percent: pct, resetsAt: "2026-12-01T00:00:00.000Z" },
+    weekly: { status: "ok", percent: pct, resetsAt: "2026-12-07T00:00:00.000Z" },
+    monthly: { status: "ok", percent: pct, resetsAt: "2026-12-31T00:00:00.000Z" },
+  } });
+}
+export default function contribute(server) {
+  server.registerUsageSource({
+    id: "opencode-go",
+    label: "OpenCode Go",
+    provider: "opencode",
+    providers: ["opencode"],
+    locatorEnvKeys: ["OPENCODE_CONFIG_DIR", "OPENCODE_DB"],
+    input: inputSchema,
+    discover: (scope) => (scope.kind === "global" ? discoverGlobal(scope) : discoverSession(scope)),
+    fetch: (input) => fetchUsage(inputSchema.parse(input), fetchApi),
+  });
+  return () => {};
+}
+`,
+  );
+
+  const daemon = await createTestRenDaemon({
+    pluginsEnabled: false,
+    agentClients: {},
+    builtinPlugins: new BuiltinPluginLoader(plugins, ["opencode-go-usage-source"]),
+    providerOverrides: {
+      opencode: {
+        command: [process.execPath, fakeCli],
+        env: { XDG_DATA_HOME: defaultData },
+      },
+      "opencode-work": {
+        extends: "opencode",
+        label: "OpenCode (Work)",
+        command: [process.execPath, fakeCli],
+        env: { XDG_DATA_HOME: workData, OPENCODE_DB: workDb },
+      },
+    },
+  });
+  const client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws` });
+  try {
+    await client.connect();
+    const reports = (await client.listUsageReports({ forceRefresh: true })).reports;
+    expect(reports).toHaveLength(2);
+    expect(
+      reports
+        .map((entry) => ({
+          providerId: entry.providerId,
+          status: entry.report.status,
+          usedPct: entry.report.status === "available" ? entry.report.windows[0]?.usedPct : null,
+        }))
+        .sort((a, b) => (a.usedPct ?? 0) - (b.usedPct ?? 0)),
+    ).toEqual([
+      { providerId: "opencode", status: "available", usedPct: 21 },
+      { providerId: "opencode-work", status: "available", usedPct: 64 },
+    ]);
+  } finally {
+    await client.close();
+    await daemon.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}, 60_000);

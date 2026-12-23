@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { inputSchema } from "../shared/input.js";
 import { installedOpenCode, type OpenCodeInstall } from "./opencode.js";
-import { discover, discoverSession, fetchUsage } from "./usage.js";
+import { discover, discoverGlobal, discoverSession, fetchUsage } from "./usage.js";
 
 // Stands in for the OpenCode CLI: it answers the two commands the source runs, the way the real
 // OpenCode 1.19.5 and 2.4.1 answer them, and logs every call.
@@ -28,7 +28,7 @@ else {
 interface Credential {
   integrationID: string;
   value: unknown;
-  active?: boolean;
+  active?: boolean | null;
 }
 let fixtureDirectory: string;
 let authFile: string;
@@ -47,11 +47,12 @@ function openCode1() {
   return installState({ version: "1.19.5" });
 }
 /** OpenCode 2 lists its own logins and never reads auth.json. */
-function openCode2(credentials: Credential[]) {
+function openCode2(credentials: Credential[], options: { defaultActive?: boolean } = {}) {
+  const { defaultActive = true } = options;
   const exported = credentials.map((credential, index) => ({
     id: `cred_${index}`,
     label: "API key",
-    active: true,
+    ...(defaultActive ? { active: true } : {}),
     ...credential,
   }));
   return installState({
@@ -153,13 +154,28 @@ test.each([
 });
 
 test("reads auth.json when OpenCode is not installed", async () => {
-  const absent = { ...install, command: join(fixtureDirectory, "absent-opencode"), args: [] };
-  expect(await discover(absent)).toEqual([account("file")]);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const absent = { ...install, command: join(fixtureDirectory, "absent-opencode"), args: [] };
+    expect(await discover(absent)).toEqual([account("file")]);
+    expect(warn).not.toHaveBeenCalled();
+  } finally {
+    warn.mockRestore();
+  }
 });
 
 test("reads auth.json when OpenCode fails its version check", async () => {
-  await installState({});
-  expect(await discover(install)).toEqual([account("file")]);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    await installState({});
+    expect(await discover(install)).toEqual([account("file")]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ command: install.command, code: 1 }),
+      "OpenCode version check failed; falling back to auth.json",
+    );
+  } finally {
+    warn.mockRestore();
+  }
 });
 
 // A check that is cut off does not show which store OpenCode uses. Reading auth.json here would
@@ -323,13 +339,20 @@ test.each([
     { version: "opencode v2.4.1", exported: JSON.stringify({ "opencode-go": "listed-secret" }) },
   ],
 ])("fails instead of reading auth.json when OpenCode 2 %s", async (_name, state) => {
-  await installState(state);
-  const failure = await discover(install).catch((error: unknown) => error);
-  expect(failure).toBeInstanceOf(Error);
-  expect(String(failure)).toContain("OpenCode could not list its logins");
-  expect(JSON.stringify(failure, Object.getOwnPropertyNames(failure))).not.toContain(
-    "listed-secret",
-  );
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    await installState(state);
+    const failure = await discover(install).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(String(failure)).toContain("OpenCode could not list its logins");
+    expect(JSON.stringify(failure, Object.getOwnPropertyNames(failure))).not.toContain(
+      "listed-secret",
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("listed-secret");
+  } finally {
+    warn.mockRestore();
+  }
 });
 
 test("resolves OpenCode and its auth.json from the daemon environment", () => {
@@ -662,19 +685,20 @@ test("reads a key's usage within the refresh deadline when the Console does not 
   expect(Date.now() - started).toBeLessThan(5_000);
 }, 20_000);
 
-test("session discovery matches opencode-go models on opencode and ignores other models and providers", async () => {
+test("session discovery matches opencode-go and model-less opencode scopes while ignoring other models and providers", async () => {
   await openCode2([goKey("session-go-key")]);
   const baseEnv = { ...process.env };
-  const accounts = await discoverSession(
+  for (const scope of [
     {
-      kind: "session",
+      kind: "session" as const,
       provider: "opencode",
       model: "opencode-go/deepseek-v4.1-flash",
       env: baseEnv,
     },
-    install,
-  );
-  expect(accounts).toEqual([account("credentials")]);
+    { kind: "session" as const, provider: "opencode", env: baseEnv },
+  ]) {
+    expect(await discoverSession(scope, install)).toEqual([account("credentials")]);
+  }
 
   // Non-Go models and non-OpenCode providers return nothing without invoking the CLI.
   for (const scope of [
@@ -686,7 +710,7 @@ test("session discovery matches opencode-go models on opencode and ignores other
       model: "opencode/deepseek-v4.1-flash-free",
       env: baseEnv,
     },
-    { kind: "session" as const, provider: "opencode", env: baseEnv },
+    { kind: "session" as const, provider: "opencode", model: "", env: baseEnv },
     {
       kind: "session" as const,
       provider: "claude",
@@ -700,7 +724,6 @@ test("session discovery matches opencode-go models on opencode and ignores other
 
 test("session discovery carries custom XDG_DATA_HOME so fetchUsage reads the session's store", async () => {
   const customData = join(fixtureDirectory, "custom-xdg");
-  const { mkdir } = await import("node:fs/promises");
   await mkdir(join(customData, "opencode"), { recursive: true });
   await writeFile(
     join(customData, "opencode", "auth.json"),
@@ -724,4 +747,155 @@ test("session discovery carries custom XDG_DATA_HOME so fetchUsage reads the ses
     return Response.json(upstreamResponse);
   });
   expect(report.status).toBe("available");
+});
+
+test("handles migrated opencode auth export entries with null or omitted active without picking inactive rows", async () => {
+  await rm(authFile);
+  await openCode2(
+    [
+      { integrationID: "openai", active: null, value: { type: "oauth", access: "oa" } },
+      { integrationID: "opencode-go", active: false, value: { type: "key", key: "inactive-key" } },
+      { integrationID: "opencode-go", active: null, value: { type: "key", key: "migrated-null" } },
+    ],
+    { defaultActive: false },
+  );
+  const migratedAccounts = await discover(install);
+  expect(migratedAccounts).toEqual([account("credentials")]);
+  const migratedReport = await fetchUsage(
+    inputSchema.parse(migratedAccounts[0]!.input),
+    async (_url, init) => {
+      expect(bearer(init)).toBe("Bearer migrated-null");
+      return Response.json(upstreamResponse);
+    },
+    install,
+  );
+  expect(migratedReport.status).toBe("available");
+
+  await openCode2(
+    [
+      { integrationID: "opencode-go", value: { type: "key", key: "migrated-omitted" } },
+      { integrationID: "opencode-go", active: true, value: { type: "key", key: "explicit-active" } },
+    ],
+    { defaultActive: false },
+  );
+  const activeReport = await fetchUsage(
+    { store: "credentials" },
+    async (_url, init) => {
+      expect(bearer(init)).toBe("Bearer explicit-active");
+      return Response.json(upstreamResponse);
+    },
+    install,
+  );
+  expect(activeReport.status).toBe("available");
+
+  await openCode2([{ integrationID: "opencode-go", value: { type: "key", key: "omitted-only" } }], {
+    defaultActive: false,
+  });
+  const omittedReport = await fetchUsage(
+    { store: "credentials" },
+    async (_url, init) => {
+      expect(bearer(init)).toBe("Bearer omitted-only");
+      return Response.json(upstreamResponse);
+    },
+    install,
+  );
+  expect(omittedReport.status).toBe("available");
+
+  await openCode2(
+    [{ integrationID: "opencode-go", active: false, value: { type: "key", key: "disabled-only" } }],
+    { defaultActive: false },
+  );
+  expect(await discover(install)).toEqual([]);
+});
+
+test("global and configured-provider discovery use resolved launch command and custom PATH without leaking secrets into input", async () => {
+  const customData = join(fixtureDirectory, "launch-data");
+  const customBin = join(fixtureDirectory, "custom-bin");
+  await mkdir(join(customData, "opencode"), { recursive: true });
+  await mkdir(customBin, { recursive: true });
+  const cliScript = join(fixtureDirectory, "opencode.mjs");
+  const wrapperBin = join(customBin, "opencode");
+  await writeFile(
+    wrapperBin,
+    `#!${process.execPath}\nimport ${JSON.stringify(cliScript)};\n`,
+    "utf8",
+  );
+  await chmod(wrapperBin, 0o755);
+  await openCode2([goKey("launch-go-key")]);
+
+  const globalAccounts = await discoverGlobal({
+    kind: "global",
+    launch: {
+      command: "opencode",
+      args: [],
+      env: {
+        HOME: fixtureDirectory,
+        XDG_DATA_HOME: customData,
+        PATH: customBin,
+        OPENAI_API_KEY: "super-secret-env-value",
+      },
+    },
+  });
+  expect(globalAccounts).toEqual([
+    {
+      key: expect.stringMatching(/^[a-f0-9]{64}$/),
+      input: {
+        store: "credentials",
+        dataHome: customData,
+        searchPath: customBin,
+      },
+    },
+  ]);
+  expect(JSON.stringify(globalAccounts)).not.toContain("super-secret-env-value");
+  const globalReport = await fetchUsage(
+    inputSchema.parse(globalAccounts[0]!.input),
+    async (_url, init) => {
+      expect(bearer(init)).toBe("Bearer launch-go-key");
+      return Response.json(upstreamResponse);
+    },
+  );
+  expect(globalReport.status).toBe("available");
+
+  const configuredDb = join(fixtureDirectory, "work.db");
+  const sessionAccounts = await discoverSession({
+    kind: "session",
+    provider: "opencode",
+    env: {
+      HOME: fixtureDirectory,
+      XDG_DATA_HOME: customData,
+      OPENCODE_DB: configuredDb,
+    },
+    launch: {
+      command: process.execPath,
+      args: [cliScript],
+      env: {
+        HOME: fixtureDirectory,
+        XDG_DATA_HOME: customData,
+        OPENCODE_DB: configuredDb,
+        ANTHROPIC_API_KEY: "another-secret-value",
+      },
+    },
+  });
+  expect(sessionAccounts).toEqual([
+    {
+      key: expect.stringMatching(/^[a-f0-9]{64}$/),
+      input: {
+        store: "credentials",
+        dataHome: customData,
+        database: configuredDb,
+        command: process.execPath,
+        args: [cliScript],
+      },
+    },
+  ]);
+  expect(sessionAccounts[0]!.key).not.toBe(globalAccounts[0]!.key);
+  expect(JSON.stringify(sessionAccounts)).not.toContain("another-secret-value");
+  const sessionReport = await fetchUsage(
+    inputSchema.parse(sessionAccounts[0]!.input),
+    async (_url, init) => {
+      expect(bearer(init)).toBe("Bearer launch-go-key");
+      return Response.json(upstreamResponse);
+    },
+  );
+  expect(sessionReport.status).toBe("available");
 });
