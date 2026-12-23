@@ -285,13 +285,15 @@ describe("HostsSettings contract", () => {
     expect(hosts.errors).toEqual([]);
   });
 
-  it("offers the update command on a computer, and the way to change hosts only on a paired iPhone", async () => {
+  it("offers the update command on a computer, and iOS-safe guidance with Check again and host switching on a paired iPhone", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const release = { state: () => "release-available", latestVersion: () => "0.13.0" };
+    const checkNow = vi.fn(async () => "release-available" as const);
+    const release = { state: () => "release-available", latestVersion: () => "0.13.0", checkNow };
     const { view: desktop } = mountHosts([], { updates: appUpdates(release) });
     const callout = () => container.querySelector('[data-update-callout="release-available"]');
-    expect(callout()?.textContent).toContain("v0.13.0 available");
+    expect(callout()?.textContent).toContain("ren v0.13.0 available");
+    expect(callout()?.querySelector("code")?.textContent).toBe("ren update");
     button("Copy command")!.click();
     await settle();
     expect(writeText).toHaveBeenCalledWith("ren update");
@@ -301,7 +303,13 @@ describe("HostsSettings contract", () => {
     mountHosts([], {
       updates: appUpdates({ ...release, shell: { platform: "ios", home: "ren://home" } }),
     });
-    expect(callout()?.textContent).toContain("Run ren update on your host");
+    expect(callout()?.textContent).toContain("Host update v0.13.0 available");
+    expect(callout()?.textContent).toContain("Run ren update in a terminal on");
+    expect(button("Copy command")).toBeUndefined();
+    expect(callout()?.querySelector("code")).toBeNull();
+    button("Check again")!.click();
+    await settle();
+    expect(checkNow).toHaveBeenCalledOnce();
     expect(button("Change")).toBeDefined();
   });
 

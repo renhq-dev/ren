@@ -3,7 +3,8 @@ import { SERVER_MODES, type ServerMode } from "../platform/devServer";
 
 export const DAEMON_ADDRESS_URL = "/api/daemon";
 export const REACH_PROBE_MS = 5000;
-const START_COMMAND = "pnpm run up";
+const DEV_START_COMMAND = "pnpm run up";
+const PROD_START_COMMAND = "ren daemon start";
 const APP_DAEMON_PORT = "6767";
 
 export type Unreachable = { kind: "server" } | { kind: "daemon"; address: string };
@@ -78,10 +79,10 @@ export function createServerMode(
   return mode;
 }
 
-const DEV_HINT = "Start ren's daemon on this host and try again.";
-const START_HINT = "Run ren daemon start on the host, then retry.";
+const DAEMON_HINT = "Start ren's daemon on this host and try again.";
+const START_HINT = "The daemon isn't running on this host.";
 
-interface UnreachableCopy {
+export interface UnreachableCopy {
   title: string;
   command: string | null;
   hint: string | null;
@@ -93,11 +94,11 @@ export function describeUnreachable(
 ): UnreachableCopy {
   if (unreachable?.kind === "daemon") {
     const ownDaemon = unreachable.address.split(":").pop() !== APP_DAEMON_PORT;
-    const command = dev && ownDaemon ? START_COMMAND : null;
+    const command = ownDaemon ? (dev ? DEV_START_COMMAND : PROD_START_COMMAND) : null;
     return {
       title: `Couldn't reach ren's daemon at ${unreachable.address}`,
       command,
-      hint: command ? null : dev ? DEV_HINT : START_HINT,
+      hint: command ? START_HINT : DAEMON_HINT,
     };
   }
   return { title: "Couldn't reach ren", command: null, hint: null };

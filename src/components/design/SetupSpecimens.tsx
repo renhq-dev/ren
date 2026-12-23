@@ -1,4 +1,5 @@
 import { createMemo, createSignal, Show } from "solid-js";
+import { describeUnreachable } from "../../lib/daemon/reachability";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import {
@@ -6,12 +7,15 @@ import {
   type WorktreeSetupSnapshot,
   type WorktreeSetupStore,
 } from "../../lib/locations/worktreeSetup";
+import { updateNoticeAction, updateNoticeText } from "../../lib/platform/appUpdates";
+import type { NativeShell } from "../../lib/platform/platform";
 import type { RemoteAccessAction, RemoteAccessStatus } from "../../lib/platform/remoteAccess";
 import type { RemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import type { HostSetupStep } from "../../lib/threads/hostSetup";
 import { HarnessSetupView } from "../firstRun/HarnessSetup";
 import { HostSetupCardView } from "../firstRun/HostSetupCard";
 import { HarnessesOffWarningCard } from "../settings/HarnessesSettings";
+import { UpdateCallout } from "../settings/PrimaryHostCard";
 import { RemoteAccessView } from "../settings/RemoteAccessSettings";
 import { PairServerView } from "../setup/ServerSetup";
 import { SignInTerminalFailureCard } from "../terminals/TerminalView";
@@ -19,9 +23,12 @@ import { WorktreeSetupBanner } from "../thread/WorktreeSetupBanner";
 import { OutOfQuotaCard } from "../timeline/OutOfQuotaCard";
 import { TimelineSignInCard } from "../timeline/TimelineMarkers";
 import { Button } from "../ui/Button";
+import { SplashErrorCard } from "../ui/SplashScreen";
+import { FloatingNotice, NoticeAction, NoticeDismiss } from "../ui/States";
 import { STRESS_PATH } from "./fixtures";
 import { Caption, Specimen, useCopy } from "./Specimen";
 import s from "./Specimen.module.css";
+import statesStyles from "./StatesSection.module.css";
 
 const REMOTE_URL = "https://studio.tail0a1b2c.ts.net:5173";
 const LONG_HOST = "aleksandra-wisniewska-kowalczyk-build-machine.tail0a1b2c.ts.net";
@@ -593,6 +600,154 @@ function RecoveryCardsSpecimens() {
   );
 }
 
+const IOS_SHELL: NativeShell = {
+  platform: "ios",
+  home: "tauri://localhost",
+  nativeApi: 1,
+  appVersion: "0.28.3",
+};
+
+function UpdatesSpecimens() {
+  const copy = useCopy();
+  const [reloading, setReloading] = createSignal(false);
+  const [checking, setChecking] = createSignal(false);
+  const hostLabel = () => copy("studio", LONG_HOST);
+  const desktopAction = updateNoticeAction("release-available", null);
+  const iosAction = updateNoticeAction("release-available", IOS_SHELL);
+  const readyAction = updateNoticeAction("update-ready", null);
+  return (
+    <Specimen
+      title="Updates"
+      source="PrimaryHostCard.tsx appUpdates.ts"
+      note="Unified update copy across Settings › Hosts callouts and the floating update pill, with iOS-safe actions."
+      wide
+    >
+      <div class={s.specimenBody} data-recovery-specimen="updates">
+        <Caption>Ready</Caption>
+        <UpdateCallout
+          as="h3"
+          notice="update-ready"
+          shell={null}
+          hostVersion="0.28.4"
+          busy={reloading()}
+          pending={reloading()}
+          onReload={() => {
+            setReloading(true);
+            void wait(900).then(() => setReloading(false));
+          }}
+        />
+        <Caption>Release (Mac)</Caption>
+        <UpdateCallout
+          as="h3"
+          notice="release-available"
+          shell={null}
+          currentVersion="0.28.3"
+          latestVersion="0.28.4"
+          hostLabel={hostLabel()}
+        />
+        <Caption>Release (iOS)</Caption>
+        <UpdateCallout
+          as="h3"
+          notice="release-available"
+          shell={IOS_SHELL}
+          currentVersion="0.28.3"
+          latestVersion="0.28.4"
+          hostLabel={hostLabel()}
+          busy={checking()}
+          pending={checking()}
+          onCheck={() => {
+            setChecking(true);
+            void wait(900).then(() => setChecking(false));
+          }}
+        />
+        <Caption>Native required</Caption>
+        <UpdateCallout
+          as="h3"
+          notice="native-update-required"
+          shell={IOS_SHELL}
+          hostVersion="0.29.0"
+        />
+        <Caption>Floating update pills</Caption>
+        <div class={statesStyles.floatingFrame}>
+          <FloatingNotice
+            animated={false}
+            action={
+              <>
+                <NoticeAction onClick={() => {}}>{readyAction?.label}</NoticeAction>
+                <NoticeDismiss aria-label="Dismiss update notice" onClick={() => {}} />
+              </>
+            }
+          >
+            {updateNoticeText("update-ready", null, null)}
+          </FloatingNotice>
+          <FloatingNotice
+            animated={false}
+            action={
+              <>
+                <NoticeAction onClick={() => {}}>{desktopAction?.label}</NoticeAction>
+                <NoticeDismiss aria-label="Dismiss update notice" onClick={() => {}} />
+              </>
+            }
+          >
+            {updateNoticeText("release-available", null, "0.28.4")}
+          </FloatingNotice>
+          <FloatingNotice
+            animated={false}
+            action={
+              <>
+                <NoticeAction onClick={() => {}}>{iosAction?.label}</NoticeAction>
+                <NoticeDismiss aria-label="Dismiss update notice" onClick={() => {}} />
+              </>
+            }
+          >
+            {updateNoticeText("release-available", IOS_SHELL, "0.28.4")}
+          </FloatingNotice>
+        </div>
+      </div>
+    </Specimen>
+  );
+}
+
+function SplashErrorSpecimens() {
+  const copy = useCopy();
+  const prodDaemon = describeUnreachable({ kind: "daemon", address: "127.0.0.1:6768" }, false);
+  return (
+    <Specimen
+      title="Splash & startup errors"
+      source="SplashScreen.tsx reachability.ts"
+      note="Boot errors pair a calm human title with a production start command chip and separate monospace diagnostics."
+      wide
+    >
+      <div class={s.specimenBody} data-recovery-specimen="splash-error">
+        <Caption>Daemon unreachable (production)</Caption>
+        <SplashErrorCard
+          as="h3"
+          error={prodDaemon.title}
+          hint={prodDaemon.hint}
+          command={prodDaemon.command}
+          diagnostic={copy(
+            "connect ECONNREFUSED 127.0.0.1:6768",
+            `ENOENT: no such file or directory, open ${STRESS_PATH}`,
+          )}
+          retrying
+          onRetry={() => {}}
+        />
+        <Caption>Mac startup failure</Caption>
+        <SplashErrorCard
+          as="h3"
+          error="Couldn't reach ren's web server"
+          hint="Make sure ren is running on this Mac, then retry."
+          diagnostic={copy(
+            "probe failed: connection refused on 127.0.0.1:5173",
+            `probe failed: connect ECONNREFUSED ${STRESS_PATH}`,
+          )}
+          onRetry={() => {}}
+        />
+      </div>
+    </Specimen>
+  );
+}
+
 export function SetupSpecimens() {
   return (
     <>
@@ -603,6 +758,8 @@ export function SetupSpecimens() {
       <OutOfQuotaSpecimens />
       <WorktreeSetupSpecimens />
       <RecoveryCardsSpecimens />
+      <UpdatesSpecimens />
+      <SplashErrorSpecimens />
     </>
   );
 }

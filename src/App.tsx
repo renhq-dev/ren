@@ -39,7 +39,11 @@ import { createMemoryTrimCoordinator } from "./lib/memoryTrim";
 import { createOptimisticStore } from "./lib/composer/optimistic";
 import { createDaemonStore } from "./lib/daemon/daemon";
 import { createPresence, PRESENCE_EXIT_MS } from "./lib/motion/presence";
-import { createAppUpdatesStore, updateNoticeText } from "./lib/platform/appUpdates";
+import {
+  createAppUpdatesStore,
+  updateNoticeAction,
+  updateNoticeText,
+} from "./lib/platform/appUpdates";
 import { copyText } from "./lib/platform/clipboard";
 import { UPDATE_COMMAND } from "./lib/platform/releaseCheck";
 import { createAction } from "./lib/actionStatus";
@@ -1166,46 +1170,61 @@ export default function App() {
                         </Show>
 
                         <Show when={notices.update.value()}>
-                          {(notice) => (
-                            <div class={styles.connOverlay}>
-                              <FloatingNotice
-                                state={notices.update.visible() ? "open" : "closed"}
-                                animated={notices.update.animated()}
-                                inert={notices.update.exiting()}
-                                action={
-                                  <>
-                                    <Show when={notice() === "update-ready"}>
-                                      <NoticeAction
-                                        disabled={appUpdates.checking()}
-                                        onClick={() => void appUpdates.reload()}
-                                      >
-                                        Reload
-                                      </NoticeAction>
-                                    </Show>
-                                    <Show when={notice() === "release-available"}>
-                                      <NoticeAction
-                                        disabled={copyUpdateCommand.busy()}
-                                        done={copyUpdateCommand.done()}
-                                        onClick={() => void copyUpdateCommand.start()}
-                                      >
-                                        Copy command
-                                      </NoticeAction>
-                                    </Show>
-                                    <NoticeDismiss
-                                      aria-label="Dismiss update notice"
-                                      onClick={() => appUpdates.dismiss()}
-                                    />
-                                  </>
-                                }
-                              >
-                                {updateNoticeText(
-                                  notice(),
-                                  appUpdates.shell,
-                                  appUpdates.latestVersion(),
-                                )}
-                              </FloatingNotice>
-                            </div>
-                          )}
+                          {(notice) => {
+                            const action = () => updateNoticeAction(notice(), appUpdates.shell);
+                            return (
+                              <div class={styles.connOverlay}>
+                                <FloatingNotice
+                                  state={notices.update.visible() ? "open" : "closed"}
+                                  animated={notices.update.animated()}
+                                  inert={notices.update.exiting()}
+                                  action={
+                                    <>
+                                      <Show when={action()}>
+                                        {(item) => (
+                                          <NoticeAction
+                                            disabled={
+                                              item().kind === "reload"
+                                                ? appUpdates.checking()
+                                                : item().kind === "copy-command"
+                                                  ? copyUpdateCommand.busy()
+                                                  : false
+                                            }
+                                            done={
+                                              item().kind === "copy-command"
+                                                ? copyUpdateCommand.done()
+                                                : false
+                                            }
+                                            onClick={(e) => {
+                                              if (item().kind === "reload") {
+                                                void appUpdates.reload();
+                                              } else if (item().kind === "copy-command") {
+                                                void copyUpdateCommand.start();
+                                              } else {
+                                                settings.openSettings("hosts", e.currentTarget);
+                                              }
+                                            }}
+                                          >
+                                            {item().label}
+                                          </NoticeAction>
+                                        )}
+                                      </Show>
+                                      <NoticeDismiss
+                                        aria-label="Dismiss update notice"
+                                        onClick={() => appUpdates.dismiss()}
+                                      />
+                                    </>
+                                  }
+                                >
+                                  {updateNoticeText(
+                                    notice(),
+                                    appUpdates.shell,
+                                    appUpdates.latestVersion(),
+                                  )}
+                                </FloatingNotice>
+                              </div>
+                            );
+                          }}
                         </Show>
 
                         <WorktreeSetupBanner

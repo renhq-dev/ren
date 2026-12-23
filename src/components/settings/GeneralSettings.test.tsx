@@ -155,13 +155,14 @@ describe("GeneralSettings contract", () => {
     expect(toggle).toHaveBeenCalledOnce();
   });
 
-  it("copies the update command for a new release, and keeps checking beside it", async () => {
+  it("copies the update command for a new release on desktop, hides it on iOS, and keeps checking beside it", async () => {
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     const checkNow = vi.fn(async () => "release-available" as const);
     const s = mount([], {
       updates: fakeStore<AppUpdatesStore>({
         current: updates.current,
+        shell: null,
         state: () => "release-available",
         latestVersion: () => "0.2.0",
         releaseFailed: () => false,
@@ -169,12 +170,34 @@ describe("GeneralSettings contract", () => {
         checkNow,
       }),
     });
-    expect(rowText(s, "ren")?.querySelector('[role="status"]')?.textContent).toContain("v0.2.0");
+    expect(rowText(s, "ren")?.querySelector('[role="status"]')?.textContent).toContain(
+      "ren v0.2.0 available",
+    );
+    expect(s.container.querySelector('[aria-label="Copy ren update"]')?.textContent).toBe(
+      "Copy command",
+    );
     s.click('[aria-label="Copy ren update"]');
     await flush();
     expect(writeText).toHaveBeenCalledWith("ren update");
     s.click('[aria-label="Check for updates"]');
     expect(checkNow).toHaveBeenCalledOnce();
+    s.close();
+
+    const ios = mount([], {
+      updates: fakeStore<AppUpdatesStore>({
+        current: updates.current,
+        shell: { platform: "ios", home: "tauri://localhost" },
+        state: () => "release-available",
+        latestVersion: () => "0.2.0",
+        releaseFailed: () => false,
+        manualChecking: () => false,
+        checkNow,
+      }),
+    });
+    expect(rowText(ios, "ren")?.querySelector('[role="status"]')?.textContent).toContain(
+      "Host update v0.2.0 available",
+    );
+    expect(ios.container.querySelector('[aria-label="Copy ren update"]')).toBeNull();
     vi.unstubAllGlobals();
   });
 

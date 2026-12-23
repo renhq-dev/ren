@@ -10,6 +10,8 @@ import {
   formatBuildTooltip,
   nativeUpdateText,
   shouldShowUpdateNotice,
+  updateCallout,
+  updateNoticeAction,
   updateNoticeText,
 } from "./appUpdates";
 import { createBundleManifest, parseBundleManifest, type BundleManifest } from "./bundleManifest";
@@ -287,14 +289,80 @@ describe("npm releases", () => {
     expect(await store.checkNow()).toBe("release-available");
     const release = { latestVersion: store.latestVersion(), failed: store.releaseFailed() };
     expect(appUpdateStatus(store.state(), null, release)?.text).toBe(
-      "v0.2.0 available, run ren update",
+      "ren v0.2.0 available, run ren update",
     );
     expect(appUpdateStatus(store.state(), IOS, release)?.text).toBe(
-      "v0.2.0 available, run ren update on your host",
+      "Host update v0.2.0 available, run ren update on your host",
     );
     expect(updateNoticeText("release-available", null, store.latestVersion())).toBe(
       "ren v0.2.0 available",
     );
+    expect(updateNoticeText("release-available", IOS, store.latestVersion())).toBe(
+      "Host update v0.2.0 available",
+    );
+    expect([
+      updateNoticeAction("update-ready", null),
+      updateNoticeAction("release-available", null),
+      updateNoticeAction("release-available", IOS),
+      updateNoticeAction("native-update-required", IOS),
+    ]).toEqual([
+      { kind: "reload", label: "Reload" },
+      { kind: "copy-command", label: "Copy command" },
+      { kind: "open-hosts", label: "Open Hosts" },
+      null,
+    ]);
+    expect(updateCallout("update-ready", null, { hostVersion: "0.2.0" })).toMatchObject({
+      tone: "accent",
+      icon: "reload",
+      title: "Update ready",
+      badge: "v0.2.0",
+      meta: "No threads will be stopped",
+      action: "reload",
+      command: null,
+    });
+    expect(
+      updateCallout("release-available", null, {
+        currentVersion: "0.0.1",
+        latestVersion: "0.2.0",
+        hostLabel: "studio",
+      }),
+    ).toMatchObject({
+      tone: "accent",
+      icon: "download",
+      title: "ren v0.2.0 available",
+      badge: "v0.0.1 → v0.2.0",
+      command: "ren update",
+      action: "copy-command",
+    });
+    expect(
+      updateCallout("release-available", IOS, {
+        currentVersion: "0.0.1",
+        latestVersion: "0.2.0",
+        hostLabel: "studio",
+      }),
+    ).toMatchObject({
+      tone: "accent",
+      icon: "host",
+      title: "Host update v0.2.0 available",
+      badge: "studio",
+      command: null,
+      action: "check-again",
+    });
+    expect(updateCallout("native-update-required", IOS, { hostVersion: "0.3.0" })).toMatchObject({
+      tone: "warn",
+      icon: "smartphone",
+      title: "Update ren in TestFlight",
+      badge: "v0.3.0",
+      command: null,
+      action: null,
+    });
+    expect(updateCallout("native-update-required", MAC)).toMatchObject({
+      tone: "warn",
+      icon: "app",
+      title: "Update ren app",
+      command: null,
+      action: null,
+    });
     host = manifest("next");
     expect(await store.checkNow()).toBe("update-ready");
     const native = setup({

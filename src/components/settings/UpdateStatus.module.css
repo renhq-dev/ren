@@ -27,6 +27,10 @@
   color: var(--accent);
 }
 
+.status[data-tone="warn"] {
+  color: var(--warn);
+}
+
 .status[data-tone="danger"] {
   color: var(--danger-text);
 }

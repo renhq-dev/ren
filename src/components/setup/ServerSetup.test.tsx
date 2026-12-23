@@ -2,8 +2,9 @@ import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const probe = vi.hoisted(() => vi.fn<(url: string) => Promise<void>>());
+const attachLocal = vi.hoisted(() => vi.fn<() => Promise<string>>());
 vi.mock("../../lib/platform/shellBridge", () => ({
-  attachLocalServer: vi.fn(),
+  attachLocalServer: attachLocal,
   onNavigationBlocked: async () => () => {},
   probeServer: probe,
 }));
@@ -16,6 +17,7 @@ afterEach(() => {
   dispose = null;
   document.body.replaceChildren();
   probe.mockReset();
+  attachLocal.mockReset();
 });
 
 const mount = () => {
@@ -69,5 +71,20 @@ describe("ServerSetup", () => {
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(document.activeElement).toBe(input);
     expect([help(), probe.mock.calls.length]).toEqual([false, 0]);
+  });
+
+  it("keeps a calm heading and moves raw probe failures into the diagnostic block on Mac local startup", async () => {
+    document.body.innerHTML = `
+      <div id="ren-boot-splash" role="status" aria-busy="true">
+        <div class="ren-boot-anchor"><span class="ren-boot-mark">ren</span></div>
+      </div>
+      <div id="root"></div>`;
+    attachLocal.mockRejectedValue(new Error("probe failed: connect ECONNREFUSED 127.0.0.1:5173"));
+    dispose = render(() => <ServerSetup screen="local" />, document.getElementById("root")!);
+    const splash = document.getElementById("ren-boot-splash")!;
+    await vi.waitFor(() => expect(splash.dataset.phase).toBe("error"));
+    expect(splash.querySelector("h1")?.textContent).toBe("Couldn't reach ren's web server");
+    expect(splash.textContent).toContain("Make sure ren is running on this Mac, then retry.");
+    expect(splash.textContent).toContain("probe failed: connect ECONNREFUSED 127.0.0.1:5173");
   });
 });

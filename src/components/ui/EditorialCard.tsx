@@ -31,6 +31,8 @@ interface EditorialCompactCardProps extends EditorialCardProps {
   badge?: JSX.Element;
   dismiss?: JSX.Element;
   meta?: JSX.Element;
+  bodyRef?: (el: HTMLDivElement) => void;
+  bodyClass?: string;
 }
 
 const alertRole = (tone: EditorialTone | undefined) => (tone === "danger" ? "alert" : undefined);
@@ -82,7 +84,7 @@ export function EditorialCompactCard(props: EditorialCompactCardProps) {
       data-tone={props.tone ?? "neutral"}
       aria-labelledby={titleId}
     >
-      <div class={styles.body}>
+      <div ref={(el) => props.bodyRef?.(el)} class={`${styles.body} ${props.bodyClass ?? ""}`}>
         <div class={styles.header}>
           <Show when={props.icon}>{(icon) => <span class={styles.well}>{icon()}</span>}</Show>
           <div class={styles.message} role={alertRole(props.tone)}>

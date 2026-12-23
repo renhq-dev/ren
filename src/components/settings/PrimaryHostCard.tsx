@@ -1,5 +1,10 @@
 import { createMemo, Show } from "solid-js";
 import type { HostDirectory } from "@ren/client";
+import AppWindowMac from "lucide-solid/icons/app-window-mac";
+import Download from "lucide-solid/icons/download";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
+import Server from "lucide-solid/icons/server";
+import Smartphone from "lucide-solid/icons/smartphone";
 import { createAction } from "../../lib/actionStatus";
 import { PRIMARY_HOST_LABEL } from "../../lib/daemon/hostOptions";
 import { createServerMode } from "../../lib/daemon/reachability";
@@ -11,13 +16,15 @@ import {
   updateCallout,
   type AppUpdateNotice,
   type AppUpdatesStore,
+  type UpdateCalloutSpec,
 } from "../../lib/platform/appUpdates";
 import { copyText } from "../../lib/platform/clipboard";
-import { setupUrl } from "../../lib/platform/platform";
+import { setupUrl, type NativeShell } from "../../lib/platform/platform";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { describeDaemon, describePrimaryHost } from "../../lib/settings/systemAdmin";
 import type { SystemStore } from "../../lib/settings/systemStore";
 import { Button } from "../ui/Button";
+import { EditorialCommand, EditorialCompactCard } from "../ui/EditorialCard";
 import { HostGlyph } from "../ui/HostGlyph";
 import list from "../ui/SettingsList.module.css";
 import { InlineLoading } from "../ui/States";
@@ -26,48 +33,109 @@ import styles from "./PrimaryHostCard.module.css";
 import parts from "./SettingsParts.module.css";
 import { UpdateStatus } from "./UpdateStatus";
 
-function UpdateCallout(props: { notice: AppUpdateNotice; updates: AppUpdatesStore }) {
-  const callout = () =>
-    updateCallout(props.notice, props.updates.shell, props.updates.latestVersion());
+export interface UpdateCalloutProps {
+  notice: AppUpdateNotice;
+  shell: NativeShell | null;
+  currentVersion?: string | null;
+  latestVersion?: string | null;
+  hostVersion?: string | null;
+  hostLabel?: string | null;
+  busy?: boolean;
+  pending?: boolean;
+  as?: "h2" | "h3";
+  class?: string;
+  onReload?: () => void;
+  onCheck?: () => void;
+}
+
+function calloutIcon(kind: UpdateCalloutSpec["icon"]) {
+  switch (kind) {
+    case "reload":
+      return <RefreshCw size={15} strokeWidth={1.85} aria-hidden="true" />;
+    case "download":
+      return <Download size={15} strokeWidth={1.85} aria-hidden="true" />;
+    case "host":
+      return <Server size={15} strokeWidth={1.85} aria-hidden="true" />;
+    case "smartphone":
+      return <Smartphone size={15} strokeWidth={1.85} aria-hidden="true" />;
+    case "app":
+      return <AppWindowMac size={15} strokeWidth={1.85} aria-hidden="true" />;
+  }
+}
+
+export function UpdateCallout(props: UpdateCalloutProps) {
+  const spec = createMemo(() =>
+    updateCallout(props.notice, props.shell, {
+      currentVersion: props.currentVersion,
+      latestVersion: props.latestVersion,
+      hostVersion: props.hostVersion,
+      hostLabel: props.hostLabel,
+    }),
+  );
   const copy = createAction(() => copyText(UPDATE_COMMAND));
-  return (
-    <div class={styles.callout} data-update-callout={props.notice}>
-      <div class={list.body} role="status">
-        <span class={styles.calloutTitle}>{callout().title}</span>
-        <Show when={callout().detail}>
-          {(detail) => (
-            <span
-              class={`${styles.calloutDetail} ${callout().isCommand ? styles.command : ""}`}
-              data-selectable="true"
-            >
-              {detail()}
-            </span>
-          )}
-        </Show>
-      </div>
-      <Show when={props.notice === "release-available"}>
+  const onReload = createMemo(() => props.onReload);
+  const onCheck = createMemo(() => props.onCheck);
+  const icon = createMemo(() => calloutIcon(spec().icon));
+  const badge = createMemo(() => spec().badge ?? undefined);
+  const meta = createMemo(() => spec().meta ?? undefined);
+  const actions = createMemo(() => {
+    const action = spec().action;
+    if (action === "reload") {
+      return (
         <Button
           variant="primary"
           size="sm"
-          class={parts.action}
+          disabled={props.busy}
+          pending={props.pending}
+          onClick={() => onReload()?.()}
+        >
+          Reload
+        </Button>
+      );
+    }
+    if (action === "copy-command") {
+      return (
+        <Button
+          variant="primary"
+          size="sm"
           disabled={copy.busy()}
           done={copy.done()}
           onClick={() => void copy.start()}
         >
           Copy command
         </Button>
-      </Show>
-      <Show when={props.notice === "update-ready"}>
+      );
+    }
+    if (action === "check-again") {
+      return (
         <Button
-          variant="primary"
+          variant="secondary"
           size="sm"
-          class={parts.action}
-          disabled={props.updates.manualChecking()}
-          onClick={() => void props.updates.reload()}
+          disabled={props.busy}
+          pending={props.pending}
+          onClick={() => onCheck()?.()}
         >
-          Reload
+          Check again
         </Button>
-      </Show>
+      );
+    }
+    return undefined;
+  });
+
+  return (
+    <div class={props.class} data-update-callout={props.notice}>
+      <EditorialCompactCard
+        as={props.as ?? "h3"}
+        tone={spec().tone}
+        icon={icon()}
+        title={spec().title}
+        badge={badge()}
+        detail={spec().detail}
+        meta={meta()}
+        actions={actions()}
+      >
+        <Show when={spec().command}>{(command) => <EditorialCommand command={command()} />}</Show>
+      </EditorialCompactCard>
     </div>
   );
 }
@@ -85,6 +153,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const update = createUpdateCheck(() => props.updates);
   const checkSlow = createDelayedPending(() => props.updates.manualChecking());
   const summary = () => props.store?.summary() ?? null;
+  const hostLabel = createMemo(() => props.host?.label || summary()?.hostname || null);
   const daemon = createMemo(() => describeDaemon(summary()));
   const isLoading = () =>
     props.connected &&
@@ -100,86 +169,100 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
     formatBuildTooltip(props.updates.current.bundleId, props.updates.current.builtAt);
 
   return (
-    <div class={list.groupCard} data-self-host="">
-      <div class={`${list.row} ${styles.header}`}>
-        <span class={`${styles.lineSlot} ${styles.glyph}`}>
-          <HostGlyph tone={props.connected ? "online" : "offline"} size={15} />
-        </span>
-        <div class={list.body}>
-          <span class={styles.line}>
-            <span class={list.title}>
-              {props.host?.label || summary()?.hostname || PRIMARY_HOST_LABEL}
-            </span>
-            <span
-              class={styles.version}
-              data-selectable="true"
-              data-tooltip={buildTooltip()}
-            >{`v${__REN_VERSION__}`}</span>
+    <>
+      <div class={list.groupCard} data-self-host="">
+        <div class={`${list.row} ${styles.header}`}>
+          <span class={`${styles.lineSlot} ${styles.glyph}`}>
+            <HostGlyph tone={props.connected ? "online" : "offline"} size={15} />
           </span>
-          <Show
-            when={!isLoading()}
-            fallback={<InlineLoading class={styles.loading} label="Loading host details" />}
-          >
-            <span class={styles.summary} data-host-summary="" data-selectable="true">
-              {describePrimaryHost(
-                props.connected,
-                serverMode(),
-                window.location.host,
-                summary()?.clients ?? null,
-              )}
-            </span>
-          </Show>
-          <Show when={daemon()?.text ?? props.host?.serverId}>
-            {(text) => (
+          <div class={list.body}>
+            <span class={styles.line}>
+              <span class={list.title}>{hostLabel() || PRIMARY_HOST_LABEL}</span>
               <span
-                class={`${list.subtitle} ${styles.daemon}`}
+                class={styles.version}
                 data-selectable="true"
-                data-tooltip={daemon()?.tooltip}
-              >
-                {text()}
+                data-tooltip={buildTooltip()}
+              >{`v${__REN_VERSION__}`}</span>
+            </span>
+            <Show
+              when={!isLoading()}
+              fallback={<InlineLoading class={styles.loading} label="Loading host details" />}
+            >
+              <span class={styles.summary} data-host-summary="" data-selectable="true">
+                {describePrimaryHost(
+                  props.connected,
+                  serverMode(),
+                  window.location.host,
+                  summary()?.clients ?? null,
+                )}
               </span>
-            )}
-          </Show>
-          <Show when={!offered()}>
-            <UpdateStatus status={update.status()} />
-          </Show>
-        </div>
-        <span class={styles.lineSlot}>
-          <Button
-            variant="secondary"
-            size="sm"
-            class={parts.action}
-            disabled={props.updates.manualChecking()}
-            pending={checkSlow()}
-            aria-label="Check for updates"
-            onClick={() => void update.check()}
-          >
-            Check
-          </Button>
-        </span>
-      </div>
-      <Show when={offered()}>
-        {(notice) => <UpdateCallout notice={notice()} updates={props.updates} />}
-      </Show>
-      <HostSystemActions
-        store={props.connected ? props.store : null}
-        hostKey="primary"
-        onDiagnostics={props.onDiagnostics}
-      >
-        <Show when={pairedShell()}>
-          {(paired) => (
+            </Show>
+            <Show when={daemon()?.text ?? props.host?.serverId}>
+              {(text) => (
+                <span
+                  class={`${list.subtitle} ${styles.daemon}`}
+                  data-selectable="true"
+                  data-tooltip={daemon()?.tooltip}
+                >
+                  {text()}
+                </span>
+              )}
+            </Show>
+            <Show when={!offered()}>
+              <UpdateStatus status={update.status()} />
+            </Show>
+          </div>
+          <span class={styles.lineSlot}>
             <Button
-              variant="ghost"
+              variant="secondary"
               size="sm"
               class={parts.action}
-              aria-label="Change host"
-              onClick={() => window.location.assign(setupUrl(paired()))}
+              disabled={props.updates.manualChecking()}
+              pending={checkSlow()}
+              aria-label="Check for updates"
+              onClick={() => void update.check()}
             >
-              Change
+              Check
             </Button>
-          )}
-        </Show>
-      </HostSystemActions>
-    </div>
+          </span>
+        </div>
+        <HostSystemActions
+          store={props.connected ? props.store : null}
+          hostKey="primary"
+          onDiagnostics={props.onDiagnostics}
+        >
+          <Show when={pairedShell()}>
+            {(paired) => (
+              <Button
+                variant="ghost"
+                size="sm"
+                class={parts.action}
+                aria-label="Change host"
+                onClick={() => window.location.assign(setupUrl(paired()))}
+              >
+                Change
+              </Button>
+            )}
+          </Show>
+        </HostSystemActions>
+      </div>
+      <Show when={offered()}>
+        {(notice) => (
+          <UpdateCallout
+            class={styles.callout}
+            notice={notice()}
+            shell={props.updates.shell}
+            currentVersion={props.updates.current.appVersion}
+            latestVersion={props.updates.latestVersion()}
+            hostVersion={props.updates.hostManifest()?.appVersion ?? null}
+            hostLabel={hostLabel()}
+            busy={props.updates.manualChecking()}
+            pending={checkSlow()}
+            onReload={() => void props.updates.reload()}
+            onCheck={() => void update.check()}
+          />
+        )}
+      </Show>
+    </>
   );
 }

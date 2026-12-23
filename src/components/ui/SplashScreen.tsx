@@ -1,46 +1,106 @@
-import { createEffect, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, onCleanup, Show } from "solid-js";
 import { Portal } from "solid-js/web";
-import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
+import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
 import { loaderPhaseDelay, scheduleSplashExit, type BootPhase } from "../../lib/boot";
-import { createCopyFeedback } from "../../lib/copyFeedback";
+import { isDiagnosticText } from "../../lib/errorText";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { Button } from "./Button";
-import { CopyIcon } from "./CopyIcon";
-import { LiveDot } from "./LiveDot";
+import {
+  EditorialCommand,
+  EditorialCompactCard,
+  EditorialDiagnostic,
+  EditorialStatus,
+} from "./EditorialCard";
 import { Shimmer } from "./Shimmer";
 import styles from "./SplashScreen.module.css";
+
+const SPLASH_DIAGNOSTIC_RE = /\bprobe failed\b/i;
+
+export function isSplashDiagnostic(text: string): boolean {
+  return isDiagnosticText(text) || SPLASH_DIAGNOSTIC_RE.test(text) || text.includes("\n");
+}
+
+export interface SplashErrorCardProps {
+  error: string | null;
+  diagnostic?: string | null;
+  command?: string | null;
+  hint?: string | null;
+  retrying?: boolean;
+  as?: "h1" | "h2" | "h3";
+  class?: string;
+  bodyClass?: string;
+  bodyRef?: (el: HTMLDivElement) => void;
+  onRetry: () => void;
+}
+
+export function SplashErrorCard(props: SplashErrorCardProps) {
+  const onRetry = createMemo(() => props.onRetry);
+  const resolved = createMemo(() => {
+    const rawError = props.error?.trim() || null;
+    const rawHint = props.hint?.trim() || null;
+    const explicitDiag = props.diagnostic?.trim() || null;
+    if (rawError && !explicitDiag && isSplashDiagnostic(rawError)) {
+      return {
+        title: "Couldn't reach ren",
+        detail: rawHint || "Check that ren is running on this host, then retry.",
+        diagnostic: rawError,
+      };
+    }
+    if (rawHint && !explicitDiag && isSplashDiagnostic(rawHint)) {
+      return {
+        title: rawError || "Couldn't reach ren",
+        detail: null,
+        diagnostic: rawHint,
+      };
+    }
+    return {
+      title: rawError || "Couldn't reach ren",
+      detail: rawHint,
+      diagnostic: explicitDiag,
+    };
+  });
+  const detail = createMemo(() => resolved().detail ?? undefined);
+  const meta = createMemo(() =>
+    props.retrying ? <EditorialStatus live>Retrying…</EditorialStatus> : undefined,
+  );
+  const actions = createMemo(() => (
+    <Button variant="secondary" size="sm" onClick={() => onRetry()()}>
+      Retry
+    </Button>
+  ));
+
+  return (
+    <EditorialCompactCard
+      as={props.as ?? "h1"}
+      tone="danger"
+      class={props.class}
+      bodyClass={props.bodyClass}
+      bodyRef={props.bodyRef}
+      icon={<CircleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />}
+      title={resolved().title}
+      detail={detail()}
+      meta={meta()}
+      actions={actions()}
+    >
+      <Show when={props.command}>
+        {(command) => <EditorialCommand label="Start it with" command={command()} />}
+      </Show>
+      <Show when={resolved().diagnostic}>
+        {(text) => <EditorialDiagnostic>{text()}</EditorialDiagnostic>}
+      </Show>
+    </EditorialCompactCard>
+  );
+}
 
 interface SplashScreenProps {
   phase: BootPhase;
   error: string | null;
+  diagnostic?: string | null;
   command?: string | null;
   hint?: string | null;
   retrying?: boolean;
   onRetry: () => void;
   onExited: () => void;
-}
-
-function CommandChip(props: { command: string }) {
-  const feedback = createCopyFeedback();
-  const copied = () => feedback.isCopied();
-  return (
-    <div class={styles.start}>
-      <span class={styles.note}>Start it with</span>
-      <div class={styles.command}>
-        <code class={styles.code}>{props.command}</code>
-        <Button
-          icon
-          size="xs"
-          class={styles.copy}
-          aria-label={`Copy ${props.command}`}
-          data-tooltip={copied() ? "Copied" : "Copy"}
-          onClick={() => void feedback.copy(props.command)}
-        >
-          <CopyIcon copied={copied()} checkClass={styles.copied} />
-        </Button>
-      </div>
-    </div>
-  );
 }
 
 export function SplashScreen(props: SplashScreenProps) {
@@ -85,38 +145,17 @@ export function SplashScreen(props: SplashScreenProps) {
           }
         >
           <div class={styles.statusSlot}>
-            <div class={styles.card} data-selectable="true">
-              <div class={styles.body} ref={(el) => attachScrollFade(el)}>
-                <div class={styles.header}>
-                  <span class={styles.well}>
-                    <CircleAlert size={15} strokeWidth={2} aria-hidden="true" />
-                  </span>
-                  <div class={styles.message}>
-                    <span class={styles.title}>{props.error || "Couldn't reach ren"}</span>
-                    <Show when={props.hint}>
-                      {(hint) => <span class={styles.note}>{hint()}</span>}
-                    </Show>
-                  </div>
-                </div>
-                <Show when={props.command}>{(command) => <CommandChip command={command()} />}</Show>
-              </div>
-              <div class={styles.footer}>
-                <Show when={props.retrying}>
-                  <span class={styles.retrying}>
-                    <LiveDot size={6} />
-                    Retrying…
-                  </span>
-                </Show>
-                <Button
-                  variant="secondary"
-                  size="md"
-                  class={styles.retryBtn}
-                  onClick={() => props.onRetry()}
-                >
-                  Retry
-                </Button>
-              </div>
-            </div>
+            <SplashErrorCard
+              class={styles.card}
+              bodyClass={styles.body}
+              bodyRef={(el) => attachScrollFade(el)}
+              error={props.error}
+              diagnostic={props.diagnostic}
+              command={props.command}
+              hint={props.hint}
+              retrying={props.retrying}
+              onRetry={() => props.onRetry()}
+            />
           </div>
         </Show>
       </Portal>

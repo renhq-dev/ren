@@ -165,7 +165,7 @@ describe("SplashScreen", () => {
     expect(copy.dataset.tooltip).toBe("Copy");
   });
 
-  it("shows plain start guidance in place of the dev command on a deployed build", () => {
+  it("shows a copyable production start command when the daemon is unreachable on a deployed build", () => {
     const copy = describeUnreachable({ kind: "daemon", address: "127.0.0.1:6768" }, false);
     dispose = render(
       () => (
@@ -181,9 +181,42 @@ describe("SplashScreen", () => {
       document.getElementById("root")!,
     );
     const text = splash()?.textContent ?? "";
-    expect(text).toContain("Run ren daemon start on the host, then retry.");
+    expect(text).toContain("Couldn't reach ren's daemon at 127.0.0.1:6768");
+    expect(text).toContain("The daemon isn't running on this host.");
     expect(text).not.toContain("pnpm run up");
-    expect(splash()?.querySelector("code")).toBeNull();
+    expect(splash()?.querySelector("code")?.textContent).toBe("ren daemon start");
+    expect(splash()?.querySelector('button[aria-label="Copy ren daemon start"]')).not.toBeNull();
+  });
+
+  it("separates raw technical daemon or probe errors out of the card heading into a diagnostic block", () => {
+    dispose = render(
+      () => (
+        <SplashScreen
+          phase="error"
+          error="connect ECONNREFUSED 127.0.0.1:6768"
+          onRetry={() => {}}
+          onExited={() => {}}
+        />
+      ),
+      document.getElementById("root")!,
+    );
+    expect(splash()?.querySelector("h1")?.textContent).toBe("Couldn't reach ren");
+    expect(splash()?.textContent).toContain("connect ECONNREFUSED 127.0.0.1:6768");
+    dispose();
+
+    dispose = render(
+      () => (
+        <SplashScreen
+          phase="error"
+          error="probe failed: connection refused"
+          onRetry={() => {}}
+          onExited={() => {}}
+        />
+      ),
+      document.getElementById("root")!,
+    );
+    expect(splash()?.querySelector("h1")?.textContent).toBe("Couldn't reach ren");
+    expect(splash()?.textContent).toContain("probe failed: connection refused");
   });
 
   it("keeps today's line and a working Retry when the server can't name the daemon", () => {

@@ -49,24 +49,5 @@
 }
 
 .callout {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-row);
-  padding: var(--space-3);
-  background: var(--accent-soft);
-}
-
-.calloutTitle {
-  font-weight: 500;
-  color: var(--text-primary);
-}
-
-.calloutDetail {
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.command {
-  font-family: var(--font-mono);
-  letter-spacing: 0;
+  margin: var(--space-2) var(--pad-row-x) 0;
 }

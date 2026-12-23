@@ -27,14 +27,47 @@ export function evaluateBundleUpdate(
   return "update-ready";
 }
 
+export function isIosShell(shell: NativeShell | null): boolean {
+  return shell?.platform === "ios";
+}
+
 export function nativeUpdateText(shell: NativeShell | null): string {
-  return shell?.platform === "ios" ? "Update ren in TestFlight" : "Update ren app";
+  return isIosShell(shell) ? "Update ren in TestFlight" : "Update ren app";
 }
 
 export interface AppUpdateStatus {
   text: string;
-  tone: "accent" | "danger" | null;
+  tone: "accent" | "warn" | "danger" | null;
   confirmed: boolean;
+}
+
+export function updateNoticeText(
+  notice: AppUpdateNotice,
+  shell: NativeShell | null,
+  latestVersion: string | null,
+): string {
+  if (notice === "update-ready") return "Update ready";
+  if (notice === "release-available") {
+    return isIosShell(shell)
+      ? `Host update v${latestVersion} available`
+      : `ren v${latestVersion} available`;
+  }
+  return nativeUpdateText(shell);
+}
+
+export type UpdateNoticeActionKind = "reload" | "copy-command" | "open-hosts";
+
+export function updateNoticeAction(
+  notice: AppUpdateNotice,
+  shell: NativeShell | null,
+): { kind: UpdateNoticeActionKind; label: string } | null {
+  if (notice === "update-ready") return { kind: "reload", label: "Reload" };
+  if (notice === "release-available") {
+    return isIosShell(shell)
+      ? { kind: "open-hosts", label: "Open Hosts" }
+      : { kind: "copy-command", label: "Copy command" };
+  }
+  return null;
 }
 
 export function appUpdateStatus(
@@ -43,13 +76,17 @@ export function appUpdateStatus(
   release: { latestVersion: string | null; failed: boolean },
   justChecked = false,
 ): AppUpdateStatus | null {
-  if (state === "update-ready") return { text: "Update ready", tone: "accent", confirmed: false };
-  if (state === "native-update-required")
-    return { text: nativeUpdateText(shell), tone: null, confirmed: false };
+  if (state === "update-ready") {
+    return { text: updateNoticeText(state, shell, null), tone: "accent", confirmed: false };
+  }
+  if (state === "native-update-required") {
+    return { text: updateNoticeText(state, shell, null), tone: "warn", confirmed: false };
+  }
   if (state === "release-available") {
-    const where = shell?.platform === "ios" ? " on your host" : "";
+    const title = updateNoticeText(state, shell, release.latestVersion);
+    const where = isIosShell(shell) ? " on your host" : "";
     return {
-      text: `v${release.latestVersion} available, run ${UPDATE_COMMAND}${where}`,
+      text: `${title}, run ${UPDATE_COMMAND}${where}`,
       tone: "accent",
       confirmed: false,
     };
@@ -70,31 +107,83 @@ export function isUpdateOffered(state: AppUpdateState): state is AppUpdateNotice
   );
 }
 
+export interface UpdateCalloutSpec {
+  tone: "accent" | "warn";
+  icon: "reload" | "download" | "host" | "smartphone" | "app";
+  title: string;
+  badge: string | null;
+  detail: string;
+  command: string | null;
+  meta: string | null;
+  action: "reload" | "copy-command" | "check-again" | null;
+}
+
 export function updateCallout(
   notice: AppUpdateNotice,
   shell: NativeShell | null,
-  latestVersion: string | null,
-): { title: string; detail: string | null; isCommand: boolean } {
-  if (notice === "native-update-required")
-    return { title: nativeUpdateText(shell), detail: null, isCommand: false };
+  options: {
+    currentVersion?: string | null;
+    latestVersion?: string | null;
+    hostVersion?: string | null;
+    hostLabel?: string | null;
+  } = {},
+): UpdateCalloutSpec {
+  const ios = isIosShell(shell);
+  const hostName = options.hostLabel?.trim() || null;
   if (notice === "update-ready") {
-    return { title: "Update ready", detail: "Reload to use the latest app", isCommand: false };
+    return {
+      tone: "accent",
+      icon: "reload",
+      title: updateNoticeText(notice, shell, null),
+      badge: options.hostVersion ? `v${options.hostVersion}` : null,
+      detail: "Your host is already on the latest build. Reload this window to finish.",
+      command: null,
+      meta: "No threads will be stopped",
+      action: "reload",
+    };
   }
-  const title = `v${latestVersion} available`;
-  return shell?.platform === "ios"
-    ? { title, detail: `Run ${UPDATE_COMMAND} on your host`, isCommand: false }
-    : { title, detail: UPDATE_COMMAND, isCommand: true };
-}
-
-export function updateNoticeText(
-  notice: AppUpdateNotice,
-  shell: NativeShell | null,
-  latestVersion: string | null,
-): string {
-  if (notice === "update-ready") return "Update ready";
-  return notice === "release-available"
-    ? `ren v${latestVersion} available`
-    : nativeUpdateText(shell);
+  if (notice === "native-update-required") {
+    return {
+      tone: "warn",
+      icon: ios ? "smartphone" : "app",
+      title: updateNoticeText(notice, shell, null),
+      badge: options.hostVersion ? `v${options.hostVersion}` : null,
+      detail: ios
+        ? "Your host requires a newer version of the ren iOS app. Update in TestFlight before reconnecting."
+        : "Your host requires a newer version of the ren app. Install the latest app build before reconnecting.",
+      command: null,
+      meta: ios
+        ? "Open TestFlight on this device to update"
+        : "Install the latest app release on this Mac",
+      action: null,
+    };
+  }
+  const latest = options.latestVersion ?? null;
+  const title = updateNoticeText(notice, shell, latest);
+  if (ios) {
+    return {
+      tone: "accent",
+      icon: "host",
+      title,
+      badge: hostName,
+      detail: `Run ${UPDATE_COMMAND} in a terminal on ${hostName ?? "your host"}. Your phone reloads once the host restarts.`,
+      command: null,
+      meta: null,
+      action: "check-again",
+    };
+  }
+  const current = options.currentVersion ?? null;
+  const badge = current && latest ? `v${current} → v${latest}` : latest ? `v${latest}` : null;
+  return {
+    tone: "accent",
+    icon: "download",
+    title,
+    badge,
+    detail: `Run this on ${hostName ?? "your host"} to update the server and daemon, then reload.`,
+    command: UPDATE_COMMAND,
+    meta: null,
+    action: "copy-command",
+  };
 }
 
 export function formatBuildTooltip(bundleId: string, builtAt: string): string {

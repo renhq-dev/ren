@@ -33,7 +33,7 @@ import { bindVisualViewport } from "../../lib/platform/viewport";
 import { Button } from "../ui/Button";
 import { EditorialSplitCard, EditorialSteps } from "../ui/EditorialCard";
 import forms from "../ui/FormControls.module.css";
-import { SplashScreen } from "../ui/SplashScreen";
+import { isSplashDiagnostic, SplashScreen } from "../ui/SplashScreen";
 import { BusyLabel } from "../ui/States";
 import styles from "./ServerSetup.module.css";
 
@@ -83,25 +83,42 @@ function useNavigationBlocked(listener: (target: string) => void) {
   });
 }
 
+const LOCAL_SERVER_TITLE = "Couldn't reach ren's web server";
+const LOCAL_SERVER_HINT = "Make sure ren is running on this Mac, then retry.";
+
+function classifyLocalError(message: string): { hint: string | null; diagnostic: string | null } {
+  const trimmed = message.trim();
+  if (!trimmed || trimmed === `${LOCAL_SERVER_TITLE}.`) {
+    return { hint: LOCAL_SERVER_HINT, diagnostic: null };
+  }
+  if (isSplashDiagnostic(trimmed)) {
+    return { hint: LOCAL_SERVER_HINT, diagnostic: trimmed };
+  }
+  return { hint: trimmed, diagnostic: null };
+}
+
 function LocalStartup() {
   const splash = createBootSplash("booting");
-  const [error, setError] = createSignal<string | null>(null);
+  const [failure, setFailure] = createSignal<{
+    hint: string | null;
+    diagnostic: string | null;
+  } | null>(null);
   let server = "";
 
   const start = async () => {
-    setError(null);
+    setFailure(null);
     splash.wait();
     try {
       server = await attachLocalServer();
       window.location.replace(server);
     } catch (err) {
-      setError(errorText(err, { fallback: "Couldn't reach ren's web server." }));
+      setFailure(classifyLocalError(errorText(err, { fallback: "" })));
       splash.settle("error");
     }
   };
 
   useNavigationBlocked((target) => {
-    setError(blockedNavigationText(server, target));
+    setFailure(classifyLocalError(blockedNavigationText(server, target)));
     splash.settle("error");
   });
 
@@ -110,7 +127,9 @@ function LocalStartup() {
   return (
     <SplashScreen
       phase={splash.phase()}
-      error={error()}
+      error={failure() ? LOCAL_SERVER_TITLE : null}
+      hint={failure()?.hint ?? null}
+      diagnostic={failure()?.diagnostic ?? null}
       onRetry={() => void start()}
       onExited={() => {}}
     />

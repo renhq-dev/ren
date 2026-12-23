@@ -4,6 +4,7 @@ import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import {
   createUpdateCheck,
   formatBuildTooltip,
+  isIosShell,
   type AppUpdatesStore,
 } from "../../lib/platform/appUpdates";
 import { createAction } from "../../lib/actionStatus";
@@ -109,7 +110,9 @@ function RenRow(props: { updates: AppUpdatesStore }) {
         </span>
         <UpdateStatus status={status()} />
       </div>
-      <Show when={props.updates.state() === "release-available"}>
+      <Show
+        when={props.updates.state() === "release-available" && !isIosShell(props.updates.shell)}
+      >
         <Button
           variant="secondary"
           size="sm"
@@ -119,7 +122,7 @@ function RenRow(props: { updates: AppUpdatesStore }) {
           aria-label={`Copy ${UPDATE_COMMAND}`}
           onClick={() => void copy.start()}
         >
-          Copy
+          Copy command
         </Button>
       </Show>
       <Button
