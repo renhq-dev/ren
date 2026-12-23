@@ -895,6 +895,20 @@ if (command === "--version") {
       },
     },
   });
+  const rotatedWrapperAccounts = await discoverSession({
+    kind: "session",
+    provider: "opencode",
+    env: { HOME: fixtureDirectory, XDG_DATA_HOME: customData },
+    launch: {
+      command: "/usr/bin/env",
+      args: ["OPENAI_API_KEY=rotated-secret-token", process.execPath, profileCli, "--profile=work"],
+      env: {
+        HOME: fixtureDirectory,
+        XDG_DATA_HOME: customData,
+        ANTHROPIC_API_KEY: "another-secret-value",
+      },
+    },
+  });
   const personalProfileAccounts = await discoverSession({
     kind: "session",
     provider: "opencode",
@@ -916,8 +930,47 @@ if (command === "--version") {
   ]);
   expect(JSON.stringify(envWrapperAccounts)).not.toContain("arg-secret-token");
   expect(JSON.stringify(envWrapperAccounts)).not.toContain("another-secret-value");
+  expect(rotatedWrapperAccounts[0]!.key).toBe(envWrapperAccounts[0]!.key);
   expect(envWrapperAccounts[0]!.key).not.toBe(personalProfileAccounts[0]!.key);
   expect(envWrapperAccounts[0]!.key).not.toBe(globalAccounts[0]!.key);
+
+  const absStockAccounts = await discoverSession({
+    kind: "session",
+    provider: "opencode",
+    env: { HOME: fixtureDirectory, XDG_DATA_HOME: customData },
+    launch: {
+      command: wrapperBin,
+      args: [],
+      env: { HOME: fixtureDirectory, XDG_DATA_HOME: customData },
+    },
+  });
+  expect(absStockAccounts[0]!.key).toBe(globalAccounts[0]!.key);
+
+  await openCode1();
+  await writeFile(
+    join(customData, "opencode", "auth.json"),
+    JSON.stringify({ "opencode-go": { type: "api", key: "v1-file-key" } }),
+  );
+  const v1DefaultAccounts = await discoverGlobal({
+    kind: "global",
+    launch: {
+      command: "opencode",
+      args: [],
+      env: { HOME: fixtureDirectory, XDG_DATA_HOME: customData, PATH: customBin },
+    },
+  });
+  const v1OverrideAccounts = await discoverSession({
+    kind: "session",
+    provider: "opencode",
+    env: { HOME: fixtureDirectory, XDG_DATA_HOME: customData },
+    launch: {
+      command: process.execPath,
+      args: [cliScript],
+      env: { HOME: fixtureDirectory, XDG_DATA_HOME: customData },
+    },
+  });
+  expect(v1OverrideAccounts[0]!.key).toBe(v1DefaultAccounts[0]!.key);
+  await openCode2([goKey("launch-go-key")]);
 
   const workProfileReport = await fetchUsage(
     inputSchema.parse(envWrapperAccounts[0]!.input),

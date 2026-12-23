@@ -1,7 +1,8 @@
-import { dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import {
   hashAccountKey,
+  isWrapperLaunch,
   unavailable,
   type UsageAccount,
   type UsageScope,
@@ -89,12 +90,11 @@ function withFallbackPath(
 }
 
 function withScopedAccounts(accounts: UsageAccount[], target: OpenCodeInstall): UsageAccount[] {
-  const key = scopedAccountKey(target);
   const scoped: UsageAccount[] = [];
   for (const account of accounts) {
     const base = account.input as Input;
     scoped.push({
-      key,
+      key: scopedAccountKey(target, base.store),
       ...(account.label ? { label: account.label } : {}),
       input: buildInput(base.store, target),
     });
@@ -102,30 +102,82 @@ function withScopedAccounts(accounts: UsageAccount[], target: OpenCodeInstall): 
   return scoped;
 }
 
-function scopedAccountKey(target: OpenCodeInstall): string {
-  const database =
-    target.env.OPENCODE_DB && target.env.OPENCODE_DB !== process.env.OPENCODE_DB
-      ? target.env.OPENCODE_DB
-      : undefined;
-  const configDir =
-    target.env.OPENCODE_CONFIG_DIR &&
-    target.env.OPENCODE_CONFIG_DIR !== process.env.OPENCODE_CONFIG_DIR
-      ? target.env.OPENCODE_CONFIG_DIR
-      : undefined;
-  const customCommand =
-    target.command !== "opencode" || target.args.length > 0
-      ? [target.command, target.args]
-      : undefined;
-  if (!database && !configDir && !customCommand) {
+const ENV_ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/;
+const ENV_LOCATOR_KEYS = new Set(["HOME", "XDG_DATA_HOME", "OPENCODE_DB", "OPENCODE_CONFIG_DIR"]);
+
+function unwrapEnvCommand(
+  command: string,
+  args: readonly string[],
+): { command: string; args: readonly string[]; locators: Record<string, string> } {
+  if (!/^env(?:\.exe)?$/i.test(basename(command.replaceAll("\\", "/")))) {
+    return { command, args, locators: {} };
+  }
+  const locators: Record<string, string> = {};
+  let optionsEnded = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (!optionsEnded) {
+      if (arg === "--") {
+        optionsEnded = true;
+        continue;
+      }
+      if (arg === "-u" || arg === "--unset" || arg === "-C" || arg === "--chdir") {
+        i += 1;
+        continue;
+      }
+      if (arg.startsWith("-") && arg !== "-") {
+        continue;
+      }
+    }
+    const assignment = ENV_ASSIGNMENT.exec(arg);
+    if (assignment) {
+      const [, name, value] = assignment;
+      if (name && ENV_LOCATOR_KEYS.has(name) && value !== undefined) {
+        locators[name] = value;
+      }
+      continue;
+    }
+    return { command: arg, args: args.slice(i + 1), locators };
+  }
+  return { command, args, locators };
+}
+
+function scopedAccountKey(target: OpenCodeInstall, store: Input["store"]): string {
+  if (store === "file") {
     return hashAccountKey(target.authFile);
   }
+  const unwrapped = unwrapEnvCommand(target.command, target.args);
+  const env =
+    Object.keys(unwrapped.locators).length > 0
+      ? { ...target.env, ...unwrapped.locators }
+      : target.env;
+  const authFile =
+    unwrapped.locators.XDG_DATA_HOME || unwrapped.locators.HOME
+      ? join(
+          env.XDG_DATA_HOME || join(env.HOME || "", ".local", "share"),
+          "opencode",
+          "auth.json",
+        )
+      : target.authFile;
+  const database =
+    env.OPENCODE_DB && env.OPENCODE_DB !== process.env.OPENCODE_DB ? env.OPENCODE_DB : undefined;
+  const configDir =
+    env.OPENCODE_CONFIG_DIR && env.OPENCODE_CONFIG_DIR !== process.env.OPENCODE_CONFIG_DIR
+      ? env.OPENCODE_CONFIG_DIR
+      : undefined;
+  const customCommand =
+    unwrapped.args.length > 0 ||
+    isWrapperLaunch({
+      launch: { command: unwrapped.command, args: [...unwrapped.args] },
+      expectedBinary: "opencode",
+    })
+      ? [unwrapped.command, unwrapped.args]
+      : undefined;
+  if (!database && !configDir && !customCommand) {
+    return hashAccountKey(authFile);
+  }
   return hashAccountKey(
-    JSON.stringify([
-      target.authFile,
-      database ?? null,
-      configDir ?? null,
-      customCommand ?? null,
-    ]),
+    JSON.stringify([authFile, database ?? null, configDir ?? null, customCommand ?? null]),
   );
 }
 
