@@ -415,12 +415,7 @@ export function ComposerInput(props: ComposerInputProps) {
         onHoverIndex={skills.hover}
         onSelect={selectSkill}
       />
-      <div
-        ref={(el) => {
-          attachScrollFade(el, { size: SCROLL_FADE_SM });
-        }}
-        class={styles.body}
-      >
+      <div class={styles.body}>
         {props.children}
         <div
           ref={(el) => {

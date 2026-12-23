@@ -80,6 +80,10 @@
   cursor: text;
 }
 
+.card:has(> .cardContent) {
+  padding: 0;
+}
+
 .card::after {
   transition: none;
 }
@@ -88,6 +92,15 @@
   composes: sheenRim from "../../styles/material.module.css";
   composes: sheenBar from "../../styles/material.module.css";
   z-index: 0;
+}
+
+.cardContent {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--pad-card-frame);
 }
 
 .cardGlass {
@@ -173,9 +186,17 @@
   margin: 6px 0 10px;
 }
 
+.attachments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-row);
+  min-height: 0;
+}
+
 .previews {
   display: flex;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: var(--space-2);
   padding: 0 var(--pad-card-frame);
 }
@@ -265,6 +286,7 @@
 .attachmentChips {
   display: flex;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: var(--gap-inline);
   padding: 0 var(--pad-card-frame);
 }
@@ -395,10 +417,13 @@
     inset: -8px 0;
   }
 
-  .attachmentChips {
-    row-gap: var(--space-4);
+  .attachments {
     margin-block: -8px;
     padding-block: 8px;
+  }
+
+  .attachmentChips {
+    row-gap: var(--space-4);
   }
 }
 
@@ -467,26 +492,11 @@
   height: calc(var(--space-2) + var(--radius-composer) + 16px);
 }
 
-:global(#root[data-keyboard-open="true"]) .body {
-  max-height: max(28px, calc(var(--vv-height, 100dvh) - var(--safe-top) - 124px));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--bg-surface-3) transparent;
-}
-
-:global(#root[data-keyboard-open="true"]) .previews {
-  flex-shrink: 0;
-  max-height: 60px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--bg-surface-3) transparent;
-}
-
-:global(#root[data-keyboard-open="true"]) .attachmentChips {
-  flex-shrink: 0;
-  max-height: 36px;
+:global(#root[data-keyboard-open="true"]) .attachments {
+  max-height: min(
+    104px,
+    max(28px, calc(var(--vv-height, 100dvh) * 0.76 - var(--safe-top) - 102px))
+  );
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -494,8 +504,11 @@
 }
 
 @media (max-width: 767px) {
-  :global(#root[data-keyboard-open="true"]) .attachmentChips {
-    max-height: 44px;
+  :global(#root[data-keyboard-open="true"]) .attachments {
+    max-height: min(
+      120px,
+      max(44px, calc(var(--vv-height, 100dvh) * 0.76 - var(--safe-top) - 86px))
+    );
   }
 }
 
@@ -770,11 +783,6 @@
 }
 
 @media (any-hover: none) {
-  .body:has(> .inputWrap > [data-prediction-ghost]) {
-    margin: -2px -6px 4px;
-    padding: 8px 6px 6px;
-  }
-
   .ghostLayer {
     gap: var(--space-2);
   }

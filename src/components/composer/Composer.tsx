@@ -776,328 +776,332 @@ export function Composer(props: ComposerProps) {
           >
             <span class={styles.cardGlass} aria-hidden="true" />
             <span ref={(el) => glassSheen(el)} class={styles.cardRim} aria-hidden="true" />
-            <Show when={transferBar()}>
-              {(view) => (
-                <ComposerTransferBar
-                  view={view()}
-                  inert={dictation.active()}
-                  onCancel={cancelSwitch}
-                  onChoose={choosePermissions}
-                />
-              )}
-            </Show>
-            <ComposerInput
-              ref={(handle) => {
-                field = handle;
-              }}
-              text={drafts.text()}
-              mentions={drafts.mentions()}
-              sessionKey={sessionKey()}
-              threadId={threadId()}
-              draftMode={isDraftMode()}
-              focusKey={draftFocusKey()}
-              threads={props.threads}
-              locations={props.locations}
-              unreadThreadIds={props.unreadThreadIds}
-              workingThreadIds={props.workingThreadIds}
-              waitingThreadIds={props.waitingThreadIds}
-              skills={skills}
-              creating={inputLocked()}
-              recording={dictation.active()}
-              held={held()}
-              canQueue={canQueue()}
-              placeholder={composerPlaceholder(
-                prompts()[0],
-                props.noHarnesses,
-                props.hostOffline ?? null,
-              )}
-              prediction={prediction()}
-              preview={dictation.preview()}
-              transcribing={dictation.transcribing()}
-              listening={dictation.listening()}
-              anchorRect={() => cardEl!.getBoundingClientRect()}
-              readSentPrompts={props.readSentPrompts}
-              onCommit={drafts.commitText}
-              onFiles={drafts.addFiles}
-              onSubmit={(mode) => void submit(mode)}
-              onFocusChange={setInputFocused}
-            >
-              <ComposerAttachments
+            <div class={styles.cardContent}>
+              <Show when={transferBar()}>
+                {(view) => (
+                  <ComposerTransferBar
+                    view={view()}
+                    inert={dictation.active()}
+                    onCancel={cancelSwitch}
+                    onChoose={choosePermissions}
+                  />
+                )}
+              </Show>
+              <ComposerInput
+                ref={(handle) => {
+                  field = handle;
+                }}
+                text={drafts.text()}
+                mentions={drafts.mentions()}
                 sessionKey={sessionKey()}
-                remote={Boolean(props.hostId)}
-                images={drafts.images()}
-                imageAttachments={drafts.imageAttachments()}
-                fileAttachments={drafts.fileAttachments()}
-                uploads={drafts.uploads()}
-                systemPrompt={props.newThread?.systemPrompt}
-                systemPromptSource={props.newThread?.systemPromptSource}
-                instructions={draftInstructions()}
-                removable={!inputLocked()}
-                onRemoveImage={drafts.dropImage}
-                onRemoveAttachment={drafts.dropAttachment}
-                onCancelUpload={drafts.dropUpload}
-                onClearSystemPrompt={() => props.newThread?.onClearSystemPrompt()}
-              />
-            </ComposerInput>
+                threadId={threadId()}
+                draftMode={isDraftMode()}
+                focusKey={draftFocusKey()}
+                threads={props.threads}
+                locations={props.locations}
+                unreadThreadIds={props.unreadThreadIds}
+                workingThreadIds={props.workingThreadIds}
+                waitingThreadIds={props.waitingThreadIds}
+                skills={skills}
+                creating={inputLocked()}
+                recording={dictation.active()}
+                held={held()}
+                canQueue={canQueue()}
+                placeholder={composerPlaceholder(
+                  prompts()[0],
+                  props.noHarnesses,
+                  props.hostOffline ?? null,
+                )}
+                prediction={prediction()}
+                preview={dictation.preview()}
+                transcribing={dictation.transcribing()}
+                listening={dictation.listening()}
+                anchorRect={() => cardEl!.getBoundingClientRect()}
+                readSentPrompts={props.readSentPrompts}
+                onCommit={drafts.commitText}
+                onFiles={drafts.addFiles}
+                onSubmit={(mode) => void submit(mode)}
+                onFocusChange={setInputFocused}
+              >
+                <ComposerAttachments
+                  sessionKey={sessionKey()}
+                  remote={Boolean(props.hostId)}
+                  images={drafts.images()}
+                  imageAttachments={drafts.imageAttachments()}
+                  fileAttachments={drafts.fileAttachments()}
+                  uploads={drafts.uploads()}
+                  systemPrompt={props.newThread?.systemPrompt}
+                  systemPromptSource={props.newThread?.systemPromptSource}
+                  instructions={draftInstructions()}
+                  removable={!inputLocked()}
+                  onRemoveImage={drafts.dropImage}
+                  onRemoveAttachment={drafts.dropAttachment}
+                  onCancelUpload={drafts.dropUpload}
+                  onClearSystemPrompt={() => props.newThread?.onClearSystemPrompt()}
+                />
+              </ComposerInput>
 
-            <div
-              class={styles.controls}
-              on:click={{
-                capture: true,
-                handleEvent: (e: MouseEvent) => {
-                  if (!dictation.blocksClick(e)) return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                },
-              }}
-            >
-              <div class={styles.toolbar} inert={dictation.active()}>
-                <div class={styles.leftActions}>
-                  <input
-                    ref={(el) => {
-                      fileInputEl = el;
-                    }}
-                    type="file"
-                    name="attachments"
-                    multiple
-                    class={styles.hiddenInput}
-                    onChange={(e) => {
-                      const files = e.currentTarget.files;
-                      if (files && files.length > 0 && !inputLocked()) drafts.addFiles(files);
-                      e.currentTarget.value = "";
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="lg"
-                    icon
-                    class={styles.attachBtn}
-                    disabled={inputLocked()}
-                    onClick={() => {
-                      if (!isCreating()) fileInputEl?.click();
-                    }}
-                    aria-label="Attach files"
-                    data-tooltip="Attach files"
-                  >
-                    <Plus size={18} strokeWidth={2} />
-                  </Button>
-                  <ModelPicker
-                    harness={settings.effectiveHarness()}
-                    currentHarness={isDraftMode() ? null : (props.thread?.provider ?? null)}
-                    harnesses={props.harnessCatalog}
-                    alternateAccounts={props.alternateAccounts}
-                    profiles={props.profiles}
-                    matchedProfileId={settings.matchedProfileId()}
-                    pending={Boolean(settings.pendingHarnessSwitch())}
-                    applying={settings.applyingModel()}
-                    entry={settings.effectiveEntry()}
-                    activeModel={settings.activeModel()}
-                    value={settings.selection().modelId}
-                    onSelectModel={settings.pickModel}
-                    onSelectProfile={settings.pickProfile}
-                    disabled={isHostOffline()}
-                    open={openMenu() === "model"}
-                    onOpenChange={(v) => setPickerOpen("model", v)}
-                  />
-                  <ReasoningPicker
-                    activeModel={settings.activeModel()}
-                    value={settings.reasoningId()}
-                    applying={settings.applyingReasoning()}
-                    onChange={settings.pickReasoning}
-                    disabled={isHostOffline()}
-                    open={openMenu() === "reasoning"}
-                    onOpenChange={(v) => setPickerOpen("reasoning", v)}
-                  />
-                  <PermissionsPicker
-                    permissions={settings.permissions()}
-                    value={settings.selection().permissionId}
-                    unresolved={settings.unresolvedPermissions()}
-                    applying={settings.applyingPermissions()}
-                    currentPermissionId={settings.currentPermissionId()}
-                    note={describeLooserPermissions(settings.pendingHarnessSwitch())}
-                    onChange={settings.pickPermissions}
-                    disabled={isHostOffline()}
-                    open={openMenu() === "permissions"}
-                    onOpenChange={(v) => setPickerOpen("permissions", v)}
-                  />
-                  <Show
-                    when={optionsMode() === "toolbar" && toolbarOptions(settings.harnessOptions())}
-                  >
-                    {(options) => (
-                      <OptionButtons
-                        options={options()}
+              <div
+                class={styles.controls}
+                on:click={{
+                  capture: true,
+                  handleEvent: (e: MouseEvent) => {
+                    if (!dictation.blocksClick(e)) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                  },
+                }}
+              >
+                <div class={styles.toolbar} inert={dictation.active()}>
+                  <div class={styles.leftActions}>
+                    <input
+                      ref={(el) => {
+                        fileInputEl = el;
+                      }}
+                      type="file"
+                      name="attachments"
+                      multiple
+                      class={styles.hiddenInput}
+                      onChange={(e) => {
+                        const files = e.currentTarget.files;
+                        if (files && files.length > 0 && !inputLocked()) drafts.addFiles(files);
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="lg"
+                      icon
+                      class={styles.attachBtn}
+                      disabled={inputLocked()}
+                      onClick={() => {
+                        if (!isCreating()) fileInputEl?.click();
+                      }}
+                      aria-label="Attach files"
+                      data-tooltip="Attach files"
+                    >
+                      <Plus size={18} strokeWidth={2} />
+                    </Button>
+                    <ModelPicker
+                      harness={settings.effectiveHarness()}
+                      currentHarness={isDraftMode() ? null : (props.thread?.provider ?? null)}
+                      harnesses={props.harnessCatalog}
+                      alternateAccounts={props.alternateAccounts}
+                      profiles={props.profiles}
+                      matchedProfileId={settings.matchedProfileId()}
+                      pending={Boolean(settings.pendingHarnessSwitch())}
+                      applying={settings.applyingModel()}
+                      entry={settings.effectiveEntry()}
+                      activeModel={settings.activeModel()}
+                      value={settings.selection().modelId}
+                      onSelectModel={settings.pickModel}
+                      onSelectProfile={settings.pickProfile}
+                      disabled={isHostOffline()}
+                      open={openMenu() === "model"}
+                      onOpenChange={(v) => setPickerOpen("model", v)}
+                    />
+                    <ReasoningPicker
+                      activeModel={settings.activeModel()}
+                      value={settings.reasoningId()}
+                      applying={settings.applyingReasoning()}
+                      onChange={settings.pickReasoning}
+                      disabled={isHostOffline()}
+                      open={openMenu() === "reasoning"}
+                      onOpenChange={(v) => setPickerOpen("reasoning", v)}
+                    />
+                    <PermissionsPicker
+                      permissions={settings.permissions()}
+                      value={settings.selection().permissionId}
+                      unresolved={settings.unresolvedPermissions()}
+                      applying={settings.applyingPermissions()}
+                      currentPermissionId={settings.currentPermissionId()}
+                      note={describeLooserPermissions(settings.pendingHarnessSwitch())}
+                      onChange={settings.pickPermissions}
+                      disabled={isHostOffline()}
+                      open={openMenu() === "permissions"}
+                      onOpenChange={(v) => setPickerOpen("permissions", v)}
+                    />
+                    <Show
+                      when={
+                        optionsMode() === "toolbar" && toolbarOptions(settings.harnessOptions())
+                      }
+                    >
+                      {(options) => (
+                        <OptionButtons
+                          options={options()}
+                          values={settings.optionValues()}
+                          defaults={settings.optionDefaults()}
+                          onChange={settings.pickOptions}
+                          pending={settings.optionsPending()}
+                          applying={settings.applyingOptions()}
+                          disabled={isHostOffline()}
+                          openKey={openMenu()?.startsWith("option:") ? openMenu()!.slice(7) : null}
+                          onOpenChange={(key, v) => setPickerOpen(`option:${key}`, v)}
+                        />
+                      )}
+                    </Show>
+                    <Show when={optionsMode() === "overflow"}>
+                      <OptionsPicker
+                        options={settings.harnessOptions()}
                         values={settings.optionValues()}
                         defaults={settings.optionDefaults()}
                         onChange={settings.pickOptions}
                         pending={settings.optionsPending()}
                         applying={settings.applyingOptions()}
                         disabled={isHostOffline()}
-                        openKey={openMenu()?.startsWith("option:") ? openMenu()!.slice(7) : null}
-                        onOpenChange={(key, v) => setPickerOpen(`option:${key}`, v)}
+                        open={openMenu() === "options"}
+                        onOpenChange={(v) => setPickerOpen("options", v)}
                       />
-                    )}
-                  </Show>
-                  <Show when={optionsMode() === "overflow"}>
-                    <OptionsPicker
-                      options={settings.harnessOptions()}
-                      values={settings.optionValues()}
-                      defaults={settings.optionDefaults()}
-                      onChange={settings.pickOptions}
-                      pending={settings.optionsPending()}
-                      applying={settings.applyingOptions()}
-                      disabled={isHostOffline()}
-                      open={openMenu() === "options"}
-                      onOpenChange={(v) => setPickerOpen("options", v)}
-                    />
-                  </Show>
-                  <Show when={optionsMode() === null && settings.optionsReserving()}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="md"
-                      icon
-                      class={styles.optionsSlot}
-                      disabled
-                      aria-busy="true"
-                      aria-label="Loading options"
-                      data-tooltip="Loading options"
-                    >
-                      <SlidersHorizontal size={16} strokeWidth={1.85} />
-                    </Button>
-                  </Show>
-                </div>
-
-                <div class={styles.actions}>
-                  <Show when={props.hostLabel}>
-                    {(host) => <AccountTag label={host()} class={styles.hostTag} />}
-                  </Show>
-                  <Show when={wakePill()}>
-                    {(pill) => <WakePill class={styles.wakePill} pill={pill()} />}
-                  </Show>
-                  <Show when={threadId()} keyed>
-                    {(_id) => (
-                      <ContextMeter
-                        class={styles.contextMeter}
-                        lastUsage={props.thread?.lastUsage}
-                        open={contextOpen()}
-                        onOpenChange={(v) => setPickerOpen("context", v)}
-                      />
-                    )}
-                  </Show>
-                  <Show when={dictationAvailable()}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="lg"
-                      icon
-                      class={styles.micBtn}
-                      disabled={!dictation.ready()}
-                      onClick={(e) => dictation.toggle(e.detail === 0)}
-                      aria-label="Dictate"
-                      data-tooltip="Dictate"
-                    >
-                      <Mic size={17} strokeWidth={2} />
-                    </Button>
-                  </Show>
-
-                  <Show
-                    when={
-                      isRunning() &&
-                      drafts.hasContent() &&
-                      !settings.pendingHarnessSwitch() &&
-                      !answersPrompt()
-                    }
-                  >
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="lg"
-                      icon
-                      class={styles.queueBtn}
-                      disabled={
-                        dictation.active() ||
-                        isSending() ||
-                        drafts.reading() ||
-                        drafts.uploading() ||
-                        isOffline() ||
-                        !props.client
-                      }
-                      onClick={() => void submit("queue")}
-                      aria-label="Queue message"
-                      data-tooltip="Queue for after current turn"
-                    >
-                      <ListPlus size={17} strokeWidth={2} />
-                    </Button>
-                  </Show>
-
-                  <Show
-                    when={(isRunning() || isCreatePending()) && !drafts.hasContent()}
-                    fallback={
+                    </Show>
+                    <Show when={optionsMode() === null && settings.optionsReserving()}>
                       <Button
-                        type="submit"
-                        variant="primary"
+                        type="button"
+                        variant="ghost"
+                        size="md"
+                        icon
+                        class={styles.optionsSlot}
+                        disabled
+                        aria-busy="true"
+                        aria-label="Loading options"
+                        data-tooltip="Loading options"
+                      >
+                        <SlidersHorizontal size={16} strokeWidth={1.85} />
+                      </Button>
+                    </Show>
+                  </div>
+
+                  <div class={styles.actions}>
+                    <Show when={props.hostLabel}>
+                      {(host) => <AccountTag label={host()} class={styles.hostTag} />}
+                    </Show>
+                    <Show when={wakePill()}>
+                      {(pill) => <WakePill class={styles.wakePill} pill={pill()} />}
+                    </Show>
+                    <Show when={threadId()} keyed>
+                      {(_id) => (
+                        <ContextMeter
+                          class={styles.contextMeter}
+                          lastUsage={props.thread?.lastUsage}
+                          open={contextOpen()}
+                          onOpenChange={(v) => setPickerOpen("context", v)}
+                        />
+                      )}
+                    </Show>
+                    <Show when={dictationAvailable()}>
+                      <Button
+                        type="button"
+                        variant="ghost"
                         size="lg"
                         icon
+                        class={styles.micBtn}
+                        disabled={!dictation.ready()}
+                        onClick={(e) => dictation.toggle(e.detail === 0)}
+                        aria-label="Dictate"
+                        data-tooltip="Dictate"
+                      >
+                        <Mic size={17} strokeWidth={2} />
+                      </Button>
+                    </Show>
+
+                    <Show
+                      when={
+                        isRunning() &&
+                        drafts.hasContent() &&
+                        !settings.pendingHarnessSwitch() &&
+                        !answersPrompt()
+                      }
+                    >
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="lg"
+                        icon
+                        class={styles.queueBtn}
                         disabled={
-                          (props.newThread ? !props.newThread.canSubmit : !drafts.hasContent()) ||
                           dictation.active() ||
-                          inputLocked() ||
-                          isCreating() ||
-                          sendPlan()?.issue === "model" ||
                           isSending() ||
                           drafts.reading() ||
                           drafts.uploading() ||
                           isOffline() ||
                           !props.client
                         }
-                        aria-busy={createBusy()}
-                        onMouseDown={(e: MouseEvent) => {
-                          if (
-                            document.activeElement?.tagName === "TEXTAREA" &&
-                            cardEl?.contains(document.activeElement)
-                          ) {
-                            e.preventDefault();
-                          }
-                        }}
-                        aria-label={sendButton().label}
-                        data-tooltip={
-                          drafts.uploading()
-                            ? "Waiting for uploads"
-                            : (sendButton().title ?? sendButton().label)
-                        }
+                        onClick={() => void submit("queue")}
+                        aria-label="Queue message"
+                        data-tooltip="Queue for after current turn"
                       >
-                        {createSlow() ? (
-                          <Spinner fade size={17} inheritColor />
-                        ) : (
-                          <ArrowUp size={18} strokeWidth={2} />
-                        )}
+                        <ListPlus size={17} strokeWidth={2} />
                       </Button>
-                    }
-                  >
-                    <Button
-                      type="button"
-                      variant="danger"
-                      size="lg"
-                      icon
-                      disabled={isOffline() || !props.client || stopping() || isCreatePending()}
-                      pending={stopSlow()}
-                      onClick={stopThread}
-                      aria-label="Stop thread"
-                      data-tooltip={isCreatePending() ? "Starting thread" : "Stop"}
+                    </Show>
+
+                    <Show
+                      when={(isRunning() || isCreatePending()) && !drafts.hasContent()}
+                      fallback={
+                        <Button
+                          type="submit"
+                          variant="primary"
+                          size="lg"
+                          icon
+                          disabled={
+                            (props.newThread ? !props.newThread.canSubmit : !drafts.hasContent()) ||
+                            dictation.active() ||
+                            inputLocked() ||
+                            isCreating() ||
+                            sendPlan()?.issue === "model" ||
+                            isSending() ||
+                            drafts.reading() ||
+                            drafts.uploading() ||
+                            isOffline() ||
+                            !props.client
+                          }
+                          aria-busy={createBusy()}
+                          onMouseDown={(e: MouseEvent) => {
+                            if (
+                              document.activeElement?.tagName === "TEXTAREA" &&
+                              cardEl?.contains(document.activeElement)
+                            ) {
+                              e.preventDefault();
+                            }
+                          }}
+                          aria-label={sendButton().label}
+                          data-tooltip={
+                            drafts.uploading()
+                              ? "Waiting for uploads"
+                              : (sendButton().title ?? sendButton().label)
+                          }
+                        >
+                          {createSlow() ? (
+                            <Spinner fade size={17} inheritColor />
+                          ) : (
+                            <ArrowUp size={18} strokeWidth={2} />
+                          )}
+                        </Button>
+                      }
                     >
-                      <Square size={14} fill="currentColor" strokeWidth={0} />
-                    </Button>
-                  </Show>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="lg"
+                        icon
+                        disabled={isOffline() || !props.client || stopping() || isCreatePending()}
+                        pending={stopSlow()}
+                        onClick={stopThread}
+                        aria-label="Stop thread"
+                        data-tooltip={isCreatePending() ? "Starting thread" : "Stop"}
+                      >
+                        <Square size={14} fill="currentColor" strokeWidth={0} />
+                      </Button>
+                    </Show>
+                  </div>
                 </div>
+                <DictationBar
+                  view={dictation.view()}
+                  sessionKey={sessionKey()}
+                  shouldFocusFinish={dictation.shouldFocusFinish}
+                  onDiscard={dictation.discard}
+                  onFinish={dictation.toggle}
+                />
               </div>
-              <DictationBar
-                view={dictation.view()}
-                sessionKey={sessionKey()}
-                shouldFocusFinish={dictation.shouldFocusFinish}
-                onDiscard={dictation.discard}
-                onFinish={dictation.toggle}
-              />
             </div>
             <Show when={fileDrop.active()}>
               <div class={styles.dropOverlay}>
