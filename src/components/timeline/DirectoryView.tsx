@@ -10,6 +10,7 @@ import { formatBytes } from "../../lib/composer/queue";
 import { Keyed } from "../../lib/keyed";
 import { fileBaseName, isVideoPath } from "../../lib/links";
 import { isImageEntry, type DirectoryEntry } from "../../lib/media/directoryPreview";
+import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { FileName } from "../ui/FileName";
 import { MessagePane } from "../ui/States";
@@ -81,7 +82,10 @@ function EntryList(props: DirectoryViewProps) {
 
   return (
     <div
-      ref={(el) => (scroller = el)}
+      ref={(el) => {
+        scroller = el;
+        attachHoverGlide(el, { rows: `.${styles.row}` });
+      }}
       class={styles.scroller}
       role="group"
       aria-label={`${fileBaseName(props.path)} contents`}

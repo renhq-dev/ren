@@ -43,14 +43,14 @@
 
 .hint,
 .description {
-  color: var(--text-muted);
+  color: var(--row-muted, var(--text-muted));
 }
 
 @container composer-toolbar (max-width: 470px) {
   .skill {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1px;
+    gap: var(--gap-list);
   }
 
   .signature {

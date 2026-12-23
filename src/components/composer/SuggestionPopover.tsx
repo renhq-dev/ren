@@ -103,7 +103,7 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
                       role="option"
                       aria-selected={selected()}
                       data-index={index()}
-                      class={`${rows.row} ${selected() ? rows.rowActive : ""}`}
+                      class={`${rows.row} ${selected() ? styles.rowCursor : ""}`}
                       onMouseDown={(e) => e.preventDefault()}
                       onPointerMove={(e) => onPointerMove(e, index())}
                       onClick={() => props.onSelect(item())}

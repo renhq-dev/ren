@@ -32,6 +32,9 @@
     --menu-row-pad-y: 8px;
     --menu-row-gap: var(--space-2);
     composes: thin from "../../styles/scroll.module.css";
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-list);
     padding: 0 var(--pad-popover-frame) var(--pad-popover-frame);
   }
 
@@ -74,7 +77,7 @@
     font-size: var(--text-sm);
     line-height: var(--text-sm-leading);
     letter-spacing: var(--text-sm-tracking);
-    color: var(--text-muted);
+    color: var(--row-muted, var(--text-muted));
     margin-top: 2px;
     overflow-wrap: anywhere;
   }

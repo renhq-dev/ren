@@ -2,6 +2,7 @@ import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
+import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import {
   EMPTY_MESSAGE_LABEL,
@@ -105,7 +106,17 @@ function RewindPanel(props: RewindPanelProps) {
             </div>
           }
         >
-          <div role="radiogroup" aria-label="What to rewind" class={styles.options}>
+          <div
+            ref={(el) =>
+              attachHoverGlide(el, {
+                rows: "label:not(:has(:disabled))",
+                isSelected: (row) => Boolean(row.querySelector("input:checked")),
+              })
+            }
+            role="radiogroup"
+            aria-label="What to rewind"
+            class={styles.options}
+          >
             <For each={props.target.modes}>
               {(option) => (
                 <ChoiceRow

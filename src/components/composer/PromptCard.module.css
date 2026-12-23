@@ -157,18 +157,6 @@
   gap: var(--gap-list);
 }
 
-.options > label {
-  position: relative;
-  isolation: isolate;
-}
-
-.options > label::after {
-  content: "";
-  position: absolute;
-  inset: calc(var(--row-hit-gap, var(--gap-list)) / -2 - 1px) -1px;
-  z-index: -1;
-}
-
 .other {
   display: block;
   width: calc(100% - 2 * var(--pad-row-x));

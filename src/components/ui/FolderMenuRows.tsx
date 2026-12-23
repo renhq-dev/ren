@@ -35,7 +35,7 @@ export function FolderMenuRows(props: FolderMenuRowsProps) {
           <span class={rows.rowLabel}>{label()}</span>
         </span>
         <Show when={chosen()}>
-          <Check size={14} strokeWidth={2} class={styles.check} />
+          <Check size={16} strokeWidth={2} class={styles.check} />
         </Show>
       </button>
     );

@@ -31,11 +31,21 @@
 }
 
 .scroll {
-  --hover-glide-bg: var(--bg-active);
   --menu-row-min-h: auto;
   --menu-row-pad-y: 8px;
   composes: body from "../../styles/scroll.module.css";
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
   padding: 0 var(--pad-popover-frame) var(--pad-popover-frame);
+}
+
+.rowCursor:not([data-hover-glide-row]):not(:active) {
+  background: var(--bg-hover);
+}
+
+.rowCursor:not(:active) {
+  --row-muted: var(--text-muted-raised);
 }
 
 .empty {

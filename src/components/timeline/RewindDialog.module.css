@@ -37,22 +37,10 @@
   gap: var(--gap-inline);
 }
 
-.options > label {
-  position: relative;
-  isolation: isolate;
-}
-
-.options > label::after {
-  content: "";
-  position: absolute;
-  inset: calc(var(--row-hit-gap, var(--gap-list)) / -2 - 1px) -1px;
-  z-index: -1;
-}
-
 .scope {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--gap-list);
   margin: 0 var(--pad-row-x);
   overflow-wrap: anywhere;
 }

@@ -236,6 +236,12 @@
   outline: none;
 }
 
+.groupList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+}
+
 .group {
   margin-top: var(--space-1);
 }
@@ -290,6 +296,10 @@
   .row:hover:where(:not([data-hover-glide] *)) {
     background: var(--bg-hover);
   }
+
+  .row:hover :is(.rowSecondary, .tag) {
+    color: var(--text-muted-raised);
+  }
 }
 
 .rowActive {
@@ -298,9 +308,17 @@
   box-shadow: var(--row-edge, none);
 }
 
+.rowActive :is(.rowSecondary, .tag) {
+  color: var(--text-secondary);
+}
+
 @media (any-hover: hover) {
   .rowActive:hover {
     background: var(--bg-active);
+  }
+
+  .rowActive:hover :is(.rowSecondary, .tag) {
+    color: var(--text-secondary);
   }
 }
 
@@ -313,6 +331,10 @@
   --diff-del: var(--diff-del-text);
   background: var(--bg-active);
   transition-duration: var(--dur-press-in);
+}
+
+.row:active:not(:disabled, [aria-disabled="true"]) :is(.rowSecondary, .tag) {
+  color: var(--text-secondary);
 }
 
 .row.rowActive:active:not(:disabled, [aria-disabled="true"]) {

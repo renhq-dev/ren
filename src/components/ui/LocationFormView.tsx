@@ -297,7 +297,12 @@ function LocationFormView(props: LocationFormViewProps) {
             </Switch>
           </Show>
           <Show when={!flow.shownBusy() && (addRow() || listed().length > 0)}>
-            <div ref={(el) => void attachMenuGlide(el)} role="listbox" aria-label="Suggestions">
+            <div
+              ref={(el) => void attachMenuGlide(el)}
+              class={styles.suggestionList}
+              role="listbox"
+              aria-label="Suggestions"
+            >
               <Show when={addRow()}>
                 {(row) => (
                   <button

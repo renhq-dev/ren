@@ -12,7 +12,9 @@ import type { Harness } from "../../lib/harnesses/harnessesAdmin";
 import { describeHarnessSetup } from "../../lib/harnesses/harnessSetup";
 import { getHarnessesStore, type HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import { Keyed } from "../../lib/keyed";
+import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { AcpIcon } from "../settings/AcpIcon";
+import { glideSettingsRows } from "../settings/settingsGlide";
 import { Button } from "../ui/Button";
 import {
   EditorialDiagnostic,
@@ -214,7 +216,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                   when={entries().length > 0}
                   fallback={<p>Open harnesses to see every CLI that ren works with.</p>}
                 >
-                  <EditorialList>
+                  <EditorialList ref={glideSettingsRows}>
                     <For each={entries()}>
                       {(entry) => (
                         <a
@@ -278,7 +280,13 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                 </>
               }
               aside={
-                <EditorialList>
+                <EditorialList
+                  ref={(el) =>
+                    attachHoverGlide(el, {
+                      rows: `.${styles.blocked}:has(> .${styles.blockedOpen}:hover:not(:disabled))`,
+                    })
+                  }
+                >
                   <Keyed each={harnesses()} by={(harness) => harness.provider}>
                     {(harness) => (
                       <div class={`${list.row} ${styles.blocked}`}>

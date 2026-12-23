@@ -15,13 +15,14 @@
   padding: 8px var(--pad-popover-field) 4px;
 }
 
-.heading {
-  padding-top: 8px;
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
 }
 
-.location:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.45;
-  cursor: default;
+.heading {
+  padding-top: 8px;
 }
 
 .kind {
@@ -33,7 +34,7 @@
   flex-shrink: 999;
   min-width: 0;
   overflow: hidden;
-  color: var(--text-muted);
+  color: var(--row-muted, var(--text-muted));
   font-size: var(--text-sm);
   letter-spacing: var(--text-sm-tracking);
   text-overflow: ellipsis;

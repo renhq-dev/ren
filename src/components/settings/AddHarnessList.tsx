@@ -17,6 +17,7 @@ import list from "../ui/SettingsList.module.css";
 import { ErrorBanner, MessagePane } from "../ui/States";
 import { AcpIcon } from "./AcpIcon";
 import styles from "./AddHarnessList.module.css";
+import { glideSplitRows } from "./settingsGlide";
 import { SplitRow } from "./SplitRow";
 import { SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
@@ -136,6 +137,7 @@ export default function AddHarnessList(props: AddHarnessListProps) {
             <div
               ref={(el) => {
                 listEl = el;
+                glideSplitRows(el);
                 onCleanup(() => {
                   if (listEl === el) listEl = undefined;
                 });

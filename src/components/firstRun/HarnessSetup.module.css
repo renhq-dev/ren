@@ -73,7 +73,7 @@
 }
 
 @media (any-hover: hover) {
-  .blocked:has(> .blockedOpen:hover) {
+  .blocked:where(:not([data-hover-glide] *)):has(> .blockedOpen:hover) {
     background: var(--bg-control);
   }
 
@@ -85,6 +85,10 @@
 .blocked:has(> .blockedOpen:active) {
   background: var(--bg-active);
   transition-duration: var(--dur-press-in);
+}
+
+.blocked:has(> .blockedOpen:active) .blockedAction {
+  color: var(--text-secondary);
 }
 
 .problem {

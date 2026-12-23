@@ -431,7 +431,7 @@ export function CommitsRail(props: CommitsPaneProps) {
         }
       >
         <Show when={props.state.groups().own.length > 0 || props.history.baseRef()}>
-          <div role="group" aria-label="This branch">
+          <div class={styles.groupList} role="group" aria-label="This branch">
             <Show when={props.history.baseRef()}>
               <SectionHeader class={styles.group} aria-hidden="true">
                 This branch
@@ -446,7 +446,7 @@ export function CommitsRail(props: CommitsPaneProps) {
           </div>
         </Show>
         <Show when={props.state.groups().base.length > 0}>
-          <div role="group" aria-label="Base">
+          <div class={styles.groupList} role="group" aria-label="Base">
             <Show when={props.history.baseRef()}>
               {(ref) => (
                 <SectionHeader class={styles.group} aria-hidden="true" meta={baseName(ref())}>

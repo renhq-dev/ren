@@ -38,7 +38,7 @@
 
   .value {
     flex: 0 1 auto;
-    min-width: 01px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -98,21 +98,18 @@
   .optionMain {
     display: inline-flex;
     align-items: center;
-    gap: var(--gap-inline);
+    gap: var(--gap-row);
     min-width: 0;
     flex: 1;
   }
 
   .option[data-active="true"]:not([aria-selected="true"]):not(:active) {
+    --row-muted: var(--text-muted-raised);
     background: var(--bg-hover);
   }
 
   .option[data-active="true"][data-hover-glide-row]:not([aria-selected="true"]):not(:active) {
     background: transparent;
-  }
-
-  .option[aria-disabled="true"] {
-    color: var(--text-muted);
   }
 
   @media (any-hover: hover) {
@@ -127,10 +124,9 @@
   }
 
   .group {
-    --row-hit-gap: 1px;
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: var(--gap-list);
   }
 
   .groupLabel {

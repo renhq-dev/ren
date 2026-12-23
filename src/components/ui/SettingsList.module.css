@@ -117,10 +117,6 @@
     color: var(--text-secondary);
   }
 
-  .groupCard[data-muted="true"] .subtitle {
-    color: var(--text-muted);
-  }
-
   .groupCard > .row {
     padding-inline: var(--space-3);
   }
@@ -164,25 +160,42 @@
     }
   }
 
-  .groupCard > button.row:disabled .title {
+  .groupCard > :is(button, a).row:is(:disabled, [aria-disabled="true"]) .title {
     color: var(--text-muted-raised);
   }
 
   @media (any-hover: hover) {
-    .groupCard > :is(button, a).row:where(:not([data-hover-glide] *)):hover:not(:disabled) {
+    .groupCard
+      > :is(button, a).row:where(:not([data-hover-glide] *)):hover:not(
+        :disabled,
+        [aria-disabled="true"]
+      ) {
       background: var(--bg-control);
     }
 
-    .groupCard > :is(button, a).row:hover:not(:disabled) :is(.subtitle, .state),
-    .groupCard > .row:has(> button:first-child:hover:not(:disabled)) :is(.subtitle, .state) {
+    .groupCard
+      > :is(button, a).row:hover:not(:disabled, [aria-disabled="true"])
+      :is(.subtitle, .state),
+    .groupCard
+      > .row:has(> button:first-child:hover:not(:disabled, [aria-disabled="true"]))
+      :is(.subtitle, .state) {
       color: var(--text-secondary);
     }
   }
 
-  .groupCard > :is(button, a).row:active:not(:disabled) {
+  .groupCard > :is(button, a).row:active:not(:disabled, [aria-disabled="true"]) {
     transform: none;
     background: var(--bg-active);
     transition-duration: var(--dur-press-in);
+  }
+
+  .groupCard
+    > :is(button, a).row:active:not(:disabled, [aria-disabled="true"])
+    :is(.subtitle, .state),
+  .groupCard
+    > .row:has(> button:first-child:active:not(:disabled, [aria-disabled="true"]))
+    :is(.subtitle, .state) {
+    color: var(--text-secondary);
   }
 
   @media (max-width: 767px) {

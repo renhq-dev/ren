@@ -287,7 +287,7 @@ function SelectButton(props: {
           <div
             ref={(el) => {
               attachScrollFade(el);
-              attachHoverGlide(el, { rows: "label" });
+              attachHoverGlide(el, { rows: "label:not(:has(:disabled))" });
             }}
             class={`${list.scroll} ${styles.singleScroll}`}
           >
@@ -416,7 +416,7 @@ export function OptionsPicker(props: OptionsPickerProps) {
             <div
               ref={(el) => {
                 attachScrollFade(el);
-                attachHoverGlide(el, { rows: "label" });
+                attachHoverGlide(el, { rows: "label:not(:has(:disabled))" });
               }}
               class={`${list.scroll} ${styles.list} ${slow() ? styles.listSlow : ""}`}
               inert={props.pending}

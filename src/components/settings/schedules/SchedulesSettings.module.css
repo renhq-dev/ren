@@ -96,6 +96,10 @@
   }
 }
 
+.row:active:not(:disabled) :is(.rowMeta, .rowState, .rowCadence) {
+  color: var(--text-secondary);
+}
+
 .detail {
   padding: var(--space-2) var(--space-2) var(--space-3);
 }
@@ -304,6 +308,10 @@
     background: var(--bg-hover);
   }
 
+  button.run:hover :is(.runSnippet:not(.runSnippetFailed), .runDuration) {
+    color: var(--text-muted-raised);
+  }
+
   .promptToggle:hover {
     color: var(--text-primary);
   }
@@ -312,6 +320,10 @@
 button.run:active:not(:disabled) {
   background: var(--bg-active);
   transition-duration: var(--dur-press-in);
+}
+
+button.run:active:not(:disabled) :is(.runSnippet:not(.runSnippetFailed), .runDuration) {
+  color: var(--text-secondary);
 }
 
 .promptToggle:active:not(:disabled) {

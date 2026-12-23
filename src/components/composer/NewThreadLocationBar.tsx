@@ -168,7 +168,7 @@ function PickRow(props: PickRowProps) {
         when={props.drill}
         fallback={
           <Show when={props.selected}>
-            <Check size={15} strokeWidth={2} class={styles.check} />
+            <Check size={16} strokeWidth={2} class={styles.check} />
           </Show>
         }
       >
@@ -676,7 +676,9 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           <CollapseToggle open={showAllProjects()} onToggle={() => setShowAllProjects((v) => !v)}>
             Other projects ({projects().dormant.length})
           </CollapseToggle>
-          <Disclosure open={showAllProjects()}>{projectRows(() => projects().dormant)}</Disclosure>
+          <Disclosure open={showAllProjects()} class={styles.columnGroup}>
+            {projectRows(() => projects().dormant)}
+          </Disclosure>
         </Show>
       </Show>
 
@@ -1015,7 +1017,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
                           <span class={rows.rowLabel}>{opt().label}</span>
                         </span>
                         <Show when={active()}>
-                          <Check size={15} strokeWidth={2} class={styles.check} />
+                          <Check size={16} strokeWidth={2} class={styles.check} />
                         </Show>
                       </button>
                     );

@@ -110,7 +110,7 @@ button.active:active:not(:disabled, [aria-disabled="true"]) {
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
-  color: var(--text-muted);
+  color: var(--row-muted, var(--text-muted));
   overflow-wrap: anywhere;
 }
 
@@ -147,18 +147,6 @@ button.active:active:not(:disabled, [aria-disabled="true"]) {
   display: flex;
   flex-direction: column;
   gap: var(--gap-list);
-}
-
-.choices > label {
-  position: relative;
-  isolation: isolate;
-}
-
-.choices > label::after {
-  content: "";
-  position: absolute;
-  inset: calc(var(--row-hit-gap, var(--gap-list)) / -2 - 1px) -1px;
-  z-index: -1;
 }
 
 .selectHead {

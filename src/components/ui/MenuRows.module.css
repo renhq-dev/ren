@@ -12,6 +12,7 @@
   .row {
     position: relative;
     isolation: isolate;
+    flex-shrink: 0;
     width: 100%;
     min-height: var(--menu-row-min-h, 38px);
     padding: var(--menu-row-pad-y, 7px) var(--pad-row-x);
@@ -43,12 +44,17 @@
   }
 
   @media (any-hover: hover) {
+    .row:hover:where(:not(:disabled, [aria-disabled="true"])) {
+      --row-muted: var(--text-muted-raised);
+    }
+
     .row:hover:where(:not(:disabled, [aria-disabled="true"]):not([data-hover-glide] *)) {
       background: var(--bg-hover);
     }
   }
 
   .row:active:where(:not(:disabled, [aria-disabled="true"])) {
+    --row-muted: var(--text-secondary);
     background: var(--bg-active);
     transition-duration: var(--dur-press-in);
   }
@@ -57,17 +63,25 @@
     outline-offset: -2px;
   }
 
+  .row:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.45;
+    cursor: default;
+  }
+
   .rowActive {
+    --row-muted: var(--text-secondary);
     background: var(--bg-active);
   }
 
   @media (any-hover: hover) {
     .rowActive:hover {
+      --row-muted: var(--text-secondary);
       background: var(--bg-active);
     }
   }
 
   .rowActive:active:where(:not(:disabled, [aria-disabled="true"])) {
+    --row-muted: var(--text-secondary);
     background: var(--bg-surface-3);
     transition-duration: var(--dur-press-in);
   }
@@ -118,7 +132,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    color: var(--text-muted);
+    color: var(--row-muted, var(--text-muted));
     font-size: var(--text-sm);
     letter-spacing: var(--text-sm-tracking);
     max-width: 104px;

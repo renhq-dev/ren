@@ -122,7 +122,7 @@ button.triggerPending:not(:focus-visible) {
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
-  color: var(--text-muted);
+  color: var(--row-muted, var(--text-muted));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -133,7 +133,7 @@ button.triggerPending:not(:focus-visible) {
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
-  color: var(--text-muted);
+  color: var(--row-muted, var(--text-muted));
   margin-top: 1px;
   white-space: nowrap;
   overflow: hidden;

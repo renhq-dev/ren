@@ -42,7 +42,7 @@
 }
 
 @media (any-hover: hover) {
-  .row:hover {
+  .row:hover:where(:not([data-hover-glide] *)) {
     background: var(--bg-hover);
   }
 }
@@ -85,6 +85,10 @@
   .row:hover :is(.icon, .size, .arrow) {
     color: var(--text-secondary);
   }
+}
+
+.row:active :is(.icon, .size, .arrow) {
+  color: var(--text-secondary);
 }
 
 @media (max-width: 767px) {

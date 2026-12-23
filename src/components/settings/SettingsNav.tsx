@@ -5,9 +5,9 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import Folder from "lucide-solid/icons/folder";
 import Layers from "lucide-solid/icons/layers";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
-import Network from "lucide-solid/icons/network";
 import Puzzle from "lucide-solid/icons/puzzle";
 import ScrollText from "lucide-solid/icons/scroll-text";
+import Server from "lucide-solid/icons/server";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import SquareCode from "lucide-solid/icons/square-code";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
@@ -20,6 +20,7 @@ import { SectionHeader } from "../ui/SectionHeader";
 import { Select } from "../ui/Select";
 import list from "../ui/SettingsList.module.css";
 import split from "../ui/SplitDialog.module.css";
+import { glideSettingsRows } from "./settingsGlide";
 import styles from "./SettingsNav.module.css";
 import {
   SETTINGS_GROUPS,
@@ -49,7 +50,7 @@ const ICONS: Record<
 > = {
   general: SlidersHorizontal,
   "remote-access": MonitorSmartphone,
-  hosts: Network,
+  hosts: Server,
   harnesses: SquareCode,
   profiles: Layers,
   instructions: ScrollText,
@@ -64,7 +65,12 @@ const HOST_GROUPS = SETTINGS_GROUPS.filter((group) => group.scope === "host");
 
 function TabIcon(props: { tab: SettingsTab; size: number }) {
   return (
-    <Dynamic component={ICONS[props.tab]} size={props.size} strokeWidth={1.85} aria-hidden="true" />
+    <Dynamic
+      component={ICONS[props.tab]}
+      size={props.size}
+      strokeWidth={props.size >= 17 ? 2 : 1.85}
+      aria-hidden="true"
+    />
   );
 }
 
@@ -229,7 +235,12 @@ export function SettingsIndex(props: SettingsNavProps) {
           <SectionHeader as="h3" id={`${id}-${group.id}`}>
             {group.label}
           </SectionHeader>
-          <div class={list.groupCard} role="group" aria-labelledby={`${id}-${group.id}`}>
+          <div
+            ref={glideSettingsRows}
+            class={list.groupCard}
+            role="group"
+            aria-labelledby={`${id}-${group.id}`}
+          >
             <For each={group.tabs}>
               {(tab) => (
                 <button

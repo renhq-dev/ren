@@ -397,18 +397,22 @@
 
 .navArrow {
   flex-shrink: 0;
-  color: var(--text-secondary);
-  opacity: 0.55;
-  transition: opacity var(--dur-press) ease;
+  color: var(--text-muted);
+  transition: color var(--dur-press) ease;
 }
 
-.navRow:focus-within .navArrow {
-  opacity: 1;
+.navRow:focus-within .navArrow,
+.navRow:active:not(:disabled) .navArrow {
+  color: var(--text-primary);
 }
 
 @media (any-hover: hover) {
   .navRow:hover .navArrow {
-    opacity: 1;
+    color: var(--text-primary);
+  }
+
+  .navRow:hover .gitMeta {
+    color: var(--text-muted-raised);
   }
 
   .navRowSecondary:hover,
@@ -421,6 +425,10 @@
   background: var(--bg-active);
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
+}
+
+.navRow:active:not(:disabled) .gitMeta {
+  color: var(--text-secondary);
 }
 
 .notice {
@@ -492,8 +500,9 @@
   color: var(--danger-text);
 }
 
-.bgPrCard:focus-within .bgPrArrow {
-  opacity: 1;
+.bgPrCard:focus-within .bgPrArrow,
+.bgPrCard:has(.bgPrLink:active) .bgPrArrow {
+  color: var(--text-primary);
 }
 
 @media (any-hover: hover) {
@@ -502,12 +511,20 @@
     border-color: var(--border-default);
   }
 
+  .bgPrCard:has(.bgPrLink:hover) .bgMeta {
+    color: var(--text-muted-raised);
+  }
+
   .bgPrCard:hover .bgPrArrow {
-    opacity: 1;
+    color: var(--text-primary);
   }
 }
 
 .bgPrCard:has(.bgPrLink:active) {
   background: var(--bg-active);
   transition-duration: var(--dur-press-in);
+}
+
+.bgPrCard:has(.bgPrLink:active) .bgMeta {
+  color: var(--text-secondary);
 }

@@ -17,6 +17,7 @@ import {
 } from "../../lib/threads/hostSetup";
 import { voiceChoice } from "../../lib/voice/voiceConfig";
 import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
+import { glideSettingsRows } from "../settings/settingsGlide";
 import { Button } from "../ui/Button";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import list from "../ui/SettingsList.module.css";
@@ -84,7 +85,7 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
           </Show>
         }
       >
-        <div class={`${list.groupCard} ${styles.rows}`}>
+        <div ref={glideSettingsRows} class={`${list.groupCard} ${styles.rows}`}>
           <Keyed each={props.steps} by={(step) => step.id}>
             {(step) => (
               <Switch>
@@ -103,7 +104,7 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                   <div class={list.row}>
                     <Folder
                       size={18}
-                      strokeWidth={1.85}
+                      strokeWidth={2}
                       class={`${list.icon} ${styles.next}`}
                       aria-hidden="true"
                     />
@@ -125,7 +126,7 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                         class={list.row}
                         onClick={(e) => props.onOpen(item, e.currentTarget)}
                       >
-                        <Icon size={18} strokeWidth={1.85} class={list.icon} aria-hidden="true" />
+                        <Icon size={18} strokeWidth={2} class={list.icon} aria-hidden="true" />
                         <span class={list.body}>
                           <span class={list.title}>{title}</span>
                           <span class={list.subtitle}>{detail}</span>

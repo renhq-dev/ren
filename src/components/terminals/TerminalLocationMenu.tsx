@@ -52,7 +52,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
   const row = (location: Accessor<TerminalLocation>) => (
     <BaseButton
       role="menuitem"
-      class={`${rows.row} ${styles.location}`}
+      class={rows.row}
       data-tooltip={location().scope.cwd}
       disabled={props.disabled}
       onClick={() => props.onPick(location())}
@@ -117,7 +117,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
         >
           <Show when={props.sections.current}>
             {(current) => (
-              <div role="group" aria-labelledby={currentId}>
+              <div class={styles.group} role="group" aria-labelledby={currentId}>
                 <SectionHeader id={currentId} class={styles.heading}>
                   This thread
                 </SectionHeader>
@@ -126,7 +126,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
             )}
           </Show>
           <Show when={hasWorktrees()}>
-            <div role="group" aria-labelledby={worktreesId}>
+            <div class={styles.group} role="group" aria-labelledby={worktreesId}>
               <SectionHeader id={worktreesId} class={styles.heading}>
                 Worktrees
               </SectionHeader>

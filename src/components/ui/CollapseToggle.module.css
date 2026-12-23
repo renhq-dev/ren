@@ -1,5 +1,8 @@
 @layer primitives {
   .toggle {
+    position: relative;
+    isolation: isolate;
+    flex-shrink: 0;
     width: 100%;
     min-height: 34px;
     padding: 0 var(--pad-row-x);
@@ -17,6 +20,13 @@
     transition:
       background var(--dur-press) ease,
       color var(--dur-press) ease;
+  }
+
+  .toggle::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--row-hit-gap, var(--gap-list)) / -2) 0;
+    z-index: -1;
   }
 
   @media (any-hover: hover) {

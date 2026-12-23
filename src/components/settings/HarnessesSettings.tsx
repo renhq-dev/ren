@@ -66,7 +66,7 @@ import { AddAccountForm } from "./AddAccountForm";
 import { ArmedButton } from "./ArmedButton";
 import { AcpIcon } from "./AcpIcon";
 import { HarnessAccountsSection } from "./HarnessAccountsSection";
-import { glideSplitRows } from "./settingsGlide";
+import { glideSettingsRows, glideSplitRows } from "./settingsGlide";
 import { SplitRow } from "./SplitRow";
 import split from "./SplitRow.module.css";
 import styles from "./HarnessesSettings.module.css";
@@ -297,7 +297,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                 message={copyError()}
                 onDismiss={() => setCopyError(null)}
               />
-              <div class={list.groupCard} data-harness-card>
+              <div ref={glideSettingsRows} class={list.groupCard} data-harness-card>
                 <div class={list.row}>
                   <span class={list.body}>
                     <span class={list.title}>Enabled</span>

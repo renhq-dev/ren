@@ -46,6 +46,12 @@
     min-height: 0;
   }
 
+  .list > div:not(.empty) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-list);
+  }
+
   div.listTop {
     padding-top: var(--pad-popover-frame);
   }
@@ -56,12 +62,7 @@
   }
 
   .optionDisabled {
-    color: var(--text-muted);
     cursor: default;
-  }
-
-  .optionDisabled .brandIcon {
-    opacity: 0.6;
   }
 
   .empty {

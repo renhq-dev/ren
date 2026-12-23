@@ -222,8 +222,15 @@ export function EditorialSteps(props: {
   );
 }
 
-export function EditorialList(props: { children: JSX.Element }) {
-  return <div class={`${list.groupCard} ${styles.list}`}>{props.children}</div>;
+export function EditorialList(props: {
+  ref?: (el: HTMLDivElement) => void;
+  children: JSX.Element;
+}) {
+  return (
+    <div ref={props.ref} class={`${list.groupCard} ${styles.list}`}>
+      {props.children}
+    </div>
+  );
 }
 
 export function EditorialDiagnostic(props: { children: string }) {

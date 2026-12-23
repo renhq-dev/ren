@@ -158,8 +158,20 @@
   color: var(--text-muted);
 }
 
-.rowActive .detail {
+.rowActive :is(.detail, .shortId, .historyMeta, .historyReason) {
   color: var(--text-muted-raised);
+}
+
+@media (any-hover: hover) {
+  .row:hover:not(:disabled, [aria-disabled="true"])
+    :is(.detail, .shortId, .historyMeta, .historyReason) {
+    color: var(--text-muted-raised);
+  }
+}
+
+.row:active:not(:disabled, [aria-disabled="true"])
+  :is(.detail, .shortId, .historyMeta, .historyReason) {
+  color: var(--text-secondary);
 }
 
 .location {
@@ -270,10 +282,9 @@
 }
 
 .historyGroup > [role="listbox"] {
-  --row-hit-gap: 1px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--gap-list);
 }
 
 .historyGroup:first-child .groupLabel {
