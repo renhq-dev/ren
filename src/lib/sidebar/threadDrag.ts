@@ -18,10 +18,12 @@ export const SPRING_LOAD_EXPAND_MS = 480;
 
 const FLOATING_PIN_HEIGHT_PX = 34;
 const FLOATING_PIN_INSET_X = 8;
-const FLOATING_PIN_TOP_OFFSET = 4;
+const FLOATING_PIN_HEADER_GAP_PX = 4;
+const FLOATING_PIN_COMPACT_MAX_W = 132;
 const AUTO_SCROLL_MIN_PX_SEC = 120;
 const AUTO_SCROLL_MAX_EXTRA_PX_SEC = 420;
-const FOLDER_AXIS_TOLERANCE_PX = 24;
+const FOLDER_X_TOLERANCE_PX = 24;
+const FOLDER_Y_TOLERANCE_PX = 4;
 const MAX_RELEASE_VELOCITY_PX_SEC = 1800;
 const IGNORED_START_SELECTOR =
   'button[data-arm], [data-drag-ignore], input, textarea, select, [contenteditable="true"]';
@@ -80,8 +82,6 @@ export type SidebarDragSnapshot =
       item: SidebarDragItem;
       target: SidebarDropTarget | null;
       rect: { width: number; height: number };
-      initialX: number;
-      initialY: number;
       floatingPinRect: FloatingPinRect | null;
     };
 
@@ -106,7 +106,6 @@ interface SidebarDragOptions {
 
 export interface SidebarDragController {
   dispose: () => void;
-  cancel: () => void;
   cancelImmediate: () => void;
   setGhostEl: (el: HTMLElement | undefined) => void;
   setFloatingPinEl: (el: HTMLElement | undefined) => void;
@@ -146,14 +145,14 @@ export function computeAutoScrollVelocity(
 ): number {
   const maxScroll = Math.max(0, scrollHeight - clientHeight);
   if (maxScroll <= 0 || scrollRect.height <= 0) return 0;
-  if (clientX < scrollRect.left - 48 || clientX > scrollRect.right + 48) return 0;
+  if (clientX < scrollRect.left - 24 || clientX > scrollRect.right + 24) return 0;
   const distTop = clientY - scrollRect.top;
-  if (distTop < AUTO_SCROLL_EDGE_PX && scrollTop > 0) {
+  if (distTop >= 0 && distTop < AUTO_SCROLL_EDGE_PX && scrollTop > 0) {
     const ratio = clamp((AUTO_SCROLL_EDGE_PX - distTop) / AUTO_SCROLL_EDGE_PX, 0, 1);
     return -(AUTO_SCROLL_MIN_PX_SEC + ratio * ratio * AUTO_SCROLL_MAX_EXTRA_PX_SEC);
   }
   const distBottom = scrollRect.bottom - clientY;
-  if (distBottom < AUTO_SCROLL_EDGE_PX && scrollTop < maxScroll) {
+  if (distBottom >= 0 && distBottom < AUTO_SCROLL_EDGE_PX && scrollTop < maxScroll) {
     const ratio = clamp((AUTO_SCROLL_EDGE_PX - distBottom) / AUTO_SCROLL_EDGE_PX, 0, 1);
     return AUTO_SCROLL_MIN_PX_SEC + ratio * ratio * AUTO_SCROLL_MAX_EXTRA_PX_SEC;
   }
@@ -169,16 +168,16 @@ export function computeFolderInsertTarget(
 ): Extract<SidebarDropTarget, { kind: "folder-slot" }> | null {
   if (folderRects.length < 2) return null;
   if (
-    clientX < listRect.left - FOLDER_AXIS_TOLERANCE_PX ||
-    clientX > listRect.right + FOLDER_AXIS_TOLERANCE_PX
+    clientX < listRect.left - FOLDER_X_TOLERANCE_PX ||
+    clientX > listRect.right + FOLDER_X_TOLERANCE_PX
   ) {
     return null;
   }
   const first = folderRects[0];
   const last = folderRects[folderRects.length - 1];
   if (
-    clientY < first.top - FOLDER_AXIS_TOLERANCE_PX ||
-    clientY > last.bottom + FOLDER_AXIS_TOLERANCE_PX
+    clientY < first.top - FOLDER_Y_TOLERANCE_PX ||
+    clientY > last.bottom + FOLDER_Y_TOLERANCE_PX
   ) {
     return null;
   }
@@ -203,6 +202,27 @@ export function computeFolderInsertTarget(
     insertIndex,
     targetIndex,
     indicatorY: Math.round((viewportY - listRect.top) * 100) / 100,
+  };
+}
+
+function computeFloatingPinRect(
+  hostRect: Pick<DOMRectReadOnly, "left" | "right" | "top" | "width">,
+): FloatingPinRect {
+  if (hostRect.top >= FLOATING_PIN_HEIGHT_PX + FLOATING_PIN_HEADER_GAP_PX + 4) {
+    return {
+      left: Math.round(hostRect.left + FLOATING_PIN_INSET_X),
+      top: Math.round(hostRect.top - FLOATING_PIN_HEIGHT_PX - FLOATING_PIN_HEADER_GAP_PX),
+      width: Math.max(120, Math.round(hostRect.width - FLOATING_PIN_INSET_X * 2)),
+    };
+  }
+  const width = Math.min(
+    FLOATING_PIN_COMPACT_MAX_W,
+    Math.max(104, Math.round(hostRect.width * 0.45)),
+  );
+  return {
+    left: Math.round(hostRect.right - width - FLOATING_PIN_INSET_X),
+    top: Math.round(hostRect.top + FLOATING_PIN_HEADER_GAP_PX),
+    width,
   };
 }
 
@@ -269,9 +289,12 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
   let moveFrame = 0;
   let scrollFrame = 0;
   let lastScrollTime = 0;
+  let autoScrolling = false;
   let touchMoveAbort: AbortController | null = null;
   let pendingScrollAbort: AbortController | null = null;
+  let dragScrollAbort: AbortController | null = null;
   let stopGhostClick: (() => void) | undefined;
+  let cancelReleaseAbort: AbortController | null = null;
   let lastTargetHaptic: string | null = null;
 
   const sidebarRoot = () => listEl.closest("aside") ?? listEl;
@@ -316,9 +339,45 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
     lastScrollTime = 0;
   };
 
-  const detachTouchMove = () => {
+  const detachDragListeners = () => {
     touchMoveAbort?.abort();
     touchMoveAbort = null;
+    dragScrollAbort?.abort();
+    dragScrollAbort = null;
+  };
+
+  const clearCancelReleaseSuppression = () => {
+    cancelReleaseAbort?.abort();
+    cancelReleaseAbort = null;
+  };
+
+  const suppressClickUntilRelease = (cancelledPointerId: number) => {
+    clearCancelReleaseSuppression();
+    stopGhostClick?.();
+    const ac = new AbortController();
+    cancelReleaseAbort = ac;
+    const stop = () => {
+      if (cancelReleaseAbort === ac) cancelReleaseAbort = null;
+      ac.abort();
+    };
+    window.addEventListener(
+      "click",
+      (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        stop();
+      },
+      { capture: true, signal: ac.signal },
+    );
+    const onEnd = (ev: PointerEvent) => {
+      if (ev.pointerId !== cancelledPointerId) return;
+      stop();
+      stopGhostClick?.();
+      stopGhostClick = suppressGhostClick(window);
+    };
+    window.addEventListener("pointerup", onEnd, { capture: true, signal: ac.signal });
+    window.addEventListener("pointercancel", onEnd, { capture: true, signal: ac.signal });
+    window.addEventListener("pointerdown", stop, { capture: true, signal: ac.signal });
   };
 
   const releaseCapture = () => {
@@ -342,8 +401,6 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       item: activeItem,
       target: activeTarget,
       rect: sourceSize,
-      initialX: ghostX,
-      initialY: ghostY,
       floatingPinRect,
     });
   };
@@ -357,7 +414,7 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
     clearLongPress();
     clearExpandTimer();
     stopFrames();
-    detachTouchMove();
+    detachDragListeners();
     settleSlot.stop();
     releaseCapture();
     setDraggingAttributes(false);
@@ -412,6 +469,22 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
     if (item.kind === "folder") {
       const foldersSection = listEl.querySelector<HTMLElement>('[data-section="folders"]');
       if (!foldersSection) return { target: null, expandCandidate: null };
+      const sectionRect = foldersSection.getBoundingClientRect();
+      if (
+        sectionRect.height > 0 &&
+        (pointerY < sectionRect.top - FOLDER_Y_TOLERANCE_PX ||
+          pointerY > sectionRect.bottom + FOLDER_Y_TOLERANCE_PX)
+      ) {
+        return { target: null, expandCandidate: null };
+      }
+      for (const other of listEl.querySelectorAll<HTMLElement>(
+        '[data-section="pinned"], [data-section="inbox"]',
+      )) {
+        const rect = other.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0 && pointInRect(pointerX, pointerY, rect)) {
+          return { target: null, expandCandidate: null };
+        }
+      }
       const folderNodes = [
         ...foldersSection.querySelectorAll<HTMLElement>(
           '[data-drop-zone="folder"][data-folder-id]',
@@ -548,7 +621,12 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       lastScrollTime = 0;
       return;
     }
-    scrollEl.scrollTop = nextTop;
+    autoScrolling = true;
+    try {
+      scrollEl.scrollTop = nextTop;
+    } finally {
+      autoScrolling = false;
+    }
     evaluateHover();
     scrollFrame = requestAnimationFrame(stepAutoScroll);
   };
@@ -592,7 +670,7 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
     syncAutoScroll();
   };
 
-  const settleGhostTo = (destX: number, destY: number, velocityX: number, velocityY: number) => {
+  const settleToElement = (sourceKey: string, velocityX: number, velocityY: number) => {
     const el = ghostEl;
     if (!el || prefersReducedMotion()) {
       finishToIdle();
@@ -604,16 +682,23 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
     setDraggingAttributes(false);
     clearExpandTimer();
     stopFrames();
-    detachTouchMove();
+    detachDragListeners();
     releaseCapture();
     emitSnapshot();
+
+    const destEl = findSourceElement(sourceKey);
+    const rect = destEl?.getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) {
+      finishToIdle();
+      return;
+    }
 
     const vx = clamp(velocityX, -MAX_RELEASE_VELOCITY_PX_SEC, MAX_RELEASE_VELOCITY_PX_SEC);
     const vy = clamp(velocityY, -MAX_RELEASE_VELOCITY_PX_SEC, MAX_RELEASE_VELOCITY_PX_SEC);
     settleSlot.play({
       channels: [
-        { from: ghostX, to: destX, velocity: vx, rest: REST_PX },
-        { from: ghostY, to: destY, velocity: vy, rest: REST_PX },
+        { from: ghostX, to: rect.left, velocity: vx, rest: REST_PX },
+        { from: ghostY, to: rect.top, velocity: vy, rest: REST_PX },
       ],
       layers: [
         {
@@ -627,21 +712,6 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       reducedMotion: prefersReducedMotion,
       onRest: finishToIdle,
     });
-  };
-
-  const snapBack = (velocityX = 0, velocityY = 0) => {
-    const item = activeItem;
-    if (!item) {
-      finishToIdle();
-      return;
-    }
-    const sourceEl = findSourceElement(item.sourceKey);
-    const rect = sourceEl?.getBoundingClientRect();
-    if (!rect || (rect.width === 0 && rect.height === 0)) {
-      finishToIdle();
-      return;
-    }
-    settleGhostTo(rect.left, rect.top, velocityX, velocityY);
   };
 
   const commitDrag = (sourceEl: HTMLElement) => {
@@ -665,11 +735,7 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
 
     if (activeItem.kind === "thread" && !options.isPinnedSectionVisible()) {
       const hostRect = (options.getScrollEl?.() ?? listEl).getBoundingClientRect();
-      floatingPinRect = {
-        left: Math.round(hostRect.left + FLOATING_PIN_INSET_X),
-        top: Math.round(hostRect.top + FLOATING_PIN_TOP_OFFSET),
-        width: Math.max(120, Math.round(hostRect.width - FLOATING_PIN_INSET_X * 2)),
-      };
+      floatingPinRect = computeFloatingPinRect(hostRect);
       const overlapsStart =
         startX >= floatingPinRect.left &&
         startX <= floatingPinRect.left + floatingPinRect.width &&
@@ -691,6 +757,18 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
           if (phase === "dragging") ev.preventDefault();
         },
         { passive: false, signal: touchMoveAbort.signal },
+      );
+    }
+
+    const scrollEl = options.getScrollEl?.();
+    if (scrollEl) {
+      dragScrollAbort = new AbortController();
+      scrollEl.addEventListener(
+        "scroll",
+        () => {
+          if (phase === "dragging" && !autoScrolling) evaluateHover();
+        },
+        { passive: true, signal: dragScrollAbort.signal },
       );
     }
 
@@ -831,61 +909,52 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
     const item = activeItem;
     const target = activeTarget;
     const vel = tracker.velocity(performance.now());
-    if (!item || !target) {
-      snapBack(vel.vx, vel.vy);
+    if (!item) {
+      finishToIdle();
+      return;
+    }
+    if (!target) {
+      settleToElement(item.sourceKey, vel.vx, vel.vy);
       return;
     }
 
     if (item.kind === "thread") {
-      if (target.kind === "pinned" || target.kind === "inbox" || target.kind === "folder") {
-        if (isSameThreadBucket(item.sourceBucket, target)) {
-          snapBack(vel.vx, vel.vy);
-          return;
-        }
+      if (
+        (target.kind === "pinned" || target.kind === "inbox" || target.kind === "folder") &&
+        !isSameThreadBucket(item.sourceBucket, target)
+      ) {
         options.onDropThread(item.threadId, target);
-      } else {
-        snapBack(vel.vx, vel.vy);
-        return;
       }
     } else if (item.kind === "draft") {
-      if (target.kind === "inbox" || target.kind === "folder") {
-        if (isSameDraftBucket(item.sourceBucket, target)) {
-          snapBack(vel.vx, vel.vy);
-          return;
-        }
+      if (
+        (target.kind === "inbox" || target.kind === "folder") &&
+        !isSameDraftBucket(item.sourceBucket, target)
+      ) {
         options.onDropDraft(target);
-      } else {
-        snapBack(vel.vx, vel.vy);
-        return;
       }
     } else if (item.kind === "folder") {
       if (target.kind === "folder-slot") {
         options.onReorderFolder(item.folderId, target.targetIndex);
-      } else {
-        snapBack(vel.vx, vel.vy);
-        return;
       }
     }
 
-    const landedEl = findSourceElement(item.sourceKey);
-    const rect = landedEl?.getBoundingClientRect();
-    if (!rect || (rect.width === 0 && rect.height === 0)) {
-      finishToIdle();
-      return;
-    }
-    settleGhostTo(rect.left, rect.top, vel.vx, vel.vy);
+    settleToElement(item.sourceKey, vel.vx, vel.vy);
   };
 
-  const cancel = () => {
+  const cancel = (pointerStillDown: boolean) => {
     if (phase === "pending") {
       finishToIdle();
       return;
     }
-    if (phase !== "dragging") return;
+    if (phase !== "dragging" || !activeItem) return;
     flushMoveFrame();
-    stopGhostClick?.();
-    stopGhostClick = suppressGhostClick(window);
-    snapBack(0, 0);
+    if (pointerStillDown && pointerId >= 0) {
+      suppressClickUntilRelease(pointerId);
+    } else {
+      stopGhostClick?.();
+      stopGhostClick = suppressGhostClick(window);
+    }
+    settleToElement(activeItem.sourceKey, 0, 0);
   };
 
   const onPointerUp = (e: PointerEvent) => {
@@ -902,7 +971,7 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
 
   const onPointerCancel = (e: PointerEvent) => {
     if (e.pointerId !== pointerId) return;
-    cancel();
+    cancel(false);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -912,18 +981,20 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       e.preventDefault();
       e.stopPropagation();
     }
-    cancel();
+    cancel(true);
   };
 
   const onLostPointerCapture = (e: PointerEvent) => {
     if (phase === "dragging" && e.target === listEl && e.pointerId === pointerId) {
-      cancel();
+      cancel(true);
     }
   };
 
   const onVisibilityChange = () => {
-    if (document.hidden) cancel();
+    if (document.hidden) cancel(true);
   };
+
+  const onBlur = () => cancel(true);
 
   const { signal } = listeners;
   listEl.addEventListener("pointerdown", onPointerDown, { signal });
@@ -931,18 +1002,18 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
   window.addEventListener("pointermove", onPointerMove, { signal });
   window.addEventListener("pointerup", onPointerUp, { signal });
   window.addEventListener("pointercancel", onPointerCancel, { signal });
-  window.addEventListener("blur", cancel, { signal });
+  window.addEventListener("blur", onBlur, { signal });
   window.addEventListener("keydown", onKeyDown, { capture: true, signal });
   document.addEventListener("visibilitychange", onVisibilityChange, { signal });
 
   return {
     dispose: () => {
       listeners.abort();
+      clearCancelReleaseSuppression();
       stopGhostClick?.();
       stopGhostClick = undefined;
       finishToIdle();
     },
-    cancel,
     cancelImmediate: finishToIdle,
     setGhostEl: (el) => {
       ghostEl = el;

@@ -55,6 +55,8 @@ class NodeStub extends EventTarget {
       if (part === "button[data-arm]" && this.tagName === "BUTTON" && "arm" in this.dataset)
         return true;
       if (part === '[data-section="folders"]' && this.dataset.section === "folders") return true;
+      if (part === '[data-section="pinned"]' && this.dataset.section === "pinned") return true;
+      if (part === '[data-section="inbox"]' && this.dataset.section === "inbox") return true;
       if (
         part === '[data-drop-zone="folder"][data-folder-id]' &&
         this.dataset.dropZone === "folder" &&
@@ -117,6 +119,8 @@ describe("threadDrag pure geometry and predicates", () => {
     ).toBe(0);
     expect(computeAutoScrollVelocity(100, 55, scrollRect, 120, 900, 400)).toBeLessThan(0);
     expect(computeAutoScrollVelocity(100, 445, scrollRect, 120, 900, 400)).toBeGreaterThan(0);
+    expect(computeAutoScrollVelocity(100, 455, scrollRect, 120, 900, 400)).toBe(0);
+    expect(computeAutoScrollVelocity(100, 40, scrollRect, 120, 900, 400)).toBe(0);
     expect(computeAutoScrollVelocity(100, 445, scrollRect, 500, 900, 400)).toBe(0);
     expect(computeAutoScrollVelocity(400, 55, scrollRect, 120, 900, 400)).toBe(0);
     expect(computeAutoScrollVelocity(100, 55, scrollRect, 0, 300, 400)).toBe(0);
@@ -151,6 +155,7 @@ describe("threadDrag pure geometry and predicates", () => {
     });
     expect(computeFolderInsertTarget(320, 105, listRect, folders, 2)).toBeNull();
     expect(computeFolderInsertTarget(100, 40, listRect, folders, 2)).toBeNull();
+    expect(computeFolderInsertTarget(100, 215, listRect, folders, 0)).toBeNull();
     expect(computeFolderInsertTarget(100, 105, listRect, [folders[0]], 0)).toBeNull();
   });
 
@@ -261,7 +266,7 @@ describe("createSidebarDragController state machine", () => {
 
     const ghostEl = new NodeStub("DIV");
     const floatingPinEl = new NodeStub("DIV");
-    floatingPinEl.rect = { left: 8, right: 252, top: 4, bottom: 38, width: 244, height: 34 };
+    floatingPinEl.rect = { left: 120, right: 252, top: 4, bottom: 38, width: 132, height: 34 };
 
     const snapshots: SidebarDragSnapshot[] = [];
     const drops: unknown[] = [];
@@ -387,15 +392,141 @@ describe("createSidebarDragController state machine", () => {
     win.dispatchEvent(touchMove);
     expect(touchMove.defaultPrevented).toBe(true);
 
-    dispatchPointer(win, "pointermove", 100, 20, { pointerType: "touch" });
+    dispatchPointer(win, "pointermove", 180, 20, { pointerType: "touch" });
     flushFrames();
     expect(h.snapshots.at(-1)).toMatchObject({
       phase: "dragging",
       target: { kind: "pinned" },
     });
-    dispatchPointer(win, "pointerup", 100, 20, { pointerType: "touch" });
+    dispatchPointer(win, "pointerup", 180, 20, { pointerType: "touch" });
     expect(h.drops).toEqual([["thread", "t1", { kind: "pinned" }]]);
     h.controller.dispose();
+  });
+
+  it("suppresses a delayed post-Escape click until the cancelled pointer releases, and updates hover on wheel scroll", () => {
+    const h = setupHarness();
+    const folder2 = new NodeStub("DIV");
+    folder2.dataset = { dropZone: "folder", folderId: "f2", collapsed: "true" };
+    folder2.rect = { left: 8, right: 252, top: 114, bottom: 146, width: 244, height: 32 };
+    h.listEl.append(folder2);
+
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 100, 96);
+    flushFrames();
+
+    h.folderGroup.rect = { left: 8, right: 252, top: 46, bottom: 78, width: 244, height: 32 };
+    folder2.rect = { left: 8, right: 252, top: 80, bottom: 112, width: 244, height: 32 };
+    h.scrollEl.dispatchEvent(new Event("scroll"));
+    vi.advanceTimersByTime(SPRING_LOAD_EXPAND_MS);
+    expect(h.expanded).toEqual(["folder:f2"]);
+
+    const esc = Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" });
+    win.dispatchEvent(esc);
+    vi.advanceTimersByTime(500);
+    dispatchPointer(win, "pointerup", 100, 96);
+    const delayedClick = new Event("click", { cancelable: true });
+    win.dispatchEvent(delayedClick);
+    expect(delayedClick.defaultPrevented).toBe(true);
+    h.controller.dispose();
+  });
+
+  it("positions the empty Pin target in the header band without blocking collapsed Folders and rejects folder drops over Inbox", () => {
+    const h = setupHarness();
+    h.scrollEl.rect = { left: 0, right: 260, top: 52, bottom: 452, width: 260, height: 400 };
+    const foldersSection = new NodeStub("DIV");
+    foldersSection.dataset = { section: "folders", expandSection: "folders", collapsed: "true" };
+    foldersSection.rect = { left: 8, right: 252, top: 64, bottom: 90, width: 244, height: 26 };
+    const inboxSection = new NodeStub("DIV");
+    inboxSection.dataset = { section: "inbox", dropZone: "inbox" };
+    inboxSection.rect = { left: 8, right: 252, top: 106, bottom: 260, width: 244, height: 154 };
+    h.listEl.append(foldersSection, inboxSection);
+
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 100, 76);
+    const last = h.snapshots.at(-1);
+    expect(last?.phase === "dragging" ? last.floatingPinRect?.top : null).toBe(14);
+    h.floatingPinEl.rect = { left: 8, right: 252, top: 14, bottom: 48, width: 244, height: 34 };
+    flushFrames();
+    vi.advanceTimersByTime(SPRING_LOAD_EXPAND_MS);
+    expect(h.expanded).toContain("section:folders");
+    dispatchPointer(win, "pointerup", 100, 76);
+    expect(h.drops).toEqual([]);
+
+    const f1Group = new NodeStub("DIV");
+    f1Group.dataset = { dropZone: "folder", folderId: "f1" };
+    f1Group.rect = { left: 8, right: 252, top: 92, bottom: 124, width: 244, height: 32 };
+    const f1Header = new NodeStub("DIV");
+    f1Header.dataset = { dragKind: "folder", dragId: "f1", dragKey: "folder:f1" };
+    f1Header.rect = { left: 8, right: 252, top: 92, bottom: 124, width: 244, height: 32 };
+    f1Group.append(f1Header);
+    const f2Group = new NodeStub("DIV");
+    f2Group.dataset = { dropZone: "folder", folderId: "f2" };
+    f2Group.rect = { left: 8, right: 252, top: 126, bottom: 158, width: 244, height: 32 };
+    foldersSection.dataset = { section: "folders" };
+    foldersSection.rect = { left: 8, right: 252, top: 64, bottom: 158, width: 244, height: 94 };
+    foldersSection.append(f1Group, f2Group);
+    inboxSection.rect = { left: 8, right: 252, top: 160, bottom: 260, width: 244, height: 100 };
+
+    dispatchPointer(h.listEl, "pointerdown", 100, 108, { eventTarget: f1Header });
+    dispatchPointer(win, "pointermove", 100, 162);
+    flushFrames();
+    expect(h.snapshots.at(-1)).toMatchObject({ phase: "dragging", target: null });
+    dispatchPointer(win, "pointerup", 100, 162);
+    expect(h.drops).toEqual([]);
+    h.controller.dispose();
+  });
+
+  it("measures snap-back destination after settling unmounts temporary drop slots", () => {
+    vi.stubGlobal("window", {
+      addEventListener: win.addEventListener.bind(win),
+      removeEventListener: win.removeEventListener.bind(win),
+      dispatchEvent: win.dispatchEvent.bind(win),
+      matchMedia: () => ({ matches: false }),
+      getSelection: () => ({ removeAllRanges }),
+    });
+    const h = setupHarness();
+    let capturedToY: number | null = null;
+    const origOnState = h.snapshots;
+    h.controller.dispose();
+
+    const animatedEl = Object.assign(new NodeStub("DIV"), {
+      animate(keyframes: Keyframe[]) {
+        const lastTransform = String(keyframes.at(-1)?.transform ?? "");
+        const match = lastTransform.match(/translate3d\([^,]+,\s*([-\d.]+)px/);
+        capturedToY = match ? Number(match[1]) : null;
+        return { currentTime: 0, onfinish: null, cancel() {} };
+      },
+    });
+    const controller = createSidebarDragController({
+      listEl: h.listEl as unknown as HTMLElement,
+      getScrollEl: () => h.scrollEl as unknown as HTMLElement,
+      canStart: () => true,
+      isCreatingThread: () => false,
+      resolveThreadBucket: () => ({ kind: "pinned" }),
+      resolveDraftBucket: () => ({ kind: "inbox" }),
+      resolveFolderIndex: () => 0,
+      getFolderCount: () => 2,
+      isPinnedSectionVisible: () => true,
+      onStateChange: (snap) => {
+        origOnState.push(snap);
+        if (snap.phase === "dragging") {
+          controller.setGhostEl(animatedEl as unknown as HTMLElement);
+        } else if (snap.phase === "settling") {
+          h.inboxRow.rect = { left: 8, right: 252, top: 356, bottom: 388, width: 244, height: 32 };
+        }
+      },
+      onDropThread: () => {},
+      onDropDraft: () => {},
+      onReorderFolder: () => {},
+    });
+
+    h.inboxRow.rect = { left: 8, right: 252, top: 302, bottom: 334, width: 244, height: 32 };
+    dispatchPointer(h.listEl, "pointerdown", 100, 318, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 100, 260);
+    flushFrames();
+    win.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" }));
+    expect(capturedToY).toBe(356);
+    controller.dispose();
   });
 
   it("cancels cleanly on Escape, window blur, and live-sync removal with zero mutation", () => {
