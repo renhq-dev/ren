@@ -1238,6 +1238,7 @@ const ALLOWED_FONT_WEIGHTS = new Set(["400", "500", "600", "inherit", "normal"])
 
 const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> = {
   "src/components/ui/Overlay.module.css": new Set([
+    ".panel",
     ".modal",
     ".panelLayered",
     ".panelGlass",
@@ -1245,6 +1246,7 @@ const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> =
     ".sheet",
     ".host",
   ]),
+  "src/components/ui/ImageLightbox.module.css": new Set([".overlay", ".actions", ".fileBar"]),
   "src/components/ui/SplitDialog.module.css": new Set([".window", ".railGlassClip"]),
   "src/components/ui/States.module.css": new Set([".floating"]),
   "src/components/ui/SearchField.module.css": new Set([".bar"]),
@@ -1481,11 +1483,17 @@ function findUnlayeredUiPrimitiveOffenders(
   };
 }
 
+function isAnyHoverMedia(context: string): boolean {
+  if (!context.startsWith("@media ")) return false;
+  const branches = splitTopLevel(context.slice("@media ".length));
+  return branches.length > 0 && branches.every((branch) => /\(any-hover:\s*hover\)/.test(branch));
+}
+
 function findUngatedHoverOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   for (const r of rules) {
     if (!r.selector.includes(":hover")) continue;
-    if (!r.context.some((c) => c.startsWith("@media ") && /\(any-hover:\s*hover\)/.test(c))) {
+    if (!r.context.some(isAnyHoverMedia)) {
       offenders.push(label(r));
     }
   }
@@ -1786,6 +1794,7 @@ describe("design system CSS guardrails", () => {
           `
             .bare:hover { background: var(--bg-hover); }
             @media (hover: hover) { .strict:hover { background: var(--bg-hover); } }
+            @media (any-hover: hover), (min-width: 768px) { .orBranch:hover { background: var(--bg-hover); } }
             @media (any-hover: hover) { .ok:hover { background: var(--bg-hover); } }
             @media (min-width: 768px) and (any-hover: hover) { .okWide:hover { background: var(--bg-hover); } }
           `,
@@ -1794,6 +1803,7 @@ describe("design system CSS guardrails", () => {
     ).toEqual([
       "synthetic/hover.module.css .bare:hover",
       "synthetic/hover.module.css .strict:hover",
+      "synthetic/hover.module.css .orBranch:hover",
     ]);
   });
 
@@ -1895,11 +1905,20 @@ describe("design system CSS guardrails", () => {
           "src/components/ui/Overlay.module.css",
           `
             @layer primitives {
+              .panel { will-change: opacity; }
               .modal:not(.panelLayered) { will-change: opacity; }
               .modal { will-change: transform, opacity; }
               .popover { will-change: opacity; }
               .dialogGlass { will-change: opacity; }
             }
+          `,
+        ),
+        ...parseRules(
+          "src/components/ui/ImageLightbox.module.css",
+          `
+            .overlay { will-change: opacity; }
+            .actions { will-change: opacity; }
+            .backdrop { will-change: opacity; }
           `,
         ),
         ...parseRules(
@@ -1913,9 +1932,12 @@ describe("design system CSS guardrails", () => {
         ),
       ]),
     ).toEqual([
+      "src/components/ui/Overlay.module.css .panel will-change: opacity",
       "src/components/ui/Overlay.module.css .modal:not(.panelLayered) will-change: opacity",
       "src/components/ui/Overlay.module.css .modal will-change: transform, opacity",
       "src/components/ui/Overlay.module.css .popover will-change: opacity",
+      "src/components/ui/ImageLightbox.module.css .overlay will-change: opacity",
+      "src/components/ui/ImageLightbox.module.css .actions will-change: opacity",
       "src/components/ui/SplitDialog.module.css .window will-change: opacity",
     ]);
   });

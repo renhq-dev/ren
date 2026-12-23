@@ -159,22 +159,27 @@ function findLucideStrokeWidthOffenders(
     const fill = stringLiteral(attrs.get("fill"));
     const line = lineAt(code, node.start);
 
-    for (const candidate of numericBranchLiterals(swAttr)) {
+    const swBranches = numericBranchLiterals(swAttr);
+    for (const candidate of swBranches) {
       if (!ALLOWED_STROKE_WIDTHS.has(candidate)) {
         offenders.push(`${file}:${line} <${name} strokeWidth={${candidate}}> outside allowed set`);
       }
     }
 
-    if (sz === null || sw === null || !ALLOWED_STROKE_WIDTHS.has(sw)) return;
-    if (fill === "currentColor" && sw === 0) return;
-
     const isCheck = source.endsWith("/check") || name === "Check";
     if (isCheck) {
-      if (sw !== 2) {
-        offenders.push(`${file}:${line} <${name} size={${sz}} strokeWidth={${sw}}> must use 2`);
+      for (const candidate of swBranches) {
+        if (ALLOWED_STROKE_WIDTHS.has(candidate) && candidate !== 2) {
+          offenders.push(
+            `${file}:${line} <${name} size={${sz ?? "dynamic"}} strokeWidth={${candidate}}> must use 2`,
+          );
+        }
       }
       return;
     }
+
+    if (sz === null || sw === null || !ALLOWED_STROKE_WIDTHS.has(sw)) return;
+    if (fill === "currentColor" && sw === 0) return;
 
     let valid = true;
     if (sz <= 12) valid = sw === 2;
@@ -192,15 +197,59 @@ function findLucideStrokeWidthOffenders(
   return { offenders, checked };
 }
 
+function isNegatedRemoteTest(test: AstNode): boolean {
+  if (test.type !== "UnaryExpression" || test.operator !== "!" || !isNode(test.argument)) {
+    return false;
+  }
+  const arg = test.argument;
+  if (arg.type === "Identifier" && typeof arg.name === "string") {
+    return /remote/i.test(arg.name);
+  }
+  if (
+    arg.type === "MemberExpression" &&
+    isNode(arg.property) &&
+    arg.property.type === "Identifier" &&
+    typeof arg.property.name === "string"
+  ) {
+    return /remote/i.test(arg.property.name);
+  }
+  return false;
+}
+
 function hasEmptyStringFallback(node: AstNode): boolean {
-  let found = false;
-  walk(node, (current) => {
-    if (found) return;
-    if (current.type === "Literal" && current.value === "") {
-      found = true;
-    }
-  });
-  return found;
+  if (node.type === "Literal") return node.value === "";
+  if (node.type === "ParenthesizedExpression" && isNode(node.expression)) {
+    return hasEmptyStringFallback(node.expression);
+  }
+  if (node.type === "LogicalExpression" && (node.operator === "??" || node.operator === "||")) {
+    return isNode(node.right) && hasEmptyStringFallback(node.right);
+  }
+  if (node.type === "ConditionalExpression") {
+    const branch =
+      isNode(node.test) && isNegatedRemoteTest(node.test) ? node.consequent : node.alternate;
+    return isNode(branch) && hasEmptyStringFallback(branch);
+  }
+  if (node.type === "CallExpression") {
+    const args = Array.isArray(node.arguments) ? node.arguments : [];
+    const first = args[0];
+    return isNode(first) && hasEmptyStringFallback(first);
+  }
+  if (
+    node.type === "ArrowFunctionExpression" ||
+    node.type === "FunctionExpression" ||
+    node.type === "FunctionDeclaration"
+  ) {
+    if (!isNode(node.body)) return false;
+    if (node.body.type !== "BlockStatement") return hasEmptyStringFallback(node.body);
+    const statements = Array.isArray(node.body.body) ? node.body.body : [];
+    const lastReturn = [...statements]
+      .reverse()
+      .find((stmt): stmt is AstNode => isNode(stmt) && stmt.type === "ReturnStatement");
+    return Boolean(
+      lastReturn && isNode(lastReturn.argument) && hasEmptyStringFallback(lastReturn.argument),
+    );
+  }
+  return false;
 }
 
 function findRightSidebarHostIdOffenders(file: string, code: string): string[] {
@@ -346,18 +395,20 @@ describe("design system TSX contracts", () => {
           import Plus from "lucide-solid/icons/plus";
           import Square from "lucide-solid/icons/square";
           import PanelLeft from "lucide-solid/icons/panel-left";
-          export function Sample(props: { compact: boolean }) {
+          export function Sample(props: { compact: boolean; size: number }) {
             return (
               <>
                 <Plus size={14} strokeWidth={1.9} />
                 <Plus size={14} strokeWidth={2} />
                 <Plus size={12} strokeWidth={1.85} />
                 <Check size={14} strokeWidth={1.85} />
+                <Check size={props.size} strokeWidth={1.85} />
                 <PanelLeft size={20} strokeWidth={1.85} />
                 <Plus size={14} strokeWidth={props.compact ? 2.2 : 1.85} />
                 <Plus size={14} strokeWidth={1.85} />
                 <Plus size={12} strokeWidth={2} />
                 <Check size={14} strokeWidth={2} />
+                <Check size={props.size} strokeWidth={2} />
                 <Square size={10} fill="currentColor" strokeWidth={0} />
                 <PanelLeft size={20} strokeWidth={1.75} />
               </>
@@ -370,8 +421,9 @@ describe("design system TSX contracts", () => {
       "synthetic/Icons.tsx:10 <Plus size={14} strokeWidth={2}> violates stroke scale",
       "synthetic/Icons.tsx:11 <Plus size={12} strokeWidth={1.85}> violates stroke scale",
       "synthetic/Icons.tsx:12 <Check size={14} strokeWidth={1.85}> must use 2",
-      "synthetic/Icons.tsx:13 <PanelLeft size={20} strokeWidth={1.85}> violates stroke scale",
-      "synthetic/Icons.tsx:14 <Plus strokeWidth={2.2}> outside allowed set",
+      "synthetic/Icons.tsx:13 <Check size={dynamic} strokeWidth={1.85}> must use 2",
+      "synthetic/Icons.tsx:14 <PanelLeft size={20} strokeWidth={1.85}> violates stroke scale",
+      "synthetic/Icons.tsx:15 <Plus strokeWidth={2.2}> outside allowed set",
     ]);
   });
 
@@ -407,6 +459,23 @@ describe("design system TSX contracts", () => {
       ),
     ).toEqual([
       'synthetic/RightSidebarMemo.tsx:7 data-host-id lacks explicit "" fallback for local host',
+    ]);
+
+    expect(
+      findRightSidebarHostIdOffenders(
+        "synthetic/RightSidebarInverted.tsx",
+        `
+          export function BadInverted(props: { host?: { hostId: string; isPrimary: boolean }; remote?: boolean }) {
+            const contentHostAttr = createMemo(() => {
+              if (props.host && !props.host.isPrimary) return props.host.hostId;
+              return props.remote ? "" : undefined;
+            });
+            return <div data-host-id={contentHostAttr()} />;
+          }
+        `,
+      ),
+    ).toEqual([
+      'synthetic/RightSidebarInverted.tsx:7 data-host-id lacks explicit "" fallback for local host',
     ]);
 
     expect(
