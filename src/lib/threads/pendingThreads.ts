@@ -39,14 +39,25 @@ export function resolvePendingCapabilities(
   harnessId: string,
   hostId: string | null,
   threads: readonly Pick<RenAgent, "id" | "provider" | "capabilities">[],
+  harnesses: readonly { provider: string; parentProvider?: string | null }[] = [],
 ): Partial<RenAgent["capabilities"]> {
   const exact = threads.find((t) => hostIdFromKey(t.id) === hostId && t.provider === harnessId);
   if (exact?.capabilities) return exact.capabilities;
-  const parent = resolveParentHarness(harnessId) ?? harnessId.trim().toLowerCase();
+  const parentByProvider = new Map<string, string>();
+  for (const entry of harnesses) {
+    if (entry.parentProvider) parentByProvider.set(entry.provider, entry.parentProvider);
+  }
+  const parentOf = (provider: string) =>
+    (
+      parentByProvider.get(provider) ??
+      (hostId ? undefined : resolveParentHarness(provider)) ??
+      provider
+    )
+      .trim()
+      .toLowerCase();
+  const parent = parentOf(harnessId);
   const sibling = threads.find(
-    (t) =>
-      hostIdFromKey(t.id) === hostId &&
-      (resolveParentHarness(t.provider) ?? t.provider.trim().toLowerCase()) === parent,
+    (t) => hostIdFromKey(t.id) === hostId && parentOf(t.provider) === parent,
   );
   if (sibling?.capabilities) return sibling.capabilities;
   return DEFAULT_REWIND_HARNESSES.has(parent) ? { supportsRewindConversation: true } : {};

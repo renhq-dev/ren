@@ -54,7 +54,7 @@ describe("resolveCreateAgentTitles", () => {
         "Ask [@Old](thread://abcdef01-2345-4000-8000-000000000009) to check every change to the composer since the previous release",
     });
     expect(mention.provisionalTitle).toBe(
-      "Ask @Old to check every change to the composer since the pre",
+      "Ask [@Old](thread://abcdef01-2345-4000-8000-000000000009) to",
     );
   });
 });

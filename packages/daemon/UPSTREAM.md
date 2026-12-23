@@ -131,7 +131,7 @@ These keep their `paseo` names, because something outside this fork reads them o
   - `observeAgentBackgroundWork` can be called before the connection opens. The support check then runs when the list is fetched (`daemon-client-core.ts`).
   - `CreationClient` rejects creations after `close()`, and a routed host client closes when its origin client is disposed. Upstream waits for a reconnect that never comes.
 - **Changed in vendored packages (threads, search, and subagents):**
-  - `protocol/src/agent-title-limits.ts` exports `MAX_PROVISIONAL_AGENT_TITLE_CHARS` and `deriveProvisionalAgentTitle` (normalizing `thread://` mention links to `@label`) so the app, `agent/create-agent-title.ts`, and `ren/thread-titles/title-generator.ts` derive byte-identical provisional titles.
+  - `protocol/src/agent-title-limits.ts` exports `MAX_PROVISIONAL_AGENT_TITLE_CHARS` and `deriveProvisionalAgentTitle` so the app, `agent/create-agent-title.ts`, and `ren/thread-titles/title-generator.ts` derive byte-identical provisional titles.
   - `detachAgent` clears `ren.parent-server-id` and the workspace's `metadata.parentAgentId` / `parentWorkspaceId` (`workspace-parent-links.ts`).
   - `resumeAgent` (optional `agentId`) and `importAgent` reopen an archived thread under its own ID and recreate its worktree, and an `agentId` that is already active returns that thread (`restoreArchivedAgent` in `ren/session/resume-agent.ts`, `openImportWorkspace` in `ren/workspace-provisioning.ts`).
   - `boundaryMessageId` accepts user messages, by `messageId` or `clientMessageId` (`agent/activity-curator.ts`).

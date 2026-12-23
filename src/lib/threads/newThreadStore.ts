@@ -929,7 +929,12 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       harnessId,
       prompt: text,
       createdAt,
-      capabilities: resolvePendingCapabilities(harnessId, targetHostId, daemon.threads()),
+      capabilities: resolvePendingCapabilities(
+        harnessId,
+        targetHostId,
+        daemon.threads(),
+        harnessCatalogFor(targetHostId),
+      ),
       details: resolveDraftDetails(chosen, catalog(), chosenOptions),
     };
     const optimisticMessage = {

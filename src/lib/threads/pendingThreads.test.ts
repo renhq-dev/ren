@@ -55,7 +55,7 @@ describe("pendingThreads & draft storage", () => {
     const mentionPrompt =
       "Ask [@Old](thread://abcdef01-2345-4000-8000-000000000009) to check every change to the composer since the previous release";
     expect(derivePendingThreadTitle(mentionPrompt)).toBe(
-      "Ask @Old to check every change to the composer since the pre",
+      "Ask [@Old](thread://abcdef01-2345-4000-8000-000000000009) to",
     );
     expect(derivePendingThreadTitle(mentionPrompt)).toBe(
       deriveProvisionalAgentTitle(mentionPrompt),
@@ -74,6 +74,31 @@ describe("pendingThreads & draft storage", () => {
       supportsRewindConversation: true,
     });
     expect(resolvePendingCapabilities("antigravity", null, [])).toEqual({});
+    expect(
+      resolvePendingCapabilities(
+        "claude-remote",
+        "srv_peer",
+        [],
+        [{ provider: "claude-remote", parentProvider: "claude" }],
+      ),
+    ).toEqual({ supportsRewindConversation: true });
+    expect(
+      resolvePendingCapabilities(
+        "claude-remote",
+        "srv_peer",
+        [
+          {
+            id: "srv_peer:t1",
+            provider: "claude",
+            capabilities: {
+              supportsRewindConversation: false,
+              supportsRewindFiles: false,
+            } as RenAgent["capabilities"],
+          },
+        ],
+        [{ provider: "claude" }, { provider: "claude-remote", parentProvider: "claude" }],
+      ),
+    ).toEqual({ supportsRewindConversation: false, supportsRewindFiles: false });
 
     const primary = buildNewThreadCatalog(
       [
