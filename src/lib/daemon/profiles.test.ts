@@ -30,15 +30,15 @@ describe("createProfilesStore optimistic moveTo", () => {
       current = body.agentProfiles;
       return patchDeferred.promise;
     });
-    const api = { config: { get, patch } } as unknown as RenApi;
+    const conn = { api: { config: { get, patch } } as unknown as RenApi };
 
     const store = createRoot((d) => {
       dispose = d;
-      return createProfilesStore(() => ({ api }));
+      return createProfilesStore(() => conn);
     });
 
     try {
-      const boot = store.capture(api);
+      const boot = store.capture(conn.api);
       getDeferred.resolve({ config: { agentProfiles: current } });
       (await boot)();
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
@@ -84,29 +84,111 @@ describe("createProfilesStore optimistic moveTo", () => {
     }
   });
 
-  it("prevents stale refreshes from overwriting an in-flight optimistic reorder", async () => {
+  it("serializes overlapping moves and rolls back dual failures to the last committed daemon order", async () => {
     let dispose = () => {};
+    let daemonState = [...INITIAL];
+    const getQueue: Array<
+      ReturnType<typeof deferred<{ config: { agentProfiles: typeof INITIAL } }>>
+    > = [];
+    const patchQueue: Array<
+      ReturnType<typeof deferred<{ config: { agentProfiles: typeof INITIAL } }>>
+    > = [];
+    const get = vi.fn(() => {
+      const next = deferred<{ config: { agentProfiles: typeof INITIAL } }>();
+      getQueue.push(next);
+      return next.promise;
+    });
+    const patch = vi.fn((body: { agentProfiles: typeof INITIAL }) => {
+      daemonState = body.agentProfiles;
+      const next = deferred<{ config: { agentProfiles: typeof INITIAL } }>();
+      patchQueue.push(next);
+      return next.promise;
+    });
+    const conn = { api: { config: { get, patch } } as unknown as RenApi };
+
+    const store = createRoot((d) => {
+      dispose = d;
+      return createProfilesStore(() => conn);
+    });
+
+    try {
+      const boot = store.capture(conn.api);
+      getQueue[0].resolve({ config: { agentProfiles: daemonState } });
+      (await boot)();
+      expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
+
+      const move1 = store.handle.moveTo("c", 0);
+      expect(store.handle.list().map((p) => p.id)).toEqual(["c", "a", "b"]);
+      const move2 = store.handle.moveTo("b", 1);
+      expect(store.handle.list().map((p) => p.id)).toEqual(["c", "b", "a"]);
+
+      await vi.waitFor(() => expect(getQueue).toHaveLength(2));
+      expect(get).toHaveBeenCalledTimes(2);
+      getQueue[1].resolve({ config: { agentProfiles: daemonState } });
+      await vi.waitFor(() => expect(patchQueue).toHaveLength(1));
+      expect(daemonState.map((p) => p.id)).toEqual(["c", "a", "b"]);
+      patchQueue[0].resolve({ config: { agentProfiles: daemonState } });
+
+      await vi.waitFor(() => expect(getQueue).toHaveLength(3));
+      getQueue[2].resolve({ config: { agentProfiles: daemonState } });
+      await vi.waitFor(() => expect(patchQueue).toHaveLength(2));
+      expect(daemonState.map((p) => p.id)).toEqual(["c", "b", "a"]);
+      patchQueue[1].resolve({ config: { agentProfiles: daemonState } });
+
+      await Promise.all([move1, move2]);
+      expect(store.handle.list().map((p) => p.id)).toEqual(["c", "b", "a"]);
+
+      const fail1 = store.handle.moveTo("a", 0);
+      const fail2 = store.handle.moveTo("c", 2);
+      expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
+
+      await vi.waitFor(() => expect(getQueue).toHaveLength(4));
+      getQueue[3].reject(new Error("read 1 failed"));
+      await expect(fail1).rejects.toThrow("read 1 failed");
+
+      await vi.waitFor(() => expect(getQueue).toHaveLength(5));
+      getQueue[4].reject(new Error("read 2 failed"));
+      await expect(fail2).rejects.toThrow("read 2 failed");
+
+      expect(store.handle.list().map((p) => p.id)).toEqual(["c", "b", "a"]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("prevents stale refreshes on a stable connection from overwriting an in-flight optimistic reorder", async () => {
+    let dispose = () => {};
+    let daemonState = [...INITIAL];
     const staleRefresh = deferred<{ config: { agentProfiles: typeof INITIAL } }>();
     const moveGet = deferred<{ config: { agentProfiles: typeof INITIAL } }>();
     const movePatch = deferred<{ config: { agentProfiles: typeof INITIAL } }>();
     let calls = 0;
-    const api = {
-      config: {
-        get: vi.fn(() => (++calls === 1 ? staleRefresh.promise : moveGet.promise)),
-        patch: vi.fn(() => movePatch.promise),
-      },
-    } as unknown as RenApi;
+    const conn = {
+      api: {
+        config: {
+          get: vi.fn(() => {
+            calls++;
+            if (calls === 1) return Promise.resolve({ config: { agentProfiles: daemonState } });
+            if (calls === 2) return staleRefresh.promise;
+            if (calls === 3) return moveGet.promise;
+            return Promise.resolve({ config: { agentProfiles: daemonState } });
+          }),
+          patch: vi.fn((body: { agentProfiles: typeof INITIAL }) => {
+            daemonState = body.agentProfiles;
+            return movePatch.promise;
+          }),
+        },
+      } as unknown as RenApi,
+    };
 
     const store = createRoot((d) => {
       dispose = d;
-      return createProfilesStore(() => ({ api }));
+      return createProfilesStore(() => conn);
     });
 
     try {
-      const seed = store.capture({
-        config: { get: async () => ({ config: { agentProfiles: INITIAL } }) },
-      } as unknown as RenApi);
-      (await seed)();
+      await store.handle.refresh();
+      expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
 
       const refreshPromise = store.handle.refresh();
       const movePromise = store.handle.moveTo("c", 0);
@@ -118,9 +200,14 @@ describe("createProfilesStore optimistic moveTo", () => {
 
       const reordered = [INITIAL[2], INITIAL[0], INITIAL[1]];
       moveGet.resolve({ config: { agentProfiles: INITIAL } });
+      await vi.waitFor(() => expect(conn.api.config.patch).toHaveBeenCalledTimes(1));
       movePatch.resolve({ config: { agentProfiles: reordered } });
       await movePromise;
       expect(store.handle.list().map((p) => p.id)).toEqual(["c", "a", "b"]);
+
+      daemonState = [INITIAL[1], INITIAL[2], INITIAL[0]];
+      await store.handle.refresh();
+      expect(store.handle.list().map((p) => p.id)).toEqual(["b", "c", "a"]);
     } finally {
       dispose();
     }

@@ -6,6 +6,7 @@ import {
   on,
   onCleanup,
   Show,
+  untrack,
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import GripVertical from "lucide-solid/icons/grip-vertical";
@@ -62,7 +63,7 @@ interface ProfileListProps {
 export function ProfileList(props: ProfileListProps) {
   let listEl: HTMLDivElement | undefined;
   let listWrapEl: HTMLDivElement | undefined;
-  let itemsEl: HTMLDivElement | undefined;
+  const [itemsEl, setItemsEl] = createSignal<HTMLDivElement>();
   let glide: HoverGlideHandle | undefined;
   let dragController: ListDragController | undefined;
   let pendingMoveId: string | null = null;
@@ -79,6 +80,7 @@ export function ProfileList(props: ProfileListProps) {
   const count = createMemo(() => props.profiles.length);
   const profileIds = createMemo(() => props.profiles.map((p) => p.id));
   const editingList = createMemo(() => props.reordering);
+  const canDragList = createMemo(() => editingList() && count() > 1);
   const canMutate = createMemo(() => props.canMutate);
   const offline = createMemo(() => props.offline);
   const orderKey = createMemo(() => profileIds().join("\n"));
@@ -112,10 +114,37 @@ export function ProfileList(props: ProfileListProps) {
   });
 
   createEffect(() => {
-    if (!editingList()) {
-      cancelFlip();
-      dragController?.cancelImmediate();
-    }
+    if (!editingList()) cancelFlip();
+  });
+  createEffect(() => {
+    const el = itemsEl();
+    if (!el || !canDragList()) return;
+    const controller = createListDragController({
+      listEl: el,
+      getScrollEl: () => listEl,
+      getIndicatorOriginEl: () => listWrapEl ?? el,
+      canStart: () => editingList() && canMutate() && count() > 1,
+      getItemIds: profileIds,
+      measureGhost: (itemEl) => {
+        const rect = itemEl.getBoundingClientRect();
+        const notes = itemEl.querySelector<HTMLElement>("[data-profile-notes]");
+        const notesHeight = notes ? notes.getBoundingClientRect().height + 2 : 0;
+        const height = Math.max(48, Math.round(rect.height - notesHeight));
+        const top = rect.top + Math.round((rect.height - height) / 2);
+        return { left: rect.left, top, width: rect.width, height };
+      },
+      onDragStart: () => {
+        cancelFlip();
+        glide?.reset();
+      },
+      onStateChange: setDragState,
+      onDrop: dropTo,
+    });
+    dragController = controller;
+    onCleanup(() => {
+      controller.dispose();
+      if (dragController === controller) dragController = undefined;
+    });
   });
   createEffect(() => {
     const active = activeDrag();
@@ -128,10 +157,14 @@ export function ProfileList(props: ProfileListProps) {
     on(
       orderKey,
       () => {
+        if (untrack(dragState).phase === "settling") {
+          cancelFlip();
+          dragController?.cancelImmediate();
+        }
         if (!pendingMoveId) return;
         commitMoveId = pendingMoveId;
         pendingMoveId = null;
-        flip.capture(itemsEl);
+        flip.capture(itemsEl());
       },
       { defer: true },
     ),
@@ -143,12 +176,15 @@ export function ProfileList(props: ProfileListProps) {
         const movedId = commitMoveId;
         commitMoveId = null;
         if (!movedId) return;
-        const moved = itemsEl?.querySelector<HTMLElement>(`[${FLIP_KEY}="${CSS.escape(movedId)}"]`);
+        const container = itemsEl();
+        const moved = container?.querySelector<HTMLElement>(
+          `[${FLIP_KEY}="${CSS.escape(movedId)}"]`,
+        );
         if (listEl && moved && rowLeavesScrollport(listEl, moved)) {
           flip.cancel();
           return;
         }
-        flip.commit(itemsEl);
+        flip.commit(container);
       },
       { defer: true },
     ),
@@ -167,7 +203,10 @@ export function ProfileList(props: ProfileListProps) {
       if (commitMoveId === profileId) commitMoveId = null;
       flip.clearPending();
     }
-    if (!updated) return;
+    if (!updated) {
+      cancelFlip();
+      return;
+    }
     const nextIdx = updated.findIndex((p) => p.id === profileId);
     requestAnimationFrame(() => {
       if (nextIdx === -1 || !editingList()) return;
@@ -179,11 +218,19 @@ export function ProfileList(props: ProfileListProps) {
 
   const dropTo = (profileId: string, toIndex: number) => {
     pendingMoveId = profileId;
-    void props.onMoveTo(profileId, toIndex).finally(() => {
-      if (pendingMoveId === profileId) pendingMoveId = null;
-      if (commitMoveId === profileId) commitMoveId = null;
-      flip.clearPending();
-    });
+    void props
+      .onMoveTo(profileId, toIndex)
+      .then((updated) => {
+        if (!updated) {
+          cancelFlip();
+          dragController?.cancelImmediate();
+        }
+      })
+      .finally(() => {
+        if (pendingMoveId === profileId) pendingMoveId = null;
+        if (commitMoveId === profileId) commitMoveId = null;
+        flip.clearPending();
+      });
   };
 
   return (
@@ -247,36 +294,13 @@ export function ProfileList(props: ProfileListProps) {
             </p>
             <div
               ref={(el) => {
-                itemsEl = el;
+                setItemsEl(el);
                 glide = glideSplitRows(el, {
                   suspended: () => flip.isCapturing() || flip.isActive() || dragBusy(),
                 });
-                dragController = createListDragController({
-                  listEl: el,
-                  getScrollEl: () => listEl,
-                  getIndicatorOriginEl: () => listWrapEl ?? el,
-                  canStart: () => editingList() && canMutate() && count() > 1,
-                  getItemIds: profileIds,
-                  measureGhost: (itemEl) => {
-                    const rect = itemEl.getBoundingClientRect();
-                    const notes = itemEl.querySelector<HTMLElement>("[data-profile-notes]");
-                    const notesHeight = notes ? notes.getBoundingClientRect().height + 2 : 0;
-                    const height = Math.max(48, Math.round(rect.height - notesHeight));
-                    const top = rect.top + Math.round((rect.height - height) / 2);
-                    return { left: rect.left, top, width: rect.width, height };
-                  },
-                  onDragStart: () => {
-                    cancelFlip();
-                    glide?.reset();
-                  },
-                  onStateChange: setDragState,
-                  onDrop: dropTo,
-                });
                 onCleanup(() => {
-                  dragController?.dispose();
-                  dragController = undefined;
                   glide = undefined;
-                  if (itemsEl === el) itemsEl = undefined;
+                  if (untrack(itemsEl) === el) setItemsEl(undefined);
                   cancelFlip();
                 });
               }}

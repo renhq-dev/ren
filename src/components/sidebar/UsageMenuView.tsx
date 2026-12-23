@@ -1,4 +1,12 @@
-import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+} from "solid-js";
 import { Portal } from "solid-js/web";
 import Eye from "lucide-solid/icons/eye";
 import EyeOff from "lucide-solid/icons/eye-off";
@@ -160,6 +168,7 @@ function HideToggle(props: { hidden: boolean; label: string; onToggle: () => voi
 
 export default function UsageMenuView(props: UsageMenuViewProps) {
   let scrollEl: HTMLDivElement | undefined;
+  const [cardsEl, setCardsEl] = createSignal<HTMLDivElement>();
   let dragController: ListDragController | undefined;
   const flip = createFlipController();
   const [dragState, setDragState] = createSignal<ListDragSnapshot>({ phase: "idle" });
@@ -199,6 +208,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   const canReorder = createMemo(() => visibleReports().length > 1);
   const canEdit = createMemo(() => visibleReports().length > 0);
   const editingMenu = createMemo(() => props.editing && canEdit());
+  const canDragCards = createMemo(() => isOpen() && editingMenu() && canReorder());
   const displayedReports = createMemo(() => (editingMenu() ? visibleReports() : activeReports()));
   const activeDrag = createMemo(() => {
     const state = dragState();
@@ -239,15 +249,42 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   });
 
   createEffect(() => {
-    if (!isOpen()) {
-      flip.cancel();
-      dragController?.cancelImmediate();
-    }
+    if (!isOpen()) flip.cancel();
+  });
+  createEffect(() => {
+    const el = cardsEl();
+    if (!el || !canDragCards()) return;
+    const controller = createListDragController({
+      listEl: el,
+      getScrollEl: () => scrollEl,
+      canStart: canDragCards,
+      getItemIds: visibleReportIds,
+      measureGhost: (itemEl) => {
+        const cardRect = itemEl.getBoundingClientRect();
+        const headerEl = itemEl.querySelector<HTMLElement>("[data-reorder-ghost-anchor]");
+        const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 24;
+        const padTop = Number.parseFloat(getComputedStyle(itemEl).paddingTop) || 10;
+        return {
+          left: cardRect.left,
+          top: cardRect.top,
+          width: cardRect.width,
+          height: Math.round(headerHeight + padTop * 2),
+        };
+      },
+      onDragStart: () => flip.cancel(),
+      onStateChange: setDragState,
+      onDrop: reorderReport,
+    });
+    dragController = controller;
+    onCleanup(() => {
+      controller.dispose();
+      if (dragController === controller) dragController = undefined;
+    });
   });
   createEffect(() => {
     const active = activeDrag();
     if (!active) return;
-    if (!editingMenu() || !visibleReportIds().includes(active.id)) {
+    if (!visibleReportIds().includes(active.id)) {
       dragController?.cancelImmediate();
     }
   });
@@ -796,32 +833,9 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
           >
             <div
               ref={(el) => {
-                dragController = createListDragController({
-                  listEl: el,
-                  getScrollEl: () => scrollEl,
-                  canStart: () => isOpen() && editingMenu() && canReorder(),
-                  getItemIds: visibleReportIds,
-                  measureGhost: (itemEl) => {
-                    const cardRect = itemEl.getBoundingClientRect();
-                    const headerEl = itemEl.querySelector<HTMLElement>(
-                      "[data-reorder-ghost-anchor]",
-                    );
-                    const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 24;
-                    const padTop = Number.parseFloat(getComputedStyle(itemEl).paddingTop) || 10;
-                    return {
-                      left: cardRect.left,
-                      top: cardRect.top,
-                      width: cardRect.width,
-                      height: Math.round(headerHeight + padTop * 2),
-                    };
-                  },
-                  onDragStart: () => flip.cancel(),
-                  onStateChange: setDragState,
-                  onDrop: reorderReport,
-                });
+                setCardsEl(el);
                 onCleanup(() => {
-                  dragController?.dispose();
-                  dragController = undefined;
+                  if (untrack(cardsEl) === el) setCardsEl(undefined);
                 });
               }}
               class={styles.cards}

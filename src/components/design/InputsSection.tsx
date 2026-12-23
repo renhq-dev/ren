@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { Portal } from "solid-js/web";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronRight from "lucide-solid/icons/chevron-right";
@@ -62,11 +62,12 @@ function ReorderCardSpecimen() {
   const [dragState, setDragState] = createSignal<ListDragSnapshot>({ phase: "idle" });
   const flip = createFlipController();
   let listWrap: HTMLDivElement | undefined;
-  let card: HTMLDivElement | undefined;
+  const [cardEl, setCardEl] = createSignal<HTMLDivElement>();
   let glide: HoverGlideHandle | undefined;
   let dragController: ListDragController | undefined;
   onCleanup(() => flip.cancel());
   const rowIds = createMemo(() => rows().map((row) => row.id));
+  const canDragSpecimen = createMemo(() => editing() && rows().length > 1);
   const activeDrag = createMemo(() => {
     const state = dragState();
     return state.phase === "idle" ? null : state;
@@ -82,9 +83,6 @@ function ReorderCardSpecimen() {
     const row = rows().find((item) => item.id === active.id);
     return row ? { row, rect: active.rect } : null;
   });
-  createEffect(() => {
-    if (!editing()) dragController?.cancelImmediate();
-  });
   const moveTo = (id: string, toIndex: number) => {
     const next = [...rows()];
     const from = next.findIndex((row) => row.id === id);
@@ -92,7 +90,7 @@ function ReorderCardSpecimen() {
     const target = Math.max(0, Math.min(next.length - 1, toIndex));
     if (target === from) return;
     next.splice(target, 0, ...next.splice(from, 1));
-    flip.run(card, () => setRows(next));
+    flip.run(cardEl(), () => setRows(next));
   };
   const move = (id: string, delta: -1 | 1) => {
     const from = rows().findIndex((row) => row.id === id);
@@ -100,8 +98,37 @@ function ReorderCardSpecimen() {
     const to = from + delta;
     if (to < 0 || to >= rows().length) return;
     moveTo(id, to);
-    focusMoved(card, id, delta, to, rows().length);
+    focusMoved(cardEl(), id, delta, to, rows().length);
   };
+  createEffect(() => {
+    const el = cardEl();
+    if (!el || !canDragSpecimen()) return;
+    const controller = createListDragController({
+      listEl: el,
+      getIndicatorOriginEl: () => listWrap ?? el,
+      canStart: canDragSpecimen,
+      getItemIds: rowIds,
+      measureGhost: (itemEl) => {
+        const rect = itemEl.getBoundingClientRect();
+        const notes = itemEl.querySelector<HTMLElement>("[data-specimen-notes]");
+        const notesHeight = notes ? notes.getBoundingClientRect().height + 2 : 0;
+        const height = Math.max(48, Math.round(rect.height - notesHeight));
+        const top = rect.top + Math.round((rect.height - height) / 2);
+        return { left: rect.left, top, width: rect.width, height };
+      },
+      onDragStart: () => {
+        flip.cancel();
+        glide?.reset();
+      },
+      onStateChange: setDragState,
+      onDrop: moveTo,
+    });
+    dragController = controller;
+    onCleanup(() => {
+      controller.dispose();
+      if (dragController === controller) dragController = undefined;
+    });
+  });
   return (
     <WidthFrame>
       <div class={s.stack}>
@@ -120,35 +147,13 @@ function ReorderCardSpecimen() {
           >
             <div
               ref={(el) => {
-                card = el;
+                setCardEl(el);
                 glide = glideSplitRows(el, {
                   suspended: () => flip.isCapturing() || flip.isActive() || dragBusy(),
                 });
-                dragController = createListDragController({
-                  listEl: el,
-                  getIndicatorOriginEl: () => listWrap ?? el,
-                  canStart: () => editing() && rows().length > 1,
-                  getItemIds: rowIds,
-                  measureGhost: (itemEl) => {
-                    const rect = itemEl.getBoundingClientRect();
-                    const notes = itemEl.querySelector<HTMLElement>("[data-specimen-notes]");
-                    const notesHeight = notes ? notes.getBoundingClientRect().height + 2 : 0;
-                    const height = Math.max(48, Math.round(rect.height - notesHeight));
-                    const top = rect.top + Math.round((rect.height - height) / 2);
-                    return { left: rect.left, top, width: rect.width, height };
-                  },
-                  onDragStart: () => {
-                    flip.cancel();
-                    glide?.reset();
-                  },
-                  onStateChange: setDragState,
-                  onDrop: moveTo,
-                });
                 onCleanup(() => {
-                  dragController?.dispose();
-                  dragController = undefined;
                   glide = undefined;
-                  if (card === el) card = undefined;
+                  if (untrack(cardEl) === el) setCardEl(undefined);
                 });
               }}
               class={`${list.groupCard} ${reorder.dragCard}`}

@@ -221,7 +221,6 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 
 .section[data-drag-source="settling"] {
   opacity: 0.35;
-  pointer-events: none;
 }
 
 .section[data-drag-source="settling"] .cardHeader {

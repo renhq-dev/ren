@@ -23,7 +23,6 @@
 .dragCard > [data-drag-source="settling"] > .handle,
 .dragCard > [data-drag-source="settling"] > .slot {
   opacity: 0;
-  pointer-events: none;
 }
 
 .handle {

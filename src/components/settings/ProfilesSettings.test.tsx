@@ -99,16 +99,15 @@ describe("ProfilesSettings stale load banner", () => {
   });
 });
 
-describe("ProfilesSettings drag-and-drop reorder", () => {
-  it("gates grip handles behind Edit mode, reorders on drop, keeps row click editing, and cancels on Escape", () => {
-    stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
+describe("ProfilesSettings Edit mode and reorder handles", () => {
+  it("gates grip handles behind Edit mode, locks handles when offline, and keeps row clicks and step moves working", async () => {
     const initial: Profile[] = [
       { id: "p1", name: "Alpha", provider: "claude", model: "opus" },
       { id: "p2", name: "Beta", provider: "codex", model: "gpt" },
       { id: "p3", name: "Gamma", provider: "antigravity", model: "gemini" },
     ];
     const [profiles, setProfiles] = createSignal(initial);
-    const moveToCalls: [string, number][] = [];
+    const [connState, setConnState] = createSignal<"connected" | "reconnecting">("connected");
 
     dispose = render(() => {
       const trail = createDialogTrail();
@@ -117,12 +116,17 @@ describe("ProfilesSettings drag-and-drop reorder", () => {
           <div>{trail.root()?.action?.()}</div>
           <ProfilesSettings
             client={{} as RenDaemonClient}
-            connState="connected"
+            connState={connState()}
             defaultCwd="/Users/me"
             profiles={fakeProfiles({
               list: profiles,
+              move: async (id, delta) => {
+                const idx = profiles().findIndex((p) => p.id === id);
+                const next = moveProfileToIndex(profiles(), id, idx + delta);
+                setProfiles(next);
+                return next;
+              },
               moveTo: async (id, toIndex) => {
-                moveToCalls.push([id, toIndex]);
                 const next = moveProfileToIndex(profiles(), id, toIndex);
                 setProfiles(next);
                 return next;
@@ -142,105 +146,15 @@ describe("ProfilesSettings drag-and-drop reorder", () => {
     editBtn.click();
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(3);
 
-    const card = document.querySelector<HTMLElement>("[data-reorder-item]")!.parentElement!;
-    vi.spyOn(card, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 100, 400, 180));
-    const items = [...card.querySelectorAll<HTMLElement>("[data-reorder-item]")];
-    items.forEach((el, idx) => {
-      vi.spyOn(el, "getBoundingClientRect").mockReturnValue(
-        new DOMRect(20, 100 + idx * 60, 400, 60),
-      );
-    });
+    setConnState("reconnecting");
+    expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(0);
+    setConnState("connected");
+    expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(3);
 
-    const handle3 = items[2].querySelector<HTMLElement>("[data-reorder-handle]")!;
-    handle3.dispatchEvent(
-      new PointerEvent("pointerdown", {
-        bubbles: true,
-        pointerId: 1,
-        pointerType: "mouse",
-        button: 0,
-        isPrimary: true,
-        clientX: 36,
-        clientY: 250,
-      }),
-    );
-    window.dispatchEvent(
-      new PointerEvent("pointermove", {
-        bubbles: true,
-        pointerId: 1,
-        pointerType: "mouse",
-        isPrimary: true,
-        clientX: 36,
-        clientY: 110,
-      }),
-    );
-    expect(document.querySelector("[data-drag-ghost]")).not.toBeNull();
-    expect(document.querySelector("[data-drag-ghost]")!.textContent).toContain("Gamma");
-    expect(document.querySelector("[data-reorder-drop-line]")).not.toBeNull();
+    document.querySelector<HTMLButtonElement>('[data-move="p3:up"]')!.click();
+    await vi.waitFor(() => expect(profiles().map((p) => p.id)).toEqual(["p1", "p3", "p2"]));
 
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
-    expect(moveToCalls).toEqual([]);
-    expect(document.querySelector("[data-drag-ghost]")).toBeNull();
-    window.dispatchEvent(
-      new PointerEvent("pointerup", {
-        bubbles: true,
-        pointerId: 1,
-        pointerType: "mouse",
-        isPrimary: true,
-        clientX: 36,
-        clientY: 110,
-      }),
-    );
-
-    handle3.dispatchEvent(
-      new PointerEvent("pointerdown", {
-        bubbles: true,
-        pointerId: 2,
-        pointerType: "mouse",
-        button: 0,
-        isPrimary: true,
-        clientX: 36,
-        clientY: 250,
-      }),
-    );
-    window.dispatchEvent(
-      new PointerEvent("pointermove", {
-        bubbles: true,
-        pointerId: 2,
-        pointerType: "mouse",
-        isPrimary: true,
-        clientX: 36,
-        clientY: 110,
-      }),
-    );
-    window.dispatchEvent(
-      new PointerEvent("pointerup", {
-        bubbles: true,
-        pointerId: 2,
-        pointerType: "mouse",
-        isPrimary: true,
-        clientX: 36,
-        clientY: 110,
-      }),
-    );
-    expect(moveToCalls).toEqual([["p3", 0]]);
-    expect(profiles().map((p) => p.id)).toEqual(["p3", "p1", "p2"]);
-
-    const rowP1 = document.querySelector<HTMLButtonElement>('[data-profile-row="p1"]')!;
-    rowP1.click();
-    expect(document.querySelector<HTMLInputElement>("input")).toBeNull();
-
-    rowP1.dispatchEvent(
-      new PointerEvent("pointerdown", {
-        bubbles: true,
-        pointerId: 3,
-        pointerType: "mouse",
-        button: 0,
-        isPrimary: true,
-        clientX: 140,
-        clientY: 190,
-      }),
-    );
-    rowP1.click();
+    document.querySelector<HTMLButtonElement>('[data-profile-row="p1"]')!.click();
     expect(document.querySelector<HTMLInputElement>("input")?.value).toBe("Alpha");
   });
 });

@@ -57,13 +57,25 @@ export function createProfilesStore(
   let epoch = 0;
   let mutationSeq = 0;
   let inFlightOptimistic = 0;
+  let committed: Profile[] = [];
   let latestRemote: Profile[] | null = null;
+  let writeChain: Promise<unknown> = Promise.resolve();
   let sub: ManagedSub | null = null;
 
   const sameOrder = (a: readonly Profile[], b: readonly Profile[]) =>
     a.length === b.length && a.every((p, index) => p.id === b[index]?.id);
 
+  const enqueueWrite = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = writeChain.then(task, task);
+    writeChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  };
+
   const commit = (next: Profile[]) => {
+    committed = next;
     batch(() => {
       setProfiles(next);
       setProfilesLoaded(true);
@@ -107,66 +119,76 @@ export function createProfilesStore(
     }
   };
 
-  const mutate = async (change: (fresh: Profile[]) => Profile[]): Promise<Profile[]> => {
-    const conn = connection();
-    if (!conn) throw new Error("Not connected");
+  const mutate = (change: (fresh: Profile[]) => Profile[]): Promise<Profile[]> => {
+    if (!connection()) return Promise.reject(new Error("Not connected"));
     const seq = ++mutationSeq;
-    const { profiles: fresh } = await fetchDaemonConfig(conn.api);
-    const prevById = new Map(fresh.map((p) => [p.id, p]));
-    const serialized = change(fresh).map((p) =>
-      serializeProfile(p, prevById.get(p.id)),
-    ) as SerializedProfiles;
-    const res = await conn.api.config.patch({ agentProfiles: serialized });
-    const saved = normalizeProfiles(res.config?.agentProfiles);
-    if (mutationSeq === seq) {
-      epoch++;
-      commit(saved);
-    }
-    return saved;
-  };
-
-  const mutateOptimistic = async (
-    optimisticNext: (current: Profile[]) => Profile[],
-    remoteNext: (fresh: Profile[]) => Profile[],
-  ): Promise<Profile[]> => {
-    const conn = connection();
-    if (!conn) throw new Error("Not connected");
-    const previous = profiles();
-    const optimistic = optimisticNext(previous);
-    if (sameOrder(previous, optimistic)) return previous;
-    const seq = ++mutationSeq;
-    epoch++;
-    inFlightOptimistic++;
-    latestRemote = null;
-    batch(() => {
-      setProfiles(optimistic);
-      setProfilesError(null);
-    });
-    let freshSnapshot: Profile[] | null = null;
-    try {
+    return enqueueWrite(async () => {
+      const conn = connection();
+      if (!conn) throw new Error("Not connected");
       const { profiles: fresh } = await fetchDaemonConfig(conn.api);
-      freshSnapshot = fresh;
+      committed = fresh;
       const prevById = new Map(fresh.map((p) => [p.id, p]));
-      const serialized = remoteNext(fresh).map((p) =>
+      const serialized = change(fresh).map((p) =>
         serializeProfile(p, prevById.get(p.id)),
       ) as SerializedProfiles;
       const res = await conn.api.config.patch({ agentProfiles: serialized });
       const saved = normalizeProfiles(res.config?.agentProfiles);
+      committed = saved;
       if (mutationSeq === seq) {
         epoch++;
         commit(saved);
       }
       return saved;
-    } catch (err) {
-      if (mutationSeq === seq) {
-        epoch++;
-        setProfiles(latestRemote ?? freshSnapshot ?? previous);
+    });
+  };
+
+  const mutateOptimistic = (
+    optimisticNext: (current: Profile[]) => Profile[],
+    remoteNext: (fresh: Profile[]) => Profile[],
+  ): Promise<Profile[]> => {
+    if (!connection()) return Promise.reject(new Error("Not connected"));
+    const previous = profiles();
+    const optimistic = optimisticNext(previous);
+    if (sameOrder(previous, optimistic)) return Promise.resolve(previous);
+    const seq = ++mutationSeq;
+    epoch++;
+    inFlightOptimistic++;
+    if (inFlightOptimistic === 1) latestRemote = null;
+    batch(() => {
+      setProfiles(optimistic);
+      setProfilesError(null);
+    });
+    return enqueueWrite(async () => {
+      let freshSnapshot: Profile[] | null = null;
+      try {
+        const conn = connection();
+        if (!conn) throw new Error("Not connected");
+        const { profiles: fresh } = await fetchDaemonConfig(conn.api);
+        committed = fresh;
+        freshSnapshot = fresh;
+        const prevById = new Map(fresh.map((p) => [p.id, p]));
+        const serialized = remoteNext(fresh).map((p) =>
+          serializeProfile(p, prevById.get(p.id)),
+        ) as SerializedProfiles;
+        const res = await conn.api.config.patch({ agentProfiles: serialized });
+        const saved = normalizeProfiles(res.config?.agentProfiles);
+        committed = saved;
+        if (mutationSeq === seq) {
+          epoch++;
+          commit(saved);
+        }
+        return saved;
+      } catch (err) {
+        if (mutationSeq === seq) {
+          epoch++;
+          setProfiles(latestRemote ?? freshSnapshot ?? committed);
+        }
+        throw err;
+      } finally {
+        inFlightOptimistic--;
+        if (inFlightOptimistic === 0) latestRemote = null;
       }
-      throw err;
-    } finally {
-      inFlightOptimistic--;
-      if (inFlightOptimistic === 0) latestRemote = null;
-    }
+    });
   };
 
   const save = (input: ProfileInput, base?: Profile | null): Promise<Profile[]> =>
@@ -220,6 +242,7 @@ export function createProfilesStore(
         }
         if (!("agentProfiles" in cfg)) return;
         const next = normalizeProfiles(cfg.agentProfiles);
+        committed = next;
         if (inFlightOptimistic > 0) {
           latestRemote = next;
           return;
