@@ -7,7 +7,7 @@
   width: 100%;
   min-height: 32px;
   padding: 0 var(--trigger-pad-end) 0 var(--pad-row-x);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   corner-shape: var(--corner-shape, round);
   background: transparent;
   color: var(--text-muted);
@@ -39,7 +39,7 @@
 @media (any-hover: hover) {
   .trigger:hover {
     background: var(--bg-hover);
-    color: var(--text-secondary);
+    color: var(--text-primary);
   }
   .triggerOpen:hover {
     background: var(--bg-active);
@@ -47,7 +47,7 @@
   }
 }
 
-.trigger:active:not(:disabled) {
+.trigger:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);

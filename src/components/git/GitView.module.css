@@ -295,6 +295,7 @@
 .rowActive {
   --diff-del: var(--diff-del-text);
   background: var(--bg-active);
+  box-shadow: var(--row-edge, none);
 }
 
 @media (any-hover: hover) {
@@ -303,13 +304,18 @@
   }
 }
 
-.row:active:not(:disabled) {
+:root[data-window-active="false"] .rowActive {
+  background: var(--bg-hover);
+  box-shadow: none;
+}
+
+.row:active:not(:disabled, [aria-disabled="true"]) {
   --diff-del: var(--diff-del-text);
   background: var(--bg-active);
   transition-duration: var(--dur-press-in);
 }
 
-.rowActive:active:not(:disabled) {
+.row.rowActive:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-surface-3);
   transition-duration: var(--dur-press-in);
 }

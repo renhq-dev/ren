@@ -721,11 +721,42 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ]) {
       expect(reduced.get(token), token).toBe("var(--specular)");
     }
+    expect(reduced.get("--glass-peek-bg"), "--glass-peek-bg").toBe("var(--bg-raised)");
+    expect(reduced.get("--shadow-row-edge"), "--shadow-row-edge").toBe("none");
+    expect(reduced.get("--on-glass-surface-4"), "--on-glass-surface-4").toBe("var(--bg-surface-4)");
+    expect(reduced.get("--on-glass-text-muted-raised"), "--on-glass-text-muted-raised").toBe(
+      "var(--text-muted-raised)",
+    );
     expect(
       RULES.filter((r) => r.file === MATERIAL && r.context.some((c) => c.startsWith("@media"))).map(
         label,
       ),
     ).toEqual([]);
+
+    const onGlass = RULES.find((r) => r.file === MATERIAL && r.selector === ".onGlass")?.decls;
+    const onVibrancy = RULES.find(
+      (r) => r.file === MATERIAL && r.selector.endsWith(".onVibrancy"),
+    )?.decls;
+    for (const token of [
+      "--icon-well-bg",
+      "--bg-card-soft",
+      "--bg-surface-4",
+      "--text-muted-raised",
+      "--row-edge",
+    ]) {
+      expect(onGlass?.get(token), `.onGlass ${token}`).toBeTruthy();
+      expect(onVibrancy?.get(token), `.onVibrancy ${token}`).toBe(onGlass?.get(token));
+    }
+
+    const modalWillChange = decl(
+      "src/components/ui/Overlay.module.css",
+      ".modal:not(.panelLayered)",
+      "will-change",
+    );
+    expect(modalWillChange ?? "").not.toMatch(/\bopacity\b/);
+    expect(
+      readFileSync(path.join(ROOT, "src/components/composer/QueueBar.module.css"), "utf8"),
+    ).not.toMatch(/\brgba?\(/);
   });
 
   it("leaves the dialog shell to Dialog: callers pick a tone and a size, and never paint or size the panel", () => {

@@ -246,7 +246,6 @@
 
   .modal:not(.panelLayered) {
     opacity: 0;
-    will-change: transform, opacity;
   }
 
   .modalGlint {

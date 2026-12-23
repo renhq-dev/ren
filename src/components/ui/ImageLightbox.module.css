@@ -33,6 +33,7 @@
 }
 
 .counter {
+  composes: onGlass from "../../styles/material.module.css";
   composes: glassPill from "../../styles/material.module.css";
   position: absolute;
   top: calc(var(--safe-top) + var(--space-4));
@@ -110,6 +111,7 @@
 }
 
 .fileInfo {
+  composes: onGlass from "../../styles/material.module.css";
   composes: glassPill from "../../styles/material.module.css";
   display: flex;
   flex-direction: column;
@@ -192,6 +194,7 @@
 }
 
 .actionBtn {
+  composes: onGlass from "../../styles/material.module.css";
   composes: glassPill from "../../styles/material.module.css";
   width: 40px;
   height: 40px;
@@ -226,6 +229,7 @@
 }
 
 .saveError {
+  composes: onGlass from "../../styles/material.module.css";
   composes: glassPill from "../../styles/material.module.css";
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-full);

@@ -43,55 +43,6 @@
   scrollbar-gutter: auto;
 }
 
-.railRowWrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  width: 100%;
-  min-width: 0;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  corner-shape: var(--corner-shape, round);
-  color: var(--text-secondary);
-  transition:
-    background var(--dur-press) ease,
-    color var(--dur-press) ease;
-}
-
-@media (any-hover: hover) {
-  .railRowWrap:hover {
-    color: var(--text-primary);
-  }
-
-  .railRowWrap:hover:where(:not([data-hover-glide] *)) {
-    background: var(--bg-hover);
-  }
-}
-
-.railRowActive {
-  background: var(--bg-control);
-  box-shadow: var(--specular);
-  color: var(--text-primary);
-}
-
-@media (any-hover: hover) {
-  .railRowActive:hover {
-    background: var(--bg-control);
-  }
-}
-
-.railRowWrap:has(> button.railRowMain:active:not(:disabled)) {
-  background: var(--bg-active);
-  color: var(--text-primary);
-  transition-duration: var(--dur-press-in);
-}
-
-.railRowActive:has(> button.railRowMain:active:not(:disabled)) {
-  background: var(--bg-surface-3);
-  transition-duration: var(--dur-press-in);
-}
-
 .railRowMain {
   flex: 1;
   min-width: 0;
@@ -99,7 +50,7 @@
   padding: 0 var(--pad-row-x);
   display: flex;
   align-items: center;
-  gap: var(--gap-inline);
+  gap: var(--gap-row);
   border-radius: inherit;
   corner-shape: inherit;
   font-size: var(--text-sm);
@@ -420,7 +371,16 @@ button.railRowMain::after {
 
 .switcherRow {
   height: 44px;
-  border-radius: var(--radius-lg);
+  padding: 0;
+  gap: 0;
+}
+
+.switcherRow::after {
+  content: none;
+}
+
+.switcherRow:has(.railClose:active) {
+  background: var(--bg-active);
 }
 
 .switcherRow .railRowText {

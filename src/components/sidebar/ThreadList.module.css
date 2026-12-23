@@ -80,6 +80,7 @@
 
 .rowWrapActive {
   background: var(--bg-active);
+  box-shadow: var(--row-edge, none);
   color: var(--text-primary);
 }
 
@@ -97,9 +98,21 @@
   }
 }
 
-.list:not([data-dragging="true"]) .rowWrap:has(> .item:active:not(:disabled)) {
+:root[data-window-active="false"] .rowWrapActive {
+  background: var(--bg-hover);
+  box-shadow: none;
+}
+
+.list:not([data-dragging="true"])
+  .rowWrap:has(> .item:active:not(:disabled, [aria-disabled="true"])) {
   background: var(--bg-active);
   color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.list:not([data-dragging="true"])
+  .rowWrapActive:has(> .item:active:not(:disabled, [aria-disabled="true"])) {
+  background: var(--bg-surface-3);
   transition-duration: var(--dur-press-in);
 }
 
@@ -111,15 +124,6 @@
 
 .rowWrapActive .draftIcon {
   color: var(--accent);
-}
-
-:root[data-window-active="false"] .rowWrapActive {
-  background: var(--bg-hover);
-}
-
-:root[data-vibrancy="true"]:not([data-fullscreen="true"]):not([data-window-active="false"])
-  .rowWrapActive {
-  box-shadow: var(--shadow-row-edge);
 }
 
 :root[data-window-active="false"] .rowWrapActive .draftIcon {

@@ -238,18 +238,16 @@
     padding: var(--space-2);
   }
 
-  .railRow {
+  .railRow,
+  .railRowWrap {
     position: relative;
-    isolation: isolate;
     display: flex;
     align-items: center;
-    gap: var(--gap-row);
     flex-shrink: 0;
     width: 100%;
     min-width: 0;
     height: 32px;
-    padding: 0 var(--pad-row-x);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     corner-shape: var(--corner-shape, round);
     font-size: var(--text-sm);
     line-height: var(--text-sm-leading);
@@ -260,6 +258,12 @@
     transition:
       background var(--dur-press) ease,
       color var(--dur-press) ease;
+  }
+
+  .railRow {
+    isolation: isolate;
+    gap: var(--gap-row);
+    padding: 0 var(--pad-row-x);
   }
 
   .railRow::after {
@@ -278,39 +282,55 @@
   }
 
   @media (any-hover: hover) {
-    .railRow:hover:not(:disabled) {
+    .railRow:hover:where(:not(:disabled, [aria-disabled="true"])),
+    .railRowWrap:hover:where(:not(:has(> :first-child:is(:disabled, [aria-disabled="true"])))) {
       color: var(--text-primary);
     }
 
-    .railRow:hover:not(:disabled):where(:not([data-hover-glide] *)) {
+    .railRow:hover:where(:not(:disabled, [aria-disabled="true"]):not([data-hover-glide] *)),
+    .railRowWrap:hover:where(
+        :not(:has(> :first-child:is(:disabled, [aria-disabled="true"]))):not([data-hover-glide] *)
+      ) {
       background: var(--bg-hover);
     }
   }
 
-  .railRow:disabled {
+  .railRow:is(:disabled, [aria-disabled="true"]),
+  .railRowWrap:has(> :first-child:is(:disabled, [aria-disabled="true"])) {
     opacity: 0.45;
     cursor: default;
   }
 
+  .railRowWrap > :first-child:is(:disabled, [aria-disabled="true"]) {
+    cursor: default;
+  }
+
   .railRowActive {
-    background: var(--bg-control);
-    box-shadow: var(--specular);
+    background: var(--bg-active);
+    box-shadow: var(--row-edge, none);
     color: var(--text-primary);
   }
 
   @media (any-hover: hover) {
     .railRowActive:hover {
-      background: var(--bg-control);
+      background: var(--bg-active);
     }
   }
 
-  .railRow:active:not(:disabled) {
+  :root[data-window-active="false"] .railRowActive {
+    background: var(--bg-hover);
+    box-shadow: none;
+  }
+
+  .railRow:active:not(:disabled, [aria-disabled="true"]),
+  .railRowWrap:has(> :first-child:active:not(:disabled, [aria-disabled="true"])) {
     background: var(--bg-active);
     color: var(--text-primary);
     transition-duration: var(--dur-press-in);
   }
 
-  .railRowActive:active:not(:disabled) {
+  .railRow.railRowActive:active:not(:disabled, [aria-disabled="true"]),
+  .railRowWrap.railRowActive:has(> :first-child:active:not(:disabled, [aria-disabled="true"])) {
     background: var(--bg-surface-3);
     transition-duration: var(--dur-press-in);
   }

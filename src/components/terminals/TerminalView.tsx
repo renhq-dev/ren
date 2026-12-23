@@ -228,9 +228,14 @@ function TerminalListItem(props: TerminalListItemProps) {
         ? `Confirm stop ${spoken()}`
         : `Stop ${spoken()}`;
 
+  const rowClass = () =>
+    inMenu()
+      ? `${rows.row} ${props.selected ? rows.rowActive : ""} ${styles.railRowWrap} ${props.selected ? styles.railRowActive : ""} ${styles.switcherRow}`
+      : `${split.railRowWrap} ${props.selected ? split.railRowActive : ""} ${styles.railRowWrap} ${props.selected ? styles.railRowActive : ""}`;
+
   return (
     <div
-      class={`${styles.railRowWrap} ${props.selected ? styles.railRowActive : ""} ${inMenu() ? styles.switcherRow : ""}`}
+      class={rowClass()}
       role={inMenu() ? "none" : undefined}
       data-active={props.selected ? "true" : undefined}
       data-terminal-row={props.terminal.id}

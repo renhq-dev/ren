@@ -150,6 +150,7 @@
   --glass-bar-bg: rgba(16, 21, 28, 0.75);
   --glass-bar-blur: blur(20px) saturate(134%);
   --glass-smoked-bg: rgba(18, 23, 30, 0.83);
+  --glass-peek-bg: rgba(16, 21, 28, 0.88);
   --glass-smoked-blur: blur(24px) saturate(130%);
   --glass-rail-bg: rgba(20, 26, 34, 0.76);
   --glass-rail-blur: blur(24px) saturate(128%);
@@ -234,16 +235,18 @@
 
   --on-glass-surface: rgba(205, 228, 255, 0.045);
   --on-glass-card-soft: rgba(205, 228, 255, 0.036);
-  --on-glass-control: rgba(205, 228, 255, 0.075);
-  --on-glass-surface-3: rgba(205, 228, 255, 0.12);
   --on-glass-hover: rgba(205, 228, 255, 0.065);
-  --on-glass-active: rgba(205, 228, 255, 0.11);
+  --on-glass-control: rgba(205, 228, 255, 0.085);
+  --on-glass-active: rgba(205, 228, 255, 0.115);
+  --on-glass-surface-3: rgba(205, 228, 255, 0.155);
+  --on-glass-surface-4: rgba(205, 228, 255, 0.2);
   --on-glass-border-subtle: rgba(215, 232, 255, 0.08);
   --on-glass-border-default: rgba(215, 232, 255, 0.12);
   --on-glass-border-strong: rgba(215, 232, 255, 0.16);
   --on-glass-text-secondary: rgba(248, 250, 255, 0.66);
   --on-glass-text-pill: rgba(248, 250, 255, 0.78);
   --on-glass-text-muted: rgba(248, 250, 255, 0.53);
+  --on-glass-text-muted-raised: rgba(248, 250, 255, 0.6);
   --on-glass-text-placeholder: rgba(248, 250, 255, 0.38);
 
   --specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
@@ -391,6 +394,7 @@
     --glass-pill-bg: var(--bg-raised);
     --glass-bar-bg: var(--bg-raised);
     --glass-smoked-bg: var(--bg-raised);
+    --glass-peek-bg: var(--bg-raised);
     --glass-rail-bg: var(--bg-surface);
     --glass-micro-blur: none;
     --glass-pill-blur: none;
@@ -424,17 +428,20 @@
     --edge-fade-top-mask-inner: none;
     --on-glass-surface: var(--bg-surface);
     --on-glass-card-soft: var(--bg-card-soft);
-    --on-glass-control: var(--bg-control);
-    --on-glass-surface-3: var(--bg-surface-3);
     --on-glass-hover: var(--bg-hover);
+    --on-glass-control: var(--bg-control);
     --on-glass-active: var(--bg-active);
+    --on-glass-surface-3: var(--bg-surface-3);
+    --on-glass-surface-4: var(--bg-surface-4);
     --on-glass-border-subtle: var(--border-subtle);
     --on-glass-border-default: var(--border-default);
     --on-glass-border-strong: var(--border-strong);
     --on-glass-text-secondary: var(--text-secondary);
     --on-glass-text-pill: var(--text-secondary);
     --on-glass-text-muted: var(--text-muted);
+    --on-glass-text-muted-raised: var(--text-muted-raised);
     --on-glass-text-placeholder: var(--text-placeholder);
+    --shadow-row-edge: none;
     --media-ring: var(--border-default);
     --media-ring-hover: var(--border-strong);
     --meter-tick: var(--text-primary);

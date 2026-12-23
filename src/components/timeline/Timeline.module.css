@@ -153,6 +153,7 @@
 }
 
 .jumpBtn {
+  composes: onGlass from "../../styles/material.module.css";
   composes: glassPill from "../../styles/material.module.css";
   position: absolute;
   left: 0;

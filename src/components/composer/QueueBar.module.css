@@ -60,6 +60,7 @@
 }
 
 .deckToggle {
+  composes: onGlass from "../../styles/material.module.css";
   composes: glassPill from "../../styles/material.module.css";
   position: relative;
   border: 1px solid var(--glass-edge);
@@ -159,15 +160,9 @@
 }
 
 .card[data-peek] > .glass {
-  background: rgba(16, 21, 28, 0.88);
+  background: var(--glass-peek-bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .card[data-peek] > .glass {
-    background: var(--bg-raised);
-  }
 }
 
 .card[data-peek] .row {

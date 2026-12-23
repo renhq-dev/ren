@@ -7,6 +7,7 @@
     --bg-card-soft: var(--on-glass-card-soft);
     --bg-control: var(--on-glass-control);
     --bg-surface-3: var(--on-glass-surface-3);
+    --bg-surface-4: var(--on-glass-surface-4);
     --bg-hover: var(--on-glass-hover);
     --bg-active: var(--on-glass-active);
     --border-subtle: var(--on-glass-border-subtle);
@@ -14,13 +15,18 @@
     --border-strong: var(--on-glass-border-strong);
     --text-secondary: var(--on-glass-text-secondary);
     --text-muted: var(--on-glass-text-muted);
+    --text-muted-raised: var(--on-glass-text-muted-raised);
     --text-placeholder: var(--on-glass-text-placeholder);
+    --row-edge: var(--shadow-row-edge);
   }
 
   :where(:root[data-vibrancy="true"]:not([data-fullscreen="true"])) .onVibrancy {
+    --icon-well-bg: var(--on-glass-control);
     --bg-surface: var(--on-glass-surface);
+    --bg-card-soft: var(--on-glass-card-soft);
     --bg-control: var(--on-glass-control);
     --bg-surface-3: var(--on-glass-surface-3);
+    --bg-surface-4: var(--on-glass-surface-4);
     --bg-hover: var(--on-glass-hover);
     --bg-active: var(--on-glass-active);
     --border-subtle: var(--on-glass-border-subtle);
@@ -28,7 +34,9 @@
     --border-strong: var(--on-glass-border-strong);
     --text-secondary: var(--on-glass-text-secondary);
     --text-muted: var(--on-glass-text-muted);
+    --text-muted-raised: var(--on-glass-text-muted-raised);
     --text-placeholder: var(--on-glass-text-placeholder);
+    --row-edge: var(--shadow-row-edge);
   }
 
   :where(.glassMicro, .glassPill, .glassBar, .glassSmoked) {
