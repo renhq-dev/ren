@@ -84,12 +84,28 @@ REN_ASC_APP_ID=1234567890
 
 ### Release Checklist
 
-1. Bump `version` in `package.json` and `src-tauri/Cargo.toml` to the same `X.Y.Z` (`tauri.conf.json` reads `../package.json`).
-2. Add the release to `CHANGELOG.md`.
-3. Only if the web build [needs a new native command](../src-tauri/AGENTS.md#adding-a-command) without a web fallback, bump `APP_NATIVE_API` and `MIN_NATIVE_API` together. Deploy that web build only after the new native apps ship.
-4. Run `pnpm run check && pnpm run build`, and the [native checks](../src-tauri/AGENTS.md#verification).
-5. Commit, and push an annotated tag once it is [approved](../AGENTS.md#shipping): `git tag -a vX.Y.Z -m "ren vX.Y.Z" && git push origin vX.Y.Z`.
-6. Once Apple finishes processing, App Store Connect's `Internal` TestFlight group (`hasAccessToAllBuilds: true`) receives the build automatically.
+1. **Bump the version to `X.Y.Z` everywhere:**
+   - `package.json` (`version` — `src-tauri/tauri.conf.json` reads `../package.json`)
+   - `src-tauri/Cargo.toml` (`version`), then run `cargo test` in `src-tauri/` to update `src-tauri/Cargo.lock`
+   - `src-tauri/gen/apple/project.yml` (`CFBundleShortVersionString` and `CFBundleVersion`)
+   - `src-tauri/gen/apple/ren_iOS/Info.plist` (`CFBundleShortVersionString` and `CFBundleVersion`)
+   - `packaging/homebrew/ren.rb` (`version`)
+2. **Update `CHANGELOG.md`** (Keep a Changelog format):
+   - Move items under `## [Unreleased]` into a new `## [X.Y.Z] - YYYY-MM-DD` section (group under `Added`, `Changed`, `Fixed`, `Removed` as needed) and leave `## [Unreleased]` empty above it.
+   - Update the bottom reference links: point `[Unreleased]` to `https://github.com/renhq-dev/ren/compare/vX.Y.Z...HEAD` and add `[X.Y.Z]: https://github.com/renhq-dev/ren/compare/vPREV...vX.Y.Z`.
+3. **Native API gate (rare):** only if the web build [needs a new native command](../src-tauri/AGENTS.md#adding-a-command) without a web fallback, bump `APP_NATIVE_API` and `MIN_NATIVE_API` together, and deploy that web build only after the new native apps ship.
+4. **Verify locally:** run `pnpm run check && pnpm run build`, the [native checks](../src-tauri/AGENTS.md#verification), and `node scripts/pack.mjs --out /tmp/ren-pack` (spot-checking the packed `@renhq/daemon` and `renhq` tarballs).
+5. **Commit and push `main`:** use a conventional commit (`chore(release): prepare vX.Y.Z`) and wait for `Check` and `Rust` CI on `main` to pass.
+6. **Tag and push** once [approved](../AGENTS.md#shipping):
+   ```sh
+   git tag -a vX.Y.Z -m "ren vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+7. **Post-release checks** once `.github/workflows/release.yml` finishes green:
+   - **GitHub Release:** confirm `.dmg`, `.app.tar.gz`, and `latest.json` are attached, and paste the `CHANGELOG.md` notes into the release body if needed.
+   - **npm:** confirm `npm view renhq version` and `npm view @renhq/daemon version` return `X.Y.Z`.
+   - **Homebrew:** confirm `renhq-dev/homebrew-tap` updated `Casks/ren.rb` to `X.Y.Z` with the matching DMG SHA256.
+   - **TestFlight:** App Store Connect's `Internal` group (`hasAccessToAllBuilds: true`) receives the build automatically once Apple finishes processing. Add the processed build to the `Public Beta` external group (and submit for Beta App Review when `X.Y.Z` changes).
 
 ## npm Packages and Homebrew
 
@@ -100,10 +116,10 @@ REN_ASC_APP_ID=1234567890
 
 npm 12 skips install scripts for global installs; neither package needs them (`node-pty` loads its prebuilt `spawn-helper`). `ren up` copies `dist/` into `<stateDir>/app` like `deploy`; the LaunchAgent runs `node <global>/renhq/bin/ren.mjs up`, which survives `npm i -g renhq@latest`.
 
-Launch checklist (once):
+One-time npm and Homebrew bootstrap (for a fresh org or fork):
 
-1. Create the `renhq` npm org, then publish the first version of each package by hand from `.release/` (`npm publish <tgz> --access public`): npm can't attach a trusted publisher to a package that doesn't exist yet.
-2. On each package's npm settings (or `npm trust`), add the GitHub Actions trusted publisher `renhq-dev/ren`, workflow `release.yml`, then require 2FA and disallow tokens.
+1. Create the npm org, then publish the first version (or a `0.0.0-stage` placeholder) by hand from `.release/` (`npm publish <tgz> --access public`): npm can't attach a trusted publisher to a package that doesn't exist yet.
+2. On each package's npm settings, add the GitHub Actions trusted publisher (`renhq-dev/ren`, workflow `release.yml`, with `Allow npm publish` enabled), then require 2FA and disallow bypass-2FA tokens.
 3. Create the public `renhq-dev/homebrew-tap` repo and add the `HOMEBREW_TAP_TOKEN` secret. Users then run `brew install --cask renhq-dev/tap/ren`; the cask sets `auto_updates true` because the Tauri updater keeps `ren.app` current.
 
 ## Upgrading the Daemon
