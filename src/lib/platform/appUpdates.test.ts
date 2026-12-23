@@ -716,4 +716,43 @@ describe("macOS native updater bridge", () => {
     await bg.store.syncNativeUpdateStatus();
     expect(bg.store.nativeBusy()).toBe(false);
   });
+
+  it("preserves a later or overlapping install error when a slower manual Check settles", async () => {
+    const slowRelease = Promise.withResolvers<ReleaseCheck>();
+    let nativeAnswer: () => Promise<NativeUpdateStatus> = async () => ({ status: "idle" });
+    const { store } = setup({
+      shell: MAC_UPDATER,
+      host: () => Promise.resolve(manifest("needs-api-2", 2)),
+      release: () => slowRelease.promise,
+      checkNativeUpdate: () => nativeAnswer(),
+      relaunchNativeApp: async () => {},
+    });
+
+    const slowCheck = store.checkNow();
+    await vi.waitFor(() => expect(store.nativeBusy()).toBe(false));
+
+    nativeAnswer = async () => ({ status: "error", message: "Failed to reach updater" });
+    await store.installNativeUpdate();
+    expect(store.nativeError()).toBe("Failed to reach updater");
+    expect(store.nativeFailed()).toBe(true);
+
+    slowRelease.resolve(published("0.0.1"));
+    await slowCheck;
+    expect(store.nativeError()).toBe("Failed to reach updater");
+    expect(store.nativeFailed()).toBe(true);
+
+    const pendingInstall = Promise.withResolvers<NativeUpdateStatus>();
+    const overlap = setup({
+      shell: MAC_UPDATER,
+      host: () => Promise.resolve(manifest("needs-api-2", 2)),
+      checkNativeUpdate: () => pendingInstall.promise,
+      relaunchNativeApp: async () => {},
+    });
+    const install = overlap.store.installNativeUpdate();
+    const check = overlap.store.checkNow();
+    await check;
+    pendingInstall.resolve({ status: "idle" });
+    await install;
+    expect(overlap.store.nativeError()).toBe("No newer app build is published yet.");
+  });
 });

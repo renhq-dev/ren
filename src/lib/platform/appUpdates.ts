@@ -443,6 +443,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   let releaseSeq = 0;
   let manualReleaseSeq = 0;
   let manualReleasePending = 0;
+  let nativeActionSeq = 0;
   let inFlight: Promise<CheckOutcome> | null = null;
   let lastAttemptAt: number | null = null;
 
@@ -558,15 +559,17 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
 
   const checkNow = async () => {
     setManualChecking(true);
+    const shouldCheckNative = Boolean(triggerNativeCheck) && !nativeInstalling();
+    const nativeSeq = shouldCheckNative ? ++nativeActionSeq : 0;
     const [outcome, applyRelease, nativeOutcome] = await Promise.all([
       request(),
       requestRelease(true),
-      requestNativeCheck(),
+      shouldCheckNative ? requestNativeCheck() : Promise.resolve(null),
     ]);
     batch(() => {
       apply(outcome, true);
       applyRelease();
-      if (nativeOutcome) {
+      if (nativeOutcome && nativeSeq === nativeActionSeq) {
         setNativeUpdateStatus(nativeOutcome);
         if (nativeOutcome.status === "error") {
           setNativeFailed(true);
@@ -583,6 +586,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
 
   const relaunchApp = async () => {
     if (nativeInstalling() || !relaunchNative) return;
+    nativeActionSeq++;
     setNativeInstalling(true);
     setNativeFailed(false);
     setNativeError(null);
@@ -597,6 +601,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
 
   const installNativeUpdate = async () => {
     if (nativeInstalling() || !triggerNativeCheck || !relaunchNative) return;
+    nativeActionSeq++;
     setNativeInstalling(true);
     setNativeFailed(false);
     setNativeError(null);
