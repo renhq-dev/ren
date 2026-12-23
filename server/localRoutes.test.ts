@@ -369,6 +369,7 @@ describe("local restart route", () => {
       serverMode?: "dev" | "terminal" | "service";
       platform?: NodeJS.Platform;
       restartService?: () => void | Promise<void>;
+      onFinish?: () => void;
     } = {},
   ) {
     const stateDir = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-restart-route-"));
@@ -379,9 +380,10 @@ describe("local restart route", () => {
       platform: opts.platform ?? "darwin",
       restartService,
     });
-    const server = http.createServer((req, res) =>
-      routes.middleware(req, res, () => res.writeHead(404).end()),
-    );
+    const server = http.createServer((req, res) => {
+      if (opts.onFinish) res.once("finish", opts.onFinish);
+      routes.middleware(req, res, () => res.writeHead(404).end());
+    });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { port: number }).port;
     const origin = `http://127.0.0.1:${port}`;
@@ -480,6 +482,9 @@ describe("local restart route", () => {
     const { origin, restartService, send } = await start({
       serverMode: "service",
       platform: "darwin",
+      onFinish: () => {
+        events.push("finish");
+      },
       restartService: () => {
         events.push("restart");
       },
@@ -492,6 +497,6 @@ describe("local restart route", () => {
     expect(res.status).toBe(202);
     expect(body).toEqual({ ok: true, mode: "service" });
     await vi.waitFor(() => expect(restartService).toHaveBeenCalledTimes(1));
-    expect(events).toEqual(["restart"]);
+    expect(events).toEqual(["finish", "restart"]);
   });
 });

@@ -198,7 +198,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
       });
-      if (res.status === 404 || res.status === 501) {
+      if (res.status === 404 || res.status === 405 || res.status === 501) {
         fallback = true;
         return;
       }

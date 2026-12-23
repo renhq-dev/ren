@@ -463,6 +463,14 @@ describe("HostsSettings contract", () => {
     expect(primary2.admin.restartServer).toHaveBeenCalledOnce();
     m2.view.close();
 
+    mockFetch("service", async () => new Response("Method not allowed", { status: 405 }));
+    const primary2b = fakeClient("0.22.3");
+    const m2b = mountHosts([], { primary: primary2b.client });
+    await settle();
+    await confirmRestart();
+    expect(primary2b.admin.restartServer).toHaveBeenCalledOnce();
+    m2b.view.close();
+
     mockFetch(
       "service",
       async () => new Response(JSON.stringify({ error: "Restart blocked" }), { status: 403 }),

@@ -44,6 +44,11 @@ printf '<html>' > "$REN_STATE_DIR/app/index.html"
   "ren-daemon": `#!/bin/sh
 printf 'ren-daemon %s\\n' "$*" >> "$STUB_DIR/calls.log"
 case "$1 $2" in
+  "daemon config")
+    for last; do :; done
+    mkdir -p "$last"
+    printf '{"daemon":{"listen":"%s"}}' "$5" > "$last/config.json"
+    exit 0 ;;
   "daemon stop")
     [ ! -f "$STUB_DIR/stop-fails" ] || { echo "daemon stop failed" >&2; exit 1; }
     exit 0 ;;
@@ -730,13 +735,32 @@ describe("ren service", () => {
     expect(noPlist.stdout).toContain("if ren up is running in a terminal");
 
     await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "stopped" }));
-    const linuxStopped = await runRestartCmd([], {}, "linux", "checkout");
-    expect(linuxStopped.code).toBe(0);
-    expect(linuxStopped.calls).toEqual([
+    const freshHome = await runRestartCmd([], {}, "linux", "checkout");
+    expect(freshHome.code).toBe(0);
+    expect(freshHome.calls).toEqual([
+      `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
+      `ren-daemon daemon config set daemon.listen 127.0.0.1:6768 --string --home ${path.join(state, "daemon")}`,
+      `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
+    ]);
+    expect(freshHome.stdout).toContain("if pnpm run up is running in a terminal");
+
+    const existingConfig = await runRestartCmd([], {}, "linux", "checkout");
+    expect(existingConfig.code).toBe(0);
+    expect(existingConfig.calls).toEqual([
       `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
       `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
     ]);
-    expect(linuxStopped.stdout).toContain("if pnpm run up is running in a terminal");
+
+    await fsp.writeFile(
+      path.join(stub, "daemon.json"),
+      JSON.stringify({ localDaemon: "not_ready" }),
+    );
+    const unready = await runRestartCmd([], {}, "linux", "checkout");
+    expect(unready.code).toBe(1);
+    expect(unready.stderr).toContain("still not ready");
+    expect(unready.calls).toEqual([
+      `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
+    ]);
 
     await deployed();
     await run("install");
@@ -784,6 +808,32 @@ describe("ren service", () => {
       `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
       `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
       `launchctl kickstart -k gui/${uid}/${LABEL}`,
+    ]);
+
+    await fsp.rm(logFile, { force: true });
+    await fsp.writeFile(path.join(stub, "stop-fails"), "");
+    spawnDetachedServiceRestart({
+      env,
+      uid,
+      execPath: process.execPath,
+      entry: path.join(work, "server/cli.ts"),
+    });
+    const appLog = path.join(state, "ren-app.log");
+    const failDeadline = Date.now() + 5000;
+    let logged = "";
+    while (Date.now() < failDeadline) {
+      logged = await fsp.readFile(appLog, "utf8").catch(() => "");
+      if (logged.includes("api/restart:")) break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(logged).toContain(
+      "api/restart: daemon stop --keep-terminals failed: daemon stop failed",
+    );
+    const failedCalls = (await fsp.readFile(logFile, "utf8").catch(() => ""))
+      .split("\n")
+      .filter(Boolean);
+    expect(failedCalls).toEqual([
+      `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
     ]);
   });
 });

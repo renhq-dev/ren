@@ -36,11 +36,27 @@ const CLI_ENTRY =
   path.basename(SELF) === "service.ts" ? path.join(path.dirname(SELF), "cli.ts") : SELF;
 const DETACHED_RESTART_SCRIPT = [
   'const { spawnSync } = require("node:child_process");',
-  "const { daemon, daemonHome, launchctl, target } = JSON.parse(process.argv[1]);",
+  'const fs = require("node:fs");',
+  'const path = require("node:path");',
+  "const { daemon, daemonHome, launchctl, target, log } = JSON.parse(process.argv[1]);",
   "const [file, ...base] = daemon;",
-  'spawnSync(file, [...base, "daemon", "stop", "--keep-terminals", "--home", daemonHome], { stdio: "ignore" });',
-  'spawnSync(file, [...base, "daemon", "start", "--home", daemonHome], { stdio: "ignore" });',
-  'spawnSync(launchctl, ["kickstart", "-k", target], { stdio: "ignore" });',
+  "const note = (step, res) => {",
+  "  try {",
+  "    fs.mkdirSync(path.dirname(log), { recursive: true });",
+  '    const detail = (res.error && res.error.message) || (res.stderr || "").trim() || `exit ${res.status ?? res.signal ?? "unknown"}`;',
+  "    fs.appendFileSync(log, `[${new Date().toISOString()}] api/restart: ${step} failed: ${detail}\\n`);",
+  "  } catch {}",
+  "};",
+  "const runStep = (step, cmd, args) => {",
+  '  const res = spawnSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });',
+  "  if (res.error || res.status !== 0) {",
+  "    note(step, res);",
+  "    process.exit(1);",
+  "  }",
+  "};",
+  'runStep("daemon stop --keep-terminals", file, [...base, "daemon", "stop", "--keep-terminals", "--home", daemonHome]);',
+  'runStep("daemon start", file, [...base, "daemon", "start", "--home", daemonHome]);',
+  'runStep("launchctl kickstart", launchctl, ["kickstart", "-k", target]);',
 ].join("\n");
 
 const fail = (message: string): never => {
@@ -164,6 +180,69 @@ export function installHint(layout: Layout): string {
   return layout.mode === "package" ? "ren service install" : "pnpm run service:install";
 }
 
+function parseDaemonPort(raw: string, prefix: string): number {
+  const trimmed = raw.trim();
+  if (!/^[1-9][0-9]*$/.test(trimmed) || Number(trimmed) > 65535) {
+    throw new CliError(`${prefix}: REN_DAEMON_PORT must be a port number, not ${trimmed}`);
+  }
+  if (trimmed === "6767") {
+    throw new CliError(
+      `${prefix}: REN_DAEMON_PORT can't be 6767, which is reserved for other daemons`,
+    );
+  }
+  return Number(trimmed);
+}
+
+async function ensureDaemonHomeConfig(
+  ctx: Pick<ServiceContext, "layout" | "out">,
+  env: Env,
+  daemonHome: string,
+  prefix: string,
+): Promise<void> {
+  const configFile = path.join(daemonHome, "config.json");
+  if (existsSync(configFile)) return;
+  const wantedRaw = env.REN_DAEMON_PORT?.trim() ?? "";
+  const port = wantedRaw ? parseDaemonPort(wantedRaw, prefix) : 6768;
+  const listen = `127.0.0.1:${port}`;
+  await fsp.mkdir(daemonHome, { recursive: true });
+  const created = await run(
+    [
+      ...ctx.layout.daemon,
+      "daemon",
+      "config",
+      "set",
+      "daemon.listen",
+      listen,
+      "--string",
+      "--home",
+      daemonHome,
+    ],
+    { env },
+  );
+  if (created.code !== 0) {
+    throw new CliError(
+      `${prefix}: couldn't create a daemon home in ${daemonHome}: ${created.stderr.trim()}`,
+    );
+  }
+  ctx.out(`${prefix}: created a daemon home in ${daemonHome} listening on ${listen}`);
+}
+
+async function settleDaemonStatus(
+  layout: Layout,
+  env: Env,
+  daemonHome: string,
+  readySeconds: number,
+) {
+  const deadline = Date.now() + readySeconds * 1000;
+  let status = await daemonStatus(layout, env, daemonHome);
+  while (status.state === "not_ready") {
+    if (Date.now() >= deadline) break;
+    await sleep(1000);
+    status = await daemonStatus(layout, env, daemonHome);
+  }
+  return status;
+}
+
 async function restartDaemonKeepingTerminals(
   ctx: Pick<ServiceContext, "layout" | "err">,
   env: Env,
@@ -226,7 +305,23 @@ export async function runRestart(args: readonly string[], ctx: ServiceContext): 
     return;
   }
   const env: Env = { ...ctx.env, REN_STATE_DIR: paths.stateDir };
-  const wasRunning = (await daemonStatus(ctx.layout, env, paths.daemonHome)).state === "running";
+  const status = await settleDaemonStatus(
+    ctx.layout,
+    env,
+    paths.daemonHome,
+    seconds(env, "SERVICE_READY_SECONDS", 10),
+  );
+  if (status.state !== "running" && status.state !== "stopped") {
+    if (status.stderr.trim()) ctx.err(status.stderr.trimEnd());
+    const state = status.state === "not_ready" ? "still not ready" : status.state || "unreachable";
+    throw new CliError(
+      `restart: ren in ${paths.daemonHome} is ${state} and can't be restarted safely; see ${paths.daemonHome}/daemon.log`,
+    );
+  }
+  const wasRunning = status.state === "running";
+  if (!wasRunning) {
+    await ensureDaemonHomeConfig(ctx, env, paths.daemonHome, "restart");
+  }
   await restartDaemonKeepingTerminals(ctx, env, paths.daemonHome, "restart", wasRunning);
   ctx.out(
     wasRunning
@@ -254,6 +349,7 @@ export function spawnDetachedServiceRestart(options: {
     daemonHome: paths.daemonHome,
     launchctl,
     target,
+    log: paths.log,
   });
   const child = spawn(options.execPath, ["-e", DETACHED_RESTART_SCRIPT, payload], {
     env,
