@@ -36,6 +36,7 @@ const FS_SCAN_ALLOWLIST = new Set([
   "src/components/timeline/VisualDialog.test.ts",
   "src/test/contracts/docsBudget.test.ts",
   "src/test/contracts/repoContracts.test.ts",
+  "src/test/contracts/designSystem.test.ts",
   "src/test/contracts/copy.test.ts",
   "src/test/contracts/terminology.test.ts",
   "src/lib/platform/viewport.test.ts",

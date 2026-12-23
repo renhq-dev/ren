@@ -164,7 +164,7 @@
   }
 
   .input:is(:disabled, [aria-disabled="true"]),
-  .textarea:disabled {
+  .textarea:is(:disabled, [aria-disabled="true"]) {
     color: var(--text-muted);
     cursor: default;
   }

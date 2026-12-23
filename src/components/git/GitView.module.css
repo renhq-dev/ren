@@ -185,6 +185,7 @@
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 

@@ -1,0 +1,427 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { parseSync } from "vite";
+import { describe, expect, it } from "vitest";
+import { isNode, walk, type AstNode } from "../ast";
+
+const ROOT = path.resolve(import.meta.dirname, "../../..");
+const SRC = path.join(ROOT, "src");
+const ALLOWED_STROKE_WIDTHS = new Set([0, 1.75, 1.85, 2]);
+const HTML_TITLE_ALLOWED_TAGS = new Set(["iframe"]);
+
+function listSrcTsx(): string[] {
+  return readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .map((entry) => entry.replace(/\\/g, "/"))
+    .filter((entry) => entry.endsWith(".tsx") && !entry.endsWith(".test.tsx"))
+    .map((entry) => `src/${entry}`)
+    .slice()
+    .sort();
+}
+
+const lineAt = (code: string, index: number) => code.slice(0, index).split("\n").length;
+
+function parseTsx(file: string, code: string) {
+  const result = parseSync(file, code, { lang: "tsx" });
+  if (result.errors.length > 0) throw new Error(`${file} does not parse`);
+  return { program: result.program as unknown as AstNode, module: result.module };
+}
+
+function jsxAttributes(node: AstNode): Map<string, AstNode> {
+  const map = new Map<string, AstNode>();
+  const attrs = Array.isArray(node.attributes) ? node.attributes : [];
+  for (const attr of attrs) {
+    if (!isNode(attr) || attr.type !== "JSXAttribute") continue;
+    const nameNode = attr.name;
+    if (
+      isNode(nameNode) &&
+      nameNode.type === "JSXIdentifier" &&
+      typeof nameNode.name === "string"
+    ) {
+      map.set(nameNode.name, attr);
+    }
+  }
+  return map;
+}
+
+function numericLiteral(attr: AstNode | undefined): number | null {
+  const value = attr?.value;
+  if (!isNode(value)) return null;
+  if (value.type === "Literal" && typeof value.value === "string") {
+    const parsed = Number(value.value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (value.type === "JSXExpressionContainer" && isNode(value.expression)) {
+    const expr = value.expression;
+    if (expr.type === "Literal" && typeof expr.value === "number") return expr.value;
+    if (
+      expr.type === "UnaryExpression" &&
+      expr.operator === "-" &&
+      isNode(expr.argument) &&
+      expr.argument.type === "Literal" &&
+      typeof expr.argument.value === "number"
+    ) {
+      return -expr.argument.value;
+    }
+  }
+  return null;
+}
+
+function numericBranchLiterals(attr: AstNode | undefined): number[] {
+  const direct = numericLiteral(attr);
+  if (direct !== null) return [direct];
+  const value = attr?.value;
+  if (!isNode(value) || value.type !== "JSXExpressionContainer" || !isNode(value.expression)) {
+    return [];
+  }
+  const values: number[] = [];
+  const collect = (expr: AstNode) => {
+    if (expr.type === "Literal" && typeof expr.value === "number") {
+      values.push(expr.value);
+    } else if (expr.type === "ConditionalExpression") {
+      if (isNode(expr.consequent)) collect(expr.consequent);
+      if (isNode(expr.alternate)) collect(expr.alternate);
+    }
+  };
+  collect(value.expression);
+  return values;
+}
+
+function stringLiteral(attr: AstNode | undefined): string | null {
+  const value = attr?.value;
+  if (!isNode(value)) return null;
+  if (value.type === "Literal" && typeof value.value === "string") return value.value;
+  if (
+    value.type === "JSXExpressionContainer" &&
+    isNode(value.expression) &&
+    value.expression.type === "Literal" &&
+    typeof value.expression.value === "string"
+  ) {
+    return value.expression.value;
+  }
+  return null;
+}
+
+function findHtmlTitleOffenders(file: string, code: string): string[] {
+  const offenders: string[] = [];
+  const { program } = parseTsx(file, code);
+  walk(program, (node) => {
+    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+    if (node.name.type !== "JSXIdentifier" || typeof node.name.name !== "string") return;
+    const tag = node.name.name;
+    if (!/^[a-z]/.test(tag) || HTML_TITLE_ALLOWED_TAGS.has(tag)) return;
+    const titleAttr = jsxAttributes(node).get("title");
+    if (titleAttr) offenders.push(`${file}:${lineAt(code, titleAttr.start)} <${tag} title=...>`);
+  });
+  return offenders;
+}
+
+function findDisabledRawButtonTooltipOffenders(file: string, code: string): string[] {
+  const offenders: string[] = [];
+  const { program } = parseTsx(file, code);
+  walk(program, (node) => {
+    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+    if (node.name.type !== "JSXIdentifier" || node.name.name !== "button") return;
+    const attrs = jsxAttributes(node);
+    if (attrs.has("disabled") && attrs.has("data-tooltip")) {
+      offenders.push(`${file}:${lineAt(code, node.start)} <button disabled data-tooltip>`);
+    }
+  });
+  return offenders;
+}
+
+function findLucideStrokeWidthOffenders(
+  file: string,
+  code: string,
+): { offenders: string[]; checked: number } {
+  const { program, module } = parseTsx(file, code);
+  const lucideLocals = new Map<string, string>();
+  for (const imp of module.staticImports) {
+    if (!imp.moduleRequest.value.startsWith("lucide-solid")) continue;
+    for (const entry of imp.entries) {
+      if (!entry.isType) lucideLocals.set(entry.localName.value, imp.moduleRequest.value);
+    }
+  }
+  if (lucideLocals.size === 0) return { offenders: [], checked: 0 };
+
+  const offenders: string[] = [];
+  let checked = 0;
+  walk(program, (node) => {
+    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+    if (node.name.type !== "JSXIdentifier" || typeof node.name.name !== "string") return;
+    const source = lucideLocals.get(node.name.name);
+    if (!source) return;
+    checked++;
+    const name = node.name.name;
+    const attrs = jsxAttributes(node);
+    const swAttr = attrs.get("strokeWidth");
+    const sz = numericLiteral(attrs.get("size"));
+    const sw = numericLiteral(swAttr);
+    const fill = stringLiteral(attrs.get("fill"));
+    const line = lineAt(code, node.start);
+
+    for (const candidate of numericBranchLiterals(swAttr)) {
+      if (!ALLOWED_STROKE_WIDTHS.has(candidate)) {
+        offenders.push(`${file}:${line} <${name} strokeWidth={${candidate}}> outside allowed set`);
+      }
+    }
+
+    if (sz === null || sw === null || !ALLOWED_STROKE_WIDTHS.has(sw)) return;
+    if (fill === "currentColor" && sw === 0) return;
+
+    const isCheck = source.endsWith("/check") || name === "Check";
+    if (isCheck) {
+      if (sw !== 2) {
+        offenders.push(`${file}:${line} <${name} size={${sz}} strokeWidth={${sw}}> must use 2`);
+      }
+      return;
+    }
+
+    let valid = true;
+    if (sz <= 12) valid = sw === 2;
+    else if (sz >= 13 && sz <= 16) valid = sw === 1.85;
+    else if (sz === 17) valid = sw === 2;
+    else if (sz === 18) valid = sw === 1.85 || sw === 2;
+    else if (sz === 20) valid = sw === 1.75 || sw === 2;
+    if (!valid) {
+      offenders.push(
+        `${file}:${line} <${name} size={${sz}} strokeWidth={${sw}}> violates stroke scale`,
+      );
+    }
+  });
+
+  return { offenders, checked };
+}
+
+function hasEmptyStringFallback(node: AstNode): boolean {
+  let found = false;
+  walk(node, (current) => {
+    if (found) return;
+    if (current.type === "Literal" && current.value === "") {
+      found = true;
+    }
+  });
+  return found;
+}
+
+function findRightSidebarHostIdOffenders(file: string, code: string): string[] {
+  const { program } = parseTsx(file, code);
+  const bindings = new Map<string, AstNode>();
+  walk(program, (node) => {
+    if (
+      node.type === "VariableDeclarator" &&
+      isNode(node.id) &&
+      node.id.type === "Identifier" &&
+      typeof node.id.name === "string" &&
+      isNode(node.init)
+    ) {
+      bindings.set(node.id.name, node.init);
+    } else if (
+      node.type === "FunctionDeclaration" &&
+      isNode(node.id) &&
+      node.id.type === "Identifier" &&
+      typeof node.id.name === "string"
+    ) {
+      bindings.set(node.id.name, node);
+    }
+  });
+
+  const hostAttrs: AstNode[] = [];
+  walk(program, (node) => {
+    if (node.type !== "JSXOpeningElement") return;
+    const attr = jsxAttributes(node).get("data-host-id");
+    if (attr) hostAttrs.push(attr);
+  });
+  if (hostAttrs.length === 0) return [`${file}: missing data-host-id attribute`];
+
+  const offenders: string[] = [];
+  for (const attr of hostAttrs) {
+    const val = attr.value;
+    if (!isNode(val)) {
+      offenders.push(`${file}:${lineAt(code, attr.start)} data-host-id has no value`);
+      continue;
+    }
+    if (val.type === "Literal" && val.value === "") continue;
+    if (val.type === "JSXExpressionContainer" && isNode(val.expression)) {
+      const expr = val.expression;
+      if (hasEmptyStringFallback(expr)) continue;
+      if (
+        expr.type === "CallExpression" &&
+        isNode(expr.callee) &&
+        expr.callee.type === "Identifier" &&
+        typeof expr.callee.name === "string"
+      ) {
+        const target = bindings.get(expr.callee.name);
+        if (target && hasEmptyStringFallback(target)) continue;
+      }
+    }
+    offenders.push(
+      `${file}:${lineAt(code, attr.start)} data-host-id lacks explicit "" fallback for local host`,
+    );
+  }
+  return offenders;
+}
+
+describe("design system TSX contracts", () => {
+  const tsxFiles = listSrcTsx();
+  const sources = new Map(
+    tsxFiles.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
+  );
+
+  it("bans native title= attributes on HTML elements in favor of data-tooltip", () => {
+    const offenders = tsxFiles.flatMap((file) => findHtmlTitleOffenders(file, sources.get(file)!));
+    expect(offenders).toEqual([]);
+
+    expect(
+      findHtmlTitleOffenders(
+        "synthetic/Title.tsx",
+        `
+          export function Sample() {
+            return (
+              <div title="bad div">
+                <button title="bad button">Go</button>
+                <span title={label} />
+                <DialogHeader title="Allowed prop" />
+                <MessagePane title="Allowed prop" />
+                <iframe title="Allowed a11y frame title" />
+                <div data-tooltip="Allowed tooltip" />
+              </div>
+            );
+          }
+        `,
+      ),
+    ).toEqual([
+      "synthetic/Title.tsx:4 <div title=...>",
+      "synthetic/Title.tsx:5 <button title=...>",
+      "synthetic/Title.tsx:6 <span title=...>",
+    ]);
+  });
+
+  it("bans data-tooltip on raw disabled <button> elements", () => {
+    const offenders = tsxFiles.flatMap((file) =>
+      findDisabledRawButtonTooltipOffenders(file, sources.get(file)!),
+    );
+    expect(offenders).toEqual([]);
+
+    expect(
+      findDisabledRawButtonTooltipOffenders(
+        "synthetic/Button.tsx",
+        `
+          export function Sample(props: { busy: boolean }) {
+            return (
+              <>
+                <button disabled data-tooltip="Nope">A</button>
+                <button disabled={props.busy} data-tooltip="Still nope">B</button>
+                <BaseButton disabled={props.busy} data-tooltip="Allowed">C</BaseButton>
+                <Button disabled={props.busy} data-tooltip="Allowed">D</Button>
+                <button data-tooltip="Allowed when enabled">E</button>
+                <button disabled={props.busy}>F</button>
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([
+      "synthetic/Button.tsx:5 <button disabled data-tooltip>",
+      "synthetic/Button.tsx:6 <button disabled data-tooltip>",
+    ]);
+  });
+
+  it("enforces Lucide icon strokeWidth scale across src/components", () => {
+    const componentFiles = tsxFiles.filter((file) => file.startsWith("src/components/"));
+    let totalChecked = 0;
+    const offenders: string[] = [];
+    for (const file of componentFiles) {
+      const result = findLucideStrokeWidthOffenders(file, sources.get(file)!);
+      totalChecked += result.checked;
+      offenders.push(...result.offenders);
+    }
+    expect(totalChecked).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
+
+    expect(
+      findLucideStrokeWidthOffenders(
+        "synthetic/Icons.tsx",
+        `
+          import Check from "lucide-solid/icons/check";
+          import Plus from "lucide-solid/icons/plus";
+          import Square from "lucide-solid/icons/square";
+          import PanelLeft from "lucide-solid/icons/panel-left";
+          export function Sample(props: { compact: boolean }) {
+            return (
+              <>
+                <Plus size={14} strokeWidth={1.9} />
+                <Plus size={14} strokeWidth={2} />
+                <Plus size={12} strokeWidth={1.85} />
+                <Check size={14} strokeWidth={1.85} />
+                <PanelLeft size={20} strokeWidth={1.85} />
+                <Plus size={14} strokeWidth={props.compact ? 2.2 : 1.85} />
+                <Plus size={14} strokeWidth={1.85} />
+                <Plus size={12} strokeWidth={2} />
+                <Check size={14} strokeWidth={2} />
+                <Square size={10} fill="currentColor" strokeWidth={0} />
+                <PanelLeft size={20} strokeWidth={1.75} />
+              </>
+            );
+          }
+        `,
+      ).offenders,
+    ).toEqual([
+      "synthetic/Icons.tsx:9 <Plus strokeWidth={1.9}> outside allowed set",
+      "synthetic/Icons.tsx:10 <Plus size={14} strokeWidth={2}> violates stroke scale",
+      "synthetic/Icons.tsx:11 <Plus size={12} strokeWidth={1.85}> violates stroke scale",
+      "synthetic/Icons.tsx:12 <Check size={14} strokeWidth={1.85}> must use 2",
+      "synthetic/Icons.tsx:13 <PanelLeft size={20} strokeWidth={1.85}> violates stroke scale",
+      "synthetic/Icons.tsx:14 <Plus strokeWidth={2.2}> outside allowed set",
+    ]);
+  });
+
+  it('keeps an explicit "" fallback on RightSidebar data-host-id', () => {
+    const file = "src/components/rightSidebar/RightSidebar.tsx";
+    expect(findRightSidebarHostIdOffenders(file, sources.get(file)!)).toEqual([]);
+
+    expect(
+      findRightSidebarHostIdOffenders(
+        "synthetic/RightSidebar.tsx",
+        `
+          export function BadInline(props: { host?: { hostId: string; isPrimary: boolean } }) {
+            return <div data-host-id={props.host && !props.host.isPrimary ? props.host.hostId : undefined} />;
+          }
+        `,
+      ),
+    ).toEqual([
+      'synthetic/RightSidebar.tsx:3 data-host-id lacks explicit "" fallback for local host',
+    ]);
+
+    expect(
+      findRightSidebarHostIdOffenders(
+        "synthetic/RightSidebarMemo.tsx",
+        `
+          export function BadMemo(props: { host?: { hostId: string; isPrimary: boolean } }) {
+            const contentHostAttr = createMemo(() => {
+              if (props.host && !props.host.isPrimary) return props.host.hostId;
+              return undefined;
+            });
+            return <div data-host-id={contentHostAttr()} />;
+          }
+        `,
+      ),
+    ).toEqual([
+      'synthetic/RightSidebarMemo.tsx:7 data-host-id lacks explicit "" fallback for local host',
+    ]);
+
+    expect(
+      findRightSidebarHostIdOffenders(
+        "synthetic/RightSidebarOk.tsx",
+        `
+          export function GoodMemo(props: { host?: { hostId: string; isPrimary: boolean }; remote?: boolean }) {
+            const contentHostAttr = createMemo(() => {
+              if (props.host && !props.host.isPrimary) return props.host.hostId;
+              return props.remote ? undefined : "";
+            });
+            return <div data-host-id={contentHostAttr()} />;
+          }
+        `,
+      ),
+    ).toEqual([]);
+  });
+});

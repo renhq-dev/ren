@@ -1,6 +1,8 @@
 # Design System
 
-Design decisions for `ren`'s UI, and the reasons behind them. Read exact values in `src/styles/tokens.css`, and see every component at `/?design` on a dev server, which needs no daemon. Rules that stylelint or `src/styles/cssInvariants.test.ts` can check live there, not here.
+Design decisions for `ren`'s UI, and the reasons behind them. Read exact values in `src/styles/tokens.css`, and see every component at `/?design` on a dev server, which needs no daemon.
+
+- **Automated guardrails:** `.stylelintrc.json`, `src/styles/cssInvariants.test.ts`, and `src/test/contracts/designSystem.test.ts` enforce the static CSS and JSX design-system invariants, so rules they check live there instead of being repeated here.
 
 Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](ARCHITECTURE.md) for how scrolling, layers, and springs work, [UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) for WebKit gaps, and [TESTING.md](TESTING.md) for visual QA.
 
