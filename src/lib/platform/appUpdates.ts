@@ -11,6 +11,7 @@ import {
 } from "./releaseCheck";
 
 export const BACKGROUND_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+export const TESTFLIGHT_URL = "https://testflight.apple.com/join/aHVaThwA";
 const BUNDLE_MANIFEST_URL = "/api/bundle-manifest";
 
 type BundleState = "idle" | "up-to-date" | "update-ready" | "native-update-required" | "error";
@@ -55,7 +56,7 @@ export function updateNoticeText(
   return nativeUpdateText(shell);
 }
 
-export type UpdateNoticeActionKind = "reload" | "copy-command" | "open-hosts";
+export type UpdateNoticeActionKind = "reload" | "copy-command" | "open-hosts" | "open-testflight";
 
 export function updateNoticeAction(
   notice: AppUpdateNotice,
@@ -66,6 +67,9 @@ export function updateNoticeAction(
     return isIosShell(shell)
       ? { kind: "open-hosts", label: "Open Hosts" }
       : { kind: "copy-command", label: "Copy command" };
+  }
+  if (notice === "native-update-required" && isIosShell(shell)) {
+    return { kind: "open-testflight", label: "Open TestFlight" };
   }
   return null;
 }
@@ -115,7 +119,7 @@ export interface UpdateCalloutSpec {
   detail: string;
   command: string | null;
   meta: string | null;
-  action: "reload" | "copy-command" | "check-again" | null;
+  action: "reload" | "copy-command" | "check-again" | "open-testflight" | null;
 }
 
 export function updateCallout(
@@ -152,10 +156,8 @@ export function updateCallout(
         ? "Your host requires a newer version of the ren iOS app. Update in TestFlight before reconnecting."
         : "Your host requires a newer version of the ren app. Install the latest app build before reconnecting.",
       command: null,
-      meta: ios
-        ? "Open TestFlight on this device to update"
-        : "Install the latest app release on this Mac",
-      action: null,
+      meta: ios ? null : "Install the latest app release on this Mac",
+      action: ios ? "open-testflight" : null,
     };
   }
   const latest = options.latestVersion ?? null;

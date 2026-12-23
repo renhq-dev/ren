@@ -299,6 +299,14 @@ describe("ren update", { timeout: 15_000 }, () => {
       "pnpm run deploy",
       `launchctl kickstart -k gui/${uid}/${SERVICE_LABEL}`,
     ]);
+
+    await fsp.rm(path.join(agents, `${SERVICE_LABEL}.plist`));
+    const noService = await run([], "checkout");
+    expect(noService.code).toBe(0);
+    expect(noService.stdout).toContain(
+      "update: deployed; restart pnpm run up to load the updated ren",
+    );
+    expect(noService.stdout).not.toContain("server and daemon");
   });
 
   it("refuses to deploy a checkout while the LaunchAgent runs another install", async () => {

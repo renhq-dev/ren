@@ -357,3 +357,141 @@ describe("release check route", () => {
     expect(dev.npm).not.toHaveBeenCalled();
   });
 });
+
+describe("local restart route", () => {
+  const cleanups: (() => Promise<void>)[] = [];
+  afterEach(async () => {
+    while (cleanups.length > 0) await cleanups.pop()!();
+  });
+
+  async function start(
+    opts: {
+      serverMode?: "dev" | "terminal" | "service";
+      platform?: NodeJS.Platform;
+      restartService?: () => void | Promise<void>;
+    } = {},
+  ) {
+    const stateDir = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-restart-route-"));
+    const restartService = vi.fn(opts.restartService ?? (() => {}));
+    const routes = createLocalRoutes({
+      stateDir,
+      serverMode: opts.serverMode,
+      platform: opts.platform ?? "darwin",
+      restartService,
+    });
+    const server = http.createServer((req, res) =>
+      routes.middleware(req, res, () => res.writeHead(404).end()),
+    );
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as { port: number }).port;
+    const origin = `http://127.0.0.1:${port}`;
+    cleanups.push(async () => {
+      routes.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await fsp.rm(stateDir, { recursive: true, force: true });
+    });
+    return {
+      origin,
+      port,
+      restartService,
+      send: (init?: RequestInit) => fetch(`${origin}/api/restart`, init),
+    };
+  }
+
+  it("enforces POST, strict origin, loopback host without proxy headers, and macOS service mode", async () => {
+    const { origin, port, restartService, send } = await start({
+      serverMode: "service",
+      platform: "darwin",
+    });
+
+    expect((await send({ method: "GET", headers: { Origin: origin } })).status).toBe(405);
+    expect((await send({ method: "PUT", headers: { Origin: origin } })).status).toBe(405);
+    expect((await send({ method: "POST" })).status).toBe(403);
+    expect(
+      (await send({ method: "POST", headers: { Origin: "https://evil.example" } })).status,
+    ).toBe(403);
+    expect(
+      (
+        await send({
+          method: "POST",
+          headers: { Origin: origin, "X-Forwarded-For": "100.64.0.1" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await send({
+          method: "POST",
+          headers: { Origin: origin, Forwarded: "for=100.64.0.1" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await send({
+          method: "POST",
+          headers: { Origin: origin, "Tailscale-User-Login": "user@example.com" },
+        })
+      ).status,
+    ).toBe(403);
+
+    const nonLoopbackHostStatus = await new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        {
+          host: "127.0.0.1",
+          port,
+          path: "/api/restart",
+          method: "POST",
+          headers: {
+            Host: `mac.tail1234.ts.net:${port}`,
+            Origin: `http://mac.tail1234.ts.net:${port}`,
+          },
+        },
+        (res) => {
+          res.resume();
+          res.on("end", () => resolve(res.statusCode ?? 0));
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+    expect(nonLoopbackHostStatus).toBe(403);
+    expect(restartService).not.toHaveBeenCalled();
+
+    for (const bad of [
+      { serverMode: "terminal" as const, platform: "darwin" as const },
+      { serverMode: "dev" as const, platform: "darwin" as const },
+      { serverMode: undefined, platform: "darwin" as const },
+      { serverMode: "service" as const, platform: "linux" as const },
+    ]) {
+      const target = await start(bad);
+      const res = await target.send({
+        method: "POST",
+        headers: { Origin: target.origin },
+      });
+      expect(res.status).toBe(501);
+      expect(await res.json()).toEqual({ error: expect.any(String) });
+      expect(target.restartService).not.toHaveBeenCalled();
+    }
+  });
+
+  it("flushes 202 JSON before triggering the detached restart callback", async () => {
+    const events: string[] = [];
+    const { origin, restartService, send } = await start({
+      serverMode: "service",
+      platform: "darwin",
+      restartService: () => {
+        events.push("restart");
+      },
+    });
+    const res = await send({
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+    });
+    const body = await res.json();
+    expect(res.status).toBe(202);
+    expect(body).toEqual({ ok: true, mode: "service" });
+    await vi.waitFor(() => expect(restartService).toHaveBeenCalledTimes(1));
+    expect(events).toEqual(["restart"]);
+  });
+});

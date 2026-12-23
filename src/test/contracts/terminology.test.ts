@@ -64,11 +64,6 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
       "Names Anthropic's Claude Console website where users create an API key, never a Terminal",
   },
   {
-    file: "src/lib/daemon/reachability.ts",
-    text: "ren daemon start",
-    reason: "Actual CLI command users run to start ren on a host",
-  },
-  {
     file: "src/components/design/SetupSpecimens.tsx",
     text: "pnpm run build:daemon",
     reason: "Repo package script shown in a worktree setup log specimen",

@@ -455,6 +455,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                               appUpdates={props.appUpdates}
                               entryPage={entryPageFor("general")}
                               onEntryPageShown={props.onEntryPageShown}
+                              onOpenHosts={() => requestTab("hosts")}
                               onRequestDialogClose={props.onRequestDialogClose}
                               onRegisterCloseGuard={props.onRegisterCloseGuard}
                             />

@@ -2,9 +2,10 @@ import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-
 import { SERVER_MODES, type ServerMode } from "../platform/devServer";
 
 export const DAEMON_ADDRESS_URL = "/api/daemon";
+export const LOCAL_RESTART_URL = "/api/restart";
 export const REACH_PROBE_MS = 5000;
 const DEV_START_COMMAND = "pnpm run up";
-const PROD_START_COMMAND = "ren daemon start";
+const PROD_START_COMMAND = "ren restart";
 const APP_DAEMON_PORT = "6767";
 
 export type Unreachable = { kind: "server" } | { kind: "daemon"; address: string };

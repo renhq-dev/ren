@@ -7,18 +7,22 @@ import Server from "lucide-solid/icons/server";
 import Smartphone from "lucide-solid/icons/smartphone";
 import { createAction } from "../../lib/actionStatus";
 import { PRIMARY_HOST_LABEL } from "../../lib/daemon/hostOptions";
-import { createServerMode } from "../../lib/daemon/reachability";
+import { createServerMode, LOCAL_RESTART_URL } from "../../lib/daemon/reachability";
+import { openExternalUrl } from "../../lib/links";
 import { createDelayedPending } from "../../lib/pending";
 import {
   createUpdateCheck,
   formatBuildTooltip,
+  isIosShell,
   isUpdateOffered,
+  TESTFLIGHT_URL,
   updateCallout,
   type AppUpdateNotice,
   type AppUpdatesStore,
   type UpdateCalloutSpec,
 } from "../../lib/platform/appUpdates";
 import { copyText } from "../../lib/platform/clipboard";
+import { isLoopbackHost } from "../../lib/platform/devServer";
 import { setupUrl, type NativeShell } from "../../lib/platform/platform";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { describeDaemon, describePrimaryHost } from "../../lib/settings/systemAdmin";
@@ -119,6 +123,13 @@ export function UpdateCallout(props: UpdateCalloutProps) {
         </Button>
       );
     }
+    if (action === "open-testflight") {
+      return (
+        <Button variant="primary" size="sm" onClick={() => openExternalUrl(TESTFLIGHT_URL)}>
+          Open TestFlight
+        </Button>
+      );
+    }
     return undefined;
   });
 
@@ -167,6 +178,42 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const pairedShell = () => (props.updates.shell?.platform === "ios" ? props.updates.shell : null);
   const buildTooltip = () =>
     formatBuildTooltip(props.updates.current.bundleId, props.updates.current.builtAt);
+  const activeStore = createMemo(() => (props.connected ? props.store : null));
+  const localServiceRestart = createMemo(
+    () =>
+      serverMode() === "service" &&
+      isLoopbackHost(window.location.hostname) &&
+      !isIosShell(props.updates.shell),
+  );
+  const restartTooltip = createMemo(() =>
+    localServiceRestart() ? "Restarts ren and its background service" : "Restarts ren",
+  );
+  const restartLocalService = async () => {
+    const store = activeStore();
+    if (!store) return false;
+    let fallback = false;
+    const ok = await store.restart(async () => {
+      const res = await fetch(LOCAL_RESTART_URL, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (res.status === 404 || res.status === 501) {
+        fallback = true;
+        return;
+      }
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+        const message =
+          typeof body?.error === "string" && body.error.trim()
+            ? body.error.trim()
+            : `HTTP ${res.status}`;
+        throw new Error(message);
+      }
+    });
+    return fallback ? store.restart() : ok;
+  };
+  const onRestart = createMemo(() => (localServiceRestart() ? restartLocalService : undefined));
 
   return (
     <>
@@ -225,8 +272,10 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
           </span>
         </div>
         <HostSystemActions
-          store={props.connected ? props.store : null}
+          store={activeStore()}
           hostKey="primary"
+          onRestart={onRestart()}
+          restartTooltip={restartTooltip()}
           onDiagnostics={props.onDiagnostics}
         >
           <Show when={pairedShell()}>

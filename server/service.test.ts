@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CliError, type Layout } from "./layout.ts";
-import { runService, stableNode } from "./service.ts";
+import { runRestart, runService, spawnDetachedServiceRestart, stableNode } from "./service.ts";
 
 const LABEL = "dev.renhq.server";
 const ODD = ` & <x> "q" 'a'`;
@@ -44,6 +44,12 @@ printf '<html>' > "$REN_STATE_DIR/app/index.html"
   "ren-daemon": `#!/bin/sh
 printf 'ren-daemon %s\\n' "$*" >> "$STUB_DIR/calls.log"
 case "$1 $2" in
+  "daemon stop")
+    [ ! -f "$STUB_DIR/stop-fails" ] || { echo "daemon stop failed" >&2; exit 1; }
+    exit 0 ;;
+  "daemon start")
+    [ ! -f "$STUB_DIR/start-fails" ] || { echo "daemon start failed" >&2; exit 1; }
+    exit 0 ;;
   "daemon restart")
     [ ! -f "$STUB_DIR/restart-fails" ] || { echo "daemon restart failed" >&2; exit 1; }
     exit 0 ;;
@@ -160,6 +166,54 @@ describe("ren service", () => {
     let code: number | null = 0;
     try {
       await runService(command || undefined, {
+        layout: { ...layoutFor(env), mode },
+        env,
+        platform,
+        uid,
+        execPath: process.execPath,
+        out: (line) => (stdout += `${line}\n`),
+        err: (line) => (stderr += `${line}\n`),
+      });
+    } catch (error) {
+      if (!(error instanceof CliError)) throw error;
+      stderr += `${error.message}\n`;
+      code = error.code;
+    }
+    const log = await fsp.readFile(path.join(stub, "calls.log"), "utf8").catch(() => "");
+    await fsp.rm(path.join(stub, "calls.log"), { force: true });
+    return { code, stdout, stderr, calls: log.split("\n").filter(Boolean) };
+  };
+
+  const runRestartCmd = async (
+    args: string[] = [],
+    overrides: Record<string, string | undefined> = {},
+    platform: NodeJS.Platform = "darwin",
+    mode: Layout["mode"] = "checkout",
+  ): Promise<Run> => {
+    const env = {
+      ...process.env,
+      XDG_STATE_HOME: undefined,
+      PORT: undefined,
+      HOST: undefined,
+      REN_ALLOWED_HOSTS: undefined,
+      REN_NO_UPDATE_CHECK: undefined,
+      HOME: home,
+      REN_STATE_DIR: state,
+      REN_LAUNCH_AGENTS_DIR: agents,
+      LAUNCHCTL_BIN: path.join(bin, "launchctl"),
+      CURL_BIN: path.join(bin, "curl"),
+      PNPM_BIN: path.join(bin, "pnpm"),
+      REN_DAEMON_BIN: path.join(bin, "ren-daemon"),
+      PATH: `${bin}:${process.env.PATH}:${oddPath}`,
+      STUB_DIR: stub,
+      SERVICE_READY_SECONDS: "0",
+      ...overrides,
+    };
+    let stdout = "";
+    let stderr = "";
+    let code: number | null = 0;
+    try {
+      await runRestart(args, {
         layout: { ...layoutFor(env), mode },
         env,
         platform,
@@ -335,7 +389,7 @@ describe("ren service", () => {
     expect(stderr).toContain(`launchctl couldn't load ${plist}`);
   });
 
-  it("restarts the LaunchAgent, waits for server_up, and restarts a previously running daemon", async () => {
+  it("restarts the LaunchAgent, waits for server_up, and restarts a previously running daemon keeping terminals", async () => {
     await deployed();
     await run("install");
     await fsp.writeFile(path.join(stub, "curl-ok"), "");
@@ -348,10 +402,11 @@ describe("ren service", () => {
       `launchctl kickstart -k gui/${uid}/${LABEL}`,
       "curl http://127.0.0.1:5173/api/daemon",
       "curl http://127.0.0.1:5173/",
-      `ren-daemon daemon restart --home ${path.join(state, "daemon")}`,
+      `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
+      `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
     ]);
     expect(stdout).toBe(
-      `service: restarted ${LABEL}\nservice: restarted daemon in ${path.join(state, "daemon")}\n`,
+      `service: restarted ${LABEL}\nservice: restarted ren in ${path.join(state, "daemon")}\n`,
     );
   });
 
@@ -407,12 +462,10 @@ describe("ren service", () => {
     ]);
 
     await fsp.writeFile(path.join(stub, "curl-ok"), "");
-    await fsp.writeFile(path.join(stub, "restart-fails"), "");
+    await fsp.writeFile(path.join(stub, "stop-fails"), "");
     const daemonFailed = await run("restart");
     expect(daemonFailed.code).toBe(1);
-    expect(daemonFailed.stderr).toContain(
-      `couldn't restart the daemon in ${path.join(state, "daemon")}`,
-    );
+    expect(daemonFailed.stderr).toContain(`couldn't restart ren in ${path.join(state, "daemon")}`);
   });
 
   it("refuses to restart when the LaunchAgent isn't installed", async () => {
@@ -663,6 +716,75 @@ describe("ren service", () => {
       "service: ren service is macOS-only. On Linux, keep ren up running in tmux or a systemd user unit, and check it with ren daemon status.\n",
     );
     await expect(fsp.stat(plist)).rejects.toThrow();
+  });
+
+  it("restarts LaunchAgent + daemon keeping terminals via ren restart when installed, and daemon-only otherwise", async () => {
+    await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "running" }));
+    const noPlist = await runRestartCmd([], {}, "darwin", "package");
+    expect(noPlist.code).toBe(0);
+    expect(noPlist.calls).toEqual([
+      `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
+      `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
+      `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
+    ]);
+    expect(noPlist.stdout).toContain("if ren up is running in a terminal");
+
+    await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "stopped" }));
+    const linuxStopped = await runRestartCmd([], {}, "linux", "checkout");
+    expect(linuxStopped.code).toBe(0);
+    expect(linuxStopped.calls).toEqual([
+      `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
+      `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
+    ]);
+    expect(linuxStopped.stdout).toContain("if pnpm run up is running in a terminal");
+
+    await deployed();
+    await run("install");
+    await fsp.writeFile(path.join(stub, "curl-ok"), "");
+    await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "running" }));
+    const withPlist = await runRestartCmd([], {}, "darwin", "package");
+    expect(withPlist.code).toBe(0);
+    expect(withPlist.calls).toEqual([
+      `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
+      `launchctl kickstart -k gui/${uid}/${LABEL}`,
+      "curl http://127.0.0.1:5173/api/daemon",
+      "curl http://127.0.0.1:5173/",
+      `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
+      `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
+    ]);
+  });
+
+  it("spawns a detached service restart that keeps terminals before kickstarting launchd", async () => {
+    await fsp.writeFile(path.join(work, "package.json"), JSON.stringify({ name: "ren" }));
+    const env = {
+      ...process.env,
+      HOME: home,
+      REN_STATE_DIR: state,
+      REN_LAUNCH_AGENTS_DIR: agents,
+      LAUNCHCTL_BIN: path.join(bin, "launchctl"),
+      REN_DAEMON_BIN: path.join(bin, "ren-daemon"),
+      STUB_DIR: stub,
+    };
+    spawnDetachedServiceRestart({
+      env,
+      uid,
+      execPath: process.execPath,
+      entry: path.join(work, "server/cli.ts"),
+    });
+    const logFile = path.join(stub, "calls.log");
+    const deadline = Date.now() + 5000;
+    let calls: string[] = [];
+    while (Date.now() < deadline) {
+      const content = await fsp.readFile(logFile, "utf8").catch(() => "");
+      calls = content.split("\n").filter(Boolean);
+      if (calls.length >= 3) break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(calls).toEqual([
+      `ren-daemon daemon stop --keep-terminals --home ${path.join(state, "daemon")}`,
+      `ren-daemon daemon start --home ${path.join(state, "daemon")}`,
+      `launchctl kickstart -k gui/${uid}/${LABEL}`,
+    ]);
   });
 });
 

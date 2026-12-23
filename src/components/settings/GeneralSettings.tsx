@@ -2,15 +2,10 @@ import { createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import {
-  createUpdateCheck,
   formatBuildTooltip,
-  isIosShell,
+  isUpdateOffered,
   type AppUpdatesStore,
 } from "../../lib/platform/appUpdates";
-import { createAction } from "../../lib/actionStatus";
-import { createDelayedPending } from "../../lib/pending";
-import { copyText } from "../../lib/platform/clipboard";
-import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { openExternalUrl } from "../../lib/links";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createAutoPick, lacksFastModel, NO_FAST_MODEL } from "../../lib/settings/autoModel";
@@ -35,7 +30,6 @@ import { HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import { ShortcutsView } from "./ShortcutsView";
 import { ThreadTitlesSection } from "./ThreadTitlesSection";
-import { UpdateStatus } from "./UpdateStatus";
 
 type GeneralPage = "list" | "titles" | "predictions" | GeneralEntryPage;
 
@@ -91,11 +85,10 @@ function FeatureSwitchRow(props: {
   );
 }
 
-function RenRow(props: { updates: AppUpdatesStore }) {
-  const { check, status } = createUpdateCheck(() => props.updates);
-  const checkSlow = createDelayedPending(() => props.updates.manualChecking());
-  const copy = createAction(() => copyText(UPDATE_COMMAND));
-  const ready = () => props.updates.state() === "update-ready";
+function RenRow(props: { updates: AppUpdatesStore; onOpenHosts?: () => void }) {
+  const offered = createMemo(() => isUpdateOffered(props.updates.state()));
+  const onOpenHosts = createMemo(() => props.onOpenHosts);
+  const showHostsJump = createMemo(() => offered() && Boolean(onOpenHosts()));
   const { bundleId, builtAt } = props.updates.current;
   return (
     <div class={list.row}>
@@ -108,34 +101,22 @@ function RenRow(props: { updates: AppUpdatesStore }) {
         >
           {`v${__REN_VERSION__}`}
         </span>
-        <UpdateStatus status={status()} />
+        <Show when={offered()}>
+          <span class={`${list.subtitle} ${styles.updateAvailable}`}>Update available</span>
+        </Show>
       </div>
-      <Show
-        when={props.updates.state() === "release-available" && !isIosShell(props.updates.shell)}
-      >
+      <Show when={showHostsJump()}>
         <Button
-          variant="secondary"
+          variant="ghost"
           size="sm"
-          class={parts.action}
-          disabled={copy.busy()}
-          done={copy.done()}
-          aria-label={`Copy ${UPDATE_COMMAND}`}
-          onClick={() => void copy.start()}
+          class={`${parts.action} ${styles.hostsLink}`}
+          data-open-hosts=""
+          onClick={() => onOpenHosts()?.()}
         >
-          Copy command
+          Hosts
+          <Chevron />
         </Button>
       </Show>
-      <Button
-        variant={ready() ? "primary" : "secondary"}
-        size="sm"
-        class={parts.action}
-        disabled={props.updates.manualChecking()}
-        pending={checkSlow()}
-        aria-label={ready() ? undefined : "Check for updates"}
-        onClick={() => void (ready() ? props.updates.reload() : check())}
-      >
-        {ready() ? "Reload" : "Check"}
-      </Button>
     </div>
   );
 }
@@ -166,6 +147,7 @@ interface GeneralSettingsProps extends AdminSettingsProps {
   appUpdates: AppUpdatesStore;
   entryPage: GeneralEntryPage | null;
   onEntryPageShown: () => void;
+  onOpenHosts?: () => void;
   onRequestDialogClose: () => void;
 }
 
@@ -381,10 +363,10 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                   </button>
                 </div>
                 <SectionHeader as="h3" class={styles.section}>
-                  Updates &amp; about
+                  About
                 </SectionHeader>
                 <div class={list.groupCard}>
-                  <RenRow updates={props.appUpdates} />
+                  <RenRow updates={props.appUpdates} onOpenHosts={props.onOpenHosts} />
                   <AboutRow />
                 </div>
               </div>

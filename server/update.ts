@@ -240,7 +240,7 @@ async function updateCheckout(ctx: UpdateContext, options: UpdateOptions): Promi
     out(`update: restarted ${SERVICE_LABEL}`);
     return;
   }
-  out("update: deployed; restart pnpm run up to load the new server and daemon");
+  out("update: deployed; restart pnpm run up to load the updated ren");
 }
 
 export async function runUpdate(args: readonly string[], ctx: UpdateContext): Promise<void> {

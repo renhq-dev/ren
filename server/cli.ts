@@ -13,15 +13,16 @@ import {
   type Io,
   type Layout,
 } from "./layout.ts";
-import { runService } from "./service.ts";
+import { runRestart, runService } from "./service.ts";
 import { runUp, serve, watchForUpgrade } from "./up.ts";
 import { runUpdate } from "./update.ts";
 
 export const USAGE = `usage: ren <command>
 
-  up                         run ren's server and daemon in this terminal
+  up                         run ren in this terminal
+  restart                    restart ren on this host
   service install|uninstall|restart|status
-                             manage the dev.renhq.server LaunchAgent (macOS)
+                             manage the dev.renhq.server background service (macOS)
   update [--check] [--force] update ren to its latest release
   daemon <command> [args]    run ren-daemon daemon <command> against ren's daemon home
   --version                  print ren's and its daemon's versions`;
@@ -119,6 +120,9 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
         if (!stop) return 0;
         return await (options.onUp ?? ((s, l, i) => holdUp(s, l, i, env)))(stop, layout, io);
       }
+      case "restart":
+        await runRestart(rest, shared);
+        return 0;
       case "service":
         if (rest.length !== 1)
           throw new CliError("usage: ren service install|uninstall|restart|status", 2);

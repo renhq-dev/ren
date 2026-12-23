@@ -596,6 +596,13 @@ describe("SettingsDialog", () => {
 
   it("jumps from Harnesses to Profiles to Instructions through their cross-links on desktop and phone", async () => {
     for (const mobile of [false, true]) {
+      const { settings } = await open(mobile, "general");
+      await step(() => dialog().querySelector<HTMLElement>("[data-open-hosts]")!.click());
+      expect([settings.tab(), title()]).toEqual(["hosts", "Hosts"]);
+      dispose?.();
+      dispose = null;
+    }
+    for (const mobile of [false, true]) {
       const { settings } = await open(mobile, "harnesses");
       await step(() => button("Create a profile").click());
       expect([settings.tab(), title()]).toEqual(["profiles", "Profiles"]);

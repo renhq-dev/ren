@@ -389,10 +389,14 @@ export function createSystemStore(client: RenDaemonClient) {
         const { diagnostic } = await client.admin.collectDiagnostics();
         setDiagnostics(diagnostic);
       }),
-    restart: () =>
-      act("Couldn't restart ren.", async () => {
-        await client.admin.restartServer("Requested in ren settings");
-      }),
+    restart: (run?: () => Promise<void>) =>
+      act(
+        "Couldn't restart ren.",
+        run ??
+          (async () => {
+            await client.admin.restartServer("Requested in ren settings");
+          }),
+      ),
   };
 }
 

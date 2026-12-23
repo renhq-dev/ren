@@ -1,6 +1,5 @@
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import {
   resetRegisteredAlternateAccounts,
   setRegisteredAlternateAccounts,
@@ -79,7 +78,7 @@ const [client, setClient] = createSignal(makeClient());
 const flush = () => new Promise((r) => setTimeout(r));
 const mount = (
   catalog: readonly HarnessCatalogEntry[] = [],
-  opts: { updates?: AppUpdatesStore } = {},
+  opts: { updates?: AppUpdatesStore; onOpenHosts?: () => void } = {},
 ) =>
   (view = mountSettings((onReg) => (
     <GeneralSettings
@@ -90,6 +89,7 @@ const mount = (
       harnessCatalog={catalog}
       entryPage={null}
       onEntryPageShown={() => {}}
+      onOpenHosts={opts.onOpenHosts}
       onRequestDialogClose={() => {}}
     />
   )));
@@ -155,72 +155,52 @@ describe("GeneralSettings contract", () => {
     expect(toggle).toHaveBeenCalledOnce();
   });
 
-  it("copies the update command for a new release on desktop, hides it on iOS, and keeps checking beside it", async () => {
-    const writeText = vi.fn(async () => {});
-    vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const checkNow = vi.fn(async () => "release-available" as const);
-    const s = mount([], {
-      updates: fakeStore<AppUpdatesStore>({
-        current: updates.current,
-        shell: null,
-        state: () => "release-available",
-        latestVersion: () => "0.2.0",
-        releaseFailed: () => false,
-        manualChecking: () => false,
-        checkNow,
-      }),
-    });
-    expect(rowText(s, "ren")?.querySelector('[role="status"]')?.textContent).toContain(
-      "ren v0.2.0 available",
-    );
-    expect(s.container.querySelector('[aria-label="Copy ren update"]')?.textContent).toBe(
-      "Copy command",
-    );
-    s.click('[aria-label="Copy ren update"]');
-    await flush();
-    expect(writeText).toHaveBeenCalledWith("ren update");
-    s.click('[aria-label="Check for updates"]');
-    expect(checkNow).toHaveBeenCalledOnce();
-    s.close();
+  it("keeps About quiet when no update is offered and shows a Hosts jump link only when one is offered", () => {
+    const onOpenHosts = vi.fn();
+    for (const state of ["idle", "up-to-date", "error"] as const) {
+      const s = mount([], {
+        onOpenHosts,
+        updates: fakeStore<AppUpdatesStore>({
+          current: updates.current,
+          shell: null,
+          state: () => state,
+        }),
+      });
+      const headings = [...s.container.querySelectorAll("h3")].map((el) => el.textContent?.trim());
+      expect(headings).toContain("About");
+      expect(headings).not.toContain("Updates & about");
+      const ren = rowText(s, "ren")!;
+      expect(ren.textContent).toContain(`v${__REN_VERSION__}`);
+      expect(ren.querySelector('[role="status"]')).toBeNull();
+      expect(ren.querySelector("button")).toBeNull();
+      expect(s.container.querySelector("[data-open-hosts]")).toBeNull();
+      expect(s.container.querySelector('[aria-label="Check for updates"]')).toBeNull();
+      expect(s.container.querySelector('[aria-label="Copy ren update"]')).toBeNull();
+      expect(s.container.textContent).toContain(
+        "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
+      );
+      s.close();
+    }
 
-    const ios = mount([], {
-      updates: fakeStore<AppUpdatesStore>({
-        current: updates.current,
-        shell: { platform: "ios", home: "tauri://localhost" },
-        state: () => "release-available",
-        latestVersion: () => "0.2.0",
-        releaseFailed: () => false,
-        manualChecking: () => false,
-        checkNow,
-      }),
-    });
-    expect(rowText(ios, "ren")?.querySelector('[role="status"]')?.textContent).toContain(
-      "Host update v0.2.0 available",
-    );
-    expect(ios.container.querySelector('[aria-label="Copy ren update"]')).toBeNull();
-    vi.unstubAllGlobals();
-  });
-
-  it("blocks a second update check at once, and spins only once the check runs long", () => {
-    vi.useFakeTimers();
-    const [manualChecking, setManualChecking] = createSignal(false);
-    const s = mount([], {
-      updates: fakeStore<AppUpdatesStore>({
-        current: updates.current,
-        state: () => "up-to-date",
-        manualChecking,
-      }),
-    });
-    const check = s.container.querySelector<HTMLButtonElement>('[aria-label="Check for updates"]')!;
-    setManualChecking(true);
-    expect(check.disabled).toBe(true);
-    vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
-    expect(check.querySelector("[data-status=pending]")).toBeNull();
-    vi.advanceTimersByTime(1);
-    expect(check.querySelector("[data-status=pending]")).not.toBeNull();
-    setManualChecking(false);
-    expect([check.disabled, check.querySelector("[data-status=pending]")]).toEqual([false, null]);
-    vi.useRealTimers();
+    for (const state of ["update-ready", "release-available", "native-update-required"] as const) {
+      onOpenHosts.mockClear();
+      const s = mount([], {
+        onOpenHosts,
+        updates: fakeStore<AppUpdatesStore>({
+          current: updates.current,
+          shell: null,
+          state: () => state,
+        }),
+      });
+      const ren = rowText(s, "ren")!;
+      expect(ren.textContent).toContain("Update available");
+      expect(ren.querySelector('[role="status"]')).toBeNull();
+      const jump = s.container.querySelector<HTMLButtonElement>("[data-open-hosts]")!;
+      expect(jump.textContent?.trim()).toBe("Hosts");
+      jump.click();
+      expect(onOpenHosts).toHaveBeenCalledOnce();
+      s.close();
+    }
   });
 
   it("queries Auto model, tags alternate accounts, and degrades gracefully without auto RPC", async () => {

@@ -41,9 +41,11 @@ import { createDaemonStore } from "./lib/daemon/daemon";
 import { createPresence, PRESENCE_EXIT_MS } from "./lib/motion/presence";
 import {
   createAppUpdatesStore,
+  TESTFLIGHT_URL,
   updateNoticeAction,
   updateNoticeText,
 } from "./lib/platform/appUpdates";
+import { openExternalUrl } from "./lib/links";
 import { copyText } from "./lib/platform/clipboard";
 import { UPDATE_COMMAND } from "./lib/platform/releaseCheck";
 import { createAction } from "./lib/actionStatus";
@@ -1200,7 +1202,9 @@ export default function App() {
                                                 void appUpdates.reload();
                                               } else if (item().kind === "copy-command") {
                                                 void copyUpdateCommand.start();
-                                              } else {
+                                              } else if (item().kind === "open-testflight") {
+                                                openExternalUrl(TESTFLIGHT_URL);
+                                              } else if (item().kind === "open-hosts") {
                                                 settings.openSettings("hosts", e.currentTarget);
                                               }
                                             }}

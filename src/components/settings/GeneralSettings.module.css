@@ -5,3 +5,11 @@
 .build {
   align-self: flex-start;
 }
+
+.updateAvailable {
+  color: var(--accent);
+}
+
+.hostsLink {
+  gap: var(--space-1);
+}

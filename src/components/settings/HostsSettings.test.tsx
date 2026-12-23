@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import { isDisabled } from "../../lib/interaction/disabled";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
-import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
+import { loadServerMode } from "../../lib/daemon/reachability";
+import { TESTFLIGHT_URL, type AppUpdatesStore } from "../../lib/platform/appUpdates";
 import { getSystemStore } from "../../lib/settings/systemStore";
 import HostsSettings, { type HostsSettingsData } from "./HostsSettings";
 import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
@@ -387,9 +388,103 @@ describe("HostsSettings contract", () => {
 
     setConnected(false);
     await settle();
-    expect(restart.disabled).toBe(true);
+    expect(isDisabled(restart)).toBe(true);
     expect(diagnostics.disabled).toBe(true);
     expect(restart.textContent?.trim()).toBe("Restart");
     expect(peer.admin.restartServer).not.toHaveBeenCalled();
+  });
+
+  it("opens TestFlight from the iOS native-update-required callout", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    mountHosts([], {
+      updates: appUpdates({
+        state: () => "native-update-required",
+        shell: { platform: "ios", home: "tauri://localhost" },
+      }),
+    });
+    const callout = container.querySelector('[data-update-callout="native-update-required"]')!;
+    expect(callout.textContent).toContain("Update ren in TestFlight");
+    expect(callout.textContent).not.toContain("Open TestFlight on this device to update");
+    button("Open TestFlight")!.click();
+    expect(open).toHaveBeenCalledWith(TESTFLIGHT_URL, "_blank", "noopener,noreferrer");
+    open.mockRestore();
+  });
+
+  it("routes local service primary restarts through POST /api/restart with fallback and error handling", async () => {
+    const confirmRestart = async () => {
+      const btn = container.querySelector<HTMLButtonElement>('[data-arm="restart:primary"]')!;
+      btn.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      btn.click();
+      await settle();
+      btn.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      btn.click();
+      await settle();
+    };
+    const mockFetch = (mode: "service" | "terminal", restart: () => Promise<Response>) => {
+      const fn = vi.fn(async (input: string) => {
+        if (input === "/api/daemon") {
+          return new Response(JSON.stringify({ address: "127.0.0.1:6768", serverMode: mode }), {
+            status: 200,
+          });
+        }
+        if (input === "/api/restart") return restart();
+        return new Response("{}", { status: 404 });
+      });
+      vi.stubGlobal("fetch", fn);
+      return fn;
+    };
+
+    const okFetch = mockFetch(
+      "service",
+      async () => new Response(JSON.stringify({ ok: true, mode: "service" }), { status: 202 }),
+    );
+    await loadServerMode(async () => "service");
+    const primary1 = fakeClient("0.22.3");
+    const m1 = mountHosts([], { primary: primary1.client });
+    await settle();
+    const restartBtn1 = container.querySelector<HTMLButtonElement>('[data-arm="restart:primary"]')!;
+    expect(restartBtn1.dataset.tooltip).toBe("Restarts ren and its background service");
+    await confirmRestart();
+    expect(okFetch).toHaveBeenCalledWith(
+      "/api/restart",
+      expect.objectContaining({ method: "POST", credentials: "same-origin" }),
+    );
+    expect(primary1.admin.restartServer).not.toHaveBeenCalled();
+    m1.view.close();
+
+    mockFetch(
+      "service",
+      async () => new Response(JSON.stringify({ error: "Unsupported" }), { status: 501 }),
+    );
+    const primary2 = fakeClient("0.22.3");
+    const m2 = mountHosts([], { primary: primary2.client });
+    await settle();
+    await confirmRestart();
+    expect(primary2.admin.restartServer).toHaveBeenCalledOnce();
+    m2.view.close();
+
+    mockFetch(
+      "service",
+      async () => new Response(JSON.stringify({ error: "Restart blocked" }), { status: 403 }),
+    );
+    const primary3 = fakeClient("0.22.3");
+    const m3 = mountHosts([], { primary: primary3.client });
+    await settle();
+    await confirmRestart();
+    expect(primary3.admin.restartServer).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Couldn't restart ren.");
+    expect(container.textContent).toContain("Restart blocked");
+    m3.view.close();
+
+    const termFetch = mockFetch("terminal", async () => new Response("{}", { status: 202 }));
+    await loadServerMode(async () => "terminal");
+    const primary4 = fakeClient("0.22.3");
+    mountHosts([], { primary: primary4.client });
+    await settle();
+    const restartBtn4 = container.querySelector<HTMLButtonElement>('[data-arm="restart:primary"]')!;
+    expect(restartBtn4.dataset.tooltip).toBe("Restarts ren");
+    await confirmRestart();
+    expect(termFetch.mock.calls.some(([url]) => url === "/api/restart")).toBe(false);
+    expect(primary4.admin.restartServer).toHaveBeenCalledOnce();
   });
 });

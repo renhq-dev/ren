@@ -614,6 +614,7 @@ function UpdatesSpecimens() {
   const hostLabel = () => copy("studio", LONG_HOST);
   const desktopAction = updateNoticeAction("release-available", null);
   const iosAction = updateNoticeAction("release-available", IOS_SHELL);
+  const iosNativeAction = updateNoticeAction("native-update-required", IOS_SHELL);
   const readyAction = updateNoticeAction("update-ready", null);
   return (
     <Specimen
@@ -701,6 +702,17 @@ function UpdatesSpecimens() {
             }
           >
             {updateNoticeText("release-available", IOS_SHELL, "0.28.4")}
+          </FloatingNotice>
+          <FloatingNotice
+            animated={false}
+            action={
+              <>
+                <NoticeAction onClick={() => {}}>{iosNativeAction?.label}</NoticeAction>
+                <NoticeDismiss aria-label="Dismiss update notice" onClick={() => {}} />
+              </>
+            }
+          >
+            {updateNoticeText("native-update-required", IOS_SHELL, null)}
           </FloatingNotice>
         </div>
       </div>

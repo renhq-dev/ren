@@ -10,6 +10,7 @@ import {
   formatBuildTooltip,
   nativeUpdateText,
   shouldShowUpdateNotice,
+  TESTFLIGHT_URL,
   updateCallout,
   updateNoticeAction,
   updateNoticeText,
@@ -300,15 +301,18 @@ describe("npm releases", () => {
     expect(updateNoticeText("release-available", IOS, store.latestVersion())).toBe(
       "Host update v0.2.0 available",
     );
+    expect(TESTFLIGHT_URL).toBe("https://testflight.apple.com/join/aHVaThwA");
     expect([
       updateNoticeAction("update-ready", null),
       updateNoticeAction("release-available", null),
       updateNoticeAction("release-available", IOS),
       updateNoticeAction("native-update-required", IOS),
+      updateNoticeAction("native-update-required", MAC),
     ]).toEqual([
       { kind: "reload", label: "Reload" },
       { kind: "copy-command", label: "Copy command" },
       { kind: "open-hosts", label: "Open Hosts" },
+      { kind: "open-testflight", label: "Open TestFlight" },
       null,
     ]);
     expect(updateCallout("update-ready", null, { hostVersion: "0.2.0" })).toMatchObject({
@@ -355,13 +359,15 @@ describe("npm releases", () => {
       title: "Update ren in TestFlight",
       badge: "v0.3.0",
       command: null,
-      action: null,
+      meta: null,
+      action: "open-testflight",
     });
     expect(updateCallout("native-update-required", MAC)).toMatchObject({
       tone: "warn",
       icon: "app",
       title: "Update ren app",
       command: null,
+      meta: "Install the latest app release on this Mac",
       action: null,
     });
     host = manifest("next");

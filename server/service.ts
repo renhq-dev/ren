@@ -1,12 +1,15 @@
+import { spawn } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, realpathSync } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   bin,
   CliError,
   DEFAULT_SERVICE_URL,
   daemonStatus,
   probe,
+  resolveLayout,
   run,
   seconds,
   SERVICE_LABEL,
@@ -28,6 +31,17 @@ interface ServiceContext extends Io {
 
 const KEPT_ENV = ["PORT", "HOST", "REN_ALLOWED_HOSTS", "REN_NO_UPDATE_CHECK"] as const;
 const SERVICE_COMMANDS = ["install", "uninstall", "restart", "status"] as const;
+const SELF = fileURLToPath(import.meta.url);
+const CLI_ENTRY =
+  path.basename(SELF) === "service.ts" ? path.join(path.dirname(SELF), "cli.ts") : SELF;
+const DETACHED_RESTART_SCRIPT = [
+  'const { spawnSync } = require("node:child_process");',
+  "const { daemon, daemonHome, launchctl, target } = JSON.parse(process.argv[1]);",
+  "const [file, ...base] = daemon;",
+  'spawnSync(file, [...base, "daemon", "stop", "--keep-terminals", "--home", daemonHome], { stdio: "ignore" });',
+  'spawnSync(file, [...base, "daemon", "start", "--home", daemonHome], { stdio: "ignore" });',
+  'spawnSync(launchctl, ["kickstart", "-k", target], { stdio: "ignore" });',
+].join("\n");
 
 const fail = (message: string): never => {
   throw new CliError(`service: ${message}`);
@@ -148,6 +162,106 @@ export function upHint(layout: Layout): string {
 
 export function installHint(layout: Layout): string {
   return layout.mode === "package" ? "ren service install" : "pnpm run service:install";
+}
+
+async function restartDaemonKeepingTerminals(
+  ctx: Pick<ServiceContext, "layout" | "err">,
+  env: Env,
+  daemonHome: string,
+  prefix: string,
+  wasRunning: boolean,
+): Promise<void> {
+  const steps: readonly (readonly string[])[] = wasRunning
+    ? [["stop", "--keep-terminals"], ["start"]]
+    : [["start"]];
+  for (const step of steps) {
+    const result = await run([...ctx.layout.daemon, "daemon", ...step, "--home", daemonHome], {
+      env,
+    });
+    if (result.code !== 0) {
+      if (result.stderr.trim()) ctx.err(result.stderr.trimEnd());
+      throw new CliError(
+        `${prefix}: couldn't ${wasRunning ? "restart" : "start"} ren in ${daemonHome}`,
+      );
+    }
+  }
+}
+
+async function restartInstalledService(ctx: ServiceContext, prefix: string): Promise<void> {
+  const { layout, out } = ctx;
+  const paths = servicePaths(ctx.env);
+  const env: Env = { ...ctx.env, REN_STATE_DIR: paths.stateDir };
+  const launchctl = bin(env, "LAUNCHCTL_BIN", "launchctl");
+  const target = `gui/${ctx.uid}/${SERVICE_LABEL}`;
+  const waitUp = () =>
+    waitFor(() => serverUp(env, paths.server), seconds(env, "SERVICE_READY_SECONDS", 30));
+
+  const wasRunning = (await daemonStatus(layout, env, paths.daemonHome)).state === "running";
+  if ((await run([launchctl, "kickstart", "-k", target], { env })).code !== 0) {
+    throw new CliError(
+      `${prefix}: launchctl couldn't restart ${SERVICE_LABEL}; run ${installHint(layout)} again`,
+    );
+  }
+  out(`${prefix}: restarted ${SERVICE_LABEL}`);
+  if (!(await waitUp())) {
+    throw new CliError(
+      `${prefix}: ren isn't answering at ${paths.server}; ${wasRunning ? "skipped daemon restart; " : ""}check ${paths.log}`,
+    );
+  }
+  if (wasRunning) {
+    await restartDaemonKeepingTerminals(ctx, env, paths.daemonHome, prefix, true);
+    out(`${prefix}: restarted ren in ${paths.daemonHome}`);
+  }
+}
+
+export async function runRestart(args: readonly string[], ctx: ServiceContext): Promise<void> {
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    ctx.out("usage: ren restart\n\nRestart ren on this host while keeping running terminals open.");
+    return;
+  }
+  if (args.length > 0) throw new CliError("usage: ren restart", 2);
+  const paths = servicePaths(ctx.env);
+  if (ctx.platform === "darwin" && existsSync(paths.plist)) {
+    await restartInstalledService(ctx, "restart");
+    return;
+  }
+  const env: Env = { ...ctx.env, REN_STATE_DIR: paths.stateDir };
+  const wasRunning = (await daemonStatus(ctx.layout, env, paths.daemonHome)).state === "running";
+  await restartDaemonKeepingTerminals(ctx, env, paths.daemonHome, "restart", wasRunning);
+  ctx.out(
+    wasRunning
+      ? `restart: restarted ren in ${paths.daemonHome}`
+      : `restart: started ren in ${paths.daemonHome}`,
+  );
+  ctx.out(
+    `restart: if ${upHint(ctx.layout)} is running in a terminal, restart it to reload the host`,
+  );
+}
+
+export function spawnDetachedServiceRestart(options: {
+  env: Env;
+  uid: number;
+  execPath: string;
+  entry?: string;
+}): void {
+  const paths = servicePaths(options.env);
+  const env: Env = { ...options.env, REN_STATE_DIR: paths.stateDir };
+  const layout = resolveLayout(options.entry ?? CLI_ENTRY, env);
+  const launchctl = bin(env, "LAUNCHCTL_BIN", "launchctl");
+  const target = `gui/${options.uid}/${SERVICE_LABEL}`;
+  const payload = JSON.stringify({
+    daemon: layout.daemon,
+    daemonHome: paths.daemonHome,
+    launchctl,
+    target,
+  });
+  const child = spawn(options.execPath, ["-e", DETACHED_RESTART_SCRIPT, payload], {
+    env,
+    detached: true,
+    stdio: "ignore",
+  });
+  child.on("error", () => {});
+  child.unref();
 }
 
 export async function runService(command: string | undefined, ctx: ServiceContext): Promise<void> {
@@ -273,25 +387,5 @@ export async function runService(command: string | undefined, ctx: ServiceContex
 
   if (!existsSync(paths.plist))
     fail(`${SERVICE_LABEL} isn't installed; run ${installHint(layout)} first`);
-  const wasRunning = (await daemonStatus(layout, env, paths.daemonHome)).state === "running";
-  if ((await run([launchctl, "kickstart", "-k", target], { env })).code !== 0) {
-    fail(`launchctl couldn't restart ${SERVICE_LABEL}; run ${installHint(layout)} again`);
-  }
-  out(`service: restarted ${SERVICE_LABEL}`);
-  if (!(await waitUp())) {
-    fail(
-      `server isn't answering at ${paths.server}; ${wasRunning ? "skipped daemon restart; " : ""}check ${paths.log}`,
-    );
-  }
-  if (wasRunning) {
-    const restarted = await run(
-      [...layout.daemon, "daemon", "restart", "--home", paths.daemonHome],
-      { env },
-    );
-    if (restarted.code !== 0) {
-      if (restarted.stderr.trim()) ctx.err(restarted.stderr.trimEnd());
-      fail(`couldn't restart the daemon in ${paths.daemonHome}`);
-    }
-    out(`service: restarted daemon in ${paths.daemonHome}`);
-  }
+  await restartInstalledService(ctx, "service");
 }

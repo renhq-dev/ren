@@ -104,6 +104,12 @@ describe("ren CLI", () => {
       2,
       "usage: ren service install|uninstall|restart|status\n",
     ]);
+    const restartHelp = await capture(["restart", "--help"], path.join(pkgRoot, "bin/ren.mjs"));
+    expect(restartHelp.code).toBe(0);
+    expect(restartHelp.stdout).toContain("usage: ren restart");
+    const restartExtra = await capture(["restart", "now"], path.join(pkgRoot, "bin/ren.mjs"));
+    expect([restartExtra.code, restartExtra.stderr]).toEqual([2, "usage: ren restart\n"]);
+    expect(USAGE).not.toContain("server and daemon");
   });
 
   it("defaults daemon commands to ren's daemon home unless the caller picks a target", () => {

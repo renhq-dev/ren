@@ -44,10 +44,12 @@ import {
 import { CliError, isPackageInstall } from "./layout.ts";
 import { createReleaseChecker, isReleaseCheckDisabled } from "./releaseCheck.ts";
 import { createRemoteAccess } from "./remoteAccess.ts";
+import { spawnDetachedServiceRestart } from "./service.ts";
 import { createVoiceLive, isVoiceLivePath, type ConnectUpstream } from "./voiceLive.ts";
 import { createVoiceService } from "./voiceService.ts";
 import { rejectUpgrade } from "./webSocket.ts";
 
+const LOCAL_RESTART_URL = "/api/restart";
 const MAX_REMOTE_ACCESS_BODY_BYTES = 1024;
 
 export interface LocalRoutesOptions {
@@ -64,6 +66,7 @@ export interface LocalRoutesOptions {
   daemonUrl?: string;
   serverMode?: ServerMode;
   platform?: NodeJS.Platform;
+  restartService?: () => void | Promise<void>;
 }
 
 async function readJsonFile<T>(file: string, parse: (raw: unknown) => T, fallback: T): Promise<T> {
@@ -136,6 +139,15 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     platform: options.platform,
   });
 
+  const restartService =
+    options.restartService ??
+    (() =>
+      spawnDetachedServiceRestart({
+        env,
+        uid: process.getuid?.() ?? 0,
+        execPath: process.execPath,
+      }));
+
   const remoteAccessRoute = (req: http.IncomingMessage, res: http.ServerResponse): void => {
     const port = req.socket.localPort;
     if (!port) return sendText(res, 400, "Bad request");
@@ -173,6 +185,20 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     }
 
     if (url.pathname === REMOTE_ACCESS_URL) return remoteAccessRoute(req, res);
+
+    if (url.pathname === LOCAL_RESTART_URL) {
+      if (req.method !== "POST") return sendText(res, 405, "Method not allowed");
+      if (!hasStrictOrigin(req) || !isLocalRequest(req)) return sendText(res, 403, "Forbidden");
+      if (options.serverMode !== "service" || (options.platform ?? process.platform) !== "darwin") {
+        return sendJson(res, 501, {
+          error: "Local background service restart isn't available on this host.",
+        });
+      }
+      res.once("finish", () => {
+        void Promise.resolve(restartService()).catch(() => {});
+      });
+      return sendJson(res, 202, { ok: true, mode: "service" });
+    }
 
     if (url.pathname === "/api/bundle-manifest") {
       if (!hasAllowedOrigin(req)) return sendText(res, 403, "Forbidden");

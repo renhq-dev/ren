@@ -135,7 +135,7 @@ describe("describeUnreachable", () => {
     });
     expect(describeUnreachable({ kind: "daemon", address: "127.0.0.1:6768" }, false)).toEqual({
       title: "Couldn't reach ren at 127.0.0.1:6768",
-      command: "ren daemon start",
+      command: "ren restart",
       hint: "Check that ren is running on this host, then retry.",
     });
     expect(describeUnreachable({ kind: "daemon", address: "127.0.0.1:6767" }, false)).toEqual({
