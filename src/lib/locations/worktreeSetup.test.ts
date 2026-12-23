@@ -217,6 +217,8 @@ describe("createWorktreeSetupStore", () => {
     await settle();
     emit("running", []);
     expect(ctx.store.expanded()).toBe(false);
+    emit("running", [command(1, "running")]);
+    expect(ctx.store.expanded()).toBe(false);
     emit("completed", []);
     await vi.advanceTimersByTimeAsync(FINISHED_LINGER_MS);
     expect(ctx.store.banner()).toBeNull();

@@ -1307,7 +1307,8 @@ export default function App() {
                                 daemon.connState() === "error" ||
                                 selected.hostOffline() ||
                                 (notices.setupBannerOpen() &&
-                                  (worktreeSetup.banner()?.status === "blocked" ||
+                                  (worktreeSetup.expanded() ||
+                                    worktreeSetup.banner()?.status === "blocked" ||
                                     worktreeSetup.banner()?.status === "failed"))
                               }
                               onFloatingNoticeChange={setTimelineNotice}

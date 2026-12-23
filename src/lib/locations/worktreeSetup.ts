@@ -208,6 +208,7 @@ export function createWorktreeSetupStore(options: {
       setStarting(true);
       setRerunError(null);
       setReran(true);
+      setExpanded(false);
       setDismissal(worktreeId, null);
     });
     try {

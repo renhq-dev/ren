@@ -79,10 +79,12 @@ export function parseAlternateAccounts(
     const ext = typeof entry.extends === "string" ? entry.extends.trim().toLowerCase() : "";
     if (!ext || ext === id.toLowerCase() || ext === "acp") continue;
     const rawLabel = typeof entry.label === "string" ? entry.label.trim() : "";
-    const configDir =
-      readEnvString(entry.env, "CLAUDE_CONFIG_DIR") ??
-      readEnvString(entry.env, "CODEX_HOME") ??
-      null;
+    const spec = getAccountHarnessSpec(ext);
+    const configDir = spec
+      ? readEnvString(entry.env, spec.envKey)
+      : (readEnvString(entry.env, "CLAUDE_CONFIG_DIR") ??
+        readEnvString(entry.env, "CODEX_HOME") ??
+        null);
     accounts.push({
       id,
       parentHarnessId: ext,

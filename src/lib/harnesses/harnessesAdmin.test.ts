@@ -376,7 +376,15 @@ describe("multi-account harnesses", () => {
       "codex-extra": {
         extends: "codex",
         label: "Extra",
-        env: { CODEX_HOME: "/home/me/.codex-extra" },
+        env: {
+          CLAUDE_CONFIG_DIR: "/home/me/.claude-unrelated",
+          CODEX_HOME: "/home/me/.codex-extra",
+        },
+      },
+      "codex-wrong-env": {
+        extends: "codex",
+        label: "Wrong Env",
+        env: { CLAUDE_CONFIG_DIR: "/home/me/.claude-only" },
       },
       "codex-nodir": { extends: "codex", label: "Missing Dir" },
     };
@@ -412,6 +420,14 @@ describe("multi-account harnesses", () => {
       command: "mkdir -p '/home/me/.codex-extra' && CODEX_HOME='/home/me/.codex-extra' codex login",
       homeDir: "/home/me",
     });
+
+    expect(
+      resolveHarnessSignInRequest({
+        harnessId: "codex-wrong-env",
+        harnessConfigs: configs,
+        homeDir: "/home/me",
+      }),
+    ).toBeNull();
 
     expect(
       resolveHarnessSignInRequest({
