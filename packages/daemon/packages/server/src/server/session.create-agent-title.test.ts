@@ -32,4 +32,21 @@ describe("resolveCreateAgentTitles", () => {
     expect(resolved.explicitTitle).toBeNull();
     expect(resolved.provisionalTitle).toBeNull();
   });
+
+  test("skips leading blank lines, collapses whitespace, and slices at 60 chars without ellipsis", () => {
+    const leadingBlank = resolveCreateAgentTitles({
+      initialPrompt: "\n\n   First\t\tline  here\nsecond line",
+    });
+    expect(leadingBlank.provisionalTitle).toBe("First line here");
+
+    const over60 = resolveCreateAgentTitles({
+      initialPrompt: `${"a".repeat(59)} bcdef`,
+    });
+    expect(over60.provisionalTitle).toBe("a".repeat(59));
+
+    const exact60 = resolveCreateAgentTitles({
+      initialPrompt: "x".repeat(80),
+    });
+    expect(exact60.provisionalTitle).toBe("x".repeat(60));
+  });
 });

@@ -47,6 +47,7 @@ interface PendingLiveEntry {
 interface LoadSession {
   threadId: string;
   isCurrent: () => boolean;
+  creating: boolean;
   subscribed: boolean;
   landing: "waiting" | "arrived" | "extended";
   live: boolean;
@@ -196,6 +197,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [ready, setReady] = createSignal(false);
   const [streamBusy, setStreamBusy] = createSignal(false);
+  const [handoffPending, setHandoffPending] = createSignal(false);
   const [hydratingSnapshot, setHydratingSnapshot] = createSignal(false);
   const [streamingItemKey, setStreamingItemKey] = createSignal<string | null>(null);
   const [liveTurnStartMs, setLiveTurnStartMs] = createSignal<number | null>(null);
@@ -272,10 +274,11 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     options.onReadyChange(id);
   };
 
-  const beginSession = (threadId: string): LoadSession => {
+  const beginSession = (threadId: string, creating = false): LoadSession => {
     const next: LoadSession = {
       threadId,
       isCurrent: () => current === next,
+      creating,
       subscribed: false,
       landing: "waiting",
       live: false,
@@ -408,6 +411,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
 
   const failLoad = (session: LoadSession, errText: string) => {
     cancelSwitchHold();
+    setHandoffPending(false);
     session.error = errText;
     whenStageOpens(session, () =>
       batch(() => {
@@ -1000,6 +1004,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
           stampCachedTimeline(threadId, page.agent?.updatedAt);
           if (settledKey !== undefined) setStreamingItemKey(settledKey);
           setLoading(false);
+          setHandoffPending(false);
           setSessionBehind(session, session.behind && !unsub);
           if (unsub) setSessionError(session, null);
           setHistoryVersion(`${threadId}:${epoch}:${snapMaxSeq}`);
@@ -1256,6 +1261,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
 
   const dispose = () => {
     current = null;
+    setHandoffPending(false);
     cleanupSub();
   };
 
@@ -1283,6 +1289,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     const threadId = options.threadId();
     const creating = options.creating();
     const sameActive = threadId !== null && threadId === current?.threadId;
+    const wasCreating = sameActive && Boolean(current?.creating);
     if (!sameActive) {
       setLiveTurnStartMs(null);
       setClockResets((n) => n + 1);
@@ -1291,6 +1298,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     if (!client || !threadId || creating) wait = null;
     if (!client || !threadId) {
       current = null;
+      setHandoffPending(false);
       cleanupSub();
       showThread(null);
       setItems([]);
@@ -1300,7 +1308,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       return;
     }
     if (creating) {
-      beginSession(threadId);
+      setHandoffPending(false);
+      beginSession(threadId, true);
       cleanupSub();
       showThread(threadId);
       setItems([]);
@@ -1310,6 +1319,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       view.stick();
       return;
     }
+    setHandoffPending(wasCreating);
     untrack(() => void load(client, threadId));
   });
 
@@ -1363,6 +1373,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     behind,
     ready,
     streamBusy,
+    handoffPending,
     hydratingSnapshot,
     streamingItemKey,
     liveTurnStartMs,

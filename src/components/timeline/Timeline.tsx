@@ -326,6 +326,7 @@ export function Timeline(props: TimelineProps) {
     renderedThreadId,
     clockResets: session.clockResets,
     creating: () => Boolean(props.creating),
+    handoffPending: session.handoffPending,
     creatingError: () => props.creatingError,
     creatingStatus: () => props.creatingStatus,
     threadStatus: () => props.thread?.status,

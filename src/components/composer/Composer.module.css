@@ -11,6 +11,11 @@
   padding: var(--space-6) calc(var(--space-5) - var(--pad-card-frame)) var(--space-4);
 }
 
+.outer[data-anchored="top"] {
+  top: calc(0px - var(--space-6));
+  bottom: auto;
+}
+
 .outer::after {
   content: "";
   position: absolute;
@@ -453,7 +458,7 @@
   }
 }
 
-:global(#root[data-keyboard-open="true"]) .outer {
+:global(#root[data-keyboard-open="true"]) .outer:not([data-anchored="top"]) {
   bottom: calc(0px - var(--composer-drop));
 }
 

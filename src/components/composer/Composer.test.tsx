@@ -203,13 +203,15 @@ describe("Composer", () => {
     expect(press.defaultPrevented).toBe(true);
     start.click();
     await Promise.resolve();
-    const send = host.querySelector<HTMLButtonElement>('form button[type="submit"]')!;
+    const stop = host.querySelector<HTMLButtonElement>('button[aria-label="Stop thread"]')!;
+    const attach = host.querySelector<HTMLButtonElement>('button[aria-label="Attach files"]')!;
     expect([
       submit.mock.calls.length,
       textarea.disabled,
       document.activeElement === textarea,
-      isDisabled(send),
-    ]).toEqual([1, false, true, true]);
+      isDisabled(stop),
+      isDisabled(attach),
+    ]).toEqual([1, false, true, true, false]);
     const drag = Object.assign(new Event("dragover", { bubbles: true, cancelable: true }), {
       dataTransfer: { types: ["Files"], items: [], files: [], dropEffect: "none" },
     });
@@ -663,5 +665,113 @@ describe("Composer", () => {
     setLift(0);
     expect(animate).toHaveBeenCalledTimes(1);
     expect([column.style.transform, outer.dataset.lifted]).toEqual(["", undefined]);
+  });
+
+  it("top-anchors centered composers and glides from pre-submit top to post-clear dock top without downward drop", () => {
+    const animations: Array<{ keyframes: Keyframe[]; onfinish: (() => void) | null }> = [];
+    const animate = vi.fn((keyframes: Keyframe[]) => {
+      const anim = { keyframes, onfinish: null as (() => void) | null, cancel: vi.fn() };
+      animations.push(anim);
+      return anim;
+    });
+    vi.stubGlobal("CSS", { supports: () => false });
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      configurable: true,
+      value: animate,
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, "animate");
+    });
+
+    const pending = {
+      id: "ag-top-glide",
+      provider: "claude",
+      model: "haiku",
+      status: "initializing",
+      title: "Sea",
+      cwd: "/repo",
+      pendingPermissions: [],
+      labels: {},
+    } as unknown as RenAgent;
+    const [draft, setDraft] = createSignal<ComposerProps["newThread"]>(
+      newThreadDraft(() => new Promise<void>(() => {})),
+    );
+    const [thread, setThread] = createSignal<RenAgent | null>(null);
+    const [creating, setCreating] = createSignal(false);
+    const [anchor, setAnchor] = createSignal<{ top: number; lift: number } | null>({
+      top: 420,
+      lift: 290,
+    });
+    let arm: (() => void) | null = null;
+    host = document.createElement("div");
+    document.body.append(host);
+    const client = idle() as RenDaemonClient;
+    dispose = render(
+      () => (
+        <Composer
+          client={client}
+          dictationClient={client}
+          clientEpoch={1}
+          thread={thread()}
+          threads={thread() ? [thread()!] : []}
+          locations={[]}
+          unreadThreadIds={new Set()}
+          workingThreadIds={new Set()}
+          connState="connected"
+          optimistic={createOptimisticStore()}
+          creating={creating()}
+          newThread={draft()}
+          harnessCatalog={[]}
+          profiles={[]}
+          harnessPrefs={{}}
+          onHarnessSwitched={() => {}}
+          onHeightChange={() => {}}
+          centerAnchor={anchor()}
+          handleRef={(handle) => (arm = handle?.armLaunchGlide ?? null)}
+          onDictatingChange={() => {}}
+          onFocusChange={() => {}}
+          readSentPrompts={() => []}
+          onEngage={() => {}}
+        />
+      ),
+      host,
+    );
+    const outer = host.firstElementChild as HTMLElement;
+    const column = outer.firstElementChild as HTMLElement;
+    expect(outer.dataset.anchored).toBe("top");
+    expect(column.style.transform).toMatch(/^translate3d\(0(px)?, 420px, 0(px)?\)$/);
+
+    setAnchor({ top: 420, lift: 242 });
+    expect(column.style.transform).toMatch(/^translate3d\(0(px)?, 420px, 0(px)?\)$/);
+
+    let rectTop = 420;
+    let rectHeight = 174;
+    vi.spyOn(column, "getBoundingClientRect").mockImplementation(
+      () =>
+        ({
+          top: rectTop,
+          bottom: rectTop + rectHeight,
+          height: rectHeight,
+          left: 0,
+          right: 640,
+          width: 640,
+          x: 0,
+          y: rectTop,
+        }) as DOMRect,
+    );
+
+    arm!();
+    rectTop = 782;
+    rectHeight = 102;
+    batch(() => {
+      setDraft(null);
+      setThread(pending);
+      setCreating(true);
+      setAnchor(null);
+    });
+    expect(outer.dataset.anchored).toBeUndefined();
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(animations[0].keyframes[0]).toEqual({ transform: "translate3d(0, -362px, 0)" });
+    expect(animations[0].keyframes.at(-1)).toEqual({ transform: "translate3d(0, 0px, 0)" });
   });
 });

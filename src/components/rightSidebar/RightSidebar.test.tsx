@@ -92,6 +92,8 @@ function mount(
     instructions?: InstructionsStore;
     error?: () => string | null;
     worktreeBase?: DraftWorktreeBase;
+    pendingBranch?: string | null;
+    creating?: boolean;
     onAct?: (action: string) => void;
   } = {},
 ) {
@@ -134,6 +136,8 @@ function mount(
           activity={activity}
           sameWorktreeThreads={[]}
           worktreeBase={opts.worktreeBase}
+          pendingBranch={opts.pendingBranch}
+          creating={opts.creating}
           onSelectThread={() => {}}
           onOpenSubagent={(id) => opts.onAct?.(id)}
           onOpenGit={(tab) => opts.onAct?.(tab)}
@@ -355,6 +359,21 @@ describe("RightSidebar", () => {
     expect(files()).toBeUndefined();
     mount({ loc: { rawCwd: "" } });
     expect(files()).toBeUndefined();
+
+    const creatingActs: string[] = [];
+    mount({
+      creating: true,
+      pendingBranch: "Default branch",
+      loc: { rawCwd: "", branch: null },
+      onAct: (action) => creatingActs.push(action),
+    });
+    expect(files()?.getAttribute("aria-disabled")).toBe("true");
+    expect(section("Git")!.textContent).toContain("Default branch");
+    expect(section("Git")!.textContent).toContain("Changes");
+    expect(section("Git")!.textContent).toContain("Commits");
+    files()!.click();
+    for (const btn of section("Git")!.querySelectorAll("button")) btn.click();
+    expect(creatingActs).toEqual([]);
   });
 
   it("keeps instruction apply state scoped per thread and skips remote threads", async () => {

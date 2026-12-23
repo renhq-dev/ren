@@ -22,6 +22,7 @@ interface ThreadTitleMenuProps {
   sidebarState: SidebarState;
   actions: ThreadActionHandlers;
   onFindInThread: () => void;
+  interactive?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -69,7 +70,9 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
           <Show when={props.hostLabel}>
             {(host) => <AccountTag label={host()} class={styles.hostTag} />}
           </Show>
-          <ChevronDown size={14} strokeWidth={1.85} class={styles.chevron} aria-hidden="true" />
+          <Show when={props.interactive !== false}>
+            <ChevronDown size={14} strokeWidth={1.85} class={styles.chevron} aria-hidden="true" />
+          </Show>
         </>
       }
     >

@@ -146,13 +146,17 @@ describe("TopBar & TopChrome", () => {
 
     scene.setDraftOpen(false);
     scene.setPending(starting);
-    const titleSlot = host
-      .querySelector<HTMLElement>('button[aria-label="Actions for Ship the release"]')!
-      .closest("header > div:nth-child(2)") as HTMLElement & { inert: boolean };
+    const titleBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Ship the release"]',
+    )!;
+    const titleSlot = titleBtn.closest("header > div:nth-child(2)") as HTMLElement & {
+      inert: boolean;
+    };
     expect([
       host.querySelector('button[aria-label="Open right sidebar"]') === rightSidebarBtn,
       titleSlot.inert,
-    ]).toEqual([true, true]);
+      titleBtn.querySelector("svg"),
+    ]).toEqual([true, true, null]);
 
     scene.setSelected(starting);
     scene.setPending(null);
@@ -160,7 +164,8 @@ describe("TopBar & TopChrome", () => {
     expect([
       host.querySelector('button[aria-label="Open right sidebar"]') === rightSidebarBtn,
       titleSlot.inert,
-    ]).toEqual([true, false]);
+      titleBtn.querySelector("svg") !== null,
+    ]).toEqual([true, false, true]);
 
     host.querySelector<HTMLButtonElement>('button[aria-label="Open left sidebar"]')!.click();
     host.querySelector<HTMLButtonElement>('button[aria-label="Terminals"]')!.click();

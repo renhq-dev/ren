@@ -27,8 +27,10 @@ interface RightSidebarPanelProps {
 
 export function RightSidebarPanel(props: RightSidebarPanelProps) {
   const { details } = props;
+  const isDraft = () => props.newThreadOpen && !props.thread;
+  const creating = () => !isDraft() && !props.thread && Boolean(details.draft());
   const recent = createMemo(() => {
-    const draft = details.draft();
+    const draft = isDraft() ? details.draft() : null;
     return draft ? { project: draft.projectLabel, threads: props.recentThreads } : null;
   });
 
@@ -61,7 +63,9 @@ export function RightSidebarPanel(props: RightSidebarPanelProps) {
           activity={details.activity}
           held={props.held}
           sameWorktreeThreads={props.sameWorktreeThreads}
-          worktreeBase={details.draft()?.worktreeBase ?? null}
+          worktreeBase={isDraft() ? (details.draft()?.worktreeBase ?? null) : null}
+          pendingBranch={creating() ? (details.draft()?.worktreeBase?.value ?? null) : null}
+          creating={creating()}
           recent={recent()}
           docked
           onSelectThread={props.onSelectThread}

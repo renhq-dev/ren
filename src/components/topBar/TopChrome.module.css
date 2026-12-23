@@ -43,6 +43,23 @@
   gap: 0;
 }
 
+.mobileSlot {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  width: var(--button-lg);
+  opacity: 1;
+  transition:
+    width var(--dur-morph) var(--ease-out),
+    opacity var(--dur-fade) var(--ease-out);
+}
+
+.mobileSlot[data-state="closed"] {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .glass::before {
   content: "";
   position: absolute;
@@ -206,6 +223,7 @@
 @media (prefers-reduced-motion: reduce) {
   .glass::before,
   .glass::after,
+  .mobileSlot,
   .soloHidden,
   .glass > button,
   .glass > * > button {

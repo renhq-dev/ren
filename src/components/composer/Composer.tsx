@@ -77,7 +77,12 @@ import { ComposerAttachments } from "./ComposerAttachments";
 import { ComposerInput, type ComposerInputHandle } from "./ComposerInput";
 import { ComposerTransferBar } from "./ComposerTransferBar";
 import { measureDockHeight } from "./composerSizing";
-import { glidesToDock, glideToDock } from "../../lib/composer/composerStage";
+import {
+  glideDistance,
+  glidesToDock,
+  glideToDock,
+  type ComposerStageAnchor,
+} from "../../lib/composer/composerStage";
 import type { WaapiSpringHandle } from "../../lib/motion/spring";
 import { createComposerDictation } from "./composerDictation";
 import { ContextMeter } from "./ContextMeter";
@@ -151,6 +156,7 @@ export interface ComposerProps {
   hostLabel?: string | null;
   onHeightChange: (height: number) => void;
   centerLift?: number;
+  centerAnchor?: ComposerStageAnchor | null;
   handleRef?: (handle: ComposerHandle | null) => void;
   onDictatingChange: (active: boolean) => void;
   onFocusChange: (focused: boolean) => void;
@@ -400,7 +406,7 @@ export function Composer(props: ComposerProps) {
 
   const contextOpen = createMemo(() => openMenu() === "context");
   const setPickerOpen = (menu: PickerMenuId, open: boolean) => {
-    if (open && held()) return;
+    if (open && (held() || isCreating())) return;
     setOpenMenu((current) => (open ? menu : current === menu ? null : current));
   };
 
@@ -431,7 +437,20 @@ export function Composer(props: ComposerProps) {
     });
   });
 
-  const centerLift = createMemo(() => Math.max(0, Math.round(props.centerLift ?? 0)));
+  const anchoredTop = createMemo<number | null>(() => {
+    const anchor = props.centerAnchor;
+    return anchor && anchor.lift > 0 ? Math.round(anchor.top) : null;
+  });
+  const centerLift = createMemo(() =>
+    Math.max(0, Math.round(props.centerAnchor?.lift ?? props.centerLift ?? 0)),
+  );
+  const isLifted = createMemo(() => centerLift() > 0);
+  const columnTransform = createMemo(() => {
+    const top = anchoredTop();
+    if (top !== null) return `translate3d(0, ${top}px, 0)`;
+    const lift = centerLift();
+    return lift > 0 ? `translate3d(0, ${-lift}px, 0)` : undefined;
+  });
   const [gliding, setGliding] = createSignal(false);
   let glide: WaapiSpringHandle | null = null;
   const endGlide = () => {
@@ -440,18 +459,32 @@ export function Composer(props: ComposerProps) {
     setGliding(false);
   };
   let launchArmed = false;
+  let launchTop: number | null = null;
+  let lastLift = 0;
+  createEffect(() => {
+    const lift = centerLift();
+    if (lift > 0) lastLift = lift;
+  });
   createEffect(
-    on(centerLift, (next, previous) => {
+    on(isLifted, (next, previous) => {
       const launching = launchArmed;
+      const fromTop = launchTop;
       launchArmed = false;
+      launchTop = null;
       endGlide();
       const el = untrack(columnEl);
-      const from = previous ?? 0;
-      const glides = Boolean(el) && glidesToDock(from, next, launching);
-      if (next > 0 !== from > 0) retargetFlight(glides);
+      const wasLifted = Boolean(previous);
+      const from = wasLifted ? lastLift : 0;
+      const to = next ? untrack(centerLift) : 0;
+      const glides = Boolean(el) && glidesToDock(from, to, launching);
+      if (next !== wasLifted) retargetFlight(glides);
       if (!el || !glides) return;
+      const rect = el.getBoundingClientRect();
+      const dockedTop = rect.height > 0 ? rect.top : null;
+      const distance = glideDistance(fromTop, dockedTop, from);
+      if (distance <= 0) return;
       setGliding(true);
-      glide = glideToDock(el, from, {
+      glide = glideToDock(el, distance, {
         reducedMotion: prefersReducedMotion,
         onRest: () => {
           glide = null;
@@ -657,6 +690,8 @@ export function Composer(props: ComposerProps) {
       restoreMessage,
       armLaunchGlide: () => {
         launchArmed = true;
+        const rect = untrack(columnEl)?.getBoundingClientRect();
+        launchTop = rect && rect.height > 0 ? rect.top : null;
       },
       flushHeight,
     }),
@@ -669,7 +704,8 @@ export function Composer(props: ComposerProps) {
         class={styles.outer}
         data-host-id={props.hostId ?? ""}
         data-prompt-pending={promptPending() ? "true" : undefined}
-        data-lifted={centerLift() > 0 || gliding() ? "true" : undefined}
+        data-lifted={isLifted() || gliding() ? "true" : undefined}
+        data-anchored={anchoredTop() !== null ? "top" : undefined}
         on:click={blockWhileHeld}
         on:submit={blockWhileHeld}
         on:beforeinput={blockWhileHeld}
@@ -682,7 +718,7 @@ export function Composer(props: ComposerProps) {
         <div
           class={styles.column}
           style={{
-            transform: centerLift() > 0 ? `translate3d(0, ${-centerLift()}px, 0)` : undefined,
+            transform: columnTransform(),
           }}
           ref={(el) => {
             setColumnEl(el);
@@ -837,8 +873,10 @@ export function Composer(props: ComposerProps) {
                     size="lg"
                     icon
                     class={styles.attachBtn}
-                    disabled={inputLocked() || isCreating()}
-                    onClick={() => fileInputEl?.click()}
+                    disabled={inputLocked()}
+                    onClick={() => {
+                      if (!isCreating()) fileInputEl?.click();
+                    }}
                     aria-label="Attach files"
                     data-tooltip="Attach files"
                   >
@@ -858,7 +896,7 @@ export function Composer(props: ComposerProps) {
                     value={settings.selection().modelId}
                     onSelectModel={settings.pickModel}
                     onSelectProfile={settings.pickProfile}
-                    disabled={isCreating() || isHostOffline()}
+                    disabled={isHostOffline()}
                     open={openMenu() === "model"}
                     onOpenChange={(v) => setPickerOpen("model", v)}
                   />
@@ -867,7 +905,7 @@ export function Composer(props: ComposerProps) {
                     value={settings.reasoningId()}
                     applying={settings.applyingReasoning()}
                     onChange={settings.pickReasoning}
-                    disabled={isCreating() || isHostOffline()}
+                    disabled={isHostOffline()}
                     open={openMenu() === "reasoning"}
                     onOpenChange={(v) => setPickerOpen("reasoning", v)}
                   />
@@ -879,7 +917,7 @@ export function Composer(props: ComposerProps) {
                     currentPermissionId={settings.currentPermissionId()}
                     note={describeLooserPermissions(settings.pendingHarnessSwitch())}
                     onChange={settings.pickPermissions}
-                    disabled={isCreating() || isHostOffline()}
+                    disabled={isHostOffline()}
                     open={openMenu() === "permissions"}
                     onOpenChange={(v) => setPickerOpen("permissions", v)}
                   />
@@ -894,7 +932,7 @@ export function Composer(props: ComposerProps) {
                         onChange={settings.pickOptions}
                         pending={settings.optionsPending()}
                         applying={settings.applyingOptions()}
-                        disabled={isCreating() || isHostOffline()}
+                        disabled={isHostOffline()}
                         openKey={openMenu()?.startsWith("option:") ? openMenu()!.slice(7) : null}
                         onOpenChange={(key, v) => setPickerOpen(`option:${key}`, v)}
                       />
@@ -908,7 +946,7 @@ export function Composer(props: ComposerProps) {
                       onChange={settings.pickOptions}
                       pending={settings.optionsPending()}
                       applying={settings.applyingOptions()}
-                      disabled={isCreating() || isHostOffline()}
+                      disabled={isHostOffline()}
                       open={openMenu() === "options"}
                       onOpenChange={(v) => setPickerOpen("options", v)}
                     />
@@ -994,7 +1032,7 @@ export function Composer(props: ComposerProps) {
                   </Show>
 
                   <Show
-                    when={isRunning() && !drafts.hasContent()}
+                    when={(isRunning() || isCreatePending()) && !drafts.hasContent()}
                     fallback={
                       <Button
                         type="submit"
@@ -1042,11 +1080,11 @@ export function Composer(props: ComposerProps) {
                       variant="danger"
                       size="lg"
                       icon
-                      disabled={isOffline() || !props.client || stopping()}
+                      disabled={isOffline() || !props.client || stopping() || isCreatePending()}
                       pending={stopSlow()}
                       onClick={stopThread}
                       aria-label="Stop thread"
-                      data-tooltip="Stop"
+                      data-tooltip={isCreatePending() ? "Starting thread" : "Stop"}
                     >
                       <Square size={14} fill="currentColor" strokeWidth={0} />
                     </Button>

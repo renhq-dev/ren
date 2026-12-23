@@ -1,5 +1,9 @@
 import { createEffect, createMemo, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
-import { ghostExit, measureComposerLift } from "../../lib/composer/composerStage";
+import {
+  ghostExit,
+  measureComposerAnchor,
+  type ComposerStageAnchor,
+} from "../../lib/composer/composerStage";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
 import { attachScrollFade, SCROLL_FADE_LG } from "../../lib/motion/scrollFade";
 import styles from "./NewThreadCanvas.module.css";
@@ -16,6 +20,7 @@ interface NewThreadCanvasProps {
   hostSwitchable?: boolean;
   centered?: boolean;
   onLift?: (lift: number) => void;
+  onAnchor?: (anchor: ComposerStageAnchor | null) => void;
   exitRef?: (exit: (() => void) | null) => void;
 }
 
@@ -28,10 +33,15 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
   let belowEl: HTMLDivElement | undefined;
   const centered = createMemo(() => Boolean(props.centered) && !props.noHarnesses);
 
-  const syncLift = () => props.onLift?.(centered() ? measureComposerLift(canvasEl, slotEl) : 0);
+  const syncLift = () => {
+    const anchor = centered() ? measureComposerAnchor(canvasEl, slotEl, props.bottomInset) : null;
+    props.onAnchor?.(anchor);
+    props.onLift?.(anchor?.lift ?? 0);
+  };
 
   const measure = () => {
-    if (centered() && canvasEl && slotEl) {
+    if (!centered()) return;
+    if (canvasEl && slotEl) {
       canvasEl.scrollTop += Math.max(
         0,
         slotEl.getBoundingClientRect().bottom - canvasEl.getBoundingClientRect().bottom,
@@ -52,19 +62,24 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
 
   createEffect(() => {
     void props.bottomInset;
-    measure();
+    if (centered()) measure();
   });
 
-  const ro = new ResizeObserver(measure);
-  const watch = (el: HTMLElement) => {
-    ro.observe(el);
-    onCleanup(() => ro.unobserve(el));
-  };
+  createEffect(() => {
+    if (!centered()) {
+      props.onAnchor?.(null);
+      props.onLift?.(0);
+      return;
+    }
+    const ro = new ResizeObserver(measure);
+    for (const el of [canvasEl, innerEl, slotEl, belowEl]) if (el) ro.observe(el);
+    untrack(measure);
+    onCleanup(() => ro.disconnect());
+  });
 
   onMount(() => {
     lingeringGhost?.();
     lingeringGhost = null;
-    for (const el of [canvasEl, innerEl, belowEl]) if (el) watch(el);
   });
 
   const exit = () => {
@@ -76,8 +91,8 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
   untrack(() => props.exitRef?.(exit));
 
   onCleanup(() => {
-    ro.disconnect();
     props.exitRef?.(null);
+    props.onAnchor?.(null);
     props.onLift?.(0);
   });
 
@@ -132,7 +147,6 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
         <div
           ref={(el) => {
             slotEl = el;
-            watch(el);
           }}
           class={styles.slot}
           data-composer-slot=""

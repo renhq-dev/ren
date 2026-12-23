@@ -216,8 +216,16 @@ function UserMessageRow(props: {
         timestamp={item().timestamp}
         onRewind={rewind()}
         rewindBlocked={props.row.rewindBlocked}
+        reserveRewind={
+          Boolean(
+            props.row.onRewind &&
+            (props.row.rewindModes?.length ?? 0) > 0 &&
+            item().messageId?.trim(),
+          ) && !rewind()
+        }
         onFork={props.forkAction()}
         forkBlocked={props.row.forkBlocked}
+        reserveFork={Boolean(props.row.onFork) && !props.forkAction()}
         fork={props.fork}
       />
     </div>

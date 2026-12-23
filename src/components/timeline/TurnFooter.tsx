@@ -21,8 +21,10 @@ interface TurnFooterProps {
   durationMs?: number;
   onRewind?: () => void;
   rewindBlocked?: string | null;
+  reserveRewind?: boolean;
   onFork?: () => Promise<void>;
   forkBlocked?: string | null;
+  reserveFork?: boolean;
   arrive?: boolean;
   fork?: ForkRun;
 }
@@ -92,7 +94,14 @@ export function TurnFooter(props: TurnFooterProps) {
   );
 
   const renderForkBtn = () => (
-    <Show when={props.onFork}>
+    <Show
+      when={props.onFork}
+      fallback={
+        <Show when={props.reserveFork}>
+          <span class={styles.actionReserve} aria-hidden="true" />
+        </Show>
+      }
+    >
       {(onFork) => <ForkButton blocked={props.forkBlocked} run={fork} onFork={() => onFork()()} />}
     </Show>
   );
@@ -151,7 +160,14 @@ export function TurnFooter(props: TurnFooterProps) {
         }
       >
         {renderMeta()}
-        <Show when={props.onRewind}>
+        <Show
+          when={props.onRewind}
+          fallback={
+            <Show when={props.reserveRewind}>
+              <span class={styles.actionReserve} aria-hidden="true" />
+            </Show>
+          }
+        >
           {(onRewind) => (
             <Button
               icon

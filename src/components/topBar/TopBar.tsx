@@ -1,7 +1,9 @@
 import { createMemo, Show, type JSX } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { TopBar as TopBarSlots } from "../../lib/shell/layout";
+import { createEnterPhase } from "../../lib/interaction/dialog";
 import { glassSheen } from "../../lib/motion/glassSheen";
+import { createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { bindWheelPassthrough } from "../../lib/platform/wheelPassthrough";
 import type { ReturnTarget } from "../../lib/threads/returnTarget";
@@ -53,6 +55,13 @@ export function TopBar(props: TopBarProps) {
   const showRightSidebarControl = createMemo(
     () => props.hasRightSidebarContent || layout.rightSidebarDockable(),
   );
+  const titlePending = () => !props.thread && Boolean(props.pendingThread);
+  const newThreadBtn = createPresence(() => !props.newThreadOpen, PRESENCE_EXIT_MS);
+  const newThreadBtnOpen = createEnterPhase({
+    mounted: newThreadBtn.mounted,
+    visible: newThreadBtn.visible,
+    immediate: () => !newThreadBtn.animated(),
+  });
 
   return (
     <Show when={props.bar}>
@@ -81,17 +90,20 @@ export function TopBar(props: TopBarProps) {
               >
                 <div ref={glassSheen} class={`${chrome.glass} ${chrome.joined}`} data-collapsed="">
                   <LeftSidebarToggleButton layout={layout} open={layout.leftSidebarVisible()} />
-                  <Show when={!props.newThreadOpen}>
-                    <NewThreadButton navigation={navigation} />
+                  <Show when={newThreadBtn.mounted()}>
+                    <span
+                      class={chrome.mobileSlot}
+                      data-state={newThreadBtnOpen() ? "open" : "closed"}
+                      inert={newThreadBtn.exiting()}
+                    >
+                      <NewThreadButton navigation={navigation} />
+                    </span>
                   </Show>
                 </div>
               </Show>
             </Show>
           </div>
-          <div
-            class={styles.barTitle}
-            inert={props.held || (!props.thread && Boolean(props.pendingThread))}
-          >
+          <div class={styles.barTitle} inert={props.held || titlePending()}>
             <Show
               when={bar().title ? (props.thread ?? props.pendingThread) : null}
               fallback={props.notice}
@@ -105,6 +117,7 @@ export function TopBar(props: TopBarProps) {
                   sidebarState={props.sidebarState}
                   actions={props.threadActions}
                   onFindInThread={props.onFindInThread}
+                  interactive={!titlePending()}
                   open={layout.barPopover() === "title"}
                   onOpenChange={(open) => layout.setBarPopoverOpen("title", open)}
                 />
@@ -151,6 +164,7 @@ export function TopBar(props: TopBarProps) {
                       navigation={navigation}
                       details={details}
                       held={props.held}
+                      newThreadOpen={props.newThreadOpen}
                       onOpenSubagent={props.onOpenSubagent}
                       onOpenGit={props.onOpenGit}
                       onOpenFiles={props.onOpenFiles}

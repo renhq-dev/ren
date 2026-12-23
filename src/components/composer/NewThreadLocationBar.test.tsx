@@ -658,4 +658,23 @@ describe("NewThreadLocationBar", () => {
     openTarget();
     await vi.waitFor(() => expect(document.querySelector('[data-field="path"]')).toBeTruthy());
   });
+
+  it("never injects desktop SectionHeaders or browsed highlights while the mobile sheet is exiting", async () => {
+    vi.useFakeTimers();
+    mount({ kind: "workspace", workspaceId: "root", projectId: "ren" }, { isMobile: true });
+    openTarget();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(picker()).not.toBeNull();
+    expect(locationsTitle()).not.toContain("Location in ren");
+
+    row("New worktree").click();
+    await Promise.resolve();
+    expect(picker()).not.toBeNull();
+    expect(locationsTitle()).not.toContain("Location in ren");
+    expect(picker()!.querySelectorAll("[data-browsed='true']")).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(picker()).toBeNull();
+    vi.useRealTimers();
+  });
 });

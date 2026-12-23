@@ -153,4 +153,93 @@ describe("Timeline new-thread handoff", () => {
     expect(found?.textContent).toContain("Working…");
     expect(found?.hasAttribute("data-arrive")).toBe(false);
   });
+
+  it("holds the status row continuously across creating→load handoff even when the thread is already idle before fetchTail settles", async () => {
+    const tail = Promise.withResolvers<unknown>();
+    const slowClient = {
+      agents: {
+        ref: () => ({
+          timeline: {
+            subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
+            refetch: () => tail.promise,
+          },
+        }),
+      },
+    } as unknown as RenDaemonClient;
+    const optimistic = createOptimisticStore();
+    optimistic.startSend({
+      id: "c3",
+      threadId: "t3",
+      startWorking: false,
+      item: toTimelineItem(
+        { type: "user_message", text: "Fast reply prompt", clientMessageId: "c3" },
+        "user:c3",
+      ),
+    });
+    const [creating, setCreating] = createSignal(true);
+    const [status, setStatus] = createSignal<RenAgent["status"]>("initializing");
+    dispose = render(
+      () => (
+        <Timeline
+          client={slowClient}
+          threadId="t3"
+          thread={{ status: status() } as RenAgent}
+          creating={creating()}
+          creatingStatus={creating() ? "Creating worktree…" : null}
+          optimistic={optimistic}
+          connState="connected"
+          bottomInset={0}
+          searchOpen={false}
+          onCloseSearch={() => {}}
+          isMobile={false}
+          refresh={null}
+          historyDiverged={false}
+          onDismissHistoryDiverged={() => {}}
+          onRewind={() => Promise.resolve()}
+          onFork={() => Promise.resolve()}
+        />
+      ),
+      host,
+    );
+    const row = await vi.waitFor(() => {
+      const found = host.querySelector<HTMLElement>("[data-steps-group]");
+      expect(found?.textContent).toContain("Creating worktree…");
+      return found!;
+    });
+
+    setCreating(false);
+    setStatus("idle");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(host.querySelector("[data-steps-group]")).toBe(row);
+
+    tail.resolve({
+      epoch: "e1",
+      entries: [
+        {
+          seqStart: 1,
+          seqEnd: 1,
+          timestamp: "2026-12-19T10:00:00.000Z",
+          item: {
+            type: "user_message",
+            text: "Fast reply prompt",
+            messageId: "u3",
+            clientMessageId: "c3",
+          },
+        },
+        {
+          seqStart: 2,
+          seqEnd: 2,
+          timestamp: "2026-12-19T10:00:01.000Z",
+          item: { type: "assistant_message", text: "Done." },
+        },
+      ],
+      window: { maxSeq: 2 },
+      startCursor: { epoch: "e1", seq: 1 },
+      hasOlder: false,
+      agent: { status: "idle" },
+    });
+    await vi.waitFor(() => expect(host.textContent).toContain("Done."));
+    expect(host.querySelector("[data-steps-group]")).toBeNull();
+  });
 });

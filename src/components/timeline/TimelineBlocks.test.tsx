@@ -171,4 +171,52 @@ describe("TimelineBlocks", () => {
     dispose = mountOnce();
     expect(header().getAttribute("aria-expanded")).toBe("true");
   });
+
+  it("reserves TurnFooter action slots on optimistic user messages so confirmation swaps buttons in place", () => {
+    const [item, setItem] = createSignal(
+      toTimelineItem(
+        { type: "user_message", text: "Hello", messageId: "m1", clientMessageId: "m1" },
+        "user:m1",
+        "2026-12-24T00:00:00.000Z",
+      ),
+    );
+    dispose = render(
+      () => (
+        <TimelineBlocks
+          {...baseProps}
+          blocks={[
+            { kind: "item", key: "user:m1", item: item(), isTurnEnd: false, isTurnStart: false },
+          ]}
+          renderedId="t1"
+          clientThreadId="t1"
+          rewindModes={["conversation"]}
+          onRewind={() => {}}
+          onFork={() => Promise.resolve()}
+        />
+      ),
+      document.body,
+    );
+    const footer = () =>
+      document.body.querySelector<HTMLElement>("[data-user-message] > :last-child")!;
+    const directReserves = () =>
+      [...footer().children].filter((el) => el.getAttribute("aria-hidden") === "true");
+    const optimisticSlots = [...footer().children];
+    expect(optimisticSlots).toHaveLength(4);
+    expect(directReserves()).toHaveLength(2);
+    expect(footer().querySelector('button[aria-label="Fork from here"]')).toBeNull();
+    expect(footer().querySelector('button[aria-label="Rewind to here"]')).toBeNull();
+
+    setItem(
+      toTimelineItem(
+        { type: "user_message", text: "Hello", messageId: "m1", clientMessageId: "m1" },
+        "e1:1",
+        "2026-12-24T00:00:00.000Z",
+        { epoch: "e1", seqStart: 1, seqEnd: 1 },
+      ),
+    );
+    expect([...footer().children]).toHaveLength(4);
+    expect(directReserves()).toHaveLength(0);
+    expect(footer().querySelector('button[aria-label="Fork from here"]')).not.toBeNull();
+    expect(footer().querySelector('button[aria-label="Rewind to here"]')).not.toBeNull();
+  });
 });

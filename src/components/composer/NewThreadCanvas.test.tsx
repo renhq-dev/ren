@@ -112,4 +112,53 @@ describe("NewThreadCanvas", () => {
     expect(root.querySelector("[data-harness-setup]")).not.toBeNull();
     expect(root.querySelector("[data-selector]")).toBeNull();
   });
+
+  it("never constructs or retains a ResizeObserver while not centered", () => {
+    const created: { observed: Element[]; disconnected: boolean }[] = [];
+    class SpyRO {
+      observed: Element[] = [];
+      disconnected = false;
+      constructor() {
+        created.push(this);
+      }
+      observe(el: Element) {
+        this.observed.push(el);
+      }
+      unobserve() {}
+      disconnect() {
+        this.disconnected = true;
+      }
+    }
+    vi.stubGlobal("ResizeObserver", SpyRO);
+
+    const [centered, setCentered] = createSignal(false);
+    const [bottomInset, setBottomInset] = createSignal(118);
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(
+      () => (
+        <NewThreadCanvas
+          bottomInset={bottomInset()}
+          centered={centered()}
+          noHarnesses={false}
+          selector={<div data-selector />}
+        />
+      ),
+      root,
+    );
+    const stageObservers = () => created.filter((ro) => ro.observed.length > 1);
+    expect(stageObservers()).toHaveLength(0);
+
+    setCentered(true);
+    expect(stageObservers()).toHaveLength(1);
+    expect(stageObservers()[0].disconnected).toBe(false);
+
+    setBottomInset(142);
+    setBottomInset(190);
+    expect(stageObservers()).toHaveLength(1);
+    expect(stageObservers()[0].disconnected).toBe(false);
+
+    setCentered(false);
+    expect(stageObservers()[0].disconnected).toBe(true);
+  });
 });

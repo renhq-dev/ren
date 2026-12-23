@@ -138,6 +138,7 @@ export function TopChrome(props: TopChromeProps) {
           navigation={navigation}
           details={details}
           held={props.held}
+          newThreadOpen={props.newThreadOpen}
           onOpenSubagent={props.onOpenSubagent}
           onOpenGit={props.onOpenGit}
           onOpenFiles={props.onOpenFiles}

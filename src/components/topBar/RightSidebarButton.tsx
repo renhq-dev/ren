@@ -19,6 +19,7 @@ interface RightSidebarButtonProps {
   thread: RenAgent | null;
   details: StageDetails;
   held: boolean;
+  newThreadOpen?: boolean;
   recentThreads: readonly SidebarNode[];
   sameWorktreeThreads: readonly SidebarNode[];
   onToggle?: (e: MouseEvent) => void;
@@ -32,8 +33,10 @@ function RightSidebarPopover(
   props: RightSidebarButtonProps & { getTrigger: () => HTMLElement | null },
 ) {
   const { details } = props;
+  const isDraft = () => Boolean(props.newThreadOpen) && !props.thread;
+  const creating = () => !isDraft() && !props.thread && Boolean(details.draft());
   const recent = createMemo(() => {
-    const draft = details.draft();
+    const draft = isDraft() ? details.draft() : null;
     return draft ? { project: draft.projectLabel, threads: props.recentThreads } : null;
   });
   const openDialog = (open: (returnFocusEl: HTMLElement | null) => void) =>
@@ -56,7 +59,9 @@ function RightSidebarPopover(
         activity={details.activity}
         held={props.held}
         sameWorktreeThreads={props.sameWorktreeThreads}
-        worktreeBase={details.draft()?.worktreeBase ?? null}
+        worktreeBase={isDraft() ? (details.draft()?.worktreeBase ?? null) : null}
+        pendingBranch={creating() ? (details.draft()?.worktreeBase?.value ?? null) : null}
+        creating={creating()}
         recent={recent()}
         onSelectThread={(id) => props.navigation.selectThread(id)}
         onOpenSubagent={(id) => openDialog((el) => props.onOpenSubagent(id, el))}

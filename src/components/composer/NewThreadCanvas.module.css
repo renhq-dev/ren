@@ -6,7 +6,7 @@
   flex-direction: column;
   align-items: center;
   padding: calc(var(--space-2) + var(--bar-inset, 0px)) var(--space-5)
-    calc(var(--canvas-bottom-inset, 108px) + var(--space-4));
+    calc(min(var(--canvas-bottom-inset, 108px), 108px) + var(--space-4));
 }
 
 .canvas::before {
@@ -28,8 +28,12 @@
   margin-top: var(--space-6);
 }
 
+.canvas:not([data-centered]) .below {
+  min-height: max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px));
+}
+
 .canvas[data-centered] .below {
-  min-height: 0;
+  min-height: max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px));
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -37,10 +41,11 @@
 }
 
 .canvas[data-centered] .below:has(> *) {
-  min-height: 120px;
+  min-height: max(120px, calc(var(--canvas-bottom-inset, 108px) - 108px));
 }
 
 .canvas[data-centered] .below > * {
+  margin-top: calc(var(--space-6) + max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px)));
   margin-bottom: var(--space-4);
 }
 
@@ -57,7 +62,7 @@
 .slot {
   flex-shrink: 0;
   width: 100%;
-  height: calc(var(--canvas-bottom-inset, 108px) - var(--composer-drop, 0px));
+  height: calc(min(var(--canvas-bottom-inset, 108px), 108px) - var(--composer-drop, 0px));
   margin-top: var(--gap-section);
   pointer-events: none;
 }
@@ -66,8 +71,8 @@
   z-index: 0;
   pointer-events: none;
   animation:
-    canvas-ghost-fade var(--dur-exit) var(--ease-exit) forwards,
-    canvas-ghost-rise var(--dur-exit) var(--ease-out) forwards;
+    canvas-ghost-fade var(--dur-tooltip-out) var(--ease-exit) forwards,
+    canvas-ghost-rise var(--dur-tooltip-out) var(--ease-out) forwards;
 }
 
 @keyframes canvas-ghost-fade {
@@ -84,14 +89,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ghost {
-    animation: canvas-ghost-fade var(--dur-exit) var(--ease-exit) forwards;
+    animation: canvas-ghost-fade var(--dur-tooltip-out) var(--ease-exit) forwards;
   }
 }
 
 :global(#root[data-keyboard-open="true"]) .canvas:not([data-centered]) {
   padding-top: calc(var(--space-2) + var(--bar-inset, 0px));
   padding-bottom: calc(
-    var(--canvas-bottom-inset, 108px) - var(--composer-lift, 0px) + var(--space-2)
+    min(var(--canvas-bottom-inset, 108px), 108px) - var(--composer-lift, 0px) + var(--space-2)
   );
 }
 

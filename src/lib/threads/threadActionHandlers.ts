@@ -113,6 +113,7 @@ export function createThreadActionHandlers(options: ThreadActionHandlersOptions)
 
   return {
     handlers,
+    withSidebarFlip,
     registerSidebarFlip: (flip: SidebarFlip | null) => {
       sidebarFlip = flip;
     },

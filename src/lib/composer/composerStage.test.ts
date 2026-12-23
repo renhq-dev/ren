@@ -1,9 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeAnimatable } from "../../test/waapi";
-import { composerLift, glidesToDock, glideToDock, measureComposerLift } from "./composerStage";
+import {
+  composerLift,
+  composerStageAnchor,
+  ghostExit,
+  glideDistance,
+  glidesToDock,
+  glideToDock,
+  measureComposerAnchor,
+  measureComposerLift,
+} from "./composerStage";
 
-const box = (bottom: number, shown = true) => ({
-  getBoundingClientRect: () => ({ bottom }),
+const box = (bottom: number, shown = true, top = bottom - 108) => ({
+  getBoundingClientRect: () => ({ top, bottom }),
   getClientRects: () => ({ length: shown ? 1 : 0 }),
 });
 
@@ -49,5 +58,62 @@ describe("composer stage", () => {
     glideToDock(reduced, 300, { reducedMotion: () => true, onRest: reducedRest });
     expect(reduced.animations).toHaveLength(0);
     expect(reducedRest).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps top anchor fixed across multi-line growth while room remains below and drops to docked when touching dock", () => {
+    const line1 = composerStageAnchor(0, 900, 420, 528, 118);
+    const line2 = composerStageAnchor(0, 900, 420, 528, 142);
+    const line4 = composerStageAnchor(0, 900, 420, 528, 190);
+    expect(line1).toEqual({ top: 420, lift: 362 });
+    expect(line2).toEqual({ top: 420, lift: 338 });
+    expect(line4).toEqual({ top: 420, lift: 290 });
+    expect(composerStageAnchor(0, 900, 420, 528, 480)).toBeNull();
+    expect(measureComposerAnchor(box(900, true, 0), box(528, true, 420), 142)).toEqual({
+      top: 420,
+      lift: 338,
+    });
+    expect(measureComposerAnchor(box(900, true, 0), box(528, false, 420), 142)).toBeNull();
+    expect(glideDistance(420, 782, 290)).toBe(362);
+    expect(glideDistance(null, 782, 290)).toBe(290);
+    expect(glideDistance(420, null, 290)).toBe(290);
+  });
+
+  it("removes ghostExit clones on animationend and falls back cleanly on timeout", () => {
+    vi.useFakeTimers();
+    const listeners = new Map<string, Set<(e: { target: unknown }) => void>>();
+    const removed: unknown[] = [];
+    const appended: unknown[] = [];
+    const ghost = {
+      style: {} as Record<string, string>,
+      classList: { add: vi.fn() },
+      setAttribute: vi.fn(),
+      addEventListener: (type: string, fn: (e: { target: unknown }) => void) => {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type)!.add(fn);
+      },
+      removeEventListener: (type: string, fn: (e: { target: unknown }) => void) => {
+        listeners.get(type)?.delete(fn);
+      },
+      remove: () => removed.push(ghost),
+    };
+    const source = {
+      getBoundingClientRect: () => ({ left: 10, top: 20, width: 300 }),
+      cloneNode: () => ghost,
+    } as unknown as HTMLElement;
+    const host = {
+      getBoundingClientRect: () => ({ left: 0, top: 0 }),
+      append: (el: unknown) => appended.push(el),
+    } as unknown as HTMLElement;
+    vi.stubGlobal("window", { setTimeout, clearTimeout });
+
+    ghostExit(source, host, "ghost");
+    expect(appended).toHaveLength(1);
+    for (const fn of listeners.get("animationend") ?? []) fn({ target: {} });
+    expect(removed).toHaveLength(0);
+    for (const fn of listeners.get("animationend") ?? []) fn({ target: ghost });
+    expect(removed).toHaveLength(1);
+    vi.advanceTimersByTime(500);
+    expect(removed).toHaveLength(1);
+    vi.useRealTimers();
   });
 });

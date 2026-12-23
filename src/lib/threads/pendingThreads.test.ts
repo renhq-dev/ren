@@ -2,6 +2,7 @@ import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
+import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import {
   buildPendingThreadPreview,
   createPendingThreadsOverlay,
@@ -43,8 +44,13 @@ describe("pendingThreads & draft storage", () => {
       hasMeaningfulNewThreadDraft({ text: "" }, 1),
     ]).toEqual([false, true]);
     expect(derivePendingThreadTitle("  Fix   composer\nsecond  ")).toBe("Fix composer");
+    expect(derivePendingThreadTitle("\n\n  First   content\tline \nsecond")).toBe(
+      "First content line",
+    );
     expect(derivePendingThreadTitle("   ")).toBe("New thread");
-    expect(derivePendingThreadTitle("a".repeat(80))).toBe(`${"a".repeat(59)}…`);
+    const longPrompt = `${"a".repeat(55)}   ${"b".repeat(20)}`;
+    expect(derivePendingThreadTitle(longPrompt)).toBe(deriveProvisionalAgentTitle(longPrompt));
+    expect(derivePendingThreadTitle("a".repeat(80))).toBe("a".repeat(60));
 
     const primary = buildNewThreadCatalog(
       [

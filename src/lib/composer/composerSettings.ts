@@ -265,6 +265,7 @@ export function createComposerSettings(input: {
   };
 
   const pickReasoning = (nextReasoningId: string) => {
+    if (!input.draft() && input.creating()) return;
     if (nextReasoningId === (pendingLive().reasoningId ?? reasoningId())) return;
     const draft = input.draft();
     if (draft) draft.onReasoningChange(nextReasoningId);
@@ -278,6 +279,7 @@ export function createComposerSettings(input: {
   };
 
   const pickPermissions = (nextPermissionId: string) => {
+    if (!input.draft() && input.creating()) return;
     if (nextPermissionId === (pendingLive().permissionId ?? selection().permissionId)) return;
     const draft = input.draft();
     if (draft) draft.onPermissionsChange(nextPermissionId);
@@ -291,6 +293,7 @@ export function createComposerSettings(input: {
   };
 
   const pickOptions = (patch: OptionValues) => {
+    if (!input.draft() && input.creating()) return;
     const thread = input.thread();
     if (usesDraftOptions()) draftOptions.edit(patch);
     else if (thread) {
@@ -339,6 +342,7 @@ export function createComposerSettings(input: {
 
   const pickModel = (targetHarness: string | null, modelId: string) => {
     const draft = input.draft();
+    if (!draft && input.creating()) return;
     if (draft) {
       if (targetHarness !== draft.provider || modelId !== draft.modelId) {
         draft.onModelChange(targetHarness, modelId);
@@ -360,6 +364,7 @@ export function createComposerSettings(input: {
 
   const pickProfile = (profile: Profile) => {
     const draft = input.draft();
+    if (!draft && input.creating()) return;
     if (draft) {
       draft.onApplyProfile(profile);
       return;

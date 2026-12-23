@@ -84,6 +84,8 @@ interface RightSidebarProps {
   activity: ThreadActivityStore;
   sameWorktreeThreads: readonly SidebarNode[];
   worktreeBase?: DraftWorktreeBase | null;
+  pendingBranch?: string | null;
+  creating?: boolean;
   recent?: { project: string; threads: readonly SidebarNode[] } | null;
   docked?: boolean;
   held?: boolean;
@@ -144,6 +146,7 @@ interface GitRowProps {
   tooltip: string;
   meta?: JSX.Element;
   metaText?: string;
+  disabled?: boolean;
   onClick: () => void;
 }
 
@@ -152,8 +155,11 @@ function GitRow(props: GitRowProps) {
     <button
       type="button"
       class={styles.navRow}
+      aria-disabled={props.disabled ? "true" : undefined}
       data-tooltip={props.tooltip}
-      onClick={() => props.onClick()}
+      onClick={() => {
+        if (!props.disabled) props.onClick();
+      }}
     >
       <span class={styles.gitLead}>
         <Dynamic
@@ -508,30 +514,32 @@ export function RightSidebar(props: RightSidebarProps) {
                   </MetaRow>
                 )}
               </Show>
-              <Show when={!props.worktreeBase && info().rawCwd.trim()}>
-                {(path) => (
-                  <button
-                    type="button"
-                    class={styles.navRow}
-                    onClick={() => props.onOpenFiles(path())}
-                  >
-                    <span class={styles.gitLead}>
-                      <Folder
-                        size={14}
-                        strokeWidth={1.85}
-                        class={styles.gitIcon}
-                        aria-hidden="true"
-                      />
-                      <span class={styles.gitLabel}>Files</span>
-                    </span>
-                    <ChevronRight
-                      size={13}
+              <Show when={!props.worktreeBase && (info().rawCwd.trim() || props.creating)}>
+                <button
+                  type="button"
+                  class={styles.navRow}
+                  aria-disabled={!info().rawCwd.trim() ? "true" : undefined}
+                  onClick={() => {
+                    const path = info().rawCwd.trim();
+                    if (path) props.onOpenFiles(path);
+                  }}
+                >
+                  <span class={styles.gitLead}>
+                    <Folder
+                      size={14}
                       strokeWidth={1.85}
-                      class={styles.navArrow}
+                      class={styles.gitIcon}
                       aria-hidden="true"
                     />
-                  </button>
-                )}
+                    <span class={styles.gitLabel}>Files</span>
+                  </span>
+                  <ChevronRight
+                    size={13}
+                    strokeWidth={1.85}
+                    class={styles.navArrow}
+                    aria-hidden="true"
+                  />
+                </button>
               </Show>
               <ErrorBanner
                 class={styles.revealError}
@@ -550,7 +558,21 @@ export function RightSidebar(props: RightSidebarProps) {
             when={props.worktreeBase}
             fallback={
               <>
-                <Show when={branch()}>
+                <Show
+                  when={branch()}
+                  fallback={
+                    <Show when={props.pendingBranch}>
+                      {(pending) => (
+                        <MetaRow
+                          label="Branch"
+                          icon={<GitBranch size={14} strokeWidth={1.85} aria-hidden="true" />}
+                        >
+                          <TailVal value={pending()} />
+                        </MetaRow>
+                      )}
+                    </Show>
+                  }
+                >
                   {(br) => (
                     <MetaRow
                       label="Branch"
@@ -590,8 +612,9 @@ export function RightSidebar(props: RightSidebarProps) {
                   icon={GitCompareArrows}
                   label="Changes"
                   tooltip={changesTooltip(changes(), baseRef())}
-                  meta={<ChangesMeta line={changes()} />}
-                  metaText={changesText(changes())}
+                  meta={location()?.rawCwd.trim() ? <ChangesMeta line={changes()} /> : undefined}
+                  metaText={location()?.rawCwd.trim() ? changesText(changes()) : undefined}
+                  disabled={!location()?.rawCwd.trim()}
                   onClick={() => props.onOpenGit("changes")}
                 />
                 <GitRow
@@ -600,6 +623,7 @@ export function RightSidebar(props: RightSidebarProps) {
                   tooltip="Commits on this branch"
                   meta={aheadText()}
                   metaText={aheadText()}
+                  disabled={!location()?.rawCwd.trim()}
                   onClick={() => props.onOpenGit("commits")}
                 />
                 <ErrorBanner

@@ -18,6 +18,7 @@ interface TimelineActivityOptions {
   renderedThreadId: () => string | null;
   clockResets: () => number;
   creating: () => boolean;
+  handoffPending?: () => boolean;
   creatingError: () => string | null | undefined;
   creatingStatus: () => string | null | undefined;
   threadStatus: () => RenAgent["status"] | null | undefined;
@@ -122,6 +123,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
 
   const isWorking = () =>
     Boolean(options.creating() && !options.creatingError()) ||
+    Boolean(options.handoffPending?.()) ||
     isTurnActive(options.threadStatus()) ||
     options.streamBusy() ||
     isOptimisticStarting();
@@ -231,6 +233,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     const creatingStatus = options.creatingStatus();
     if (creatingStatus) return creatingStatus;
     if (replyStreaming()) return null;
+    if (options.handoffPending?.() && options.threadStatus() !== "running") return "Starting…";
     return deriveWorkingStatus(options.displayedItems(), {
       threadStatus: options.threadStatus(),
       threadNames: options.threadNames?.(),

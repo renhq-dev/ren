@@ -106,6 +106,7 @@ import { Timeline, type TimelineHandle } from "./components/timeline/Timeline";
 import type { WaitingActions } from "./components/timeline/StepsGroup";
 import { createOutOfQuotaTail } from "./components/timeline/OutOfQuotaTail";
 import { Composer, type ComposerHandle } from "./components/composer/Composer";
+import type { ComposerStageAnchor } from "./lib/composer/composerStage";
 import { NewThreadCanvas } from "./components/composer/NewThreadCanvas";
 import { LazyBoundary } from "./components/ui/LazyBoundary";
 import { NewThreadFolderPill } from "./components/composer/NewThreadFolderPill";
@@ -138,7 +139,9 @@ export default function App() {
   const searchPresence = createPresence(searchOpen, PRESENCE_EXIT_MS);
   const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
   const [composerHeight, setComposerHeight] = createSignal(108);
-  const [canvasLift, setCanvasLift] = createSignal(0);
+  const [canvasAnchor, setCanvasAnchor] = createSignal<ComposerStageAnchor | null>(null, {
+    equals: (a, b) => a === b || (a !== null && b !== null && a.top === b.top && a.lift === b.lift),
+  });
   let exitCanvas: (() => void) | null = null;
   let composer: ComposerHandle | null = null;
   const [timeline, setTimeline] = createSignal<TimelineHandle | null>(null);
@@ -431,8 +434,12 @@ export default function App() {
       if (!stage.holding()) run(...args);
     };
   const selectDraftLocation = whileLive(newThread.selectLocation);
-  const pickDraftFolder = whileLive(newThread.setDraftFolder);
-  const createDraftFolder = whileLive(newThread.createDraftFolder);
+  const pickDraftFolder = whileLive((folderId: string | null) =>
+    threadActions.withSidebarFlip(() => newThread.setDraftFolder(folderId)),
+  );
+  const createDraftFolder = whileLive((name: string) =>
+    threadActions.withSidebarFlip(() => newThread.createDraftFolder(name)),
+  );
   const newThreadHostPicker = createMemo<DraftHostPicker | null>(() => {
     if (daemon.connState() !== "connected") return null;
     const onlineHosts = daemon.hostPool.onlinePeers();
@@ -612,7 +619,7 @@ export default function App() {
   const composerCentered = createMemo(
     () => draftPresented() && !layout.isMobile() && !harnessBlocked(),
   );
-  const composerLift = createMemo(() => (composerCentered() ? canvasLift() : 0));
+  const composerAnchor = createMemo(() => (composerCentered() ? canvasAnchor() : null));
 
   const findInThread = () => {
     if (stage.holding()) return;
@@ -1280,7 +1287,7 @@ export default function App() {
                             bottomInset={composerHeight()}
                             held={stage.holding()}
                             centered={composerCentered()}
-                            onLift={setCanvasLift}
+                            onAnchor={setCanvasAnchor}
                             exitRef={(exit) => (exitCanvas = exit)}
                             forkSourceTitle={newThread.forkSourceTitle()}
                             noHarnesses={harnessBlocked()}
@@ -1447,7 +1454,7 @@ export default function App() {
                           }
                           noHarnesses={composerNoHarnesses()}
                           onHeightChange={setComposerHeight}
-                          centerLift={composerLift()}
+                          centerAnchor={composerAnchor()}
                           handleRef={(handle) => (composer = handle)}
                           onDictatingChange={setDictating}
                           onFocusChange={setComposerFocused}

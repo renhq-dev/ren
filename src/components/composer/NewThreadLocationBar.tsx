@@ -343,6 +343,8 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     sheetStep() === "locations" && browseProject()?.isGit ? 1 : 0,
   );
   const sheetDepth = createMemo(() => (inList() ? listDepth() : 2));
+  const shownSheetDepth = createMemo<number>((last) => (sheetOpen() ? sheetDepth() : last), 0);
+  const shownInList = createMemo<boolean>((last) => (sheetOpen() ? inList() : last), true);
   const formTrail = createMemo(() => [
     {
       label: listDepth() === 1 ? browseLabel() : PROJECTS_TITLE,
@@ -526,10 +528,10 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     finishPicker();
   };
 
-  const chooseProject = (choice: ProjectChoice) => {
+  const chooseProject = (choice: ProjectChoice, mode: LocationSurface) => {
     if (!choice.isGit) {
       pickProject(choice);
-    } else if (sheetOpen()) {
+    } else if (mode === "sheet") {
       batch(() => {
         setBrowsePick(choice.projectId);
         setSheetStep("locations");
@@ -541,14 +543,14 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     }
   };
 
-  const projectRows = (list: () => readonly ProjectChoice[]) => (
+  const projectRows = (list: () => readonly ProjectChoice[], mode: LocationSurface) => (
     <Keyed each={list()} by={(choice) => choice.projectId}>
       {(choice) => {
         const selected = createMemo(() =>
           isProjectChoiceSelected(choice(), props.location, props.catalog),
         );
         const browsed = createMemo(
-          () => !sheetOpen() && choice().isGit && browseId() === choice().projectId,
+          () => mode === "popover" && choice().isGit && browseId() === choice().projectId,
         );
         return (
           <PickRow
@@ -559,7 +561,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             selected={selected()}
             browsed={browsed()}
             drill={choice().isGit}
-            onClick={() => chooseProject(choice())}
+            onClick={() => chooseProject(choice(), mode)}
           />
         );
       }}
@@ -611,7 +613,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     </Show>
   );
 
-  const searchField = () => (
+  const searchField = (mode: LocationSurface) => (
     <div class={styles.searchWrap} data-list-search="">
       <SearchField
         variant="inline"
@@ -626,7 +628,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         onKeyDown={(e) => {
           if (e.key !== "ArrowDown" || e.isComposing) return;
           const target =
-            columnFocus(sheetDepth() === 0 && sheetOpen() ? projectsEl : locationsEl) ??
+            columnFocus(mode === "sheet" && sheetDepth() === 0 ? projectsEl : locationsEl) ??
             columnFocus(projectsEl);
           if (!target) return;
           e.preventDefault();
@@ -648,7 +650,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   };
 
   const crossColumn = (e: KeyboardEvent) => {
-    if (sheetOpen() || e.defaultPrevented) return;
+    if (e.defaultPrevented) return;
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     const target = e.key === "ArrowRight" ? columnFocus(locationsEl) : columnFocus(projectsEl);
     if (!target || target.contains(e.target as Node)) return;
@@ -656,19 +658,19 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     target.focus({ preventScroll: true });
   };
 
-  const projectsColumn = () => (
+  const projectsColumn = (mode: LocationSurface) => (
     <div
       ref={columnRef("projects")}
       class={`${styles.scroll} ${styles.column}`}
       onKeyDown={moveInColumn}
     >
-      <Show when={!sheetOpen()}>
+      <Show when={mode === "popover"}>
         <SectionHeader class={styles.groupHeader}>{PROJECTS_TITLE}</SectionHeader>
       </Show>
-      {projectRows(() => projects().active)}
+      {projectRows(() => projects().active, mode)}
       <Show
         when={!isSearching() && projects().active.length > 0}
-        fallback={projectRows(() => projects().dormant)}
+        fallback={projectRows(() => projects().dormant, mode)}
       >
         <Show when={projects().dormant.length > 0}>
           <div class={rows.divider} />
@@ -676,7 +678,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             Other projects ({projects().dormant.length})
           </CollapseToggle>
           <Disclosure open={showAllProjects()} class={styles.columnGroup}>
-            {projectRows(() => projects().dormant)}
+            {projectRows(() => projects().dormant, mode)}
           </Disclosure>
         </Show>
       </Show>
@@ -780,14 +782,14 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     );
   };
 
-  const locationsColumn = () => (
+  const locationsColumn = (mode: LocationSurface) => (
     <div
       ref={columnRef("places")}
       class={`${styles.scroll} ${styles.column}`}
       data-column="places"
       onKeyDown={moveInColumn}
     >
-      <Show when={!sheetOpen() && browseProject()}>
+      <Show when={mode === "popover" && browseProject()}>
         <SectionHeader class={styles.groupHeader}>{locationsTitle()}</SectionHeader>
       </Show>
       <Show
@@ -832,9 +834,9 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     </LazyBoundary>
   );
 
-  const renderPickerContent = (content: () => JSX.Element) => {
+  const renderPickerContent = (mode: LocationSurface, content: () => JSX.Element) => {
     onMount(() => {
-      const isSheet = sheetOpen();
+      const isSheet = mode === "sheet";
       const keyboardClosed = keyboardWasOpen && !isKeyboardOpen();
       const keepTyping = wasTyping && (isSheet || !keyboardClosed);
       if (keepTyping) activeInput()?.focus({ preventScroll: true });
@@ -854,12 +856,12 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const popoverContent = () => (
     <>
       <div class={styles.topBar}>
-        {searchField()}
+        {searchField("popover")}
         {hostRail()}
       </div>
       <div class={styles.columns} onKeyDown={crossColumn}>
-        {projectsColumn()}
-        {locationsColumn()}
+        {projectsColumn("popover")}
+        {locationsColumn("popover")}
       </div>
     </>
   );
@@ -867,9 +869,9 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const sheetList = () => (
     <>
       {hostSelect()}
-      {searchField()}
-      <Show when={sheetDepth() === 1} fallback={projectsColumn()}>
-        {locationsColumn()}
+      {searchField("sheet")}
+      <Show when={shownSheetDepth() === 1} fallback={projectsColumn("sheet")}>
+        {locationsColumn("sheet")}
       </Show>
     </>
   );
@@ -1041,7 +1043,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         role="dialog"
         aria-label="Choose location"
       >
-        {() => renderPickerContent(popoverContent)}
+        {() => renderPickerContent("popover", popoverContent)}
       </Popover>
 
       <Dialog
@@ -1089,24 +1091,30 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
               });
             }}
             class={styles.sheetBody}
-            data-view={sheetDepth() === 2 ? "form" : sheetDepth() === 1 ? "places" : "list"}
+            data-view={
+              shownSheetDepth() === 2 ? "form" : shownSheetDepth() === 1 ? "places" : "list"
+            }
           >
             <DialogHeader
               title={
-                sheetDepth() === 2
+                shownSheetDepth() === 2
                   ? formTitle()
-                  : sheetDepth() === 1
+                  : shownSheetDepth() === 1
                     ? locationsTitle()
                     : PROJECTS_TITLE
               }
               trail={
-                sheetDepth() === 2 ? formTrail() : sheetDepth() === 1 ? locationsTrail() : undefined
+                shownSheetDepth() === 2
+                  ? formTrail()
+                  : shownSheetDepth() === 1
+                    ? locationsTrail()
+                    : undefined
               }
               closeLabel="Close location picker"
               onClose={() => close()}
             />
-            {renderPickerContent(() => (
-              <Show when={inList()} fallback={formView()}>
+            {renderPickerContent("sheet", () => (
+              <Show when={shownInList()} fallback={formView()}>
                 {sheetList()}
               </Show>
             ))}

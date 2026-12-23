@@ -1,5 +1,6 @@
 import { batch, createEffect, createMemo, createSignal, on, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
+import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import {
   formatLocationLabel,
   getLocationProjectId,
@@ -40,10 +41,7 @@ interface PendingThreadCreation {
 }
 
 export function derivePendingThreadTitle(prompt: string): string {
-  const firstLine = prompt.split(/\r?\n/, 1)[0] ?? "";
-  const compact = firstLine.replace(/\s+/g, " ").trim();
-  if (!compact) return "New thread";
-  return compact.length > 60 ? `${compact.slice(0, 59)}…` : compact;
+  return deriveProvisionalAgentTitle(prompt) ?? "New thread";
 }
 
 export function resolvePendingLocation(

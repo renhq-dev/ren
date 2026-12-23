@@ -38,7 +38,7 @@
   margin-right: -7px;
 }
 
-.right:not(:has(button)) {
+.right:not(:has(button, .actionReserve)) {
   margin-right: -4px;
 }
 
@@ -53,6 +53,13 @@
 
 .action {
   color: var(--text-muted);
+}
+
+.actionReserve {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  pointer-events: none;
 }
 
 .action:is(:disabled, [aria-disabled="true"]) {
