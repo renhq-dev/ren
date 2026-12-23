@@ -747,16 +747,6 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           onClick={() => pick(list().newWorktree.location, newSelected())}
         />
         <PickRow
-          icon={
-            <GitBranch size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />
-          }
-          title="From branch or PR…"
-          aside={customLabel()}
-          selected={customWorktree()}
-          drill
-          onClick={() => openForm(() => flow.openWorktree(browseId()!, browseLabel()))}
-        />
-        <PickRow
           icon={kindIcon("main")}
           title={LOCATION_KIND_LABELS.main}
           aside={list().main.aside}
@@ -765,6 +755,16 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           tooltipDetail={describeMainCheckout(list().main)}
           selected={mainSelected()}
           onClick={() => pick(list().main.location, mainSelected())}
+        />
+        <PickRow
+          icon={
+            <GitBranch size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />
+          }
+          title="From branch or PR…"
+          aside={customLabel()}
+          selected={customWorktree()}
+          drill
+          onClick={() => openForm(() => flow.openWorktree(browseId()!, browseLabel()))}
         />
         <Show when={list().total > 0}>
           <div class={rows.divider} />

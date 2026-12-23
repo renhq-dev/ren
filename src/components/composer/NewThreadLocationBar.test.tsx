@@ -388,6 +388,26 @@ describe("NewThreadLocationBar", () => {
     expect(expanded()).toBe("false");
   });
 
+  it.each([false, true])(
+    "orders Git locations as New worktree, Main checkout, From branch or PR…, then Existing worktrees (mobile: %s)",
+    (isMobile) => {
+      mount({ kind: "worktree", projectId: "ren", label: "ren" }, { isMobile });
+      openTarget();
+      const places = picker()!.querySelector<HTMLElement>('[data-column="places"]')!;
+      const items = [...places.children]
+        .map((el) => el.textContent?.trim())
+        .filter((text): text is string => Boolean(text));
+      const expected = [
+        "New worktreefrom main",
+        "Main checkoutmain",
+        "From branch or PR…",
+        "Existing worktrees",
+        "sort-fixreadme greeting",
+      ];
+      expect(items).toEqual(isMobile ? expected : ["Location in ren", ...expected]);
+    },
+  );
+
   it("moves from search into the location column with ArrowDown", async () => {
     mount(
       { kind: "directory", projectId: "ren", directoryPath: "/Users/h/ren-hotfix" },
@@ -396,6 +416,18 @@ describe("NewThreadLocationBar", () => {
     openTarget();
     await frame();
     press("ArrowDown");
+    expect(document.activeElement?.textContent).toBe("New worktreefrom main");
+    press("ArrowDown");
+    expect(document.activeElement?.textContent).toBe("Main checkoutmain");
+    press("ArrowDown");
+    expect(document.activeElement?.textContent).toBe("From branch or PR…");
+    press("ArrowDown");
+    expect(document.activeElement?.textContent).toBe("sort-fixreadme greeting");
+    press("ArrowUp");
+    expect(document.activeElement?.textContent).toBe("From branch or PR…");
+    press("ArrowUp");
+    expect(document.activeElement?.textContent).toBe("Main checkoutmain");
+    press("ArrowUp");
     expect(document.activeElement?.textContent).toBe("New worktreefrom main");
     press("ArrowLeft");
     expect(document.activeElement?.textContent).toBe("ren");
