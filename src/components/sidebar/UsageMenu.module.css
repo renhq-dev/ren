@@ -360,6 +360,8 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   align-items: center;
   gap: var(--gap-inline);
   min-width: 0;
+  padding-inline-start: 2px;
+  margin-inline-start: -2px;
   overflow: hidden;
   flex: 1 1 auto;
   font-weight: 500;
