@@ -21,6 +21,7 @@ export interface ProviderSubagentDescriptor {
   updatedAt: string;
   toolCallId: string | null;
   cwd: string | null;
+  model: string | null;
   subtitle: string | null;
 }
 
@@ -37,6 +38,7 @@ export type ProviderSubagentInputEvent =
       status?: ProviderSubagentStatus;
       toolCallId?: string | null;
       cwd?: string | null;
+      model?: string | null;
       subtitle?: string | null;
       parentSubagentId?: string | null;
       timestamp?: string;
@@ -126,6 +128,7 @@ export class ProviderSubagentStore {
         updatedAt: timestamp,
         toolCallId: stickyField(event.toolCallId, previous?.toolCallId),
         cwd: stickyField(event.cwd, previous?.cwd),
+        model: stickyField(event.model, previous?.model),
         subtitle: stickyField(event.subtitle, previous?.subtitle),
         parentSubagentId: stickyField(event.parentSubagentId, previous?.parentSubagentId),
       };
@@ -221,7 +224,7 @@ export class ProviderSubagentStore {
     return (await this.timeline.listChildren(parentAgentId, options?.ids))
       .flatMap((child) => {
         if (child.retired || !child.descriptor) return [];
-        return [child.descriptor];
+        return [{ ...child.descriptor, model: child.descriptor.model ?? null }];
       })
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
   }

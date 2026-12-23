@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildClaudeSubagentSubtitle } from "./presentation.js";
 
 describe("buildClaudeSubagentSubtitle", () => {
-  it("formats Claude facts into one compact provider-owned label", () => {
+  it("formats Claude facts into one compact provider-owned label without duplicating model", () => {
     expect(
       buildClaudeSubagentSubtitle({
         title: "general-purpose",
@@ -11,15 +11,12 @@ describe("buildClaudeSubagentSubtitle", () => {
         effort: "high",
         usage: { totalTokens: 16_484 },
       }),
-    ).toBe("general-purpose · Opus 5 · High · 16.5k tokens");
+    ).toBe("general-purpose · High · 16.5k tokens");
   });
 
-  it("uses the manifest label for dated and context-window model variants", () => {
-    expect(buildClaudeSubagentSubtitle({ model: "claude-opus-4-8[1m]" })).toBe("Opus 4.8 1M");
-  });
-
-  it("keeps unknown compatible-provider model names visible", () => {
-    expect(buildClaudeSubagentSubtitle({ model: "glm-5.1" })).toBe("glm-5.1");
+  it("omits model from subtitle when only model is provided", () => {
+    expect(buildClaudeSubagentSubtitle({ model: "claude-opus-4-8[1m]" })).toBeUndefined();
+    expect(buildClaudeSubagentSubtitle({ model: "glm-5.1" })).toBeUndefined();
   });
 
   it.each([

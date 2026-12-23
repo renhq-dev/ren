@@ -271,4 +271,46 @@ describe("StepsGroup", () => {
     actions[0].click();
     expect(opened).toEqual(["sub-a"]);
   });
+
+  it("shows native subagent model tag on step rows without colliding with existing tool tags", () => {
+    const subStep = (key: string) =>
+      toTimelineItem(
+        makeToolCall(key, {
+          name: "Agent",
+          status: "completed",
+          detail: { type: "sub_agent", subAgentType: "Explore", description: `Task ${key}` },
+        }),
+        key,
+      );
+    const mcpStep = toTimelineItem(
+      makeToolCall("m1", {
+        name: "linear.list_issues",
+        mcp: { server: "linear", tool: "list_issues" },
+        status: "completed",
+        detail: { type: "unknown", input: {}, output: null },
+      }),
+      "m1",
+    );
+    dispose = render(
+      () => (
+        <StepsGroup
+          items={[subStep("s1"), subStep("s2"), mcpStep]}
+          cwd="/w"
+          open
+          onToggle={() => {}}
+          subagentModel={(item) => {
+            if (item.callId === "s1") return "Haiku 4.5";
+            if (item.callId === "m1") return "Should not override";
+            return null;
+          }}
+        />
+      ),
+      host,
+    );
+    const stepRows = rows();
+    expect(stepRows[0].textContent).toContain("Haiku 4.5");
+    expect(stepRows[1].textContent).not.toContain("Haiku 4.5");
+    expect(stepRows[2].textContent).toContain("linear");
+    expect(stepRows[2].textContent).not.toContain("Should not override");
+  });
 });

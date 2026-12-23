@@ -16,9 +16,12 @@ import {
   stopConfirmKey,
 } from "../../lib/threads/activeWork";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
+import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { formatFullTimestamp } from "../../lib/timeline/turns";
 import { Keyed } from "../../lib/keyed";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
+import { formatHarnessSubagentModelLabel } from "../../lib/threads/harnessSubagents";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import {
@@ -112,6 +115,8 @@ export function ThreadRow(props: ThreadRowProps) {
 
 interface HarnessSubagentRowProps {
   subagent: HarnessSubagentInfo;
+  catalog?: readonly HarnessCatalogEntry[];
+  parentHarnessByAccountId?: ReadonlyMap<string, string>;
   role?: RowRole;
   onOpen: (subagentId: string, row: HTMLElement) => void;
 }
@@ -119,6 +124,22 @@ interface HarnessSubagentRowProps {
 export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
   const open = createMemo(() => props.onOpen);
   const subagentId = createMemo(() => props.subagent.id);
+  const modelLabel = createMemo(() =>
+    formatHarnessSubagentModelLabel(
+      props.subagent,
+      props.catalog ?? primaryHarnessCatalog.getCached(),
+      props.parentHarnessByAccountId,
+    ),
+  );
+  const metaLabel = createMemo(
+    () => modelLabel() ?? activeHarnessSubagentLabel(props.subagent.status),
+  );
+  const tooltipDetail = createMemo(() => {
+    const model = modelLabel();
+    const subtitle = props.subagent.subtitle?.trim() || "";
+    if (model && subtitle) return `${model}, ${subtitle}`;
+    return subtitle || model || undefined;
+  });
   return (
     <button
       type="button"
@@ -126,7 +147,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       class={`${styles.navRow} ${inkClass(harnessSubagentKind(props.subagent.status))}`}
       data-subagent-row="true"
       data-tooltip={props.subagent.title}
-      data-tooltip-detail={props.subagent.subtitle || undefined}
+      data-tooltip-detail={tooltipDetail()}
       data-tooltip-overflow={props.subagent.subtitle ? undefined : "true"}
       onClick={(e) => open()(subagentId(), e.currentTarget)}
     >
@@ -135,9 +156,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
         <span class={`${rows.rowLabel} ${styles.navLabel}`}>{props.subagent.title}</span>
       </span>
       <span class={rows.rowMeta}>
-        <Show when={activeHarnessSubagentLabel(props.subagent.status)}>
-          {(label) => <span class={rows.rowMetaText}>{label()}</span>}
-        </Show>
+        <Show when={metaLabel()}>{(label) => <span class={rows.rowMetaText}>{label()}</span>}</Show>
       </span>
     </button>
   );

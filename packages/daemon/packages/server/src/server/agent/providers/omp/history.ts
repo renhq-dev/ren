@@ -250,9 +250,10 @@ function subagentUpsert(
     event: {
       type: "upsert",
       id: transcript.id,
-      title: formatOmpSubagentTitle(transcript.title, resolvedModel),
+      title: formatOmpSubagentTitle(transcript.title),
       status,
       toolCallId: transcript.toolCallId,
+      ...(resolvedModel ? { model: resolvedModel } : {}),
       ...(timestamp ? { timestamp } : {}),
     },
   };

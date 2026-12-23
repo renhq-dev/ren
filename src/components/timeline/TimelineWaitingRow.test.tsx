@@ -157,7 +157,16 @@ describe("Timeline waiting row", () => {
 
     const h = mount({
       harness: [
-        { id: "s1", title: "Audit", subtitle: null, status: "running", cwd: null, createdAt: "" },
+        {
+          id: "s1",
+          provider: "claude",
+          model: null,
+          title: "Audit",
+          subtitle: null,
+          status: "running",
+          cwd: null,
+          createdAt: "",
+        },
       ],
     });
     const b2 = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
@@ -261,6 +270,43 @@ describe("Timeline waiting row", () => {
       expect(menu()!.querySelector<HTMLAnchorElement>("[data-pr-watch-row] a")?.href).toBe(pr.url),
     );
     expect(menu()!.textContent).not.toContain("Watch PR");
+  });
+
+  it("shows formatted model on waiting harness subagent rows and falls back to working when null", async () => {
+    mount({
+      harness: [
+        {
+          id: "s1",
+          provider: "claude",
+          model: "claude-haiku-4-5",
+          title: "Audit lanes",
+          subtitle: "Explore, High",
+          status: "running",
+          cwd: null,
+          createdAt: "2026-12-19T09:00:00.000Z",
+        },
+        {
+          id: "s2",
+          provider: "claude",
+          model: null,
+          title: "Fallback scan",
+          subtitle: null,
+          status: "running",
+          cwd: null,
+          createdAt: "2026-12-19T09:00:01.000Z",
+        },
+      ],
+    });
+    const btn = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
+    btn.click();
+    await vi.waitFor(() => expect(menu()?.querySelectorAll("[data-subagent-row]")).toHaveLength(2));
+    const [withModel, withoutModel] = [
+      ...menu()!.querySelectorAll<HTMLElement>("[data-subagent-row]"),
+    ];
+    expect(withModel.textContent).toContain("claude-haiku-4-5");
+    expect(withModel.textContent).not.toContain("working");
+    expect(withModel.dataset.tooltipDetail).toBe("claude-haiku-4-5, Explore, High");
+    expect(withoutModel.textContent).toContain("working");
   });
 
   it("closes the waiting menu when its trigger is pressed again", async () => {

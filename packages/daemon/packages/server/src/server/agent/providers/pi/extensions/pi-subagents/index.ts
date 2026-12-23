@@ -32,9 +32,20 @@ const Row = z
     detached: z.boolean().optional(),
     exitCode: z.number().optional(),
     success: z.boolean().optional(),
+    model: z.string().trim().min(1).optional(),
+    thinking: z.string().trim().min(1).optional(),
     sessionFile: z.string().trim().min(1).optional(),
   })
   .passthrough();
+
+function normalizeRowModel(model: string | undefined, thinking: string | undefined): string | undefined {
+  if (!model) return undefined;
+  if (thinking && model.endsWith(`:${thinking}`)) {
+    const base = model.slice(0, -(thinking.length + 1)).trim();
+    if (base) return base;
+  }
+  return model;
+}
 
 function resultStatus(
   row: z.infer<typeof Row>,
@@ -67,6 +78,8 @@ const AsyncStatus = z
         .object({
           agent: z.string().trim().min(1),
           status: z.string().optional(),
+          model: z.string().trim().min(1).optional(),
+          thinking: z.string().trim().min(1).optional(),
           sessionFile: z.string().trim().min(1).optional(),
         })
         .passthrough(),
@@ -122,6 +135,7 @@ export const piSubagents: PiExtension = {
         // A workflow flattens independent runs whose local indices can all start at zero.
         const position = workflow ? index : (row.index ?? index);
         const id = rows.length === 1 || (workflow && index === 0) ? owner : `${owner}:${position}`;
+        const model = normalizeRowModel(row.model, row.thinking);
         subagents.push({
           type: "upsert",
           id,
@@ -129,6 +143,7 @@ export const piSubagents: PiExtension = {
           description,
           toolCallId: owner,
           status: resultStatus(row, { workflow, failed }),
+          ...(model ? { model } : {}),
         });
         if (row.sessionFile && rememberSession(id, row.sessionFile)) {
           childSessions.push({ id, file: row.sessionFile });
@@ -294,7 +309,14 @@ export const piSubagents: PiExtension = {
           for (const [index, step] of parsed.data.steps.entries()) {
             const id = parsed.data.steps.length === 1 ? run.owner : `${run.owner}:${index}`;
             const status = asyncChildStatus(parsed.data.state, step.status);
-            subagents.push({ type: "upsert", id, title: step.agent, status });
+            const model = normalizeRowModel(step.model, step.thinking);
+            subagents.push({
+              type: "upsert",
+              id,
+              title: step.agent,
+              status,
+              ...(model ? { model } : {}),
+            });
             if (step.sessionFile && rememberSession(id, step.sessionFile)) {
               childSessions.push({ id, file: step.sessionFile });
             }

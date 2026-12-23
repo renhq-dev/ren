@@ -21,30 +21,81 @@ export function mapPiChildSession(
   return new PiChildSessionFollower(id, file, maxBytes).readNew();
 }
 
+function readNonEmpty(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function combinePiModel(provider: unknown, model: unknown): string | undefined {
+  const modelId = readNonEmpty(model);
+  if (!modelId) return undefined;
+  const providerId = readNonEmpty(provider);
+  if (providerId && !modelId.startsWith(`${providerId}/`)) {
+    return `${providerId}/${modelId}`;
+  }
+  return modelId;
+}
+
+function extractChildEntryModel(entry: Record<string, unknown>): string | undefined {
+  if (entry.type === "model_change") {
+    return combinePiModel(entry.provider, entry.modelId);
+  }
+  if (entry.type === "custom" && entry.customType === "pi-subagents_launch_metadata") {
+    const data = entry.data;
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      return readNonEmpty((data as Record<string, unknown>).model);
+    }
+    return undefined;
+  }
+  const message = entry.message;
+  if (
+    message &&
+    typeof message === "object" &&
+    !Array.isArray(message) &&
+    (message as Record<string, unknown>).role === "assistant"
+  ) {
+    return combinePiModel(
+      (message as Record<string, unknown>).provider,
+      (message as Record<string, unknown>).model,
+    );
+  }
+  return undefined;
+}
+
 async function mapChildLine(
   mapper: PiHistoryMapper,
   id: string,
   line: string,
-): Promise<ProviderSubagentInputEvent[]> {
-  let entry: { message?: PiAgentMessage; timestamp?: string };
+): Promise<{
+  model?: string;
+  timestamp?: string;
+  timeline: ProviderSubagentInputEvent[];
+}> {
+  let raw: unknown;
   try {
-    entry = JSON.parse(line);
+    raw = JSON.parse(line);
   } catch {
-    return [];
+    return { timeline: [] };
   }
-  if (!entry.message || typeof entry.message !== "object" || !("role" in entry.message)) return [];
-  return (await mapper.mapMessages([entry.message])).flatMap((mapped) =>
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { timeline: [] };
+  const entry = raw as Record<string, unknown> & { message?: PiAgentMessage; timestamp?: string };
+  const timestamp = readNonEmpty(entry.timestamp);
+  const model = extractChildEntryModel(entry);
+  if (!entry.message || typeof entry.message !== "object" || !("role" in entry.message)) {
+    return { model, timestamp, timeline: [] };
+  }
+  const timeline = (await mapper.mapMessages([entry.message])).flatMap((mapped) =>
     mapped.type === "timeline"
       ? [
           {
             type: "timeline" as const,
             id,
             item: limitAgentTimelineItemContent(mapped.item),
-            ...(entry.timestamp ? { timestamp: entry.timestamp } : {}),
+            ...(timestamp ? { timestamp } : {}),
           },
         ]
       : [],
   );
+  return { model, timestamp, timeline };
 }
 
 /** Incrementally reads one append-only child transcript. A partial JSONL row is held until newline. */
@@ -53,6 +104,7 @@ export class PiChildSessionFollower {
   private pending = Buffer.alloc(0);
   private readonly mapper = new PiHistoryMapper("pi");
   private items = 0;
+  private lastModel: string | null = null;
   private readonly maxBytes: number;
 
   constructor(
@@ -83,12 +135,19 @@ export class PiChildSessionFollower {
         const events: ProviderSubagentInputEvent[] = [];
         for (const line of data.subarray(0, lastNewline).toString("utf8").split("\n")) {
           if (this.items >= MAX_ITEMS) break;
-          const mapped = (await mapChildLine(this.mapper, this.id, line)).slice(
-            0,
-            MAX_ITEMS - this.items,
-          );
-          this.items += mapped.length;
-          events.push(...mapped);
+          const mapped = await mapChildLine(this.mapper, this.id, line);
+          if (mapped.model && mapped.model !== this.lastModel) {
+            this.lastModel = mapped.model;
+            events.push({
+              type: "upsert",
+              id: this.id,
+              model: mapped.model,
+              ...(mapped.timestamp ? { timestamp: mapped.timestamp } : {}),
+            });
+          }
+          const timeline = mapped.timeline.slice(0, MAX_ITEMS - this.items);
+          this.items += timeline.length;
+          events.push(...timeline);
         }
         return events;
       } finally {

@@ -9,6 +9,11 @@ import {
 } from "solid-js";
 import { applyHarnessSubagentDelta } from "./activeWork";
 import { hostIdFromKey } from "../daemon/hostRef";
+import {
+  modelIconLabel,
+  resolveModelIconLabel,
+  type HarnessCatalogEntry,
+} from "../harnesses/models";
 import type { TimelineItem } from "../timeline/timeline";
 import type {
   DaemonConnState,
@@ -115,10 +120,23 @@ function detailText(item: TimelineItem, key: string): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-export function matchInvokedSubagent(
+export function formatHarnessSubagentModelLabel(
+  subagent: Pick<HarnessSubagentInfo, "model" | "provider">,
+  catalog: readonly HarnessCatalogEntry[],
+  parentHarnessByAccountId?: ReadonlyMap<string, string>,
+): string | null {
+  const model = subagent.model?.trim();
+  if (!model) return null;
+  return (
+    resolveModelIconLabel(catalog, subagent.provider, model, parentHarnessByAccountId) ||
+    modelIconLabel(model)
+  );
+}
+
+export function findInvokedSubagent(
   item: TimelineItem,
   subs: readonly HarnessSubagentInfo[],
-): string | null {
+): HarnessSubagentInfo | null {
   if (
     item.type !== "tool_call" ||
     (item.name !== "invoke_subagent" && item.detail?.type !== "sub_agent")
@@ -126,9 +144,15 @@ export function matchInvokedSubagent(
     return null;
   const nativeSubagentId = detailText(item, "childSessionId");
   const byNativeId = nativeSubagentId ? subs.find((sub) => sub.id === nativeSubagentId) : undefined;
-  if (byNativeId) return byNativeId.id;
-  const byCall = item.callId ? subs.find((sub) => sub.toolCallId === item.callId) : undefined;
-  return byCall?.id ?? null;
+  if (byNativeId) return byNativeId;
+  return (item.callId ? subs.find((sub) => sub.toolCallId === item.callId) : undefined) ?? null;
+}
+
+export function matchInvokedSubagent(
+  item: TimelineItem,
+  subs: readonly HarnessSubagentInfo[],
+): string | null {
+  return findInvokedSubagent(item, subs)?.id ?? null;
 }
 
 export function isSameIdSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {

@@ -228,7 +228,6 @@ function observeSubtitle(
   timestamp: string | null,
 ): SubagentObservation | null {
   const hasDetails =
-    runtime.model !== undefined ||
     runtime.effort !== undefined ||
     (usage?.totalTokens !== undefined && usage.totalTokens > 0);
   if (!hasDetails) return null;
@@ -289,6 +288,14 @@ async function observeSubagent(
     id: link.id,
     presentation: { ...(title ? { title } : {}), ...runtime, ...(usage ? { usage } : {}) },
   });
+  if (runtime.model) {
+    observations.push({
+      kind: "model",
+      id: link.id,
+      model: runtime.model,
+      ...(lastTimestamp ? { timestamp: lastTimestamp } : {}),
+    });
+  }
   const subtitle = observeSubtitle(link, title, runtime, usage, lastTimestamp);
   if (subtitle) observations.push(subtitle);
   for (const observation of timeline) observations.push(observation);

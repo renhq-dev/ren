@@ -435,10 +435,15 @@ describe("replay runtime", () => {
       })
     ).observations;
 
+    expect(observations.find((o) => o.kind === "model")).toEqual({
+      kind: "model",
+      id: TOOL_USE_ID,
+      model: "claude-opus-5",
+    });
     expect(observations.find((o) => o.kind === "subtitle")).toEqual({
       kind: "subtitle",
       id: TOOL_USE_ID,
-      subtitle: "general-purpose · Opus 5 · High",
+      subtitle: "general-purpose · High",
     });
   });
 
@@ -460,8 +465,11 @@ describe("replay runtime", () => {
       })
     ).observations;
 
+    expect(observations.find((o) => o.kind === "model")).toMatchObject({
+      model: "claude-sonnet-5",
+    });
     expect(observations.find((o) => o.kind === "subtitle")).toMatchObject({
-      subtitle: "general-purpose · Sonnet 5 · Low",
+      subtitle: "general-purpose · Low",
     });
   });
 
@@ -491,9 +499,10 @@ describe("replay runtime", () => {
         convertEntry: () => [],
       })
     ).observations;
-    expect(observations.find((o) => o.kind === "subtitle")).toMatchObject({
-      subtitle: "general-purpose · glm-5.1",
+    expect(observations.find((o) => o.kind === "model")).toMatchObject({
+      model: "glm-5.1",
     });
+    expect(observations.find((o) => o.kind === "subtitle")).toBeUndefined();
   });
 });
 
@@ -552,8 +561,7 @@ describe("replay usage", () => {
     ).toEqual({
       kind: "subtitle",
       id: TOOL_USE_ID,
-      // 2293 + 0 + 65024 + 1376 — the last turn's context, matching the live path's total_tokens.
-      subtitle: "general-purpose · Opus 5 · 68.7k tokens",
+      subtitle: "general-purpose · 68.7k tokens",
       timestamp: "2026-07-23T23:49:05.068Z",
     });
   });

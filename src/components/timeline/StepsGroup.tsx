@@ -91,6 +91,8 @@ export type StepSubagentOpener = (
   item: TimelineItem,
 ) => ((returnFocusEl: HTMLElement) => void) | null;
 
+export type StepSubagentModel = (item: TimelineItem) => string | null;
+
 const STEP_ICONS: Record<StepIconKind, StepGlyph> = {
   thought: Sparkles,
   read: File,
@@ -200,6 +202,7 @@ interface StepsListProps {
   threadNames?: ReadonlyMap<string, string>;
   prWatches?: PrWatchLookup;
   subagentOpener?: StepSubagentOpener;
+  subagentModel?: StepSubagentModel;
   paused: boolean;
   expandedKeys: Record<string, boolean>;
   onToggleItem: (key: string) => void;
@@ -301,6 +304,9 @@ function StepsList(props: StepsListProps) {
                 equals: sameStepSlot,
               });
               const openSubagent = createMemo(() => props.subagentOpener?.(item()) ?? null);
+              const stepTag = createMemo(
+                () => description().tag ?? props.subagentModel?.(item()) ?? null,
+              );
               const images = createMemo(() => {
                 const callId = item().callId;
                 return (callId && imagesByCall().get(callId)) || NO_TOOL_IMAGES;
@@ -367,7 +373,7 @@ function StepsList(props: StepsListProps) {
                               arriving={rowMounted && item().type !== "reasoning"}
                             />
                           </Show>
-                          <Show when={description().tag}>
+                          <Show when={stepTag()}>
                             {(tag) => (
                               <span class={tagStyles.tag}>
                                 <span class={tagStyles.text}>{tag()}</span>
@@ -448,6 +454,7 @@ interface StepsGroupProps {
   threadNames?: ReadonlyMap<string, string>;
   prWatches?: PrWatchLookup;
   subagentOpener?: StepSubagentOpener;
+  subagentModel?: StepSubagentModel;
   open?: boolean;
   active?: boolean;
   activeStatusLabel?: string | null;
@@ -625,6 +632,7 @@ export function StepsGroup(props: StepsGroupProps) {
           threadNames={props.threadNames}
           prWatches={props.prWatches}
           subagentOpener={props.subagentOpener}
+          subagentModel={props.subagentModel}
           paused={Boolean(props.active && props.promptStatus)}
           expandedKeys={expandedKeys()}
           onToggleItem={toggleItem}

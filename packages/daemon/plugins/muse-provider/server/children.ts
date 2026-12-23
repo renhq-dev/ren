@@ -3,6 +3,7 @@ import { MspConnection, type Notification } from "./connection.js";
 import { Timeline, subagentOutcome } from "./timeline.js";
 import {
   childSessionSchema,
+  modelChangedSchema,
   pageSchema,
   itemNotificationSchema,
   notificationSchema,
@@ -17,6 +18,7 @@ interface Child {
   timeline: Timeline;
   cursor: string | undefined;
   ended: boolean;
+  lastModel: string | null;
   reading: Promise<void> | undefined;
   retry: ReturnType<typeof setTimeout> | undefined;
 }
@@ -75,8 +77,26 @@ export class Children {
       timeline: new Timeline(this.host, id, id, this.emit),
       cursor: undefined,
       ended: false,
+      lastModel: null,
       reading: undefined,
       retry: undefined,
+    });
+    this.emitModel(id, session?.modelId);
+  }
+  private emitModel(id: string, rawModel: string | null | undefined): void {
+    const child = this.children.get(id);
+    const model = rawModel?.trim();
+    if (!child || !model || child.lastModel === model) return;
+    child.lastModel = model;
+    this.emit({
+      type: "session.config",
+      sessionId: id,
+      config: {
+        model,
+        models: [],
+        modes: [],
+        thinkingOptions: [],
+      },
     });
   }
   // A failed final read must recover even after the parent finishes and stops its silence timer.
@@ -131,6 +151,10 @@ export class Children {
       const { item } = itemNotificationSchema.parse(event.params);
       await child.timeline.fold(item);
     } else if (event.method === "item/delta") child.timeline.delta(deltaSchema.parse(event.params));
+    else if (event.method === "session/modelChanged") {
+      const parsed = modelChangedSchema.safeParse(event.params);
+      if (parsed.success) this.emitModel(id, parsed.data.modelId);
+    }
   }
   async refresh(): Promise<void> {
     for (const id of this.children.keys()) await this.read(id);

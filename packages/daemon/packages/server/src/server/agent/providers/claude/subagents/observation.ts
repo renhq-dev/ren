@@ -29,6 +29,7 @@ export type SubagentObservation =
       timestamp?: string;
     }
   | { kind: "status"; id: string; status: ProviderSubagentStatus; timestamp?: string }
+  | { kind: "model"; id: string; model: string; timestamp?: string }
   /** Complete provider-owned secondary label. Clients display this without parsing it. */
   | { kind: "subtitle"; id: string; subtitle: string; timestamp?: string }
   | { kind: "timeline"; id: string; item: AgentTimelineItem; timestamp?: string };
@@ -52,6 +53,16 @@ export function foldSubagentObservations(
         type: "timeline",
         id: observation.id,
         item: observation.item,
+        ...(observation.timestamp ? { timestamp: observation.timestamp } : {}),
+      });
+      continue;
+    }
+
+    if (observation.kind === "model") {
+      events.push({
+        type: "upsert",
+        id: observation.id,
+        model: observation.model,
         ...(observation.timestamp ? { timestamp: observation.timestamp } : {}),
       });
       continue;

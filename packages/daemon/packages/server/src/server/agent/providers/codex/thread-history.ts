@@ -28,6 +28,8 @@ export interface CodexHistoryRow {
 interface CodexThreadHistoryRead {
   rows: Iterable<CodexHistoryRow> | AsyncIterable<CodexHistoryRow>;
   status: CodexHistoryStatus | null;
+  model: string | null;
+  reasoningEffort: string | null;
 }
 
 /** A history reply over the line cap; the rows before it were already read. */
@@ -44,6 +46,8 @@ const CodexThreadMetadataSchema = z
       .object({
         historyMode: z.enum(["legacy", "paginated"]).optional(),
         status: z.unknown().optional(),
+        model: z.string().nullable().optional(),
+        reasoningEffort: z.string().nullable().optional(),
       })
       .passthrough(),
   })
@@ -64,6 +68,8 @@ const CodexLegacyThreadReadSchema = z
     thread: z
       .object({
         status: z.unknown().optional(),
+        model: z.string().nullable().optional(),
+        reasoningEffort: z.string().nullable().optional(),
         turns: z.array(CodexLegacyTurnSchema).default([]),
       })
       .passthrough()
@@ -131,6 +137,11 @@ function readHistoryStatus(
   }
 }
 
+function readNonEmptyString(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
 /**
  * Reads a thread's persisted items in order. Paginated threads are read in
  * pages; a legacy thread arrives in one `thread/read` reply, as Codex offers
@@ -148,6 +159,8 @@ export async function readCodexThreadHistory(
       rows: readPaginatedHistory(client, threadId),
       status:
         active ?? (options?.readLatestTurn ? await readLatestTurnStatus(client, threadId) : null),
+      model: readNonEmptyString(metadata.model),
+      reasoningEffort: readNonEmptyString(metadata.reasoningEffort),
     };
   }
   const response = await requestHistory(
@@ -163,6 +176,9 @@ export async function readCodexThreadHistory(
   return {
     rows: readLegacyRows(thread.turns),
     status: readHistoryStatus(thread.status, thread.turns.at(-1)?.status),
+    model: readNonEmptyString(thread.model) ?? readNonEmptyString(metadata.model),
+    reasoningEffort:
+      readNonEmptyString(thread.reasoningEffort) ?? readNonEmptyString(metadata.reasoningEffort),
   };
 }
 

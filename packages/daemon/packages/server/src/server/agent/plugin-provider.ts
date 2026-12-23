@@ -2191,6 +2191,21 @@ class PluginAgentSession implements AgentSession {
       }
       return;
     }
+    if (event.type === "session.config") {
+      const model = event.config.model?.trim();
+      if (model) {
+        this.publish({
+          type: "provider_subagent",
+          provider: this.provider,
+          event: {
+            type: "upsert",
+            id: childId,
+            model,
+          },
+        });
+      }
+      return;
+    }
     if (event.type === "session.turn") {
       if (event.state === "started") {
         this.childTurnOutcomes.delete(childId);

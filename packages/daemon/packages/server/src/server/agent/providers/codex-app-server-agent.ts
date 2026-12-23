@@ -597,12 +597,16 @@ interface PersistedSubAgentRoute {
   childThreadId: string;
   entry: PersistedTimelineEntry;
   legacyCollaboration: boolean;
+  model?: string | null;
+  reasoningEffort?: string | null;
 }
 
 interface CodexThreadHistoryProjection {
   timeline: PersistedTimelineEntry[];
   subAgentRoutes: PersistedSubAgentRoute[];
   status: CodexHistoryStatus | null;
+  model: string | null;
+  reasoningEffort: string | null;
 }
 
 function mergeCodexConfiguredDefaults(
@@ -2122,6 +2126,33 @@ interface HistoricalCodexSubAgent {
   timelineIndex: number;
   pendingFollowUp: boolean;
   legacyCollaboration: boolean;
+  model?: string | null;
+  reasoningEffort?: string | null;
+}
+
+function readCodexItemSubagentModelInfo(item: unknown): {
+  model?: string;
+  reasoningEffort?: string;
+} {
+  const record = toObjectRecord(item);
+  if (!record) return {};
+  const model = nonEmptyString(record.model);
+  const reasoningEffort = nonEmptyString(record.reasoningEffort);
+  return {
+    ...(model ? { model } : {}),
+    ...(reasoningEffort ? { reasoningEffort } : {}),
+  };
+}
+
+function formatCodexSubagentEffort(effort: string | null | undefined): string | undefined {
+  const normalized = nonEmptyString(effort);
+  if (!normalized) return undefined;
+  if (normalized === "xhigh") return "Extra High";
+  return normalized
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 }
 
 function readCodexCollabAgentControl(item: unknown): CodexCollabAgentControl | null {
@@ -2464,11 +2495,15 @@ async function loadCodexThreadHistoryTimeline(params: {
   const timeline: PersistedTimelineEntry[] = [];
   const subAgentsByThreadId = new Map<string, HistoricalCodexSubAgent>();
   let status: CodexHistoryStatus | null = null;
+  let model: string | null = null;
+  let reasoningEffort: string | null = null;
   try {
     const history = await readCodexThreadHistory(params.client, params.threadId, {
       readLatestTurn: params.readLatestTurn,
     });
     status = history.status;
+    model = history.model;
+    reasoningEffort = history.reasoningEffort;
     await projectCodexThreadHistory(
       { cwd: params.cwd, rows: history.rows },
       {
@@ -2485,11 +2520,19 @@ async function loadCodexThreadHistoryTimeline(params: {
     ([childThreadId, child]): PersistedSubAgentRoute[] => {
       const entry = timeline[child.timelineIndex];
       return entry?.item.type === "tool_call" && entry.item.detail.type === "sub_agent"
-        ? [{ childThreadId, entry, legacyCollaboration: child.legacyCollaboration }]
+        ? [
+            {
+              childThreadId,
+              entry,
+              legacyCollaboration: child.legacyCollaboration,
+              ...(child.model ? { model: child.model } : {}),
+              ...(child.reasoningEffort ? { reasoningEffort: child.reasoningEffort } : {}),
+            },
+          ]
         : [];
     },
   );
-  return { timeline, subAgentRoutes, status };
+  return { timeline, subAgentRoutes, status, model, reasoningEffort };
 }
 
 async function projectCodexThreadHistory(
@@ -2507,14 +2550,15 @@ async function projectCodexThreadHistory(
     }
     const historicalSubAgentActivity = readCodexSubAgentActivity(item);
     if (historicalSubAgentActivity) {
-      const existingIndex = subAgentsByThreadId.get(
-        historicalSubAgentActivity.agentThreadId,
-      )?.timelineIndex;
-      if (existingIndex !== undefined) {
+      const existing = subAgentsByThreadId.get(historicalSubAgentActivity.agentThreadId);
+      if (existing !== undefined) {
+        const modelInfo = readCodexItemSubagentModelInfo(item);
+        if (modelInfo.model) existing.model = modelInfo.model;
+        if (modelInfo.reasoningEffort) existing.reasoningEffort = modelInfo.reasoningEffort;
         const activityTimelineItem = await threadItemToTimeline(item, { cwd: params.cwd });
         updateHistoricalSubAgentActivity(
           timeline,
-          existingIndex,
+          existing.timelineIndex,
           historicalSubAgentActivity.kind,
           activityTimelineItem?.type === "tool_call" &&
             activityTimelineItem.detail.type === "sub_agent"
@@ -2542,11 +2586,14 @@ async function projectCodexThreadHistory(
           ? { providerTurnId: row.turnId }
           : {}),
       });
+      const modelInfo = readCodexItemSubagentModelInfo(item);
       for (const childThreadId of readCodexSpawnedSubAgentThreadIds(item)) {
         subAgentsByThreadId.set(childThreadId, {
           timelineIndex: timeline.length - 1,
           pendingFollowUp: false,
           legacyCollaboration: historicalSubAgentActivity === null,
+          ...(modelInfo.model ? { model: modelInfo.model } : {}),
+          ...(modelInfo.reasoningEffort ? { reasoningEffort: modelInfo.reasoningEffort } : {}),
         });
       }
     }
@@ -3959,6 +4006,8 @@ interface CodexSubAgentCallState {
   toolCall: ToolCallTimelineItem;
   parentCallId: string | null;
   parentSubagentId: string | null;
+  model: string | null;
+  reasoningEffort: string | null;
   activityItemIds: Set<string>;
   pendingCommandOutputDeltas: Map<string, string[]>;
   pendingFileChangeOutputDeltas: Map<string, string[]>;
@@ -4802,7 +4851,11 @@ export class CodexAppServerAgentSession implements AgentSession {
       if (toolCall.type !== "tool_call") continue;
       this.registerSubAgentToolCall({
         timelineItem: toolCall,
-        rawItem: { agentThreadId: next.route.childThreadId },
+        rawItem: {
+          agentThreadId: next.route.childThreadId,
+          ...(next.route.model ? { model: next.route.model } : {}),
+          ...(next.route.reasoningEffort ? { reasoningEffort: next.route.reasoningEffort } : {}),
+        },
         childThreadIds: [next.route.childThreadId],
         parentCallId: next.parentCallId,
         parentSubagentId: next.parentSubagentId,
@@ -4819,6 +4872,12 @@ export class CodexAppServerAgentSession implements AgentSession {
           readLatestTurn:
             next.route.legacyCollaboration && !isTerminalSubAgentStatus(toolCall.status),
         });
+        if (childHistory.model) {
+          state.model = childHistory.model;
+        }
+        if (childHistory.reasoningEffort) {
+          state.reasoningEffort = childHistory.reasoningEffort;
+        }
         if (next.route.legacyCollaboration) {
           restoreCollabAgentCallFromChildHistory(state, toolCall, childHistory.status);
         }
@@ -7166,6 +7225,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       return [];
     }
 
+    const modelInfo = readCodexItemSubagentModelInfo(rawItem);
     const existing = this.subAgentCallsByCallId.get(timelineItem.callId);
     const state: CodexSubAgentCallState =
       existing ??
@@ -7174,6 +7234,8 @@ export class CodexAppServerAgentSession implements AgentSession {
         toolCall: timelineItem,
         parentCallId,
         parentSubagentId,
+        model: modelInfo.model ?? null,
+        reasoningEffort: modelInfo.reasoningEffort ?? null,
         activityItemIds: new Set<string>(),
         pendingCommandOutputDeltas: new Map<string, string[]>(),
         pendingFileChangeOutputDeltas: new Map<string, string[]>(),
@@ -7183,6 +7245,12 @@ export class CodexAppServerAgentSession implements AgentSession {
     state.toolCall = timelineItem;
     state.parentCallId ??= parentCallId;
     state.parentSubagentId ??= parentSubagentId;
+    if (modelInfo.model) {
+      state.model = modelInfo.model;
+    }
+    if (modelInfo.reasoningEffort) {
+      state.reasoningEffort = modelInfo.reasoningEffort;
+    }
     const activity = readCodexSubAgentActivity(rawItem);
     if (activity?.id) {
       state.activityItemIds.add(activity.id);
@@ -7261,6 +7329,13 @@ export class CodexAppServerAgentSession implements AgentSession {
       activityToolCall?.detail.type === "sub_agent"
         ? activityToolCall.detail.subAgentType
         : undefined;
+    const modelInfo = readCodexItemSubagentModelInfo(rawItem);
+    if (modelInfo.model) {
+      state.model = modelInfo.model;
+    }
+    if (modelInfo.reasoningEffort) {
+      state.reasoningEffort = modelInfo.reasoningEffort;
+    }
     let nextStatus: ToolCallTimelineItem["status"] | undefined = "running";
     if (activity.kind === "interrupted") {
       nextStatus = "canceled";
@@ -7411,6 +7486,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     } else if (status === "canceled") {
       providerStatus = "canceled";
     }
+    const subtitle = formatCodexSubagentEffort(state.reasoningEffort);
     this.emitEvent({
       type: "provider_subagent",
       provider: CODEX_PROVIDER,
@@ -7422,6 +7498,8 @@ export class CodexAppServerAgentSession implements AgentSession {
         status: providerStatus,
         toolCallId: state.callId,
         parentSubagentId: state.parentSubagentId,
+        ...(state.model ? { model: state.model } : {}),
+        ...(subtitle ? { subtitle } : {}),
       },
     });
   }

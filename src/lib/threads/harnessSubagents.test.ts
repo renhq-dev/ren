@@ -7,6 +7,8 @@ import { createSubagentTimeline } from "./subagentTimeline";
 import {
   createHarnessSubagentStore,
   createHarnessSubagentTracker,
+  findInvokedSubagent,
+  formatHarnessSubagentModelLabel,
   matchInvokedSubagent,
   selectHarnessSubagents,
   selectThreadIdsWithRunningSubagents,
@@ -18,6 +20,8 @@ import { makeThread } from "../../test/builders";
 
 const sub = (id: string, status: string): HarnessSubagentInfo => ({
   id,
+  provider: "claude",
+  model: null,
   title: id,
   subtitle: null,
   status,
@@ -372,6 +376,54 @@ describe("createHarnessSubagentStore", () => {
     expect(matchInvokedSubagent({ ...plain, callId: "call_inv_1" }, subs)).toBe("conv-1");
     expect(
       matchInvokedSubagent({ ...plain, name: "Agent", callId: "call_inv_1" }, subs),
+    ).toBeNull();
+    expect(
+      findInvokedSubagent(agentCall("call_inv_1"), [
+        { ...subs[0], provider: "claude", model: "claude-haiku-4-5" },
+      ]),
+    ).toMatchObject({ id: "conv-1", provider: "claude", model: "claude-haiku-4-5" });
+  });
+
+  it("formats native subagent model labels from catalog, parent account fallback, and raw model fallback", () => {
+    const catalog = [
+      {
+        provider: "claude",
+        label: "Claude Code",
+        models: [{ id: "claude-haiku-4-5", label: "Haiku 4.5", thinkingOptions: [] }],
+        modes: [],
+      },
+      {
+        provider: "antigravity",
+        label: "Antigravity",
+        models: [{ id: "gemini-4-neon", label: "Gemini Neon", thinkingOptions: [] }],
+        modes: [],
+      },
+    ];
+    const parents = new Map([["claude-work", "claude"]]);
+    expect(
+      formatHarnessSubagentModelLabel({ provider: "claude", model: "claude-haiku-4-5" }, catalog),
+    ).toBe("Haiku 4.5");
+    expect(
+      formatHarnessSubagentModelLabel(
+        { provider: "claude-work", model: "claude-haiku-4-5" },
+        catalog,
+        parents,
+      ),
+    ).toBe("Haiku 4.5");
+    expect(
+      formatHarnessSubagentModelLabel(
+        { provider: "antigravity", model: "gemini-4-neon-high" },
+        catalog,
+      ),
+    ).toBe("Gemini Neon");
+    expect(
+      formatHarnessSubagentModelLabel(
+        { provider: "omp", model: "anthropic/claude-sonnet-4-5" },
+        catalog,
+      ),
+    ).toBe("claude-sonnet-4-5");
+    expect(
+      formatHarnessSubagentModelLabel({ provider: "claude", model: null }, catalog),
     ).toBeNull();
   });
 });

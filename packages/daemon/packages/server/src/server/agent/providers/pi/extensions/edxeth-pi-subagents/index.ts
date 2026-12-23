@@ -9,6 +9,7 @@ const Run = z
     agent: z.string().trim().min(1).optional(),
     task: z.string().optional(),
     status: z.enum(["started", "completed", "failed", "cancelled", "pinged"]),
+    model: z.string().trim().min(1).optional(),
     sessionFile: z.string().trim().min(1).optional(),
   })
   .passthrough();
@@ -19,6 +20,7 @@ const Completion = z
     id: z.string().trim().min(1),
     status: z.enum(["completed", "failed", "cancelled", "pinged"]).optional(),
     error: z.string().optional(),
+    model: z.string().trim().min(1).optional(),
     sessionFile: z.string().trim().min(1).optional(),
   })
   .passthrough();
@@ -55,6 +57,7 @@ export const edxethPiSubagents: PiExtension = {
           type: "upsert",
           id,
           status: childStatus(status),
+          ...(result.model ? { model: result.model } : {}),
           ...(status === "pinged" ? { subtitle: "Needs help" } : {}),
         },
       ];
@@ -83,6 +86,7 @@ export const edxethPiSubagents: PiExtension = {
           const completion = completions.get(run.id);
           const status = completion?.status ?? run.status;
           callsByRun.set(run.id, id);
+          const model = completion?.model ?? run.model;
           subagents.push({
             type: "upsert",
             id,
@@ -90,6 +94,7 @@ export const edxethPiSubagents: PiExtension = {
             description: run.task ?? description,
             toolCallId: call.callId,
             status: childStatus(status),
+            ...(model ? { model } : {}),
             ...(status === "pinged" ? { subtitle: "Needs help" } : {}),
           });
           childSessions.push(...childSession(id, completion?.sessionFile ?? run.sessionFile));

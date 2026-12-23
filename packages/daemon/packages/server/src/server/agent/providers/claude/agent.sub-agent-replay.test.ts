@@ -1430,7 +1430,10 @@ describe("ClaudeAgentSession persisted subagent replay", () => {
       status: "running",
     });
     expect(events).toContainEqual(
-      expect.objectContaining({ subtitle: "Workflow · Sonnet 5 · 20.4k tokens" }),
+      expect.objectContaining({ model: "claude-sonnet-5" }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({ subtitle: "Workflow · 20.4k tokens" }),
     );
     expect(events.at(-1)).toMatchObject({
       id: WORKFLOW_TOOL_USE_ID,
@@ -1800,7 +1803,7 @@ describe("ClaudeAgentSession persisted subagent replay", () => {
       expect.objectContaining({
         type: "upsert",
         id: TOOL_USE_ID,
-        subtitle: "general-purpose · Opus 5 · High",
+        model: "claude-opus-5",
       }),
     );
     expect(live).toContainEqual(

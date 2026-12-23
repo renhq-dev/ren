@@ -38,12 +38,14 @@ import { isRemoteHostKey, hostIdFromKey, type HostInfo } from "../../lib/daemon/
 import { createOfflineRetryClock } from "../../lib/daemon/hostScope";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { truncateText } from "../../lib/timeline/turns";
+import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { instructionsLayerStates } from "../../lib/settings/instructions";
 import { useInstructions } from "../../lib/settings/instructionsStore";
 import { Keyed } from "../../lib/keyed";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
+import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { isPrWatchWork, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
@@ -244,6 +246,15 @@ export function RightSidebar(props: RightSidebarProps) {
   let glide: HoverGlideHandle | undefined;
   const instructions = useInstructions();
   const prWatch = useContext(PrWatchContext);
+  const invokedSubagents = useContext(InvokedSubagentContext);
+  const subagentCatalog = createMemo(
+    () => invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
+  );
+  const subagentParentHarnesses = createMemo(() =>
+    invokedSubagents?.alternateAccounts
+      ? buildParentHarnessByAccountId(invokedSubagents.alternateAccounts())
+      : undefined,
+  );
   const threadId = createMemo(() => props.thread?.id ?? null);
   const hostInfo = createMemo(() => props.host ?? null);
   const location = createMemo(() => props.view.location());
@@ -677,7 +688,14 @@ export function RightSidebar(props: RightSidebarProps) {
           </Keyed>
 
           <Keyed each={harnessSubagents()} by={(sub) => sub.id}>
-            {(sub) => <HarnessSubagentRow subagent={sub()} onOpen={onOpenSubagent()} />}
+            {(sub) => (
+              <HarnessSubagentRow
+                subagent={sub()}
+                catalog={subagentCatalog()}
+                parentHarnessByAccountId={subagentParentHarnesses()}
+                onOpen={onOpenSubagent()}
+              />
+            )}
           </Keyed>
         </section>
       </Show>

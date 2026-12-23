@@ -400,9 +400,22 @@ export function resolveModelIconLabel(
   modelId: string | null | undefined,
   parentHarnessByAccountId?: ReadonlyMap<string, string>,
 ): string {
-  const entry = harnessId ? catalog.find((candidate) => candidate.provider === harnessId) : null;
+  const entry = harnessId
+    ? (catalog.find((candidate) => candidate.provider === harnessId) ??
+      catalog.find(
+        (candidate) =>
+          candidate.provider === resolveParentHarness(harnessId, parentHarnessByAccountId),
+      ))
+    : null;
   if (modelId) {
-    return entry?.models.find((model) => model.id === modelId)?.label ?? modelIconLabel(modelId);
+    const exact = entry?.models.find((model) => model.id === modelId)?.label;
+    if (exact) return exact;
+    const base = /^(.*)-(?:xhigh|high|medium|low|minimal)$/.exec(modelId)?.[1];
+    if (base) {
+      const byBase = entry?.models.find((model) => model.id === base)?.label;
+      if (byBase) return byBase;
+    }
+    return modelIconLabel(modelId);
   }
   return entry?.label ?? modelIconLabel(null, harnessId, parentHarnessByAccountId);
 }

@@ -13,8 +13,11 @@ import {
   waitingPopupRole,
   type WaitingTargets,
 } from "../../lib/threads/activeWork";
+import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
+import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
+import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { prWatchWorkItemId, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
 import { Keyed } from "../../lib/keyed";
 import { placeStatusMenu } from "../../lib/timeline/statusMenuPlacement";
@@ -62,6 +65,15 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   );
   const waitingWork = createMemo(() => props.activity.bgItems().filter((b) => bgIds().has(b.id)));
   const prWatch = useContext(PrWatchContext);
+  const invokedSubagents = useContext(InvokedSubagentContext);
+  const subagentCatalog = createMemo(
+    () => invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
+  );
+  const subagentParentHarnesses = createMemo(() =>
+    invokedSubagents?.alternateAccounts
+      ? buildParentHarnessByAccountId(invokedSubagents.alternateAccounts())
+      : undefined,
+  );
   const prRows = createMemo(() =>
     props.threadId
       ? (prWatch()?.watchedPrs(props.threadId) ?? []).filter((row) =>
@@ -148,6 +160,8 @@ export default function WaitingMenu(props: WaitingMenuProps) {
             {(s) => (
               <HarnessSubagentRow
                 subagent={s()}
+                catalog={subagentCatalog()}
+                parentHarnessByAccountId={subagentParentHarnesses()}
                 role={asMenu() ? "menuitem" : undefined}
                 onOpen={(id) => {
                   const returnFocusEl = anchor()();

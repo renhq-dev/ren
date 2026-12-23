@@ -24,6 +24,8 @@ import { subscribeWithRenewal } from "./subscriptionRenewal";
 
 export interface HarnessSubagentInfo {
   id: string;
+  provider: string;
+  model: string | null;
   title: string;
   subtitle: string | null;
   status: string;
@@ -55,6 +57,8 @@ export type HarnessSubagentUpdate =
 
 function toHarnessSubagentInfo(raw: {
   id: string;
+  provider?: string;
+  model?: string | null;
   title: string | null;
   description: string | null;
   subtitle?: string | null;
@@ -66,8 +70,11 @@ function toHarnessSubagentInfo(raw: {
   const type = raw.title?.trim() ?? "";
   const title = raw.description?.trim() || type || "Subagent";
   const subtitle = raw.subtitle?.trim().replace(/\s*\u00b7\s*/g, ", ") || type;
+  const model = raw.model?.trim() || null;
   return {
     id: raw.id,
+    provider: raw.provider ?? "",
+    model,
     title,
     subtitle: subtitle && subtitle !== title ? subtitle : null,
     status: raw.status,

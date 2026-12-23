@@ -15,6 +15,7 @@ export interface OpenCodeSubagentPresentationFacts {
  */
 export interface OpenCodeSubagentPresentationState {
   facts: OpenCodeSubagentPresentationFacts;
+  lastModel?: string;
   lastSubtitle?: string;
   /** A descriptor title has been emitted from detection, linking, or assistant facts. */
   titleEmitted?: boolean;
@@ -44,11 +45,22 @@ export function buildOpenCodeSubagentSubtitle(
 ): string | undefined {
   const parts = [
     readPart(facts.agentName),
-    readPart(facts.modelId),
     formatVariant(facts.variant),
     formatTokens(facts.totalTokens),
   ].filter((part): part is string => part !== undefined);
   return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
+export function foldOpenCodeSubagentModel(
+  state: OpenCodeSubagentPresentationState,
+  modelId: string | undefined,
+): string | undefined {
+  const model = readPart(modelId);
+  if (!model) return undefined;
+  state.facts.modelId = model;
+  if (model === state.lastModel) return undefined;
+  state.lastModel = model;
+  return model;
 }
 
 /**

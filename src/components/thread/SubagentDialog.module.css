@@ -1,5 +1,6 @@
 .meta {
   display: flex;
+  align-items: center;
   gap: var(--gap-row);
   min-width: 0;
 }
@@ -7,13 +8,39 @@
 .status {
   flex-shrink: 0;
   color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.metaModel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.metaModel:not(:last-child) {
+  max-width: 55%;
+}
+
+.metaIcon {
+  flex-shrink: 0;
+}
+
+.metaModelLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .subtitle {
   min-width: 0;
+  flex: 0 1 auto;
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .transcript:has(> .body:focus-visible)::before {

@@ -72,9 +72,14 @@ function buildChildPresentation(
   rootSessionId: string,
   status: ChildStatus,
 ): { presentation: ProviderSubagentInputEvent; signature: string } {
+  const rawModelId = info.model?.id?.trim();
+  const rawProviderId = info.model?.providerID?.trim();
+  const model =
+    rawModelId && rawProviderId && !rawModelId.startsWith(`${rawProviderId}/`)
+      ? `${rawProviderId}/${rawModelId}`
+      : rawModelId || undefined;
   const subtitle = buildOpenCodeSubagentSubtitle({
     agentName: info.agent,
-    modelId: info.model?.id,
     variant: info.model?.variant,
     totalTokens:
       info.tokens.input +
@@ -88,6 +93,7 @@ function buildChildPresentation(
     id: info.id,
     parentSubagentId: info.parentID === rootSessionId ? null : info.parentID,
     title: info.title ?? null,
+    ...(model ? { model } : {}),
     ...(subtitle ? { subtitle } : {}),
     status,
     cwd: info.location.directory,

@@ -203,6 +203,7 @@ export type AcpSessionObserverEvent =
       parentSessionId: string;
       restoration: "parent";
     })
+  | Extract<ProviderEvent, { type: "session.config" }>
   | Extract<ProviderEvent, { type: "timeline.item" }>
   | Extract<ProviderEvent, { type: "session.turn" }>
   | Extract<ProviderEvent, { type: "session.closed" }>;

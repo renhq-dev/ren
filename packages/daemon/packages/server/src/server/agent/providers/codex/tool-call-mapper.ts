@@ -195,6 +195,8 @@ const CodexCollabAgentToolCallItemSchema = z
     error: z.unknown().optional(),
     prompt: z.string().nullish(),
     tool: z.string().optional(),
+    model: z.string().nullable().optional(),
+    reasoningEffort: z.string().nullable().optional(),
     receiverThreadIds: z.array(z.string()).optional(),
     agentsStates: z.record(z.string(), z.unknown()).optional(),
   })
@@ -207,6 +209,8 @@ const CodexSubAgentActivityItemSchema = z
     kind: z.enum(["started", "interacted", "interrupted"]),
     agentThreadId: z.string().min(1),
     agentPath: z.string(),
+    model: z.string().nullable().optional(),
+    reasoningEffort: z.string().nullable().optional(),
   })
   .passthrough();
 

@@ -46,7 +46,8 @@ describe("OMP provider subagent mapper", () => {
       event: {
         id: "child-1",
         status: "running",
-        title: "explore · gpt-5.5 (openai-codex)",
+        title: "explore",
+        model: "openai-codex/gpt-5.5",
       },
     });
 
@@ -66,7 +67,8 @@ describe("OMP provider subagent mapper", () => {
       event: {
         id: "child-1",
         status: "completed",
-        title: "explore · claude-sonnet-5 (anthropic)",
+        title: "explore",
+        model: "anthropic/claude-sonnet-5",
       },
     });
   });

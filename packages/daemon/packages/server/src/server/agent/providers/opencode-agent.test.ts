@@ -5863,7 +5863,8 @@ describe("OpenCode provider subagent contract", () => {
         event: expect.objectContaining({
           title: "general",
           description: "Inspect recovery",
-          subtitle: expect.stringContaining("gpt-5.4"),
+          model: "openai/gpt-5.4",
+          subtitle: "general · High",
           cwd: "/workspace/repo",
         }),
       }),
@@ -6194,12 +6195,13 @@ describe("OpenCode provider subagent contract", () => {
         type: "upsert",
         id: "ses_child_facts",
         title: "general",
-        subtitle: "general · claude-sonnet-5 · High",
+        model: "anthropic/claude-sonnet-5",
+        subtitle: "general · High",
       },
       {
         type: "upsert",
         id: "ses_child_facts",
-        subtitle: "general · claude-sonnet-5 · High · 16.5k tokens",
+        subtitle: "general · High · 16.5k tokens",
       },
     ]);
     // Presentation upserts must not carry status: they can never revert a finished child.
@@ -6280,7 +6282,8 @@ describe("OpenCode provider subagent contract", () => {
         event: {
           type: "upsert",
           id: "ses_child_link_title",
-          subtitle: "general · claude-sonnet-5",
+          model: "anthropic/claude-sonnet-5",
+          subtitle: "general",
         },
       }),
     );
@@ -6327,7 +6330,8 @@ describe("OpenCode provider subagent contract", () => {
           title: "explore",
           description: "Investigate flaky test",
           status: "running",
-          subtitle: "explore · claude-sonnet-5 · High",
+          model: "anthropic/claude-sonnet-5",
+          subtitle: "explore · High",
         },
       },
     ]);
@@ -6859,7 +6863,8 @@ describe("OpenCode provider subagent contract", () => {
         parentSubagentId: null,
         description: "Chase the regression",
         status: "completed",
-        subtitle: "claude-sonnet-5 · Max",
+        model: "anthropic/claude-sonnet-5",
+        subtitle: "Max",
       },
     });
     await vi.waitFor(() =>
@@ -6870,7 +6875,7 @@ describe("OpenCode provider subagent contract", () => {
           type: "upsert",
           id: "ses_child_hydrated_facts",
           title: "explore",
-          subtitle: "explore · claude-sonnet-5 · Max · 1k tokens",
+          subtitle: "explore · Max · 1k tokens",
         },
       }),
     );

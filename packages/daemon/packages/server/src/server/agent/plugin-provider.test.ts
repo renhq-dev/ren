@@ -5719,3 +5719,93 @@ test("cold listing surfaces status() failures and does not block shutdown", asyn
   await expect(hangingListing).rejects.toThrow("Provider runtime is closed");
   expect(hangingConnects).toBe(0);
 });
+
+it("forwards child session.config model onto sticky provider_subagent upserts without reverting terminal status", async () => {
+  const logger = createTestLogger();
+  let emitProviderEvent: ((event: ProviderEvent) => void) | null = null;
+  const registration: ProviderRegistration = {
+    id: "child-model-plugin",
+    label: "Child Model Plugin",
+    async connect() {
+      return {
+        version: 1,
+        capabilities: ["session.subsession"],
+        onEvent(listener) {
+          emitProviderEvent = listener;
+          return () => {
+            emitProviderEvent = null;
+          };
+        },
+        async send(input) {
+          if (input.type === "session.open") {
+            emitProviderEvent?.({
+              type: "session.opened",
+              sessionId: input.sessionId,
+              capabilities: ["session.subsession"],
+              restoration: "core",
+              cwd: input.config.cwd,
+            });
+            emitProviderEvent?.({
+              type: "session.ready",
+              requestId: input.requestId,
+              sessionId: input.sessionId,
+            });
+          } else if (input.type === "session.close") {
+            emitProviderEvent?.({
+              type: "session.closed",
+              sessionId: input.sessionId,
+            });
+          }
+        },
+        async close() {},
+      };
+    },
+  };
+
+  const plugins = new PluginAgentClientRegistry(logger);
+  plugins.replace([registration]);
+  const client = plugins.clients()["child-model-plugin"]!;
+  const session = await client.createSession({ provider: "child-model-plugin", cwd: "/workspace" });
+  const events: AgentStreamEvent[] = [];
+  session.subscribe((event) => events.push(event));
+
+  emitProviderEvent!({
+    type: "session.opened",
+    sessionId: "child-1",
+    parentSessionId: session.id,
+    toolCallId: "call-1",
+    capabilities: [],
+    restoration: "parent",
+    cwd: "/workspace",
+    title: "Explorer",
+  });
+  emitProviderEvent!({
+    type: "session.config",
+    sessionId: "child-1",
+    config: { model: "gemini-4-flash", models: [], modes: [], thinkingOptions: [] },
+  });
+  emitProviderEvent!({
+    type: "session.turn",
+    sessionId: "child-1",
+    turnId: "t1",
+    state: "completed",
+  });
+  emitProviderEvent!({
+    type: "session.config",
+    sessionId: "child-1",
+    config: { model: "gemini-4-neon-high", models: [], modes: [], thinkingOptions: [] },
+  });
+
+  const upserts = events.flatMap((event) =>
+    event.type === "provider_subagent" && event.event.type === "upsert" ? [event.event] : [],
+  );
+  expect(upserts).toEqual([
+    expect.objectContaining({ id: "child-1", status: "running", title: "Explorer" }),
+    { type: "upsert", id: "child-1", model: "gemini-4-flash" },
+    { type: "upsert", id: "child-1", status: "completed" },
+    { type: "upsert", id: "child-1", model: "gemini-4-neon-high" },
+  ]);
+
+  await session.close();
+  await plugins.shutdown();
+});

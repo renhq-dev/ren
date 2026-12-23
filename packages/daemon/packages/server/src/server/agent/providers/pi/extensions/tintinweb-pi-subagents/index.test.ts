@@ -71,6 +71,11 @@ describe("@tintinweb/pi-subagents adapter", () => {
         },
       },
     ]);
+    expect(
+      events.flatMap((event) =>
+        event.event.type === "upsert" && event.event.model ? [event.event.model] : [],
+      ),
+    ).toEqual(["google: gemini 3.6 flash"]);
   });
   test("uses a structured notification to complete a background child", async () => {
     const source = readSubagentFixture(new URL("./fixtures/background.json", import.meta.url));
@@ -84,11 +89,17 @@ describe("@tintinweb/pi-subagents adapter", () => {
       to: fileURLToPath(new URL("./fixtures/child-session.jsonl", import.meta.url)),
     });
     const events = await verifySubagentFixture(fixture);
-    expect(
-      events
-        .filter((event) => event.event.type === "upsert")
-        .map((event) => (event.event.type === "upsert" ? event.event.status : null)),
-    ).toEqual(["running", "running", "completed"]);
+    const upserts = events.flatMap((event) =>
+      event.event.type === "upsert" ? [event.event] : [],
+    );
+    expect(upserts.flatMap((event) => (event.status ? [event.status] : []))).toEqual([
+      "running",
+      "running",
+      "completed",
+    ]);
+    expect(upserts.some((event) => event.model === "openrouter/google/gemini-3.6-flash")).toBe(
+      true,
+    );
     expect(events.filter((event) => event.event.type === "timeline").length).toBeGreaterThan(0);
   });
   test("completes every background child in a grouped notification", async () => {
@@ -324,11 +335,17 @@ describe("@tintinweb/pi-subagents adapter", () => {
       ),
       messages: fixture.messages.map(wrapUp),
     });
-    expect(
-      events
-        .filter((event) => event.event.type === "upsert")
-        .map((event) => (event.event.type === "upsert" ? event.event.status : null)),
-    ).toEqual(["running", "running", "completed"]);
+    const upserts = events.flatMap((event) =>
+      event.event.type === "upsert" ? [event.event] : [],
+    );
+    expect(upserts.flatMap((event) => (event.status ? [event.status] : []))).toEqual([
+      "running",
+      "running",
+      "completed",
+    ]);
+    expect(upserts.some((event) => event.model === "openrouter/google/gemini-3.6-flash")).toBe(
+      true,
+    );
     expect(events.filter((event) => event.event.type === "timeline").length).toBeGreaterThan(0);
   });
   const spawn = (host: ReturnType<typeof createPiExtensionHost>, callId: string, agentId: string) =>

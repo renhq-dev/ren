@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildOpenCodeSubagentSubtitle,
   claimOpenCodeSubagentFallbackTitle,
+  foldOpenCodeSubagentModel,
   foldOpenCodeSubagentPresentation,
   type OpenCodeSubagentPresentationState,
 } from "./subagent-presentation.js";
@@ -30,7 +31,7 @@ describe("claimOpenCodeSubagentFallbackTitle", () => {
 });
 
 describe("buildOpenCodeSubagentSubtitle", () => {
-  it("formats OpenCode facts into one compact provider-owned label", () => {
+  it("formats OpenCode facts into one compact provider-owned label without duplicating model", () => {
     expect(
       buildOpenCodeSubagentSubtitle({
         agentName: "general",
@@ -38,11 +39,11 @@ describe("buildOpenCodeSubagentSubtitle", () => {
         variant: "high",
         totalTokens: 16_484,
       }),
-    ).toBe("general · claude-sonnet-5 · High · 16.5k tokens");
+    ).toBe("general · High · 16.5k tokens");
   });
 
-  it("keeps raw model ids visible without a label table", () => {
-    expect(buildOpenCodeSubagentSubtitle({ modelId: "big-pickle" })).toBe("big-pickle");
+  it("omits model ids from subtitle so model lives on the structured field", () => {
+    expect(buildOpenCodeSubagentSubtitle({ modelId: "big-pickle" })).toBeUndefined();
   });
 
   it("capitalizes multi-word variants and maps xhigh", () => {
@@ -62,13 +63,17 @@ describe("buildOpenCodeSubagentSubtitle", () => {
 });
 
 describe("foldOpenCodeSubagentPresentation", () => {
-  it("returns the subtitle only when it changes", () => {
+  it("returns the subtitle and structured model only when they change", () => {
     const state: OpenCodeSubagentPresentationState = { facts: {} };
     expect(foldOpenCodeSubagentPresentation(state, { agentName: "general" })).toBe("general");
     expect(foldOpenCodeSubagentPresentation(state, { agentName: "general" })).toBeUndefined();
+    expect(foldOpenCodeSubagentModel(state, "anthropic/claude-sonnet-5")).toBe(
+      "anthropic/claude-sonnet-5",
+    );
+    expect(foldOpenCodeSubagentModel(state, "anthropic/claude-sonnet-5")).toBeUndefined();
     expect(
       foldOpenCodeSubagentPresentation(state, { modelId: "claude-sonnet-5", totalTokens: 1_200 }),
-    ).toBe("general · claude-sonnet-5 · 1.2k tokens");
+    ).toBe("general · 1.2k tokens");
     expect(foldOpenCodeSubagentPresentation(state, { totalTokens: 1_200 })).toBeUndefined();
   });
 

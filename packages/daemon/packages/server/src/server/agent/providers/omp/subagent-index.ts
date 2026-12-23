@@ -35,8 +35,9 @@ export class OmpSubagentIndex {
     const state = this.stateFor(parent, id, payload.agent);
     state.title = payload.agent || state.title;
     state.description = payload.progress.description ?? payload.assignment ?? state.description;
-    if (payload.progress.resolvedModel?.trim()) {
-      state.resolvedModel = payload.progress.resolvedModel;
+    const resolvedModel = payload.progress.resolvedModel?.trim();
+    if (resolvedModel) {
+      state.resolvedModel = resolvedModel;
     }
     state.toolCallId = payload.parentToolCallId ?? state.toolCallId;
     state.status = mapProgressStatus(payload.progress.status);
@@ -112,10 +113,11 @@ export class OmpSubagentIndex {
       event: {
         type: "upsert",
         id,
-        title: formatOmpSubagentTitle(state.title, state.resolvedModel),
+        title: formatOmpSubagentTitle(state.title),
         description: state.description,
         status,
         toolCallId: state.toolCallId,
+        ...(state.resolvedModel ? { model: state.resolvedModel } : {}),
       },
     };
   }

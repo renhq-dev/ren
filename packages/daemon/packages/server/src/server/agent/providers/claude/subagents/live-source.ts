@@ -183,6 +183,7 @@ export class ClaudeTaskProtocolSource {
   private readonly restoredByTaskId = new Map<string, ClaudeRestoredSubagent>();
   /** Claude facts stay inside the provider boundary; clients receive one compact subtitle. */
   private readonly presentationById = new Map<string, ClaudeSubagentPresentationFacts>();
+  private readonly lastModelById = new Map<string, string>();
   private readonly lastSubtitleById = new Map<string, string>();
   private sawTaskStarted = false;
   private sawAnyTask = false;
@@ -293,6 +294,7 @@ export class ClaudeTaskProtocolSource {
     this.backgroundedIds.clear();
     this.lastStatusById.clear();
     this.presentationById.clear();
+    this.lastModelById.clear();
     this.lastSubtitleById.clear();
     this.sawTaskStarted = false;
     this.sawAnyTask = false;
@@ -369,6 +371,9 @@ export class ClaudeTaskProtocolSource {
     this.canonicalIdByToolUseId.set(restored.id, restored.id);
     this.declaredIds.add(restored.id);
     this.presentationById.set(restored.id, restored.presentation);
+    if (restored.presentation.model) {
+      this.lastModelById.set(restored.id, restored.presentation.model);
+    }
     const subtitle = buildClaudeSubagentSubtitle(restored.presentation);
     if (subtitle) this.lastSubtitleById.set(restored.id, subtitle);
     return restored.id;
@@ -551,10 +556,17 @@ export class ClaudeTaskProtocolSource {
     const previous = this.presentationById.get(id) ?? {};
     const next: ClaudeSubagentPresentationFacts = { ...previous, ...patch };
     this.presentationById.set(id, next);
+    const observations: SubagentObservation[] = [];
+    if (next.model && this.lastModelById.get(id) !== next.model) {
+      this.lastModelById.set(id, next.model);
+      observations.push({ kind: "model", id, model: next.model });
+    }
     const subtitle = buildClaudeSubagentSubtitle(next);
-    if (!subtitle || this.lastSubtitleById.get(id) === subtitle) return [];
-    this.lastSubtitleById.set(id, subtitle);
-    return [{ kind: "subtitle", id, subtitle }];
+    if (subtitle && this.lastSubtitleById.get(id) !== subtitle) {
+      this.lastSubtitleById.set(id, subtitle);
+      observations.push({ kind: "subtitle", id, subtitle });
+    }
+    return observations;
   }
 
   /**

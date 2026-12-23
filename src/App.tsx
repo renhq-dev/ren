@@ -982,6 +982,8 @@ export default function App() {
     forThread: (threadId) =>
       threadId === presentedId() ? harnessSubagents.forThread(threadId) : [],
     open: (subagentId, returnFocusEl) => threadDialogs.openSubagent(subagentId, returnFocusEl),
+    catalog: () => threadScope.catalog(),
+    alternateAccounts: () => threadScope.alternateAccounts(),
   };
 
   return (

@@ -7,6 +7,8 @@ import { fakeDaemon } from "../../test/fakeDaemon";
 
 const mkSub = (id: string, title = id): HarnessSubagentInfo => ({
   id,
+  provider: "claude",
+  model: null,
   title,
   subtitle: null,
   status: "running",

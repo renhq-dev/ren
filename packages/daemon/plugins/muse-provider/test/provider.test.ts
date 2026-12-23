@@ -19,6 +19,7 @@ import {
 import type { UsageSourceRegistration } from "@ren/plugin/server";
 import { execCommand } from "@ren/plugin/server";
 import contribute from "../index.server.js";
+import { Children } from "../server/children.js";
 import { createMuseProvider } from "../server/provider.js";
 
 const connections: ProviderConnection[] = [];
@@ -1364,6 +1365,11 @@ for (const variant of ["tool", "dedicated", "workflow"]) {
       toolCallId: expect.any(String),
     });
     expect(
+      await h.wait((e) => e.type === "session.config" && e.sessionId === "fixture-child"),
+    ).toMatchObject({
+      config: { model: "meta/muse-spark-1.3" },
+    });
+    expect(
       await h.wait(
         (e) =>
           e.type === "timeline.item" &&
@@ -2295,4 +2301,55 @@ test("native process exit stops child history retry timers", async () => {
   process.kill(host.pid, "SIGKILL");
   await h.wait((e) => e.type === "session.runtime_failed");
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test("child session/modelChanged notification emits updated child session.config", async () => {
+  const events: ProviderEvent[] = [];
+  const host = {
+    request: vi.fn(async (method: string) => {
+      if (method === "session/read") {
+        return {
+          session: {
+            sessionId: "child-1",
+            workspaceRoot: "/tmp/repo",
+            title: "Worker",
+            modelId: "meta/muse-spark-1.3",
+          },
+          viewCursor: "v:1",
+        };
+      }
+      return { events: [], nextCursor: null };
+    }),
+  };
+  const children = new Children(host as never, "parent-1", "/tmp/repo", (event) =>
+    events.push(event),
+  );
+  await children.update({
+    itemId: "item-1",
+    revision: 1,
+    childSessionId: "child-1",
+    kind: "subagent",
+    status: "inProgress",
+    message: "",
+    text: "",
+    summary: [],
+    tool: "subagent",
+    args: "{}",
+    visibleOutput: "",
+    fallbackText: "",
+  });
+  await children.notify("child-1", {
+    method: "session/modelChanged",
+    params: { modelId: "meta/muse-spark-2" },
+  });
+  await children.notify("child-1", {
+    method: "session/modelChanged",
+    params: { modelId: "meta/muse-spark-2" },
+  });
+  expect(
+    events
+      .filter((event) => event.type === "session.config" && event.sessionId === "child-1")
+      .map((event) => (event.type === "session.config" ? event.config.model : null)),
+  ).toEqual(["meta/muse-spark-1.3", "meta/muse-spark-2"]);
+  children.close();
 });

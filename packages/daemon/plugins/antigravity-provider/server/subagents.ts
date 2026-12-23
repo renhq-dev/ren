@@ -88,6 +88,7 @@ interface TranscriptOwnerState {
   pendingToolCalls: PendingTranscriptToolCall[];
   fallbackStepIndex: number;
   depth: number;
+  lastObservedModel?: string;
 }
 
 interface RunningTurnState {
@@ -112,6 +113,8 @@ interface ChildState extends TranscriptOwnerState {
   role?: string;
   typeName?: string;
   prompt?: string;
+  requestedModel?: string;
+  emittedModel?: string;
   cwd: string;
   lifecycle: ChildLifecycle;
   turnNumber: number;
@@ -134,6 +137,12 @@ interface InvocationDescriptor {
   role?: string;
   typeName?: string;
   prompt?: string;
+}
+
+function normalizeRequestedModel(model: string | undefined): string | undefined {
+  const trimmed = trimmedString(model);
+  if (!trimmed || trimmed.toLowerCase() === "inherit") return undefined;
+  return trimmed;
 }
 
 function toolSnapshotStatus(
@@ -315,6 +324,11 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       if (child) {
         invocation.matchedChildId = child.id;
         child.toolCallId = invocation.toolCallId;
+        const requested = normalizeRequestedModel(invocation.model);
+        if (requested && !child.emittedModel) {
+          child.requestedModel ??= requested;
+          this.emitChildModel(child, requested);
+        }
       }
     }
     this.emitMatchedInvocation(invocation);
@@ -775,7 +789,12 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
   }
 
   private processPlannerResponse(ctx: StepContext): void {
-    const { childOwner, step, stepIndex, timestamp, emit } = ctx;
+    const { owner, childOwner, step, stepIndex, timestamp, emit } = ctx;
+    const model = trimmedString(step.model);
+    if (model && model.toLowerCase() !== "inherit") {
+      owner.lastObservedModel = model;
+      if (childOwner && emit) this.emitChildModel(childOwner, model);
+    }
     this.flushTrailingToolCalls(ctx);
     const toolCalls = parseRawToolCalls(step);
     this.recordPlannerState(ctx, toolCalls.length > 0);
@@ -1105,6 +1124,11 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       childId,
       created.logAbsoluteUri,
     );
+    const rawModel = trimmedString(invokeInput?.model ?? matchedInvocation?.model);
+    const requestedModel =
+      !rawModel || rawModel.toLowerCase() === "inherit"
+        ? owner.lastObservedModel
+        : normalizeRequestedModel(rawModel);
     return {
       id: childId,
       parentId: owner.id,
@@ -1112,6 +1136,7 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       role: invokeInput?.role ?? matchedInvocation?.role,
       typeName: invokeInput?.typeName ?? matchedInvocation?.typeName,
       prompt: invokeInput?.prompt ?? matchedInvocation?.prompt,
+      requestedModel,
       cwd: fileUriToLocalPath(created.workspaceUris?.[0]) ?? parentCwd,
       transcriptPath,
       reader: new JsonlFileReader(transcriptPath),
@@ -1193,7 +1218,31 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       ...(child.prompt ? { description: child.prompt } : {}),
       cwd: child.cwd,
     });
+    if (child.requestedModel) this.emitChildModel(child, child.requestedModel);
     return true;
+  }
+
+  private emitChildModel(child: ChildState, model: string): void {
+    const normalized = trimmedString(model);
+    if (
+      !normalized ||
+      normalized.toLowerCase() === "inherit" ||
+      child.emittedModel === normalized ||
+      !isOpenChild(child)
+    ) {
+      return;
+    }
+    child.emittedModel = normalized;
+    this.emitEvent({
+      type: "session.config",
+      sessionId: child.id,
+      config: {
+        model: normalized,
+        models: [],
+        modes: [],
+        thinkingOptions: [],
+      },
+    });
   }
 
   private startChildTurn(child: ChildState, wakeTimestamp: number | null = null): void {

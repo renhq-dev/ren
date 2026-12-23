@@ -2438,7 +2438,9 @@ class AcpRuntime {
         );
       }
     } else if (
-      (event.type === "session.turn" || event.type === "session.closed") &&
+      (event.type === "session.turn" ||
+        event.type === "session.closed" ||
+        event.type === "session.config") &&
       event.sessionId === this.options.boundarySessionId
     ) {
       throw new Error(`ACP session observer cannot emit ${event.type} for the parent session`);

@@ -323,7 +323,7 @@ describe("OpenCode v2 child presentation", () => {
     expect(await ids()).toEqual(["second"]);
   });
 
-  test("restores agent, model, variant and all token categories in the child subtitle", async () => {
+  test("restores agent, model, variant and all token categories in the child presentation", async () => {
     const { children, upserts } = setup();
     await children.reconcile("session");
     expect(upserts()).toEqual([
@@ -332,7 +332,8 @@ describe("OpenCode v2 child presentation", () => {
         title: "Check the worker model",
         parentSubagentId: null,
         status: "completed",
-        subtitle: "worker · worker-model · Extra High · 18.8k tokens",
+        model: "test/worker-model",
+        subtitle: "worker · Extra High · 18.8k tokens",
       }),
     ]);
     await children.reconcile("session");
@@ -367,9 +368,9 @@ describe("OpenCode v2 child presentation", () => {
         data: { sessionID: "child" },
       });
       await expect.poll(() => upserts()).toHaveLength(2);
-      expect(upserts().map((event) => event.subtitle)).toEqual([
-        "worker · worker-model · Extra High · 18.8k tokens",
-        "worker · next-model · Low · 20k tokens",
+      expect(upserts().map((event) => ({ model: event.model, subtitle: event.subtitle }))).toEqual([
+        { model: "test/worker-model", subtitle: "worker · Extra High · 18.8k tokens" },
+        { model: "test/next-model", subtitle: "worker · Low · 20k tokens" },
       ]);
     } finally {
       children.close();

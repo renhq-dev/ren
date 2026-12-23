@@ -17,6 +17,8 @@ const Details = z
     status: z.string(),
     displayName: z.string().optional(),
     description: z.string().optional(),
+    model: z.string().trim().min(1).optional(),
+    modelName: z.string().trim().min(1).optional(),
   })
   .passthrough();
 const NotificationEntry = z
@@ -24,6 +26,8 @@ const NotificationEntry = z
     id: z.string().trim().min(1),
     status: z.string(),
     description: z.string().optional(),
+    model: z.string().trim().min(1).optional(),
+    modelName: z.string().trim().min(1).optional(),
     outputFile: z.string().trim().min(1).optional(),
   })
   .passthrough();
@@ -53,6 +57,8 @@ interface TaskNotification {
   id: string;
   status: string;
   description?: string;
+  model?: string;
+  modelName?: string;
   toolUseId?: string;
   outputFile?: string;
 }
@@ -145,6 +151,7 @@ export const tintinwebPiSubagents: PiExtension = {
       // A foreground child has no session file; its answer is the tool result.
       const answer =
         !file && childStatus !== "running" ? extractTextFromToolResult(call.result)?.trim() : "";
+      const model = details.data.model ?? details.data.modelName;
       return {
         detail,
         subagents: [
@@ -155,6 +162,7 @@ export const tintinwebPiSubagents: PiExtension = {
             description,
             toolCallId: call.callId,
             status: childStatus,
+            ...(model ? { model } : {}),
           },
           ...(answer
             ? [
@@ -191,9 +199,17 @@ export const tintinwebPiSubagents: PiExtension = {
       };
       const reported = details.success ? details.data.status : header?.[2];
       if (call.status === "running" || !reported) return { detail };
+      const model = details.success ? (details.data.model ?? details.data.modelName) : undefined;
       return {
         detail,
-        subagents: [{ type: "upsert" as const, id, status: status(reported) }],
+        subagents: [
+          {
+            type: "upsert" as const,
+            id,
+            status: status(reported),
+            ...(model ? { model } : {}),
+          },
+        ],
       };
     };
     return {
@@ -229,11 +245,13 @@ export const tintinwebPiSubagents: PiExtension = {
             readSessions.add(file);
             childSessions.push({ id, file });
           }
+          const model = entry.model ?? entry.modelName;
           subagents.push({
             type: "upsert" as const,
             id,
             description: entry.description,
             status: status(entry.status),
+            ...(model ? { model } : {}),
           });
         }
         if (subagents.length === 0) return undefined;

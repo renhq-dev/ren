@@ -147,13 +147,7 @@ describe("ClaudeTaskProtocolSource", () => {
         } as unknown as SDKMessage,
         source.resolveSubagentId("toolu_resumed") ?? "toolu_resumed",
       ),
-    ).toEqual([
-      {
-        kind: "subtitle",
-        id: "toolu_original",
-        subtitle: "general-purpose · Opus 5 · 12.3k tokens",
-      },
-    ]);
+    ).toEqual([{ kind: "model", id: "toolu_original", model: "claude-opus-5" }]);
   });
 
   it("resumes a child a reopened session restored on its original row", () => {
@@ -187,9 +181,7 @@ describe("ClaudeTaskProtocolSource", () => {
         { type: "assistant", message: { model: "claude-opus-5" } } as unknown as SDKMessage,
         "toolu_original",
       ),
-    ).toEqual([
-      { kind: "subtitle", id: "toolu_original", subtitle: "general-purpose · Opus 5 · High" },
-    ]);
+    ).toEqual([{ kind: "model", id: "toolu_original", model: "claude-opus-5" }]);
   });
 
   it("settles a restored child from a stop notification before any new task announcement", () => {
@@ -684,7 +676,7 @@ describe("ClaudeTaskProtocolSource usage and runtime", () => {
     source.observe(taskStarted());
     expect(
       source.observeSidechainFrame(assistantFrame("claude-opus-5"), "toolu_01DgLoPMW9"),
-    ).toEqual([{ kind: "subtitle", id: "toolu_01DgLoPMW9", subtitle: "general-purpose · Opus 5" }]);
+    ).toEqual([{ kind: "model", id: "toolu_01DgLoPMW9", model: "claude-opus-5" }]);
   });
 
   it("re-reports only when the model actually changes", () => {
@@ -697,9 +689,7 @@ describe("ClaudeTaskProtocolSource usage and runtime", () => {
     ).toEqual([]);
     expect(
       source.observeSidechainFrame(assistantFrame("claude-sonnet-5"), "toolu_01DgLoPMW9"),
-    ).toEqual([
-      { kind: "subtitle", id: "toolu_01DgLoPMW9", subtitle: "general-purpose · Sonnet 5" },
-    ]);
+    ).toEqual([{ kind: "model", id: "toolu_01DgLoPMW9", model: "claude-sonnet-5" }]);
   });
 
   it("never reports a placeholder model", () => {

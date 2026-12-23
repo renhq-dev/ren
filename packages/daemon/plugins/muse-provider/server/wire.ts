@@ -280,8 +280,13 @@ export const childSessionSchema = z.object({
     sessionId: z.string(),
     workspaceRoot: z.string().nullable(),
     title: z.string().optional(),
+    modelId: z.string().nullable().optional(),
   }),
   viewCursor: z.string(),
+});
+
+export const modelChangedSchema = z.object({
+  modelId: z.string(),
 });
 
 export const itemNotificationSchema = z.object({ item: itemSchema });

@@ -320,4 +320,68 @@ describe("ProviderSubagentStore", () => {
     await timeline.close();
     database.close();
   });
+
+  test("preserves sticky model across partial upserts and hydrates legacy SQLite descriptors without model as null", async () => {
+    const dbPath = nextTestDatabasePath();
+    const database = openTestTimelineDatabase(dbPath);
+    const timeline = new AgentTimeline(new SqliteTimelineBackend(database));
+    const subagents = new ProviderSubagentStore(timeline);
+
+    await subagents.apply("parent-1", "claude", {
+      type: "upsert",
+      id: "child-1",
+      title: "Explore",
+      model: "claude-haiku-4-5",
+      status: "running",
+      timestamp: "2026-12-16T01:00:00.000Z",
+    });
+    await subagents.apply("parent-1", "claude", {
+      type: "upsert",
+      id: "child-1",
+      status: "completed",
+      timestamp: "2026-12-16T01:00:05.000Z",
+    });
+    expect(await subagents.get("parent-1", "child-1")).toMatchObject({
+      id: "child-1",
+      model: "claude-haiku-4-5",
+      status: "completed",
+    });
+
+    await subagents.apply("parent-1", "claude", {
+      type: "upsert",
+      id: "legacy-1",
+      title: "Legacy",
+      status: "completed",
+      timestamp: "2026-12-16T01:00:10.000Z",
+    });
+    const storedRow = database.read(
+      (sql) =>
+        sql.get<{ descriptor: string }>(
+          "SELECT descriptor FROM timeline_scopes WHERE agent_id = ? AND subagent_id = ?",
+          "parent-1",
+          "legacy-1",
+        )!,
+    );
+    const withoutModel = JSON.parse(storedRow.descriptor) as Record<string, unknown>;
+    delete withoutModel.model;
+    database.write((sql) => {
+      sql.run(
+        "UPDATE timeline_scopes SET descriptor = ? WHERE agent_id = ? AND subagent_id = ?",
+        JSON.stringify(withoutModel),
+        "parent-1",
+        "legacy-1",
+      );
+    });
+
+    const reloaded = new ProviderSubagentStore(
+      new AgentTimeline(new SqliteTimelineBackend(database)),
+    );
+    expect(await reloaded.get("parent-1", "legacy-1")).toMatchObject({
+      id: "legacy-1",
+      model: null,
+    });
+
+    await timeline.close();
+    database.close();
+  });
 });

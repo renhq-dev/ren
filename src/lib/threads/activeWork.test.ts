@@ -61,6 +61,8 @@ describe("activeWork", () => {
     const snap = [
       {
         id: "s1",
+        provider: "claude",
+        model: null,
         title: "explore",
         status: "running" as const,
         subtitle: null,
@@ -69,6 +71,8 @@ describe("activeWork", () => {
       },
       {
         id: "s2",
+        provider: "claude",
+        model: null,
         title: "removed",
         status: "running" as const,
         subtitle: null,

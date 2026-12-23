@@ -185,15 +185,23 @@ export function specimenThread(title: string): RenAgent {
 }
 
 export const SPECIMEN_HARNESS_SUBAGENTS: readonly HarnessSubagentInfo[] = [
-  ["running", "Audit the radius tokens"],
-  ["completed", "Map every card radius"],
-  ["failed", "Measure the iPad corners"],
-  ["canceled", "Compare the old ladder"],
-].map(([status, title]) => ({
+  [
+    "running",
+    "Audit the radius tokens",
+    "claude",
+    "claude-haiku-4-5",
+    "Explore, High, 16.5k tokens",
+  ],
+  ["completed", "Map every card radius", "codex", "gpt-5.4", null],
+  ["failed", "Measure the iPad corners", "antigravity", "gemini-4-neon-high", null],
+  ["canceled", "Compare the old ladder", "claude", null, null],
+].map(([status, title, provider, model, subtitle]) => ({
   id: `design-harness-subagent-${status}`,
-  title,
-  subtitle: null,
-  status,
+  provider: provider ?? "claude",
+  model,
+  title: title ?? "Subagent",
+  subtitle,
+  status: status ?? "running",
   cwd: null,
   createdAt: "2026-12-14T04:00:00.000Z",
 }));

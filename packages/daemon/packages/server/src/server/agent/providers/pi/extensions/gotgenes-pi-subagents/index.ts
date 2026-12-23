@@ -18,6 +18,8 @@ const Details = z
     status: z.string(),
     displayName: z.string().optional(),
     description: z.string().optional(),
+    model: z.string().trim().min(1).optional(),
+    modelName: z.string().trim().min(1).optional(),
     transcriptPath: z.string().trim().min(1).optional(),
   })
   .passthrough();
@@ -26,6 +28,8 @@ const Notification = z
     id: z.string().trim().min(1),
     status: z.string().optional(),
     description: z.string().optional(),
+    model: z.string().trim().min(1).optional(),
+    modelName: z.string().trim().min(1).optional(),
     outputFile: z.string().trim().min(1).optional(),
   })
   .passthrough();
@@ -97,6 +101,7 @@ export const gotgenesPiSubagents: PiExtension = {
       // Without a session file, as on replay, the child's answer is the tool result.
       const answer =
         !file && childStatus !== "running" ? extractTextFromToolResult(call.result)?.trim() : "";
+      const model = details.data.model ?? details.data.modelName;
       return {
         detail,
         subagents: [
@@ -107,6 +112,7 @@ export const gotgenesPiSubagents: PiExtension = {
             description,
             toolCallId: call.callId,
             status: childStatus,
+            ...(model ? { model } : {}),
           },
           ...(answer
             ? [
@@ -138,9 +144,17 @@ export const gotgenesPiSubagents: PiExtension = {
       if (call.status === "running" || !details.success) return { detail };
       const file = details.data.transcriptPath;
       const childSessions = childSession(id, file);
+      const model = details.data.model ?? details.data.modelName;
       return {
         detail,
-        subagents: [{ type: "upsert" as const, id, status: status(details.data.status) }],
+        subagents: [
+          {
+            type: "upsert" as const,
+            id,
+            status: status(details.data.status),
+            ...(model ? { model } : {}),
+          },
+        ],
         childSessions,
       };
     };
@@ -165,6 +179,7 @@ export const gotgenesPiSubagents: PiExtension = {
         if (!id) return undefined;
         const file = details.data.outputFile;
         const childSessions = childSession(id, file);
+        const model = details.data.model ?? details.data.modelName;
         return {
           subagents: [
             {
@@ -172,6 +187,7 @@ export const gotgenesPiSubagents: PiExtension = {
               id,
               description: details.data.description,
               status: details.data.status ? status(details.data.status) : "running",
+              ...(model ? { model } : {}),
             },
           ],
           childSessions,

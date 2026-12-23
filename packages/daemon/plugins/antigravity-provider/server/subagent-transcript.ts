@@ -54,6 +54,7 @@ export interface RawTranscriptStep {
   content?: unknown;
   thinking?: unknown;
   error?: unknown;
+  model?: unknown;
   tool_calls?: unknown;
 }
 

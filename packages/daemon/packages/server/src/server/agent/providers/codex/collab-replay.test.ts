@@ -19,6 +19,8 @@ function collab(tool: string, states: Record<string, string>, id = tool) {
 
 interface ChildHistory {
   status?: { type: string };
+  model?: string;
+  reasoningEffort?: string;
   turns: { status: string; items?: unknown[] }[];
   historyMode?: "paginated";
   turnProbe?: "supported" | "unsupported";
@@ -33,6 +35,8 @@ async function replay(items: unknown[], children: Record<string, ChildHistory> =
       return {
         thread: {
           status: child?.status,
+          ...(child?.model ? { model: child.model } : {}),
+          ...(child?.reasoningEffort ? { reasoningEffort: child.reasoningEffort } : {}),
           historyMode: child?.historyMode,
           turns: includeTurns ? turns : [],
         },
@@ -689,4 +693,76 @@ describe("Codex collaboration history", () => {
       }
     },
   );
+
+  test("emits structured model and reasoning effort from live collab items and thread/read replay", async () => {
+    const appServer = createFakeCodexAppServer();
+    const session = new CodexAppServerAgentSession(
+      { provider: "codex", cwd: process.cwd(), modeId: "full-access" },
+      null,
+      createTestLogger(),
+      async () => appServer.child,
+    );
+    const liveUpserts: Array<{ id: string; model?: string | null; subtitle?: string | null }> = [];
+    session.subscribe((event) => {
+      if (event.type === "provider_subagent" && event.event.type === "upsert") {
+        liveUpserts.push({
+          id: event.event.id,
+          model: event.event.model,
+          subtitle: event.event.subtitle,
+        });
+      }
+    });
+    try {
+      const result = session.run("Spawn a child with model metadata.");
+      await appServer.waitForTurnStart();
+      appServer.child.stdout.write(
+        `${JSON.stringify({
+          method: "item/completed",
+          params: {
+            threadId: "thread-1",
+            item: {
+              ...collab("spawnAgent", { "child-model-live": "running" }, "spawn-live"),
+              model: "gpt-5.4",
+              reasoningEffort: "xhigh",
+            },
+          },
+        })}\n`,
+      );
+      await vi.waitFor(() =>
+        expect(liveUpserts).toContainEqual({
+          id: "child-model-live",
+          model: "gpt-5.4",
+          subtitle: "Extra High",
+        }),
+      );
+      appServer.completeTurn();
+      await result;
+    } finally {
+      await session.close();
+      appServer.assertNoErrors();
+    }
+
+    const history = await replay(
+      [collab("spawnAgent", { "child-model-replay": "completed" }, "spawn-replay")],
+      {
+        "child-model-replay": {
+          status: { type: "idle" },
+          model: "o3",
+          reasoningEffort: "high",
+          turns: [{ status: "completed", items: [] }],
+        },
+      },
+    );
+    expect(history).toContainEqual(
+      expect.objectContaining({
+        type: "provider_subagent",
+        event: expect.objectContaining({
+          type: "upsert",
+          id: "child-model-replay",
+          model: "o3",
+          subtitle: "High",
+        }),
+      }),
+    );
+  });
 });

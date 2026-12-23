@@ -263,7 +263,10 @@ describe("edxeth/pi-subagents adapter", () => {
     });
     const events = await verifySubagentFixture(fixture);
     const updates = events.flatMap(({ event }) => (event.type === "upsert" ? [event] : []));
-    expect(updates.map((event) => event.status)).toEqual(statuses);
+    expect(updates.flatMap((event) => (event.status ? [event.status] : []))).toEqual(statuses);
+    expect(updates.flatMap((event) => (event.model ? [event.model] : []))).toEqual([
+      "openai-codex/gpt-5.6-sol",
+    ]);
     expect(new Set(updates.map((event) => event.id)).size).toBe(1);
     expect(events.some(({ event }) => event.type === "timeline")).toBe(true);
   });

@@ -116,6 +116,7 @@ import { normalizeProviderReplayTimestamp } from "../provider-history-timestamps
 import { revertOpenCodeConversationAndFiles } from "./opencode/rewind.js";
 import {
   claimOpenCodeSubagentFallbackTitle,
+  foldOpenCodeSubagentModel,
   foldOpenCodeSubagentPresentation,
   type OpenCodeSubagentPresentationFacts,
   type OpenCodeSubagentPresentationState,
@@ -2109,7 +2110,7 @@ interface OpenCodeChildSessionInfo {
   directory?: string;
   revert?: OpenCodePersistedSession["revert"];
   agent?: string;
-  model?: { id: string; variant?: string };
+  model?: { id: string; providerID?: string; variant?: string };
 }
 
 interface OpenCodeSubAgentActivityState {
@@ -2510,7 +2511,12 @@ function readOpenCodeAssistantPresentationFacts(
   if (agentName) {
     facts.agentName = agentName;
   }
-  const modelId = readNonEmptyString(info.modelID);
+  const rawModelId = readNonEmptyString(info.modelID);
+  const rawProviderId = readNonEmptyString(info.providerID);
+  const modelId =
+    rawModelId && rawProviderId && !rawModelId.startsWith(`${rawProviderId}/`)
+      ? buildOpenCodeModelLookupKey(rawProviderId, rawModelId)
+      : rawModelId;
   if (modelId) {
     facts.modelId = modelId;
   }
@@ -2561,9 +2567,16 @@ function appendOpenCodeChildSessionDetected(
 
   knownChildSessionIds.add(child.id);
   const presentation = getOpenCodeSubagentPresentationState(child.id, state);
+  const rawModelId = readNonEmptyString(child.model?.id);
+  const rawProviderId = readNonEmptyString(child.model?.providerID);
+  const childModelId =
+    rawModelId && rawProviderId && !rawModelId.startsWith(`${rawProviderId}/`)
+      ? buildOpenCodeModelLookupKey(rawProviderId, rawModelId)
+      : rawModelId;
+  const model = foldOpenCodeSubagentModel(presentation, childModelId ?? undefined);
   const subtitle = foldOpenCodeSubagentPresentation(presentation, {
     ...(child.agent ? { agentName: child.agent } : {}),
-    ...(child.model?.id ? { modelId: child.model.id } : {}),
+    ...(childModelId ? { modelId: childModelId } : {}),
     ...(child.model?.variant ? { variant: child.model.variant } : {}),
   });
   const title = claimOpenCodeSubagentFallbackTitle(presentation, child.agent);
@@ -2580,6 +2593,7 @@ function appendOpenCodeChildSessionDetected(
       ...(child.title && !presentation.descriptionFromLink ? { description: child.title } : {}),
       ...(status ? { status } : {}),
       ...(child.directory ? { cwd: child.directory } : {}),
+      ...(model ? { model } : {}),
       ...(subtitle ? { subtitle } : {}),
     },
   });
@@ -3418,9 +3432,11 @@ function readOpenCodeChildSessionModel(value: unknown): OpenCodeChildSessionInfo
   if (!record || !id) {
     return null;
   }
+  const providerID = readNonEmptyString(record.providerID);
   const variant = readNonEmptyString(record.variant);
   return {
     id,
+    ...(providerID ? { providerID } : {}),
     ...(variant ? { variant } : {}),
   };
 }
@@ -4457,9 +4473,10 @@ class OpenCodeAgentSession implements AgentSession {
       child.id,
       this.getChildTranslationState(child.id),
     );
+    const model = foldOpenCodeSubagentModel(presentation, facts.modelId);
     const subtitle = foldOpenCodeSubagentPresentation(presentation, facts);
     const title = claimOpenCodeSubagentFallbackTitle(presentation, facts.agentName);
-    if (!subtitle && !title) {
+    if (!subtitle && !title && !model) {
       return;
     }
     const event: AgentStreamEvent = {
@@ -4469,6 +4486,7 @@ class OpenCodeAgentSession implements AgentSession {
         type: "upsert",
         id: child.id,
         ...(title ? { title } : {}),
+        ...(model ? { model } : {}),
         ...(subtitle ? { subtitle } : {}),
       },
     };
@@ -5545,9 +5563,10 @@ class OpenCodeAgentSession implements AgentSession {
       sessionId,
       this.getChildTranslationState(sessionId),
     );
+    const model = foldOpenCodeSubagentModel(presentation, facts.modelId);
     const subtitle = foldOpenCodeSubagentPresentation(presentation, facts);
     const title = claimOpenCodeSubagentFallbackTitle(presentation, facts.agentName);
-    if (!subtitle && !title) {
+    if (!subtitle && !title && !model) {
       return;
     }
     events.push({
@@ -5557,6 +5576,7 @@ class OpenCodeAgentSession implements AgentSession {
         type: "upsert",
         id: sessionId,
         ...(title ? { title } : {}),
+        ...(model ? { model } : {}),
         ...(subtitle ? { subtitle } : {}),
       },
     });

@@ -665,12 +665,15 @@ describe("pi-subagents adapter", () => {
       .filter((event) => event.event.type === "upsert")
       .map((event) => (event.event.type === "upsert" ? event.event : null));
     // bg_wait settles the child; the later completion notice repeats it.
-    expect(upserts.map((event) => event?.status)).toEqual([
+    expect(upserts.flatMap((event) => (event?.status ? [event.status] : []))).toEqual([
       "running",
       "running",
       "completed",
       "completed",
     ]);
+    expect(upserts.some((event) => event?.model === "openrouter/google/gemini-3.6-flash")).toBe(
+      true,
+    );
     expect(new Set(upserts.map((event) => event?.id)).size).toBe(1);
     expect(events.filter((event) => event.event.type === "timeline").length).toBeGreaterThan(0);
   });

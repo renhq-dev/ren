@@ -150,6 +150,31 @@ describe("@gotgenes/pi-subagents adapter", () => {
       },
     ]);
   });
+
+  test("extracts model from foreground tool result details without a session file", () => {
+    const host = createPiExtensionHost();
+    const mapped = host.mapToolCall({
+      callId: "fg-model",
+      toolName: "subagent",
+      args: { subagent_type: "Explore", prompt: "Check repo" },
+      status: "completed",
+      result: {
+        content: [{ type: "text", text: "Done." }],
+        details: {
+          agentId: "agent-fg-1",
+          status: "completed",
+          model: "anthropic/claude-haiku-4-5",
+        },
+      },
+    });
+    expect(mapped?.subagents).toContainEqual(
+      expect.objectContaining({
+        type: "upsert",
+        id: "fg-model",
+        model: "anthropic/claude-haiku-4-5",
+      }),
+    );
+  });
   test("correlates a background notification and result collection", async () => {
     const source = readSubagentFixture(new URL("./fixtures/background.json", import.meta.url));
     const file = (
@@ -165,11 +190,14 @@ describe("@gotgenes/pi-subagents adapter", () => {
     const upserts = events
       .filter((event) => event.event.type === "upsert")
       .map((event) => (event.event.type === "upsert" ? event.event : null));
-    expect(upserts.map((event) => event?.status)).toEqual([
+    expect(upserts.flatMap((event) => (event?.status ? [event.status] : []))).toEqual([
       "running",
       "running",
       "completed",
       "completed",
+    ]);
+    expect(upserts.flatMap((event) => (event?.model ? [event.model] : []))).toEqual([
+      "openrouter/google/gemini-3.6-flash",
     ]);
     expect(new Set(upserts.map((event) => event?.id)).size).toBe(1);
     expect(events.filter((event) => event.event.type === "timeline").length).toBeGreaterThan(0);

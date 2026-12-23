@@ -5,9 +5,15 @@ import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
+import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
-import { matchInvokedSubagent } from "../../lib/threads/harnessSubagents";
+import {
+  findInvokedSubagent,
+  formatHarnessSubagentModelLabel,
+  matchInvokedSubagent,
+} from "../../lib/threads/harnessSubagents";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
 import type { SkillEntry } from "../../lib/composer/skills";
 import {
@@ -19,7 +25,12 @@ import { buildThreadNameMap, sameThreadNames } from "../../lib/threads/threads";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { resolveBlockHarnessIds, type TimelineBlock } from "../../lib/timeline/turns";
-import { StepsGroup, type StepSubagentOpener, type WaitingActions } from "./StepsGroup";
+import {
+  StepsGroup,
+  type StepSubagentModel,
+  type StepSubagentOpener,
+  type WaitingActions,
+} from "./StepsGroup";
 import { TimelineRow } from "./TimelineRow";
 
 interface TimelineBlocksProps {
@@ -67,6 +78,14 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     return store ? (watchId) => store.stepState(host, watchId) : undefined;
   });
   const invokedSubagents = useContext(InvokedSubagentContext);
+  const subagentCatalog = createMemo(
+    () => invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
+  );
+  const subagentParentHarnesses = createMemo(() =>
+    invokedSubagents?.alternateAccounts
+      ? buildParentHarnessByAccountId(invokedSubagents.alternateAccounts())
+      : undefined,
+  );
   const subagentOpener = createMemo<StepSubagentOpener | undefined>(() => {
     const id = renderedId();
     const subs = invokedSubagents && id ? invokedSubagents.forThread(id) : [];
@@ -74,6 +93,17 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     return (item) => {
       const subagentId = matchInvokedSubagent(item, subs);
       return subagentId ? (el) => invokedSubagents.open(subagentId, el) : null;
+    };
+  });
+  const subagentModel = createMemo<StepSubagentModel | undefined>(() => {
+    const id = renderedId();
+    const subs = invokedSubagents && id ? invokedSubagents.forThread(id) : [];
+    if (!invokedSubagents || subs.length === 0) return undefined;
+    const catalog = subagentCatalog();
+    const parents = subagentParentHarnesses();
+    return (item) => {
+      const sub = findInvokedSubagent(item, subs);
+      return sub ? formatHarnessSubagentModelLabel(sub, catalog, parents) : null;
     };
   });
   const blockKey = (block: TimelineBlock) => `${renderedId() ?? ""}:${block.key}`;
@@ -162,6 +192,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                   threadNames={threadNames()}
                   prWatches={prWatches()}
                   subagentOpener={subagentOpener()}
+                  subagentModel={subagentModel()}
                   open={stepsGroupOpen.isOpen(key)}
                   arrival={arrival}
                   active={active() || Boolean(waiting())}

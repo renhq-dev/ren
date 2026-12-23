@@ -27,6 +27,8 @@ afterEach(() => {
 
 const SUBAGENT: HarnessSubagentInfo = {
   id: "sub-1",
+  provider: "codex",
+  model: null,
   title: "Audit bottom space",
   subtitle: "Codex",
   status: "completed",
@@ -46,6 +48,7 @@ function mountDialog(opts: {
   client: RenDaemonClient;
   parentThreadId?: string;
   subagent?: HarnessSubagentInfo;
+  catalog?: Parameters<typeof SubagentDialog>[0]["catalog"];
   cwd?: string;
   onTimeline?: (
     handler: (ref: { parentAgentId: string; subagentId: string }) => void,
@@ -58,6 +61,7 @@ function mountDialog(opts: {
         subscription="ready"
         parentThreadId={opts.parentThreadId ?? "parent-1"}
         subagent={opts.subagent ?? SUBAGENT}
+        catalog={opts.catalog}
         cwd={opts.cwd ?? "/tmp/repo"}
         threads={[]}
         isMobile={false}
@@ -285,5 +289,45 @@ describe("SubagentDialog", () => {
     await vi.waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(3));
     expect(document.querySelector('[role="region"] [role="alert"]')).toBeNull();
     resolveRetry();
+  });
+
+  it("renders model icon and formatted model label in header when known, and omits it when null", async () => {
+    const client = {
+      fetchProviderSubagentTimeline: vi.fn().mockResolvedValue(page([])),
+    } as unknown as RenDaemonClient;
+    mountDialog({
+      client,
+      subagent: {
+        ...SUBAGENT,
+        provider: "claude",
+        model: "claude-haiku-4-5",
+        subtitle: "Explore, High, 16.5k tokens",
+      },
+      catalog: [
+        {
+          provider: "claude",
+          label: "Claude Code",
+          models: [{ id: "claude-haiku-4-5", label: "Haiku 4.5", thinkingOptions: [] }],
+          modes: [],
+        },
+      ],
+    });
+    const meta = await vi.waitFor(() => document.querySelector<HTMLElement>(`.${styles.meta}`)!);
+    expect(meta.textContent).toContain("Finished");
+    expect(meta.textContent).toContain("Haiku 4.5");
+    expect(meta.textContent).toContain("Explore, High, 16.5k tokens");
+    expect(meta.querySelector(`.${styles.metaModel} svg`)).not.toBeNull();
+
+    dispose?.();
+    dispose = null;
+    mountDialog({
+      client,
+      subagent: { ...SUBAGENT, model: null, subtitle: "Explore" },
+    });
+    const fallbackMeta = await vi.waitFor(() =>
+      document.querySelector<HTMLElement>(`.${styles.meta}`)!,
+    );
+    expect(fallbackMeta.querySelector(`.${styles.metaModel}`)).toBeNull();
+    expect(fallbackMeta.textContent).toContain("Explore");
   });
 });

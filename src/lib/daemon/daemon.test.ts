@@ -565,9 +565,11 @@ describe("createDaemonStore", () => {
         subagent: {
           id: "s1",
           parentAgentId: "a1",
+          provider: "claude",
+          model: "claude-haiku-4-5",
           title: "Explore",
           description: "Audit",
-          subtitle: "Explore · Haiku",
+          subtitle: "Explore · High",
           status: "running",
           createdAt: "2026-12-14T06:00:00.000Z",
         },
@@ -594,7 +596,14 @@ describe("createDaemonStore", () => {
         ...row,
       },
     });
-    expect(seenSubs[0]).toMatchObject({ subagent: { title: "Audit", subtitle: "Explore, Haiku" } });
+    expect(seenSubs[0]).toMatchObject({
+      subagent: {
+        provider: "claude",
+        model: "claude-haiku-4-5",
+        title: "Audit",
+        subtitle: "Explore, High",
+      },
+    });
     expect(seenTimelines).toEqual([
       { parentAgentId: "a1", subagentId: "s1" },
       { parentAgentId: "a1", subagentId: "s1", row },

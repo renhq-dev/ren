@@ -133,7 +133,8 @@ describe("Claude workflow replay", () => {
       id: TOOL_CALL_ID,
       title: "Workflow",
       description: "paseo-workflow-one-child",
-      subtitle: "Workflow · Sonnet 5 · 20.4k tokens",
+      model: "claude-sonnet-5",
+      subtitle: "Workflow · 20.4k tokens",
       status: "completed",
       toolCallId: TOOL_CALL_ID,
     });

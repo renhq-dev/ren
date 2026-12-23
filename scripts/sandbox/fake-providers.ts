@@ -483,6 +483,8 @@ class SandboxAgentSession implements AgentSession {
 
   private async runSubagentScenario(): Promise<void> {
     const callId = randomUUID();
+    const stressCallId = randomUUID();
+    const fallbackCallId = randomUUID();
     this.item({
       type: "tool_call",
       callId,
@@ -495,6 +497,116 @@ class SandboxAgentSession implements AgentSession {
         log: "Inspecting src/stream/coalescer.ts and test coverage…",
       },
       error: null,
+    });
+    this.item({
+      type: "tool_call",
+      callId: stressCallId,
+      name: "Task",
+      status: "running",
+      detail: {
+        type: "sub_agent",
+        subAgentType: "Explore",
+        description:
+          "Audit scroll anchoring edge cases across every timeline surface and nested virtualization boundary",
+        log: "",
+      },
+      error: null,
+    });
+    this.item({
+      type: "tool_call",
+      callId: fallbackCallId,
+      name: "Task",
+      status: "running",
+      detail: {
+        type: "sub_agent",
+        subAgentType: "Explore",
+        description: "Check fallback without model",
+        log: "",
+      },
+      error: null,
+    });
+    this.emit({
+      type: "provider_subagent",
+      event: {
+        type: "upsert",
+        id: "sub-audit-1",
+        toolCallId: callId,
+        title: "Explore",
+        description: "Audit scroll anchoring edge cases",
+        model: "claude-sonnet-4-6",
+        subtitle: "Explore · High · 16.5k tokens",
+        status: "running",
+      },
+    });
+    this.emit({
+      type: "provider_subagent",
+      event: {
+        type: "timeline",
+        id: "sub-audit-1",
+        item: {
+          type: "user_message",
+          text: "Audit scroll anchoring edge cases in the timeline scroller.",
+        },
+      },
+    });
+    this.emit({
+      type: "provider_subagent",
+      event: {
+        type: "timeline",
+        id: "sub-audit-1",
+        item: {
+          type: "assistant_message",
+          text: "Inspecting `src/lib/motion/scrollAnchor.ts` and verifying bottom-stick retention across layout shifts.",
+        },
+      },
+    });
+    this.emit({
+      type: "provider_subagent",
+      event: {
+        type: "upsert",
+        id: "sub-stress-2",
+        toolCallId: stressCallId,
+        title: "Explore",
+        description:
+          "Audit scroll anchoring edge cases across every timeline surface and nested virtualization boundary",
+        model: "anthropic/claude-opus-4-6-extended-context-preview",
+        subtitle: "Explore · Extra High · 142.8k tokens · nested-worktree-check",
+        status: "running",
+      },
+    });
+    this.emit({
+      type: "provider_subagent",
+      event: {
+        type: "timeline",
+        id: "sub-stress-2",
+        item: {
+          type: "assistant_message",
+          text: "Verifying truncation and overflow resilience with long model IDs and subtitles.",
+        },
+      },
+    });
+    this.emit({
+      type: "provider_subagent",
+      event: {
+        type: "upsert",
+        id: "sub-fallback-3",
+        toolCallId: fallbackCallId,
+        title: "Explore",
+        description: "Check fallback without model",
+        subtitle: "Explore",
+        status: "running",
+      },
+    });
+    this.emit({
+      type: "provider_subagent",
+      event: {
+        type: "timeline",
+        id: "sub-fallback-3",
+        item: {
+          type: "assistant_message",
+          text: "Running without a reported model to verify graceful fallback.",
+        },
+      },
     });
     this.emit({
       type: "background_work",
@@ -510,7 +622,7 @@ class SandboxAgentSession implements AgentSession {
     this.item({
       type: "assistant_message",
       messageId: randomUUID(),
-      text: "Spawned an Explore subagent to audit scroll anchoring while this thread stays ready for updates.",
+      text: "Spawned Explore subagents to audit scroll anchoring while this thread stays ready for updates.",
     });
     if (await this.waitOrInterrupt(120_000)) {
       this.emit({ type: "background_work", items: [] });

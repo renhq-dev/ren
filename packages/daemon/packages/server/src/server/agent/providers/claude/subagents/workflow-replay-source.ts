@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AgentTimelineItem } from "../../../agent-sdk-types.js";
 import { normalizeProviderReplayTimestamp } from "../../../provider-history-timestamps.js";
 import type { ProviderSubagentStatus } from "../../../provider-subagents/store.js";
+import { resolveObservedClaudeModelId } from "../models.js";
 import type { SubagentObservation } from "./observation.js";
 import { buildClaudeSubagentSubtitle } from "./presentation.js";
 import type { ClaudeReplayEntry } from "./replay-source.js";
@@ -96,9 +97,18 @@ export async function observeReplayWorkflows(input: {
       observations.push(observation);
     }
 
+    const model = resolveObservedClaudeModelId(readString(workflow.defaultModel));
+    if (model) {
+      observations.push({
+        kind: "model",
+        id,
+        model,
+        ...(finishedAt ? { timestamp: finishedAt } : {}),
+      });
+    }
+
     const subtitle = buildClaudeSubagentSubtitle({
       title: "Workflow",
-      ...(readString(workflow.defaultModel) ? { model: workflow.defaultModel } : {}),
       ...(typeof workflow.totalTokens === "number"
         ? { usage: { totalTokens: workflow.totalTokens } }
         : {}),
