@@ -7,12 +7,15 @@ import {
   Show,
   type Accessor,
 } from "solid-js";
+import { Portal } from "solid-js/web";
 import ArrowUpDown from "lucide-solid/icons/arrow-up-down";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import Folder from "lucide-solid/icons/folder";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import FolderPlus from "lucide-solid/icons/folder-plus";
+import Inbox from "lucide-solid/icons/inbox";
 import Pencil from "lucide-solid/icons/pencil";
+import Pin from "lucide-solid/icons/pin";
 import Plus from "lucide-solid/icons/plus";
 import Split from "lucide-solid/icons/split";
 import SquarePen from "lucide-solid/icons/square-pen";
@@ -41,6 +44,11 @@ import {
   type SidebarFolderGroup,
   type SidebarNode,
 } from "../../lib/sidebar/sidebar";
+import {
+  createSidebarDragController,
+  type SidebarDragController,
+  type SidebarDragSnapshot,
+} from "../../lib/sidebar/threadDrag";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { CollapsedSections } from "../../lib/sidebar/sidebarStore";
 import { requestNewFolder } from "../ui/FolderMenuRows";
@@ -94,13 +102,18 @@ interface ThreadListProps {
   draftActive?: boolean;
   onSelectDraft?: () => void;
   onDiscardDraft?: () => void;
+  onMoveDraftToFolder?: (folderId: string | null) => void;
   onSortChange: (mode: SidebarSortMode) => void;
   onSelect: (threadId: string) => void;
   onPeek?: (threadId: string) => void;
+  onPinThread?: (threadId: string) => void;
   onRenameFolder: (folderId: string, name: string) => void;
+  onReorderFolder?: (folderId: string, toIndex: number) => void;
   onDeleteFolder: (folderId: string) => void;
   onToggleFolderCollapsed: (folderId: string) => void;
   onToggleSectionCollapsed: (section: SidebarSectionKey) => void;
+  onExpandFolder?: (folderId: string) => void;
+  onExpandSection?: (section: SidebarSectionKey) => void;
   onNewThreadIn?: (folderId: string) => void;
   threadActions: ThreadActionHandlers;
   findInThreadId?: string | null;
@@ -108,6 +121,7 @@ interface ThreadListProps {
   searchActive?: boolean;
   onRegisterFlip?: (run: (<T>(mutate: () => T) => T) | null) => void;
   hostLabelFor?: (threadId: string) => string | null;
+  scrollContainer?: () => HTMLElement | undefined;
 }
 
 type MenuTarget =
@@ -123,9 +137,11 @@ const nodeKey = (node: SidebarNode) => node.thread.id;
 
 export function ThreadList(props: ThreadListProps) {
   const [openMenu, setOpenMenu] = createSignal<OpenMenu | null>(null);
+  const [dragState, setDragState] = createSignal<SidebarDragSnapshot>({ phase: "idle" });
 
   let listEl: HTMLDivElement | undefined;
   let glide: HoverGlideHandle | undefined;
+  let dragController: SidebarDragController | undefined;
   let listeningScroll = false;
 
   const onAncestorScroll = (e: Event) => {
@@ -265,11 +281,122 @@ export function ThreadList(props: ThreadListProps) {
     onCleanup(() => document.removeEventListener("scroll", onScroll, true));
   });
 
+  const shownDraft = createMemo(() =>
+    props.draft && (props.draft.active || props.draft.hasContent) ? props.draft : null,
+  );
+  const draftFolderId = createMemo(() => {
+    const folderId = shownDraft()?.folderId;
+    return folderId && sections().folders.some((g) => g.folder.id === folderId) ? folderId : null;
+  });
+  const inboxDraft = createMemo(() => (draftFolderId() === null ? shownDraft() : null));
+
+  const visibility = createMemo(() =>
+    resolveSidebarVisibility({
+      pinned: sections().pinned.length,
+      folders: sections().folders.length,
+      inbox: sections().inbox.length,
+      hasDraftRow: inboxDraft() !== null,
+    }),
+  );
+
+  const activeDrag = createMemo(() => {
+    const state = dragState();
+    return state.phase === "idle" ? null : state;
+  });
+  const dragBusy = createMemo(() => activeDrag() !== null);
+  const dragging = createMemo(() => dragState().phase === "dragging");
+  const dragSourcePhase = (key: string): "dragging" | "settling" | undefined => {
+    const active = activeDrag();
+    if (!active || active.item.sourceKey !== key) return undefined;
+    return active.phase;
+  };
+  const isDragSource = (key: string) => dragSourcePhase(key) !== undefined;
+  const isSectionDropActive = (section: "pinned" | "inbox") => {
+    const state = dragState();
+    return state.phase === "dragging" && state.target?.kind === section;
+  };
+  const isFolderDropActive = (folderId: string) => {
+    const state = dragState();
+    return (
+      state.phase === "dragging" &&
+      state.target?.kind === "folder" &&
+      state.target.folderId === folderId
+    );
+  };
+  const folderDropLine = createMemo(() => {
+    const state = dragState();
+    return state.phase === "dragging" && state.target?.kind === "folder-slot" ? state.target : null;
+  });
+  const floatingPinTarget = createMemo(() => {
+    const state = dragState();
+    if (state.phase !== "dragging" || !state.floatingPinRect) return null;
+    return {
+      rect: state.floatingPinRect,
+      active: state.target?.kind === "pinned",
+    };
+  });
+  const showEmptyInboxDrop = createMemo(() => {
+    const state = dragState();
+    if (state.phase !== "dragging" || visibility().inbox) return false;
+    if (state.item.kind === "thread") return state.item.sourceBucket.kind !== "inbox";
+    if (state.item.kind === "draft") return state.item.sourceBucket.kind !== "inbox";
+    return false;
+  });
+
+  createEffect(() => {
+    const active = activeDrag();
+    if (!active) return;
+    if (!props.visible || props.searchActive || openMenu() !== null) {
+      dragController?.cancelImmediate();
+      return;
+    }
+    const { item } = active;
+    if (item.kind === "thread" && !props.nodeById.has(item.threadId)) {
+      dragController?.cancelImmediate();
+    } else if (item.kind === "draft" && !shownDraft()) {
+      dragController?.cancelImmediate();
+    } else if (
+      item.kind === "folder" &&
+      !props.sidebarState.folders.some((f) => f.id === item.folderId)
+    ) {
+      dragController?.cancelImmediate();
+    }
+  });
+
+  const dragGhostContent = createMemo(() => {
+    const active = activeDrag();
+    if (!active) return null;
+    const { item } = active;
+    if (item.kind === "thread") {
+      const node = props.nodeById.get(item.threadId);
+      if (!node) return null;
+      return {
+        kind: "thread" as const,
+        node,
+        name: threadDisplayName(node.thread),
+        hostLabel: props.hostLabelFor?.(node.thread.id) ?? null,
+      };
+    }
+    if (item.kind === "draft") {
+      const d = shownDraft();
+      if (!d) return null;
+      return { kind: "draft" as const, draft: d };
+    }
+    const group = sections().folders.find((g) => g.folder.id === item.folderId);
+    if (!group) return null;
+    return {
+      kind: "folder" as const,
+      name: group.folder.name,
+      collapsed: !!props.collapsedFolders[group.folder.id],
+    };
+  });
+
   const peekable = (id: string) =>
     !(props.selectedId === id && !props.draftActive) && !props.pendingThreadIds?.has(id);
 
   const renderNode = (n: Accessor<SidebarNode>) => {
     const id = n().thread.id;
+    const key = `thread:${id}`;
     const kind = () => n().effectiveStatus;
     const active = () => !props.draftActive && props.selectedId === id;
     const hostLabel = () => props.hostLabelFor?.(id) ?? null;
@@ -294,11 +421,15 @@ export function ThreadList(props: ThreadListProps) {
           wrapEl = el;
         }}
         data-thread-row="true"
-        data-flip-key={`thread:${id}`}
+        data-drag-kind="thread"
+        data-drag-id={id}
+        data-drag-key={key}
+        data-drag-source={dragSourcePhase(key)}
+        data-flip-key={isDragSource(key) ? undefined : key}
         data-thread-row-active={active() ? "true" : undefined}
         class={`${styles.rowWrap} ${ink() === "muted" ? styles.rowWrapIdle : ""} ${active() ? styles.rowWrapActive : ""} ${menuActive() ? styles.rowWrapMenuOpen : ""}`}
         onContextMenu={(e) => {
-          if (props.creatingThreadIds?.has(id)) return;
+          if (props.creatingThreadIds?.has(id) || dragBusy()) return;
           e.preventDefault();
           openMenuAt({ kind: "agent", threadId: id }, actionEl, new DOMRect(e.clientX, e.clientY));
         }}
@@ -351,6 +482,7 @@ export function ThreadList(props: ThreadListProps) {
             }}
             type="button"
             class={styles.rowAction}
+            data-drag-ignore="true"
             aria-label={`Actions for ${name()}`}
             data-tooltip="Thread actions"
             aria-haspopup="dialog"
@@ -374,15 +506,6 @@ export function ThreadList(props: ThreadListProps) {
     );
   };
 
-  const shownDraft = createMemo(() =>
-    props.draft && (props.draft.active || props.draft.hasContent) ? props.draft : null,
-  );
-  const draftFolderId = createMemo(() => {
-    const folderId = shownDraft()?.folderId;
-    return folderId && sections().folders.some((g) => g.folder.id === folderId) ? folderId : null;
-  });
-  const inboxDraft = createMemo(() => (draftFolderId() === null ? shownDraft() : null));
-
   const renderDraft = (d: Accessor<ThreadListDraftItem>) => {
     let draftEl: HTMLDivElement | undefined;
     createEffect(
@@ -398,7 +521,10 @@ export function ThreadList(props: ThreadListProps) {
           draftEl = el;
         }}
         data-thread-row="true"
-        data-flip-key="draft"
+        data-drag-kind="draft"
+        data-drag-key={DRAFT_KEY}
+        data-drag-source={dragSourcePhase(DRAFT_KEY)}
+        data-flip-key={isDragSource(DRAFT_KEY) ? undefined : DRAFT_KEY}
         data-thread-row-active={d().active ? "true" : undefined}
         class={`${styles.rowWrap} ${d().active ? styles.rowWrapActive : ""}`}
       >
@@ -424,6 +550,7 @@ export function ThreadList(props: ThreadListProps) {
           <button
             type="button"
             data-arm={DRAFT_KEY}
+            data-drag-ignore="true"
             class={`${styles.rowAction} ${discardConfirm.isArmed() ? styles.rowActionArmed : ""}`}
             aria-label={discardConfirm.isArmed() ? "Confirm discard" : "Discard draft"}
             data-tooltip={discardConfirm.isArmed() ? undefined : "Discard draft"}
@@ -444,21 +571,35 @@ export function ThreadList(props: ThreadListProps) {
 
   const renderFolder = (g: Accessor<SidebarFolderGroup>) => {
     const fid = g().folder.id;
+    const key = `folder:${fid}`;
     const collapsed = () => !!props.collapsedFolders[fid];
     const folderDraft = createMemo(() => (draftFolderId() === fid ? shownDraft() : null));
     const menuActive = () => {
       const m = openMenu();
       return m?.kind === "folder" && m.folderId === fid;
     };
+    const folderDragPhase = () => dragSourcePhase(key);
     let actionEl!: HTMLButtonElement;
 
     return (
-      <div class={styles.folderGroup} data-folder-id={fid}>
+      <div
+        class={styles.folderGroup}
+        data-folder-id={fid}
+        data-drop-zone="folder"
+        data-collapsed={collapsed() ? "true" : undefined}
+        data-drop-active={isFolderDropActive(fid) ? "true" : undefined}
+        data-drag-source={folderDragPhase() === "dragging" ? "dragging" : undefined}
+      >
         <div
-          data-flip-key={`folder:${fid}`}
+          data-drag-kind="folder"
+          data-drag-id={fid}
+          data-drag-key={key}
+          data-drag-source={folderDragPhase() === "settling" ? "settling" : undefined}
+          data-flip-key={isDragSource(key) ? undefined : key}
           data-disclosure=""
           class={`${styles.folderWrap} ${menuActive() ? styles.rowWrapMenuOpen : ""}`}
           onContextMenu={(e) => {
+            if (dragBusy()) return;
             e.preventDefault();
             openMenuAt(
               { kind: "folder", folderId: fid },
@@ -493,6 +634,7 @@ export function ThreadList(props: ThreadListProps) {
             {(start) => (
               <button
                 type="button"
+                data-drag-ignore="true"
                 class={`${styles.rowAction} ${styles.folderAdd}`}
                 aria-label={`New thread in ${g().folder.name}`}
                 data-tooltip={`New thread in ${g().folder.name}`}
@@ -511,6 +653,7 @@ export function ThreadList(props: ThreadListProps) {
               if (menuActive()) adoptMenuTrigger(el);
             }}
             type="button"
+            data-drag-ignore="true"
             class={styles.rowAction}
             aria-label={`Folder actions for ${g().folder.name}`}
             data-tooltip="Folder actions"
@@ -552,15 +695,6 @@ export function ThreadList(props: ThreadListProps) {
       </div>
     );
   };
-
-  const visibility = createMemo(() =>
-    resolveSidebarVisibility({
-      pinned: sections().pinned.length,
-      folders: sections().folders.length,
-      inbox: sections().inbox.length,
-      hasDraftRow: inboxDraft() !== null,
-    }),
-  );
 
   const sortOn = createMemo(() => visibility().sortOn);
   const newFolderOn = createMemo(() => visibility().newFolderOn);
@@ -626,9 +760,68 @@ export function ThreadList(props: ThreadListProps) {
           isSelected: (row) =>
             row.classList.contains(styles.rowWrapActive) ||
             row.classList.contains(styles.rowWrapMenuOpen),
-          suspended: () => flip.isCapturing() || flip.isActive(),
+          suspended: () => flip.isCapturing() || flip.isActive() || dragBusy(),
+        });
+        dragController = createSidebarDragController({
+          listEl: el,
+          getScrollEl: props.scrollContainer,
+          canStart: () =>
+            openMenu() === null &&
+            !props.searchActive &&
+            props.visible &&
+            Boolean(props.initialLoaded),
+          isCreatingThread: (threadId) => Boolean(props.creatingThreadIds?.has(threadId)),
+          resolveThreadBucket: (threadId) => {
+            if (props.sidebarState.pinnedIds.includes(threadId)) return { kind: "pinned" };
+            const folderId = props.sidebarState.agentFolders[threadId];
+            if (folderId && props.sidebarState.folders.some((f) => f.id === folderId)) {
+              return { kind: "folder", folderId };
+            }
+            return { kind: "inbox" };
+          },
+          resolveDraftBucket: () => {
+            const folderId = draftFolderId();
+            return folderId ? { kind: "folder", folderId } : { kind: "inbox" };
+          },
+          resolveFolderIndex: (folderId) =>
+            sections().folders.findIndex((g) => g.folder.id === folderId),
+          getFolderCount: () => sections().folders.length,
+          isPinnedSectionVisible: () => visibility().pinned,
+          onDragStart: () => {
+            cancelFlip();
+            glide?.reset();
+          },
+          onStateChange: (snapshot) => setDragState(snapshot),
+          onDropThread: (threadId, target) => {
+            if (target.kind === "pinned") {
+              if (props.onPinThread) runExplicitFlip(() => props.onPinThread!(threadId));
+              else if (!props.sidebarState.pinnedIds.includes(threadId)) {
+                runExplicitFlip(() => props.threadActions.togglePin(threadId));
+              }
+            } else {
+              const folderId = target.kind === "folder" ? target.folderId : null;
+              runExplicitFlip(() => props.threadActions.moveToFolder(threadId, folderId));
+            }
+          },
+          onDropDraft: (target) => {
+            const folderId = target.kind === "folder" ? target.folderId : null;
+            runExplicitFlip(() => props.onMoveDraftToFolder?.(folderId));
+          },
+          onReorderFolder: (folderId, targetIndex) => {
+            runExplicitFlip(() => props.onReorderFolder?.(folderId, targetIndex));
+          },
+          onExpandFolder: (folderId) => {
+            if (props.onExpandFolder) props.onExpandFolder(folderId);
+            else if (props.collapsedFolders[folderId]) props.onToggleFolderCollapsed(folderId);
+          },
+          onExpandSection: (section) => {
+            if (props.onExpandSection) props.onExpandSection(section);
+            else if (props.collapsedSections[section]) props.onToggleSectionCollapsed(section);
+          },
         });
         onCleanup(() => {
+          dragController?.dispose();
+          dragController = undefined;
           glide = undefined;
           if (listEl === el) listEl = undefined;
           cancelFlip();
@@ -645,36 +838,181 @@ export function ThreadList(props: ThreadListProps) {
 
       <Show when={props.initialLoaded}>
         <Show when={visibility().pinned}>
-          {renderSectionHeader("pinned", "Pinned")}
-          <Disclosure open={!props.collapsedSections.pinned} class={styles.sectionItems}>
-            <Keyed each={sections().pinned} by={nodeKey}>
-              {renderNode}
-            </Keyed>
-          </Disclosure>
+          <div
+            class={styles.sectionGroup}
+            data-section="pinned"
+            data-drop-zone="pinned"
+            data-collapsed={props.collapsedSections.pinned ? "true" : undefined}
+            data-drop-active={isSectionDropActive("pinned") ? "true" : undefined}
+          >
+            {renderSectionHeader("pinned", "Pinned")}
+            <Disclosure open={!props.collapsedSections.pinned} class={styles.sectionItems}>
+              <Keyed each={sections().pinned} by={nodeKey}>
+                {renderNode}
+              </Keyed>
+            </Disclosure>
+          </div>
         </Show>
 
         <Show when={visibility().folders}>
-          {renderSectionHeader("folders", "Folders")}
-          <Disclosure open={!props.collapsedSections.folders} class={styles.sectionItems}>
-            <Keyed each={sections().folders} by={(g) => g.folder.id}>
-              {renderFolder}
-            </Keyed>
-          </Disclosure>
+          <div
+            class={styles.sectionGroup}
+            data-section="folders"
+            data-expand-section="folders"
+            data-collapsed={props.collapsedSections.folders ? "true" : undefined}
+          >
+            {renderSectionHeader("folders", "Folders")}
+            <Disclosure open={!props.collapsedSections.folders} class={styles.sectionItems}>
+              <Keyed each={sections().folders} by={(g) => g.folder.id}>
+                {renderFolder}
+              </Keyed>
+            </Disclosure>
+          </div>
         </Show>
 
         <Show when={visibility().inbox}>
-          {renderSectionHeader("inbox", "Inbox")}
-          <Disclosure open={!props.collapsedSections.inbox} class={styles.sectionItems}>
-            <Show when={inboxDraft()}>{renderDraft}</Show>
-            <Keyed each={sections().inbox} by={nodeKey}>
-              {renderNode}
-            </Keyed>
-          </Disclosure>
+          <div
+            class={styles.sectionGroup}
+            data-section="inbox"
+            data-drop-zone="inbox"
+            data-collapsed={props.collapsedSections.inbox ? "true" : undefined}
+            data-drop-active={isSectionDropActive("inbox") ? "true" : undefined}
+          >
+            {renderSectionHeader("inbox", "Inbox")}
+            <Disclosure open={!props.collapsedSections.inbox} class={styles.sectionItems}>
+              <Show when={inboxDraft()}>{renderDraft}</Show>
+              <Keyed each={sections().inbox} by={nodeKey}>
+                {renderNode}
+              </Keyed>
+            </Disclosure>
+          </div>
         </Show>
 
-        <Show when={visibility().empty && props.connState === "connected"}>
+        <Show when={showEmptyInboxDrop()}>
+          <div
+            class={styles.emptyDropSlot}
+            data-drop-zone="inbox"
+            data-drop-active={isSectionDropActive("inbox") ? "true" : undefined}
+            aria-hidden="true"
+          >
+            <Inbox size={14} strokeWidth={1.85} class={styles.emptyDropIcon} />
+            <span>Drop in Inbox</span>
+          </div>
+        </Show>
+
+        <Show when={visibility().empty && props.connState === "connected" && !dragging()}>
           <InlineEmpty class={styles.emptyStage}>No threads yet</InlineEmpty>
         </Show>
+      </Show>
+
+      <Show when={folderDropLine()}>
+        {(line) => (
+          <div
+            class={styles.folderDropLine}
+            data-folder-drop-line="true"
+            aria-hidden="true"
+            style={{ transform: `translate3d(0, ${line().indicatorY}px, 0)` }}
+          />
+        )}
+      </Show>
+
+      <Show when={floatingPinTarget()}>
+        {(pin) => (
+          <Portal>
+            <div
+              ref={(el) => {
+                dragController?.setFloatingPinEl(el);
+                onCleanup(() => dragController?.setFloatingPinEl(undefined));
+              }}
+              class={styles.floatingPinSlot}
+              data-drop-zone="pinned"
+              data-floating-pin="true"
+              data-drop-active={pin().active ? "true" : undefined}
+              aria-hidden="true"
+              style={{
+                left: `${pin().rect.left}px`,
+                top: `${pin().rect.top}px`,
+                width: `${pin().rect.width}px`,
+              }}
+            >
+              <Pin size={14} strokeWidth={1.85} class={styles.floatingPinIcon} />
+              <span>Drop to pin</span>
+            </div>
+          </Portal>
+        )}
+      </Show>
+
+      <Show when={activeDrag()}>
+        <Portal>
+          <div
+            ref={(el) => {
+              dragController?.setGhostEl(el);
+              onCleanup(() => dragController?.setGhostEl(undefined));
+            }}
+            class={styles.dragGhost}
+            data-drag-ghost="true"
+            aria-hidden="true"
+            style={{
+              width: `${activeDrag()!.rect.width}px`,
+              height: `${activeDrag()!.rect.height}px`,
+            }}
+          >
+            <Show when={dragGhostContent()}>
+              {(content) => {
+                const c = content();
+                if (c.kind === "thread") {
+                  return (
+                    <>
+                      <StateGlyph
+                        kind={c.node.effectiveStatus}
+                        model={c.node.thread.model}
+                        harness={c.node.thread.provider}
+                      />
+                      <span class={styles.titleWrap}>
+                        <span class={styles.dragGhostName}>{c.name}</span>
+                      </span>
+                      <Show when={c.hostLabel}>
+                        {(host) => <AccountTag class={styles.hostTag} label={host()} />}
+                      </Show>
+                    </>
+                  );
+                }
+                if (c.kind === "draft") {
+                  return (
+                    <>
+                      <Show
+                        when={c.draft.forked}
+                        fallback={
+                          <SquarePen size={14} strokeWidth={1.85} class={styles.draftIcon} />
+                        }
+                      >
+                        <Split size={14} strokeWidth={1.85} class={styles.draftIcon} />
+                      </Show>
+                      <span class={styles.titleWrap}>
+                        <span class={styles.dragGhostName}>{c.draft.label}</span>
+                      </span>
+                    </>
+                  );
+                }
+                return (
+                  <>
+                    <span class={styles.folderIcon} aria-hidden="true">
+                      <Show
+                        when={c.collapsed}
+                        fallback={<FolderOpen size={15} strokeWidth={1.85} />}
+                      >
+                        <Folder size={15} strokeWidth={1.85} />
+                      </Show>
+                    </span>
+                    <span class={styles.folderLabel}>
+                      <span class={styles.folderName}>{c.name}</span>
+                    </span>
+                  </>
+                );
+              }}
+            </Show>
+          </div>
+        </Portal>
       </Show>
 
       <Popover

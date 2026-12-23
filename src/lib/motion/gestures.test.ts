@@ -287,4 +287,43 @@ describe("gestures", () => {
     for (const obs of Array.from(FakeMO.active)) if (obs.targets.includes(aside)) obs.cb();
     expect([aside.dataset.swiping, aside.style.transform]).toEqual([undefined, ""]);
   });
+
+  it("yields to an active sidebar thread drag both on begin and after touch long-press lift", () => {
+    const shell = new FakeElement();
+    const aside = new FakeElement();
+    const main = new FakeElement();
+    const row = new FakeElement();
+    shell.append(aside.append(row), main);
+    const calls: string[] = [];
+    unbind = bindMobileDrawerDrag({
+      shellEl: asEl(shell),
+      mainEl: asEl(main),
+      asideEl: asEl(aside),
+      getScrimEl: () => undefined,
+      isDrawer: () => true,
+      isEnabled: () => true,
+      isOpen: () => true,
+      onOpen: () => calls.push("open"),
+      onOpenCommit: () => calls.push("commit"),
+      onClose: () => calls.push("close"),
+    });
+
+    aside.dataset.threadDragging = "true";
+    fire(row, "pointerdown", 240, 200, { pointerType: "touch" });
+    fire(row, "pointermove", 120, 200, { pointerType: "touch" });
+    fire(row, "pointerup", 120, 200, { pointerType: "touch" });
+    expect([aside.dataset.swiping, calls]).toEqual([undefined, []]);
+
+    delete aside.dataset.threadDragging;
+    fire(row, "pointerdown", 240, 200, { pointerType: "touch" });
+    aside.dataset.threadDragging = "true";
+    fire(row, "pointermove", 120, 200, { pointerType: "touch" });
+    fire(row, "pointerup", 120, 200, { pointerType: "touch" });
+    expect([aside.dataset.swiping, calls]).toEqual([undefined, []]);
+
+    delete aside.dataset.threadDragging;
+    fire(row, "pointerdown", 240, 200, { pointerType: "touch" });
+    fire(row, "pointermove", 100, 200, { pointerType: "touch" });
+    expect(aside.dataset.swiping).toBe("true");
+  });
 });

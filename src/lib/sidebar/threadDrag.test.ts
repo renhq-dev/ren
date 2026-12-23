@@ -1,0 +1,438 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  AUTO_SCROLL_EDGE_PX,
+  computeAutoScrollVelocity,
+  computeFolderInsertTarget,
+  createSidebarDragController,
+  isSameDraftBucket,
+  isSameThreadBucket,
+  MOUSE_DRAG_THRESHOLD_PX,
+  SPRING_LOAD_EXPAND_MS,
+  TOUCH_LONG_PRESS_MS,
+  TOUCH_SLOP_PX,
+  type SidebarDragSnapshot,
+} from "./threadDrag";
+
+class NodeStub extends EventTarget {
+  parentElement: NodeStub | null = null;
+  children: NodeStub[] = [];
+  dataset: Record<string, string> = {};
+  style: Record<string, string> = {};
+  tagName = "DIV";
+  isConnected = true;
+  scrollTop = 0;
+  scrollHeight = 400;
+  clientHeight = 400;
+  rect = { left: 0, right: 240, top: 0, bottom: 400, width: 240, height: 400 };
+  capturedPointer: number | null = null;
+  private selectors = new Set<string>();
+
+  constructor(tag = "DIV", selectors: string[] = []) {
+    super();
+    this.tagName = tag;
+    for (const s of selectors) this.selectors.add(s);
+  }
+
+  append(...nodes: NodeStub[]): this {
+    for (const n of nodes) {
+      n.parentElement = this;
+      this.children.push(n);
+    }
+    return this;
+  }
+
+  contains(other: NodeStub | null): boolean {
+    for (let cur = other; cur; cur = cur.parentElement) if (cur === this) return true;
+    return false;
+  }
+
+  matches(selector: string): boolean {
+    for (const part of selector.split(",").map((s) => s.trim())) {
+      if (this.selectors.has(part)) return true;
+      if (part === "aside" && this.tagName === "ASIDE") return true;
+      if (part === "[data-drag-kind]" && "dragKind" in this.dataset) return true;
+      if (part === "[data-drag-ignore]" && "dragIgnore" in this.dataset) return true;
+      if (part === "button[data-arm]" && this.tagName === "BUTTON" && "arm" in this.dataset)
+        return true;
+      if (part === '[data-section="folders"]' && this.dataset.section === "folders") return true;
+      if (
+        part === '[data-drop-zone="folder"][data-folder-id]' &&
+        this.dataset.dropZone === "folder" &&
+        "folderId" in this.dataset
+      )
+        return true;
+      if (part === '[data-drop-zone="pinned"]' && this.dataset.dropZone === "pinned") return true;
+      if (part === '[data-drop-zone="inbox"]' && this.dataset.dropZone === "inbox") return true;
+      if (part === '[data-expand-section="folders"]' && this.dataset.expandSection === "folders")
+        return true;
+      const keyMatch = part.match(/^\[data-drag-key="(.+)"\]$/);
+      if (keyMatch && this.dataset.dragKey === keyMatch[1]) return true;
+    }
+    return false;
+  }
+
+  closest(selector: string): NodeStub | null {
+    if (this.matches(selector)) return this;
+    for (let cur = this.parentElement; cur; cur = cur.parentElement) {
+      if (cur.matches(selector)) return cur;
+    }
+    return null;
+  }
+
+  querySelectorAll(selector: string): NodeStub[] {
+    const found: NodeStub[] = [];
+    const visit = (node: NodeStub) => {
+      for (const child of node.children) {
+        if (child.matches(selector)) found.push(child);
+        visit(child);
+      }
+    };
+    visit(this);
+    return found;
+  }
+
+  querySelector(selector: string): NodeStub | null {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
+
+  getBoundingClientRect() {
+    return this.rect;
+  }
+
+  setPointerCapture(id: number) {
+    this.capturedPointer = id;
+  }
+
+  releasePointerCapture(id: number) {
+    if (this.capturedPointer === id) this.capturedPointer = null;
+  }
+}
+
+describe("threadDrag pure geometry and predicates", () => {
+  it("computes auto-scroll velocity inside top and bottom edge bands and stops at scroll bounds", () => {
+    const scrollRect = { left: 0, right: 260, top: 50, bottom: 450, height: 400 };
+    expect(computeAutoScrollVelocity(100, 200, scrollRect, 100, 900, 400)).toBe(0);
+    expect(
+      computeAutoScrollVelocity(100, 50 + AUTO_SCROLL_EDGE_PX - 1, scrollRect, 0, 900, 400),
+    ).toBe(0);
+    expect(computeAutoScrollVelocity(100, 55, scrollRect, 120, 900, 400)).toBeLessThan(0);
+    expect(computeAutoScrollVelocity(100, 445, scrollRect, 120, 900, 400)).toBeGreaterThan(0);
+    expect(computeAutoScrollVelocity(100, 445, scrollRect, 500, 900, 400)).toBe(0);
+    expect(computeAutoScrollVelocity(400, 55, scrollRect, 120, 900, 400)).toBe(0);
+    expect(computeAutoScrollVelocity(100, 55, scrollRect, 0, 300, 400)).toBe(0);
+  });
+
+  it("computes folder insertion slots, skips no-op slots, and rejects out-of-bounds pointers", () => {
+    const listRect = { left: 0, right: 240, top: 0 };
+    const folders = [
+      { top: 100, bottom: 132, height: 32 },
+      { top: 134, bottom: 166, height: 32 },
+      { top: 168, bottom: 200, height: 32 },
+    ];
+    expect(computeFolderInsertTarget(100, 105, listRect, folders, 0)).toBeNull();
+    expect(computeFolderInsertTarget(100, 130, listRect, folders, 0)).toBeNull();
+    expect(computeFolderInsertTarget(100, 160, listRect, folders, 0)).toEqual({
+      kind: "folder-slot",
+      insertIndex: 2,
+      targetIndex: 1,
+      indicatorY: 167,
+    });
+    expect(computeFolderInsertTarget(100, 195, listRect, folders, 0)).toEqual({
+      kind: "folder-slot",
+      insertIndex: 3,
+      targetIndex: 2,
+      indicatorY: 201,
+    });
+    expect(computeFolderInsertTarget(100, 105, listRect, folders, 2)).toEqual({
+      kind: "folder-slot",
+      insertIndex: 0,
+      targetIndex: 0,
+      indicatorY: 99,
+    });
+    expect(computeFolderInsertTarget(320, 105, listRect, folders, 2)).toBeNull();
+    expect(computeFolderInsertTarget(100, 40, listRect, folders, 2)).toBeNull();
+    expect(computeFolderInsertTarget(100, 105, listRect, [folders[0]], 0)).toBeNull();
+  });
+
+  it("checks same-bucket identity for threads and drafts", () => {
+    expect(isSameThreadBucket({ kind: "pinned" }, { kind: "pinned" })).toBe(true);
+    expect(isSameThreadBucket({ kind: "pinned" }, { kind: "inbox" })).toBe(false);
+    expect(
+      isSameThreadBucket({ kind: "folder", folderId: "f1" }, { kind: "folder", folderId: "f1" }),
+    ).toBe(true);
+    expect(
+      isSameThreadBucket({ kind: "folder", folderId: "f1" }, { kind: "folder", folderId: "f2" }),
+    ).toBe(false);
+    expect(isSameDraftBucket({ kind: "inbox" }, { kind: "inbox" })).toBe(true);
+    expect(isSameDraftBucket({ kind: "inbox" }, { kind: "pinned" })).toBe(false);
+  });
+});
+
+describe("createSidebarDragController state machine", () => {
+  let win: EventTarget;
+  let doc: EventTarget & { hidden: boolean };
+  let frames: FrameRequestCallback[];
+  let invokeMock: ReturnType<typeof vi.fn>;
+  let removeAllRanges: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    frames = [];
+    win = new EventTarget();
+    doc = Object.assign(new EventTarget(), { hidden: false });
+    invokeMock = vi.fn().mockResolvedValue(undefined);
+    removeAllRanges = vi.fn();
+    vi.stubGlobal("Element", NodeStub);
+    vi.stubGlobal("window", {
+      addEventListener: win.addEventListener.bind(win),
+      removeEventListener: win.removeEventListener.bind(win),
+      dispatchEvent: win.dispatchEvent.bind(win),
+      matchMedia: () => ({ matches: true }),
+      getSelection: () => ({ removeAllRanges }),
+      __REN_SHELL__: { platform: "ios", home: "https://ren.local", commands: ["haptic_tap"] },
+      __TAURI_INTERNALS__: { invoke: invokeMock },
+    });
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      frames.push(cb);
+      return frames.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      if (id > 0 && id <= frames.length) frames[id - 1] = () => {};
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const flushFrames = () => {
+    const queued = frames.splice(0);
+    for (const cb of queued) cb(performance.now());
+  };
+
+  const dispatchPointer = (
+    target: EventTarget,
+    type: string,
+    x: number,
+    y: number,
+    extra: Record<string, unknown> = {},
+  ) => {
+    const ev = Object.assign(new Event(type, { cancelable: true }), {
+      clientX: x,
+      clientY: y,
+      pointerId: 1,
+      pointerType: "mouse",
+      button: 0,
+      isPrimary: true,
+      altKey: false,
+      ...extra,
+    });
+    Object.defineProperty(ev, "target", { value: extra.eventTarget ?? target });
+    target.dispatchEvent(ev);
+    return ev;
+  };
+
+  function setupHarness() {
+    const aside = new NodeStub("ASIDE");
+    const scrollEl = new NodeStub("DIV");
+    scrollEl.rect = { left: 0, right: 260, top: 0, bottom: 400, width: 260, height: 400 };
+    scrollEl.scrollHeight = 900;
+    scrollEl.clientHeight = 400;
+    const listEl = new NodeStub("DIV");
+    listEl.rect = { left: 0, right: 260, top: 0, bottom: 600, width: 260, height: 600 };
+
+    const folderGroup = new NodeStub("DIV");
+    folderGroup.dataset = { dropZone: "folder", folderId: "f1", collapsed: "true" };
+    folderGroup.rect = { left: 8, right: 252, top: 80, bottom: 112, width: 244, height: 32 };
+
+    const inboxRow = new NodeStub("DIV");
+    inboxRow.dataset = { dragKind: "thread", dragId: "t1", dragKey: "thread:t1" };
+    inboxRow.rect = { left: 8, right: 252, top: 180, bottom: 212, width: 244, height: 32 };
+
+    const actionBtn = new NodeStub("BUTTON");
+    actionBtn.dataset = { dragIgnore: "true" };
+    inboxRow.append(actionBtn);
+
+    listEl.append(folderGroup, inboxRow);
+    scrollEl.append(listEl);
+    aside.append(scrollEl);
+
+    const ghostEl = new NodeStub("DIV");
+    const floatingPinEl = new NodeStub("DIV");
+    floatingPinEl.rect = { left: 8, right: 252, top: 4, bottom: 38, width: 244, height: 34 };
+
+    const snapshots: SidebarDragSnapshot[] = [];
+    const drops: unknown[] = [];
+    const expanded: string[] = [];
+    const onDragStart = vi.fn();
+
+    const controller = createSidebarDragController({
+      listEl: listEl as unknown as HTMLElement,
+      getScrollEl: () => scrollEl as unknown as HTMLElement,
+      canStart: () => true,
+      isCreatingThread: (id) => id === "creating-1",
+      resolveThreadBucket: () => ({ kind: "inbox" }),
+      resolveDraftBucket: () => ({ kind: "inbox" }),
+      resolveFolderIndex: () => 0,
+      getFolderCount: () => 2,
+      isPinnedSectionVisible: () => false,
+      onDragStart,
+      onStateChange: (snap) => {
+        snapshots.push(snap);
+        if (snap.phase === "dragging") {
+          controller.setGhostEl(ghostEl as unknown as HTMLElement);
+          if (snap.floatingPinRect) {
+            controller.setFloatingPinEl(floatingPinEl as unknown as HTMLElement);
+          }
+        }
+      },
+      onDropThread: (id, target) => drops.push(["thread", id, target]),
+      onDropDraft: (target) => drops.push(["draft", target]),
+      onReorderFolder: (id, to) => drops.push(["folder", id, to]),
+      onExpandFolder: (id) => {
+        expanded.push(`folder:${id}`);
+        delete folderGroup.dataset.collapsed;
+      },
+      onExpandSection: (sec) => expanded.push(`section:${sec}`),
+    });
+
+    return {
+      aside,
+      scrollEl,
+      listEl,
+      folderGroup,
+      inboxRow,
+      actionBtn,
+      ghostEl,
+      floatingPinEl,
+      snapshots,
+      drops,
+      expanded,
+      onDragStart,
+      controller,
+    };
+  }
+
+  it("honors start guards and fine-pointer hysteresis before committing drag and dropping into a folder", () => {
+    const h = setupHarness();
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, {
+      eventTarget: h.actionBtn,
+    });
+    dispatchPointer(win, "pointermove", 100, 96);
+    expect(h.snapshots).toEqual([]);
+
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, {
+      eventTarget: h.inboxRow,
+      altKey: true,
+    });
+    dispatchPointer(win, "pointermove", 100, 96);
+    expect(h.snapshots).toEqual([]);
+
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, {
+      eventTarget: h.inboxRow,
+      button: 2,
+    });
+    dispatchPointer(win, "pointermove", 100, 96);
+    expect(h.snapshots).toEqual([]);
+
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 100, 196 - (MOUSE_DRAG_THRESHOLD_PX - 1));
+    expect(h.snapshots).toEqual([]);
+
+    dispatchPointer(win, "pointermove", 100, 196 - MOUSE_DRAG_THRESHOLD_PX);
+    expect(h.onDragStart).toHaveBeenCalledTimes(1);
+    expect(h.aside.dataset.threadDragging).toBe("true");
+    expect(h.listEl.capturedPointer).toBe(1);
+
+    dispatchPointer(win, "pointermove", 100, 96);
+    flushFrames();
+    expect(h.snapshots.at(-1)).toMatchObject({
+      phase: "dragging",
+      target: { kind: "folder", folderId: "f1" },
+    });
+
+    vi.advanceTimersByTime(SPRING_LOAD_EXPAND_MS);
+    expect(h.expanded).toEqual(["folder:f1"]);
+
+    dispatchPointer(win, "pointerup", 100, 96);
+    expect(h.drops).toEqual([["thread", "t1", { kind: "folder", folderId: "f1" }]]);
+    expect(h.aside.dataset.threadDragging).toBeUndefined();
+    expect(h.snapshots.at(-1)).toEqual({ phase: "idle" });
+    h.controller.dispose();
+  });
+
+  it("requires touch long-press within slop, cancels on scroll/slop, and triggers haptic + touchmove lock on lift", () => {
+    const h = setupHarness();
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, {
+      eventTarget: h.inboxRow,
+      pointerType: "touch",
+    });
+    dispatchPointer(win, "pointermove", 100, 196 + TOUCH_SLOP_PX + 1, { pointerType: "touch" });
+    vi.advanceTimersByTime(TOUCH_LONG_PRESS_MS + 50);
+    expect(h.onDragStart).not.toHaveBeenCalled();
+
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, {
+      eventTarget: h.inboxRow,
+      pointerType: "touch",
+    });
+    vi.advanceTimersByTime(TOUCH_LONG_PRESS_MS);
+    expect(h.onDragStart).toHaveBeenCalledTimes(1);
+    expect(removeAllRanges).toHaveBeenCalledTimes(1);
+    expect(invokeMock).toHaveBeenCalledWith("haptic_tap", { style: "selection" });
+    expect(h.aside.dataset.threadDragging).toBe("true");
+
+    const touchMove = new Event("touchmove", { cancelable: true });
+    win.dispatchEvent(touchMove);
+    expect(touchMove.defaultPrevented).toBe(true);
+
+    dispatchPointer(win, "pointermove", 100, 20, { pointerType: "touch" });
+    flushFrames();
+    expect(h.snapshots.at(-1)).toMatchObject({
+      phase: "dragging",
+      target: { kind: "pinned" },
+    });
+    dispatchPointer(win, "pointerup", 100, 20, { pointerType: "touch" });
+    expect(h.drops).toEqual([["thread", "t1", { kind: "pinned" }]]);
+    h.controller.dispose();
+  });
+
+  it("cancels cleanly on Escape, window blur, and live-sync removal with zero mutation", () => {
+    const h = setupHarness();
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 100, 96);
+    flushFrames();
+
+    const esc = Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" });
+    win.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
+    expect(h.drops).toEqual([]);
+    expect(h.aside.dataset.threadDragging).toBeUndefined();
+    expect(h.snapshots.at(-1)).toEqual({ phase: "idle" });
+
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 100, 96);
+    flushFrames();
+    h.controller.cancelImmediate();
+    expect(h.aside.dataset.threadDragging).toBeUndefined();
+    expect(h.snapshots.at(-1)).toEqual({ phase: "idle" });
+    expect(frames).toHaveLength(0);
+    h.controller.dispose();
+  });
+
+  it("auto-scrolls near the edge and stops scheduling frames once leaving the edge or hitting bounds", () => {
+    const h = setupHarness();
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 100, 390);
+    flushFrames();
+    expect(h.scrollEl.scrollTop).toBeGreaterThan(0);
+
+    dispatchPointer(win, "pointermove", 100, 200);
+    flushFrames();
+    const pendingBefore = frames.length;
+    expect(pendingBefore).toBe(0);
+    dispatchPointer(win, "pointerup", 100, 200);
+    h.controller.dispose();
+  });
+});

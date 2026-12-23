@@ -14,6 +14,7 @@ import {
   recordHarnessPref,
   recordNewThreadChoice,
   renameSidebarFolder,
+  reorderSidebarFolder,
   resolveSidebarVisibility,
   setProjectDefault,
   setSidebarSortMode,
@@ -324,5 +325,26 @@ describe("sidebar state, grouping, and sorting", () => {
       if (v.newFolderOn) expect(v[v.newFolderOn]).toBe(true);
       if (v.empty) expect([firstVisible, input.hasDraftRow]).toEqual([null, false]);
     }
+  });
+
+  it("reorders sidebar folders immutably, clamps targets, and returns identity on no-op", () => {
+    const base = {
+      ...DEFAULT_SIDEBAR_STATE,
+      folders: [
+        { id: "f1", name: "Alpha" },
+        { id: "f2", name: "Beta" },
+        { id: "f3", name: "Gamma" },
+      ],
+    };
+    const ids = (s: typeof base) => s.folders.map((f) => f.id);
+    expect(ids(reorderSidebarFolder(base, "f1", 2))).toEqual(["f2", "f3", "f1"]);
+    expect(ids(reorderSidebarFolder(base, "f3", 0))).toEqual(["f3", "f1", "f2"]);
+    expect(ids(reorderSidebarFolder(base, "f2", 99))).toEqual(["f1", "f3", "f2"]);
+    expect(ids(reorderSidebarFolder(base, "f2", -5))).toEqual(["f2", "f1", "f3"]);
+    expect(reorderSidebarFolder(base, "f2", 1)).toBe(base);
+    expect(reorderSidebarFolder(base, "missing", 0)).toBe(base);
+    expect(reorderSidebarFolder(base, "f1", Number.NaN)).toBe(base);
+    const single = { ...DEFAULT_SIDEBAR_STATE, folders: [{ id: "f1", name: "Only" }] };
+    expect(reorderSidebarFolder(single, "f1", 0)).toBe(single);
   });
 });

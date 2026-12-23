@@ -73,6 +73,22 @@ export function deleteSidebarFolder(state: SidebarState, folderId: string): Side
   };
 }
 
+export function reorderSidebarFolder(
+  state: SidebarState,
+  folderId: string,
+  toIndex: number,
+): SidebarState {
+  if (!Number.isFinite(toIndex) || state.folders.length < 2) return state;
+  const fromIndex = state.folders.findIndex((f) => f.id === folderId);
+  if (fromIndex === -1) return state;
+  const clamped = Math.max(0, Math.min(state.folders.length - 1, Math.trunc(toIndex)));
+  if (clamped === fromIndex) return state;
+  const folders = [...state.folders];
+  const [moved] = folders.splice(fromIndex, 1);
+  folders.splice(clamped, 0, moved);
+  return { ...state, folders };
+}
+
 export function moveThreadToFolder(
   state: SidebarState,
   threadId: string,

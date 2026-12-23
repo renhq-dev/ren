@@ -63,9 +63,16 @@ function mountList(
   o: {
     initialState?: SidebarState;
     threads?: RenAgent[];
+    creatingThreadIds?: ReadonlySet<string>;
     onNewThreadIn?: (fid: string) => void;
     onRenameFolder?: (fid: string, name: string) => void;
+    onReorderFolder?: (fid: string, toIndex: number) => void;
     onCreateFolder?: (name: string) => void;
+    onMoveToFolder?: (threadId: string, folderId: string | null) => void;
+    onPinThread?: (threadId: string) => void;
+    onMoveDraftToFolder?: (folderId: string | null) => void;
+    onSelect?: (threadId: string) => void;
+    onPeek?: (threadId: string) => void;
     hostLabelFor?: (id: string) => string | null;
     onRegisterFlip?: (run: (<T>(fn: () => T) => T) | null) => void;
     draftFolderId?: string | null;
@@ -92,6 +99,7 @@ function mountList(
   const threadActions: ThreadActionHandlers = {
     ...noopActions,
     createFolder: o.onCreateFolder ?? noopActions.createFolder,
+    moveToFolder: o.onMoveToFolder ?? noopActions.moveToFolder,
   };
   dispose = render(
     () => (
@@ -99,6 +107,7 @@ function mountList(
         <ThreadList
           sections={sections()}
           nodeById={nodeById()}
+          creatingThreadIds={o.creatingThreadIds}
           selectedId={null}
           connState="connected"
           initialLoaded
@@ -113,9 +122,13 @@ function mountList(
           visible
           draft={draft()}
           draftActive={false}
+          onMoveDraftToFolder={o.onMoveDraftToFolder}
           onSortChange={() => {}}
-          onSelect={() => {}}
+          onSelect={o.onSelect ?? (() => {})}
+          onPeek={o.onPeek}
+          onPinThread={o.onPinThread}
           onRenameFolder={o.onRenameFolder ?? (() => {})}
+          onReorderFolder={o.onReorderFolder}
           onDeleteFolder={() => {}}
           onToggleFolderCollapsed={(fid) => setCollapsed((p) => ({ ...p, [fid]: !p[fid] }))}
           onNewThreadIn={o.onNewThreadIn}
@@ -405,5 +418,142 @@ describe("ThreadList contract", () => {
     } finally {
       if (offsetDesc) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetDesc);
     }
+  });
+
+  it("drags threads to folders, empty Pinned, and Inbox, drags draft without pinning, reorders folders, and suppresses ghost clicks", () => {
+    stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb(performance.now());
+      return 1;
+    });
+    const onMoveToFolder = vi.fn();
+    const onPinThread = vi.fn();
+    const onMoveDraftToFolder = vi.fn();
+    const onReorderFolder = vi.fn();
+    const onSelect = vi.fn();
+    const onPeek = vi.fn();
+    const { setState } = mountList({
+      initialState: {
+        ...DEFAULT_SIDEBAR_STATE,
+        folders: [
+          { id: "f1", name: "Alpha" },
+          { id: "f2", name: "Beta" },
+        ],
+        agentFolders: { ft1: "f1" },
+      },
+      threads: [
+        makeThread("ft1", "Folder task"),
+        makeThread("t1", "Inbox task"),
+        makeThread("c1", "Creating task"),
+      ],
+      creatingThreadIds: new Set(["c1"]),
+      draftFolderId: null,
+      onMoveToFolder,
+      onPinThread,
+      onMoveDraftToFolder,
+      onReorderFolder,
+      onSelect,
+      onPeek,
+    });
+
+    const rectMap = new Map<Element, DOMRect>();
+    const setRect = (el: Element | null, x: number, y: number, w: number, h: number) => {
+      if (el) rectMap.set(el, new DOMRect(x, y, w, h));
+    };
+    const syncRects = () => {
+      setRect(listEl(), 0, 0, 260, 500);
+      setRect(listEl().querySelector('[data-folder-id="f1"]'), 8, 60, 244, 68);
+      setRect(listEl().querySelector('[data-folder-id="f2"]'), 8, 130, 244, 32);
+      setRect(listEl().querySelector('[data-drag-key="folder:f1"]'), 8, 60, 244, 32);
+      setRect(listEl().querySelector('[data-drag-key="folder:f2"]'), 8, 130, 244, 32);
+      setRect(listEl().querySelector('[data-section="inbox"]'), 8, 180, 244, 140);
+      setRect(listEl().querySelector('[data-drag-key="draft"]'), 8, 210, 244, 32);
+      setRect(listEl().querySelector('[data-drag-key="thread:t1"]'), 8, 244, 244, 32);
+      setRect(listEl().querySelector('[data-drag-key="thread:c1"]'), 8, 278, 244, 32);
+      setRect(document.querySelector('[data-floating-pin="true"]'), 8, 4, 244, 34);
+    };
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      syncRects();
+      return rectMap.get(this) ?? new DOMRect(0, 0, 0, 0);
+    });
+
+    const fire = (
+      target: EventTarget,
+      type: string,
+      clientX: number,
+      clientY: number,
+      extra: PointerEventInit = {},
+    ) =>
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          isPrimary: true,
+          button: 0,
+          clientX,
+          clientY,
+          ...extra,
+        }),
+      );
+
+    const t1Row = listEl().querySelector<HTMLElement>('[data-drag-key="thread:t1"]')!;
+    fire(t1Row, "pointerdown", 100, 260);
+    fire(window, "pointermove", 100, 146);
+    expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
+    expect(t1Row.getAttribute("data-drag-source")).toBe("dragging");
+    expect(listEl().querySelector('[data-folder-id="f2"]')?.getAttribute("data-drop-active")).toBe(
+      "true",
+    );
+    fire(window, "pointerup", 100, 146);
+    expect(onMoveToFolder).toHaveBeenCalledWith("t1", "f2");
+    expect(document.querySelector('[data-drag-ghost="true"]')).toBeNull();
+
+    t1Row.querySelector("button")!.click();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    fire(t1Row, "pointerdown", 100, 260);
+    fire(window, "pointermove", 100, 20);
+    expect(
+      document.querySelector('[data-floating-pin="true"]')?.getAttribute("data-drop-active"),
+    ).toBe("true");
+    fire(window, "pointerup", 100, 20);
+    expect(onPinThread).toHaveBeenCalledWith("t1");
+
+    const draftRow = listEl().querySelector<HTMLElement>('[data-drag-key="draft"]')!;
+    fire(draftRow, "pointerdown", 100, 226);
+    fire(window, "pointermove", 100, 20);
+    expect(document.querySelector('[data-floating-pin="true"]')).toBeNull();
+    fire(window, "pointermove", 100, 146);
+    fire(window, "pointerup", 100, 146);
+    expect(onMoveDraftToFolder).toHaveBeenCalledWith("f2");
+
+    const f1Header = listEl().querySelector<HTMLElement>('[data-drag-key="folder:f1"]')!;
+    fire(f1Header, "pointerdown", 100, 76);
+    fire(window, "pointermove", 100, 158);
+    expect(listEl().querySelector('[data-folder-drop-line="true"]')).not.toBeNull();
+    fire(window, "pointerup", 100, 158);
+    expect(onReorderFolder).toHaveBeenCalledWith("f1", 1);
+
+    const c1Row = listEl().querySelector<HTMLElement>('[data-drag-key="thread:c1"]')!;
+    fire(c1Row, "pointerdown", 100, 294);
+    fire(window, "pointermove", 100, 146);
+    expect(document.querySelector('[data-drag-ghost="true"]')).toBeNull();
+    fire(window, "pointerup", 100, 146);
+
+    t1Row
+      .querySelector("button")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
+    expect(onPeek).toHaveBeenCalledWith("t1");
+
+    fire(f1Header, "pointerdown", 100, 76);
+    fire(window, "pointermove", 100, 158);
+    expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
+    setState((s) => ({ ...s, folders: s.folders.filter((f) => f.id !== "f1") }));
+    expect(document.querySelector('[data-drag-ghost="true"]')).toBeNull();
+    expect(listEl().dataset.threadDragging).toBeUndefined();
   });
 });

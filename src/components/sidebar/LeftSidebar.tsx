@@ -10,7 +10,9 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import {
   deleteSidebarFolder,
   renameSidebarFolder,
+  reorderSidebarFolder,
   setSidebarSortMode,
+  setThreadPinned,
 } from "../../lib/sidebar/sidebar";
 import type { createSidebarStore } from "../../lib/sidebar/sidebarStore";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
@@ -49,6 +51,7 @@ interface LeftSidebarProps {
     | "effectiveSidebarState"
     | "discardDraft"
     | "folderId"
+    | "setDraftFolder"
   >;
   usage: ReturnType<typeof createUsageStore>;
   antigravityKeyView: HarnessKeyView | null;
@@ -69,6 +72,7 @@ interface LeftSidebarProps {
 export function LeftSidebar(props: LeftSidebarProps) {
   const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
   const { layout, navigation, daemon, sidebar, newThread, usage } = props;
+  let scrollEl: HTMLDivElement | undefined;
   const loaded = createMemo(() => daemon.initialLoaded() && sidebar.initialSettled());
   const draft = createMemo(() => {
     if (!newThread.newThreadOpen() && !newThread.hasContent()) return null;
@@ -136,6 +140,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
 
       <div
         ref={(el) => {
+          scrollEl = el;
           layout.refs.paneScroll(el);
           attachScrollFade(el);
         }}
@@ -159,15 +164,25 @@ export function LeftSidebar(props: LeftSidebarProps) {
           draftActive={newThread.newThreadOpen()}
           onSelectDraft={navigation.returnToDraft}
           onDiscardDraft={newThread.discardDraft}
+          onMoveDraftToFolder={(folderId) => newThread.setDraftFolder(folderId)}
           onSortChange={(mode) => sidebar.mutate((s) => setSidebarSortMode(s, mode))}
           onSelect={(id) => navigation.selectThread(id, true)}
           onPeek={props.onPeekThread}
+          onPinThread={(threadId) => {
+            sidebar.mutate((s) => setThreadPinned(s, threadId, true));
+            sidebar.expandSection("pinned");
+          }}
           onRenameFolder={(folderId, name) =>
             sidebar.mutate((s) => renameSidebarFolder(s, folderId, name))
+          }
+          onReorderFolder={(folderId, toIndex) =>
+            sidebar.mutate((s) => reorderSidebarFolder(s, folderId, toIndex))
           }
           onDeleteFolder={(folderId) => sidebar.mutate((s) => deleteSidebarFolder(s, folderId))}
           onToggleFolderCollapsed={(folderId) => sidebar.toggleFolderCollapsed(folderId)}
           onToggleSectionCollapsed={(section) => sidebar.toggleSectionCollapsed(section)}
+          onExpandFolder={(folderId) => sidebar.expandFolder(folderId)}
+          onExpandSection={(section) => sidebar.expandSection(section)}
           onNewThreadIn={(folderId) => navigation.openNewThread("", folderId)}
           threadActions={props.threadActions}
           findInThreadId={props.findInThreadId}
@@ -175,6 +190,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
           searchActive={props.searchActive}
           onRegisterFlip={props.onRegisterFlip}
           hostLabelFor={hostLabelFor}
+          scrollContainer={() => scrollEl}
         />
       </div>
 

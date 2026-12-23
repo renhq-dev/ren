@@ -124,7 +124,7 @@ function hasActiveSelection(): boolean {
   return !!selection && !selection.isCollapsed && selection.toString().length > 0;
 }
 
-function suppressGhostClick(target: EventTarget): () => void {
+export function suppressGhostClick(target: EventTarget): () => void {
   const listeners = new AbortController();
   const stop = () => {
     clearTimeout(timer);
@@ -165,6 +165,7 @@ interface AxisDrag {
   onCatch?: () => void;
   clearsSelection?: boolean;
   maxHoldBeforeCommitMs?: number;
+  canCommit?: () => boolean;
 }
 
 interface AxisDragSurface {
@@ -484,6 +485,7 @@ function bindAxisDrag({
       if (verdict === "pending") return;
       if (
         verdict === "abort" ||
+        (drag.canCommit && !drag.canCommit()) ||
         performance.now() - startTimeMs >
           (drag.maxHoldBeforeCommitMs ?? Number.POSITIVE_INFINITY) ||
         hasActiveSelection() ||
@@ -774,6 +776,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     cancelAt: () => (isOpen() ? 0 : -width),
     shouldComplete: (x, velocity) => releaseCompletes(-x, width, -velocity),
     clearsSelection: true,
+    canCommit: () => asideEl.dataset.threadDragging !== "true",
     onComplete: () => {
       shownOpen = false;
       onClose();
@@ -819,6 +822,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     begin: (e, inFlight) => {
       const target = e.target as Element;
       if (!isEnabled() || shellEl.inert) return null;
+      if (asideEl.dataset.threadDragging === "true") return null;
       if (inFlight && !isOpen() && isPointInside(asideEl, e.clientX, e.clientY)) return catching;
       if (hasActiveSelection()) return null;
       if (target.closest('[data-picker-popover], [data-sidebar-menu], [role="dialog"]'))
