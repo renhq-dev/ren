@@ -141,7 +141,7 @@ export function readDaemonSummary(
 const SERVER_MODE_LABELS: Record<ServerMode, string> = {
   service: "Background service",
   terminal: "Running in terminal",
-  dev: "Dev server",
+  dev: "Dev",
 };
 
 export function describePrimaryHost(
@@ -168,7 +168,7 @@ export function describeDaemon(
   ].filter(Boolean);
   if (!summary || parts.length === 0) return null;
   return {
-    text: `Daemon ${parts.join(", ")}`,
+    text: parts.join(", "),
     ...(summary.build && { tooltip: formatBuildTooltip(summary.build, summary.builtAt) }),
   };
 }
@@ -179,7 +179,7 @@ export function daemonFacts(summary: DaemonSummary | null): Fact[] {
   const version = summary.version ? `v${summary.version}` : summary.build;
   if (version) {
     facts.push({
-      label: "Daemon",
+      label: "Version",
       value: version,
       mono: true,
       ...(summary.version &&

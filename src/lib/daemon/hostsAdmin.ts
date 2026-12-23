@@ -115,7 +115,7 @@ export function buildHostFacts(
     { label: "Target", value: host.targetDescription, mono: true },
   ];
   if (host.serverId) {
-    facts.push({ label: "Server ID", value: host.serverId, mono: true });
+    facts.push({ label: "Host ID", value: host.serverId, mono: true });
   }
   if (daemon.length > 0) {
     facts.push(...daemon);

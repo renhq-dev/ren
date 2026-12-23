@@ -583,8 +583,8 @@ export default function HostsSettings(props: HostsSettingsProps) {
           <SettingsScroll>
             <div class={list.list}>
               <p class={parts.lead}>
-                Machines running the ren daemon. Connect another Mac or server to run threads and
-                projects there.
+                Computers running ren. Connect another Mac or server to run threads and projects
+                there.
               </p>
 
               <section class={styles.section} aria-label={PRIMARY_HOST_LABEL}>

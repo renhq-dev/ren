@@ -95,7 +95,7 @@ function rhythmBlocks(now: number): TimelineBlock[] {
       item: {
         key: "rhythm-reply-2",
         type: "assistant_message",
-        text: "Running `npm ci` in both plugin directories now (and checking whether the daemon supports live reload without needing a full daemon restart).",
+        text: "Running `npm ci` in both plugin directories now (and checking whether ren supports live reload without needing a full restart).",
         messageId: "rhythm-reply-2",
       },
     },

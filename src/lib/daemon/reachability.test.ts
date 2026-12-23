@@ -122,26 +122,26 @@ describe("createServerMode", () => {
 });
 
 describe("describeUnreachable", () => {
-  it("names ren's daemon, its address, and the copyable start command in both dev and prod unless it is on 6767", () => {
+  it("names ren, its address, and the copyable start command in both dev and prod unless it is on 6767", () => {
     expect(describeUnreachable({ kind: "daemon", address: "[::1]:6790" }, true)).toEqual({
-      title: "Couldn't reach ren's daemon at [::1]:6790",
+      title: "Couldn't reach ren at [::1]:6790",
       command: "pnpm run up",
-      hint: "Check that ren's daemon is running on this host, then retry.",
+      hint: "Check that ren is running on this host, then retry.",
     });
     expect(describeUnreachable({ kind: "daemon", address: "127.0.0.1:6767" }, true)).toEqual({
-      title: "Couldn't reach ren's daemon at 127.0.0.1:6767",
+      title: "Couldn't reach ren at 127.0.0.1:6767",
       command: null,
-      hint: "Start ren's daemon on this host and try again.",
+      hint: "Start ren on this host and try again.",
     });
     expect(describeUnreachable({ kind: "daemon", address: "127.0.0.1:6768" }, false)).toEqual({
-      title: "Couldn't reach ren's daemon at 127.0.0.1:6768",
+      title: "Couldn't reach ren at 127.0.0.1:6768",
       command: "ren daemon start",
-      hint: "Check that ren's daemon is running on this host, then retry.",
+      hint: "Check that ren is running on this host, then retry.",
     });
     expect(describeUnreachable({ kind: "daemon", address: "127.0.0.1:6767" }, false)).toEqual({
-      title: "Couldn't reach ren's daemon at 127.0.0.1:6767",
+      title: "Couldn't reach ren at 127.0.0.1:6767",
       command: null,
-      hint: "Start ren's daemon on this host and try again.",
+      hint: "Start ren on this host and try again.",
     });
     expect(describeUnreachable({ kind: "server" }, true)).toEqual({
       title: "Couldn't reach ren",

@@ -78,7 +78,7 @@ describe("systemAdmin speech and daemon", () => {
       describePrimaryHost(true, mode, "127.0.0.1:5173", clients);
     expect(describe("service", 2)).toBe("Background service on 127.0.0.1:5173, 2\u00a0clients");
     expect(describe("terminal", 1)).toBe("Running in terminal on 127.0.0.1:5173, 1\u00a0client");
-    expect(describe("dev", null)).toBe("Dev server on 127.0.0.1:5173");
+    expect(describe("dev", null)).toBe("Dev on 127.0.0.1:5173");
     expect(describe(null, null)).toBe("Running on 127.0.0.1:5173");
     expect(describePrimaryHost(false, "service", "127.0.0.1:5173", 2)).toBe("Not connected");
   });
@@ -114,7 +114,7 @@ describe("systemAdmin speech and daemon", () => {
     });
     expect(daemonFacts(live)).toEqual([
       {
-        label: "Daemon",
+        label: "Version",
         value: "v0.22.3",
         mono: true,
         detail: "(f00dfeed)",
@@ -133,11 +133,11 @@ describe("systemAdmin speech and daemon", () => {
       clients: null,
     });
     expect(describeDaemon(handshake)).toEqual({
-      text: "Daemon v0.22.1, edc3c227",
+      text: "v0.22.1, edc3c227",
       tooltip: formatBuildTooltip("edc3c2275470", builtAt),
     });
     expect(describeDaemon(readDaemonSummary({ version: "0.22.1" } as Info, null, null))).toEqual({
-      text: "Daemon v0.22.1",
+      text: "v0.22.1",
     });
     expect(describeDaemon(readDaemonSummary(null, null, null))).toBeNull();
     expect(daemonFacts(null)).toEqual([]);

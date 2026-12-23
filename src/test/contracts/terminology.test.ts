@@ -25,6 +25,10 @@ const BANNED: readonly [term: RegExp, use: string][] = [
     /\b(toggle|open|close|resize)\s+sidebar\b/i,
     "Toggle/Open/Close/Resize left sidebar or right sidebar",
   ],
+  [/\bweb servers?\b/i, "ren, or Host"],
+  [/\blocal servers?\b/i, "ren, or Host"],
+  [/\bdaemons?\b/i, "ren, Host, or Background service"],
+  [/\bserver id\b/i, "Host ID"],
 ];
 
 const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
@@ -58,6 +62,36 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
     text: "Create a key in Claude Console",
     reason:
       "Names Anthropic's Claude Console website where users create an API key, never a Terminal",
+  },
+  {
+    file: "src/lib/daemon/reachability.ts",
+    text: "ren daemon start",
+    reason: "Actual CLI command users run to start ren on a host",
+  },
+  {
+    file: "src/components/design/SetupSpecimens.tsx",
+    text: "pnpm run build:daemon",
+    reason: "Repo package script shown in a worktree setup log specimen",
+  },
+  {
+    file: "src/components/design/ChromeSection.tsx",
+    text: "/Users/sam/.ren-daemon/worktrees/ren/{}",
+    reason: "Specimen filesystem path, not UI terminology",
+  },
+  {
+    file: "src/lib/platform/devServer.ts",
+    text: "Invalid daemon URL: {}",
+    reason: "Server startup validation for REN_DAEMON_URL, never shown in the UI",
+  },
+  {
+    file: "src/lib/platform/devServer.ts",
+    text: "Unsupported daemon URL scheme: {}",
+    reason: "Server startup validation for REN_DAEMON_URL, never shown in the UI",
+  },
+  {
+    file: "src/lib/platform/devServer.ts",
+    text: "Daemon URL needs a host and a port above 0: {}",
+    reason: "Server startup validation for REN_DAEMON_URL, never shown in the UI",
   },
 ];
 
@@ -107,6 +141,6 @@ describe("user-facing terminology", () => {
     );
     expect(isAllowed("src/components/planted.tsx", heading.text)).toBe(false);
     expect(isAllowed("src/components/settings/GeneralSettings.tsx", heading.text)).toBe(true);
-    expect(findLeaks([heading])).toHaveLength(1);
+    expect(findLeaks([heading])).toHaveLength(2);
   });
 });

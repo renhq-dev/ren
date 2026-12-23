@@ -719,7 +719,7 @@ function SplashErrorSpecimens() {
       wide
     >
       <div class={s.specimenBody} data-recovery-specimen="splash-error">
-        <Caption>Daemon unreachable (production)</Caption>
+        <Caption>ren unreachable (production)</Caption>
         <SplashErrorCard
           as="h3"
           error={prodDaemon.title}
@@ -735,7 +735,7 @@ function SplashErrorSpecimens() {
         <Caption>Mac startup failure</Caption>
         <SplashErrorCard
           as="h3"
-          error="Couldn't reach ren's web server"
+          error="Couldn't reach ren"
           hint="Make sure ren is running on this Mac, then retry."
           diagnostic={copy(
             "probe failed: connection refused on 127.0.0.1:5173",

@@ -97,11 +97,16 @@ describe("host status", () => {
   });
 
   test("live daemon facts replace the version from the handshake", () => {
-    const labels = (daemon?: Parameters<typeof buildHostFacts>[2]) =>
-      buildHostFacts(host({ version: "0.21.4" }), now, daemon).map(({ label }) => label);
-    expect(labels()).toContain("Version");
-    const live = labels([{ label: "Daemon", value: "v0.21.4" }]);
-    expect(live).toContain("Daemon");
-    expect(live).not.toContain("Version");
+    const handshake = buildHostFacts(host({ version: "0.21.4" }), now);
+    expect(handshake).toContainEqual({ label: "Host ID", value: "srv_gpu", mono: true });
+    expect(handshake).toContainEqual({ label: "Version", value: "0.21.4", mono: true });
+    const live = buildHostFacts(host({ version: "0.21.4" }), now, [
+      { label: "Version", value: "v0.21.4", detail: "(abc12345)", mono: true },
+      { label: "Listen", value: "127.0.0.1:6768", mono: true },
+    ]);
+    expect(live.filter(({ label }) => label === "Version")).toEqual([
+      { label: "Version", value: "v0.21.4", detail: "(abc12345)", mono: true },
+    ]);
+    expect(live.map(({ label }) => label)).toContain("Listen");
   });
 });

@@ -370,7 +370,7 @@ function EditorialSpecimens() {
           tone="danger"
           icon={<CircleAlert size={15} strokeWidth={1.85} aria-hidden="true" />}
           title="Couldn't reach ren"
-          detail="The daemon isn't running on this host."
+          detail="ren isn't running on this host."
           meta={<EditorialStatus live>Retrying…</EditorialStatus>}
           actions={
             <Button variant="secondary" size="sm">

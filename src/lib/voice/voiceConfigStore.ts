@@ -67,13 +67,13 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
       cache: "no-store",
     })
       .then(async (res): Promise<VoiceConfigView | string> => {
-        if (!res.ok) return readJsonError(res, `The server answered ${res.status}.`);
+        if (!res.ok) return readJsonError(res, `The host answered ${res.status}.`);
         return (
           parseVoiceConfigView(await res.json().catch(() => null)) ??
-          "The server sent settings ren can't read."
+          "The host sent settings ren can't read."
         );
       })
-      .catch(() => "Couldn't reach ren's web server.")
+      .catch(() => "Couldn't reach ren.")
       .then((result) => {
         if (seq !== loadSeq) return;
         if (typeof result === "string") {
@@ -133,7 +133,7 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
         ? { ok: false, error, code: body.code }
         : { ok: false, error };
     } catch {
-      return { ok: false, error: "Couldn't reach ren's web server." };
+      return { ok: false, error: "Couldn't reach ren." };
     }
   };
 

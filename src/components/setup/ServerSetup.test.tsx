@@ -83,7 +83,7 @@ describe("ServerSetup", () => {
     dispose = render(() => <ServerSetup screen="local" />, document.getElementById("root")!);
     const splash = document.getElementById("ren-boot-splash")!;
     await vi.waitFor(() => expect(splash.dataset.phase).toBe("error"));
-    expect(splash.querySelector("h1")?.textContent).toBe("Couldn't reach ren's web server");
+    expect(splash.querySelector("h1")?.textContent).toBe("Couldn't reach ren");
     expect(splash.textContent).toContain("Make sure ren is running on this Mac, then retry.");
     expect(splash.textContent).toContain("probe failed: connect ECONNREFUSED 127.0.0.1:5173");
   });

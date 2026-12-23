@@ -83,7 +83,7 @@ function useNavigationBlocked(listener: (target: string) => void) {
   });
 }
 
-const LOCAL_SERVER_TITLE = "Couldn't reach ren's web server";
+const LOCAL_SERVER_TITLE = "Couldn't reach ren";
 const LOCAL_SERVER_HINT = "Make sure ren is running on this Mac, then retry.";
 
 function classifyLocalError(message: string): { hint: string | null; diagnostic: string | null } {
@@ -165,7 +165,7 @@ export function PairServerView(props: PairServerViewProps) {
       class={styles.card}
       icon={<Server size={18} strokeWidth={1.85} aria-hidden="true" />}
       title="Connect to your host"
-      detail="Pair this device with the Mac running ren."
+      detail="Pair this device with the computer running ren."
       asideTone={props.troubled ? "danger" : "neutral"}
       aside={
         <div class={styles.panels}>
@@ -200,7 +200,7 @@ export function PairServerView(props: PairServerViewProps) {
           spellcheck={false}
           enterkeyhint="go"
           placeholder="https://your-host.tailnet.ts.net:5173"
-          aria-label="Web server address"
+          aria-label="Host address"
           aria-invalid={props.error ? "true" : undefined}
           aria-describedby={errorId()}
           value={props.address}

@@ -390,7 +390,7 @@ export function createSystemStore(client: RenDaemonClient) {
         setDiagnostics(diagnostic);
       }),
     restart: () =>
-      act("Couldn't restart the daemon.", async () => {
+      act("Couldn't restart ren.", async () => {
         await client.admin.restartServer("Requested in ren settings");
       }),
   };

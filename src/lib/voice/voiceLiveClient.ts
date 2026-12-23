@@ -12,9 +12,8 @@ import {
 } from "./voiceLiveProtocol";
 
 export const LIVE_CHUNK_SAMPLES = VOICE_LIVE_SAMPLE_RATE / 10;
-export const LIVE_UNREACHABLE = "Couldn't reach ren's web server for live dictation.";
-export const LIVE_LOST =
-  "Live dictation stopped because the connection to ren's web server was lost.";
+export const LIVE_UNREACHABLE = "Couldn't reach ren for live dictation.";
+export const LIVE_LOST = "Live dictation stopped because the connection to ren was lost.";
 const LIVE_ABANDONED = "Live dictation was cancelled.";
 
 type SocketFactory = (url: string) => WebSocket;

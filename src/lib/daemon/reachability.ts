@@ -79,8 +79,8 @@ export function createServerMode(
   return mode;
 }
 
-const DAEMON_HINT = "Start ren's daemon on this host and try again.";
-const START_HINT = "Check that ren's daemon is running on this host, then retry.";
+const DAEMON_HINT = "Start ren on this host and try again.";
+const START_HINT = "Check that ren is running on this host, then retry.";
 
 export interface UnreachableCopy {
   title: string;
@@ -96,7 +96,7 @@ export function describeUnreachable(
     const ownDaemon = unreachable.address.split(":").pop() !== APP_DAEMON_PORT;
     const command = ownDaemon ? (dev ? DEV_START_COMMAND : PROD_START_COMMAND) : null;
     return {
-      title: `Couldn't reach ren's daemon at ${unreachable.address}`,
+      title: `Couldn't reach ren at ${unreachable.address}`,
       command,
       hint: command ? START_HINT : DAEMON_HINT,
     };

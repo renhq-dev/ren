@@ -233,7 +233,8 @@ describe("HostsSettings contract", () => {
     expect(card.querySelector("[data-host-summary]")?.textContent).toMatch(
       / on localhost(:\d+)?, 2\sclients$/,
     );
-    expect(card.textContent).toContain("Daemon v0.22.3, 56cba74c");
+    expect(card.textContent).toContain("v0.22.3, 56cba74c");
+    expect(card.textContent).not.toContain("Daemon");
     expect(container.querySelector('[data-host-row="reg_gpu"]')?.textContent).toContain(
       "v0.21.4, update available",
     );

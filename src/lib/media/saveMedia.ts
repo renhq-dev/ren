@@ -125,7 +125,7 @@ function errorName(error: unknown): string {
 
 async function fetchOk(src: string): Promise<Response> {
   const response = await fetch(src);
-  if (!response.ok) throw new Error(`The server answered ${response.status}.`);
+  if (!response.ok) throw new Error(`The host answered ${response.status}.`);
   return response;
 }
 

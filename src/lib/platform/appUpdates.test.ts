@@ -331,6 +331,7 @@ describe("npm releases", () => {
       icon: "download",
       title: "ren v0.2.0 available",
       badge: "v0.0.1 → v0.2.0",
+      detail: "Run this on studio to update ren, then reload.",
       command: "ren update",
       action: "copy-command",
     });

@@ -10,8 +10,9 @@ import {
 } from "./remoteAccess";
 import { onWake, type WakeSource } from "./wake";
 
-const UNREACHABLE = "Couldn't reach ren's web server.";
-const OUTDATED = "The web server is older than this page. Restart ren on the host, then try again.";
+const UNREACHABLE = "Couldn't reach ren.";
+const OUTDATED =
+  "ren on the host is older than this page. Restart ren on the host, then try again.";
 
 export interface RemoteAccessStore {
   status: Accessor<RemoteAccessStatus | null>;
@@ -56,7 +57,7 @@ export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}):
       if (!res.ok && res.status !== 404 && res.status !== 405) {
         return isRecord(body) && typeof body.error === "string"
           ? body.error
-          : `The web server answered ${res.status}.`;
+          : `The host answered ${res.status}.`;
       }
       return parse(body) ?? OUTDATED;
     } catch {

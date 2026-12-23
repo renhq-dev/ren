@@ -311,7 +311,7 @@ export function ButtonsSection() {
           }
           preview="No issues in 214 files"
         >
-          No issues in 214 files. The sweep covered the app, the daemon, and the scripts.
+          No issues in 214 files. The sweep covered the app, the packages, and the scripts.
         </MessageCard>
         <Caption>List toggle</Caption>
         <div class={s.recessed}>

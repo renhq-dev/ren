@@ -179,7 +179,7 @@ export function updateCallout(
     icon: "download",
     title,
     badge,
-    detail: `Run this on ${hostName ?? "your host"} to update the server and daemon, then reload.`,
+    detail: `Run this on ${hostName ?? "your host"} to update ren, then reload.`,
     command: UPDATE_COMMAND,
     meta: null,
     action: "copy-command",

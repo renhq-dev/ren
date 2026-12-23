@@ -33,7 +33,7 @@ export async function probeServer(url: string): Promise<void> {
 }
 
 export async function attachLocalServer(): Promise<string> {
-  if (!hasIpc()) throw new Error("Only ren.app can attach to ren's local server.");
+  if (!hasIpc()) throw new Error("Only ren.app can attach to ren on this Mac.");
   return invoke<string>("local_server");
 }
 

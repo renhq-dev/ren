@@ -26,7 +26,9 @@ Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (
 | **Permissions** | What the harness may do without asking | `modeId`, `currentModeId` | `Mode`, `Permission mode` |
 | **Options** | Extra harness settings (`Options`, never `<Harness> options`) | `controls`, `options` | `Controls` |
 | **Profile** | Named bundle of harness/model/reasoning/permissions/options/notes + creation-only instructions | `agentProfiles` | `Agent profile`, `Preset` |
-| **Host** | Machine running a daemon: the `Primary host` serves the app, `Remote hosts` connect through it | `serverId`, `self`, `peer` in connection code | `This host` and `Connected hosts` as labels |
+| **ren** | The software and runtime on a host | daemon, web server | `ren's daemon`, `the daemon`, `web server`, `local server`, `the server and daemon` |
+| **Host** | Machine running `ren`: the `Primary host` serves the app, `Remote hosts` connect through it | `serverId`, `self`, `peer` in connection code | `This host`, `Connected hosts`, `Server ID`, `The server` (when meaning the host) |
+| **Background service** | Optional login service that keeps `ren` running (`ren service install`) | `serverMode: "service"` | `daemon` |
 | **Folder** | User sidebar group (`Pinned`, `Folders`, `Inbox`) | `SidebarFolder` | `Folder` for a filesystem directory |
 | **Project** | Registered Git repo or root directory | `RenProject` | `All projects (N)` for dormant entries |
 | **Worktree** | Isolated Git branch checkout (one word) | `workspaceKind: "worktree"` | `Work tree`, `work-tree`, `Workspace` |

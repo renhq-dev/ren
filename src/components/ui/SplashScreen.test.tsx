@@ -115,7 +115,7 @@ describe("SplashScreen", () => {
       () => (
         <SplashScreen
           phase="error"
-          error="Couldn't reach ren's daemon at 127.0.0.1:6768"
+          error="Couldn't reach ren at 127.0.0.1:6768"
           command="pnpm run up"
           retrying={retrying()}
           onRetry={() => {}}
@@ -125,7 +125,7 @@ describe("SplashScreen", () => {
       document.getElementById("root")!,
     );
     const text = () => splash()?.textContent ?? "";
-    expect(text()).toContain("Couldn't reach ren's daemon at 127.0.0.1:6768");
+    expect(text()).toContain("Couldn't reach ren at 127.0.0.1:6768");
     expect(text()).toContain("Start it with");
     expect(splash()?.querySelector("code")?.textContent).toBe("pnpm run up");
     expect(text()).toContain("Retrying…");
@@ -181,8 +181,8 @@ describe("SplashScreen", () => {
       document.getElementById("root")!,
     );
     const text = splash()?.textContent ?? "";
-    expect(text).toContain("Couldn't reach ren's daemon at 127.0.0.1:6768");
-    expect(text).toContain("Check that ren's daemon is running on this host, then retry.");
+    expect(text).toContain("Couldn't reach ren at 127.0.0.1:6768");
+    expect(text).toContain("Check that ren is running on this host, then retry.");
     expect(text).not.toContain("pnpm run up");
     expect(splash()?.querySelector("code")?.textContent).toBe("ren daemon start");
     expect(splash()?.querySelector('button[aria-label="Copy ren daemon start"]')).not.toBeNull();
