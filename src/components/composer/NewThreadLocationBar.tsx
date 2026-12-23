@@ -1092,7 +1092,6 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             data-view={sheetDepth() === 2 ? "form" : sheetDepth() === 1 ? "places" : "list"}
           >
             <DialogHeader
-              class={sheetDepth() === 0 ? styles.sheetHeader : undefined}
               title={
                 sheetDepth() === 2
                   ? formTitle()

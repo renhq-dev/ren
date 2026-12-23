@@ -878,7 +878,7 @@
 
 .toolbar .queueBtn {
   border: 0;
-  background: var(--glass-tint-rest);
+  --btn-secondary-bg: var(--glass-tint-rest);
 }
 
 @container composer-toolbar (max-width: 574px) {

@@ -281,60 +281,8 @@
   padding-bottom: calc(var(--safe-bottom) + var(--sheet-overshoot));
 }
 
-.sheet[data-short] .sheetBody {
-  display: grid;
-  padding-top: 6px;
-  grid-template:
-    "host host" auto
-    "search close" auto
-    "list list" minmax(0, 1fr)
-    / minmax(0, 1fr) auto;
-}
-
-.sheet[data-short] .hostBar {
-  grid-area: host;
-}
-
-.sheet[data-short] .sheetBody:not([data-view="list"]) {
-  display: flex;
-  padding-top: 0;
-}
-
-.sheet[data-short] .sheetHeader {
-  grid-area: close;
-  border-bottom: 0;
-}
-
-.sheet[data-short] .sheetHeader > div {
-  min-height: 0;
-  padding: 0 var(--dialog-corner-inset) 0 0;
-}
-
-.sheet[data-short] .sheetHeader h2 {
-  display: none;
-}
-
-.sheet[data-short] .sheetBody[data-view="list"]:not(:has([data-list-search])) .sheetHeader {
-  grid-column: 1 / -1;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.sheet[data-short] .sheetBody[data-view="list"]:not(:has([data-list-search])) .sheetHeader > div {
-  min-height: var(--dialog-header-h);
-  padding: 0 var(--dialog-corner-inset) 0 var(--pad-dialog-x);
-}
-
-.sheet[data-short] .sheetBody[data-view="list"]:not(:has([data-list-search])) .sheetHeader h2 {
-  display: block;
-}
-
 .sheet[data-short] .searchWrap {
-  grid-area: search;
-  padding: 4px 8px 4px var(--pad-popover-field);
-}
-
-.sheet[data-short] .scroll {
-  grid-area: list;
+  padding: 4px var(--pad-popover-field) 4px;
 }
 
 .searchWrap {

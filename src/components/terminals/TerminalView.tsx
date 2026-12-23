@@ -744,7 +744,6 @@ export default function TerminalView(props: TerminalViewProps) {
                   setSplitHeaderEl((prev) => (prev === el ? undefined : prev));
                 });
               }}
-              size="sm"
               class={`${split.paneHeader} ${styles.paneHeader}`}
               leading={
                 <>
@@ -769,7 +768,15 @@ export default function TerminalView(props: TerminalViewProps) {
               titleContent={
                 !store.active() && !props.railCollapsed ? (
                   <span class={styles.srOnly}>Terminal</span>
-                ) : undefined
+                ) : (
+                  <span
+                    class={styles.paneTitle}
+                    data-tooltip={paneTitle()}
+                    data-tooltip-overflow="true"
+                  >
+                    {paneTitle()}
+                  </span>
+                )
               }
               meta={
                 <Show when={store.active()}>

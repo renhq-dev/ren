@@ -201,7 +201,6 @@ export function TerminalDialog(props: TerminalDialogProps) {
         </Show>
         <DialogHeader
           ref={setChrome}
-          size="sm"
           class={`${split.paneHeader} ${styles.paneHeader}`}
           title={railCollapsed() ? "Terminals" : "Terminal"}
           titleContent={railCollapsed() ? undefined : <span class={styles.srOnly}>Terminal</span>}

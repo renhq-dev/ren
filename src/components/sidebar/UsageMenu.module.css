@@ -284,32 +284,6 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   gap: var(--gap-inline);
 }
 
-.rowHidden .windowLabel,
-.rowHidden .windowStatus,
-.rowHidden .apiKeyActive {
-  color: var(--text-muted);
-}
-
-.rowHidden .windowReset,
-.rowHidden .windowCaptionLabel,
-.rowHidden .metaKey,
-.rowHidden .apiKey {
-  color: color-mix(in srgb, var(--text-muted) 80%, var(--bg-canvas));
-}
-
-.rowHidden .apiKeyOn {
-  background: var(--bg-control);
-  color: var(--text-muted);
-}
-
-.rowHidden .track {
-  background: color-mix(in srgb, var(--bg-control) 60%, transparent);
-}
-
-.rowHidden .fill {
-  background: color-mix(in srgb, var(--text-muted) 45%, transparent);
-}
-
 .rowActions {
   display: inline-flex;
   align-items: center;
@@ -455,6 +429,33 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 
 .danger .fill {
   background: var(--danger);
+}
+
+.windowRow.rowHidden .windowLabel,
+.windowRow.rowHidden .windowStatus,
+.windowRow.rowHidden .windowReset,
+.windowRow.rowHidden .windowCaptionLabel,
+.metaRow.rowHidden .metaKey,
+.metaRow.rowHidden .apiKey,
+.metaRow.rowHidden .apiKeyActive {
+  color: var(--text-muted);
+}
+
+.metaRow.rowHidden .apiKeyOn {
+  background: var(--bg-control);
+  color: var(--text-muted);
+}
+
+.windowRow.rowHidden .track {
+  background: color-mix(in srgb, var(--bg-control) 60%, transparent);
+}
+
+.windowRow.rowHidden .fill {
+  background: color-mix(in srgb, var(--text-muted) 45%, transparent);
+}
+
+.windowRow.rowHidden .paceTick {
+  opacity: 0.35;
 }
 
 .paceTick {

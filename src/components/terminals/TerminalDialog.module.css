@@ -181,6 +181,25 @@ button.railRowMain::after {
   background: var(--bg-surface);
 }
 
+.paneHeader h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paneHeader > div > div > h2 {
+  flex: 0 1 auto;
+}
+
+.paneTitle {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .panel[data-rail-gliding="true"] .paneHeader [data-tooltip="Close"] {
   position: relative;
   z-index: 2;
@@ -223,16 +242,20 @@ button.railRowMain::after {
   gap: var(--gap-inline);
   flex: 0 1 auto;
   min-width: 0;
-  height: 38px;
+  min-height: 38px;
   margin-left: calc(-1 * var(--pad-row-x));
   padding: 0 var(--space-2) 0 var(--pad-row-x);
   border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape, round);
-  font-family: var(--font-sans);
-  font-weight: 400;
+  font-family: var(--font-display);
+  font-weight: 600;
   text-align: left;
   color: var(--text-primary);
   transition: background var(--dur-press) ease;
+}
+
+.switcher:has(.switcherHost) {
+  padding-block: 3px;
 }
 
 .switcher:focus-visible {
@@ -263,16 +286,26 @@ button.railRowMain::after {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-sm);
-  line-height: 1.25;
-  letter-spacing: var(--text-sm-tracking);
 }
 
 .switcherTitle {
-  font-weight: 500;
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  line-height: 1.4;
+  letter-spacing: var(--text-base-tracking);
+  font-weight: 600;
+}
+
+.switcherTitle:has(+ .switcherHost) {
+  line-height: 1.25;
 }
 
 .switcherHost {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 400;
   color: var(--text-secondary);
 }
 
@@ -287,9 +320,11 @@ button.railRowMain::after {
   border-radius: var(--radius-full);
   background: var(--bg-control);
   box-shadow: var(--specular);
+  font-family: var(--font-sans);
   font-size: var(--text-sm);
   line-height: 1;
   letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }

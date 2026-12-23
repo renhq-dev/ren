@@ -197,7 +197,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
               const armed = () => accountRemoval.isArmed(account().id);
               return (
                 <div
-                  class={`${list.row} ${rowToneClass()}`}
+                  class={`${list.row} ${styles.accountRow} ${rowToneClass()}`}
                   data-account-row={account().id}
                   data-account-state={state()?.kind ?? "idle"}
                 >

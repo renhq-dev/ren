@@ -182,7 +182,7 @@
   }
 
   .secondary {
-    background: var(--bg-control);
+    background: var(--btn-secondary-bg, var(--bg-control));
     border: var(--button-border, 1px solid var(--border-default));
     color: var(--text-primary);
   }
