@@ -119,6 +119,11 @@
 
 .addProjectIcon {
   flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.addProject .addProjectIcon {
+  color: currentColor;
 }
 
 .selectorIcon {

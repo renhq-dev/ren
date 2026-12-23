@@ -159,6 +159,7 @@ function mount(
     host?: Partial<LocationHost>;
     hostPicker?: Parameters<typeof NewThreadLocationBar>[0]["hostPicker"];
     hostOnly?: boolean;
+    quietProjectCue?: boolean;
     draftWorktreeOptions?: NewWorktreeOptions | null;
     onSelectLocation?: (location: NewThreadLocation, options?: NewWorktreeOptions | null) => void;
   } = {},
@@ -186,6 +187,7 @@ function mount(
         host={fake}
         hostPicker={opts.hostPicker}
         hostOnly={opts.hostOnly}
+        quietProjectCue={opts.quietProjectCue}
         connected={opts.connected ?? true}
         isMobile={opts.isMobile ?? true}
         onSelectLocation={(next, nextOptions) => {
@@ -602,6 +604,9 @@ describe("NewThreadLocationBar", () => {
     expect(document.querySelector('[data-pill="target"]')!.getAttribute("aria-label")).toBe(
       "Add project",
     );
+    expect(document.querySelector<HTMLElement>('[data-pill="target"]')!.dataset.projectCue).toBe(
+      "primary",
+    );
     openTarget();
     await vi.waitFor(() => expect(document.querySelector('[data-field="path"]')).toBeTruthy());
     type(document.querySelector<HTMLInputElement>('[data-field="path"]')!, "/Users/h/project/");
@@ -610,5 +615,15 @@ describe("NewThreadLocationBar", () => {
     document.querySelector<HTMLButtonElement>('[role="option"]')!.click();
     await vi.waitFor(() => expect(fake.addProject).toHaveBeenCalledWith("/Users/h/project/"));
     await vi.waitFor(() => expect(onSelectLocation).toHaveBeenCalled());
+  });
+
+  it("quiets the top Add project pill while first-run setup owns the primary CTA", async () => {
+    const empty = buildNewThreadCatalog([], [], []);
+    mount(null, { list: empty, isMobile: false, quietProjectCue: true });
+    const pill = document.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
+    expect(pill.getAttribute("aria-label")).toBe("Add project");
+    expect(pill.dataset.projectCue).toBe("quiet");
+    openTarget();
+    await vi.waitFor(() => expect(document.querySelector('[data-field="path"]')).toBeTruthy());
   });
 });

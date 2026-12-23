@@ -42,23 +42,32 @@ const mount = () => {
 };
 
 describe("ServerSetup", () => {
-  it("offers checks once the host doesn't answer, and keeps them while the address is edited", async () => {
+  it("offers checks and focuses the address input once the host doesn't answer", async () => {
     probe.mockRejectedValue(new Error("Couldn't reach mac.tail0a1b2c.ts.net."));
     const { root, input, submit, help } = mount();
+    const connectButton = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     expect(help()).toBe(false);
+    connectButton.focus();
     submit("https://mac.tail0a1b2c.ts.net:5173");
     await vi.waitFor(() => expect(help()).toBe(true));
-    expect(root.querySelector('[role="alert"]')!.textContent).toContain("Couldn't reach");
+    expect(root.querySelector("#server-setup-error")!.textContent).toContain("Couldn't reach");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toBe("server-setup-error");
+    expect(document.activeElement).toBe(input);
     expect(input.value).toBe("https://mac.tail0a1b2c.ts.net:5173");
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
     expect(root.querySelector('[role="alert"]')!.textContent).toBe("");
     expect(help()).toBe(true);
   });
 
-  it("doesn't blame the network for an address it can't read", () => {
-    const { root, submit, help } = mount();
+  it("doesn't blame the network for an address it can't read and focuses the input", () => {
+    const { root, input, submit, help } = mount();
+    const connectButton = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    connectButton.focus();
     submit("");
     expect(root.querySelector('[role="alert"]')!.textContent).not.toBe("");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(input);
     expect([help(), probe.mock.calls.length]).toEqual([false, 0]);
   });
 });

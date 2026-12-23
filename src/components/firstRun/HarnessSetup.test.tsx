@@ -43,6 +43,7 @@ const mount = (
   const [harnesses, setHarnesses] = createSignal(list);
   const setEnabled = vi.fn(async () => {});
   const refresh = vi.fn(async () => {});
+  const onOpenHarness = vi.fn();
   const onReady = vi.fn();
   const store = fakeStore<HarnessesStore>({
     harnesses,
@@ -60,6 +61,7 @@ const mount = (
         store={store}
         hostLabel={null}
         onOpenHarnesses={() => {}}
+        onOpenHarness={onOpenHarness}
         onReady={onReady}
       />
     ),
@@ -70,7 +72,7 @@ const mount = (
     unmount();
     dispose = null;
   };
-  return { root, setHarnesses, setEnabled, refresh, onReady, leave };
+  return { root, setHarnesses, setEnabled, refresh, onOpenHarness, onReady, leave };
 };
 const switches = (root: HTMLElement) => [
   ...root.querySelectorAll<HTMLButtonElement>('[role="switch"]'),
@@ -123,17 +125,35 @@ describe("HarnessSetup", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(again));
   });
 
-  it("shows every blocked harness with its own error, and checks again from there", async () => {
-    const { root, refresh } = mount(
+  it("shows every blocked harness with its own error, opens each directly, and checks again from there", async () => {
+    const { root, refresh, onOpenHarness } = mount(
       [
-        harness("claude", { enabled: true, status: "error", error: "spawn claude EACCES" }),
-        harness("codex", { enabled: true, status: "error", error: "not signed in" }),
+        harness("claude", {
+          label: "Claude Code",
+          enabled: true,
+          status: "error",
+          error: "spawn claude EACCES",
+        }),
+        harness("codex", {
+          label: "Codex",
+          enabled: true,
+          status: "error",
+          error: "not signed in",
+        }),
       ],
       details("installed", "claude", "codex"),
     );
     expect(root.textContent).toContain("No harness is ready");
     expect(root.textContent).toContain("spawn claude EACCES");
     expect(root.textContent).toContain("not signed in");
+
+    const openClaude = button(root, "Claude Code Open")!;
+    const openCodex = button(root, "Codex Open")!;
+    openClaude.click();
+    openCodex.click();
+    expect(onOpenHarness).toHaveBeenNthCalledWith(1, "claude", openClaude);
+    expect(onOpenHarness).toHaveBeenNthCalledWith(2, "codex", openCodex);
+
     const again = button(root, "Check again")!;
     again.focus();
     again.click();

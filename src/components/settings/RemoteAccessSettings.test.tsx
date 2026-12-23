@@ -85,6 +85,12 @@ describe("RemoteAccessSettings", () => {
     expect(button(el, "Turn off")).toBe(toggle);
     expect(el.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(`QR code for ${URL}`);
     expect(button(el, `Copy ${URL}`)).toBeDefined();
+    const disclosure = button(el, "Command to turn it off")!;
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+    expect(el.textContent).not.toContain("tailscale serve --https=5173 off");
+    disclosure.click();
+    expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+    expect(el.textContent).toContain("tailscale serve --https=5173 off");
     toggle.click();
     await vi.waitFor(() => expect(store.status()?.state).toBe("ready"));
     expect(actions).toEqual(["enable", "disable"]);
@@ -117,6 +123,7 @@ describe("RemoteAccessSettings", () => {
     const on = await open({ ...active, exposure: "public" });
     expect(on.el.textContent).toContain("anyone on the internet");
     expect(on.el.textContent).not.toContain("Only devices on your Tailscale network");
+    expect(on.el.textContent).toContain("tailscale serve --https=5173 off");
     expect(button(on.el, "Turn off")).toBeDefined();
     expect(on.el.querySelector('[role="img"]')).toBeNull();
     view!.close();
@@ -125,8 +132,10 @@ describe("RemoteAccessSettings", () => {
       conflict: "http://127.0.0.1:5173",
       servePort: 443,
       exposure: "public",
+      command: "tailscale serve status",
     });
     expect(elsewhere.el.textContent).toContain("may be public");
+    expect(elsewhere.el.textContent).toContain("tailscale serve status");
   });
 
   it("points the admin link at the page Tailscale names", async () => {
@@ -148,10 +157,22 @@ describe("RemoteAccessSettings", () => {
       status: { ...base, serverMode: "terminal" },
     }));
     expect(el.textContent).toContain("ren service install");
-    button(el, "Install")!.click();
+    expect(button(el, "Copy ren service install")).toBeDefined();
+    const install = button(el, "Install")!;
+    install.focus();
+    install.click();
+    install.blur();
     await vi.waitFor(() => expect(button(el, "Install")).toBeUndefined());
     expect(actions).toEqual(["install-service"]);
     expect(el.textContent).toContain("takes over");
+    expect(document.activeElement).toBe(el.querySelector('[data-access-row="service"]'));
+    view!.close();
+    const failed = await open(terminal, () => ({ error: "LaunchAgent failed." }));
+    const retryInstall = button(failed.el, "Install")!;
+    retryInstall.focus();
+    retryInstall.click();
+    retryInstall.blur();
+    await vi.waitFor(() => expect(document.activeElement).toBe(retryInstall));
     view!.close();
     expect((await open({})).el.textContent).not.toContain("Background service");
   });

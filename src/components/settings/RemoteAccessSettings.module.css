@@ -10,19 +10,6 @@
   outline: none;
 }
 
-.lead {
-  align-items: flex-start;
-  flex-wrap: wrap;
-}
-
-.lead:focus {
-  outline: none;
-}
-
-.lead > :first-child {
-  flex-basis: 220px;
-}
-
 .link {
   margin-inline: var(--space-1);
 }
@@ -31,7 +18,36 @@
   align-self: stretch;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
+}
+
+.commandDisclosure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.commandToggle {
+  width: calc(100% + 2 * var(--pad-row-x));
+  margin-inline: calc(-1 * var(--pad-row-x));
+  color: var(--text-muted-raised);
+}
+
+.commandDisclosure > .commandToggle:last-child {
+  margin-bottom: calc(-1 * var(--space-1));
+}
+
+@media (min-width: 768px) {
+  .commandToggle {
+    min-height: 28px;
+  }
+}
+
+@media (any-hover: hover) {
+  .commandToggle:hover {
+    background: var(--bg-control);
+    color: var(--text-secondary);
+  }
 }
 
 .guide {

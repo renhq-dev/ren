@@ -390,7 +390,7 @@ function EditorialSpecimens() {
           as="h3"
           icon={<Server size={15} strokeWidth={1.85} aria-hidden="true" />}
           title="ren is running in a terminal"
-          detail="The background service keeps it running after you close the terminal and starts it at login."
+          detail="ren stops when you close the terminal. The background service keeps it running and starts it at login."
           actions={
             <Button
               variant="primary"
@@ -402,7 +402,9 @@ function EditorialSpecimens() {
               Install
             </Button>
           }
-        />
+        >
+          <EditorialCommand label="Command to install it" command="ren service install" />
+        </EditorialCompactCard>
       </div>
     </Specimen>
   );

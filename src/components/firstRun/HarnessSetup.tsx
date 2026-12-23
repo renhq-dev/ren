@@ -1,4 +1,5 @@
 import { createMemo, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import CircleUser from "lucide-solid/icons/circle-user";
 import ExternalLink from "lucide-solid/icons/external-link";
 import Server from "lucide-solid/icons/server";
@@ -26,6 +27,7 @@ import styles from "./HarnessSetup.module.css";
 interface HarnessSetupProps {
   hostLabel: string | null;
   onOpenHarnesses: (opener: HTMLElement) => void;
+  onOpenHarness: (harnessId: string, opener: HTMLElement) => void;
   onReady: () => void;
   as?: "h2" | "h3";
 }
@@ -265,14 +267,29 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                   <Keyed each={harnesses()} by={(harness) => harness.provider}>
                     {(harness) => (
                       <div class={`${list.row} ${styles.blocked}`}>
-                        <AcpIcon
-                          harnessId={harness().provider}
-                          label={harness().label}
-                          svg={harness().iconSvg}
-                          size={18}
-                          class={list.icon}
-                        />
-                        <span class={list.title}>{harness().label}</span>
+                        <button
+                          type="button"
+                          class={styles.blockedOpen}
+                          onClick={(e) => props.onOpenHarness(harness().provider, e.currentTarget)}
+                        >
+                          <AcpIcon
+                            harnessId={harness().provider}
+                            label={harness().label}
+                            svg={harness().iconSvg}
+                            size={18}
+                            class={list.icon}
+                          />
+                          <span class={list.title}>{harness().label}</span>{" "}
+                          <span class={styles.blockedAction}>
+                            <span>Open</span>
+                            <ChevronRight
+                              size={14}
+                              strokeWidth={1.85}
+                              class={list.chevron}
+                              aria-hidden="true"
+                            />
+                          </span>
+                        </button>
                         <div class={styles.problem}>
                           <Show
                             when={harness().error}
@@ -280,7 +297,11 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                               <p class={list.subtitle}>Open harnesses to see what it needs.</p>
                             }
                           >
-                            {(error) => <EditorialDiagnostic>{error()}</EditorialDiagnostic>}
+                            {(error) => (
+                              <div class={styles.diagnostic}>
+                                <EditorialDiagnostic>{error()}</EditorialDiagnostic>
+                              </div>
+                            )}
                           </Show>
                         </div>
                       </div>

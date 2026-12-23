@@ -1,6 +1,16 @@
-import { createMemo, Match, onCleanup, onMount, Show, Switch, type JSX } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Switch,
+  type JSX,
+} from "solid-js";
 import Lock from "lucide-solid/icons/lock";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
+import Server from "lucide-solid/icons/server";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import { createAction } from "../../lib/actionStatus";
 import { openExternalUrl } from "../../lib/links";
@@ -11,9 +21,12 @@ import { getRemoteAccessStore, type RemoteAccessStore } from "../../lib/platform
 import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { CopyButton } from "../timeline/CopyButton";
 import { Button } from "../ui/Button";
+import { CollapseToggle } from "../ui/CollapseToggle";
 import { useTrailRoot } from "../ui/DialogTrail";
+import { Disclosure } from "../ui/Disclosure";
 import {
   EditorialCommand,
+  EditorialCompactCard,
   EditorialPoints,
   EditorialSplitCard,
   EditorialStatus,
@@ -208,6 +221,24 @@ function AccessCommand(props: { status: RemoteAccessStatus }) {
   );
 }
 
+function ActiveTurnOffCommand(props: { command: string }) {
+  const [open, setOpen] = createSignal(false);
+  return (
+    <div class={styles.commandDisclosure}>
+      <CollapseToggle
+        open={open()}
+        class={styles.commandToggle}
+        onToggle={() => setOpen((shown) => !shown)}
+      >
+        Command to turn it off
+      </CollapseToggle>
+      <Disclosure open={open()}>
+        <EditorialCommand command={props.command} />
+      </Disclosure>
+    </div>
+  );
+}
+
 function conflictSteps(status: RemoteAccessStatus) {
   const look = status.command ? [{ detail: "Run the command to see what Tailscale serves." }] : [];
   return [
@@ -307,7 +338,7 @@ function ActionButton(
     <Button
       variant={props.primary ? "primary" : "secondary"}
       size={props.compact ? "sm" : "md"}
-      class={props.compact ? parts.action : undefined}
+      data-access-action=""
       disabled={props.checking || props.store.pending() !== null}
       pending={slow()}
       aria-busy={running() || undefined}
@@ -319,32 +350,42 @@ function ActionButton(
 }
 
 function ServiceSection(props: AccessProps) {
+  const hasCommand = createMemo(() => Boolean(props.status.serviceCommand));
+  const installAction = createMemo(() =>
+    hasCommand() ? (
+      <ActionButton
+        store={props.store}
+        onAct={props.onAct}
+        status={props.status}
+        checking={props.checking}
+        run="install-service"
+        primary
+        compact
+      >
+        Install
+      </ActionButton>
+    ) : undefined,
+  );
   return (
     <section class={styles.section}>
       <SectionHeader as="h3">Background service</SectionHeader>
-      <div class={list.groupCard}>
-        <div class={`${list.row} ${styles.lead}`} data-access-row="service" tabIndex={-1}>
-          <div class={list.body}>
-            <span class={list.title}>
-              {props.status.serviceInstalled ? "Installed" : "ren is running in a terminal"}
-            </span>
-            <span class={list.subtitle}>
-              {props.status.serviceInstalled
-                ? "It takes over once you stop ren in the terminal."
-                : "ren stops when you close the terminal. The background service keeps it running and starts it at login."}
-            </span>
-          </div>
+      <div class={styles.access} data-access-row="service" tabIndex={-1}>
+        <EditorialCompactCard
+          as="h3"
+          tone="neutral"
+          icon={<Server size={15} strokeWidth={1.85} aria-hidden="true" />}
+          title={props.status.serviceInstalled ? "Installed" : "ren is running in a terminal"}
+          detail={
+            props.status.serviceInstalled
+              ? "It takes over once you stop ren in the terminal."
+              : "ren stops when you close the terminal. The background service keeps it running and starts it at login."
+          }
+          actions={installAction()}
+        >
           <Show when={props.status.serviceCommand}>
-            <ActionButton {...props} run="install-service" compact>
-              Install
-            </ActionButton>
+            {(command) => <EditorialCommand label="Command to install it" command={command()} />}
           </Show>
-        </div>
-        <Show when={props.status.serviceCommand}>
-          {(command) => (
-            <CopyRow title="Command to install it" value={command()} label="Copy command" />
-          )}
-        </Show>
+        </EditorialCompactCard>
       </div>
     </section>
   );
@@ -426,7 +467,9 @@ function ManageAccess(props: AccessProps & { onCheck: () => void; checkingSlow: 
               <Show when={props.status.url}>
                 {(url) => <EditorialCommand label="Address" command={url()} />}
               </Show>
-              <AccessCommand status={props.status} />
+              <Show when={props.status.command}>
+                {(command) => <ActiveTurnOffCommand command={command()} />}
+              </Show>
             </div>
           </Show>
         </EditorialSplitCard>
@@ -476,7 +519,11 @@ export function RemoteAccessView(props: { store: RemoteAccessStore }) {
     )
       return;
     const target = viewEl.querySelector<HTMLElement>(`[data-access-row="${row}"]`) ?? viewEl;
-    (target.querySelector<HTMLElement>("button:not(:disabled)") ?? target).focus({
+    (
+      target.querySelector<HTMLElement>("[data-access-action]:not(:disabled)") ??
+      target.querySelector<HTMLElement>("button:not(:disabled)") ??
+      target
+    ).focus({
       preventScroll: true,
     });
   };

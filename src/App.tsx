@@ -1185,6 +1185,13 @@ export default function App() {
                                       composerScope().hostId(),
                                     )
                                   }
+                                  onOpenHarness={(harnessId, opener) =>
+                                    settings.openSettings(
+                                      { tab: "harnesses", page: { harnessId } },
+                                      opener,
+                                      composerScope().hostId(),
+                                    )
+                                  }
                                   onReady={newThread.focusComposer}
                                 />
                               </LazyBoundary>
@@ -1202,6 +1209,7 @@ export default function App() {
                                 host={draftProjectsHost()}
                                 hostPicker={newThreadHostPicker()}
                                 hostOnly={harnessBlocked()}
+                                quietProjectCue={showHostSetup()}
                                 connected={draftLocationConnected()}
                                 isMobile={layout.isMobile()}
                                 bottomInset={composerHeight()}

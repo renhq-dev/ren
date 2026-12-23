@@ -1,4 +1,5 @@
 import {
+  batch,
   createEffect,
   createSignal,
   createUniqueId,
@@ -118,6 +119,8 @@ function LocalStartup() {
 
 interface PairServerViewProps {
   as?: "h1" | "h3";
+  errorId?: string;
+  inputRef?: (el: HTMLInputElement | undefined) => void;
   address: string;
   error: string | null;
   busy: boolean;
@@ -129,7 +132,8 @@ interface PairServerViewProps {
 }
 
 export function PairServerView(props: PairServerViewProps) {
-  const errorId = createUniqueId();
+  const fallbackErrorId = createUniqueId();
+  const errorId = () => props.errorId ?? fallbackErrorId;
   let errorEl: HTMLParagraphElement | undefined;
   const [errorOverflows, setErrorOverflows] = createSignal(false);
   createEffect(() => {
@@ -164,6 +168,10 @@ export function PairServerView(props: PairServerViewProps) {
         }}
       >
         <input
+          ref={(el) => {
+            props.inputRef?.(el);
+            onCleanup(() => props.inputRef?.(undefined));
+          }}
           class={forms.input}
           type="url"
           inputmode="url"
@@ -175,7 +183,7 @@ export function PairServerView(props: PairServerViewProps) {
           placeholder="https://your-host.tailnet.ts.net:5173"
           aria-label="Web server address"
           aria-invalid={props.error ? "true" : undefined}
-          aria-describedby={errorId}
+          aria-describedby={errorId()}
           value={props.address}
           disabled={props.busy}
           onInput={(e) => props.onInput(e.currentTarget.value)}
@@ -185,7 +193,7 @@ export function PairServerView(props: PairServerViewProps) {
             errorEl = el;
             attachScrollFade(el);
           }}
-          id={errorId}
+          id={errorId()}
           class={styles.error}
           role="alert"
           tabIndex={errorOverflows() ? 0 : undefined}
@@ -235,21 +243,27 @@ function PairServer() {
   const [formShown, setFormShown] = createSignal(!resuming);
 
   let pending: string | null = null;
+  let inputEl: HTMLInputElement | undefined;
+  const focusInput = () => inputEl?.focus({ preventScroll: true });
 
   const fail = (url: string, message: string) => {
     pending = null;
-    setAddress(url);
-    setError(message);
-    setTroubled(true);
-    setBusy(false);
-    setFormShown(true);
-    splash.settle("ready");
+    batch(() => {
+      setAddress(url);
+      setError(message);
+      setTroubled(true);
+      setBusy(false);
+      setFormShown(true);
+      splash.settle("ready");
+    });
+    focusInput();
   };
 
   const connect = async (raw: string) => {
     const parsed = parseServerUrl(raw);
     if (parsed.error !== undefined) {
       setError(parsed.error);
+      focusInput();
       return;
     }
     const { url } = parsed;
@@ -283,6 +297,8 @@ function PairServer() {
       <Show when={formShown()}>
         <main class={styles.screen}>
           <PairServerView
+            errorId="server-setup-error"
+            inputRef={(el) => (inputEl = el)}
             address={address()}
             error={error()}
             busy={busy()}

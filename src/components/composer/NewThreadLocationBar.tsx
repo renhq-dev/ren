@@ -108,6 +108,7 @@ interface NewThreadLocationBarProps {
   host: LocationHost;
   hostPicker?: DraftHostPicker | null;
   hostOnly?: boolean;
+  quietProjectCue?: boolean;
   connected: boolean;
   isMobile: boolean;
   bottomInset?: number;
@@ -210,6 +211,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const addsProject = createMemo(
     () => projectCue() && !props.location && props.connected && !props.hostPicker,
   );
+  const primaryProjectCue = createMemo(() => addsProject() && !props.quietProjectCue);
   const projectPill = createMemo(() => describeProjectPill(props.location, props.catalog));
   const projectId = createMemo(() => projectPill().projectId);
   const baseFor = (id: string | null) => (id ? props.defaultBaseBranch(id) : null);
@@ -910,9 +912,10 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           }}
           type="button"
           class={`${styles.selector} ${styles.target} ${open() ? styles.selectorOpen : ""} ${
-            addsProject() ? styles.addProject : ""
+            primaryProjectCue() ? styles.addProject : ""
           }`}
           data-pill="target"
+          data-project-cue={addsProject() ? (primaryProjectCue() ? "primary" : "quiet") : undefined}
           aria-haspopup="dialog"
           aria-expanded={open()}
           data-tooltip={triggerTitle()}

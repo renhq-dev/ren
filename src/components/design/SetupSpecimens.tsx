@@ -83,6 +83,9 @@ const ACTIVE: RemoteAccessStatus = {
   url: REMOTE_URL,
   exposure: "tailnet",
   command: "tailscale serve --https=5173 off",
+  serverMode: "terminal",
+  serviceInstalled: false,
+  serviceCommand: "ren service install",
 };
 const PUBLIC_CONFLICT: RemoteAccessStatus = {
   ...READY,
@@ -107,7 +110,23 @@ function createAccessSpecimen(initial: RemoteAccessStatus): RemoteAccessStore {
       setPending(action);
       await wait(900);
       setPending(null);
-      setStatus(action === "enable" ? ACTIVE : READY);
+      if (action === "install-service") {
+        setStatus((current) =>
+          current ? { ...current, serviceInstalled: true, serviceCommand: null } : current,
+        );
+        return;
+      }
+      setStatus((current) => {
+        const next = action === "enable" ? ACTIVE : READY;
+        return current
+          ? {
+              ...next,
+              serverMode: current.serverMode,
+              serviceInstalled: current.serviceInstalled,
+              serviceCommand: current.serviceCommand,
+            }
+          : next;
+      });
     },
     dismissError: () => {},
     open: () => () => {},
@@ -174,6 +193,7 @@ function HarnessSpecimens() {
       store={store()}
       hostLabel={hostLabel()}
       onOpenHarnesses={() => {}}
+      onOpenHarness={() => {}}
       onReady={() => {}}
     />
   );
@@ -230,9 +250,11 @@ function renderPairing(failed: boolean) {
   );
   const [troubled, setTroubled] = createSignal(failed);
   const [busy, setBusy] = createSignal(false);
+  let inputEl: HTMLInputElement | undefined;
   return (
     <PairServerView
       as="h3"
+      inputRef={(el) => (inputEl = el)}
       address={address()}
       error={error()}
       busy={busy()}
@@ -248,6 +270,7 @@ function renderPairing(failed: boolean) {
           setBusy(false);
           setTroubled(true);
           setError("Couldn't reach studio.tail0a1b2c.ts.net.");
+          inputEl?.focus({ preventScroll: true });
         });
       }}
       onCancel={() => setTroubled(false)}
