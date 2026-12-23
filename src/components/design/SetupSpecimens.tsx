@@ -607,20 +607,34 @@ const IOS_SHELL: NativeShell = {
   appVersion: "0.28.3",
 };
 
+const MAC_SHELL: NativeShell = {
+  platform: "macos",
+  home: "tauri://localhost",
+  nativeApi: 1,
+  appVersion: "0.28.3",
+  commands: ["native_update_status", "check_native_update", "relaunch_app"],
+};
+
 function UpdatesSpecimens() {
   const copy = useCopy();
   const [reloading, setReloading] = createSignal(false);
   const [checking, setChecking] = createSignal(false);
+  const [relaunching, setRelaunching] = createSignal(false);
+  const [installing, setInstalling] = createSignal(false);
   const hostLabel = () => copy("studio", LONG_HOST);
   const desktopAction = updateNoticeAction("release-available", null);
   const iosAction = updateNoticeAction("release-available", IOS_SHELL);
   const iosNativeAction = updateNoticeAction("native-update-required", IOS_SHELL);
+  const macReadyAction = updateNoticeAction("native-update-ready", MAC_SHELL, {
+    status: "ready",
+    version: "0.29.0",
+  });
   const readyAction = updateNoticeAction("update-ready", null);
   return (
     <Specimen
       title="Updates"
       source="PrimaryHostCard.tsx appUpdates.ts"
-      note="Unified update copy across Settings › Hosts callouts and the floating update pill, with iOS-safe actions."
+      note="Unified update copy across Settings › Hosts callouts and the floating update pill, with macOS app relaunch and iOS-safe actions."
       wide
     >
       <div class={s.specimenBody} data-recovery-specimen="updates">
@@ -635,6 +649,20 @@ function UpdatesSpecimens() {
           onReload={() => {
             setReloading(true);
             void wait(900).then(() => setReloading(false));
+          }}
+        />
+        <Caption>Mac app update ready</Caption>
+        <UpdateCallout
+          as="h3"
+          notice="native-update-ready"
+          shell={MAC_SHELL}
+          nativeStatus={{ status: "ready", version: "0.29.0" }}
+          nativeVersion="0.29.0"
+          nativeBusy={relaunching()}
+          nativePending={relaunching()}
+          onRelaunch={() => {
+            setRelaunching(true);
+            void wait(900).then(() => setRelaunching(false));
           }}
         />
         <Caption>Release (Mac)</Caption>
@@ -661,7 +689,20 @@ function UpdatesSpecimens() {
             void wait(900).then(() => setChecking(false));
           }}
         />
-        <Caption>Native required</Caption>
+        <Caption>Native required (Mac)</Caption>
+        <UpdateCallout
+          as="h3"
+          notice="native-update-required"
+          shell={MAC_SHELL}
+          hostVersion="0.29.0"
+          nativeBusy={installing()}
+          nativePending={installing()}
+          onInstallNative={() => {
+            setInstalling(true);
+            void wait(900).then(() => setInstalling(false));
+          }}
+        />
+        <Caption>Native required (iOS)</Caption>
         <UpdateCallout
           as="h3"
           notice="native-update-required"
@@ -680,6 +721,17 @@ function UpdatesSpecimens() {
             }
           >
             {updateNoticeText("update-ready", null, null)}
+          </FloatingNotice>
+          <FloatingNotice
+            animated={false}
+            action={
+              <>
+                <NoticeAction onClick={() => {}}>{macReadyAction?.label}</NoticeAction>
+                <NoticeDismiss aria-label="Dismiss update notice" onClick={() => {}} />
+              </>
+            }
+          >
+            {updateNoticeText("native-update-ready", MAC_SHELL, null, "0.29.0")}
           </FloatingNotice>
           <FloatingNotice
             animated={false}

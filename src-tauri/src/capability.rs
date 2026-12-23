@@ -12,6 +12,9 @@ pub const SERVER_PERMISSIONS: &[&str] = &[
     "allow-clipboard-write",
     "allow-haptic-tap",
     "allow-save-media",
+    "allow-native-update-status",
+    "allow-check-native-update",
+    "allow-relaunch-app",
 ];
 
 #[derive(Default)]

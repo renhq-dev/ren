@@ -5,7 +5,7 @@ import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import { isDisabled } from "../../lib/interaction/disabled";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { loadServerMode } from "../../lib/daemon/reachability";
-import { TESTFLIGHT_URL, type AppUpdatesStore } from "../../lib/platform/appUpdates";
+import { RELEASES_URL, TESTFLIGHT_URL, type AppUpdatesStore } from "../../lib/platform/appUpdates";
 import { getSystemStore } from "../../lib/settings/systemStore";
 import HostsSettings, { type HostsSettingsData } from "./HostsSettings";
 import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
@@ -407,6 +407,86 @@ describe("HostsSettings contract", () => {
     expect(callout.textContent).not.toContain("Open TestFlight on this device to update");
     button("Open TestFlight")!.click();
     expect(open).toHaveBeenCalledWith(TESTFLIGHT_URL, "_blank", "noopener,noreferrer");
+    open.mockRestore();
+  });
+
+  it("renders macOS staged update and native-update-required callouts with Restart app, Install & restart, and Releases fallback", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const relaunchApp = vi.fn(async () => {});
+    const installNativeUpdate = vi.fn(async () => {});
+    const macShell = {
+      platform: "macos" as const,
+      home: "tauri://localhost",
+      commands: ["native_update_status", "check_native_update", "relaunch_app"] as const,
+    };
+
+    const m1 = mountHosts([], {
+      updates: appUpdates({
+        state: () => "native-update-ready",
+        shell: macShell,
+        nativeUpdateStatus: () => ({ status: "ready", version: "0.29.0" }),
+        nativeVersion: () => "0.29.0",
+        relaunchApp,
+      }),
+    });
+    const staged = container.querySelector('[data-update-callout="native-update-ready"]')!;
+    expect(staged.textContent).toContain("Mac app update ready");
+    expect(staged.textContent).toContain("v0.29.0");
+    expect(staged.textContent).toContain("Running threads keep going on your host");
+    button("Restart app")!.click();
+    expect(relaunchApp).toHaveBeenCalledOnce();
+    m1.view.close();
+
+    const m2 = mountHosts([], {
+      updates: appUpdates({
+        state: () => "native-update-required",
+        shell: macShell,
+        hostManifest: () => ({
+          bundleId: "next",
+          builtAt: "2026-12-23T10:00:00.000Z",
+          minNativeApi: 2,
+          appVersion: "0.29.0",
+        }),
+        nativeUpdateStatus: () => ({ status: "idle" }),
+        nativeError: () => "No newer app build is published yet.",
+        installNativeUpdate,
+      }),
+    });
+    const required = container.querySelector('[data-update-callout="native-update-required"]')!;
+    expect(required.textContent).toContain("Update ren app");
+    expect(required.textContent).toContain("v0.29.0");
+    expect(required.querySelector('[role="alert"]')?.textContent).toContain(
+      "No newer app build is published yet.",
+    );
+    button("Install & restart")!.click();
+    expect(installNativeUpdate).toHaveBeenCalledOnce();
+    button("Releases ↗")!.click();
+    expect(open).toHaveBeenCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
+    m2.view.close();
+
+    const m3 = mountHosts([], {
+      updates: appUpdates({
+        state: () => "native-update-required",
+        shell: macShell,
+        nativeUpdateStatus: () => ({ status: "ready", version: "0.29.0" }),
+        nativeVersion: () => "0.29.0",
+        relaunchApp,
+      }),
+    });
+    expect(button("Restart app")).toBeDefined();
+    expect(button("Releases ↗")).toBeDefined();
+    m3.view.close();
+
+    mountHosts([], {
+      updates: appUpdates({
+        state: () => "native-update-required",
+        shell: { platform: "macos", home: "tauri://localhost" },
+      }),
+    });
+    expect(button("Install & restart")).toBeUndefined();
+    expect(button("Restart app")).toBeUndefined();
+    button("Releases ↗")!.click();
+    expect(open).toHaveBeenCalledTimes(2);
     open.mockRestore();
   });
 

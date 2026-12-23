@@ -6,6 +6,9 @@ const COMMANDS: &[&str] = &[
     "clipboard_write",
     "haptic_tap",
     "save_media",
+    "native_update_status",
+    "check_native_update",
+    "relaunch_app",
 ];
 
 fn main() {

@@ -13,6 +13,9 @@
     "allow-clipboard-read",
     "allow-clipboard-write",
     "allow-haptic-tap",
-    "allow-save-media"
+    "allow-save-media",
+    "allow-native-update-status",
+    "allow-check-native-update",
+    "allow-relaunch-app"
   ]
 }

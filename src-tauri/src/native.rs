@@ -12,6 +12,11 @@ use crate::ServerPin;
 use crate::navigation::same_origin;
 
 pub const DENIED: &str = "This page can't use ren's native features.";
+pub const NO_UPDATE_READY: &str = "No app update is ready to install.";
+
+#[cfg(any(desktop, test))]
+pub const NATIVE_UPDATE_EVENT_SCRIPT: &str =
+    "window.dispatchEvent(new Event('ren-native-update'))";
 
 #[cfg(desktop)]
 pub const SHELL_COMMANDS: &[&str] = &[
@@ -19,6 +24,9 @@ pub const SHELL_COMMANDS: &[&str] = &[
     "clipboard_read",
     "clipboard_write",
     "save_media",
+    "native_update_status",
+    "check_native_update",
+    "relaunch_app",
 ];
 #[cfg(mobile)]
 pub const SHELL_COMMANDS: &[&str] = &[
@@ -27,6 +35,242 @@ pub const SHELL_COMMANDS: &[&str] = &[
     "haptic_tap",
     "save_media",
 ];
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum NativeUpdateStatus {
+    #[default]
+    Idle,
+    Checking,
+    Installing {
+        version: String,
+    },
+    Ready {
+        version: String,
+    },
+    Error {
+        message: String,
+    },
+}
+
+#[cfg(any(desktop, test))]
+#[derive(Default)]
+struct UpdateInner {
+    status: NativeUpdateStatus,
+    in_flight: bool,
+    waiters: Vec<tauri::async_runtime::Sender<NativeUpdateStatus>>,
+}
+
+#[derive(Default)]
+pub struct NativeUpdateState {
+    #[cfg(any(desktop, test))]
+    inner: std::sync::Mutex<UpdateInner>,
+}
+
+#[cfg(any(desktop, test))]
+struct InFlightGuard<'a> {
+    state: &'a NativeUpdateState,
+    finished: bool,
+}
+
+#[cfg(any(desktop, test))]
+impl Drop for InFlightGuard<'_> {
+    fn drop(&mut self) {
+        if !self.finished {
+            let mut inner = self.state.inner.lock().unwrap();
+            inner.in_flight = false;
+            if matches!(
+                inner.status,
+                NativeUpdateStatus::Checking | NativeUpdateStatus::Installing { .. }
+            ) {
+                inner.status = NativeUpdateStatus::Idle;
+            }
+            let status = inner.status.clone();
+            let waiters = std::mem::take(&mut inner.waiters);
+            drop(inner);
+            for waiter in waiters {
+                let _ = waiter.try_send(status.clone());
+            }
+        }
+    }
+}
+
+#[cfg(any(desktop, test))]
+impl NativeUpdateState {
+    pub fn snapshot(&self) -> NativeUpdateStatus {
+        self.inner.lock().unwrap().status.clone()
+    }
+
+    pub fn is_ready(&self) -> bool {
+        matches!(self.inner.lock().unwrap().status, NativeUpdateStatus::Ready { .. })
+    }
+
+    fn set_installing(&self, version: String) {
+        self.inner.lock().unwrap().status = NativeUpdateStatus::Installing { version };
+    }
+
+    fn finish(&self, status: NativeUpdateStatus) -> NativeUpdateStatus {
+        let mut inner = self.inner.lock().unwrap();
+        inner.status = status.clone();
+        inner.in_flight = false;
+        let waiters = std::mem::take(&mut inner.waiters);
+        drop(inner);
+        for waiter in waiters {
+            let _ = waiter.try_send(status.clone());
+        }
+        status
+    }
+
+    async fn run_serialized<F, Fut>(&self, job: F) -> (NativeUpdateStatus, bool)
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = NativeUpdateStatus>,
+    {
+        let receiver = {
+            let mut inner = self.inner.lock().unwrap();
+            if matches!(inner.status, NativeUpdateStatus::Ready { .. }) {
+                return (inner.status.clone(), false);
+            }
+            if inner.in_flight {
+                let (tx, rx) = tauri::async_runtime::channel(1);
+                inner.waiters.push(tx);
+                Some(rx)
+            } else {
+                inner.in_flight = true;
+                inner.status = NativeUpdateStatus::Checking;
+                None
+            }
+        };
+        if let Some(mut rx) = receiver {
+            let status = rx.recv().await.unwrap_or_else(|| self.snapshot());
+            return (status, false);
+        }
+        let mut guard = InFlightGuard {
+            state: self,
+            finished: false,
+        };
+        let status = job().await;
+        guard.finished = true;
+        (self.finish(status), true)
+    }
+
+    #[cfg(test)]
+    fn set_for_test(&self, status: NativeUpdateStatus) {
+        self.inner.lock().unwrap().status = status;
+    }
+}
+
+#[cfg(any(desktop, test))]
+pub fn notify_update_ready<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    let Some(window) = app.get_webview_window("main") else {
+        return false;
+    };
+    let Ok(page) = window.url() else {
+        return false;
+    };
+    let pinned = app.state::<ServerPin>().0.lock().unwrap().clone();
+    let home = crate::home_url(app.config());
+    if !caller_allowed(&page, pinned.as_ref(), &home, tauri::is_dev()) {
+        return false;
+    }
+    window.eval(NATIVE_UPDATE_EVENT_SCRIPT).is_ok()
+}
+
+#[cfg(desktop)]
+pub async fn run_native_update_check<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> NativeUpdateStatus {
+    use tauri_plugin_updater::UpdaterExt;
+    if tauri::is_dev() {
+        return NativeUpdateStatus::Idle;
+    }
+    let state = app.state::<NativeUpdateState>();
+    let (status, completed_leader) = state
+        .run_serialized(|| async {
+            let updater = match app.updater() {
+                Ok(updater) => updater,
+                Err(err) => {
+                    return NativeUpdateStatus::Error {
+                        message: err.to_string(),
+                    };
+                }
+            };
+            let update = match updater.check().await {
+                Ok(Some(update)) => update,
+                Ok(None) => return NativeUpdateStatus::Idle,
+                Err(err) => {
+                    return NativeUpdateStatus::Error {
+                        message: err.to_string(),
+                    };
+                }
+            };
+            let version = update.version.clone();
+            state.set_installing(version.clone());
+            match update.download_and_install(|_, _| {}, || {}).await {
+                Ok(()) => NativeUpdateStatus::Ready { version },
+                Err(err) => NativeUpdateStatus::Error {
+                    message: err.to_string(),
+                },
+            }
+        })
+        .await;
+    if completed_leader && matches!(status, NativeUpdateStatus::Ready { .. }) {
+        notify_update_ready(app);
+    }
+    status
+}
+
+#[tauri::command]
+pub async fn native_update_status<R: Runtime>(
+    webview: Webview<R>,
+    state: tauri::State<'_, NativeUpdateState>,
+) -> Result<NativeUpdateStatus, String> {
+    authorize(&webview)?;
+    #[cfg(desktop)]
+    {
+        Ok(state.snapshot())
+    }
+    #[cfg(mobile)]
+    {
+        let _ = state;
+        Ok(NativeUpdateStatus::Idle)
+    }
+}
+
+#[tauri::command]
+pub async fn check_native_update<R: Runtime>(
+    webview: Webview<R>,
+) -> Result<NativeUpdateStatus, String> {
+    authorize(&webview)?;
+    #[cfg(desktop)]
+    {
+        Ok(run_native_update_check(webview.app_handle()).await)
+    }
+    #[cfg(mobile)]
+    {
+        Err("Native app updates are only available in ren for Mac.".into())
+    }
+}
+
+#[tauri::command]
+pub async fn relaunch_app<R: Runtime>(
+    webview: Webview<R>,
+    state: tauri::State<'_, NativeUpdateState>,
+) -> Result<(), String> {
+    authorize(&webview)?;
+    #[cfg(desktop)]
+    {
+        if !state.is_ready() {
+            return Err(NO_UPDATE_READY.into());
+        }
+        webview.app_handle().restart();
+    }
+    #[cfg(mobile)]
+    {
+        let _ = state;
+        Err(NO_UPDATE_READY.into())
+    }
+}
 
 pub fn caller_allowed(page: &Url, pinned: Option<&Url>, home: &Url, dev: bool) -> bool {
     let pinned = pinned.is_some_and(|server| {
@@ -577,9 +821,13 @@ mod tests {
         mock_builder()
             .manage(ServerPin::default())
             .manage(capability::ServerGrants::default())
+            .manage(NativeUpdateState::default())
             .invoke_handler(tauri::generate_handler![
                 haptic_tap,
                 save_media,
+                native_update_status,
+                check_native_update,
+                relaunch_app,
                 crate::probe_server
             ])
             .build(tauri::generate_context!(test = true))
@@ -592,7 +840,11 @@ mod tests {
             .unwrap()
     }
 
-    fn invoke(window: &WebviewWindow<MockRuntime>, cmd: &str, body: Value) -> Result<(), String> {
+    fn invoke_json(
+        window: &WebviewWindow<MockRuntime>,
+        cmd: &str,
+        body: Value,
+    ) -> Result<Value, String> {
         let page = window.url().unwrap();
         get_ipc_response(
             window,
@@ -606,8 +858,12 @@ mod tests {
                 invoke_key: INVOKE_KEY.to_string(),
             },
         )
-        .map(|_| ())
+        .map(|response| response.deserialize::<Value>().unwrap())
         .map_err(|err| err.to_string())
+    }
+
+    fn invoke(window: &WebviewWindow<MockRuntime>, cmd: &str, body: Value) -> Result<(), String> {
+        invoke_json(window, cmd, body).map(|_| ())
     }
 
     fn pin(app: &App<MockRuntime>, server: &str) {
@@ -980,5 +1236,187 @@ mod tests {
         assert!(entries(&root).is_empty());
         prune_share_dir(&root.join("missing"), Duration::ZERO);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn updater_commands_enforce_caller_allowed_and_reject_unpinned_or_mismatched_origins() {
+        for cmd in [
+            "native_update_status",
+            "check_native_update",
+            "relaunch_app",
+        ] {
+            let remote = app();
+            let main = window(&remote, "http://127.0.0.1:5173/");
+            let refused = invoke(&main, cmd, json!({})).unwrap_err();
+            assert!(refused.contains("not allowed"), "{cmd}: {refused}");
+            pin(&remote, "http://127.0.0.1:5173");
+            pin(&remote, "https://mac.tail1234.ts.net");
+            assert_eq!(
+                invoke(&main, cmd, json!({})),
+                Err(format!("{:?}", DENIED)),
+                "{cmd}"
+            );
+            let launch = app();
+            let launch_main = window(&launch, "tauri://localhost/");
+            assert_eq!(
+                invoke(&launch_main, cmd, json!({})),
+                Err(format!("{:?}", DENIED)),
+                "{cmd}"
+            );
+        }
+    }
+
+    #[test]
+    fn relaunch_app_rejects_relaunch_when_no_update_is_ready() {
+        let app = app();
+        let main = window(&app, "http://127.0.0.1:5173/");
+        pin(&app, "http://127.0.0.1:5173");
+        for status in [
+            NativeUpdateStatus::Idle,
+            NativeUpdateStatus::Checking,
+            NativeUpdateStatus::Installing {
+                version: "0.29.0".into(),
+            },
+            NativeUpdateStatus::Error {
+                message: "offline".into(),
+            },
+        ] {
+            app.state::<NativeUpdateState>().set_for_test(status);
+            assert_eq!(
+                invoke(&main, "relaunch_app", json!({})),
+                Err(format!("{:?}", NO_UPDATE_READY))
+            );
+        }
+    }
+
+    #[test]
+    fn native_update_status_and_dev_check_return_serialized_status() {
+        let app = app();
+        let main = window(&app, "http://127.0.0.1:5173/");
+        pin(&app, "http://127.0.0.1:5173");
+        assert_eq!(
+            invoke_json(&main, "native_update_status", json!({})),
+            Ok(json!({ "status": "idle" }))
+        );
+        assert_eq!(
+            invoke_json(&main, "check_native_update", json!({})),
+            Ok(json!({ "status": "idle" }))
+        );
+        app.state::<NativeUpdateState>()
+            .set_for_test(NativeUpdateStatus::Ready {
+                version: "0.29.0".into(),
+            });
+        assert_eq!(
+            invoke_json(&main, "native_update_status", json!({})),
+            Ok(json!({ "status": "ready", "version": "0.29.0" }))
+        );
+    }
+
+    #[test]
+    fn notify_update_ready_checks_caller_allowed_before_notifying() {
+        let app = app();
+        assert!(!notify_update_ready(app.handle()));
+        let main = window(&app, "http://127.0.0.1:5173/");
+        assert!(!notify_update_ready(app.handle()));
+        pin(&app, "https://mac.tail1234.ts.net");
+        assert!(!notify_update_ready(app.handle()));
+        pin(&app, "http://127.0.0.1:5173");
+        assert!(notify_update_ready(app.handle()));
+        main.navigate(url("tauri://localhost/")).unwrap();
+        assert!(!notify_update_ready(app.handle()));
+    }
+
+    #[test]
+    fn serialized_update_checks_join_in_flight_work_and_keep_ready_state() {
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicUsize;
+
+        let state = Arc::new(NativeUpdateState::default());
+        let runs = Arc::new(AtomicUsize::new(0));
+        let (gate_tx, mut gate_rx) = tauri::async_runtime::channel::<()>(1);
+        let (started_tx, mut started_rx) = tauri::async_runtime::channel::<()>(1);
+
+        let (first, second, third) = tauri::async_runtime::block_on(async {
+            let s1 = state.clone();
+            let r1 = runs.clone();
+            let task1 = tauri::async_runtime::spawn(async move {
+                s1.run_serialized(|| async {
+                    r1.fetch_add(1, Ordering::SeqCst);
+                    let _ = started_tx.send(()).await;
+                    let _ = gate_rx.recv().await;
+                    s1.set_installing("0.29.0".into());
+                    NativeUpdateStatus::Ready {
+                        version: "0.29.0".into(),
+                    }
+                })
+                .await
+            });
+
+            started_rx.recv().await;
+            assert_eq!(state.snapshot(), NativeUpdateStatus::Checking);
+
+            let s2 = state.clone();
+            let r2 = runs.clone();
+            let task2 = tauri::async_runtime::spawn(async move {
+                s2.run_serialized(|| async {
+                    r2.fetch_add(1, Ordering::SeqCst);
+                    NativeUpdateStatus::Idle
+                })
+                .await
+            });
+
+            let _ = gate_tx.send(()).await;
+            let first = task1.await.unwrap();
+            let second = task2.await.unwrap();
+            let third = state
+                .run_serialized(|| async {
+                    runs.fetch_add(1, Ordering::SeqCst);
+                    NativeUpdateStatus::Idle
+                })
+                .await;
+            (first, second, third)
+        });
+
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        let ready = NativeUpdateStatus::Ready {
+            version: "0.29.0".into(),
+        };
+        assert_eq!(first, (ready.clone(), true));
+        assert_eq!(second, (ready.clone(), false));
+        assert_eq!(third, (ready.clone(), false));
+        assert_eq!(state.snapshot(), ready);
+    }
+
+    #[test]
+    fn failed_or_cancelled_update_check_can_be_retried() {
+        let state = NativeUpdateState::default();
+        let err_outcome = tauri::async_runtime::block_on(state.run_serialized(|| async {
+            NativeUpdateStatus::Error {
+                message: "offline".into(),
+            }
+        }));
+        assert_eq!(
+            err_outcome,
+            (
+                NativeUpdateStatus::Error {
+                    message: "offline".into()
+                },
+                true
+            )
+        );
+        let retry_outcome = tauri::async_runtime::block_on(state.run_serialized(|| async {
+            NativeUpdateStatus::Ready {
+                version: "0.29.0".into(),
+            }
+        }));
+        assert_eq!(
+            retry_outcome,
+            (
+                NativeUpdateStatus::Ready {
+                    version: "0.29.0".into()
+                },
+                true
+            )
+        );
     }
 }

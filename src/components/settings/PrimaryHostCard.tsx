@@ -15,6 +15,7 @@ import {
   formatBuildTooltip,
   isIosShell,
   isUpdateOffered,
+  RELEASES_URL,
   TESTFLIGHT_URL,
   updateCallout,
   type AppUpdateNotice,
@@ -23,12 +24,12 @@ import {
 } from "../../lib/platform/appUpdates";
 import { copyText } from "../../lib/platform/clipboard";
 import { isLoopbackHost } from "../../lib/platform/devServer";
-import { setupUrl, type NativeShell } from "../../lib/platform/platform";
+import { setupUrl, type NativeShell, type NativeUpdateStatus } from "../../lib/platform/platform";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { describeDaemon, describePrimaryHost } from "../../lib/settings/systemAdmin";
 import type { SystemStore } from "../../lib/settings/systemStore";
 import { Button } from "../ui/Button";
-import { EditorialCommand, EditorialCompactCard } from "../ui/EditorialCard";
+import { EditorialCommand, EditorialCompactCard, EditorialStatus } from "../ui/EditorialCard";
 import { HostGlyph } from "../ui/HostGlyph";
 import list from "../ui/SettingsList.module.css";
 import { InlineLoading } from "../ui/States";
@@ -44,12 +45,19 @@ export interface UpdateCalloutProps {
   latestVersion?: string | null;
   hostVersion?: string | null;
   hostLabel?: string | null;
+  nativeStatus?: NativeUpdateStatus | null;
+  nativeVersion?: string | null;
+  nativeBusy?: boolean;
+  nativePending?: boolean;
+  nativeError?: string | null;
   busy?: boolean;
   pending?: boolean;
   as?: "h2" | "h3";
   class?: string;
   onReload?: () => void;
   onCheck?: () => void;
+  onRelaunch?: () => void;
+  onInstallNative?: () => void;
 }
 
 function calloutIcon(kind: UpdateCalloutSpec["icon"]) {
@@ -74,16 +82,37 @@ export function UpdateCallout(props: UpdateCalloutProps) {
       latestVersion: props.latestVersion,
       hostVersion: props.hostVersion,
       hostLabel: props.hostLabel,
+      nativeStatus: props.nativeStatus,
+      nativeVersion: props.nativeVersion,
     }),
   );
   const copy = createAction(() => copyText(UPDATE_COMMAND));
   const onReload = createMemo(() => props.onReload);
   const onCheck = createMemo(() => props.onCheck);
+  const onRelaunch = createMemo(() => props.onRelaunch);
+  const onInstallNative = createMemo(() => props.onInstallNative);
   const icon = createMemo(() => calloutIcon(spec().icon));
   const badge = createMemo(() => spec().badge ?? undefined);
-  const meta = createMemo(() => spec().meta ?? undefined);
+  const meta = createMemo(() => {
+    if (props.nativeError) {
+      return (
+        <span role="alert">
+          <EditorialStatus tone="danger">{props.nativeError}</EditorialStatus>
+        </span>
+      );
+    }
+    if (props.nativeBusy && props.nativeStatus?.status === "installing") {
+      return <EditorialStatus live>Downloading…</EditorialStatus>;
+    }
+    return spec().meta ?? undefined;
+  });
   const actions = createMemo(() => {
     const action = spec().action;
+    const secondary = spec().secondaryAction === "open-releases" && (
+      <Button variant="secondary" size="sm" onClick={() => openExternalUrl(RELEASES_URL)}>
+        Releases ↗
+      </Button>
+    );
     if (action === "reload") {
       return (
         <Button
@@ -130,6 +159,45 @@ export function UpdateCallout(props: UpdateCalloutProps) {
         </Button>
       );
     }
+    if (action === "relaunch-app") {
+      return (
+        <>
+          {secondary}
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={props.nativeBusy}
+            pending={props.nativePending}
+            onClick={() => onRelaunch()?.()}
+          >
+            Restart app
+          </Button>
+        </>
+      );
+    }
+    if (action === "install-native-update") {
+      return (
+        <>
+          {secondary}
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={props.nativeBusy}
+            pending={props.nativePending}
+            onClick={() => onInstallNative()?.()}
+          >
+            Install & restart
+          </Button>
+        </>
+      );
+    }
+    if (action === "open-releases") {
+      return (
+        <Button variant="primary" size="sm" onClick={() => openExternalUrl(RELEASES_URL)}>
+          Releases ↗
+        </Button>
+      );
+    }
     return undefined;
   });
 
@@ -163,6 +231,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const serverMode = createServerMode(() => props.connected);
   const update = createUpdateCheck(() => props.updates);
   const checkSlow = createDelayedPending(() => props.updates.manualChecking());
+  const nativeSlow = createDelayedPending(() => Boolean(props.updates.nativeInstalling?.()));
   const summary = () => props.store?.summary() ?? null;
   const hostLabel = createMemo(() => props.host?.label || summary()?.hostname || null);
   const daemon = createMemo(() => describeDaemon(summary()));
@@ -303,10 +372,17 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
             latestVersion={props.updates.latestVersion()}
             hostVersion={props.updates.hostManifest()?.appVersion ?? null}
             hostLabel={hostLabel()}
+            nativeStatus={props.updates.nativeUpdateStatus?.() ?? null}
+            nativeVersion={props.updates.nativeVersion?.() ?? null}
+            nativeBusy={Boolean(props.updates.nativeInstalling?.())}
+            nativePending={nativeSlow()}
+            nativeError={props.updates.nativeError?.() ?? null}
             busy={props.updates.manualChecking()}
             pending={checkSlow()}
             onReload={() => void props.updates.reload()}
             onCheck={() => void update.check()}
+            onRelaunch={() => void props.updates.relaunchApp?.()}
+            onInstallNative={() => void props.updates.installNativeUpdate?.()}
           />
         )}
       </Show>

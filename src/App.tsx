@@ -27,7 +27,7 @@ import { createConnectionLifecycle } from "./lib/daemon/connectionLifecycle";
 import { RIGHT_SIDEBAR_MIN, LEFT_MAX, resolveTopBar } from "./lib/shell/layout";
 import { createReturnTarget, parentReturnTarget } from "./lib/threads/returnTarget";
 import { isLoopbackHost } from "./lib/platform/devServer";
-import { chromeDragRegion, nativeShell } from "./lib/platform/platform";
+import { chromeDragRegion, NATIVE_UPDATE_EVENT, nativeShell } from "./lib/platform/platform";
 import { onWake } from "./lib/platform/wake";
 import { type LocationHost, offlineLocationHost } from "./lib/locations/locationFlow";
 import { createNewThreadStore } from "./lib/threads/newThreadStore";
@@ -41,6 +41,7 @@ import { createDaemonStore } from "./lib/daemon/daemon";
 import { createPresence, PRESENCE_EXIT_MS } from "./lib/motion/presence";
 import {
   createAppUpdatesStore,
+  RELEASES_URL,
   TESTFLIGHT_URL,
   updateNoticeAction,
   updateNoticeText,
@@ -872,7 +873,17 @@ export default function App() {
 
   onMount(() => {
     void appUpdates.checkInBackground();
-    onCleanup(onWake(() => void appUpdates.checkInBackground()));
+    void appUpdates.syncNativeUpdateStatus();
+    const onNativeUpdate = () => void appUpdates.syncNativeUpdateStatus();
+    window.addEventListener(NATIVE_UPDATE_EVENT, onNativeUpdate);
+    const offWake = onWake(() => {
+      void appUpdates.checkInBackground();
+      void appUpdates.syncNativeUpdateStatus();
+    });
+    onCleanup(() => {
+      window.removeEventListener(NATIVE_UPDATE_EVENT, onNativeUpdate);
+      offWake();
+    });
   });
   onMount(() => onCleanup(guardFileDrops(window)));
   const [stageEl, setStageEl] = createSignal<HTMLDivElement>();
@@ -1175,10 +1186,20 @@ export default function App() {
 
                         <Show when={notices.update.value()}>
                           {(notice) => {
-                            const action = () => updateNoticeAction(notice(), appUpdates.shell);
+                            const action = () =>
+                              updateNoticeAction(
+                                notice(),
+                                appUpdates.shell,
+                                appUpdates.nativeUpdateStatus(),
+                              );
+                            const nativeBusy = () =>
+                              (notice() === "native-update-ready" ||
+                                notice() === "native-update-required") &&
+                              appUpdates.nativeInstalling();
                             return (
                               <div class={styles.connOverlay}>
                                 <FloatingNotice
+                                  busy={nativeBusy()}
                                   state={notices.update.visible() ? "open" : "closed"}
                                   animated={notices.update.animated()}
                                   inert={notices.update.exiting()}
@@ -1192,7 +1213,10 @@ export default function App() {
                                                 ? appUpdates.checking()
                                                 : item().kind === "copy-command"
                                                   ? copyUpdateCommand.busy()
-                                                  : false
+                                                  : item().kind === "relaunch-app" ||
+                                                      item().kind === "install-native-update"
+                                                    ? appUpdates.nativeInstalling()
+                                                    : false
                                             }
                                             done={
                                               item().kind === "copy-command"
@@ -1206,6 +1230,18 @@ export default function App() {
                                                 void copyUpdateCommand.start();
                                               } else if (item().kind === "open-testflight") {
                                                 openExternalUrl(TESTFLIGHT_URL);
+                                              } else if (item().kind === "open-releases") {
+                                                openExternalUrl(RELEASES_URL);
+                                              } else if (item().kind === "relaunch-app") {
+                                                void appUpdates.relaunchApp().then(() => {
+                                                  const err = appUpdates.nativeError();
+                                                  if (err) reportActionFailure(err);
+                                                });
+                                              } else if (item().kind === "install-native-update") {
+                                                void appUpdates.installNativeUpdate().then(() => {
+                                                  const err = appUpdates.nativeError();
+                                                  if (err) reportActionFailure(err);
+                                                });
                                               } else if (item().kind === "open-hosts") {
                                                 settings.openSettings("hosts", e.currentTarget);
                                               }
@@ -1226,6 +1262,7 @@ export default function App() {
                                     notice(),
                                     appUpdates.shell,
                                     appUpdates.latestVersion(),
+                                    appUpdates.nativeVersion(),
                                   )}
                                 </FloatingNotice>
                               </div>

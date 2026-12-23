@@ -1,6 +1,16 @@
+import { errorText } from "../errorText";
 import { isLoopbackHost } from "./devServer";
 
 type NativePlatform = "macos" | "ios";
+
+export const NATIVE_UPDATE_EVENT = "ren-native-update";
+
+export type NativeUpdateStatus =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "installing"; version: string }
+  | { status: "ready"; version: string }
+  | { status: "error"; message: string };
 
 export interface NativeShell {
   platform: NativePlatform;
@@ -175,7 +185,10 @@ type NativeCommand =
   | "clipboard_read"
   | "clipboard_write"
   | "haptic_tap"
-  | "save_media";
+  | "save_media"
+  | "native_update_status"
+  | "check_native_update"
+  | "relaunch_app";
 
 const NATIVE_COMMANDS: readonly NativeCommand[] = [
   "pick_directory",
@@ -183,6 +196,9 @@ const NATIVE_COMMANDS: readonly NativeCommand[] = [
   "clipboard_write",
   "haptic_tap",
   "save_media",
+  "native_update_status",
+  "check_native_update",
+  "relaunch_app",
 ];
 
 function isNativeCommand(value: unknown): value is NativeCommand {
@@ -290,4 +306,67 @@ export async function saveNativeMedia(request: NativeMediaSave): Promise<{ saved
       result && typeof result === "object" && (result as { saved?: unknown }).saved === true,
     ),
   };
+}
+
+export function parseNativeUpdateStatus(value: unknown): NativeUpdateStatus | null {
+  if (!value || typeof value !== "object") return null;
+  const { status, version, message } = value as Record<string, unknown>;
+  if (status === "idle") return { status: "idle" };
+  if (status === "checking") return { status: "checking" };
+  if (status === "installing" && typeof version === "string") {
+    return { status: "installing", version };
+  }
+  if (status === "ready" && typeof version === "string") {
+    return { status: "ready", version };
+  }
+  if (status === "error" && typeof message === "string") {
+    return { status: "error", message };
+  }
+  return null;
+}
+
+export function hasNativeUpdater(shell?: NativeShell | null): boolean {
+  if (shell !== undefined) {
+    return (
+      shell?.platform === "macos" &&
+      shellHasCommand(shell, "native_update_status") &&
+      shellHasCommand(shell, "check_native_update") &&
+      shellHasCommand(shell, "relaunch_app")
+    );
+  }
+  return (
+    nativeShell()?.platform === "macos" &&
+    nativeCommand("native_update_status") !== null &&
+    nativeCommand("check_native_update") !== null &&
+    nativeCommand("relaunch_app") !== null
+  );
+}
+
+export async function getNativeUpdateStatus(): Promise<NativeUpdateStatus | null> {
+  const native = nativeCommand("native_update_status");
+  if (!native) return null;
+  try {
+    return parseNativeUpdateStatus(await native.invoke("native_update_status", {}));
+  } catch {
+    return null;
+  }
+}
+
+export async function checkNativeUpdate(): Promise<NativeUpdateStatus | null> {
+  const native = nativeCommand("check_native_update");
+  if (!native) return null;
+  try {
+    return parseNativeUpdateStatus(await native.invoke("check_native_update", {}));
+  } catch (err) {
+    return {
+      status: "error",
+      message: errorText(err, { fallback: "Couldn't check for app updates." }),
+    };
+  }
+}
+
+export async function relaunchNativeApp(): Promise<void> {
+  const native = nativeCommand("relaunch_app");
+  if (!native) throw new Error("This app can't restart itself.");
+  await native.invoke("relaunch_app", {});
 }

@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   blockedNavigationText,
   canPickLocalDirectory,
+  checkNativeUpdate,
   chromeDragRegion,
   forgetServerUrl,
+  getNativeUpdateStatus,
   haptic,
+  hasNativeUpdater,
   hostsLocalFiles,
   isBundledPage,
   isChangeRequest,
@@ -13,11 +16,13 @@ import {
   launchScreen,
   nativeShell,
   normalizeServerUrl,
+  parseNativeUpdateStatus,
   parseServerUrl,
   pickLocalDirectory,
   previewShell,
   readNativeShell,
   readServerUrl,
+  relaunchNativeApp,
   saveServerUrl,
   SERVER_URL_KEY,
   setupUrl,
@@ -159,5 +164,69 @@ describe("platform", () => {
     expect(ios.mock.calls).toEqual(
       ["selection", "light", "medium", "medium"].map((style) => ["haptic_tap", { style }]),
     );
+  });
+
+  it("feature-detects macOS native updater commands, parses statuses, and invokes updater IPC", async () => {
+    const updaterCommands = ["native_update_status", "check_native_update", "relaunch_app"];
+    expect(
+      readNativeShell({ ...MAC, commands: [...updaterCommands, "bad_cmd"] })?.commands,
+    ).toEqual(updaterCommands);
+    expect([
+      hasNativeUpdater(null),
+      hasNativeUpdater({ ...MAC }),
+      hasNativeUpdater({ ...MAC, commands: ["native_update_status", "check_native_update"] }),
+      hasNativeUpdater({ ...IOS, commands: updaterCommands as never }),
+      hasNativeUpdater({ ...MAC, commands: updaterCommands as never }),
+    ]).toEqual([false, false, false, false, true]);
+
+    expect([
+      parseNativeUpdateStatus({ status: "idle" }),
+      parseNativeUpdateStatus({ status: "checking" }),
+      parseNativeUpdateStatus({ status: "installing", version: "0.29.0" }),
+      parseNativeUpdateStatus({ status: "ready", version: "0.29.0" }),
+      parseNativeUpdateStatus({ status: "error", message: "offline" }),
+      parseNativeUpdateStatus({ status: "ready" }),
+      parseNativeUpdateStatus({ status: "unknown" }),
+      parseNativeUpdateStatus(null),
+    ]).toEqual([
+      { status: "idle" },
+      { status: "checking" },
+      { status: "installing", version: "0.29.0" },
+      { status: "ready", version: "0.29.0" },
+      { status: "error", message: "offline" },
+      null,
+      null,
+      null,
+    ]);
+
+    shell("macos", "127.0.0.1", async () => ({ status: "idle" }), ["pick_directory"]);
+    expect(hasNativeUpdater()).toBe(false);
+    await expect(getNativeUpdateStatus()).resolves.toBeNull();
+    await expect(checkNativeUpdate()).resolves.toBeNull();
+    await expect(relaunchNativeApp()).rejects.toThrow("can't restart");
+
+    const spy = shell(
+      "macos",
+      "127.0.0.1",
+      async (cmd) => {
+        if (cmd === "native_update_status") return { status: "ready", version: "0.29.0" };
+        if (cmd === "check_native_update") return Promise.reject(new Error("Network unavailable"));
+        if (cmd === "relaunch_app") return null;
+        return null;
+      },
+      updaterCommands,
+    );
+    expect(hasNativeUpdater()).toBe(true);
+    await expect(getNativeUpdateStatus()).resolves.toEqual({ status: "ready", version: "0.29.0" });
+    await expect(checkNativeUpdate()).resolves.toEqual({
+      status: "error",
+      message: "Network unavailable",
+    });
+    await expect(relaunchNativeApp()).resolves.toBeUndefined();
+    expect(spy.mock.calls).toEqual([
+      ["native_update_status", {}],
+      ["check_native_update", {}],
+      ["relaunch_app", {}],
+    ]);
   });
 });

@@ -315,18 +315,12 @@ fn window_state() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 #[cfg(desktop)]
 fn check_for_updates(app: &AppHandle) {
-    use tauri_plugin_updater::UpdaterExt;
     if tauri::is_dev() {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let Ok(updater) = app.updater() else {
-            return;
-        };
-        if let Ok(Some(update)) = updater.check().await {
-            let _ = update.download_and_install(|_, _| {}, || {}).await;
-        }
+        let _ = native::run_native_update_check(&app).await;
     });
 }
 
@@ -336,7 +330,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(ServerPin::default())
-        .manage(capability::ServerGrants::default());
+        .manage(capability::ServerGrants::default())
+        .manage(native::NativeUpdateState::default());
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -354,7 +349,10 @@ pub fn run() {
             native::clipboard_read,
             native::clipboard_write,
             native::haptic_tap,
-            native::save_media
+            native::save_media,
+            native::native_update_status,
+            native::check_native_update,
+            native::relaunch_app
         ])
         .setup(|app| {
             create_main_window(app)?;
