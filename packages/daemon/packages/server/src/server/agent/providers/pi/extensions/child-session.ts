@@ -7,6 +7,22 @@ import { extractTextFromToolResult, type PiToolResult } from "../tool-call-mappe
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_ITEMS = 200;
+const PI_THINKING_SUFFIX_RE = /:(?:off|minimal|low|medium|high|xhigh|max)$/i;
+
+export function normalizePiSubagentModel(
+  model: string | undefined,
+  thinking?: string,
+): string | undefined {
+  const trimmed = readNonEmpty(model);
+  if (!trimmed) return undefined;
+  const explicitThinking = readNonEmpty(thinking);
+  if (explicitThinking && trimmed.endsWith(`:${explicitThinking}`)) {
+    const base = trimmed.slice(0, -(explicitThinking.length + 1)).trim();
+    if (base) return base;
+  }
+  const stripped = trimmed.replace(PI_THINKING_SUFFIX_RE, "").trim();
+  return stripped || trimmed;
+}
 
 export function outputFileFromToolResult(result: PiToolResult): string | undefined {
   return extractTextFromToolResult(result)?.match(/^Output file:\s*(\S+)$/m)?.[1];
@@ -42,7 +58,8 @@ function extractChildEntryModel(entry: Record<string, unknown>): string | undefi
   if (entry.type === "custom" && entry.customType === "pi-subagents_launch_metadata") {
     const data = entry.data;
     if (data && typeof data === "object" && !Array.isArray(data)) {
-      return readNonEmpty((data as Record<string, unknown>).model);
+      const record = data as Record<string, unknown>;
+      return normalizePiSubagentModel(readNonEmpty(record.model), readNonEmpty(record.thinking));
     }
     return undefined;
   }

@@ -2558,14 +2558,7 @@ function appendOpenCodeChildSessionDetected(
   }
 
   const knownChildSessionIds = getOpenCodeKnownChildSessionIds(state);
-  // Known limitation: detection runs once per child, so a session record that gains `agent`
-  // only in a later session.updated is not refreshed here. Assistant-frame facts recover the
-  // descriptor title and subtitle via appendChildAssistantPresentationUpsert.
-  if (knownChildSessionIds.has(child.id)) {
-    return false;
-  }
-
-  knownChildSessionIds.add(child.id);
+  const isKnown = knownChildSessionIds.has(child.id);
   const presentation = getOpenCodeSubagentPresentationState(child.id, state);
   const rawModelId = readNonEmptyString(child.model?.id);
   const rawProviderId = readNonEmptyString(child.model?.providerID);
@@ -2579,6 +2572,22 @@ function appendOpenCodeChildSessionDetected(
     ...(childModelId ? { modelId: childModelId } : {}),
     ...(child.model?.variant ? { variant: child.model.variant } : {}),
   });
+  if (isKnown) {
+    if (!model && !subtitle) return false;
+    events.push({
+      type: "provider_subagent",
+      provider: "opencode",
+      event: {
+        type: "upsert",
+        id: child.id,
+        ...(model ? { model } : {}),
+        ...(subtitle ? { subtitle } : {}),
+      },
+    });
+    return true;
+  }
+
+  knownChildSessionIds.add(child.id);
   const title = claimOpenCodeSubagentFallbackTitle(presentation, child.agent);
   // The row label contract: `description` carries the task (session title fallback), `title`
   // carries the subagent type. Neither gets a placeholder — absent facts render as nothing.

@@ -765,4 +765,82 @@ describe("Codex collaboration history", () => {
       }),
     );
   });
+
+  test("applies model metadata added on subAgentActivity completion for the same activity id", async () => {
+    const appServer = createFakeCodexAppServer();
+    const session = new CodexAppServerAgentSession(
+      { provider: "codex", cwd: process.cwd(), modeId: "full-access" },
+      null,
+      createTestLogger(),
+      async () => appServer.child,
+    );
+    const upserts: Array<{ id: string; model?: string | null; subtitle?: string | null }> = [];
+    session.subscribe((event) => {
+      if (event.type === "provider_subagent" && event.event.type === "upsert") {
+        upserts.push({
+          id: event.event.id,
+          model: event.event.model,
+          subtitle: event.event.subtitle,
+        });
+      }
+    });
+    try {
+      const result = session.run("Track subAgentActivity completion metadata.");
+      await appServer.waitForTurnStart();
+      appServer.child.stdout.write(
+        `${JSON.stringify({
+          method: "item/completed",
+          params: {
+            threadId: "thread-1",
+            item: collab("spawnAgent", { "child-act-1": "running" }, "spawn-act-1"),
+          },
+        })}\n`,
+      );
+      appServer.child.stdout.write(
+        `${JSON.stringify({
+          method: "item/started",
+          params: {
+            threadId: "thread-1",
+            item: {
+              type: "subAgentActivity",
+              id: "act-1",
+              agentThreadId: "child-act-1",
+              agentPath: "/root/worker",
+              kind: "started",
+              model: "o3",
+            },
+          },
+        })}\n`,
+      );
+      appServer.child.stdout.write(
+        `${JSON.stringify({
+          method: "item/completed",
+          params: {
+            threadId: "thread-1",
+            item: {
+              type: "subAgentActivity",
+              id: "act-1",
+              agentThreadId: "child-act-1",
+              agentPath: "/root/worker",
+              kind: "started",
+              model: "gpt-5.4",
+              reasoningEffort: "high",
+            },
+          },
+        })}\n`,
+      );
+      await vi.waitFor(() =>
+        expect(upserts.at(-1)).toEqual({
+          id: "child-act-1",
+          model: "gpt-5.4",
+          subtitle: "High",
+        }),
+      );
+      appServer.completeTurn();
+      await result;
+    } finally {
+      await session.close();
+      appServer.assertNoErrors();
+    }
+  });
 });

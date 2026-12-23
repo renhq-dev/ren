@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { extractTextFromToolResult } from "../../tool-call-mapper.js";
-import { outputFileFromToolResult } from "../child-session.js";
+import { normalizePiSubagentModel, outputFileFromToolResult } from "../child-session.js";
 import type { PiExtension, PiExtensionToolCall } from "../contract.js";
 
 const SpawnArgs = z
@@ -151,7 +151,7 @@ export const tintinwebPiSubagents: PiExtension = {
       // A foreground child has no session file; its answer is the tool result.
       const answer =
         !file && childStatus !== "running" ? extractTextFromToolResult(call.result)?.trim() : "";
-      const model = details.data.model ?? details.data.modelName;
+      const model = normalizePiSubagentModel(details.data.model ?? details.data.modelName);
       return {
         detail,
         subagents: [
@@ -199,7 +199,9 @@ export const tintinwebPiSubagents: PiExtension = {
       };
       const reported = details.success ? details.data.status : header?.[2];
       if (call.status === "running" || !reported) return { detail };
-      const model = details.success ? (details.data.model ?? details.data.modelName) : undefined;
+      const model = details.success
+        ? normalizePiSubagentModel(details.data.model ?? details.data.modelName)
+        : undefined;
       return {
         detail,
         subagents: [
@@ -245,7 +247,7 @@ export const tintinwebPiSubagents: PiExtension = {
             readSessions.add(file);
             childSessions.push({ id, file });
           }
-          const model = entry.model ?? entry.modelName;
+          const model = normalizePiSubagentModel(entry.model ?? entry.modelName);
           subagents.push({
             type: "upsert" as const,
             id,

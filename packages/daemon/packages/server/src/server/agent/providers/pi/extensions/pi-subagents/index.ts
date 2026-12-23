@@ -2,6 +2,7 @@ import { z } from "zod";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { extractTextFromToolResult } from "../../tool-call-mapper.js";
+import { normalizePiSubagentModel } from "../child-session.js";
 import type { PiExtension, PiExtensionToolCall, PiExtensionToolMapping } from "../contract.js";
 
 const Args = z
@@ -38,13 +39,11 @@ const Row = z
   })
   .passthrough();
 
-function normalizeRowModel(model: string | undefined, thinking: string | undefined): string | undefined {
-  if (!model) return undefined;
-  if (thinking && model.endsWith(`:${thinking}`)) {
-    const base = model.slice(0, -(thinking.length + 1)).trim();
-    if (base) return base;
-  }
-  return model;
+function normalizeRowModel(
+  model: string | undefined,
+  thinking: string | undefined,
+): string | undefined {
+  return normalizePiSubagentModel(model, thinking);
 }
 
 function resultStatus(

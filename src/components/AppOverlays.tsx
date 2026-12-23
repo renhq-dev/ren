@@ -7,8 +7,7 @@ import type { AppUpdatesStore } from "../lib/platform/appUpdates";
 import type { BootPhase } from "../lib/boot";
 import type { HarnessSubagentStore } from "../lib/threads/harnessSubagents";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
-import type { HostScope } from "../lib/daemon/hostScope";
-import { hostHarnessCatalog } from "../lib/harnesses/harnesses";
+import { createHostScope, type HostScope } from "../lib/daemon/hostScope";
 import type { LocationGitStore } from "../lib/git/locationGitStore";
 import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
 import type { createNewThreadStore } from "../lib/threads/newThreadStore";
@@ -170,16 +169,13 @@ export function AppOverlays(props: AppOverlaysProps) {
   };
   const gitBranch = createMemo(() => locationGit.location()?.branch ?? null);
   const subagentHostId = createMemo(() => hostIdFromKey(threadDialogs.subagentParentThreadId()));
-  const subagentCatalog = createMemo(() => {
-    const hostId = subagentHostId();
-    if (!hostId) return props.harnessCatalog.catalog();
-    const client = threadDialogs.subagentClient();
-    const remote = client ? hostHarnessCatalog(client).getCached() : [];
-    return remote.length > 0 ? remote : props.harnessCatalog.catalog();
+  const subagentScope = createHostScope({
+    daemon,
+    hostId: subagentHostId,
+    client: threadDialogs.subagentClient,
+    primaryCatalog: props.harnessCatalog.catalog,
+    enabled: () => threadDialogs.selectedSubagent() !== null,
   });
-  const subagentAlternateAccounts = createMemo(
-    () => daemon.getHostContext(subagentHostId()).alternateAccounts,
-  );
   const aheadCount = createMemo(() => locationGit.location()?.aheadCount ?? 0);
   const behindCount = createMemo(() => locationGit.location()?.behindCount ?? 0);
   const historyBinding = {
@@ -264,8 +260,8 @@ export function AppOverlays(props: AppOverlaysProps) {
         subagent={threadDialogs.selectedSubagent()}
         cwd={selectedCwd()}
         threads={daemon.threads()}
-        catalog={subagentCatalog()}
-        alternateAccounts={subagentAlternateAccounts()}
+        catalog={subagentScope.catalog()}
+        alternateAccounts={subagentScope.alternateAccounts()}
         isMobile={layout.isMobile()}
         getReturnFocusEl={threadDialogs.subagentReturnFocus}
         restoreFocus={threadDialogs.subagentRestoreFocus()}

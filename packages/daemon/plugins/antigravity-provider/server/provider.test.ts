@@ -7120,3 +7120,93 @@ it("emits resolved subagent PLANNER_RESPONSE model and never emits literal inher
     await connection.close();
   }
 });
+
+it("prefers already observed PLANNER_RESPONSE model when waking a saved child with history skip", async () => {
+  const { directory, launch } = await launchAgent(`
+    const { createInterface } = require("node:readline");
+    const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+    const update = (update) => send({ method: "session/update", params: { sessionId: "agy-wake-parent", update } });
+    createInterface({ input: process.stdin }).on("line", (line) => {
+      const message = JSON.parse(line);
+      if (message.method === "initialize") {
+        send({ id: message.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
+      } else if (message.method === "session/load") {
+        send({ id: message.id, result: { modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }] } } });
+        update({ sessionUpdate: "available_commands_update", availableCommands: [] });
+      } else if (message.method === "session/prompt") {
+        update({ sessionUpdate: "tool_call", toolCallId: "wake-call", name: "send_message",
+          title: "Send message", kind: "other", status: "completed",
+          rawInput: { Recipient: "child-saved", Message: "Follow up" } });
+        send({ id: message.id, result: { stopReason: "end_turn" } });
+      } else if (message.method === "session/close") {
+        send({ id: message.id, result: {} });
+      }
+    });
+  `);
+  const appDataDir = path.join(directory, "agy-data");
+  await writeTranscriptLines(appDataDir, "agy-wake-parent", [
+    {
+      step_index: 0,
+      type: "PLANNER_RESPONSE",
+      status: "DONE",
+      tool_calls: [
+        {
+          name: "invoke_subagent",
+          args: { Role: '"SavedChild"', Model: '"flash"', Prompt: '"Earlier work"' },
+        },
+      ],
+    },
+    {
+      step_index: 1,
+      type: "GENERIC",
+      status: "DONE",
+      content:
+        'Created At: 2026-12-04T08:00:00Z\nCreated the following subagent:\n{"conversationId":"child-saved"}\n',
+    },
+  ]);
+  await writeTranscriptLines(appDataDir, "child-saved", [
+    {
+      step_index: 0,
+      type: "PLANNER_RESPONSE",
+      status: "DONE",
+      model: "gemini-4-neon-high",
+      content: "Earlier resolved reply",
+    },
+  ]);
+  const connection = await createAntigravityProvider().connect({
+    launch: { ...launch, args: [...launch.args, "--app-data-dir", appDataDir] },
+    versions: [1],
+    capabilities: ["prompt.message", "session.persistence", "session.subsession"],
+  });
+  const events: ProviderEvent[] = [];
+  connection.onEvent((event) => events.push(event));
+  try {
+    await connection.send({
+      type: "session.open",
+      requestId: "open-wake",
+      sessionId: "wake-parent",
+      persistence: { version: 1, data: { sessionId: "agy-wake-parent" } },
+      history: "skip",
+      config: { cwd: directory, env: {}, mcpServers: {}, settings: {}, persist: true },
+    });
+    await expect.poll(() => events.find(isSettledEvent), { timeout: 4_000 }).toMatchObject({
+      type: "session.ready",
+    });
+    await connection.send({
+      type: "session.prompt",
+      sessionId: "wake-parent",
+      prompt: {
+        clientMessageId: "wake-turn",
+        delivery: "auto",
+        input: { type: "message", content: [{ type: "text", text: "Wake child" }] },
+      },
+    });
+    const configsForSaved = () =>
+      events
+        .filter((event) => event.type === "session.config" && event.sessionId === "child-saved")
+        .map((event) => (event.type === "session.config" ? event.config.model : null));
+    await expect.poll(configsForSaved).toEqual(["gemini-4-neon-high"]);
+  } finally {
+    await connection.close();
+  }
+});

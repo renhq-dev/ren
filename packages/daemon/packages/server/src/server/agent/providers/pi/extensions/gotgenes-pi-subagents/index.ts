@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { extractTextFromToolResult } from "../../tool-call-mapper.js";
-import { outputFileFromToolResult } from "../child-session.js";
+import { normalizePiSubagentModel, outputFileFromToolResult } from "../child-session.js";
 import { GOTGENES_CHILD_SESSION_MARKER, gotgenesRuntimeBridge } from "./runtime-bridge.js";
 import type { PiExtension, PiExtensionToolCall } from "../contract.js";
 
@@ -101,7 +101,7 @@ export const gotgenesPiSubagents: PiExtension = {
       // Without a session file, as on replay, the child's answer is the tool result.
       const answer =
         !file && childStatus !== "running" ? extractTextFromToolResult(call.result)?.trim() : "";
-      const model = details.data.model ?? details.data.modelName;
+      const model = normalizePiSubagentModel(details.data.model ?? details.data.modelName);
       return {
         detail,
         subagents: [
@@ -144,7 +144,7 @@ export const gotgenesPiSubagents: PiExtension = {
       if (call.status === "running" || !details.success) return { detail };
       const file = details.data.transcriptPath;
       const childSessions = childSession(id, file);
-      const model = details.data.model ?? details.data.modelName;
+      const model = normalizePiSubagentModel(details.data.model ?? details.data.modelName);
       return {
         detail,
         subagents: [
@@ -179,7 +179,7 @@ export const gotgenesPiSubagents: PiExtension = {
         if (!id) return undefined;
         const file = details.data.outputFile;
         const childSessions = childSession(id, file);
-        const model = details.data.model ?? details.data.modelName;
+        const model = normalizePiSubagentModel(details.data.model ?? details.data.modelName);
         return {
           subagents: [
             {

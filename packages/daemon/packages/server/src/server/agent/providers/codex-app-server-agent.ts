@@ -7316,7 +7316,21 @@ export class CodexAppServerAgentSession implements AgentSession {
     if (!state) {
       return false;
     }
+    const modelInfo = readCodexItemSubagentModelInfo(rawItem);
+    const modelChanged = Boolean(
+      (modelInfo.model && modelInfo.model !== state.model) ||
+        (modelInfo.reasoningEffort && modelInfo.reasoningEffort !== state.reasoningEffort),
+    );
+    if (modelInfo.model) {
+      state.model = modelInfo.model;
+    }
+    if (modelInfo.reasoningEffort) {
+      state.reasoningEffort = modelInfo.reasoningEffort;
+    }
     if (activity.id && state.activityItemIds.has(activity.id)) {
+      if (modelChanged) {
+        this.emitSubAgentActivityUpdate(callId, undefined);
+      }
       return true;
     }
     if (activity.id) {
@@ -7329,13 +7343,6 @@ export class CodexAppServerAgentSession implements AgentSession {
       activityToolCall?.detail.type === "sub_agent"
         ? activityToolCall.detail.subAgentType
         : undefined;
-    const modelInfo = readCodexItemSubagentModelInfo(rawItem);
-    if (modelInfo.model) {
-      state.model = modelInfo.model;
-    }
-    if (modelInfo.reasoningEffort) {
-      state.reasoningEffort = modelInfo.reasoningEffort;
-    }
     let nextStatus: ToolCallTimelineItem["status"] | undefined = "running";
     if (activity.kind === "interrupted") {
       nextStatus = "canceled";

@@ -7531,3 +7531,74 @@ test("OpenCode v1 runtime safety retains terminals and busy sessions on its shar
     await parent.close();
   }
 });
+
+test("OpenCode v1 folds child model updates arriving in session.updated after session.created", () => {
+  const state = createOpenCodeTranslationState("ses_parent");
+  const created = translateOpenCodeEvent(
+    {
+      type: "session.created",
+      properties: {
+        info: {
+          id: "ses_child_late_model",
+          parentID: "ses_parent",
+          title: "Explore repo",
+        },
+      },
+    } as OpenCodeEvent,
+    state,
+  );
+  expect(created).toEqual([
+    expect.objectContaining({
+      type: "provider_subagent",
+      event: expect.objectContaining({
+        type: "upsert",
+        id: "ses_child_late_model",
+        status: "running",
+      }),
+    }),
+  ]);
+  expect((created[0] as { event: { model?: string } }).event.model).toBeUndefined();
+
+  const updated = translateOpenCodeEvent(
+    {
+      type: "session.updated",
+      properties: {
+        info: {
+          id: "ses_child_late_model",
+          parentID: "ses_parent",
+          title: "Explore repo",
+          model: { providerID: "anthropic", id: "claude-sonnet-5", variant: "high" },
+        },
+      },
+    } as OpenCodeEvent,
+    state,
+  );
+  expect(updated).toEqual([
+    {
+      type: "provider_subagent",
+      provider: "opencode",
+      event: {
+        type: "upsert",
+        id: "ses_child_late_model",
+        model: "anthropic/claude-sonnet-5",
+        subtitle: "High",
+      },
+    },
+  ]);
+
+  const duplicate = translateOpenCodeEvent(
+    {
+      type: "session.updated",
+      properties: {
+        info: {
+          id: "ses_child_late_model",
+          parentID: "ses_parent",
+          title: "Explore repo",
+          model: { providerID: "anthropic", id: "claude-sonnet-5", variant: "high" },
+        },
+      },
+    } as OpenCodeEvent,
+    state,
+  );
+  expect(duplicate).toEqual([]);
+});

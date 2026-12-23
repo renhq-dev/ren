@@ -325,7 +325,7 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
         invocation.matchedChildId = child.id;
         child.toolCallId = invocation.toolCallId;
         const requested = normalizeRequestedModel(invocation.model);
-        if (requested && !child.emittedModel) {
+        if (requested && !child.emittedModel && !child.lastObservedModel) {
           child.requestedModel ??= requested;
           this.emitChildModel(child, requested);
         }
@@ -1218,7 +1218,8 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       ...(child.prompt ? { description: child.prompt } : {}),
       cwd: child.cwd,
     });
-    if (child.requestedModel) this.emitChildModel(child, child.requestedModel);
+    const initialModel = child.lastObservedModel ?? child.requestedModel;
+    if (initialModel) this.emitChildModel(child, initialModel);
     return true;
   }
 

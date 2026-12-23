@@ -671,7 +671,9 @@ describe("pi-subagents adapter", () => {
       "completed",
       "completed",
     ]);
-    expect(upserts.some((event) => event?.model === "openrouter/google/gemini-3.6-flash")).toBe(
+    const reportedModels = upserts.flatMap((event) => (event?.model ? [event.model] : []));
+    expect(reportedModels.length).toBeGreaterThan(0);
+    expect(reportedModels.every((model) => model === "openrouter/google/gemini-3.6-flash")).toBe(
       true,
     );
     expect(new Set(upserts.map((event) => event?.id)).size).toBe(1);
@@ -741,5 +743,38 @@ describe("pi-subagents adapter", () => {
         status: "failed",
       },
     ]);
+  });
+
+  test("strips bare Pi thinking suffixes without dropping non-thinking model suffixes", () => {
+    const host = createPiExtensionHost();
+    const mapped = host.mapToolCall({
+      callId: "suffix-check",
+      toolName: "subagent",
+      args: { agent: "scout", task: "Inspect" },
+      status: "completed",
+      result: {
+        content: [{ type: "text", text: "ok" }],
+        details: {
+          mode: "parallel",
+          results: [
+            {
+              index: 0,
+              agent: "scout",
+              model: "openrouter/google/gemini-3.6-flash:low",
+              success: true,
+            },
+            {
+              index: 1,
+              agent: "scout",
+              model: "openrouter/google/gemini-3.6-flash:free",
+              success: true,
+            },
+          ],
+        },
+      },
+    });
+    expect(
+      mapped?.subagents?.map((event) => (event.type === "upsert" ? event.model : undefined)),
+    ).toEqual(["openrouter/google/gemini-3.6-flash", "openrouter/google/gemini-3.6-flash:free"]);
   });
 });

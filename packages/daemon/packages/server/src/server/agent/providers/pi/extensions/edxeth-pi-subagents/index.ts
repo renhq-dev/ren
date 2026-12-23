@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizePiSubagentModel } from "../child-session.js";
 import type { PiChildSessionFile, PiExtension } from "../contract.js";
 import type { ProviderSubagentInputEvent } from "../../../../provider-subagents/store.js";
 
@@ -52,12 +53,13 @@ export const edxethPiSubagents: PiExtension = {
       completions.set(result.id, { ...result, status });
       const id = callsByRun.get(result.id);
       if (!id) return undefined;
+      const model = normalizePiSubagentModel(result.model);
       const subagents: ProviderSubagentInputEvent[] = [
         {
           type: "upsert",
           id,
           status: childStatus(status),
-          ...(result.model ? { model: result.model } : {}),
+          ...(model ? { model } : {}),
           ...(status === "pinged" ? { subtitle: "Needs help" } : {}),
         },
       ];
@@ -86,7 +88,7 @@ export const edxethPiSubagents: PiExtension = {
           const completion = completions.get(run.id);
           const status = completion?.status ?? run.status;
           callsByRun.set(run.id, id);
-          const model = completion?.model ?? run.model;
+          const model = normalizePiSubagentModel(completion?.model ?? run.model);
           subagents.push({
             type: "upsert",
             id,
