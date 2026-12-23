@@ -28,26 +28,16 @@ const responseSchema = z.object({
   usage: z.object({ rolling: windowSchema, weekly: windowSchema, monthly: windowSchema }),
 });
 
+const MAX_CACHED_LAUNCHES = 256;
+const launches = new Map<string, OpenCodeInstall>();
+
 export async function discover(install = installedOpenCode()): Promise<UsageAccount[]> {
   const store = await loginStore(install);
   const logins = await readLogins(install, store);
   if (!logins.opencode && !logins.go) return [];
-  const database =
-    store === "credentials" &&
-    install.env.OPENCODE_DB &&
-    install.env.OPENCODE_DB !== process.env.OPENCODE_DB
-      ? install.env.OPENCODE_DB
-      : undefined;
   // One OpenCode data directory holds one Go login, whichever store it lives in. Usage settings
   // are saved per account, so a login OpenCode 2 imports keeps the identity it had in auth.json.
-  return [
-    {
-      key: hashAccountKey(
-        database ? JSON.stringify([install.authFile, database]) : install.authFile,
-      ),
-      input: { store },
-    },
-  ];
+  return [{ key: hashAccountKey(install.authFile), input: { store } }];
 }
 
 export async function discoverGlobal(
@@ -61,7 +51,7 @@ export async function discoverGlobal(
       : installedOpenCode());
   const accounts = await discover(target);
   if (!accounts.length || install || !scope.launch) return accounts;
-  return withScopedInput(accounts, target);
+  return withScopedAccounts(accounts, target);
 }
 
 export async function discoverSession(
@@ -73,7 +63,7 @@ export async function discoverSession(
   const target = install ?? installedOpenCode(withFallbackPath(scope.env, scope.launch), scope.launch);
   const accounts = await discover(target);
   if (!accounts.length || install) return accounts;
-  return withScopedInput(accounts, target);
+  return withScopedAccounts(accounts, target);
 }
 
 export async function fetchUsage(
@@ -98,12 +88,13 @@ function withFallbackPath(
   return { PATH: process.env.PATH, ...env };
 }
 
-function withScopedInput(accounts: UsageAccount[], target: OpenCodeInstall): UsageAccount[] {
+function withScopedAccounts(accounts: UsageAccount[], target: OpenCodeInstall): UsageAccount[] {
+  const key = scopedAccountKey(target);
   const scoped: UsageAccount[] = [];
   for (const account of accounts) {
     const base = account.input as Input;
     scoped.push({
-      key: account.key,
+      key,
       ...(account.label ? { label: account.label } : {}),
       input: buildInput(base.store, target),
     });
@@ -111,8 +102,82 @@ function withScopedInput(accounts: UsageAccount[], target: OpenCodeInstall): Usa
   return scoped;
 }
 
+function scopedAccountKey(target: OpenCodeInstall): string {
+  const database =
+    target.env.OPENCODE_DB && target.env.OPENCODE_DB !== process.env.OPENCODE_DB
+      ? target.env.OPENCODE_DB
+      : undefined;
+  const configDir =
+    target.env.OPENCODE_CONFIG_DIR &&
+    target.env.OPENCODE_CONFIG_DIR !== process.env.OPENCODE_CONFIG_DIR
+      ? target.env.OPENCODE_CONFIG_DIR
+      : undefined;
+  const customCommand =
+    target.command !== "opencode" || target.args.length > 0
+      ? [target.command, target.args]
+      : undefined;
+  if (!database && !configDir && !customCommand) {
+    return hashAccountKey(target.authFile);
+  }
+  return hashAccountKey(
+    JSON.stringify([
+      target.authFile,
+      database ?? null,
+      configDir ?? null,
+      customCommand ?? null,
+    ]),
+  );
+}
+
+function canonicalInstallKey(install: OpenCodeInstall): string {
+  const sortedEnv = Object.entries(install.env)
+    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify({
+    command: install.command,
+    args: install.args,
+    authFile: install.authFile,
+    env: sortedEnv,
+  });
+}
+
+function rememberLaunch(install: OpenCodeInstall): string {
+  const locator = hashAccountKey(canonicalInstallKey(install));
+  launches.delete(locator);
+  launches.set(locator, {
+    command: install.command,
+    args: [...install.args],
+    env: { ...install.env },
+    authFile: install.authFile,
+  });
+  while (launches.size > MAX_CACHED_LAUNCHES) {
+    const oldestKey = launches.keys().next().value;
+    if (oldestKey === undefined) break;
+    launches.delete(oldestKey);
+  }
+  return locator;
+}
+
+function sameEnv(a: NodeJS.ProcessEnv, b: NodeJS.ProcessEnv): boolean {
+  const keysA = Object.keys(a).filter((key) => a[key] !== undefined);
+  const keysB = Object.keys(b).filter((key) => b[key] !== undefined);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 function buildInput(store: Input["store"], target: OpenCodeInstall): Input {
   const defaultInstall = installedOpenCode();
+  if (store === "credentials") {
+    const isDefault =
+      target.command === defaultInstall.command &&
+      target.args.length === 0 &&
+      target.authFile === defaultInstall.authFile &&
+      sameEnv(target.env, defaultInstall.env);
+    return isDefault ? { store } : { store, launch: rememberLaunch(target) };
+  }
   const dataHome =
     target.authFile !== defaultInstall.authFile ? dirname(dirname(target.authFile)) : undefined;
   const database =
@@ -122,32 +187,26 @@ function buildInput(store: Input["store"], target: OpenCodeInstall): Input {
   const input: Input = { store };
   if (dataHome) input.dataHome = dataHome;
   if (database) input.database = database;
-  if (store === "credentials") {
-    if (target.command !== "opencode") input.command = target.command;
-    if (target.args.length > 0) input.args = [...target.args];
-    if (target.env.PATH && target.env.PATH !== process.env.PATH) {
-      input.searchPath = target.env.PATH;
-    }
-  }
   return input;
 }
 
 function installFromInput(input: Input): OpenCodeInstall {
-  const base = installedOpenCode(envWithInput(process.env, input));
-  return {
-    ...base,
-    ...(input.command ? { command: input.command } : {}),
-    ...(input.args ? { args: [...input.args] } : {}),
-  };
+  if (input.launch) {
+    const cached = launches.get(input.launch);
+    if (!cached) throw new Error("OpenCode launch no longer exists");
+    launches.delete(input.launch);
+    launches.set(input.launch, cached);
+    return cached;
+  }
+  return installedOpenCode(envWithInput(process.env, input));
 }
 
 function envWithInput(env: NodeJS.ProcessEnv, input: Input): NodeJS.ProcessEnv {
-  if (!input.dataHome && !input.database && !input.searchPath) return env;
+  if (!input.dataHome && !input.database) return env;
   return {
     ...env,
     ...(input.dataHome ? { XDG_DATA_HOME: input.dataHome } : {}),
     ...(input.database ? { OPENCODE_DB: input.database } : {}),
-    ...(input.searchPath ? { PATH: input.searchPath } : {}),
   };
 }
 

@@ -1725,22 +1725,26 @@ test("documented custom provider configurations discover identical usage account
 
 test("OpenCode configured providers discover OpenCode Go through resolveUsageLaunch with migrated active: null rows", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "usage-opencode-launch-"));
-  const defaultData = path.join(root, "default-data");
-  const workData = path.join(root, "work-data");
-  const workDb = path.join(workData, "opencode", "work.db");
+  const sharedData = path.join(root, "shared-data");
+  const workConfig = path.join(root, "work-config");
   const plugins = path.join(root, "plugins");
-  await mkdir(path.join(defaultData, "opencode"), { recursive: true });
-  await mkdir(path.join(workData, "opencode"), { recursive: true });
+  await mkdir(path.join(sharedData, "opencode"), { recursive: true });
+  await mkdir(workConfig, { recursive: true });
 
   const fakeCli = path.join(root, "fake-opencode.mjs");
   await writeFile(
     fakeCli,
     `
-const args = process.argv.slice(2).join(" ");
-if (args === "--version") {
+const args = process.argv.slice(2);
+const command = args.filter((arg) => !arg.startsWith("--profile=")).join(" ");
+const profile = args.find((arg) => arg.startsWith("--profile="))?.slice("--profile=".length);
+if (command === "--version") {
   console.log("opencode v2.4.1");
-} else if (args === "auth export --standalone") {
-  const key = process.env.OPENCODE_DB === ${JSON.stringify(workDb)} ? "fixture-work-key" : "fixture-default-key";
+} else if (command === "auth export --standalone") {
+  const key =
+    profile === "work" && process.env.OPENCODE_CONFIG_DIR === ${JSON.stringify(workConfig)}
+      ? "fixture-work-key"
+      : "fixture-default-key";
   process.stdout.write(JSON.stringify([
     { integrationID: "openai", active: null, value: { type: "oauth", access: "oa" } },
     { integrationID: "opencode-go", active: null, value: { type: "key", key } },
@@ -1793,14 +1797,14 @@ export default function contribute(server) {
     builtinPlugins: new BuiltinPluginLoader(plugins, ["opencode-go-usage-source"]),
     providerOverrides: {
       opencode: {
-        command: [process.execPath, fakeCli],
-        env: { XDG_DATA_HOME: defaultData },
+        command: [process.execPath, fakeCli, "--profile=personal"],
+        env: { XDG_DATA_HOME: sharedData },
       },
       "opencode-work": {
         extends: "opencode",
         label: "OpenCode (Work)",
-        command: [process.execPath, fakeCli],
-        env: { XDG_DATA_HOME: workData, OPENCODE_DB: workDb },
+        command: [process.execPath, fakeCli, "--profile=work"],
+        env: { XDG_DATA_HOME: sharedData, OPENCODE_CONFIG_DIR: workConfig },
       },
     },
   });

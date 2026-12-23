@@ -808,7 +808,7 @@ test("handles migrated opencode auth export entries with null or omitted active 
   expect(await discover(install)).toEqual([]);
 });
 
-test("global and configured-provider discovery use resolved launch command and custom PATH without leaking secrets into input", async () => {
+test("global and configured-provider discovery use opaque launch locators without leaking secrets or env into input", async () => {
   const customData = join(fixtureDirectory, "launch-data");
   const customBin = join(fixtureDirectory, "custom-bin");
   await mkdir(join(customData, "opencode"), { recursive: true });
@@ -841,12 +841,12 @@ test("global and configured-provider discovery use resolved launch command and c
       key: expect.stringMatching(/^[a-f0-9]{64}$/),
       input: {
         store: "credentials",
-        dataHome: customData,
-        searchPath: customBin,
+        launch: expect.stringMatching(/^[a-f0-9]{64}$/),
       },
     },
   ]);
   expect(JSON.stringify(globalAccounts)).not.toContain("super-secret-env-value");
+  expect(JSON.stringify(globalAccounts)).not.toContain(customBin);
   const globalReport = await fetchUsage(
     inputSchema.parse(globalAccounts[0]!.input),
     async (_url, init) => {
@@ -856,46 +856,133 @@ test("global and configured-provider discovery use resolved launch command and c
   );
   expect(globalReport.status).toBe("available");
 
-  const configuredDb = join(fixtureDirectory, "work.db");
-  const sessionAccounts = await discoverSession({
+  const profileCli = join(fixtureDirectory, "profile-opencode.mjs");
+  await writeFile(
+    profileCli,
+    `
+const args = process.argv.slice(2);
+const command = args.filter((arg) => !arg.startsWith("--profile=")).join(" ");
+const profileArg = args.find((arg) => arg.startsWith("--profile="))?.slice("--profile=".length);
+if (command === "--version") {
+  console.log("opencode v2.4.1");
+} else if (command === "auth export --standalone") {
+  const key = profileArg
+    ? "key-" + profileArg
+    : process.env.OPENCODE_CONFIG_DIR === ${JSON.stringify(join(fixtureDirectory, "cfg-work"))}
+      ? "key-cfg-work"
+      : "key-cfg-personal";
+  process.stdout.write(JSON.stringify([
+    { integrationID: "opencode-go", active: true, value: { type: "key", key } },
+  ]));
+} else {
+  process.exit(1);
+}
+`,
+    "utf8",
+  );
+
+  const envWrapperAccounts = await discoverSession({
+    kind: "session",
+    provider: "opencode",
+    env: { HOME: fixtureDirectory, XDG_DATA_HOME: customData },
+    launch: {
+      command: "/usr/bin/env",
+      args: ["OPENAI_API_KEY=arg-secret-token", process.execPath, profileCli, "--profile=work"],
+      env: {
+        HOME: fixtureDirectory,
+        XDG_DATA_HOME: customData,
+        ANTHROPIC_API_KEY: "another-secret-value",
+      },
+    },
+  });
+  const personalProfileAccounts = await discoverSession({
+    kind: "session",
+    provider: "opencode",
+    env: { HOME: fixtureDirectory, XDG_DATA_HOME: customData },
+    launch: {
+      command: process.execPath,
+      args: [profileCli, "--profile=personal"],
+      env: { HOME: fixtureDirectory, XDG_DATA_HOME: customData },
+    },
+  });
+  expect(envWrapperAccounts).toEqual([
+    {
+      key: expect.stringMatching(/^[a-f0-9]{64}$/),
+      input: {
+        store: "credentials",
+        launch: expect.stringMatching(/^[a-f0-9]{64}$/),
+      },
+    },
+  ]);
+  expect(JSON.stringify(envWrapperAccounts)).not.toContain("arg-secret-token");
+  expect(JSON.stringify(envWrapperAccounts)).not.toContain("another-secret-value");
+  expect(envWrapperAccounts[0]!.key).not.toBe(personalProfileAccounts[0]!.key);
+  expect(envWrapperAccounts[0]!.key).not.toBe(globalAccounts[0]!.key);
+
+  const workProfileReport = await fetchUsage(
+    inputSchema.parse(envWrapperAccounts[0]!.input),
+    async (_url, init) => {
+      expect(bearer(init)).toBe("Bearer key-work");
+      return Response.json(upstreamResponse);
+    },
+  );
+  const personalProfileReport = await fetchUsage(
+    inputSchema.parse(personalProfileAccounts[0]!.input),
+    async (_url, init) => {
+      expect(bearer(init)).toBe("Bearer key-personal");
+      return Response.json(upstreamResponse);
+    },
+  );
+  expect(workProfileReport.status).toBe("available");
+  expect(personalProfileReport.status).toBe("available");
+
+  const configDirWorkAccounts = await discoverSession({
     kind: "session",
     provider: "opencode",
     env: {
       HOME: fixtureDirectory,
       XDG_DATA_HOME: customData,
-      OPENCODE_DB: configuredDb,
+      OPENCODE_CONFIG_DIR: join(fixtureDirectory, "cfg-work"),
     },
     launch: {
       command: process.execPath,
-      args: [cliScript],
+      args: [profileCli],
       env: {
         HOME: fixtureDirectory,
         XDG_DATA_HOME: customData,
-        OPENCODE_DB: configuredDb,
-        ANTHROPIC_API_KEY: "another-secret-value",
+        OPENCODE_CONFIG_DIR: join(fixtureDirectory, "cfg-work"),
       },
     },
   });
-  expect(sessionAccounts).toEqual([
-    {
-      key: expect.stringMatching(/^[a-f0-9]{64}$/),
-      input: {
-        store: "credentials",
-        dataHome: customData,
-        database: configuredDb,
-        command: process.execPath,
-        args: [cliScript],
+  const configDirPersonalAccounts = await discoverSession({
+    kind: "session",
+    provider: "opencode",
+    env: {
+      HOME: fixtureDirectory,
+      XDG_DATA_HOME: customData,
+      OPENCODE_CONFIG_DIR: join(fixtureDirectory, "cfg-personal"),
+    },
+    launch: {
+      command: process.execPath,
+      args: [profileCli],
+      env: {
+        HOME: fixtureDirectory,
+        XDG_DATA_HOME: customData,
+        OPENCODE_CONFIG_DIR: join(fixtureDirectory, "cfg-personal"),
       },
     },
-  ]);
-  expect(sessionAccounts[0]!.key).not.toBe(globalAccounts[0]!.key);
-  expect(JSON.stringify(sessionAccounts)).not.toContain("another-secret-value");
-  const sessionReport = await fetchUsage(
-    inputSchema.parse(sessionAccounts[0]!.input),
+  });
+  expect(configDirWorkAccounts[0]!.key).not.toBe(configDirPersonalAccounts[0]!.key);
+  const configDirWorkReport = await fetchUsage(
+    inputSchema.parse(configDirWorkAccounts[0]!.input),
     async (_url, init) => {
-      expect(bearer(init)).toBe("Bearer launch-go-key");
+      expect(bearer(init)).toBe("Bearer key-cfg-work");
       return Response.json(upstreamResponse);
     },
   );
-  expect(sessionReport.status).toBe("available");
+  expect(configDirWorkReport.status).toBe("available");
+
+  await expect(
+    fetchUsage({ store: "credentials", launch: "missing-locator" }),
+  ).rejects.toThrow("OpenCode launch no longer exists");
 });
