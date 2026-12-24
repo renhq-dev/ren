@@ -776,7 +776,7 @@ export function Composer(props: ComposerProps) {
           >
             <span class={styles.cardGlass} aria-hidden="true" />
             <span ref={(el) => glassSheen(el)} class={styles.cardRim} aria-hidden="true" />
-            <div class={styles.cardContent}>
+            <div class={styles.cardContent} data-transfer-bar={transferBar() ? "true" : undefined}>
               <Show when={transferBar()}>
                 {(view) => (
                   <ComposerTransferBar

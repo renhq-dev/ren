@@ -492,10 +492,56 @@
   height: calc(var(--space-2) + var(--radius-composer) + 16px);
 }
 
+:global(#root[data-keyboard-open="true"]) .cardContent {
+  --composer-bar-h: 0px;
+  --composer-att-pad: 0px;
+  --composer-kb-top: max(
+    calc(var(--safe-top) + var(--space-1)),
+    calc(var(--bar-inset, var(--safe-top)) - 23px)
+  );
+  --composer-input-max: min(180px, max(44px, calc(var(--vv-height, 100dvh) * 0.24)));
+}
+
+:global(#root[data-keyboard-open="true"]) .cardContent[data-transfer-bar="true"] {
+  --composer-bar-h: 26px;
+}
+
+@media (max-width: 767px) {
+  :global(#root[data-keyboard-open="true"]) .cardContent {
+    --composer-att-pad: 16px;
+  }
+
+  :global(#root[data-keyboard-open="true"]) .cardContent[data-transfer-bar="true"] {
+    --composer-bar-h: 28px;
+  }
+}
+
+:global(#root[data-keyboard-open="true"]) .body:has(> .attachments) {
+  --composer-input-max: min(
+    180px,
+    max(
+      30px,
+      min(
+        calc(var(--vv-height, 100dvh) * 0.24),
+        calc(var(--vv-height, 100dvh) - var(--composer-kb-top) - var(--composer-bar-h) - 126px)
+      )
+    )
+  );
+}
+
 :global(#root[data-keyboard-open="true"]) .attachments {
-  max-height: min(
-    104px,
-    max(28px, calc(var(--vv-height, 100dvh) * 0.76 - var(--safe-top) - 102px))
+  max-height: calc(
+    var(--composer-att-pad) +
+      min(
+        104px,
+        max(
+          20px,
+          calc(
+            var(--vv-height, 100dvh) - var(--composer-kb-top) - var(--composer-bar-h) -
+              var(--composer-input-max) - 90px
+          )
+        )
+      )
   );
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -503,17 +549,8 @@
   scrollbar-color: var(--bg-surface-3) transparent;
 }
 
-@media (max-width: 767px) {
-  :global(#root[data-keyboard-open="true"]) .attachments {
-    max-height: min(
-      120px,
-      max(44px, calc(var(--vv-height, 100dvh) * 0.76 - var(--safe-top) - 86px))
-    );
-  }
-}
-
 :global(#root[data-keyboard-open="true"]) .input {
-  max-height: min(180px, max(44px, calc(var(--vv-height, 100dvh) * 0.24)));
+  max-height: var(--composer-input-max);
 }
 
 :global(#root[data-keyboard-flying="true"]) .input {
