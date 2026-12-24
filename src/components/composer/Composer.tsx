@@ -421,27 +421,43 @@ export function Composer(props: ComposerProps) {
   createEffect(() => {
     const el = outerEl();
     if (!el) return;
+    let resizeFrame = 0;
+    const cancelResize = () => {
+      if (!resizeFrame) return;
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = 0;
+    };
     const ro = new ResizeObserver((entries) => {
       props.onHeightChange(measureDockHeight(el, entries[0]?.borderBoxSize?.[0]?.blockSize));
     });
     ro.observe(el, { box: "border-box" });
     const sync = () => {
+      cancelResize();
       props.onHeightChange(measureDockHeight(el));
       field?.settle();
     };
-    const offViewport = onVisualViewportResize(sync);
+    const scheduleSync = () => {
+      if (resizeFrame) return;
+      resizeFrame = requestAnimationFrame(() => {
+        resizeFrame = 0;
+        sync();
+      });
+    };
+    const offViewport = onVisualViewportResize(scheduleSync);
     const offFlight = addFlightPart({
       el: () => el,
       y: () => columnEl()?.getBoundingClientRect().top ?? null,
       sync,
+      settle: sync,
     });
-    window.addEventListener("resize", sync);
+    window.addEventListener("resize", scheduleSync);
     sync();
     onCleanup(() => {
+      cancelResize();
       ro.disconnect();
       offViewport();
       offFlight();
-      window.removeEventListener("resize", sync);
+      window.removeEventListener("resize", scheduleSync);
     });
   });
 
@@ -506,8 +522,8 @@ export function Composer(props: ComposerProps) {
   const flushHeight = () => {
     const el = outerEl();
     if (!el || !el.isConnected) return;
-    field?.resize();
     props.onHeightChange(measureDockHeight(el));
+    field?.settle();
   };
 
   createEffect(

@@ -5,7 +5,9 @@ import { isDisabled } from "../../lib/interaction/disabled";
 import type { RenAgent } from "@ren/client";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
+import { createKeyboardFlight } from "../../lib/platform/keyboardFlight";
 import { setPromptPredictionsEnabled } from "../../lib/settings/promptPredictionsStore";
+import { stubFrames } from "../../test/domStubs";
 import { Composer, type ComposerProps } from "./Composer";
 
 let dispose: (() => void) | null = null;
@@ -926,5 +928,201 @@ describe("Composer", () => {
     const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
     textarea.dispatchEvent(tab);
     expect([tab.defaultPrevented, textarea.value]).toEqual([false, ""]);
+  });
+
+  it("coalesces window and visualViewport resize measurements into one frame while keeping mount and keyboard flight synchronous", () => {
+    const frames = stubFrames();
+    const vv = new EventTarget();
+    const prevVv = Object.getOwnPropertyDescriptor(window, "visualViewport");
+    Object.defineProperty(window, "visualViewport", { configurable: true, value: vv });
+    let height = 108;
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+    const flight = createKeyboardFlight({ write: () => {} });
+    onTestFinished(() => {
+      flight.dispose();
+      if (prevVv) Object.defineProperty(window, "visualViewport", prevVv);
+      else Reflect.deleteProperty(window, "visualViewport");
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    const thread = {
+      id: "t-resize",
+      provider: "claude",
+      model: "claude-m",
+      currentModeId: "auto",
+      availableModes: [],
+      status: "idle",
+      cwd: "/repo",
+      pendingPermissions: [],
+      labels: {},
+    } as unknown as RenAgent;
+    const onHeightChange = vi.fn();
+    mountComposer({ thread, onHeightChange });
+    expect(onHeightChange).toHaveBeenCalledTimes(1);
+    expect(onHeightChange).toHaveBeenLastCalledWith(108);
+
+    while (frames.pending() > 0) frames.flush();
+    onHeightChange.mockClear();
+
+    height = 132;
+    window.dispatchEvent(new Event("resize"));
+    window.dispatchEvent(new Event("resize"));
+    vv.dispatchEvent(new Event("resize"));
+    vv.dispatchEvent(new Event("resize"));
+    expect(onHeightChange).not.toHaveBeenCalled();
+    expect(frames.pending()).toBe(1);
+
+    frames.flush();
+    expect(onHeightChange).toHaveBeenCalledTimes(1);
+    expect(onHeightChange).toHaveBeenLastCalledWith(132);
+    expect(frames.pending()).toBe(1);
+    frames.flush();
+    expect(frames.pending()).toBe(0);
+
+    height = 148;
+    onHeightChange.mockClear();
+    window.dispatchEvent(new Event("resize"));
+    expect(onHeightChange).not.toHaveBeenCalled();
+    expect(frames.pending()).toBe(1);
+
+    flight.to(328, 383, "ease");
+    expect(onHeightChange).toHaveBeenCalledTimes(2);
+    expect(onHeightChange).toHaveBeenLastCalledWith(148);
+    onHeightChange.mockClear();
+    frames.flush();
+    expect(onHeightChange).not.toHaveBeenCalled();
+    expect(frames.pending()).toBe(0);
+
+    height = 120;
+    flight.set(0);
+    expect(onHeightChange).toHaveBeenCalledTimes(1);
+    expect(onHeightChange).toHaveBeenLastCalledWith(120);
+    while (frames.pending() > 0) frames.flush();
+    onHeightChange.mockClear();
+
+    window.dispatchEvent(new Event("resize"));
+    expect(frames.pending()).toBe(1);
+    dispose!();
+    dispose = null;
+    expect(frames.pending()).toBe(0);
+    frames.flush();
+    expect(onHeightChange).not.toHaveBeenCalled();
+  });
+
+  it("defers fade refresh out of flushHeight and settles once per thread switch on the next frame", async () => {
+    const frames = stubFrames();
+    onTestFinished(() => {
+      localStorage.removeItem("ren.drafts.v1");
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    const mkThread = (id: string, title: string) =>
+      ({
+        id,
+        title,
+        provider: "claude",
+        model: "claude-m",
+        currentModeId: "auto",
+        availableModes: [],
+        status: "idle",
+        cwd: "/repo",
+        pendingPermissions: [],
+        labels: {},
+      }) as unknown as RenAgent;
+    const t1 = mkThread("t-flush-1", "First");
+    const t2 = mkThread("t-flush-2", "Other");
+    const [thread, setThread] = createSignal<RenAgent | null>(t1);
+    const onHeightChange = vi.fn();
+    let handle: Parameters<NonNullable<ComposerProps["handleRef"]>>[0] = null;
+
+    host = document.createElement("div");
+    document.body.append(host);
+    const client = idle() as RenDaemonClient;
+    dispose = render(
+      () => (
+        <Composer
+          client={client}
+          dictationClient={client}
+          clientEpoch={1}
+          thread={thread()}
+          threads={[t1, t2]}
+          locations={[]}
+          unreadThreadIds={new Set()}
+          workingThreadIds={new Set()}
+          connState="connected"
+          optimistic={createOptimisticStore()}
+          creating={false}
+          newThread={null}
+          harnessCatalog={[]}
+          profiles={[]}
+          harnessPrefs={{}}
+          onHarnessSwitched={() => {}}
+          onHeightChange={onHeightChange}
+          handleRef={(next) => (handle = next)}
+          onDictatingChange={() => {}}
+          onFocusChange={() => {}}
+          readSentPrompts={() => []}
+          onEngage={() => {}}
+        />
+      ),
+      host,
+    );
+
+    handle!.restoreMessage("t-flush-1", { text: "check [@Other](thread://t-flush-2)" });
+    while (frames.pending() > 0) frames.flush();
+
+    const outer = host.firstElementChild as HTMLElement;
+    const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    const mentionLayer = textarea.previousElementSibling as HTMLElement;
+    expect(mentionLayer.textContent).toContain("@Other");
+
+    let inputReads = 0;
+    let mentionReads = 0;
+    const wireScroll = (el: HTMLElement, onRead: () => void) => {
+      Object.defineProperties(el, {
+        scrollTop: { configurable: true, writable: true, value: 40 },
+        clientHeight: { configurable: true, get: () => 100 },
+        scrollHeight: {
+          configurable: true,
+          get: () => {
+            onRead();
+            return 260;
+          },
+        },
+      });
+    };
+    wireScroll(textarea, () => inputReads++);
+    wireScroll(mentionLayer, () => mentionReads++);
+    Object.defineProperty(outer, "offsetHeight", { configurable: true, get: () => 144 });
+
+    onHeightChange.mockClear();
+    handle!.flushHeight();
+    expect(onHeightChange).toHaveBeenCalledTimes(1);
+    expect(onHeightChange).toHaveBeenLastCalledWith(144);
+    expect([inputReads, mentionReads]).toEqual([0, 0]);
+    expect(textarea.getAttribute("data-scroll-fade")).toBeNull();
+    expect(mentionLayer.getAttribute("data-scroll-fade")).toBeNull();
+    expect(frames.pending()).toBe(1);
+
+    frames.flush();
+    expect([inputReads, mentionReads]).toEqual([1, 1]);
+    expect(textarea.getAttribute("data-scroll-fade")).toBe("y");
+    expect(mentionLayer.getAttribute("data-scroll-fade")).toBe("y");
+    expect(frames.pending()).toBe(0);
+
+    inputReads = 0;
+    onHeightChange.mockClear();
+    setThread(t2);
+    handle!.flushHeight();
+    await Promise.resolve();
+    expect(onHeightChange).toHaveBeenCalledTimes(2);
+    expect(inputReads).toBe(0);
+    expect(frames.pending()).toBe(1);
+
+    frames.flush();
+    expect(inputReads).toBe(1);
+    expect(frames.pending()).toBe(0);
   });
 });

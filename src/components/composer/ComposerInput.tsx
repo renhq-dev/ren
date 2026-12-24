@@ -334,10 +334,12 @@ export function ComposerInput(props: ComposerInputProps) {
     on([threadId, draftMode, () => props.focusKey], ([, inDraft]) => {
       closeSuggestions();
       lastSelection = null;
-      requestAnimationFrame(() => {
-        sizing.sync();
-        if (inDraft && !isCoarsePointer()) textareaEl?.focus({ preventScroll: true });
+      sizing.scheduleSettle();
+      if (!inDraft || isCoarsePointer()) return;
+      const frame = requestAnimationFrame(() => {
+        textareaEl?.focus({ preventScroll: true });
       });
+      onCleanup(() => cancelAnimationFrame(frame));
     }),
   );
 
