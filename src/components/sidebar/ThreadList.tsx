@@ -119,7 +119,7 @@ interface ThreadListProps {
   onNewThreadIn?: (folderId: string) => void;
   threadActions: ThreadActionHandlers;
   findInThreadId?: string | null;
-  onFindInThread?: () => void;
+  onFindInThread?: (byKeyboard?: boolean) => void;
   searchActive?: boolean;
   onRegisterFlip?: (run: (<T>(mutate: () => T) => T) | null) => void;
   hostLabelFor?: (threadId: string) => string | null;

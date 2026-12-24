@@ -478,7 +478,8 @@
     transition: opacity var(--dur-popover) var(--ease-out);
   }
 
-  .sheet[data-motion="fade"][data-gliding="true"] {
+  .sheet[data-motion="fade"][data-gliding="true"],
+  .sheet[data-motion="fade"][data-swiping="true"] {
     opacity: 1;
   }
 

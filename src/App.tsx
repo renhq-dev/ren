@@ -618,13 +618,13 @@ export default function App() {
   );
   const composerAnchor = createMemo(() => (composerCentered() ? canvasAnchor() : null));
 
-  const findInThread = (via: "shortcut" | "menu" = "menu") => {
+  const findInThread = (byKeyboard = false) => {
     if (stage.holding()) return;
     layout.closeMobileLeftSidebar();
     if (searchOpen()) {
       timeline()?.focusSearch();
     } else {
-      setSearchMotion(via === "shortcut" ? "fade" : undefined);
+      setSearchMotion(byKeyboard ? "fade" : undefined);
       setSearchOpen(true);
     }
   };
@@ -971,7 +971,7 @@ export default function App() {
     afterSwitch: stage.afterSwitch,
     connected: () => daemon.connState() === "connected",
     stopThread: (id) => void composer?.stopThread(id),
-    findInThread: () => findInThread("shortcut"),
+    findInThread: () => findInThread(true),
     canDictate: dictationAvailable,
     toggleDictation: () => composer?.toggleDictation(),
     mainEl: layout.main,

@@ -49,7 +49,7 @@ interface TopBarProps {
   updateDot?: "accent" | "warn" | null;
   notice?: JSX.Element;
   threadActions: ThreadActionHandlers;
-  onFindInThread: () => void;
+  onFindInThread: (byKeyboard?: boolean) => void;
   onOpenTerminals: (returnFocusEl: HTMLElement) => void;
   onWheelForward?: ((e: WheelEvent) => void) | null;
 }

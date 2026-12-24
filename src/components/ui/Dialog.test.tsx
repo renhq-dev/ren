@@ -314,8 +314,14 @@ describe("Dialog contract", () => {
     run(true);
   });
 
-  it("preserves data-motion=fade on phone sheets and skips slide-catch on programmatic fade exit", () => {
+  it("preserves data-motion=fade on phone sheets, skips slide-catch, and unmounts on PRESENCE_EXIT_MS even with WAAPI", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = (() => ({
+      currentTime: 0,
+      onfinish: null,
+      cancel() {},
+    })) as unknown as typeof Element.prototype.animate;
     try {
       const [open, setOpen] = createSignal(true);
       dispose = render(
@@ -341,9 +347,12 @@ describe("Dialog contract", () => {
       setOpen(false);
       expect(panel.getAttribute("data-exiting")).toBe("true");
       expect(panel.hasAttribute("data-catchable")).toBe(false);
-      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS - 1);
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+      vi.advanceTimersByTime(1);
       expect(document.querySelector('[role="dialog"]')).toBeNull();
     } finally {
+      Element.prototype.animate = orig;
       vi.useRealTimers();
     }
   });

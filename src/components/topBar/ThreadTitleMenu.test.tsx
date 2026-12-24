@@ -25,6 +25,7 @@ const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve
 describe("ThreadTitleMenu", () => {
   it("moves focus from its trigger to the first action when it opens from the keyboard", async () => {
     const [open, setOpen] = createSignal(false);
+    const onFindInThread = vi.fn();
     const actions = {
       isConnected: () => true,
       powerState: () => null,
@@ -39,7 +40,7 @@ describe("ThreadTitleMenu", () => {
           isSubagent={false}
           sidebarState={DEFAULT_SIDEBAR_STATE}
           actions={actions}
-          onFindInThread={() => {}}
+          onFindInThread={onFindInThread}
           open={open()}
           onOpenChange={setOpen}
         />
@@ -56,9 +57,22 @@ describe("ThreadTitleMenu", () => {
 
     const menu = document.querySelector<HTMLElement>("[role='menu'][aria-label='Thread actions']")!;
     expect(menu).not.toBeNull();
-    expect(document.activeElement).toBe(menu.querySelector("[role='menuitem']"));
+    const findItem = menu.querySelector<HTMLButtonElement>("[role='menuitem']")!;
+    expect(document.activeElement).toBe(findItem);
     expect(trigger.querySelector("[data-disclosure-chevron]")?.getAttribute("data-open")).toBe(
       "true",
     );
+
+    findItem.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(onFindInThread).toHaveBeenLastCalledWith(true);
+
+    setOpen(true);
+    await frame();
+    await frame();
+    const findItem2 = document.querySelector<HTMLButtonElement>(
+      "[role='menu'][aria-label='Thread actions'] [role='menuitem']",
+    )!;
+    findItem2.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(onFindInThread).toHaveBeenLastCalledWith(false);
   });
 });

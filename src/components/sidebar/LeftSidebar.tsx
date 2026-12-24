@@ -81,7 +81,7 @@ interface LeftSidebarProps {
   findInThreadId: string | null;
   threadActions: ThreadActionHandlers;
   onRegisterFlip: (run: (<T>(mutate: () => T) => T) | null) => void;
-  onFindInThread: () => void;
+  onFindInThread: (byKeyboard?: boolean) => void;
   onPeekThread: (threadId: string) => void;
   onOpenQuickSwitcher: () => void;
   onOpenSettings: (returnFocusEl: HTMLElement) => void;

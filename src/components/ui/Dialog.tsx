@@ -143,7 +143,10 @@ export function Dialog<T>(props: DialogProps<T>) {
     local.exitMs !== 0 &&
     !dismissal.hasLeft() &&
     hasEntered &&
-    !(local.sheet && untrack(() => local.exitVariant) === "promote");
+    !(
+      local.sheet &&
+      (untrack(() => local.exitVariant) === "promote" || untrack(() => local.motion) === "fade")
+    );
 
   createEffect(() => {
     const open = session.isOpen();

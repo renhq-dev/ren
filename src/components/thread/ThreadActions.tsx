@@ -56,7 +56,7 @@ interface ThreadActionsProps {
   isSubagent?: boolean;
   isCreating?: boolean;
   actions: ThreadActionHandlers;
-  onFindInThread?: () => void;
+  onFindInThread?: (byKeyboard?: boolean) => void;
   canPeek?: boolean;
   onPeek?: () => void;
   onClose: () => void;
@@ -286,7 +286,9 @@ export function ThreadActions(props: ThreadActionsProps) {
                 class={rows.row}
                 onClick={(e) => {
                   e.currentTarget.focus({ preventScroll: true });
-                  props.onFindInThread?.();
+                  const byKeyboard =
+                    e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
+                  props.onFindInThread?.(byKeyboard);
                   props.onClose();
                 }}
               >

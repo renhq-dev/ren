@@ -21,7 +21,7 @@ interface ThreadTitleMenuProps {
   hostLabel?: string | null;
   sidebarState: SidebarState;
   actions: ThreadActionHandlers;
-  onFindInThread: () => void;
+  onFindInThread: (byKeyboard?: boolean) => void;
   interactive?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
