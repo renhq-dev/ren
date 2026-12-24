@@ -18,19 +18,21 @@ interface ChoiceRowProps {
 export function ChoiceRow(props: ChoiceRowProps) {
   const control = (rowClass: string) => (
     <label class={rowClass}>
-      <input
-        type={props.type}
-        class={styles.indicator}
-        name={props.name}
-        checked={props.checked}
-        disabled={props.disabled}
-        onChange={(e) => {
-          const input = e.currentTarget;
-          haptic("select");
-          props.onChange();
-          input.checked = props.checked;
-        }}
-      />
+      <span class={styles.indicatorSlot}>
+        <input
+          type={props.type}
+          class={styles.indicator}
+          name={props.name}
+          checked={props.checked}
+          disabled={props.disabled}
+          onChange={(e) => {
+            const input = e.currentTarget;
+            haptic("select");
+            props.onChange();
+            input.checked = props.checked;
+          }}
+        />
+      </span>
       <span class={styles.body}>
         <span class={styles.label}>{props.label}</span>
         <Show when={props.description}>

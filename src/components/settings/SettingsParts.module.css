@@ -84,7 +84,7 @@
 }
 
 .action {
-  padding: 0 12px;
+  padding: 0 var(--button-pad-x, 12px);
 }
 
 .facts {

@@ -68,7 +68,7 @@ const HOVERS = [
   {
     name: "Hovered choice card",
     target:
-      '[data-design-section="inputs"] label:has(> input[type="radio"]:not(:checked):not(:disabled)):has([class*="description"])',
+      '[data-design-section="inputs"] label:has(input[type="radio"]:not(:checked):not(:disabled)):has([class*="description"])',
   },
   {
     name: "Hovered settings group row",

@@ -1,5 +1,6 @@
 import { createMemo, Show } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
+import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import type { HostDirectory } from "@ren/client";
 import { PRIMARY_HOST_LABEL } from "../../lib/daemon/hostOptions";
 import { createServerMode, LOCAL_RESTART_URL } from "../../lib/daemon/reachability";
@@ -148,7 +149,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   return (
     <div ref={glideSettingsRows} class={`${list.groupCard} ${styles.card}`} data-self-host="">
       <div class={`${list.row} ${styles.header}`}>
-        <span class={`${styles.lineSlot} ${styles.glyph}`}>
+        <span class={styles.glyph}>
           <HostGlyph tone={props.connected ? "online" : "offline"} size={15} />
         </span>
         <div class={list.body}>
@@ -194,6 +195,9 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
             data-remote-access=""
             onClick={() => openRemoteAccess()()}
           >
+            <span class={styles.glyph}>
+              <MonitorSmartphone size={15} strokeWidth={1.85} aria-hidden="true" />
+            </span>
             <span class={list.body}>
               <span class={list.title}>Remote access</span>
               <span

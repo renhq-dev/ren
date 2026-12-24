@@ -2,8 +2,9 @@
   .row {
     position: relative;
     isolation: isolate;
-    display: flex;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
     gap: var(--gap-row);
     padding: var(--space-2) var(--pad-row-x);
     border: 1px solid transparent;
@@ -33,13 +34,13 @@
     corner-shape: var(--corner-shape, round);
   }
 
-  .card:has(> .indicator:checked),
+  .card:has(> .indicatorSlot > .indicator:checked),
   .card[data-selected] {
     background: var(--bg-hover);
     border-color: var(--border-strong);
   }
 
-  .card:has(> .indicator:checked) .description,
+  .card:has(> .indicatorSlot > .indicator:checked) .description,
   .card[data-selected] .description {
     color: var(--text-muted-raised);
   }
@@ -105,11 +106,15 @@
     cursor: default;
   }
 
+  .indicatorSlot {
+    composes: firstLineIcon from "../../styles/layout.module.css";
+    flex-shrink: 0;
+  }
+
   .indicator {
     flex-shrink: 0;
     width: 15px;
     height: 15px;
-    margin: 2px 0 0;
     appearance: none;
     display: grid;
     place-items: center;

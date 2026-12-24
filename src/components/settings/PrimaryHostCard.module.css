@@ -2,27 +2,17 @@
   --host-actions-start: calc(var(--space-3) + 18px + var(--gap-row));
 }
 
-@media (max-width: 767px) {
-  .card {
-    --host-actions-start: var(--space-3);
-  }
-}
-
 .header {
-  align-items: flex-start;
   padding-block: var(--space-3);
-}
-
-.lineSlot {
-  height: calc(var(--text-sm) * var(--text-sm-leading));
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
 }
 
 .glyph {
   width: 18px;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
 }
 
 .line {

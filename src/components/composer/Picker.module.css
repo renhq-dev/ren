@@ -50,7 +50,6 @@ button.triggerPending:not(:focus-visible) {
 
 .brandIcon {
   flex-shrink: 0;
-  display: block;
 }
 
 .icon {
