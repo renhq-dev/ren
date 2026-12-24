@@ -1080,6 +1080,25 @@ test("discoverWithStatus distinguishes missing login, unreadable auth, and API k
         reason: "auth_read_error",
       }),
     ]);
+
+    const activeProfileDir = join(home, "active-profile");
+    await mkdir(activeProfileDir, { recursive: true });
+    await writeFile(join(activeProfileDir, "auth.json"), "{broken");
+    await writeFile(
+      join(home, ".codex", "auth.json"),
+      JSON.stringify({ auth_mode: "apikey", OPENAI_API_KEY: "sk-fallback-secret" }),
+    );
+    const activeUnreadable = await discoverWithStatus(
+      { kind: "global" },
+      { home, env: { CODEX_HOME: activeProfileDir }, platform: "linux" },
+    );
+    expect(activeUnreadable.unresolved).toEqual([
+      expect.objectContaining({
+        provider: "codex",
+        tier: "attention",
+        reason: "auth_read_error",
+      }),
+    ]);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

@@ -79,7 +79,11 @@ function preserveDefaultEnabled(
   next: UsageReportEntry,
   existing: UsageReportEntry,
 ): UsageReportEntry {
-  if (next.defaultEnabled === undefined && existing.defaultEnabled !== undefined) {
+  if (
+    next.defaultEnabled === undefined &&
+    existing.defaultEnabled !== undefined &&
+    !existing.unresolved
+  ) {
     return { ...next, defaultEnabled: existing.defaultEnabled };
   }
   return next;
@@ -174,9 +178,10 @@ export function reconcileTargetedUsageRefresh(
   returned: readonly UsageReportEntry[],
   replaceSourceId?: string,
 ): UsageReportEntry[] {
+  const returnedIds = new Set(returned.map((entry) => entry.id));
   const base = replaceSourceId
-    ? current.filter((entry) => entry.sourceId !== replaceSourceId && entry.id !== reportId)
-    : returned.some((entry) => entry.id === reportId)
+    ? current.filter((entry) => entry.sourceId !== replaceSourceId || returnedIds.has(entry.id))
+    : returnedIds.has(reportId)
       ? current
       : current.filter((entry) => entry.id !== reportId);
   return sortUsageReports(returned.reduce(upsertUsageReport, base));

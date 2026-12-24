@@ -612,13 +612,15 @@ export class UsageSourceRegistry {
             const presented = this.present(entry, known);
             if (
               checkProvider &&
-              defaultEnabled !== false &&
               presented.sourceId === "opencode-go" &&
               presented.report.status === "unavailable" &&
               presented.report.problem.kind === "no_quota"
             ) {
               const targetProviderId = presented.providerId ?? known.source.provider;
-              if (targetProviderId && (await checkProvider(targetProviderId, true))) {
+              const exactActive = targetProviderId
+                ? await checkProvider(targetProviderId, true)
+                : false;
+              if (exactActive) {
                 const classified: UsageReportEntry = {
                   ...presented,
                   providerId: targetProviderId,
@@ -635,6 +637,9 @@ export class UsageSourceRegistry {
                 options.onReport?.(classified);
                 return classified;
               }
+              const hidden: UsageReportEntry = { ...presented, defaultEnabled: false };
+              options.onReport?.(hidden);
+              return hidden;
             }
             const stamped =
               defaultEnabled === false ? { ...presented, defaultEnabled: false } : presented;

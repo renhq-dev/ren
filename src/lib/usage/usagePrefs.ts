@@ -2,6 +2,7 @@ import {
   registeredAlternateAccounts,
   registeredParentHarnessByAccountId,
 } from "../harnesses/accountRegistry";
+import { getAccountHarnessSpec } from "../harnesses/harnessAccounts";
 import { ANTIGRAVITY_HARNESS_ID, CLAUDE_HARNESS_ID } from "./apiKeyFallback";
 import {
   formatHarnessLabel,
@@ -243,11 +244,20 @@ export function resolveUsageHarnessId(
   entry: Pick<UsageReportEntry, "providerId" | "sourceId" | "unresolved">,
   parentHarnessByAccountId?: ReadonlyMap<string, string>,
 ): string {
+  const raw = (entry.providerId ?? "").trim();
   const explicit = entry.unresolved?.harnessId?.trim();
+  if (raw) {
+    const parent = resolveParentHarness(raw, parentHarnessByAccountId);
+    if (parent) return getAccountHarnessSpec(parent) ? parent : raw;
+    if (explicit && explicit.toLowerCase() !== raw.toLowerCase()) {
+      return getAccountHarnessSpec(explicit) ? explicit : raw;
+    }
+    return raw;
+  }
   if (explicit) return explicit;
-  const raw = (entry.providerId ?? entry.sourceId).trim();
-  const parent = resolveParentHarness(raw, parentHarnessByAccountId);
-  return parent ?? raw;
+  const source = entry.sourceId.trim();
+  const parent = resolveParentHarness(source, parentHarnessByAccountId);
+  return parent ?? source;
 }
 
 export function usageWindowPinKey(reportId: string, windowId: string): string {

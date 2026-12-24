@@ -672,8 +672,25 @@ describe("usage multi-account and multi-host identity", () => {
       ["claude:__unresolved__@srv_gpu", "srv_gpu"],
     ]);
 
+    const stalePersonal: UsageReportEntry = {
+      ...personal,
+      fetchedAt: "2026-12-14T04:00:00.000Z",
+      report: {
+        status: "available",
+        windows: [{ id: "five_hour", label: "5-hour", remainingPct: 90, usedPct: 10 }],
+      },
+    };
+    const newerPersonal: UsageReportEntry = {
+      ...personal,
+      fetchedAt: "2026-12-14T04:05:00.000Z",
+      report: {
+        status: "available",
+        windows: [{ id: "five_hour", label: "5-hour", remainingPct: 27, usedPct: 73 }],
+      },
+    };
     const replaced = reconcileTargetedUsageRefresh(
       [
+        newerPersonal,
         unresolvedClaude,
         {
           ...unresolvedClaude,
@@ -683,10 +700,22 @@ describe("usage multi-account and multi-host identity", () => {
         nonGoOpenCode,
       ],
       "claude:__unresolved__",
-      [personal],
+      [stalePersonal],
       "claude",
     );
     expect(replaced.map((r) => r.id)).toEqual([PERSONAL_ID, "opencode-go:__unresolved__"]);
+    expect(replaced[0].fetchedAt).toBe("2026-12-14T04:05:00.000Z");
+
+    const openCodeRejected: UsageReportEntry = {
+      ...nonGoOpenCode,
+      fetchedAt: "2026-12-14T04:10:00.000Z",
+      defaultEnabled: undefined,
+      unresolved: undefined,
+      report: { status: "unavailable", problem: { kind: "rejected", status: 401 } },
+    };
+    const transitioned = reconcileUsageReportList([nonGoOpenCode], [openCodeRejected]);
+    expect(transitioned[0].defaultEnabled).toBeUndefined();
+    expect(filterVisibleUsageReports(transitioned)).toHaveLength(1);
 
     expect(
       resolveUsageHarnessId(
@@ -701,6 +730,20 @@ describe("usage multi-account and multi-host identity", () => {
         new Map(),
       ),
     ).toBe("claude");
+
+    expect(
+      resolveUsageHarnessId(
+        {
+          sourceId: "opencode-go",
+          providerId: "opencode-work",
+          unresolved: {
+            ...nonGoOpenCode.unresolved!,
+            harnessId: "opencode",
+          },
+        },
+        new Map(),
+      ),
+    ).toBe("opencode-work");
 
     expect(
       selectSidebarApiKeyEntries(

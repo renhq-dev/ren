@@ -154,28 +154,26 @@ export async function discoverWithStatus(
           join(codexHome, ".codex", "auth.json"),
         ]
       : [join(codexEnv.CODEX_HOME || join(codexHome, ".codex"), "auth.json")];
-  let sawUnreadable = false;
   for (const authPath of new Set(paths)) {
     const fileStatus = await inspectCodexAuthFile(authPath);
     if (fileStatus === "api_key") {
       return { accounts, unresolved: [codexSuppressionUnresolved("api_key")] };
     }
-    if (fileStatus === "unreadable") sawUnreadable = true;
-  }
-  if (sawUnreadable) {
-    return {
-      accounts,
-      unresolved: [
-        {
-          provider: "codex",
-          tier: "attention",
-          reason: "auth_read_error",
-          title: "Couldn't read Codex login",
-          shortReason: "Couldn't read login",
-          detail: "Codex credentials couldn't be read. Sign in again to restore quota.",
-        },
-      ],
-    };
+    if (fileStatus === "unreadable") {
+      return {
+        accounts,
+        unresolved: [
+          {
+            provider: "codex",
+            tier: "attention",
+            reason: "auth_read_error",
+            title: "Couldn't read Codex login",
+            shortReason: "Couldn't read login",
+            detail: "Codex credentials couldn't be read. Sign in again to restore quota.",
+          },
+        ],
+      };
+    }
   }
   return {
     accounts,

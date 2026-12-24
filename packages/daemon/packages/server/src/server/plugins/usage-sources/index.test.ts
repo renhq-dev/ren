@@ -4207,4 +4207,11 @@ test("gates unresolved diagnostics on exact provider activity, recovers stale-cl
     reportIds: ["claude:__unresolved__:claude-work"],
   });
   expect(secondClientRetry.map((entry) => entry.id)).toEqual(["claude:work-1"]);
+
+  exactActive.delete("opencode");
+  exactActive.add("opencode-work");
+  const disabledOpenCodeDefault = await registry.listReports({ forceRefresh: true });
+  const defaultOpenCode = disabledOpenCodeDefault.find((entry) => entry.id === "opencode-go:console-1");
+  expect(defaultOpenCode?.defaultEnabled).toBe(false);
+  expect(defaultOpenCode?.unresolved).toBeUndefined();
 });

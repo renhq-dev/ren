@@ -199,10 +199,11 @@ function resolveUnresolvedIdentity(
   parentHarnessByAccountId: ReturnType<typeof buildParentHarnessByAccountId>,
 ): UnresolvedIdentity {
   const harnessId = resolveUsageHarnessId(entry, parentHarnessByAccountId);
-  const harnessLabel = formatHarnessLabel(harnessId, entry.sourceLabel, parentHarnessByAccountId);
-  const brand = resolveHarnessBrand(harnessId, parentHarnessByAccountId);
+  const baseId = entry.unresolved?.harnessId?.trim() || harnessId;
+  const harnessLabel = formatHarnessLabel(baseId, entry.sourceLabel, parentHarnessByAccountId);
+  const brand = resolveHarnessBrand(baseId, parentHarnessByAccountId);
   const rawProvider = (entry.providerId ?? "").trim().toLowerCase();
-  const baseHarness = harnessId.trim().toLowerCase();
+  const baseHarness = baseId.trim().toLowerCase();
   const parent =
     resolveParentHarness(rawProvider, parentHarnessByAccountId) ??
     (rawProvider && rawProvider !== baseHarness ? baseHarness : null);
