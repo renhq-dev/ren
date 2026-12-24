@@ -1,9 +1,18 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
-import { isTerminalShortcut } from "../../lib/interaction/shortcuts";
+import { isTerminalFocusExitShortcut, isTerminalShortcut } from "../../lib/interaction/shortcuts";
 import {
   attachTerminal,
   createTerminalOwnership,
@@ -30,8 +39,10 @@ interface TerminalCanvasProps {
   label: string;
   keybar: boolean;
   autofocus: boolean;
+  autofocusOrigin?: Element | null;
   escapeCloses?: boolean;
   railGliding?: boolean;
+  onExitFocus?: () => void;
 }
 
 interface PaneNotice {
@@ -60,8 +71,12 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   const [revealed, setRevealed] = createSignal(false);
   const keys = createKeybarState();
   const autofocus = createMemo(() => props.autofocus);
+  const autofocusOrigin = createMemo(() => props.autofocusOrigin ?? null);
   const escapeCloses = createMemo(() => Boolean(props.escapeCloses));
+  const onExitFocus = createMemo(() => props.onExitFocus);
+  const hintId = createUniqueId();
   let hostEl!: HTMLDivElement;
+  let hintEl: HTMLSpanElement | undefined;
   const offline = createDelayedPending(
     () => props.open && !props.client,
     RECONNECT_NOTICE_DELAY_MS,
@@ -149,12 +164,28 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     const { term } = created;
     setRenderer(created);
 
-    term.attachCustomKeyEventHandler(
-      (e) =>
-        !isTerminalShortcut(e) &&
-        !(escapeCloses() && e.key === "Escape") &&
-        (isLive() || (e.key !== "Escape" && e.key !== "Tab")),
-    );
+    term.attachCustomKeyEventHandler((e) => {
+      if (isTerminalFocusExitShortcut(e)) {
+        if (e.type === "keydown" && !e.repeat) {
+          e.preventDefault();
+          e.stopPropagation();
+          onExitFocus()?.();
+        }
+        return false;
+      }
+      if (isTerminalShortcut(e)) return false;
+      if (
+        escapeCloses() &&
+        e.key === "Escape" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey
+      ) {
+        return false;
+      }
+      return isLive() || (e.key !== "Escape" && e.key !== "Tab");
+    });
     term.onData((typed) => {
       if (!isLive()) return;
       if (created.isQueryReply()) return send({ type: "query_reply", data: typed });
@@ -163,18 +194,40 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       send({ type: "input", data: controlled ? toControlInput(typed) : typed });
     });
     term.textarea?.addEventListener("focus", ownership.focus);
+    if (term.textarea) {
+      const hint = document.createElement("span");
+      hint.id = hintId;
+      hint.className = "ren-xterm-hint";
+      const root = term.textarea.getRootNode();
+      if (root instanceof ShadowRoot) root.append(hint);
+      else hostEl.append(hint);
+      hintEl = hint;
+      term.textarea.setAttribute("aria-describedby", hintId);
+    }
 
     const resizeObserver = new ResizeObserver(scheduleFit);
     resizeObserver.observe(hostEl);
     const unbindTouchScroll = bindTouchScroll(term, hostEl);
 
     const focusFrame = requestAnimationFrame(() => {
-      if (autofocus() && !hostEl.contains(document.activeElement)) term.focus();
+      if (!autofocus()) return;
+      const active = document.activeElement;
+      const dialog = hostEl.closest('[role="dialog"]');
+      const origin = autofocusOrigin();
+      const canSteal =
+        !active ||
+        active === document.body ||
+        active === dialog ||
+        hostEl.contains(active) ||
+        (origin !== null && active === origin);
+      if (canSteal) term.focus();
     });
 
     onCleanup(() => {
       cancelAnimationFrame(focusFrame);
       cancelAnimationFrame(frame);
+      hintEl?.remove();
+      hintEl = undefined;
       resizeObserver.disconnect();
       unbindTouchScroll();
       created.dispose();
@@ -192,7 +245,14 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   );
 
   createEffect(() => {
-    renderer()?.term.textarea?.setAttribute("aria-label", props.label);
+    const textarea = renderer()?.term.textarea;
+    if (!textarea) return;
+    textarea.setAttribute("aria-label", props.label);
+    if (hintEl) {
+      hintEl.textContent = escapeCloses()
+        ? "Press Control+Shift+Escape or F6 to leave the terminal, or Escape to close."
+        : "Press Control+Shift+Escape or F6 to leave the terminal, or Control+backtick to close.";
+    }
   });
 
   const reveal = () => {

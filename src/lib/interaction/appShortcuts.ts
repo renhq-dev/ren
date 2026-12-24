@@ -30,11 +30,13 @@ interface AppShortcutsOptions {
   runWhenMainInteractive?: (run: () => void) => void;
   focusDraftComposer: () => void;
   terminalOpen: () => boolean;
+  isTerminalTopModal?: () => boolean;
   closeTerminal: () => void;
   openTerminal: (byKeyboard?: boolean) => void;
   newThread: () => void;
   toggleRightSidebar: () => void;
   toggleLeftSidebar: () => void;
+  isSettingsTopModal?: () => boolean;
   toggleSettings: (byKeyboard?: boolean) => void;
   nextAttentionThreadId: () => string | null;
   adjacentThreadId: (direction: "next" | "previous") => string | null;
@@ -101,6 +103,7 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     const action = resolveShortcut(e, {
       overlayOpen: isOverlayOpen(),
       otherModalOpen: isModalOpen() && !switcherOpen,
+      settingsTopModal: options.isSettingsTopModal?.() ?? false,
     });
     if (!action) return;
     if (action === "escape") {
@@ -135,7 +138,7 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     if (action === "findInThread") {
       if (!options.readyThread() || options.holding() || isModalOpen() || mainBlocked()) return;
       e.preventDefault();
-      options.findInThread();
+      if (!e.repeat) options.findInThread();
       return;
     }
     if (action === "toggleDictation") {
@@ -144,8 +147,12 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
       options.toggleDictation();
       return;
     }
-    if (action === "toggleTerminals" && !options.terminalOpen()) {
-      if (isModalOpen() && !switcherOpen) return;
+    if (action === "toggleTerminals") {
+      if (options.terminalOpen()) {
+        if (options.isTerminalTopModal && !options.isTerminalTopModal()) return;
+      } else if (isModalOpen() && !switcherOpen) {
+        return;
+      }
     }
     e.preventDefault();
     if (e.repeat) return;

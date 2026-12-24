@@ -75,6 +75,15 @@ describe("NameDialog", () => {
     document.querySelector<HTMLButtonElement>('[aria-label="Close Rename folder"]')!.click();
     await settle();
     expect(strip()).toBe(true);
+    button("Keep editing")!.click();
+    await settle();
+    expect(strip()).toBe(false);
+
+    button("Cancel")!.click();
+    await settle();
+    expect(strip()).toBe(true);
+    expect(dialog()).not.toBeNull();
+
     button("Discard")!.click();
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(dialog()).toBeNull();

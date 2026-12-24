@@ -1,5 +1,5 @@
 import { onCleanup, untrack } from "solid-js";
-import { isImeComposing } from "./ime";
+import { isImeKeyEvent } from "./keyGuards";
 import { isEditableTarget } from "./shortcuts";
 
 export type OverlayCloseReason = "escape" | "dismiss";
@@ -49,8 +49,29 @@ function isPortaled(layer: OverlayLayer): layer is PortaledLayer {
   return layer.modal && layer.host !== undefined;
 }
 
-export function canTakeFocus(el: HTMLElement): boolean {
-  return !el.matches(":disabled") && el.offsetParent !== null && !el.closest("[inert]");
+function isVisibleInTree(el: HTMLElement, view: Window): boolean {
+  for (let cur: HTMLElement | null = el; cur; cur = cur.parentElement) {
+    if (view.getComputedStyle(cur).display === "none") return false;
+  }
+  return true;
+}
+
+export function canTakeFocus(el: HTMLElement, options?: { includeAriaHidden?: boolean }): boolean {
+  if (
+    el.matches(":disabled") ||
+    el.closest("[inert]") ||
+    (!options?.includeAriaHidden && el.closest('[aria-hidden="true"]'))
+  ) {
+    return false;
+  }
+  const view = el.ownerDocument?.defaultView;
+  const style =
+    view && typeof view.getComputedStyle === "function" ? view.getComputedStyle(el) : null;
+  if (style && (style.visibility === "hidden" || style.visibility === "collapse")) return false;
+  if (el.offsetParent !== null) return true;
+  return Boolean(
+    style && style.position === "fixed" && el.isConnected && isVisibleInTree(el, view!),
+  );
 }
 
 const FOCUS_EDGE = "data-focus-edge";
@@ -72,18 +93,25 @@ function deepActiveElement(active: Element | null): Element | null {
   return current;
 }
 
-export function tabbableIn(panel: Pick<ParentNode, "querySelectorAll">): HTMLElement[] {
+export function tabbableIn(
+  panel: Pick<ParentNode, "querySelectorAll">,
+  options?: { includeAriaHidden?: boolean },
+): HTMLElement[] {
   return focusablesIn(panel).filter(
     (el) =>
       !el.hasAttribute(FOCUS_EDGE) &&
       (!el.hasAttribute("tabindex") || el.tabIndex >= 0) &&
-      canTakeFocus(el),
+      canTakeFocus(el, options),
   );
 }
 
-export function tabLeaves(panel: HTMLElement, backward: boolean): boolean {
-  const active = deepActiveElement(panel.ownerDocument.activeElement);
-  if (!active || !panel.contains(panel.ownerDocument.activeElement)) return false;
+export function tabLeaves(
+  panel: HTMLElement,
+  backward: boolean,
+  hostActive: Element | null = panel.ownerDocument?.activeElement ?? null,
+): boolean {
+  const active = deepActiveElement(hostActive);
+  if (!active || !panel.contains(hostActive)) return false;
   const stops = tabbableIn(panel);
   if (stops.length === 0) return true;
   return active === (backward ? stops[0] : stops.at(-1));
@@ -122,7 +150,11 @@ export function wrapFocus(panel: HTMLElement, from: "start" | "end"): void {
   (target ?? panel).focus();
 }
 
-function trapTab(panel: HTMLElement, e: KeyboardEvent): void {
+function trapTab(
+  panel: HTMLElement,
+  e: KeyboardEvent,
+  hostActive: Element | null = panel.ownerDocument?.activeElement ?? null,
+): void {
   const focusables = tabbableIn(panel);
   const first = focusables[0];
   const last = focusables.at(-1);
@@ -131,10 +163,9 @@ function trapTab(panel: HTMLElement, e: KeyboardEvent): void {
     panel.focus({ preventScroll: true });
     return;
   }
-  const host = panel.ownerDocument.activeElement;
-  const active = deepActiveElement(host);
-  const outside = !panel.contains(host);
-  const leaving = host === panel || (e.shiftKey ? active === first : active === last);
+  const active = deepActiveElement(hostActive);
+  const outside = !panel.contains(hostActive);
+  const leaving = hostActive === panel || (e.shiftKey ? active === first : active === last);
   if (!outside && !leaving) return;
   const walksInner =
     !outside &&
@@ -213,7 +244,7 @@ export function createOverlayRegistry(
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || isImeComposing(e)) return;
+    if (e.defaultPrevented || isImeKeyEvent(e)) return;
     const root = getRoot();
     if (root && !inertRoot && reachesPage(e) && layers.some(isPortaled)) {
       root.inert = true;
@@ -223,9 +254,25 @@ export function createOverlayRegistry(
     if (!layer || (layer.modal && layer.passKey?.(e))) return;
     if (e.key === "Tab") {
       const active = getTarget().activeElement;
-      if (!layer.modal && active && layer.panel?.()?.contains(active)) return;
-      const panel = topModal()?.panel?.();
-      if (panel) trapTab(panel, e);
+      const modalPanel = topModal()?.panel?.();
+      if (!layer.modal && active) {
+        const popoverPanel = layer.panel?.();
+        if (popoverPanel?.contains(active)) {
+          if (!modalPanel || !tabLeaves(popoverPanel, e.shiftKey, active)) return;
+          layer.onClose("dismiss");
+          const opener = layer.opener?.();
+          if (opener && modalPanel.contains(opener) && canTakeFocus(opener)) {
+            opener.focus({ preventScroll: true });
+            if (e.shiftKey && getTarget().activeElement === opener) {
+              e.preventDefault();
+              return;
+            }
+          }
+          trapTab(modalPanel, e, getTarget().activeElement);
+          return;
+        }
+      }
+      if (modalPanel) trapTab(modalPanel, e, active);
       return;
     }
     if (e.key !== "Escape") return;

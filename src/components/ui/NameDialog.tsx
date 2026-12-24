@@ -99,7 +99,7 @@ function NameForm(props: NameFormProps) {
   };
 
   const close = () => {
-    if (!saving()) props.onDone();
+    if (!saving() && !guard("dismiss")) props.onDone();
   };
 
   return (
@@ -114,9 +114,7 @@ function NameForm(props: NameFormProps) {
         title={props.request.title}
         closeLabel={`Close ${props.request.title}`}
         closeDisabled={saving()}
-        onClose={() => {
-          if (!saving() && !guard("dismiss")) props.onDone();
-        }}
+        onClose={close}
       />
       <div class={styles.body}>
         <input

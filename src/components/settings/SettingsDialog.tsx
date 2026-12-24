@@ -409,6 +409,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
       sheet={props.isMobile}
       surface={props.isMobile ? "opaque" : "split"}
       motion={props.motion}
+      data-settings-dialog=""
       expandForKeyboard
       returnFocus={props.getReturnFocusEl}
       restoreFocus={props.restoreFocus}

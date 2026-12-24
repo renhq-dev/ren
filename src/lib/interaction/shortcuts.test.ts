@@ -4,6 +4,7 @@ import {
   findAdjacentThreadId,
   findNextAttentionThreadId,
   isEditableTarget,
+  isTerminalFocusExitShortcut,
   resolveShortcut,
 } from "./shortcuts";
 import { buildSidebarSections, indexSidebarNodes } from "../sidebar/sidebar";
@@ -11,9 +12,20 @@ import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { makeThread } from "../../test/builders";
 
 type KeyInit = Partial<Parameters<typeof resolveShortcut>[0]>;
+type ResolveOpts = {
+  overlayOpen?: boolean;
+  otherModalOpen?: boolean;
+  settingsTopModal?: boolean;
+  mac?: boolean;
+};
 const el = (tagName: string, isContentEditable = false) =>
   ({ tagName, isContentEditable }) as unknown as EventTarget;
-const resolve = (init: KeyInit, overlayOpen = false, otherModalOpen = false) =>
+const resolve = (
+  init: KeyInit,
+  overlayOpen = false,
+  otherModalOpen = false,
+  opts: Omit<ResolveOpts, "overlayOpen" | "otherModalOpen"> = {},
+) =>
   resolveShortcut(
     {
       key: "",
@@ -29,16 +41,20 @@ const resolve = (init: KeyInit, overlayOpen = false, otherModalOpen = false) =>
       target: el("BODY"),
       ...init,
     },
-    { overlayOpen, otherModalOpen },
+    { overlayOpen, otherModalOpen, mac: true, ...opts },
   );
 
 const CMD_K = { key: "k", code: "KeyK", metaKey: true };
 const CMD_F = { key: "f", code: "KeyF", metaKey: true };
 const CMD_N = { key: "n", code: "KeyN", metaKey: true };
 const CMD_B = { key: "b", code: "KeyB", metaKey: true };
+const CMD_OPT_B = { key: "∫", code: "KeyB", metaKey: true, altKey: true };
+const CMD_SHIFT_O = { key: "O", code: "KeyO", metaKey: true, shiftKey: true };
 const CMD_COMMA = { key: ",", code: "Comma", metaKey: true };
 const OPT_UP = { key: "ArrowUp", code: "ArrowUp", altKey: true };
 const OPT_DOWN = { key: "ArrowDown", code: "ArrowDown", altKey: true };
+const OPT_LEFT = { key: "ArrowLeft", code: "ArrowLeft", altKey: true };
+const OPT_RIGHT = { key: "ArrowRight", code: "ArrowRight", altKey: true };
 const OPT_SHIFT_U = { key: "¨", code: "KeyU", altKey: true, shiftKey: true };
 const CMD_SLASH = { key: "/", code: "Slash", metaKey: true };
 const CMD_PERIOD = { key: ".", code: "Period", metaKey: true };
@@ -52,7 +68,9 @@ describe("resolveShortcut & isEditableTarget", () => {
   it("maps core chords, dead/Option physical keys, shadow-DOM targets, and modal blocking rules", () => {
     expect([
       resolve(CMD_N),
+      resolve(CMD_SHIFT_O),
       resolve(CMD_B),
+      resolve(CMD_OPT_B),
       resolve(CMD_COMMA),
       resolve(OPT_UP),
       resolve(OPT_DOWN),
@@ -65,7 +83,9 @@ describe("resolveShortcut & isEditableTarget", () => {
       resolve(OPT_SPACE),
     ]).toEqual([
       "newThread",
+      "newThread",
       "toggleLeftSidebar",
+      "toggleRightSidebar",
       "toggleSettings",
       "previousThread",
       "nextThread",
@@ -88,7 +108,17 @@ describe("resolveShortcut & isEditableTarget", () => {
     expect(resolve(CMD_F, true, true)).toBeNull();
     expect(resolve(OPT_SPACE, true, true)).toBeNull();
     expect(resolve(OPT_UP, true)).toBeNull();
-    expect(resolve(CMD_N, true)).toBe("newThread");
+    expect(resolve(CMD_N, true, false)).toBe("newThread");
+    expect(resolve(CMD_N, true, true)).toBeNull();
+    expect(resolve(CMD_SHIFT_O, true, true)).toBeNull();
+    expect(resolve(CMD_B, true, true)).toBeNull();
+    expect(resolve(CMD_OPT_B, true, true)).toBeNull();
+    expect(resolve(CMD_COMMA, true, true)).toBeNull();
+    expect(resolve(CMD_COMMA, true, true, { settingsTopModal: true })).toBe("toggleSettings");
+    expect(resolve({ ...CMD_SHIFT_O, altKey: true })).toBeNull();
+    expect(resolve({ ...CMD_COMMA, altKey: true })).toBeNull();
+    expect(resolve({ ...OPT_SPACE, ctrlKey: true })).toBeNull();
+    expect(resolve({ key: "Escape", code: "Escape", ctrlKey: true, shiftKey: true })).toBeNull();
     expect(resolve({ ...CMD_K, isComposing: true })).toBeNull();
     expect(resolve({ ...CMD_K, defaultPrevented: true })).toBeNull();
     expect(resolve({ ...CMD_K, repeat: true })).toBeNull();
@@ -99,11 +129,90 @@ describe("resolveShortcut & isEditableTarget", () => {
     ]).toEqual([true, true, false]);
   });
 
+  it("isolates Apple mod to Command so macOS Ctrl editing chords stay untouched, and maps Ctrl + Alt history off-Mac", () => {
+    for (const chord of [
+      { key: "b", code: "KeyB", ctrlKey: true },
+      { key: "f", code: "KeyF", ctrlKey: true },
+      { key: "k", code: "KeyK", ctrlKey: true },
+      { key: ",", code: "Comma", ctrlKey: true },
+      { key: "O", code: "KeyO", ctrlKey: true, shiftKey: true },
+      { key: "E", code: "KeyE", ctrlKey: true, shiftKey: true },
+      { key: "/", code: "Slash", ctrlKey: true },
+      { key: ".", code: "Period", ctrlKey: true },
+      { key: "b", code: "KeyB", metaKey: true, ctrlKey: true },
+      OPT_LEFT,
+      OPT_RIGHT,
+    ]) {
+      expect(resolve(chord, false, false, { mac: true })).toBeNull();
+    }
+    expect(resolve(CTRL_BQ, false, false, { mac: true })).toBe("toggleTerminals");
+
+    const offMac = (init: KeyInit) => resolve(init, false, false, { mac: false });
+    expect([
+      offMac({ key: "k", code: "KeyK", ctrlKey: true }),
+      offMac({ key: "f", code: "KeyF", ctrlKey: true }),
+      offMac({ key: "b", code: "KeyB", ctrlKey: true }),
+      offMac({ key: "b", code: "KeyB", ctrlKey: true, altKey: true }),
+      offMac({ key: "O", code: "KeyO", ctrlKey: true, shiftKey: true }),
+      offMac({ key: ",", code: "Comma", ctrlKey: true }),
+      offMac({ key: "E", code: "KeyE", ctrlKey: true, shiftKey: true }),
+      offMac({ key: "/", code: "Slash", ctrlKey: true }),
+      offMac({ key: ".", code: "Period", ctrlKey: true }),
+      offMac(CTRL_BQ),
+      offMac(OPT_LEFT),
+      offMac(OPT_RIGHT),
+    ]).toEqual([
+      "quickSwitcher",
+      "findInThread",
+      "toggleLeftSidebar",
+      "toggleRightSidebar",
+      "newThread",
+      "toggleSettings",
+      "archiveThread",
+      "focusComposer",
+      "stopTurn",
+      "toggleTerminals",
+      "historyBack",
+      "historyForward",
+    ]);
+    expect([
+      offMac({ key: "n", code: "KeyN", ctrlKey: true }),
+      offMac(CMD_K),
+      offMac(CMD_N),
+      offMac(CMD_LB),
+      offMac(CMD_RB),
+      offMac({ ...OPT_LEFT, target: el("TEXTAREA") }),
+      offMac({ ...OPT_RIGHT, shiftKey: true }),
+      offMac({ ...OPT_LEFT, ctrlKey: true }),
+    ]).toEqual(Array(8).fill(null));
+  });
+
+  it("matches Ctrl+Shift+Escape and plain F6 as terminal focus exit chords", () => {
+    const check = (patch: Partial<Parameters<typeof isTerminalFocusExitShortcut>[0]>) =>
+      isTerminalFocusExitShortcut({
+        key: "",
+        code: "",
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        ...patch,
+      });
+    expect(check({ key: "Escape", code: "Escape", ctrlKey: true, shiftKey: true })).toBe(true);
+    expect(check({ key: "F6", code: "F6" })).toBe(true);
+    expect(check({ key: "Escape", code: "Escape" })).toBe(false);
+    expect(check({ key: "Escape", code: "Escape", shiftKey: true })).toBe(false);
+    expect(
+      check({ key: "Escape", code: "Escape", ctrlKey: true, shiftKey: true, altKey: true }),
+    ).toBe(false);
+    expect(check({ key: "F6", code: "F6", metaKey: true })).toBe(false);
+  });
+
   it("maps mod+shift+E to archiveThread without opening shift-variants of other mod chords", () => {
     expect([
       resolve(CMD_SHIFT_E),
       resolve({ ...CMD_SHIFT_E, key: "e" }),
-      resolve({ ...CMD_SHIFT_E, metaKey: false, ctrlKey: true }),
+      resolve({ ...CMD_SHIFT_E, metaKey: false, ctrlKey: true }, false, false, { mac: false }),
       resolve({ ...CMD_SHIFT_E, target: el("TEXTAREA") }),
     ]).toEqual(["archiveThread", "archiveThread", "archiveThread", "archiveThread"]);
     expect([

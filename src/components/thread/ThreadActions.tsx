@@ -23,6 +23,7 @@ import Search from "lucide-solid/icons/search";
 import Split from "lucide-solid/icons/split";
 import LinkBroken from "lucide-solid/icons/link-broken";
 import { createDeferredClose } from "../../lib/interaction/dialog";
+import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MAX_THREAD_TITLE_LENGTH, normalizeThreadTitle } from "../../lib/threads/threads";
 import { createDelayedPending } from "../../lib/pending";
@@ -437,6 +438,9 @@ export function ThreadActions(props: ThreadActionsProps) {
                 class={`${rows.row} ${styles.powerRow} ${confirmReload() ? rows.rowDanger : ""}`}
                 data-arm="reload"
                 disabled={powerDisabled()}
+                onKeyDown={(e) => {
+                  blockRepeatedEnter(e);
+                }}
                 onClick={() => confirm.press("reload")}
                 onBlur={confirm.blur}
               >
@@ -484,6 +488,9 @@ export function ThreadActions(props: ThreadActionsProps) {
               class={`${rows.row} ${styles.powerRow} ${confirmArchive() ? rows.rowDanger : ""}`}
               data-arm="archive"
               disabled={!props.isCreating && powerDisabled()}
+              onKeyDown={(e) => {
+                blockRepeatedEnter(e);
+              }}
               onClick={() => confirm.press("archive")}
               onBlur={confirm.blur}
             >

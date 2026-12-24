@@ -300,7 +300,8 @@
   .rowWrapMenuOpen .rowAction,
   .rowWrap .rowAction.rowActionArmed,
   .folderWrap:hover .rowAction,
-  .folderWrap:focus-within .rowAction {
+  .folderWrap:focus-within .rowAction,
+  .folderWrap.rowWrapMenuOpen .rowAction {
     pointer-events: auto;
   }
 
@@ -322,7 +323,8 @@
   .rowWrap:focus-within .rowAction:not(.rowActionArmed),
   .rowWrapMenuOpen .rowAction:not(.rowActionArmed),
   .folderWrap:hover .rowAction,
-  .folderWrap:focus-within .rowAction {
+  .folderWrap:focus-within .rowAction,
+  .folderWrap.rowWrapMenuOpen .rowAction {
     color: var(--text-muted);
   }
 

@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";
@@ -158,7 +159,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   };
 
   const onKeyDown = (e: KeyboardEvent, fromSearch: boolean) => {
-    if (props.disabled || e.isComposing || e.defaultPrevented) return;
+    if (props.disabled || isImeKeyEvent(e) || e.defaultPrevented) return;
     if (open()) {
       const step = MOVES[e.key];
       if (step && !(fromSearch && (e.key === "Home" || e.key === "End"))) {

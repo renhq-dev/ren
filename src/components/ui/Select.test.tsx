@@ -163,4 +163,31 @@ describe("Select keyboard", () => {
     expect(popover.getAttribute("data-motion")).toBe("none");
     expect(popover.hasAttribute("data-instant-open")).toBe(true);
   });
+
+  it("ignores IME keyCode 229 when committing or opening with keyboard", () => {
+    const { trigger, onChange } = setup();
+    trigger.focus();
+    const imeOpen = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    });
+    trigger.dispatchEvent(imeOpen);
+    expect(imeOpen.defaultPrevented).toBe(false);
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    const imeCommit = new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    });
+    trigger.dispatchEvent(imeCommit);
+    expect(imeCommit.defaultPrevented).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

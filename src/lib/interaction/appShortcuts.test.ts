@@ -57,6 +57,10 @@ describe("createAppShortcuts", () => {
     win = Object.assign(new EventTarget(), { history: { back: vi.fn(), forward: vi.fn() } });
     frames = stubFrames();
     vi.stubGlobal("window", win);
+    vi.stubGlobal("navigator", {
+      platform: "MacIntel",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)",
+    });
   });
   afterEach(() => {
     overlays.open = false;
@@ -76,6 +80,8 @@ describe("createAppShortcuts", () => {
       const [connected, setConnected] = createSignal(true);
       const [holding, setHolding] = createSignal(false);
       const [terminalOpen, setTerminalOpen] = createSignal(false);
+      const [terminalTopModal, setTerminalTopModal] = createSignal(true);
+      const [settingsTopModal, setSettingsTopModal] = createSignal(true);
       const [canDictate, setCanDictate] = createSignal(true);
       const queued: (() => void)[] = [];
       const field: { current: { focus: () => void } | null } = { current: null };
@@ -133,11 +139,13 @@ describe("createAppShortcuts", () => {
         mainEl: () => main,
         focusDraftComposer: spies.focusDraftComposer,
         terminalOpen,
+        isTerminalTopModal: () => terminalOpen() && terminalTopModal(),
         closeTerminal: spies.closeTerminal,
         openTerminal: spies.openTerminal,
         newThread: spies.newThread,
         toggleRightSidebar: spies.toggleRightSidebar,
         toggleLeftSidebar: spies.toggleLeftSidebar,
+        isSettingsTopModal: () => settings.open() && settingsTopModal(),
         toggleSettings: settings.toggle,
         nextAttentionThreadId: () => null,
         adjacentThreadId: () => null,
@@ -161,6 +169,9 @@ describe("createAppShortcuts", () => {
         setReady,
         setConnected,
         setHolding,
+        setTerminalOpen,
+        setTerminalTopModal,
+        setSettingsTopModal,
         setCanDictate,
         dispose,
       };
@@ -282,10 +293,63 @@ describe("createAppShortcuts", () => {
     press({ ...CMD_B, repeat: true });
     expect(ctx.toggleLeftSidebar).toHaveBeenCalledTimes(1);
     press(CMD_F);
-    press({ ...CMD_F, repeat: true });
-    expect(ctx.findInThread).toHaveBeenCalledTimes(2);
+    const repeatFind = press({ ...CMD_F, repeat: true });
+    expect(repeatFind.defaultPrevented).toBe(true);
+    expect(ctx.findInThread).toHaveBeenCalledTimes(1);
     press(CMD_K);
     expect(ctx.switcherOpen()).toBe(true);
+    ctx.dispose();
+  });
+
+  it("blocks background shortcuts behind modals and checks topmost modal for Settings and Terminals", () => {
+    const ctx = setup();
+    overlays.modal = true;
+    expect(press(CMD_N).defaultPrevented).toBe(false);
+    expect(press(CMD_B).defaultPrevented).toBe(false);
+    expect(press(CMD_COMMA).defaultPrevented).toBe(false);
+    expect(ctx.newThread).not.toHaveBeenCalled();
+    expect(ctx.toggleLeftSidebar).not.toHaveBeenCalled();
+    expect(ctx.settings.open()).toBe(false);
+
+    ctx.setTerminalOpen(true);
+    ctx.setTerminalTopModal(false);
+    expect(press(CTRL_BACKQUOTE).defaultPrevented).toBe(false);
+    expect(ctx.closeTerminal).not.toHaveBeenCalled();
+
+    ctx.setTerminalTopModal(true);
+    expect(press(CTRL_BACKQUOTE).defaultPrevented).toBe(true);
+    expect(ctx.closeTerminal).toHaveBeenCalledTimes(1);
+
+    overlays.modal = false;
+    press(CMD_COMMA);
+    expect(ctx.settings.open()).toBe(true);
+    overlays.modal = true;
+    ctx.setSettingsTopModal(false);
+    expect(press(CMD_COMMA).defaultPrevented).toBe(false);
+    expect(ctx.settings.open()).toBe(true);
+    ctx.setSettingsTopModal(true);
+    expect(press(CMD_COMMA).defaultPrevented).toBe(true);
+    expect(ctx.settings.open()).toBe(false);
+    ctx.dispose();
+  });
+
+  it("handles non-Mac Ctrl shortcuts and Alt+Arrow history navigation", () => {
+    vi.stubGlobal("navigator", {
+      platform: "Linux x86_64",
+      userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
+    });
+    const ctx = setup();
+    expect(press(CMD_B).defaultPrevented).toBe(false);
+    expect(press({ key: "b", code: "KeyB", ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(ctx.toggleLeftSidebar).toHaveBeenCalledTimes(1);
+    expect(press({ key: "ArrowLeft", code: "ArrowLeft", altKey: true }).defaultPrevented).toBe(
+      true,
+    );
+    expect(win.history.back).toHaveBeenCalledTimes(1);
+    expect(press({ key: "ArrowRight", code: "ArrowRight", altKey: true }).defaultPrevented).toBe(
+      true,
+    );
+    expect(win.history.forward).toHaveBeenCalledTimes(1);
     ctx.dispose();
   });
 
@@ -333,6 +397,11 @@ describe("createAppShortcuts", () => {
 
     const initializing = thread("initializing");
     ctx.setReady(initializing);
+    expect(press({ ...CMD_SHIFT_E, metaKey: false, ctrlKey: true }).defaultPrevented).toBe(false);
+    vi.stubGlobal("navigator", {
+      platform: "Linux x86_64",
+      userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
+    });
     expect(press({ ...CMD_SHIFT_E, metaKey: false, ctrlKey: true }).defaultPrevented).toBe(true);
     expect(ctx.confirmArchiveRunningThread).toHaveBeenCalledWith(initializing);
     ctx.dispose();

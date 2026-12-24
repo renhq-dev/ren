@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import { haptic } from "../platform/platform";
-import { isImeComposing } from "./ime";
+import { isImeKeyEvent } from "./keyGuards";
 import { closedTooltip } from "./tooltip";
 
 export const DEFAULT_ARM_TIMEOUT_MS = 4000;
@@ -35,18 +35,33 @@ export function createArmConfirm(options: ArmConfirmOptions) {
     document.addEventListener("pointerup", releasePress, true);
     document.addEventListener("pointercancel", releasePress, true);
   };
+  const isArmedTarget = (node: EventTarget | null, key: string | null) =>
+    key !== null &&
+    typeof (node as Element | null)?.closest === "function" &&
+    (node as Element).closest<HTMLElement>("[data-arm]")?.dataset.arm === key;
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || closedTooltip(e) || isImeComposing(e)) return;
+    if (isImeKeyEvent(e)) return;
+    if (e.key === "Enter") {
+      if (!e.repeat) return;
+      const key = armedKey();
+      const target = e.target as Element | null;
+      if (
+        typeof target?.closest !== "function" ||
+        isArmedTarget(target, key) ||
+        isArmedTarget(document.activeElement, key)
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    }
+    if (e.key !== "Escape" || closedTooltip(e)) return;
     e.preventDefault();
     cancel();
   };
   const cancel = () => {
     const key = armedKey();
-    const active = document.activeElement as Element | null | undefined;
-    const focusedArmed =
-      key !== null &&
-      typeof active?.closest === "function" &&
-      active.closest<HTMLElement>("[data-arm]")?.dataset.arm === key;
+    const focusedArmed = isArmedTarget(document.activeElement, key);
     disarm();
     if (key !== null && focusedArmed) options.onCancel?.(key);
   };

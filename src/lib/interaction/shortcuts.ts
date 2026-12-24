@@ -1,6 +1,7 @@
 import { getSidebarAncestorIds, type SidebarNode, type SidebarSections } from "../sidebar/sidebar";
 import type { CollapsedSections } from "../sidebar/sidebarStore";
-import { isImeComposing } from "./ime";
+import { isImeKeyEvent } from "./keyGuards";
+import { isMac } from "./keyboardShortcuts";
 
 export type ShortcutAction =
   | "escape"
@@ -48,30 +49,56 @@ export function isTerminalShortcut(
   return e.code === "Backquote" && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
 }
 
+export function isTerminalFocusExitShortcut(
+  e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+): boolean {
+  if (e.metaKey || e.altKey) return false;
+  if (e.key === "F6" && !e.ctrlKey && !e.shiftKey) return true;
+  return (e.key === "Escape" || e.code === "Escape") && e.ctrlKey && e.shiftKey;
+}
+
 export function resolveShortcut(
   e: ShortcutEvent,
-  { overlayOpen, otherModalOpen }: { overlayOpen: boolean; otherModalOpen: boolean },
+  {
+    overlayOpen,
+    otherModalOpen,
+    settingsTopModal = false,
+    mac = isMac(),
+  }: {
+    overlayOpen: boolean;
+    otherModalOpen: boolean;
+    settingsTopModal?: boolean;
+    mac?: boolean;
+  },
 ): ShortcutAction | null {
-  if (e.defaultPrevented || isImeComposing(e)) return null;
-  if (e.key === "Escape") return e.repeat ? null : "escape";
+  if (e.defaultPrevented || isImeKeyEvent(e)) return null;
+  if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    return e.repeat ? null : "escape";
+  }
 
   if (isTerminalShortcut(e)) return e.repeat ? null : "toggleTerminals";
 
-  const mod = e.metaKey || e.ctrlKey;
+  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   if (mod) {
     const key = e.key.toLowerCase();
     if (key === "k" && !e.shiftKey && !e.altKey) {
       return otherModalOpen || e.repeat ? null : "quickSwitcher";
     }
     if (key === "f" && !e.shiftKey && !e.altKey) return otherModalOpen ? null : "findInThread";
-    if (key === "n" && e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) return "newThread";
-    if (e.code === "KeyB" && e.altKey && !e.shiftKey) return "toggleRightSidebar";
-    if (key === "b" && !e.shiftKey && !e.altKey) return "toggleLeftSidebar";
-    if (key === "o" && e.shiftKey) return "newThread";
-    if (key === "," && !e.shiftKey) return "toggleSettings";
+    if (key === "n" && mac && !e.shiftKey && !e.altKey) return otherModalOpen ? null : "newThread";
+    if (e.code === "KeyB" && e.altKey && !e.shiftKey) {
+      return otherModalOpen ? null : "toggleRightSidebar";
+    }
+    if (key === "b" && !e.shiftKey && !e.altKey) {
+      return otherModalOpen ? null : "toggleLeftSidebar";
+    }
+    if (key === "o" && e.shiftKey && !e.altKey) return otherModalOpen ? null : "newThread";
+    if (key === "," && !e.shiftKey && !e.altKey) {
+      return otherModalOpen && !settingsTopModal ? null : "toggleSettings";
+    }
   }
 
-  if (e.code === "Space" && e.altKey && !mod && !e.shiftKey) {
+  if (e.code === "Space" && e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
     return otherModalOpen || e.repeat ? null : "toggleDictation";
   }
 
@@ -81,15 +108,21 @@ export function resolveShortcut(
     if (e.shiftKey) return e.code === "KeyE" ? "archiveThread" : null;
     if (e.code === "Slash") return "focusComposer";
     if (e.code === "Period" || e.key === ".") return "stopTurn";
-    if (!e.metaKey || e.ctrlKey) return null;
+    if (!mac) return null;
     if (e.code === "BracketLeft" || e.key === "[") return "historyBack";
     if (e.code === "BracketRight" || e.key === "]") return "historyForward";
     return null;
   }
-  if (!e.altKey || isEditableTarget(e.composedPath?.()[0] ?? e.target)) return null;
+  if (!e.altKey || e.metaKey || e.ctrlKey || isEditableTarget(e.composedPath?.()[0] ?? e.target)) {
+    return null;
+  }
   if (e.shiftKey) return e.code === "KeyU" ? "nextAttention" : null;
   if (e.key === "ArrowUp") return "previousThread";
   if (e.key === "ArrowDown") return "nextThread";
+  if (!mac) {
+    if (e.key === "ArrowLeft") return "historyBack";
+    if (e.key === "ArrowRight") return "historyForward";
+  }
   return null;
 }
 

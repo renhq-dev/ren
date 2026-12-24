@@ -994,11 +994,16 @@ export default function App() {
     runWhenMainInteractive: layout.runWhenMainInteractive,
     focusDraftComposer: newThread.focusComposer,
     terminalOpen: threadDialogs.terminals.isOpen,
+    isTerminalTopModal: () =>
+      threadDialogs.terminals.isOpen() &&
+      Boolean(topModalPanel()?.hasAttribute("data-terminal-dialog")),
     closeTerminal: threadDialogs.closeTerminal,
     openTerminal: (byKeyboard) => threadDialogs.openTerminal(null, null, byKeyboard),
     newThread: () => navigation.openNewThread(),
     toggleRightSidebar: () => layout.toggleRightSidebar("shortcut"),
     toggleLeftSidebar: () => layout.toggleLeftSidebar("shortcut"),
+    isSettingsTopModal: () =>
+      settings.open() && Boolean(topModalPanel()?.hasAttribute("data-settings-dialog")),
     toggleSettings: settings.toggle,
     nextAttentionThreadId: navigation.nextAttentionThreadId,
     adjacentThreadId: navigation.adjacentThreadId,

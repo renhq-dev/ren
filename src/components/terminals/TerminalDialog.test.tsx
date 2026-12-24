@@ -15,7 +15,7 @@ import { TerminalDialog } from "./TerminalDialog";
 import { stubMatchMedia } from "../../test/domStubs";
 
 const paneAutofocusCalls: Array<{ terminalId: string; autofocus: boolean }> = [];
-const paneProps: Array<{ client: unknown }> = [];
+const paneProps: Array<{ client: unknown; onExitFocus?: () => void }> = [];
 
 const panelGate = vi.hoisted(() => {
   let release = () => {};
@@ -29,7 +29,12 @@ vi.mock("./TerminalView", async (importOriginal) => {
 
 vi.mock("./terminalPaneLoader", () => ({
   preloadTerminalCanvas: async () => {},
-  TerminalCanvas: (props: { terminalId: string; autofocus: boolean; client: unknown }) => {
+  TerminalCanvas: (props: {
+    terminalId: string;
+    autofocus: boolean;
+    client: unknown;
+    onExitFocus?: () => void;
+  }) => {
     paneAutofocusCalls.push({ terminalId: props.terminalId, autofocus: props.autofocus });
     paneProps.push(props);
     return null;
@@ -941,5 +946,44 @@ describe("TerminalDialog phone switcher", () => {
       '[role="dialog"][aria-label="Rename terminal"]',
     )!;
     expect(renameDialog.querySelector<HTMLInputElement>("input")!.value).toBe("solo");
+  });
+
+  it("moves focus to active rail row, + button when collapsed, switcher on mobile, or close in sign-in without closing on Ctrl+Shift+Escape", () => {
+    const split = openDialog(false, "t2", { local: three() });
+    const activeRow = split.dialog.querySelector<HTMLButtonElement>(
+      '[data-terminal-row="t2"] > button[aria-keyshortcuts="F2"]',
+    )!;
+    paneProps.at(-1)!.onExitFocus?.();
+    expect(document.activeElement).toBe(activeRow);
+    expect(split.onClose).not.toHaveBeenCalled();
+
+    split.dialog.querySelector<HTMLButtonElement>('[aria-label="Hide terminal list"]')!.click();
+    paneProps.at(-1)!.onExitFocus?.();
+    expect(document.activeElement).toBe(createButton(split.dialog));
+    expect(split.onClose).not.toHaveBeenCalled();
+    dispose?.();
+
+    const mobile = openDialog(false, "t1", { isMobile: true, local: three() });
+    paneProps.at(-1)!.onExitFocus?.();
+    expect(document.activeElement).toBe(switcherButton(mobile.dialog));
+    expect(mobile.onClose).not.toHaveBeenCalled();
+    dispose?.();
+
+    const signIn = openDialog(true, "t1");
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        ctrlKey: true,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(signIn.onClose).not.toHaveBeenCalled();
+    paneProps.at(-1)!.onExitFocus?.();
+    expect(document.activeElement).toBe(
+      signIn.dialog.querySelector<HTMLButtonElement>('button[aria-label="Close sign-in"]'),
+    );
   });
 });

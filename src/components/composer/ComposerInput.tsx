@@ -22,8 +22,9 @@ import {
 import type { DeliveryMode } from "../../lib/composer/composerDelivery";
 import type { previewDictation } from "../../lib/voice/dictation";
 import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttachments";
-import { isImeComposing } from "../../lib/interaction/ime";
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import {
   applyMentionSelection,
   coverTouchedMentions,
@@ -548,6 +549,9 @@ export function ComposerInput(props: ComposerInputProps) {
             rows={1}
             placeholder={activePrediction() ? "" : props.placeholder}
             aria-label="Message"
+            role={activeSuggestion() ? "combobox" : undefined}
+            aria-haspopup={activeSuggestion() ? "listbox" : undefined}
+            aria-expanded={activeSuggestion() ? "true" : undefined}
             aria-controls={activeSuggestion()?.listId}
             aria-autocomplete={activeSuggestion() ? "list" : undefined}
             aria-activedescendant={activeSuggestion()?.optionId}
@@ -671,17 +675,23 @@ export function ComposerInput(props: ComposerInputProps) {
               if (action && mentionList.trigger() && (action !== "accept" || mention)) {
                 e.preventDefault();
                 if (action !== "accept") mentionList.move(action);
-                else if (mention) selectMentionCandidate(mention);
+                else if (mention) {
+                  selectMentionCandidate(mention);
+                  ignoreHeldKey(e.key);
+                }
                 return;
               }
               const skill = skills().selected();
               if (action && skill) {
                 e.preventDefault();
                 if (action !== "accept") skills().move(action);
-                else selectSkill(skill);
+                else {
+                  selectSkill(skill);
+                  ignoreHeldKey(e.key);
+                }
                 return;
               }
-              if (e.key === "Escape" && !isImeComposing(e) && skills().dismissPending()) {
+              if (e.key === "Escape" && !isImeKeyEvent(e) && skills().dismissPending()) {
                 e.preventDefault();
                 return;
               }
@@ -690,6 +700,7 @@ export function ComposerInput(props: ComposerInputProps) {
               ) {
                 e.preventDefault();
                 acceptPrediction();
+                ignoreHeldKey(e.key);
                 return;
               }
               if (
@@ -699,7 +710,7 @@ export function ComposerInput(props: ComposerInputProps) {
                   ctrlKey: e.ctrlKey,
                   altKey: e.altKey,
                   shiftKey: e.shiftKey,
-                  isComposing: isImeComposing(e),
+                  isComposing: isImeKeyEvent(e),
                 })
               ) {
                 e.preventDefault();
@@ -711,6 +722,7 @@ export function ComposerInput(props: ComposerInputProps) {
               });
               if (!mode) return;
               e.preventDefault();
+              ignoreHeldKey("Enter");
               props.onSubmit(mode);
             }}
           />

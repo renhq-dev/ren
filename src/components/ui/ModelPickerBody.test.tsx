@@ -212,4 +212,37 @@ describe("ModelPickerBody", () => {
     expect(enter.defaultPrevented).toBe(true);
     expect(onSubmit).not.toHaveBeenCalled();
   });
+
+  it("ignores IME keyCode 229 Enter in model search", () => {
+    const many: HarnessCatalogEntry = {
+      provider: "codex",
+      label: "Codex",
+      models: Array.from({ length: 11 }, (_, i) => model(`m-${i}`, `Model ${i}`)),
+      modes: [],
+    };
+    const onSelectModel = vi.fn();
+    dispose = render(
+      () => (
+        <ModelPickerBody
+          entries={[many]}
+          activeHarnessId="codex"
+          activeModelId={null}
+          showHarnessTabs={false}
+          onSelectModel={onSelectModel}
+        />
+      ),
+      document.body,
+    );
+
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const imeEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    });
+    search.dispatchEvent(imeEnter);
+    expect(imeEnter.defaultPrevented).toBe(false);
+    expect(onSelectModel).not.toHaveBeenCalled();
+  });
 });

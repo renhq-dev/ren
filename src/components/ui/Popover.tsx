@@ -327,15 +327,11 @@ export function Popover<T>(props: PopoverProps<T>) {
     const scope = topModalPanel() ?? document.body;
     const inExiting = (node: Node | null | undefined) =>
       Boolean(node && containsAcrossShadows(panelEl, node));
-    const all = tabbableIn(scope);
+    const all = tabbableIn(scope, { includeAriaHidden: true });
     const idx = active ? all.indexOf(active) : -1;
     const nextInAll = idx >= 0 ? all[idx + (shiftKey ? -1 : 1)] : undefined;
     if (!force && !inExiting(active) && !inExiting(nextInAll)) return false;
-    const stops = all.filter(
-      (el) =>
-        !inExiting(el) &&
-        !el.closest('[data-popover][aria-hidden="true"], [data-dialog-host][aria-hidden="true"]'),
-    );
+    const stops = all.filter((el) => !inExiting(el) && !el.closest('[aria-hidden="true"]'));
     if (stops.length === 0) {
       if (inExiting(active)) active?.blur();
       return true;

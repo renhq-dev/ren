@@ -65,9 +65,19 @@ describe("formatShortcut", () => {
     ]);
   });
 
-  it("keeps the terminal on Control on both platforms", () => {
+  it("keeps the terminal on Control on both platforms and discloses terminal focus exit", () => {
     expect(formatShortcut(row("Toggle terminals"), true)).toEqual([{ caps: ["⌃", "`"] }]);
     expect(formatShortcut(row("Toggle terminals"), false)).toEqual([{ caps: ["Ctrl", "`"] }]);
+    expect(formatShortcut(row("Leave terminal input"), true)).toEqual([
+      { caps: ["⌃", "⇧", "Esc"] },
+      { joiner: "or" },
+      { caps: ["F6"] },
+    ]);
+    expect(formatShortcut(row("Leave terminal input"), false)).toEqual([
+      { caps: ["Ctrl", "Shift", "Esc"] },
+      { joiner: "or" },
+      { caps: ["F6"] },
+    ]);
   });
 
   it("names Enter by platform", () => {

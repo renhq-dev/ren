@@ -233,6 +233,11 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { action: "Switch tabs", keys: [["←"], ["→"], ["Home"], ["End"]] },
       { action: "Change a segmented choice", keys: [["←"], ["→"], ["↑"], ["↓"]] },
       {
+        action: "Leave terminal input",
+        subtitle: "Moves focus out of the terminal without closing",
+        keys: [["ctrl", "shift", "Esc"], "or", ["F6"]],
+      },
+      {
         action: "Rename a terminal tab",
         subtitle: "Then Enter saves, Esc cancels",
         keys: [["F2"]],

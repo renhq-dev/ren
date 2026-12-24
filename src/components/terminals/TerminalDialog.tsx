@@ -4,6 +4,7 @@ import { isCoarsePointer } from "../../lib/composer/composerKeys";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { preloadSoon } from "../../lib/idle";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
+import { isTerminalFocusExitShortcut } from "../../lib/interaction/shortcuts";
 import { createSpringSlot, REST_UNIT, SPRING_UI, type SpringLayer } from "../../lib/motion/spring";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { Dialog } from "../ui/Dialog";
@@ -219,11 +220,13 @@ export function TerminalDialog(props: TerminalDialogProps) {
       surface={isSplit() ? "split" : "opaque"}
       tone="surface"
       motion={props.motion}
+      data-terminal-dialog=""
       data-rail-collapsed={isSplit() && railCollapsed() ? "true" : undefined}
       data-rail-gliding={isSplit() && railGliding() ? "true" : undefined}
       expandForKeyboard
       dragHandle={() => chromeEl}
       passKey={(e) => {
+        if (isTerminalFocusExitShortcut(e)) return true;
         if (props.signInSession && e.key === "Escape") return false;
         return isTerminalKeyTarget(e);
       }}

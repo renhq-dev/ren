@@ -43,15 +43,17 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
     }
     setSaving(true);
     setError(null);
+    let failed = false;
     try {
       await props.onSubmit(apiKey);
       setValue("");
     } catch (err) {
+      failed = true;
       setError(errorText(err, { fallback: "Couldn't save the key." }));
-      inputEl?.focus();
     } finally {
       setSaving(false);
     }
+    if (failed) inputEl?.focus();
   };
 
   return (

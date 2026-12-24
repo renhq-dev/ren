@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import { createEnterPhase } from "../../lib/interaction/dialog";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import {
@@ -260,8 +261,9 @@ function PromptBody(props: PromptBodyProps) {
                     value={answerAt(index).other}
                     onInput={(e) => setOther(index, question(), e.currentTarget.value)}
                     onKeyDown={(e) => {
-                      if (e.key !== "Enter" || e.isComposing) return;
+                      if (e.key !== "Enter" || isImeKeyEvent(e)) return;
                       e.preventDefault();
+                      if (e.repeat) return;
                       submitAnswers();
                     }}
                   />

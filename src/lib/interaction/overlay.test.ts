@@ -244,6 +244,67 @@ describe("createOverlayRegistry", () => {
     expect(key("Escape").defaultPrevented).toBe(false);
   });
 
+  it("keeps Tab inside a modal when leaving a portaled non-modal popover opened from it", () => {
+    const { registry, key, focusIn, active, closed } = setup();
+    const makeControl = (name: string) => {
+      const el = {
+        name,
+        selector: "button",
+        tabIndex: 0,
+        hasAttribute: () => false,
+        matches: () => false,
+        offsetParent: {},
+        closest: () => null,
+        contains: (other: unknown) => other === el,
+        focus: () => focusIn(el),
+        blur: () => {},
+      };
+      return el;
+    };
+    const modalFirst = makeControl("modal-first");
+    const modalOpener = makeControl("modal-opener");
+    const popFirst = makeControl("pop-first");
+    const popLast = makeControl("pop-last");
+
+    const modalPanel = {
+      contains: (other: unknown) =>
+        other === modalPanel || other === modalFirst || other === modalOpener,
+      querySelectorAll: () => [modalFirst, modalOpener],
+      focus: () => {},
+    } as unknown as HTMLElement;
+    const popPanel = {
+      contains: (other: unknown) => other === popPanel || other === popFirst || other === popLast,
+      querySelectorAll: () => [popFirst, popLast],
+      focus: () => {},
+    } as unknown as HTMLElement;
+
+    registry.add({
+      modal: true,
+      panel: () => modalPanel,
+      onClose: () => {},
+    });
+    let rmPopover = () => {};
+    rmPopover = registry.add({
+      modal: false,
+      contains: (el) => popPanel.contains(el),
+      panel: () => popPanel,
+      opener: () => modalOpener as unknown as HTMLElement,
+      onClose: (r) => {
+        closed.push(`pop:${r}`);
+        rmPopover();
+      },
+    });
+
+    popFirst.focus();
+    expect(key("Tab").defaultPrevented).toBe(false);
+    expect(closed).toEqual([]);
+
+    popLast.focus();
+    expect(key("Tab").defaultPrevented).toBe(true);
+    expect(closed).toEqual(["pop:dismiss"]);
+    expect(active()).toBe(modalFirst);
+  });
+
   it("manages root aria-hidden, focus trap, portaled menu escape, covered-modal inert, and shadow-aware Select All/Find inert", () => {
     const { root, rooted, node, dialog, focusIn, key, active, registry } = setup();
     const opener = rooted("opener");
@@ -300,6 +361,10 @@ describe("tabbableIn", () => {
       disabled?: boolean;
       hidden?: boolean;
       inert?: boolean;
+      ariaHidden?: boolean;
+      visibility?: string;
+      position?: string;
+      display?: string;
       edge?: boolean;
     },
   ) =>
@@ -307,12 +372,29 @@ describe("tabbableIn", () => {
       name,
       selector: opts.selector,
       tabIndex: opts.tabindex ?? (opts.selector.startsWith("video") ? -1 : 0),
+      isConnected: true,
+      parentElement: null,
+      ownerDocument:
+        opts.visibility || opts.position || opts.display
+          ? {
+              defaultView: {
+                getComputedStyle: () => ({
+                  visibility: opts.visibility ?? "visible",
+                  position: opts.position ?? "static",
+                  display: opts.display ?? "block",
+                }),
+              },
+            }
+          : undefined,
       hasAttribute: (attr: string) =>
         (attr === "tabindex" && opts.tabindex !== undefined) ||
         (attr === "data-focus-edge" && Boolean(opts.edge)),
       matches: (sel: string) => sel === ":disabled" && Boolean(opts.disabled),
       offsetParent: opts.hidden ? null : {},
-      closest: (sel: string) => (sel === "[inert]" && opts.inert ? {} : null),
+      closest: (sel: string) =>
+        (sel === "[inert]" && opts.inert) || (sel === '[aria-hidden="true"]' && opts.ariaHidden)
+          ? {}
+          : null,
     }) as unknown as HTMLElement & { name: string; selector: string };
   const panelOf = (els: ReturnType<typeof fake>[]) => ({
     querySelectorAll: (sel: string) => {
@@ -322,7 +404,7 @@ describe("tabbableIn", () => {
   });
   const names = (els: HTMLElement[]) => els.map((el) => (el as unknown as { name: string }).name);
 
-  it("includes media/tabbable iframe/shadow controls and skips disabled, hidden, inert, roving, and focus edges", () => {
+  it("includes media/tabbable iframe/shadow/fixed controls and skips disabled, hidden, visibility-hidden, aria-hidden, inert, roving, and focus edges", () => {
     const inner = panelOf([fake("check", { selector: "input" })]);
     const host = Object.assign(fake("host", { selector: "[data-shadow-focus]" }), {
       shadowRoot: inner,
@@ -332,6 +414,10 @@ describe("tabbableIn", () => {
       fake("close", { selector: "button" }),
       fake("disabled", { selector: "input", disabled: true }),
       fake("hidden", { selector: "button", hidden: true }),
+      fake("vis-hidden", { selector: "button", visibility: "hidden" }),
+      fake("aria-hidden", { selector: "button", ariaHidden: true }),
+      fake("fixed-visible", { selector: "button", hidden: true, position: "fixed" }),
+      fake("fixed-none", { selector: "button", hidden: true, position: "fixed", display: "none" }),
       fake("inert", { selector: "button", inert: true }),
       fake("roving", { selector: "[tabindex]", tabindex: -1 }),
       fake("video", { selector: "video[controls]" }),
@@ -341,6 +427,7 @@ describe("tabbableIn", () => {
     ]);
     expect(names(tabbableIn(panel as unknown as ParentNode))).toEqual([
       "close",
+      "fixed-visible",
       "video",
       "frame",
       "check",

@@ -1,10 +1,70 @@
-import { createMemo, Show, splitProps, type JSX } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+  splitProps,
+  type JSX,
+} from "solid-js";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
+import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { Button, type ButtonProps } from "./Button";
 import buttonStyles from "./Button.module.css";
 import { Spinner } from "./Spinner";
 import styles from "./ArmedButton.module.css";
+
+let liveRegion: { el: HTMLSpanElement; refs: number; owner: symbol | null } | null = null;
+
+function acquireArmLiveRegion(): () => void {
+  if (typeof document === "undefined") return () => {};
+  if (!liveRegion) {
+    const el = document.createElement("span");
+    el.className = styles.srOnly;
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    el.setAttribute("aria-atomic", "true");
+    el.setAttribute("data-arm-live", "");
+    document.body.append(el);
+    liveRegion = { el, refs: 0, owner: null };
+  } else if (!liveRegion.el.isConnected) {
+    document.body.append(liveRegion.el);
+  }
+  liveRegion.refs += 1;
+  return () => {
+    if (!liveRegion) return;
+    liveRegion.refs -= 1;
+    if (liveRegion.refs <= 0) {
+      liveRegion.el.remove();
+      liveRegion = null;
+    }
+  };
+}
+
+function announceArm(owner: symbol, message: string): void {
+  if (!liveRegion) return;
+  if (!liveRegion.el.isConnected && typeof document !== "undefined") {
+    document.body.append(liveRegion.el);
+  }
+  liveRegion.owner = owner;
+  liveRegion.el.textContent = message;
+}
+
+function clearArmAnnouncement(owner: symbol): void {
+  if (!liveRegion || liveRegion.owner !== owner) return;
+  liveRegion.owner = null;
+  liveRegion.el.textContent = "";
+}
+
+function forwardKeyDown(
+  handler: JSX.EventHandlerUnion<HTMLButtonElement, KeyboardEvent> | undefined,
+  e: KeyboardEvent & { currentTarget: HTMLButtonElement; target: Element },
+): void {
+  if (typeof handler === "function") handler(e);
+  else if (Array.isArray(handler)) handler[0](handler[1], e);
+}
 
 export interface CompactArmedButtonProps extends Omit<BaseButtonProps, "children"> {
   armed: boolean;
@@ -25,6 +85,7 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
     "spinnerSize",
     "class",
     "aria-busy",
+    "onKeyDown",
   ]);
   const busy = () =>
     Boolean(local.busy) ||
@@ -37,6 +98,10 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
       {...rest}
       aria-busy={busy() ? "true" : local["aria-busy"]}
       class={`${styles.compact} ${local.armed ? styles.armed : ""} ${local.pending ? buttonStyles.covered : ""} ${local.class ?? ""}`}
+      onKeyDown={(e) => {
+        if (blockRepeatedEnter(e)) return;
+        forwardKeyDown(local.onKeyDown, e);
+      }}
     >
       <span class={buttonStyles.label}>
         <Show when={local.armed} fallback={local.icon}>
@@ -78,13 +143,34 @@ export function ArmedButton(props: ArmedButtonProps) {
     "pending",
     "aria-label",
     "data-tooltip",
+    "onKeyDown",
   ]);
   const confirm = createMemo(() => local.confirm);
   const armKey = createMemo(() => local.armKey);
   const onImmediate = createMemo(() => local.onImmediate);
-  const asking = createMemo(
-    () => confirm().isArmed(armKey()) || Boolean(local.acting) || Boolean(local.pending),
+  const armed = createMemo(() => confirm().isArmed(armKey()));
+  const asking = createMemo(() => armed() || Boolean(local.acting) || Boolean(local.pending));
+  const announcementOwner = Symbol();
+
+  onMount(() => {
+    const release = acquireArmLiveRegion();
+    onCleanup(() => {
+      clearArmAnnouncement(announcementOwner);
+      release();
+    });
+  });
+
+  createEffect(
+    on(
+      armed,
+      (isNowArmed, wasArmed) => {
+        if (isNowArmed && !wasArmed) announceArm(announcementOwner, local.confirmLabel);
+        else if (!isNowArmed && wasArmed) clearArmAnnouncement(announcementOwner);
+      },
+      { defer: true },
+    ),
   );
+
   const handleClick = () => {
     const immediate = onImmediate();
     if (immediate && !asking()) {
@@ -94,6 +180,10 @@ export function ArmedButton(props: ArmedButtonProps) {
     confirm().press(armKey());
   };
   const handleBlur = (e: FocusEvent) => confirm().blur(e);
+  const handleKeyDown: JSX.EventHandler<HTMLButtonElement, KeyboardEvent> = (e) => {
+    if (blockRepeatedEnter(e)) return;
+    forwardKeyDown(local.onKeyDown, e);
+  };
 
   return (
     <Show
@@ -111,6 +201,7 @@ export function ArmedButton(props: ArmedButtonProps) {
           data-armed={asking() ? "true" : undefined}
           onClick={handleClick}
           onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
         >
           {asking() ? local.confirmLabel : local.label}
         </Button>
@@ -129,6 +220,7 @@ export function ArmedButton(props: ArmedButtonProps) {
         data-armed={asking() ? "true" : undefined}
         onClick={handleClick}
         onBlur={handleBlur}
+        onKeyDown={local.onKeyDown}
       />
     </Show>
   );

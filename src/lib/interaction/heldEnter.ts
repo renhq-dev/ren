@@ -1,13 +1,13 @@
 type KeyTarget = Pick<EventTarget, "addEventListener">;
 
-function ignoreHeldEnter(target: KeyTarget = window): void {
+export function ignoreHeldKey(keyName: string, target: KeyTarget = window): void {
   const held = new AbortController();
   const options = { capture: true, signal: held.signal };
   target.addEventListener(
     "keydown",
     (e) => {
       const key = e as KeyboardEvent;
-      if (key.key !== "Enter") return;
+      if (key.key !== keyName) return;
       if (!key.repeat) {
         held.abort();
         return;
@@ -20,7 +20,7 @@ function ignoreHeldEnter(target: KeyTarget = window): void {
   target.addEventListener(
     "keyup",
     (e) => {
-      if ((e as KeyboardEvent).key === "Enter") held.abort();
+      if ((e as KeyboardEvent).key === keyName) held.abort();
     },
     options,
   );
@@ -32,5 +32,5 @@ export function activateOnEnter(
   target: KeyTarget = window,
 ): void {
   if (e.repeat) return;
-  if (activate()) ignoreHeldEnter(target);
+  if (activate()) ignoreHeldKey("Enter", target);
 }

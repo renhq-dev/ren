@@ -5,6 +5,7 @@ import {
   createUniqueId,
   For,
   Match,
+  on,
   onCleanup,
   Show,
   Switch,
@@ -19,7 +20,8 @@ import {
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import { createModeSwitch, type ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import { createArmConfirm } from "../../lib/interaction/confirm";
-import { isImeComposing } from "../../lib/interaction/ime";
+import { isDisabled } from "../../lib/interaction/disabled";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { closedTooltip } from "../../lib/interaction/tooltip";
 import { errorText } from "../../lib/errorText";
 import { createDelayedPending } from "../../lib/pending";
@@ -97,6 +99,7 @@ export function ApiKeySection(props: {
   const modeTitleId = createUniqueId();
   const modeDetailId = createUniqueId();
   let modeRow: HTMLDivElement | undefined;
+  let replaceBtn: HTMLButtonElement | undefined;
 
   const view = () => props.store.view();
   const onKey = () => isOnApiKey(view());
@@ -142,7 +145,7 @@ export function ApiKeySection(props: {
   const focusToggle = () =>
     queueMicrotask(() => {
       const active = document.activeElement;
-      if (active && active !== document.body && !active.contains(modeRow ?? null)) return;
+      if (active && active !== document.body && !modeRow?.contains(active)) return;
       modeRow?.querySelector<HTMLElement>("[role=switch]")?.focus({ preventScroll: true });
     });
   const cancelSwitch = () => {
@@ -164,11 +167,30 @@ export function ApiKeySection(props: {
   createEffect(() => {
     if (editingKey()) change.cancel();
   });
+  createEffect(
+    on(
+      replacing,
+      (next, prev) => {
+        if (!prev || next) return;
+        queueMicrotask(() => {
+          const active = document.activeElement;
+          const dialog = modeRow?.closest('[role="dialog"]');
+          if (active && active !== document.body && active !== dialog) return;
+          const target =
+            replaceBtn && replaceBtn.isConnected && !isDisabled(replaceBtn)
+              ? replaceBtn
+              : modeRow?.querySelector<HTMLElement>("[role=switch]");
+          target?.focus({ preventScroll: true });
+        });
+      },
+      { defer: true },
+    ),
+  );
 
   createEffect(() => {
     if (!asking()) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || closedTooltip(e) || isImeComposing(e)) return;
+      if (e.key !== "Escape" || closedTooltip(e) || isImeKeyEvent(e)) return;
       e.preventDefault();
       cancelSwitch();
     };
@@ -328,6 +350,9 @@ export function ApiKeySection(props: {
                     </span>
                     <span class={styles.trail}>
                       <Button
+                        ref={(el) => {
+                          replaceBtn = el;
+                        }}
                         variant="ghost"
                         size="sm"
                         class={parts.action}

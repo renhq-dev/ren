@@ -6,32 +6,46 @@ import { stubFrames } from "../../test/domStubs";
 
 const fitMock = vi.fn();
 const layoutMock = vi.fn();
+const focusMock = vi.fn();
 const observers: Array<{ callback: ResizeObserverCallback; el: Element }> = [];
+let keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
+let lastTextarea: HTMLTextAreaElement | null = null;
 
 vi.mock("../../lib/terminals/terminalRenderer", () => ({
   bindTouchScroll: () => () => {},
-  loadTerminalRenderer: async () => () =>
-    ({
+  loadTerminalRenderer: async () => (el: HTMLElement) => {
+    const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
+    root.replaceChildren();
+    const textarea = document.createElement("textarea");
+    textarea.className = "xterm-helper-textarea";
+    root.append(textarea);
+    lastTextarea = textarea;
+    return {
       term: {
         rows: 24,
         cols: 80,
         options: { disableStdin: false },
         modes: { applicationCursorKeysMode: false },
-        textarea: document.createElement("textarea"),
-        attachCustomKeyEventHandler() {},
+        textarea,
+        attachCustomKeyEventHandler(fn: (e: KeyboardEvent) => boolean) {
+          keyHandler = fn;
+        },
         onData() {},
         write(_data: string, cb?: () => void) {
           cb?.();
         },
-        focus() {},
+        focus: focusMock,
         input() {},
         paste() {},
       },
       fit: {
         fit: fitMock,
       },
-      dispose() {},
-    }) as unknown as TerminalRenderer,
+      dispose() {
+        root.replaceChildren();
+      },
+    } as unknown as TerminalRenderer;
+  },
 }));
 
 vi.mock("../../lib/terminals/terminalProtocol", () => ({
@@ -50,7 +64,7 @@ vi.mock("../../lib/terminals/terminalProtocol", () => ({
   toControlInput: (s: string) => s,
 }));
 
-describe("TerminalCanvas fit deduplication", () => {
+describe("TerminalCanvas fit deduplication & keyboard exit", () => {
   let host: HTMLDivElement;
   let dispose: (() => void) | null = null;
   let size = { w: 700, h: 400 };
@@ -59,6 +73,9 @@ describe("TerminalCanvas fit deduplication", () => {
   beforeEach(() => {
     fitMock.mockClear();
     layoutMock.mockClear();
+    focusMock.mockClear();
+    keyHandler = null;
+    lastTextarea = null;
     observers.length = 0;
     size = { w: 700, h: 400 };
 
@@ -141,5 +158,96 @@ describe("TerminalCanvas fit deduplication", () => {
     frames.flush();
     expect(fitMock).toHaveBeenCalledTimes(3);
     expect(layoutMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("exits focus on Ctrl+Shift+Escape and F6 without forwarding to xterm, keeps Tab/Escape live, discloses exit via shadow aria-describedby, and respects moved focus", async () => {
+    const { default: TerminalCanvas } = await (
+      await import("./TerminalCanvas")
+    ).loadTerminalCanvas();
+    const onExitFocus = vi.fn();
+    const otherButton = document.createElement("button");
+    otherButton.textContent = "Close";
+    host.append(otherButton);
+    otherButton.focus();
+
+    dispose = render(
+      () => (
+        <TerminalCanvas
+          open
+          client={null}
+          terminalId="t1"
+          label="dev"
+          keybar={false}
+          autofocus
+          onExitFocus={onExitFocus}
+        />
+      ),
+      host,
+    );
+
+    frames.flush();
+    expect(focusMock).not.toHaveBeenCalled();
+
+    const describedBy = lastTextarea?.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const shadowRoot = lastTextarea!.getRootNode() as ShadowRoot;
+    const hint = shadowRoot.getElementById(describedBy!);
+    expect(hint?.textContent).toContain("Control+Shift+Escape");
+    expect(hint?.textContent).toContain("F6");
+    expect(hint?.textContent).toContain("Control+backtick");
+
+    expect(keyHandler!(new KeyboardEvent("keydown", { key: "Tab" }))).toBe(true);
+    expect(keyHandler!(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true }))).toBe(true);
+    expect(keyHandler!(new KeyboardEvent("keydown", { key: "Escape" }))).toBe(true);
+    expect(keyHandler!(new KeyboardEvent("keydown", { code: "Backquote", ctrlKey: true }))).toBe(
+      false,
+    );
+
+    const exitChord = new KeyboardEvent("keydown", {
+      key: "Escape",
+      code: "Escape",
+      ctrlKey: true,
+      shiftKey: true,
+      cancelable: true,
+    });
+    expect(keyHandler!(exitChord)).toBe(false);
+    expect(exitChord.defaultPrevented).toBe(true);
+    expect(onExitFocus).toHaveBeenCalledTimes(1);
+
+    const f6 = new KeyboardEvent("keydown", { key: "F6", code: "F6", cancelable: true });
+    expect(keyHandler!(f6)).toBe(false);
+    expect(f6.defaultPrevented).toBe(true);
+    expect(onExitFocus).toHaveBeenCalledTimes(2);
+
+    const repeatExit = new KeyboardEvent("keydown", {
+      key: "Escape",
+      code: "Escape",
+      ctrlKey: true,
+      shiftKey: true,
+      repeat: true,
+      cancelable: true,
+    });
+    expect(keyHandler!(repeatExit)).toBe(false);
+    expect(onExitFocus).toHaveBeenCalledTimes(2);
+
+    dispose();
+    otherButton.remove();
+    document.body.focus();
+    dispose = render(
+      () => (
+        <TerminalCanvas
+          open
+          client={null}
+          terminalId="t2"
+          label="dev"
+          keybar={false}
+          autofocus
+          onExitFocus={onExitFocus}
+        />
+      ),
+      host,
+    );
+    frames.flush();
+    expect(focusMock).toHaveBeenCalledTimes(1);
   });
 });

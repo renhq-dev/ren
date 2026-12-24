@@ -276,6 +276,9 @@ describe("ComposerInput mention keys", () => {
       ],
       [ws],
     );
+    expect(view.textarea.getAttribute("role")).toBeNull();
+    expect(view.textarea.getAttribute("aria-haspopup")).toBeNull();
+    expect(view.textarea.getAttribute("aria-expanded")).toBeNull();
     expect(view.textarea.getAttribute("aria-controls")).toBeNull();
     expect(view.textarea.getAttribute("aria-autocomplete")).toBeNull();
     expect(view.textarea.getAttribute("aria-activedescendant")).toBeNull();
@@ -292,6 +295,9 @@ describe("ComposerInput mention keys", () => {
     const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
     expect(listbox.id).toBeTruthy();
     expect(options.every((opt) => opt.tabIndex === -1 && Boolean(opt.id))).toBe(true);
+    expect(view.textarea.getAttribute("role")).toBe("combobox");
+    expect(view.textarea.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(view.textarea.getAttribute("aria-expanded")).toBe("true");
     expect(view.textarea.getAttribute("aria-controls")).toBe(listbox.id);
     expect(view.textarea.getAttribute("aria-autocomplete")).toBe("list");
     expect(view.textarea.getAttribute("aria-activedescendant")).toBe(options[0].id);
@@ -315,8 +321,70 @@ describe("ComposerInput mention keys", () => {
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
     await vi.waitFor(() => expect(view.textarea.getAttribute("aria-controls")).toBeNull());
+    expect(view.textarea.getAttribute("role")).toBeNull();
+    expect(view.textarea.getAttribute("aria-haspopup")).toBeNull();
+    expect(view.textarea.getAttribute("aria-expanded")).toBeNull();
     expect(view.textarea.getAttribute("aria-autocomplete")).toBeNull();
     expect(view.textarea.getAttribute("aria-activedescendant")).toBeNull();
+  });
+
+  it("does not submit when holding Enter after accepting a mention suggestion until keyup", async () => {
+    const ws = {
+      id: "ws-1",
+      name: "ren",
+      projectDisplayName: "ren",
+      branch: "main",
+    } as RenWorkspace;
+    const agent = (id: string, title: string) =>
+      ({
+        id,
+        title,
+        provider: "codex",
+        status: "idle",
+        workspaceId: "ws-1",
+        cwd: "/ren",
+      }) as unknown as RenAgent;
+    const view = mount([], "", [agent("aaaa1111-0000-4000-8000-000000000001", "Alpha")], [ws]);
+    view.textarea.focus();
+    view.textarea.value = "@";
+    view.textarea.setSelectionRange(1, 1);
+    view.textarea.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+    );
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(1));
+
+    const firstEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    view.textarea.dispatchEvent(firstEnter);
+    expect(firstEnter.defaultPrevented).toBe(true);
+    expect(view.text()).toBe("@Alpha ");
+    expect(view.onSubmit).not.toHaveBeenCalled();
+
+    const heldEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    view.textarea.dispatchEvent(heldEnter);
+    expect(heldEnter.defaultPrevented).toBe(true);
+    expect(view.onSubmit).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    const sendEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    view.textarea.dispatchEvent(sendEnter);
+    expect(sendEnter.defaultPrevented).toBe(true);
+    expect(view.onSubmit).toHaveBeenCalledExactlyOnceWith("send");
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   });
 });
 

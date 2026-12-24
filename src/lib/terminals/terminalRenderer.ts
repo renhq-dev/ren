@@ -57,6 +57,17 @@ const TERMINAL_SHADOW_OVERRIDES = `
   font-size: var(--text-input);
   letter-spacing: var(--text-input-tracking);
 }
+.ren-xterm-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 `;
 
 const shadowStyleSheets = new WeakMap<Document, Map<string, CSSStyleSheet>>();

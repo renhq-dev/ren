@@ -29,6 +29,8 @@ interface TerminalViewActionsOptions {
   railCollapsed: () => boolean;
   getListEl: () => HTMLDivElement | undefined;
   getBodyEl: () => HTMLDivElement | undefined;
+  getSwitcherEl?: () => HTMLButtonElement | undefined;
+  getToggleEl?: () => HTMLButtonElement | undefined;
   getCreateEl: () => HTMLButtonElement | undefined;
   getCloseEl: () => HTMLButtonElement | undefined;
 }
@@ -44,6 +46,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   let contextMenuEl: HTMLDivElement | undefined;
   const [picker, setPicker] = createSignal<HTMLElement | null>(null);
   const [pickerHost, setPickerHost] = createSignal<string>(PRIMARY_HOST_VALUE);
+  const [autofocusOrigin, setAutofocusOrigin] = createSignal<Element | null>(null);
 
   const paneAutofocus = (terminalId: string) =>
     (!isCoarsePointer() || keyboardPick() === terminalId) && !keepRailFocus();
@@ -104,10 +107,44 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     },
   });
 
+  const focusableCandidate = (el: HTMLElement | null | undefined): el is HTMLElement =>
+    Boolean(
+      el &&
+      el.isConnected &&
+      !el.matches(":disabled") &&
+      el.getAttribute("aria-disabled") !== "true" &&
+      !el.closest("[inert]") &&
+      !el.closest('[aria-hidden="true"]'),
+    );
+
+  const exitTerminalFocus = () => {
+    setAutofocusOrigin(null);
+    setKeepRailFocus(true);
+    const list = options.railCollapsed() ? undefined : options.getListEl();
+    const activeRow =
+      list?.querySelector<HTMLElement>('[aria-current="true"]') ??
+      list?.querySelector<HTMLElement>("button[aria-keyshortcuts]");
+    const candidates = [
+      activeRow,
+      options.getSwitcherEl?.(),
+      options.getCreateEl(),
+      options.getToggleEl?.(),
+      options.getCloseEl(),
+    ];
+    for (const candidate of candidates) {
+      if (focusableCandidate(candidate)) {
+        candidate.focus({ preventScroll: true });
+        candidate.scrollIntoView?.({ block: "nearest" });
+        return;
+      }
+    }
+  };
+
   const resetMenus = (disarmMenu: boolean) => {
     closeContextMenu();
     setPicker(null);
     setKeepRailFocus(false);
+    setAutofocusOrigin(null);
     rowStopConfirm.disarm();
     if (disarmMenu) menuStopConfirm.disarm();
   };
@@ -148,6 +185,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   });
 
   const pickLocation = (location: TerminalLocation) => {
+    setAutofocusOrigin(picker() ?? document.activeElement);
     setPicker(null);
     setKeepRailFocus(false);
     void store.create(location.scope);
@@ -241,6 +279,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     const wasActive = store.activeId() === terminalId;
     setKeepRailFocus(false);
     setKeyboardPick(byKeyboard ? terminalId : null);
+    setAutofocusOrigin(document.activeElement);
     store.select(terminalId);
     if (wasActive && (byKeyboard || !isCoarsePointer())) focusTerminalTextarea();
   };
@@ -259,6 +298,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     if (next === null) return;
     e.preventDefault();
     const target = items[next];
+    setAutofocusOrigin(null);
     setKeepRailFocus(true);
     store.select(target.id);
     const row = options
@@ -272,6 +312,8 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
 
   return {
     paneAutofocus,
+    autofocusOrigin,
+    exitTerminalFocus,
     contextMenu,
     closeContextMenu,
     menuBlink,

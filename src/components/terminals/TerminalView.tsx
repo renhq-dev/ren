@@ -20,6 +20,7 @@ import { hostIdFromValue, hostValue } from "../../lib/daemon/hostOptions";
 import { rawIdFromKey } from "../../lib/daemon/hostRef";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
+import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { createDelayedPending } from "../../lib/pending";
 import { placeClippedMenu, placeLocationMenu } from "../../lib/interaction/placement";
@@ -380,6 +381,9 @@ export default function TerminalView(props: TerminalViewProps) {
   let listEl: HTMLDivElement | undefined;
   let headerEl: HTMLDivElement | undefined;
   let switcherListEl: HTMLDivElement | undefined;
+  let switcherBtnEl: HTMLButtonElement | undefined;
+  let toggleBtnEl: HTMLButtonElement | undefined;
+  let createBtnEl: HTMLButtonElement | undefined;
   let createEl: HTMLButtonElement | undefined;
   let closeEl: HTMLButtonElement | undefined;
   let bodyEl: HTMLDivElement | undefined;
@@ -402,7 +406,9 @@ export default function TerminalView(props: TerminalViewProps) {
     railCollapsed: () => props.railCollapsed,
     getListEl: () => (switcher() ? switcherListEl : isSplitMode() ? listEl : headerEl),
     getBodyEl: () => bodyEl,
-    getCreateEl: () => createEl,
+    getSwitcherEl: () => switcherBtnEl,
+    getToggleEl: () => toggleBtnEl,
+    getCreateEl: () => createBtnEl ?? createEl,
     getCloseEl: () =>
       closeEl ?? headerEl?.querySelector<HTMLButtonElement>('[data-tooltip="Close"]') ?? undefined,
   });
@@ -464,7 +470,13 @@ export default function TerminalView(props: TerminalViewProps) {
       creatingSlow={creatingSlow()}
       opensPicker={opensPicker()}
       pickerTrigger={actions.picker()}
-      triggerRef={actions.pickerTriggerRef}
+      triggerRef={(el) => {
+        createBtnEl = el;
+        actions.pickerTriggerRef(el);
+        onCleanup(() => {
+          if (createBtnEl === el) createBtnEl = undefined;
+        });
+      }}
       onPress={pressCreate}
     />
   );
@@ -482,7 +494,7 @@ export default function TerminalView(props: TerminalViewProps) {
         connected={store.connected()}
         onSelect={(byKeyboard) => {
           if (inMenu) setSwitcher(null);
-          actions.selectAndFocusPane(t().id, inMenu && byKeyboard);
+          actions.selectAndFocusPane(t().id, byKeyboard);
         }}
         onClosePress={() => {
           const confirming = actions.rowStopConfirm.isArmed(t().id);
@@ -556,8 +568,10 @@ export default function TerminalView(props: TerminalViewProps) {
                   label={label()}
                   keybar={keybar()}
                   autofocus={actions.paneAutofocus(id)}
+                  autofocusOrigin={actions.autofocusOrigin()}
                   escapeCloses={Boolean(signInSession())}
                   railGliding={props.railGliding}
+                  onExitFocus={actions.exitTerminalFocus}
                 />
               </LazyBoundary>
             );
@@ -628,6 +642,12 @@ export default function TerminalView(props: TerminalViewProps) {
                 ) : tabs().length > 0 ? (
                   <span class={styles.strip}>
                     <button
+                      ref={(el) => {
+                        switcherBtnEl = el;
+                        onCleanup(() => {
+                          if (switcherBtnEl === el) switcherBtnEl = undefined;
+                        });
+                      }}
                       type="button"
                       class={styles.switcher}
                       aria-haspopup="menu"
@@ -760,8 +780,12 @@ export default function TerminalView(props: TerminalViewProps) {
                     size="xs"
                     variant="ghost"
                     ref={(el) => {
+                      toggleBtnEl = el;
                       props.stageToggleRef?.(el);
-                      onCleanup(() => props.stageToggleRef?.(undefined));
+                      onCleanup(() => {
+                        if (toggleBtnEl === el) toggleBtnEl = undefined;
+                        props.stageToggleRef?.(undefined);
+                      });
                     }}
                     aria-label={props.railCollapsed ? "Show terminal list" : "Hide terminal list"}
                     data-tooltip="Toggle terminal list"
@@ -856,6 +880,9 @@ export default function TerminalView(props: TerminalViewProps) {
                 }
                 class={`${rows.row} ${confirming() ? rows.rowDanger : ""}`}
                 disabled={!store.connected() || stopping()}
+                onKeyDown={(e) => {
+                  blockRepeatedEnter(e);
+                }}
                 onClick={() => {
                   if (!actions.menuBlink.isBlinking()) actions.menuStopConfirm.press();
                 }}

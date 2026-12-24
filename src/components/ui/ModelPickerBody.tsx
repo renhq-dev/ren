@@ -20,6 +20,7 @@ import {
   type HarnessCatalogEntry,
   type ModelOption,
 } from "../../lib/harnesses/models";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
 import { CollapseToggle } from "./CollapseToggle";
 import { Disclosure } from "./Disclosure";
@@ -189,7 +190,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   });
 
   const onSearchKeyDown = (e: KeyboardEvent) => {
-    if (e.isComposing || e.defaultPrevented) return;
+    if (isImeKeyEvent(e) || e.defaultPrevented) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const options = [...(listEl?.querySelectorAll<HTMLElement>(LISTBOX_OPTIONS) ?? [])];
       const target = e.key === "ArrowDown" ? options[0] : options.at(-1);

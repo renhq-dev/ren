@@ -146,4 +146,59 @@ describe("ArmedButton", () => {
       extra.remove();
     }
   });
+
+  it("blocks repeated Enter on ArmedButton and announces arming politely without moving focus", () => {
+    const btn = buttons()[0];
+    const compact = buttons()[2];
+    const live = () => document.body.querySelector<HTMLElement>("[data-arm-live]");
+
+    btn.focus();
+    const repeatUnarmed = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    btn.dispatchEvent(repeatUnarmed);
+    expect(repeatUnarmed.defaultPrevented).toBe(true);
+
+    btn.click();
+    expect(document.activeElement).toBe(btn);
+    expect(labels()[0]).toBe("Confirm a");
+    expect(live()?.getAttribute("role")).toBe("status");
+    expect(live()?.getAttribute("aria-live")).toBe("polite");
+    expect(live()?.textContent).toBe("Confirm a");
+
+    const repeatArmed = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    btn.dispatchEvent(repeatArmed);
+    expect(repeatArmed.defaultPrevented).toBe(true);
+    expect(removed).toEqual([]);
+
+    const freshEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    btn.dispatchEvent(freshEnter);
+    expect(freshEnter.defaultPrevented).toBe(false);
+    btn.click();
+    expect(removed).toEqual(["a"]);
+    expect(live()?.textContent).toBe("");
+
+    compact.focus();
+    const repeatCompact = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    compact.dispatchEvent(repeatCompact);
+    expect(repeatCompact.defaultPrevented).toBe(true);
+  });
 });

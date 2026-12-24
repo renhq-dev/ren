@@ -18,6 +18,7 @@ import Plus from "lucide-solid/icons/plus";
 import Server from "lucide-solid/icons/server";
 import type { HostOption } from "../../lib/daemon/hostOptions";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { preloadSoon } from "../../lib/idle";
 import { Keyed } from "../../lib/keyed";
 import {
@@ -633,7 +634,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         placeholder={SEARCH_PLACEHOLDER}
         aria-label="Search projects or worktrees"
         onKeyDown={(e) => {
-          if (e.key !== "ArrowDown" || e.isComposing) return;
+          if (e.key !== "ArrowDown" || isImeKeyEvent(e)) return;
           const target =
             columnFocus(mode === "sheet" && sheetDepth() === 0 ? projectsEl : locationsEl) ??
             columnFocus(projectsEl);

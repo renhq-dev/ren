@@ -23,6 +23,7 @@ import {
   type RegisteredAlternateAccount,
 } from "../../lib/harnesses/accountRegistry";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { glassSheen } from "../../lib/motion/glassSheen";
@@ -847,6 +848,9 @@ export function QueueBar(props: QueueBarProps) {
                 data-arm={target().id}
                 data-selected-blink={rowMenuBlink.blinkingKey() === "remove" ? "true" : undefined}
                 class={`${rows.row} ${confirming() ? rows.rowDanger : ""}`}
+                onKeyDown={(e) => {
+                  blockRepeatedEnter(e);
+                }}
                 onClick={() => {
                   if (rowMenuBlink.isBlinking()) return;
                   const id = target().id;

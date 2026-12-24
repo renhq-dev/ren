@@ -384,4 +384,64 @@ describe("PromptCard responses", () => {
       updatedInput: { answers: { "Pick one?": "Custom" } },
     });
   });
+
+  it("ignores IME keyCode 229 and repeated Enter in the Other answer field", () => {
+    const onRespond = vi.fn(async () => {});
+    const req: PromptRequest = {
+      id: "perm-question-ime",
+      provider: "claude",
+      name: "AskUserQuestion",
+      kind: "question",
+      input: {
+        questions: [{ header: "Note", question: "Why?", options: [], allowOther: true }],
+      },
+    };
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={[req]}
+          disabled={false}
+          onRespond={onRespond}
+        />
+      ),
+      document.body,
+    );
+    const input = document.body.querySelector<HTMLInputElement>('input[type="text"]')!;
+    input.value = "Reason";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const imeEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(imeEnter);
+    expect(imeEnter.defaultPrevented).toBe(false);
+    expect(onRespond).not.toHaveBeenCalled();
+
+    const repeatEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(repeatEnter);
+    expect(repeatEnter.defaultPrevented).toBe(true);
+    expect(onRespond).not.toHaveBeenCalled();
+
+    const realEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(realEnter);
+    expect(realEnter.defaultPrevented).toBe(true);
+    expect(onRespond).toHaveBeenCalledOnce();
+  });
 });

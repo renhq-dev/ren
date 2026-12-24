@@ -174,4 +174,84 @@ describe("KeySection contracts", () => {
     await flush();
     expect(switchMode).toHaveBeenCalledWith("key");
   });
+
+  it("restores focus on Replace exit, keeps focusToggle scoped to modeRow, and focuses ApiKeyForm input after rejected save", async () => {
+    const outside = document.createElement("button");
+    outside.textContent = "Outside";
+    document.body.append(outside);
+
+    const [view, setView] = createSignal<HarnessKeyView | null>({
+      hasKey: true,
+      hint: "…Q7xZ",
+      mode: "subscription",
+      keySince: null,
+    });
+    const saveKey = vi.fn(async (key: string) => {
+      if (key === "bad-key") throw new Error("Rejected");
+      setView({ hasKey: true, hint: "…9999", mode: "subscription", keySince: null });
+    });
+    const switchMode = vi.fn(async (target: AntigravityKeyMode) => {
+      setView({
+        hasKey: true,
+        hint: "…Q7xZ",
+        mode: target,
+        keySince: target === "key" ? "2026-12-18T11:00:00.000Z" : null,
+      });
+    });
+    const store: ApiKeyControls = {
+      view,
+      loadError: () => null,
+      switching: () => false,
+      busy: () => false,
+      switchFailure: () => ({ target: "key", message: "Switch failed" }),
+      retrySwitch: async () => {},
+      load: async () => view(),
+      saveKey,
+      removeKey: async () => {},
+      planModeSwitch: async () => ({ restart: 0, busy: 0 }),
+      switchMode,
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(
+      render(() => <ApiKeySection harness="antigravity" store={store} connected />, host),
+    );
+    const btn = (label: string) =>
+      [...host.querySelectorAll("button")].find((el) => el.textContent?.trim() === label) ?? null;
+
+    btn("Retry")!.focus();
+    host.querySelector<HTMLButtonElement>("[role=switch]")!.click();
+    await flush();
+    expect(document.activeElement).toBe(host.querySelector("[role=switch]"));
+
+    setView({ hasKey: true, hint: "…Q7xZ", mode: "subscription", keySince: null });
+    outside.focus();
+    host.querySelector<HTMLButtonElement>("[role=switch]")!.click();
+    await flush();
+    expect(document.activeElement).toBe(outside);
+
+    setView({ hasKey: true, hint: "…Q7xZ", mode: "subscription", keySince: null });
+    btn("Replace")!.click();
+    const input = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    expect(document.activeElement).toBe(input);
+
+    input.value = "bad-key";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    host.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    await flush();
+    expect(input.disabled).toBe(false);
+    expect(document.activeElement).toBe(input);
+
+    btn("Cancel")!.click();
+    await flush();
+    expect(document.activeElement).toBe(btn("Replace"));
+
+    btn("Replace")!.click();
+    const nextInput = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    nextInput.value = "good-key";
+    nextInput.dispatchEvent(new Event("input", { bubbles: true }));
+    host.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    await flush();
+    expect(document.activeElement).toBe(btn("Replace"));
+  });
 });

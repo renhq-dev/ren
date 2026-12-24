@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { submitModeForKey, suggestionActionForKey } from "./composerKeys";
+import { predictionActionForKey, submitModeForKey, suggestionActionForKey } from "./composerKeys";
 
 const BASE_ENTER = {
   key: "Enter",
@@ -7,6 +7,7 @@ const BASE_ENTER = {
   metaKey: false,
   ctrlKey: false,
   altKey: false,
+  repeat: false,
   isComposing: false,
   keyCode: 13,
 };
@@ -28,13 +29,15 @@ describe("submitModeForKey", () => {
     }
   });
 
-  it("ignores Shift+Enter, Alt+Enter, IME composition, and non-Enter keys", () => {
+  it("ignores Shift+Enter, Alt+Enter, repeated Enter, IME composition, and non-Enter keys", () => {
     for (const context of [IDLE, RUNNING]) {
       expect(submitModeForKey({ ...BASE_ENTER, shiftKey: true }, context)).toBeNull();
       expect(
         submitModeForKey({ ...BASE_ENTER, metaKey: true, shiftKey: true }, context),
       ).toBeNull();
       expect(submitModeForKey({ ...BASE_ENTER, altKey: true }, context)).toBeNull();
+      expect(submitModeForKey({ ...BASE_ENTER, repeat: true }, context)).toBeNull();
+      expect(submitModeForKey({ ...BASE_ENTER, metaKey: true, repeat: true }, context)).toBeNull();
       expect(submitModeForKey({ ...BASE_ENTER, isComposing: true }, context)).toBeNull();
       expect(submitModeForKey({ ...BASE_ENTER, keyCode: 229 }, context)).toBeNull();
       expect(submitModeForKey({ ...BASE_ENTER, key: "a" }, context)).toBeNull();
@@ -46,17 +49,24 @@ describe("submitModeForKey", () => {
   });
 });
 
-describe("suggestionActionForKey", () => {
+describe("suggestionActionForKey & predictionActionForKey", () => {
   const press = (patch: Partial<typeof BASE_ENTER>) =>
     suggestionActionForKey({ ...BASE_ENTER, keyCode: 0, ...patch });
 
-  it("moves with arrows or Ctrl+N and Ctrl+P, and accepts with Enter or Tab", () => {
+  it("moves with arrows or Ctrl+N and Ctrl+P (including repeats), and accepts with non-repeat Enter or Tab", () => {
     expect(press({ key: "ArrowDown" })).toBe("next");
-    expect(press({ key: "n", ctrlKey: true })).toBe("next");
-    expect(press({ key: "ArrowUp" })).toBe("previous");
-    expect(press({ key: "p", ctrlKey: true })).toBe("previous");
+    expect(press({ key: "ArrowDown", repeat: true })).toBe("next");
+    expect(press({ key: "n", ctrlKey: true, repeat: true })).toBe("next");
+    expect(press({ key: "ArrowUp", repeat: true })).toBe("previous");
+    expect(press({ key: "p", ctrlKey: true, repeat: true })).toBe("previous");
     expect(press({ key: "Enter" })).toBe("accept");
     expect(press({ key: "Tab" })).toBe("accept");
+    expect(press({ key: "Enter", repeat: true })).toBeNull();
+    expect(press({ key: "Tab", repeat: true })).toBeNull();
+    expect(predictionActionForKey({ ...BASE_ENTER, key: "Tab", repeat: false }, true)).toBe(
+      "accept",
+    );
+    expect(predictionActionForKey({ ...BASE_ENTER, key: "Tab", repeat: true }, true)).toBeNull();
   });
 
   it("leaves typing, modified Enter or Tab, and IME composition alone", () => {

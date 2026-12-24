@@ -171,11 +171,35 @@ describe("createArmConfirm", () => {
     removeOverlay();
   });
 
-  it("leaves other keys and Escape during composition alone", () => {
+  it("leaves other keys and Escape during composition alone, and suppresses repeated Enter on the armed button", () => {
     const { confirm } = mount();
     confirm.press("a");
     expect(key({ key: "Enter" }).defaultPrevented).toBe(false);
+    expect(key({ key: "Enter", repeat: true }).defaultPrevented).toBe(true);
     expect(key({ isComposing: true }).defaultPrevented).toBe(false);
+    expect(key({ key: "Escape", keyCode: 229 }).defaultPrevented).toBe(false);
+
+    const armedTarget = { closest: () => ({ dataset: { arm: "a" } }) };
+    const otherTarget = { closest: () => null };
+    const onArmed = Object.assign(new Event("keydown", { cancelable: true }), {
+      key: "Enter",
+      repeat: true,
+      isComposing: false,
+      keyCode: 13,
+    });
+    Object.defineProperty(onArmed, "target", { value: armedTarget });
+    page.dispatchEvent(onArmed);
+    expect(onArmed.defaultPrevented).toBe(true);
+
+    const onOther = Object.assign(new Event("keydown", { cancelable: true }), {
+      key: "Enter",
+      repeat: true,
+      isComposing: false,
+      keyCode: 13,
+    });
+    Object.defineProperty(onOther, "target", { value: otherTarget });
+    page.dispatchEvent(onOther);
+    expect(onOther.defaultPrevented).toBe(false);
     expect(confirm.isArmed("a")).toBe(true);
   });
 

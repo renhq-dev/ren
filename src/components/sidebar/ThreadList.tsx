@@ -30,6 +30,7 @@ import {
 } from "../../lib/threads/threads";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { createFlipController } from "../../lib/motion/flip";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
@@ -1176,6 +1177,9 @@ export function ThreadList(props: ThreadListProps) {
               data-arm={folder().id}
               data-selected-blink={folderBlink.blinkingKey() === "delete" ? "true" : undefined}
               class={`${rows.row} ${deleteConfirm.isArmed() || folderBlink.blinkingKey() === "delete" ? rows.rowDanger : ""}`}
+              onKeyDown={(e) => {
+                blockRepeatedEnter(e);
+              }}
               onClick={() => {
                 if (!folderBlink.isBlinking()) deleteConfirm.press();
               }}
