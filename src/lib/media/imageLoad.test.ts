@@ -46,6 +46,18 @@ describe("imageLoad URL helpers", () => {
 
     const sameOriginAbs = "https://ren.local:5173/local-image?path=%2Ftmp%2Fshot.png";
     expect(isLocalImageUrl(sameOriginAbs, "https://ren.local:5173")).toBe(true);
+    expect(isLocalImageUrl("./local-image?path=%2Ftmp%2Fshot.png", "https://ren.local:5173")).toBe(
+      true,
+    );
+    expect(isLocalImageUrl("local-image?path=%2Ftmp%2Fshot.png", "https://ren.local:5173")).toBe(
+      true,
+    );
+    expect(
+      isLocalImageUrl(
+        "//ren.local:5173/local-image?path=%2Ftmp%2Fshot.png",
+        "https://ren.local:5173",
+      ),
+    ).toBe(true);
     expect(withImageRetryParam(sameOriginAbs, 2, "https://ren.local:5173")).toBe(
       "https://ren.local:5173/local-image?path=%2Ftmp%2Fshot.png&_r=2",
     );
@@ -148,6 +160,14 @@ describe("createImageLoadController", () => {
     wake.fire();
     expect(ctrl.state()).toEqual({ status: "error", attempt: 5, reloadKey: 5, retryKind: "auto" });
     expect(isImageFetchActive(ctrl.state())).toBe(true);
+
+    ctrl.retry();
+    expect(ctrl.state()).toEqual({
+      status: "error",
+      attempt: 5,
+      reloadKey: 5,
+      retryKind: "manual",
+    });
 
     ctrl.onLoad();
     expect(ctrl.state()).toEqual({ status: "loaded", attempt: 5, reloadKey: 5 });

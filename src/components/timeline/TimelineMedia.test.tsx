@@ -166,6 +166,131 @@ describe("StandaloneImage", () => {
     expect(host.querySelector("button")?.textContent).toBe("Retry");
   });
 
+  it("preserves cached dimensions through error state and ignores superseded load events", async () => {
+    vi.useFakeTimers();
+    const baseSrc = "/local-image?path=%2Ftmp%2Fsized.png";
+    setCachedImageDims(baseSrc, 640, 360);
+
+    dispose = render(() => <StandaloneImage src={baseSrc} alt="Sized capture" />, host);
+    const frame = host.querySelector<HTMLElement>("[data-image-state]")!;
+    expect(frame.style.width).toBe("640px");
+    expect(frame.style.aspectRatio).toBe("640 / 360");
+
+    host.querySelector("img")!.dispatchEvent(new Event("error"));
+    for (const delay of IMAGE_RETRY_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+      host.querySelector("img")!.dispatchEvent(new Event("error"));
+    }
+
+    expect(frame.dataset.imageState).toBe("error");
+    expect(frame.style.width).toBe("640px");
+    expect(frame.style.aspectRatio).toBe("640 / 360");
+
+    window.dispatchEvent(new Event("online"));
+    const autoImg = host.querySelector("img")!;
+    const retryBtn = host.querySelector<HTMLButtonElement>("button")!;
+    retryBtn.click();
+    expect(retryBtn.getAttribute("aria-busy")).toBe("true");
+    expect(host.querySelector("img")).toBe(autoImg);
+
+    autoImg.dispatchEvent(new Event("error"));
+    expect(frame.dataset.imageState).toBe("error");
+    expect(host.querySelector("img")).toBeNull();
+    autoImg.dispatchEvent(new Event("load"));
+    expect(frame.dataset.imageState).toBe("error");
+    expect(host.querySelector('img[data-zoomable="true"]')).toBeNull();
+  });
+
+  it("recovers on the first reconnect when mounted offline and blocks relative /local-image on remote hosts", async () => {
+    vi.useFakeTimers();
+    const baseSrc = "/local-image?path=%2Ftmp%2Foffline-first.png";
+    const [connected, setConnected] = createSignal(false);
+
+    dispose = render(
+      () => <StandaloneImage src={baseSrc} alt="Offline mount" connected={connected()} />,
+      host,
+    );
+    host.querySelector("img")!.dispatchEvent(new Event("error"));
+    for (const delay of IMAGE_RETRY_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+      host.querySelector("img")!.dispatchEvent(new Event("error"));
+    }
+    expect(host.textContent).toContain("Couldn't load image");
+
+    setConnected(true);
+    const recoveredImg = host.querySelector("img")!;
+    expect(recoveredImg).not.toBeNull();
+    expect(recoveredImg.getAttribute("src")).toBe(`${baseSrc}&_r=4`);
+    recoveredImg.dispatchEvent(new Event("load"));
+    expect(recoveredImg.getAttribute("data-zoomable")).toBe("true");
+    dispose();
+    dispose = null;
+
+    dispose = render(
+      () => (
+        <StandaloneImage
+          src="./local-image?path=%2Ftmp%2Fsecret.png"
+          alt="Blocked relative"
+          hostId="srv_gpu"
+          readFile={null}
+        />
+      ),
+      host,
+    );
+    expect(host.querySelector("img")).toBeNull();
+    expect(host.innerHTML).not.toContain("local-image");
+  });
+
+  it("evicts a corrupt cached remote blob on decode error and recovers when the first reader connects", async () => {
+    vi.useFakeTimers();
+    let blobCount = 0;
+    const createObjectURL = vi.fn(() => `blob:remote-v${++blobCount}`);
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
+
+    const readFileImpl = vi.fn(async () => ({
+      kind: "image" as const,
+      bytes: new Uint8Array([137, 80, 78, 71]),
+      mime: "image/png",
+      size: 4,
+    }));
+    const [reader, setReader] = createSignal<RenDaemonClient["readFile"] | null>(null);
+
+    dispose = render(
+      () => (
+        <StandaloneImage
+          src="/remote/dir/repaired.png"
+          alt="Repaired"
+          hostId="srv_gpu"
+          readFile={reader()}
+        />
+      ),
+      host,
+    );
+
+    await vi.advanceTimersByTimeAsync(0);
+    for (const delay of IMAGE_RETRY_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+    }
+    expect(host.textContent).toContain("Couldn't load image");
+
+    setReader(() => readFileImpl as unknown as RenDaemonClient["readFile"]);
+    await vi.advanceTimersByTimeAsync(0);
+    const firstBlobImg = host.querySelector("img")!;
+    expect(firstBlobImg.getAttribute("src")).toBe("blob:remote-v1");
+
+    firstBlobImg.dispatchEvent(new Event("error"));
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:remote-v1");
+
+    host.querySelector<HTMLButtonElement>("button")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const secondBlobImg = host.querySelector("img")!;
+    expect(secondBlobImg.getAttribute("src")).toBe("blob:remote-v2");
+    expect(readFileImpl).toHaveBeenCalledTimes(2);
+    secondBlobImg.dispatchEvent(new Event("load"));
+    expect(secondBlobImg.getAttribute("data-zoomable")).toBe("true");
+  });
+
   it("handles remote-host loading, failure, reconnect recovery, and manual Retry without hitting /local-image", async () => {
     vi.useFakeTimers();
     const createObjectURL = vi.fn(() => "blob:remote-shot");
@@ -297,6 +422,55 @@ describe("Markdown inline images", () => {
     expect(collectLightboxGallery(recovered).items[0].src).toBe(
       `${window.location.origin}/local-image?path=%2Ftmp%2Finline.png`,
     );
+  });
+
+  it("blocks relative local-image URLs on remote markdown, preserves authored image dimensions, and blocks clicks on non-loaded linked images", async () => {
+    vi.useFakeTimers();
+    const clickBubble = vi.fn();
+    host.addEventListener("click", clickBubble);
+
+    dispose = render(
+      () => (
+        <>
+          <Markdown text="![Blocked](local-image?path=%2Ftmp%2Fsecret.png)" hostId="srv_gpu" />
+          <Markdown
+            blocks={[
+              '<p><img src="/local-image?path=%2Ftmp%2Fauthored.png" alt="Sized" width="120" height="80" decoding="async" /></p>',
+              '<p><button type="button" class="ren-file-link" data-file-path="/tmp/linked.png"><img src="/local-image?path=%2Ftmp%2Flinked.png" alt="Linked" decoding="async" /></button></p>',
+            ]}
+          />
+        </>
+      ),
+      host,
+    );
+
+    expect(host.innerHTML).not.toContain("secret.png");
+
+    const sizedImg = host.querySelector<HTMLImageElement>('img[alt="Sized"]')!;
+    expect(sizedImg.getAttribute("width")).toBe("120");
+    expect(sizedImg.getAttribute("height")).toBe("80");
+    setImageDims(sizedImg, 300, 200);
+    sizedImg.dispatchEvent(new Event("load"));
+    expect(sizedImg.style.width).toBe("");
+
+    const linkedImg = host.querySelector<HTMLImageElement>('img[alt="Linked"]')!;
+    const linkedFrame = linkedImg.closest<HTMLElement>("[data-image-state]")!;
+    linkedFrame.click();
+    expect(clickBubble).not.toHaveBeenCalled();
+
+    linkedImg.dispatchEvent(new Event("error"));
+    for (const delay of IMAGE_RETRY_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+      host.querySelector<HTMLImageElement>('img[alt="Linked"]')?.dispatchEvent(new Event("error"));
+    }
+    const linkedBtn = host.querySelector<HTMLElement>('[data-file-path="/tmp/linked.png"]')!;
+    linkedBtn.querySelector<HTMLElement>('[role="status"]')!.click();
+    expect(clickBubble).not.toHaveBeenCalled();
+
+    linkedBtn.querySelector<HTMLButtonElement>("button")!.click();
+    const retriedLinked = linkedBtn.querySelector<HTMLImageElement>('img[alt="Linked"]')!;
+    expect(retriedLinked).not.toBeNull();
+    expect(retriedLinked.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2Flinked.png&_r=4");
   });
 
   it("recovers failed remote markdown images on reconnect without hitting /local-image", async () => {

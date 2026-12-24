@@ -73,6 +73,15 @@ export function peekRemoteImage(hostId: string, path: string): string | null {
   return cache.get(remoteImageKey(hostId, path))?.url ?? null;
 }
 
+export function evictRemoteImage(hostId: string, path: string, expectedUrl?: string): void {
+  if (!hostId || !path) return;
+  const key = remoteImageKey(hostId, path);
+  const existing = cache.peek(key);
+  if (!existing) return;
+  if (expectedUrl && existing.url !== expectedUrl) return;
+  cache.delete(key);
+}
+
 export function loadRemoteImage(
   hostId: string,
   path: string,

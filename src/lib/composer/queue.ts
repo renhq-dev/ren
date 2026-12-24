@@ -1,5 +1,5 @@
 import type { RenAgentQueueItem } from "@ren/client";
-import { resolveImageSrc } from "../timeline/markdown";
+import { resolveImageSrc } from "../media/imageLoad";
 import { senderThreadKey } from "../daemon/hostRef";
 import { toThreadMessage, type ThreadMessage, type UserImageRef } from "../timeline/timeline";
 

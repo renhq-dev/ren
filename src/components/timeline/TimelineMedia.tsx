@@ -54,7 +54,7 @@ export function StandaloneImage(props: {
     contain() ? null : getCachedImageDims(image.canonicalSrc()),
   );
   const frameReserve = createMemo(() =>
-    !contain() && image.isLoading() ? imageReserveStyle(cachedDims()) : undefined,
+    !contain() && !image.isLoaded() ? imageReserveStyle(cachedDims()) : undefined,
   );
   const imgReserve = createMemo(() =>
     !contain() && image.isLoaded() ? imageReserveStyle(cachedDims()) : undefined,
@@ -84,7 +84,7 @@ export function StandaloneImage(props: {
     const el = imgEl;
     const isContain = contain();
     const canonical = image.canonicalSrc();
-    image.syncMountedImg(el, () => {
+    image.syncMountedImg(key, el, () => {
       if (!isContain) syncLoadedImageStyle(el, canonical);
     });
   });
@@ -97,7 +97,7 @@ export function StandaloneImage(props: {
       style={frameReserve()}
     >
       <Show when={image.imgMountKey()} keyed>
-        {(_mountKey) => (
+        {(mountKey) => (
           <img
             ref={(el) => {
               imgEl = el;
@@ -112,10 +112,14 @@ export function StandaloneImage(props: {
             aria-hidden={!isLoaded() ? "true" : undefined}
             decoding="async"
             onLoad={(e) => {
-              if (!contain()) syncLoadedImageStyle(e.currentTarget, image.canonicalSrc());
-              image.handleLoad();
+              const target = e.currentTarget;
+              const isContain = contain();
+              const canonical = image.canonicalSrc();
+              image.handleLoad(mountKey, () => {
+                if (!isContain) syncLoadedImageStyle(target, canonical);
+              });
             }}
-            onError={() => image.handleError()}
+            onError={() => image.handleError(mountKey)}
           />
         )}
       </Show>
@@ -185,13 +189,13 @@ export function UserImage(props: {
     const key = image.imgMountKey();
     const src = image.displaySrc();
     if (!key || !src || !imgEl) return;
-    image.syncMountedImg(imgEl);
+    image.syncMountedImg(key, imgEl);
   });
 
   return (
     <div class={styles.userImgFrame} data-image-state={image.status()}>
       <Show when={image.imgMountKey()} keyed>
-        {(_mountKey) => (
+        {(mountKey) => (
           <img
             ref={(el) => {
               imgEl = el;
@@ -204,8 +208,8 @@ export function UserImage(props: {
             data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
             aria-hidden={!isLoaded() ? "true" : undefined}
             decoding="async"
-            onLoad={() => image.handleLoad()}
-            onError={() => image.handleError()}
+            onLoad={() => image.handleLoad(mountKey)}
+            onError={() => image.handleError(mountKey)}
           />
         )}
       </Show>

@@ -86,6 +86,12 @@ describe("createContentClicks", () => {
       press('<p data-selectable="true"><img src="/a.png" data-image-state="error"></p>', "img")
         .openLightbox,
     ).not.toHaveBeenCalled();
+    expect(
+      press(
+        '<button data-file-path="/a.png"><span data-image-state="error"><span>err</span></span></button>',
+        "span span",
+      ).openLightbox,
+    ).not.toHaveBeenCalled();
     expect(press('<img src="/a.png">', "img").openLightbox).not.toHaveBeenCalled();
     expect(
       press(`<a href="https://example.com">${zoomable}</a>`, "img").openLightbox,

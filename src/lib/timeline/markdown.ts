@@ -10,18 +10,10 @@ import {
   parseFileHref,
   type FileLink,
 } from "../links";
+import { resolveImageSrc } from "../media/imageLoad";
 import { CODE_TAB } from "./segments";
 import { PENDING_LINK_HREF } from "./streamingMarkdown";
 import { formatThreadLinkLabel, parseThreadHref, THREAD_LINK_CLASS } from "../threads/threadLinks";
-
-export function resolveImageSrc(href: string, remote = false): string {
-  const file = parseFileHref(href);
-  if (file) return remote ? "" : `/local-image?path=${encodeURIComponent(file.path)}`;
-  if (isLocalPath(href)) {
-    return remote ? "" : `/local-image?path=${encodeURIComponent(href)}`;
-  }
-  return remote && isAbsoluteFsPath(href) ? "" : href;
-}
 
 let renderRemoteImages = false;
 
@@ -37,7 +29,10 @@ renderer.image = ({ href, title, text }) => {
   if (renderRemoteImages && file) {
     return `<img data-remote-image-path="${escapeAttr(file.path)}" alt="${altAttr}"${titleAttr} decoding="async" />`;
   }
-  const src = resolveImageSrc(href);
+  const src = resolveImageSrc(href, renderRemoteImages);
+  if (!src) {
+    return `<img alt="${altAttr}"${titleAttr} decoding="async" />`;
+  }
   return `<img src="${escapeAttr(src)}" alt="${altAttr}"${titleAttr} decoding="async" />`;
 };
 

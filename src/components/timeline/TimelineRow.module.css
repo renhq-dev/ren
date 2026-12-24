@@ -265,8 +265,22 @@
 }
 
 .standaloneFrame[data-image-state="error"]:not(.containFrame) {
-  width: min(360px, 100%);
   background: transparent;
+}
+
+.standaloneFrame[data-image-state="error"]:not([data-sized="true"]):not(.containFrame) {
+  width: min(360px, 100%);
+}
+
+.standaloneFrame[data-image-state="error"][data-sized="true"]:not(.containFrame) {
+  display: flex;
+  min-width: min(220px, 100%);
+  min-height: 140px;
+}
+
+.standaloneFrame[data-image-state="error"][data-sized="true"]:not(.containFrame) .imageError {
+  height: 100%;
+  min-height: 0;
 }
 
 .standaloneImg {

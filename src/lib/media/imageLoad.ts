@@ -1,9 +1,9 @@
-import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { RenDaemonClient } from "../daemon/daemon";
-import { fileBaseName } from "../links";
+import { fileBaseName, isAbsoluteFsPath, isLocalPath, parseFileHref } from "../links";
 import { onWake, type WakeSource } from "../platform/wake";
-import { resolveImageSrc } from "../timeline/markdown";
 import {
+  evictRemoteImage,
   extractLocalMediaPath,
   loadRemoteImage,
   peekRemoteImage,
@@ -47,29 +47,46 @@ function defaultPageOrigin(): string | null {
   return location.origin;
 }
 
+function defaultPageHref(): string {
+  if (typeof location !== "undefined" && location.href && /^https?:\/\//i.test(location.href)) {
+    return location.href;
+  }
+  return "http://ren.local/";
+}
+
 function parseLocalImageUrl(
   src: string,
-  origin: string | null = defaultPageOrigin(),
+  origin?: string | null,
 ): { url: URL; relative: boolean } | null {
-  if (!src) return null;
-  if (
-    src === "/local-image" ||
-    src.startsWith("/local-image?") ||
-    src.startsWith("/local-image#")
-  ) {
+  const trimmed = src.trim();
+  if (!trimmed) return null;
+  if (/^(?:data|blob|file|javascript|mailto):/i.test(trimmed)) return null;
+  const isAbsoluteHttp = /^https?:\/\//i.test(trimmed);
+  const isProtocolRelative = trimmed.startsWith("//");
+  if (isAbsoluteHttp || isProtocolRelative) {
+    const resolvedOrigin = origin !== undefined ? origin : defaultPageOrigin();
+    if (!resolvedOrigin) return null;
     try {
-      return { url: new URL(src, "http://ren.local"), relative: true };
+      const base = resolvedOrigin.endsWith("/") ? resolvedOrigin : `${resolvedOrigin}/`;
+      const url = new URL(trimmed, base);
+      if (url.pathname !== "/local-image") return null;
+      if (url.origin !== new URL(base).origin) return null;
+      return { url, relative: false };
     } catch {
       return null;
     }
   }
-  if (!/^https?:\/\//i.test(src)) return null;
   try {
-    const url = new URL(src);
-    if (url.pathname !== "/local-image") return null;
-    if (origin && url.origin !== origin) return null;
-    if (!origin) return null;
-    return { url, relative: false };
+    const base =
+      origin && /^https?:\/\//i.test(origin)
+        ? origin.endsWith("/")
+          ? origin
+          : `${origin}/`
+        : defaultPageHref();
+    const baseUrl = new URL(base);
+    const url = new URL(trimmed, baseUrl);
+    if (url.origin !== baseUrl.origin || url.pathname !== "/local-image") return null;
+    return { url, relative: true };
   } catch {
     return null;
   }
@@ -77,6 +94,16 @@ function parseLocalImageUrl(
 
 export function isLocalImageUrl(src: string, origin?: string | null): boolean {
   return parseLocalImageUrl(src, origin) !== null;
+}
+
+export function resolveImageSrc(href: string, remote = false): string {
+  const file = parseFileHref(href);
+  if (file) return remote ? "" : `/local-image?path=${encodeURIComponent(file.path)}`;
+  if (isLocalPath(href)) {
+    return remote ? "" : `/local-image?path=${encodeURIComponent(href)}`;
+  }
+  if (remote && (isAbsoluteFsPath(href) || isLocalImageUrl(href))) return "";
+  return href;
 }
 
 export function withImageRetryParam(src: string, attempt: number, origin?: string | null): string {
@@ -273,6 +300,15 @@ export function createImageLoadController(
       if (current.retryKind === "manual") return;
       stopTimer();
       ensureWake();
+      if (current.retryKind === "auto") {
+        emit({
+          status: "error",
+          attempt: current.attempt,
+          reloadKey: current.reloadKey,
+          retryKind: "manual",
+        });
+        return;
+      }
       emit({
         status: "error",
         attempt: current.attempt + 1,
@@ -450,8 +486,8 @@ export function createImageLoad(input: CreateImageLoadInput) {
   createEffect(
     on(
       hasReader,
-      (ready, prev) => {
-        if (ready && prev === false) ctrl.onReconnect();
+      (ready) => {
+        if (ready) ctrl.onReconnect();
       },
       { defer: true },
     ),
@@ -461,8 +497,8 @@ export function createImageLoad(input: CreateImageLoadInput) {
   createEffect(
     on(
       isConnected,
-      (online, prev) => {
-        if (online && prev === false) ctrl.onReconnect();
+      (online) => {
+        if (online) ctrl.onReconnect();
       },
       { defer: true },
     ),
@@ -485,26 +521,42 @@ export function createImageLoad(input: CreateImageLoadInput) {
     return `${sourceKey()}\0${s.reloadKey}`;
   });
 
-  const handleLoad = (syncCached?: () => void) => {
+  const isCurrentMount = (mountKey: string) => untrack(imgMountKey) === mountKey;
+
+  const handleLoad = (mountKey: string, syncCached?: () => void) => {
+    if (!isCurrentMount(mountKey)) return;
     syncCached?.();
     ctrl.onLoad();
     setReveal((phase) => (phase === "pending" ? "fade" : phase));
   };
 
-  const handleError = () => {
-    if (isRemote()) setBlobSrc(null);
+  const handleError = (mountKey: string) => {
+    if (!isCurrentMount(mountKey)) return;
+    if (untrack(isRemote)) {
+      const host = untrack(hostId);
+      const path = untrack(remotePath);
+      const failedUrl = untrack(blobSrc);
+      if (host && path && failedUrl) {
+        evictRemoteImage(host, path, failedUrl);
+      }
+      setBlobSrc(null);
+    }
     ctrl.onError();
   };
 
-  const syncMountedImg = (img: HTMLImageElement | undefined, syncCached?: () => void) => {
-    if (!img || !img.getAttribute("src")) return;
+  const syncMountedImg = (
+    mountKey: string,
+    img: HTMLImageElement | undefined,
+    syncCached?: () => void,
+  ) => {
+    if (!isCurrentMount(mountKey) || !img || !img.getAttribute("src")) return;
     if (!img.complete) return;
     if (img.naturalWidth > 0) {
       syncCached?.();
       ctrl.onLoad();
       setReveal("shown");
     } else {
-      handleError();
+      handleError(mountKey);
     }
   };
 

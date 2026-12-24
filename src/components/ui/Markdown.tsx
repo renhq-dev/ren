@@ -67,10 +67,32 @@ function syncInlineLoadedStyle(img: HTMLImageElement, src: string) {
   img.style.aspectRatio = next ? next["aspect-ratio"] : "";
 }
 
+function parseDimensionAttr(value: string | undefined): number | null {
+  if (!value) return null;
+  const match = /^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/i.exec(value);
+  if (!match) return null;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function authoredReserveStyle(
+  width: string | undefined,
+  height: string | undefined,
+): Record<string, string> | undefined {
+  const w = parseDimensionAttr(width);
+  const h = parseDimensionAttr(height);
+  if (w && h) return { width: `${w}px`, "aspect-ratio": `${w} / ${h}` };
+  if (w) return { width: `${w}px` };
+  if (h) return { height: `${h}px` };
+  return undefined;
+}
+
 function InlineMarkdownImage(props: {
   src: string;
   remotePath: string | null;
   alt: string;
+  width?: string;
+  height?: string;
   hostId: () => string | null | undefined;
   readFile: () => RenDaemonClient["readFile"] | null | undefined;
   connected: () => boolean;
@@ -82,12 +104,21 @@ function InlineMarkdownImage(props: {
     readFile: () => props.readFile(),
     connected: () => props.connected(),
   });
-  const cachedDims = createMemo(() => getCachedImageDims(image.canonicalSrc()));
-  const frameReserve = createMemo(() =>
-    image.isLoading() ? inlineReserveStyle(cachedDims()) : undefined,
+  const hasAuthoredSize = createMemo(() => Boolean(props.width || props.height));
+  const authoredReserve = createMemo(() => authoredReserveStyle(props.width, props.height));
+  const cachedDims = createMemo(() =>
+    hasAuthoredSize() ? null : getCachedImageDims(image.canonicalSrc()),
   );
+  const hasExactReserve = createMemo(() =>
+    Boolean(cachedDims() || (parseDimensionAttr(props.width) && parseDimensionAttr(props.height))),
+  );
+  const frameReserve = createMemo(() => {
+    if (image.isLoaded()) return undefined;
+    if (hasAuthoredSize()) return authoredReserve();
+    return inlineReserveStyle(cachedDims());
+  });
   const imgReserve = createMemo(() =>
-    image.isLoaded() ? inlineReserveStyle(cachedDims()) : undefined,
+    !hasAuthoredSize() && image.isLoaded() ? inlineReserveStyle(cachedDims()) : undefined,
   );
   const errorDetail = createMemo(() =>
     imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
@@ -106,25 +137,37 @@ function InlineMarkdownImage(props: {
     const src = image.displaySrc();
     if (!key || !src || !imgEl) return;
     const el = imgEl;
+    const authored = hasAuthoredSize();
     const canonical = image.canonicalSrc();
-    image.syncMountedImg(el, () => syncInlineLoadedStyle(el, canonical));
+    image.syncMountedImg(key, el, () => {
+      if (!authored) syncInlineLoadedStyle(el, canonical);
+    });
   });
 
   return (
     <span
       class={styles.inlineImageFrame}
       data-image-state={image.status()}
-      data-sized={cachedDims() ? "true" : undefined}
+      data-sized={hasExactReserve() ? "true" : undefined}
       style={frameReserve()}
+      on:click={(e) => {
+        if (isLoaded()) return;
+        const innerButton = (e.target as Element | null)?.closest("button");
+        if (innerButton && e.currentTarget.contains(innerButton)) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
     >
       <Show when={image.imgMountKey()} keyed>
-        {(_mountKey) => (
+        {(mountKey) => (
           <img
             ref={(el) => {
               imgEl = el;
             }}
             src={image.displaySrc() || undefined}
             alt={props.alt}
+            width={props.width}
+            height={props.height}
             class={imgClass()}
             style={imgReserve()}
             data-remote-image-path={props.remotePath ?? undefined}
@@ -134,10 +177,14 @@ function InlineMarkdownImage(props: {
             aria-hidden={!isLoaded() ? "true" : undefined}
             decoding="async"
             onLoad={(e) => {
-              syncInlineLoadedStyle(e.currentTarget, image.canonicalSrc());
-              image.handleLoad();
+              const target = e.currentTarget;
+              const authored = hasAuthoredSize();
+              const canonical = image.canonicalSrc();
+              image.handleLoad(mountKey, () => {
+                if (!authored) syncInlineLoadedStyle(target, canonical);
+              });
             }}
-            onError={() => image.handleError()}
+            onError={() => image.handleError(mountKey)}
           />
         )}
       </Show>
@@ -219,7 +266,9 @@ function createMarkdownImages(
       const remotePath = img.dataset.remoteImagePath || null;
       if (!srcAttr && !remotePath) continue;
       const alt = img.getAttribute("alt") ?? "";
-      const sig = `${srcAttr}\0${remotePath ?? ""}\0${alt}`;
+      const widthAttr = img.getAttribute("width") ?? "";
+      const heightAttr = img.getAttribute("height") ?? "";
+      const sig = `${srcAttr}\0${remotePath ?? ""}\0${alt}\0${widthAttr}\0${heightAttr}`;
       const reused = detachedBySig.get(sig)?.shift();
       if (reused) {
         img.replaceWith(reused.host);
@@ -235,6 +284,8 @@ function createMarkdownImages(
             src={srcAttr}
             remotePath={remotePath}
             alt={alt}
+            width={widthAttr || undefined}
+            height={heightAttr || undefined}
             hostId={hostId}
             readFile={readFile}
             connected={connected}

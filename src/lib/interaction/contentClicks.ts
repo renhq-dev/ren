@@ -27,7 +27,9 @@ export function createContentClicks(options: ContentClicksOptions) {
   };
 
   const openFile = (e: MouseEvent): boolean => {
-    const chip = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-file-path]");
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-image-state]:not([data-image-state="loaded"])')) return false;
+    const chip = target?.closest<HTMLElement>("[data-file-path]");
     const filePath = chip?.dataset.filePath;
     if (!filePath) return false;
     e.preventDefault();

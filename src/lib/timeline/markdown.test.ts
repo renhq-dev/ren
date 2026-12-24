@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { marked } from "marked";
+import { resolveImageSrc } from "../media/imageLoad";
 import {
   clearMarkdownCache,
   MARKDOWN_CACHE_MAX_BYTES,
@@ -8,7 +9,6 @@ import {
   renderMarkdown,
   renderMarkdownBlocks,
   renderStreamingMarkdownBlocks,
-  resolveImageSrc,
   trimMarkdownCache,
   type StreamingMarkdownState,
 } from "./markdown";

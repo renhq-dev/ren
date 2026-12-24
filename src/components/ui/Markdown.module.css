@@ -415,8 +415,22 @@
 }
 
 .inlineImageFrame[data-image-state="error"] {
-  width: min(360px, 100%);
   background: transparent;
+}
+
+.inlineImageFrame[data-image-state="error"]:not([data-sized="true"]) {
+  width: min(360px, 100%);
+}
+
+.inlineImageFrame[data-image-state="error"][data-sized="true"] {
+  display: flex;
+  min-width: min(220px, 100%);
+  min-height: 140px;
+}
+
+.inlineImageFrame[data-image-state="error"][data-sized="true"] .inlineImageError {
+  height: 100%;
+  min-height: 0;
 }
 
 .prose .inlineImg {
