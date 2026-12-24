@@ -533,12 +533,18 @@ export function Timeline(props: TimelineProps) {
     if (embedded) return undefined;
     return props.searchOpen ? "calc(var(--bar-inset, 0px) + 52px)" : "var(--bar-inset, 0px)";
   });
+  const timelineClearance = createMemo(() =>
+    embedded
+      ? props.bottomInset > 0
+        ? `calc(${props.bottomInset}px + var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))`
+        : "calc(var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))"
+      : `max(84px, calc(${props.bottomInset}px + var(--timeline-tail-gap) - var(--composer-lift, 0px)))`,
+  );
 
   return (
     <div
       class={styles.wrap}
       data-offstage={props.offstage ? "" : undefined}
-      style={{ "--canvas-top-inset": canvasTopInset() }}
       data-context-scope=""
       data-host-id={hostId() ?? ""}
     >
@@ -550,6 +556,7 @@ export function Timeline(props: TimelineProps) {
           <MessagePane
             canvas={!embedded}
             class={stateClass}
+            topInset={canvasTopInset()}
             bottomInset={props.bottomInset}
             icon={<WifiOff size={18} strokeWidth={1.85} aria-hidden="true" />}
             title={offline()}
@@ -562,6 +569,7 @@ export function Timeline(props: TimelineProps) {
         <LoadingPane
           canvas={!embedded}
           class={stateClass}
+          topInset={canvasTopInset()}
           bottomInset={props.bottomInset}
           shown={loadingSlow()}
           slow={loadingStalled()}
@@ -574,6 +582,7 @@ export function Timeline(props: TimelineProps) {
           <MessagePane
             canvas={!embedded}
             class={stateClass}
+            topInset={canvasTopInset()}
             bottomInset={props.bottomInset}
             error
             title="Couldn't load thread"
@@ -588,6 +597,7 @@ export function Timeline(props: TimelineProps) {
         <MessagePane
           canvas={!embedded}
           class={stateClass}
+          topInset={canvasTopInset()}
           bottomInset={props.bottomInset}
           title="No messages yet"
         />
@@ -668,13 +678,6 @@ export function Timeline(props: TimelineProps) {
       <div
         class={`${styles.scroll} ${!viewport.stickToBottom() ? styles.scrollAnchored : ""}`}
         data-timeline-scroll=""
-        style={{
-          "--timeline-clearance": embedded
-            ? props.bottomInset > 0
-              ? `calc(${props.bottomInset}px + var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))`
-              : "calc(var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))"
-            : `max(84px, calc(${props.bottomInset}px + var(--timeline-tail-gap) - var(--composer-lift, 0px)))`,
-        }}
         ref={(el) => {
           scrollEl = el;
         }}
@@ -763,7 +766,11 @@ export function Timeline(props: TimelineProps) {
 
           <div class={styles.workingSlot} data-slot={workingSlotState()} aria-hidden="true" />
         </div>
-        <div class={styles.clearance} aria-hidden="true" />
+        <div
+          class={styles.clearance}
+          style={{ "--timeline-clearance": timelineClearance() }}
+          aria-hidden="true"
+        />
       </div>
 
       <LinkPreview root={() => scrollEl} />

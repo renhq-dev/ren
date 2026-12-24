@@ -73,13 +73,22 @@ export function DelayedSpinner(props: DelayedSpinnerProps) {
   );
 }
 
-function canvasStyle(opts: { canvas?: boolean; bottomInset?: number }) {
-  return opts.canvas ? { "--canvas-bottom-inset": `${opts.bottomInset ?? 0}px` } : undefined;
+function canvasStyle(opts: {
+  canvas?: boolean;
+  topInset?: string;
+  bottomInset?: number;
+}): JSX.CSSProperties | undefined {
+  if (!opts.canvas) return undefined;
+  return {
+    ...(opts.topInset ? { "--canvas-top-inset": opts.topInset } : {}),
+    "--canvas-bottom-inset": `${opts.bottomInset ?? 0}px`,
+  };
 }
 
 interface LoadingPaneProps {
   label: string;
   canvas?: boolean;
+  topInset?: string;
   bottomInset?: number;
   shown?: boolean;
   slow?: boolean;
@@ -131,6 +140,7 @@ interface MessagePaneProps {
   icon?: JSX.Element;
   error?: boolean;
   canvas?: boolean;
+  topInset?: string;
   bottomInset?: number;
   class?: string;
   children?: JSX.Element;

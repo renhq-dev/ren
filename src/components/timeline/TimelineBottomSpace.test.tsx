@@ -93,6 +93,7 @@ function mount(opts: {
   optimistic?: ReturnType<typeof createOptimisticStore>;
   onReadyChange?: (id: string | null) => void;
   connState?: () => DaemonConnState;
+  hostOffline?: () => string | null;
   onFork?: () => Promise<void>;
   searchOpen?: () => boolean;
   handleRef?: (handle: TimelineHandle | null) => void;
@@ -108,6 +109,7 @@ function mount(opts: {
         optimistic={opts.optimistic}
         onReadyChange={opts.onReadyChange}
         connState={opts.connState ? opts.connState() : "connected"}
+        hostOffline={opts.hostOffline?.() ?? null}
         bottomInset={opts.bottomInset ? opts.bottomInset() : 108}
         searchOpen={opts.searchOpen?.() ?? false}
         handleRef={opts.handleRef}
@@ -178,13 +180,26 @@ describe("Timeline bottom space and node stability", () => {
   it("applies dock clearance, renders dedicated bottom TurnStatusRow, keeps workingSlot 2-state, and updates aria-live without timer", async () => {
     const [status, setStatus] = createSignal<RenAgent["status"]>("running");
     const [waiting, setWaiting] = createSignal<WaitingActivity | null>(null);
+    const [bottomInset, setBottomInset] = createSignal(108);
     const client = makeClient(() => [{ type: "user_message", text: "Hello", messageId: "u1" }]);
-    mount({ client, status, waiting });
+    mount({ client, status, waiting, bottomInset });
 
-    const scroll = await vi.waitFor(() =>
-      host.querySelector<HTMLElement>("[style*='--timeline-clearance']")!,
+    const scroll = host.querySelector<HTMLElement>("[data-timeline-scroll]")!;
+    const clearance = await vi.waitFor(() => {
+      const el = scroll.querySelector<HTMLElement>(":scope > [aria-hidden='true']");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(scroll.style.getPropertyValue("--timeline-clearance")).toBe("");
+    expect(clearance).not.toBe(scroll);
+    expect(clearance.style.getPropertyValue("--timeline-clearance")).toBe(
+      "max(84px, calc(108px + var(--timeline-tail-gap) - var(--composer-lift, 0px)))",
     );
-    expect(scroll.style.getPropertyValue("--timeline-clearance")).toContain("108px");
+    setBottomInset(164);
+    expect(scroll.style.getPropertyValue("--timeline-clearance")).toBe("");
+    expect(clearance.style.getPropertyValue("--timeline-clearance")).toBe(
+      "max(84px, calc(164px + var(--timeline-tail-gap) - var(--composer-lift, 0px)))",
+    );
     const live = host.querySelector<HTMLElement>("[aria-live='polite']")!;
     expect(live.closest("[data-working-status]")).toBeNull();
 
@@ -227,6 +242,7 @@ describe("Timeline bottom space and node stability", () => {
 
   it("centers empty states below the top bar and open search on the main stage, and in the whole frame when embedded", async () => {
     const [searchOpen, setSearchOpen] = createSignal(false);
+    const [bottomInset, setBottomInset] = createSignal(108);
     const client = makeClient(() => []);
     const emptyState = () =>
       vi.waitFor(() => {
@@ -236,25 +252,110 @@ describe("Timeline bottom space and node stability", () => {
         expect(title).toBeDefined();
         return title!.parentElement!;
       });
-    const topInset = () =>
+    const wrapTopInset = () =>
       host
         .querySelector<HTMLElement>("[data-context-scope]")!
         .style.getPropertyValue("--canvas-top-inset");
 
     mount({ client, searchOpen });
-    expect((await emptyState()).style.getPropertyValue("--canvas-bottom-inset")).toBe("108px");
-    const closedInset = topInset();
-    expect(closedInset).toContain("--bar-inset");
+    const pane = await emptyState();
+    expect(pane.style.getPropertyValue("--canvas-bottom-inset")).toBe("108px");
+    expect(wrapTopInset()).toBe("");
+    expect(pane.style.getPropertyValue("--canvas-top-inset")).toBe("var(--bar-inset, 0px)");
     setSearchOpen(true);
-    expect(topInset()).toContain("--bar-inset");
-    expect(topInset()).not.toBe(closedInset);
+    expect(wrapTopInset()).toBe("");
+    expect(pane.style.getPropertyValue("--canvas-top-inset")).toBe(
+      "calc(var(--bar-inset, 0px) + 52px)",
+    );
     setSearchOpen(false);
-    expect(topInset()).toBe(closedInset);
+    expect(wrapTopInset()).toBe("");
+    expect(pane.style.getPropertyValue("--canvas-top-inset")).toBe("var(--bar-inset, 0px)");
     dispose!();
+    dispose = null;
 
-    mount({ client, embedded: true });
-    expect((await emptyState()).style.getPropertyValue("--canvas-bottom-inset")).toBe("");
-    expect(topInset()).toBe("");
+    mount({ client, embedded: true, bottomInset });
+    const embeddedPane = await emptyState();
+    expect(wrapTopInset()).toBe("");
+    expect(embeddedPane.style.getPropertyValue("--canvas-bottom-inset")).toBe("");
+    expect(embeddedPane.style.getPropertyValue("--canvas-top-inset")).toBe("");
+    const embeddedScroll = host.querySelector<HTMLElement>("[data-timeline-scroll]")!;
+    const embeddedClearance = embeddedScroll.querySelector<HTMLElement>(
+      ":scope > [aria-hidden='true']",
+    )!;
+    expect(embeddedClearance).not.toBeNull();
+    expect(embeddedScroll.style.getPropertyValue("--timeline-clearance")).toBe("");
+    expect(embeddedClearance.style.getPropertyValue("--timeline-clearance")).toBe(
+      "calc(108px + var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))",
+    );
+    setBottomInset(0);
+    expect(embeddedClearance.style.getPropertyValue("--timeline-clearance")).toBe(
+      "calc(var(--timeline-tail-gap) + var(--peek-safe-bottom, 0px))",
+    );
+  });
+
+  it("scopes --canvas-top-inset to offline, loading, and error canvas panes instead of .wrap", async () => {
+    const [searchOpen, setSearchOpen] = createSignal(false);
+    const [hostOffline, setHostOffline] = createSignal<string | null>("Host offline");
+    let rejectRefetch!: (err: Error) => void;
+    const client = {
+      agents: {
+        ref: () => ({
+          timeline: {
+            subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
+            refetch: () =>
+              new Promise((_resolve, reject) => {
+                rejectRefetch = reject;
+              }),
+          },
+        }),
+      },
+    } as unknown as RenDaemonClient;
+    const wrapTopInset = () =>
+      host
+        .querySelector<HTMLElement>("[data-context-scope]")!
+        .style.getPropertyValue("--canvas-top-inset");
+
+    mount({ client, searchOpen, hostOffline });
+    const offlinePane = await vi.waitFor(() => {
+      const title = [...host.querySelectorAll("p")].find((el) => el.textContent === "Host offline");
+      expect(title).toBeDefined();
+      return title!.parentElement!;
+    });
+    expect(wrapTopInset()).toBe("");
+    expect(offlinePane.style.getPropertyValue("--canvas-top-inset")).toBe("var(--bar-inset, 0px)");
+    setSearchOpen(true);
+    expect(wrapTopInset()).toBe("");
+    expect(offlinePane.style.getPropertyValue("--canvas-top-inset")).toBe(
+      "calc(var(--bar-inset, 0px) + 52px)",
+    );
+
+    setHostOffline(null);
+    const loadingPane = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLElement>('[aria-busy="true"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(wrapTopInset()).toBe("");
+    expect(loadingPane.style.getPropertyValue("--canvas-top-inset")).toBe(
+      "calc(var(--bar-inset, 0px) + 52px)",
+    );
+    setSearchOpen(false);
+    expect(loadingPane.style.getPropertyValue("--canvas-top-inset")).toBe("var(--bar-inset, 0px)");
+
+    rejectRefetch(new Error("Load failed"));
+    const errorPane = await vi.waitFor(() => {
+      const title = [...host.querySelectorAll("p")].find(
+        (el) => el.textContent === "Couldn't load thread",
+      );
+      expect(title).toBeDefined();
+      return title!.parentElement!;
+    });
+    expect(wrapTopInset()).toBe("");
+    expect(errorPane.style.getPropertyValue("--canvas-top-inset")).toBe("var(--bar-inset, 0px)");
+    setSearchOpen(true);
+    expect(errorPane.style.getPropertyValue("--canvas-top-inset")).toBe(
+      "calc(var(--bar-inset, 0px) + 52px)",
+    );
   });
 
   it("keeps the exact same TurnStatusRow DOM node across ackSend, server user echo, and first tool call", async () => {
