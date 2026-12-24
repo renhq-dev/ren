@@ -595,22 +595,28 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const hostRail = () => (
     <Show when={props.hostPicker}>
-      {(hostPicker) => (
-        <div class={styles.hostRail} data-host-picker="">
-          <Tabs
-            variant="rail"
-            stretch
-            scrollable
-            aria-label="Host"
-            items={hostPicker().options.map((opt) => ({ id: opt.value, label: opt.label }))}
-            value={hostPicker().value}
-            onChange={(value) => {
-              changeQuery("");
-              hostPicker().onChange(value);
-            }}
-          />
-        </div>
-      )}
+      {(hostPicker) => {
+        const options = createMemo(() => hostPicker().options);
+        const items = createMemo(() =>
+          options().map((opt) => ({ id: opt.value, label: opt.label })),
+        );
+        return (
+          <div class={styles.hostRail} data-host-picker="">
+            <Tabs
+              variant="rail"
+              stretch
+              scrollable
+              aria-label="Host"
+              items={items()}
+              value={hostPicker().value}
+              onChange={(value) => {
+                changeQuery("");
+                hostPicker().onChange(value);
+              }}
+            />
+          </div>
+        );
+      }}
     </Show>
   );
 

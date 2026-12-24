@@ -54,8 +54,17 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        resolve: { alias: [{ find: /^solid-js$/, replacement: "solid-js/dist/solid.js" }] },
-        test: { name: "node", include: ["{src,server,scripts}/**/*.test.ts"] },
+        resolve: {
+          alias: [
+            { find: /^solid-js$/, replacement: "solid-js/dist/solid.js" },
+            { find: /^solid-js\/store$/, replacement: "solid-js/store/dist/store.js" },
+          ],
+        },
+        test: {
+          name: "node",
+          include: ["{src,server,scripts}/**/*.test.ts"],
+          server: { deps: { inline: [/solid-js/] } },
+        },
       },
       {
         extends: true,

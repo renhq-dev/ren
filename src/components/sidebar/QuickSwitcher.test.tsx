@@ -84,6 +84,95 @@ describe("QuickSwitcher keys", () => {
     expect(document.activeElement).toBe(input);
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
+
+  it("updates only the leaving and entering rows when moving active selection", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const statusReads = new Map<string, number>();
+    const trackedThread = (id: string, title: string): QuickSwitcherItem => {
+      const item = thread(id, id, null, title);
+      Object.defineProperty(item, "status", {
+        enumerable: true,
+        get() {
+          statusReads.set(id, (statusReads.get(id) ?? 0) + 1);
+          return "idle";
+        },
+      });
+      return item;
+    };
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open
+          isMobile={false}
+          items={[
+            trackedThread("a", "Alpha"),
+            trackedThread("b", "Beta"),
+            trackedThread("c", "Charlie"),
+            trackedThread("d", "Delta"),
+            trackedThread("e", "Echo"),
+          ]}
+          currentThreadId={null}
+          history={{
+            client: null,
+            onResume: async () => "",
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={() => {}}
+          onSelect={() => {}}
+        />
+      ),
+      document.body,
+    );
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    statusReads.clear();
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect([...statusReads.keys()].sort()).toEqual(["a", "b"]);
+
+    statusReads.clear();
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect([...statusReads.keys()].sort()).toEqual(["b", "c"]);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it("freezes the rendered list during exit even when items clears on close", () => {
+    vi.useFakeTimers();
+    Element.prototype.scrollIntoView = vi.fn();
+    const [open, setOpen] = createSignal(true);
+    const sourceItems = [thread("a", "one", null, "Alpha"), thread("b", "two", null, "Beta")];
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open={open()}
+          isMobile={false}
+          items={open() ? sourceItems : []}
+          currentThreadId={null}
+          history={{
+            client: null,
+            onResume: async () => "",
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={() => setOpen(false)}
+          onSelect={() => {}}
+        />
+      ),
+      document.body,
+    );
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(2);
+    setOpen(false);
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(2);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
 });
 
 describe("QuickSwitcher search", () => {

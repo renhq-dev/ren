@@ -121,8 +121,9 @@ export function AppOverlays(props: AppOverlaysProps) {
   const primaryConnected = createMemo(() => daemon.connState() === "connected");
   const selectedCwd = createMemo(() => props.selectedThread()?.cwd ?? null);
   const reconnecting = createMemo(() => daemon.connState() === "reconnecting");
-  const quickSwitcherItems = createMemo(() =>
-    buildQuickSwitcherItems({
+  const quickSwitcherItems = createMemo(() => {
+    if (!overlays.quickSwitcherOpen()) return [];
+    return buildQuickSwitcherItems({
       sections: navigation.sidebarSections(),
       threadFolders: newThread.effectiveSidebarState().agentFolders,
       catalog: newThread.primaryCatalog(),
@@ -150,8 +151,8 @@ export function AppOverlays(props: AppOverlaysProps) {
       })),
       hasRightSidebarContent: Boolean(props.readyThread()) || locationGit.draft() !== null,
       hasGit: locationGit.hasGit(),
-    }),
-  );
+    });
+  });
   const runSwitcherItem = (item: QuickSwitcherItem, byKeyboard = false) => {
     if (item.kind === "thread") {
       navigation.selectThread(item.threadId, true);

@@ -47,7 +47,7 @@ export interface TerminalRemoteHost {
   hostId: string;
   hostLabel: string;
   client: RenDaemonClient;
-  locationSources: Omit<LocationSources, "scopeCwd">;
+  locationSources: Accessor<Omit<LocationSources, "scopeCwd">>;
 }
 
 export type TerminalsStore = ReturnType<typeof createTerminalsStore>;
@@ -224,7 +224,7 @@ export function createTerminalsStore(options: {
 
   const client = createMemo(() => (options.connState() === "connected" ? options.client() : null));
   const connected = () => client() !== null;
-  const remoteHosts = () => (connected() ? options.remoteHosts() : []);
+  const remoteHosts = createMemo(() => (connected() ? options.remoteHosts() : []));
   const terminals = createMemo<readonly TerminalInfo[]>(() => {
     const local = primaryTerminals();
     const listed = remoteHosts();
@@ -269,7 +269,9 @@ export function createTerminalsStore(options: {
   const locationSourcesForHost = (hostId: string | null): Omit<LocationSources, "scopeCwd"> => {
     if (!hostId) return options.locationSources();
     return (
-      remoteHosts().find((p) => p.hostId === hostId)?.locationSources ?? {
+      remoteHosts()
+        .find((p) => p.hostId === hostId)
+        ?.locationSources() ?? {
         locations: [],
         projects: [],
       }
@@ -403,7 +405,6 @@ export function createTerminalsStore(options: {
 
   createEffect(() => {
     const currentRemoteHosts = remoteHosts();
-    const primaryId = options.primaryHostId();
     const wanted = new Map(currentRemoteHosts.map((remoteHost) => [remoteHost.hostId, remoteHost]));
     for (const hostId of remoteSubs.keys()) {
       const next = wanted.get(hostId);
@@ -416,6 +417,7 @@ export function createTerminalsStore(options: {
       let alive = true;
       const applyRemote = (list: TerminalList) => {
         if (!alive) return;
+        const primaryId = untrack(options.primaryHostId);
         const scoped = list.terminals.map((terminal) =>
           scopeRemoteTerminal(terminal, remoteHost.hostId, primaryId),
         );

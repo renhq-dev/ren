@@ -1,9 +1,11 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { batch, createRenderEffect, createRoot, createSignal } from "solid-js";
+import type { RenProject, RenWorkspace } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HarnessSubagentInfo } from "../daemon/daemon";
+import type { HarnessSubagentInfo, RenDaemonClient } from "../daemon/daemon";
+import type { PeerChannel } from "../daemon/hostPool";
 import { createThreadDialogs } from "./threadDialogs";
 import { stubFrames } from "../../test/domStubs";
-import { fakeDaemon } from "../../test/fakeDaemon";
+import { fakeDaemon, fakeHostPool } from "../../test/fakeDaemon";
 
 const mkSub = (id: string, title = id): HarnessSubagentInfo => ({
   id,
@@ -136,6 +138,98 @@ describe("createThreadDialogs", () => {
 
     ctx.threadDialogs.openTerminal(null, null, false);
     expect(ctx.threadDialogs.terminalMotion()).toBeUndefined();
+    ctx.dispose();
+  });
+
+  it("does not rebuild terminals or re-subscribe remote hosts when locations or projects change", () => {
+    const observePrimary = vi.fn(() => ({
+      subscribe: () => () => {},
+      release: async () => {},
+    }));
+    const observePeer = vi.fn(() => ({
+      subscribe: () => () => {},
+      release: async () => {},
+    }));
+    const primaryClient = {
+      admin: { getLastServerInfoMessage: () => ({ homeDir: "/home/me" }) },
+      observeTerminals: observePrimary,
+    } as unknown as RenDaemonClient;
+    const peerClient = {
+      admin: { getLastServerInfoMessage: () => ({ homeDir: "/srv/me" }) },
+      observeTerminals: observePeer,
+    } as unknown as RenDaemonClient;
+
+    const ctx = createRoot((dispose) => {
+      const [locations, setLocations] = createSignal<RenWorkspace[]>([]);
+      const [projects, setProjects] = createSignal<RenProject[]>([]);
+      const peerChannel = {
+        hostId: "srv_gpu",
+        client: peerClient,
+        projects,
+      } as unknown as PeerChannel;
+      const daemon = fakeDaemon({
+        connState: () => "connected",
+        locations,
+        getClientForHost: (hostId) => (hostId === "srv_gpu" ? peerClient : primaryClient),
+        hostPool: fakeHostPool({
+          connectedChannels: () => [peerChannel],
+          hostLabelFor: (id) => (id === "srv_gpu" ? "GPU Box" : "Mac"),
+          multiHost: () => true,
+        }),
+      });
+      const threadDialogs = createThreadDialogs({
+        daemon,
+        newThread: {
+          newThreadOpen: () => false,
+          location: () => null,
+          catalog: () => ({}) as never,
+        },
+        readyThread: () => null,
+        readyThreadId: () => undefined,
+        threadLocation: () => null,
+        harnessSubagents: () => [],
+      });
+      let listRuns = 0;
+      createRenderEffect(() => {
+        threadDialogs.terminals.list();
+        listRuns++;
+      });
+      return {
+        threadDialogs,
+        setLocations,
+        setProjects,
+        listRuns: () => listRuns,
+        dispose,
+      };
+    });
+
+    expect([observePeer.mock.calls.length, ctx.listRuns()]).toEqual([1, 1]);
+    ctx.setLocations([
+      {
+        id: "srv_gpu:wks_1",
+        projectId: "app",
+        projectDisplayName: "app",
+        workspaceKind: "worktree",
+        workspaceDirectory: "/srv/me/app-wt",
+        worktreeSlug: "gpu-wt",
+        branch: "gpu-wt",
+        gitRuntime: null,
+        archivingAt: null,
+        activityAt: null,
+      } as unknown as RenWorkspace,
+    ]);
+    ctx.setProjects([
+      {
+        projectId: "app",
+        projectKind: "git",
+        projectRootPath: "/srv/me/app",
+        projectDisplayName: "app",
+      } as unknown as RenProject,
+    ]);
+    expect([observePeer.mock.calls.length, ctx.listRuns()]).toEqual([1, 1]);
+    expect(ctx.threadDialogs.terminals.locations("srv_gpu").worktrees.map((w) => w.label)).toEqual([
+      "gpu-wt",
+    ]);
     ctx.dispose();
   });
 });

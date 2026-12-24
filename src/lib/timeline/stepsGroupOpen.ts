@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createStore } from "solid-js/store";
 
 interface StepsGroupOpenState {
   isOpen: (key: string) => boolean;
@@ -6,15 +6,10 @@ interface StepsGroupOpenState {
 }
 
 export function createStepsGroupOpenState(): StepsGroupOpenState {
-  const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set());
+  const [opened, setOpened] = createStore<Record<string, boolean>>({});
   return {
-    isOpen: (key) => opened().has(key),
-    toggle: (key) =>
-      setOpened((prev) => {
-        const next = new Set(prev);
-        if (!next.delete(key)) next.add(key);
-        return next;
-      }),
+    isOpen: (key) => Boolean(opened[key]),
+    toggle: (key) => setOpened(key, (prev) => !prev),
   };
 }
 

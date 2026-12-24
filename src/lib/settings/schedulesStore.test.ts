@@ -346,4 +346,24 @@ describe("createSchedulesStore", () => {
     expect(await store.create(createInput)).toEqual({ id: null, error: "Invalid cron expression" });
     expect([store.schedules(), store.saving()]).toEqual([before, false]);
   });
+
+  it("does not re-run the open effect across disconnected connection-state transitions", async () => {
+    const { api, store, setConnState } = setup([stored("a")], { open: true });
+    await settle();
+    expect(api.scheduleList).toHaveBeenCalledTimes(1);
+
+    setConnState("connecting");
+    vi.setSystemTime(START + 10_000);
+    const nowAfterConnecting = store.nowMs();
+    setConnState("reconnecting");
+    vi.setSystemTime(START + 20_000);
+    setConnState("error");
+    expect(store.nowMs()).toBe(nowAfterConnecting);
+    expect(api.scheduleList).toHaveBeenCalledTimes(1);
+
+    setConnState("connected");
+    await settle();
+    expect(api.scheduleList).toHaveBeenCalledTimes(2);
+    expect(store.nowMs()).toBe(START + 20_000);
+  });
 });

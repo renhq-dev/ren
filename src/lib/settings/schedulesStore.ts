@@ -64,7 +64,7 @@ export function createSchedulesStore(options: {
   let token = 0;
   let loadedFromMs = 0;
 
-  const connected = () => options.connState() === "connected";
+  const connected = createMemo(() => options.connState() === "connected");
 
   const requireClient = () => {
     const client = options.client();
@@ -225,19 +225,16 @@ export function createSchedulesStore(options: {
   };
 
   createEffect(
-    on(
-      () => [options.isOpen(), connected(), options.clientEpoch()] as const,
-      ([isOpen, isConnected], previous) => {
-        if (!isOpen) {
-          token++;
-          setLoading(false);
-          return;
-        }
-        if (!previous?.[0]) setActionError(null);
-        setNowMs(Date.now());
-        if (isConnected) void refresh();
-      },
-    ),
+    on([options.isOpen, connected, options.clientEpoch], ([isOpen, isConnected], previous) => {
+      if (!isOpen) {
+        token++;
+        setLoading(false);
+        return;
+      }
+      if (!previous?.[0]) setActionError(null);
+      setNowMs(Date.now());
+      if (isConnected) void refresh();
+    }),
   );
 
   const hasActiveRun = createMemo(

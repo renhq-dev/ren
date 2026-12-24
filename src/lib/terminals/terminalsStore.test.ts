@@ -227,7 +227,7 @@ describe("createTerminalsStore", () => {
 
   const setup = (
     peerInit: TerminalRemoteHost[] = [],
-    extra: { multiHost?: () => boolean } = {},
+    extra: { multiHost?: () => boolean; primaryHostId?: () => string | null } = {},
   ) => {
     const api = makeApi();
     const [client, setClient] = createSignal(api as unknown as RenDaemonClient);
@@ -244,7 +244,7 @@ describe("createTerminalsStore", () => {
         scope,
         locationSources: () => places,
         remoteHosts,
-        primaryHostId: () => "srv_mac",
+        primaryHostId: extra.primaryHostId ?? (() => "srv_mac"),
         primaryHostLabel: () => "Mac Studio",
         multiHost: extra.multiHost ?? (() => remoteHosts().length > 0),
       });
@@ -551,7 +551,7 @@ describe("createTerminalsStore", () => {
       hostId: "srv_gpu",
       hostLabel: "GPU Box",
       client: peerApi as unknown as RenDaemonClient,
-      locationSources: {
+      locationSources: () => ({
         locations: [
           {
             ...places.locations[0],
@@ -569,7 +569,7 @@ describe("createTerminalsStore", () => {
             projectDisplayName: "app",
           },
         ],
-      },
+      }),
     };
     const { api, store, snapshot, setScope, setThreadId, setRemoteHosts } = setup([peer], {
       multiHost: () => true,
@@ -610,5 +610,69 @@ describe("createTerminalsStore", () => {
     await store.create({ locationId: "srv_gpu:wks_gpu", cwd: "/srv/gpu/app", hostId: "srv_gpu" });
     expect(store.error()).toBe("Host is offline.");
     expect(api.createTerminal).not.toHaveBeenCalled();
+  });
+
+  it("keeps remote subscriptions and terminal lists isolated from location updates and reads latest primaryHostId", () => {
+    const peerApi = makeApi();
+    const [remoteSources, setRemoteSources] = createSignal<Omit<LocationSources, "scopeCwd">>({
+      locations: [],
+      projects: [],
+    });
+    const [primaryHostId, setPrimaryHostId] = createSignal<string | null>(null);
+    const peer: TerminalRemoteHost = {
+      hostId: "srv_gpu",
+      hostLabel: "GPU Box",
+      client: peerApi as unknown as RenDaemonClient,
+      locationSources: remoteSources,
+    };
+    const { store } = setup([peer], { multiHost: () => true, primaryHostId });
+    let listRuns = 0;
+    let hostRuns = 0;
+    const stopTracking = createRoot((d) => {
+      createRenderEffect(() => {
+        store.list();
+        listRuns++;
+      });
+      createRenderEffect(() => {
+        store.onlineHosts();
+        hostRuns++;
+      });
+      return d;
+    });
+    peerApi.emitSnapshot([terminal("t1", { cwd: "/srv/gpu/app" })]);
+    expect([
+      ids(store.list()),
+      peerApi.observeTerminals.mock.calls.length,
+      listRuns,
+      hostRuns,
+    ]).toEqual([["srv_gpu:t1"], 1, 2, 1]);
+
+    setRemoteSources({
+      locations: [
+        {
+          ...places.locations[0],
+          id: "srv_gpu:wks_gpu",
+          projectId: "app",
+          projectDisplayName: "app",
+          workspaceDirectory: "/srv/gpu/app",
+          worktreeSlug: "gpu-branch",
+        },
+      ],
+      projects: [
+        {
+          projectId: "app",
+          projectKind: "git",
+          projectRootPath: "/srv/gpu/app",
+          projectDisplayName: "app",
+        },
+      ],
+    });
+    expect([peerApi.observeTerminals.mock.calls.length, listRuns, hostRuns]).toEqual([1, 2, 1]);
+    expect(store.locations("srv_gpu").worktrees.map((w) => w.label)).toEqual(["gpu-branch"]);
+
+    setPrimaryHostId("srv_gpu");
+    peerApi.emitUpdate([terminal("t1", { cwd: "/srv/gpu/app" })]);
+    expect([peerApi.observeTerminals.mock.calls.length, ids(store.list())]).toEqual([1, ["t1"]]);
+    stopTracking();
   });
 });

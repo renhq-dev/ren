@@ -19,6 +19,8 @@ import styles from "./TerminalLocationMenu.module.css";
 
 export const TERMINAL_LOCATION_MENU_TITLE = "New terminal in";
 
+const hostTabIcon = () => <Server size={13} strokeWidth={1.85} aria-hidden="true" />;
+
 interface TerminalLocationMenuProps {
   sections: TerminalLocationSections;
   hosts?: readonly HostOption[];
@@ -36,6 +38,14 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
   const worktreesId = createUniqueId();
   const hasWorktrees = createMemo(() => props.sections.worktrees.length > 0);
   const hasLocationsAboveHome = createMemo(() => props.sections.current !== null || hasWorktrees());
+  const hostItems = createMemo(() => {
+    if ((props.hosts?.length ?? 0) < 2 || !props.onHostChange) return null;
+    return props.hosts!.map((host) => ({
+      id: host.value,
+      label: host.label,
+      icon: hostTabIcon,
+    }));
+  });
 
   onMount(() => {
     if (!props.autofocus) return;
@@ -74,8 +84,8 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
       <p class={styles.title} aria-hidden="true">
         {TERMINAL_LOCATION_MENU_TITLE}
       </p>
-      <Show when={(props.hosts?.length ?? 0) >= 2 && props.onHostChange ? props.hosts : null}>
-        {(hosts) => (
+      <Show when={hostItems()}>
+        {(items) => (
           <div
             ref={(el) => {
               hostsEl = el;
@@ -88,11 +98,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
               stretch
               scrollable
               aria-label="Host"
-              items={hosts().map((host) => ({
-                id: host.value,
-                label: host.label,
-                icon: () => <Server size={13} strokeWidth={1.85} aria-hidden="true" />,
-              }))}
+              items={items()}
               value={props.selectedHost ?? ""}
               onChange={(value) => props.onHostChange?.(value)}
             />

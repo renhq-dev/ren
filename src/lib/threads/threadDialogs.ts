@@ -138,20 +138,22 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     }),
     remoteHosts: () => {
       const pool = daemon.hostPool;
-      const primaryId = pool.primaryHost()?.serverId ?? null;
       return pool.connectedChannels().map((channel) => ({
         hostId: channel.hostId,
         hostLabel: pool.hostLabelFor(channel.hostId),
         client: channel.client,
-        locationSources: {
-          locations: daemon
-            .locations()
-            .filter(
-              (w) =>
-                hostIdFromKey(w.id) === channel.hostId &&
-                (!primaryId || channel.hostId !== primaryId),
-            ),
-          projects: channel.projects(),
+        locationSources: () => {
+          const primaryId = pool.primaryHost()?.serverId ?? null;
+          return {
+            locations: daemon
+              .locations()
+              .filter(
+                (w) =>
+                  hostIdFromKey(w.id) === channel.hostId &&
+                  (!primaryId || channel.hostId !== primaryId),
+              ),
+            projects: channel.projects(),
+          };
         },
       }));
     },

@@ -1,4 +1,4 @@
-import { batch, createSignal, type Accessor } from "solid-js";
+import { batch, createMemo, createSignal, type Accessor } from "solid-js";
 import {
   createRenApi,
   type HostAdd,
@@ -314,13 +314,13 @@ export function createHostPool(options: HostPoolOptions = {}) {
 
   const multiHost = () => hosts().length > 0;
 
-  const hostById = (): ReadonlyMap<string, HostSummary> => {
+  const hostById = createMemo<ReadonlyMap<string, HostSummary>>(() => {
     const map = new Map<string, HostSummary>();
     for (const host of hosts()) {
       if (host.serverId) map.set(host.serverId, host);
     }
     return map;
-  };
+  });
 
   const publishChannels = () => {
     batch(() => {
@@ -350,13 +350,13 @@ export function createHostPool(options: HostPoolOptions = {}) {
     );
   };
 
-  const listedChannels = (): readonly PeerChannel[] => {
+  const listedChannels = createMemo<readonly PeerChannel[]>(() => {
     const live = connectedChannels().filter((peer) => peer.threadsLoaded());
     const dropped = droppedChannels().filter(
       (peer) => !live.some((entry) => entry.hostId === peer.hostId),
     );
     return dropped.length > 0 ? [...live, ...dropped] : live;
-  };
+  });
 
   const clearRetryTimer = (hostId: string) => {
     const entry = retryTimers.get(hostId);

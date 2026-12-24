@@ -281,4 +281,73 @@ describe("createUsageStore", () => {
       vi.useRealTimers();
     }
   });
+
+  it("cleans up primary and peer subscriptions on root disposal and keeps peer subs isolated from isPeerExpected updates", async () => {
+    const primaryRelease = vi.fn();
+    const peerRelease = vi.fn();
+    const peerSubscribe = vi.fn(() => peerRelease);
+    const peerList = vi.fn(async () => ({ reports: [report("claude")] }));
+    const primaryClient = {
+      listUsageReports: vi.fn(async () => ({ reports: [report("codex")] })),
+      subscribeUsageReportChanges: vi.fn(() => primaryRelease),
+    } as unknown as RenDaemonClient;
+    const peerClient = {
+      listUsageReports: peerList,
+      subscribeUsageReportChanges: peerSubscribe,
+    } as unknown as RenDaemonClient;
+
+    let setExpectedTick!: (v: number) => void;
+    let setExpected!: (v: boolean) => void;
+    let setPeersOpen!: (v: boolean) => void;
+    let getPeersCalls = 0;
+    const { store, cleanup } = createRoot((d) => {
+      const [peersOpen, _setPeersOpen] = createSignal(true);
+      const [expected, _setExpected] = createSignal(true);
+      const [expectedTick, _setExpectedTick] = createSignal(0);
+      setPeersOpen = _setPeersOpen;
+      setExpected = _setExpected;
+      setExpectedTick = _setExpectedTick;
+      const store = createUsageStore({
+        getClient: () => primaryClient,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        getPeers: () => {
+          getPeersCalls++;
+          return peersOpen() ? [{ serverId: "srv_gpu", hostLabel: "GPU", client: peerClient }] : [];
+        },
+        isPeerExpected: () => {
+          expectedTick();
+          return expected();
+        },
+      });
+      return { store, cleanup: d };
+    });
+    dispose = cleanup;
+    await settle();
+    expect(store.reports().map((entry) => entry.sourceId)).toEqual(["claude", "codex"]);
+
+    const peerSubCallsBefore = peerSubscribe.mock.calls.length;
+    const peerListCallsBefore = peerList.mock.calls.length;
+    setExpectedTick(1);
+    setExpectedTick(2);
+    expect([peerSubscribe.mock.calls.length, peerList.mock.calls.length]).toEqual([
+      peerSubCallsBefore,
+      peerListCallsBefore,
+    ]);
+
+    setPeersOpen(false);
+    const peersCallsWhileOffline = getPeersCalls;
+    setExpectedTick(3);
+    expect(getPeersCalls).toBe(peersCallsWhileOffline + 1);
+    expect(peerSubscribe.mock.calls.length).toBe(peerSubCallsBefore);
+    expect(store.reports().map((entry) => entry.sourceId)).toEqual(["claude", "codex"]);
+
+    setExpected(false);
+    expect(store.reports().map((entry) => entry.sourceId)).toEqual(["codex"]);
+
+    cleanup();
+    dispose = () => {};
+    expect(primaryRelease).toHaveBeenCalledOnce();
+    expect(peerRelease).toHaveBeenCalledOnce();
+  });
 });

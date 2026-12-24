@@ -683,4 +683,51 @@ describe("NewThreadLocationBar", () => {
     expect(picker()).toBeNull();
     vi.useRealTimers();
   });
+
+  it("memoizes host rail tab items across Tabs reads and host selection changes", () => {
+    stubAnimate();
+    const hostOptions = buildHostOptions({
+      primaryLabel: "Mac Studio",
+      remoteHosts: [
+        { serverId: "srv_gpu", label: "GPU Box" },
+        { serverId: "srv_lab", label: "Lab Mini" },
+      ],
+    });
+    const mapSpy = vi.spyOn(hostOptions, "map");
+    const [selectedHost, setSelectedHost] = createSignal(PRIMARY_HOST_VALUE);
+    dispose = render(
+      () => (
+        <NewThreadLocationBar
+          catalog={grouped}
+          location={{ kind: "worktree", projectId: "ren", label: "ren" }}
+          chosenLocation={{ kind: "worktree", projectId: "ren", label: "ren" }}
+          worktreeOptions={null}
+          draftWorktreeOptions={null}
+          defaultBaseBranch={() => "main"}
+          host={OFFLINE_HOST}
+          hostPicker={{
+            value: selectedHost(),
+            label: selectedHost() === PRIMARY_HOST_VALUE ? "Mac Studio" : "GPU Box",
+            isRemote: selectedHost() !== PRIMARY_HOST_VALUE,
+            options: hostOptions,
+            onChange: setSelectedHost,
+          }}
+          connected
+          isMobile={false}
+          onSelectLocation={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    openTarget();
+    expect(mapSpy).toHaveBeenCalledTimes(1);
+
+    const radios = [
+      ...picker()!.querySelectorAll<HTMLButtonElement>('[data-host-picker] [role="radio"]'),
+    ];
+    radios[1].click();
+    expect(radios[1].getAttribute("aria-checked")).toBe("true");
+    expect(mapSpy).toHaveBeenCalledTimes(1);
+  });
 });

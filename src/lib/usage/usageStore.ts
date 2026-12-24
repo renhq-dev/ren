@@ -233,7 +233,6 @@ export function createUsageStore(options: UsageStoreOptions) {
 
   createEffect(() => {
     void options.clientEpoch();
-    stopChanges();
     const client = options.getClient();
     if (!client) return;
     unsubChanges = client.subscribeUsageReportChanges((report) => {
@@ -247,6 +246,7 @@ export function createUsageStore(options: UsageStoreOptions) {
         setNowMs(Date.now());
       });
     });
+    onCleanup(stopChanges);
   });
 
   createEffect(() => {
@@ -257,18 +257,12 @@ export function createUsageStore(options: UsageStoreOptions) {
   createEffect(() => {
     options.peerEpoch?.();
     const peers = options.getPeers?.() ?? [];
-    const activeIds = new Set(peers.map((peer) => peer.serverId));
     for (const [serverId, entry] of peerUnsubs.entries()) {
       const current = peers.find((peer) => peer.serverId === serverId);
       if (!current || current.client !== entry.client) {
         entry.release();
         peerUnsubs.delete(serverId);
       }
-    }
-    const isGone = (id: string) => !activeIds.has(id) && !options.isPeerExpected?.(id);
-    const gone = new Set([...untrack(peerUsageById).keys()].filter(isGone));
-    if (gone.size > 0) {
-      setPeerUsageById((prev) => new Map([...prev].filter(([id]) => !gone.has(id))));
     }
     for (const peer of peers) {
       if (peerUnsubs.has(peer.serverId)) continue;
@@ -284,6 +278,16 @@ export function createUsageStore(options: UsageStoreOptions) {
       );
       peerUnsubs.set(peer.serverId, { client: peer.client, release });
       void fetchPeerReports(peer, false);
+    }
+  });
+  onCleanup(stopPeerChanges);
+
+  createEffect(() => {
+    const activeIds = new Set((options.getPeers?.() ?? []).map((peer) => peer.serverId));
+    const isGone = (id: string) => !activeIds.has(id) && !options.isPeerExpected?.(id);
+    const gone = new Set([...untrack(peerUsageById).keys()].filter(isGone));
+    if (gone.size > 0) {
+      setPeerUsageById((prev) => new Map([...prev].filter(([id]) => !gone.has(id))));
     }
   });
 

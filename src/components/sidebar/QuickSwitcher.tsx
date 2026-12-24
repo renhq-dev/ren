@@ -2,6 +2,7 @@ import {
   batch,
   createEffect,
   createMemo,
+  createSelector,
   createSignal,
   createUniqueId,
   lazy,
@@ -197,6 +198,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   const activeItem = createMemo<QuickSwitcherItem | undefined>(
     () => results().find((item) => item.key === activeKey()) ?? results()[0],
   );
+  const isActive = createSelector<string | undefined, string>(() => activeItem()?.key);
 
   const resetActive = () => {
     setActiveKey(results()[0]?.key ?? null);
@@ -365,7 +367,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
 
   const renderItem = (item: Accessor<QuickSwitcherItem>) => {
     const { key, kind } = item();
-    const active = () => activeItem()?.key === key;
+    const active = () => isActive(key);
     const status = () => {
       const current = item();
       return current.kind === "thread" ? THREAD_STATUS_LABELS[current.status] : null;

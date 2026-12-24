@@ -611,6 +611,48 @@ describe("createHostPool", () => {
       hasPendingRetryCountdown([makeHost({ status: "offline" })], now),
     ]).toEqual([true, false]);
   });
+
+  it("memoizes hostById and listedChannels references until inputs change", async () => {
+    const peer = makeFakePeer();
+    const { origin, hostsSub } = makeFakeOrigin();
+    await createRoot(async (cleanup) => {
+      const pool = createHostPool({ openChannel: async () => peer.routed });
+      pool.attach(origin);
+      hostsSub.emitSnapshot({
+        self: { serverId: "srv_mac", label: "Mac Studio" },
+        hosts: [makeHost()],
+      });
+      await flush();
+
+      const mapA = pool.hostById();
+      expect(pool.hostById()).toBe(mapA);
+      expect(mapA.get("srv_linux")?.label).toBe("Linux Box");
+
+      const emptyListed = pool.listedChannels();
+      expect(pool.listedChannels()).toBe(emptyListed);
+      expect(emptyListed).toEqual([]);
+
+      peer.agentsSub.emitSnapshot({ entries: [] });
+      peer.workspacesSub.emitSnapshot({ entries: [] });
+      const loadedListed = pool.listedChannels();
+      expect(loadedListed).not.toBe(emptyListed);
+      expect(pool.listedChannels()).toBe(loadedListed);
+      expect(loadedListed).toHaveLength(1);
+
+      hostsSub.emitSnapshot({
+        self: { serverId: "srv_mac", label: "Mac Studio" },
+        hosts: [makeHost({ label: "Linux Renamed" })],
+      });
+      const mapB = pool.hostById();
+      expect(mapB).not.toBe(mapA);
+      expect(pool.hostById()).toBe(mapB);
+      expect(mapB.get("srv_linux")?.label).toBe("Linux Renamed");
+      expect(pool.listedChannels()).toBe(loadedListed);
+
+      pool.detach();
+      cleanup();
+    });
+  });
 });
 
 describe("createRoutedRenDaemonClient", () => {

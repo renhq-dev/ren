@@ -308,24 +308,28 @@ export function ThreadList(props: ThreadListProps) {
   });
   const dragBusy = createMemo(() => activeDrag() !== null);
   const dragging = createMemo(() => dragState().phase === "dragging");
-  const dragSourcePhase = (key: string): "dragging" | "settling" | undefined => {
-    const active = activeDrag();
-    if (!active || active.item.sourceKey !== key) return undefined;
-    return active.phase;
-  };
-  const isDragSource = (key: string) => dragSourcePhase(key) !== undefined;
-  const isSectionDropActive = (section: "pinned" | "inbox") => {
+  const dragSourceKey = createMemo(() => activeDrag()?.item.sourceKey ?? null);
+  const dragPhase = createMemo<"dragging" | "settling" | null>(() => activeDrag()?.phase ?? null);
+  const isDragSource = createSelector<string | null, string>(dragSourceKey);
+  const dragSourcePhase = (key: string): "dragging" | "settling" | undefined =>
+    isDragSource(key) ? (dragPhase() ?? undefined) : undefined;
+  const activeDropSection = createMemo<"pinned" | "inbox" | null>(() => {
     const state = dragState();
-    return state.phase === "dragging" && state.target?.kind === section;
-  };
-  const isFolderDropActive = (folderId: string) => {
+    if (state.phase !== "dragging") return null;
+    return state.target?.kind === "pinned" || state.target?.kind === "inbox"
+      ? state.target.kind
+      : null;
+  });
+  const isSectionDropActive = createSelector<"pinned" | "inbox" | null, "pinned" | "inbox">(
+    activeDropSection,
+  );
+  const activeDropFolderId = createMemo(() => {
     const state = dragState();
-    return (
-      state.phase === "dragging" &&
-      state.target?.kind === "folder" &&
-      state.target.folderId === folderId
-    );
-  };
+    return state.phase === "dragging" && state.target?.kind === "folder"
+      ? state.target.folderId
+      : null;
+  });
+  const isFolderDropActive = createSelector<string | null, string>(activeDropFolderId);
   const folderDropLine = createMemo(() => {
     const state = dragState();
     return state.phase === "dragging" && state.target?.kind === "folder-slot" ? state.target : null;
