@@ -96,6 +96,7 @@ export interface CompactArmedButtonProps extends Omit<BaseButtonProps, "children
   armed: boolean;
   pending?: boolean;
   busy?: boolean;
+  announce?: boolean;
   icon: JSX.Element;
   confirmLabel: string;
   spinnerSize?: number;
@@ -106,6 +107,7 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
     "armed",
     "pending",
     "busy",
+    "announce",
     "icon",
     "confirmLabel",
     "spinnerSize",
@@ -120,7 +122,7 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
     local["aria-busy"] === "true";
 
   useArmAnnouncement(
-    () => local.armed && !busy(),
+    () => local.announce !== false && local.armed && !busy(),
     () => local.confirmLabel,
   );
 
@@ -183,7 +185,7 @@ export function ArmedButton(props: ArmedButtonProps) {
   const asking = createMemo(() => armed() || Boolean(local.acting) || Boolean(local.pending));
 
   useArmAnnouncement(
-    () => !("icon" in local) && armed(),
+    () => armed() && !local.acting && !local.pending,
     () => local.confirmLabel,
   );
 
@@ -227,6 +229,7 @@ export function ArmedButton(props: ArmedButtonProps) {
         {...rest}
         armed={asking()}
         pending={local.pending}
+        announce={false}
         icon={local.icon}
         confirmLabel={local.confirmLabel}
         class={local.class}

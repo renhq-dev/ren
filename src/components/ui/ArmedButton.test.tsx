@@ -9,6 +9,7 @@ let dispose: () => void;
 let removed: string[];
 let immediates: number;
 const [acting, setActing] = createSignal(false);
+const [compactActing, setCompactActing] = createSignal(false);
 const [compactPending, setCompactPending] = createSignal(false);
 const [immediateMode, setImmediateMode] = createSignal(false);
 
@@ -16,6 +17,7 @@ beforeEach(() => {
   removed = [];
   immediates = 0;
   setActing(false);
+  setCompactActing(false);
   setCompactPending(false);
   setImmediateMode(false);
   host = document.createElement("div");
@@ -40,6 +42,7 @@ beforeEach(() => {
         icon={<span data-icon="x">x</span>}
         label="Discard draft"
         confirmLabel="Confirm discard"
+        acting={compactActing()}
         pending={compactPending()}
         onImmediate={immediateMode() ? () => immediates++ : undefined}
       />,
@@ -203,6 +206,9 @@ describe("ArmedButton", () => {
     compact.click();
     expect(live()?.textContent).toBe("Confirm discard");
     compact.click();
+    setCompactActing(true);
+    expect(live()?.textContent).toBe("");
+    setCompactPending(true);
     expect(live()?.textContent).toBe("");
   });
 });
