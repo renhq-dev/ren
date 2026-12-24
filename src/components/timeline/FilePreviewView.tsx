@@ -2,13 +2,14 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  For,
+  Index,
   Match,
   on,
   onCleanup,
   Show,
   Switch,
   untrack,
+  type Accessor,
 } from "solid-js";
 import FileQuestion from "lucide-solid/icons/file-question-mark";
 import {
@@ -135,7 +136,9 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
   };
   const lines = createMemo<CodeToken[][]>(() => splitTokenLines(tokenize(active(), props.text)));
   const lineCount = createMemo(() => lines().length);
-  const view = createMemo(() => previewWindow(lineCount(), props.target));
+  const view = createMemo(() => previewWindow(lineCount(), props.target), undefined, {
+    equals: (a, b) => a.start === b.start && a.end === b.end,
+  });
   const shown = createMemo(() => lines().slice(view().start, view().end));
   const shownLines = createMemo<PreviewLineEntry[]>(() => {
     const currentView = view();
@@ -217,24 +220,31 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
     return Boolean(current && lineNumber >= current.start && lineNumber <= current.end);
   };
 
-  const renderLine = (line: PreviewLineEntry) => (
+  const renderLine = (line: Accessor<PreviewLineEntry>) => (
     <div
       class={styles.line}
-      data-line={line.lineNumber}
-      data-highlighted={isHighlighted(line.lineNumber) ? "true" : undefined}
+      data-line={line().lineNumber}
+      data-highlighted={isHighlighted(line().lineNumber) ? "true" : undefined}
     >
       <span class={styles.lineNumber} aria-hidden="true">
-        {line.lineNumber}
+        {line().lineNumber}
       </span>
       <span class={styles.lineText}>
-        <For each={line.tokens}>
-          {(token) =>
-            token.kind ? <span class={code[token.kind]}>{token.text}</span> : token.text
-          }
-        </For>
+        <Index each={line().tokens}>
+          {(token) => {
+            const kind = () => token().kind;
+            return (
+              <Show when={kind()} fallback={token().text}>
+                {(k) => <span class={code[k()]}>{token().text}</span>}
+              </Show>
+            );
+          }}
+        </Index>
       </span>
     </div>
   );
+
+  const renderVirtualLine = (line: PreviewLineEntry) => renderLine(() => line);
 
   return (
     <div class={styles.codePane}>
@@ -258,7 +268,7 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
         data-selectable="true"
       >
         <div class={styles.code}>
-          <Show when={virtual.window()} fallback={<For each={shownLines()}>{renderLine}</For>}>
+          <Show when={virtual.window()} fallback={<Index each={shownLines()}>{renderLine}</Index>}>
             {(win) => (
               <>
                 <div
@@ -266,7 +276,7 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
                   style={{ height: `${win().topSpacerPx}px` }}
                   aria-hidden="true"
                 />
-                <VirtualRows items={virtual.visibleItems()} render={renderLine} />
+                <VirtualRows items={virtual.visibleItems()} render={renderVirtualLine} />
                 <div
                   class={styles.spacer}
                   style={{ height: `${win().bottomSpacerPx}px` }}

@@ -217,4 +217,34 @@ describe("HarnessSetup", () => {
     expect(root.textContent).toContain("Timed out");
     expect(button(root, "Retry")).toBeDefined();
   });
+
+  it("keeps install-link rows mounted in place across store refreshes with the same providers", () => {
+    const [detailMap, setDetailMap] = createSignal(details("not_installed", "claude", "codex"));
+    const { root, setHarnesses } = mount(
+      [harness("claude", { label: "Claude Code" }), harness("codex", { label: "Codex" })],
+      undefined,
+      { details: detailMap },
+    );
+    const linksBefore = [...root.querySelectorAll<HTMLAnchorElement>("a")];
+    const iconsBefore = linksBefore.map((a) => a.querySelector("svg"));
+    expect(linksBefore.map((a) => a.href)).toEqual([
+      "https://claude.example/",
+      "https://codex.example/",
+    ]);
+
+    setHarnesses([
+      harness("claude", { label: "Claude CLI" }),
+      harness("codex", { label: "Codex CLI" }),
+    ]);
+    const nextDetails = details("not_installed", "claude", "codex");
+    nextDetails.get("claude")!.installation!.installUrl = "https://claude.example/install";
+    setDetailMap(nextDetails);
+
+    const linksAfter = [...root.querySelectorAll<HTMLAnchorElement>("a")];
+    expect(linksAfter).toEqual(linksBefore);
+    expect(linksAfter.map((a) => a.querySelector("svg"))).toEqual(iconsBefore);
+    expect(linksAfter[0].href).toBe("https://claude.example/install");
+    expect(linksAfter[0].textContent).toContain("Install Claude CLI");
+    expect(linksAfter[1].textContent).toContain("Install Codex CLI");
+  });
 });

@@ -151,4 +151,237 @@ describe("PromptCard responses", () => {
     expect(button("Implement").getAttribute("aria-busy")).toBeNull();
     vi.useRealTimers();
   });
+
+  it("reacts to cwd and request updates while the same request id stays mounted", () => {
+    const [cwd, setCwd] = createSignal<string | null>("/Users/me/other");
+    const [request, setRequest] = createSignal<PromptRequest>({
+      id: "perm-same-id",
+      provider: "claude",
+      name: "Bash",
+      kind: "tool",
+      description: "Initial description",
+      input: { command: "pnpm test", cwd: "/Users/me/repo" },
+      detail: { type: "shell", command: "pnpm test", cwd: "/Users/me/repo" },
+      actions: [
+        { id: "allow", label: "Allow once", behavior: "allow", variant: "primary" },
+        { id: "deny", label: "Skip", behavior: "deny", variant: "secondary" },
+      ],
+    });
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={cwd()}
+          threads={[]}
+          requests={[request()]}
+          disabled={false}
+          onRespond={async () => {}}
+        />
+      ),
+      document.body,
+    );
+
+    expect(document.body.textContent).toContain("Initial description");
+    expect(document.body.textContent).toContain("cwd: /Users/me/repo");
+    expect([...document.body.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "Skip",
+      "Allow once",
+    ]);
+
+    setCwd("/Users/me/repo");
+    expect(document.body.textContent).not.toContain("cwd: /Users/me/repo");
+
+    setRequest({
+      ...request(),
+      description: "Updated description",
+      actions: [
+        { id: "approve", label: "Approve now", behavior: "allow", variant: "primary" },
+        { id: "reject", label: "Reject", behavior: "deny", variant: "secondary" },
+      ],
+    });
+    expect(document.body.textContent).toContain("Updated description");
+    expect([...document.body.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "Reject",
+      "Approve now",
+    ]);
+  });
+
+  it("preserves question answer drafts when a question request updates or remounts with the same id", () => {
+    const baseQuestion = (questionText: string): PromptRequest => ({
+      id: "perm-question-draft",
+      provider: "claude",
+      name: "AskUserQuestion",
+      kind: "question",
+      input: {
+        questions: [
+          {
+            header: "Target",
+            question: questionText,
+            options: [
+              { label: "Alpha", description: "First" },
+              { label: "Beta", description: "Second" },
+            ],
+            allowOther: true,
+          },
+        ],
+      },
+    });
+    const [request, setRequest] = createSignal<PromptRequest>(baseQuestion("Pick one?"));
+    const mount = () =>
+      render(
+        () => (
+          <PromptCard
+            threadId="t"
+            hostId={null}
+            readFile={null}
+            cwd={null}
+            threads={[]}
+            requests={[request()]}
+            disabled={false}
+            onRespond={async () => {}}
+          />
+        ),
+        document.body,
+      );
+    dispose = mount();
+
+    const input = () => document.body.querySelector<HTMLInputElement>('input[type="text"]')!;
+    input().value = "custom answer";
+    input().dispatchEvent(new Event("input", { bubbles: true }));
+
+    setRequest(baseQuestion("Pick one carefully?"));
+    expect(document.body.querySelector("legend")?.textContent).toBe("Pick one carefully?");
+    expect(input().value).toBe("custom answer");
+
+    dispose();
+    document.body.replaceChildren();
+    dispose = mount();
+    expect(input().value).toBe("custom answer");
+  });
+
+  it("drops stale option selections when a same-id question replaces its options", () => {
+    const makeQuestion = (options: string[]): PromptRequest => ({
+      id: "perm-question-options",
+      provider: "claude",
+      name: "AskUserQuestion",
+      kind: "question",
+      input: {
+        questions: [
+          {
+            header: "Choice",
+            question: "Pick one?",
+            options: options.map((label) => ({ label })),
+          },
+        ],
+      },
+    });
+    const onRespond = vi.fn(async () => {});
+    const [request, setRequest] = createSignal<PromptRequest>(makeQuestion(["Alpha", "Beta"]));
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={[request()]}
+          disabled={false}
+          onRespond={onRespond}
+        />
+      ),
+      document.body,
+    );
+
+    const sendButton = () =>
+      [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
+        (b) => b.textContent === "Send",
+      )!;
+    const radio = (label: string) =>
+      [...document.body.querySelectorAll("label")]
+        .find((el) => el.textContent?.includes(label))!
+        .querySelector<HTMLInputElement>("input")!;
+
+    expect(sendButton().disabled).toBe(true);
+    radio("Alpha").click();
+    expect(sendButton().disabled).toBe(false);
+
+    setRequest(makeQuestion(["Gamma", "Delta"]));
+    expect(radio("Gamma").checked).toBe(false);
+    expect(sendButton().disabled).toBe(true);
+    sendButton().click();
+    expect(onRespond).not.toHaveBeenCalled();
+
+    radio("Gamma").click();
+    expect(sendButton().disabled).toBe(false);
+    sendButton().click();
+    expect(onRespond).toHaveBeenCalledWith("perm-question-options", {
+      behavior: "allow",
+      updatedInput: { answers: { "Pick one?": "Gamma" } },
+    });
+  });
+
+  it("enforces single-select exclusivity when a multi-select question with custom text switches to single-select", () => {
+    const makeQuestion = (multiSelect: boolean): PromptRequest => ({
+      id: "perm-question-exclusivity",
+      provider: "claude",
+      name: "AskUserQuestion",
+      kind: "question",
+      input: {
+        questions: [
+          {
+            header: "Choice",
+            question: "Pick one?",
+            options: [{ label: "Alpha" }, { label: "Beta" }],
+            multiSelect,
+            allowOther: true,
+          },
+        ],
+      },
+    });
+    const onRespond = vi.fn(async () => {});
+    const [request, setRequest] = createSignal<PromptRequest>(makeQuestion(true));
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={[request()]}
+          disabled={false}
+          onRespond={onRespond}
+        />
+      ),
+      document.body,
+    );
+
+    const alpha = [...document.body.querySelectorAll("label")]
+      .find((el) => el.textContent?.includes("Alpha"))!
+      .querySelector<HTMLInputElement>("input")!;
+    const other = document.body.querySelector<HTMLInputElement>('input[type="text"]')!;
+    const sendButton = () =>
+      [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
+        (b) => b.textContent === "Send",
+      )!;
+
+    alpha.click();
+    other.value = "Custom";
+    other.dispatchEvent(new Event("input", { bubbles: true }));
+
+    setRequest(makeQuestion(false));
+    const singleAlpha = [...document.body.querySelectorAll("label")]
+      .find((el) => el.textContent?.includes("Alpha"))!
+      .querySelector<HTMLInputElement>("input")!;
+    expect(singleAlpha.checked).toBe(false);
+    expect(other.value).toBe("Custom");
+    sendButton().click();
+    expect(onRespond).toHaveBeenCalledWith("perm-question-exclusivity", {
+      behavior: "allow",
+      updatedInput: { answers: { "Pick one?": "Custom" } },
+    });
+  });
 });

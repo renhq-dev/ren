@@ -156,26 +156,27 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
             <For each={props.imageAttachments}>
               {(att) => {
                 const enter = arrival.shouldAnimate(att);
-                const meta = describeQueueAttachment(att, Boolean(props.remote));
+                const meta = createMemo(() => describeQueueAttachment(att, Boolean(props.remote)));
                 const [broken, setBroken] = createSignal(false);
+                const showImage = createMemo(() => Boolean(meta().imageSrc && !broken()));
                 return (
                   <div
                     class={styles.thumbWrap}
                     data-enter={enter ? "true" : undefined}
-                    data-tooltip={meta.title}
+                    data-tooltip={meta().title}
                   >
                     <Show
-                      when={meta.imageSrc && !broken()}
+                      when={showImage()}
                       fallback={
                         <div class={styles.thumbFallback}>
                           <AttachmentKindIcon kind="image" size={18} />
                         </div>
                       }
                     >
-                      <ImageZoomTrigger alt={meta.label} class={styles.thumbTrigger}>
+                      <ImageZoomTrigger alt={meta().label} class={styles.thumbTrigger}>
                         <img
-                          src={meta.imageSrc}
-                          alt={meta.label}
+                          src={meta().imageSrc}
+                          alt={meta().label}
                           class={styles.thumb}
                           data-zoomable="true"
                           onError={() => setBroken(true)}
@@ -184,7 +185,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                     </Show>
                     <RemoveButton
                       class={styles.thumbRemove}
-                      label={`Remove ${meta.label}`}
+                      label={`Remove ${meta().label}`}
                       onRemove={() => props.onRemoveAttachment(att)}
                     />
                   </div>
@@ -228,17 +229,17 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
             <For each={props.fileAttachments}>
               {(att) => {
                 const enter = arrival.shouldAnimate(att);
-                const meta = describeQueueAttachment(att, Boolean(props.remote));
+                const meta = createMemo(() => describeQueueAttachment(att, Boolean(props.remote)));
                 return (
                   <FileChip
-                    kind={meta.kind}
-                    label={meta.label}
-                    detail={meta.sizeLabel || undefined}
+                    kind={meta().kind}
+                    label={meta().label}
+                    detail={meta().sizeLabel || undefined}
                     enter={enter}
-                    data-tooltip={meta.title}
-                    data-tooltip-overflow={meta.title === meta.label ? "true" : undefined}
+                    data-tooltip={meta().title}
+                    data-tooltip-overflow={meta().title === meta().label ? "true" : undefined}
                     onRemove={() => props.onRemoveAttachment(att)}
-                    removeLabel={`Remove ${meta.label}`}
+                    removeLabel={`Remove ${meta().label}`}
                   />
                 );
               }}

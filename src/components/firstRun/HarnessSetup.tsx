@@ -1,4 +1,4 @@
-import { createMemo, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createMemo, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import CircleUser from "lucide-solid/icons/circle-user";
 import ExternalLink from "lucide-solid/icons/external-link";
@@ -212,23 +212,23 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                   fallback={<p>Open harnesses to see every CLI that ren works with.</p>}
                 >
                   <EditorialList ref={glideSettingsRows}>
-                    <For each={entries()}>
+                    <Keyed each={entries()} by={(entry) => entry.harness.provider}>
                       {(entry) => (
                         <a
                           class={`${list.row} ${styles.link}`}
-                          href={entry.url}
+                          href={entry().url}
                           target="_blank"
                           rel="noopener noreferrer"
                         >
                           <AcpIcon
-                            harnessId={entry.harness.provider}
-                            label={entry.harness.label}
-                            svg={entry.harness.iconSvg}
+                            harnessId={entry().harness.provider}
+                            label={entry().harness.label}
+                            svg={entry().harness.iconSvg}
                             size={18}
                             class={list.icon}
                           />
                           <span class={list.body}>
-                            <span class={list.title}>Install {entry.harness.label}</span>
+                            <span class={list.title}>Install {entry().harness.label}</span>
                           </span>
                           <ExternalLink
                             size={14}
@@ -238,7 +238,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                           />
                         </a>
                       )}
-                    </For>
+                    </Keyed>
                   </EditorialList>
                 </Show>
               }

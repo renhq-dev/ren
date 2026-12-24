@@ -1,4 +1,13 @@
-import { createEffect, createMemo, createSignal, For, Index, onCleanup, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Index,
+  onCleanup,
+  Show,
+  untrack,
+} from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import { createEnterPhase } from "../../lib/interaction/dialog";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
@@ -50,41 +59,61 @@ interface PromptBodyProps {
   onRespond: PromptCardProps["onRespond"];
 }
 
+function reconcileAnswer(question: PromptQuestion, answer: PromptAnswer): PromptAnswer {
+  const validOptions = new Set(question.options.map((option) => option.label));
+  const selected = answer.selected.filter((label) => validOptions.has(label));
+  const other = question.allowOther ? answer.other : "";
+  if (question.multiSelect) return { selected, other };
+  return other.trim() ? { selected: [], other } : { selected: selected.slice(0, 1), other };
+}
+
 function PromptBody(props: PromptBodyProps) {
-  const request = props.request;
-  const questions = readQuestions(request);
-  const planText = readPlanText(request);
-  const summary = describePrompt(request, props.cwd);
-  const actions = promptActions(request);
-  const alwaysScope = actions.find((action) => action.scope)?.scope;
+  const request = createMemo(() => props.request);
+  const onRespond = createMemo(() => props.onRespond);
+  const questions = createMemo(() => readQuestions(request()));
+  const planText = createMemo(() => readPlanText(request()));
+  const summary = createMemo(() => describePrompt(request(), props.cwd));
+  const actions = createMemo(() => promptActions(request()));
+  const alwaysScope = createMemo(() => actions().find((action) => action.scope)?.scope);
+  const description = createMemo(() =>
+    questions().length === 0 && !planText() ? summary().description : null,
+  );
   const [busy, setBusy] = createSignal<string | null>(null);
   const slow = createDelayedPending(() => busy() !== null);
   const pendingFor = (key: string) => busy() === key && slow();
   const [answers, setAnswers] = createSignal<PromptAnswer[]>(
-    answerDrafts.get(request.id) ?? questions.map(() => EMPTY_ANSWER),
+    untrack(() => answerDrafts.get(props.request.id) ?? questions().map(() => EMPTY_ANSWER)),
   );
+  const currentAnswers = createMemo(() =>
+    questions().map((question, i) => reconcileAnswer(question, answers()[i] ?? EMPTY_ANSWER)),
+  );
+  const answerAt = (index: number) => currentAnswers()[index] ?? EMPTY_ANSWER;
 
   const blocked = () => busy() !== null || props.disabled;
+  const sendDisabled = createMemo(
+    () => blocked() || !canSubmitAnswers(questions(), currentAnswers()),
+  );
 
   const respond = async (key: string, response: RenAgentPermissionResponse) => {
     if (blocked()) return;
     haptic("commit");
     setBusy(key);
     try {
-      await props.onRespond(request.id, response);
+      await onRespond()(request().id, response);
     } catch {
       setBusy(null);
     }
   };
 
   const updateAnswer = (index: number, next: PromptAnswer) => {
-    const list = answers().map((answer, i) => (i === index ? next : answer));
-    answerDrafts.set(request.id, list);
+    const current = currentAnswers();
+    const list = questions().map((_, i) => (i === index ? next : (current[i] ?? EMPTY_ANSWER)));
+    answerDrafts.set(request().id, list);
     setAnswers(list);
   };
 
   const toggleOption = (index: number, question: PromptQuestion, label: string) => {
-    const current = answers()[index];
+    const current = answerAt(index);
     if (!question.multiSelect) {
       updateAnswer(index, { selected: [label], other: "" });
       return;
@@ -100,7 +129,7 @@ function PromptBody(props: PromptBodyProps) {
   };
 
   const setOther = (index: number, question: PromptQuestion, other: string) => {
-    const current = answers()[index];
+    const current = answerAt(index);
     updateAnswer(index, {
       selected: !question.multiSelect && other.trim() ? [] : current.selected,
       other,
@@ -108,16 +137,19 @@ function PromptBody(props: PromptBodyProps) {
   };
 
   const submitAnswers = () => {
-    if (!canSubmitAnswers(questions, answers())) return;
-    void respond("send", buildAnswerResponse(request, questions, answers()));
+    const currentQuestions = questions();
+    const resolved = currentAnswers();
+    if (!canSubmitAnswers(currentQuestions, resolved)) return;
+    void respond("send", buildAnswerResponse(request(), currentQuestions, resolved));
   };
 
-  const title = () => {
-    if (questions.length > 0) {
-      return questions.length === 1 ? "Question" : `${questions.length} questions`;
+  const title = createMemo(() => {
+    const count = questions().length;
+    if (count > 0) {
+      return count === 1 ? "Question" : `${count} questions`;
     }
-    return planText ? "Review plan" : summary.title;
-  };
+    return planText() ? "Review plan" : summary().title;
+  });
 
   return (
     <div role="group" aria-label={title()} class={styles.body}>
@@ -131,24 +163,24 @@ function PromptBody(props: PromptBodyProps) {
             <span class={styles.count}>1 of {props.total}</span>
           </Show>
         </div>
-        <Show when={questions.length === 0 && !planText && summary.description}>
-          <div class={styles.description}>{summary.description}</div>
-        </Show>
+        <Show when={description()}>{(text) => <div class={styles.description}>{text()}</div>}</Show>
       </div>
 
       <Show
-        when={questions.length > 0}
+        when={questions().length > 0}
         fallback={
           <>
             <Show
-              when={planText}
+              when={planText()}
               fallback={
-                <Show when={summary.body}>
-                  <div class={styles.codeFrame}>
-                    <pre ref={attachScrollFade} class={styles.code} data-selectable="true">
-                      {summary.body}
-                    </pre>
-                  </div>
+                <Show when={summary().body}>
+                  {(body) => (
+                    <div class={styles.codeFrame}>
+                      <pre ref={attachScrollFade} class={styles.code} data-selectable="true">
+                        {body()}
+                      </pre>
+                    </div>
+                  )}
                 </Show>
               }
             >
@@ -158,17 +190,19 @@ function PromptBody(props: PromptBodyProps) {
                 </div>
               )}
             </Show>
-            <Show when={alwaysScope}>
-              <div
-                ref={(el) => attachScrollFade(el, { observeMutations: false })}
-                class={styles.scope}
-                data-selectable="true"
-              >
-                Always allow covers {alwaysScope}
-              </div>
+            <Show when={alwaysScope()}>
+              {(scope) => (
+                <div
+                  ref={(el) => attachScrollFade(el, { observeMutations: false })}
+                  class={styles.scope}
+                  data-selectable="true"
+                >
+                  Always allow covers {scope()}
+                </div>
+              )}
             </Show>
             <div class={styles.footer}>
-              <For each={actions}>
+              <For each={actions()}>
                 {(action) => (
                   <Button
                     variant={action.variant}
@@ -187,7 +221,7 @@ function PromptBody(props: PromptBodyProps) {
         }
       >
         <div ref={attachScrollFade} class={styles.questions}>
-          <Index each={questions}>
+          <Index each={questions()}>
             {(question, index) => (
               <fieldset class={styles.question} disabled={blocked()}>
                 <legend class={styles.legend}>
@@ -204,8 +238,8 @@ function PromptBody(props: PromptBodyProps) {
                     {(option) => (
                       <ChoiceRow
                         type={question().multiSelect ? "checkbox" : "radio"}
-                        name={`${request.id}:${index}`}
-                        checked={answers()[index].selected.includes(option.label)}
+                        name={`${request().id}:${index}`}
+                        checked={answerAt(index).selected.includes(option.label)}
                         label={option.label}
                         description={option.description}
                         onChange={() => toggleOption(index, question(), option.label)}
@@ -223,7 +257,7 @@ function PromptBody(props: PromptBodyProps) {
                       (question().options.length > 0 ? "Other…" : "Answer…")
                     }
                     autocomplete="off"
-                    value={answers()[index].other}
+                    value={answerAt(index).other}
                     onInput={(e) => setOther(index, question(), e.currentTarget.value)}
                     onKeyDown={(e) => {
                       if (e.key !== "Enter" || e.isComposing) return;
@@ -249,7 +283,7 @@ function PromptBody(props: PromptBodyProps) {
           <Button
             variant="primary"
             class={styles.action}
-            disabled={blocked() || !canSubmitAnswers(questions, answers())}
+            disabled={sendDisabled()}
             pending={pendingFor("send")}
             aria-busy={busy() === "send" || undefined}
             onClick={submitAnswers}

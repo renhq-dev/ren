@@ -123,3 +123,58 @@ describe("ComposerAttachments uploads", () => {
     vi.useRealTimers();
   });
 });
+
+describe("ComposerAttachments remote reactivity", () => {
+  it("reactively gates local image previews when props.remote toggles on mounted attachments", () => {
+    const [remote, setRemote] = createSignal(false);
+    const imageAtt = {
+      type: "uploaded_file" as const,
+      id: "att-img",
+      fileName: "shot.png",
+      mimeType: "image/png",
+      size: 2048,
+      path: "/Users/me/shot.png",
+      role: "image" as const,
+    };
+    const fileAtt = {
+      type: "uploaded_file" as const,
+      id: "att-file",
+      fileName: "notes.txt",
+      mimeType: "text/plain",
+      size: 512,
+      path: "/Users/me/notes.txt",
+    };
+    dispose = render(
+      () => (
+        <ComposerAttachments
+          remote={remote()}
+          images={[]}
+          imageAttachments={[imageAtt]}
+          fileAttachments={[fileAtt]}
+          uploads={[]}
+          systemPrompt={null}
+          systemPromptSource={null}
+          instructions={null}
+          removable
+          onRemoveImage={() => {}}
+          onRemoveAttachment={() => {}}
+          onCancelUpload={() => {}}
+          onClearSystemPrompt={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const thumbWrap = document.body.querySelector<HTMLElement>('[data-tooltip="shot.png (2 KB)"]')!;
+    expect(thumbWrap).not.toBeNull();
+    expect(thumbWrap.querySelector("img")?.getAttribute("src")).toContain("/local-image?path=");
+    expect(document.body.querySelector('[data-tooltip="notes.txt (512 B)"]')).not.toBeNull();
+
+    setRemote(true);
+    expect(thumbWrap.querySelector("img")).toBeNull();
+    expect(thumbWrap.querySelector("svg")).not.toBeNull();
+
+    setRemote(false);
+    expect(thumbWrap.querySelector("img")?.getAttribute("src")).toContain("/local-image?path=");
+  });
+});

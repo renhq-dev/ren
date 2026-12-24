@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { batch, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   HarnessSubagentRow,
@@ -345,6 +345,81 @@ describe("subagentTimeline loader & helpers", () => {
           .items.map((i) => i.text),
         handlers.size,
       ]).toEqual([["fresh", "streamed"], 0]);
+      dispose();
+    });
+  });
+
+  it("freezes the closing snapshot without retaining a live loader or leaking across parent switches", async () => {
+    const settlers = new Map<string, (page: Page) => void>();
+    const handlers = new Set<(event: HarnessSubagentTimelineEvent) => void>();
+    const recover = vi.fn();
+    const fetch = vi.fn<Fetch>(
+      (parent, id) => new Promise((resolve) => settlers.set(`${parent}/${id}`, resolve)),
+    );
+    await createRoot(async (dispose) => {
+      const [parentThreadId, setParentThreadId] = createSignal("p1");
+      const [subagentId, setSubagentId] = createSignal<string | null>("a");
+      const [subscription, setSubscription] = createSignal<HarnessSubagentSubscription>("ready");
+      const timeline = createSubagentTimeline({
+        client: () => ({ fetchProviderSubagentTimeline: fetch }),
+        subscription,
+        recover,
+        parentThreadId,
+        subagentId,
+        onTimeline: (h) => (handlers.add(h), () => handlers.delete(h)),
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      settlers.get("p1/a")!(page([reply(1, "hello")]));
+      await vi.advanceTimersByTimeAsync(0);
+      const openHandle = timeline();
+      expect(openHandle?.state().items.map((i) => i.text)).toEqual(["hello"]);
+
+      setSubagentId(null);
+      expect(timeline()).toBe(openHandle);
+      expect(handlers.size).toBe(0);
+      expect(
+        timeline()
+          ?.state()
+          .items.map((i) => i.text),
+      ).toEqual(["hello"]);
+
+      setSubscription("failed");
+      expect(timeline()?.state().error).toBeNull();
+      timeline()?.refresh();
+      await timeline()?.loadOlder();
+      expect(recover).not.toHaveBeenCalled();
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      setParentThreadId("p2");
+      expect(timeline()).toBeNull();
+
+      setSubscription("ready");
+      setSubagentId("a");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(timeline()).not.toBe(openHandle);
+      settlers.get("p2/a")!(page([reply(1, "reopened")]));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(
+        timeline()
+          ?.state()
+          .items.map((i) => i.text),
+      ).toEqual(["reopened"]);
+
+      const switchingHandle = timeline();
+      batch(() => {
+        setParentThreadId("p3");
+        setSubagentId(null);
+      });
+      expect(timeline()).toBe(switchingHandle);
+      expect(
+        timeline()
+          ?.state()
+          .items.map((i) => i.text),
+      ).toEqual(["reopened"]);
+      expect(handlers.size).toBe(0);
+
+      setParentThreadId("p4");
+      expect(timeline()).toBeNull();
       dispose();
     });
   });

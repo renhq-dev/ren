@@ -1,4 +1,12 @@
-import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import type {
   HarnessSubagentRow,
   HarnessSubagentTimelineEvent,
@@ -314,14 +322,34 @@ export function createSubagentTimeline(options: {
 }): Accessor<SubagentTimeline | null> {
   const parentThreadId = createMemo(options.parentThreadId);
   const subagentId = createMemo(options.subagentId);
+  const [timeline, setTimeline] = createSignal<SubagentTimeline | null>(null);
+  const [loaderState, setLoaderState] =
+    createSignal<SubagentTimelineState>(INITIAL_SUBAGENT_TIMELINE);
+  const [activeLoader, setActiveLoader] = createSignal<SubagentTimelineLoader | null>(null);
+  let hadOpenSubagent = false;
 
-  return createMemo<SubagentTimeline | null>((last) => {
+  const liveState = createMemo<SubagentTimelineState>(() => {
+    const current = loaderState();
+    return options.subscription() === "failed"
+      ? { ...current, error: describeLoadError(current.loaded) }
+      : current;
+  });
+
+  createEffect(() => {
     const threadId = parentThreadId();
     const id = subagentId();
-    if (!id) return last;
+    if (!id) {
+      batch(() => {
+        setActiveLoader(null);
+        setLoaderState(INITIAL_SUBAGENT_TIMELINE);
+        if (!hadOpenSubagent) setTimeline(null);
+      });
+      hadOpenSubagent = false;
+      return;
+    }
+    hadOpenSubagent = true;
 
-    const [loaderState, setLoaderState] = createSignal(INITIAL_SUBAGENT_TIMELINE);
-    const loader = createSubagentTimelineLoader({
+    let currentLoader: SubagentTimelineLoader | null = createSubagentTimelineLoader({
       fetchPage: async (request) => {
         const client = options.client();
         if (!client) throw new Error("Not connected");
@@ -330,31 +358,47 @@ export function createSubagentTimeline(options: {
       prepare: options.prepare,
       onChange: setLoaderState,
     });
-    onCleanup(loader.dispose);
-    onCleanup(
-      options.onTimeline(({ parentAgentId, subagentId: eventSubagentId, row }) => {
+    const loader = currentLoader;
+    const unsubscribe = options.onTimeline(
+      ({ parentAgentId, subagentId: eventSubagentId, row }) => {
         if (parentAgentId !== threadId || eventSubagentId !== id) return;
         if (row) loader.applyRow(row);
         else loader.scheduleRefresh();
-      }),
+      },
     );
-    createEffect(() => {
-      if (options.subscription() === "ready") void loader.refresh();
-    });
-    const state = createMemo<SubagentTimelineState>(() => {
-      const current = loaderState();
-      return options.subscription() === "failed"
-        ? { ...current, error: describeLoadError(current.loaded) }
-        : current;
+
+    let frozen: SubagentTimelineState | null = null;
+    const handle: SubagentTimeline = {
+      state: () => frozen ?? liveState(),
+      refresh: () => {
+        if (!currentLoader) return;
+        if (options.subscription() === "failed") options.recover();
+        else void currentLoader.refresh();
+      },
+      loadOlder: async (commit) => {
+        if (!currentLoader) return;
+        await currentLoader.loadOlder(commit);
+      },
+    };
+
+    batch(() => {
+      setLoaderState(INITIAL_SUBAGENT_TIMELINE);
+      setActiveLoader(loader);
+      setTimeline(handle);
     });
 
-    return {
-      state,
-      refresh: () => {
-        if (options.subscription() === "failed") options.recover();
-        else void loader.refresh();
-      },
-      loadOlder: loader.loadOlder,
-    };
-  }, null);
+    onCleanup(() => {
+      frozen = untrack(liveState);
+      currentLoader = null;
+      loader.dispose();
+      unsubscribe();
+    });
+  });
+
+  createEffect(() => {
+    const loader = activeLoader();
+    if (loader && options.subscription() === "ready") void loader.refresh();
+  });
+
+  return timeline;
 }
