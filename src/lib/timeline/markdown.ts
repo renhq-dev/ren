@@ -10,7 +10,7 @@ import {
   parseFileHref,
   type FileLink,
 } from "../links";
-import { resolveImageSrc } from "../media/imageLoad";
+import { isLocalImageUrl, resolveImageSrc } from "../media/imageLoad";
 import { CODE_TAB } from "./segments";
 import { PENDING_LINK_HREF } from "./streamingMarkdown";
 import { formatThreadLinkLabel, parseThreadHref, THREAD_LINK_CLASS } from "../threads/threadLinks";
@@ -191,11 +191,42 @@ interface MarkdownPurify {
 
 let markdownPurify: MarkdownPurify | null = null;
 
+function hasBlockedRemoteSrcset(srcset: string): boolean {
+  for (const part of srcset.split(",")) {
+    const candidate = part.trim().split(/\s+/)[0];
+    if (!candidate) continue;
+    if (isLocalImageUrl(candidate) || !resolveImageSrc(candidate, true)) return true;
+  }
+  return false;
+}
+
 function stripRemoteBlockedImage(node: Element): void {
-  if (!renderRemoteImages || node.tagName !== "IMG") return;
-  if (node.hasAttribute("srcset")) node.removeAttribute("srcset");
+  if (!renderRemoteImages) return;
+  if (node.tagName === "SOURCE") {
+    const srcset = node.getAttribute("srcset");
+    if (srcset && hasBlockedRemoteSrcset(srcset)) node.removeAttribute("srcset");
+    const src = node.getAttribute("src");
+    if (src && (isLocalImageUrl(src) || !resolveImageSrc(src, true))) {
+      node.removeAttribute("src");
+    }
+    return;
+  }
+  if (node.tagName !== "IMG") return;
+  const srcset = node.getAttribute("srcset");
+  if (srcset && hasBlockedRemoteSrcset(srcset)) node.removeAttribute("srcset");
   const src = node.getAttribute("src");
   if (!src) return;
+  if (isLocalImageUrl(src)) {
+    node.removeAttribute("src");
+    node.setAttribute("data-image-blocked", "true");
+    return;
+  }
+  const file = parseFileHref(src) ?? (isAbsoluteFsPath(src) ? { path: src } : null);
+  if (file && !isVideoPath(file.path)) {
+    node.removeAttribute("src");
+    node.setAttribute("data-remote-image-path", file.path);
+    return;
+  }
   if (!resolveImageSrc(src, true)) {
     node.removeAttribute("src");
     node.setAttribute("data-image-blocked", "true");

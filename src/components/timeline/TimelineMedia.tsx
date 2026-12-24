@@ -35,11 +35,15 @@ export function userFileKey(file: UserFileRef): string {
   return `${file.kind ?? "file"}:${file.id ?? file.path ?? file.fileName}`;
 }
 
-function errorLayoutForDims(dims: ImageDims | null, contain: boolean): "full" | "compact" | "bar" {
+function errorLayoutForDims(
+  dims: ImageDims | null,
+  contain: boolean,
+): "full" | "compact" | "bar" | "tile" {
   if (contain) return "compact";
   if (!dims) return "full";
-  if (dims.h < 140 || dims.w / dims.h > 2.4) return "bar";
-  if (dims.w < 220) return "compact";
+  if (dims.h < 44 || (dims.w < 220 && dims.h < 120)) return "tile";
+  if (dims.h < 140 || dims.w / dims.h > 2.4) return dims.w < 220 ? "tile" : "bar";
+  if (dims.w < 220) return dims.w < 140 ? "tile" : "compact";
   return "full";
 }
 
@@ -139,35 +143,58 @@ export function StandaloneImage(props: {
         </div>
       </Show>
       <Show when={isError()}>
-        <div
-          class={`${styles.imageError} ${errorLayout() === "compact" ? styles.imageErrorCompact : ""} ${errorLayout() === "bar" ? styles.imageErrorBar : ""}`}
-          role="status"
-        >
-          <span class={styles.imageErrorIcon} aria-hidden="true">
-            <ImageOff size={errorLayout() === "full" ? 18 : 16} strokeWidth={1.85} />
-          </span>
-          <span class={styles.imageErrorTitle}>Couldn't load image</span>
-          <Show when={showErrorDetail() ? errorDetail() : null}>
-            {(detail) => (
-              <span
-                class={styles.imageErrorDetail}
-                data-tooltip={detail()}
-                data-tooltip-overflow="true"
-              >
-                {detail()}
+        <Show
+          when={errorLayout() === "tile"}
+          fallback={
+            <div
+              class={`${styles.imageError} ${errorLayout() === "compact" ? styles.imageErrorCompact : ""} ${errorLayout() === "bar" ? styles.imageErrorBar : ""}`}
+              role="status"
+            >
+              <span class={styles.imageErrorIcon} aria-hidden="true">
+                <ImageOff size={errorLayout() === "full" ? 18 : 16} strokeWidth={1.85} />
               </span>
-            )}
-          </Show>
-          <Button
-            variant="secondary"
-            size="xs"
+              <span class={styles.imageErrorTitle}>Couldn't load image</span>
+              <Show when={showErrorDetail() ? errorDetail() : null}>
+                {(detail) => (
+                  <span
+                    class={styles.imageErrorDetail}
+                    data-tooltip={detail()}
+                    data-tooltip-overflow="true"
+                  >
+                    {detail()}
+                  </span>
+                )}
+              </Show>
+              <Button
+                variant="secondary"
+                size="xs"
+                class={styles.imageErrorAction}
+                disabled={isManualRetrying()}
+                pending={isManualRetrying()}
+                onClick={() => image.retry()}
+              >
+                Retry
+              </Button>
+            </div>
+          }
+        >
+          <BaseButton
+            class={styles.imageErrorTile}
             disabled={isManualRetrying()}
-            pending={isManualRetrying()}
+            aria-busy={isManualRetrying() || undefined}
+            aria-label="Retry loading image"
+            data-tooltip="Couldn't load image"
+            data-tooltip-detail="Click to retry"
             onClick={() => image.retry()}
           >
-            Retry
-          </Button>
-        </div>
+            <Show
+              when={isManualRetrying()}
+              fallback={<ImageOff size={16} strokeWidth={1.85} aria-hidden="true" />}
+            >
+              <Spinner size={14} inheritColor />
+            </Show>
+          </BaseButton>
+        </Show>
       </Show>
     </div>
   );

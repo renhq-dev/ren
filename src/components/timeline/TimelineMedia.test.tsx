@@ -542,4 +542,69 @@ describe("Markdown inline images", () => {
     expect(img.getAttribute("data-zoomable")).toBe("true");
     expect(host.textContent).not.toContain("Couldn't load image");
   });
+
+  it("strips remote picture source local-image URLs, hydrates raw HTML remote file paths, and uses a compact retry tile for small reserved frames", async () => {
+    vi.useFakeTimers();
+    const createObjectURL = vi.fn(() => "blob:raw-remote-shot");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
+
+    const readFileImpl = vi.fn(async () => ({
+      kind: "image" as const,
+      bytes: new Uint8Array([137, 80, 78, 71]),
+      mime: "image/png",
+      size: 4,
+    }));
+
+    setCachedImageDims("/local-image?path=%2Ftmp%2Flogo.png", 140, 44);
+    dispose = render(
+      () => (
+        <>
+          <Markdown
+            text={
+              '<picture><source srcset="./local-image?path=preview"><img src="./local-image?path=fallback" alt="Preview"></picture>'
+            }
+            hostId="srv_gpu"
+          />
+          <Markdown
+            text={'<img src="/home/dev/shot.png" width="120" alt="Raw remote">'}
+            hostId="srv_gpu"
+            readFile={readFileImpl as unknown as RenDaemonClient["readFile"]}
+          />
+          <StandaloneImage src="/local-image?path=%2Ftmp%2Flogo.png" alt="Logo" />
+        </>
+      ),
+      host,
+    );
+
+    expect(host.innerHTML).not.toContain("local-image?path=preview");
+    expect(host.innerHTML).not.toContain("local-image?path=fallback");
+    await vi.advanceTimersByTimeAsync(0);
+    const rawRemote = host.querySelector<HTMLImageElement>('img[alt="Raw remote"]')!;
+    expect(rawRemote).not.toBeNull();
+    expect(rawRemote.getAttribute("src")).toBe("blob:raw-remote-shot");
+    expect(rawRemote.getAttribute("width")).toBe("120");
+    expect(readFileImpl).toHaveBeenCalledWith(
+      "/home/dev",
+      "shot.png",
+      undefined,
+      expect.any(Number),
+      expect.any(Number),
+    );
+
+    const logoImg = host.querySelector<HTMLImageElement>('img[alt="Logo"]')!;
+    logoImg.dispatchEvent(new Event("error"));
+    for (const delay of IMAGE_RETRY_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+      host.querySelector<HTMLImageElement>('img[alt="Logo"]')?.dispatchEvent(new Event("error"));
+    }
+    const tileBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Retry loading image"]',
+    )!;
+    expect(tileBtn).not.toBeNull();
+    tileBtn.click();
+    expect(host.querySelector<HTMLImageElement>('img[alt="Logo"]')?.getAttribute("src")).toBe(
+      "/local-image?path=%2Ftmp%2Flogo.png&_r=4",
+    );
+  });
 });

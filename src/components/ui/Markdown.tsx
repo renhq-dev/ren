@@ -31,7 +31,9 @@ import {
   resolveMarkdownStreamed,
 } from "../../lib/timeline/streamFade";
 import { completeStreamingMarkdown } from "../../lib/timeline/streamingMarkdown";
+import { BaseButton } from "./BaseButton";
 import { Button } from "./Button";
+import { Spinner } from "./Spinner";
 import { DelayedSpinner } from "./States";
 import styles from "./Markdown.module.css";
 
@@ -75,10 +77,11 @@ function parseDimensionAttr(value: string | undefined): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-function inlineErrorLayout(dims: ImageDims | null): "full" | "compact" | "bar" {
+function inlineErrorLayout(dims: ImageDims | null): "full" | "compact" | "bar" | "tile" {
   if (!dims) return "full";
-  if (dims.h < 140 || dims.w / dims.h > 2.4) return "bar";
-  if (dims.w < 220) return "compact";
+  if (dims.h < 44 || (dims.w < 220 && dims.h < 120)) return "tile";
+  if (dims.h < 140 || dims.w / dims.h > 2.4) return dims.w < 220 ? "tile" : "bar";
+  if (dims.w < 220) return dims.w < 140 ? "tile" : "compact";
   return "full";
 }
 
@@ -116,7 +119,7 @@ function InlineMarkdownImage(props: {
   const canReserveErrorBox = createMemo(() => {
     const d = exactDims();
     if (!d) return false;
-    return d.w >= 140 && d.h >= 44;
+    return d.w >= 32 && d.h >= 32;
   });
   const frameReserve = createMemo(() => {
     if (isBlocked() || image.isLoaded()) return undefined;
@@ -216,41 +219,68 @@ function InlineMarkdownImage(props: {
         </span>
       </Show>
       <Show when={isError()}>
-        <span
-          class={`${styles.inlineImageError} ${errorLayout() === "compact" ? styles.inlineImageErrorCompact : ""} ${errorLayout() === "bar" ? styles.inlineImageErrorBar : ""}`}
-          role="status"
-        >
-          <span class={styles.inlineImageErrorIcon} aria-hidden="true">
-            <ImageOff size={errorLayout() === "full" ? 18 : 16} strokeWidth={1.85} />
-          </span>
-          <span class={styles.inlineImageErrorTitle}>Couldn't load image</span>
-          <Show when={showErrorDetail() ? errorDetail() : null}>
-            {(detail) => (
-              <span
-                class={styles.inlineImageErrorDetail}
-                data-tooltip={detail()}
-                data-tooltip-overflow="true"
-              >
-                {detail()}
-              </span>
-            )}
-          </Show>
-          <Show when={!isBlocked()}>
-            <Button
-              variant="secondary"
-              size="xs"
-              disabled={isManualRetrying()}
-              pending={isManualRetrying()}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                image.retry();
-              }}
+        <Show
+          when={!isBlocked() && errorLayout() === "tile"}
+          fallback={
+            <span
+              class={`${styles.inlineImageError} ${errorLayout() === "compact" ? styles.inlineImageErrorCompact : ""} ${errorLayout() === "bar" ? styles.inlineImageErrorBar : ""}`}
+              role="status"
             >
-              Retry
-            </Button>
-          </Show>
-        </span>
+              <span class={styles.inlineImageErrorIcon} aria-hidden="true">
+                <ImageOff size={errorLayout() === "full" ? 18 : 16} strokeWidth={1.85} />
+              </span>
+              <span class={styles.inlineImageErrorTitle}>Couldn't load image</span>
+              <Show when={showErrorDetail() ? errorDetail() : null}>
+                {(detail) => (
+                  <span
+                    class={styles.inlineImageErrorDetail}
+                    data-tooltip={detail()}
+                    data-tooltip-overflow="true"
+                  >
+                    {detail()}
+                  </span>
+                )}
+              </Show>
+              <Show when={!isBlocked()}>
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  class={styles.inlineImageErrorAction}
+                  disabled={isManualRetrying()}
+                  pending={isManualRetrying()}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    image.retry();
+                  }}
+                >
+                  Retry
+                </Button>
+              </Show>
+            </span>
+          }
+        >
+          <BaseButton
+            class={styles.inlineImageErrorTile}
+            disabled={isManualRetrying()}
+            aria-busy={isManualRetrying() || undefined}
+            aria-label="Retry loading image"
+            data-tooltip="Couldn't load image"
+            data-tooltip-detail="Click to retry"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              image.retry();
+            }}
+          >
+            <Show
+              when={isManualRetrying()}
+              fallback={<ImageOff size={16} strokeWidth={1.85} aria-hidden="true" />}
+            >
+              <Spinner size={14} inheritColor />
+            </Show>
+          </BaseButton>
+        </Show>
       </Show>
     </span>
   );
