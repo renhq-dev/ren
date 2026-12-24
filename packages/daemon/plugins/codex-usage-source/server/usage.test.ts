@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { fetchUsage, discover } from "./usage.js";
+import { fetchUsage, discover, discoverWithStatus } from "./usage.js";
 
 import { inputSchema, type CodexUsageInput } from "../shared/input.js";
 
@@ -1016,6 +1016,53 @@ test("configured pi session scopes without a selected model discover tilde PI_CO
         lookup,
       ),
     ).toEqual([]);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("discoverWithStatus distinguishes missing login, unreadable auth, and API key suppression", async () => {
+  const home = await mkdtemp(join(tmpdir(), "codex-unresolved-"));
+  try {
+    const missing = await discoverWithStatus(
+      { kind: "global" },
+      { home, env: {}, platform: "linux" },
+    );
+    expect(missing.accounts).toEqual([]);
+    expect(missing.unresolved).toEqual([
+      expect.objectContaining({
+        provider: "codex",
+        tier: "attention",
+        reason: "no_login",
+      }),
+    ]);
+
+    const apiKey = await discoverWithStatus(
+      { kind: "global" },
+      { home, env: { CODEX_API_KEY: "sk-secret" }, platform: "linux" },
+    );
+    expect(apiKey.unresolved).toEqual([
+      expect.objectContaining({
+        provider: "codex",
+        tier: "not_reporting",
+        reason: "api_key",
+      }),
+    ]);
+    expect(JSON.stringify(apiKey)).not.toContain("sk-secret");
+
+    await mkdir(join(home, ".codex"), { recursive: true });
+    await writeFile(join(home, ".codex", "auth.json"), "{broken");
+    const unreadable = await discoverWithStatus(
+      { kind: "global" },
+      { home, env: {}, platform: "linux" },
+    );
+    expect(unreadable.unresolved).toEqual([
+      expect.objectContaining({
+        provider: "codex",
+        tier: "attention",
+        reason: "auth_read_error",
+      }),
+    ]);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

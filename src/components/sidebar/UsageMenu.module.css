@@ -679,3 +679,233 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.unresolvedBox {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  border: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--bg-control) 42%, transparent);
+  overflow: hidden;
+}
+
+.unresolvedToggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 7px 10px;
+  min-width: 0;
+  text-align: left;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-secondary);
+  transition: background var(--dur-press) var(--ease-out);
+}
+
+@media (any-hover: hover) {
+  .unresolvedToggle:hover {
+    background: var(--bg-hover);
+  }
+}
+
+.unresolvedToggle:active {
+  background: var(--bg-active);
+}
+
+.unresolvedLead {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.unresolvedIcon {
+  display: block;
+  flex-shrink: 0;
+  opacity: 0.72;
+}
+
+.unresolvedName {
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.unresolvedMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  flex-shrink: 0;
+}
+
+.unresolvedStatus {
+  color: var(--text-muted-raised);
+  white-space: nowrap;
+}
+
+.unresolvedBody {
+  padding: 2px 10px 10px;
+}
+
+.unresolvedMultiList {
+  display: flex;
+  flex-direction: column;
+}
+
+.unresolvedMultiItem {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.unresolvedDetailBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.unresolvedItemHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  margin-bottom: 2px;
+}
+
+.unresolvedTitle {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--warn);
+}
+
+.unresolvedDetail {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-muted-raised);
+  text-wrap: pretty;
+}
+
+.unresolvedActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.notReportingSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.notReportingHeader {
+  padding-inline: 2px;
+}
+
+.notReportingList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.notReportingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 9px var(--space-3);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-card-soft);
+  min-width: 0;
+}
+
+.notReportingRowHidden .unresolvedName,
+.notReportingRowHidden .notReportingReason {
+  color: var(--text-muted);
+}
+
+.notReportingRowHidden .unresolvedIcon {
+  opacity: 0.45;
+}
+
+.notReportingInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.notReportingHead {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.notReportingReason {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notReportingJump {
+  width: 24px;
+  height: 24px;
+  color: var(--text-muted);
+}
+
+@media (any-hover: hover) {
+  .notReportingJump:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--text-primary);
+  }
+}
+
+.notReportingJump:active:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text-primary);
+}
+
+@media (max-width: 767px) {
+  .unresolvedToggle {
+    min-height: 44px;
+    padding: 10px var(--space-3);
+  }
+
+  .unresolvedBody {
+    padding: 2px var(--space-3) var(--space-3);
+  }
+
+  .unresolvedMultiItem {
+    padding: 10px var(--space-3) var(--space-3);
+  }
+
+  .notReportingRow {
+    min-height: 44px;
+    padding: 10px var(--space-3);
+  }
+}

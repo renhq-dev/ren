@@ -1,6 +1,6 @@
 import type { PluginServerContext } from "@ren/plugin/server";
 import { inputSchema } from "./shared/input.js";
-import { discover, fetchUsage } from "./server/usage.js";
+import { discoverWithStatus, fetchUsage } from "./server/usage.js";
 
 const CLAUDE_USAGE_CACHE_TTL_MS = 15 * 60_000;
 
@@ -14,7 +14,7 @@ export default function contribute(server: PluginServerContext) {
     locatorEnvKeys: ["CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "PI_CODING_AGENT_DIR"],
     cacheTtlMs: CLAUDE_USAGE_CACHE_TTL_MS,
     input: inputSchema,
-    discover: (scope) => discover(scope),
+    discover: (scope) => discoverWithStatus(scope),
     fetch: fetchUsage,
   });
   return () => {};

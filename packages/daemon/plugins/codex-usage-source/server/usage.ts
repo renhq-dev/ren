@@ -6,6 +6,7 @@ import {
   readOpencodeOauth,
   type StoreLookup,
 } from "./stores.js";
+import { existsSync, promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -15,6 +16,8 @@ import {
   unavailable,
   type UsageAccount,
   type UsageBalance,
+  type UsageDiscoveryResult,
+  type UsageDiscoveryUnresolved,
   type UsageScope,
   toneFromUsedPct,
   usedPctOf,
@@ -117,6 +120,115 @@ export async function discover(
   return present;
 }
 
+export async function discoverWithStatus(
+  scope: UsageScope,
+  lookup: StoreLookup = {},
+): Promise<UsageDiscoveryResult> {
+  const accounts = await discover(scope, lookup);
+  if (scope.kind === "session" && (scope.provider !== "codex" || scope.offline)) {
+    return { accounts };
+  }
+  if (accounts.some((account) => account.provider === "codex")) {
+    return { accounts };
+  }
+  const effectiveLookup =
+    scope.kind === "session"
+      ? {
+          ...lookup,
+          env: scope.env,
+          home: scope.env.HOME || scope.env.USERPROFILE || homedir(),
+        }
+      : lookup;
+  const env = effectiveLookup.env ?? process.env;
+  const home = effectiveLookup.home ?? homedir();
+  const codexEnv = scope.launch ? { ...env, ...scope.launch.env } : env;
+  const codexHome = scope.launch ? codexEnv.HOME || codexEnv.USERPROFILE || home : home;
+  const suppression = classifyLocalCodexSuppression(codexEnv, scope.launch);
+  if (suppression) {
+    return { accounts, unresolved: [codexSuppressionUnresolved(suppression)] };
+  }
+  const paths =
+    scope.kind === "global"
+      ? [
+          ...(codexEnv.CODEX_HOME ? [join(codexEnv.CODEX_HOME, "auth.json")] : []),
+          join(codexHome, ".codex", "auth.json"),
+        ]
+      : [join(codexEnv.CODEX_HOME || join(codexHome, ".codex"), "auth.json")];
+  for (const authPath of new Set(paths)) {
+    if (await hasUnreadableAuthFile(authPath)) {
+      return {
+        accounts,
+        unresolved: [
+          {
+            provider: "codex",
+            tier: "attention",
+            reason: "auth_read_error",
+            title: "Couldn't read Codex login",
+            shortReason: "Couldn't read login",
+            detail: "Codex credentials couldn't be read. Sign in again to restore quota.",
+          },
+        ],
+      };
+    }
+  }
+  return {
+    accounts,
+    unresolved: [
+      {
+        provider: "codex",
+        tier: "attention",
+        reason: "no_login",
+        title: "No subscription login found",
+        shortReason: "No subscription login",
+        detail: "Sign in to a ChatGPT subscription in Codex to see quota here. API key logins don't report quota.",
+      },
+    ],
+  };
+}
+
+function codexSuppressionUnresolved(
+  kind: "wrapper_launch" | "api_key" | "custom_endpoint",
+): UsageDiscoveryUnresolved {
+  if (kind === "api_key") {
+    return {
+      provider: "codex",
+      tier: "not_reporting",
+      reason: "api_key",
+      title: "Using API key",
+      shortReason: "Using API key",
+      detail: "API key logins don't report Codex subscription quota.",
+    };
+  }
+  if (kind === "custom_endpoint") {
+    return {
+      provider: "codex",
+      tier: "not_reporting",
+      reason: "custom_endpoint",
+      title: "Using custom endpoint",
+      shortReason: "Using custom endpoint",
+      detail: "Custom endpoints don't report Codex subscription quota.",
+    };
+  }
+  return {
+    provider: "codex",
+    tier: "not_reporting",
+    reason: "wrapper_launch",
+    title: "Using custom launch",
+    shortReason: "Using custom launch",
+    detail: "Custom wrapper launches don't read local Codex credentials.",
+  };
+}
+
+async function hasUnreadableAuthFile(authPath: string): Promise<boolean> {
+  if (!existsSync(authPath)) return false;
+  try {
+    JSON.parse(await fs.readFile(authPath, "utf8"));
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 function globalRoutes(
   scope: Extract<UsageScope, { kind: "global" }>,
   lookup: StoreLookup,
@@ -210,10 +322,10 @@ export const CODEX_ISOLATING_FLAGS = [
  * login in `auth.json`. Custom `CODEX_HOME` profiles and harmless flags on the stock CLI binary are
  * unaffected.
  */
-function shouldSuppressLocalCodexAuth(
+function classifyLocalCodexSuppression(
   env: NodeJS.ProcessEnv,
   launch: UsageScope["launch"] | undefined,
-): boolean {
+): "wrapper_launch" | "api_key" | "custom_endpoint" | null {
   if (
     isWrapperLaunch({
       launch,
@@ -221,12 +333,17 @@ function shouldSuppressLocalCodexAuth(
       isolatingFlags: CODEX_ISOLATING_FLAGS,
     })
   )
-    return true;
-  return (
-    hasNonEmpty(env.CODEX_API_KEY) ||
-    hasNonEmpty(env.CODEX_ACCESS_TOKEN) ||
-    hasNonEmpty(env.OPENAI_BASE_URL)
-  );
+    return "wrapper_launch";
+  if (hasNonEmpty(env.CODEX_API_KEY) || hasNonEmpty(env.CODEX_ACCESS_TOKEN)) return "api_key";
+  if (hasNonEmpty(env.OPENAI_BASE_URL)) return "custom_endpoint";
+  return null;
+}
+
+function shouldSuppressLocalCodexAuth(
+  env: NodeJS.ProcessEnv,
+  launch: UsageScope["launch"] | undefined,
+): boolean {
+  return classifyLocalCodexSuppression(env, launch) !== null;
 }
 
 export async function readAuth(

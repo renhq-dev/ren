@@ -954,8 +954,12 @@ export class PluginService {
               source.id,
               scoped.kind === "global" && launch ? { ...scoped, launch } : scoped,
             );
-            if (!Array.isArray(result))
-              throw new Error(`Invalid usage discovery from ${source.id}`);
+            const validDiscovery =
+              Array.isArray(result) ||
+              (typeof result === "object" &&
+                result !== null &&
+                Array.isArray((result as { accounts?: unknown }).accounts));
+            if (!validDiscovery) throw new Error(`Invalid usage discovery from ${source.id}`);
             return result;
           },
           fetch: (input) => {

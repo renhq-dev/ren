@@ -3949,3 +3949,172 @@ test("declarative locatorEnvKeys and owner provider launch work for any provider
     },
   ]);
 });
+
+test("surfaces typed unresolved diagnostics only for active providers and re-discovers on targeted Retry", async () => {
+  const activeProviders = new Set(["claude", "opencode"]);
+  let claudeResolved = false;
+  let claudeDiscovers = 0;
+
+  const registry = new UsageSourceRegistry(Date.now, 300_000, undefined, {
+    hasAgent: () => false,
+    usageSession: () => null,
+    isProviderActive: async (provider) => activeProviders.has(provider),
+  });
+
+  registry.register({
+    id: "claude",
+    label: "Claude",
+    provider: "claude",
+    providers: ["claude"],
+    discover: async () => {
+      claudeDiscovers += 1;
+      if (claudeResolved) {
+        return { accounts: [{ key: "acct-1", provider: "claude", input: "live" }] };
+      }
+      return {
+        accounts: [],
+        unresolved: [
+          {
+            provider: "claude",
+            tier: "attention",
+            reason: "keychain_error",
+            title: "Couldn't read Keychain login",
+            shortReason: "Couldn't read Keychain",
+            detail: "Needs a Claude subscription login with Keychain access.",
+          },
+        ],
+      };
+    },
+    fetch: async () => ({
+      status: "available" as const,
+      windows: [{ id: "weekly", label: "Weekly", usedPct: 20 }],
+    }),
+  });
+
+  registry.register({
+    id: "opencode-go",
+    label: "OpenCode Go",
+    provider: "opencode",
+    providers: ["opencode"],
+    discover: async () => ({
+      accounts: [],
+      unresolved: [
+        {
+          provider: "opencode",
+          tier: "not_reporting",
+          reason: "no_go_login",
+          title: "No OpenCode Go login",
+          shortReason: "No OpenCode Go login",
+          detail: "OpenCode reports quota only for an OpenCode Go login.",
+        },
+      ],
+    }),
+    fetch: async () => ({
+      status: "available" as const,
+      windows: [{ id: "weekly", label: "Weekly", usedPct: 20 }],
+    }),
+  });
+
+  registry.register({
+    id: "codex",
+    label: "Codex",
+    provider: "codex",
+    providers: ["codex"],
+    discover: async () => ({
+      accounts: [],
+      unresolved: [
+        {
+          provider: "codex",
+          tier: "attention",
+          reason: "no_login",
+          title: "No subscription login found",
+          detail: "Sign in to Codex.",
+        },
+      ],
+    }),
+    fetch: async () => ({
+      status: "available" as const,
+      windows: [{ id: "weekly", label: "Weekly", usedPct: 20 }],
+    }),
+  });
+
+  const initial = await registry.listReports();
+  expect(initial.map((entry) => [entry.id, entry.defaultEnabled, entry.unresolved?.tier])).toEqual([
+    ["claude:__unresolved__", false, "attention"],
+    ["opencode-go:__unresolved__", false, "not_reporting"],
+  ]);
+  expect(initial.find((entry) => entry.sourceId === "codex")).toBeUndefined();
+
+  claudeResolved = true;
+  const retried = await registry.listReports({
+    forceRefresh: true,
+    reportIds: ["claude:__unresolved__"],
+  });
+  expect(claudeDiscovers).toBe(2);
+  expect(retried.map((entry) => [entry.id, entry.report.status, entry.unresolved])).toEqual([
+    ["claude:acct-1", "available", undefined],
+  ]);
+
+  activeProviders.delete("opencode");
+  const afterDisable = await registry.listReports({ forceRefresh: true });
+  expect(afterDisable.map((entry) => entry.id)).toEqual(["claude:acct-1"]);
+});
+
+test("preserves prior accounts on preservePrevious discovery errors and emits cli_error when none existed", async () => {
+  let shouldFail = true;
+  let hasAccount = false;
+
+  const registry = new UsageSourceRegistry(Date.now, 300_000, undefined, {
+    hasAgent: () => false,
+    usageSession: () => null,
+    isProviderActive: async (provider) => provider === "opencode",
+  });
+
+  registry.register({
+    id: "opencode-go",
+    label: "OpenCode Go",
+    provider: "opencode",
+    providers: ["opencode"],
+    discover: async () => {
+      if (shouldFail) {
+        return {
+          accounts: [],
+          preservePrevious: true,
+          unresolved: [
+            {
+              provider: "opencode",
+              tier: "attention",
+              reason: "cli_error",
+              title: "Couldn't check OpenCode login",
+              detail: "OpenCode couldn't list its saved logins.",
+            },
+          ],
+        };
+      }
+      return hasAccount
+        ? { accounts: [{ key: "go-1", provider: "opencode", input: "go" }] }
+        : { accounts: [] };
+    },
+    fetch: async () => ({
+      status: "available" as const,
+      windows: [{ id: "weekly", label: "Weekly", usedPct: 20 }],
+    }),
+  });
+
+  const first = await registry.listReports();
+  expect(first).toEqual([
+    expect.objectContaining({
+      id: "opencode-go:__unresolved__",
+      unresolved: expect.objectContaining({ tier: "attention", reason: "cli_error" }),
+    }),
+  ]);
+
+  shouldFail = false;
+  hasAccount = true;
+  const recovered = await registry.listReports({ forceRefresh: true });
+  expect(recovered.map((entry) => entry.id)).toEqual(["opencode-go:go-1"]);
+
+  shouldFail = true;
+  const transient = await registry.listReports({ forceRefresh: true });
+  expect(transient.map((entry) => entry.id)).toEqual(["opencode-go:go-1"]);
+});

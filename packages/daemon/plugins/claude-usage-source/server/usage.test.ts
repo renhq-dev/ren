@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchUsage, discover } from "./usage.js";
+import { fetchUsage, discover, discoverWithStatus } from "./usage.js";
 import { inputSchema, type UsageInput } from "../shared/input.js";
 import { hashAccountKey, type UsageReport } from "@ren/plugin/server/usage";
 
@@ -2288,5 +2288,116 @@ describe("claude planLabel resolution", () => {
     const switched = await discover(scope, lookup, api);
     expect(switched).toEqual([]);
     expect(calls).toEqual([]);
+  });
+
+  it("classifies Keychain errors, missing logins, and intentional suppression without leaking secrets", async () => {
+    const emptyDir = mkdtempSync(join(tmpdir(), "usage-claude-unresolved-"));
+    try {
+      const keychainFail = await discoverWithStatus(
+        { kind: "global" },
+        {
+          platform: "darwin",
+          home: emptyDir,
+          claudeHome: emptyDir,
+          env: {},
+          inspectKeychain: async () => ({ status: "error" }),
+        },
+      );
+      expect(keychainFail.accounts).toEqual([]);
+      expect(keychainFail.unresolved).toEqual([
+        expect.objectContaining({
+          provider: "claude",
+          tier: "attention",
+          reason: "keychain_error",
+          title: "Couldn't read Keychain login",
+        }),
+      ]);
+
+      const noLogin = await discoverWithStatus(
+        { kind: "global" },
+        {
+          platform: "darwin",
+          home: emptyDir,
+          claudeHome: emptyDir,
+          env: {},
+          inspectKeychain: async () => ({ status: "missing" }),
+        },
+      );
+      expect(noLogin.unresolved).toEqual([
+        expect.objectContaining({
+          provider: "claude",
+          tier: "attention",
+          reason: "no_login",
+          title: "No subscription login found",
+        }),
+      ]);
+
+      const apiKeyResult = await discoverWithStatus(
+        { kind: "global" },
+        {
+          platform: "linux",
+          home: emptyDir,
+          claudeHome: emptyDir,
+          env: { ANTHROPIC_API_KEY: "sk-ant-super-secret-value" },
+        },
+      );
+      expect(apiKeyResult.accounts).toEqual([]);
+      expect(apiKeyResult.unresolved).toEqual([
+        expect.objectContaining({
+          provider: "claude",
+          tier: "not_reporting",
+          reason: "api_key",
+          title: "Using API key",
+        }),
+      ]);
+      expect(JSON.stringify(apiKeyResult)).not.toContain("sk-ant-super-secret-value");
+
+      const bedrockResult = await discoverWithStatus(
+        { kind: "global" },
+        {
+          platform: "linux",
+          home: emptyDir,
+          claudeHome: emptyDir,
+          env: { CLAUDE_CODE_USE_BEDROCK: "1" },
+        },
+      );
+      expect(bedrockResult.unresolved).toEqual([
+        expect.objectContaining({
+          provider: "claude",
+          tier: "not_reporting",
+          reason: "custom_endpoint",
+        }),
+      ]);
+
+      const wrapperResult = await discoverWithStatus(
+        {
+          kind: "global",
+          launch: { command: "/usr/local/bin/my-wrapper", args: [], env: {} },
+        },
+        { platform: "linux", home: emptyDir, claudeHome: emptyDir, env: {} },
+      );
+      expect(wrapperResult.unresolved).toEqual([
+        expect.objectContaining({
+          provider: "claude",
+          tier: "not_reporting",
+          reason: "wrapper_launch",
+        }),
+      ]);
+
+      writeFileSync(join(emptyDir, ".credentials.json"), "{truncated");
+      const malformedFile = await discoverWithStatus(
+        { kind: "global" },
+        { platform: "linux", home: emptyDir, claudeHome: emptyDir, env: {} },
+      );
+      expect(malformedFile.unresolved).toEqual([
+        expect.objectContaining({
+          provider: "claude",
+          tier: "attention",
+          reason: "auth_read_error",
+        }),
+      ]);
+    } finally {
+      rmSync(emptyDir, { recursive: true, force: true });
+    }
   });
 });

@@ -72,6 +72,34 @@ export type UsageReport =
       retryAt?: string;
     };
 
+export type UsageUnresolvedTier = "attention" | "not_reporting";
+
+export type UsageUnresolvedReason =
+  | "keychain_error"
+  | "auth_read_error"
+  | "cli_error"
+  | "no_login"
+  | "api_key"
+  | "custom_endpoint"
+  | "wrapper_launch"
+  | "no_go_login"
+  | "discovery_error";
+
+export interface UsageDiscoveryUnresolved {
+  provider?: string;
+  tier: UsageUnresolvedTier;
+  reason: UsageUnresolvedReason;
+  title: string;
+  detail: string;
+  shortReason?: string;
+}
+
+export interface UsageDiscoveryResult {
+  accounts: UsageAccount[];
+  unresolved?: UsageDiscoveryUnresolved[];
+  preservePrevious?: boolean;
+}
+
 export interface UsageAccount {
   /** Stable across token rotation; [A-Za-z0-9._-]{1,128}. Never a credential or raw email. */
   key: string;
@@ -131,7 +159,7 @@ export interface UsageSourceRegistration {
    */
   cacheTtlMs?: number;
   /** Accounts for this scope only. The same key in any scope identifies the same account. */
-  discover(scope: UsageScope): Promise<UsageAccount[]>;
+  discover(scope: UsageScope): Promise<UsageAccount[] | UsageDiscoveryResult>;
   /** Re-reads the login store; never writes it. */
   fetch(input: unknown): Promise<UsageReport>;
 }

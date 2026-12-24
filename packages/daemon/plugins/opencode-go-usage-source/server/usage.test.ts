@@ -4,7 +4,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { inputSchema } from "../shared/input.js";
 import { installedOpenCode, type OpenCodeInstall } from "./opencode.js";
-import { discover, discoverGlobal, discoverSession, fetchUsage } from "./usage.js";
+import {
+  discover,
+  discoverGlobal,
+  discoverGlobalWithStatus,
+  discoverSession,
+  fetchUsage,
+} from "./usage.js";
 
 // Stands in for the OpenCode CLI: it answers the two commands the source runs, the way the real
 // OpenCode 1.19.5 and 2.4.1 answer them, and logs every call.
@@ -1038,4 +1044,51 @@ if (command === "--version") {
   await expect(
     fetchUsage({ store: "credentials", launch: "missing-locator" }),
   ).rejects.toThrow("OpenCode launch no longer exists");
+});
+
+test("discoverGlobalWithStatus distinguishes clean non-Go setups from CLI export and file read errors", async () => {
+  await rm(authFile);
+  await openCode2([{ integrationID: "anthropic", value: { type: "key", key: "other-secret" } }]);
+  const cleanNonGo = await discoverGlobalWithStatus({ kind: "global" }, install);
+  expect(cleanNonGo.accounts).toEqual([]);
+  expect(cleanNonGo.preservePrevious).toBeUndefined();
+  expect(cleanNonGo.unresolved).toEqual([
+    expect.objectContaining({
+      provider: "opencode",
+      tier: "not_reporting",
+      reason: "no_go_login",
+      title: "No OpenCode Go login",
+    }),
+  ]);
+  expect(JSON.stringify(cleanNonGo)).not.toContain("other-secret");
+
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    await installState({ version: "opencode v2.4.1", exported: "{not-json" });
+    const exportFailed = await discoverGlobalWithStatus({ kind: "global" }, install);
+    expect(exportFailed.accounts).toEqual([]);
+    expect(exportFailed.preservePrevious).toBe(true);
+    expect(exportFailed.unresolved).toEqual([
+      expect.objectContaining({
+        provider: "opencode",
+        tier: "attention",
+        reason: "cli_error",
+        title: "Couldn't check OpenCode login",
+      }),
+    ]);
+
+    await openCode1();
+    await writeFile(authFile, "{truncated");
+    const fileMalformed = await discoverGlobalWithStatus({ kind: "global" }, install);
+    expect(fileMalformed.accounts).toEqual([]);
+    expect(fileMalformed.unresolved).toEqual([
+      expect.objectContaining({
+        provider: "opencode",
+        tier: "attention",
+        reason: "auth_read_error",
+      }),
+    ]);
+  } finally {
+    warn.mockRestore();
+  }
 });

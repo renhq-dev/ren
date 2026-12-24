@@ -770,6 +770,39 @@ test("usage entries accept older failures and additive successful snapshots", ()
       lastSuccessful: { fetchedAt: oldEntry.fetchedAt, report: oldEntry.report },
     }).success,
   ).toBe(false);
+
+  const unresolvedEntry = {
+    id: "claude:__unresolved__",
+    sourceId: "claude",
+    providerId: "claude",
+    sourceLabel: "Claude",
+    account: {},
+    fetchedAt: "2026-10-17T10:06:00Z",
+    defaultEnabled: false,
+    report: {
+      status: "unavailable" as const,
+      problem: {
+        kind: "no_quota" as const,
+        detail: "Needs a Claude subscription login with Keychain access.",
+      },
+    },
+    unresolved: {
+      tier: "attention" as const,
+      reason: "keychain_error",
+      title: "Couldn't read Keychain login",
+      detail: "Needs a Claude subscription login with Keychain access.",
+      shortReason: "Couldn't read Keychain",
+    },
+  };
+  expect(UsageReportEntrySchema.parse(unresolvedEntry)).toEqual(unresolvedEntry);
+  const { unresolved: _u, ...withoutUnresolved } = unresolvedEntry;
+  expect(UsageReportEntrySchema.omit({ unresolved: true }).parse(unresolvedEntry)).toEqual(
+    withoutUnresolved,
+  );
+  const { defaultEnabled: _d, ...withoutUnresolvedOrDefault } = withoutUnresolved;
+  expect(
+    UsageReportEntrySchema.omit({ defaultEnabled: true, unresolved: true }).parse(unresolvedEntry),
+  ).toEqual(withoutUnresolvedOrDefault);
 });
 
 // Frozen setup detail shape from v0.8.0: log is required, command output is optional.

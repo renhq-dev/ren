@@ -28,6 +28,7 @@ import {
 import {
   filterVisibleUsageReports,
   getEffectiveAvailableReport,
+  isUnresolvedUsageReport,
   sortUsageReports,
   type UsageReportAvailable,
   type UsageReportBalance,
@@ -190,7 +191,7 @@ function resolveApiKeyTargets(
   activeKeys: { antigravity?: boolean; claude?: boolean },
   ctx?: UsageApiKeyContext,
 ): ApiKeyTarget[] {
-  const local = reports.filter((entry) => !entry.hostId);
+  const local = reports.filter((entry) => !entry.hostId && !entry.unresolved);
   const resolvedCtx = resolveApiKeyContext(ctx);
   const targets: ApiKeyTarget[] = [];
   for (const descriptor of API_KEY_DESCRIPTORS) {
@@ -213,9 +214,38 @@ export function findDefaultClaudeUsageReport(
   parentHarnessByAccountId?: ReadonlyMap<string, string>,
 ): UsageReportEntry | null {
   return matchDefaultClaudeReport(
-    reports,
+    reports.filter((entry) => !entry.unresolved),
     resolveApiKeyContext({ accounts, parentHarnessByAccountId }),
   );
+}
+
+export interface SelectedUnresolvedUsage {
+  attention: UsageReportEntry[];
+  attentionAll: UsageReportEntry[];
+  notReporting: UsageReportEntry[];
+}
+
+export function selectUnresolvedUsageReports(
+  reports: readonly UsageReportEntry[],
+  hidden?: readonly string[] | ReadonlySet<string>,
+): SelectedUnresolvedUsage {
+  const unresolved = sortUsageReports(reports.filter(isUnresolvedUsageReport));
+  const attentionAll = unresolved.filter((entry) => entry.unresolved?.tier === "attention");
+  const attention = attentionAll.filter((entry) => !isUsageKeyHidden(hidden, entry.id));
+  return {
+    attention,
+    attentionAll,
+    notReporting: unresolved,
+  };
+}
+
+export function resolveUsageHarnessId(
+  entry: Pick<UsageReportEntry, "providerId" | "sourceId">,
+  parentHarnessByAccountId?: ReadonlyMap<string, string>,
+): string {
+  const raw = (entry.providerId ?? entry.sourceId).trim();
+  const parent = resolveParentHarness(raw, parentHarnessByAccountId);
+  return parent ?? raw;
 }
 
 export function usageWindowPinKey(reportId: string, windowId: string): string {

@@ -5090,6 +5090,14 @@ const UsageEntryReportSchema = z.discriminatedUnion("status", [
   ...UsageReportSchema.options,
   z.object({ status: z.literal("not_fetched") }),
 ]);
+export const UsageUnresolvedTierSchema = z.enum(["attention", "not_reporting"]);
+export const UsageUnresolvedSchema = z.object({
+  tier: UsageUnresolvedTierSchema,
+  reason: z.string().min(1),
+  title: z.string().min(1),
+  detail: z.string().min(1),
+  shortReason: z.string().min(1).optional(),
+});
 export const UsageReportEntrySchema = z.object({
   id: z.string(),
   account: z.object({ label: z.string().optional() }),
@@ -5103,6 +5111,7 @@ export const UsageReportEntrySchema = z.object({
   /** Absent means "automatic". */
   refresh: UsageRefreshSchema.optional(),
   report: UsageEntryReportSchema,
+  unresolved: UsageUnresolvedSchema.optional(),
   // Successful completion time; fetchedAt remains the attempt timestamp for ordering.
   successfulAt: z.string().optional(),
   /**
@@ -5793,6 +5802,7 @@ export type ProviderInstallationUpdateCleared = Omit<
 export type ProviderUsageTone = z.infer<typeof ProviderUsageToneSchema>;
 export type UsageProblem = z.infer<typeof UsageProblemSchema>;
 export type UsageReport = z.infer<typeof UsageReportSchema>;
+export type UsageUnresolved = z.infer<typeof UsageUnresolvedSchema>;
 export type UsageReportEntry = z.infer<typeof UsageReportEntrySchema>;
 export type UsageListReportsResponseMessage = z.infer<typeof UsageListReportsResponseMessageSchema>;
 export type ProviderUsageStatus = z.infer<typeof ProviderUsageStatusSchema>;

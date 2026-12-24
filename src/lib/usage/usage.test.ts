@@ -25,9 +25,11 @@ import {
   reorderUsageReport,
   reorderUsageSource,
   resolveEffectiveUsagePins,
+  resolveUsageHarnessId,
   resolveUsageMetaRows,
   selectSidebarApiKeyEntries,
   selectSidebarUsageSources,
+  selectUnresolvedUsageReports,
   setUsagePin,
   setUsageUnpinned,
   toggleUsagePin,
@@ -586,5 +588,95 @@ describe("usage multi-account and multi-host identity", () => {
       { parentHarnessByAccountId },
     );
     expect(orgMerged).toHaveLength(2);
+  });
+
+  it("partitions unresolved reports, keeps remote unresolved distinct, excludes them from sidebar pill, and replaces on retry", () => {
+    const unresolvedClaude: UsageReportEntry = {
+      id: "claude:__unresolved__",
+      sourceId: "claude",
+      providerId: "claude",
+      sourceLabel: "Claude",
+      account: {},
+      fetchedAt: "2026-12-14T04:00:00.000Z",
+      defaultEnabled: false,
+      report: {
+        status: "unavailable",
+        problem: { kind: "no_quota", detail: "Needs Keychain access." },
+      },
+      unresolved: {
+        tier: "attention",
+        reason: "keychain_error",
+        title: "Couldn't read Keychain login",
+        shortReason: "Couldn't read Keychain",
+        detail: "Needs a Claude subscription login with Keychain access.",
+      },
+    };
+    const nonGoOpenCode: UsageReportEntry = {
+      id: "opencode-go:__unresolved__",
+      sourceId: "opencode-go",
+      providerId: "opencode",
+      sourceLabel: "OpenCode Go",
+      account: {},
+      fetchedAt: "2026-12-14T04:00:00.000Z",
+      defaultEnabled: false,
+      report: {
+        status: "unavailable",
+        problem: { kind: "no_quota", detail: "OpenCode reports quota only for Go." },
+      },
+      unresolved: {
+        tier: "not_reporting",
+        reason: "no_go_login",
+        title: "No OpenCode Go login",
+        shortReason: "No OpenCode Go login",
+        detail: "OpenCode reports quota only for an OpenCode Go login.",
+      },
+    };
+
+    expect(filterVisibleUsageReports([personal, unresolvedClaude, nonGoOpenCode])).toEqual([
+      personal,
+    ]);
+    expect(selectSidebarUsageSources([unresolvedClaude, nonGoOpenCode])).toEqual([]);
+    expect(resolveUsageHarnessId(nonGoOpenCode)).toBe("opencode");
+    expect(
+      resolveUsageHarnessId(
+        { sourceId: "claude", providerId: "claude-work" },
+        parentHarnessByAccountId,
+      ),
+    ).toBe("claude");
+
+    const split = selectUnresolvedUsageReports([personal, unresolvedClaude, nonGoOpenCode]);
+    expect(split.attention.map((r) => r.id)).toEqual(["claude:__unresolved__"]);
+    expect(split.notReporting.map((r) => r.id)).toEqual([
+      "claude:__unresolved__",
+      "opencode-go:__unresolved__",
+    ]);
+
+    const hiddenSplit = selectUnresolvedUsageReports(
+      [personal, unresolvedClaude, nonGoOpenCode],
+      ["claude:__unresolved__"],
+    );
+    expect(hiddenSplit.attention).toEqual([]);
+    expect(hiddenSplit.attentionAll.map((r) => r.id)).toEqual(["claude:__unresolved__"]);
+    expect(hiddenSplit.notReporting.map((r) => r.id)).toEqual([
+      "claude:__unresolved__",
+      "opencode-go:__unresolved__",
+    ]);
+
+    const multiHost = mergeMultiHostUsageReports(
+      [unresolvedClaude],
+      [{ serverId: "srv_gpu", hostLabel: "GPU Box", reports: [unresolvedClaude] }],
+      { parentHarnessByAccountId },
+    );
+    expect(multiHost.map((r) => [r.id, r.hostId ?? null])).toEqual([
+      ["claude:__unresolved__", null],
+      ["claude:__unresolved__@srv_gpu", "srv_gpu"],
+    ]);
+
+    const replaced = reconcileTargetedUsageRefresh(
+      [unresolvedClaude, nonGoOpenCode],
+      "claude:__unresolved__",
+      [personal],
+    );
+    expect(replaced.map((r) => r.id)).toEqual([PERSONAL_ID, "opencode-go:__unresolved__"]);
   });
 });

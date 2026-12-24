@@ -1,6 +1,6 @@
 import type { PluginServerContext } from "@ren/plugin/server";
 import { inputSchema } from "./shared/input.js";
-import { discover, fetchUsage } from "./server/usage.js";
+import { discoverWithStatus, fetchUsage } from "./server/usage.js";
 
 export default function contribute(server: PluginServerContext) {
   server.registerUsageSource({
@@ -11,7 +11,7 @@ export default function contribute(server: PluginServerContext) {
     providers: ["codex", "opencode", "pi"],
     locatorEnvKeys: ["CODEX_HOME", "OPENCODE_DB", "PI_CODING_AGENT_DIR"],
     input: inputSchema,
-    discover: (scope) => discover(scope),
+    discover: (scope) => discoverWithStatus(scope),
     fetch: fetchUsage,
   });
   return () => {};

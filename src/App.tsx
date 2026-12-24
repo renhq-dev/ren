@@ -1156,6 +1156,9 @@ export default function App() {
                 onPeekThread={peek.peek}
                 onOpenQuickSwitcher={openQuickSwitcher}
                 onOpenSettings={openSettings}
+                onOpenHarness={(harnessId, opener, hostId) =>
+                  settings.openSettings({ tab: "harnesses", page: { harnessId } }, opener, hostId)
+                }
                 onClick={onDialogClick}
               />
 

@@ -72,7 +72,9 @@ export function installedOpenCode(
  * listing, and `readLogins` adds the auth.json Go key to it. OpenCode 1 keeps them in auth.json
  * only, even though its database has a credential table too.
  */
-export async function loginStore(install: OpenCodeInstall): Promise<Input["store"]> {
+export async function inspectLoginStore(
+  install: OpenCodeInstall,
+): Promise<{ store: Input["store"]; versionFailed: boolean }> {
   let version: string;
   try {
     const { stdout } = await run(install, ["--version"], { timeout: 5_000 });
@@ -87,11 +89,19 @@ export async function loginStore(install: OpenCodeInstall): Promise<Input["store
         { command: install.command, code: details.code, signal: details.signal },
         "OpenCode version check failed; falling back to auth.json",
       );
+      return { store: "file", versionFailed: true };
     }
     // The daemon treats a missing or failing OpenCode as OpenCode 1 too.
-    return "file";
+    return { store: "file", versionFailed: false };
   }
-  return Number(VERSION.exec(version)?.[1] ?? 1) >= 2 ? "credentials" : "file";
+  return {
+    store: Number(VERSION.exec(version)?.[1] ?? 1) >= 2 ? "credentials" : "file",
+    versionFailed: false,
+  };
+}
+
+export async function loginStore(install: OpenCodeInstall): Promise<Input["store"]> {
+  return (await inspectLoginStore(install)).store;
 }
 
 /**
@@ -100,8 +110,14 @@ export async function loginStore(install: OpenCodeInstall): Promise<Input["store
  * in the file never replaces a login OpenCode 2 has. A failed OpenCode 2 read throws, because it
  * does not show which logins OpenCode 2 has.
  */
-export async function readLogins(install: OpenCodeInstall, store: Input["store"]): Promise<Logins> {
-  if (store === "file") return { opencode: null, go: await readFileLogin(install.authFile) };
+export async function inspectLogins(
+  install: OpenCodeInstall,
+  store: Input["store"],
+): Promise<{ logins: Logins; fileReadError: boolean }> {
+  if (store === "file") {
+    const file = await inspectFileLogin(install.authFile);
+    return { logins: { opencode: null, go: file.credential }, fileReadError: file.readError };
+  }
   const credentials = await exportCredentials(install);
   const selected = (integrationID: string) => {
     const entry =
@@ -109,10 +125,19 @@ export async function readLogins(install: OpenCodeInstall, store: Input["store"]
       credentials.find((item) => item.integrationID === integrationID && item.active == null);
     return entry ? goCredential(integrationID, entry.value) : null;
   };
+  const goFromExport = selected("opencode-go");
+  const file = goFromExport ? { credential: null, readError: false } : await inspectFileLogin(install.authFile);
   return {
-    opencode: selected("opencode"),
-    go: selected("opencode-go") ?? (await readFileLogin(install.authFile)),
+    logins: {
+      opencode: selected("opencode"),
+      go: goFromExport ?? file.credential,
+    },
+    fileReadError: file.readError,
   };
+}
+
+export async function readLogins(install: OpenCodeInstall, store: Input["store"]): Promise<Logins> {
+  return (await inspectLogins(install, store)).logins;
 }
 
 /** Runs OpenCode for plain output. OpenCode 2 colors it when the environment forces colors. */
@@ -127,13 +152,20 @@ function run(
   });
 }
 
-async function readFileLogin(path: string): Promise<GoCredential | null> {
+async function inspectFileLogin(
+  path: string,
+): Promise<{ credential: GoCredential | null; readError: boolean }> {
   try {
     const auth = fileSchema.parse(JSON.parse(await readFile(path, "utf8")));
     const key = auth["opencode-go"]?.key;
-    return key ? { type: "key", key } : null;
-  } catch {
-    return null;
+    return { credential: key ? { type: "key", key } : null, readError: false };
+  } catch (error) {
+    const code =
+      error && typeof error === "object" && "code" in error
+        ? (error as { code?: unknown }).code
+        : undefined;
+    if (code === "ENOENT") return { credential: null, readError: false };
+    return { credential: null, readError: true };
   }
 }
 

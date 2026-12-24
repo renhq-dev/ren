@@ -15,6 +15,13 @@ export type UsageReportWindow = UsageReportAvailable["windows"][number];
 export type UsageReportBalance = NonNullable<UsageReportAvailable["balances"]>[number];
 export type UsageReportDetail = NonNullable<UsageReportAvailable["details"]>[number];
 export type UsageProblem = UsageReportUnavailable["problem"];
+export type UsageUnresolved = NonNullable<UsageReportEntry["unresolved"]>;
+
+export function isUnresolvedUsageReport(
+  entry: Pick<UsageReportEntry, "unresolved">,
+): entry is UsageReportEntry & { unresolved: UsageUnresolved } {
+  return entry.unresolved !== undefined;
+}
 
 interface PeerUsageSource {
   serverId: string;
@@ -45,7 +52,8 @@ export function filterVisibleUsageReports(
   reports: readonly UsageReportEntry[],
 ): UsageReportEntry[] {
   return reports.filter(
-    (entry) => entry.defaultEnabled !== false || entry.report.status === "available",
+    (entry) =>
+      !entry.unresolved && (entry.defaultEnabled !== false || entry.report.status === "available"),
   );
 }
 
@@ -79,6 +87,9 @@ function preserveDefaultEnabled(
 
 export function sortUsageReports(reports: readonly UsageReportEntry[]): UsageReportEntry[] {
   return [...reports].slice().sort((a, b) => {
+    const aUnresolved = a.unresolved ? 1 : 0;
+    const bUnresolved = b.unresolved ? 1 : 0;
+    if (aUnresolved !== bUnresolved) return aUnresolved - bUnresolved;
     const aAvail = getEffectiveAvailableReport(a) ? 0 : 1;
     const bAvail = getEffectiveAvailableReport(b) ? 0 : 1;
     if (aAvail !== bAvail) return aAvail - bAvail;
@@ -162,10 +173,10 @@ export function reconcileTargetedUsageRefresh(
   reportId: string,
   returned: readonly UsageReportEntry[],
 ): UsageReportEntry[] {
-  if (!returned.some((entry) => entry.id === reportId)) {
-    return current.filter((entry) => entry.id !== reportId);
-  }
-  return sortUsageReports(returned.reduce(upsertUsageReport, current));
+  const base = returned.some((entry) => entry.id === reportId)
+    ? current
+    : current.filter((entry) => entry.id !== reportId);
+  return sortUsageReports(returned.reduce(upsertUsageReport, base));
 }
 
 function collectUsageDedupeKeys(
@@ -196,15 +207,18 @@ export function mergeMultiHostUsageReports(
   const seenKeys = new Set<string>();
   const merged: UsageReportEntry[] = [...primary];
   for (const entry of primary) {
+    if (entry.unresolved) continue;
     for (const key of collectUsageDedupeKeys(entry, parentHarnessByAccountId)) {
       seenKeys.add(key);
     }
   }
   for (const peer of peers) {
     for (const entry of peer.reports) {
-      const keys = collectUsageDedupeKeys(entry, parentHarnessByAccountId);
-      if (keys.some((key) => seenKeys.has(key))) continue;
-      for (const key of keys) seenKeys.add(key);
+      if (!entry.unresolved) {
+        const keys = collectUsageDedupeKeys(entry, parentHarnessByAccountId);
+        if (keys.some((key) => seenKeys.has(key))) continue;
+        for (const key of keys) seenKeys.add(key);
+      }
       merged.push({
         ...entry,
         id: `${entry.id}@${peer.serverId}`,

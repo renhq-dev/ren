@@ -85,6 +85,7 @@ interface LeftSidebarProps {
   onPeekThread: (threadId: string) => void;
   onOpenQuickSwitcher: () => void;
   onOpenSettings: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
+  onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
   onClick: (e: MouseEvent) => void;
 }
 
@@ -268,6 +269,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
             onEnsureFresh={() => usage.ensureFresh()}
             onRefreshAll={() => usage.refreshAll()}
             onRefreshReport={(id) => usage.refreshReport(id)}
+            onOpenHarness={props.onOpenHarness}
             pins={sidebar.state().usagePins}
             unpinned={sidebar.state().usageUnpinned}
             order={sidebar.state().usageOrder}

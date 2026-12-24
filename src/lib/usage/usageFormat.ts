@@ -4,6 +4,7 @@ import type {
   UsageReportBalance,
   UsageReportDetail,
   UsageReportWindow,
+  UsageUnresolved,
 } from "./usageReconcile";
 
 export interface UsageResetLabel {
@@ -296,4 +297,12 @@ export function formatUsageProblem(problem: UsageProblem): string {
   if (problem.kind === "no_quota") return problem.detail;
   if (problem.kind === "expired") return "Session expired";
   return `Access rejected (${problem.status})`;
+}
+
+export function formatUsageUnresolvedSubtitle(unresolved: UsageUnresolved): string {
+  return (unresolved.shortReason ?? unresolved.title).trim();
+}
+
+export function formatUsageUnresolvedCountLabel(count: number): string {
+  return `${count} harnesses without usage`;
 }

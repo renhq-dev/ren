@@ -76,7 +76,14 @@ function mount(
   {
     isMobile = false,
     onClick = () => {},
-  }: { isMobile?: boolean; onClick?: (e: MouseEvent) => void } = {},
+    onRefreshReport = () => {},
+    onOpenHarness = () => {},
+  }: {
+    isMobile?: boolean;
+    onClick?: (e: MouseEvent) => void;
+    onRefreshReport?: (reportId: string) => void;
+    onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
+  } = {},
 ) {
   const [pins, setPins] = createSignal(initialPins);
   const [unpinned, setUnpinned] = createSignal<string[] | undefined>(undefined);
@@ -100,7 +107,8 @@ function mount(
             leftSidebarVisible
             onEnsureFresh={() => {}}
             onRefreshAll={() => {}}
-            onRefreshReport={() => {}}
+            onRefreshReport={onRefreshReport}
+            onOpenHarness={onOpenHarness}
             pins={pins()}
             unpinned={unpinned()}
             order={order()}
@@ -399,5 +407,197 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     mobile.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(sheet.getAttribute("data-motion")).toBe("none");
+  });
+
+  it("renders Option A unresolved footer (1 and 2+), Edit-mode Not reporting, hide/restore, empty-state fallback, and never touches the trigger pill", () => {
+    const unresolvedEntry = (
+      id: string,
+      sourceId: string,
+      providerId: string,
+      sourceLabel: string,
+      unresolved: NonNullable<UsageReportEntry["unresolved"]>,
+      extra: Partial<UsageReportEntry> = {},
+    ): UsageReportEntry => ({
+      id,
+      sourceId,
+      providerId,
+      sourceLabel,
+      account: {},
+      fetchedAt: "2026-12-18T11:00:00Z",
+      defaultEnabled: false,
+      report: {
+        status: "unavailable",
+        problem: { kind: "no_quota", detail: unresolved.detail },
+      },
+      unresolved,
+      ...extra,
+    });
+
+    const claudeFail = unresolvedEntry("claude:__unresolved__", "claude", "claude", "Claude", {
+      tier: "attention",
+      reason: "keychain_error",
+      title: "Couldn't read Keychain login",
+      shortReason: "Couldn't read Keychain",
+      detail:
+        "Needs a Claude subscription login with Keychain access. API key logins don't report quota.",
+    });
+    const codexMissing = unresolvedEntry("codex:__unresolved__", "codex", "codex", "Codex", {
+      tier: "attention",
+      reason: "no_login",
+      title: "No subscription login found",
+      shortReason: "No subscription login",
+      detail: "Sign in to a ChatGPT subscription in Codex to see quota here.",
+    });
+    const openCodeNonGo = unresolvedEntry(
+      "opencode-go:__unresolved__",
+      "opencode-go",
+      "opencode",
+      "OpenCode Go",
+      {
+        tier: "not_reporting",
+        reason: "no_go_login",
+        title: "No OpenCode Go login",
+        shortReason: "No OpenCode Go login",
+        detail: "OpenCode reports quota only for an OpenCode Go login.",
+      },
+    );
+    const claudeApiKey = unresolvedEntry(
+      "claude:__unresolved__:api",
+      "claude",
+      "claude",
+      "Claude",
+      {
+        tier: "not_reporting",
+        reason: "api_key",
+        title: "Using API key",
+        shortReason: "Using API key",
+        detail: "API key logins don't report subscription quota.",
+      },
+    );
+
+    const refreshed: string[] = [];
+    const opened: Array<{ harnessId: string; hostId: string | null | undefined }> = [];
+
+    const single = mount(
+      null,
+      undefined,
+      [report("antigravity", "Antigravity", 98), claudeFail, openCodeNonGo],
+      {
+        onRefreshReport: (id) => refreshed.push(id),
+        onOpenHarness: (harnessId, _opener, hostId) => opened.push({ harnessId, hostId }),
+      },
+    );
+    expect(single.trigger.textContent).toBe("98%");
+    single.trigger.click();
+
+    const singleFooter = document.querySelector<HTMLElement>('[data-unresolved-footer="single"]')!;
+    expect(singleFooter).not.toBeNull();
+    expect(singleFooter.textContent).toContain("Claude Code");
+    expect(singleFooter.textContent).toContain("No usage");
+    expect(dialogText()).not.toContain("No OpenCode Go login");
+    expect(dialogText()).not.toContain("Couldn't read Keychain login");
+
+    singleFooter.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    expect(singleFooter.textContent).toContain("Couldn't read Keychain login");
+    expect(singleFooter.textContent).toContain(
+      "Needs a Claude subscription login with Keychain access.",
+    );
+    const retryBtn = [...singleFooter.querySelectorAll<HTMLButtonElement>("button")].find(
+      (el) => el.textContent === "Retry",
+    )!;
+    retryBtn.click();
+    expect(refreshed).toEqual(["claude:__unresolved__"]);
+
+    const openBtn = [...singleFooter.querySelectorAll<HTMLButtonElement>("button")].find((el) =>
+      el.textContent?.includes("Open harness"),
+    )!;
+    openBtn.click();
+    expect(opened).toEqual([{ harnessId: "claude", hostId: null }]);
+    expect(single.trigger.getAttribute("aria-expanded")).toBe("false");
+
+    single.trigger.click();
+    edit();
+    const notReporting = document.querySelector<HTMLElement>('[data-not-reporting="true"]')!;
+    expect(notReporting).not.toBeNull();
+    expect(notReporting.textContent).toContain("Not reporting");
+    expect(notReporting.textContent).toContain("Claude Code");
+    expect(notReporting.textContent).toContain("Couldn't read Keychain");
+    expect(notReporting.textContent).toContain("OpenCode");
+    expect(notReporting.textContent).toContain("No OpenCode Go login");
+
+    btn("Hide Claude Code")!.click();
+    edit();
+    expect(document.querySelector("[data-unresolved-footer]")).toBeNull();
+
+    edit();
+    btn("Show Claude Code")!.click();
+    edit();
+    expect(document.querySelector('[data-unresolved-footer="single"]')).not.toBeNull();
+
+    edit();
+    btn("Open OpenCode harness")!.click();
+    expect(opened.at(-1)).toEqual({ harnessId: "opencode", hostId: null });
+
+    for (const d of disposers.splice(0)) d();
+    document.body.innerHTML = "";
+
+    const multi = mount(null, undefined, [
+      report("antigravity", "Antigravity", 98),
+      claudeFail,
+      codexMissing,
+    ]);
+    expect(multi.trigger.textContent).toBe("98%");
+    multi.trigger.click();
+    const multiFooter = document.querySelector<HTMLElement>('[data-unresolved-footer="multi"]')!;
+    expect(multiFooter).not.toBeNull();
+    expect(multiFooter.textContent).toContain("2 harnesses without usage");
+    multiFooter.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    expect(multiFooter.textContent).toContain("Claude Code");
+    expect(multiFooter.textContent).toContain("Codex");
+
+    for (const d of disposers.splice(0)) d();
+    document.body.innerHTML = "";
+
+    const zeroActive = mount(null, undefined, [claudeFail]);
+    expect(zeroActive.trigger.textContent).toBe("Usage");
+    zeroActive.trigger.click();
+    expect(dialogText()).not.toContain("No usage data yet");
+    expect(document.querySelector('[data-unresolved-footer="single"]')).not.toBeNull();
+
+    for (const d of disposers.splice(0)) d();
+    document.body.innerHTML = "";
+
+    const onlyIntentional = mount(null, undefined, [claudeApiKey, openCodeNonGo]);
+    onlyIntentional.trigger.click();
+    expect(dialogText()).toContain("No usage data yet");
+    expect(document.querySelector("[data-unresolved-footer]")).toBeNull();
+    edit();
+    expect(document.querySelector('[data-not-reporting="true"]')!.textContent).toContain(
+      "Using API key",
+    );
+
+    for (const d of disposers.splice(0)) d();
+    document.body.innerHTML = "";
+
+    const remoteOpened: Array<{ harnessId: string; hostId: string | null | undefined }> = [];
+    const remoteFail = unresolvedEntry(
+      "claude:__unresolved__@srv_gpu",
+      "claude",
+      "claude",
+      "Claude",
+      claudeFail.unresolved!,
+      { hostId: "srv_gpu", hostLabel: "GPU Box", rawReportId: "claude:__unresolved__" },
+    );
+    const remote = mount(null, undefined, [remoteFail], {
+      onOpenHarness: (harnessId, _opener, hostId) => remoteOpened.push({ harnessId, hostId }),
+    });
+    remote.trigger.click();
+    const remoteFooter = document.querySelector<HTMLElement>('[data-unresolved-footer="single"]')!;
+    expect(remoteFooter.dataset.hostId).toBe("srv_gpu");
+    remoteFooter.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    [...remoteFooter.querySelectorAll<HTMLButtonElement>("button")]
+      .find((el) => el.textContent?.includes("Open harness"))!
+      .click();
+    expect(remoteOpened).toEqual([{ harnessId: "claude", hostId: "srv_gpu" }]);
   });
 });

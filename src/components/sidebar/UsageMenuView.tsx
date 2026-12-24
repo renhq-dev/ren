@@ -8,6 +8,7 @@ import {
   untrack,
 } from "solid-js";
 import { Portal } from "solid-js/web";
+import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import Eye from "lucide-solid/icons/eye";
 import EyeOff from "lucide-solid/icons/eye-off";
 import Gauge from "lucide-solid/icons/gauge";
@@ -18,6 +19,13 @@ import TimerReset from "lucide-solid/icons/timer-reset";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import { HARNESS_KEY_SPECS } from "../../lib/usage/apiKeyFallback";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
+import {
+  formatAccountLabel,
+  formatHarnessLabel,
+  resolveHarnessBrand,
+  resolveParentHarness,
+  type HarnessBrand,
+} from "../../lib/harnesses/models";
 import { createFlipController, FLIP_KEY, rowLeavesScrollport } from "../../lib/motion/flip";
 import {
   createListDragController,
@@ -39,7 +47,9 @@ import {
   isAntigravitySource,
   isUsageKeyHidden,
   orderUsageReports,
+  resolveUsageHarnessId,
   resolveUsageMetaRows,
+  selectUnresolvedUsageReports,
   usageApiKeyKey,
   usageWindowPinKey,
 } from "../../lib/usage/usagePrefs";
@@ -49,6 +59,8 @@ import {
   formatUsagePlanLabel,
   formatUsageProblem,
   formatUsageReset,
+  formatUsageUnresolvedCountLabel,
+  formatUsageUnresolvedSubtitle,
   formatUsageWindowLabel,
   resolveWindowPace,
   resolveWindowRemainingPct,
@@ -67,8 +79,11 @@ import { InlineExternalLink } from "../ui/InlineLink";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { DialogHeader } from "../ui/DialogHeader";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { EditToggle, focusMoved, ReorderControls } from "../ui/ReorderControls";
+import { SectionHeader } from "../ui/SectionHeader";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { StatusDot } from "../ui/StatusDot";
 import { ApiKeyTag } from "./ApiKeyTag";
 import type { UsageMenuProps } from "./UsageMenu";
 import { UsageSourceIcon } from "./UsageSourceIcon";
@@ -170,16 +185,123 @@ function HideToggle(props: { hidden: boolean; label: string; onToggle: () => voi
   );
 }
 
+interface UnresolvedIdentity {
+  harnessId: string;
+  harnessLabel: string;
+  brand: HarnessBrand;
+  accountBadge: string | null;
+  hostLabel: string | null;
+  accessibleLabel: string;
+}
+
+function resolveUnresolvedIdentity(
+  entry: UsageReportEntry,
+  parentHarnessByAccountId: ReturnType<typeof buildParentHarnessByAccountId>,
+): UnresolvedIdentity {
+  const harnessId = resolveUsageHarnessId(entry, parentHarnessByAccountId);
+  const harnessLabel = formatHarnessLabel(harnessId, entry.sourceLabel, parentHarnessByAccountId);
+  const brand = resolveHarnessBrand(harnessId, parentHarnessByAccountId);
+  const rawProvider = (entry.providerId ?? "").trim().toLowerCase();
+  const parent = resolveParentHarness(rawProvider, parentHarnessByAccountId);
+  const accountBadge =
+    parent && rawProvider !== parent
+      ? formatAccountLabel(
+          rawProvider,
+          entry.account.label ?? null,
+          parent,
+          parentHarnessByAccountId,
+        )
+      : entry.account.label?.trim() || null;
+  const hostLabel = entry.hostLabel?.trim() || null;
+  const accessibleLabel = [harnessLabel, accountBadge, hostLabel].filter(Boolean).join(" ");
+  return { harnessId, harnessLabel, brand, accountBadge, hostLabel, accessibleLabel };
+}
+
+function UnresolvedDetailBlock(props: {
+  entry: UsageReportEntry;
+  identity: UnresolvedIdentity;
+  showHeader?: boolean;
+  refreshingAll: boolean;
+  refreshingIds: ReadonlySet<string>;
+  onRefreshReport: (reportId: string) => void | Promise<void>;
+  onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
+}) {
+  const entryId = createMemo(() => props.entry.id);
+  const harnessId = createMemo(() => props.identity.harnessId);
+  const hostId = createMemo(() => props.entry.hostId ?? null);
+  const onOpenHarness = createMemo(() => props.onOpenHarness);
+  const onRefreshReport = createMemo(() => props.onRefreshReport);
+  const isEntryRefreshing = createMemo(
+    () => props.refreshingAll || props.refreshingIds.has(entryId()),
+  );
+  const retrySlow = createDelayedPending(() => props.refreshingIds.has(entryId()));
+  const unresolved = createMemo(() => props.entry.unresolved);
+
+  return (
+    <Show when={unresolved()}>
+      {(info) => (
+        <div class={styles.unresolvedDetailBlock}>
+          <Show when={props.showHeader}>
+            <div class={styles.unresolvedItemHeader}>
+              <UsageSourceIcon
+                brand={props.identity.brand}
+                label={props.identity.accessibleLabel}
+                icon={props.entry.icon}
+                size={14}
+                class={styles.unresolvedIcon}
+              />
+              <span class={styles.unresolvedName}>{props.identity.harnessLabel}</span>
+              <AccountTag class={styles.identityTag} label={props.identity.accountBadge} />
+              <AccountTag
+                class={`${styles.identityTag} ${styles.hostTag}`}
+                label={props.identity.hostLabel}
+              />
+            </div>
+          </Show>
+          <div class={styles.unresolvedTitle}>{info().title}</div>
+          <p class={styles.unresolvedDetail}>{info().detail}</p>
+          <div class={styles.unresolvedActions}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={(e) => onOpenHarness()?.(harnessId(), e.currentTarget, hostId())}
+            >
+              Open harness
+              <ArrowUpRight size={13} strokeWidth={1.85} aria-hidden="true" />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={isEntryRefreshing()}
+              pending={retrySlow()}
+              onClick={() => void onRefreshReport()(entryId())}
+            >
+              Retry
+            </Button>
+          </div>
+        </div>
+      )}
+    </Show>
+  );
+}
+
 export default function UsageMenuView(props: UsageMenuViewProps) {
   let scrollEl: HTMLDivElement | undefined;
   const [cardsEl, setCardsEl] = createSignal<HTMLDivElement>();
   let dragController: ListDragController | undefined;
   const flip = createFlipController();
   const [dragState, setDragState] = createSignal<ListDragSnapshot>({ phase: "idle" });
+  const [unresolvedExpanded, setUnresolvedExpanded] = createSignal(false);
   const visibleReports = createMemo(() =>
     orderUsageReports(filterVisibleUsageReports(props.reports), props.order),
   );
   const visibleReportIds = createMemo(() => visibleReports().map((entry) => entry.id));
+  const unresolvedGroups = createMemo(() =>
+    selectUnresolvedUsageReports(props.reports, props.hiddenKeys),
+  );
+  const attentionUnresolved = createMemo(() => unresolvedGroups().attention);
+  const attentionAllUnresolved = createMemo(() => unresolvedGroups().attentionAll);
+  const notReportingUnresolved = createMemo(() => unresolvedGroups().notReporting);
   const defaultPins = createMemo(() =>
     defaultUsagePins(props.reports, {
       hasAntigravityKey: props.hasAntigravityKey,
@@ -210,10 +332,25 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   );
   const isOpen = createMemo(() => props.open);
   const canReorder = createMemo(() => visibleReports().length > 1);
-  const canEdit = createMemo(() => visibleReports().length > 0);
+  const canEdit = createMemo(
+    () => visibleReports().length > 0 || notReportingUnresolved().length > 0,
+  );
   const editingMenu = createMemo(() => props.editing && canEdit());
   const canDragCards = createMemo(() => isOpen() && editingMenu() && canReorder());
   const displayedReports = createMemo(() => (editingMenu() ? visibleReports() : activeReports()));
+  const hasAnySurface = createMemo(
+    () =>
+      visibleReports().length > 0 ||
+      attentionAllUnresolved().length > 0 ||
+      (editingMenu() && notReportingUnresolved().length > 0),
+  );
+  const allUsageHidden = createMemo(
+    () =>
+      !editingMenu() &&
+      displayedReports().length === 0 &&
+      attentionUnresolved().length === 0 &&
+      (visibleReports().length > 0 || attentionAllUnresolved().length > 0),
+  );
   const activeDrag = createMemo(() => {
     const state = dragState();
     return state.phase === "idle" ? null : state;
@@ -253,7 +390,15 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   });
 
   createEffect(() => {
-    if (!isOpen()) flip.cancel();
+    if (!isOpen()) {
+      flip.cancel();
+      setUnresolvedExpanded(false);
+    }
+  });
+  createEffect(() => {
+    if (editingMenu() || attentionUnresolved().length === 0) {
+      setUnresolvedExpanded(false);
+    }
   });
   createEffect(() => {
     const el = cardsEl();
@@ -757,6 +902,197 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     </Button>
   );
 
+  const renderUnresolvedFooter = () => {
+    const items = createMemo(() => attentionUnresolved());
+    const single = createMemo(() => (items().length === 1 ? items()[0] : null));
+    const singleIdentity = createMemo(() => {
+      const entry = single();
+      return entry ? resolveUnresolvedIdentity(entry, props.parentHarnessByAccountId) : null;
+    });
+
+    return (
+      <Show
+        when={single()}
+        fallback={
+          <div class={styles.unresolvedBox} data-unresolved-footer="multi">
+            <button
+              type="button"
+              class={styles.unresolvedToggle}
+              aria-expanded={unresolvedExpanded()}
+              onClick={() => setUnresolvedExpanded((cur) => !cur)}
+            >
+              <span class={styles.unresolvedLead}>
+                <StatusDot tone="warn" />
+                <span class={styles.unresolvedName}>
+                  {formatUsageUnresolvedCountLabel(items().length)}
+                </span>
+              </span>
+              <span class={styles.unresolvedMeta}>
+                <DisclosureChevron open={unresolvedExpanded()} down />
+              </span>
+            </button>
+            <Show when={unresolvedExpanded()}>
+              <div class={styles.unresolvedMultiList}>
+                <Keyed each={items()} by={(entry) => entry.id}>
+                  {(entry) => {
+                    const identity = createMemo(() =>
+                      resolveUnresolvedIdentity(entry(), props.parentHarnessByAccountId),
+                    );
+                    return (
+                      <div class={styles.unresolvedMultiItem} data-host-id={entry().hostId ?? ""}>
+                        <UnresolvedDetailBlock
+                          entry={entry()}
+                          identity={identity()}
+                          showHeader
+                          refreshingAll={props.refreshingAll}
+                          refreshingIds={props.refreshingIds}
+                          onRefreshReport={props.onRefreshReport}
+                          onOpenHarness={props.onOpenHarness}
+                        />
+                      </div>
+                    );
+                  }}
+                </Keyed>
+              </div>
+            </Show>
+          </div>
+        }
+      >
+        {(entry) => (
+          <div
+            class={styles.unresolvedBox}
+            data-unresolved-footer="single"
+            data-host-id={entry().hostId ?? ""}
+          >
+            <button
+              type="button"
+              class={styles.unresolvedToggle}
+              aria-expanded={unresolvedExpanded()}
+              onClick={() => setUnresolvedExpanded((cur) => !cur)}
+            >
+              <span class={styles.unresolvedLead}>
+                <UsageSourceIcon
+                  brand={singleIdentity()!.brand}
+                  label={singleIdentity()!.accessibleLabel}
+                  icon={entry().icon}
+                  size={15}
+                  class={styles.unresolvedIcon}
+                />
+                <span class={styles.unresolvedName}>{singleIdentity()!.harnessLabel}</span>
+                <AccountTag class={styles.identityTag} label={singleIdentity()!.accountBadge} />
+                <AccountTag
+                  class={`${styles.identityTag} ${styles.hostTag}`}
+                  label={singleIdentity()!.hostLabel}
+                />
+              </span>
+              <span class={styles.unresolvedMeta}>
+                <StatusDot tone="warn" />
+                <span class={styles.unresolvedStatus}>No usage</span>
+                <DisclosureChevron open={unresolvedExpanded()} down />
+              </span>
+            </button>
+            <Show when={unresolvedExpanded()}>
+              <div class={styles.unresolvedBody}>
+                <UnresolvedDetailBlock
+                  entry={entry()}
+                  identity={singleIdentity()!}
+                  refreshingAll={props.refreshingAll}
+                  refreshingIds={props.refreshingIds}
+                  onRefreshReport={props.onRefreshReport}
+                  onOpenHarness={props.onOpenHarness}
+                />
+              </div>
+            </Show>
+          </div>
+        )}
+      </Show>
+    );
+  };
+
+  const renderNotReportingSection = () => (
+    <div class={styles.notReportingSection} data-not-reporting="true">
+      <SectionHeader class={styles.notReportingHeader}>Not reporting</SectionHeader>
+      <div class={styles.notReportingList}>
+        <Keyed each={notReportingUnresolved()} by={(entry) => entry.id}>
+          {(entry) => {
+            const identity = createMemo(() =>
+              resolveUnresolvedIdentity(entry(), props.parentHarnessByAccountId),
+            );
+            const hideable = createMemo(() => entry().unresolved?.tier === "attention");
+            const rowHidden = createMemo(
+              () => hideable() && isUsageKeyHidden(props.hiddenKeys, entry().id),
+            );
+            const subtitle = createMemo(() => {
+              const info = entry().unresolved;
+              return info ? formatUsageUnresolvedSubtitle(info) : "";
+            });
+            const entryId = createMemo(() => entry().id);
+            const harnessId = createMemo(() => identity().harnessId);
+            const hostId = createMemo(() => entry().hostId ?? null);
+            const onOpenHarness = createMemo(() => props.onOpenHarness);
+
+            return (
+              <div
+                class={`${styles.notReportingRow} ${rowHidden() ? styles.notReportingRowHidden : ""}`}
+                data-host-id={entry().hostId ?? ""}
+              >
+                <div class={styles.notReportingInfo}>
+                  <div class={styles.notReportingHead}>
+                    <UsageSourceIcon
+                      brand={identity().brand}
+                      label={identity().accessibleLabel}
+                      icon={entry().icon}
+                      size={15}
+                      class={styles.unresolvedIcon}
+                    />
+                    <span class={styles.unresolvedName}>{identity().harnessLabel}</span>
+                    <AccountTag
+                      class={styles.identityTag}
+                      label={identity().accountBadge}
+                      tone={rowHidden() ? "muted" : undefined}
+                    />
+                    <AccountTag
+                      class={`${styles.identityTag} ${styles.hostTag}`}
+                      label={identity().hostLabel}
+                      tone={rowHidden() ? "muted" : undefined}
+                    />
+                  </div>
+                  <span
+                    class={styles.notReportingReason}
+                    data-tooltip={subtitle()}
+                    data-tooltip-overflow="true"
+                  >
+                    {subtitle()}
+                  </span>
+                </div>
+                <span class={styles.rowActions}>
+                  <Show when={hideable()}>
+                    <HideToggle
+                      hidden={rowHidden()}
+                      label={identity().accessibleLabel}
+                      onToggle={() => toggleHidden(entryId())}
+                    />
+                  </Show>
+                  <Button
+                    icon
+                    size="xs"
+                    variant="ghost"
+                    class={styles.notReportingJump}
+                    aria-label={`Open ${identity().accessibleLabel} harness`}
+                    data-tooltip="Open harness"
+                    onClick={(e) => onOpenHarness()?.(harnessId(), e.currentTarget, hostId())}
+                  >
+                    <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
+                  </Button>
+                </span>
+              </div>
+            );
+          }}
+        </Keyed>
+      </div>
+    </div>
+  );
+
   return (
     <>
       <Show
@@ -802,7 +1138,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
         />
 
         <Show
-          when={visibleReports().length > 0}
+          when={hasAnySurface()}
           fallback={
             <Show
               when={!props.loaded && props.refreshingAll}
@@ -821,7 +1157,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
           }
         >
           <Show
-            when={displayedReports().length > 0}
+            when={!allUsageHidden()}
             fallback={
               <MessagePane
                 icon={<EyeOff size={18} strokeWidth={1.85} aria-hidden="true" />}
@@ -832,29 +1168,37 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
               </MessagePane>
             }
           >
-            <div
-              ref={(el) => {
-                setCardsEl(el);
-                onCleanup(() => {
-                  if (untrack(cardsEl) === el) setCardsEl(undefined);
-                });
-              }}
-              class={styles.cards}
-            >
-              <Keyed each={displayedReports()} by={(r) => r.id}>
-                {renderSection}
-              </Keyed>
-              <Show when={dropLine()}>
-                {(line) => (
-                  <div
-                    class={styles.dropLine}
-                    data-reorder-drop-line="true"
-                    aria-hidden="true"
-                    style={{ transform: `translate3d(0, ${line().indicatorY}px, 0)` }}
-                  />
-                )}
-              </Show>
-            </div>
+            <Show when={displayedReports().length > 0}>
+              <div
+                ref={(el) => {
+                  setCardsEl(el);
+                  onCleanup(() => {
+                    if (untrack(cardsEl) === el) setCardsEl(undefined);
+                  });
+                }}
+                class={styles.cards}
+              >
+                <Keyed each={displayedReports()} by={(r) => r.id}>
+                  {renderSection}
+                </Keyed>
+                <Show when={dropLine()}>
+                  {(line) => (
+                    <div
+                      class={styles.dropLine}
+                      data-reorder-drop-line="true"
+                      aria-hidden="true"
+                      style={{ transform: `translate3d(0, ${line().indicatorY}px, 0)` }}
+                    />
+                  )}
+                </Show>
+              </div>
+            </Show>
+            <Show when={!editingMenu() && attentionUnresolved().length > 0}>
+              {renderUnresolvedFooter()}
+            </Show>
+            <Show when={editingMenu() && notReportingUnresolved().length > 0}>
+              {renderNotReportingSection()}
+            </Show>
           </Show>
         </Show>
       </div>

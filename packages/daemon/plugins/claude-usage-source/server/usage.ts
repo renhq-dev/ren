@@ -19,6 +19,8 @@ import {
   unavailable,
   usedPctOf,
   type UsageAccount,
+  type UsageDiscoveryResult,
+  type UsageDiscoveryUnresolved,
   type UsageScope,
   windowFromUsedPct,
   type UsageReport,
@@ -385,18 +387,26 @@ function securityErrorDetails(error: unknown): {
   return { code, signal, timedOut };
 }
 
-export async function runSecurityCommand(
+type KeychainInspectOutcome =
+  | { status: "ok"; stdout: string }
+  | { status: "missing" }
+  | { status: "error" };
+
+type ClaudeKeychainInspectRunner = (args: string[]) => Promise<KeychainInspectOutcome>;
+
+async function inspectSecurityCommand(
   args: string[],
   exec: SecurityCommandExec = execFileAsync,
-): Promise<string | null> {
+): Promise<KeychainInspectOutcome> {
   try {
     const { stdout } = await exec("/usr/bin/security", args, {
       timeout: CLAUDE_KEYCHAIN_TIMEOUT_MS,
     });
-    return stdout.trim() || null;
+    const trimmed = stdout.trim();
+    return trimmed ? { status: "ok", stdout: trimmed } : { status: "missing" };
   } catch (error) {
     const details = securityErrorDetails(error);
-    if (details.code === 44 && !details.timedOut) return null;
+    if (details.code === 44 && !details.timedOut) return { status: "missing" };
     const serviceIndex = args.indexOf("-s");
     const service = serviceIndex >= 0 ? args[serviceIndex + 1] : undefined;
     console.warn(
@@ -408,24 +418,42 @@ export async function runSecurityCommand(
       },
       "Claude Keychain lookup failed",
     );
-    return null;
+    return { status: "error" };
   }
 }
 
-/** Read Claude Code's account-specific Keychain item, then try the legacy lookup. */
-export async function readClaudeKeychainCredentials(
-  run: ClaudeKeychainCommandRunner = runSecurityCommand,
+export async function runSecurityCommand(
+  args: string[],
+  exec: SecurityCommandExec = execFileAsync,
+): Promise<string | null> {
+  const result = await inspectSecurityCommand(args, exec);
+  return result.status === "ok" ? result.stdout : null;
+}
+
+type KeychainCredentialOutcome =
+  | { status: "ok"; data: unknown }
+  | { status: "missing" }
+  | { status: "error" };
+
+async function inspectClaudeKeychainCredentials(
+  run: ClaudeKeychainInspectRunner = inspectSecurityCommand,
   account: string = claudeKeychainAccount(),
   service: string = CLAUDE_KEYCHAIN_SERVICE,
-): Promise<unknown | null> {
+): Promise<KeychainCredentialOutcome> {
   const lookups = [
     ["find-generic-password", "-a", account, "-w", "-s", service],
     ["find-generic-password", "-w", "-s", service],
   ];
 
+  let sawError = false;
   for (const args of lookups) {
-    const raw = await run(args);
-    if (!raw) continue;
+    const outcome = await run(args);
+    if (outcome.status === "error") {
+      sawError = true;
+      continue;
+    }
+    if (outcome.status === "missing") continue;
+    const raw = outcome.stdout;
     const decoded = decodeStoredJson(raw);
     let parsed: unknown;
     try {
@@ -440,16 +468,38 @@ export async function readClaudeKeychainCredentials(
         },
         "Claude Keychain payload could not be parsed",
       );
+      sawError = true;
       continue;
     }
     const creds = ClaudeCredentialsSchema.safeParse(parsed);
-    if (creds.success && creds.data.claudeAiOauth?.accessToken) return parsed;
+    if (creds.success && creds.data.claudeAiOauth?.accessToken) {
+      return { status: "ok", data: parsed };
+    }
+    sawError = true;
   }
-  return null;
+  return sawError ? { status: "error" } : { status: "missing" };
+}
+
+/** Read Claude Code's account-specific Keychain item, then try the legacy lookup. */
+export async function readClaudeKeychainCredentials(
+  run: ClaudeKeychainCommandRunner = runSecurityCommand,
+  account: string = claudeKeychainAccount(),
+  service: string = CLAUDE_KEYCHAIN_SERVICE,
+): Promise<unknown | null> {
+  const outcome = await inspectClaudeKeychainCredentials(
+    async (args) => {
+      const raw = await run(args);
+      return raw ? { status: "ok", stdout: raw } : { status: "missing" };
+    },
+    account,
+    service,
+  );
+  return outcome.status === "ok" ? outcome.data : null;
 }
 
 interface ClaudeCredentialLookup extends StoreLookup {
   readKeychainCredentials?: (service: string, account: string) => Promise<unknown | null>;
+  inspectKeychain?: (service: string, account: string) => Promise<KeychainCredentialOutcome>;
   claudeHome?: string;
   random?: () => number;
 }
@@ -461,17 +511,40 @@ function claudeCredentialPath(lookup: ClaudeCredentialLookup): string {
   return join(claudeHome, ".credentials.json");
 }
 
+async function inspectKeychainCredentialRecord(
+  lookup: ClaudeCredentialLookup,
+  route = claudeKeychainRoute(lookup),
+): Promise<
+  | { status: "ok"; record: ClaudeCredentialRecord }
+  | { status: "missing" }
+  | { status: "error" }
+> {
+  if ((lookup.platform ?? process.platform) !== "darwin") return { status: "missing" };
+  let outcome: KeychainCredentialOutcome;
+  if (lookup.inspectKeychain) {
+    outcome = await lookup.inspectKeychain(route.service, route.account);
+  } else if (lookup.readKeychainCredentials) {
+    try {
+      const raw = await lookup.readKeychainCredentials(route.service, route.account);
+      outcome = raw == null ? { status: "missing" } : { status: "ok", data: raw };
+    } catch {
+      outcome = { status: "error" };
+    }
+  } else {
+    outcome = await inspectClaudeKeychainCredentials(undefined, route.account, route.service);
+  }
+  if (outcome.status !== "ok") return outcome;
+  const parsed = ClaudeCredentialsSchema.safeParse(outcome.data);
+  const record = parsed.success ? toCredentialRecord(parsed.data) : null;
+  return record ? { status: "ok", record } : { status: "error" };
+}
+
 async function keychainCredentialRecord(
   lookup: ClaudeCredentialLookup,
   route = claudeKeychainRoute(lookup),
 ): Promise<ClaudeCredentialRecord | null> {
-  if ((lookup.platform ?? process.platform) !== "darwin") return null;
-  const parsed = ClaudeCredentialsSchema.safeParse(
-    await (lookup.readKeychainCredentials
-      ? lookup.readKeychainCredentials(route.service, route.account)
-      : readClaudeKeychainCredentials(undefined, route.account, route.service)),
-  );
-  return parsed.success ? toCredentialRecord(parsed.data) : null;
+  const outcome = await inspectKeychainCredentialRecord(lookup, route);
+  return outcome.status === "ok" ? outcome.record : null;
 }
 
 export async function discover(
@@ -479,16 +552,25 @@ export async function discover(
   lookup: ClaudeCredentialLookup = {},
   fetchApi: typeof fetch = fetch,
 ): Promise<UsageAccount[]> {
+  const { accounts } = await discoverWithStatus(scope, lookup, fetchApi);
+  return accounts;
+}
+
+export async function discoverWithStatus(
+  scope: UsageScope,
+  lookup: ClaudeCredentialLookup = {},
+  fetchApi: typeof fetch = fetch,
+): Promise<UsageDiscoveryResult> {
   if (scope.kind === "session")
     lookup = {
       ...lookup,
       env: scope.env,
       home: scope.env.HOME || scope.env.USERPROFILE || homedir(),
     };
-  const candidates =
+  const { candidates, unresolved } =
     scope.kind === "global"
-      ? await globalRoutes(scope, lookup)
-      : await sessionRoutes(scope, lookup);
+      ? await globalRoutesWithStatus(scope, lookup)
+      : await sessionRoutesWithStatus(scope, lookup);
   const accounts: UsageAccount[] = [];
   for (const input of candidates) {
     const credentials = await resolveClaudeCredentials(input, lookup);
@@ -521,7 +603,11 @@ export async function discover(
     if (offline && !profile) continue;
     accounts.push(profile ? identified(profile) : fallback);
   }
-  return accounts;
+  const hasClaudeAccount = accounts.some((account) => account.provider === "claude");
+  return {
+    accounts,
+    ...(unresolved && !hasClaudeAccount ? { unresolved: [unresolved] } : {}),
+  };
 }
 
 async function discoverProfile({
@@ -591,17 +677,95 @@ function claudeKeychainRoute(lookup: ClaudeCredentialLookup) {
   };
 }
 
-async function claudeRoute(lookup: ClaudeCredentialLookup): Promise<UsageInput> {
-  const route = claudeKeychainRoute(lookup);
-  return (await keychainCredentialRecord(lookup, route))
-    ? { route }
-    : { route: { store: "claude", path: claudeCredentialPath(lookup) } };
+function suppressionUnresolved(
+  kind: "wrapper_launch" | "api_key" | "custom_endpoint",
+): UsageDiscoveryUnresolved {
+  if (kind === "api_key") {
+    return {
+      provider: "claude",
+      tier: "not_reporting",
+      reason: "api_key",
+      title: "Using API key",
+      shortReason: "Using API key",
+      detail: "API key logins don't report subscription quota.",
+    };
+  }
+  if (kind === "custom_endpoint") {
+    return {
+      provider: "claude",
+      tier: "not_reporting",
+      reason: "custom_endpoint",
+      title: "Using custom endpoint",
+      shortReason: "Using custom endpoint",
+      detail: "Custom endpoints and cloud logins don't report Claude subscription quota.",
+    };
+  }
+  return {
+    provider: "claude",
+    tier: "not_reporting",
+    reason: "wrapper_launch",
+    title: "Using custom launch",
+    shortReason: "Using custom launch",
+    detail: "Custom wrapper launches don't read local Claude subscription credentials.",
+  };
 }
 
-async function globalRoutes(
+async function resolveClaudeRouteWithStatus(
+  lookup: ClaudeCredentialLookup,
+): Promise<{ input: UsageInput; unresolved?: UsageDiscoveryUnresolved }> {
+  const route = claudeKeychainRoute(lookup);
+  const keychain = await inspectKeychainCredentialRecord(lookup, route);
+  if (keychain.status === "ok") {
+    return { input: { route } };
+  }
+  const filePath = claudeCredentialPath(lookup);
+  const file = await inspectCredentialFile(filePath);
+  if (file.status === "ok") {
+    return { input: { route: { store: "claude", path: filePath } } };
+  }
+  if (keychain.status === "error") {
+    return {
+      input: { route: { store: "claude", path: filePath } },
+      unresolved: {
+        provider: "claude",
+        tier: "attention",
+        reason: "keychain_error",
+        title: "Couldn't read Keychain login",
+        shortReason: "Couldn't read Keychain",
+        detail: "Needs a Claude subscription login with Keychain access. API key logins don't report quota.",
+      },
+    };
+  }
+  if (file.status === "error") {
+    return {
+      input: { route: { store: "claude", path: filePath } },
+      unresolved: {
+        provider: "claude",
+        tier: "attention",
+        reason: "auth_read_error",
+        title: "Couldn't read Claude login",
+        shortReason: "Couldn't read login",
+        detail: "Claude credentials couldn't be read. Sign in again to restore quota.",
+      },
+    };
+  }
+  return {
+    input: { route: { store: "claude", path: filePath } },
+    unresolved: {
+      provider: "claude",
+      tier: "attention",
+      reason: "no_login",
+      title: "No subscription login found",
+      shortReason: "No subscription login",
+      detail: "Needs a Claude subscription login. API key logins don't report quota.",
+    },
+  };
+}
+
+async function globalRoutesWithStatus(
   scope: Extract<UsageScope, { kind: "global" }>,
   lookup: ClaudeCredentialLookup,
-): Promise<UsageInput[]> {
+): Promise<{ candidates: UsageInput[]; unresolved?: UsageDiscoveryUnresolved }> {
   const claudeEnv = scope.launch
     ? { ...lookup.env, ...scope.launch.env }
     : (lookup.env ?? process.env);
@@ -612,21 +776,33 @@ async function globalRoutes(
         home: claudeEnv.HOME || claudeEnv.USERPROFILE || lookup.home,
       }
     : lookup;
-  const routes: UsageInput[] = [];
-  if (!shouldSuppressLocalClaudeAuth(claudeEnv, scope.launch)) {
-    routes.push(await claudeRoute(claudeLookup));
+  const candidates: UsageInput[] = [];
+  let unresolved: UsageDiscoveryUnresolved | undefined;
+  const suppression = classifyLocalClaudeSuppression(claudeEnv, scope.launch);
+  if (suppression) {
+    unresolved = suppressionUnresolved(suppression);
+  } else {
+    const resolved = await resolveClaudeRouteWithStatus(claudeLookup);
+    candidates.push(resolved.input);
+    unresolved = resolved.unresolved;
   }
-  routes.push({ route: { store: "pi", path: piAuthPath(lookup) } });
-  return routes;
+  candidates.push({ route: { store: "pi", path: piAuthPath(lookup) } });
+  return { candidates, unresolved };
 }
 
-async function sessionRoutes(
+async function sessionRoutesWithStatus(
   scope: Extract<UsageScope, { kind: "session" }>,
   lookup: ClaudeCredentialLookup,
-): Promise<UsageInput[]> {
+): Promise<{ candidates: UsageInput[]; unresolved?: UsageDiscoveryUnresolved }> {
   if (scope.provider === "claude") {
     const claudeEnv = scope.launch ? { ...scope.env, ...scope.launch.env } : scope.env;
-    if (shouldSuppressLocalClaudeAuth(claudeEnv, scope.launch)) return [];
+    const suppression = classifyLocalClaudeSuppression(claudeEnv, scope.launch);
+    if (suppression) {
+      return {
+        candidates: [],
+        ...(scope.offline ? {} : { unresolved: suppressionUnresolved(suppression) }),
+      };
+    }
     const claudeLookup = scope.launch
       ? {
           ...lookup,
@@ -634,11 +810,16 @@ async function sessionRoutes(
           home: claudeEnv.HOME || claudeEnv.USERPROFILE || lookup.home,
         }
       : lookup;
-    return [await claudeRoute(claudeLookup)];
+    const resolved = await resolveClaudeRouteWithStatus(claudeLookup);
+    return {
+      candidates: [resolved.input],
+      ...(scope.offline ? {} : { unresolved: resolved.unresolved }),
+    };
   }
-  if (scope.model && !scope.model.startsWith("anthropic/")) return [];
-  if (scope.provider === "pi") return [{ route: { store: "pi", path: piAuthPath(lookup) } }];
-  return [];
+  if (scope.model && !scope.model.startsWith("anthropic/")) return { candidates: [] };
+  if (scope.provider === "pi")
+    return { candidates: [{ route: { store: "pi", path: piAuthPath(lookup) } }] };
+  return { candidates: [] };
 }
 
 function hasNonEmpty(value: string | undefined): boolean {
@@ -653,10 +834,10 @@ export const CLAUDE_ISOLATING_FLAGS = ["--settings", "--setting-sources", "--bar
  * Custom `CLAUDE_CONFIG_DIR` profiles and harmless flags (e.g. `--chrome`) on the stock CLI binary
  * are unaffected.
  */
-function shouldSuppressLocalClaudeAuth(
+function classifyLocalClaudeSuppression(
   env: NodeJS.ProcessEnv,
   launch: UsageScope["launch"] | undefined,
-): boolean {
+): "wrapper_launch" | "api_key" | "custom_endpoint" | null {
   if (
     isWrapperLaunch({
       launch,
@@ -664,23 +845,26 @@ function shouldSuppressLocalClaudeAuth(
       isolatingFlags: CLAUDE_ISOLATING_FLAGS,
     })
   )
-    return true;
+    return "wrapper_launch";
   if (
     hasNonEmpty(env.CLAUDE_CODE_OAUTH_TOKEN) ||
     hasNonEmpty(env.ANTHROPIC_API_KEY) ||
     hasNonEmpty(env.ANTHROPIC_AUTH_TOKEN)
   ) {
-    return true;
+    return "api_key";
   }
   const baseUrl = env.ANTHROPIC_BASE_URL?.trim();
   const foreign =
     Boolean(baseUrl) && baseUrl!.replace(/\/+$/, "").toLowerCase() !== "https://api.anthropic.com";
-  return (
+  if (
     enabled(env.CLAUDE_CODE_USE_BEDROCK) ||
     enabled(env.CLAUDE_CODE_USE_VERTEX) ||
     enabled(env.CLAUDE_CODE_USE_FOUNDRY) ||
     foreign
-  );
+  ) {
+    return "custom_endpoint";
+  }
+  return null;
 }
 
 function enabled(value: string | undefined): boolean {
@@ -704,15 +888,27 @@ export async function resolveClaudeCredentials(
   return oauth ? { oauth: { accessToken: oauth.access }, expires: oauth.expires } : null;
 }
 
-async function readCredentialFile(path: string): Promise<ClaudeCredentialRecord | null> {
-  if (!existsSync(path)) return null;
+async function inspectCredentialFile(
+  path: string,
+): Promise<
+  | { status: "ok"; record: ClaudeCredentialRecord }
+  | { status: "missing" }
+  | { status: "error" }
+> {
+  if (!existsSync(path)) return { status: "missing" };
   try {
-    return toCredentialRecord(
+    const record = toCredentialRecord(
       ClaudeCredentialsSchema.parse(JSON.parse(await fs.readFile(path, "utf8"))),
     );
+    return record ? { status: "ok", record } : { status: "missing" };
   } catch {
-    return null;
+    return { status: "error" };
   }
+}
+
+async function readCredentialFile(path: string): Promise<ClaudeCredentialRecord | null> {
+  const outcome = await inspectCredentialFile(path);
+  return outcome.status === "ok" ? outcome.record : null;
 }
 
 function toCredentialRecord(credentials: ClaudeCredentials): ClaudeCredentialRecord | null {

@@ -5,6 +5,7 @@ import {
   isWrapperLaunch,
   unavailable,
   type UsageAccount,
+  type UsageDiscoveryResult,
   type UsageScope,
   toneFromUsedPct,
   windowFromUsedPct,
@@ -13,6 +14,8 @@ import {
 import type { Input } from "../shared/input.js";
 import { NO_SUBSCRIPTION, readConsoleGo } from "./console.js";
 import {
+  inspectLoginStore,
+  inspectLogins,
   installedOpenCode,
   loginStore,
   readLogins,
@@ -41,6 +44,78 @@ export async function discover(install = installedOpenCode()): Promise<UsageAcco
   return [{ key: hashAccountKey(install.authFile), input: { store } }];
 }
 
+export async function discoverWithStatus(
+  install = installedOpenCode(),
+): Promise<UsageDiscoveryResult> {
+  try {
+    const { store, versionFailed } = await inspectLoginStore(install);
+    const { logins, fileReadError } = await inspectLogins(install, store);
+    if (logins.opencode || logins.go) {
+      return { accounts: [{ key: hashAccountKey(install.authFile), input: { store } }] };
+    }
+    if (versionFailed) {
+      return {
+        accounts: [],
+        unresolved: [
+          {
+            provider: "opencode",
+            tier: "attention",
+            reason: "cli_error",
+            title: "Couldn't check OpenCode login",
+            shortReason: "Couldn't check login",
+            detail:
+              "OpenCode couldn't list its saved logins. Check your OpenCode installation and sign-in.",
+          },
+        ],
+      };
+    }
+    if (fileReadError) {
+      return {
+        accounts: [],
+        unresolved: [
+          {
+            provider: "opencode",
+            tier: "attention",
+            reason: "auth_read_error",
+            title: "Couldn't read OpenCode login",
+            shortReason: "Couldn't read login",
+            detail: "OpenCode's saved logins couldn't be read. Sign in again to restore quota.",
+          },
+        ],
+      };
+    }
+    return {
+      accounts: [],
+      unresolved: [
+        {
+          provider: "opencode",
+          tier: "not_reporting",
+          reason: "no_go_login",
+          title: "No OpenCode Go login",
+          shortReason: "No OpenCode Go login",
+          detail: "OpenCode reports quota only for an OpenCode Go login.",
+        },
+      ],
+    };
+  } catch {
+    return {
+      accounts: [],
+      preservePrevious: true,
+      unresolved: [
+        {
+          provider: "opencode",
+          tier: "attention",
+          reason: "cli_error",
+          title: "Couldn't check OpenCode login",
+          shortReason: "Couldn't check login",
+          detail:
+            "OpenCode couldn't list its saved logins. Check your OpenCode installation and sign-in.",
+        },
+      ],
+    };
+  }
+}
+
 export async function discoverGlobal(
   scope: Extract<UsageScope, { kind: "global" }>,
   install?: OpenCodeInstall,
@@ -55,6 +130,20 @@ export async function discoverGlobal(
   return withScopedAccounts(accounts, target);
 }
 
+export async function discoverGlobalWithStatus(
+  scope: Extract<UsageScope, { kind: "global" }>,
+  install?: OpenCodeInstall,
+): Promise<UsageDiscoveryResult> {
+  const target =
+    install ??
+    (scope.launch
+      ? installedOpenCode(withFallbackPath(scope.launch.env), scope.launch)
+      : installedOpenCode());
+  const result = await discoverWithStatus(target);
+  if (!result.accounts.length || install || !scope.launch) return result;
+  return { ...result, accounts: withScopedAccounts(result.accounts, target) };
+}
+
 export async function discoverSession(
   scope: Extract<UsageScope, { kind: "session" }>,
   install?: OpenCodeInstall,
@@ -65,6 +154,19 @@ export async function discoverSession(
   const accounts = await discover(target);
   if (!accounts.length || install) return accounts;
   return withScopedAccounts(accounts, target);
+}
+
+export async function discoverSessionWithStatus(
+  scope: Extract<UsageScope, { kind: "session" }>,
+  install?: OpenCodeInstall,
+): Promise<UsageDiscoveryResult> {
+  if (scope.provider !== "opencode") return { accounts: [] };
+  if (scope.model !== undefined && !scope.model.startsWith("opencode-go/")) return { accounts: [] };
+  const target = install ?? installedOpenCode(withFallbackPath(scope.env, scope.launch), scope.launch);
+  const result = await discoverWithStatus(target);
+  if (scope.offline) return { accounts: !result.accounts.length || install ? result.accounts : withScopedAccounts(result.accounts, target) };
+  if (!result.accounts.length || install) return result;
+  return { ...result, accounts: withScopedAccounts(result.accounts, target) };
 }
 
 export async function fetchUsage(

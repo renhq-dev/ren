@@ -1,6 +1,10 @@
 import type { PluginServerContext } from "@ren/plugin/server";
 import { inputSchema } from "./shared/input.js";
-import { discoverGlobal, discoverSession, fetchUsage } from "./server/usage.js";
+import {
+  discoverGlobalWithStatus,
+  discoverSessionWithStatus,
+  fetchUsage,
+} from "./server/usage.js";
 
 export default function contribute(server: PluginServerContext) {
   server.registerUsageSource({
@@ -11,7 +15,10 @@ export default function contribute(server: PluginServerContext) {
     providers: ["opencode"],
     locatorEnvKeys: ["OPENCODE_CONFIG_DIR", "OPENCODE_DB"],
     input: inputSchema,
-    discover: (scope) => (scope.kind === "global" ? discoverGlobal(scope) : discoverSession(scope)),
+    discover: (scope) =>
+      scope.kind === "global"
+        ? discoverGlobalWithStatus(scope)
+        : discoverSessionWithStatus(scope),
     fetch: fetchUsage,
   });
   return () => {};

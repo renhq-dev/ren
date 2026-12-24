@@ -57,6 +57,7 @@ export interface UsageMenuProps {
   onEnsureFresh: () => void;
   onRefreshAll: () => void | Promise<void>;
   onRefreshReport: (reportId: string) => void | Promise<void>;
+  onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
   pins: readonly string[] | undefined;
   unpinned?: readonly string[] | undefined;
   order: readonly string[] | undefined;
@@ -200,6 +201,16 @@ export function UsageMenu(props: UsageMenuProps) {
 
   const close = () => setOpenWithNotify(false);
 
+  const handleOpenHarness = (
+    harnessId: string,
+    opener: HTMLElement | null,
+    hostId?: string | null,
+  ) => {
+    const returnEl = triggerEl ?? opener;
+    close();
+    props.onOpenHarness?.(harnessId, returnEl, hostId);
+  };
+
   createEffect(() => {
     panelMounts();
     if (!open() || !openedByKeyboard()) return;
@@ -257,6 +268,7 @@ export function UsageMenu(props: UsageMenuProps) {
         onClaudeKey={onClaudeKey()}
         onEditingChange={setEditing}
         onDragActiveChange={handleDragActiveChange}
+        onOpenHarness={handleOpenHarness}
         onMounted={() => setPanelMounts((n) => n + 1)}
         onClose={close}
       />

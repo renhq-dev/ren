@@ -8,7 +8,12 @@ import {
 } from "@ren/plugin/server/usage";
 import { z } from "zod";
 import type { Logger } from "pino";
-import { UsageReportSchema, type UsageReportEntry, type UsageReport } from "@ren/protocol/messages";
+import {
+  UsageReportSchema,
+  type UsageReportEntry,
+  type UsageReport,
+  type UsageUnresolved,
+} from "@ren/protocol/messages";
 import { selectProviderUsageEnv } from "./provider-env.js";
 import { runOutAfterReading, withRunOutProjections } from "./run-out.js";
 
@@ -80,6 +85,51 @@ const DiscoveredAccountSchema = z.object({
 type DiscoveredAccount = z.infer<typeof DiscoveredAccountSchema>;
 
 const DiscoveredAccountsSchema = z.array(DiscoveredAccountSchema);
+
+const DiscoveredUnresolvedSchema = z.object({
+  provider: z.string().min(1).optional(),
+  tier: z.enum(["attention", "not_reporting"]),
+  reason: z.string().min(1),
+  title: z.string().min(1),
+  detail: z.string().min(1),
+  shortReason: z.string().min(1).optional(),
+});
+
+type DiscoveredUnresolved = z.infer<typeof DiscoveredUnresolvedSchema>;
+
+interface DiscoveredResult {
+  accounts: DiscoveredAccount[];
+  unresolved: DiscoveredUnresolved[];
+  preservePrevious?: boolean;
+}
+
+const DiscoveredResultSchema = z.union([
+  DiscoveredAccountsSchema.transform((accounts): DiscoveredResult => ({
+    accounts,
+    unresolved: [],
+  })),
+  z
+    .object({
+      accounts: DiscoveredAccountsSchema,
+      unresolved: z.array(DiscoveredUnresolvedSchema).optional().default([]),
+      preservePrevious: z.boolean().optional(),
+    })
+    .transform((value): DiscoveredResult => ({
+      accounts: value.accounts,
+      unresolved: value.unresolved,
+      ...(value.preservePrevious ? { preservePrevious: true } : {}),
+    })),
+]);
+
+interface ResolvedUnresolved {
+  id: string;
+  source: UsageSource;
+  providerId: string;
+  baseProvider: string;
+  accountLabel?: string;
+  unresolved: UsageUnresolved;
+}
+
 const DISCOVERY_CACHE_MAX = 256;
 
 function stableJsonStringify(value: unknown): string {
@@ -108,6 +158,7 @@ interface DiscoverOptions {
   previous?: ReadonlyMap<string, KnownReport>;
   /** Request-scoped collector for reports already returned by discovery; never persisted. */
   discoveredReports?: Map<string, UsageReport>;
+  unresolved?: Map<string, ResolvedUnresolved>;
   onSource?: (
     source: UsageSource,
     reports: Map<string, KnownReport>,
@@ -172,15 +223,16 @@ export class UsageSourceRegistry {
   private defaultsByScope = new Map<string, Map<string, KnownReport>>();
   private readonly byAgent = new Map<string, AgentScopeReports>();
   private readonly discoveryReportedSources = new Set<string>();
+  private readonly unresolvedById = new Map<string, ResolvedUnresolved>();
   private readonly byTarget = new Map<string, TargetScope>();
   private readonly targetDiscovery = new Map<string, Promise<Map<string, KnownReport>>>();
   private readonly discoveryCache = new Map<
     string,
-    { expiresAtMs: number; epoch: number; accounts: DiscoveredAccount[] }
+    { expiresAtMs: number; epoch: number; result: DiscoveredResult }
   >();
   private readonly discoveryInFlight = new Map<
     string,
-    { epoch: number; keyEpoch: number; forced: boolean; promise: Promise<DiscoveredAccount[]> }
+    { epoch: number; keyEpoch: number; forced: boolean; promise: Promise<DiscoveredResult> }
   >();
   private readonly discoveryEpochBySource = new Map<string, number>();
   private readonly discoveryKeyEpoch = new Map<string, number>();
@@ -221,6 +273,7 @@ export class UsageSourceRegistry {
     const prefix = `${id}:`;
     this.sources.delete(id);
     this.discoveryReportedSources.delete(id);
+    deletePrefixed(this.unresolvedById, prefix);
     this.invalidateDiscovery(id);
     deletePrefixed(this.defaults, prefix);
     for (const reports of this.defaultsByScope.values()) deletePrefixed(reports, prefix);
@@ -490,18 +543,40 @@ export class UsageSourceRegistry {
         ? this.createProviderActivityChecker(options.forceRefresh)
         : undefined;
     if (options.reportIds !== undefined) {
-      const reports = new Map(this.known);
-      for (const target of this.byTarget.values()) {
-        for (const [id, report] of target.reports) {
-          if (!reports.has(id)) reports.set(id, report);
+      const requestedIds = [...new Set(options.reportIds)];
+      const unresolvedSources = new Set<UsageSource>();
+      const knownIds: string[] = [];
+      for (const id of requestedIds) {
+        const unresolved = this.unresolvedById.get(id);
+        if (unresolved && this.sources.get(unresolved.source.id) === unresolved.source) {
+          unresolvedSources.add(unresolved.source);
+        } else {
+          knownIds.push(id);
         }
       }
-      return this.fetchReportEntries(
-        [...new Set(options.reportIds)],
-        reports,
-        options,
-        checkProvider,
-      );
+      const results: UsageReportEntry[] = [];
+      if (knownIds.length > 0) {
+        const reports = new Map(this.known);
+        for (const target of this.byTarget.values()) {
+          for (const [id, report] of target.reports) {
+            if (!reports.has(id)) reports.set(id, report);
+          }
+        }
+        results.push(
+          ...(await this.fetchReportEntries(knownIds, reports, options, checkProvider)),
+        );
+      }
+      if (unresolvedSources.size > 0) {
+        results.push(
+          ...(await this.listHostReportsForSources(
+            [...unresolvedSources],
+            options,
+            checkProvider,
+            false,
+          )),
+        );
+      }
+      return results;
     }
     if (options.agentId !== undefined) {
       if (!this.agents.hasAgent(options.agentId))
@@ -596,7 +671,15 @@ export class UsageSourceRegistry {
     options: ListUsageReportsOptions,
     checkProvider: ((provider: string) => Promise<boolean>) | undefined,
   ): Promise<UsageReportEntry[]> {
-    const sources = [...this.sources.values()];
+    return this.listHostReportsForSources([...this.sources.values()], options, checkProvider, true);
+  }
+
+  private async listHostReportsForSources(
+    sources: readonly UsageSource[],
+    options: ListUsageReportsOptions,
+    checkProvider: ((provider: string) => Promise<boolean>) | undefined,
+    pruneAllScopes: boolean,
+  ): Promise<UsageReportEntry[]> {
     const { activeScopeKeys, scopesBySource } = await this.resolveHostScopes(sources);
     const previousScopes = new Map(this.defaultsByScope);
     const activeAgents: Array<{
@@ -634,13 +717,16 @@ export class UsageSourceRegistry {
       >
     >();
     const discoveredBySource = new Map<string, Map<string, UsageReport>>();
+    const unresolvedBySource = new Map<string, Map<string, ResolvedUnresolved>>();
     for (const source of sources) {
       scopeTasksBySource.set(source.id, []);
       agentTasksBySource.set(source.id, []);
       discoveredBySource.set(source.id, new Map());
+      unresolvedBySource.set(source.id, new Map());
     }
     for (const source of sources) {
       const discoveredReports = discoveredBySource.get(source.id)!;
+      const unresolved = unresolvedBySource.get(source.id)!;
       const sourceScopes = scopesBySource.get(source.id)!;
       for (const [key, entry] of sourceScopes) {
         scopeTasksBySource.get(source.id)!.push(
@@ -649,6 +735,7 @@ export class UsageSourceRegistry {
             forceRefresh: options.forceRefresh,
             previous: previousScopes.get(key),
             discoveredReports,
+            unresolved,
           }).then((reports) => [key, reports] as const),
         );
       }
@@ -676,6 +763,7 @@ export class UsageSourceRegistry {
     const perSource = await Promise.all(
       sources.map(async (source) => {
         const discoveredReports = discoveredBySource.get(source.id)!;
+        const unresolved = unresolvedBySource.get(source.id)!;
         const sourceScopeKeys = scopesBySource.get(source.id)!;
         const [scopeResults, agentResults] = await Promise.all([
           Promise.all(scopeTasksBySource.get(source.id)!),
@@ -705,32 +793,85 @@ export class UsageSourceRegistry {
         }
 
         const sourceKnown = this.mergeSourceKnown(source.id);
-        return this.fetchReportEntries(
-          [...sourceKnown.keys()],
-          sourceKnown,
-          options,
-          checkProvider,
-          discoveredReports,
-        );
+        const [resolvedEntries, unresolvedEntries] = await Promise.all([
+          this.fetchReportEntries(
+            [...sourceKnown.keys()],
+            sourceKnown,
+            options,
+            checkProvider,
+            discoveredReports,
+          ),
+          this.emitUnresolvedEntries(source, sourceKnown, unresolved, options, checkProvider),
+        ]);
+        return [...resolvedEntries, ...unresolvedEntries];
       }),
     );
 
-    for (const key of previousScopes.keys()) {
-      if (!activeScopeKeys.has(key)) this.defaultsByScope.delete(key);
-    }
-    const defaults = new Map<string, KnownReport>();
-    for (const key of activeScopeKeys) {
-      const scoped = this.defaultsByScope.get(key);
-      if (scoped) mergeReports({ into: defaults, reports: scoped });
-    }
-    this.defaults = defaults;
-    for (const { agentId, session } of activeAgents) {
-      if (!this.sessionMatches(agentId, session)) {
-        this.clearStaleAgentSession(agentId, session);
+    if (pruneAllScopes) {
+      for (const key of previousScopes.keys()) {
+        if (!activeScopeKeys.has(key)) this.defaultsByScope.delete(key);
+      }
+      const defaults = new Map<string, KnownReport>();
+      for (const key of activeScopeKeys) {
+        const scoped = this.defaultsByScope.get(key);
+        if (scoped) mergeReports({ into: defaults, reports: scoped });
+      }
+      this.defaults = defaults;
+      for (const { agentId, session } of activeAgents) {
+        if (!this.sessionMatches(agentId, session)) {
+          this.clearStaleAgentSession(agentId, session);
+        }
       }
     }
     this.mergeKnown();
     return perSource.flat();
+  }
+
+  private async emitUnresolvedEntries(
+    source: UsageSource,
+    sourceKnown: ReadonlyMap<string, KnownReport>,
+    unresolvedMap: ReadonlyMap<string, ResolvedUnresolved>,
+    options: ListUsageReportsOptions,
+    checkProvider: ((provider: string) => Promise<boolean>) | undefined,
+  ): Promise<UsageReportEntry[]> {
+    deletePrefixed(this.unresolvedById, `${source.id}:`);
+    if (!checkProvider || unresolvedMap.size === 0) return [];
+    const resolvedProviderIds = new Set<string>();
+    for (const known of sourceKnown.values()) {
+      for (const login of known.logins) {
+        const id = login.providerId ?? login.provider ?? source.provider;
+        if (id) resolvedProviderIds.add(id);
+      }
+    }
+    const candidates = [...unresolvedMap.values()].filter(
+      (item) => !resolvedProviderIds.has(item.providerId),
+    );
+    if (candidates.length === 0) return [];
+    const emitted = await Promise.all(
+      candidates.map(async (item): Promise<UsageReportEntry | null> => {
+        const active = await checkProvider(item.providerId);
+        if (!active || this.sources.get(source.id) !== source) return null;
+        this.unresolvedById.set(item.id, item);
+        const entry: UsageReportEntry = {
+          id: item.id,
+          sourceId: source.id,
+          providerId: item.providerId,
+          sourceLabel: source.label,
+          ...(source.icon ? { icon: source.icon } : {}),
+          account: item.accountLabel ? { label: item.accountLabel } : {},
+          fetchedAt: new Date(this.now()).toISOString(),
+          defaultEnabled: false,
+          report: {
+            status: "unavailable",
+            problem: { kind: "no_quota", detail: item.unresolved.detail },
+          },
+          unresolved: item.unresolved,
+        };
+        options.onReport?.(entry);
+        return entry;
+      }),
+    );
+    return emitted.filter((entry): entry is UsageReportEntry => entry !== null);
   }
 
   /** Resolve launch scopes without adding their accounts to the host usage list. */
@@ -1164,7 +1305,7 @@ export class UsageSourceRegistry {
     source: UsageSource,
     sourceScope: UsageScope,
     forceRefresh: boolean,
-  ): Promise<DiscoveredAccount[]> {
+  ): Promise<DiscoveredResult> {
     const sourceEpoch = this.discoveryEpochBySource.get(source.id) ?? 0;
     const baseKey = `${source.id}\0${stableJsonStringify(sourceScope)}`;
     const cacheKey = `${baseKey}\0${sourceEpoch}`;
@@ -1173,7 +1314,7 @@ export class UsageSourceRegistry {
     if (!forceRefresh && this.discoveryTtlMs > 0) {
       const cached = this.discoveryCache.get(cacheKey);
       if (cached && cached.epoch === sourceEpoch && now < cached.expiresAtMs) {
-        return cached.accounts;
+        return cached.result;
       }
       const existing = this.discoveryInFlight.get(baseKey);
       if (existing && existing.epoch === sourceEpoch) {
@@ -1196,10 +1337,11 @@ export class UsageSourceRegistry {
 
     const keyEpoch = this.discoveryKeyEpoch.get(baseKey) ?? 0;
     const pending = Promise.resolve(source.discover(sourceScope))
-      .then((rawAccounts) => {
-        const accounts = DiscoveredAccountsSchema.parse(rawAccounts);
+      .then((rawResult) => {
+        const result = DiscoveredResultSchema.parse(rawResult);
         if (
           this.discoveryTtlMs > 0 &&
+          !result.preservePrevious &&
           (this.discoveryEpochBySource.get(source.id) ?? 0) === sourceEpoch &&
           (this.discoveryKeyEpoch.get(baseKey) ?? 0) === keyEpoch &&
           this.sources.get(source.id) === source
@@ -1216,10 +1358,10 @@ export class UsageSourceRegistry {
           this.discoveryCache.set(cacheKey, {
             expiresAtMs: this.now() + this.discoveryTtlMs,
             epoch: sourceEpoch,
-            accounts,
+            result,
           });
         }
-        return accounts;
+        return result;
       })
       .finally(() => {
         const current = this.discoveryInFlight.get(baseKey);
@@ -1246,6 +1388,7 @@ export class UsageSourceRegistry {
       resolveProviderId,
       previous = new Map(),
       discoveredReports,
+      unresolved,
       onSource,
     }: Pick<
       DiscoverOptions,
@@ -1255,6 +1398,7 @@ export class UsageSourceRegistry {
       | "resolveProviderId"
       | "previous"
       | "discoveredReports"
+      | "unresolved"
       | "onSource"
     >,
   ): Promise<Map<string, KnownReport>> {
@@ -1271,7 +1415,8 @@ export class UsageSourceRegistry {
           }
         : scope;
     try {
-      const accounts = await this.resolveDiscoveredAccounts(source, sourceScope, forceRefresh);
+      const { accounts, unresolved: rawUnresolved, preservePrevious } =
+        await this.resolveDiscoveredAccounts(source, sourceScope, forceRefresh);
       for (const account of accounts) {
         const id = `${source.id}:${account.key}`;
         const known = reports.get(id);
@@ -1294,19 +1439,85 @@ export class UsageSourceRegistry {
             known.logins.push(login);
         } else reports.set(id, { source, logins: [login], label: account.label });
       }
+      if (preservePrevious && reports.size === 0) {
+        for (const [id, report] of this.preserveFailedDiscovery(
+          source,
+          previous,
+          rawUnresolved[0]?.detail ?? "Usage discovery failed",
+          sourceReports,
+          discoveredReports,
+        )) {
+          reports.set(id, report);
+        }
+      }
+      if (unresolved && (!preservePrevious || reports.size === 0)) {
+        for (const item of rawUnresolved) {
+          const baseProvider = item.provider ?? source.provider;
+          if (!baseProvider) continue;
+          const providerId = resolveProviderId ? resolveProviderId(baseProvider) : baseProvider;
+          if (!providerId) continue;
+          const id =
+            providerId === source.provider
+              ? `${source.id}:__unresolved__`
+              : `${source.id}:__unresolved__:${providerId}`;
+          const accountLabel = providerId !== baseProvider ? harness : undefined;
+          unresolved.set(id, {
+            id,
+            source,
+            providerId,
+            baseProvider,
+            ...(accountLabel ? { accountLabel } : {}),
+            unresolved: {
+              tier: item.tier,
+              reason: item.reason,
+              title: item.title,
+              detail: item.detail,
+              ...(item.shortReason ? { shortReason: item.shortReason } : {}),
+            },
+          });
+        }
+      }
     } catch (error) {
       this.logger.warn({ sourceId: source.id, err: error }, "Usage source discovery failed");
       const message = error instanceof Error ? error.message : String(error);
       // A failed store read does not confirm removal. Agent session discovery has no previous
       // mapping because a resumed agent may use a different launch environment.
-      for (const [id, report] of this.preserveFailedDiscovery(
+      const preserved = this.preserveFailedDiscovery(
         source,
         previous,
         message,
         sourceReports,
         discoveredReports,
-      )) {
+      );
+      for (const [id, report] of preserved) {
         reports.set(id, report);
+      }
+      if (preserved.size === 0 && unresolved && source.provider) {
+        const baseProvider = scope.kind === "session" ? scope.provider : source.provider;
+        if (baseProvider === source.provider) {
+          const providerId = resolveProviderId ? resolveProviderId(baseProvider) : baseProvider;
+          if (providerId) {
+            const id =
+              providerId === source.provider
+                ? `${source.id}:__unresolved__`
+                : `${source.id}:__unresolved__:${providerId}`;
+            const accountLabel = providerId !== baseProvider ? harness : undefined;
+            unresolved.set(id, {
+              id,
+              source,
+              providerId,
+              baseProvider,
+              ...(accountLabel ? { accountLabel } : {}),
+              unresolved: {
+                tier: "attention",
+                reason: "cli_error",
+                title: `Couldn't check ${source.label} login`,
+                shortReason: "Couldn't check login",
+                detail: `Couldn't read saved ${source.label} credentials. Check your sign-in and try again.`,
+              },
+            });
+          }
+        }
       }
     }
     onSource?.(source, reports, sourceReports);
