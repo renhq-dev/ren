@@ -85,7 +85,7 @@ function mount(initialFocus?: readonly string[]) {
                   <button
                     type="button"
                     role="option"
-                    aria-selected={id === "medium"}
+                    aria-selected={id === "medium" ? "true" : "false"}
                     onClick={() => setOpen(false)}
                   >
                     {id}
@@ -203,7 +203,7 @@ describe("Popover contract", () => {
                 <button
                   type="button"
                   role="option"
-                  aria-selected={false}
+                  aria-selected="false"
                   onClick={() => picked(open())}
                 >
                   Haiku

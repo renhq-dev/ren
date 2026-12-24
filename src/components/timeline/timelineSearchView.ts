@@ -196,11 +196,12 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     clearSearchHighlights();
   });
 
+  const isActiveRow = createSelector(activeSearchKey);
   return {
     search,
     barRef: (el: HTMLDivElement) => {
       barEl = el;
     },
-    isActiveRow: createSelector(activeSearchKey),
+    isActiveRow,
   };
 }

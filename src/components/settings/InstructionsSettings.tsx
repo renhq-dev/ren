@@ -216,7 +216,7 @@ function InstructionsEditor(props: EditorProps) {
     back: () => props.onBack(),
     close: () => props.onDiscardClose(),
   });
-  useCloseGuard(props.onRegisterCloseGuard, leaving.guard);
+  useCloseGuard((guard) => props.onRegisterCloseGuard(guard), leaving.guard);
 
   const remove = createArmConfirm({
     targetKey: () => (props.removable ? targetId(props.target) : null),
@@ -432,7 +432,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     });
   });
 
-  const registerEditor = usePageCloseGuard(props.onRegisterCloseGuard, {
+  const registerEditor = usePageCloseGuard((guard) => props.onRegisterCloseGuard(guard), {
     isNested: () => page().kind !== "list",
     back: goBack,
   });

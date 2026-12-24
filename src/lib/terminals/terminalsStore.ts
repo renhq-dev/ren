@@ -622,7 +622,7 @@ export function createTerminalsStore(options: {
             ? fallbackNeighbor
             : null);
         patchHostTerminals(targetHostId, (prev) => prev.filter((t) => t.id !== terminalId));
-        if (selectedId() === terminalId) {
+        if (untrack(selectedId) === terminalId) {
           setSelectedId(nextId);
           const nextTerminal = nextId ? nextList.find((t) => t.id === nextId) : undefined;
           if (nextTerminal) recordUsage(nextTerminal);

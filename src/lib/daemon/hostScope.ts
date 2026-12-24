@@ -62,7 +62,8 @@ export function createHostScope(options: HostScopeOptions): HostScope {
   const { daemon, hostId } = options;
   const pool = daemon.hostPool;
   const context = createMemo(() => daemon.getHostContext(hostId()));
-  const client = options.client ?? createMemo(() => context().client);
+  const contextClient = createMemo(() => context().client);
+  const client = options.client ?? contextClient;
   const connected = createMemo(() => context().connected);
   const epoch = createMemo(() => daemon.epochForHost(hostId()));
   const alternateAccounts = createMemo(() => context().alternateAccounts);

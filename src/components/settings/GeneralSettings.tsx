@@ -101,7 +101,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
     );
   };
 
-  const registerPage = usePageCloseGuard(props.onRegisterCloseGuard, {
+  const registerPage = usePageCloseGuard((guard) => props.onRegisterCloseGuard(guard), {
     isNested: () => page() !== "list",
     back: goBack,
   });
@@ -193,9 +193,12 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                             <span class={list.body}>
                               <span class={list.title}>Thread titles</span>
                               <span class={list.subtitle}>
-                                {titlesLackModel()
-                                  ? NO_FAST_MODEL
-                                  : summarizeThreadTitles(titles(), props.harnessCatalog)}
+                                <Show
+                                  when={titlesLackModel()}
+                                  fallback={summarizeThreadTitles(titles(), props.harnessCatalog)}
+                                >
+                                  {NO_FAST_MODEL}
+                                </Show>
                                 <SummaryTag harnessId={titles().primary?.provider ?? null} />
                               </span>
                             </span>
@@ -229,9 +232,15 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                             <span class={list.body}>
                               <span class={list.title}>Prompt predictions</span>
                               <span class={list.subtitle}>
-                                {predictionsLackModel()
-                                  ? NO_FAST_MODEL
-                                  : summarizePromptPredictions(predictions(), props.harnessCatalog)}
+                                <Show
+                                  when={predictionsLackModel()}
+                                  fallback={summarizePromptPredictions(
+                                    predictions(),
+                                    props.harnessCatalog,
+                                  )}
+                                >
+                                  {NO_FAST_MODEL}
+                                </Show>
                                 <SummaryTag harnessId={predictions().model?.provider ?? null} />
                               </span>
                             </span>

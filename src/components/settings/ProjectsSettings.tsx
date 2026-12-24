@@ -8,6 +8,7 @@ import {
   onCleanup,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import FolderGit2 from "lucide-solid/icons/folder-git-2";
@@ -109,8 +110,8 @@ interface ProjectEditorProps {
 }
 
 function ProjectEditor(props: ProjectEditorProps) {
-  const { host } = props;
-  const rootPath = props.row.rootPath;
+  const host = untrack(() => props.host);
+  const rootPath = untrack(() => props.row.rootPath);
   const [nameEdit, setNameEdit] = createSignal<string | null>(null);
   const name = () => nameEdit() ?? props.row.customName ?? props.row.name;
   const savedBase = () => props.row.defaultBaseBranch;
@@ -313,7 +314,7 @@ function ProjectEditor(props: ProjectEditorProps) {
     back: () => props.onDone(),
     close: () => props.onDiscardClose(),
   });
-  useCloseGuard(props.onRegisterCloseGuard, leaving.guard);
+  useCloseGuard((guard) => props.onRegisterCloseGuard(guard), leaving.guard);
 
   useTrailStep({
     label: () => props.row.name,
@@ -351,7 +352,7 @@ function ProjectEditor(props: ProjectEditorProps) {
                 nameError() ? `project-name-${props.row.projectId}-error` : undefined
               }
               autocomplete="off"
-              spellcheck={false}
+              spellcheck="false"
               onInput={(e) => {
                 setNameEdit(e.currentTarget.value);
                 setNameError(null);
@@ -386,7 +387,7 @@ function ProjectEditor(props: ProjectEditorProps) {
                 }
                 autocomplete="off"
                 autocapitalize="off"
-                spellcheck={false}
+                spellcheck="false"
                 onInput={(e) => {
                   setBaseEdit(e.currentTarget.value);
                   setBaseError(null);
@@ -497,7 +498,7 @@ function ProjectEditor(props: ProjectEditorProps) {
                     }
                     autocomplete="off"
                     autocapitalize="off"
-                    spellcheck={false}
+                    spellcheck="false"
                     onInput={(e) => {
                       setSetup(e.currentTarget.value);
                       setSetupError(null);
@@ -575,7 +576,7 @@ function ProjectEditor(props: ProjectEditorProps) {
 }
 
 function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
-  const { host } = props;
+  const host = untrack(() => props.host);
   const [view, setView] = createSignal<ProjectsPage>({ kind: "list" });
   const connected = createMemo(() => props.connected);
   const system = createMemo(() =>
@@ -651,10 +652,13 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
   });
 
   let childGuard: SettingsCloseGuard | null = null;
-  useCloseGuard(props.onRegisterCloseGuard, (reason, departing) => {
-    if (childGuard?.(reason, departing)) return true;
-    return view().kind === "add" && guardAddProject(reason, flow);
-  });
+  useCloseGuard(
+    (guard) => props.onRegisterCloseGuard(guard),
+    (reason, departing) => {
+      if (childGuard?.(reason, departing)) return true;
+      return view().kind === "add" && guardAddProject(reason, flow);
+    },
+  );
 
   useTrailRoot({
     action: () => (

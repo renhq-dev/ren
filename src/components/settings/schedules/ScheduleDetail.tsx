@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onCleanup, Show, type Accessor } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show, untrack, type Accessor } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
@@ -218,7 +218,7 @@ function RunRow(props: {
 
 export function ScheduleDetail(props: ScheduleDetailProps) {
   let scrollEl: HTMLDivElement | undefined;
-  const { store } = props;
+  const store = untrack(() => props.store);
   const [runLimit, setRunLimit] = createSignal(RUNS_PAGE);
   const identity = createMemo(() =>
     resolveHarnessIdentity(props.schedule.provider, props.harnessCatalog, props.alternateAccounts),

@@ -152,7 +152,7 @@ function PasteField(props: PasteFieldProps) {
         aria-label="Text to paste"
         autocapitalize="off"
         autocorrect="off"
-        spellcheck={false}
+        spellcheck="false"
         onInput={(e) => props.onInput(e.currentTarget.value)}
       />
       <Button

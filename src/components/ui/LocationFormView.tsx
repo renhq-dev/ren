@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Match, Show, Switch, type JSX } from "solid-js";
+import { createMemo, createSignal, Match, Show, Switch, untrack, type JSX } from "solid-js";
 import GitBranch from "lucide-solid/icons/git-branch";
 import Plus from "lucide-solid/icons/plus";
 import { Keyed } from "../../lib/keyed";
@@ -74,7 +74,7 @@ function Rail<T extends string>(props: {
 }
 
 function LocationFormView(props: LocationFormViewProps) {
-  const { flow } = props;
+  const flow = untrack(() => props.flow);
   const view = flow.formView;
   const form = flow.shownForm;
   const repoProtocol = createMemo(() => parseGithubRepo(form().repository)?.protocol ?? null);
@@ -153,7 +153,7 @@ function LocationFormView(props: LocationFormViewProps) {
         autocomplete="off"
         autocapitalize="off"
         autocorrect="off"
-        spellcheck={false}
+        spellcheck="false"
         onFocus={() => flow.setField(name)}
         onInput={(e) => flow.patch({ [name]: e.currentTarget.value })}
       />

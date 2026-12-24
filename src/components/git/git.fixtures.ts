@@ -60,7 +60,6 @@ export function fixtureDiff(input: {
   baseRef: string | null;
 }) {
   const [mode, setMode] = createSignal<DiffMode>("uncommitted");
-  const files = () => (mode() === "branch" ? (input.branch ?? []) : input.uncommitted);
   const side = (list: () => readonly LocationDiffFile[]) => ({
     files: list,
     settled: () => true,
@@ -70,7 +69,12 @@ export function fixtureDiff(input: {
     retry: () => {},
   });
   return {
-    ...side(files),
+    settled: () => true,
+    loading: () => false,
+    error: () => null,
+    source: () => ({ hostId: null, cwd: "/repo", baseRef: input.baseRef }),
+    retry: () => {},
+    files: () => (mode() === "branch" ? (input.branch ?? []) : input.uncommitted),
     mode,
     setMode,
     hostId: () => null,

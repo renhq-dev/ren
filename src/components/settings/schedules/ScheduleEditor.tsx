@@ -1,4 +1,12 @@
-import { createMemo, createSignal, onCleanup, onMount, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  Show,
+  untrack,
+} from "solid-js";
 import { isCoarsePointer } from "../../../lib/composer/composerKeys";
 import {
   permissionsFieldOptions,
@@ -108,7 +116,7 @@ const LOCATIONS = [
 ] as const;
 
 export function ScheduleEditor(props: ScheduleEditorProps) {
-  const { store } = props;
+  const store = untrack(() => props.store);
   const trail = useDialogTrail();
   const schedule = untrack(() => props.schedule);
   const initial: ScheduleDraft = untrack(() =>
@@ -158,8 +166,10 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
   const harness = createMemo(
     () => harnessEntries().find((entry) => entry.provider === draft().provider) ?? null,
   );
-  const selectHarness = (harnessId: string) =>
-    pickBundle((current) => pickScheduleHarness(current, harnessId, props.harnessCatalog));
+  const selectHarness = (harnessId: string) => {
+    const catalog = props.harnessCatalog;
+    pickBundle((current) => pickScheduleHarness(current, harnessId, catalog));
+  };
   const reasoning = createMemo(() => reasoningFieldOptions(draft(), harness()));
   const permissions = createMemo(() => permissionsFieldOptions(draft(), harness()));
   const profile = createMemo(() => matchScheduleProfile(draft(), props.profiles));
@@ -216,9 +226,12 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
     leaving.back();
   };
 
-  useCloseGuard(props.onRegisterCloseGuard, guard);
-  props.onRegisterStep({ back, confirming: leaving.confirming });
-  onCleanup(() => props.onRegisterStep(null));
+  useCloseGuard((next) => props.onRegisterCloseGuard(next), guard);
+  createEffect(() => {
+    const register = props.onRegisterStep;
+    register({ back, confirming: leaving.confirming });
+    onCleanup(() => register(null));
+  });
 
   onMount(() => {
     if (isCoarsePointer()) return;
@@ -417,7 +430,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                 inputmode="text"
                 autocomplete="off"
                 autocapitalize="off"
-                spellcheck={false}
+                spellcheck="false"
                 placeholder="minute hour day month weekday"
                 value={draft().expression}
                 aria-invalid={invalid("expression")}
@@ -473,11 +486,10 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                   />
                 )}
                 tag={(option) => <AccountTag harnessId={option.profile.provider} />}
-                onChange={(_id, option) =>
-                  pickBundle((current) =>
-                    pickScheduleProfile(current, option.profile, props.harnessCatalog),
-                  )
-                }
+                onChange={(_id, option) => {
+                  const catalog = props.harnessCatalog;
+                  pickBundle((current) => pickScheduleProfile(current, option.profile, catalog));
+                }}
               />
             </div>
           </Show>

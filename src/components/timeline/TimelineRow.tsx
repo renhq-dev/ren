@@ -213,24 +213,28 @@ function UserMessageRow(props: {
           <Show when={hasText()}>
             <div class={styles.userText} data-search-text="">
               <For each={userSegments()}>
-                {(seg) =>
-                  seg.kind === "mention" ? (
-                    <ThreadLink threadId={seg.threadId} label={seg.label} />
-                  ) : seg.kind === "slash" ? (
-                    <span class={styles.slashToken}>
-                      {seg.text.startsWith("/") ? (
-                        <>
-                          <span class={styles.slashPrefix}>/</span>
-                          {seg.text.slice(1)}
-                        </>
-                      ) : (
-                        seg.text
+                {(seg) => (
+                  <Switch>
+                    <Match when={seg.kind === "mention" ? seg : undefined}>
+                      {(mention) => (
+                        <ThreadLink threadId={mention().threadId} label={mention().label} />
                       )}
-                    </span>
-                  ) : (
-                    seg.text
-                  )
-                }
+                    </Match>
+                    <Match when={seg.kind === "slash" ? seg : undefined}>
+                      {(slash) => (
+                        <span class={styles.slashToken}>
+                          <Show when={slash().text.startsWith("/")} fallback={slash().text}>
+                            <span class={styles.slashPrefix}>/</span>
+                            {slash().text.slice(1)}
+                          </Show>
+                        </span>
+                      )}
+                    </Match>
+                    <Match when={seg.kind === "text" ? seg : undefined}>
+                      {(text) => text().text}
+                    </Match>
+                  </Switch>
+                )}
               </For>
             </div>
           </Show>

@@ -1122,7 +1122,7 @@ export default function App() {
                   ref={layout.refs.scrim}
                   class={styles.scrim}
                   data-state={layout.mobileLeftSidebarOpen() ? "open" : "closed"}
-                  aria-hidden={!layout.mobileLeftSidebarOpen()}
+                  aria-hidden={layout.mobileLeftSidebarOpen() ? "false" : "true"}
                   onClick={() => layout.setMobileLeftSidebarOpen(false)}
                 />
               </Show>

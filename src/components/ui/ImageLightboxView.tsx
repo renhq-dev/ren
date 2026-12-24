@@ -285,7 +285,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                                     ? "true"
                                     : undefined
                                 }
-                                draggable={false}
+                                draggable="false"
                                 onLoad={(e) =>
                                   ctrl.onSlideImageLoad(untrack(slideIndex), e.currentTarget)
                                 }

@@ -1,4 +1,13 @@
-import { createEffect, createMemo, createSignal, lazy, on, onCleanup, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  on,
+  onCleanup,
+  Show,
+  untrack,
+} from "solid-js";
 import type { RenAgent } from "@ren/client";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
@@ -45,7 +54,7 @@ interface ThreadPeekDialogProps extends Omit<
 
 export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
   preloadSoon(loadPanel);
-  const peek = props.peek;
+  const peek = untrack(() => props.peek);
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   let contentEl: HTMLDivElement | undefined;
   createEffect(() => peek.setPanel(panel()));

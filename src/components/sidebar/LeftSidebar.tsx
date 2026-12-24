@@ -1,4 +1,4 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo, Show, untrack } from "solid-js";
 import Settings from "lucide-solid/icons/settings";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
@@ -90,7 +90,15 @@ interface LeftSidebarProps {
 
 export function LeftSidebar(props: LeftSidebarProps) {
   const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
-  const { layout, navigation, daemon, sidebar, newThread, usage, appUpdates } = props;
+  const { layout, navigation, daemon, sidebar, newThread, usage, appUpdates } = untrack(() => ({
+    layout: props.layout,
+    navigation: props.navigation,
+    daemon: props.daemon,
+    sidebar: props.sidebar,
+    newThread: props.newThread,
+    usage: props.usage,
+    appUpdates: props.appUpdates,
+  }));
   let scrollEl: HTMLDivElement | undefined;
   let settingsBtnEl: HTMLButtonElement | undefined;
   const loaded = createMemo(() => daemon.initialLoaded() && sidebar.initialSettled());
@@ -128,7 +136,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
       data-glide={
         layout.leftSidebarGliding() ? (layout.leftSidebarOpen() ? "in" : "out") : undefined
       }
-      aria-hidden={!layout.leftSidebarPresent()}
+      aria-hidden={layout.leftSidebarPresent() ? "false" : "true"}
       onClick={(e) => props.onClick(e)}
     >
       <div class={styles.paneHeader} data-tauri-drag-region={chromeDrag}>

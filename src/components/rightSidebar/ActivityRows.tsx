@@ -247,7 +247,7 @@ interface BackgroundRowProps {
 }
 
 function BackgroundRow(props: BackgroundRowProps) {
-  const it = props.item;
+  const it = () => props.item();
   const confirm = createMemo(() => props.confirm);
   const label = () => formatBgWorkLabel(it());
   const stopping = () => !!props.activity.stoppingIds()[it().id];

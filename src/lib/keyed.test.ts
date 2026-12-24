@@ -220,15 +220,19 @@ describe("Keyed", () => {
     const [selectedId, setSelectedId] = createSignal("thread-a");
     const [source, setSource] = createSignal(items("m1:a1", "m2:a2"));
     const [activeFlag, setActiveFlag] = createSignal(true);
-    const [tick, setTick] = createSignal(0);
+    let reentrantReads = 0;
     const seen: { key: string; item: Item | undefined; label: Accessor<string> }[] = [];
     const view = createRoot(() => {
       const renderedId = createMemo(() => scopeId());
       const isActiveView = () => renderedId() === selectedId();
       const showWorking = createMemo(() => isActiveView() && activeFlag());
+      let readKeyed: Accessor<number[]> | undefined;
       const projected = createMemo(() => {
         const list = source();
-        setTick((n) => n + 1);
+        if (readKeyed) {
+          reentrantReads += 1;
+          untrack(readKeyed);
+        }
         return list;
       });
       const blocks = createMemo(() => projected().slice());
@@ -258,12 +262,8 @@ describe("Keyed", () => {
           );
         },
       }) as unknown as Accessor<number[]>;
-      const nestedObserver = createMemo(() => {
-        tick();
-        return untrack(keyed);
-      });
+      readKeyed = keyed;
       createEffect(() => {
-        nestedObserver();
         keyed();
       });
       return keyed;
@@ -308,6 +308,7 @@ describe("Keyed", () => {
       "thread-a:m2:a2",
       "thread-a:status:status:thread-a",
     ]);
+    expect(reentrantReads).toBe(3);
     expect(seen.every((entry) => entry.item !== undefined)).toBe(true);
   });
 });

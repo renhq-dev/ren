@@ -1,4 +1,4 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { DRAFT_DETAILS_EMPTY } from "../../lib/threads/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
@@ -24,7 +24,7 @@ export interface RightSidebarContentProps {
 }
 
 export function RightSidebarContent(props: RightSidebarContentProps) {
-  const { details } = props;
+  const details = untrack(() => props.details);
   const hasContent = createMemo(() => Boolean(props.thread || details.draft()));
   const showEmpty = createMemo(() => props.showEmpty ?? true);
   const worktreeBase = createMemo(() =>

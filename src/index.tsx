@@ -1,5 +1,5 @@
 import "./lib/platform/polyfills";
-import { createMemo, ErrorBoundary, lazy, Suspense, type JSX } from "solid-js";
+import { createMemo, ErrorBoundary, lazy, Show, Suspense, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import "./styles/global.css";
 import App from "./App";
@@ -96,13 +96,11 @@ if (root) {
     render(
       () => (
         <RootErrorBoundary>
-          {design ? (
+          <Show when={design} fallback={<Page />}>
             <Suspense>
               <Page />
             </Suspense>
-          ) : (
-            <Page />
-          )}
+          </Show>
         </RootErrorBoundary>
       ),
       root,

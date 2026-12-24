@@ -444,7 +444,7 @@ export function TimelineSection() {
       >
         <WidthFrame>
           <div class={styles.column} data-context-scope="" data-host-id="">
-            <TimelineRow item={reply()} isTurnEnd onFork={async () => {}} />
+            <TimelineRow item={reply()} isTurnEnd onFork={() => Promise.resolve()} />
           </div>
         </WidthFrame>
       </Specimen>
@@ -770,8 +770,9 @@ export function TimelineSection() {
                 threads={threads()}
                 requests={requests()}
                 disabled={false}
-                onRespond={async () => {
+                onRespond={() => {
                   setAnswered(true);
+                  return Promise.resolve();
                 }}
               />
             </Show>

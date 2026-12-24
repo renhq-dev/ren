@@ -232,15 +232,24 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
     return folders ? { ...base, agentFolders: folders } : base;
   });
 
-  createEffect<{ id: string; folderId: string | null } | null>((sent) => {
+  let prevSent: { id: string; folderId: string | null } | null = null;
+  createEffect(() => {
     const id = sentThreadId();
-    if (!id) return null;
+    if (!id) {
+      prevSent = null;
+      return;
+    }
     const state = effectiveSidebarState();
     const folderId = state.folders.find((f) => f.id === state.agentFolders[id])?.id ?? null;
-    const moved = state.pinnedIds.includes(id) || (sent?.id === id && sent.folderId !== folderId);
-    if (moved) setSentThreadId(null);
-    return moved ? null : { id, folderId };
-  }, null);
+    const moved =
+      state.pinnedIds.includes(id) || (prevSent?.id === id && prevSent.folderId !== folderId);
+    if (moved) {
+      prevSent = null;
+      setSentThreadId(null);
+      return;
+    }
+    prevSent = { id, folderId };
+  });
 
   const selectedPending = createMemo(() => {
     const id = options.selectedId();

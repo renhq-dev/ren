@@ -113,7 +113,7 @@ function AddHostForm(props: {
     close: () => props.onDiscardClose(),
   });
 
-  useCloseGuard(props.onRegisterCloseGuard, leaving.guard);
+  useCloseGuard((guard) => props.onRegisterCloseGuard(guard), leaving.guard);
 
   useTrailStep({
     label: () => "Add host",
@@ -162,7 +162,7 @@ function AddHostForm(props: {
             placeholder="ssh://user@host, host:port, or wss://…"
             autocomplete="off"
             autocapitalize="off"
-            spellcheck={false}
+            spellcheck="false"
             value={connection()}
             disabled={submitting()}
             aria-invalid={connectionError() ? "true" : undefined}
@@ -286,12 +286,15 @@ function EditHostView(props: {
   });
 
   let diagnosticsGuard: SettingsCloseGuard | null = null;
-  useCloseGuard(props.onRegisterCloseGuard, (reason, departing) => {
-    if (diagnosticsGuard?.(reason, departing)) return true;
-    const isHeld = leaving.guard(reason, departing);
-    if (isHeld) setDiagnostics(null);
-    return isHeld;
-  });
+  useCloseGuard(
+    (guard) => props.onRegisterCloseGuard(guard),
+    (reason, departing) => {
+      if (diagnosticsGuard?.(reason, departing)) return true;
+      const isHeld = leaving.guard(reason, departing);
+      if (isHeld) setDiagnostics(null);
+      return isHeld;
+    },
+  );
 
   const leaveDiagnostics = () => {
     setDiagnostics(null);
@@ -400,7 +403,7 @@ function EditHostView(props: {
                   placeholder="Leave blank to keep current connection"
                   autocomplete="off"
                   autocapitalize="off"
-                  spellcheck={false}
+                  spellcheck="false"
                   value={connection()}
                   disabled={busy()}
                   aria-invalid={connectionError() ? "true" : undefined}

@@ -170,10 +170,18 @@ export function PairServerView(props: PairServerViewProps) {
       asideTone={props.troubled ? "danger" : "neutral"}
       aside={
         <div class={styles.panels}>
-          <div class={styles.panel} data-shown={!props.troubled} aria-hidden={props.troubled}>
+          <div
+            class={styles.panel}
+            data-shown={!props.troubled}
+            aria-hidden={props.troubled ? "true" : "false"}
+          >
             <EditorialSteps title="Before you connect" steps={BEFORE_YOU_CONNECT} />
           </div>
-          <div class={styles.panel} data-shown={props.troubled} aria-hidden={!props.troubled}>
+          <div
+            class={styles.panel}
+            data-shown={props.troubled}
+            aria-hidden={props.troubled ? "false" : "true"}
+          >
             <EditorialSteps title="Check that" steps={CHECKS} />
           </div>
         </div>
@@ -198,7 +206,7 @@ export function PairServerView(props: PairServerViewProps) {
           autocomplete="url"
           autocapitalize="off"
           autocorrect="off"
-          spellcheck={false}
+          spellcheck="false"
           enterkeyhint="go"
           placeholder="https://your-host.tailnet.ts.net:5173"
           aria-label="Host address"

@@ -604,7 +604,7 @@ function HoverGlideDemo() {
     <button
       type="button"
       class={`${rows.row} ${picked() === id ? rows.rowActive : ""}`}
-      aria-pressed={picked() === id}
+      aria-pressed={picked() === id ? "true" : "false"}
       onClick={() => setPicked(id)}
     >
       <span class={rows.rowLeft}>

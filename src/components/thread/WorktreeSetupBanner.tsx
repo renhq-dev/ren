@@ -1,4 +1,4 @@
-import { createMemo, createUniqueId, Match, Show, Switch } from "solid-js";
+import { createMemo, createUniqueId, Match, Show, Switch, untrack } from "solid-js";
 import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
 import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
 import X from "lucide-solid/icons/x";
@@ -30,7 +30,7 @@ interface WorktreeSetupBannerProps {
 }
 
 export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
-  const { setup } = props;
+  const setup = untrack(() => props.setup);
   const logId = createUniqueId();
   const startingSlow = createDelayedPending(() => setup.starting());
   const presence = createPresenceValue(
@@ -51,11 +51,14 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
       {(command) => (
         <div class={styles.command}>
           <span class={styles.commandGlyph}>
-            {command().status === "running" ? (
+            <Show
+              when={command().status === "running"}
+              fallback={
+                <StatusDot tone={setupDotTone(command().status)} data-status={command().status} />
+              }
+            >
               <LiveDot label="Running" />
-            ) : (
-              <StatusDot tone={setupDotTone(command().status)} data-status={command().status} />
-            )}
+            </Show>
           </span>
           <div class={styles.commandHeader}>
             <code class={styles.commandText}>{command().command}</code>

@@ -122,15 +122,19 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     options.streamBusy() ||
     isOptimisticStarting();
 
-  const held = <T>(read: () => T, initial: T, equals?: false | ((prev: T, next: T) => boolean)) =>
+  const createHeldMemo = <T>(
+    read: () => T,
+    initial: T,
+    equals?: false | ((prev: T, next: T) => boolean),
+  ) =>
     createMemo<T>(
       (prev) => (isActiveView() ? read() : prev),
       initial,
       equals === undefined ? undefined : { equals },
     );
-  const working = held(isWorking, false);
-  const streamingKey = held(options.streamingItemKey, null);
-  const waiting = held(() => options.waitingActivity() ?? null, null);
+  const working = createHeldMemo(isWorking, false);
+  const streamingKey = createHeldMemo(options.streamingItemKey, null);
+  const waiting = createHeldMemo(() => options.waitingActivity() ?? null, null);
 
   const staleServerState = createMemo<{
     threadId: string | null;
@@ -197,7 +201,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     return Number.isFinite(parsed) ? parsed : null;
   };
 
-  const turnBoundary = held<TurnBoundary>(
+  const turnBoundary = createHeldMemo<TurnBoundary>(
     () => ({
       floor: options.turnFloor?.() ?? null,
       startedAtMs: serverTurnStartMs(),
@@ -206,7 +210,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     (a, b) => a.floor === b.floor && a.startedAtMs === b.startedAtMs,
   );
 
-  const turnStartMs = held(
+  const turnStartMs = createHeldMemo(
     () =>
       resolveTurnStartMs({
         startupOriginMs: startupOrigin()?.ms ?? null,
@@ -235,29 +239,29 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     return reply !== null && reply !== settledReply();
   };
 
-  const promptStatus = held<string | null>(
+  const promptStatus = createHeldMemo<string | null>(
     () => (isWorking() && !options.creatingStatus() ? (options.promptStatus() ?? null) : null),
     null,
   );
 
-  const streamingProse = held<boolean>(
+  const streamingProse = createHeldMemo<boolean>(
     () => isWorking() && !options.creatingStatus() && replyStreaming(),
     false,
   );
 
-  const runningCommands = held(
+  const runningCommands = createHeldMemo(
     () => (isWorking() ? runningTurnCommands(options.displayedItems(), turnBoundary()) : []),
     [],
   );
 
-  const compacting = held(
+  const compacting = createHeldMemo(
     () => isWorking() && hasLoadingCompactionInTurn(options.displayedItems(), turnBoundary()),
     false,
   );
 
-  const creatingLabel = held(() => options.creatingStatus() ?? null, null);
+  const creatingLabel = createHeldMemo(() => options.creatingStatus() ?? null, null);
 
-  const workingStatus = held<string | null>(() => {
+  const workingStatus = createHeldMemo<string | null>(() => {
     if (!isWorking()) return null;
     const creatingStatus = options.creatingStatus();
     if (creatingStatus) return creatingStatus;

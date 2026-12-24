@@ -243,7 +243,7 @@ export function createUsageStore(options: UsageStoreOptions) {
     if (!client) return;
     unsubChanges = client.subscribeUsageReportChanges((report) => {
       if (disposed) return;
-      if (fullFetchInFlight && !primaryReports().some((entry) => entry.id === report.id)) {
+      if (fullFetchInFlight && !untrack(primaryReports).some((entry) => entry.id === report.id)) {
         bufferReport(report);
         return;
       }

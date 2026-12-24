@@ -242,7 +242,7 @@ export function Composer(props: ComposerProps) {
     connState: () => props.connState,
     threadId: () => (isCreating() ? null : threadId()),
     upcoming: () => props.upcoming ?? null,
-    optimistic: props.optimistic,
+    optimistic: untrack(() => props.optimistic),
     running: isRunning,
     onEdit: (id, item) => restoreMessage(id, item),
     onError: drafts.setError,

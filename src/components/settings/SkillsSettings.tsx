@@ -7,6 +7,7 @@ import {
   onCleanup,
   Show,
   Switch,
+  untrack,
   type JSX,
 } from "solid-js";
 import type { BuiltInSkill, HostSkill } from "@ren/protocol/ren/skills";
@@ -262,7 +263,7 @@ function SkillDetail(props: {
 }
 
 function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
-  const { client } = props;
+  const client = untrack(() => props.client);
   const store = getHostSkillsStore(client);
   const [query, setQuery] = createSignal("");
   const [selected, setSelected] = createSignal<string | null>(null);
@@ -301,13 +302,16 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
     if (selected() !== null && store.skills() && !openSkill()) goBack();
   });
 
-  useCloseGuard(props.onRegisterCloseGuard, (reason) => {
-    if (reason !== "escape") return false;
-    if (selected() !== null) goBack();
-    else if (query()) setQuery("");
-    else return false;
-    return true;
-  });
+  useCloseGuard(
+    (guard) => props.onRegisterCloseGuard(guard),
+    (reason) => {
+      if (reason !== "escape") return false;
+      if (selected() !== null) goBack();
+      else if (query()) setQuery("");
+      else return false;
+      return true;
+    },
+  );
 
   useTrailStep({
     label: () => openSkill()?.name ?? "Skill",

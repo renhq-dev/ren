@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { For, Match, Show, Switch } from "solid-js";
 import {
   formatShortcut,
   isMac,
@@ -38,17 +38,24 @@ export default function ShortcutsView() {
                             {(run) => (
                               <span class={styles.run}>
                                 <For each={run}>
-                                  {(part) =>
-                                    "joiner" in part ? (
-                                      <span class={styles.joiner}>{part.joiner}</span>
-                                    ) : (
-                                      <span class={styles.combo}>
-                                        <For each={part.caps}>
-                                          {(cap) => <Kbd size="md">{cap}</Kbd>}
-                                        </For>
-                                      </span>
-                                    )
-                                  }
+                                  {(part) => (
+                                    <Switch>
+                                      <Match when={"joiner" in part ? part : undefined}>
+                                        {(joiner) => (
+                                          <span class={styles.joiner}>{joiner().joiner}</span>
+                                        )}
+                                      </Match>
+                                      <Match when={"caps" in part ? part : undefined}>
+                                        {(combo) => (
+                                          <span class={styles.combo}>
+                                            <For each={combo().caps}>
+                                              {(cap) => <Kbd size="md">{cap}</Kbd>}
+                                            </For>
+                                          </span>
+                                        )}
+                                      </Match>
+                                    </Switch>
+                                  )}
                                 </For>
                               </span>
                             )}

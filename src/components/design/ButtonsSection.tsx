@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 import Pin from "lucide-solid/icons/pin";
 import Plus from "lucide-solid/icons/plus";
 import ShieldQuestionMark from "lucide-solid/icons/shield-question-mark";
@@ -314,17 +314,18 @@ export function ButtonsSection() {
                 </div>
                 <div class={styles.cell}>
                   <Button variant="secondary" size="md" tone={tone}>
-                    {tone === "accent" ? (
-                      <>
-                        <SlidersHorizontal size={15} strokeWidth={1.85} />
-                        {copy("Fast", "Fast option active")}
-                      </>
-                    ) : (
-                      <>
-                        <ShieldQuestionMark size={15} strokeWidth={1.85} />
-                        {copy("Choose permissions", "Choose permissions for this thread")}
-                      </>
-                    )}
+                    <Show
+                      when={tone === "accent"}
+                      fallback={
+                        <>
+                          <ShieldQuestionMark size={15} strokeWidth={1.85} />
+                          {copy("Choose permissions", "Choose permissions for this thread")}
+                        </>
+                      }
+                    >
+                      <SlidersHorizontal size={15} strokeWidth={1.85} />
+                      {copy("Fast", "Fast option active")}
+                    </Show>
                   </Button>
                 </div>
                 <div class={`${styles.cell} ${s.row}`}>
@@ -336,11 +337,12 @@ export function ButtonsSection() {
                     aria-label={tone === "accent" ? "Pinned" : "Needs attention"}
                     data-tooltip={tone === "accent" ? "Pinned" : "Needs attention"}
                   >
-                    {tone === "accent" ? (
+                    <Show
+                      when={tone === "accent"}
+                      fallback={<ShieldQuestionMark size={14} strokeWidth={1.85} />}
+                    >
                       <Pin size={13} strokeWidth={1.85} />
-                    ) : (
-                      <ShieldQuestionMark size={14} strokeWidth={1.85} />
-                    )}
+                    </Show>
                   </Button>
                   <Button
                     variant="secondary"
@@ -350,11 +352,12 @@ export function ButtonsSection() {
                     aria-label={tone === "accent" ? "Options active" : "Permissions unresolved"}
                     data-tooltip={tone === "accent" ? "Options active" : "Permissions unresolved"}
                   >
-                    {tone === "accent" ? (
+                    <Show
+                      when={tone === "accent"}
+                      fallback={<ShieldQuestionMark size={15} strokeWidth={1.85} />}
+                    >
                       <SlidersHorizontal size={16} strokeWidth={1.85} />
-                    ) : (
-                      <ShieldQuestionMark size={15} strokeWidth={1.85} />
-                    )}
+                    </Show>
                   </Button>
                 </div>
               </>

@@ -541,7 +541,7 @@ type HarnessesPage =
   | { kind: "harness"; harnessId: string; fromAdd?: boolean };
 
 function HarnessesView(props: HarnessesViewProps) {
-  const { store } = props;
+  const store = untrack(() => props.store);
   const initialEntry = untrack(() => props.entryPage);
   const [page, setPage] = createSignal<HarnessesPage>(
     initialEntry ? { kind: "harness", harnessId: initialEntry.harnessId } : { kind: "list" },
@@ -700,7 +700,7 @@ function HarnessesView(props: HarnessesViewProps) {
       untrack(() => leaveHarness(current));
   });
 
-  const registerDetail = usePageCloseGuard(props.onRegisterCloseGuard, {
+  const registerDetail = usePageCloseGuard((guard) => props.onRegisterCloseGuard(guard), {
     isNested: () => page().kind !== "list",
     back: goBack,
   });

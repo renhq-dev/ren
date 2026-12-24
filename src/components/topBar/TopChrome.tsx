@@ -1,4 +1,4 @@
-import { createEffect, createMemo, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, Show, untrack, type JSX } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import type { ChromeSide } from "../../lib/shell/paneGlide";
@@ -72,7 +72,11 @@ function Unit(props: UnitProps) {
 }
 
 export function TopChrome(props: TopChromeProps) {
-  const { layout, navigation, details } = props;
+  const { layout, navigation, details } = untrack(() => ({
+    layout: props.layout,
+    navigation: props.navigation,
+    details: props.details,
+  }));
   const leftCollapsed = createMemo(() => !layout.leftSidebarOpen());
   const rightCollapsed = createMemo(() => !layout.rightSidebarSlot());
   const solo = createMemo(() => leftCollapsed() && props.newThreadOpen);

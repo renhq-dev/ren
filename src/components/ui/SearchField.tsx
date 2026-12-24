@@ -52,7 +52,7 @@ export function SearchField(props: SearchFieldProps) {
         name="search"
         autocomplete="off"
         autocapitalize="off"
-        spellcheck={false}
+        spellcheck="false"
         enterkeyhint="search"
         {...rest}
         ref={(el) => {

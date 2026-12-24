@@ -1,4 +1,14 @@
-import { createEffect, createMemo, createSignal, For, Match, on, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  on,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 import { createAction } from "../../lib/actionStatus";
 import { createArmConfirm, type ArmConfirm } from "../../lib/interaction/confirm";
 import { Keyed } from "../../lib/keyed";
@@ -125,7 +135,7 @@ function SpeechModelRow(props: SpeechModelRowProps) {
 const GEMINI_KEY_URL = "https://aistudio.google.com/apikey";
 
 function DaemonDictation(props: { store: SystemStore; connected: boolean }) {
-  const { store } = props;
+  const store = untrack(() => props.store);
   const deletion = createArmConfirm({
     onConfirm: (id) => {
       const model = store.models()?.find((entry) => entry.id === id);
@@ -283,7 +293,7 @@ function GeminiForm(props: GeminiFormProps) {
           class={form.input}
           type="password"
           autocomplete="off"
-          spellcheck={false}
+          spellcheck="false"
           placeholder={
             saved().source === "saved" && !props.draft.clearKey
               ? "Type a new key to replace it"
@@ -354,7 +364,7 @@ function GeminiForm(props: GeminiFormProps) {
               type="text"
               autocomplete="off"
               autocapitalize="off"
-              spellcheck={false}
+              spellcheck="false"
               placeholder={DEFAULT_GEMINI_MODEL}
               value={props.draft.model}
               disabled={props.busy}
@@ -415,7 +425,7 @@ interface DictationSettingsProps extends AdminSettingsProps {
 }
 
 function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
-  const { store } = props;
+  const store = untrack(() => props.store);
   const voice = getVoiceConfigStore();
   const [edit, setEdit] = createSignal<VoiceEdit>(NO_VOICE_EDIT);
   const [choice, setChoice] = createSignal<VoiceChoice | null>(null);
@@ -465,7 +475,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
     },
   });
 
-  useCloseGuard(props.onRegisterCloseGuard, leaving.guard);
+  useCloseGuard((guard) => props.onRegisterCloseGuard(guard), leaving.guard);
 
   const save = async () => {
     leaving.keep();

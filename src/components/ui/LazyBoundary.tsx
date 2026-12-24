@@ -1,4 +1,4 @@
-import { ErrorBoundary, onMount, Suspense, type JSX } from "solid-js";
+import { ErrorBoundary, onMount, Suspense, untrack, type JSX } from "solid-js";
 import { LoadingStartContext } from "../../lib/pending";
 import { LoadingPane, MessagePane, PaneAction } from "./States";
 
@@ -11,12 +11,13 @@ interface LazyBoundaryProps {
 }
 
 function InitialWait(props: { startedAt: number; children: JSX.Element }) {
+  const initialStartedAt = untrack(() => props.startedAt);
   let mounting = true;
   onMount(() => {
     mounting = false;
   });
   return (
-    <LoadingStartContext.Provider value={() => (mounting ? props.startedAt : undefined)}>
+    <LoadingStartContext.Provider value={() => (mounting ? initialStartedAt : undefined)}>
       {props.children}
     </LoadingStartContext.Provider>
   );

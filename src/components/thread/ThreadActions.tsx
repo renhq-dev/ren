@@ -193,7 +193,9 @@ export function ThreadActions(props: ThreadActionsProps) {
 
   const powerLabel = (action: ThreadAction, confirmLabel?: string) => (
     <span class={rows.rowLabel}>
-      {confirmReload() && confirmLabel ? confirmLabel : POWER_LABELS[action]}
+      <Show when={confirmReload() && confirmLabel} fallback={POWER_LABELS[action]}>
+        {(label) => label()}
+      </Show>
     </span>
   );
 

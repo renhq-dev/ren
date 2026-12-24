@@ -96,7 +96,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
             placeholder="Alternate"
             disabled={saving()}
             autocomplete="off"
-            spellcheck={false}
+            spellcheck="false"
             aria-invalid={nameError() ? "true" : undefined}
             aria-describedby={nameError() ? `${nameId}-error` : undefined}
             data-account-name-input
@@ -127,7 +127,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
             disabled={saving()}
             autocomplete="off"
             autocapitalize="off"
-            spellcheck={false}
+            spellcheck="false"
             aria-invalid={dirError() ? "true" : undefined}
             aria-describedby={dirError() ? `${dirId}-error` : undefined}
             data-account-dir-input

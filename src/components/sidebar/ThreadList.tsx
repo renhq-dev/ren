@@ -614,7 +614,7 @@ export function ThreadList(props: ThreadListProps) {
           <button
             type="button"
             class={styles.folderBtn}
-            aria-expanded={!collapsed()}
+            aria-expanded={collapsed() ? "false" : "true"}
             onClick={() => props.onToggleFolderCollapsed(fid)}
           >
             <span class={styles.folderIcon} aria-hidden="true">

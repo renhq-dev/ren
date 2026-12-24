@@ -7,6 +7,7 @@ import {
   onMount,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
 import ChevronsUpDown from "lucide-solid/icons/chevrons-up-down";
 import PanelLeft from "lucide-solid/icons/panel-left";
@@ -355,7 +356,7 @@ const SWITCHER_FIRST: readonly string[] = [
 ];
 
 export default function TerminalView(props: TerminalViewProps) {
-  const { store } = props;
+  const store = untrack(() => props.store);
   const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const moveInPicker = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const signInSession = createMemo<TerminalSignInSession | null>(
@@ -628,7 +629,7 @@ export default function TerminalView(props: TerminalViewProps) {
                       type="button"
                       class={styles.switcher}
                       aria-haspopup="menu"
-                      aria-expanded={switcher() !== null}
+                      aria-expanded={switcher() !== null ? "true" : "false"}
                       aria-keyshortcuts="F2"
                       onPointerDown={switcherPress.press}
                       onClick={(e) => {

@@ -137,7 +137,7 @@ function ChangesHeader(props: GitViewProps & { state: ChangesState }) {
 
 function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   let listEl: HTMLDivElement | undefined;
-  const railReturn = createRailReturn(props.state.depth);
+  const railReturn = createRailReturn(() => props.state.depth());
   const grouped = createMemo(() => props.state.ordered().grouped);
   createListFocusPreserve(() => listEl, grouped);
   revealSelected(

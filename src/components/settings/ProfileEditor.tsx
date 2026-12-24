@@ -50,7 +50,7 @@ interface ProfileEditorProps {
 
 export function ProfileEditor(props: ProfileEditorProps) {
   const trail = useDialogTrail();
-  const draft = props.draft;
+  const draft = () => props.draft();
   let nameInputEl: HTMLInputElement | undefined;
   let formInnerEl: HTMLDivElement | undefined;
   let notesFade: ScrollFadeHandle | undefined;
@@ -63,12 +63,14 @@ export function ProfileEditor(props: ProfileEditorProps) {
   const reasoning = createMemo(() => reasoningFieldOptions(draft(), harness()));
   const permissions = createMemo(() => permissionsFieldOptions(draft(), harness()));
 
-  const selectHarness = (harnessId: string) =>
-    props.onEdit((cur) =>
-      selectDraftHarness(cur, harnessId, harnesses().find((h) => h.provider === harnessId) ?? null),
-    );
-  const selectModel = (modelId: string) =>
-    props.onEdit((cur) => selectDraftModel(cur, modelId, harness()));
+  const selectHarness = (harnessId: string) => {
+    const found = harnesses().find((h) => h.provider === harnessId) ?? null;
+    props.onEdit((cur) => selectDraftHarness(cur, harnessId, found));
+  };
+  const selectModel = (modelId: string) => {
+    const currentHarness = harness();
+    props.onEdit((cur) => selectDraftModel(cur, modelId, currentHarness));
+  };
   const editOption = (key: string, value: unknown) =>
     props.onEdit((cur) => setDraftOption(cur, key, value));
   const locked = () => props.saving;

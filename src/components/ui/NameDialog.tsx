@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import { errorText } from "../../lib/errorText";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createDelayedPending } from "../../lib/pending";
@@ -39,7 +39,7 @@ interface NameFormProps {
 }
 
 function NameForm(props: NameFormProps) {
-  const initialValue = props.request.initialValue;
+  const initialValue = untrack(() => props.request.initialValue);
   const [value, setValue] = createSignal(initialValue);
   const saving = () => props.saving;
   const slow = createDelayedPending(saving);
@@ -57,7 +57,11 @@ function NameForm(props: NameFormProps) {
     setDiscard(true);
     return true;
   };
-  props.onRegisterGuard(guard);
+  createEffect(() => {
+    const register = props.onRegisterGuard;
+    register(guard);
+    onCleanup(() => register(null));
+  });
 
   onMount(() => {
     const raf = requestAnimationFrame(() => {
@@ -68,7 +72,6 @@ function NameForm(props: NameFormProps) {
   });
   onCleanup(() => {
     disposed = true;
-    props.onRegisterGuard(null);
   });
 
   const submit = async () => {

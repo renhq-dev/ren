@@ -8,6 +8,7 @@ import {
   onCleanup,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
 import {
   formatKeySince,
@@ -85,9 +86,12 @@ export function ApiKeySection(props: {
   const [removing, setRemoving] = createSignal(false);
   const [actionError, setActionError] = createSignal<string | null>(null);
   const removingSlow = createDelayedPending(removing);
-  const change = createModeSwitch(props.store, {
-    harnessLabel: HARNESS_KEY_SPECS[props.harness].name,
-  });
+  const change = createModeSwitch(
+    untrack(() => props.store),
+    {
+      harnessLabel: untrack(() => HARNESS_KEY_SPECS[props.harness].name),
+    },
+  );
   const restartingSlow = createDelayedPending(() => props.store.switching());
   const modeTitleId = createUniqueId();
   const modeDetailId = createUniqueId();

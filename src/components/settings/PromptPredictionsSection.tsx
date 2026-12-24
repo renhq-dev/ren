@@ -52,9 +52,12 @@ function PredictionsForm(props: PredictionsFormProps) {
             <div class={list.body}>
               <span class={list.title}>Suggest likely next replies</span>
               <span class={list.subtitle}>
-                {noFastModel()
-                  ? NO_FAST_MODEL
-                  : "Predicts follow-ups in the composer while you read"}
+                <Show
+                  when={noFastModel()}
+                  fallback="Predicts follow-ups in the composer while you read"
+                >
+                  {NO_FAST_MODEL}
+                </Show>
               </span>
             </div>
             <Toggle

@@ -1,5 +1,14 @@
 import { MAX_TITLE_INSTRUCTIONS } from "@ren/protocol/ren/config";
-import { batch, createEffect, createMemo, createSignal, on, Show, type JSX } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  Show,
+  untrack,
+  type JSX,
+} from "solid-js";
 import {
   AUTO_USING,
   describeAutoDetail,
@@ -225,7 +234,7 @@ interface ThreadTitlesSectionProps {
 }
 
 export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
-  const { store } = props;
+  const store = untrack(() => props.store);
   const [edit, setEdit] = createSignal<ThreadTitlesEdit>(NO_TITLES_EDIT);
   const [activating, setActivating] = createSignal(false);
   const saving = () => store.savingTitles();
@@ -255,7 +264,7 @@ export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
     return !!titles && hasTitlesChanges(titles, { ...edit(), models: null });
   });
 
-  useCloseGuard(props.onRegisterCloseGuard, leaving.guard);
+  useCloseGuard((guard) => props.onRegisterCloseGuard(guard), leaving.guard);
 
   const save = async () => {
     leaving.keep();
