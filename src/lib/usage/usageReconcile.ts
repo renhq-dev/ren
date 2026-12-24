@@ -89,6 +89,18 @@ function preserveDefaultEnabled(
   return next;
 }
 
+function applyAuthoritativeDefaultEnabled(
+  winner: UsageReportEntry,
+  authoritative: UsageReportEntry,
+): UsageReportEntry {
+  if (authoritative.defaultEnabled === false) {
+    return winner.defaultEnabled === false ? winner : { ...winner, defaultEnabled: false };
+  }
+  if (winner.defaultEnabled === undefined) return winner;
+  const { defaultEnabled: _, ...rest } = winner;
+  return rest;
+}
+
 export function sortUsageReports(reports: readonly UsageReportEntry[]): UsageReportEntry[] {
   return [...reports].slice().sort((a, b) => {
     const aUnresolved = a.unresolved ? 1 : 0;
@@ -110,7 +122,7 @@ export function sortUsageReports(reports: readonly UsageReportEntry[]): UsageRep
   });
 }
 
-function updateUsageReport(
+function updatePushedUsageReport(
   existing: UsageReportEntry,
   incoming: UsageReportEntry,
 ): UsageReportEntry {
@@ -118,19 +130,25 @@ function updateUsageReport(
   return preserveDefaultEnabled(incoming, existing);
 }
 
-function updateListedUsageReport(
-  list: readonly UsageReportEntry[],
-  report: UsageReportEntry,
-): UsageReportEntry[] {
-  return list.map((item) => (item.id === report.id ? updateUsageReport(item, report) : item));
+function updateAuthoritativeUsageReport(
+  existing: UsageReportEntry | undefined,
+  incoming: UsageReportEntry,
+): UsageReportEntry {
+  if (!existing) return incoming;
+  if (Date.parse(incoming.fetchedAt) < Date.parse(existing.fetchedAt)) {
+    return applyAuthoritativeDefaultEnabled(existing, incoming);
+  }
+  return incoming;
 }
 
-function upsertUsageReport(
+function upsertAuthoritativeUsageReport(
   list: readonly UsageReportEntry[],
   report: UsageReportEntry,
 ): UsageReportEntry[] {
   return list.some((item) => item.id === report.id)
-    ? updateListedUsageReport(list, report)
+    ? list.map((item) =>
+        item.id === report.id ? updateAuthoritativeUsageReport(item, report) : item,
+      )
     : [...list, report];
 }
 
@@ -138,14 +156,16 @@ export function mergeUsageReport(
   list: readonly UsageReportEntry[],
   report: UsageReportEntry,
 ): UsageReportEntry[] {
-  return sortUsageReports(upsertUsageReport(list, report));
+  return sortUsageReports(upsertAuthoritativeUsageReport(list, report));
 }
 
 export function applyPushedUsageReport(
   list: readonly UsageReportEntry[],
   report: UsageReportEntry,
 ): UsageReportEntry[] {
-  return sortUsageReports(updateListedUsageReport(list, report));
+  return sortUsageReports(
+    list.map((item) => (item.id === report.id ? updatePushedUsageReport(item, report) : item)),
+  );
 }
 
 export function pickNewerUsageReport(
@@ -153,7 +173,7 @@ export function pickNewerUsageReport(
   existing: UsageReportEntry | undefined,
 ): UsageReportEntry {
   if (!existing) return incoming;
-  return preserveDefaultEnabled(updateUsageReport(existing, incoming), incoming);
+  return preserveDefaultEnabled(updatePushedUsageReport(existing, incoming), incoming);
 }
 
 export function reconcileUsageReportList(
@@ -163,12 +183,11 @@ export function reconcileUsageReportList(
 ): UsageReportEntry[] {
   const currentById = new Map(current.map((entry) => [entry.id, entry]));
   return sortUsageReports(
-    incoming.map((entry) =>
-      pickNewerUsageReport(
-        pickNewerUsageReport(entry, currentById.get(entry.id)),
-        bufferedPushes?.get(entry.id),
-      ),
-    ),
+    incoming.map((entry) => {
+      const merged = updateAuthoritativeUsageReport(currentById.get(entry.id), entry);
+      const pushed = bufferedPushes?.get(entry.id);
+      return pushed ? updatePushedUsageReport(merged, pushed) : merged;
+    }),
   );
 }
 
@@ -184,7 +203,7 @@ export function reconcileTargetedUsageRefresh(
     : returnedIds.has(reportId)
       ? current
       : current.filter((entry) => entry.id !== reportId);
-  return sortUsageReports(returned.reduce(upsertUsageReport, base));
+  return sortUsageReports(returned.reduce(upsertAuthoritativeUsageReport, base));
 }
 
 function collectUsageDedupeKeys(

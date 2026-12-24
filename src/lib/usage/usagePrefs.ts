@@ -246,15 +246,14 @@ export function resolveUsageHarnessId(
 ): string {
   const raw = (entry.providerId ?? "").trim();
   const explicit = entry.unresolved?.harnessId?.trim();
+  if (explicit) {
+    if (!raw || raw.toLowerCase() === explicit.toLowerCase()) return explicit;
+    return getAccountHarnessSpec(explicit) ? explicit : raw;
+  }
   if (raw) {
     const parent = resolveParentHarness(raw, parentHarnessByAccountId);
-    if (parent) return getAccountHarnessSpec(parent) ? parent : raw;
-    if (explicit && explicit.toLowerCase() !== raw.toLowerCase()) {
-      return getAccountHarnessSpec(explicit) ? explicit : raw;
-    }
-    return raw;
+    return parent && getAccountHarnessSpec(parent) ? parent : raw;
   }
-  if (explicit) return explicit;
   const source = entry.sourceId.trim();
   const parent = resolveParentHarness(source, parentHarnessByAccountId);
   return parent ?? source;

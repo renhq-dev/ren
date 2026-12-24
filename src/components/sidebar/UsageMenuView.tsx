@@ -204,9 +204,12 @@ function resolveUnresolvedIdentity(
   const brand = resolveHarnessBrand(baseId, parentHarnessByAccountId);
   const rawProvider = (entry.providerId ?? "").trim().toLowerCase();
   const baseHarness = baseId.trim().toLowerCase();
-  const parent =
-    resolveParentHarness(rawProvider, parentHarnessByAccountId) ??
-    (rawProvider && rawProvider !== baseHarness ? baseHarness : null);
+  const parent = entry.hostId
+    ? rawProvider && rawProvider !== baseHarness
+      ? baseHarness
+      : null
+    : (resolveParentHarness(rawProvider, parentHarnessByAccountId) ??
+      (rawProvider && rawProvider !== baseHarness ? baseHarness : null));
   const accountBadge =
     parent && rawProvider !== parent
       ? formatAccountLabel(

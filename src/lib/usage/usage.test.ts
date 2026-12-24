@@ -706,6 +706,11 @@ describe("usage multi-account and multi-host identity", () => {
     expect(replaced.map((r) => r.id)).toEqual([PERSONAL_ID, "opencode-go:__unresolved__"]);
     expect(replaced[0].fetchedAt).toBe("2026-12-14T04:05:00.000Z");
 
+    const openCodeDisabledNoQuota: UsageReportEntry = {
+      ...nonGoOpenCode,
+      defaultEnabled: false,
+      unresolved: undefined,
+    };
     const openCodeRejected: UsageReportEntry = {
       ...nonGoOpenCode,
       fetchedAt: "2026-12-14T04:10:00.000Z",
@@ -716,6 +721,39 @@ describe("usage multi-account and multi-host identity", () => {
     const transitioned = reconcileUsageReportList([nonGoOpenCode], [openCodeRejected]);
     expect(transitioned[0].defaultEnabled).toBeUndefined();
     expect(filterVisibleUsageReports(transitioned)).toHaveLength(1);
+    const reenabledList = reconcileUsageReportList([openCodeDisabledNoQuota], [openCodeRejected]);
+    expect(reenabledList[0].defaultEnabled).toBeUndefined();
+    expect(filterVisibleUsageReports(reenabledList)).toHaveLength(1);
+    const reenabledStream = mergeUsageReport([openCodeDisabledNoQuota], openCodeRejected);
+    expect(reenabledStream[0].defaultEnabled).toBeUndefined();
+
+    const conflictingPrimaryMap = new Map([["work", "claude"]]);
+    expect(
+      resolveUsageHarnessId(
+        {
+          sourceId: "codex",
+          providerId: "work",
+          unresolved: {
+            ...unresolvedClaude.unresolved!,
+            harnessId: "codex",
+          },
+        },
+        conflictingPrimaryMap,
+      ),
+    ).toBe("codex");
+    expect(
+      resolveUsageHarnessId(
+        {
+          sourceId: "opencode-go",
+          providerId: "work",
+          unresolved: {
+            ...nonGoOpenCode.unresolved!,
+            harnessId: "opencode",
+          },
+        },
+        conflictingPrimaryMap,
+      ),
+    ).toBe("work");
 
     expect(
       resolveUsageHarnessId(
