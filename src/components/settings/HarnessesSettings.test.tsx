@@ -365,4 +365,74 @@ describe("HarnessesSettings", () => {
     expect(dialog.textContent).toContain("turn on AI credit overages in agy /settings.");
     expect(dialog.textContent).not.toContain("Gemini API key below");
   });
+
+  it("preserves focus on the sign-in button when an alternate account status transitions live", () => {
+    setStoreAccounts([
+      {
+        id: "claude-work",
+        parentHarnessId: "claude",
+        label: "Work",
+        configDir: "/Users/dev/.claude-work",
+        enabled: true,
+      },
+    ]);
+    const onSignInAccount = vi.fn();
+    const [reports, setReports] = createSignal<readonly UsageReportEntry[]>([
+      {
+        id: "claude:claude-work",
+        sourceId: "claude",
+        providerId: "claude-work",
+        sourceLabel: "Claude",
+        account: { label: "sam@work.test" },
+        fetchedAt: "2026-12-24T00:00:00Z",
+        report: {
+          status: "available",
+          windows: [],
+        },
+      },
+    ]);
+    view = mountSettings((onRegisterCloseGuard) => (
+      <HarnessesSettings
+        client={{} as RenDaemonClient}
+        connected
+        usageReports={reports()}
+        onSignInAccount={onSignInAccount}
+        onRegisterCloseGuard={onRegisterCloseGuard}
+        onRequestDialogClose={() => {}}
+      />
+    ));
+    view.click('[data-harness="claude"]');
+
+    const signInBtn = view.container.querySelector<HTMLButtonElement>(
+      '[data-account-signin="claude-work"]',
+    )!;
+    expect(signInBtn.getAttribute("aria-label")).toBe("Sign in again for Work");
+    expect(signInBtn.getAttribute("data-tooltip")).toBe("Sign in again");
+    signInBtn.focus();
+    expect(document.activeElement).toBe(signInBtn);
+
+    setReports([
+      {
+        id: "claude:claude-work",
+        sourceId: "claude",
+        providerId: "claude-work",
+        sourceLabel: "Claude",
+        account: { label: "sam@work.test" },
+        fetchedAt: "2026-12-24T00:01:00Z",
+        report: {
+          status: "unavailable",
+          problem: { kind: "expired", expiresAt: "2026-12-24T00:00:30Z" },
+        },
+      },
+    ]);
+
+    expect(document.activeElement).toBe(signInBtn);
+    expect(signInBtn.textContent).toBe("Try again");
+    expect(signInBtn.getAttribute("aria-label")).toBeNull();
+    expect(signInBtn.getAttribute("data-tooltip")).toBeNull();
+    signInBtn.click();
+    expect(onSignInAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: "claude-work", label: "Work" }),
+    );
+  });
 });

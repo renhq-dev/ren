@@ -192,6 +192,25 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                 return null;
               };
               const signInAction = createMemo(() => describeAccountSignInAction(state()));
+              const signInButtonProps = createMemo(() =>
+                signInAction().again
+                  ? ({
+                      variant: "ghost",
+                      size: "xs",
+                      icon: true,
+                      class: undefined,
+                      "aria-label": `Sign in again for ${account().label}`,
+                      "data-tooltip": "Sign in again",
+                    } as const)
+                  : ({
+                      variant: "secondary",
+                      size: "sm",
+                      icon: false,
+                      class: parts.action,
+                      "aria-label": undefined,
+                      "data-tooltip": undefined,
+                    } as const),
+              );
               const removing = () => props.store.removingAccounts().has(account().id);
               const removingSlow = createDelayedPending(removing);
               return (
@@ -274,34 +293,16 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                   </span>
                   <div class={styles.accountTrail}>
                     <Show when={account().configDir && props.onSignInAccount}>
-                      <Show
-                        when={signInAction().again}
-                        fallback={
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            class={parts.action}
-                            disabled={!props.connected || removing() || signInAction().disabled}
-                            data-account-signin={account().id}
-                            onClick={() => handleSignIn(account())}
-                          >
-                            {signInAction().label}
-                          </Button>
-                        }
+                      <Button
+                        {...signInButtonProps()}
+                        disabled={!props.connected || removing() || signInAction().disabled}
+                        data-account-signin={account().id}
+                        onClick={() => handleSignIn(account())}
                       >
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          icon
-                          disabled={!props.connected || removing() || signInAction().disabled}
-                          data-account-signin={account().id}
-                          aria-label={`Sign in again for ${account().label}`}
-                          data-tooltip="Sign in again"
-                          onClick={() => handleSignIn(account())}
-                        >
+                        <Show when={signInAction().again} fallback={signInAction().label}>
                           <LogIn size={14} strokeWidth={1.85} />
-                        </Button>
-                      </Show>
+                        </Show>
+                      </Button>
                     </Show>
                     <ArmedButton
                       icon={<Trash size={14} strokeWidth={1.85} aria-hidden="true" />}
