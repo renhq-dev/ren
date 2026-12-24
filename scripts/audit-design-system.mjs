@@ -35,6 +35,17 @@ function parseTsx(file, code) {
   return result;
 }
 
+function resolveImportToFile(rootDir, fromFile, spec) {
+  if (!spec.startsWith(".")) return null;
+  const clean = spec.split("?")[0];
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), clean));
+  for (const candidate of [`${base}.tsx`, `${base}.ts`, base]) {
+    const abs = path.join(rootDir, candidate);
+    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) return candidate;
+  }
+  return null;
+}
+
 function propertyKeyName(key) {
   if (!isNode(key)) return null;
   if (key.type === "Identifier" && typeof key.name === "string") return key.name;
@@ -42,10 +53,56 @@ function propertyKeyName(key) {
   return null;
 }
 
-function collectStringLiterals(typeNode, typeMap, seen = new Set()) {
+function createTypeResolver(rootDir) {
+  const cache = new Map();
+
+  function loadContext(file) {
+    if (cache.has(file)) return cache.get(file);
+    const code = fs.readFileSync(path.join(rootDir, file), "utf8");
+    const { program, module } = parseTsx(file, code);
+    const typeMap = new Map();
+    for (const stmt of program.body ?? []) {
+      const decl = stmt.type === "ExportNamedDeclaration" ? stmt.declaration : stmt;
+      if (
+        (decl?.type === "TSTypeAliasDeclaration" || decl?.type === "TSInterfaceDeclaration") &&
+        decl.id?.name
+      ) {
+        typeMap.set(decl.id.name, decl);
+      }
+    }
+    const imports = new Map();
+    for (const imp of module.staticImports ?? []) {
+      const target = resolveImportToFile(rootDir, file, imp.moduleRequest.value);
+      if (!target) continue;
+      for (const entry of imp.entries ?? []) {
+        const imported = entry.importName?.name;
+        const local = entry.localName?.value;
+        if (imported && local) imports.set(local, { file: target, name: imported });
+      }
+    }
+    const ctx = { file, program, module, typeMap, imports };
+    cache.set(file, ctx);
+    return ctx;
+  }
+
+  function lookupType(ctx, name) {
+    const local = ctx.typeMap.get(name);
+    if (local) return { ctx, decl: local, key: `${ctx.file}#${name}` };
+    const imported = ctx.imports.get(name);
+    if (!imported) return null;
+    const targetCtx = loadContext(imported.file);
+    const targetDecl = targetCtx.typeMap.get(imported.name);
+    if (!targetDecl) return null;
+    return { ctx: targetCtx, decl: targetDecl, key: `${targetCtx.file}#${imported.name}` };
+  }
+
+  return { loadContext, lookupType };
+}
+
+function collectStringLiterals(typeNode, ctx, resolver, seen = new Set()) {
   if (!isNode(typeNode)) return { literals: new Set(), hasNonLiteral: true };
   if (typeNode.type === "TSParenthesizedType") {
-    return collectStringLiterals(typeNode.typeAnnotation, typeMap, seen);
+    return collectStringLiterals(typeNode.typeAnnotation, ctx, resolver, seen);
   }
   if (typeNode.type === "TSLiteralType") {
     if (typeNode.literal?.type === "Literal" && typeof typeNode.literal.value === "string") {
@@ -60,19 +117,18 @@ function collectStringLiterals(typeNode, typeMap, seen = new Set()) {
     const literals = new Set();
     let hasNonLiteral = false;
     for (const member of typeNode.types ?? []) {
-      const sub = collectStringLiterals(member, typeMap, seen);
+      const sub = collectStringLiterals(member, ctx, resolver, seen);
       for (const lit of sub.literals) literals.add(lit);
       if (sub.hasNonLiteral) hasNonLiteral = true;
     }
     return { literals, hasNonLiteral };
   }
   if (typeNode.type === "TSTypeReference" && typeNode.typeName?.type === "Identifier") {
-    const name = typeNode.typeName.name;
-    const target = typeMap.get(name);
-    if (target?.type === "TSTypeAliasDeclaration" && !seen.has(name)) {
+    const resolved = resolver.lookupType(ctx, typeNode.typeName.name);
+    if (resolved?.decl.type === "TSTypeAliasDeclaration" && !seen.has(resolved.key)) {
       const nextSeen = new Set(seen);
-      nextSeen.add(name);
-      return collectStringLiterals(target.typeAnnotation, typeMap, nextSeen);
+      nextSeen.add(resolved.key);
+      return collectStringLiterals(resolved.decl.typeAnnotation, resolved.ctx, resolver, nextSeen);
     }
   }
   return { literals: new Set(), hasNonLiteral: true };
@@ -91,12 +147,12 @@ function mergePropSpec(map, name, info) {
   prev.hasNonLiteral = prev.hasNonLiteral || info.hasNonLiteral;
 }
 
-function resolvePropsFromType(typeNode, typeMap, seen = new Set()) {
+function resolvePropsFromType(typeNode, ctx, resolver, seen = new Set()) {
   const props = new Map();
   if (!isNode(typeNode)) return props;
 
   if (typeNode.type === "TSParenthesizedType") {
-    return resolvePropsFromType(typeNode.typeAnnotation, typeMap, seen);
+    return resolvePropsFromType(typeNode.typeAnnotation, ctx, resolver, seen);
   }
   if (typeNode.type === "TSTypeLiteral") {
     for (const member of typeNode.members ?? []) {
@@ -105,40 +161,39 @@ function resolvePropsFromType(typeNode, typeMap, seen = new Set()) {
       if (!name || name === "children" || name === "class" || name === "ref") continue;
       if (name.startsWith("aria-") || name.startsWith("data-")) continue;
       const typeAnn = member.typeAnnotation?.typeAnnotation;
-      const info = collectStringLiterals(typeAnn, typeMap);
+      const info = collectStringLiterals(typeAnn, ctx, resolver);
       mergePropSpec(props, name, info);
     }
     return props;
   }
   if (typeNode.type === "TSIntersectionType" || typeNode.type === "TSUnionType") {
     for (const part of typeNode.types ?? []) {
-      const sub = resolvePropsFromType(part, typeMap, seen);
+      const sub = resolvePropsFromType(part, ctx, resolver, seen);
       for (const [k, v] of sub) mergePropSpec(props, k, v);
     }
     return props;
   }
   if (typeNode.type === "TSTypeReference" && typeNode.typeName?.type === "Identifier") {
-    const name = typeNode.typeName.name;
-    if (seen.has(name)) return props;
-    const target = typeMap.get(name);
-    if (!target) return props;
+    const resolved = resolver.lookupType(ctx, typeNode.typeName.name);
+    if (!resolved || seen.has(resolved.key)) return props;
     const nextSeen = new Set(seen);
-    nextSeen.add(name);
-    if (target.type === "TSTypeAliasDeclaration") {
-      return resolvePropsFromType(target.typeAnnotation, typeMap, nextSeen);
+    nextSeen.add(resolved.key);
+    if (resolved.decl.type === "TSTypeAliasDeclaration") {
+      return resolvePropsFromType(resolved.decl.typeAnnotation, resolved.ctx, resolver, nextSeen);
     }
-    if (target.type === "TSInterfaceDeclaration") {
-      for (const ext of target.extends ?? []) {
+    if (resolved.decl.type === "TSInterfaceDeclaration") {
+      for (const ext of resolved.decl.extends ?? []) {
         if (ext.expression?.type === "Identifier") {
           const base = resolvePropsFromType(
             { type: "TSTypeReference", typeName: ext.expression },
-            typeMap,
+            resolved.ctx,
+            resolver,
             nextSeen,
           );
           for (const [k, v] of base) mergePropSpec(props, k, v);
         }
       }
-      for (const member of target.body?.body ?? []) {
+      for (const member of resolved.decl.body?.body ?? []) {
         if (member.type !== "TSPropertySignature") continue;
         const propName = propertyKeyName(member.key);
         if (!propName || propName === "children" || propName === "class" || propName === "ref") {
@@ -146,12 +201,35 @@ function resolvePropsFromType(typeNode, typeMap, seen = new Set()) {
         }
         if (propName.startsWith("aria-") || propName.startsWith("data-")) continue;
         const typeAnn = member.typeAnnotation?.typeAnnotation;
-        const info = collectStringLiterals(typeAnn, typeMap);
+        const info = collectStringLiterals(typeAnn, resolved.ctx, resolver);
         mergePropSpec(props, propName, info);
       }
     }
   }
   return props;
+}
+
+function registerComponent(components, key, file, compName, decl, ctx, resolver) {
+  const firstParam = decl.params?.[0];
+  const paramType = firstParam?.typeAnnotation?.typeAnnotation;
+  const propSpecs = resolvePropsFromType(paramType, ctx, resolver);
+  const unionProps = new Map();
+  const declaredProps = new Set();
+  for (const [propName, spec] of propSpecs) {
+    declaredProps.add(propName);
+    if (!spec.hasNonLiteral && spec.literals.size >= 2) {
+      unionProps.set(
+        propName,
+        [...spec.literals].sort((a, b) => a.localeCompare(b)),
+      );
+    }
+  }
+  components.set(key, {
+    file,
+    name: compName,
+    declaredProps,
+    unionProps,
+  });
 }
 
 function collectUiComponents(rootDir) {
@@ -161,78 +239,58 @@ function collectUiComponents(rootDir) {
     "src/components/ui",
     (entry) => entry.endsWith(".tsx") && !entry.endsWith(".test.tsx"),
   );
+  const resolver = createTypeResolver(rootDir);
   const components = new Map();
 
   for (const file of uiFiles) {
-    const code = fs.readFileSync(path.join(rootDir, file), "utf8");
-    const { program } = parseTsx(file, code);
-    const typeMap = new Map();
-    for (const stmt of program.body ?? []) {
-      const decl = stmt.type === "ExportNamedDeclaration" ? stmt.declaration : stmt;
-      if (
-        (decl?.type === "TSTypeAliasDeclaration" || decl?.type === "TSInterfaceDeclaration") &&
-        decl.id?.name
-      ) {
-        typeMap.set(decl.id.name, decl);
+    const ctx = resolver.loadContext(file);
+    const localFunctions = new Map();
+    for (const stmt of ctx.program.body ?? []) {
+      if (stmt.type === "FunctionDeclaration" && stmt.id?.name) {
+        localFunctions.set(stmt.id.name, stmt);
       }
     }
-    for (const stmt of program.body ?? []) {
-      if (stmt.type !== "ExportNamedDeclaration" || !stmt.declaration) continue;
-      const decl = stmt.declaration;
-      if (decl.type !== "FunctionDeclaration" || !decl.id?.name) continue;
-      const compName = decl.id.name;
-      if (!/^[A-Z]/.test(compName)) continue;
-      const firstParam = decl.params?.[0];
-      const paramType = firstParam?.typeAnnotation?.typeAnnotation;
-      const propSpecs = resolvePropsFromType(paramType, typeMap);
-      const unionProps = new Map();
-      const declaredProps = new Set();
-      for (const [propName, spec] of propSpecs) {
-        declaredProps.add(propName);
-        if (!spec.hasNonLiteral && spec.literals.size >= 2) {
-          unionProps.set(
-            propName,
-            [...spec.literals].sort((a, b) => a.localeCompare(b)),
+
+    for (const stmt of ctx.program.body ?? []) {
+      if (stmt.type === "ExportNamedDeclaration" && stmt.declaration) {
+        const decl = stmt.declaration;
+        if (decl.type === "FunctionDeclaration" && decl.id?.name && /^[A-Z]/.test(decl.id.name)) {
+          registerComponent(
+            components,
+            `${file}#${decl.id.name}`,
+            file,
+            decl.id.name,
+            decl,
+            ctx,
+            resolver,
           );
         }
-      }
-      const unionDefaults = new Map();
-      if (unionProps.size > 0) {
-        walk(decl.body, (n) => {
-          if (n.type !== "LogicalExpression" || n.operator !== "??") return;
-          if (n.right?.type !== "Literal" || typeof n.right.value !== "string") return;
-          if (n.left?.type !== "MemberExpression" || n.left.computed) return;
-          const obj = n.left.object?.type === "Identifier" ? n.left.object.name : null;
-          const prop = n.left.property?.type === "Identifier" ? n.left.property.name : null;
-          if ((obj !== "local" && obj !== "props") || !prop) return;
-          const allowed = unionProps.get(prop);
-          if (allowed?.includes(n.right.value) && !unionDefaults.has(prop)) {
-            unionDefaults.set(prop, n.right.value);
+      } else if (stmt.type === "ExportDefaultDeclaration" && stmt.declaration) {
+        const decl = stmt.declaration;
+        if (decl.type === "FunctionDeclaration") {
+          const compName = decl.id?.name ?? path.basename(file, ".tsx");
+          if (/^[A-Z]/.test(compName)) {
+            registerComponent(components, `${file}#default`, file, compName, decl, ctx, resolver);
           }
-        });
+        } else if (decl.type === "Identifier") {
+          const targetFn = localFunctions.get(decl.name);
+          if (targetFn && /^[A-Z]/.test(decl.name)) {
+            registerComponent(
+              components,
+              `${file}#default`,
+              file,
+              decl.name,
+              targetFn,
+              ctx,
+              resolver,
+            );
+          }
+        }
       }
-      components.set(`${file}#${compName}`, {
-        file,
-        name: compName,
-        declaredProps,
-        unionProps,
-        unionDefaults,
-      });
     }
   }
 
   return components;
-}
-
-function resolveImportToFile(rootDir, fromFile, spec) {
-  if (!spec.startsWith(".")) return null;
-  const clean = spec.split("?")[0];
-  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), clean));
-  for (const candidate of [`${base}.tsx`, `${base}.ts`, base]) {
-    const abs = path.join(rootDir, candidate);
-    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) return candidate;
-  }
-  return null;
 }
 
 function extractExprStringLiterals(expr) {
@@ -280,6 +338,39 @@ function extractAttrStringLiterals(attr) {
   return { literals: [], dynamic: true };
 }
 
+function collectLazyDefaultUiImports(rootDir, file, program, components, localToComp) {
+  walk(program, (node) => {
+    if (node.type !== "VariableDeclarator" || node.id?.type !== "Identifier") return;
+    const init = node.init;
+    if (
+      !isNode(init) ||
+      init.type !== "CallExpression" ||
+      init.callee?.type !== "Identifier" ||
+      init.callee.name !== "lazy"
+    ) {
+      return;
+    }
+    const arg = init.arguments?.[0];
+    if (!isNode(arg)) return;
+    let importSpec = null;
+    walk(arg, (inner) => {
+      if (
+        !importSpec &&
+        inner.type === "ImportExpression" &&
+        inner.source?.type === "Literal" &&
+        typeof inner.source.value === "string"
+      ) {
+        importSpec = inner.source.value;
+      }
+    });
+    if (!importSpec) return;
+    const target = resolveImportToFile(rootDir, file, importSpec);
+    if (!target || !target.startsWith("src/components/ui/")) return;
+    const compKey = `${target}#default`;
+    if (components.has(compKey)) localToComp.set(node.id.name, compKey);
+  });
+}
+
 function analyzeUiUsage(rootDir, components) {
   const srcDir = path.join(rootDir, "src");
   const prodTsxFiles = listFiles(
@@ -322,13 +413,18 @@ function analyzeUiUsage(rootDir, components) {
       if (!target || !target.startsWith("src/components/ui/")) continue;
       for (const entry of imp.entries ?? []) {
         if (entry.isType) continue;
-        const imported = entry.importName?.name;
         const local = entry.localName?.value;
-        if (!imported || !local) continue;
-        const compKey = `${target}#${imported}`;
-        if (components.has(compKey)) localToComp.set(local, compKey);
+        if (!local) continue;
+        if (entry.importName?.kind === "Default") {
+          const compKey = `${target}#default`;
+          if (components.has(compKey)) localToComp.set(local, compKey);
+        } else if (entry.importName?.name) {
+          const compKey = `${target}#${entry.importName.name}`;
+          if (components.has(compKey)) localToComp.set(local, compKey);
+        }
       }
     }
+    collectLazyDefaultUiImports(rootDir, file, program, components, localToComp);
 
     const isOutsideUi = !file.startsWith("src/components/ui/");
 
@@ -346,19 +442,11 @@ function analyzeUiUsage(rootDir, components) {
       if (!compKey) return;
       const comp = components.get(compKey);
       const attrs = Array.isArray(node.attributes) ? node.attributes : [];
-      const seenProps = new Set();
-      let hasSpread = false;
 
       for (const attr of attrs) {
-        if (!isNode(attr)) continue;
-        if (attr.type === "JSXSpreadAttribute") {
-          hasSpread = true;
-          continue;
-        }
-        if (attr.type !== "JSXAttribute") continue;
+        if (!isNode(attr) || attr.type !== "JSXAttribute") continue;
         const propName = attr.name?.type === "JSXIdentifier" ? attr.name.name : null;
         if (!propName) continue;
-        seenProps.add(propName);
 
         const propKey = `${compKey}.${propName}`;
         if (propCallers.has(propKey)) {
@@ -375,16 +463,6 @@ function analyzeUiUsage(rootDir, components) {
           }
           if (dynamic) {
             unionDynamicCallers.get(propKey).add(file);
-          }
-        }
-      }
-
-      if (!hasSpread) {
-        for (const [propName, defaultVal] of comp.unionDefaults) {
-          if (seenProps.has(propName)) continue;
-          const valKey = `${compKey}.${propName}=${defaultVal}`;
-          if (unionValueCallers.has(valKey)) {
-            unionValueCallers.get(valKey).add(file);
           }
         }
       }
@@ -524,7 +602,9 @@ function printReport(report) {
   console.log("Design System Drift Audit");
   console.log("=========================");
 
-  console.log(`\n1. Union literal values with 0 production callers (${zeroUnions.length})`);
+  console.log(
+    `\n1. Union literal values with 0 explicit production callers (${zeroUnions.length})`,
+  );
   if (zeroUnions.length === 0) {
     console.log("  (none)");
   } else {
@@ -534,7 +614,7 @@ function printReport(report) {
     }
   }
 
-  console.log(`\n2. Union literal values with 1 production caller (${oneUnions.length})`);
+  console.log(`\n2. Union literal values with 1 explicit production caller (${oneUnions.length})`);
   if (oneUnions.length === 0) {
     console.log("  (none)");
   } else {
