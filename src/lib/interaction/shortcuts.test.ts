@@ -44,6 +44,7 @@ const CMD_SLASH = { key: "/", code: "Slash", metaKey: true };
 const CMD_PERIOD = { key: ".", code: "Period", metaKey: true };
 const CMD_LB = { key: "[", code: "BracketLeft", metaKey: true };
 const CMD_RB = { key: "]", code: "BracketRight", metaKey: true };
+const CMD_SHIFT_E = { key: "E", code: "KeyE", metaKey: true, shiftKey: true };
 const CTRL_BQ = { key: "`", code: "Backquote", ctrlKey: true };
 const OPT_SPACE = { key: "\u00a0", code: "Space", altKey: true };
 
@@ -96,6 +97,28 @@ describe("resolveShortcut & isEditableTarget", () => {
       isEditableTarget(el("DIV", true)),
       isEditableTarget(el("BUTTON")),
     ]).toEqual([true, true, false]);
+  });
+
+  it("maps mod+shift+E to archiveThread without opening shift-variants of other mod chords", () => {
+    expect([
+      resolve(CMD_SHIFT_E),
+      resolve({ ...CMD_SHIFT_E, key: "e" }),
+      resolve({ ...CMD_SHIFT_E, metaKey: false, ctrlKey: true }),
+      resolve({ ...CMD_SHIFT_E, target: el("TEXTAREA") }),
+    ]).toEqual(["archiveThread", "archiveThread", "archiveThread", "archiveThread"]);
+    expect([
+      resolve({ ...CMD_SHIFT_E, shiftKey: false }),
+      resolve({ ...CMD_SHIFT_E, altKey: true }),
+      resolve(CMD_SHIFT_E, true, false),
+      resolve(CMD_SHIFT_E, false, true),
+      resolve({ ...CMD_SHIFT_E, repeat: true }),
+      resolve({ ...CMD_SHIFT_E, isComposing: true }),
+      resolve({ ...CMD_SHIFT_E, defaultPrevented: true }),
+      resolve({ ...CMD_SLASH, shiftKey: true }),
+      resolve({ ...CMD_PERIOD, shiftKey: true }),
+      resolve({ ...CMD_LB, shiftKey: true }),
+      resolve({ ...CMD_RB, shiftKey: true }),
+    ]).toEqual(Array(11).fill(null));
   });
 });
 

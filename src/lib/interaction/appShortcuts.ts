@@ -21,6 +21,8 @@ interface AppShortcutsOptions {
   afterSwitch: (run: () => void) => void;
   connected: () => boolean;
   stopThread: (threadId: string) => void;
+  archiveThread: (threadId: string) => void;
+  confirmArchiveRunningThread: (thread: RenAgent) => void;
   findInThread: () => void;
   canDictate: () => boolean;
   toggleDictation: () => void;
@@ -111,6 +113,14 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
         return;
       e.preventDefault();
       options.stopThread(thread.id);
+      return;
+    }
+    if (action === "archiveThread") {
+      const thread = options.readyThread();
+      if (!thread || options.holding() || !options.connected()) return;
+      e.preventDefault();
+      if (isTurnActive(thread.status)) options.confirmArchiveRunningThread(thread);
+      else options.archiveThread(thread.id);
       return;
     }
     if (action === "findInThread") {

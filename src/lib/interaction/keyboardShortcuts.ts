@@ -101,6 +101,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
         keys: [["mod", "shift", "O"]],
         macKeys: [["mod", "N"], "or", ["mod", "shift", "O"]],
       },
+      { action: "Archive current thread", keys: [["mod", "shift", "E"]] },
       { action: "Toggle left sidebar", subtitle: "Or the drawer on mobile", keys: [["mod", "B"]] },
       { action: "Toggle right sidebar", keys: [["alt", "mod", "B"]] },
       {

@@ -30,6 +30,12 @@ const COPY = {
     fallbackError: "Couldn't archive the worktree.",
     confirm: "Archive anyway",
   },
+  archiveThread: {
+    title: "Archive thread",
+    closeLabel: "Close archive",
+    fallbackError: "Couldn't archive this thread.",
+    confirm: "Archive anyway",
+  },
   remove: {
     title: "Remove project",
     closeLabel: "Close project removal",

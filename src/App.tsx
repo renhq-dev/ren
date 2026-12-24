@@ -89,6 +89,8 @@ import { createAppOverlayStore } from "./lib/interaction/appOverlays";
 import { createAppShortcuts } from "./lib/interaction/appShortcuts";
 import { createContentClicks } from "./lib/interaction/contentClicks";
 import { createThreadActionHandlers } from "./lib/threads/threadActionHandlers";
+import { requestArchiveConfirm } from "./lib/threads/archiveConfirm";
+import { runningThreadArchiveRequest } from "./lib/threads/archiveWarnings";
 import { createThreadLinkRouting } from "./lib/threads/threadLinkRouting";
 import { createInstructionsApi } from "./lib/settings/instructionsApi";
 import { createInstructionsStore, InstructionsContext } from "./lib/settings/instructionsStore";
@@ -972,6 +974,18 @@ export default function App() {
     afterSwitch: stage.afterSwitch,
     connected: () => daemon.connState() === "connected",
     stopThread: (id) => void composer?.stopThread(id),
+    archiveThread: (id) => void threadActions.handlers.runPower(id, "archive"),
+    confirmArchiveRunningThread: (thread) => {
+      if (threadActions.handlers.powerState(thread.id)?.pending) return;
+      const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      void requestArchiveConfirm(
+        runningThreadArchiveRequest({
+          name: threadDisplayName(thread),
+          archive: () => threadActions.handlers.runPower(thread.id, "archive"),
+          returnFocus: () => opener,
+        }),
+      );
+    },
     findInThread: () => findInThread(true),
     canDictate: dictationAvailable,
     toggleDictation: () => composer?.toggleDictation(),

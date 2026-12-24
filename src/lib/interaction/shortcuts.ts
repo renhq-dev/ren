@@ -16,6 +16,7 @@ export type ShortcutAction =
   | "focusComposer"
   | "toggleDictation"
   | "stopTurn"
+  | "archiveThread"
   | "historyBack"
   | "historyForward";
 
@@ -74,9 +75,10 @@ export function resolveShortcut(
     return otherModalOpen || e.repeat ? null : "toggleDictation";
   }
 
-  if (overlayOpen || e.repeat) return null;
+  if (overlayOpen || otherModalOpen || e.repeat) return null;
   if (mod) {
-    if (e.altKey || e.shiftKey) return null;
+    if (e.altKey) return null;
+    if (e.shiftKey) return e.code === "KeyE" ? "archiveThread" : null;
     if (e.code === "Slash") return "focusComposer";
     if (e.code === "Period" || e.key === ".") return "stopTurn";
     if (!e.metaKey || e.ctrlKey) return null;

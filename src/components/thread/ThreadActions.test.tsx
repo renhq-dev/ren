@@ -46,7 +46,10 @@ describe("ThreadActions Move to", () => {
       (el) => el.textContent,
     );
 
-  const mount = (pinnedIds: string[]) => {
+  const mount = (
+    pinnedIds: string[],
+    options: { status?: RenAgent["status"]; isCreating?: boolean } = {},
+  ) => {
     const [state, setState] = createSignal<SidebarState>({
       ...DEFAULT_SIDEBAR_STATE,
       folders: [
@@ -61,12 +64,15 @@ describe("ThreadActions Move to", () => {
       isConnected: () => true,
       powerState: () => null,
       registerPowerMenu: () => () => {},
+      runPower: vi.fn(async () => true),
+      dismissFailed: vi.fn(),
     } as unknown as ThreadActionHandlers;
     dispose = render(
       () => (
         <ThreadActions
-          thread={{ id: "t1", status: "idle" } as RenAgent}
+          thread={{ id: "t1", status: options.status ?? "idle" } as RenAgent}
           sidebarState={state()}
+          isCreating={options.isCreating}
           actions={actions}
           onClose={() => {}}
         />
@@ -103,5 +109,19 @@ describe("ThreadActions Move to", () => {
     button("Move to").click();
     button("Work").click();
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("shows the archive shortcut hint on ready threads and hides it when armed or creating", () => {
+    mount([], { status: "running" });
+    const archive = () => root.querySelector<HTMLButtonElement>('[data-arm="archive"]')!;
+    const caps = () => [...archive().querySelectorAll("kbd")].map((el) => el.textContent);
+    expect(caps()).toEqual(["⇧", "⌘", "E"]);
+    archive().click();
+    expect(archive().textContent).toContain("Confirm archive (running)");
+    expect(caps()).toEqual([]);
+
+    dispose();
+    mount([], { isCreating: true });
+    expect(caps()).toEqual([]);
   });
 });

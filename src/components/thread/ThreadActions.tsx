@@ -456,6 +456,9 @@ export function ThreadActions(props: ThreadActionsProps) {
                   {confirmArchive() ? "Confirm archive (running)" : "Archive"}
                 </span>
               </span>
+              <Show when={!props.isCreating && !confirmArchive()}>
+                <ShortcutHint variant="caps" keys={["⇧", "⌘", "E"]} aria-hidden="true" />
+              </Show>
             </button>
           </div>
         </Match>

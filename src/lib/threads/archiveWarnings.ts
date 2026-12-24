@@ -24,7 +24,7 @@ export type ProceedResult =
 type ReturnFocus = () => HTMLElement | null | undefined;
 
 export interface ArchiveWarningRequest {
-  action: "archive" | "remove";
+  action: "archive" | "remove" | "archiveThread";
   name: string;
   groups: ArchiveWarningGroup[];
   proceed: () => Promise<ProceedResult>;
@@ -209,6 +209,35 @@ function blockedWorktrees(err: unknown): readonly BlockedWorktree[] | null {
   if (!err || typeof err !== "object") return null;
   const blocked = (err as { blocked?: unknown }).blocked;
   return Array.isArray(blocked) && blocked.length > 0 ? (blocked as BlockedWorktree[]) : null;
+}
+
+export function runningThreadArchiveRequest(input: {
+  name: string;
+  archive: () => Promise<boolean>;
+  returnFocus?: ReturnFocus;
+}): ArchiveWarningRequest {
+  return {
+    action: "archiveThread",
+    name: input.name,
+    groups: [
+      {
+        title: null,
+        lines: [
+          {
+            text: "This thread is still running and will be stopped.",
+            source: null,
+            additions: null,
+            deletions: null,
+          },
+        ],
+      },
+    ],
+    returnFocus: input.returnFocus,
+    proceed: async () => ({
+      status: (await input.archive()) ? "archived" : "kept",
+      leftBehind: null,
+    }),
+  };
 }
 
 export async function removeProjectSafely(input: {

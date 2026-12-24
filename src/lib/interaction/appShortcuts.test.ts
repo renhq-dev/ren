@@ -24,6 +24,7 @@ const CMD_N: Key = { key: "n", code: "KeyN", metaKey: true };
 const CMD_B: Key = { key: "b", code: "KeyB", metaKey: true };
 const CMD_F: Key = { key: "f", code: "KeyF", metaKey: true };
 const CMD_PERIOD: Key = { key: ".", code: "Period", metaKey: true };
+const CMD_SHIFT_E: Key = { key: "E", code: "KeyE", metaKey: true, shiftKey: true };
 const CMD_SLASH: Key = { key: "/", code: "Slash", metaKey: true };
 const OPT_SPACE: Key = { key: " ", code: "Space", altKey: true };
 const thread = (status: RenAgent["status"]) =>
@@ -82,6 +83,8 @@ describe("createAppShortcuts", () => {
       const spies = {
         closeDraft: vi.fn(() => setDraftOpen(false)),
         stopThread: vi.fn(),
+        archiveThread: vi.fn(),
+        confirmArchiveRunningThread: vi.fn(),
         findInThread: vi.fn(),
         toggleDictation: vi.fn(),
         openTerminal: vi.fn(() => setTerminalOpen(true)),
@@ -122,6 +125,8 @@ describe("createAppShortcuts", () => {
         afterSwitch: (run) => void (holding() ? queued.push(run) : run()),
         connected,
         stopThread: spies.stopThread,
+        archiveThread: spies.archiveThread,
+        confirmArchiveRunningThread: spies.confirmArchiveRunningThread,
         findInThread: spies.findInThread,
         canDictate,
         toggleDictation: spies.toggleDictation,
@@ -281,6 +286,47 @@ describe("createAppShortcuts", () => {
     expect(ctx.findInThread).toHaveBeenCalledTimes(2);
     press(CMD_K);
     expect(ctx.switcherOpen()).toBe(true);
+    ctx.dispose();
+  });
+
+  it("archives an idle thread on mod+shift+E, confirms running turns, and leaves blocked events untouched", () => {
+    const ctx = setup();
+    expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
+    expect(ctx.archiveThread).not.toHaveBeenCalled();
+
+    ctx.setReady(thread("idle"));
+    ctx.setHolding(true);
+    expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
+    ctx.setHolding(false);
+    ctx.setConnected(false);
+    expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
+    ctx.setConnected(true);
+    expect(press({ ...CMD_SHIFT_E, repeat: true }).defaultPrevented).toBe(false);
+    overlays.open = true;
+    expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
+    overlays.open = false;
+    overlays.modal = true;
+    expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
+    overlays.modal = false;
+    expect(ctx.archiveThread).not.toHaveBeenCalled();
+    expect(ctx.confirmArchiveRunningThread).not.toHaveBeenCalled();
+
+    const composerEvent = press(CMD_SHIFT_E, (e) => {
+      Object.defineProperty(e, "target", { value: { tagName: "TEXTAREA" } });
+    });
+    expect(composerEvent.defaultPrevented).toBe(true);
+    expect(ctx.archiveThread).toHaveBeenCalledWith("a");
+
+    const running = thread("running");
+    ctx.setReady(running);
+    expect(press(CMD_SHIFT_E).defaultPrevented).toBe(true);
+    expect(ctx.archiveThread).toHaveBeenCalledTimes(1);
+    expect(ctx.confirmArchiveRunningThread).toHaveBeenCalledWith(running);
+
+    const initializing = thread("initializing");
+    ctx.setReady(initializing);
+    expect(press({ ...CMD_SHIFT_E, metaKey: false, ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(ctx.confirmArchiveRunningThread).toHaveBeenCalledWith(initializing);
     ctx.dispose();
   });
 });

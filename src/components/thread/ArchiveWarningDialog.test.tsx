@@ -2,6 +2,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requestArchiveConfirm } from "../../lib/threads/archiveConfirm";
 import {
+  runningThreadArchiveRequest,
   toArchiveWarningGroups,
   type ArchiveConfirmRequest,
   type ProceedResult,
@@ -251,5 +252,40 @@ describe("ArchiveWarningDialog", () => {
     expect(document.activeElement).toBe(button("Close"));
     button("Close")!.click();
     await expect(answer).resolves.toBe(true);
+  });
+
+  it("confirms archiving a running thread, restores focus on cancel, and runs archive on confirm", async () => {
+    const opener = focusable("Composer");
+    const archive = vi.fn(async () => true);
+    const canceled = requestArchiveConfirm(
+      runningThreadArchiveRequest({
+        name: "Build release",
+        archive,
+        returnFocus: () => opener,
+      }),
+    );
+    await settle();
+    const text = dialog()?.textContent ?? "";
+    expect(text).toContain("Archive thread");
+    expect(text).toContain("Build release");
+    expect(text).toContain("This thread is still running and will be stopped.");
+    expect(document.activeElement).toBe(button("Cancel"));
+    button("Cancel")!.click();
+    await expect(canceled).resolves.toBe(false);
+    expect(archive).not.toHaveBeenCalled();
+    await closed();
+    expect(document.activeElement).toBe(opener);
+
+    const confirmed = requestArchiveConfirm(
+      runningThreadArchiveRequest({
+        name: "Build release",
+        archive,
+        returnFocus: () => opener,
+      }),
+    );
+    await settle();
+    button("Archive anyway")!.click();
+    await expect(confirmed).resolves.toBe(true);
+    expect(archive).toHaveBeenCalledOnce();
   });
 });

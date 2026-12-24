@@ -35,6 +35,12 @@ describe("formatShortcut", () => {
     expect(formatShortcut(row("Next finished or needs input"), true)).toEqual([
       { caps: ["⌥", "⇧", "U"] },
     ]);
+    expect(formatShortcut(row("Archive current thread"), true)).toEqual([
+      { caps: ["⇧", "⌘", "E"] },
+    ]);
+    expect(formatShortcut(row("Archive current thread"), false)).toEqual([
+      { caps: ["Ctrl", "Shift", "E"] },
+    ]);
   });
 
   it("offers ⌘N only on Mac, where Ctrl+N stays the browser's", () => {
@@ -80,6 +86,8 @@ describe("formatShortcutLabel", () => {
     expect(formatShortcutLabel(row("Open or close Settings"), false)).toBe("Ctrl+,");
     expect(formatShortcutLabel(row("Toggle left sidebar"), true)).toBe("⌘B");
     expect(formatShortcutLabel(row("Toggle left sidebar"), false)).toBe("Ctrl+B");
+    expect(formatShortcutLabel(row("Archive current thread"), true)).toBe("⇧⌘E");
+    expect(formatShortcutLabel(row("Archive current thread"), false)).toBe("Ctrl+Shift+E");
   });
 });
 
