@@ -25,7 +25,7 @@
     border: 1px solid var(--glass-edge);
     border-radius: inherit;
     corner-shape: inherit;
-    box-shadow: var(--shadow-window), var(--glass-bevel-smoked);
+    box-shadow: var(--shadow-window), var(--glass-bevel);
     opacity: 0;
     pointer-events: none;
   }
@@ -91,8 +91,8 @@
     border-radius: var(--radius-xl) 0 0 var(--radius-xl);
     corner-shape: var(--corner-shape, round);
     background: var(--glass-rail-bg);
-    -webkit-backdrop-filter: var(--glass-rail-blur);
-    backdrop-filter: var(--glass-rail-blur);
+    -webkit-backdrop-filter: var(--glass-smoked-blur);
+    backdrop-filter: var(--glass-smoked-blur);
     opacity: 0;
     pointer-events: none;
     will-change: opacity;
@@ -101,13 +101,13 @@
   .window:not([data-state="open"])::before,
   .window:not([data-state="open"])::after,
   .window:not([data-state="open"]) .railGlass {
-    transition: opacity var(--dur-modal-exit) var(--ease-exit);
+    transition: opacity var(--dur-popover) var(--ease-exit);
   }
 
   .window:not([data-state="open"]) > .windowRim {
     transition:
       --go var(--dur-morph) ease,
-      opacity var(--dur-modal-exit) var(--ease-exit);
+      opacity var(--dur-popover) var(--ease-exit);
   }
 
   .window[data-state="open"]::before,

@@ -57,12 +57,12 @@
 
 .body {
   composes: body from "../../styles/scroll.module.css";
+  composes: focusRegion from "../../styles/scroll.module.css";
   position: relative;
   scrollbar-gutter: stable both-edges;
   overflow-anchor: none;
   touch-action: pan-y;
   padding: var(--space-4) var(--space-5) calc(var(--timeline-tail-gap) + var(--peek-safe-bottom));
-  outline: none;
 }
 
 .column {
@@ -109,17 +109,6 @@
 
 .bodyAnchored {
   overflow-anchor: auto;
-}
-
-.body:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--ring);
-}
-
-@media (forced-colors: active) {
-  .body:focus-visible {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
-  }
 }
 
 .body img {

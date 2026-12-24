@@ -106,7 +106,7 @@
   letter-spacing: var(--text-sm-tracking);
   color: var(--text-primary);
   pointer-events: none;
-  animation: titleFadeOut var(--dur-exit) var(--ease-exit) both;
+  animation: titleFadeOut var(--dur-press) var(--ease-exit) both;
 }
 
 @keyframes titleFadeIn {

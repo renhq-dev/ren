@@ -17,8 +17,8 @@
   transform: var(--enter-card);
   pointer-events: none;
   transition:
-    opacity var(--dur-exit) var(--ease-exit),
-    transform var(--dur-exit) var(--ease-out);
+    opacity var(--dur-press) var(--ease-exit),
+    transform var(--dur-press) var(--ease-out);
 }
 
 .card[data-state="open"] {

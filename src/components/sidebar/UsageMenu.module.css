@@ -522,7 +522,7 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   height: 100%;
   background: var(--accent);
   clip-path: inset(0 var(--fill-inset, 100%) 0 0 round var(--radius-full));
-  transition: clip-path var(--dur-slide) var(--ease-out);
+  transition: clip-path var(--dur-popover) var(--ease-out);
 }
 
 .warning .fill {

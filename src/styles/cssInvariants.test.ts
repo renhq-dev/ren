@@ -696,7 +696,6 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "--glass-pill-blur",
       "--glass-bar-blur",
       "--glass-smoked-blur",
-      "--glass-rail-blur",
       "--edge-fade-blur-outer",
       "--edge-fade-top-blur-inner",
     ]) {
@@ -705,22 +704,10 @@ describe("CSS browser, minifier, and perf invariants", () => {
     for (const token of ["--glass-edge", "--window-edge"]) {
       expect(reduced.get(token), token).toBe("var(--border-default)");
     }
-    for (const token of [
-      "--glass-rim-micro",
-      "--glass-rim-pill",
-      "--glass-rim-bar",
-      "--glass-rim-smoked",
-    ]) {
+    for (const token of ["--glass-rim-micro", "--glass-rim-pill", "--glass-rim-smoked"]) {
       expect(reduced.get(token), token).toBe("none");
     }
-    for (const token of [
-      "--glass-bevel-micro",
-      "--glass-bevel-pill",
-      "--glass-bevel-bar",
-      "--glass-bevel-smoked",
-    ]) {
-      expect(reduced.get(token), token).toBe("var(--specular)");
-    }
+    expect(reduced.get("--glass-bevel"), "--glass-bevel").toBe("var(--specular)");
     expect(reduced.get("--glass-tint-hover"), "--glass-tint-hover").toBe("var(--bg-hover)");
     expect(reduced.get("--glass-tint-active"), "--glass-tint-active").toBe("var(--bg-active)");
     expect(reduced.get("--glass-peek-bg"), "--glass-peek-bg").toBe("var(--bg-raised)");
@@ -735,10 +722,8 @@ describe("CSS browser, minifier, and perf invariants", () => {
       ),
     ).toEqual([]);
 
-    const onGlass = RULES.find((r) => r.file === MATERIAL && r.selector === ".onGlass")?.decls;
-    const onVibrancy = RULES.find(
-      (r) => r.file === MATERIAL && r.selector.endsWith(".onVibrancy"),
-    )?.decls;
+    const onGlass = collectMaterialDecls(RULES, (part) => part === ".onGlass");
+    const onVibrancy = collectMaterialDecls(RULES, (part) => part.endsWith(".onVibrancy"));
     for (const token of [
       "--icon-well-bg",
       "--bg-card-soft",
@@ -902,7 +887,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
         parseRules(
           "synthetic/overlay.css",
           `
-            .popover[inert] { transition: transform var(--dur-exit) var(--ease-out), box-shadow var(--dur-exit) var(--ease-exit); }
+            .popover[inert] { transition: transform var(--dur-press) var(--ease-out), box-shadow var(--dur-press) var(--ease-exit); }
             .popover[data-state="open"]::before { transition: opacity var(--dur-popover) cubic-bezier(0.2, 0, 0, 1), border-color 1s; }
             .popoverGlass { transition-property: background; }
             .popoverBodyRow { transition: background var(--dur-press) ease; }
@@ -1403,27 +1388,43 @@ function findSelectedRailRowOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
+function collectMaterialDecls(
+  rules: readonly Rule[],
+  matcher: (selectorPart: string) => boolean,
+): Map<string, string> | null {
+  const MATERIAL = "src/styles/material.module.css";
+  const matched = rules.filter(
+    (r) => r.file === MATERIAL && splitTopLevel(r.selector, true).some(matcher),
+  );
+  if (matched.length === 0) return null;
+  const decls = new Map<string, string>();
+  for (const r of matched) {
+    for (const [prop, val] of r.entries) decls.set(prop, val);
+  }
+  return decls;
+}
+
 function findMaterialParityOffenders(rules: readonly Rule[]): string[] {
   const MATERIAL = "src/styles/material.module.css";
-  const onGlass = rules.find((r) => r.file === MATERIAL && r.selector === ".onGlass");
-  const onVibrancy = rules.find((r) => r.file === MATERIAL && r.selector.endsWith(".onVibrancy"));
+  const onGlass = collectMaterialDecls(rules, (part) => part === ".onGlass");
+  const onVibrancy = collectMaterialDecls(rules, (part) => part.endsWith(".onVibrancy"));
   if (!onGlass || !onVibrancy) return [`${MATERIAL} missing .onGlass or .onVibrancy`];
   const offenders: string[] = [];
   for (const token of SHARED_MATERIAL_TOKENS) {
-    const g = onGlass.decls.get(token);
-    const v = onVibrancy.decls.get(token);
+    const g = onGlass.get(token);
+    const v = onVibrancy.get(token);
     if (!g) offenders.push(`.onGlass missing ${token}`);
     if (!v) offenders.push(`.onVibrancy missing ${token}`);
     if (g && v && g !== v) offenders.push(`${token}: .onGlass=${g} vs .onVibrancy=${v}`);
   }
-  const sharedGlassKeys = [...onGlass.decls.keys()].filter(
+  const sharedGlassKeys = [...onGlass.keys()].filter(
     (k) => k.startsWith("--") && !ON_GLASS_ONLY_TOKENS.has(k),
   );
-  const vibrancyKeys = [...onVibrancy.decls.keys()].filter((k) => k.startsWith("--"));
+  const vibrancyKeys = [...onVibrancy.keys()].filter((k) => k.startsWith("--"));
   for (const key of new Set([...sharedGlassKeys, ...vibrancyKeys])) {
     if ((SHARED_MATERIAL_TOKENS as readonly string[]).includes(key)) continue;
-    const g = onGlass.decls.get(key);
-    const v = onVibrancy.decls.get(key);
+    const g = onGlass.get(key);
+    const v = onVibrancy.get(key);
     if (g !== v)
       offenders.push(`${key}: .onGlass=${g ?? "missing"} vs .onVibrancy=${v ?? "missing"}`);
   }
@@ -1993,6 +1994,41 @@ describe("design system CSS guardrails", () => {
         ),
       ),
     ).toEqual([".onVibrancy missing --text-placeholder"]);
+    expect(
+      findMaterialParityOffenders(
+        parseRules(
+          "src/styles/material.module.css",
+          `
+            @layer primitives {
+              .onGlass,
+              :where(:root[data-vibrancy="true"]:not([data-fullscreen="true"])) .onVibrancy {
+                --bg-surface: var(--on-glass-surface);
+                --bg-card-soft: var(--on-glass-card-soft);
+                --bg-control: var(--on-glass-control);
+                --bg-surface-3: var(--on-glass-surface-3);
+                --bg-surface-4: var(--on-glass-surface-4);
+                --bg-hover: var(--on-glass-hover);
+                --bg-active: var(--on-glass-active);
+                --icon-well-bg: var(--on-glass-control);
+                --border-subtle: var(--on-glass-border-subtle);
+                --border-default: var(--on-glass-border-default);
+                --border-strong: var(--on-glass-border-strong);
+                --text-secondary: var(--on-glass-text-secondary);
+                --text-muted: var(--on-glass-text-muted);
+                --text-muted-raised: var(--on-glass-text-muted-raised);
+                --text-placeholder: var(--on-glass-text-placeholder);
+                --row-edge: var(--shadow-row-edge);
+              }
+              .onGlass {
+                --button-radius: var(--radius-full);
+                --button-corner: round;
+                --bg-hover: var(--bg-active);
+              }
+            }
+          `,
+        ),
+      ),
+    ).toEqual(["--bg-hover: .onGlass=var(--bg-active) vs .onVibrancy=var(--on-glass-hover)"]);
 
     expect(findMissingReducedOnGlassOffenders(RULES)).toEqual([]);
     expect(

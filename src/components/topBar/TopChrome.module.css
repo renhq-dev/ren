@@ -51,7 +51,7 @@
   opacity: 1;
   transition:
     width var(--dur-morph) var(--ease-out),
-    opacity var(--dur-fade) var(--ease-out);
+    opacity var(--dur-press) var(--ease-out);
 }
 
 .mobileSlot[data-state="closed"] {

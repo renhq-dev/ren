@@ -55,7 +55,7 @@
     border: 1px solid transparent;
     border-radius: inherit;
     corner-shape: inherit;
-    box-shadow: var(--shadow-popover-drop), var(--glass-bevel-smoked);
+    box-shadow: var(--shadow-popover-drop), var(--glass-bevel);
     opacity: 0;
     pointer-events: none;
   }
@@ -77,7 +77,7 @@
 
   .popover[data-popover-exiting="true"] {
     pointer-events: none !important;
-    transition: transform var(--dur-exit) var(--ease-out);
+    transition: transform var(--dur-press) var(--ease-out);
   }
 
   .popover[data-popover-exiting="true"] * {
@@ -88,13 +88,13 @@
   .popover[data-popover-exiting="true"] > .popoverBody,
   .popover[data-popover-exiting="true"]::before,
   .popover[data-popover-exiting="true"]::after {
-    transition: opacity var(--dur-exit) var(--ease-exit);
+    transition: opacity var(--dur-press) var(--ease-exit);
   }
 
   .popover[data-popover-exiting="true"] > .popoverRim {
     transition:
       --go var(--dur-morph) ease,
-      opacity var(--dur-exit) var(--ease-exit);
+      opacity var(--dur-press) var(--ease-exit);
   }
 
   .popover[data-state="open"] {
@@ -126,7 +126,7 @@
 
   .host {
     --scrim-enter: var(--dur-popover) var(--ease-out);
-    --scrim-exit: var(--dur-modal-exit) var(--ease-exit);
+    --scrim-exit: var(--dur-popover) var(--ease-exit);
     position: fixed;
     top: var(--vv-top, 0px);
     left: 0;
@@ -207,7 +207,7 @@
     z-index: var(--z-raised);
     border-radius: calc(var(--radius-xl) - 1px);
     corner-shape: inherit;
-    box-shadow: var(--glass-bevel-smoked);
+    box-shadow: var(--glass-bevel);
     pointer-events: none;
   }
 
@@ -240,8 +240,8 @@
     transform: translateY(6px) scale(0.98);
     will-change: transform;
     transition:
-      opacity var(--dur-modal-exit) var(--ease-exit),
-      transform var(--dur-modal-exit) var(--ease-out);
+      opacity var(--dur-popover) var(--ease-exit),
+      transform var(--dur-popover) var(--ease-out);
   }
 
   .modal:not(.panelLayered) {
@@ -332,7 +332,7 @@
     background: transparent;
     box-shadow: none;
     will-change: transform;
-    transition: transform var(--dur-modal-exit) var(--ease-out);
+    transition: transform var(--dur-popover) var(--ease-out);
   }
 
   .panelLayered[data-state="open"] {
@@ -355,7 +355,7 @@
     opacity: 0;
     pointer-events: none;
     will-change: opacity;
-    transition: opacity var(--dur-modal-exit) var(--ease-exit);
+    transition: opacity var(--dur-popover) var(--ease-exit);
   }
 
   .contentLayered {
@@ -369,7 +369,7 @@
     corner-shape: inherit;
     opacity: 0;
     will-change: opacity;
-    transition: opacity var(--dur-modal-exit) var(--ease-exit);
+    transition: opacity var(--dur-popover) var(--ease-exit);
   }
 
   .panelGlass::before {
@@ -379,10 +379,10 @@
     border: 1px solid transparent;
     border-radius: inherit;
     corner-shape: inherit;
-    box-shadow: var(--shadow-window), var(--glass-bevel-smoked);
+    box-shadow: var(--shadow-window), var(--glass-bevel);
     opacity: 0;
     pointer-events: none;
-    transition: opacity var(--dur-modal-exit) var(--ease-exit);
+    transition: opacity var(--dur-popover) var(--ease-exit);
   }
 
   .panelGlass::after {
@@ -401,13 +401,13 @@
   }
 
   .panelGlass:not([data-state="open"])::after {
-    transition: opacity var(--dur-modal-exit) var(--ease-exit);
+    transition: opacity var(--dur-popover) var(--ease-exit);
   }
 
   .panelGlass:not([data-state="open"]) > .dialogRim {
     transition:
       --go var(--dur-morph) ease,
-      opacity var(--dur-modal-exit) var(--ease-exit);
+      opacity var(--dur-popover) var(--ease-exit);
   }
 
   .panelGlass[data-state="open"] > .dialogGlass,

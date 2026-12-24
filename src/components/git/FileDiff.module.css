@@ -53,6 +53,7 @@
 
 .body {
   composes: body from "../../styles/scroll.module.css";
+  composes: focusRegion from "../../styles/scroll.module.css";
   --pad-compact-x: 18px;
   touch-action: pan-y;
   padding: var(--space-2) 0 var(--space-3);
@@ -64,7 +65,6 @@
   white-space: pre-wrap;
   tab-size: 2;
   overflow-wrap: anywhere;
-  outline: none;
 }
 
 .body[data-virtualized="true"] {
@@ -100,17 +100,6 @@
 .body[data-virtualized="true"] .rows > div[data-kind="note"] {
   height: var(--diff-meta-h);
   padding-block: 3px;
-}
-
-.body:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--ring);
-}
-
-@media (forced-colors: active) {
-  .body:focus-visible {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
-  }
 }
 
 .bodyStage {

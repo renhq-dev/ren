@@ -231,7 +231,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
-  animation: nameFadeOut var(--dur-exit) var(--ease-exit) both;
+  animation: nameFadeOut var(--dur-press) var(--ease-exit) both;
 }
 
 @keyframes nameFadeIn {

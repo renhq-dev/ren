@@ -7,7 +7,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: opacity var(--dur-exit) var(--ease-exit);
+  transition: opacity var(--dur-press) var(--ease-exit);
 }
 
 [data-shimmer-copy] .timer {

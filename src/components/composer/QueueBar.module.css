@@ -201,7 +201,7 @@
   z-index: -1;
   border-radius: calc(var(--radius-lg) - 1px);
   corner-shape: inherit;
-  box-shadow: var(--glass-bevel-smoked);
+  box-shadow: var(--glass-bevel);
   pointer-events: none;
 }
 

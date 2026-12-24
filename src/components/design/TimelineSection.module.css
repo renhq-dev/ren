@@ -78,7 +78,7 @@
 .markBloom {
   position: absolute;
   inset: 0;
-  background: var(--brand-bloom-bg);
+  background: var(--accent);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

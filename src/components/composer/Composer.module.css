@@ -26,7 +26,7 @@
   z-index: 0;
   background: var(--edge-fade-bottom-bg);
   pointer-events: none;
-  transition: opacity var(--dur-fade) var(--ease-out);
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .outer[data-lifted]::after {
@@ -90,7 +90,6 @@
 
 .cardRim {
   composes: sheenRim from "../../styles/material.module.css";
-  composes: sheenBar from "../../styles/material.module.css";
   z-index: 0;
 }
 
@@ -122,7 +121,7 @@
   z-index: -1;
   border-radius: calc(var(--radius-composer) - 1px);
   corner-shape: inherit;
-  box-shadow: var(--glass-bevel-bar);
+  box-shadow: var(--glass-bevel);
   pointer-events: none;
 }
 
@@ -146,7 +145,7 @@
 
 .card[data-dictation]::before,
 .card[data-dictation]:focus-within::before {
-  box-shadow: var(--glass-bevel-bar);
+  box-shadow: var(--glass-bevel);
 }
 
 .card.cardDropActive,
@@ -527,8 +526,8 @@
   height: 1em;
   margin-right: -1.5px;
   vertical-align: -0.14em;
-  animation: dictationFadeIn var(--dur-fade) var(--ease-out);
-  transition: opacity var(--dur-fade) var(--ease-out);
+  animation: dictationFadeIn var(--dur-press) var(--ease-out);
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .dictationCaret::after {
@@ -544,8 +543,8 @@
   color: var(--text-muted);
   -webkit-user-select: none;
   user-select: none;
-  animation: dictationFadeIn var(--dur-fade) var(--ease-out);
-  transition: opacity var(--dur-fade) var(--ease-out);
+  animation: dictationFadeIn var(--dur-press) var(--ease-out);
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .dictationCaretHidden,
@@ -566,7 +565,7 @@
   color: var(--text-muted);
   -webkit-user-select: none;
   user-select: none;
-  animation: dictationFadeIn var(--dur-fade) var(--ease-out);
+  animation: dictationFadeIn var(--dur-press) var(--ease-out);
 }
 
 .dictationStatusOverlay .transcribing {
@@ -648,7 +647,7 @@
 }
 
 .input:placeholder-shown {
-  transition: opacity var(--dur-fade) var(--ease-out);
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .input::placeholder {
@@ -671,7 +670,7 @@
   align-items: center;
   padding: 2px var(--pad-card-frame) 4px;
   pointer-events: none;
-  animation: ghostFadeIn var(--dur-fade) var(--ease-out);
+  animation: ghostFadeIn var(--dur-press) var(--ease-out);
 }
 
 .ghostText {
@@ -760,7 +759,7 @@
   gap: var(--gap-inline);
   min-width: 0;
   transition:
-    opacity var(--dur-fade) var(--ease-exit),
+    opacity var(--dur-press) var(--ease-exit),
     transform var(--dur-morph) var(--ease-out);
 }
 
@@ -779,7 +778,7 @@
   }
 
   .toolbar {
-    transition: opacity var(--dur-fade) var(--ease-exit);
+    transition: opacity var(--dur-press) var(--ease-exit);
   }
 
   .controls:has(> [data-state="open"]) > .toolbar {

@@ -33,8 +33,8 @@
   opacity: 0;
   transform: translateY(-4px);
   transition:
-    transform var(--dur-exit) var(--ease-out),
-    opacity var(--dur-exit) var(--ease-exit);
+    transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-exit);
 }
 
 .cardFrame[data-state="open"] {
@@ -149,7 +149,7 @@
   letter-spacing: var(--text-sm-tracking);
   color: var(--text-secondary);
   transform: translateY(-4px);
-  transition: transform var(--dur-exit) var(--ease-out);
+  transition: transform var(--dur-press) var(--ease-out);
 }
 
 .glass {
@@ -172,21 +172,21 @@
   border: 1px solid var(--glass-edge);
   border-radius: inherit;
   corner-shape: inherit;
-  box-shadow: var(--shadow-floating-drop), var(--glass-bevel-smoked);
+  box-shadow: var(--shadow-floating-drop), var(--glass-bevel);
   pointer-events: none;
 }
 
 .banner > *,
 .banner::before {
   opacity: 0;
-  transition: opacity var(--dur-exit) var(--ease-exit);
+  transition: opacity var(--dur-press) var(--ease-exit);
 }
 
 .banner::after {
   opacity: 0;
   transition:
     --go var(--dur-morph) ease,
-    opacity var(--dur-exit) var(--ease-exit);
+    opacity var(--dur-press) var(--ease-exit);
 }
 
 .banner[data-state="open"] {

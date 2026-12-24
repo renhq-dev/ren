@@ -330,7 +330,7 @@
   color: var(--text-secondary);
   font-weight: 500;
   opacity: 0;
-  transition: opacity var(--dur-fade) ease;
+  transition: opacity var(--dur-press) ease;
 }
 
 .rowActive .historyAction,

@@ -33,9 +33,9 @@
   --accent: #6ca3e8;
   --accent-sky: #7ac7ff;
   --accent-tint: color-mix(in srgb, var(--accent) 8%, transparent);
-  --accent-soft: rgba(108, 163, 232, 0.14);
-  --accent-soft-hover: rgba(108, 163, 232, 0.2);
-  --accent-soft-active: rgba(108, 163, 232, 0.26);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --accent-soft-hover: color-mix(in srgb, var(--accent) 20%, transparent);
+  --accent-soft-active: color-mix(in srgb, var(--accent) 26%, transparent);
   --accent-border: color-mix(in srgb, var(--accent) 26%, transparent);
   --code-inline-bg: color-mix(in srgb, var(--accent-sky) 7.5%, transparent);
   --code-inline-text: color-mix(in srgb, var(--accent-sky) 24%, var(--text-primary));
@@ -47,7 +47,7 @@
   --quote-border: color-mix(in srgb, var(--accent) 50%, transparent);
   --code-card-header-bg: rgba(205, 228, 255, 0.028);
   --ring: #6396d6;
-  --brand-bloom-bg: var(--accent);
+  --focus-region-outline: none;
   --text-on-accent: #0e1218;
   --thumb-on: #ffffff;
   --thumb-off: #7a8499;
@@ -63,8 +63,8 @@
   --warn-tint: color-mix(in srgb, var(--warn) 9%, transparent);
   --danger: #d97886;
   --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
-  --danger-soft-hover: rgba(217, 120, 134, 0.24);
-  --danger-soft-active: rgba(217, 120, 134, 0.28);
+  --danger-soft-hover: color-mix(in srgb, var(--danger) 24%, transparent);
+  --danger-soft-active: color-mix(in srgb, var(--danger) 28%, transparent);
   --danger-border: color-mix(in srgb, var(--danger) 24%, transparent);
   --danger-text: #eea3ae;
   --diff-add: var(--success);
@@ -126,12 +126,11 @@
   --pad-popover-field: 10px;
   --pad-row-x: 10px;
   --sidebar-icon-slot: 18px;
-  --pad-card-frame: 8px;
-  --pad-rail-frame: 3px;
-  --pad-surface-x: 16px;
-  --pad-surface-y: 12px;
-  --pad-compact-x: 12px;
-  --pad-compact-y: 8px;
+  --pad-card-frame: var(--space-2);
+  --pad-surface-x: var(--space-4);
+  --pad-surface-y: var(--space-3);
+  --pad-compact-x: var(--space-3);
+  --pad-compact-y: var(--space-2);
   --pad-dialog-x: calc(var(--space-2) + var(--pad-row-x));
   --dialog-header-h: 44px;
   --dialog-close-size: 26px;
@@ -147,7 +146,6 @@
   --radius-composer: 27px;
   --radius-full: 9999px;
 
-  --glass-micro-bg: rgba(18, 23, 30, 0.84);
   --glass-micro-blur: blur(14px) saturate(125%);
   --glass-pill-bg: rgba(30, 38, 49, 0.78);
   --glass-pill-blur: blur(20px) saturate(140%);
@@ -157,7 +155,6 @@
   --glass-peek-bg: rgba(16, 21, 28, 0.88);
   --glass-smoked-blur: blur(24px) saturate(130%);
   --glass-rail-bg: rgba(20, 26, 34, 0.76);
-  --glass-rail-blur: blur(24px) saturate(128%);
   --glass-border-focus: rgba(255, 255, 255, 0.16);
   --glass-hover: rgba(48, 57, 70, 0.8);
   --glass-active: rgba(58, 69, 82, 0.81);
@@ -175,11 +172,6 @@
     rgba(222, 236, 255, 0.1) 0%,
     rgba(218, 234, 255, 0.076) 100%
   );
-  --glass-rim-bar: linear-gradient(
-    180deg,
-    rgba(222, 236, 255, 0.1) 0%,
-    rgba(218, 234, 255, 0.076) 100%
-  );
   --glass-rim-smoked: linear-gradient(
     180deg,
     rgba(222, 236, 255, 0.072) 0%,
@@ -187,11 +179,8 @@
   );
   --glass-sheen-peak: 255, 255, 255;
   --glass-sheen-tail: 170, 205, 255;
-  --glass-bevel-micro: inset 0 1px 0 rgba(232, 242, 255, 0.035);
-  --glass-bevel-pill: inset 0 1px 0 rgba(232, 242, 255, 0.035);
-  --glass-bevel-bar: inset 0 1px 0 rgba(232, 242, 255, 0.035);
-  --glass-bevel-bar-focus: var(--glass-bevel-bar), inset 0 0 0 1px rgba(108, 163, 232, 0.16);
-  --glass-bevel-smoked: inset 0 1px 0 rgba(232, 242, 255, 0.035);
+  --glass-bevel: inset 0 1px 0 rgba(232, 242, 255, 0.035);
+  --glass-bevel-bar-focus: var(--glass-bevel), inset 0 0 0 1px rgba(108, 163, 232, 0.16);
   --media-ring: rgba(255, 255, 255, 0.09);
   --media-ring-hover: rgba(255, 255, 255, 0.18);
   --meter-tick: rgba(248, 250, 255, 0.85);
@@ -209,12 +198,10 @@
     rgba(21, 26, 32, 0.36) 76%,
     rgba(21, 26, 32, 0) 100%
   );
-  --edge-fade-top-strong: rgba(7, 9, 13, 0.44);
-  --edge-fade-top-mid: rgba(7, 9, 13, 0.14);
   --edge-fade-top-bg: linear-gradient(
     to bottom,
-    var(--edge-fade-top-strong) 0%,
-    var(--edge-fade-top-mid) 62%,
+    rgba(7, 9, 13, 0.44) 0%,
+    rgba(7, 9, 13, 0.14) 62%,
     transparent 100%
   );
   --edge-fade-top-desktop-bg: linear-gradient(
@@ -255,20 +242,19 @@
 
   --specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --shadow-code-card: 0 2px 10px rgba(0, 0, 0, 0.2), var(--specular);
-  --shadow-seated: 0 1px 2px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(0, 0, 0, 0.2), var(--specular);
-  --shadow-floating: 0 2px 6px rgba(0, 0, 0, 0.24), 0 8px 24px rgba(0, 0, 0, 0.34), var(--specular);
+  --shadow-seated-base: 0 1px 2px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(0, 0, 0, 0.2);
+  --shadow-floating-base: 0 2px 6px rgba(0, 0, 0, 0.24), 0 8px 24px rgba(0, 0, 0, 0.34);
+  --shadow-seated: var(--shadow-seated-base), var(--specular);
+  --shadow-floating: var(--shadow-floating-base), var(--specular);
   --shadow-micro-drop:
     0 0 0 1px rgba(0, 0, 0, 0.34), 0 2px 6px rgba(0, 0, 0, 0.22), 0 8px 18px rgba(0, 0, 0, 0.34);
   --shadow-seated-glass:
     0 0 0 1px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.22), 0 8px 18px rgba(0, 0, 0, 0.28),
-    var(--glass-bevel-pill);
-  --shadow-seated-drop:
-    0 0 0 1px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.16), 0 4px 14px rgba(0, 0, 0, 0.2);
+    var(--glass-bevel);
+  --shadow-seated-drop: 0 0 0 1px rgba(0, 0, 0, 0.38), var(--shadow-seated-base);
   --shadow-floating-glass:
-    0 0 0 1px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.24), 0 8px 24px rgba(0, 0, 0, 0.34),
-    var(--glass-bevel-pill);
-  --shadow-floating-drop:
-    0 0 0 1px rgba(0, 0, 0, 0.38), 0 2px 6px rgba(0, 0, 0, 0.24), 0 8px 24px rgba(0, 0, 0, 0.34);
+    0 0 0 1px rgba(0, 0, 0, 0.3), var(--shadow-floating-base), var(--glass-bevel);
+  --shadow-floating-drop: 0 0 0 1px rgba(0, 0, 0, 0.38), var(--shadow-floating-base);
   --shadow-popover-drop:
     0 0 0 1px rgba(0, 0, 0, 0.38), 0 4px 12px rgba(0, 0, 0, 0.28), 0 16px 40px rgba(0, 0, 0, 0.48);
   --shadow-modal-drop:
@@ -296,14 +282,9 @@
   --enter-card: translateY(6px);
 
   --dur-press-in: 50ms;
-  --dur-press: 150ms;
   --dur-tooltip-out: 100ms;
-  --dur-tooltip-in: 140ms;
-  --dur-exit: 150ms;
-  --dur-fade: 160ms;
+  --dur-press: 150ms;
   --dur-popover: 180ms;
-  --dur-modal-exit: 180ms;
-  --dur-slide: 190ms;
   --dur-morph: 220ms;
   --dur-drawer: 320ms;
   --dur-loader: 1600ms;
@@ -394,7 +375,6 @@
 
 @media (prefers-reduced-transparency: reduce) {
   :root {
-    --glass-micro-bg: var(--bg-raised);
     --glass-pill-bg: var(--bg-raised);
     --glass-bar-bg: var(--bg-raised);
     --glass-smoked-bg: var(--bg-raised);
@@ -404,18 +384,13 @@
     --glass-pill-blur: none;
     --glass-bar-blur: none;
     --glass-smoked-blur: none;
-    --glass-rail-blur: none;
     --glass-border-focus: var(--border-strong);
     --glass-edge: var(--border-default);
     --window-edge: var(--border-default);
     --glass-rim-micro: none;
     --glass-rim-pill: none;
-    --glass-rim-bar: none;
     --glass-rim-smoked: none;
-    --glass-bevel-micro: var(--specular);
-    --glass-bevel-pill: var(--specular);
-    --glass-bevel-bar: var(--specular);
-    --glass-bevel-smoked: var(--specular);
+    --glass-bevel: var(--specular);
     --glass-tint-rest: var(--bg-control);
     --glass-tint-hover: var(--bg-hover);
     --glass-tint-active: var(--bg-active);
@@ -470,5 +445,11 @@
     --diff-del-text: var(--diff-del);
     --diff-add-bg: color-mix(in srgb, var(--diff-add) 16%, transparent);
     --diff-del-bg: color-mix(in srgb, var(--diff-del) 16%, transparent);
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --focus-region-outline: 2px solid Highlight;
   }
 }

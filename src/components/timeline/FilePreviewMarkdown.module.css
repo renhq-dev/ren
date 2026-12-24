@@ -1,5 +1,6 @@
 .scroller {
   composes: body from "../../styles/scroll.module.css";
+  composes: focusRegion from "../../styles/scroll.module.css";
   position: relative;
   flex: 1;
   min-height: 0;
@@ -7,18 +8,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  outline: none;
-}
-
-.scroller:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--ring);
-}
-
-@media (forced-colors: active) {
-  .scroller:focus-visible {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
-  }
 }
 
 .doc {

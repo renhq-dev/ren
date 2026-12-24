@@ -209,13 +209,13 @@
   transform: translateY(-0.11em);
   transition:
     color var(--dur-press) ease,
-    opacity var(--dur-fade) var(--ease-out);
+    opacity var(--dur-press) var(--ease-out);
 }
 
 .brandBloom {
   position: absolute;
   inset: 0;
-  background: var(--brand-bloom-bg);
+  background: var(--accent);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -338,7 +338,7 @@
   background: var(--border-strong);
   opacity: 0;
   transition:
-    opacity var(--dur-exit) var(--ease-exit) 0ms,
+    opacity var(--dur-press) var(--ease-exit) 0ms,
     background var(--dur-press) ease 0ms;
 }
 

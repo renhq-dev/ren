@@ -105,7 +105,7 @@
 .columnLeaving {
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur-exit) var(--ease-exit);
+  transition: opacity var(--dur-press) var(--ease-exit);
 }
 
 .noticeWrap {
@@ -190,8 +190,8 @@
   opacity: 0;
   pointer-events: none;
   transition:
-    opacity var(--dur-exit) var(--ease-exit),
-    transform var(--dur-exit) var(--ease-out),
+    opacity var(--dur-press) var(--ease-exit),
+    transform var(--dur-press) var(--ease-out),
     background var(--dur-press) ease,
     border-color var(--dur-press) ease,
     color var(--dur-press) ease;

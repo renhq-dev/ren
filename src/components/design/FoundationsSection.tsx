@@ -117,7 +117,6 @@ const SPACES = [
   "--space-5",
   "--space-6",
   "--space-8",
-  "--pad-rail-frame",
   "--pad-popover-frame",
   "--pad-card-frame",
   "--pad-row-x",
@@ -140,14 +139,9 @@ const GROUPS = [
 
 const MOTION = [
   { ease: "--ease-out", dur: "--dur-press-in", use: "Press in" },
-  { ease: "--ease-out", dur: "--dur-press", use: "Press release" },
   { ease: "--ease-exit", dur: "--dur-tooltip-out", use: "Tooltip exit" },
-  { ease: "--ease-out", dur: "--dur-tooltip-in", use: "Tooltip enter" },
-  { ease: "--ease-exit", dur: "--dur-exit", use: "Popover and floater exit" },
-  { ease: "--ease-exit", dur: "--dur-fade", use: "Dictation crossfade" },
-  { ease: "--ease-out", dur: "--dur-popover", use: "Popover enter" },
-  { ease: "--ease-exit", dur: "--dur-modal-exit", use: "Modal exit" },
-  { ease: "--ease-out", dur: "--dur-slide", use: "Drill-in slide" },
+  { ease: "--ease-out", dur: "--dur-press", use: "Press, fade, and floater exit" },
+  { ease: "--ease-out", dur: "--dur-popover", use: "Popover enter and modal exit" },
   { ease: "--ease-out", dur: "--dur-morph", use: "Dictation lift and scale" },
   { ease: "--ease-drawer", dur: "--dur-drawer", use: "Sheet and drawer" },
   { ease: "cubic-bezier(0.38, 0.04, 0.3, 1)", dur: "--dur-loader", use: "Live activity pulse" },
@@ -194,7 +188,7 @@ const ELEVATION = [
 const MATERIALS = [
   {
     name: "G1 Micro glass",
-    tokens: ["--glass-micro-bg", "--glass-rim-micro"],
+    tokens: ["--glass-smoked-bg", "--glass-rim-micro"],
     kind: "micro",
     use: "Tooltips and link previews, no sheen",
   },
@@ -206,7 +200,7 @@ const MATERIALS = [
   },
   {
     name: "G3 Bar glass",
-    tokens: ["--glass-bar-bg", "--glass-rim-bar"],
+    tokens: ["--glass-bar-bg", "--glass-rim-pill"],
     kind: "bar",
     use: "Composer",
   },
@@ -218,7 +212,7 @@ const MATERIALS = [
   },
   {
     name: "Smoked rail",
-    tokens: ["--glass-rail-bg", "--glass-rail-blur"],
+    tokens: ["--glass-rail-bg", "--glass-smoked-blur"],
     kind: "rail",
     use: "Left rail of a split window, G4 Smoked rim",
   },
@@ -234,7 +228,7 @@ const RIM_TIERS = [
   {
     tier: "A",
     name: "Floating glass",
-    token: "--glass-rim-* --glass-bevel-*",
+    token: "--glass-rim-* --glass-bevel",
     use: "Glass chrome and popovers",
   },
   {

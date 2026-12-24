@@ -1,5 +1,6 @@
 @layer primitives {
   .tabs {
+    --rail-frame: 3px;
     position: relative;
     isolation: isolate;
     display: flex;
@@ -122,7 +123,7 @@
     --tab-ink: var(--text-muted);
     --tab-hover-ink: var(--text-secondary);
     gap: var(--gap-list);
-    padding: var(--pad-rail-frame);
+    padding: var(--rail-frame);
     border: 1px solid var(--border-subtle);
     border-radius: var(--rail-r);
     corner-shape: var(--corner-shape, round);
@@ -133,14 +134,14 @@
     --tab-h: 30px;
     --tab-pad-x: 10px;
     --rail-r: var(--radius-md);
-    --tab-r: calc(var(--rail-r) - var(--pad-rail-frame) - 1px);
+    --tab-r: calc(var(--rail-r) - var(--rail-frame) - 1px);
   }
 
   .sm {
     --tab-h: 26px;
     --tab-pad-x: 9px;
     --rail-r: var(--radius-sm);
-    --tab-r: calc(var(--rail-r) - var(--pad-rail-frame) - 1px);
+    --tab-r: calc(var(--rail-r) - var(--rail-frame) - 1px);
   }
 
   .underlineSm {
@@ -156,8 +157,8 @@
   }
 
   .rail > .indicator {
-    top: var(--pad-rail-frame);
-    bottom: var(--pad-rail-frame);
+    top: var(--rail-frame);
+    bottom: var(--rail-frame);
     border-radius: var(--tab-r);
     corner-shape: var(--corner-shape, round);
     background: var(--bg-control);
@@ -165,6 +166,7 @@
   }
 
   .shell {
+    --rail-frame: 3px;
     min-width: 0;
     overflow: hidden;
   }
@@ -210,11 +212,11 @@
     }
 
     .scroller .tab::before {
-      inset: calc(-1 * var(--pad-rail-frame)) 0;
+      inset: calc(-1 * var(--rail-frame)) 0;
     }
 
     .scroller.underline {
-      padding-block: var(--pad-rail-frame);
+      padding-block: var(--rail-frame);
     }
   }
 }

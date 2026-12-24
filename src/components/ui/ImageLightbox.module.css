@@ -56,7 +56,7 @@
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   opacity: 0;
-  transition: opacity var(--dur-exit) var(--ease-exit);
+  transition: opacity var(--dur-press) var(--ease-exit);
 }
 
 .overlay[data-state="open"] .counter {
@@ -67,7 +67,7 @@
 .overlay[data-chrome="hidden"] .counter,
 .overlay[data-swiping="true"] .counter {
   opacity: 0;
-  transition: opacity var(--dur-exit) var(--ease-exit);
+  transition: opacity var(--dur-press) var(--ease-exit);
 }
 
 .actions {
@@ -80,7 +80,7 @@
   gap: var(--space-2);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur-exit) var(--ease-exit);
+  transition: opacity var(--dur-press) var(--ease-exit);
 }
 
 .overlay[data-state="open"] .actions {
@@ -93,7 +93,7 @@
 .overlay[data-swiping="true"] .actions {
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur-exit) var(--ease-exit);
+  transition: opacity var(--dur-press) var(--ease-exit);
 }
 
 .fileBar {
@@ -167,7 +167,7 @@
   box-shadow: var(--shadow-floating-glass);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur-exit) var(--ease-exit);
+  transition: opacity var(--dur-press) var(--ease-exit);
 }
 
 .overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"]) .openError {
@@ -181,7 +181,7 @@
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  transition: opacity var(--dur-exit) var(--ease-exit);
+  transition: opacity var(--dur-press) var(--ease-exit);
 }
 
 .overlay[data-state="open"] .fileState {

@@ -353,7 +353,7 @@
   inset: 0;
   border-radius: calc(var(--radius-xl) - 1px);
   corner-shape: inherit;
-  box-shadow: var(--glass-bevel-smoked);
+  box-shadow: var(--glass-bevel);
   pointer-events: none;
 }
 
@@ -480,26 +480,22 @@
   pointer-events: none;
 }
 
+.material:not([data-material="opaque"], [data-material="rail"])::before {
+  box-shadow: var(--glass-bevel);
+}
+
 .material[data-material="micro"] {
   box-shadow: var(--shadow-micro-drop);
 }
 
-.material[data-material="micro"]::before {
-  box-shadow: var(--glass-bevel-micro);
-}
-
 .material[data-material="micro"] > .materialBackdrop {
-  background: var(--glass-micro-bg);
+  background: var(--glass-smoked-bg);
   -webkit-backdrop-filter: var(--glass-micro-blur);
   backdrop-filter: var(--glass-micro-blur);
 }
 
 .material[data-material="pill"] {
   box-shadow: var(--shadow-floating-drop);
-}
-
-.material[data-material="pill"]::before {
-  box-shadow: var(--glass-bevel-pill);
 }
 
 .material[data-material="pill"] > .materialBackdrop {
@@ -512,10 +508,6 @@
   box-shadow: var(--shadow-seated-drop);
 }
 
-.material[data-material="bar"]::before {
-  box-shadow: var(--glass-bevel-bar);
-}
-
 .material[data-material="bar"] > .materialBackdrop {
   background: var(--glass-bar-bg);
   -webkit-backdrop-filter: var(--glass-bar-blur);
@@ -524,10 +516,6 @@
 
 .material[data-material="smoked"] {
   box-shadow: var(--shadow-popover-drop);
-}
-
-.material[data-material="smoked"]::before {
-  box-shadow: var(--glass-bevel-smoked);
 }
 
 .material[data-material="smoked"] > .materialBackdrop {
@@ -543,8 +531,8 @@
 
 .material[data-material="rail"] > .materialBackdrop {
   background: var(--glass-rail-bg);
-  -webkit-backdrop-filter: var(--glass-rail-blur);
-  backdrop-filter: var(--glass-rail-blur);
+  -webkit-backdrop-filter: var(--glass-smoked-blur);
+  backdrop-filter: var(--glass-smoked-blur);
 }
 
 .material[data-material="opaque"] {
@@ -637,7 +625,7 @@
   z-index: -1;
   border-radius: calc(var(--radius-xl) - 1px);
   corner-shape: inherit;
-  box-shadow: var(--glass-bevel-bar);
+  box-shadow: var(--glass-bevel);
   pointer-events: none;
 }
 

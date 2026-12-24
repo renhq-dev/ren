@@ -35,7 +35,7 @@
   z-index: -2;
   border-radius: calc(var(--radius-sm) - 1px);
   corner-shape: var(--corner-shape, round);
-  background: var(--glass-micro-bg);
+  background: var(--glass-smoked-bg);
   -webkit-backdrop-filter: var(--glass-micro-blur);
   backdrop-filter: var(--glass-micro-blur);
   pointer-events: none;
@@ -49,7 +49,7 @@
   border: 1px solid var(--glass-edge);
   border-radius: inherit;
   corner-shape: inherit;
-  box-shadow: var(--shadow-micro-drop), var(--glass-bevel-micro);
+  box-shadow: var(--shadow-micro-drop), var(--glass-bevel);
   pointer-events: none;
 }
 
@@ -68,7 +68,7 @@
   visibility: visible;
   transform: none;
   transition:
-    transform var(--dur-tooltip-in) var(--ease-out),
+    transform var(--dur-press) var(--ease-out),
     visibility 0s;
 }
 
@@ -76,7 +76,7 @@
 .preview[data-state="open"]::before,
 .preview[data-state="open"]::after {
   opacity: 1;
-  transition: opacity var(--dur-tooltip-in) var(--ease-out);
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .preview[data-instant],

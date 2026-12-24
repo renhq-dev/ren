@@ -7,7 +7,7 @@ button.trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
 }
 
 .trigger[data-enter="true"] {
-  animation: contextEnter var(--dur-fade) var(--ease-out) backwards;
+  animation: contextEnter var(--dur-press) var(--ease-out) backwards;
 }
 
 @keyframes contextEnter {
