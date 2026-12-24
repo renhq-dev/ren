@@ -47,13 +47,13 @@ Read the one for the area you're changing. Some harnesses don't load nested guid
 
 ## Commands
 
-- `pnpm run build:daemon`: run it after `pnpm install`, because `@ren/*` resolves to built files in `packages/daemon/packages/*/dist`.
+- `pnpm run build:daemon`: run after `pnpm install`; `@ren/*` resolves to `packages/daemon/packages/*/dist`.
 - `pnpm run test:daemon [suite|--all]`: runs core suites by default; add `providers`/`plugins` for harnesses or `--all` on syncs/releases.
-- `pnpm vitest run <files>` with `pnpm run typecheck && pnpm run lint`: enough while you work.
+- `pnpm vitest run <files>` with `pnpm run typecheck && pnpm run lint` while working.
 - Before handing off or shipping: run `pnpm run verify` (parallel `typecheck`, `lint`, and `build`), `pnpm vitest related --run <changed files>` (or affected suites), and `pnpm vitest run src/test/contracts/`. Docs-only needs just `docsBudget`, `terminology`, and `copy`.
 - Run `pnpm run a11y -- --built` only when changing `src/styles/`, tokens, `src/components/ui/`, or `src/components/design/` (`/?design`).
-- Run full `pnpm run test` (or `pnpm run check`) only when touching shared core or test/build plumbing (`src/lib/daemon/`, global stores, `src/test/`, `vitest.config.ts`, `package.json`, `packages/daemon/`) or cutting a release. Run it once per change (not again across worker and parent, or after a clean rebase with unchanged `git patch-id`).
-- `pnpm run qa:webkit`: run it for UI, CSS, layout, scrolling, or motion changes and inspect the screenshots. Build once and reuse `--built` in one sandbox session across viewports.
+- Run full `pnpm run test` (or `pnpm run check`) only when touching shared core or test/build plumbing (`src/lib/daemon/`, global stores, `src/test/`, `vitest.config.ts`, `package.json`, `packages/daemon/`) or cutting a release. Run once per change (skip repeats across worker/parent or clean rebase with unchanged `git patch-id`).
+- `pnpm run qa:webkit`: run for UI, CSS, layout, scrolling, or motion changes; inspect screenshots. Reuse `--built` in one session. Headless WebKit skips `backdrop-filter` (glass looks unblurred; judge it in Chrome or the app).
 
 ## Running Servers
 
