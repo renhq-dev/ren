@@ -139,7 +139,11 @@
 
 .promptBlock {
   padding: var(--space-3);
+}
+
+.promptText {
   color: var(--text-primary);
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -195,7 +199,7 @@
   grid-column: 2;
   grid-row: 1;
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr) 56px;
+  grid-template-columns: minmax(160px, max-content) minmax(0, 1fr) minmax(56px, auto);
   align-items: center;
   gap: var(--gap-row);
   min-width: 0;

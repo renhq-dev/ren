@@ -292,7 +292,7 @@ describe("ScheduleDetail Model fact", () => {
       host,
     );
     host.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
-    const block = host.querySelector<HTMLElement>('[data-selectable="true"]:not(dd)');
+    const block = host.querySelector<HTMLElement>('[role="list"] [data-selectable="true"]');
     expect(block?.tagName).toBe("DIV");
     expect(block?.textContent).toBe("Error: exit code 1");
 

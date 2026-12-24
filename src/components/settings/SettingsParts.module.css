@@ -127,7 +127,7 @@
 }
 
 .factValue[data-tooltip] {
-  justify-self: start;
+  align-self: flex-start;
 }
 
 .factDetail {

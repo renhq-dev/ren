@@ -72,7 +72,11 @@ function Prompt(props: { text: string }) {
 
   return (
     <>
-      <p ref={watchOverflow} class={expanded() ? undefined : styles.promptClamped}>
+      <p
+        ref={watchOverflow}
+        class={`${styles.promptText} ${expanded() ? "" : styles.promptClamped}`}
+        data-selectable="true"
+      >
         {props.text}
       </p>
       <Show when={overflows()}>
