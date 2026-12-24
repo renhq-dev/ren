@@ -308,6 +308,14 @@ describe("createAppShortcuts", () => {
     overlays.modal = true;
     expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
     overlays.modal = false;
+    ctx.setIsMobile(true);
+    ctx.setMobileLeftSidebarOpen(true);
+    expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
+    ctx.setMobileLeftSidebarOpen(false);
+    ctx.setIsMobile(false);
+    ctx.main.inert = true;
+    expect(press(CMD_SHIFT_E).defaultPrevented).toBe(false);
+    ctx.main.inert = false;
     expect(ctx.archiveThread).not.toHaveBeenCalled();
     expect(ctx.confirmArchiveRunningThread).not.toHaveBeenCalled();
 

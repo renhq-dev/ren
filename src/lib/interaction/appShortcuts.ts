@@ -92,6 +92,9 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     }
   };
 
+  const mainBlocked = () =>
+    (options.isMobile() && options.mobileLeftSidebarOpen()) || Boolean(options.mainEl()?.inert);
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (!options.hasBooted()) return;
     const switcherOpen = options.quickSwitcherOpen();
@@ -109,7 +112,13 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     }
     if (action === "stopTurn") {
       const thread = options.readyThread();
-      if (!thread || options.holding() || !isTurnActive(thread.status) || !options.connected())
+      if (
+        !thread ||
+        options.holding() ||
+        !isTurnActive(thread.status) ||
+        !options.connected() ||
+        mainBlocked()
+      )
         return;
       e.preventDefault();
       options.stopThread(thread.id);
@@ -117,21 +126,20 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     }
     if (action === "archiveThread") {
       const thread = options.readyThread();
-      if (!thread || options.holding() || !options.connected()) return;
+      if (!thread || options.holding() || !options.connected() || mainBlocked()) return;
       e.preventDefault();
       if (isTurnActive(thread.status)) options.confirmArchiveRunningThread(thread);
       else options.archiveThread(thread.id);
       return;
     }
     if (action === "findInThread") {
-      if (!options.readyThread() || options.holding() || isModalOpen()) return;
+      if (!options.readyThread() || options.holding() || isModalOpen() || mainBlocked()) return;
       e.preventDefault();
       options.findInThread();
       return;
     }
     if (action === "toggleDictation") {
-      if (!options.canDictate() || options.holding() || switcherOpen || options.mainEl()?.inert)
-        return;
+      if (!options.canDictate() || options.holding() || switcherOpen || mainBlocked()) return;
       e.preventDefault();
       options.toggleDictation();
       return;

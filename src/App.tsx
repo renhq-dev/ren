@@ -972,7 +972,7 @@ export default function App() {
     readyThread,
     holding: stage.holding,
     afterSwitch: stage.afterSwitch,
-    connected: () => daemon.connState() === "connected",
+    connected: () => daemon.connState() === "connected" && threadClient() !== null,
     stopThread: (id) => void composer?.stopThread(id),
     archiveThread: (id) => void threadActions.handlers.runPower(id, "archive"),
     confirmArchiveRunningThread: (thread) => {
