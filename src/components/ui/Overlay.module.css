@@ -481,6 +481,7 @@
   .sheet[data-motion="fade"][data-gliding="true"],
   .sheet[data-motion="fade"][data-swiping="true"] {
     opacity: 1;
+    transition: none;
   }
 
   .sheet[data-exit="promote"] {
