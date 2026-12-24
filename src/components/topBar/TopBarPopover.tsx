@@ -1,4 +1,4 @@
-import type { JSX } from "solid-js";
+import { createMemo, createSignal, type JSX } from "solid-js";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
 import { placeBarPopover } from "../../lib/interaction/placement";
 import { Button } from "../ui/Button";
@@ -7,6 +7,7 @@ import styles from "./TopBarPopover.module.css";
 
 interface TopBarPopoverProps {
   open: boolean;
+  motion?: "none";
   onOpenChange: (open: boolean) => void;
   onTriggerClick?: (e: MouseEvent) => void;
   expanded?: boolean;
@@ -32,6 +33,10 @@ const ALIGN = {
 
 export function TopBarPopover(props: TopBarPopoverProps) {
   let triggerEl: HTMLButtonElement | undefined;
+  const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
+  const popoverMotion = createMemo<"none" | undefined>(() =>
+    props.motion === "none" || openedByKeyboard() ? "none" : undefined,
+  );
 
   return (
     <div class={styles.wrap}>
@@ -46,7 +51,14 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         data-focus-key={props.triggerFocusKey}
         onClick={(e) => {
           if (props.onTriggerClick) props.onTriggerClick(e);
-          else props.onOpenChange(!props.open);
+          else {
+            const next = !props.open;
+            if (next) {
+              const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
+              setOpenedByKeyboard(byKeyboard);
+            }
+            props.onOpenChange(next);
+          }
         }}
         aria-haspopup={props.onTriggerClick ? undefined : "dialog"}
         aria-expanded={props.expanded ?? props.open}
@@ -60,6 +72,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         when={props.open}
         anchor={() => triggerEl}
         place={placeBarPopover}
+        motion={popoverMotion()}
         initialFocus={props.initialFocus}
         onClose={(reason) => {
           if (!escapeStepsBack(reason, props.escapeStep?.() ?? null)) props.onOpenChange(false);

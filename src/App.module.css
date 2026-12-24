@@ -158,6 +158,12 @@
   transition: none;
 }
 
+.leftSidebar.isDrawer[data-motion="none"],
+.leftSidebar.isDrawer[data-motion="none"]:is(.isOpen, [data-swiping="true"], [data-gliding="true"]),
+.scrim[data-motion="none"] {
+  transition: none;
+}
+
 .paneHeader {
   composes: onVibrancy from "./styles/material.module.css";
   position: relative;

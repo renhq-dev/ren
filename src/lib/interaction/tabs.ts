@@ -5,8 +5,11 @@ import {
   SPRING_CONTROL,
   prefersReducedMotion,
   type SpringAnimatable,
+  type SpringRest,
   type SpringState,
 } from "../motion/spring";
+
+const REST_TAB: SpringRest = { restDelta: 0.5, restSpeed: 8 };
 
 export type TabsRole = "tablist" | "radiogroup";
 
@@ -167,7 +170,7 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
       const from = halt();
       placed = next;
       options.write(indicatorPose(options.variant(), next), true);
-      const channels = springChannels(from, [next.x, next.width]);
+      const channels = springChannels(from, [next.x, next.width], REST_TAB);
       if (channels.every((c) => Math.abs(c.from - c.to) <= 0.5 && c.velocity === 0)) return;
       motion.play({
         channels,

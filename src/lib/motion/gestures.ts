@@ -857,7 +857,10 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     }
     if (open === shownOpen) return;
     shownOpen = open;
-    if (control.isHolding() || prefersReducedMotion()) return;
+    if (control.isHolding() || prefersReducedMotion() || asideEl.dataset.motion === "none") {
+      if (asideEl.dataset.motion === "none") control.stop();
+      return;
+    }
     measureLiveX();
     control.glide(open ? opening : closing, open ? -width : 0, open ? 0 : -width);
   });

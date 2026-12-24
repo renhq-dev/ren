@@ -353,6 +353,10 @@ describe("Dialog contract", () => {
         expect(panel.getAttribute("data-state")).toBe("open");
         expect(animateSpy).not.toHaveBeenCalled();
 
+        frames.flush();
+        expect(panel.contains(document.activeElement)).toBe(true);
+        expect(document.activeElement).not.toBe(opener);
+
         setOpen(false);
         expect(document.querySelector('[role="dialog"]')).toBeNull();
         expect(animateSpy).not.toHaveBeenCalled();
@@ -367,7 +371,7 @@ describe("Dialog contract", () => {
     }
   });
 
-  it("uses fast launched overlay springs (<250ms open, <170ms exit) on pointer desktop dialogs and stays interruptible", () => {
+  it("uses fast launched overlay springs (<250ms open, <170ms exit) on pointer desktop dialogs, drives split pseudo-layers, and preserves velocity on reversal", () => {
     const anims = new FakeAnimatable();
     const orig = Element.prototype.animate;
     Element.prototype.animate = function (
@@ -384,6 +388,7 @@ describe("Dialog contract", () => {
           <Dialog
             when={open()}
             sheet={false}
+            surface="split"
             aria-label="Pointer modal"
             onClose={() => setOpen(false)}
           >
@@ -397,19 +402,31 @@ describe("Dialog contract", () => {
       const enterDur = Number(anims.last()!.options.duration);
       expect(enterDur).toBeGreaterThanOrEqual(210);
       expect(enterDur).toBeLessThan(250);
+      expect(anims.animations.map((a) => a.options.pseudoElement).filter(Boolean)).toEqual([
+        "::before",
+        "::after",
+      ]);
       for (const a of Array.from(anims.running)) a.finish();
 
       anims.animations.length = 0;
       setOpen(false);
-      const exitDur = Number(anims.last()!.options.duration);
+      const exitAnims = Array.from(anims.running);
+      const exitDur = Number(exitAnims[0].options.duration);
       expect(exitDur).toBeGreaterThanOrEqual(145);
       expect(exitDur).toBeLessThan(170);
       expect(exitDur).toBeLessThan(enterDur);
 
-      anims.last()!.seek(40);
+      for (const a of exitAnims) a.seek(40);
+      anims.animations.length = 0;
       setOpen(true);
       expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-      expect(anims.running.size).toBeGreaterThan(0);
+      expect(exitAnims.every((a) => a.cancelled)).toBe(true);
+      const reopenScrim = anims.animations[0];
+      const scrimFrames = reopenScrim.keyframes.map((frame) => Number(frame.opacity));
+      expect(scrimFrames[0]).toBeGreaterThan(0.1);
+      expect(scrimFrames[0]).toBeLessThan(0.5);
+      expect(scrimFrames[1]).toBeLessThan(scrimFrames[0]);
+      expect(scrimFrames.at(-1)).toBe(1);
     } finally {
       Element.prototype.animate = orig;
     }

@@ -342,12 +342,10 @@ export function Dialog<T>(props: DialogProps<T>) {
         els.push(el);
         animLayers.push({ el, pose: opacity });
       }
-      if (isGlass()) {
-        animLayers.push(
-          { el: panelEl, pseudoElement: "::before", pose: opacity },
-          { el: panelEl, pseudoElement: "::after", pose: opacity },
-        );
-      }
+      animLayers.push(
+        { el: panelEl, pseudoElement: "::before", pose: opacity },
+        { el: panelEl, pseudoElement: "::after", pose: opacity },
+      );
     }
     playOverlaySpring({
       slot: modalMotion,

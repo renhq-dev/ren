@@ -133,6 +133,13 @@ describe("createShellLayout", () => {
     Object.defineProperty(document, "activeElement", { get: () => row, configurable: true });
 
     expect(layout.rightSidebarDockable()).toBe(false);
+    layout.toggleRightSidebar("shortcut");
+    expect([layout.barPopover(), layout.barPopoverMotion()]).toEqual(["rightSidebar", "none"]);
+    layout.toggleRightSidebar("shortcut");
+    expect([layout.barPopover(), layout.barPopoverMotion()]).toEqual([null, "none"]);
+    layout.setBarPopoverOpen("rightSidebar", true);
+    expect([layout.barPopover(), layout.barPopoverMotion()]).toEqual(["rightSidebar", undefined]);
+    layout.setBarPopoverOpen("rightSidebar", false);
     layout.toggleLeftSidebar();
     expect([layout.leftSidebarOpen(), focused]).toEqual([false, ["toggle"]]);
     layout.toggleRightSidebar();
@@ -577,6 +584,26 @@ describe("createShellLayout", () => {
     layout.setMobileLeftSidebarOpen(false);
     expect([asideEl.inert, mainEl.inert, mainEl.inertWrites]).toEqual([true, false, []]);
     reduced = false;
+
+    layout.toggleLeftSidebar("shortcut");
+    expect([
+      layout.mobileLeftSidebarOpen(),
+      layout.mobileLeftSidebarMotion(),
+      asideEl.inert,
+    ]).toEqual([true, "none", false]);
+    layout.toggleLeftSidebar("shortcut");
+    expect([
+      layout.mobileLeftSidebarOpen(),
+      layout.mobileLeftSidebarMotion(),
+      asideEl.inert,
+    ]).toEqual([false, "none", true]);
+    layout.toggleLeftSidebar({ detail: 1 } as unknown as MouseEvent);
+    expect([layout.mobileLeftSidebarOpen(), layout.mobileLeftSidebarMotion()]).toEqual([
+      true,
+      undefined,
+    ]);
+    layout.setMobileLeftSidebarOpen(false);
+    vi.advanceTimersByTime(900);
 
     layout.setMobileLeftSidebarOpen(true);
     const first = vi.fn();

@@ -37,6 +37,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
   return (
     <TopBarPopover
       open={open()}
+      motion={props.layout.barPopoverMotion?.()}
       onOpenChange={(next) => props.layout.setBarPopoverOpen("rightSidebar", next)}
       onTriggerClick={props.onToggle}
       expanded={props.onToggle ? Boolean(props.docked) : undefined}

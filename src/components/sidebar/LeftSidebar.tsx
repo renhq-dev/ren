@@ -136,6 +136,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
       data-glide={
         layout.leftSidebarGliding() ? (layout.leftSidebarOpen() ? "in" : "out") : undefined
       }
+      data-motion={layout.isMobile() ? layout.mobileLeftSidebarMotion?.() : undefined}
       aria-hidden={layout.leftSidebarPresent() ? "false" : "true"}
       onClick={(e) => props.onClick(e)}
     >

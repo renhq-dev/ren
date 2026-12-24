@@ -57,11 +57,15 @@ export function createShellLayout(options: ShellLayoutOptions) {
   const [rightSidebarOpen, setRightSidebarOpen] = createSignal(initial.detailsOpen);
   const [rightSidebarWidth, setRightSidebarWidth] = createSignal(initial.detailsWidth);
   const [barPopover, setBarPopover] = createSignal<BarPopover | null>(null);
+  const [barPopoverMotion, setBarPopoverMotion] = createSignal<"none" | undefined>(undefined);
   const [viewportWidth, setViewportWidth] = createSignal(window.innerWidth);
   const [isMobile, setIsMobile] = createSignal(
     typeof window !== "undefined" ? window.innerWidth < MOBILE_BREAKPOINT : false,
   );
   const [mobileLeftSidebarOpen, setMobileLeftSidebarOpen] = createSignal(false);
+  const [mobileLeftSidebarMotion, setMobileLeftSidebarMotion] = createSignal<"none" | undefined>(
+    undefined,
+  );
   const [draggingPane, setDraggingPane] = createSignal<ShellSidebar | null>(null);
   const [dragLeftWidth, setDragLeftWidth] = createSignal<number | null>(null);
   const [leftSidebarGliding, setLeftSidebarGliding] = createSignal(false);
@@ -255,7 +259,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
       if (asideEl) asideEl.inert = false;
       settleMobileLeftSidebar();
       if (!settled) return;
-    } else if (prefersReducedMotion()) {
+    } else if (prefersReducedMotion() || mobileLeftSidebarMotion() === "none") {
       blurLeftSidebarFocus();
       settleMobileLeftSidebar();
       if (asideEl) asideEl.inert = true;
@@ -323,10 +327,18 @@ export function createShellLayout(options: ShellLayoutOptions) {
     });
   });
 
-  const changeMobileLeftSidebarOpen = ((next: boolean | ((prev: boolean) => boolean)) => {
-    mobileLeftSidebarClose.cancel();
-    return setMobileLeftSidebarOpen(next);
-  }) as typeof setMobileLeftSidebarOpen;
+  const applyMobileLeftSidebarOpen = (
+    next: boolean | ((prev: boolean) => boolean),
+    motion?: "none",
+  ) =>
+    batch(() => {
+      mobileLeftSidebarClose.cancel();
+      setMobileLeftSidebarMotion(motion);
+      return setMobileLeftSidebarOpen(next);
+    });
+
+  const changeMobileLeftSidebarOpen = ((next: boolean | ((prev: boolean) => boolean)) =>
+    applyMobileLeftSidebarOpen(next, undefined)) as typeof setMobileLeftSidebarOpen;
 
   const closeMobileLeftSidebar = () => {
     mobileLeftSidebarClose.cancel();
@@ -401,7 +413,10 @@ export function createShellLayout(options: ShellLayoutOptions) {
             },
             onClose: () => changeMobileLeftSidebarOpen(false),
             onOpenCommit: blurMainFocus,
-            onDragStart: mobileLeftSidebarClose.cancel,
+            onDragStart: () => {
+              setMobileLeftSidebarMotion(undefined);
+              mobileLeftSidebarClose.cancel();
+            },
             onSettle: settleMobileLeftSidebar,
           })
         : null;
@@ -687,7 +702,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     if (isMobile()) {
       if (mobileLeftSidebarOpen()) return;
       blurMainFocus();
-      changeMobileLeftSidebarOpen(true);
+      applyMobileLeftSidebarOpen(true, isPointerGlideIntent(intent) ? undefined : "none");
       return;
     }
     if (leftSidebarOpen()) return;
@@ -696,19 +711,25 @@ export function createShellLayout(options: ShellLayoutOptions) {
 
   const toggleLeftSidebar = (intent?: GlideIntent) => {
     if (isMobile()) {
-      changeMobileLeftSidebarOpen((v) => {
-        const next = !v;
-        if (next) blurMainFocus();
-        return next;
-      });
+      applyMobileLeftSidebarOpen(
+        (v) => {
+          const next = !v;
+          if (next) blurMainFocus();
+          return next;
+        },
+        isPointerGlideIntent(intent) ? undefined : "none",
+      );
       return;
     }
     commitPanes({ left: !leftSidebarOpen() }, intent);
   };
 
-  const setBarPopoverOpen = (name: BarPopover, open: boolean) => {
+  const setBarPopoverOpen = (name: BarPopover, open: boolean, motion?: "none") => {
     barPopoverClose.cancel();
-    setBarPopover((current) => (open ? name : current === name ? null : current));
+    batch(() => {
+      if (open || motion !== undefined) setBarPopoverMotion(motion);
+      setBarPopover((current) => (open ? name : current === name ? null : current));
+    });
   };
 
   const commitRightSidebarOpen = (open: boolean, intent?: GlideIntent) =>
@@ -717,7 +738,11 @@ export function createShellLayout(options: ShellLayoutOptions) {
   const toggleRightSidebar = (intent?: GlideIntent) => {
     if (rightSidebarDockable()) commitRightSidebarOpen(!rightSidebarOpen(), intent);
     else if (hasRightSidebarContent() && !isModalOpen()) {
-      setBarPopoverOpen("rightSidebar", barPopover() !== "rightSidebar");
+      setBarPopoverOpen(
+        "rightSidebar",
+        barPopover() !== "rightSidebar",
+        isPointerGlideIntent(intent) ? undefined : "none",
+      );
     }
   };
 
@@ -741,9 +766,11 @@ export function createShellLayout(options: ShellLayoutOptions) {
     leftSidebarOpen,
     isMobile,
     mobileLeftSidebarOpen,
+    mobileLeftSidebarMotion,
     setMobileLeftSidebarOpen: changeMobileLeftSidebarOpen,
     draggingPane,
     barPopover,
+    barPopoverMotion,
     leftSidebarVisible,
     leftSidebarPresent,
     leftSidebarResizer,
