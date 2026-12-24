@@ -146,7 +146,7 @@ describe("LeftSidebar", () => {
     expect(desktopSettings).not.toBeNull();
     expect(host.querySelector('button[aria-label*="check for updates"]')).toBeNull();
     desktopSettings!.click();
-    expect(onOpenSettings).toHaveBeenCalledWith(desktopSettings);
+    expect(onOpenSettings).toHaveBeenCalledWith(desktopSettings, true);
 
     const retryBtn = [...host.querySelectorAll("button")].find(
       (b) => b.textContent?.trim() === "Retry",

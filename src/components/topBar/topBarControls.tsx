@@ -89,14 +89,17 @@ export function NewThreadButton(props: {
 
 export function TerminalsButton(props: {
   hasTerminals: boolean;
-  onOpen: (returnFocusEl: HTMLElement) => void;
+  onOpen: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
 }) {
   return (
     <Button
       icon
       size="lg"
       data-focus-key="terminals"
-      onClick={(e) => props.onOpen(e.currentTarget)}
+      onClick={(e) => {
+        const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
+        props.onOpen(e.currentTarget, byKeyboard);
+      }}
       onPointerEnter={() => void preloadTerminalCanvas().catch(() => {})}
       onFocus={() => void preloadTerminalCanvas().catch(() => {})}
       aria-label={terminalsButtonLabel(props.hasTerminals)}

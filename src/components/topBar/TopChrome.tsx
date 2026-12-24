@@ -36,7 +36,7 @@ interface TopChromeProps {
   hasTerminals: boolean;
   updateDot?: "accent" | "warn" | null;
   onOpenQuickSwitcher: () => void;
-  onOpenTerminals: (returnFocusEl: HTMLElement) => void;
+  onOpenTerminals: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
   onClick: (e: MouseEvent) => void;
 }
 

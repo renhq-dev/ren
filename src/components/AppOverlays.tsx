@@ -152,23 +152,27 @@ export function AppOverlays(props: AppOverlaysProps) {
       hasGit: locationGit.hasGit(),
     }),
   );
-  const runSwitcherItem = (item: QuickSwitcherItem) => {
+  const runSwitcherItem = (item: QuickSwitcherItem, byKeyboard = false) => {
     if (item.kind === "thread") {
       navigation.selectThread(item.threadId, true);
     } else if (item.kind === "folder") {
       sidebar.expandFolder(item.folderId);
       layout.revealFolder(item.folderId);
     } else if (item.kind === "project") navigation.openLocation(item.location);
-    else if (item.kind === "terminal") threadDialogs.openTerminal(item.terminalId);
-    else if (item.action === "openTerminals") threadDialogs.openTerminal(null);
+    else if (item.kind === "terminal")
+      threadDialogs.openTerminal(item.terminalId, null, byKeyboard);
+    else if (item.action === "openTerminals") threadDialogs.openTerminal(null, null, byKeyboard);
     else if (item.action === "newThread") navigation.openNewThread();
     else if (item.action === "toggleLeftSidebar") layout.toggleLeftSidebar();
     else if (item.action === "toggleRightSidebar") layout.toggleRightSidebar();
     else if (item.action === "openGitChanges") locationGit.openGit("changes", null);
-    else if (item.action === "openSchedules") settings.openSettings("schedules");
-    else if (item.action === "openShortcuts") settings.openSettings("shortcuts");
+    else if (item.action === "openSchedules")
+      settings.openSettings("schedules", null, undefined, byKeyboard);
+    else if (item.action === "openShortcuts")
+      settings.openSettings("shortcuts", null, undefined, byKeyboard);
     else if (item.action === "checkForUpdates") props.onCheckForUpdates();
-    else if (item.action === "openSettings") settings.openSettings();
+    else if (item.action === "openSettings")
+      settings.openSettings(null, null, undefined, byKeyboard);
     else {
       const nextId = navigation.nextAttentionThreadId();
       if (nextId) navigation.selectThread(nextId, true);

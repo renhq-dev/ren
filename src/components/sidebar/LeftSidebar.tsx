@@ -84,7 +84,7 @@ interface LeftSidebarProps {
   onFindInThread: (byKeyboard?: boolean) => void;
   onPeekThread: (threadId: string) => void;
   onOpenQuickSwitcher: () => void;
-  onOpenSettings: (returnFocusEl: HTMLElement) => void;
+  onOpenSettings: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
   onClick: (e: MouseEvent) => void;
 }
 
@@ -281,7 +281,10 @@ export function LeftSidebar(props: LeftSidebarProps) {
           size="md"
           class={styles.footerSettings}
           data-focus-key="settings"
-          onClick={(e) => props.onOpenSettings(e.currentTarget)}
+          onClick={(e) => {
+            const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
+            props.onOpenSettings(e.currentTarget, byKeyboard);
+          }}
           onPointerEnter={() => void preloadSettings().catch(() => {})}
           aria-label="Settings"
           data-tooltip="Settings"

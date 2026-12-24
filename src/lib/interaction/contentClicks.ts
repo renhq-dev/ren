@@ -51,11 +51,7 @@ export function createContentClicks(options: ContentClicksOptions) {
     return true;
   };
 
-  const onDialogClick = (e: MouseEvent) => {
-    if (!openFile(e)) openLink(e);
-  };
-
-  const onMainClick = (e: MouseEvent) => {
+  const onContentClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement | null;
     if (!target || openFile(e) || openLink(e)) return;
     const img = resolveZoomableImage(target);
@@ -65,5 +61,5 @@ export function createContentClicks(options: ContentClicksOptions) {
     }
   };
 
-  return { onDialogClick, onMainClick };
+  return { onDialogClick: onContentClick, onMainClick: onContentClick };
 }

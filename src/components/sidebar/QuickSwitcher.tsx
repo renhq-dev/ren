@@ -121,7 +121,7 @@ interface QuickSwitcherProps {
   currentThreadId: string | null;
   history: SwitcherHistoryActions;
   onClose: (promoted?: boolean) => void;
-  onSelect: (item: QuickSwitcherItem) => void;
+  onSelect: (item: QuickSwitcherItem, byKeyboard?: boolean) => void;
 }
 
 const ACTION_ICONS: Record<QuickSwitcherAction, typeof Search> = {
@@ -238,14 +238,14 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       });
     });
 
-  const select = (item: QuickSwitcherItem) => {
+  const select = (item: QuickSwitcherItem, byKeyboard = false) => {
     if (isActionLocked()) return;
     if (defersQuickSwitcherClose(item)) {
-      promote(() => props.onSelect(item));
+      promote(() => props.onSelect(item, byKeyboard));
       return;
     }
     props.onClose();
-    props.onSelect(item);
+    props.onSelect(item, byKeyboard);
   };
 
   const activate = () => {
@@ -253,7 +253,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     if (tab() !== "active") return historyNav()?.activate() ?? false;
     const item = activeItem();
     if (!item) return false;
-    select(item);
+    select(item, true);
     return true;
   };
 
@@ -397,7 +397,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
           lastPointerPos = { x: e.clientX, y: e.clientY };
           if (moved && !isActionLocked()) setActiveKey(key);
         }}
-        onClick={() => select(item())}
+        onClick={() => select(item(), false)}
       >
         {renderLeading(item)}
         <span class={styles.title}>{item().title}</span>

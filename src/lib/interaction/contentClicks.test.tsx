@@ -72,38 +72,47 @@ describe("createContentClicks", () => {
     }
   });
 
-  it("opens zoomable and message images from the main pane only, and leaves linked ones to the link", () => {
+  it("opens zoomable and message images from the main pane and dialogs, and leaves linked ones to the link", () => {
     const zoomable = '<img src="/a.png" data-zoomable="true">';
-    expect(press(zoomable, "img").openLightbox).toHaveBeenCalledTimes(1);
-    expect(
-      press('<p data-selectable="true"><img src="/a.png"></p>', "img").openLightbox,
-    ).toHaveBeenCalledTimes(1);
-    expect(
-      press('<p data-selectable="true"><img src="/a.png" data-image-state="loading"></p>', "img")
-        .openLightbox,
-    ).not.toHaveBeenCalled();
-    expect(
-      press('<p data-selectable="true"><img src="/a.png" data-image-state="error"></p>', "img")
-        .openLightbox,
-    ).not.toHaveBeenCalled();
-    expect(
-      press(
-        '<button data-file-path="/a.png"><span data-image-state="error"><span>err</span></span></button>',
-        "span span",
-      ).openLightbox,
-    ).not.toHaveBeenCalled();
-    expect(press('<img src="/a.png">', "img").openLightbox).not.toHaveBeenCalled();
-    expect(
-      press(`<a href="https://example.com">${zoomable}</a>`, "img").openLightbox,
-    ).not.toHaveBeenCalled();
-    expect(press(zoomable, "img", "onDialogClick").openLightbox).not.toHaveBeenCalled();
-    const trigger = press(
-      `<button type="button" data-zoom-trigger="true">${zoomable}</button>`,
-      "button",
-    );
-    expect(trigger.openLightbox).toHaveBeenCalledTimes(1);
-    expect(trigger.openLightbox.mock.calls[0][0].items[0].sourceEl).toBeInstanceOf(
-      HTMLImageElement,
-    );
+    for (const handler of ["onMainClick", "onDialogClick"] as const) {
+      expect(press(zoomable, "img", handler).openLightbox).toHaveBeenCalledTimes(1);
+      expect(
+        press('<p data-selectable="true"><img src="/a.png"></p>', "img", handler).openLightbox,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        press(
+          '<p data-selectable="true"><img src="/a.png" data-image-state="loading"></p>',
+          "img",
+          handler,
+        ).openLightbox,
+      ).not.toHaveBeenCalled();
+      expect(
+        press(
+          '<p data-selectable="true"><img src="/a.png" data-image-state="error"></p>',
+          "img",
+          handler,
+        ).openLightbox,
+      ).not.toHaveBeenCalled();
+      expect(
+        press(
+          '<button data-file-path="/a.png"><span data-image-state="error"><span>err</span></span></button>',
+          "span span",
+          handler,
+        ).openLightbox,
+      ).not.toHaveBeenCalled();
+      expect(press('<img src="/a.png">', "img", handler).openLightbox).not.toHaveBeenCalled();
+      expect(
+        press(`<a href="https://example.com">${zoomable}</a>`, "img", handler).openLightbox,
+      ).not.toHaveBeenCalled();
+      const trigger = press(
+        `<button type="button" data-zoom-trigger="true">${zoomable}</button>`,
+        "button",
+        handler,
+      );
+      expect(trigger.openLightbox).toHaveBeenCalledTimes(1);
+      expect(trigger.openLightbox.mock.calls[0][0].items[0].sourceEl).toBeInstanceOf(
+        HTMLImageElement,
+      );
+    }
   });
 });

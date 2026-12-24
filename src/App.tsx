@@ -497,12 +497,13 @@ export default function App() {
     overlays.setQuickSwitcherOpen(true);
   };
 
-  const openTerminals = (returnFocusEl: HTMLElement) => {
+  const openTerminals = (returnFocusEl: HTMLElement, byKeyboard = false) => {
     layout.closeMobileLeftSidebar();
-    threadDialogs.openTerminal(null, returnFocusEl);
+    threadDialogs.openTerminal(null, returnFocusEl, byKeyboard);
   };
 
-  const openSettings = (returnFocusEl: HTMLElement) => settings.openSettings(null, returnFocusEl);
+  const openSettings = (returnFocusEl: HTMLElement, byKeyboard = false) =>
+    settings.openSettings(null, returnFocusEl, undefined, byKeyboard);
   let timelineSignInBusy = false;
   const canSignInFromTimeline = (harnessId: string) => {
     if (hostIdFromKey(daemon.selectedId()) || !daemon.getClientForHost(null)) return false;

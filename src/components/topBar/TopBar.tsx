@@ -50,7 +50,7 @@ interface TopBarProps {
   notice?: JSX.Element;
   threadActions: ThreadActionHandlers;
   onFindInThread: (byKeyboard?: boolean) => void;
-  onOpenTerminals: (returnFocusEl: HTMLElement) => void;
+  onOpenTerminals: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
   onWheelForward?: ((e: WheelEvent) => void) | null;
 }
 
