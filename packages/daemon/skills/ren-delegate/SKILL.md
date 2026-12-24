@@ -28,38 +28,30 @@ Never put a builder in your own workspace: two writers in one checkout collide. 
 
 ## Write the brief
 
-The worker starts with zero context, so the brief is a self-contained contract. Never write "as discussed above" or assume shared taste: quote the exact paths, excerpts, tokens, and values to reuse. Drop sections that don't apply.
+The worker starts with zero context, so the brief must stand on its own — never write "as discussed above" or assume shared taste.
+
+- **Lead with the goal, the finish line, and context the worker can't discover itself** (the user's intent, quality bar, exact paths/tokens/values, and why the work exists). Describe what success looks like and how to check it, not a step-by-step method — let the worker plan the implementation unless a protocol or ordering is a real invariant.
+- **Pass the user's words, not only your summary.** Quote the user's request and limits verbatim (or point to them), and label your own findings or hypotheses as yours. Test before sending: using only this brief, could the worker disagree with your reading of what the user wants?
+- **Give every constraint its scope, reason, and exception** in one sentence so literal models don't over-apply a narrow caution to routine work.
+- **Keep only the sections the task needs** — the layout below is optional scaffolding, not a form to fill out:
 
 ```
-## Task
-[Imperative description. Say whether to implement, refactor (not rewrite), or investigate only.]
+## Goal & user request
+[Why this work exists, how it fits the larger goal, and the user's request verbatim.]
 
-## Context
-[Why this task exists.]
-
-## Relevant files
+## Context & relevant files
 - `path/to/file.ts` — [what it is and why it matters]
+[Exact tokens, excerpts, current state, decisions with rationale, or dead ends already tried — label your own findings as yours.]
 
-## Current state
-[What's done, what works, what doesn't.]
-
-## What was tried
-- [Approach] — [why it failed or was abandoned]
-
-## Decisions
-- [Decision] — [rationale]
-
-## Acceptance criteria
-- [ ] [Criterion]
-
-## Verification
-[Exact commands to run and what must pass.]
+## Done & verification
+- [What done looks like / acceptance criteria.]
+- [Exact commands or checks that prove it.]
 
 ## Review
 [By default, run ren-panel on your own diff and settle every finding before reporting, then report the verdict and how each finding was settled. Or: "The parent reviews", when batching several tiny slices into one review.]
 
 ## Constraints
-[Non-goals, files not to touch, and the delivery limit: local commits only, push, open a PR, or nothing.]
+[Real limits with scope, reason, and exception — non-goals, files not to touch, and delivery boundary: local commits only, push, open a PR, or nothing.]
 ```
 
 ## Integrate
@@ -74,7 +66,7 @@ Keep the default subscription and end your turn; ren wakes you when the worker s
 
 When the user wants to pass the task on and stop tracking it:
 
-- Use the same builder choice and brief. "What was tried" and "Decisions" matter most here.
+- Use the same builder choice and brief — include the user's original words, decisions with rationale, and what was already tried.
 - Place the receiver in your current workspace when it should continue uncommitted work there, and stop editing it yourself. Otherwise create a worktree as above, without `metadata.parentAgentId`.
 - Create it with `create_agent({ detached: true, ... })` so it has no parent link, subscription, or archive cascade, then return its agent and workspace without waiting.
 - To promote an existing subagent instead, call `organize_thread({ threadId, detach: true })`.

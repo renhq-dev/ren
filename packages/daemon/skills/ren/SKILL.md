@@ -108,6 +108,8 @@ Use `create_heartbeat` for reminders, PR/build babysitting, and status checks th
 
 There is no heartbeat update tool. Delete and recreate a heartbeat when its task or cadence changes.
 
+Write schedule and heartbeat prompts to stand on their own across runs: state the goal, what done or "nothing to do" looks like, where durable state lives, and any real limits with their scope, reason, and exception. Describe the outcome and checks rather than a fragile step-by-step recipe.
+
 ## Waiting
 
 Attached subagents created with `create_agent` start with a durable subscription (`subscribe: true`) that notifies you when they settle (idle with no active work or PR watches), error, need input, or close while active — including across hosts.

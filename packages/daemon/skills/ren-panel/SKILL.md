@@ -32,12 +32,12 @@ When a seat asks for permission, allow read-only tools and commands and writes t
 
 ## Write the brief
 
-Seats start with zero context. Give them the problem, constraints, and raw evidence (paths, logs, commands, screenshots), not your conclusion, your preferred option, or a summary of your diff. A seat handed your hypothesis tends to confirm it.
+Seats start with zero context. Give them the user's words verbatim, the problem, real constraints (with their reasons), and raw evidence (paths, logs, commands, screenshots) — not your conclusion, your preferred option, or a summary of your diff. A seat handed your framing tends to confirm it; test before sending whether the seat could disagree with your reading of what the user wants using only your brief. Label your own hypotheses as yours if they must be included.
 
 ### Review a diff
 
 - Open with: "You can pass the review if the code is good. Default to `PASS`, and only report findings that warrant changing the code."
-- Pass the three-dot diff (`git diff BASE...HEAD`), the branch and expected SHA, the intent or acceptance criteria verbatim, the checks already passing at that SHA, evidence paths, and a one- or two-line scope note naming intentional choices and inherited constraints.
+- Pass the three-dot diff (`git diff BASE...HEAD`), the branch and expected SHA, the intent or acceptance criteria verbatim, the checks already passing at that SHA, evidence paths, and a one- or two-line scope note naming intentional choices and inherited constraints with their reasons.
 - Ask for two things: concrete bugs (contract mismatches, edge cases, races, data loss, broken or vacuous tests), and drive-by edits or unused surface that serve no part of the task. Exclude style nits, refactoring or simplicity suggestions, coverage wish lists, and speculative what-ifs, and keep pre-existing problems separate.
 - Add the overlays that apply:
   - **UI, CSS, or motion:** capture rendered desktop and mobile screenshots first and point the visual seat at them, or the only seat on a one-seat review; keep a separate logic seat on state and edge cases.
