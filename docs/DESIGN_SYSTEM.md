@@ -38,7 +38,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 
 ## Typography
 
-- **Three sizes:** `--text-title`, `--text-base` for prose, and `--text-sm` for chrome. The exceptions are wordmarks, inputs, Markdown headings, inline prose tokens, and `AccountTag`.
+- **Three sizes:** `--text-title`, `--text-base` for prose, and `--text-sm` for chrome. The exceptions are wordmarks, inputs, Markdown headings, inline prose tokens, and `xs` `Pill` tags (such as `AccountTag` and `ApiKeyTag`).
 - **Timeline chrome uses the prose size.** Step labels, turn metadata, notices, and the live status step back through ink, never size or weight. Expanded step rows, chapter rules, and thread message cards stay `--text-sm`.
 - **Three weights:** `600` for titles, headings, and strong text; `500` for buttons, tabs, active rows, and small titles; `400` for the rest. No `600` on buttons or small chrome.
 - **Four inks:** primary, secondary, muted, and placeholder. Muted text needs `--text-muted-raised` on hover fills and group cards, and `--text-secondary` on control fills, to keep 4.5:1 contrast. Don't put `opacity` on muted or placeholder text.
@@ -71,7 +71,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 - **Dialog surfaces** follow the job: `split` for multi-pane tools (Settings, Git, Terminals), `glass` only for the quick switcher, and `opaque` for reading and confirming. Every phone sheet is opaque.
 - **Four glass tiers:**
   - `glassMicro`: tooltips and link previews.
-  - `glassPill`: top chrome pills, a notice seated in the phone top bar, the jump button, and the lightbox. It separates from the canvas through its lifted fill while sharing `glassBar`'s quiet rim and bevel.
+  - `glassPill`: top chrome pills, a notice seated in the phone top bar, the jump button, the queue stack toggle, and the lightbox. It separates from the canvas through its lifted fill while sharing `glassBar`'s quiet rim and bevel. Every `glassPill` composes `.onGlass`, wires `glassSheen`, calibrates `--glass-hover`/`--glass-active` to match `--glass-tint-hover`/`--glass-tint-active` over `--glass-pill-bg` (including under reduced transparency), uses `--on-glass-text-pill` at rest rising to `--text-primary` on hover/active/expanded for interactive pills, and uses `--glass-danger-bg` + `--glass-danger-border` for danger pills.
   - `glassBar`: the composer.
   - `glassSmoked`: menus, popovers, notices, the queue, search, and the `SplitDialog` rail.
 - **Edges:** glass has an even machined rim. Every dialog and phone sheet shares one quiet edge: the smoked rim and bevel, with a pointer glint on desktop and iPad dialogs. The rim sits on an opaque base (`--window-edge`), so neither the dialog's body nor the page behind it tints it. Flat cards have a plain border. Other hairlines stay flat, except the sidebar dividers, which carry a faint glint.
@@ -110,6 +110,7 @@ The position of a `DisclosureChevron` carries meaning: after the text for rows a
 
 ## Controls and Dialogs
 
+- **Pills:** static inline tags, badges, and counts use `Pill` (`xs` 18px/11px for micro-tags like `AccountTag` and `ApiKeyTag`, `sm` 22px/13px for status and counts) in six tones — borderless filled `neutral`, `accent`, `success`, `warn`, and `danger`, with a hairline outline only on `muted`. Interactive pill controls stay distinct: `BranchPill` keeps its bordered monospace copy button, while composer accent pills (`WakePill` and active `OptionsPicker` triggers) share `--accent-soft` and `--accent-border`.
 - **Rows** are one of four kinds: a quiet row that is one button; a navigation row with a visible trailing arrow; a static info row whose trailing tag or status count gives way on the right ink rail to icon buttons; or an action row with secondary controls, which move into an `Ellipsis` menu on phones. Hover-only trailing actions swap over the right ink rail without shifting layout, while armed confirmation pills (`Confirm <verb>`) step back into flow. Never nest interactive elements in the row's button.
 - **No dead gaps:** in a stacked list, each clickable row extends its `::after` by half the gap, so the pointer never falls between rows. Sibling actions sit above it with `z-index: 1`.
 - **Selected rows:** persistent rails and sidebars use `--bg-active` and `--radius-md` with `--shadow-row-edge` only on translucent glass or active vibrancy, dim to `--bg-hover` without the edge when the window is inactive, and step to `--bg-surface-3` on press. Popover menus stay `--radius-lg` with no edge shadow.

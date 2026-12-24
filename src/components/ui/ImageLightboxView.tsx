@@ -125,7 +125,12 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
           >
             <div ref={ctrl.setBackdropEl} class={styles.backdrop} />
             <Show when={!img().file && position()}>
-              <div class={styles.counter} data-lightbox-counter="" aria-live="polite">
+              <div
+                ref={glassSheen}
+                class={styles.counter}
+                data-lightbox-counter=""
+                aria-live="polite"
+              >
                 {position()}
               </div>
             </Show>

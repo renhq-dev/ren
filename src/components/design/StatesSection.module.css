@@ -156,6 +156,50 @@
   color: var(--text-primary);
 }
 
+.pillSurface,
+.pillGlassSurface {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+}
+
+.pillSurface {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+}
+
+.pillGlassSurface {
+  composes: onGlass from "../../styles/material.module.css";
+  border: 1px solid var(--on-glass-border-default);
+  background: var(--glass-smoked-bg);
+}
+
+.pillRow {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pillTone {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.pillGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+
 .accountSample {
   display: inline-flex;
   align-items: center;

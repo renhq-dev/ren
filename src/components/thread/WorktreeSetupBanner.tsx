@@ -75,10 +75,6 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
           const badge = state().badge;
           return badge ? <code class={styles.sourceBadge}>{badge}</code> : undefined;
         });
-        const failedBadge = createMemo(() => {
-          const badge = state().badge;
-          return badge ? <span class={styles.exitBadge}>{badge}</span> : undefined;
-        });
         const failedMeta = createMemo(() =>
           expandable() ? (
             <Button
@@ -188,7 +184,8 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                       <CircleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />
                     }
                     title={state().title}
-                    badge={failedBadge()}
+                    badge={state().badge ?? undefined}
+                    badgeTone="danger"
                     detail={state().detail ?? undefined}
                     meta={failedMeta()}
                     actions={failedActions()}

@@ -342,12 +342,6 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.55;
 }
 
-.sectionHeaderHidden .identityTag {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
-  color: var(--text-muted);
-}
-
 .sectionActions {
   display: inline-flex;
   align-items: center;
@@ -570,12 +564,6 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   color: var(--text-muted);
 }
 
-.metaRow.rowHidden .apiKeyOn {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
-  color: var(--text-muted);
-}
-
 .windowRow.rowHidden .track {
   background: color-mix(in srgb, var(--bg-control) 60%, transparent);
 }
@@ -753,16 +741,6 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 .apiKeyActive {
   color: var(--text-primary);
   font-weight: 500;
-}
-
-.apiKeyOff {
-  background: var(--bg-control);
-  color: var(--text-secondary);
-}
-
-.apiKeyOn {
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 
 .detailRow > .metaKey {

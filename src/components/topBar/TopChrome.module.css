@@ -107,6 +107,7 @@
   color: var(--on-glass-text-pill);
 }
 
+.glass[data-collapsed] > button[aria-expanded="true"],
 .glass[data-collapsed] > * > button[aria-expanded="true"] {
   background: var(--glass-tint-active) padding-box;
   color: var(--text-primary);

@@ -44,6 +44,7 @@ import { EditorialCompactCard, EditorialDiagnostic } from "../ui/EditorialCard";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
+import { Pill } from "../ui/Pill";
 import { Popover } from "../ui/Popover";
 import { StopButton } from "../ui/StopButton";
 import split from "../ui/SplitDialog.module.css";
@@ -661,7 +662,9 @@ export default function TerminalView(props: TerminalViewProps) {
                         </Show>
                       </span>
                       <Show when={tabs().length > 1}>
-                        <span class={styles.switcherCount}>{tabs().length}</span>
+                        <Pill size="sm" tone="neutral">
+                          {tabs().length}
+                        </Pill>
                       </Show>
                       <span class={styles.srOnly}>
                         {tabs().length > 1 ? " terminals, switch terminal" : ", switch terminal"}

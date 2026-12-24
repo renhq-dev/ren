@@ -12,7 +12,6 @@ import Eye from "lucide-solid/icons/eye";
 import EyeOff from "lucide-solid/icons/eye-off";
 import Gauge from "lucide-solid/icons/gauge";
 import GripVertical from "lucide-solid/icons/grip-vertical";
-import KeyRound from "lucide-solid/icons/key-round";
 import Pin from "lucide-solid/icons/pin";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import TimerReset from "lucide-solid/icons/timer-reset";
@@ -70,7 +69,7 @@ import { DialogFooter } from "../ui/DialogFooter";
 import { DialogHeader } from "../ui/DialogHeader";
 import { focusMoved, ReorderControls } from "../ui/ReorderControls";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
-import tagStyles from "../ui/AccountTag.module.css";
+import { ApiKeyTag } from "./ApiKeyTag";
 import type { UsageMenuProps } from "./UsageMenu";
 import { UsageSourceIcon } from "./UsageSourceIcon";
 import styles from "./UsageMenu.module.css";
@@ -539,8 +538,13 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
               class={styles.identityTag}
               label={accountBadge()}
               tooltip={accountTooltip() ?? undefined}
+              tone={editingMenu() && sectionHidden() ? "muted" : undefined}
             />
-            <AccountTag class={`${styles.identityTag} ${styles.hostTag}`} label={hostLabel()} />
+            <AccountTag
+              class={`${styles.identityTag} ${styles.hostTag}`}
+              label={hostLabel()}
+              tone={editingMenu() && sectionHidden() ? "muted" : undefined}
+            />
           </span>
 
           <Show
@@ -646,15 +650,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                 >
                   <span class={`${styles.apiKey} ${apiKeyActive() ? styles.apiKeyActive : ""}`}>
                     API key
-                    <Show
-                      when={apiKeyActive()}
-                      fallback={<span class={`${tagStyles.tag} ${styles.apiKeyOff}`}>Off</span>}
-                    >
-                      <span class={`${tagStyles.tag} ${tagStyles.keyed} ${styles.apiKeyOn}`}>
-                        <KeyRound size={10} strokeWidth={2} aria-hidden="true" />
-                        On
-                      </span>
-                    </Show>
+                    <ApiKeyTag active={apiKeyActive()} muted={editingMenu() && apiKeyHidden()} />
                   </span>
                   <Show
                     when={editingMenu()}

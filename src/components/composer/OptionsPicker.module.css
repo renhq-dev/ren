@@ -17,8 +17,8 @@ button.optionButton[aria-expanded="true"]:not(:disabled, [aria-disabled="true"])
 
 button.active,
 button.active:focus-visible {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
   color: var(--accent);
 }
 

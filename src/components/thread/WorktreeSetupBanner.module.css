@@ -83,10 +83,6 @@
   overflow-wrap: anywhere;
 }
 
-.exitBadge {
-  color: var(--danger-text);
-}
-
 .blockedCommands {
   display: flex;
   flex-direction: column;

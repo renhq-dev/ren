@@ -20,6 +20,7 @@ import { createDelayedPending } from "../../lib/pending";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { Button } from "../ui/Button";
 import { LiveDot } from "../ui/LiveDot";
+import { Pill } from "../ui/Pill";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { ExplainerHeading } from "./ExplainerHeading";
@@ -206,15 +207,9 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                       <span class={list.title}>{account().label}</span>
                       <Show when={badge()}>
                         {(pill) => (
-                          <span
-                            class={`${styles.accountBadge} ${
-                              pill().tone === "success"
-                                ? styles.accountBadgeSuccess
-                                : styles.accountBadgeWarn
-                            }`}
-                          >
+                          <Pill size="sm" tone={pill().tone}>
                             {pill().label}
-                          </span>
+                          </Pill>
                         )}
                       </Show>
                     </span>

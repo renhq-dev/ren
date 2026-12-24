@@ -180,15 +180,13 @@
     letter-spacing: var(--text-base-tracking);
   }
 
-  .badge {
-    min-width: 0;
+  .titleRow > .badge {
+    height: auto;
+    min-height: 22px;
     max-width: 100%;
-    padding: 1px var(--space-2);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-full);
-    background: var(--bg-control);
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
+    padding: 3px 8px;
+    line-height: 1.2;
+    white-space: normal;
     overflow-wrap: anywhere;
   }
 

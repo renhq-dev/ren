@@ -677,6 +677,7 @@
 .barEnd > button:active:not(:disabled) {
   transform: none;
   background: var(--glass-active);
+  color: var(--text-primary);
   transition-duration: var(--dur-press-in);
 }
 

@@ -65,11 +65,6 @@
   gap: var(--gap-inline);
 }
 
-.recommended {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
 .toggle {
   width: calc(100% + 2 * var(--pad-row-x));
   margin-inline: calc(-1 * var(--pad-row-x));

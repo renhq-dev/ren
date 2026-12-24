@@ -62,6 +62,7 @@ import { LinkPreview } from "../ui/LinkPreview";
 import { attachMenuGlide } from "../ui/menuGlide";
 import rows from "../ui/MenuRows.module.css";
 import { ModelIcon } from "../ui/ModelIcon";
+import { Pill } from "../ui/Pill";
 import { Popover } from "../ui/Popover";
 import { ThreadLink } from "../ui/ThreadLink";
 import { AttachmentKindIcon } from "./AttachmentKindIcon";
@@ -516,6 +517,7 @@ export function QueueBar(props: QueueBarProps) {
               <button
                 ref={(el) => {
                   collapseBtnEl = el;
+                  glassSheen(el);
                   onCleanup(() => {
                     if (collapseBtnEl === el) collapseBtnEl = undefined;
                   });
@@ -624,9 +626,9 @@ export function QueueBar(props: QueueBarProps) {
                       <span class={styles.cue}>{queueCue(item())}</span>
                       <div class={styles.content}>
                         <Show when={isInteractiveFront()}>
-                          <span class={styles.countPill} aria-hidden="true">
+                          <Pill size="sm" tone="accent" aria-hidden="true">
                             {deck().total}
-                          </span>
+                          </Pill>
                         </Show>
                         <Show when={threadMessage()}>
                           {(message) => (
@@ -648,7 +650,12 @@ export function QueueBar(props: QueueBarProps) {
                         </Show>
                         <Show when={!threadMessage() && switchTarget()}>
                           {(target) => (
-                            <span class={styles.switchTag} data-queued-switch="">
+                            <Pill
+                              size="sm"
+                              tone="neutral"
+                              class={styles.switchTag}
+                              data-queued-switch=""
+                            >
                               <HarnessIcon
                                 brand={target().harnessBrand}
                                 label={target().harnessLabel}
@@ -662,7 +669,7 @@ export function QueueBar(props: QueueBarProps) {
                                 )}
                               </span>
                               <AccountTag label={target().accountTag} />
-                            </span>
+                            </Pill>
                           )}
                         </Show>
                         <Show when={attachments().length > 0}>

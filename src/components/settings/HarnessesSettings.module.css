@@ -122,29 +122,6 @@ button.refreshing:is(:disabled, [aria-disabled="true"]) {
   min-width: 0;
 }
 
-.accountBadge {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  padding: 1px 7px;
-  border-radius: var(--radius-full);
-  font-size: var(--text-sm);
-  line-height: 1.3;
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.accountBadgeWarn {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-
-.accountBadgeSuccess {
-  background: var(--success-soft);
-  color: var(--success);
-}
-
 .accountLive {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

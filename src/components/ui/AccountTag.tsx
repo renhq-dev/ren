@@ -1,11 +1,13 @@
 import { Show } from "solid-js";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
+import { Pill, type PillTone } from "./Pill";
 import styles from "./AccountTag.module.css";
 
 interface AccountTagProps {
   harnessId?: string | null;
   label?: string | null;
   tooltip?: string;
+  tone?: PillTone;
   class?: string;
 }
 
@@ -21,14 +23,16 @@ export function AccountTag(props: AccountTagProps) {
   return (
     <Show when={resolved()}>
       {(text) => (
-        <span
+        <Pill
+          size="xs"
+          tone={props.tone ?? "neutral"}
           class={`${styles.tag} ${props.class ?? ""}`}
           data-account-tag=""
           data-tooltip={props.tooltip || text()}
           data-tooltip-overflow={props.tooltip ? undefined : "true"}
         >
           <span class={styles.text}>{text()}</span>
-        </span>
+        </Pill>
       )}
     </Show>
   );

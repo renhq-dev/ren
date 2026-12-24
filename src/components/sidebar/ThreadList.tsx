@@ -54,7 +54,6 @@ import type { CollapsedSections } from "../../lib/sidebar/sidebarStore";
 import { requestNewFolder } from "../ui/FolderMenuRows";
 import { requestName } from "../ui/NameDialog";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
-import { AccountTag } from "../ui/AccountTag";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import rows from "../ui/MenuRows.module.css";
@@ -468,7 +467,14 @@ export function ThreadList(props: ThreadListProps) {
             {(host) => (
               <>
                 {" "}
-                <AccountTag class={styles.hostTag} label={host()} />
+                <span
+                  class={styles.hostTag}
+                  data-host-tag=""
+                  data-tooltip={host()}
+                  data-tooltip-overflow="true"
+                >
+                  {host()}
+                </span>
               </>
             )}
           </Show>
@@ -972,7 +978,11 @@ export function ThreadList(props: ThreadListProps) {
                         <span class={styles.dragGhostName}>{c.name}</span>
                       </span>
                       <Show when={c.hostLabel}>
-                        {(host) => <AccountTag class={styles.hostTag} label={host()} />}
+                        {(host) => (
+                          <span class={styles.hostTag} data-host-tag="">
+                            {host()}
+                          </span>
+                        )}
                       </Show>
                     </>
                   );

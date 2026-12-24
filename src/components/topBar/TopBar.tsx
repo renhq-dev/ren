@@ -89,7 +89,11 @@ export function TopBar(props: TopBarProps) {
                   </>
                 }
               >
-                <div ref={glassSheen} class={`${chrome.glass} ${chrome.joined}`} data-collapsed="">
+                <div
+                  ref={glassSheen}
+                  class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
+                  data-collapsed=""
+                >
                   <LeftSidebarToggleButton
                     layout={layout}
                     open={layout.leftSidebarVisible()}
@@ -158,7 +162,11 @@ export function TopBar(props: TopBarProps) {
                   </>
                 }
               >
-                <div ref={glassSheen} class={`${chrome.glass} ${chrome.joined}`} data-collapsed="">
+                <div
+                  ref={glassSheen}
+                  class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
+                  data-collapsed=""
+                >
                   <TerminalsButton
                     hasTerminals={props.hasTerminals}
                     onOpen={props.onOpenTerminals}

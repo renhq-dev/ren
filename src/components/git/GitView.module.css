@@ -146,18 +146,7 @@
 }
 
 .unpushedBadge {
-  flex-shrink: 0;
   margin-left: var(--space-1);
-  padding: 1px 6px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-full);
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 400;
-  white-space: nowrap;
-  color: var(--text-secondary);
 }
 
 .summary {

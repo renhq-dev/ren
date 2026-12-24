@@ -342,26 +342,6 @@ button.railRowMain::after {
   color: var(--text-secondary);
 }
 
-.switcherCount {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: var(--radius-full);
-  background: var(--bg-control);
-  box-shadow: var(--specular);
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  line-height: 1;
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
-}
-
 .srOnly {
   composes: srOnly from "../../styles/layout.module.css";
 }

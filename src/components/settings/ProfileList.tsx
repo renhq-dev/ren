@@ -32,6 +32,7 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { AccountTag } from "../ui/AccountTag";
 import { InlineAction } from "../ui/InlineLink";
 import { ModelIcon } from "../ui/ModelIcon";
+import { Pill } from "../ui/Pill";
 import { focusMoved } from "../ui/ReorderControls";
 import { ReorderRow } from "./ReorderRow";
 import reorder from "./ReorderRow.module.css";
@@ -351,7 +352,9 @@ export function ProfileList(props: ProfileListProps) {
                           <span class={`${list.title} ${styles.name}`}>{p().name}</span>
                           <AccountTag label={identity().accountTag} />
                           <Show when={p().systemPrompt}>
-                            <span class={styles.promptBadge}>Instructions</span>
+                            <Pill size="sm" tone="accent">
+                              Instructions
+                            </Pill>
                           </Show>
                         </span>
                         <span class={list.subtitle}>
@@ -434,7 +437,9 @@ export function ProfileList(props: ProfileListProps) {
                       <span class={`${list.title} ${styles.name}`}>{ghost().profile.name}</span>
                       <AccountTag label={ghost().identity.accountTag} />
                       <Show when={ghost().profile.systemPrompt}>
-                        <span class={styles.promptBadge}>Instructions</span>
+                        <Pill size="sm" tone="accent">
+                          Instructions
+                        </Pill>
                       </Show>
                     </span>
                     <span class={`${list.subtitle} ${reorder.ghostSubtitle}`}>

@@ -4,6 +4,7 @@ import { createCopyFeedback } from "../../lib/copyFeedback";
 import { Button } from "./Button";
 import { CopyIcon } from "./CopyIcon";
 import { LiveDot } from "./LiveDot";
+import { Pill, type PillTone } from "./Pill";
 import list from "./SettingsList.module.css";
 import styles from "./EditorialCard.module.css";
 
@@ -29,6 +30,7 @@ interface EditorialSplitCardProps extends EditorialCardProps {
 interface EditorialCompactCardProps extends EditorialCardProps {
   tag?: JSX.Element;
   badge?: JSX.Element;
+  badgeTone?: PillTone;
   dismiss?: JSX.Element;
   meta?: JSX.Element;
   bodyRef?: (el: HTMLDivElement) => void;
@@ -96,7 +98,11 @@ export function EditorialCompactCard(props: EditorialCompactCardProps) {
                 <Show when={props.tag}>{props.tag}</Show>
               </div>
               <Show when={props.badge}>
-                {(badge) => <span class={styles.badge}>{badge()}</span>}
+                {(badge) => (
+                  <Pill size="sm" tone={props.badgeTone ?? "neutral"} class={styles.badge}>
+                    {badge()}
+                  </Pill>
+                )}
               </Show>
             </div>
             <Show when={props.detail}>

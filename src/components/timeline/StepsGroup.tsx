@@ -73,7 +73,7 @@ import { createElapsedClock } from "./ElapsedTimer";
 import { SwapLabel } from "./SwapLabel";
 import { StandaloneImage } from "./TimelineMedia";
 import { ToolDetail } from "./ToolDetail";
-import tagStyles from "../ui/AccountTag.module.css";
+import { AccountTag } from "../ui/AccountTag";
 import styles from "./StepsGroup.module.css";
 
 type StepGlyph = Component<{ size?: number; strokeWidth?: number }>;
@@ -302,13 +302,7 @@ function StepRow(props: StepRowProps) {
                   arriving={rowMounted && props.item().type !== "reasoning"}
                 />
               </Show>
-              <Show when={stepTag()}>
-                {(tag) => (
-                  <span class={tagStyles.tag}>
-                    <span class={tagStyles.text}>{tag()}</span>
-                  </span>
-                )}
-              </Show>
+              <Show when={stepTag()}>{(tag) => <AccountTag label={tag()} />}</Show>
               <Show when={description().result}>
                 {(result) => <StepResult result={result()} arriving={rowMounted} />}
               </Show>

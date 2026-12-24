@@ -68,7 +68,7 @@
   -webkit-backdrop-filter: var(--glass-pill-blur);
   backdrop-filter: var(--glass-pill-blur);
   box-shadow: var(--shadow-seated-glass);
-  color: var(--text-secondary);
+  color: var(--on-glass-text-pill);
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
@@ -313,39 +313,15 @@
   padding: 1px 0;
 }
 
-.countPill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  padding: 2px 7px;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  color: var(--accent);
-  font-size: var(--text-sm);
-  line-height: 1.25;
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  flex-shrink: 0;
+.switchTag {
+  gap: var(--gap-inline);
+  padding: 0 8px 0 6px;
+  color: var(--text-primary);
+  flex-shrink: 1;
 }
 
-.switchTag {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gap-inline);
-  padding: 2px 8px 2px 6px;
-  border-radius: var(--radius-full);
-  background: var(--bg-control);
-  color: var(--text-primary);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  white-space: nowrap;
-  flex-shrink: 1;
-  min-width: 0;
+.switchTag:has([data-account-tag]) {
+  padding-right: 2px;
 }
 
 .switchLabel {

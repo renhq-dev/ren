@@ -25,6 +25,7 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { formatFullTimestamp, formatRelativeTime } from "../../lib/timeline/turns";
 import { CopyIcon } from "../ui/CopyIcon";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
+import { Pill } from "../ui/Pill";
 import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
@@ -203,7 +204,9 @@ function CommitTime(props: { commit: GitCommit }) {
 function Unpushed(props: { commit: GitCommit }) {
   return (
     <Show when={!props.commit.isOnRemote}>
-      <span class={styles.unpushedBadge}>Not pushed</span>
+      <Pill size="sm" tone="neutral" class={styles.unpushedBadge}>
+        Not pushed
+      </Pill>
     </Show>
   );
 }

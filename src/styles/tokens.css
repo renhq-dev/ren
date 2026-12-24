@@ -36,6 +36,7 @@
   --accent-soft: rgba(108, 163, 232, 0.14);
   --accent-soft-hover: rgba(108, 163, 232, 0.2);
   --accent-soft-active: rgba(108, 163, 232, 0.26);
+  --accent-border: color-mix(in srgb, var(--accent) 26%, transparent);
   --code-inline-bg: color-mix(in srgb, var(--accent-sky) 7.5%, transparent);
   --code-inline-text: color-mix(in srgb, var(--accent-sky) 24%, var(--text-primary));
   --file-link-bg: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -155,8 +156,8 @@
   --glass-rail-bg: rgba(20, 26, 34, 0.76);
   --glass-rail-blur: blur(24px) saturate(128%);
   --glass-border-focus: rgba(255, 255, 255, 0.16);
-  --glass-hover: rgba(39, 49, 62, 0.78);
-  --glass-active: rgba(49, 60, 76, 0.78);
+  --glass-hover: rgba(48, 57, 70, 0.8);
+  --glass-active: rgba(58, 69, 82, 0.81);
   --glass-tint-rest: rgba(205, 228, 255, 0.055);
   --glass-tint-hover: rgba(205, 228, 255, 0.08);
   --glass-tint-active: rgba(205, 228, 255, 0.13);
@@ -413,6 +414,8 @@
     --glass-bevel-bar: var(--specular);
     --glass-bevel-smoked: var(--specular);
     --glass-tint-rest: var(--bg-control);
+    --glass-tint-hover: var(--bg-hover);
+    --glass-tint-active: var(--bg-active);
     --glass-hover: var(--bg-hover);
     --glass-active: var(--bg-active);
     --glass-danger-bg: #2d181c;

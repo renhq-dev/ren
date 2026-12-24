@@ -164,13 +164,13 @@ describe("UsageMenu API key, pin/hide & captions", () => {
   const CLAUDE_PIN = usageWindowPinKey("claude:1", "weekly");
   const API_KEY_PIN = usageApiKeyKey("antigravity:1");
 
-  it("shows ON pill only when key mode is active, including with only key pinned or empty reports", () => {
+  it("shows On pill only when key mode is active, including with only key pinned or empty reports", () => {
     expect(mount(keyView(true, "subscription")).tags()).toHaveLength(0);
-    expect(mount(keyView(true, "key")).trigger.textContent).toBe("0%ON80%");
+    expect(mount(keyView(true, "key")).trigger.textContent).toBe("0%On80%");
     expect(mount(keyView(true, "key"), [CLAUDE_PIN, API_KEY_PIN]).trigger.textContent).toBe(
-      "ON80%",
+      "On80%",
     );
-    expect(mount(keyView(true, "key"), [API_KEY_PIN], []).trigger.textContent).toBe("ON");
+    expect(mount(keyView(true, "key"), [API_KEY_PIN], []).trigger.textContent).toBe("On");
     expect(mount(keyView(false, "subscription")).openRow()).toBeNull();
   });
 
@@ -195,7 +195,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     btn("Pin Antigravity API key")!.click();
     expect(t.trigger.textContent).toBe("0%80%");
     btn("Pin Antigravity API key")!.click();
-    expect(t.trigger.textContent).toBe("0%ON80%");
+    expect(t.trigger.textContent).toBe("0%On80%");
 
     btn("Hide Antigravity API key")!.click();
     expect(btn("Pin Antigravity API key")!.getAttribute("aria-disabled")).toBeNull();
@@ -204,19 +204,19 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     btn("Pin Antigravity API key")!.click();
     expect(btn("Hide Antigravity API key")).not.toBeNull();
     expect(btn("Pin Antigravity API key")!.getAttribute("aria-pressed")).toBe("true");
-    expect(t.trigger.textContent).toBe("0%ON80%");
+    expect(t.trigger.textContent).toBe("0%On80%");
 
     btn("Hide Antigravity API key")!.click();
     expect(t.trigger.textContent).toBe("0%80%");
     btn("Show Antigravity API key")!.click();
-    expect(t.trigger.textContent).toBe("0%ON80%");
+    expect(t.trigger.textContent).toBe("0%On80%");
 
     btn("Hide Antigravity Weekly")!.click();
-    expect(t.trigger.textContent).toBe("ON80%");
+    expect(t.trigger.textContent).toBe("On80%");
     expect(btn("Pin Antigravity Weekly")!.getAttribute("aria-disabled")).toBeNull();
     btn("Pin Antigravity Weekly")!.click();
     expect(btn("Hide Antigravity Weekly")).not.toBeNull();
-    expect(t.trigger.textContent).toBe("0%ON80%");
+    expect(t.trigger.textContent).toBe("0%On80%");
 
     btn("Hide Antigravity")!.click();
     expect(t.trigger.textContent).toBe("80%");
@@ -294,7 +294,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       ),
     );
     const trigger = host.querySelector<HTMLButtonElement>("button")!;
-    expect(trigger.textContent).toBe("80%ON90%");
+    expect(trigger.textContent).toBe("80%On90%");
     trigger.click();
     const sections = [...document.querySelectorAll<HTMLElement>("[role=dialog] section")];
     expect(

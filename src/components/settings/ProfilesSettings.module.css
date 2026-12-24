@@ -21,18 +21,6 @@
   max-width: max-content;
 }
 
-.promptBadge {
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  padding: 0 7px;
-  border-radius: var(--radius-full);
-  flex-shrink: 0;
-}
-
 .rowNotes {
   white-space: nowrap;
   overflow: hidden;

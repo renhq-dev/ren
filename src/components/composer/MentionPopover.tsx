@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import type { MentionCandidate } from "../../lib/composer/mentions";
+import { Pill } from "../ui/Pill";
 import { StateGlyph } from "../ui/StateGlyph";
 import styles from "./MentionPopover.module.css";
 import { SuggestionPopover, type SuggestionListProps } from "./SuggestionPopover";
@@ -26,7 +27,9 @@ export function MentionPopover(props: MentionPopoverProps) {
                 {item().title}
               </span>
               <Show when={item().id === props.currentThreadId}>
-                <span class={styles.currentBadge}>current</span>
+                <Pill size="xs" tone="neutral">
+                  current
+                </Pill>
               </Show>
             </span>
             <Show when={item().contextLabel || item().disambiguator}>

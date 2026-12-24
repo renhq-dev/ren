@@ -350,6 +350,12 @@
     box-shadow: var(--shadow-seated-glass);
   }
 
+  .floating.floatingInline {
+    --glass-sheen-r: 110px;
+    --glass-sheen-peak-alpha: 0.24;
+    --glass-sheen-tail-alpha: 0.07;
+  }
+
   .floating.floatingInline::after {
     --glass-rim-image: var(--glass-rim-pill);
   }

@@ -721,6 +721,8 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ]) {
       expect(reduced.get(token), token).toBe("var(--specular)");
     }
+    expect(reduced.get("--glass-tint-hover"), "--glass-tint-hover").toBe("var(--bg-hover)");
+    expect(reduced.get("--glass-tint-active"), "--glass-tint-active").toBe("var(--bg-active)");
     expect(reduced.get("--glass-peek-bg"), "--glass-peek-bg").toBe("var(--bg-raised)");
     expect(reduced.get("--shadow-row-edge"), "--shadow-row-edge").toBe("none");
     expect(reduced.get("--on-glass-surface-4"), "--on-glass-surface-4").toBe("var(--bg-surface-4)");
@@ -1149,8 +1151,40 @@ const GLASS_WITHOUT_ON_GLASS_ALLOWLIST = new Set([
   "src/components/design/FoundationsSection.module.css .materialPill",
   "src/components/design/FoundationsSection.module.css .materialBar",
   "src/components/design/FoundationsSection.module.css .materialSmoked",
-  "src/components/topBar/ThreadTitleMenu.module.css .trigger",
   "src/components/topBar/TopChrome.module.css .glass",
+]);
+
+const ACCENT_MIX_BG_ALLOWLIST = new Set([
+  "src/components/composer/Composer.module.css .inputLayered::selection",
+  "src/components/composer/ComposerTransferBar.module.css .bar",
+  'src/components/composer/OptionsPicker.module.css button.active[aria-expanded="true"]:not(:disabled, [aria-disabled="true"])',
+  'src/components/composer/OptionsPicker.module.css button.active:hover:not(:disabled, [aria-disabled="true"])',
+  'src/components/composer/OptionsPicker.module.css button.active:active:not(:disabled, [aria-disabled="true"])',
+  "src/components/design/FoundationsSection.module.css .nestInner",
+  'src/components/sidebar/ThreadList.module.css .floatingPinSlot[data-drop-active="true"]',
+  'src/components/timeline/FilePreviewView.module.css .line[data-highlighted="true"]',
+  "src/components/timeline/VisualFrame.module.css .badge",
+  "src/components/ui/SlashToken.module.css .slash",
+  "src/styles/base.css ::highlight(ren-search)",
+]);
+
+const RADIUS_FULL_BADGE_ALLOWLIST = new Set([
+  "src/components/composer/NewThreadLocationBar.module.css .selector",
+  "src/components/composer/Picker.module.css .trigger",
+  "src/components/composer/QueueBar.module.css .deckToggle",
+  "src/components/design/DesignSystemPage.module.css .back",
+  "src/components/design/DesignSystemPage.module.css .navItem",
+  "src/components/design/FoundationsSection.module.css .materialChip",
+  "src/components/git/BranchPill.module.css .branch",
+  "src/components/sidebar/ThreadList.module.css .rowWrap .rowAction.rowActionArmed",
+  "src/components/topBar/ThreadTitleMenu.module.css .trigger[aria-expanded]",
+  "src/components/ui/ImageLightbox.module.css .counter",
+  "src/components/ui/ImageLightbox.module.css .fileInfo",
+  "src/components/ui/ImageLightbox.module.css .saveError",
+  "src/components/ui/SearchField.module.css .clear",
+  "src/components/ui/States.module.css .floatingInline",
+  "src/components/ui/StopButton.module.css .button",
+  "src/components/ui/Switch.module.css .switch",
 ]);
 
 const LITERAL_COLOR_EXEMPT_FILES = new Set([
@@ -1720,6 +1754,64 @@ function findInFlowHoverHiddenOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
+function findPillDriftOffenders(
+  rules: readonly Rule[],
+  accentMixAllowlist: ReadonlySet<string>,
+  badgeAllowlist: ReadonlySet<string>,
+): {
+  accentMixOffenders: string[];
+  staleAccentMix: string[];
+  badgeOffenders: string[];
+  staleBadges: string[];
+} {
+  const accentMixOffenders: string[] = [];
+  const usedAccentMix = new Set<string>();
+  const badgeOffenders: string[] = [];
+  const usedBadges = new Set<string>();
+  const ACCENT_MIX_RE = /color-mix\(\s*in\s+srgb\s*,\s*var\(--accent\)/i;
+
+  for (const r of rules) {
+    if (r.file !== TOKENS) {
+      for (const [property, value] of r.entries) {
+        if (
+          (property === "background" || property === "background-color") &&
+          ACCENT_MIX_RE.test(value)
+        ) {
+          const key = label(r);
+          if (accentMixAllowlist.has(key)) usedAccentMix.add(key);
+          else accentMixOffenders.push(`${key} ${property}: ${value}`);
+        }
+      }
+    }
+
+    if (r.file === "src/components/ui/Pill.module.css") continue;
+    if (r.decls.get("border-radius") !== "var(--radius-full)") continue;
+    const padding = r.decls.get("padding");
+    const hasHorizontalPadding =
+      (padding !== undefined && padding !== "0") ||
+      r.decls.has("padding-inline") ||
+      r.decls.has("padding-left") ||
+      r.decls.has("padding-right");
+    const hasFontSize = r.decls.has("font-size");
+    const isCircleIcon =
+      padding === "0" &&
+      r.decls.get("width") !== undefined &&
+      r.decls.get("width") === r.decls.get("height");
+    if (isCircleIcon || (!hasHorizontalPadding && !hasFontSize)) continue;
+
+    const key = label(r);
+    if (badgeAllowlist.has(key)) usedBadges.add(key);
+    else badgeOffenders.push(key);
+  }
+
+  return {
+    accentMixOffenders,
+    staleAccentMix: [...accentMixAllowlist].filter((entry) => !usedAccentMix.has(entry)),
+    badgeOffenders,
+    staleBadges: [...badgeAllowlist].filter((entry) => !usedBadges.has(entry)),
+  };
+}
+
 function findBackdropAncestorWillChangeOpacityOffenders(
   rules: readonly Rule[],
   ancestorsByFile: Readonly<Record<string, ReadonlySet<string>>> = BACKDROP_ANCESTOR_CLASSES,
@@ -2072,6 +2164,38 @@ describe("design system CSS guardrails", () => {
       "synthetic/hoverHidden.module.css .noAbsBtn missing position: absolute overlay",
       "src/components/sidebar/ThreadList.module.css .folderWrap .rowAction non-absolute hover-hidden action (relative)",
     ]);
+  });
+
+  it("routes inline pills through Pill.module.css and bans ad-hoc soft accent color-mix pill fills", () => {
+    expect(
+      findPillDriftOffenders(RULES, ACCENT_MIX_BG_ALLOWLIST, RADIUS_FULL_BADGE_ALLOWLIST),
+    ).toEqual({
+      accentMixOffenders: [],
+      staleAccentMix: [],
+      badgeOffenders: [],
+      staleBadges: [],
+    });
+
+    const synthetic = parseRules(
+      "synthetic/badges.module.css",
+      `
+        .adHocBadge { padding: 0 7px; border-radius: var(--radius-full); font-size: var(--text-sm); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+        .adHocCount { border-radius: var(--radius-full); padding: 2px 6px; background: var(--bg-control); }
+        .dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--accent); }
+        .circleBtn { width: 32px; height: 32px; padding: 0; border-radius: var(--radius-full); }
+      `,
+    );
+    expect(findPillDriftOffenders(synthetic, new Set(), new Set())).toEqual({
+      accentMixOffenders: [
+        "synthetic/badges.module.css .adHocBadge background: color-mix(in srgb, var(--accent) 12%, transparent)",
+      ],
+      staleAccentMix: [],
+      badgeOffenders: [
+        "synthetic/badges.module.css .adHocBadge",
+        "synthetic/badges.module.css .adHocCount",
+      ],
+      staleBadges: [],
+    });
   });
 
   it("bans will-change: opacity on modal, dialog, and overlay ancestors of backdrop-filter", () => {

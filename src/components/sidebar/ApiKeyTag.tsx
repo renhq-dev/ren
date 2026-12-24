@@ -1,11 +1,23 @@
+import { Show } from "solid-js";
 import KeyRound from "lucide-solid/icons/key-round";
-import styles from "../ui/AccountTag.module.css";
+import { Pill } from "../ui/Pill";
 
-export function ApiKeyTag() {
+interface ApiKeyTagProps {
+  active?: boolean;
+  muted?: boolean;
+  class?: string;
+}
+
+export function ApiKeyTag(props: ApiKeyTagProps) {
+  const active = () => props.active ?? true;
+  const tone = () => (props.muted || !active() ? "muted" : "accent");
+
   return (
-    <span class={`${styles.tag} ${styles.keyed}`} data-api-key-tag>
-      <KeyRound size={11} strokeWidth={2} aria-hidden="true" />
-      ON
-    </span>
+    <Pill size="xs" tone={tone()} class={props.class} data-api-key-tag="">
+      <Show when={active()}>
+        <KeyRound size={10} strokeWidth={2} aria-hidden="true" />
+      </Show>
+      {active() ? "On" : "Off"}
+    </Pill>
   );
 }

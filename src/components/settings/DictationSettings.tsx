@@ -41,8 +41,8 @@ import {
 import { setHostDictationEnabled } from "../../lib/voice/hostDictation";
 import { getVoiceConfigStore, type VoiceConfigStore } from "../../lib/voice/voiceConfigStore";
 import { InlineAction, InlineExternalLink } from "../ui/InlineLink";
-import accountTag from "../ui/AccountTag.module.css";
 import { Button } from "../ui/Button";
+import { Pill } from "../ui/Pill";
 import { CollapseToggle } from "../ui/CollapseToggle";
 import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailStep } from "../ui/DialogTrail";
@@ -505,7 +505,9 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
     id === "gemini" ? (
       <span class={styles.engineTitle}>
         {VOICE_CHOICE_LABELS[id]}{" "}
-        <span class={`${accountTag.tag} ${styles.recommended}`}>Recommended</span>
+        <Pill size="xs" tone="accent">
+          Recommended
+        </Pill>
       </span>
     ) : (
       VOICE_CHOICE_LABELS[id]
