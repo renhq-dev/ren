@@ -656,7 +656,7 @@
 }
 
 .barPill {
-  composes: pillButton from "./components/topBar/pillButton.module.css";
+  composes: pillButton from "./components/ui/GlassPillButton.module.css";
 }
 
 .barSlot,

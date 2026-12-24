@@ -59,7 +59,7 @@
     position: absolute;
     inset: var(--glass-rim-inset, -1px);
     padding: 1px;
-    border-radius: inherit;
+    border-radius: var(--glass-rim-radius, inherit);
     corner-shape: inherit;
     -webkit-mask:
       linear-gradient(#000 0 0) content-box,
@@ -94,15 +94,16 @@
 
   .glassPill::after,
   .glassBar::after,
-  .glassSmoked::after {
+  .glassSmoked::after,
+  :where(.sheenRim) {
     background:
       radial-gradient(
-        circle var(--glass-sheen-r) at var(--gx) var(--gy),
+        circle var(--glass-sheen-r, 150px) at var(--gx) var(--gy),
         rgba(var(--glass-sheen-peak), calc(var(--glass-sheen-peak-alpha) * var(--go))) 0%,
         rgba(var(--glass-sheen-tail), calc(var(--glass-sheen-tail-alpha) * var(--go))) 55%,
         transparent 100%
       ),
-      var(--glass-rim-image),
+      var(--glass-rim-image, none),
       linear-gradient(var(--glass-rim-edge, transparent), var(--glass-rim-edge, transparent));
   }
 
@@ -113,14 +114,5 @@
 
   .glassSmoked::after {
     --glass-rim-image: var(--glass-rim-smoked);
-  }
-
-  .sheenRim {
-    background: radial-gradient(
-      circle var(--glass-sheen-r, 150px) at var(--gx) var(--gy),
-      rgba(var(--glass-sheen-peak), calc(var(--glass-sheen-peak-alpha) * var(--go))) 0%,
-      rgba(var(--glass-sheen-tail), calc(var(--glass-sheen-tail-alpha) * var(--go))) 55%,
-      transparent 100%
-    );
   }
 }

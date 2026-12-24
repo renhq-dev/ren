@@ -145,8 +145,8 @@
 }
 
 .jumpBtn {
-  composes: onGlass from "../../styles/material.module.css";
-  composes: glassPill from "../../styles/material.module.css";
+  composes: pillButton from "../ui/GlassPillButton.module.css";
+  --glass-pill-shadow: var(--shadow-floating-glass);
   position: absolute;
   left: 0;
   right: 0;
@@ -156,22 +156,14 @@
   height: 36px;
   padding: 0;
   z-index: var(--z-floating);
-  border-radius: var(--radius-full);
-  --button-border: 1px solid var(--glass-edge);
-  --button-corner: round;
-  background: var(--glass-pill-bg);
-  box-shadow: var(--shadow-floating-glass);
-  -webkit-backdrop-filter: var(--glass-pill-blur);
-  backdrop-filter: var(--glass-pill-blur);
-  color: var(--on-glass-text-pill);
   opacity: 0;
   pointer-events: none;
   transition:
     opacity var(--dur-press) var(--ease-exit),
     transform var(--dur-press) var(--ease-out),
-    background var(--dur-press) ease,
-    border-color var(--dur-press) ease,
-    color var(--dur-press) ease;
+    background var(--glass-pill-dur, var(--dur-press)) var(--ease-out),
+    border-color var(--glass-pill-dur, var(--dur-press)) var(--ease-out),
+    color var(--glass-pill-dur, var(--dur-press)) var(--ease-out);
 }
 
 .jumpBtn[data-state="open"] {
@@ -181,24 +173,9 @@
   transition:
     opacity var(--dur-popover) var(--ease-out),
     transform var(--dur-popover) var(--ease-out),
-    background var(--dur-press) ease,
-    border-color var(--dur-press) ease,
-    color var(--dur-press) ease;
-}
-
-@media (any-hover: hover) {
-  .jumpBtn[data-state="open"]:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--glass-hover);
-    border-color: var(--glass-edge);
-    color: var(--text-primary);
-  }
-}
-
-.jumpBtn[data-state="open"]:active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--glass-active);
-  color: var(--text-primary);
-  transform: none;
-  transition-duration: var(--dur-press-in);
+    background var(--glass-pill-dur, var(--dur-press)) var(--ease-out),
+    border-color var(--glass-pill-dur, var(--dur-press)) var(--ease-out),
+    color var(--glass-pill-dur, var(--dur-press)) var(--ease-out);
 }
 
 @media (max-width: 767px) {

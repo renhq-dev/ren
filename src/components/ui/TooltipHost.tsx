@@ -101,12 +101,12 @@ export function TooltipHost() {
 
   const presence = createPresence(
     () => active() !== null,
-    () => (instantExit() || prefersReducedMotion() ? 0 : TOOLTIP_EXIT_MS),
+    () => (instantExit() ? 0 : TOOLTIP_EXIT_MS),
   );
   const entered = createEnterPhase({
     mounted: presence.mounted,
     visible: presence.visible,
-    immediate: () => instant() || prefersReducedMotion(),
+    immediate: () => instant(),
   });
 
   let restoreDescribedBy: (() => void) | null = null;

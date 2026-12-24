@@ -1,0 +1,79 @@
+@layer primitives {
+  .shell {
+    composes: onGlass from "../../styles/material.module.css";
+    composes: glassMicro from "../../styles/material.module.css";
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    corner-shape: var(--corner-shape, round);
+    pointer-events: none;
+    user-select: none;
+    transform: translate3d(0, var(--micro-shift, 3px), 0) scale(0.97);
+    transition: transform var(--dur-tooltip-out) var(--ease-out);
+  }
+
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    border-radius: calc(var(--radius-sm) - 1px);
+    corner-shape: inherit;
+    background: var(--glass-smoked-bg);
+    -webkit-backdrop-filter: var(--glass-micro-blur);
+    backdrop-filter: var(--glass-micro-blur);
+    pointer-events: none;
+  }
+
+  .shell::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border: 1px solid var(--glass-edge);
+    border-radius: inherit;
+    corner-shape: inherit;
+    box-shadow: var(--shadow-micro-drop), var(--glass-bevel);
+    pointer-events: none;
+  }
+
+  .shell > *,
+  .shell::before {
+    opacity: 0;
+    transition: opacity var(--dur-tooltip-out) var(--ease-exit);
+  }
+
+  .shell::after {
+    opacity: 0;
+  }
+
+  .shell:not([data-state="open"])::after {
+    transition: opacity var(--dur-tooltip-out) var(--ease-exit);
+  }
+
+  .shell[data-state="open"] {
+    transform: none;
+    transition: transform var(--dur-press) var(--ease-out);
+  }
+
+  .shell[data-state="open"] > *,
+  .shell[data-state="open"]::before,
+  .shell[data-state="open"]::after {
+    opacity: 1;
+    transition: opacity var(--dur-press) var(--ease-out);
+  }
+
+  .shell[data-instant],
+  .shell[data-instant][data-state],
+  .shell[data-instant] > *,
+  .shell[data-instant]::before,
+  .shell[data-instant]::after {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .shell,
+    .shell[data-state="open"] {
+      transform: none;
+    }
+  }
+}

@@ -3,7 +3,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { SHARED_HOVER_CHANNEL } from "../../lib/interaction/linkPreview";
-import { dismissActiveTooltips } from "../../lib/interaction/tooltip";
+import { dismissActiveTooltips, TOOLTIP_EXIT_MS } from "../../lib/interaction/tooltip";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import { Button } from "./Button";
 import { TooltipHost } from "./TooltipHost";
@@ -161,6 +161,12 @@ describe("TooltipHost", () => {
     openCold(a);
     move(a, b);
     expect(positioner()?.hasAttribute("data-glide")).toBe(false);
+
+    pointer("pointerout", b, document.body);
+    vi.advanceTimersByTime(TOOLTIP_EXIT_MS - 1);
+    expect(tip()?.dataset.state).toBe("closed");
+    vi.advanceTimersByTime(1);
+    expect(tip()).toBeNull();
   });
 
   it("gates pointerover and overflow layout reads during active scroll plus 150ms cooldown", () => {

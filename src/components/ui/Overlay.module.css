@@ -249,37 +249,19 @@
   }
 
   .modalGlint {
+    composes: sheenRim from "../../styles/material.module.css";
+    --glass-rim-inset: 0px;
+    --glass-rim-radius: calc(var(--radius-xl) - 1px);
+    --glass-sheen-r: 175px;
+    --glass-sheen-peak-alpha: 0.2;
+    --glass-sheen-tail-alpha: 0.07;
     display: none;
+    z-index: var(--z-raised);
   }
 
   @media (min-width: 768px) and (any-hover: hover) {
     .modalGlint {
-      --go: 0;
-      --gx: 50%;
-      --gy: 50%;
       display: block;
-      position: absolute;
-      inset: 0;
-      z-index: var(--z-raised);
-      padding: 1px;
-      border-radius: calc(var(--radius-xl) - 1px);
-      corner-shape: inherit;
-      background: radial-gradient(
-        circle 175px at var(--gx) var(--gy),
-        rgba(var(--glass-sheen-peak), calc(0.2 * var(--go))) 0%,
-        rgba(var(--glass-sheen-tail), calc(0.07 * var(--go))) 55%,
-        transparent 100%
-      );
-      -webkit-mask:
-        linear-gradient(#000 0 0) content-box,
-        linear-gradient(#000 0 0);
-      mask:
-        linear-gradient(#000 0 0) content-box,
-        linear-gradient(#000 0 0);
-      -webkit-mask-composite: xor;
-      mask-composite: exclude;
-      pointer-events: none;
-      transition: --go var(--dur-morph) ease;
     }
   }
 

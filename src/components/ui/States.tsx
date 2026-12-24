@@ -277,7 +277,7 @@ export function FloatingNotice(props: FloatingNoticeProps) {
   return (
     <div
       ref={glassSheen}
-      class={`${styles.floating} ${props.inline ? styles.floatingInline : ""} ${props.danger ? styles.floatingDanger : ""}`}
+      class={`${styles.floating} ${props.inline ? styles.floatingInline : styles.floatingSmoked} ${props.danger ? styles.floatingDanger : ""}`}
       data-state={entered() ? "open" : "closed"}
       data-enter={(props.animated ?? true) ? "true" : undefined}
       inert={props.inert}

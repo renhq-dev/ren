@@ -114,87 +114,21 @@
 }
 
 .banner {
-  composes: onGlass from "../../styles/material.module.css";
-  composes: glassSmoked from "../../styles/material.module.css";
+  composes: smoked from "../ui/FloatingGlass.module.css";
   --setup-glyph-w: 14px;
   --setup-gap: var(--space-1);
-  z-index: 0;
   display: flex;
   flex-direction: column;
   max-width: min(520px, 100%);
   max-height: min(360px, calc(var(--vv-height, 100dvh) * 0.5));
-  border-radius: var(--radius-lg);
-  corner-shape: var(--corner-shape, round);
-  border: 1px solid transparent;
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
   color: var(--text-secondary);
-  transform: translateY(-4px);
-  transition: transform var(--dur-press) var(--ease-out);
 }
 
 .glass {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  border-radius: calc(var(--radius-lg) - 1px);
-  corner-shape: var(--corner-shape, round);
-  background: var(--glass-smoked-bg);
-  -webkit-backdrop-filter: var(--glass-smoked-blur);
-  backdrop-filter: var(--glass-smoked-blur);
-  pointer-events: none;
-}
-
-.banner::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  z-index: -1;
-  border: 1px solid var(--glass-edge);
-  border-radius: inherit;
-  corner-shape: inherit;
-  box-shadow: var(--shadow-floating-drop), var(--glass-bevel);
-  pointer-events: none;
-}
-
-.banner > *,
-.banner::before {
-  opacity: 0;
-  transition: opacity var(--dur-press) var(--ease-exit);
-}
-
-.banner::after {
-  opacity: 0;
-  transition:
-    --go var(--dur-morph) ease,
-    opacity var(--dur-press) var(--ease-exit);
-}
-
-.banner[data-state="open"] {
-  transform: translateY(0);
-  pointer-events: auto;
-  transition: transform var(--dur-popover) var(--ease-out);
-}
-
-.banner[data-state="open"] > *,
-.banner[data-state="open"]::before {
-  opacity: 1;
-  transition: opacity var(--dur-popover) var(--ease-out);
-}
-
-.banner[data-state="open"]::after {
-  opacity: 1;
-  transition:
-    --go var(--dur-morph) ease,
-    opacity var(--dur-popover) var(--ease-out);
-}
-
-.banner[data-state="open"]:not([data-enter]),
-.banner[data-state="open"]:not([data-enter]) > *,
-.banner[data-state="open"]:not([data-enter])::before,
-.banner[data-state="open"]:not([data-enter])::after {
-  transition: none;
+  composes: backdrop from "../ui/FloatingGlass.module.css";
 }
 
 .header {
@@ -371,8 +305,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .banner,
-  .banner[data-state="open"],
   .cardFrame,
   .cardFrame[data-state="open"] {
     transform: none;

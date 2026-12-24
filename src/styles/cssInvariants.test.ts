@@ -42,8 +42,12 @@ const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
     ".scrim",
   ],
   "src/components/ui/SplitDialog.module.css": [".window", ".railGlass", ".windowRim"],
+  "src/components/ui/FloatingGlass.module.css": [".frame", ".backdrop", ".content"],
+  "src/components/ui/MicroGlass.module.css": [".shell", ".backdrop"],
   "src/components/ui/States.module.css": [
     ".floating",
+    ".floatingSmoked",
+    ".floatingInline",
     ".floatingGlass",
     ".floatingContent",
     ".floatingDanger",
@@ -836,16 +840,50 @@ describe("CSS browser, minifier, and perf invariants", () => {
         '.card[data-state="open"]',
       ]),
     ).toEqual([]);
+    const composesFrom = (file: string, selector: string, moduleName: string) =>
+      RULES.some(
+        (r) =>
+          r.file === file &&
+          splitTopLevel(r.selector, true).includes(selector) &&
+          r.entries.some(([prop, val]) => prop === "composes" && val.includes(moduleName)),
+      );
     expect(
-      missing("src/components/ui/States.module.css", [".floating", '.floating[data-state="open"]']),
+      missing("src/components/ui/FloatingGlass.module.css", [
+        ".frame",
+        '.frame[data-state="open"]',
+      ]),
     ).toEqual([]);
     expect(
-      missing("src/components/ui/SearchField.module.css", [".bar", '.bar[data-state="open"]']),
+      missing("src/components/ui/MicroGlass.module.css", [".shell", '.shell[data-state="open"]']),
     ).toEqual([]);
+    expect(
+      composesFrom(
+        "src/components/ui/States.module.css",
+        ".floatingSmoked",
+        "FloatingGlass.module.css",
+      ),
+    ).toBe(true);
+    expect(
+      composesFrom(
+        "src/components/ui/States.module.css",
+        ".floatingInline",
+        "FloatingGlass.module.css",
+      ),
+    ).toBe(true);
+    expect(
+      composesFrom("src/components/ui/SearchField.module.css", ".bar", "FloatingGlass.module.css"),
+    ).toBe(true);
+    expect(
+      composesFrom(
+        "src/components/thread/WorktreeSetupBanner.module.css",
+        ".banner",
+        "FloatingGlass.module.css",
+      ),
+    ).toBe(true);
     expect(
       missing("src/components/thread/WorktreeSetupBanner.module.css", [
-        ".banner",
-        '.banner[data-state="open"]',
+        ".cardFrame",
+        '.cardFrame[data-state="open"]',
       ]),
     ).toEqual([]);
     expect(
@@ -854,8 +892,12 @@ describe("CSS browser, minifier, and perf invariants", () => {
         '.jumpBtn[data-state="open"]',
       ]),
     ).toEqual([]);
-    expect(missing("src/components/ui/TooltipHost.module.css", [".tooltip"])).toEqual([]);
-    expect(missing("src/components/ui/LinkPreview.module.css", [".preview"])).toEqual([]);
+    expect(
+      composesFrom("src/components/ui/TooltipHost.module.css", ".tooltip", "MicroGlass.module.css"),
+    ).toBe(true);
+    expect(
+      composesFrom("src/components/ui/LinkPreview.module.css", ".preview", "MicroGlass.module.css"),
+    ).toBe(true);
 
     const composited = new Set(["transform", "opacity", "--go", "visibility", "none"]);
     const targetsLayer = (part: string, layers: readonly string[]) =>
@@ -876,10 +918,17 @@ describe("CSS browser, minifier, and perf invariants", () => {
       });
 
     for (const file of Object.keys(OVERLAY_LAYERS)) {
-      expect(
-        RULES.some((r) => r.file === file && r.decls.has("transition")),
-        file,
-      ).toBe(true);
+      const hasOwnTransition = RULES.some((r) => r.file === file && r.decls.has("transition"));
+      const composesSharedOverlay = RULES.some(
+        (r) =>
+          r.file === file &&
+          r.entries.some(
+            ([prop, val]) =>
+              prop === "composes" &&
+              (val.includes("FloatingGlass.module.css") || val.includes("MicroGlass.module.css")),
+          ),
+      );
+      expect(hasOwnTransition || composesSharedOverlay, file).toBe(true);
     }
     expect(overlayPaintTransitions(RULES, OVERLAY_LAYERS)).toEqual([]);
     expect(
@@ -1170,7 +1219,6 @@ const RADIUS_FULL_BADGE_ALLOWLIST = new Set([
   "src/components/ui/ImageLightbox.module.css .fileInfo",
   "src/components/ui/ImageLightbox.module.css .saveError",
   "src/components/ui/SearchField.module.css .clear",
-  "src/components/ui/States.module.css .floatingInline",
   "src/components/ui/Switch.module.css .switch",
 ]);
 
@@ -1192,8 +1240,6 @@ const SYNTAX_PALETTE_SELECTORS = new Set([
 const SHEEN_GRADIENT_ALLOWLIST = new Set([
   "src/App.module.css .railGlintBeam",
   "src/components/design/FoundationsSection.module.css .rimGlint",
-  "src/components/ui/Overlay.module.css .modalGlint",
-  "src/components/ui/SplitDialog.module.css .windowRim",
 ]);
 
 const MASK_PROPERTIES = new Set(["mask", "-webkit-mask", "mask-image", "-webkit-mask-image"]);
@@ -1203,18 +1249,15 @@ const UNLAYERED_UI_FILES_ALLOWLIST = new Set([
   "src/components/ui/ContextMenu.module.css",
   "src/components/ui/FileActions.module.css",
   "src/components/ui/ImageLightbox.module.css",
-  "src/components/ui/LinkPreview.module.css",
   "src/components/ui/Markdown.module.css",
   "src/components/ui/ReadingDialog.module.css",
   "src/components/ui/SplashScreen.module.css",
-  "src/components/ui/TooltipHost.module.css",
 ]);
 
 const UNLAYERED_UI_RULE_ALLOWLIST = new Set<string>();
 
 const DISABLED_PARITY_EXTRA_FILES = new Set([
   "src/components/topBar/TopChrome.module.css",
-  "src/components/topBar/pillButton.module.css",
   "src/components/sidebar/UsageMenu.module.css",
 ]);
 
@@ -1241,6 +1284,8 @@ const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> =
   ]),
   "src/components/ui/ImageLightbox.module.css": new Set([".overlay", ".actions", ".fileBar"]),
   "src/components/ui/SplitDialog.module.css": new Set([".window", ".railGlassClip"]),
+  "src/components/ui/FloatingGlass.module.css": new Set([".frame"]),
+  "src/components/ui/MicroGlass.module.css": new Set([".shell"]),
   "src/components/ui/States.module.css": new Set([".floating"]),
   "src/components/ui/SearchField.module.css": new Set([".bar"]),
   "src/components/ui/TooltipHost.module.css": new Set([".positioner", ".tooltip"]),

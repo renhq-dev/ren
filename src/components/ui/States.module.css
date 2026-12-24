@@ -177,74 +177,33 @@
   }
 
   .floating {
-    composes: onGlass from "../../styles/material.module.css";
-    composes: glassSmoked from "../../styles/material.module.css";
     --button-border: 0;
-    z-index: 0;
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
     max-width: min(520px, 100%);
     min-height: 38px;
     padding: 5px 12px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-lg);
-    corner-shape: var(--corner-shape, round);
     font-family: var(--font-sans);
     font-size: var(--text-sm);
     line-height: var(--text-sm-leading);
     letter-spacing: var(--text-sm-tracking);
     color: var(--text-primary);
-    transform: translateY(-4px);
-    pointer-events: none;
-    transition: transform var(--dur-press) var(--ease-out);
+  }
+
+  .floatingSmoked {
+    composes: smoked from "./FloatingGlass.module.css";
   }
 
   .floatingGlass {
-    position: absolute;
-    inset: 0;
-    z-index: -2;
-    border-radius: calc(var(--radius-lg) - 1px);
-    corner-shape: var(--corner-shape, round);
-    background: var(--glass-smoked-bg);
-    -webkit-backdrop-filter: var(--glass-smoked-blur);
-    backdrop-filter: var(--glass-smoked-blur);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--dur-press) var(--ease-exit);
+    composes: backdrop from "./FloatingGlass.module.css";
   }
 
   .floatingContent {
+    composes: content from "./FloatingGlass.module.css";
     display: inline-flex;
     align-items: center;
     gap: inherit;
-    min-width: 0;
-    opacity: 0;
-    transition: opacity var(--dur-press) var(--ease-exit);
-  }
-
-  .floating::before {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    z-index: -1;
-    border: 1px solid var(--glass-edge);
-    border-radius: inherit;
-    corner-shape: inherit;
-    box-shadow: var(--shadow-floating-drop), var(--glass-bevel);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--dur-press) var(--ease-exit);
-  }
-
-  .floating::after {
-    opacity: 0;
-  }
-
-  .floating:not([data-state="open"])::after {
-    transition:
-      --go var(--dur-morph) ease,
-      opacity var(--dur-press) var(--ease-exit);
   }
 
   .floating:has(.noticeAction),
@@ -252,67 +211,16 @@
     padding-right: 6px;
   }
 
-  .floating[data-state="open"] {
-    transform: translateY(0);
-    pointer-events: auto;
-    transition: transform var(--dur-popover) var(--ease-out);
-  }
-
-  .floating[data-state="open"] > .floatingGlass,
-  .floating[data-state="open"] > .floatingContent,
-  .floating[data-state="open"]::before {
-    opacity: 1;
-    transition: opacity var(--dur-popover) var(--ease-out);
-  }
-
-  .floating[data-state="open"]::after {
-    opacity: 1;
-    transition:
-      --go var(--dur-morph) ease,
-      opacity var(--dur-popover) var(--ease-out);
-  }
-
-  .floating[data-state="open"]:not([data-enter]),
-  .floating[data-state="open"]:not([data-enter]) > .floatingGlass,
-  .floating[data-state="open"]:not([data-enter]) > .floatingContent,
-  .floating[data-state="open"]:not([data-enter])::before,
-  .floating[data-state="open"]:not([data-enter])::after {
-    transition: none;
-  }
-
   .floatingInline {
+    composes: pill from "./FloatingGlass.module.css";
     min-width: 0;
     max-width: 100%;
     height: var(--bar-button);
     padding: 0 14px;
-    border-radius: var(--radius-full);
-    corner-shape: round;
   }
 
   .floatingInline:has(.noticeAction) {
     padding-right: var(--space-2);
-  }
-
-  .floatingInline > .floatingGlass {
-    border-radius: inherit;
-    corner-shape: inherit;
-    background: var(--glass-pill-bg);
-    -webkit-backdrop-filter: var(--glass-pill-blur);
-    backdrop-filter: var(--glass-pill-blur);
-  }
-
-  .floatingInline::before {
-    box-shadow: var(--shadow-seated-glass);
-  }
-
-  .floating.floatingInline {
-    --glass-sheen-r: 110px;
-    --glass-sheen-peak-alpha: 0.24;
-    --glass-sheen-tail-alpha: 0.07;
-  }
-
-  .floating.floatingInline::after {
-    --glass-rim-image: var(--glass-rim-pill);
   }
 
   .floatingInline .noticeText {
@@ -322,27 +230,14 @@
   }
 
   .floatingDanger {
+    --glass-border: var(--glass-danger-border);
+    --glass-bg: var(--glass-danger-bg);
     color: var(--danger-text);
-  }
-
-  .floatingDanger::before {
-    border-color: var(--glass-danger-border);
-  }
-
-  .floatingDanger > .floatingGlass {
-    background: var(--glass-danger-bg);
   }
 
   @keyframes stateIn {
     from {
       opacity: 0;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .floating,
-    .floating[data-state="open"] {
-      transform: none;
     }
   }
 }

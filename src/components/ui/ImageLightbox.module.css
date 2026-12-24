@@ -194,33 +194,11 @@
 }
 
 .actionBtn {
-  composes: onGlass from "../../styles/material.module.css";
-  composes: glassPill from "../../styles/material.module.css";
+  composes: pillButton from "./GlassPillButton.module.css";
+  --glass-pill-shadow: var(--shadow-floating-glass);
   width: 40px;
   height: 40px;
   padding: 0;
-  border-radius: var(--radius-full);
-  background: var(--glass-pill-bg);
-  -webkit-backdrop-filter: var(--glass-pill-blur);
-  backdrop-filter: var(--glass-pill-blur);
-  border: 1px solid var(--glass-edge);
-  box-shadow: var(--shadow-floating-glass);
-  color: var(--on-glass-text-pill);
-}
-
-@media (any-hover: hover) {
-  .actions .actionBtn:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--glass-hover);
-    border-color: var(--glass-edge);
-    color: var(--text-primary);
-  }
-}
-
-.actions .actionBtn:active:not(:disabled, [aria-disabled="true"]) {
-  transform: none;
-  background: var(--glass-active);
-  color: var(--text-primary);
-  transition-duration: var(--dur-press-in);
 }
 
 .actions .actionBtn[aria-expanded="true"] {

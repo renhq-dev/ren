@@ -60,7 +60,7 @@
 }
 
 .deckToggle {
-  composes: pillButton from "../topBar/pillButton.module.css";
+  composes: pillButton from "../ui/GlassPillButton.module.css";
   height: auto;
   padding: 2px 10px;
   font-variant-numeric: tabular-nums;

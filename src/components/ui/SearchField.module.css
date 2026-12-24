@@ -26,96 +26,26 @@
   }
 
   .bar {
-    composes: onGlass from "../../styles/material.module.css";
-    composes: glassSmoked from "../../styles/material.module.css";
-    z-index: 0;
+    composes: smoked from "./FloatingGlass.module.css";
+    --glass-r: var(--radius-xl);
+    --glass-corner: round;
     gap: var(--space-2);
     width: min(420px, 100%);
     height: 40px;
     padding: 0 var(--pad-popover-frame) 0 14px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-xl);
-    corner-shape: round;
-    transform: translateY(-4px);
-    pointer-events: none;
-    transition: transform var(--dur-press) var(--ease-out);
   }
 
   .barGlass {
-    position: absolute;
-    inset: 0;
-    z-index: -2;
-    border-radius: calc(var(--radius-xl) - 1px);
-    corner-shape: round;
-    background: var(--glass-smoked-bg);
-    -webkit-backdrop-filter: var(--glass-smoked-blur);
-    backdrop-filter: var(--glass-smoked-blur);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--dur-press) var(--ease-exit);
+    composes: backdrop from "./FloatingGlass.module.css";
   }
 
   .barContent {
+    composes: content from "./FloatingGlass.module.css";
     display: flex;
     align-items: center;
     gap: inherit;
     flex: 1;
-    min-width: 0;
     height: 100%;
-    opacity: 0;
-    transition: opacity var(--dur-press) var(--ease-exit);
-  }
-
-  .bar::before {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    z-index: -1;
-    border: 1px solid var(--glass-edge);
-    border-radius: inherit;
-    corner-shape: inherit;
-    box-shadow: var(--shadow-floating-drop), var(--glass-bevel);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--dur-press) var(--ease-exit);
-  }
-
-  .bar::after {
-    opacity: 0;
-  }
-
-  .bar:not([data-state="open"])::after {
-    transition:
-      --go var(--dur-morph) ease,
-      opacity var(--dur-press) var(--ease-exit);
-  }
-
-  .bar[data-state="open"] {
-    transform: translateY(0);
-    pointer-events: auto;
-    transition: transform var(--dur-popover) var(--ease-out);
-  }
-
-  .bar[data-state="open"] > .barGlass,
-  .bar[data-state="open"] > .barContent,
-  .bar[data-state="open"]::before {
-    opacity: 1;
-    transition: opacity var(--dur-popover) var(--ease-out);
-  }
-
-  .bar[data-state="open"]::after {
-    opacity: 1;
-    transition:
-      --go var(--dur-morph) ease,
-      opacity var(--dur-popover) var(--ease-out);
-  }
-
-  .bar[data-state="open"]:not([data-enter]),
-  .bar[data-state="open"]:not([data-enter]) > .barGlass,
-  .bar[data-state="open"]:not([data-enter]) > .barContent,
-  .bar[data-state="open"]:not([data-enter])::before,
-  .bar[data-state="open"]:not([data-enter])::after {
-    transition: none;
   }
 
   .inline:focus-within,
@@ -123,8 +53,8 @@
     border-color: var(--border-strong);
   }
 
-  .bar[data-state="open"]:focus-within::before {
-    border-color: var(--glass-border-focus);
+  .bar[data-state="open"]:focus-within {
+    --glass-border: var(--glass-border-focus);
   }
 
   .inline:has(> .input:focus-visible),
@@ -248,13 +178,6 @@
 
     .strip > .clearIcon:last-child {
       margin-right: -7px;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .bar,
-    .bar[data-state="open"] {
-      transform: none;
     }
   }
 }

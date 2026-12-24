@@ -31,39 +31,19 @@
   }
 
   .windowRim {
-    --go: 0;
-    --gx: 50%;
-    --gy: 50%;
-    position: absolute;
-    inset: 0;
+    composes: sheenRim from "../../styles/material.module.css";
+    composes: sheenSmoked from "../../styles/material.module.css";
+    --glass-rim-inset: 0px;
+    --glass-rim-image: var(--glass-rim-smoked);
+    --glass-rim-edge: var(--window-edge);
     z-index: var(--z-raised);
-    padding: 1px;
-    border-radius: inherit;
-    corner-shape: inherit;
-    background: var(--glass-rim-smoked), linear-gradient(var(--window-edge), var(--window-edge));
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
     opacity: 0;
-    pointer-events: none;
     will-change: opacity;
   }
 
-  @media (any-hover: hover) and (prefers-reduced-motion: no-preference) {
+  @media (any-hover: none), (prefers-reduced-motion: reduce) {
     .windowRim {
-      background:
-        radial-gradient(
-          circle 150px at var(--gx) var(--gy),
-          rgba(var(--glass-sheen-peak), calc(0.18 * var(--go))) 0%,
-          rgba(var(--glass-sheen-tail), calc(0.055 * var(--go))) 55%,
-          transparent 100%
-        ),
-        var(--glass-rim-smoked), linear-gradient(var(--window-edge), var(--window-edge));
+      background: var(--glass-rim-smoked), linear-gradient(var(--window-edge), var(--window-edge));
     }
   }
 

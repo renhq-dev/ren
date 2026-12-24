@@ -1,0 +1,108 @@
+@layer primitives {
+  .frame {
+    z-index: 0;
+    border: 1px solid transparent;
+    border-radius: var(--glass-r, var(--radius-lg));
+    corner-shape: var(--glass-corner, var(--corner-shape, round));
+    transform: translateY(-4px);
+    pointer-events: none;
+    transition: transform var(--dur-press) var(--ease-out);
+  }
+
+  .smoked {
+    composes: frame;
+    composes: onGlass from "../../styles/material.module.css";
+    composes: glassSmoked from "../../styles/material.module.css";
+  }
+
+  .pill {
+    composes: frame;
+    composes: onGlass from "../../styles/material.module.css";
+    composes: glassPill from "../../styles/material.module.css";
+  }
+
+  :where(.pill) {
+    --glass-r: var(--radius-full);
+    --glass-corner: round;
+    --glass-bg: var(--glass-pill-bg);
+    --glass-blur: var(--glass-pill-blur);
+    --glass-shadow: var(--shadow-seated-glass);
+  }
+
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    border-radius: calc(var(--glass-r, var(--radius-lg)) - 1px);
+    corner-shape: inherit;
+    background: var(--glass-bg, var(--glass-smoked-bg));
+    -webkit-backdrop-filter: var(--glass-blur, var(--glass-smoked-blur));
+    backdrop-filter: var(--glass-blur, var(--glass-smoked-blur));
+    pointer-events: none;
+  }
+
+  .content {
+    min-width: 0;
+  }
+
+  .frame::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border: 1px solid var(--glass-border, var(--glass-edge));
+    border-radius: inherit;
+    corner-shape: inherit;
+    box-shadow: var(--glass-shadow, var(--shadow-floating-drop), var(--glass-bevel));
+    pointer-events: none;
+  }
+
+  .frame > *,
+  .frame::before {
+    opacity: 0;
+    transition: opacity var(--dur-press) var(--ease-exit);
+  }
+
+  .frame::after {
+    opacity: 0;
+  }
+
+  .frame:not([data-state="open"])::after {
+    transition:
+      --go var(--dur-morph) ease,
+      opacity var(--dur-press) var(--ease-exit);
+  }
+
+  .frame[data-state="open"] {
+    transform: translateY(0);
+    pointer-events: auto;
+    transition: transform var(--dur-popover) var(--ease-out);
+  }
+
+  .frame[data-state="open"] > *,
+  .frame[data-state="open"]::before {
+    opacity: 1;
+    transition: opacity var(--dur-popover) var(--ease-out);
+  }
+
+  .frame[data-state="open"]::after {
+    opacity: 1;
+    transition:
+      --go var(--dur-morph) ease,
+      opacity var(--dur-popover) var(--ease-out);
+  }
+
+  .frame[data-state="open"]:not([data-enter]),
+  .frame[data-state="open"]:not([data-enter]) > *,
+  .frame[data-state="open"]:not([data-enter])::before,
+  .frame[data-state="open"]:not([data-enter])::after {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .frame,
+    .frame[data-state="open"] {
+      transform: none;
+    }
+  }
+}
