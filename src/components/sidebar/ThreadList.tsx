@@ -1,6 +1,7 @@
 import {
   createEffect,
   createMemo,
+  createSelector,
   createSignal,
   on,
   onCleanup,
@@ -393,6 +394,10 @@ export function ThreadList(props: ThreadListProps) {
     };
   });
 
+  const isSelectedThread = createSelector<string | null, string>(() =>
+    props.draftActive ? null : props.selectedId,
+  );
+
   const peekable = (id: string) =>
     !(props.selectedId === id && !props.draftActive) && !props.pendingThreadIds?.has(id);
 
@@ -400,7 +405,7 @@ export function ThreadList(props: ThreadListProps) {
     const id = n().thread.id;
     const key = `thread:${id}`;
     const kind = () => n().effectiveStatus;
-    const active = () => !props.draftActive && props.selectedId === id;
+    const active = () => isSelectedThread(id);
     const hostLabel = () => props.hostLabelFor?.(id) ?? null;
     const name = () => threadDisplayName(n().thread);
     const titleReveal = createTitleReveal({
@@ -511,14 +516,9 @@ export function ThreadList(props: ThreadListProps) {
   };
 
   const renderDraft = (d: Accessor<ThreadListDraftItem>) => {
+    const active = createMemo(() => d().active);
     let draftEl: HTMLDivElement | undefined;
-    createEffect(
-      on(
-        () => d().active,
-        () => snapSelection(draftEl),
-        { defer: true },
-      ),
-    );
+    createEffect(on(active, () => snapSelection(draftEl), { defer: true }));
     return (
       <div
         ref={(el) => {
@@ -529,13 +529,13 @@ export function ThreadList(props: ThreadListProps) {
         data-drag-key={DRAFT_KEY}
         data-drag-source={dragSourcePhase(DRAFT_KEY)}
         data-flip-key={isDragSource(DRAFT_KEY) ? undefined : DRAFT_KEY}
-        data-thread-row-active={d().active ? "true" : undefined}
-        class={`${styles.rowWrap} ${d().active ? styles.rowWrapActive : ""}`}
+        data-thread-row-active={active() ? "true" : undefined}
+        class={`${styles.rowWrap} ${active() ? styles.rowWrapActive : ""}`}
       >
         <button
           type="button"
-          class={`${styles.item} ${d().active ? styles.itemEmphasized : ""}`}
-          aria-current={d().active ? "page" : undefined}
+          class={`${styles.item} ${active() ? styles.itemEmphasized : ""}`}
+          aria-current={active() ? "page" : undefined}
           onClick={() => props.onSelectDraft?.()}
         >
           <Show

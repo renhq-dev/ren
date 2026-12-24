@@ -19,10 +19,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const thread = (id: string, detail: string | null, shortId: string | null): QuickSwitcherItem => ({
+const thread = (
+  id: string,
+  detail: string | null,
+  shortId: string | null,
+  title = "Review",
+): QuickSwitcherItem => ({
   kind: "thread",
   key: `thread:${id}`,
-  title: "Review",
+  title,
   detail,
   keywords: [],
   threadId: id,
@@ -402,5 +407,117 @@ describe("QuickSwitcher search", () => {
     );
     expect(input.readOnly).toBe(false);
     expect(option()!.getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("resets scrollTop to 0 before DOM mutation when filtering from a scrolled position and skips scrollTop writes when already at top", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const client = {
+      fetchAgentHistory: async () => ({
+        entries: [],
+        pageInfo: { hasMore: false, nextCursor: null },
+      }),
+      listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
+      fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
+    };
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open
+          isMobile={false}
+          items={[
+            thread("a", "one", null, "Alpha"),
+            thread("b", "two", null, "Beta"),
+            thread("c", "three", null, "Gamma"),
+            thread("d", "four", null, "Delta"),
+          ]}
+          currentThreadId={null}
+          history={{
+            client: client as never,
+            onResume: async () => "",
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={() => {}}
+          onSelect={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const listbox = document.querySelector<HTMLElement>('[role="listbox"][aria-label="Results"]')!;
+    const scrollEl = listbox.parentElement!.parentElement as HTMLDivElement;
+    const optionCount = () => listbox.querySelectorAll('[role="option"]').length;
+    const hasClearButton = () =>
+      document.querySelector('button[aria-label="Clear search"]') !== null;
+    const activeText = () =>
+      document.getElementById(input.getAttribute("aria-activedescendant") ?? "")?.textContent;
+    const type = (value: string) => {
+      input.value = value;
+      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    };
+
+    let scrollPos = 0;
+    const writes: { value: number; optionsAtWrite: number; clearShownAtWrite: boolean }[] = [];
+    Object.defineProperty(scrollEl, "scrollTop", {
+      configurable: true,
+      get: () => scrollPos,
+      set: (value: number) => {
+        scrollPos = value;
+        writes.push({
+          value,
+          optionsAtWrite: optionCount(),
+          clearShownAtWrite: hasClearButton(),
+        });
+      },
+    });
+
+    scrollEl.scrollTop = 180;
+    scrollEl.dispatchEvent(new Event("scroll"));
+    writes.length = 0;
+
+    type("gamma");
+    expect(scrollEl.scrollTop).toBe(0);
+    expect(optionCount()).toBe(1);
+    expect(activeText()).toContain("Gamma");
+    expect(writes).toEqual([{ value: 0, optionsAtWrite: 4, clearShownAtWrite: false }]);
+
+    writes.length = 0;
+    type("gamm");
+    type("gam");
+    type("ga");
+    expect(writes).toEqual([]);
+    expect(activeText()).toContain("Gamma");
+
+    type("");
+    expect(optionCount()).toBe(4);
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    scrollPos = 90;
+    writes.length = 0;
+
+    type("delta");
+    expect(scrollEl.scrollTop).toBe(0);
+    expect(optionCount()).toBe(1);
+    expect(activeText()).toContain("Delta");
+    expect(writes).toEqual([{ value: 0, optionsAtWrite: 4, clearShownAtWrite: false }]);
+
+    const archivedTab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+      (t) => t.textContent === "Archived",
+    )!;
+    archivedTab.click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain("No archived threads"));
+
+    scrollEl.scrollTop = 140;
+    scrollEl.dispatchEvent(new Event("scroll"));
+    writes.length = 0;
+
+    type("old");
+    expect(scrollEl.scrollTop).toBe(0);
+    expect(hasClearButton()).toBe(true);
+    expect(writes).toEqual([{ value: 0, optionsAtWrite: 4, clearShownAtWrite: false }]);
   });
 });

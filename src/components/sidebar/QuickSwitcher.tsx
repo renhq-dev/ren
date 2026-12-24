@@ -6,6 +6,7 @@ import {
   createUniqueId,
   lazy,
   on,
+  onCleanup,
   Show,
   type Accessor,
   type JSX,
@@ -170,8 +171,15 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   let closeEl: HTMLButtonElement | undefined;
   let tabsEl: HTMLDivElement | undefined;
   let scrollEl: HTMLDivElement | undefined;
+  let scrolled = false;
   let hoverGlide: HoverGlideHandle | undefined;
   let lastPointerPos: { x: number; y: number } | null = null;
+
+  const resetScrollTop = () => {
+    if (!scrollEl || !scrolled) return;
+    scrolled = false;
+    scrollEl.scrollTop = 0;
+  };
 
   createEffect(() => {
     if (isActionLocked()) hoverGlide?.reset();
@@ -195,12 +203,15 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
 
   const resetActive = () => {
     setActiveKey(results()[0]?.key ?? null);
-    if (scrollEl && tab() === "active") scrollEl.scrollTop = 0;
+    if (tab() === "active") resetScrollTop();
   };
 
   const search = (next: string) => {
-    setQuery(next);
-    resetActive();
+    if (tab() === "active" || next.trim() !== query().trim()) resetScrollTop();
+    batch(() => {
+      setQuery(next);
+      setActiveKey(results()[0]?.key ?? null);
+    });
   };
 
   createEffect(() => {
@@ -218,8 +229,11 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     );
     if (next < 0) return;
     setActiveKey(list[next].key);
-    if (next === 0) scrollEl!.scrollTop = 0;
-    else document.getElementById(optionId(list[next].key))?.scrollIntoView({ block: "nearest" });
+    if (next === 0) resetScrollTop();
+    else {
+      scrolled = true;
+      document.getElementById(optionId(list[next].key))?.scrollIntoView({ block: "nearest" });
+    }
   };
 
   const closeManual = () => {
@@ -263,24 +277,27 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       (open) => {
         deferredClose.cancel();
         if (!open) return;
-        setHistoryActionPending(false);
-        setRestoreFocus(true);
-        lastPointerPos = null;
-        setTab("active");
-        setHistoryVisited(false);
-        search("");
+        resetScrollTop();
+        batch(() => {
+          setHistoryActionPending(false);
+          setRestoreFocus(true);
+          lastPointerPos = null;
+          setTab("active");
+          setHistoryVisited(false);
+          search("");
+        });
       },
     ),
   );
 
   const changeTab = (next: SwitcherTab) => {
     if (isActionLocked() || next === tab()) return;
+    resetScrollTop();
     batch(() => {
       setTab(next);
       if (next !== "active") setHistoryVisited(true);
       search("");
     });
-    if (scrollEl) scrollEl.scrollTop = 0;
     if (!tabsEl?.contains(document.activeElement) && !(props.isMobile && isCoarsePointer())) {
       inputEl?.focus({ preventScroll: true });
     }
@@ -315,7 +332,13 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
       const delta = e.key === "ArrowDown" ? 1 : -1;
       if (tab() === "active") moveActive(delta);
-      else historyNav()?.move(delta);
+      else {
+        const nav = historyNav();
+        if (nav) {
+          scrolled = true;
+          nav.move(delta);
+        }
+      }
     } else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       if (!isActionLocked()) activateOnEnter(e, activate);
@@ -490,6 +513,18 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       <div
         ref={(el) => {
           scrollEl = el;
+          scrolled = false;
+          const onScroll = () => {
+            scrolled = el.scrollTop > 0;
+          };
+          el.addEventListener("scroll", onScroll, { passive: true });
+          onCleanup(() => {
+            el.removeEventListener("scroll", onScroll);
+            if (scrollEl === el) {
+              scrollEl = undefined;
+              scrolled = false;
+            }
+          });
           attachScrollFade(el);
           hoverGlide = attachHoverGlide(el, {
             rows: `.${styles.row}`,
@@ -534,9 +569,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
                 register={(nav) => setHistoryNav(() => nav)}
                 onBusy={(busy, shown) => setHistoryBusy({ busy, shown })}
                 onActionPending={setHistoryActionPending}
-                scrollToTop={() => {
-                  if (scrollEl) scrollEl.scrollTop = 0;
-                }}
+                scrollToTop={resetScrollTop}
                 onPromote={promote}
               />
             </LazyBoundary>

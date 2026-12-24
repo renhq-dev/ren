@@ -1,5 +1,5 @@
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import { createSignal } from "solid-js";
+import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { buildSidebarSections } from "../../lib/sidebar/sidebar";
@@ -64,6 +64,15 @@ function mountList(
     initialState?: SidebarState;
     threads?: RenAgent[];
     creatingThreadIds?: ReadonlySet<string>;
+    selectedId?: string | null;
+    draftActive?: boolean;
+    draft?: {
+      active: boolean;
+      label: string;
+      forked?: boolean;
+      hasContent: boolean;
+      folderId?: string | null;
+    } | null;
     onNewThreadIn?: (fid: string) => void;
     onRenameFolder?: (fid: string, name: string) => void;
     onReorderFolder?: (fid: string, toIndex: number) => void;
@@ -79,13 +88,19 @@ function mountList(
   } = {},
 ) {
   const [state, setState] = createSignal<SidebarState>(o.initialState ?? DEFAULT_SIDEBAR_STATE);
+  const [selectedId, setSelectedId] = createSignal<string | null>(o.selectedId ?? null);
+  const [draftActive, setDraftActive] = createSignal(o.draftActive ?? false);
+  const [customDraft, setDraft] = createSignal(o.draft);
   const [collapsed, setCollapsed] = createSignal<Record<string, boolean>>({});
   const [collapsedSections, setCollapsedSections] = createSignal<CollapsedSections>({});
   const [draftFolderId, setDraftFolderId] = createSignal(o.draftFolderId);
-  const draft = () =>
-    draftFolderId() === undefined
+  const draft = () => {
+    const explicit = customDraft();
+    if (explicit !== undefined) return explicit;
+    return draftFolderId() === undefined
       ? null
       : { active: true, label: "New thread", hasContent: false, folderId: draftFolderId() };
+  };
   const threads = o.threads ?? [makeThread("t1", "Inbox task")];
   const sections = () => buildSidebarSections(threads, [workspace], state());
   const nodeById = () =>
@@ -108,7 +123,7 @@ function mountList(
           sections={sections()}
           nodeById={nodeById()}
           creatingThreadIds={o.creatingThreadIds}
-          selectedId={null}
+          selectedId={selectedId()}
           connState="connected"
           initialLoaded
           error={null}
@@ -121,7 +136,7 @@ function mountList(
           }
           visible
           draft={draft()}
-          draftActive={false}
+          draftActive={draftActive()}
           onMoveDraftToFolder={o.onMoveDraftToFolder}
           onSortChange={() => {}}
           onSelect={o.onSelect ?? (() => {})}
@@ -141,7 +156,15 @@ function mountList(
     ),
     host,
   );
-  return { setState, setCollapsed, setCollapsedSections, setDraftFolderId };
+  return {
+    setState,
+    setSelectedId,
+    setDraftActive,
+    setDraft,
+    setCollapsed,
+    setCollapsedSections,
+    setDraftFolderId,
+  };
 }
 
 describe("ThreadList contract", () => {
@@ -555,5 +578,72 @@ describe("ThreadList contract", () => {
     setState((s) => ({ ...s, folders: s.folders.filter((f) => f.id !== "f1") }));
     expect(document.querySelector('[data-drag-ghost="true"]')).toBeNull();
     expect(listEl().dataset.threadDragging).toBeUndefined();
+  });
+
+  it("snaps selection only on leaving and entering rows across thread and draft switches", () => {
+    let queued: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      queued.push(cb);
+      return queued.length;
+    });
+    const flushFrame = () => {
+      const batchCbs = queued;
+      queued = [];
+      for (const cb of batchCbs) cb(performance.now());
+    };
+    const threads = Array.from({ length: 10 }, (_, i) => makeThread(`t${i}`, `Thread ${i}`));
+    const { setSelectedId, setDraftActive, setDraft } = mountList({
+      threads,
+      selectedId: "t0",
+      draftActive: false,
+      draft: { active: false, label: "New thread", hasContent: true, folderId: null },
+    });
+    const snappedKeys = () =>
+      [...listEl().querySelectorAll<HTMLElement>("[data-selection-snap]")].map((el) =>
+        el.getAttribute("data-drag-key"),
+      );
+
+    rafSpy.mockClear();
+    queued = [];
+    setSelectedId("t4");
+    expect(snappedKeys()).toEqual(["thread:t0", "thread:t4"]);
+    expect(rafSpy).toHaveBeenCalledTimes(2);
+    flushFrame();
+    expect(snappedKeys()).toEqual(["thread:t0", "thread:t4"]);
+    expect(rafSpy).toHaveBeenCalledTimes(4);
+    flushFrame();
+    expect(snappedKeys()).toEqual([]);
+    expect(rafSpy).toHaveBeenCalledTimes(4);
+
+    rafSpy.mockClear();
+    queued = [];
+    batch(() => {
+      setDraftActive(true);
+      setDraft({ active: true, label: "New thread", hasContent: true, folderId: null });
+    });
+    expect(snappedKeys()).toEqual(["draft", "thread:t4"]);
+    flushFrame();
+    flushFrame();
+    expect(snappedKeys()).toEqual([]);
+    expect(rafSpy).toHaveBeenCalledTimes(4);
+
+    rafSpy.mockClear();
+    queued = [];
+    setDraft({ active: true, label: "Fork of Thread 4", hasContent: true, folderId: null });
+    expect(snappedKeys()).toEqual([]);
+    expect(rafSpy).toHaveBeenCalledTimes(0);
+
+    rafSpy.mockClear();
+    queued = [];
+    batch(() => {
+      setDraftActive(false);
+      setDraft({ active: false, label: "Fork of Thread 4", hasContent: true, folderId: null });
+      setSelectedId("t2");
+    });
+    expect(snappedKeys()).toEqual(["draft", "thread:t2"]);
+    flushFrame();
+    flushFrame();
+    expect(snappedKeys()).toEqual([]);
+    expect(rafSpy).toHaveBeenCalledTimes(4);
   });
 });
