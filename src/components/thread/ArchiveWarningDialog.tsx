@@ -101,6 +101,7 @@ function ArchiveWarningPanel(props: {
   const subject = createMemo(() => props.entry.request.name.trim());
   const groups = createMemo(() => requestGroups(props.entry.request));
   const notice = createMemo(() => props.notice);
+  const bodyLabel = createMemo(() => (notice() ? "Archive notice" : `${copy().title} warnings`));
   const slow = createDelayedPending(() => props.running);
   const [error, setError] = createSignal<string | null>(null);
   let cancelEl: HTMLButtonElement | undefined;
@@ -141,7 +142,13 @@ function ArchiveWarningPanel(props: {
         closeDisabled={props.running}
         onClose={props.onClose}
       />
-      <div ref={(el) => attachScrollFade(el)} class={styles.body}>
+      <div
+        ref={(el) => attachScrollFade(el)}
+        class={styles.body}
+        tabIndex={0}
+        role="region"
+        aria-label={bodyLabel()}
+      >
         <Show
           when={notice()}
           fallback={

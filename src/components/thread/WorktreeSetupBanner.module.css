@@ -213,6 +213,7 @@
 
 .log {
   composes: body from "../../styles/scroll.module.css";
+  composes: focusRegion from "../../styles/scroll.module.css";
   touch-action: pan-y;
   display: grid;
   grid-template-columns: minmax(0, 1fr);

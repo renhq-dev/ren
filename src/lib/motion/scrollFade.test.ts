@@ -307,4 +307,53 @@ describe("scrollFade math & attachments", () => {
     handle.stop();
     refHandle.stop();
   });
+
+  it("toggles focusable region attributes via focusLabel only while overflowing and clears on stop", () => {
+    const { flush } = stubFrames();
+    const xEl = createFakeEl({ scrollWidth: 200, clientWidth: 200 });
+    const xHandle = attachScrollFade(xEl.el as unknown as HTMLElement, {
+      axis: "x",
+      observeMutations: false,
+      focusLabel: "Scrollable table",
+    });
+    flush();
+    expect([xEl.attrs.get("tabindex"), xEl.attrs.get("role"), xEl.attrs.get("aria-label")]).toEqual(
+      [undefined, undefined, undefined],
+    );
+
+    xEl.el.scrollWidth = 480;
+    xHandle.refresh();
+    expect([xEl.attrs.get("tabindex"), xEl.attrs.get("role"), xEl.attrs.get("aria-label")]).toEqual(
+      ["0", "region", "Scrollable table"],
+    );
+
+    xEl.el.scrollWidth = 200;
+    xHandle.refresh();
+    expect([xEl.attrs.get("tabindex"), xEl.attrs.get("role"), xEl.attrs.get("aria-label")]).toEqual(
+      [undefined, undefined, undefined],
+    );
+
+    xEl.el.scrollWidth = 480;
+    xHandle.refresh();
+    xHandle.stop();
+    expect([xEl.attrs.get("tabindex"), xEl.attrs.get("role"), xEl.attrs.get("aria-label")]).toEqual(
+      [undefined, undefined, undefined],
+    );
+
+    const yEl = createFakeEl({ scrollHeight: 150, clientHeight: 200 });
+    const frame = createFakeEl();
+    const edgeHandle = attachEdgeFade(yEl.el as unknown as HTMLElement, {
+      frameEl: frame.el as unknown as HTMLElement,
+      focusLabel: "Steps",
+    });
+    flush();
+    expect(yEl.attrs.get("tabindex")).toBeUndefined();
+    yEl.el.scrollHeight = 420;
+    edgeHandle.refresh();
+    expect([yEl.attrs.get("tabindex"), yEl.attrs.get("role"), yEl.attrs.get("aria-label")]).toEqual(
+      ["0", "region", "Steps"],
+    );
+    edgeHandle.stop();
+    expect(yEl.attrs.get("tabindex")).toBeUndefined();
+  });
 });

@@ -5,6 +5,8 @@ export const MAX_ZOOM = 5;
 export const FIT_VIEW: PanState = { scale: 1, x: 0, y: 0 };
 export const DOUBLE_TAP_SCALE = 2.5;
 export const KEY_ZOOM_STEP = 1.5;
+const KEY_PAN_MIN_PX = 80;
+const KEY_PAN_VIEWPORT_RATIO = 0.15;
 const EDGE_EPSILON_PX = 0.5;
 const WHEEL_STEP = Math.exp(0.35);
 const WHEEL_PINCH_RATE = 0.01;
@@ -72,6 +74,22 @@ export interface Viewport {
 
 export function isZoomed(view: PanState): boolean {
   return view.scale > ZOOMED_EPSILON;
+}
+
+export function panByKey(view: PanState, key: string, viewport: Viewport): PanState | null {
+  if (!isZoomed(view)) return null;
+  const step = Math.max(
+    KEY_PAN_MIN_PX,
+    Math.round(Math.min(viewport.vw, viewport.vh) * KEY_PAN_VIEWPORT_RATIO),
+  );
+  let dx = 0;
+  let dy = 0;
+  if (key === "ArrowLeft") dx = step;
+  else if (key === "ArrowRight") dx = -step;
+  else if (key === "ArrowUp") dy = step;
+  else if (key === "ArrowDown") dy = -step;
+  else return null;
+  return settleView({ ...view, x: view.x + dx, y: view.y + dy }, viewport);
 }
 
 function panBounds(scale: number, { vw, vh, cw, ch }: Viewport): { maxX: number; maxY: number } {

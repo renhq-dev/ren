@@ -444,4 +444,59 @@ describe("PromptCard responses", () => {
     expect(realEnter.defaultPrevented).toBe(true);
     expect(onRespond).toHaveBeenCalledOnce();
   });
+
+  it("exposes keyboard-focusable command and plan regions ahead of the action buttons", () => {
+    const cmdReq: PromptRequest = {
+      id: "perm-cmd-scroll",
+      provider: "claude",
+      name: "Bash",
+      kind: "tool",
+      input: { command: "echo line1\necho line2" },
+      detail: { type: "shell", command: "echo line1\necho line2" },
+      actions: [
+        { id: "deny", label: "Skip", behavior: "deny", variant: "secondary" },
+        { id: "allow", label: "Allow", behavior: "allow", variant: "primary" },
+      ],
+    };
+    const [req, setReq] = createSignal<PromptRequest>(cmdReq);
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={[req()]}
+          disabled={false}
+          onRespond={async () => {}}
+        />
+      ),
+      document.body,
+    );
+    const codeRegion = document.body.querySelector<HTMLElement>(
+      'pre[role="region"][aria-label="Permission details"]',
+    )!;
+    const allowBtn = [...document.body.querySelectorAll("button")].find(
+      (b) => b.textContent === "Allow",
+    )!;
+    expect(codeRegion).not.toBeNull();
+    expect(codeRegion.tabIndex).toBe(0);
+    expect(
+      Boolean(codeRegion.compareDocumentPosition(allowBtn) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    setReq(plan);
+    const planRegion = document.body.querySelector<HTMLElement>(
+      '[role="region"][aria-label="Plan preview"]',
+    )!;
+    const implementBtn = [...document.body.querySelectorAll("button")].find(
+      (b) => b.textContent === "Implement",
+    )!;
+    expect(planRegion).not.toBeNull();
+    expect(planRegion.tabIndex).toBe(0);
+    expect(
+      Boolean(planRegion.compareDocumentPosition(implementBtn) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+  });
 });

@@ -3,7 +3,7 @@ import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-po
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import {
   EMPTY_MESSAGE_LABEL,
   formatThreadActionError,
@@ -88,15 +88,17 @@ function RewindPanel(props: RewindPanelProps) {
         onClose={() => props.onClose()}
       />
 
-      <div ref={(el) => attachScrollFade(el)} class={styles.body}>
-        <p
+      <div ref={(el) => attachScrollFade(el, { focusLabel: "Rewind details" })} class={styles.body}>
+        <div
+          ref={(el) => attachScrollFade(el, { size: SCROLL_FADE_SM })}
           class={styles.preview}
+          tabIndex={0}
+          role="region"
+          aria-label="Message to rewind"
           data-selectable="true"
-          data-tooltip={preview()}
-          data-tooltip-overflow="true"
         >
           {preview()}
-        </p>
+        </div>
 
         <Show
           when={props.target.modes.length > 1}

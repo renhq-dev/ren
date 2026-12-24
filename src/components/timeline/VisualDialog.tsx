@@ -158,7 +158,8 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
           }
           srcdoc={untrack(doc) ?? undefined}
           sandbox="allow-scripts"
-          tabIndex={0}
+          tabIndex={ready() ? 0 : -1}
+          inert={!ready()}
           style={{ height: `${height()}px` }}
           onLoad={() => {
             session.onFrameLoad();

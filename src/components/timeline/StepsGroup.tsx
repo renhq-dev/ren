@@ -483,6 +483,7 @@ function StepsList(props: StepsListProps) {
       frameEl,
       contentEl: innerEl,
       suppressEnd: stickToBottom,
+      focusLabel: "Steps",
     });
     anchor = nextAnchor;
     fade = nextFade;

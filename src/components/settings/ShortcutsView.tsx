@@ -17,7 +17,7 @@ export default function ShortcutsView() {
 
   return (
     <div class={parts.view}>
-      <SettingsScroll>
+      <SettingsScroll tabIndex={0} role="region" aria-label="Keyboard shortcuts">
         <div class={list.list}>
           <For each={SHORTCUT_GROUPS}>
             {(group) => (

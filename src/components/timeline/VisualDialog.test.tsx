@@ -42,3 +42,37 @@ it("resolves the visual's content to the host it was read from", () => {
   setTarget({ title: "Local", path: "/v/b.html", hostId: null });
   expect(contentHost()).toBeNull();
 });
+
+it("keeps an interactive iframe inert and untabbable until ready, then enables tabbing", async () => {
+  const html =
+    '<!DOCTYPE html><html><head></head><body><script>console.log("hi")</script><button>Go</button></body></html>';
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () => new Response(html, { status: 200, headers: { "content-type": "text/html" } }),
+    ),
+  );
+  dispose = render(
+    () => (
+      <VisualDialog
+        target={{ title: "Interactive", path: "/v/interactive.html", hostId: null }}
+        isMobile={false}
+        onClose={() => {}}
+      />
+    ),
+    host,
+  );
+  const iframe = await vi.waitFor(() => {
+    const el = document.querySelector<HTMLIFrameElement>('[role="dialog"] iframe');
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  expect(iframe.tabIndex).toBe(-1);
+  expect(iframe.inert).toBe(true);
+
+  iframe.dispatchEvent(new Event("load"));
+  await vi.waitFor(() => {
+    expect(iframe.tabIndex).toBe(0);
+    expect(iframe.inert).toBe(false);
+  });
+});

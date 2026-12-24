@@ -161,6 +161,17 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
   );
 }
 
+interface ReturnOrigin {
+  path: string;
+  index: number;
+}
+
+function tryFocus(el: HTMLElement | null | undefined, preventScroll = true): boolean {
+  if (!el || !el.isConnected || el.matches(":disabled") || el.closest("[inert]")) return false;
+  el.focus({ preventScroll });
+  return document.activeElement === el;
+}
+
 export function FilePreviewDialog(props: FilePreviewDialogProps) {
   preloadSoon(() => FilePreviewView.preload());
   const navigation = createMemo<PreviewNavigation | null>(
@@ -178,7 +189,75 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
     return modeOverride() ?? defaultFilePreviewMode(target);
   });
   createEffect(on(activeTarget, () => setModeOverride(null)));
+  const returnOrigins = new Map<number, ReturnOrigin>();
+  createEffect(on(navigation, () => returnOrigins.clear()));
   let bodyEl: HTMLDivElement | undefined;
+
+  const openNested = (nav: PreviewNavigation, target: FilePreviewTarget) => {
+    const level = nav.depth();
+    const selector = `[data-file-path="${CSS.escape(target.path)}"]`;
+    const links = bodyEl ? [...bodyEl.querySelectorAll<HTMLElement>(selector)] : [];
+    const active = document.activeElement;
+    const matchedIndex =
+      active instanceof HTMLElement
+        ? links.findIndex((el) => el === active || el.contains(active))
+        : -1;
+    if (links.length > 0) {
+      returnOrigins.set(level, { path: target.path, index: matchedIndex >= 0 ? matchedIndex : 0 });
+    } else {
+      returnOrigins.delete(level);
+    }
+    nav.open(target);
+  };
+
+  createEffect(
+    on(
+      () => navigation()?.depth() ?? 0,
+      (next, prev) => {
+        if (prev === undefined || next >= prev || !props.target) return;
+        for (const key of returnOrigins.keys()) {
+          if (key > next) returnOrigins.delete(key);
+        }
+        const origin = returnOrigins.get(next);
+        returnOrigins.delete(next);
+        let cancelled = false;
+        onCleanup(() => {
+          cancelled = true;
+        });
+        queueMicrotask(() => {
+          if (cancelled) return;
+          const panelEl = panel();
+          if (!panelEl || !panelEl.isConnected) return;
+          const active = document.activeElement;
+          if (
+            active instanceof HTMLElement &&
+            bodyEl?.contains(active) &&
+            active.hasAttribute("data-entry")
+          )
+            return;
+          if (origin && bodyEl) {
+            const links = [
+              ...bodyEl.querySelectorAll<HTMLElement>(
+                `[data-file-path="${CSS.escape(origin.path)}"]`,
+              ),
+            ];
+            if (tryFocus(links[origin.index] ?? links[0], false)) return;
+          }
+          if (active instanceof HTMLElement && active !== panelEl && panelEl.contains(active)) {
+            return;
+          }
+          if (tryFocus(bodyEl?.querySelector<HTMLElement>('[role="region"][tabindex="0"]'))) return;
+          if (next > 0 && tryFocus(panelEl.querySelector<HTMLElement>("[data-crumb-back]"))) return;
+          tryFocus(
+            panelEl.querySelector<HTMLElement>(
+              'button:not(:disabled):not([aria-disabled="true"]), [tabindex="0"]',
+            ),
+          );
+        });
+      },
+      { defer: true },
+    ),
+  );
   bindTrailSlide({
     host: panel,
     content: () => bodyEl,
@@ -240,7 +319,7 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
                 readFile={props.readFile}
                 listDirectory={props.listDirectory}
                 connected={props.connected}
-                onOpen={(target) => nav().open(target)}
+                onOpen={(target) => openNested(nav(), target)}
                 onOpenLightbox={props.onOpenLightbox}
                 onListing={(next) => {
                   setListing(next);

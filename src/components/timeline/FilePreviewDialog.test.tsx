@@ -684,6 +684,8 @@ describe("FilePreviewDialog markdown preview", () => {
     anchorLink.click();
     expect(window.location.hash).toBe(initialHash);
     expect(preview.scrollTop).toBe(404);
+    expect(processesHeading.tabIndex).toBe(-1);
+    expect(document.activeElement).toBe(processesHeading);
 
     const img = preview.querySelector<HTMLImageElement>('img[alt="Diagram"]')!;
     expect(img.getAttribute("src")).toBe(
@@ -698,6 +700,7 @@ describe("FilePreviewDialog markdown preview", () => {
     const fileLink = preview.querySelector<HTMLButtonElement>(
       'button.ren-file-link[data-file-path="/Users/me/ren/docs/DESIGN_SYSTEM.md"]',
     )!;
+    fileLink.focus();
     fileLink.click();
     await vi.waitFor(() =>
       expect(document.querySelector('[aria-label="DESIGN_SYSTEM.md preview"]')).not.toBeNull(),
@@ -706,6 +709,7 @@ describe("FilePreviewDialog markdown preview", () => {
       ...document.querySelectorAll<HTMLButtonElement>('nav[aria-label="Breadcrumb"] button'),
     ];
     expect(crumbs.map((el) => el.textContent)).toEqual(["ARCHITECTURE.md"]);
+    await vi.waitFor(() => expect(document.activeElement).toBe(crumbs[0]));
 
     document.activeElement!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
@@ -714,6 +718,27 @@ describe("FilePreviewDialog markdown preview", () => {
       expect(document.querySelector('[aria-label="ARCHITECTURE.md preview"]')).not.toBeNull(),
     );
     expect(onClose).not.toHaveBeenCalled();
+    const restoredLink = document.querySelector<HTMLButtonElement>(
+      'button.ren-file-link[data-file-path="/Users/me/ren/docs/DESIGN_SYSTEM.md"]',
+    )!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(restoredLink));
+
+    restoredLink.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="DESIGN_SYSTEM.md preview"]')).not.toBeNull(),
+    );
+    const backCrumb = document.querySelector<HTMLButtonElement>(
+      'nav[aria-label="Breadcrumb"] button',
+    )!;
+    backCrumb.focus();
+    backCrumb.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="ARCHITECTURE.md preview"]')).not.toBeNull(),
+    );
+    const restoredAfterCrumb = document.querySelector<HTMLButtonElement>(
+      'button.ren-file-link[data-file-path="/Users/me/ren/docs/DESIGN_SYSTEM.md"]',
+    )!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(restoredAfterCrumb));
   });
 
   it("hydrates remote relative images via readFile and never emits /local-image on remote hosts", async () => {

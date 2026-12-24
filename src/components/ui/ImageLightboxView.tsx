@@ -1,5 +1,7 @@
 import { createEffect, createMemo, createSignal, mapArray, Show, untrack } from "solid-js";
 import { Portal } from "solid-js/web";
+import ChevronLeft from "lucide-solid/icons/chevron-left";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import Download from "lucide-solid/icons/download";
 import FileQuestion from "lucide-solid/icons/file-question-mark";
 import X from "lucide-solid/icons/x";
@@ -109,10 +111,11 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
     onClose: ctrl.requestClose,
   });
 
+  const hasGallery = createMemo(() => ctrl.activeItems().length > 1);
+  const canPrev = createMemo(() => ctrl.activeIndex() > 0);
+  const canNext = createMemo(() => ctrl.activeIndex() < ctrl.activeItems().length - 1);
   const position = createMemo(() =>
-    ctrl.activeItems().length > 1
-      ? `${ctrl.activeIndex() + 1} / ${ctrl.activeItems().length}`
-      : null,
+    hasGallery() ? `${ctrl.activeIndex() + 1} / ${ctrl.activeItems().length}` : null,
   );
 
   return (
@@ -253,6 +256,41 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                 <X size={18} strokeWidth={2} />
               </Button>
             </div>
+
+            <Show when={hasGallery()}>
+              <div ref={ctrl.setNavEl} class={styles.nav}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  icon
+                  size="lg"
+                  ref={glassSheen}
+                  class={styles.actionBtn}
+                  style={{ "--button-lg": "40px" }}
+                  disabled={!canPrev()}
+                  onClick={() => ctrl.stepSlide(-1)}
+                  aria-label="Previous image"
+                  data-tooltip="Previous image"
+                >
+                  <ChevronLeft size={18} strokeWidth={2} />
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  icon
+                  size="lg"
+                  ref={glassSheen}
+                  class={styles.actionBtn}
+                  style={{ "--button-lg": "40px" }}
+                  disabled={!canNext()}
+                  onClick={() => ctrl.stepSlide(1)}
+                  aria-label="Next image"
+                  data-tooltip="Next image"
+                >
+                  <ChevronRight size={18} strokeWidth={2} />
+                </Button>
+              </div>
+            </Show>
 
             <div
               ref={ctrl.bindStage}

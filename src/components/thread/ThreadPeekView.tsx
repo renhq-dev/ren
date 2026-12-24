@@ -97,6 +97,10 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
     () => props.threadId,
   );
   const promptEmpty = createMemo(() => promptPresence.value() === null && !respondError());
+  const peekScrollLabel = createMemo(() => {
+    const title = live()?.title?.trim();
+    return title ? `Messages in ${title}` : "Thread messages";
+  });
   const [atBottom, setAtBottom] = createSignal(true);
   let transcriptEl!: HTMLDivElement;
 
@@ -142,6 +146,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                 <HarnessScopeContext.Provider value={props.scope}>
                   <Timeline
                     embedded
+                    scrollLabel={peekScrollLabel()}
                     client={props.scope.client()}
                     clientEpoch={props.scope.epoch()}
                     threadId={props.threadId}

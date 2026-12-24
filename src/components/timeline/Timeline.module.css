@@ -31,6 +31,7 @@
 
 .scroll {
   composes: body from "../../styles/scroll.module.css";
+  composes: focusRegion from "../../styles/scroll.module.css";
   --timeline-pad-top: calc(var(--space-4) + var(--bar-inset, 0px));
   position: relative;
   isolation: isolate;
@@ -38,6 +39,8 @@
   overflow-anchor: none;
   touch-action: pan-y;
   padding: var(--timeline-pad-top) var(--space-5) 0;
+  scroll-padding-top: var(--timeline-scroll-pad-top, var(--timeline-pad-top));
+  scroll-padding-bottom: var(--timeline-scroll-pad-bottom, 0px);
 }
 
 .scroll[data-search-pad] {

@@ -170,10 +170,42 @@
   transition: opacity var(--dur-press) var(--ease-exit);
 }
 
-.overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"]) .openError {
+.overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"]) .openError,
+.overlay[data-state="open"]:not([data-swiping="true"]) .openError:has(:focus-visible) {
   opacity: 1;
   pointer-events: auto;
   transition: opacity var(--dur-popover) var(--ease-out);
+}
+
+.nav {
+  position: absolute;
+  top: 50%;
+  left: max(var(--space-4), env(safe-area-inset-left, 0px));
+  right: max(var(--space-4), env(safe-area-inset-right, 0px));
+  transform: translateY(-50%);
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-press) var(--ease-exit);
+}
+
+.overlay[data-state="open"] .nav {
+  opacity: 1;
+  transition: opacity var(--dur-popover) var(--ease-out);
+}
+
+.overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"]) .nav > *,
+.overlay[data-state="open"]:not([data-swiping="true"]) .nav:has(:focus-visible) > * {
+  pointer-events: auto;
+}
+
+.overlay[data-chrome="hidden"] .nav:not(:has(:focus-visible)),
+.overlay[data-swiping="true"] .nav {
+  opacity: 0;
+  transition: opacity var(--dur-press) var(--ease-exit);
 }
 
 .fileState {
@@ -335,6 +367,11 @@
   }
 
   .openError {
+    right: max(var(--space-3), env(safe-area-inset-right, 0px));
+  }
+
+  .nav {
+    left: max(var(--space-3), env(safe-area-inset-left, 0px));
     right: max(var(--space-3), env(safe-area-inset-right, 0px));
   }
 

@@ -135,6 +135,7 @@ interface TimelineProps {
   onSignInHarness?: (harnessId: string, opener: HTMLElement) => void;
   canSignInHarness?: (harnessId: string) => boolean;
   embedded?: boolean;
+  scrollLabel?: string;
   stage?: StageGate;
   offstage?: boolean;
   tail?: (threadId: string, items: () => readonly TimelineItem[]) => JSX.Element;
@@ -529,6 +530,14 @@ export function Timeline(props: TimelineProps) {
     if (embedded) return undefined;
     return props.searchOpen ? "calc(var(--bar-inset, 0px) + 52px)" : "var(--bar-inset, 0px)";
   });
+  const scrollLabel = createMemo(() => props.scrollLabel ?? "Thread messages");
+  const scrollPaddingTop = createMemo(() =>
+    embedded
+      ? "var(--space-4)"
+      : props.searchOpen
+        ? "calc(var(--space-4) + var(--bar-inset, 0px) + 52px)"
+        : "calc(var(--space-4) + var(--bar-inset, 0px))",
+  );
   const timelineClearance = createMemo(() =>
     embedded
       ? props.bottomInset > 0
@@ -673,6 +682,13 @@ export function Timeline(props: TimelineProps) {
 
       <div
         class={`${styles.scroll} ${!viewport.stickToBottom() ? styles.scrollAnchored : ""}`}
+        style={{
+          "--timeline-scroll-pad-top": scrollPaddingTop(),
+          "--timeline-scroll-pad-bottom": timelineClearance(),
+        }}
+        tabIndex={0}
+        role="region"
+        aria-label={scrollLabel()}
         data-timeline-scroll=""
         ref={(el) => {
           scrollEl = el;

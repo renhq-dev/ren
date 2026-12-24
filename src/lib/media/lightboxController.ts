@@ -52,6 +52,7 @@ import {
   isSettled,
   isZoomed,
   KEY_ZOOM_STEP,
+  panByKey,
   pinchZoomElastic,
   pinchZoomFromStart,
   planPanRelease,
@@ -219,7 +220,6 @@ export function createLightboxController(input: LightboxControllerInput) {
   let backdropEl: HTMLDivElement | undefined;
   let stageEl: HTMLDivElement | undefined;
   let trackEl: HTMLDivElement | undefined;
-  let actionsEl: HTMLDivElement | undefined;
 
   const slideImgs = new Map<number, HTMLImageElement>();
   const slideNaturals = new Map<number, Size>();
@@ -1228,8 +1228,12 @@ export function createLightboxController(input: LightboxControllerInput) {
     tapTimer = setTimeout(() => {
       tapTimer = undefined;
       const hide = !untrack(chromeHidden);
-      if (hide && actionsEl?.contains(document.activeElement))
-        overlayEl?.focus({ preventScroll: true });
+      if (
+        hide &&
+        document.activeElement !== overlayEl &&
+        overlayEl?.contains(document.activeElement)
+      )
+        overlayEl.focus({ preventScroll: true });
       setChromeHidden(hide);
     }, DOUBLE_TAP_MS);
     if (!flight.isRunning()) settle();
@@ -1346,6 +1350,11 @@ export function createLightboxController(input: LightboxControllerInput) {
     });
   };
 
+  const stepSlide = (delta: -1 | 1) => {
+    if (untrack(closing) || !canChangeSlide()) return;
+    jumpToSlide(untrack(activeIndex) + delta);
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || untrack(closing)) return;
     const target = e.target as HTMLElement | null;
@@ -1355,13 +1364,34 @@ export function createLightboxController(input: LightboxControllerInput) {
       if (!e.repeat) requestClose();
       return;
     }
+    if (
+      !e.shiftKey &&
+      !revealPending() &&
+      (e.key === "ArrowLeft" ||
+        e.key === "ArrowRight" ||
+        e.key === "ArrowUp" ||
+        e.key === "ArrowDown")
+    ) {
+      const targetView = untrack(view);
+      if (isZoomed(pose) || isZoomed(targetView)) {
+        const stopped = stopMotion();
+        const base = isZoomed(stopped) ? stopped : targetView;
+        const next = panByKey(base, e.key, viewport());
+        if (next) {
+          e.preventDefault();
+          restoreBackdrop();
+          commitView(next);
+          return;
+        }
+      }
+    }
     if (!canChangeSlide()) return;
-    if (e.key === "ArrowLeft" && activeItems().length > 1) {
+    if (!e.shiftKey && e.key === "ArrowLeft" && activeItems().length > 1) {
       e.preventDefault();
       jumpToSlide(untrack(activeIndex) - 1);
       return;
     }
-    if (e.key === "ArrowRight" && activeItems().length > 1) {
+    if (!e.shiftKey && e.key === "ArrowRight" && activeItems().length > 1) {
       e.preventDefault();
       jumpToSlide(untrack(activeIndex) + 1);
       return;
@@ -1388,6 +1418,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     awaitingFile,
     holdsPage,
     requestClose,
+    stepSlide,
     overlayRef: () => overlayEl,
     setOverlayEl: (el: HTMLDivElement) => {
       overlayEl = el;
@@ -1399,7 +1430,9 @@ export function createLightboxController(input: LightboxControllerInput) {
       trackEl = el;
     },
     setActionsEl: (el: HTMLDivElement) => {
-      actionsEl = el;
+      el.addEventListener("pointerdown", () => setChromeHidden(false));
+    },
+    setNavEl: (el: HTMLDivElement) => {
       el.addEventListener("pointerdown", () => setChromeHidden(false));
     },
     bindStage,

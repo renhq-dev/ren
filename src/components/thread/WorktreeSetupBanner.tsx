@@ -87,6 +87,9 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
         }}
         id={logId}
         class={`${styles.log} ${options.logClass}`}
+        tabIndex={0}
+        role="region"
+        aria-label="Setup log"
         data-selectable="true"
       >
         {renderCommands(() => state().commands)}

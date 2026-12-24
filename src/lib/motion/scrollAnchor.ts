@@ -1,3 +1,5 @@
+import { isImeKeyEvent } from "../interaction/keyGuards";
+import { topModalPanel } from "../interaction/overlay";
 import { prefersReducedMotion, Spring, type SpringPreset, type SpringRest } from "./spring";
 
 type ScrollMode = "follow" | "reading";
@@ -11,7 +13,6 @@ interface ScrollMetrics {
 interface BottomAnchorOptions {
   scrollEl: HTMLElement;
   contentEl: HTMLElement;
-  pageScroller?: boolean;
   isEnabled?: () => boolean;
   onChange: (stuck: boolean, distance: number, pill: boolean) => void;
 }
@@ -88,13 +89,18 @@ export function resolveScrollBehavior(
   return Math.abs(distance) <= clientHeight * SMOOTH_SCROLL_MAX_VIEWPORTS ? "smooth" : "instant";
 }
 
-export function isScrollUpKey(e: Pick<KeyboardEvent, "key" | "shiftKey">): boolean {
-  return (
-    e.key === "ArrowUp" || e.key === "PageUp" || e.key === "Home" || (e.key === " " && e.shiftKey)
-  );
+type ScrollKeyEvent = Pick<KeyboardEvent, "key" | "shiftKey"> &
+  Partial<Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "altKey">>;
+
+export function isScrollUpKey(e: ScrollKeyEvent): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (e.shiftKey) return e.key === " ";
+  return e.key === "ArrowUp" || e.key === "PageUp" || e.key === "Home";
 }
 
-export function isScrollKey(e: Pick<KeyboardEvent, "key" | "shiftKey">): boolean {
+export function isScrollKey(e: ScrollKeyEvent): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (e.shiftKey) return e.key === " ";
   return (
     isScrollUpKey(e) ||
     e.key === "ArrowDown" ||
@@ -182,7 +188,7 @@ function nestedScrollerConsumes(
 }
 
 export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
-  const { scrollEl, contentEl, pageScroller = false, isEnabled = () => true, onChange } = options;
+  const { scrollEl, contentEl, isEnabled = () => true, onChange } = options;
 
   let mode: ScrollMode = "follow";
   let lastScrollTop = scrollEl.scrollTop;
@@ -520,19 +526,29 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     }
   };
 
+  const isEditableOrigin = (node: HTMLElement | null): boolean =>
+    Boolean(
+      node &&
+      (node.tagName === "INPUT" ||
+        node.tagName === "TEXTAREA" ||
+        node.tagName === "SELECT" ||
+        node.isContentEditable),
+    );
+
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.defaultPrevented) return;
+    if (e.defaultPrevented || isImeKeyEvent(e)) return;
+    const modal = topModalPanel();
+    if (modal && typeof modal.contains === "function" && !modal.contains(scrollEl)) return;
     const target = e.target as HTMLElement | null;
-    if (
-      target?.tagName === "INPUT" ||
-      target?.tagName === "TEXTAREA" ||
-      target?.tagName === "SELECT" ||
-      target?.isContentEditable
-    )
-      return;
+    const origin = (
+      typeof e.composedPath === "function" ? (e.composedPath()[0] ?? target) : target
+    ) as HTMLElement | null;
+    if (isEditableOrigin(origin) || isEditableOrigin(target)) return;
     if (
       !isScrollKey(e) ||
-      (e.key === " " && e.target instanceof Element && e.target.closest(SPACE_CONTROLS))
+      (e.key === " " &&
+        ((origin instanceof Element && origin.closest(SPACE_CONTROLS)) ||
+          (target instanceof Element && target.closest(SPACE_CONTROLS))))
     )
       return;
     if (nestedScrollerConsumes(e.target, scrollEl, isScrollUpKey(e) ? -1 : 1)) return;
@@ -593,11 +609,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", onVisibility, passive);
   }
-  (pageScroller ? window : scrollEl).addEventListener(
-    "keydown",
-    onKeyDown as EventListener,
-    passive,
-  );
+  scrollEl.addEventListener("keydown", onKeyDown as EventListener, passive);
   scrollEl.addEventListener("scroll", onScroll, passive);
   scrollEl.addEventListener("scrollend", onScrollEnd, passive);
 

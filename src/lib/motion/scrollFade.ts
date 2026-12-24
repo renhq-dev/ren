@@ -20,6 +20,7 @@ interface ScrollFadeOptions {
   contentEl?: HTMLElement | null;
   observeMutations?: boolean;
   readMetrics?: () => ScrollFadeMetrics | null;
+  focusLabel?: string;
 }
 
 export const SCROLL_FADE_SM = 16;
@@ -185,19 +186,45 @@ function observeScroll(
   return { update: schedule, refresh: update, stop };
 }
 
+function clearOverflowFocus(el: HTMLElement): void {
+  el.removeAttribute("tabindex");
+  el.removeAttribute("role");
+  el.removeAttribute("aria-label");
+}
+
+function applyOverflowFocus(el: HTMLElement, overflows: boolean, label: string): void {
+  if (!overflows) {
+    clearOverflowFocus(el);
+    return;
+  }
+  if (el.getAttribute("tabindex") !== "0") el.setAttribute("tabindex", "0");
+  if (el.getAttribute("role") !== "region") el.setAttribute("role", "region");
+  if (el.getAttribute("aria-label") !== label) el.setAttribute("aria-label", label);
+}
+
 export function attachScrollFade(
   el: HTMLElement,
   options: ScrollFadeOptions = {},
 ): ScrollFadeHandle {
   const axis: ScrollFadeAxis = options.axis ?? "y";
   const maxFadePx = options.size ?? SCROLL_FADE_MD;
-  const { readMetrics } = options;
+  const { readMetrics, focusLabel } = options;
   let last: ScrollFadeState | null = null;
+  let lastOverflows: boolean | null = null;
   return observeScroll(el, {
     contentEl: options.contentEl,
     mutations: options.observeMutations ?? true,
     update: () => {
-      const next = computeScrollFade(readMetrics?.() ?? readAxisMetrics(el, axis), maxFadePx);
+      const metrics = readMetrics?.() ?? readAxisMetrics(el, axis);
+      if (focusLabel) {
+        const overflows =
+          metrics.clientSize > 0 && metrics.scrollSize - metrics.clientSize > EDGE_EPSILON;
+        if (lastOverflows !== overflows) {
+          lastOverflows = overflows;
+          applyOverflowFocus(el, overflows, focusLabel);
+        }
+      }
+      const next = computeScrollFade(metrics, maxFadePx);
       if (
         last &&
         last.active === next.active &&
@@ -209,7 +236,13 @@ export function attachScrollFade(
       last = next;
       applyScrollFadeStyles(el, axis, next);
     },
-    clear: () => clearScrollFadeStyles(el),
+    clear: () => {
+      clearScrollFadeStyles(el);
+      if (focusLabel) {
+        lastOverflows = null;
+        clearOverflowFocus(el);
+      }
+    },
   });
 }
 
@@ -228,6 +261,7 @@ interface EdgeFadeOptions {
   contentEl?: HTMLElement | null;
   suppressStart?: () => boolean;
   suppressEnd?: () => boolean;
+  focusLabel?: string;
 }
 
 export function computeEdgeFade(
@@ -251,11 +285,21 @@ function toggleFadeAttr(el: HTMLElement, name: string, on: boolean): void {
 }
 
 export function attachEdgeFade(scrollEl: HTMLElement, options: EdgeFadeOptions): ScrollFadeHandle {
-  const { frameEl, contentEl, suppressStart, suppressEnd } = options;
+  const { frameEl, contentEl, suppressStart, suppressEnd, focusLabel } = options;
+  let lastOverflows: boolean | null = null;
   const handle = observeScroll(scrollEl, {
     contentEl,
     update: () => {
-      const next = computeEdgeFade(readAxisMetrics(scrollEl, "y"), {
+      const metrics = readAxisMetrics(scrollEl, "y");
+      if (focusLabel) {
+        const overflows =
+          metrics.clientSize > 0 && metrics.scrollSize - metrics.clientSize > EDGE_EPSILON;
+        if (lastOverflows !== overflows) {
+          lastOverflows = overflows;
+          applyOverflowFocus(scrollEl, overflows, focusLabel);
+        }
+      }
+      const next = computeEdgeFade(metrics, {
         start: suppressStart?.() ?? false,
         end: suppressEnd?.() ?? false,
       });
@@ -265,6 +309,10 @@ export function attachEdgeFade(scrollEl: HTMLElement, options: EdgeFadeOptions):
     clear: () => {
       frameEl.removeAttribute("data-fade-start");
       frameEl.removeAttribute("data-fade-end");
+      if (focusLabel) {
+        lastOverflows = null;
+        clearOverflowFocus(scrollEl);
+      }
     },
   });
   if (getOwner() && (suppressStart || suppressEnd)) {

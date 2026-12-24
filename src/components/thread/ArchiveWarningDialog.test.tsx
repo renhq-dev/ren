@@ -85,6 +85,17 @@ describe("ArchiveWarningDialog", () => {
     expect(text).toContain("+7");
     expect(text).toContain("Open pull request.");
     expect(text).toContain("PR guard");
+    const warningsRegion = dialog()!.querySelector<HTMLElement>(
+      '[role="region"][aria-label="Archive worktree warnings"]',
+    )!;
+    expect(warningsRegion).not.toBeNull();
+    expect(warningsRegion.tabIndex).toBe(0);
+    expect(
+      Boolean(
+        warningsRegion.compareDocumentPosition(button("Cancel")!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
     expect(document.activeElement).toBe(button("Cancel"));
     expect(proceed).not.toHaveBeenCalled();
 

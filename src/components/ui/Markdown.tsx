@@ -52,7 +52,7 @@ interface MarkdownProps {
   connected?: boolean;
 }
 
-const FADE_ATTRS = ["style", "data-scroll-fade"];
+const FADE_ATTRS = ["style", "data-scroll-fade", "tabindex", "role", "aria-label"];
 
 function inlineReserveStyle(dims: ImageDims | null): Record<string, string> | undefined {
   if (!dims) return undefined;
@@ -374,6 +374,7 @@ function createTableFades(root: HTMLElement) {
           size: SCROLL_FADE_SM,
           contentEl: wrap.querySelector("table"),
           observeMutations: false,
+          focusLabel: "Scrollable table",
         }),
       );
       if (fade) fades.set(wrap, fade);

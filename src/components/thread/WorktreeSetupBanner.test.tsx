@@ -110,6 +110,9 @@ describe("WorktreeSetupBanner", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     toggle.click();
     expect(button("Hide setup log")!.getAttribute("aria-expanded")).toBe("true");
+    const logRegion = card.querySelector<HTMLElement>('[role="region"][aria-label="Setup log"]')!;
+    expect(logRegion).not.toBeNull();
+    expect(logRegion.tabIndex).toBe(0);
     expect(card.textContent).toContain("ERR_PNPM_LOCKFILE");
 
     button("Rerun setup")!.click();

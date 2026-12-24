@@ -43,6 +43,18 @@
   overflow: hidden;
 }
 
+.transcript:has([data-timeline-scroll]:focus-visible)::before {
+  top: 2px;
+  left: 2px;
+  right: 2px;
+}
+
+.transcript:has([data-timeline-scroll]:focus-visible)::after {
+  bottom: 2px;
+  left: 2px;
+  right: 2px;
+}
+
 .transcript[data-safe-bottom] {
   --timeline-tail-gap: 40px;
   --peek-safe-bottom: var(--reading-safe-bottom);

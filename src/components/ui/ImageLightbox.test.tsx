@@ -570,4 +570,92 @@ describe("ImageLightbox gestures", () => {
     pinch("gesturechange", 0.5);
     expect(parseTransform(img.style.transform).scale).toBe(1);
   });
+
+  it("pans with arrow keys when zoomed, resets with 0, and exposes prev/next gallery controls", () => {
+    const items: LightboxImage[] = [
+      { src: "https://example.test/one.png", alt: "One" },
+      { src: "https://example.test/two.png", alt: "Two" },
+    ];
+    let currentIndex: number | null = 0;
+    const [index, setIndex] = createSignal<number | null>(0);
+    const updateIndex = (next: number | null) => {
+      currentIndex = next;
+      setIndex(next);
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => (
+        <ImageLightboxView
+          image={index() === null ? null : items[index()!]}
+          items={items}
+          index={index() ?? 0}
+          onIndexChange={updateIndex}
+          onClose={() => updateIndex(null)}
+        />
+      ),
+      host,
+    );
+
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="One"]')!;
+    const img = () => dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
+    const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+    stubViewportSize(stage, img(), 400, 600);
+
+    const prevBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Previous image"]')!;
+    const nextBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Next image"]')!;
+    expect(prevBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(nextBtn.getAttribute("aria-disabled")).toBeNull();
+
+    const press = (key: string) =>
+      dialog.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
+    press("+");
+    expect(parseTransform(img().style.transform).scale).toBeCloseTo(1.5, 4);
+
+    press("ArrowRight");
+    expect(currentIndex).toBe(0);
+    expect(parseTransform(img().style.transform).x).toBeCloseTo(-80, 1);
+
+    press("ArrowRight");
+    expect(parseTransform(img().style.transform).x).toBeCloseTo(-100, 1);
+
+    press("ArrowDown");
+    expect(parseTransform(img().style.transform).y).toBeCloseTo(-80, 1);
+
+    press("ArrowUp");
+    expect(parseTransform(img().style.transform).y).toBeCloseTo(0, 1);
+
+    nextBtn.focus();
+    nextBtn.click();
+    expect(currentIndex).toBe(1);
+    expect(dialog.getAttribute("aria-label")).toBe("Two");
+    expect(parseTransform(img().style.transform).scale).toBeCloseTo(1, 4);
+    expect(prevBtn.getAttribute("aria-disabled")).toBeNull();
+    expect(nextBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(nextBtn);
+
+    press("ArrowLeft");
+    expect(currentIndex).toBe(0);
+    expect(dialog.getAttribute("aria-label")).toBe("One");
+
+    press("+");
+    expect(parseTransform(img().style.transform).scale).toBeCloseTo(1.5, 4);
+    press("0");
+    expect(parseTransform(img().style.transform).scale).toBeCloseTo(1, 4);
+  });
+
+  it("omits prev/next gallery buttons for a single image", () => {
+    const [image, setImage] = createSignal<LightboxImage | null>(null);
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+      host,
+    );
+    setImage({ src: "https://example.test/solo.png", alt: "Solo" });
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Solo"]')!;
+    expect(dialog.querySelector('button[aria-label="Previous image"]')).toBeNull();
+    expect(dialog.querySelector('button[aria-label="Next image"]')).toBeNull();
+  });
 });

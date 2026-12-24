@@ -177,7 +177,14 @@ function PromptBody(props: PromptBodyProps) {
                 <Show when={summary().body}>
                   {(body) => (
                     <div class={styles.codeFrame}>
-                      <pre ref={attachScrollFade} class={styles.code} data-selectable="true">
+                      <pre
+                        ref={attachScrollFade}
+                        class={styles.code}
+                        tabIndex={0}
+                        role="region"
+                        aria-label="Permission details"
+                        data-selectable="true"
+                      >
                         {body()}
                       </pre>
                     </div>
@@ -186,7 +193,14 @@ function PromptBody(props: PromptBodyProps) {
               }
             >
               {(text) => (
-                <div ref={attachScrollFade} class={styles.plan} data-selectable="true">
+                <div
+                  ref={attachScrollFade}
+                  class={styles.plan}
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Plan preview"
+                  data-selectable="true"
+                >
                   <Markdown text={text()} hostId={props.hostId} readFile={props.readFile} />
                 </div>
               )}
@@ -194,7 +208,12 @@ function PromptBody(props: PromptBodyProps) {
             <Show when={alwaysScope()}>
               {(scope) => (
                 <div
-                  ref={(el) => attachScrollFade(el, { observeMutations: false })}
+                  ref={(el) =>
+                    attachScrollFade(el, {
+                      observeMutations: false,
+                      focusLabel: "Always allow scope",
+                    })
+                  }
                   class={styles.scope}
                   data-selectable="true"
                 >

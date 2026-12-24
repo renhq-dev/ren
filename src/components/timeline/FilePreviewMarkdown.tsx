@@ -60,6 +60,11 @@ function scrollToHeading(scroller: HTMLElement, heading: HTMLElement) {
   scroller.scrollTop = Math.max(0, Math.round(offset - HEADING_SCROLL_OFFSET_PX));
 }
 
+function focusHeading(heading: HTMLElement) {
+  if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+}
+
 export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
   const doc = createMemo(() =>
     renderMarkdownDocument(props.text, {
@@ -147,7 +152,10 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
         e.preventDefault();
         e.stopPropagation();
         const heading = scroller ? findHeadingElement(scroller, href) : null;
-        if (heading && scroller) scrollToHeading(scroller, heading);
+        if (heading && scroller) {
+          scrollToHeading(scroller, heading);
+          focusHeading(heading);
+        }
         return;
       }
       if (opensLinksOutside() && /^https?:\/\//i.test(href)) {

@@ -69,7 +69,6 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     anchor = bindBottomAnchor({
       scrollEl: options.scrollEl(),
       contentEl: options.columnEl(),
-      pageScroller: !options.embedded,
       isEnabled: options.ready,
       onChange: (stuck, _distance, pill) => {
         batch(() => {

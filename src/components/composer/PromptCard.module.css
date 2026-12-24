@@ -104,9 +104,11 @@
 }
 
 .code {
+  composes: focusRegion from "../../styles/scroll.module.css";
   min-height: 0;
   margin: 0;
   padding: var(--pad-compact-y) var(--pad-compact-x);
+  border-radius: inherit;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   letter-spacing: 0;
@@ -116,6 +118,7 @@
 }
 
 .plan {
+  composes: focusRegion from "../../styles/scroll.module.css";
   min-height: calc(var(--text-sm) * var(--text-sm-leading) + 10px);
   padding: 10px var(--pad-surface-x) 0;
 }
@@ -126,6 +129,7 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: 10px var(--pad-popover-frame) 2px;
+  scroll-padding-block: var(--space-2);
 }
 
 .question {
@@ -164,9 +168,12 @@
 }
 
 .scope {
+  composes: focusRegion from "../../styles/scroll.module.css";
   flex-shrink: 0;
   max-height: 4lh;
-  margin: var(--space-2) var(--pad-surface-x) 0;
+  margin: var(--space-2) calc(var(--pad-surface-x) - 4px) 0;
+  padding: 2px 4px;
+  border-radius: var(--radius-xs);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;

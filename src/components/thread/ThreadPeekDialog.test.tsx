@@ -201,6 +201,12 @@ describe("ThreadPeekDialog", () => {
     const t = await openPeek(liveThread(), { canOpen: true, onOpen });
     const closeBtn = t.dialog.querySelector<HTMLButtonElement>('button[aria-label="Close peek"]')!;
     const desktopBtn = openButton(t.dialog)!;
+    const scroller = t.body.querySelector<HTMLElement>("[data-timeline-scroll]")!;
+    expect([
+      scroller.tabIndex,
+      scroller.getAttribute("role"),
+      scroller.getAttribute("aria-label"),
+    ]).toEqual([0, "region", "Messages in Live peek thread"]);
     expect(openButton(t.body)).toBeNull();
     expect(t.dialog.textContent).not.toContain("Open thread to reply");
     expect(desktopBtn.textContent?.trim()).toBe("Open thread");

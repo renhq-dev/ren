@@ -1,4 +1,6 @@
+import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { bindOverlay } from "../interaction/overlay";
 import { stubFrames } from "../../test/domStubs";
 import {
   bindBottomAnchor,
@@ -34,7 +36,6 @@ function makeHarness(
     scrollHeight?: number;
     clientHeight?: number;
     scrollTop?: number;
-    pageScroller?: boolean;
   } = {},
 ) {
   let scrollHeight = opts.scrollHeight ?? 2000;
@@ -102,7 +103,6 @@ function makeHarness(
   const anchor = bindBottomAnchor({
     scrollEl: scrollEl as unknown as HTMLElement,
     contentEl: {} as HTMLElement,
-    pageScroller: opts.pageScroller,
     isEnabled: () => true,
     onChange: (stuck, distance, pill) => changes.push({ stuck, distance, pill }),
   });
@@ -163,8 +163,13 @@ describe("scrollAnchor", () => {
     expect([
       isScrollUpKey({ key: " ", shiftKey: true }),
       isScrollUpKey({ key: " ", shiftKey: false }),
+      isScrollUpKey({ key: "ArrowUp", shiftKey: true }),
+      isScrollUpKey({ key: "PageUp", shiftKey: false, metaKey: true }),
+      isScrollUpKey({ key: "Home", shiftKey: false, ctrlKey: true }),
+      isScrollUpKey({ key: "PageUp", shiftKey: false, altKey: true }),
       isScrollKey({ key: "End", shiftKey: false }),
-    ]).toEqual([true, false, true]);
+      isScrollKey({ key: "ArrowDown", shiftKey: true }),
+    ]).toEqual([true, false, false, false, false, false, true, false]);
     expect([
       opensPrompt({ threadId: "a", open: false }, { threadId: "a", open: true }),
       opensPrompt({ threadId: "a", open: false }, { threadId: "b", open: true }),
@@ -387,6 +392,16 @@ describe("scrollAnchor", () => {
       };
       h.scrollEl.emit("wheel", { deltaY: -80, target: nested });
       expect(h.anchor.mode()).toBe("follow");
+      h.scrollEl.emit("keydown", { key: "PageUp", shiftKey: false, target: nested });
+      expect(h.anchor.mode()).toBe("follow");
+      nested.scrollTop = 0;
+      h.scrollEl.emit("keydown", { key: "PageUp", shiftKey: false, target: nested });
+      expect(h.anchor.mode()).toBe("reading");
+
+      h.anchor.stick();
+      nested.scrollTop = 100;
+      h.scrollEl.emit("wheel", { deltaY: -80, target: nested });
+      expect(h.anchor.mode()).toBe("follow");
       nested.scrollTop = 0;
       h.scrollEl.emit("wheel", { deltaY: -80, target: nested });
       expect(h.anchor.mode()).toBe("reading");
@@ -395,6 +410,67 @@ describe("scrollAnchor", () => {
         delete (globalThis as { getComputedStyle?: unknown }).getComputedStyle;
       else vi.stubGlobal("getComputedStyle", prev);
     }
+  });
+
+  it("ignores external window keys, modified keys, and events behind an open modal while honoring keys inside its own modal or region", () => {
+    const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    h.flushFrame(16);
+    vi.advanceTimersByTime(600);
+    h.setScrollHeight(2200);
+    h.triggerResize();
+    h.flushFrame(16);
+    expect(h.pendingRafs()).toBe(1);
+
+    h.win.emit("keydown", { key: "PageUp", shiftKey: false, target: { tagName: "BUTTON" } });
+    h.win.emit("keydown", { key: "ArrowUp", shiftKey: false, target: { tagName: "BUTTON" } });
+    h.win.emit("keydown", { key: "Home", shiftKey: false, target: { tagName: "DIV" } });
+    expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["follow", 1]);
+
+    h.scrollEl.emit("keydown", {
+      key: "PageUp",
+      shiftKey: false,
+      metaKey: true,
+      target: { tagName: "DIV" },
+    });
+    h.scrollEl.emit("keydown", {
+      key: "ArrowUp",
+      shiftKey: true,
+      target: { tagName: "DIV" },
+    });
+    h.scrollEl.emit("keydown", {
+      key: "Home",
+      shiftKey: false,
+      ctrlKey: true,
+      target: { tagName: "DIV" },
+    });
+    expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["follow", 1]);
+
+    const otherModal = { contains: () => false } as unknown as HTMLElement;
+    const disposeOtherModal = createRoot((d) => {
+      bindOverlay({ modal: true, panel: () => otherModal, onClose: () => {} });
+      return d;
+    });
+    try {
+      h.scrollEl.emit("keydown", { key: "PageUp", shiftKey: false, target: { tagName: "DIV" } });
+      expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["follow", 1]);
+    } finally {
+      disposeOtherModal();
+    }
+
+    const ownModal = {
+      contains: (node: unknown) => node === h.scrollEl,
+    } as unknown as HTMLElement;
+    const disposeOwnModal = createRoot((d) => {
+      bindOverlay({ modal: true, panel: () => ownModal, onClose: () => {} });
+      return d;
+    });
+    try {
+      h.scrollEl.emit("keydown", { key: "PageUp", shiftKey: false, target: { tagName: "DIV" } });
+      expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["reading", 0]);
+    } finally {
+      disposeOwnModal();
+    }
+    h.anchor.dispose();
   });
 
   it("preserves the first visible block offset in reading mode via holdReadingAnchor and skips reads while following", () => {

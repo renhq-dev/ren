@@ -404,4 +404,51 @@ describe("visual Shadow DOM mount", () => {
     expect(safeLinkHref("java\nscript:alert(1)")).toBeNull();
     expect(safeLinkHref("HTTPS://Example.com")).toBe("https://example.com/");
   });
+
+  it("exposes a focusable region on overflowing static visual roots and clears it when they fit", () => {
+    let roCb: (() => void) | null = null;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          roCb = cb;
+        }
+        observe() {}
+        disconnect() {
+          disconnect();
+        }
+      },
+    );
+    const { root, unmount } = mount('<div style="width:900px">Wide chart</div>');
+    const visualRoot = root.querySelector<HTMLElement>(".ren-visual-root")!;
+    let clientWidth = 400;
+    let scrollWidth = 900;
+    Object.defineProperty(visualRoot, "clientWidth", {
+      configurable: true,
+      get: () => clientWidth,
+    });
+    Object.defineProperty(visualRoot, "scrollWidth", {
+      configurable: true,
+      get: () => scrollWidth,
+    });
+
+    roCb!();
+    expect([
+      visualRoot.getAttribute("tabindex"),
+      visualRoot.getAttribute("role"),
+      visualRoot.getAttribute("aria-label"),
+    ]).toEqual(["0", "region", "Scrollable visual"]);
+
+    scrollWidth = 400;
+    roCb!();
+    expect([
+      visualRoot.getAttribute("tabindex"),
+      visualRoot.getAttribute("role"),
+      visualRoot.getAttribute("aria-label"),
+    ]).toEqual([null, null, null]);
+
+    unmount();
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
 });

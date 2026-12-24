@@ -43,7 +43,10 @@ const OPEN_TAGS = new Set([
 ]);
 
 const BASE_CSS = `:host{all:initial;display:block;position:relative;color-scheme:dark;container-type:inline-size;font-family:system-ui,sans-serif;font-size:16px;line-height:normal;color:CanvasText;text-align:start;-webkit-text-size-adjust:100%}
-.${VISUAL_ROOT_CLASS}{display:block;box-sizing:border-box;max-width:100%;overflow-x:auto;user-select:text;-webkit-user-select:text}`;
+.${VISUAL_ROOT_CLASS}{display:block;box-sizing:border-box;max-width:100%;overflow-x:auto;user-select:text;-webkit-user-select:text}
+.${VISUAL_ROOT_CLASS}:focus{outline:none}
+.${VISUAL_ROOT_CLASS}:focus-visible{outline:2px solid var(--ring,#6396d6);outline-offset:-2px}
+@media(forced-colors:active){.${VISUAL_ROOT_CLASS}:focus-visible{outline:2px solid Highlight}}`;
 
 const DROP = new Set([
   "script",
@@ -777,6 +780,31 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
   sheet.textContent = visual.css;
   root.replaceChildren(base, sheet, visual.content.cloneNode(true));
 
+  const visualRoot = root.querySelector<HTMLElement>(`.${VISUAL_ROOT_CLASS}`);
+  let lastOverflows: boolean | null = null;
+  const syncOverflow = () => {
+    if (!visualRoot) return;
+    const overflows =
+      visualRoot.clientWidth > 0 && visualRoot.scrollWidth - visualRoot.clientWidth > 1;
+    if (lastOverflows === overflows) return;
+    lastOverflows = overflows;
+    if (overflows) {
+      visualRoot.setAttribute("tabindex", "0");
+      visualRoot.setAttribute("role", "region");
+      visualRoot.setAttribute("aria-label", "Scrollable visual");
+    } else {
+      visualRoot.removeAttribute("tabindex");
+      visualRoot.removeAttribute("role");
+      visualRoot.removeAttribute("aria-label");
+    }
+  };
+  syncOverflow();
+  const RO =
+    (doc.defaultView as { ResizeObserver?: typeof ResizeObserver } | null)?.ResizeObserver ??
+    (typeof ResizeObserver !== "undefined" ? ResizeObserver : undefined);
+  const ro = visualRoot && RO ? new RO(syncOverflow) : null;
+  if (ro && visualRoot) ro.observe(visualRoot);
+
   const onClick = (event: Event) => {
     const link = linkIn(event.composedPath(), root);
     if (!link || event.defaultPrevented) return;
@@ -798,9 +826,12 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
   const onSubmit = (event: Event) => event.preventDefault();
   root.addEventListener("click", onClick);
   root.addEventListener("submit", onSubmit);
+  root.addEventListener("toggle", syncOverflow, true);
   return () => {
+    ro?.disconnect();
     root.removeEventListener("click", onClick);
     root.removeEventListener("submit", onSubmit);
+    root.removeEventListener("toggle", syncOverflow, true);
     root.replaceChildren();
   };
 }

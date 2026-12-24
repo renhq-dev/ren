@@ -89,4 +89,31 @@ describe("RewindDialog", () => {
       "Stop the thread to rewind",
     );
   });
+
+  it("renders long message previews in a keyboard-focusable region before action buttons", async () => {
+    const longText = Array.from({ length: 10 }, (_, i) => `Line ${i + 1} of the prompt`).join("\n");
+    dispose = render(
+      () => (
+        <RewindDialog
+          target={{ ...target, preview: longText }}
+          sheet={false}
+          blocked={null}
+          onRewind={async () => {}}
+          onClose={() => {}}
+        />
+      ),
+      host,
+    );
+    await vi.waitFor(() => expect(button("Rewind")).toBeTruthy());
+    const region = document.querySelector<HTMLElement>(
+      '[role="dialog"] [role="region"][aria-label="Message to rewind"]',
+    )!;
+    expect(region).not.toBeNull();
+    expect(region.tabIndex).toBe(0);
+    expect(region.textContent).toBe(longText);
+    expect(region.hasAttribute("data-tooltip")).toBe(false);
+    expect(
+      Boolean(region.compareDocumentPosition(button("Rewind")!) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+  });
 });

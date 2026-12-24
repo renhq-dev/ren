@@ -7,6 +7,7 @@
 
 .body {
   composes: body from "../../styles/scroll.module.css";
+  composes: focusRegion from "../../styles/scroll.module.css";
   touch-action: pan-y;
   padding: var(--pad-surface-y) var(--space-2);
   display: flex;
@@ -19,12 +20,12 @@
 }
 
 .preview {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
-  margin: 0 var(--pad-row-x);
+  composes: thin from "../../styles/scroll.module.css";
+  composes: focusRegion from "../../styles/scroll.module.css";
+  max-height: 4.5lh;
+  margin: 0 calc(var(--pad-row-x) - 4px);
+  padding: 2px 4px;
+  border-radius: var(--radius-xs);
   color: var(--text-secondary);
   overflow-wrap: anywhere;
   white-space: pre-line;
