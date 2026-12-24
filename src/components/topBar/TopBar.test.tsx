@@ -109,7 +109,6 @@ function mount(scene: {
     },
     sidebarState: {},
     sameWorktreeThreads: [],
-    recentThreads: [],
     hasTerminals: false,
     updateDot: scene.updateDot ?? null,
     threadActions: {},
@@ -275,7 +274,6 @@ describe("TopBar & TopChrome", () => {
               return returnTarget();
             },
             sameWorktreeThreads: [],
-            recentThreads: [],
             hasTerminals: false,
             onOpenQuickSwitcher: () => {},
             onOpenTerminals: calls.openTerminals,
@@ -366,7 +364,6 @@ describe("TopBar & TopChrome", () => {
             thread: null,
             returnTarget: null,
             sameWorktreeThreads: [],
-            recentThreads: [],
             hasTerminals: false,
             get updateDot() {
               return updateDot();

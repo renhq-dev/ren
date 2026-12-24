@@ -1,4 +1,4 @@
-import { createMemo, Show } from "solid-js";
+import { Show } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { DRAFT_DETAILS_EMPTY } from "../../lib/threads/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
@@ -14,12 +14,10 @@ export interface RightSidebarContentProps {
   details: StageDetails;
   held: boolean;
   newThreadOpen?: boolean;
-  recentThreads: readonly SidebarNode[];
   sameWorktreeThreads: readonly SidebarNode[];
   docked?: boolean;
   showEmpty?: boolean;
   class: string;
-  onSelectThread: (threadId: string) => void;
   onOpenSubagent: (subagentId: string) => void;
   onOpenGit: (tab: GitTab) => void;
   onOpenFiles: (path: string) => void;
@@ -29,10 +27,6 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
   const { details } = props;
   const isDraft = () => Boolean(props.newThreadOpen) && !props.thread;
   const creating = () => !isDraft() && !props.thread && Boolean(details.draft());
-  const recent = createMemo(() => {
-    const draft = isDraft() ? details.draft() : null;
-    return draft ? { project: draft.projectLabel, threads: props.recentThreads } : null;
-  });
 
   return (
     <Show
@@ -55,9 +49,7 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
         worktreeBase={isDraft() ? (details.draft()?.worktreeBase ?? null) : null}
         pendingBranch={creating() ? (details.draft()?.worktreeBase?.value ?? null) : null}
         creating={creating()}
-        recent={recent()}
         docked={props.docked}
-        onSelectThread={props.onSelectThread}
         onOpenSubagent={props.onOpenSubagent}
         onOpenGit={(git) => props.onOpenGit(git)}
         onOpenFiles={(path) => props.onOpenFiles(path)}
@@ -72,9 +64,7 @@ interface RightSidebarPanelProps {
   details: StageDetails;
   held: boolean;
   newThreadOpen: boolean;
-  recentThreads: readonly SidebarNode[];
   sameWorktreeThreads: readonly SidebarNode[];
-  onSelectThread: (threadId: string) => void;
   onOpenSubagent: (subagentId: string) => void;
   onOpenGit: (tab: GitTab) => void;
   onOpenFiles: (path: string) => void;
@@ -101,11 +91,9 @@ export function RightSidebarPanel(props: RightSidebarPanelProps) {
         details={props.details}
         held={props.held}
         newThreadOpen={props.newThreadOpen}
-        recentThreads={props.recentThreads}
         sameWorktreeThreads={props.sameWorktreeThreads}
         docked
         showEmpty={props.newThreadOpen}
-        onSelectThread={props.onSelectThread}
         onOpenSubagent={props.onOpenSubagent}
         onOpenGit={props.onOpenGit}
         onOpenFiles={props.onOpenFiles}

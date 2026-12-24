@@ -4,7 +4,6 @@ import PanelRight from "lucide-solid/icons/panel-right";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { StageDetails } from "../../lib/threads/stageDetails";
-import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import type { GitTab } from "../../lib/git/locationDiff";
 import rows from "../ui/MenuRows.module.css";
 import { TopBarPopover } from "./TopBarPopover";
@@ -13,12 +12,10 @@ import styles from "./RightSidebarButton.module.css";
 
 interface RightSidebarButtonProps {
   layout: ShellLayout;
-  navigation: ThreadNavigation;
   thread: RenAgent | null;
   details: StageDetails;
   held: boolean;
   newThreadOpen?: boolean;
-  recentThreads: readonly SidebarNode[];
   sameWorktreeThreads: readonly SidebarNode[];
   onToggle?: (e: MouseEvent) => void;
   docked?: boolean;
@@ -58,9 +55,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
         details={props.details}
         held={props.held}
         newThreadOpen={props.newThreadOpen}
-        recentThreads={props.recentThreads}
         sameWorktreeThreads={props.sameWorktreeThreads}
-        onSelectThread={(id) => props.navigation.selectThread(id)}
         onOpenSubagent={(id) => openDialog((el) => props.onOpenSubagent(id, el))}
         onOpenGit={(git) => openDialog((el) => props.onOpenGit(git, el))}
         onOpenFiles={(path) => openDialog((el) => props.onOpenFiles(path, el))}

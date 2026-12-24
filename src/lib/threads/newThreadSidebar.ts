@@ -8,12 +8,9 @@ import {
 import { isLocationValid, type NewThreadCatalog } from "../locations/locationCatalog";
 import { resolvePendingLocation } from "./pendingThreads";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
-import type { SidebarNode } from "../sidebar/sidebar";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 
 export const DRAFT_DETAILS_EMPTY = "Choose a location to see its details";
-
-const RECENT_THREAD_LIMIT = 5;
 
 export interface DraftWorktreeBase {
   label: "Base branch" | "Branch" | "Pull request";
@@ -120,22 +117,4 @@ export function resolveDraftDetails(
     projectLabel,
     worktreeBase: null,
   };
-}
-
-export function selectRecentProjectThreads(
-  projectId: string | null,
-  nodes: Iterable<SidebarNode>,
-  pendingThreadId: string | null = null,
-  limit = RECENT_THREAD_LIMIT,
-): SidebarNode[] {
-  if (!projectId) return [];
-  const recent: SidebarNode[] = [];
-  for (const node of nodes) {
-    if (node.thread.id === pendingThreadId) continue;
-    if (node.parentId === null && node.location?.projectId === projectId) recent.push(node);
-  }
-  return recent
-    .slice()
-    .sort((a, b) => b.latestActivityAt.localeCompare(a.latestActivityAt))
-    .slice(0, limit);
 }

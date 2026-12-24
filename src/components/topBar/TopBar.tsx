@@ -44,7 +44,6 @@ interface TopBarProps {
   returnTarget: ReturnTarget | null;
   sidebarState: SidebarState;
   sameWorktreeThreads: readonly SidebarNode[];
-  recentThreads: readonly SidebarNode[];
   hasTerminals: boolean;
   updateDot?: "accent" | "warn" | null;
   notice?: JSX.Element;
@@ -178,7 +177,6 @@ export function TopBar(props: TopBarProps) {
                   <Show when={props.hasRightSidebarContent}>
                     <RightSidebarButton
                       layout={layout}
-                      navigation={navigation}
                       details={details}
                       held={props.held}
                       newThreadOpen={props.newThreadOpen}
@@ -187,7 +185,6 @@ export function TopBar(props: TopBarProps) {
                       onOpenFiles={props.onOpenFiles}
                       thread={props.thread}
                       sameWorktreeThreads={props.sameWorktreeThreads}
-                      recentThreads={props.recentThreads}
                     />
                   </Show>
                 </div>

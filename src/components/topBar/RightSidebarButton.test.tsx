@@ -5,7 +5,6 @@ import type { ThreadLocationInfo } from "../../lib/locations/location";
 import type { RightSidebarView } from "../../lib/git/locationGitStore";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
-import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import { RightSidebarButton } from "./RightSidebarButton";
 
 vi.mock("./TopBarPopover", () => ({
@@ -97,11 +96,9 @@ const mount = (
     () => (
       <RightSidebarButton
         layout={{ barPopover: () => ((extra.open ?? true) ? "rightSidebar" : null) } as ShellLayout}
-        navigation={{} as ThreadNavigation}
         thread={null}
         details={{ host: () => null, remote: () => remote, draft: () => draft, view, activity }}
         held={false}
-        recentThreads={[]}
         sameWorktreeThreads={[]}
         docked={extra.docked}
         onToggle={extra.onToggle}

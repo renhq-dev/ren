@@ -58,14 +58,11 @@ interface ThreadRowProps {
   hostLabel?: string | null;
   age?: string | null;
   role?: RowRole;
-  onSelect?: (threadId: string) => void;
   onPick?: () => void;
 }
 
 export function ThreadRow(props: ThreadRowProps) {
-  const peek = createMemo(() => !props.onSelect);
   const pick = createMemo(() => props.onPick);
-  const select = createMemo(() => props.onSelect);
   const threadId = createMemo(() => props.node.thread.id);
   return (
     <button
@@ -75,11 +72,8 @@ export function ThreadRow(props: ThreadRowProps) {
       data-tooltip={threadDisplayName(props.node.thread)}
       data-tooltip-detail={props.quiet ? "This thread gets no updates from it" : undefined}
       data-tooltip-overflow={props.quiet ? undefined : "true"}
-      data-thread-id={peek() ? threadId() : undefined}
-      onClick={() => {
-        pick()?.();
-        select()?.(threadId());
-      }}
+      data-thread-id={threadId()}
+      onClick={() => pick()?.()}
     >
       <span class={rows.rowLeft}>
         <StateGlyph

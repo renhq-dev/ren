@@ -960,7 +960,6 @@ function RightSidebarSpecimen() {
               activity={SPECIMEN_ACTIVITY}
               sameWorktreeThreads={[]}
               docked
-              onSelectThread={() => {}}
               onOpenSubagent={() => {}}
               onOpenGit={() => {}}
               onOpenFiles={() => {}}

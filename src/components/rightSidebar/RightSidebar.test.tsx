@@ -122,7 +122,6 @@ function mount(
             view={view}
             activity={activity}
             sameWorktreeThreads={[]}
-            onSelectThread={() => {}}
             onOpenSubagent={(id) => opts.onAct?.(id)}
             onOpenGit={(tab) => opts.onAct?.(tab)}
             onOpenFiles={(path) => opts.onAct?.(path)}
@@ -140,7 +139,6 @@ function mount(
           worktreeBase={opts.worktreeBase}
           pendingBranch={opts.pendingBranch}
           creating={opts.creating}
-          onSelectThread={() => {}}
           onOpenSubagent={(id) => opts.onAct?.(id)}
           onOpenGit={(tab) => opts.onAct?.(tab)}
           onOpenFiles={(path) => opts.onAct?.(path)}

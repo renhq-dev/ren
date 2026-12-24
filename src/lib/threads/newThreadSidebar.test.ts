@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import {
-  draftWorktreeBase,
-  resolveDraftDetails,
-  selectRecentProjectThreads,
-} from "./newThreadSidebar";
+import { draftWorktreeBase, resolveDraftDetails } from "./newThreadSidebar";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
-import type { SidebarNode } from "../sidebar/sidebar";
 import { makeProject } from "../../test/builders";
 
 const workspace = (id: string, overrides: Partial<RenWorkspace> = {}) =>
@@ -149,41 +144,5 @@ describe("resolveDraftDetails", () => {
       isGit: false,
       rawCwd: "/tmp/scratch",
     });
-  });
-});
-
-describe("selectRecentProjectThreads", () => {
-  const node = (id: string, projectId: string | null, at: string, parentId: string | null = null) =>
-    ({
-      thread: { id } as RenAgent,
-      location: projectId ? ({ projectId } as RenWorkspace) : null,
-      parentId,
-      latestActivityAt: at,
-    }) as SidebarNode;
-
-  it("lists the project's latest top-level threads first, capped at five", () => {
-    const nodes = [
-      node("old", "ren", "2026-12-01T00:00:00Z"),
-      node("sub", "ren", "2026-12-09T00:00:00Z", "old"),
-      node("other", "notes", "2026-12-09T00:00:00Z"),
-      node("loose", null, "2026-12-09T00:00:00Z"),
-      ...["a", "b", "c", "d", "e"].map((id, i) => node(id, "ren", `2026-12-0${i + 2}T00:00:00Z`)),
-    ];
-    expect(selectRecentProjectThreads("ren", nodes).map((n) => n.thread.id)).toEqual([
-      "e",
-      "d",
-      "c",
-      "b",
-      "a",
-    ]);
-    expect(selectRecentProjectThreads("ren", nodes, "e").map((n) => n.thread.id)).toEqual([
-      "d",
-      "c",
-      "b",
-      "a",
-      "old",
-    ]);
-    expect(selectRecentProjectThreads("notes", nodes).map((n) => n.thread.id)).toEqual(["other"]);
-    expect(selectRecentProjectThreads(null, nodes)).toEqual([]);
   });
 });

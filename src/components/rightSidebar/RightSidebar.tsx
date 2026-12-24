@@ -88,11 +88,9 @@ interface RightSidebarProps {
   worktreeBase?: DraftWorktreeBase | null;
   pendingBranch?: string | null;
   creating?: boolean;
-  recent?: { project: string; threads: readonly SidebarNode[] } | null;
   docked?: boolean;
   held?: boolean;
   class: string;
-  onSelectThread: (threadId: string) => void;
   onOpenSubagent: (subagentId: string) => void;
   onOpenGit: (tab: GitTab) => void;
   onOpenFiles: (path: string) => void;
@@ -420,7 +418,6 @@ export function RightSidebar(props: RightSidebarProps) {
     () => bgItems().length > 0 || Boolean(stopError()) || prRows().length > 0,
   );
   const onOpenSubagent = createMemo(() => props.onOpenSubagent);
-  const selectThread = createMemo(() => props.onSelectThread);
 
   createEffect(
     on(
@@ -817,16 +814,6 @@ export function RightSidebar(props: RightSidebarProps) {
 
           <Keyed each={siblings()} by={(n) => n.thread.id}>
             {(n) => <ThreadRow node={n()} />}
-          </Keyed>
-        </section>
-      </Show>
-
-      <Show when={(props.recent?.threads.length ?? 0) > 0}>
-        <section class={styles.section} aria-label="Recent">
-          <SectionHeader>Recent in {props.recent?.project}</SectionHeader>
-
-          <Keyed each={props.recent?.threads ?? []} by={(n) => n.thread.id}>
-            {(n) => <ThreadRow node={n()} onSelect={selectThread()} />}
           </Keyed>
         </section>
       </Show>

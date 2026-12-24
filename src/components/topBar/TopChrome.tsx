@@ -32,7 +32,6 @@ interface TopChromeProps {
   thread: RenAgent | null;
   returnTarget?: ReturnTarget | null;
   sameWorktreeThreads: readonly SidebarNode[];
-  recentThreads: readonly SidebarNode[];
   hasTerminals: boolean;
   updateDot?: "accent" | "warn" | null;
   onOpenQuickSwitcher: () => void;
@@ -134,7 +133,6 @@ export function TopChrome(props: TopChromeProps) {
       >
         <RightSidebarButton
           layout={layout}
-          navigation={navigation}
           details={details}
           held={props.held}
           newThreadOpen={props.newThreadOpen}
@@ -143,7 +141,6 @@ export function TopChrome(props: TopChromeProps) {
           onOpenFiles={props.onOpenFiles}
           thread={props.thread}
           sameWorktreeThreads={props.sameWorktreeThreads}
-          recentThreads={props.recentThreads}
           docked={layout.rightSidebarSlot()}
           onToggle={toggleDock()}
         />

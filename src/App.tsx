@@ -83,7 +83,6 @@ import {
   resolveHarnessIdentity,
   resolveHarnessSignInRequest,
 } from "./lib/harnesses/harnessAccounts";
-import { selectRecentProjectThreads } from "./lib/threads/newThreadSidebar";
 import { createAppNotices, createInlineNotice } from "./lib/interaction/appNotices";
 import { createAppOverlayStore } from "./lib/interaction/appOverlays";
 import { createAppShortcuts } from "./lib/interaction/appShortcuts";
@@ -681,14 +680,6 @@ export default function App() {
     return selectSameWorktreeThreads(excluded, presentedLocation(), map.values());
   });
 
-  const draftRecentThreads = createMemo(() =>
-    selectRecentProjectThreads(
-      details.draft()?.projectId ?? null,
-      navigation.sidebarNodeMap().values(),
-      presentedPending()?.threadId ?? null,
-    ),
-  );
-
   const setupWorktreeId = createMemo(() => {
     const id = readyThread()?.workspaceId;
     const location = id ? daemon.locations().find((w) => w.id === id) : undefined;
@@ -1103,7 +1094,6 @@ export default function App() {
                   thread={presentedReadyThread()}
                   returnTarget={presentedReturnTarget()}
                   sameWorktreeThreads={sameWorktreeThreads()}
-                  recentThreads={draftRecentThreads()}
                   hasTerminals={threadDialogs.terminals.hasTerminals()}
                   updateDot={collapsedUpdateDot()}
                   onOpenQuickSwitcher={openQuickSwitcher}
@@ -1218,7 +1208,6 @@ export default function App() {
                           returnTarget={presentedReturnTarget()}
                           sidebarState={newThread.effectiveSidebarState()}
                           sameWorktreeThreads={sameWorktreeThreads()}
-                          recentThreads={draftRecentThreads()}
                           hasTerminals={threadDialogs.terminals.hasTerminals()}
                           updateDot={collapsedUpdateDot()}
                           notice={
@@ -1508,9 +1497,7 @@ export default function App() {
                     details={details}
                     held={stage.holding()}
                     newThreadOpen={draftPresented()}
-                    recentThreads={draftRecentThreads()}
                     sameWorktreeThreads={sameWorktreeThreads()}
-                    onSelectThread={(id) => navigation.selectThread(id)}
                     onOpenSubagent={threadDialogs.openSubagent}
                     onOpenFiles={openFiles}
                     onOpenGit={locationGit.openGit}
