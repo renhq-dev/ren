@@ -177,6 +177,10 @@
       height: 44px;
     }
 
+    .bar .input {
+      min-width: 72px;
+    }
+
     .clear::before {
       content: "";
     }

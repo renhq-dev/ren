@@ -498,7 +498,7 @@ export function Dialog<T>(props: DialogProps<T>) {
                 });
               }}
               class={`${styles.content} ${surface() === "opaque" ? "" : styles.contentLayered}`}
-              inert={dismissal.isActive()}
+              inert={sheetCatchable()}
             >
               <Show when={session.id()} keyed>
                 {(_session) => local.children(session.value)}

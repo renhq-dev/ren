@@ -8,6 +8,7 @@ import { Dialog } from "./Dialog";
 import overlay from "./Overlay.module.css";
 import split from "./SplitDialog.module.css";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
+import { FakeAnimatable } from "../../test/waapi";
 
 let container: HTMLDivElement;
 let dispose: (() => void) | null = null;
@@ -354,6 +355,114 @@ describe("Dialog contract", () => {
     } finally {
       Element.prototype.animate = orig;
       vi.useRealTimers();
+    }
+  });
+
+  it("inerts sheet content during normal closing exit while preserving drag-handle catch-and-reverse", async () => {
+    const anims = new FakeAnimatable();
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = function (
+      kf: Keyframe[],
+      opts?: KeyframeAnimationOptions | number,
+    ) {
+      const options = typeof opts === "number" ? { duration: opts } : (opts ?? {});
+      return anims.animate(kf, options) as unknown as Animation;
+    };
+    const pointer = (target: EventTarget, type: string, x: number, y: number, pointerId = 1) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+      Object.defineProperty(e, "pointerId", { value: pointerId });
+      Object.defineProperty(e, "isPrimary", { value: true });
+      Object.defineProperty(e, "pointerType", { value: "touch" });
+      target.dispatchEvent(e);
+    };
+    try {
+      const [open, setOpen] = createSignal(true);
+      const onBodyClick = vi.fn();
+      let handleEl: HTMLDivElement | undefined;
+      dispose = render(
+        () => (
+          <Dialog
+            when={open()}
+            sheet
+            dragHandle={() => handleEl}
+            aria-label="Terminals"
+            onClose={() => setOpen(false)}
+          >
+            {() => (
+              <>
+                <div
+                  ref={(el) => {
+                    handleEl = el;
+                  }}
+                  data-handle=""
+                >
+                  Terminals
+                </div>
+                <button type="button" data-body-btn="" onClick={onBodyClick}>
+                  New terminal
+                </button>
+              </>
+            )}
+          </Dialog>
+        ),
+        container,
+      );
+      frames.flush();
+      frames.flush();
+      await Promise.resolve();
+      for (const a of Array.from(anims.running)) a.finish();
+
+      const host = document.querySelector<HTMLElement>("[data-dialog-host]")!;
+      const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      const content = panel.querySelector<HTMLElement>(`.${overlay.content}`)!;
+      const grabber = panel.querySelector<HTMLElement>(`.${overlay.grabber}`)!;
+      const bodyBtn = panel.querySelector<HTMLButtonElement>("[data-body-btn]")!;
+      Object.defineProperty(panel, "offsetHeight", { value: 400, configurable: true });
+      mockBox(grabber, 0, 180, 390, 20);
+      mockBox(handleEl!, 0, 200, 390, 44);
+      mockBox(bodyBtn, 20, 300, 140, 44);
+
+      expect(content.inert).toBe(false);
+      bodyBtn.click();
+      expect(onBodyClick).toHaveBeenCalledTimes(1);
+
+      pointer(handleEl!, "pointerdown", 60, 220, 1);
+      pointer(window, "pointermove", 60, 320, 1);
+      pointer(window, "pointermove", 60, 440, 1);
+      pointer(window, "pointerup", 60, 440, 1);
+      expect(panel.getAttribute("data-catchable")).toBe("true");
+      expect(content.inert).toBe(true);
+
+      pointer(panel, "pointerdown", 60, 220, 2);
+      expect(panel.getAttribute("data-swiping")).toBe("true");
+      expect(content.inert).toBe(false);
+      expect(panel.getAttribute("data-state")).toBe("open");
+      pointer(window, "pointermove", 60, 200, 2);
+      pointer(window, "pointerup", 60, 200, 2);
+      for (const a of Array.from(anims.running)) a.finish();
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+      expect(content.inert).toBe(false);
+
+      setOpen(false);
+      await Promise.resolve();
+      expect(host.hasAttribute("inert")).toBe(false);
+      expect(panel.getAttribute("data-exiting")).toBe("true");
+      expect(panel.getAttribute("data-catchable")).toBe("true");
+      expect(content.inert).toBe(true);
+      expect(anims.running.size).toBeGreaterThan(0);
+
+      pointer(panel, "pointerdown", 60, 320, 3);
+      expect(panel.hasAttribute("data-swiping")).toBe(false);
+      pointer(window, "pointerup", 60, 320, 3);
+
+      pointer(panel, "pointerdown", 60, 220, 4);
+      expect(panel.getAttribute("data-swiping")).toBe("true");
+      expect(content.inert).toBe(true);
+      pointer(window, "pointerup", 60, 220, 4);
+      for (const a of Array.from(anims.running)) a.finish();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      Element.prototype.animate = orig;
     }
   });
 });

@@ -119,7 +119,8 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
           <span
             class={`${styles.status} ${bar.state().phase === "error" ? styles.statusError : ""}`}
             role="status"
-            data-tooltip={bar.state().error ?? undefined}
+            data-tooltip={bar.state().error ?? (status() || undefined)}
+            data-tooltip-overflow={bar.state().error ? undefined : "true"}
             data-tooltip-tone={bar.state().error ? "danger" : undefined}
           >
             {status()}

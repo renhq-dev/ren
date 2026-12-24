@@ -143,11 +143,30 @@
 
 @media (max-width: 767px) {
   .card {
-    padding: var(--space-3);
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3) var(--space-3);
     border-radius: var(--radius-lg);
   }
 
+  .header {
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .titleWrap {
+    padding-top: 0;
+  }
+
+  .dismiss {
+    margin: 0 -4px 0 0;
+  }
+
   .command {
+    min-height: 44px;
     padding-block: var(--space-1);
+  }
+
+  .actions {
+    row-gap: var(--space-4);
   }
 }

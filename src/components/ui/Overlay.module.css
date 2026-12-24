@@ -502,6 +502,11 @@
     pointer-events: auto;
   }
 
+  .sheet[data-catchable="true"] > .content,
+  .sheet[data-catchable="true"] > .content * {
+    pointer-events: none !important;
+  }
+
   .grabber {
     flex-shrink: 0;
     padding: 8px 0 2px;
