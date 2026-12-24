@@ -2781,4 +2781,48 @@ describe("bounded cached timeline return", () => {
     await nextNet;
     expect(t.session.hasOlder()).toBe(false);
   });
+
+  it("preserves reused tool_call callIds across a provider_switch inside either peeled chunk or buffered remainder", async () => {
+    const providerSwitch = (seq: number): RawTimelinePageEntry =>
+      makeTimelineEntry(seq, {
+        type: "provider_switch",
+        fromProvider: "claude",
+        toProvider: "codex",
+        fromModel: "claude-opus-4-7",
+        toModel: "gpt-6.3-astra",
+        context: { includedItems: 2, truncated: false, charCount: 100, budgetChars: 1000 },
+      });
+
+    for (const switchAfterTurn of [25, 5]) {
+      const id = nextThread();
+      const t = mount(id);
+      await loadInitial(
+        t,
+        [
+          ...turnEntries(31, 40),
+          makeTimelineEntry(161, makeToolCall(`call-${switchAfterTurn}`, { status: "completed" })),
+        ],
+        { hasOlder: true, startCursor: { epoch: EPOCH, seq: 121 } },
+      );
+
+      const olderEntries = turnEntries(1, 30);
+      const insertAt = switchAfterTurn * 4;
+      const switchSeq = olderEntries[insertAt - 1].seqEnd;
+      olderEntries.splice(insertAt, 0, providerSwitch(switchSeq));
+
+      const first = t.session.loadOlder();
+      t.requests.at(-1)!.respond(page(olderEntries, { hasOlder: false, startCursor: null }));
+      await first;
+
+      expect(readCachedTimeline(id)?.items).toHaveLength(162);
+
+      await t.session.loadOlder();
+      await t.session.loadOlder();
+      expect([
+        t.session.items().length,
+        t.session.items().filter((it) => it.callId === `call-${switchAfterTurn}`).length,
+        t.session.hasOlder(),
+      ]).toEqual([162, 2, false]);
+    }
+  });
 });

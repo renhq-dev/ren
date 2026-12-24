@@ -958,7 +958,11 @@ export function stripReplacedTimelineKeys(
     }
   }
   if (replaced.size === 0) return older as TimelineItem[];
-  const kept = older.filter((item) => !replaced.has(item.key));
+  const olderSegStart = currentProviderSegmentStart(older);
+  const kept = older.filter(
+    (item, index) =>
+      !(replaced.has(item.key) && (item.type !== "tool_call" || index >= olderSegStart)),
+  );
   return kept.length === older.length ? (older as TimelineItem[]) : kept;
 }
 

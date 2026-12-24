@@ -12,6 +12,7 @@ import {
   sameTimelineCursor,
   shouldRefetchOnEvent,
   sliceCachedTimelineTail,
+  stripReplacedTimelineKeys,
   TIMELINE_TARGET_MESSAGES,
   toTimelineItem,
   userVideoSrc,
@@ -772,5 +773,14 @@ describe("mergeTimelineItem anchors", () => {
       startTimestamp: "2026-12-24T10:00:02.000Z",
       timestamp: "2026-12-24T10:00:10.000Z",
     });
+
+    const olderSameSeg = toTimelineItem(
+      makeToolCall("c1", { name: "Bash", status: "running" }),
+      "e1:6",
+      "2026-12-24T09:30:00.000Z",
+      { epoch: "e1", seqStart: 6, seqEnd: 6 },
+    );
+    const stripped = stripReplacedTimelineKeys([oldDone, switchItem, olderSameSeg], [secondDone]);
+    expect(stripped).toEqual([oldDone, switchItem]);
   });
 });
