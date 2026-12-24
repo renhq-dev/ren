@@ -1,5 +1,4 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
-import ChevronDown from "lucide-solid/icons/chevron-down";
 import {
   registeredDisabledBaseHarnesses,
   registeredAlternateAccounts,
@@ -21,6 +20,7 @@ import {
 } from "../../lib/harnesses/models";
 import { createModelFieldPlacer } from "../../lib/interaction/placement";
 import { BaseButton } from "../ui/BaseButton";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
 import form from "../ui/FormControls.module.css";
 import styles from "./ModelField.module.css";
 import { ModelIcon } from "../ui/ModelIcon";
@@ -313,7 +313,7 @@ export function ModelField(props: ModelFieldProps) {
             )}
           </Show>
         </Show>
-        <ChevronDown size={14} strokeWidth={1.85} class={selectStyles.chevron} aria-hidden="true" />
+        <DisclosureChevron down open={open()} class={selectStyles.chevron} />
       </BaseButton>
 
       <Popover

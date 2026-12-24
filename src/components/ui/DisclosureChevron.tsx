@@ -7,15 +7,17 @@ interface DisclosureChevronProps {
   open: boolean;
   down?: boolean;
   rest?: "open" | "hidden";
+  size?: number;
   class?: string;
 }
 
 export function DisclosureChevron(props: DisclosureChevronProps) {
+  const size = () => props.size ?? (props.down ? 14 : 13);
   return (
     <Dynamic
       component={props.down ? ChevronDown : ChevronRight}
-      size={props.down ? 14 : 13}
-      strokeWidth={1.85}
+      size={size()}
+      strokeWidth={size() <= 12 ? 2 : 1.85}
       class={`${styles.chevron} ${props.down ? styles.down : ""} ${props.class ?? ""}`}
       aria-hidden="true"
       data-disclosure-chevron=""

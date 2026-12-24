@@ -134,6 +134,7 @@ const HostSetupCard = lazy(() => import("./components/firstRun/HostSetupCard"));
 
 export default function App() {
   const [searchOpen, setSearchOpen] = createSignal(false);
+  const [searchMotion, setSearchMotion] = createSignal<"fade" | undefined>(undefined);
   const searchPresence = createPresence(searchOpen, PRESENCE_EXIT_MS);
   const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
   const [composerHeight, setComposerHeight] = createSignal(108);
@@ -617,11 +618,15 @@ export default function App() {
   );
   const composerAnchor = createMemo(() => (composerCentered() ? canvasAnchor() : null));
 
-  const findInThread = () => {
+  const findInThread = (via: "shortcut" | "menu" = "menu") => {
     if (stage.holding()) return;
     layout.closeMobileLeftSidebar();
-    if (searchOpen()) timeline()?.focusSearch();
-    else setSearchOpen(true);
+    if (searchOpen()) {
+      timeline()?.focusSearch();
+    } else {
+      setSearchMotion(via === "shortcut" ? "fade" : undefined);
+      setSearchOpen(true);
+    }
   };
 
   const composerCreating = createMemo(() => Boolean(presentedPending()));
@@ -966,7 +971,7 @@ export default function App() {
     afterSwitch: stage.afterSwitch,
     connected: () => daemon.connState() === "connected",
     stopThread: (id) => void composer?.stopThread(id),
-    findInThread,
+    findInThread: () => findInThread("shortcut"),
     canDictate: dictationAvailable,
     toggleDictation: () => composer?.toggleDictation(),
     mainEl: layout.main,
@@ -1367,6 +1372,7 @@ export default function App() {
                                 if (id) newThread.dismissFailed(id);
                               }}
                               searchOpen={searchOpen()}
+                              searchMotion={searchMotion()}
                               onCloseSearch={() => setSearchOpen(false)}
                               handleRef={setTimeline}
                               stage={stage.gate}

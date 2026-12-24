@@ -289,6 +289,7 @@
   --dur-drawer: 320ms;
   --dur-loader: 1600ms;
   --ease-loader: cubic-bezier(0.35, 0, 0.25, 1);
+  --ease-activity: cubic-bezier(0.38, 0.04, 0.3, 1);
   --dur-reveal: 420ms;
   --ease-reveal: cubic-bezier(0.35, 0, 0.45, 1);
   --shimmer-repeat: 392px;

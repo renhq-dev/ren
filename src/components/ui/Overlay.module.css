@@ -151,6 +151,11 @@
     padding: 0;
   }
 
+  .hostSheet[data-motion="fade"] {
+    --scrim-enter: var(--dur-popover) var(--ease-out);
+    --scrim-exit: var(--dur-press) var(--ease-exit);
+  }
+
   .host[data-exit="promote"] {
     --scrim-exit: 200ms var(--ease-exit);
   }
@@ -180,6 +185,8 @@
   .panel {
     --dialog-tone: var(--bg-raised);
     --edge-fade-surface: var(--dialog-tone);
+    --promote-dur: 240ms;
+    --promote-ease: cubic-bezier(0.22, 1, 0.36, 1);
     position: relative;
     display: flex;
     flex-direction: column;
@@ -293,8 +300,8 @@
   .modal[data-exit="promote"] {
     transform: scale(1.045);
     transition:
-      opacity 220ms var(--ease-exit),
-      transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      opacity var(--dur-morph) var(--ease-exit),
+      transform var(--promote-dur) var(--promote-ease);
   }
 
   .modal:not(.panelLayered)[data-exit="promote"] {
@@ -322,7 +329,7 @@
   }
 
   .panelLayered[data-exit="promote"] {
-    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--promote-dur) var(--promote-ease);
   }
 
   .dialogGlass {
@@ -412,14 +419,14 @@
   .panelGlass[data-exit="promote"]::before,
   .panelGlass[data-exit="promote"]::after {
     opacity: 0;
-    transition: opacity 220ms var(--ease-exit);
+    transition: opacity var(--dur-morph) var(--ease-exit);
   }
 
   .panelGlass[data-exit="promote"] > .dialogRim {
     opacity: 0;
     transition:
       --go var(--dur-morph) ease,
-      opacity 220ms var(--ease-exit);
+      opacity var(--dur-morph) var(--ease-exit);
   }
 
   .sheet {
@@ -459,12 +466,28 @@
       opacity var(--dur-popover) var(--ease-out);
   }
 
+  .sheet[data-motion="fade"] {
+    opacity: 0;
+    transform: none;
+    transition: opacity var(--dur-press) var(--ease-exit);
+  }
+
+  .sheet[data-motion="fade"][data-state="open"] {
+    opacity: 1;
+    transform: none;
+    transition: opacity var(--dur-popover) var(--ease-out);
+  }
+
+  .sheet[data-motion="fade"][data-gliding="true"] {
+    opacity: 1;
+  }
+
   .sheet[data-exit="promote"] {
     opacity: 0;
     transform: translate3d(0, 0, 0) scale(1.025);
     transition:
-      opacity 220ms var(--ease-exit),
-      transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      opacity var(--dur-morph) var(--ease-exit),
+      transform var(--promote-dur) var(--promote-ease);
   }
 
   .panel[data-exiting="true"]:not([data-catchable="true"]),

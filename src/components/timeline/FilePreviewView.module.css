@@ -22,13 +22,7 @@
 }
 
 .content[data-reveal="fade"] {
-  animation: contentIn var(--dur-press) var(--ease-out);
-}
-
-@keyframes contentIn {
-  from {
-    opacity: 0;
-  }
+  animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
 }
 
 .notice {

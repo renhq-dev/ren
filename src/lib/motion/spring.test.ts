@@ -6,6 +6,7 @@ import {
   dampingRatio,
   evaluateSpring,
   launchVelocity,
+  playOverlaySpring,
   prefersReducedMotion,
   projectMomentum,
   REST_OVERLAY,
@@ -255,6 +256,110 @@ describe("animateSpring", () => {
     expect(frames[1]).toBeGreaterThan(frames[0]);
     expect(frames.at(-1)).toBe(0);
     expect(Math.min(...frames)).toBeGreaterThanOrEqual(0);
+  });
+
+  it("samples a multi-layer spring trajectory once per frame and skips sampling under reduced motion", () => {
+    const a = new FakeAnimatable();
+    const b = new FakeAnimatable();
+    const seenA: (readonly number[])[] = [];
+    const seenB: (readonly number[])[] = [];
+    animateSpring({
+      channels: [
+        { from: 0, to: 1, rest: REST_UNIT },
+        { from: 10, to: 50, rest: REST_UNIT },
+      ],
+      layers: [
+        {
+          el: a,
+          pose: (values) => {
+            seenA.push(values);
+            return { opacity: values[0] };
+          },
+        },
+        {
+          el: b,
+          pose: (values) => {
+            seenB.push(values);
+            return { transform: `translate3d(${values[1]}px, 0, 0)` };
+          },
+        },
+      ],
+      reducedMotion: () => false,
+    });
+    expect(seenA.length).toBeGreaterThan(20);
+    expect(seenB.length).toBe(seenA.length);
+    for (let i = 0; i < seenA.length; i++) {
+      expect(seenB[i]).toBe(seenA[i]);
+    }
+
+    const reducedPose = vi.fn(() => ({ opacity: 1 }));
+    animateSpring({
+      channels: [{ from: 0, to: 1, rest: REST_UNIT }],
+      layers: [{ el: a, pose: reducedPose }],
+      reducedMotion: () => true,
+    });
+    expect(reducedPose).not.toHaveBeenCalled();
+  });
+});
+
+describe("playOverlaySpring", () => {
+  it("launches from rest, skips redundant targets, and reverses mid-flight with preserved velocity", () => {
+    const el = new FakeAnimatable();
+    const slot = createSpringSlot();
+    const pose = ([o]: readonly number[]): Keyframe => ({ opacity: o });
+    const onStart = vi.fn();
+    const onRest = vi.fn();
+
+    const first = playOverlaySpring({
+      slot,
+      open: true,
+      preset: SPRING_OVERLAY_IN,
+      launch: true,
+      layers: [{ el, pose }],
+      reducedMotion: () => false,
+      onStart,
+      onRest,
+    });
+    expect(first?.isRunning()).toBe(true);
+    expect(onStart).toHaveBeenCalledTimes(1);
+
+    expect(
+      playOverlaySpring({
+        slot,
+        open: true,
+        preset: SPRING_OVERLAY_IN,
+        launch: true,
+        layers: [{ el, pose }],
+        reducedMotion: () => false,
+        onStart,
+        onRest,
+      }),
+    ).toBeNull();
+    expect(onStart).toHaveBeenCalledTimes(1);
+
+    const stopSpy = vi.spyOn(first!, "stop");
+    el.last()!.seek(40);
+    const expected = first!.state();
+    const second = playOverlaySpring({
+      slot,
+      open: false,
+      preset: SPRING_OVERLAY_OUT,
+      launch: true,
+      layers: [{ el, pose }],
+      reducedMotion: () => false,
+      onStart,
+      onRest,
+    });
+    expect(stopSpy).toHaveBeenCalledTimes(1);
+    expect(second?.isRunning()).toBe(true);
+    expect(onStart).toHaveBeenCalledTimes(2);
+    const frames = el.last()!.keyframes.map((frame) => Number(frame.opacity));
+    expect(frames[0]).toBeCloseTo(expected.value[0], 4);
+    expect(frames[1]).toBeGreaterThan(frames[0]);
+    expect(frames.at(-1)).toBe(0);
+    el.last()!.finish();
+    expect(onRest).toHaveBeenCalledTimes(1);
+    expect(slot.current()).toBeNull();
   });
 });
 

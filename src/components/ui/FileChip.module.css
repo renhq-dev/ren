@@ -44,13 +44,7 @@
   }
 
   .chip[data-enter="true"] {
-    animation: fileChipEnter var(--dur-press) var(--ease-out) backwards;
-  }
-
-  @keyframes fileChipEnter {
-    from {
-      opacity: 0;
-    }
+    animation: global(ren-fade-in) var(--dur-press) var(--ease-out) backwards;
   }
 
   @media (prefers-reduced-motion: reduce) {

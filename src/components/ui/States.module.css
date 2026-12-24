@@ -49,7 +49,7 @@
     right: 0;
     display: flex;
     justify-content: center;
-    animation: stateIn var(--dur-popover) var(--ease-out) backwards;
+    animation: global(ren-fade-in) var(--dur-popover) var(--ease-out) backwards;
   }
 
   .slowLabel {
@@ -152,7 +152,7 @@
 
   .fade {
     display: inline-flex;
-    animation: stateIn var(--dur-popover) var(--ease-out) backwards;
+    animation: global(ren-fade-in) var(--dur-popover) var(--ease-out) backwards;
   }
 
   .busyLabel {
@@ -233,11 +233,5 @@
     --glass-border: var(--glass-danger-border);
     --glass-bg: var(--glass-danger-bg);
     color: var(--danger-text);
-  }
-
-  @keyframes stateIn {
-    from {
-      opacity: 0;
-    }
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DRAWER_OVERSHOOT_LIMIT_PX, SHEET_OVERSHOOT_LIMIT_PX } from "../lib/motion/gestures";
 import { MOBILE_BREAKPOINT } from "../lib/shell/layout";
+import { SHIMMER_PERIOD_MS } from "../lib/timeline/statusRow";
 
 const fsMod = "node:fs";
 const pathMod = "node:path";
@@ -586,15 +587,45 @@ describe("CSS browser, minifier, and perf invariants", () => {
     expect(planted("@media (min-width: 767px) { .a { gap: 0; } }")).toBe(1);
   });
 
-  it("turns disclosure chevrons only through DisclosureChevron", () => {
+  it("turns disclosure and picker chevrons only through DisclosureChevron", () => {
     const turned = RULES.filter(
       (r) =>
-        /\brotate\(90deg\)/.test(r.decls.get("transform") ?? "") ||
-        r.decls.get("rotate") === "90deg",
+        /\brotate\((?:90|180)deg\)/.test(r.decls.get("transform") ?? "") ||
+        r.decls.get("rotate") === "90deg" ||
+        r.decls.get("rotate") === "180deg",
     );
     expect([...new Set(turned.map((r) => r.file))]).toEqual([
       "src/components/ui/DisclosureChevron.module.css",
     ]);
+  });
+
+  it("keeps shimmer keyframe travel and JS period aligned with tokens.css", () => {
+    const repeatPx = Number.parseFloat(decl(TOKENS, ":root", "--shimmer-repeat") ?? "");
+    const loaderMs = Number.parseFloat(decl(TOKENS, ":root", "--dur-loader") ?? "");
+    expect(repeatPx).toBeGreaterThan(0);
+    expect(SHIMMER_PERIOD_MS).toBe(loaderMs);
+    const shimmerTo = (name: string) =>
+      RULES.find(
+        (r) =>
+          r.file === "src/components/ui/Shimmer.module.css" &&
+          r.context.includes(`@keyframes ${name}`) &&
+          r.selector === "to",
+      )?.decls.get("transform");
+    expect(shimmerTo("shimmerWindow")).toBe(`translate3d(${repeatPx}px, 0, 0)`);
+    expect(shimmerTo("shimmerCopy")).toBe(`translate3d(-${repeatPx}px, 0, 0)`);
+  });
+
+  it("wraps global ren-fade keyframes in global(...) inside CSS modules so they are not hashed", () => {
+    const bare = RULES.filter(
+      (r) =>
+        r.file.endsWith(".module.css") &&
+        r.entries.some(
+          ([prop, val]) =>
+            (prop === "animation" || prop === "animation-name") &&
+            /(?<!global\()ren-fade-(?:in|out)\b/.test(val),
+        ),
+    ).map(label);
+    expect(bare).toEqual([]);
   });
 
   it("hides screen-reader-only text only through layout.module.css srOnly", () => {

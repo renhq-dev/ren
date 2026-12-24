@@ -17,13 +17,7 @@
 }
 
 .footer[data-arrive] {
-  animation: footerIn var(--dur-popover) var(--ease-out);
-}
-
-@keyframes footerIn {
-  from {
-    opacity: 0;
-  }
+  animation: global(ren-fade-in) var(--dur-popover) var(--ease-out);
 }
 
 @media (any-hover: hover) {

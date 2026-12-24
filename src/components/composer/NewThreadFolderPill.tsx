@@ -1,5 +1,4 @@
 import { createMemo, createSignal, Show } from "solid-js";
-import ChevronDown from "lucide-solid/icons/chevron-down";
 import Folder from "lucide-solid/icons/folder";
 import Inbox from "lucide-solid/icons/inbox";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
@@ -8,6 +7,7 @@ import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SidebarFolder } from "@ren/protocol/ren/sidebar";
 import { Button } from "../ui/Button";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { FolderMenuRows, requestNewFolder } from "../ui/FolderMenuRows";
 import { attachMenuGlide } from "../ui/menuGlide";
 import rows from "../ui/MenuRows.module.css";
@@ -69,11 +69,7 @@ export function NewThreadFolderPill(props: NewThreadFolderPillProps) {
             <>
               <Folder size={13} strokeWidth={1.85} class={styles.icon} aria-hidden="true" />
               <span class={pill.selectorLabel}>{named().name}</span>
-              <ChevronDown
-                size={12}
-                strokeWidth={2}
-                class={`${pill.chev} ${open() ? pill.chevOpen : ""}`}
-              />
+              <DisclosureChevron down size={12} open={Boolean(open())} class={pill.chev} />
             </>
           )}
         </Show>

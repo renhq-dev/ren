@@ -8,7 +8,7 @@
   .fade {
     animation:
       uiSpin 1.05s linear infinite,
-      stateIn var(--dur-popover) var(--ease-out) backwards;
+      global(ren-fade-in) var(--dur-popover) var(--ease-out) backwards;
   }
 
   .accent {
@@ -21,12 +21,6 @@
     }
     to {
       transform: rotate(360deg);
-    }
-  }
-
-  @keyframes stateIn {
-    from {
-      opacity: 0;
     }
   }
 
@@ -48,7 +42,7 @@
     .fade {
       animation:
         uiPulse 1.8s ease-in-out infinite,
-        stateIn var(--dur-popover) var(--ease-out) backwards;
+        global(ren-fade-in) var(--dur-popover) var(--ease-out) backwards;
     }
   }
 }

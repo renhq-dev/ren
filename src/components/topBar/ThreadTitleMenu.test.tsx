@@ -57,5 +57,8 @@ describe("ThreadTitleMenu", () => {
     const menu = document.querySelector<HTMLElement>("[role='menu'][aria-label='Thread actions']")!;
     expect(menu).not.toBeNull();
     expect(document.activeElement).toBe(menu.querySelector("[role='menuitem']"));
+    expect(trigger.querySelector("[data-disclosure-chevron]")?.getAttribute("data-open")).toBe(
+      "true",
+    );
   });
 });

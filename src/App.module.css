@@ -208,7 +208,7 @@
   color: var(--text-primary);
   transform: translateY(-0.11em);
   transition:
-    color var(--dur-press) ease,
+    color var(--dur-press) var(--ease-out),
     opacity var(--dur-press) var(--ease-out);
 }
 
@@ -222,11 +222,11 @@
   -webkit-text-fill-color: transparent;
   pointer-events: none;
   opacity: 0;
-  transition: opacity var(--dur-press) ease;
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .brand[data-reconnecting="true"] .brandBloom {
-  animation: breatheBrandBloom var(--dur-loader) cubic-bezier(0.38, 0.04, 0.3, 1) infinite;
+  animation: breatheBrandBloom var(--dur-loader) var(--ease-activity) infinite;
 }
 
 :root[data-shell="macos"] .paneHeaderEnd {
@@ -339,7 +339,7 @@
   opacity: 0;
   transition:
     opacity var(--dur-press) var(--ease-exit) 0ms,
-    background var(--dur-press) ease 0ms;
+    background var(--dur-press) var(--ease-out) 0ms;
 }
 
 .railGlint {
@@ -412,7 +412,7 @@
     opacity: 1;
     transition:
       opacity var(--dur-morph) ease 120ms,
-      background var(--dur-press) ease 0ms;
+      background var(--dur-press) var(--ease-out) 0ms;
   }
 }
 
@@ -754,14 +754,14 @@
     opacity: 0;
     pointer-events: none;
     transition:
-      opacity var(--dur-press) ease,
+      opacity var(--dur-press) var(--ease-out),
       box-shadow 0s linear var(--dur-press);
   }
 
   .leftSidebar.isDrawer.isOpen {
     opacity: 1;
     pointer-events: auto;
-    transition: opacity var(--dur-press) ease;
+    transition: opacity var(--dur-press) var(--ease-out);
   }
 
   .leftSidebar.isDrawer.isOpen:not([data-swiping="true"]) {
@@ -775,7 +775,7 @@
   }
 
   .scrim {
-    transition: opacity var(--dur-press) ease;
+    transition: opacity var(--dur-press) var(--ease-out);
   }
 }
 

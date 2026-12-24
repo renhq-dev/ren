@@ -377,20 +377,25 @@ describe("Popover contract", () => {
   });
 
   it("waits for the browser to move focus on an outside press before restoring it, even when reduced motion exits at once", async () => {
-    const { restore } = mockAnimate();
-    stubMatchMedia((query) => query.includes("prefers-reduced-motion"));
-    try {
-      const m = mount();
-      m.trigger.focus();
-      m.setOpen(true);
-      m.opts()[1].focus();
-      document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
-      expect(document.querySelector("[data-popover]")).toBeNull();
-      expect(document.activeElement).toBe(document.body);
-      await frame();
-      expect(document.activeElement).toBe(m.trigger);
-    } finally {
-      restore();
+    for (const withWaapi of [true, false]) {
+      const waapi = withWaapi ? mockAnimate() : null;
+      stubMatchMedia((query) => query.includes("prefers-reduced-motion"));
+      try {
+        const m = mount();
+        m.trigger.focus();
+        m.setOpen(true);
+        m.opts()[1].focus();
+        document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+        expect(document.querySelector("[data-popover]")).toBeNull();
+        expect(document.activeElement).toBe(document.body);
+        await frame();
+        expect(document.activeElement).toBe(m.trigger);
+      } finally {
+        dispose?.();
+        dispose = null;
+        document.body.replaceChildren();
+        waapi?.restore();
+      }
     }
   });
 

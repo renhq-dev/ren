@@ -104,7 +104,7 @@
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
-  transition: background var(--dur-press) ease;
+  transition: background var(--dur-press) var(--ease-out);
 }
 
 .pressBadge {
@@ -118,8 +118,8 @@
   align-items: center;
   justify-content: center;
   transition:
-    background var(--dur-press) ease,
-    color var(--dur-press) ease,
+    background var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out),
     transform var(--dur-press) var(--ease-out);
 }
 

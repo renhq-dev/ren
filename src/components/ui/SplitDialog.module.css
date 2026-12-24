@@ -111,7 +111,7 @@
 
   .window[data-gliding="true"]::before,
   .window[data-gliding="true"]::after {
-    transition-duration: 240ms;
+    transition-duration: var(--promote-dur);
   }
 
   .window[data-rail-collapsed="true"] {

@@ -7,7 +7,7 @@
     border-radius: var(--radius-full);
     background: var(--accent);
     flex-shrink: 0;
-    animation: breathe var(--dur-loader) cubic-bezier(0.38, 0.04, 0.3, 1) infinite;
+    animation: breathe var(--dur-loader) var(--ease-activity) infinite;
   }
 
   .dot::before {
@@ -17,7 +17,7 @@
     border-radius: var(--radius-full);
     background: var(--accent-sky);
     pointer-events: none;
-    animation: shiftSky var(--dur-loader) cubic-bezier(0.38, 0.04, 0.3, 1) infinite;
+    animation: shiftSky var(--dur-loader) var(--ease-activity) infinite;
   }
 
   .dot::after {
@@ -27,7 +27,7 @@
     border-radius: var(--radius-full);
     box-shadow: 0 0 3.5px 0 color-mix(in srgb, var(--accent-sky) 34%, transparent);
     pointer-events: none;
-    animation: glow var(--dur-loader) cubic-bezier(0.38, 0.04, 0.3, 1) infinite;
+    animation: glow var(--dur-loader) var(--ease-activity) infinite;
   }
 
   @keyframes breathe {

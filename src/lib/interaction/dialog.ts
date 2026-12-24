@@ -28,13 +28,15 @@ export function resolveDialogExitMs(options: {
   hasLeft?: boolean;
   exitMs?: number;
   exitVariant?: DialogExitVariant;
+  motion?: "fade";
 }): number {
   if (options.hasLeft) return 0;
   if (options.exitVariant === "promote") {
     return prefersReducedMotion() ? 0 : (options.exitMs ?? PROMOTE_EXIT_MS);
   }
+  if (!options.sheet && prefersReducedMotion()) return 0;
   const defaultExitMs = options.sheet
-    ? prefersReducedMotion()
+    ? prefersReducedMotion() || options.motion === "fade"
       ? PRESENCE_EXIT_MS
       : SHEET_EXIT_MS
     : MODAL_EXIT_MS;

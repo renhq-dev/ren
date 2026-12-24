@@ -61,8 +61,8 @@
   user-select: none;
   -webkit-touch-callout: none;
   transition:
-    background var(--dur-press) ease,
-    color var(--dur-press) ease;
+    background var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
 }
 
 .rowWrap[data-selection-snap] {
@@ -197,10 +197,8 @@
 }
 
 .nameSlot {
-  position: relative;
-  display: block;
+  composes: slot from "../ui/TitleReveal.module.css";
   flex: 1 1 auto;
-  min-width: 0;
 }
 
 .name {
@@ -216,40 +214,12 @@
 }
 
 .nameIn {
-  animation: nameFadeIn var(--dur-morph) var(--ease-out) both;
+  composes: in from "../ui/TitleReveal.module.css";
 }
 
 .nameOut {
-  position: absolute;
+  composes: out from "../ui/TitleReveal.module.css";
   inset-inline-start: 0;
-  top: 0;
-  max-width: 100%;
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-  animation: nameFadeOut var(--dur-press) var(--ease-exit) both;
-}
-
-@keyframes nameFadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes nameFadeOut {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
 }
 
 .rowWrapActive .name,
@@ -284,7 +254,7 @@
 .hostTag {
   flex-shrink: 0;
   max-width: 72px;
-  transition: opacity var(--dur-press) ease;
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .rowAction {
@@ -444,8 +414,8 @@
   user-select: none;
   -webkit-touch-callout: none;
   transition:
-    background var(--dur-press) ease,
-    color var(--dur-press) ease;
+    background var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
 }
 
 @media (any-hover: hover) {
@@ -674,10 +644,5 @@
   .emptyDropSlot,
   .floatingPinSlot {
     transition: none;
-  }
-
-  .nameIn,
-  .nameOut {
-    animation: none;
   }
 }

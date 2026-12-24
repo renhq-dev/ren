@@ -35,6 +35,11 @@
     padding: 0 var(--pad-popover-frame) 0 14px;
   }
 
+  .bar[data-motion="fade"],
+  .bar[data-motion="fade"][data-state="open"] {
+    transform: none;
+  }
+
   .barGlass {
     composes: backdrop from "./FloatingGlass.module.css";
   }

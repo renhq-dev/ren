@@ -91,7 +91,7 @@
   outline: 1px solid var(--media-ring);
   outline-offset: -1px;
   overflow: hidden;
-  transition: outline-color var(--dur-press) ease;
+  transition: outline-color var(--dur-press) var(--ease-out);
 }
 
 .userImg {
@@ -260,7 +260,7 @@
   outline: 1px solid var(--media-ring);
   outline-offset: -1px;
   cursor: zoom-in;
-  transition: outline-color var(--dur-press) ease;
+  transition: outline-color var(--dur-press) var(--ease-out);
 }
 
 .imageHidden {
@@ -302,7 +302,7 @@
 .standaloneImg[data-reveal="fade"] {
   transition:
     opacity var(--dur-popover) var(--ease-out),
-    outline-color var(--dur-press) ease;
+    outline-color var(--dur-press) var(--ease-out);
 }
 
 @media (any-hover: hover) {
@@ -374,7 +374,7 @@ button.rule:focus-visible {
   border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape, round);
   white-space: nowrap;
-  transition: background-color var(--dur-press) ease;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 
 @media (any-hover: hover) {
@@ -719,8 +719,8 @@ button.rule:focus-visible .ruleLabel {
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
   transition:
-    background-color var(--dur-press) ease,
-    border-color var(--dur-press) ease;
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out);
 }
 
 .threadMessageCard[data-expandable="true"] {
@@ -965,7 +965,7 @@ button.rule:focus-visible .ruleLabel {
 }
 
 .videoFigure[data-arrive="materialize"] {
-  animation: arriveFade var(--dur-reveal) var(--ease-reveal) backwards;
+  animation: global(ren-fade-in) var(--dur-reveal) var(--ease-reveal) backwards;
 }
 
 .userRow[data-arrive="handoff"] {
@@ -993,19 +993,13 @@ button.rule:focus-visible .ruleLabel {
   }
 }
 
-@keyframes arriveFade {
-  from {
-    opacity: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .userRow[data-arrive],
   .threadMessageCard[data-arrive],
   .chapter[data-arrive],
   .notice[data-arrive],
   .noticeError[data-arrive] {
-    animation-name: arriveFade;
+    animation-name: global(ren-fade-in);
   }
 
   .userRow[data-arrive="handoff"] {

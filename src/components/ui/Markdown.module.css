@@ -576,20 +576,11 @@
 }
 
 .newWord {
-  animation: wordIn 800ms var(--ease-reveal) backwards;
+  animation: global(ren-fade-in) 800ms var(--ease-reveal) backwards;
 }
 
 .newChrome {
-  animation: wordIn var(--dur-reveal) var(--ease-reveal) backwards;
-}
-
-@keyframes wordIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+  animation: global(ren-fade-in) var(--dur-reveal) var(--ease-reveal) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

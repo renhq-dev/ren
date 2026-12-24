@@ -246,7 +246,7 @@
   align-items: center;
   justify-content: center;
   transition:
-    background var(--dur-press) ease,
+    background var(--dur-press) var(--ease-out),
     transform var(--dur-press) var(--ease-out);
 }
 
@@ -296,13 +296,7 @@
 }
 
 .thumbWrap[data-enter="true"] {
-  animation: attachmentEnter var(--dur-press) var(--ease-out) backwards;
-}
-
-@keyframes attachmentEnter {
-  from {
-    opacity: 0;
-  }
+  animation: global(ren-fade-in) var(--dur-press) var(--ease-out) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -531,7 +525,7 @@
   height: 1em;
   margin-right: -1.5px;
   vertical-align: -0.14em;
-  animation: dictationFadeIn var(--dur-press) var(--ease-out);
+  animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
   transition: opacity var(--dur-press) var(--ease-out);
 }
 
@@ -548,7 +542,7 @@
   color: var(--text-muted);
   -webkit-user-select: none;
   user-select: none;
-  animation: dictationFadeIn var(--dur-press) var(--ease-out);
+  animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
   transition: opacity var(--dur-press) var(--ease-out);
 }
 
@@ -570,7 +564,7 @@
   color: var(--text-muted);
   -webkit-user-select: none;
   user-select: none;
-  animation: dictationFadeIn var(--dur-press) var(--ease-out);
+  animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
 }
 
 .dictationStatusOverlay .transcribing {
@@ -580,12 +574,6 @@
 .transcribingLabel {
   display: inline-flex;
   vertical-align: top;
-}
-
-@keyframes dictationFadeIn {
-  from {
-    opacity: 0;
-  }
 }
 
 @keyframes dictationBlink {
@@ -628,7 +616,7 @@
   align-items: center;
   padding: 2px var(--pad-card-frame) 4px;
   pointer-events: none;
-  animation: ghostFadeIn var(--dur-press) var(--ease-out);
+  animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
 }
 
 .ghostText {
@@ -662,12 +650,6 @@
 
   .ghostAccept {
     display: inline-flex;
-  }
-}
-
-@keyframes ghostFadeIn {
-  from {
-    opacity: 0;
   }
 }
 

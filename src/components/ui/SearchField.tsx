@@ -18,6 +18,7 @@ interface SearchFieldProps extends Omit<
   busyLabel?: string;
   state?: "open" | "closed";
   animated?: boolean;
+  motion?: "fade";
   inputRef?: (el: HTMLInputElement) => void;
   clearRef?: (el: HTMLButtonElement) => void;
   children?: JSX.Element;
@@ -34,6 +35,7 @@ export function SearchField(props: SearchFieldProps) {
     "busyLabel",
     "state",
     "animated",
+    "motion",
     "inputRef",
     "clearRef",
     "children",
@@ -104,6 +106,7 @@ export function SearchField(props: SearchFieldProps) {
         class={`${styles.field} ${styles.bar} ${local.class ?? ""}`}
         data-state={local.state ?? "open"}
         data-enter={local.animated ? "true" : undefined}
+        data-motion={local.motion}
       >
         <span class={styles.barGlass} aria-hidden="true" />
         <div class={styles.barContent}>{renderControls()}</div>

@@ -144,7 +144,7 @@ const MOTION = [
   { ease: "--ease-out", dur: "--dur-popover", use: "Popover enter and modal exit" },
   { ease: "--ease-out", dur: "--dur-morph", use: "Dictation lift and scale" },
   { ease: "--ease-drawer", dur: "--dur-drawer", use: "Sheet and drawer" },
-  { ease: "cubic-bezier(0.38, 0.04, 0.3, 1)", dur: "--dur-loader", use: "Live activity pulse" },
+  { ease: "--ease-activity", dur: "--dur-loader", use: "Live activity pulse" },
 ] as const;
 
 const ELEVATION = [
@@ -322,6 +322,7 @@ export function FoundationsSection() {
     "--ease-out",
     "--ease-exit",
     "--ease-drawer",
+    "--ease-activity",
   ];
   const lengthTokens = [...SPACES, ...LADDER.map((row) => row.token)];
   const [values, setValues] = createSignal<Record<string, string>>({});
@@ -636,7 +637,7 @@ export function FoundationsSection() {
 
       <Specimen
         title="Motion"
-        source="--dur-* --press-control --press-badge --ease-out --ease-exit --ease-drawer"
+        source="--dur-* --press-control --press-badge --ease-out --ease-exit --ease-drawer --ease-activity"
         note="Press a chip to replay its curve and duration. Rows, tabs, ghosts, and glass press on surface alone; solid and tonal actions scale with --press-control and circular remove badges with --press-badge."
         wide
       >
@@ -648,6 +649,7 @@ export function FoundationsSection() {
         <Caption>{`--ease-out ${value("--ease-out")}`}</Caption>
         <Caption>{`--ease-exit ${value("--ease-exit")}`}</Caption>
         <Caption>{`--ease-drawer ${value("--ease-drawer")}`}</Caption>
+        <Caption>{`--ease-activity ${value("--ease-activity")}`}</Caption>
       </Specimen>
     </Section>
   );

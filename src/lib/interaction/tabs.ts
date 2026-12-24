@@ -1,12 +1,11 @@
 import { moveListIndex, type ListMove } from "./listNav";
 import {
-  animateSpring,
+  createSpringSlot,
   springChannels,
   SPRING_UI,
   prefersReducedMotion,
   type SpringAnimatable,
   type SpringState,
-  type WaapiSpringHandle,
 } from "../motion/spring";
 
 export type TabsRole = "tablist" | "radiogroup";
@@ -121,19 +120,16 @@ export function revealScrollLeft(
 export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorController {
   const reduced = options.reducedMotion ?? prefersReducedMotion;
   let placed: TabIndicatorRect | null = null;
-  let motion: WaapiSpringHandle | null = null;
+  const motion = createSpringSlot();
 
-  const live = (): SpringState =>
-    motion?.isRunning()
-      ? motion.state()
-      : { value: placed ? [placed.x, placed.width] : [0, 0], velocity: [0, 0] };
+  const resting = (): SpringState => ({
+    value: placed ? [placed.x, placed.width] : [0, 0],
+    velocity: [0, 0],
+  });
 
-  const halt = (): SpringState => {
-    const state = live();
-    motion?.stop();
-    motion = null;
-    return state;
-  };
+  const live = (): SpringState => motion.current()?.state() ?? resting();
+
+  const halt = (): SpringState => motion.stop() ?? resting();
 
   const keyframe = ([x, width]: readonly number[]): Keyframe => {
     const pose = indicatorPose(options.variant(), {
@@ -167,13 +163,13 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
         snapTo(next);
         return;
       }
-      if (placed.x === next.x && placed.width === next.width && !motion?.isRunning()) return;
+      if (placed.x === next.x && placed.width === next.width && !motion.current()) return;
       const from = halt();
       placed = next;
       options.write(indicatorPose(options.variant(), next), true);
       const channels = springChannels(from, [next.x, next.width]);
       if (channels.every((c) => Math.abs(c.from - c.to) <= 0.5 && c.velocity === 0)) return;
-      motion = animateSpring({
+      motion.play({
         channels,
         layers: [{ el: options.target?.(), pose: keyframe }],
         preset: SPRING_UI,
@@ -192,7 +188,7 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
     stop: () => {
       halt();
     },
-    isRunning: () => Boolean(motion?.isRunning()),
+    isRunning: () => Boolean(motion.current()),
     current: () => {
       if (!placed) return null;
       const [x, width] = live().value;

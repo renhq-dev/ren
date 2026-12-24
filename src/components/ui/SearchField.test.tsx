@@ -22,4 +22,22 @@ describe("SearchField", () => {
     expect(query()).toBe("");
     expect(document.querySelector('button[aria-label="Clear search"]')).toBeNull();
   });
+
+  it("sets data-motion=fade on floating bar variant when requested", () => {
+    dispose = render(
+      () => (
+        <SearchField
+          variant="bar"
+          motion="fade"
+          query=""
+          onQuery={() => {}}
+          aria-label="Find in thread"
+        />
+      ),
+      document.body,
+    );
+    const bar = document.querySelector<HTMLElement>('[data-motion="fade"]');
+    expect(bar).not.toBeNull();
+    expect(bar?.querySelector('input[aria-label="Find in thread"]')).not.toBeNull();
+  });
 });

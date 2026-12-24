@@ -170,6 +170,22 @@ describe("createTabIndicator", () => {
     expect(ctrl.current()).toBeNull();
     expect(writes.at(-1)?.ready).toBe(false);
   });
+
+  it("ignores stale finish callbacks from an interrupted glide and fires onRest only once on the latest settle", () => {
+    const onRest = vi.fn();
+    const { el, ctrl } = setup("underline", () => false, onRest);
+    ctrl.place({ x: 0, width: 60 }, false);
+    ctrl.place({ x: 120, width: 80 }, true);
+    const staleFinish = el.last()!.onfinish as () => void;
+    el.last()!.seek(40);
+    ctrl.place({ x: 240, width: 90 }, true);
+    staleFinish();
+    expect(ctrl.isRunning()).toBe(true);
+    expect(onRest).not.toHaveBeenCalled();
+    el.last()!.finish();
+    expect(ctrl.isRunning()).toBe(false);
+    expect(onRest).toHaveBeenCalledOnce();
+  });
 });
 
 describe("isPointerTabActivation", () => {

@@ -3,13 +3,7 @@
 }
 
 .trigger[data-enter="true"] {
-  animation: contextEnter var(--dur-press) var(--ease-out) backwards;
-}
-
-@keyframes contextEnter {
-  from {
-    opacity: 0;
-  }
+  animation: global(ren-fade-in) var(--dur-press) var(--ease-out) backwards;
 }
 
 .ring {

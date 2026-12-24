@@ -1,6 +1,5 @@
 import { Show } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import ChevronDown from "lucide-solid/icons/chevron-down";
 import { threadDisplayName } from "../../lib/threads/threads";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
@@ -10,6 +9,7 @@ import { glassSheen } from "../../lib/motion/glassSheen";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
 import { AccountTag } from "../ui/AccountTag";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
 import styles from "./ThreadTitleMenu.module.css";
 
 const TITLE_MENU_FOCUS = [MENU_ITEMS];
@@ -71,7 +71,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
             {(host) => <AccountTag label={host()} class={styles.hostTag} />}
           </Show>
           <Show when={props.interactive !== false}>
-            <ChevronDown size={14} strokeWidth={1.85} class={styles.chevron} aria-hidden="true" />
+            <DisclosureChevron down open={props.open} class={styles.chevron} />
           </Show>
         </>
       }

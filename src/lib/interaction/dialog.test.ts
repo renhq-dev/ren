@@ -521,14 +521,16 @@ describe("lifecycle helpers", () => {
     expect([
       resolveDialogExitMs({ sheet: false }),
       resolveDialogExitMs({ sheet: true }),
+      resolveDialogExitMs({ sheet: true, motion: "fade" }),
       resolveDialogExitMs({ sheet: false, exitVariant: "promote" }),
-    ]).toEqual([MODAL_EXIT_MS, SHEET_EXIT_MS, PROMOTE_EXIT_MS]);
+    ]).toEqual([MODAL_EXIT_MS, SHEET_EXIT_MS, PRESENCE_EXIT_MS, PROMOTE_EXIT_MS]);
     reducedMotion = true;
     expect([
+      resolveDialogExitMs({ sheet: false }),
       resolveDialogExitMs({ sheet: true }),
       resolveDialogExitMs({ sheet: true, exitVariant: "promote" }),
       resolveDialogExitMs({ sheet: true, exitMs: 0 }),
-    ]).toEqual([PRESENCE_EXIT_MS, 0, 0]);
+    ]).toEqual([0, PRESENCE_EXIT_MS, 0, 0]);
     reducedMotion = false;
 
     const [open, setOpen] = createSignal(true);

@@ -9,13 +9,7 @@
 
 .card[data-arrive="materialize"],
 .line[data-arrive="materialize"] {
-  animation: codeMaterialize var(--dur-reveal) var(--ease-reveal) backwards;
-}
-
-@keyframes codeMaterialize {
-  from {
-    opacity: 0;
-  }
+  animation: global(ren-fade-in) var(--dur-reveal) var(--ease-reveal) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

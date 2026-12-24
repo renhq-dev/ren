@@ -7,9 +7,7 @@
 }
 
 .titleSlot {
-  position: relative;
-  display: block;
-  min-width: 0;
+  composes: slot from "../ui/TitleReveal.module.css";
   max-width: 400px;
 }
 
@@ -56,61 +54,16 @@
 }
 
 .titleIn {
-  animation: titleFadeIn var(--dur-morph) var(--ease-out) both;
+  composes: in from "../ui/TitleReveal.module.css";
 }
 
 .titleOut {
-  position: absolute;
+  composes: out from "../ui/TitleReveal.module.css";
   inset-inline: 0;
-  top: 0;
   margin-inline: auto;
   width: fit-content;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  pointer-events: none;
-  animation: titleFadeOut var(--dur-press) var(--ease-exit) both;
-}
-
-@keyframes titleFadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes titleFadeOut {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
 }
 
 .chevron {
-  flex-shrink: 0;
   color: var(--text-muted);
-  transition: transform var(--dur-press) var(--ease-out);
-}
-
-.trigger[aria-expanded="true"] .chevron {
-  transform: rotate(180deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .titleIn,
-  .titleOut {
-    animation: none;
-  }
-
-  .chevron {
-    transition: none;
-  }
 }

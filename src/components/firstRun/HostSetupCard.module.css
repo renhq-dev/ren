@@ -1,6 +1,6 @@
 .card {
   max-width: 480px;
-  animation: cardIn var(--dur-popover) var(--ease-out);
+  animation: global(ren-fade-in) var(--dur-popover) var(--ease-out);
 }
 
 .done {
@@ -16,10 +16,4 @@
 
 .next {
   color: var(--accent);
-}
-
-@keyframes cardIn {
-  from {
-    opacity: 0;
-  }
 }

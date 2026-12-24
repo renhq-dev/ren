@@ -130,3 +130,21 @@ input[type="search"]::-webkit-search-cancel-button {
   background-color: var(--accent);
   color: var(--bg-surface);
 }
+
+@keyframes ren-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ren-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

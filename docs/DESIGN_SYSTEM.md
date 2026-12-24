@@ -169,7 +169,7 @@ Rules for all of them:
 - **Springs** run in a `createSpringSlot`, which holds one animation at a time. `play()` stops the one before it, so read `stop()` first to keep its velocity. The slot also covers a zero-length spring, which calls `onRest` before `play()` returns. A direct `animateSpring` call has to handle that itself: declare the handle before the call, and check `isRunning()` afterwards. Keep `requestAnimationFrame` for scrolling, drags, and pointer tracking.
 - **Reordering:** FLIP runs only for a pin, move, or reorder the user made, never for typing, sorting, collapsing, or syncing.
 - **Press:** large surfaces change only their fill, and small controls also scale. Neither fades.
-- **Reduced motion** removes travel, scale, shimmer, and springs, but keeps opacity fades and direct dragging. **Reduced transparency** only makes materials opaque.
+- **Reduced motion** removes travel, scale, shimmer, and springs, keeping opacity fades and direct dragging; popovers and desktop dialogs exit immediately rather than fading out (phone sheets still fade briefly), regardless of Web Animations API support. **Reduced transparency** only makes materials opaque.
 - **Compositing:** no `will-change: opacity` above an element with `backdrop-filter`.
 
 ## Haptics

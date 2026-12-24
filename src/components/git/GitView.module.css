@@ -333,8 +333,8 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
   transition:
-    background var(--dur-press) ease,
-    color var(--dur-press) ease;
+    background var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
 }
 
 .sha:focus-visible {

@@ -1,0 +1,32 @@
+@layer primitives {
+  .slot {
+    position: relative;
+    display: block;
+    min-width: 0;
+  }
+
+  .in {
+    animation: global(ren-fade-in) var(--dur-morph) var(--ease-out) both;
+  }
+
+  .out {
+    position: absolute;
+    top: 0;
+    max-width: 100%;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    animation: global(ren-fade-out) var(--dur-press) var(--ease-exit) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .in,
+    .out {
+      animation: none;
+    }
+  }
+}

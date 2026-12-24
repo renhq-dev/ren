@@ -20,6 +20,7 @@ import styles from "./TimelineSearchBar.module.css";
 
 interface TimelineSearchBarProps {
   open: boolean;
+  motion?: "fade";
   search: TimelineSearch;
   onClose: () => void;
   barRef: (el: HTMLDivElement) => void;
@@ -99,6 +100,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
           class={styles.bar}
           state={bar.entered() ? "open" : "closed"}
           animated={bar.animated()}
+          motion={props.motion}
           inputRef={(el) => {
             inputEl = el;
             onCleanup(() => {

@@ -39,9 +39,7 @@ import {
 import { createPresenceController } from "../../lib/motion/presence";
 import {
   createSpringSlot,
-  launchVelocity,
-  REST_OVERLAY,
-  REST_UNIT,
+  playOverlaySpring,
   SPRING_OVERLAY_FADE,
   SPRING_UI,
   type SpringLayer,
@@ -159,6 +157,7 @@ export function Dialog<T>(props: DialogProps<T>) {
       hasLeft: dismissal.hasLeft(),
       exitMs: local.exitMs,
       exitVariant: untrack(() => local.exitVariant),
+      motion: untrack(() => local.motion),
     });
     const budget = !hasEntered
       ? 0
@@ -290,16 +289,16 @@ export function Dialog<T>(props: DialogProps<T>) {
       stopModalMotion();
       return;
     }
-    if (!canAnimate(panelEl)) {
-      stopModalMotion();
-      return;
-    }
     if (prefersReducedMotion() || local.exitMs === 0) {
       stopModalMotion();
       if (!open && !untrack(session.isOpen)) {
         presence.finishExit();
         flushRestore?.();
       }
+      return;
+    }
+    if (!canAnimate(panelEl)) {
+      stopModalMotion();
       return;
     }
     const target = open ? 1 : 0;
@@ -312,12 +311,8 @@ export function Dialog<T>(props: DialogProps<T>) {
       }
       return;
     }
-    const live = prev?.state() ?? { value: [open ? 0 : 1], velocity: [0] };
-    prev?.stop();
     const fade = untrack(() => local.motion) === "fade";
     const preset = fade ? SPRING_OVERLAY_FADE : SPRING_UI;
-    const from = live.value[0];
-    const velocity = prev || !fade ? live.velocity[0] : launchVelocity(preset, from, target);
     const opacity = ([p]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
     const els: (HTMLElement | undefined)[] = [scrimEl, panelEl];
     const animLayers: SpringLayer[] = [{ el: scrimEl, pose: opacity }];
@@ -352,14 +347,18 @@ export function Dialog<T>(props: DialogProps<T>) {
         );
       }
     }
-    setGliding(modalGlidingEls, false);
-    modalGlidingEls = els;
-    setGliding(els, true);
-    modalMotion.play({
-      channels: [{ from, to: target, velocity, rest: target === 0 ? REST_OVERLAY : REST_UNIT }],
-      layers: animLayers,
+    playOverlaySpring({
+      slot: modalMotion,
+      open,
       preset,
+      launch: fade,
+      layers: animLayers,
       reducedMotion: prefersReducedMotion,
+      onStart: () => {
+        setGliding(modalGlidingEls, false);
+        modalGlidingEls = els;
+        setGliding(els, true);
+      },
       onRest: () => {
         releaseGliding();
         if (!open && !untrack(session.isOpen)) {
@@ -395,7 +394,11 @@ export function Dialog<T>(props: DialogProps<T>) {
     `${styles.sheet} ${local.expandForKeyboard ? styles.expandForKeyboard : ""}`;
   const sheetCatchable = () =>
     dismissal.isActive() ||
-    (local.sheet && presence.exiting() && activeExit() !== "promote" && !prefersReducedMotion());
+    (local.sheet &&
+      presence.exiting() &&
+      activeExit() !== "promote" &&
+      local.motion !== "fade" &&
+      !prefersReducedMotion());
 
   return (
     <Show when={presence.mounted()}>
@@ -408,6 +411,7 @@ export function Dialog<T>(props: DialogProps<T>) {
           class={`${styles.host} ${local.sheet ? styles.hostSheet : ""}`}
           data-state={state()}
           data-exit={exitAttr()}
+          data-motion={local.motion}
           data-dialog-host=""
           aria-hidden={!session.isOpen() ? "true" : undefined}
         >
@@ -442,7 +446,7 @@ export function Dialog<T>(props: DialogProps<T>) {
             data-state={state()}
             data-exit={exitAttr()}
             data-exiting={presence.exiting() ? "true" : undefined}
-            data-motion={local.sheet ? undefined : local.motion}
+            data-motion={local.motion}
             data-catchable={sheetCatchable() ? "true" : undefined}
             tabIndex={-1}
             role="dialog"

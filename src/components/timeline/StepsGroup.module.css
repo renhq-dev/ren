@@ -4,13 +4,7 @@
 }
 
 .group[data-arrive="materialize"] {
-  animation: groupMaterialize var(--dur-popover) var(--ease-out) backwards;
-}
-
-@keyframes groupMaterialize {
-  from {
-    opacity: 0;
-  }
+  animation: global(ren-fade-in) var(--dur-popover) var(--ease-out) backwards;
 }
 
 .groupHeaderRow {
@@ -40,7 +34,7 @@
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
-  transition: color var(--dur-press) ease;
+  transition: color var(--dur-press) var(--ease-out);
 }
 
 .groupHeaderTrack {
@@ -199,7 +193,7 @@
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
   color: var(--text-muted);
-  transition: color var(--dur-press) ease;
+  transition: color var(--dur-press) var(--ease-out);
 }
 
 .stepBtn::after {
@@ -222,7 +216,7 @@
   composes: firstLineIcon from "../../styles/layout.module.css";
   width: 15px;
   color: var(--text-muted);
-  transition: color var(--dur-press) ease;
+  transition: color var(--dur-press) var(--ease-out);
 }
 
 .statusSlotFailed {
@@ -258,7 +252,7 @@
   color: color-mix(in srgb, var(--text-muted) 55%, var(--text-secondary));
   flex-shrink: 0;
   max-width: min(100%, 26ch);
-  transition: color var(--dur-press) ease;
+  transition: color var(--dur-press) var(--ease-out);
 }
 
 [data-shimmer-copy] .verb {
@@ -288,13 +282,7 @@
 }
 
 .arriving {
-  animation: stepArrive var(--dur-press) var(--ease-out) backwards;
-}
-
-@keyframes stepArrive {
-  from {
-    opacity: 0;
-  }
+  animation: global(ren-fade-in) var(--dur-press) var(--ease-out) backwards;
 }
 
 .targetCode {

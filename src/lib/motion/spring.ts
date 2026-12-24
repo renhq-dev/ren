@@ -338,13 +338,6 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
     }
   };
 
-  const frames = (layer: SpringLayer): Keyframe[] => {
-    const count = Math.max(1, Math.round(duration / 1000 / FRAME_SEC));
-    return Array.from({ length: count + 1 }, (_, i) =>
-      layer.pose(at((i / count) * duration).value),
-    );
-  };
-
   const handle: WaapiSpringHandle = {
     duration,
     target: () => [...targets],
@@ -363,11 +356,14 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
     return handle;
   }
 
+  const count = Math.max(1, Math.round(duration / 1000 / FRAME_SEC));
+  const samples = Array.from({ length: count + 1 }, (_, i) => at((i / count) * duration).value);
+
   const timing: KeyframeAnimationOptions = { duration, easing: "linear", fill: "none" };
   startedAt = performance.now();
   animations = layers.map((layer) =>
     layer.el!.animate(
-      frames(layer),
+      samples.map((values) => layer.pose(values)),
       layer.pseudoElement ? { ...timing, pseudoElement: layer.pseudoElement } : timing,
     ),
   );
@@ -410,4 +406,36 @@ export function createSpringSlot(): SpringSlot {
     current: () => running,
     stop,
   };
+}
+
+export interface OverlaySpringOptions {
+  slot: SpringSlot;
+  open: boolean;
+  preset: SpringPreset;
+  launch?: boolean;
+  layers: readonly SpringLayer[];
+  reducedMotion?: () => boolean;
+  onStart?: () => void;
+  onRest?: () => void;
+}
+
+export function playOverlaySpring(options: OverlaySpringOptions): WaapiSpringHandle | null {
+  const target = options.open ? 1 : 0;
+  const current = options.slot.current();
+  if (current && current.target()[0] === target) return null;
+  const interrupted = options.slot.stop();
+  const from = interrupted ? interrupted.value[0] : options.open ? 0 : 1;
+  const velocity = interrupted
+    ? interrupted.velocity[0]
+    : options.launch
+      ? launchVelocity(options.preset, from, target)
+      : 0;
+  options.onStart?.();
+  return options.slot.play({
+    channels: [{ from, to: target, velocity, rest: target === 0 ? REST_OVERLAY : REST_UNIT }],
+    layers: options.layers,
+    preset: options.preset,
+    reducedMotion: options.reducedMotion ?? prefersReducedMotion,
+    onRest: options.onRest,
+  });
 }

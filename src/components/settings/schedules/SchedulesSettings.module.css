@@ -148,7 +148,7 @@
   border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape, round);
   color: var(--text-muted-raised);
-  transition: color var(--dur-press) ease;
+  transition: color var(--dur-press) var(--ease-out);
 }
 
 .runItem {
@@ -172,7 +172,7 @@
   padding: var(--pad-row-x) var(--space-3);
   border-radius: 0;
   text-align: left;
-  transition: background var(--dur-press) ease;
+  transition: background var(--dur-press) var(--ease-out);
 }
 
 .runLead {
@@ -219,7 +219,7 @@
 
 .runSnippet {
   color: var(--text-muted-raised);
-  transition: opacity var(--dur-press) ease;
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .runSnippetFailed {

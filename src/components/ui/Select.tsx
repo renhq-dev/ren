@@ -9,7 +9,6 @@ import {
   type JSX,
 } from "solid-js";
 import Check from "lucide-solid/icons/check";
-import ChevronDown from "lucide-solid/icons/chevron-down";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
 import { Keyed } from "../../lib/keyed";
 import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
@@ -29,6 +28,7 @@ import {
 import { createModelFieldPlacer } from "../../lib/interaction/placement";
 import { createTypeahead, isTypeaheadKey, matchTypeahead } from "../../lib/interaction/typeahead";
 import { BaseButton } from "./BaseButton";
+import { DisclosureChevron } from "./DisclosureChevron";
 import form from "./FormControls.module.css";
 import rows from "./MenuRows.module.css";
 import { attachMenuGlide } from "./menuGlide";
@@ -74,6 +74,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   const listId = `select-${uid}`;
   const optionId = (index: number) => `${listId}-${index}`;
   const [open, setOpen] = createSignal(false);
+  const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [query, setQuery] = createSignal("");
   const [active, setActive] = createSignal(-1);
   const [width, setWidth] = createSignal(0);
@@ -94,6 +95,9 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
     const option = selected();
     return option && props.icon ? props.icon(option) : null;
   });
+  const popoverMotion = createMemo<"fade" | undefined>(() =>
+    openedByKeyboard() ? "fade" : undefined,
+  );
   const activeId = () => (open() && active() >= 0 ? optionId(active()) : undefined);
 
   const reveal = (index: number, center: boolean) => {
@@ -112,12 +116,13 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
     fadeHandle?.refresh();
   };
 
-  const show = () => {
+  const show = (byKeyboard: boolean) => {
     if (props.disabled || !triggerEl) return;
     typed.reset();
     setQuery("");
     setWidth(triggerEl.offsetWidth);
     setActive(initialSelectActive(visible(), props.value));
+    setOpenedByKeyboard(byKeyboard);
     setOpen(true);
   };
 
@@ -173,7 +178,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
       }
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      show();
+      show(true);
       return;
     }
     if (!isTypeaheadKey(e)) return;
@@ -193,7 +198,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
       choose(visible()[active()]);
       return;
     }
-    if (!open()) show();
+    if (!open()) show(true);
     if (action === "search") setQuery(query() + e.key);
     else typeahead(e.key);
   };
@@ -246,7 +251,14 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         aria-invalid={props.invalid ? "true" : undefined}
         aria-label={props["aria-label"]}
         aria-describedby={props["aria-describedby"]}
-        onClick={() => (open() ? hide(false) : show())}
+        onClick={(e) => {
+          if (open()) {
+            hide(false);
+            return;
+          }
+          const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
+          show(byKeyboard);
+        }}
         onKeyDown={(e) => onKeyDown(e, false)}
       >
         <Show when={triggerIcon()}>{(icon) => <span class={styles.icon}>{icon()}</span>}</Show>
@@ -264,13 +276,14 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
             return option && props.tag ? props.tag(option) : null;
           })()}
         </span>
-        <ChevronDown size={14} strokeWidth={1.85} class={styles.chevron} aria-hidden="true" />
+        <DisclosureChevron down open={open()} class={styles.chevron} />
       </BaseButton>
       <Popover
         when={open()}
         anchor={() => triggerEl}
         place={placeSelect}
         portal="dialog"
+        motion={popoverMotion()}
         class={styles.menu}
         onClose={() => setOpen(false)}
       >

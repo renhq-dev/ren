@@ -200,7 +200,7 @@
   corner-shape: var(--corner-shape, round);
   background: transparent;
   cursor: pointer;
-  transition: background var(--dur-press) ease;
+  transition: background var(--dur-press) var(--ease-out);
 }
 
 .deckHit:focus-visible {

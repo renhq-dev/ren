@@ -53,7 +53,7 @@
     align-items: center;
     justify-content: center;
     pointer-events: none;
-    animation: statusIn var(--dur-press) var(--ease-out) backwards;
+    animation: global(ren-fade-in) var(--dur-press) var(--ease-out) backwards;
   }
 
   :is(.covered, [aria-busy="true"]):is(:disabled, [aria-disabled="true"]) {
@@ -62,12 +62,6 @@
 
   :is(.pending, [aria-busy="true"]):is(:disabled, [aria-disabled="true"]) {
     cursor: progress;
-  }
-
-  @keyframes statusIn {
-    from {
-      opacity: 0;
-    }
   }
 
   .xs {

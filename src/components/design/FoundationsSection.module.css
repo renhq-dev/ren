@@ -255,8 +255,8 @@
   background: var(--bg-surface);
   text-align: left;
   transition:
-    background var(--dur-press) ease,
-    border-color var(--dur-press) ease;
+    background var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out);
 }
 
 .motionText {

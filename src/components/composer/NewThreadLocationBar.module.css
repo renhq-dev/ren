@@ -118,12 +118,6 @@
 
 .chev {
   color: var(--text-muted);
-  flex-shrink: 0;
-  transition: transform var(--dur-press) var(--ease-out);
-}
-
-.chevOpen {
-  transform: rotate(180deg);
 }
 
 .popover {
@@ -369,7 +363,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: opacity var(--dur-press) ease;
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .rowBehind {
@@ -393,18 +387,12 @@
 .check {
   color: var(--accent);
   flex-shrink: 0;
-  transition: opacity var(--dur-press) ease;
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 @media (max-width: 767px) {
   .row,
   .hostRow {
     min-height: 44px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chev {
-    transition: none;
   }
 }

@@ -62,13 +62,13 @@
   .edgeFade:not([data-fade-start])::before,
   .edgeFade:not([data-fade-end])::after {
     opacity: 0;
-    transition: opacity var(--dur-press) ease;
+    transition: opacity var(--dur-press) var(--ease-out);
   }
 
   .edgeFade[data-fade-start]::before,
   .edgeFade[data-fade-end]::after {
     opacity: 1;
-    transition: opacity var(--dur-press) ease;
+    transition: opacity var(--dur-press) var(--ease-out);
   }
 
   .focusRegion {

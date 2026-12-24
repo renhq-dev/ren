@@ -697,7 +697,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
       control.stop();
       return;
     }
-    if (control.isHolding() || prefersReducedMotion()) return;
+    if (control.isHolding() || prefersReducedMotion() || sheetEl.dataset.motion === "fade") return;
     measure();
     control.glide(guarded, open ? height() : 0, open ? 0 : height());
   });

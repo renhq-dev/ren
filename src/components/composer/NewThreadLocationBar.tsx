@@ -12,7 +12,6 @@ import {
   type JSX,
 } from "solid-js";
 import Check from "lucide-solid/icons/check";
-import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import GitBranch from "lucide-solid/icons/git-branch";
 import Plus from "lucide-solid/icons/plus";
@@ -72,6 +71,7 @@ import {
 } from "../../lib/platform/viewport";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { CollapseToggle } from "../ui/CollapseToggle";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
@@ -912,11 +912,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           >
             <Server size={13} strokeWidth={1.85} class={styles.hostIcon} aria-hidden="true" />
             <span class={styles.selectorLabel}>{hostPicker().label}</span>
-            <ChevronDown
-              size={12}
-              strokeWidth={2}
-              class={`${styles.chev} ${hostOpen() ? styles.chevOpen : ""}`}
-            />
+            <DisclosureChevron down size={12} open={hostOpen()} class={styles.chev} />
           </Button>
         )}
       </Show>
@@ -964,11 +960,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
                   </span>
                 </Show>
                 <AccountTag label={triggerHost() || null} class={styles.triggerHostTag} />
-                <ChevronDown
-                  size={12}
-                  strokeWidth={2}
-                  class={`${styles.chev} ${open() ? styles.chevOpen : ""}`}
-                />
+                <DisclosureChevron down size={12} open={open()} class={styles.chev} />
               </>
             }
           >

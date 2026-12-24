@@ -120,6 +120,7 @@ interface TimelineProps {
   onAtBottomChange?: (atBottom: boolean) => void;
   onLatestReplyChange?: (reply: LatestReply | null) => void;
   searchOpen: boolean;
+  searchMotion?: "fade";
   onCloseSearch: () => void;
   handleRef?: (handle: TimelineHandle | null) => void;
   scrollRef?: (scrollEl: HTMLDivElement, contentEl: HTMLDivElement) => void;
@@ -628,6 +629,7 @@ export function Timeline(props: TimelineProps) {
 
         <TimelineSearchBar
           open={props.searchOpen}
+          motion={props.searchMotion}
           search={searchView.search}
           onClose={props.onCloseSearch}
           barRef={searchView.barRef}

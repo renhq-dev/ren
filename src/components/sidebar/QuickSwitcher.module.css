@@ -82,7 +82,7 @@
   letter-spacing: var(--text-sm-tracking);
   color: var(--text-primary);
   scroll-margin-block: 24px;
-  transition: background var(--dur-press) ease;
+  transition: background var(--dur-press) var(--ease-out);
 }
 
 .row::after {
@@ -330,7 +330,7 @@
   color: var(--text-secondary);
   font-weight: 500;
   opacity: 0;
-  transition: opacity var(--dur-press) ease;
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 .rowActive .historyAction,

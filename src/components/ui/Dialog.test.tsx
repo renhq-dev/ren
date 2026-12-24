@@ -271,4 +271,80 @@ describe("Dialog contract", () => {
       vi.useRealTimers();
     }
   });
+
+  it("exits reduced-motion desktop dialogs immediately whether WAAPI is available or not", () => {
+    stubMatchMedia((q) => q.includes("prefers-reduced-motion"));
+    const run = (withWaapi: boolean) => {
+      const orig = Element.prototype.animate;
+      if (withWaapi) {
+        Element.prototype.animate = (() => ({
+          currentTime: 0,
+          onfinish: null,
+          cancel() {},
+        })) as unknown as typeof Element.prototype.animate;
+      } else {
+        Object.defineProperty(Element.prototype, "animate", {
+          value: undefined,
+          configurable: true,
+          writable: true,
+        });
+      }
+      try {
+        const [open, setOpen] = createSignal(true);
+        dispose = render(
+          () => (
+            <Dialog when={open()} sheet={false} aria-label="Modal" onClose={() => setOpen(false)}>
+              {() => <button type="button">OK</button>}
+            </Dialog>
+          ),
+          container,
+        );
+        frames.flush();
+        frames.flush();
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+        setOpen(false);
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+      } finally {
+        dispose?.();
+        dispose = null;
+        Element.prototype.animate = orig;
+      }
+    };
+    run(false);
+    run(true);
+  });
+
+  it("preserves data-motion=fade on phone sheets and skips slide-catch on programmatic fade exit", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const [open, setOpen] = createSignal(true);
+      dispose = render(
+        () => (
+          <Dialog
+            when={open()}
+            sheet
+            motion="fade"
+            aria-label="Fade sheet"
+            onClose={() => setOpen(false)}
+          >
+            {() => <button type="button">OK</button>}
+          </Dialog>
+        ),
+        container,
+      );
+      frames.flush();
+      frames.flush();
+      const host = document.querySelector<HTMLElement>("[data-dialog-host]")!;
+      const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(host.getAttribute("data-motion")).toBe("fade");
+      expect(panel.getAttribute("data-motion")).toBe("fade");
+      setOpen(false);
+      expect(panel.getAttribute("data-exiting")).toBe("true");
+      expect(panel.hasAttribute("data-catchable")).toBe(false);
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

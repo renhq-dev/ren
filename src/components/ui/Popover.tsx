@@ -39,9 +39,7 @@ import {
 import { createPresenceController, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import {
   createSpringSlot,
-  launchVelocity,
-  REST_OVERLAY,
-  REST_UNIT,
+  playOverlaySpring,
   SPRING_OVERLAY_FADE,
   SPRING_OVERLAY_IN,
   SPRING_OVERLAY_OUT,
@@ -380,7 +378,12 @@ export function Popover<T>(props: PopoverProps<T>) {
       dismissActiveTooltips();
       blurInside();
     }
-    const budget = !hasEntered ? 0 : usesWaapiExit() ? WAAPI_SAFETY_EXIT_MS : PRESENCE_EXIT_MS;
+    const budget =
+      !hasEntered || prefersReducedMotion()
+        ? 0
+        : usesWaapiExit()
+          ? WAAPI_SAFETY_EXIT_MS
+          : PRESENCE_EXIT_MS;
     presence.setOpen(open, budget);
   });
 
@@ -456,13 +459,13 @@ export function Popover<T>(props: PopoverProps<T>) {
       stopPopoverMotion();
       return;
     }
-    if (!canAnimate(panelEl)) {
-      stopPopoverMotion();
-      return;
-    }
     if (prefersReducedMotion()) {
       stopPopoverMotion();
       if (!open && !untrack(session.isOpen)) presence.finishExit();
+      return;
+    }
+    if (!canAnimate(panelEl)) {
+      stopPopoverMotion();
       return;
     }
     const target = open ? 1 : 0;
@@ -472,12 +475,8 @@ export function Popover<T>(props: PopoverProps<T>) {
       if (untrack(presence.exiting)) presence.finishExit();
       return;
     }
-    const live = prev?.state() ?? { value: [open ? 0 : 1], velocity: [0] };
-    prev?.stop();
     const fade = untrack(() => local.motion) === "fade";
     const preset = fade ? SPRING_OVERLAY_FADE : open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT;
-    const from = live.value[0];
-    const velocity = prev ? live.velocity[0] : launchVelocity(preset, from, target);
     const opacity = ([p]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
     const els: (HTMLElement | undefined)[] = [panelEl, glassEl, bodyEl, rimEl];
     const animLayers: SpringLayer[] = [
@@ -499,14 +498,18 @@ export function Popover<T>(props: PopoverProps<T>) {
     for (const el of [glassEl, bodyEl, rimEl]) {
       if (el) animLayers.push({ el, pose: opacity });
     }
-    setGliding(popoverGlidingEls, false);
-    popoverGlidingEls = els;
-    setGliding(els, true);
-    popoverMotion.play({
-      channels: [{ from, to: target, velocity, rest: target === 0 ? REST_OVERLAY : REST_UNIT }],
-      layers: animLayers,
+    playOverlaySpring({
+      slot: popoverMotion,
+      open,
       preset,
+      launch: true,
+      layers: animLayers,
       reducedMotion: prefersReducedMotion,
+      onStart: () => {
+        setGliding(popoverGlidingEls, false);
+        popoverGlidingEls = els;
+        setGliding(els, true);
+      },
       onRest: () => {
         releaseGliding();
         if (!open && !untrack(session.isOpen)) presence.finishExit();
