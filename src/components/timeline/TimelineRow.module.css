@@ -434,11 +434,13 @@ button.rule:focus-visible {
 @media (any-hover: hover) {
   button.rule:hover .ruleLabel {
     background: var(--bg-hover);
+    color: var(--text-muted-raised);
   }
 }
 
 button.rule:active:not(:disabled) .ruleLabel {
   background: var(--bg-active);
+  color: var(--text-secondary);
   transition-duration: var(--dur-press-in);
 }
 
@@ -853,6 +855,7 @@ button.rule:focus-visible .ruleLabel {
 }
 
 .threadMessageCard:has(.threadMessageToggle:active:not(:disabled)) {
+  --text-muted: var(--text-muted-raised);
   background: var(--bg-active);
   border-color: var(--border-default);
   transition-duration: var(--dur-press-in);
@@ -871,6 +874,7 @@ button.rule:focus-visible .ruleLabel {
       img[src]:active
     )
   ) {
+  --text-muted: var(--text-muted-raised);
   background: var(--bg-active);
   border-color: var(--border-default);
   transition-duration: var(--dur-press-in);

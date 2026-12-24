@@ -473,6 +473,10 @@
 }
 
 @media (any-hover: hover) {
+  .navRow:hover:not(:disabled, [aria-disabled="true"]) {
+    --row-muted: var(--text-muted-raised);
+  }
+
   .navRow:hover:not(:disabled, [aria-disabled="true"]) .navArrow {
     color: var(--text-primary);
   }
@@ -489,6 +493,7 @@
 }
 
 .navRow:active:not(:disabled, [aria-disabled="true"]) {
+  --row-muted: var(--text-secondary);
   background: var(--bg-active);
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);

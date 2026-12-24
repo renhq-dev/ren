@@ -171,14 +171,12 @@
 }
 
 .rowActive :is(.detail, .shortId, .historyMeta, .historyReason),
-.row:focus-visible:not(:disabled, [aria-disabled="true"])
-  :is(.detail, .shortId, .historyMeta, .historyReason) {
+.row:focus-visible :is(.detail, .shortId, .historyMeta, .historyReason) {
   color: var(--text-muted-raised);
 }
 
 @media (any-hover: hover) {
-  .row:hover:not(:disabled, [aria-disabled="true"])
-    :is(.detail, .shortId, .historyMeta, .historyReason) {
+  .row:hover :is(.detail, .shortId, .historyMeta, .historyReason) {
     color: var(--text-muted-raised);
   }
 }
