@@ -401,12 +401,13 @@
 @media (max-width: 767px) {
   .groupHeader {
     position: relative;
+    min-height: 20px;
   }
 
   .groupHeader::before {
     content: "";
     position: absolute;
-    inset: var(--work-hit-top, -13px) -4px -13px;
+    inset: -12px -4px;
   }
 
   .list {
@@ -434,7 +435,7 @@
   .singleStepBtn::before {
     content: "";
     position: absolute;
-    inset: var(--work-hit-top, -13px) -4px -13px;
+    inset: -12px -4px;
   }
 
   .stepBtn:focus-visible {

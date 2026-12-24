@@ -225,8 +225,9 @@
 }
 
 @media (max-width: 767px) {
-  .column > [data-steps-group] + :is([data-steps-group], [data-working-status]) {
-    --work-hit-top: -2px;
+  .column > [data-steps-group]:has(+ [data-steps-group]),
+  .column > [data-steps-group]:has(+ [data-working-status] [role="button"]) {
+    margin-bottom: var(--space-6);
   }
 
   .jumpBtn::before {

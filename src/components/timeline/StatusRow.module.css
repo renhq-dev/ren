@@ -98,12 +98,13 @@
 @media (max-width: 767px) {
   .pillButton {
     position: relative;
+    min-height: 20px;
   }
 
   .pillButton::before {
     content: "";
     position: absolute;
-    inset: var(--work-hit-top, -13px) -4px -13px;
+    inset: -12px -4px;
   }
 }
 
