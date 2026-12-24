@@ -7,6 +7,95 @@ import { Popover } from "../ui/Popover";
 import { Spinner } from "../ui/Spinner";
 import styles from "./Picker.module.css";
 
+export interface ComposerPopoverProps extends Pick<
+  ButtonProps,
+  | "variant"
+  | "tone"
+  | "bordered"
+  | "size"
+  | "icon"
+  | "class"
+  | "disabled"
+  | "pending"
+  | "aria-busy"
+  | "aria-label"
+  | "onMouseDown"
+> {
+  popoverName: string;
+  triggerName?: string;
+  haspopup?: "listbox" | "dialog";
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  triggerRef?: (el: HTMLButtonElement) => void;
+  "data-tone"?: string;
+  "data-enter"?: string;
+  "data-labeled"?: string;
+  "data-tooltip"?: string;
+  "data-tooltip-detail"?: string;
+  "data-tooltip-tone"?: string;
+  trigger: JSX.Element;
+  place?: Place;
+  initialFocus?: readonly string[];
+  popoverClass?: string;
+  popoverRole?: "dialog";
+  popoverLabel?: string;
+  children: JSX.Element;
+}
+
+export function ComposerPopover(props: ComposerPopoverProps) {
+  const [local, button] = splitProps(props, [
+    "class",
+    "popoverName",
+    "triggerName",
+    "haspopup",
+    "open",
+    "onOpenChange",
+    "triggerRef",
+    "trigger",
+    "place",
+    "initialFocus",
+    "popoverClass",
+    "popoverRole",
+    "popoverLabel",
+    "children",
+  ]);
+  let triggerEl: HTMLButtonElement | undefined;
+
+  return (
+    <>
+      <Button
+        {...button}
+        type="button"
+        ref={(el) => {
+          triggerEl = el;
+          local.triggerRef?.(el);
+        }}
+        class={`${styles.focusGhost} ${local.class ?? ""}`}
+        onClick={() => local.onOpenChange(!local.open)}
+        aria-expanded={local.open}
+        aria-haspopup={local.haspopup ?? "dialog"}
+        data-picker-trigger={local.triggerName}
+      >
+        {local.trigger}
+      </Button>
+
+      <Popover
+        when={local.open}
+        anchor={() => triggerEl}
+        place={local.place ?? placePicker}
+        onClose={() => local.onOpenChange(false)}
+        initialFocus={local.initialFocus}
+        class={local.popoverClass}
+        role={local.popoverRole}
+        aria-label={local.popoverLabel}
+        data-picker-popover={local.popoverName}
+      >
+        {() => local.children}
+      </Popover>
+    </>
+  );
+}
+
 interface PickerProps extends Pick<
   ButtonProps,
   "variant" | "tone" | "bordered" | "icon" | "class" | "disabled"
@@ -49,46 +138,37 @@ export function Picker(props: PickerProps) {
     "popoverClass",
     "children",
   ]);
-  let triggerEl: HTMLButtonElement | undefined;
   const applyingSlow = createDelayedPending(() => Boolean(local.applying), ACTION_PENDING_DELAY_MS);
 
   return (
-    <>
-      <Button
-        {...button}
-        ref={(el) => {
-          triggerEl = el;
-        }}
-        class={`${local.class ?? ""} ${applyingSlow() ? styles.triggerApplying : ""} ${local.open ? styles.triggerOpen : ""}`}
-        onClick={() => local.onOpenChange(!local.open)}
-        aria-expanded={local.open}
-        aria-haspopup="listbox"
-        aria-busy={applyingSlow() || undefined}
-        aria-label={applyingSlow() ? local.applyingLabel : local.label}
-        data-tooltip={applyingSlow() ? local.applyingTooltip : local.tooltip}
-        data-tooltip-detail={local.applying ? undefined : local["data-tooltip-detail"]}
-        data-tooltip-tone={local.applying ? undefined : local["data-tooltip-tone"]}
-        data-picker-trigger={local.name}
-      >
-        <Show when={applyingSlow()} fallback={local.glyph}>
-          <span class={styles.spinnerSlot}>
-            <Spinner fade size={local.spinnerSize ?? 15} />
-          </span>
-        </Show>
-        {local.trigger}
-      </Button>
-
-      <Popover
-        when={local.open}
-        anchor={() => triggerEl}
-        place={local.place ?? placePicker}
-        onClose={() => local.onOpenChange(false)}
-        initialFocus={SELECTED_OPTION_FIRST}
-        class={local.popoverClass}
-        data-picker-popover={local.name}
-      >
-        {() => local.children}
-      </Popover>
-    </>
+    <ComposerPopover
+      {...button}
+      popoverName={local.name}
+      triggerName={local.name}
+      haspopup="listbox"
+      open={local.open}
+      onOpenChange={local.onOpenChange}
+      class={`${local.class ?? ""} ${applyingSlow() ? styles.triggerApplying : ""}`}
+      aria-busy={applyingSlow() || undefined}
+      aria-label={applyingSlow() ? local.applyingLabel : local.label}
+      data-tooltip={applyingSlow() ? local.applyingTooltip : local.tooltip}
+      data-tooltip-detail={local.applying ? undefined : local["data-tooltip-detail"]}
+      data-tooltip-tone={local.applying ? undefined : local["data-tooltip-tone"]}
+      place={local.place}
+      initialFocus={SELECTED_OPTION_FIRST}
+      popoverClass={local.popoverClass}
+      trigger={
+        <>
+          <Show when={applyingSlow()} fallback={local.glyph}>
+            <span class={styles.spinnerSlot}>
+              <Spinner fade size={local.spinnerSize ?? 15} />
+            </span>
+          </Show>
+          {local.trigger}
+        </>
+      }
+    >
+      {local.children}
+    </ComposerPopover>
   );
 }

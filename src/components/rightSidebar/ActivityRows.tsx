@@ -39,7 +39,7 @@ import { StopButton } from "../ui/StopButton";
 import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
 import styles from "./RightSidebar.module.css";
 
-export const ACTIVITY_ROW_SELECTOR = `.${styles.navRow}:not(:disabled)`;
+export const ACTIVITY_ROW_SELECTOR = `.${styles.navRow}:not(:disabled, [aria-disabled="true"])`;
 
 type RowRole = "menuitem" | undefined;
 

@@ -1,7 +1,7 @@
 import { createMemo, Match, Show, Switch } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import X from "lucide-solid/icons/x";
-import { createAction } from "../../lib/actionStatus";
+import { createCopyFeedback } from "../../lib/copyFeedback";
 import { openExternalUrl } from "../../lib/links";
 import {
   RELEASES_URL,
@@ -11,13 +11,12 @@ import {
   type ManualCheckFeedback,
   type SidebarUpdateActionKind,
 } from "../../lib/platform/appUpdates";
-import { copyText } from "../../lib/platform/clipboard";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
-import { Button } from "../ui/Button";
-import { CopyIcon } from "../ui/CopyIcon";
+import { Button, type ButtonVariant } from "../ui/Button";
+import { CopyButton } from "../ui/CopyButton";
 import { Spinner } from "../ui/Spinner";
-import { StatusDot } from "../ui/StatusDot";
+import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
 import styles from "./SidebarUpdateCard.module.css";
 
 const IDLE_FEEDBACK: ManualCheckFeedback = { kind: "idle" };
@@ -46,8 +45,32 @@ export interface SidebarUpdateCardProps {
   onDismissError?: () => void;
 }
 
+interface UpdateCardModel {
+  tone: StatusDotTone;
+  role?: "alert";
+  title: string;
+  detail: string | null;
+  dismissLabel: string;
+  onDismiss: () => void;
+  command?: string;
+  downloading?: boolean;
+  error?: string | null;
+  primaryAction: {
+    label: string;
+    variant: ButtonVariant;
+    disabled?: boolean;
+    pending?: boolean;
+    done?: boolean;
+    onClick: () => void;
+  };
+  secondaryAction?: {
+    label: string;
+    onClick: () => void;
+  };
+}
+
 export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
-  const copy = createAction(() => copyText(UPDATE_COMMAND));
+  const copy = createCopyFeedback();
   const onReload = createMemo(() => props.onReload);
   const onCheckAgain = createMemo(() => props.onCheckAgain);
   const onRetryCheck = createMemo(() => props.onRetryCheck);
@@ -94,7 +117,6 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   const primaryDisabled = createMemo(() => {
     const kind = spec()?.action.kind;
     if (kind === "reload" || kind === "check-again") return Boolean(props.checking);
-    if (kind === "copy-command") return copy.busy();
     if (kind === "relaunch-app" || kind === "install-native-update")
       return Boolean(props.nativeBusy);
     return false;
@@ -109,17 +131,68 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     return false;
   });
 
-  const primaryDone = createMemo(() => spec()?.action.kind === "copy-command" && copy.done());
+  const primaryDone = createMemo(
+    () => spec()?.action.kind === "copy-command" && copy.isCopied("command"),
+  );
 
   const runAction = (kind: SidebarUpdateActionKind) => {
     if (kind === "reload") onReload()?.();
-    else if (kind === "copy-command") void copy.start();
+    else if (kind === "copy-command") void copy.copy(UPDATE_COMMAND, "command");
     else if (kind === "check-again") onCheckAgain()?.();
     else if (kind === "open-testflight") openExternalUrl(TESTFLIGHT_URL);
     else if (kind === "relaunch-app") onRelaunch()?.();
     else if (kind === "install-native-update") onInstallNative()?.();
     else if (kind === "open-releases") openExternalUrl(RELEASES_URL);
   };
+
+  const cardModel = createMemo<UpdateCardModel | null>(() => {
+    const current = view();
+    if (!current) return null;
+    if (current.kind === "error") {
+      return {
+        tone: "danger",
+        role: "alert",
+        title: current.title,
+        detail: current.detail,
+        dismissLabel: "Dismiss update status",
+        onDismiss: () => onDismissError()?.(),
+        primaryAction: {
+          label: "Retry",
+          variant: "secondary",
+          onClick: () => onRetryCheck()?.(),
+        },
+      };
+    }
+    const card = spec();
+    if (!card) return null;
+    const primaryKind = card.action.kind;
+    const secondaryKind = card.secondaryAction?.kind;
+    return {
+      tone: card.tone,
+      title: card.title,
+      detail: card.detail,
+      dismissLabel: "Dismiss update",
+      onDismiss: () => onDismiss()?.(),
+      command: card.command ?? undefined,
+      downloading: showNativeDownloading(),
+      error: showNativeError(),
+      primaryAction: {
+        label: card.action.label,
+        variant: card.action.variant,
+        disabled: primaryDisabled(),
+        pending: primaryPending(),
+        done: primaryDone(),
+        onClick: () => runAction(primaryKind),
+      },
+      secondaryAction:
+        card.secondaryAction && secondaryKind
+          ? {
+              label: card.secondaryAction.label,
+              onClick: () => runAction(secondaryKind),
+            }
+          : undefined,
+    };
+  });
 
   return (
     <Show when={view()}>
@@ -141,51 +214,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                 <span>Up to date</span>
               </div>
             </Match>
-            <Match
-              when={
-                current().kind === "error"
-                  ? (current() as Extract<ManualCheckFeedback, { kind: "error" }>)
-                  : null
-              }
-            >
-              {(err) => (
-                <div class={styles.card} data-tone="danger" role="status">
-                  <div class={styles.header}>
-                    <div class={styles.titleWrap}>
-                      <StatusDot tone="danger" class={styles.dot} />
-                      <span class={styles.title}>{err().title}</span>
-                    </div>
-                    <Button
-                      icon
-                      size="xs"
-                      variant="ghost"
-                      class={styles.dismiss}
-                      aria-label="Dismiss update status"
-                      data-tooltip="Dismiss"
-                      onClick={() => onDismissError()?.()}
-                    >
-                      <X size={13} strokeWidth={1.85} />
-                    </Button>
-                  </div>
-                  <Show when={err().detail}>
-                    {(detail) => <p class={styles.detail}>{detail()}</p>}
-                  </Show>
-                  <div class={styles.actions}>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      class={styles.actionBtn}
-                      onClick={() => onRetryCheck()?.()}
-                    >
-                      Retry
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </Match>
-            <Match when={spec()}>
+            <Match when={cardModel()}>
               {(card) => (
-                <div class={styles.card} data-tone={card().tone}>
+                <div class={styles.card} data-tone={card().tone} role={card().role}>
                   <div class={styles.header}>
                     <div class={styles.titleWrap}>
                       <StatusDot tone={card().tone} class={styles.dot} />
@@ -196,9 +227,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                       size="xs"
                       variant="ghost"
                       class={styles.dismiss}
-                      aria-label="Dismiss update"
+                      aria-label={card().dismissLabel}
                       data-tooltip="Dismiss"
-                      onClick={() => onDismiss()?.()}
+                      onClick={() => card().onDismiss()}
                     >
                       <X size={13} strokeWidth={1.85} />
                     </Button>
@@ -212,27 +243,24 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                         <code class={styles.code} data-selectable="true">
                           {command()}
                         </code>
-                        <Button
-                          icon
-                          size="xs"
-                          variant="ghost"
+                        <CopyButton
+                          text={command()}
+                          label="Copy"
+                          aria-label={`Copy ${command()}`}
+                          iconSize={13}
+                          feedback={copy}
+                          copyKey="command"
                           class={styles.commandCopy}
-                          disabled={copy.busy()}
-                          aria-label={copy.done() ? "Copied" : `Copy ${command()}`}
-                          data-tooltip={copy.done() ? "Copied" : "Copy"}
-                          onClick={() => void copy.start()}
-                        >
-                          <CopyIcon copied={copy.done()} size={13} checkClass={styles.copied} />
-                        </Button>
+                        />
                       </div>
                     )}
                   </Show>
-                  <Show when={showNativeDownloading()}>
+                  <Show when={card().downloading}>
                     <p class={styles.progress} role="status">
                       Downloading…
                     </p>
                   </Show>
-                  <Show when={showNativeError()}>
+                  <Show when={card().error}>
                     {(error) => (
                       <p class={styles.error} role="alert">
                         {error()}
@@ -241,15 +269,15 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                   </Show>
                   <div class={styles.actions}>
                     <Button
-                      variant={card().action.variant}
+                      variant={card().primaryAction.variant}
                       size="sm"
                       class={styles.actionBtn}
-                      disabled={primaryDisabled()}
-                      pending={primaryPending()}
-                      done={primaryDone()}
-                      onClick={() => runAction(card().action.kind)}
+                      disabled={card().primaryAction.disabled}
+                      pending={card().primaryAction.pending}
+                      done={card().primaryAction.done}
+                      onClick={() => card().primaryAction.onClick()}
                     >
-                      {card().action.label}
+                      {card().primaryAction.label}
                     </Button>
                     <Show when={card().secondaryAction}>
                       {(secondary) => (
@@ -257,7 +285,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                           variant="secondary"
                           size="sm"
                           class={styles.actionBtn}
-                          onClick={() => runAction(secondary().kind)}
+                          onClick={() => secondary().onClick()}
                         >
                           {secondary().label}
                         </Button>

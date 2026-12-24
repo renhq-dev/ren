@@ -9,18 +9,6 @@
   min-width: 0;
 }
 
-.triggerOpen {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-@media (any-hover: hover) {
-  .triggerOpen:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-  }
-}
-
 .popover {
   --button-lg: initial;
   top: calc(100% + 8px);

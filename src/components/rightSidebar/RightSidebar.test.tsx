@@ -15,6 +15,8 @@ import type { ThreadLocationInfo } from "../../lib/locations/location";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { DraftWorktreeBase } from "../../lib/threads/newThreadSidebar";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
+import { isDisabled } from "../../lib/interaction/disabled";
+import { ACTIVITY_ROW_SELECTOR } from "./ActivityRows";
 import { RightSidebar } from "./RightSidebar";
 
 const thread = {
@@ -460,10 +462,14 @@ describe("RightSidebar", () => {
       loc: { rawCwd: "", branch: null },
       onAct: (action) => creatingActs.push(action),
     });
-    expect(files()?.getAttribute("aria-disabled")).toBe("true");
+    expect(isDisabled(files()!)).toBe(true);
+    expect(files()!.matches(ACTIVITY_ROW_SELECTOR)).toBe(false);
     expect(section("Git")!.textContent).toContain("Default branch");
     expect(section("Git")!.textContent).toContain("Changes");
     expect(section("Git")!.textContent).toContain("Commits");
+    for (const btn of section("Git")!.querySelectorAll("button")) {
+      expect(btn.matches(ACTIVITY_ROW_SELECTOR)).toBe(false);
+    }
     files()!.click();
     for (const btn of section("Git")!.querySelectorAll("button")) btn.click();
     expect(creatingActs).toEqual([]);

@@ -21,18 +21,17 @@ import {
   PANE_LOADING_DELAY_MS,
 } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
-import { placePicker } from "../../lib/interaction/placement";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { Button } from "../ui/Button";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import rows from "../ui/MenuRows.module.css";
 import list from "../ui/PickerList.module.css";
-import { Popover } from "../ui/Popover";
 import { DelayedSpinner } from "../ui/States";
 import { StatusDot } from "../ui/StatusDot";
 import { Switch as Toggle } from "../ui/Switch";
 import { Tabs } from "../ui/Tabs";
+import { ComposerPopover } from "./Picker";
 import picker from "./Picker.module.css";
 import styles from "./OptionsPicker.module.css";
 
@@ -243,7 +242,6 @@ function SelectButton(props: {
   onOpenChange: (open: boolean) => void;
   onPick: (value: string) => void;
 }) {
-  let triggerEl: HTMLButtonElement | undefined;
   const choice = () => activeChoiceLabel(props.option, props.values, props.defaults);
   const current = () => {
     const value = resolveOptionValue(props.option, props.values, props.defaults);
@@ -251,63 +249,51 @@ function SelectButton(props: {
   };
   const label = () => choice() ?? (hasOptionIcon(props.option) ? null : props.option.label);
   return (
-    <>
-      <Button
+    <ComposerPopover
+      popoverName="option"
+      variant={choice() ? "secondary" : "ghost"}
+      tone={choice() ? "accent" : undefined}
+      bordered={Boolean(choice())}
+      size="md"
+      icon={!label()}
+      class={`${styles.optionButton} ${label() ? styles.optionButtonLabeled : ""}`}
+      disabled={props.disabled}
+      pending={props.applying}
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      data-labeled={label() ? "" : undefined}
+      aria-label={`${props.option.label}: ${current()}`}
+      data-tooltip={props.option.label}
+      data-tooltip-detail={current()}
+      initialFocus={CHECKED_CHOICE_FIRST}
+      popoverClass={`${picker.popover} ${styles.singlePopover}`}
+      popoverRole="dialog"
+      popoverLabel={props.option.label}
+      trigger={
+        <>
+          <OptionIcon icon={props.option.icon} size={16} />
+          <Show when={label()}>{(text) => <span class={picker.triggerLabel}>{text()}</span>}</Show>
+        </>
+      }
+    >
+      <div
         ref={(el) => {
-          triggerEl = el;
+          attachScrollFade(el);
+          attachHoverGlide(el, { rows: "label:not(:has(:disabled))" });
         }}
-        type="button"
-        variant={choice() ? "secondary" : "ghost"}
-        tone={choice() ? "accent" : undefined}
-        bordered={Boolean(choice())}
-        size="md"
-        icon={!label()}
-        class={`${styles.optionButton} ${label() ? styles.optionButtonLabeled : ""} ${props.open ? picker.triggerOpen : ""}`}
-        disabled={props.disabled}
-        pending={props.applying}
-        onClick={() => props.onOpenChange(!props.open)}
-        aria-expanded={props.open}
-        aria-haspopup="dialog"
-        data-labeled={label() ? "" : undefined}
-        aria-label={`${props.option.label}: ${current()}`}
-        data-tooltip={props.option.label}
-        data-tooltip-detail={current()}
+        class={`${list.scroll} ${styles.singleScroll}`}
       >
-        <OptionIcon icon={props.option.icon} size={16} />
-        <Show when={label()}>{(text) => <span class={picker.triggerLabel}>{text()}</span>}</Show>
-      </Button>
-      <Popover
-        when={props.open}
-        anchor={() => triggerEl}
-        place={placePicker}
-        onClose={() => props.onOpenChange(false)}
-        initialFocus={CHECKED_CHOICE_FIRST}
-        class={`${picker.popover} ${styles.singlePopover}`}
-        role="dialog"
-        aria-label={props.option.label}
-        data-picker-popover="option"
-      >
-        {() => (
-          <div
-            ref={(el) => {
-              attachScrollFade(el);
-              attachHoverGlide(el, { rows: "label:not(:has(:disabled))" });
-            }}
-            class={`${list.scroll} ${styles.singleScroll}`}
-          >
-            <SelectRow
-              option={props.option}
-              value={resolveOptionValue(props.option, props.values, props.defaults)}
-              active={Boolean(choice())}
-              onPick={(value) => {
-                props.onOpenChange(false);
-                props.onPick(value as string);
-              }}
-            />
-          </div>
-        )}
-      </Popover>
-    </>
+        <SelectRow
+          option={props.option}
+          value={resolveOptionValue(props.option, props.values, props.defaults)}
+          active={Boolean(choice())}
+          onPick={(value) => {
+            props.onOpenChange(false);
+            props.onPick(value as string);
+          }}
+        />
+      </div>
+    </ComposerPopover>
   );
 }
 
@@ -366,7 +352,6 @@ export function OptionsPicker(props: OptionsPickerProps) {
     () => props.applying.length > 0,
     ACTION_PENDING_DELAY_MS,
   );
-  let triggerEl: HTMLButtonElement | undefined;
 
   createEffect(() => {
     if (props.open && !hasHarnessOptions()) props.onOpenChange(false);
@@ -374,91 +359,78 @@ export function OptionsPicker(props: OptionsPickerProps) {
 
   return (
     <Show when={hasHarnessOptions()}>
-      <Button
-        ref={(el) => {
-          triggerEl = el;
-        }}
-        type="button"
+      <ComposerPopover
+        popoverName="options"
         variant={activeCount() > 0 ? "secondary" : "ghost"}
         tone={activeCount() > 0 ? "accent" : undefined}
         bordered={activeCount() > 0}
         size="md"
         icon
-        class={`${styles.trigger} ${props.open ? picker.triggerOpen : ""}`}
+        class={styles.trigger}
         disabled={props.disabled}
         pending={applyingSlow()}
-        onClick={() => props.onOpenChange(!props.open)}
-        aria-expanded={props.open}
-        aria-haspopup="dialog"
+        open={props.open}
+        onOpenChange={props.onOpenChange}
         aria-label={`Options: ${summary()}`}
         data-tooltip="Options"
         data-tooltip-detail={summary()}
-      >
-        <SlidersHorizontal size={16} strokeWidth={1.85} />
-        <Show when={activeCount() > 0}>
-          <StatusDot tone="accent" class={styles.dot} />
-        </Show>
-      </Button>
-
-      <Popover
-        when={props.open}
-        anchor={() => triggerEl}
-        place={placePicker}
-        onClose={() => props.onOpenChange(false)}
         initialFocus={MENU_ITEM_FIRST}
-        class={picker.popover}
-        role="dialog"
-        aria-label="Options"
-        data-picker-popover="options"
-      >
-        {() => (
+        popoverClass={picker.popover}
+        popoverRole="dialog"
+        popoverLabel="Options"
+        trigger={
           <>
-            <div class={list.headingRow}>
-              <div class={list.heading}>Options</div>
-              <Show when={slow()}>
-                <DelayedSpinner size={14} label="Loading options" shown />
-              </Show>
-            </div>
-            <div
-              ref={(el) => {
-                attachScrollFade(el);
-                attachHoverGlide(el, { rows: "label:not(:has(:disabled))" });
-              }}
-              class={`${list.scroll} ${styles.list} ${slow() ? styles.listSlow : ""}`}
-              inert={props.pending}
-              aria-busy={props.pending}
-            >
-              <Keyed each={props.options} by={(option) => option.key}>
-                {(option) => {
-                  const value = () => resolveOptionValue(option(), props.values, props.defaults);
-                  const active = () => isOptionNonDefault(option(), props.values, props.defaults);
-                  const pick = (next: boolean | string) => props.onChange({ [option().key]: next });
-                  return (
-                    <Show
-                      when={option().type === "toggle"}
-                      fallback={
-                        <SelectRow
-                          option={option() as SelectOption}
-                          value={value()}
-                          active={active()}
-                          onPick={pick}
-                        />
-                      }
-                    >
-                      <ToggleRow
-                        option={option() as ToggleOption}
-                        value={value()}
-                        active={active()}
-                        onPick={pick}
-                      />
-                    </Show>
-                  );
-                }}
-              </Keyed>
-            </div>
+            <SlidersHorizontal size={16} strokeWidth={1.85} />
+            <Show when={activeCount() > 0}>
+              <StatusDot tone="accent" class={styles.dot} />
+            </Show>
           </>
-        )}
-      </Popover>
+        }
+      >
+        <div class={list.headingRow}>
+          <div class={list.heading}>Options</div>
+          <Show when={slow()}>
+            <DelayedSpinner size={14} label="Loading options" shown />
+          </Show>
+        </div>
+        <div
+          ref={(el) => {
+            attachScrollFade(el);
+            attachHoverGlide(el, { rows: "label:not(:has(:disabled))" });
+          }}
+          class={`${list.scroll} ${styles.list} ${slow() ? styles.listSlow : ""}`}
+          inert={props.pending}
+          aria-busy={props.pending}
+        >
+          <Keyed each={props.options} by={(option) => option.key}>
+            {(option) => {
+              const value = () => resolveOptionValue(option(), props.values, props.defaults);
+              const active = () => isOptionNonDefault(option(), props.values, props.defaults);
+              const pick = (next: boolean | string) => props.onChange({ [option().key]: next });
+              return (
+                <Show
+                  when={option().type === "toggle"}
+                  fallback={
+                    <SelectRow
+                      option={option() as SelectOption}
+                      value={value()}
+                      active={active()}
+                      onPick={pick}
+                    />
+                  }
+                >
+                  <ToggleRow
+                    option={option() as ToggleOption}
+                    value={value()}
+                    active={active()}
+                    onPick={pick}
+                  />
+                </Show>
+              );
+            }}
+          </Keyed>
+        </div>
+      </ComposerPopover>
     </Show>
   );
 }

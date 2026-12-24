@@ -127,7 +127,7 @@ type SheetStep = "projects" | "locations";
 
 const PROJECTS_TITLE = "Projects";
 const SEARCH_PLACEHOLDER = "Search projects or worktrees…";
-const COLUMN_ROWS = "button:not(:disabled)";
+const COLUMN_ROWS = 'button:not(:disabled):not([aria-disabled="true"])';
 
 interface PickRowProps {
   icon: JSX.Element;
@@ -234,17 +234,20 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     return unavailable() ? "No longer available" : "";
   });
   const triggerHost = createMemo(() => (props.hostPicker?.isRemote ? props.hostPicker.label : ""));
-  const triggerTitle = createMemo(() =>
-    showsLocation() ? `${projectPill().label} / ${worktreePill().label}` : projectPill().label,
-  );
-  const triggerDetail = createMemo(() =>
+  const triggerTitle = createMemo(() => projectPill().label);
+  const triggerPathTooltip = createMemo(() =>
     showsLocation() ? worktreePill().tooltip : projectPill().tooltip,
   );
+  const triggerDetail = createMemo(() => {
+    if (!showsLocation()) return projectPill().tooltip;
+    const wt = worktreePill();
+    return [wt.label, wt.tooltip].filter(Boolean).join("\n");
+  });
   const triggerAria = createMemo(() =>
     [
       `Location: ${projectPill().label}`,
       showsLocation() ? worktreePill().label : "",
-      triggerDetail(),
+      triggerPathTooltip(),
       hint(),
       triggerHost(),
     ]
@@ -888,11 +891,12 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     <div class={styles.wrap}>
       <Show when={props.hostOnly && props.hostPicker}>
         {(hostPicker) => (
-          <button
+          <Button
             ref={(el) => {
               hostTriggerEl = el;
             }}
-            type="button"
+            size="md"
+            variant="secondary"
             class={`${styles.selector} ${styles.hostSelector} ${hostOpen() ? styles.selectorOpen : ""}`}
             data-host-picker=""
             aria-haspopup="menu"
@@ -913,25 +917,24 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
               strokeWidth={2}
               class={`${styles.chev} ${hostOpen() ? styles.chevOpen : ""}`}
             />
-          </button>
+          </Button>
         )}
       </Show>
       <Show when={!props.hostOnly}>
-        <button
+        <Button
           ref={(el) => {
             triggerEl = el;
           }}
-          type="button"
-          class={`${styles.selector} ${styles.target} ${open() ? styles.selectorOpen : ""} ${
-            primaryProjectCue() ? styles.addProject : ""
-          }`}
+          size="md"
+          variant={primaryProjectCue() ? "primary" : "secondary"}
+          class={`${styles.selector} ${styles.target} ${open() ? styles.selectorOpen : ""}`}
           data-pill="target"
           data-project-cue={addsProject() ? (primaryProjectCue() ? "primary" : "quiet") : undefined}
           aria-haspopup="dialog"
           aria-expanded={open()}
-          data-tooltip={triggerTitle()}
-          data-tooltip-detail={triggerDetail() || undefined}
-          data-tooltip-overflow={triggerDetail() ? undefined : "true"}
+          data-tooltip={addsProject() ? undefined : triggerTitle()}
+          data-tooltip-detail={addsProject() ? undefined : triggerDetail() || undefined}
+          data-tooltip-overflow={addsProject() || triggerDetail() ? undefined : "true"}
           aria-label={addsProject() ? "Add project" : triggerAria()}
           onPointerDown={trigger.press}
           onClick={clickTrigger}
@@ -972,7 +975,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             <Plus size={14} strokeWidth={1.85} class={styles.addProjectIcon} aria-hidden="true" />
             <span class={styles.selectorLabel}>Add project</span>
           </Show>
-        </button>
+        </Button>
       </Show>
 
       <Popover

@@ -1,17 +1,6 @@
 .trigger {
+  composes: iconBtn from "./composerControls.module.css";
   position: relative;
-}
-
-.trigger:not([data-tone]):focus-visible,
-.optionButton:not([data-tone]):focus-visible {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-button.trigger:not([data-tone])[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]),
-button.optionButton:not([data-tone])[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
-  background: var(--bg-active);
-  color: var(--text-primary);
 }
 
 .dot {
@@ -125,6 +114,7 @@ button.optionButton:not([data-tone])[aria-expanded="true"]:not(:disabled, [aria-
 }
 
 .optionButton {
+  composes: focusGhost from "./composerControls.module.css";
   flex-shrink: 0;
 }
 
@@ -142,11 +132,4 @@ button.optionButton:not([data-tone])[aria-expanded="true"]:not(:disabled, [aria-
 
 .singlePopover .singleScroll {
   padding-top: var(--pad-popover-frame);
-}
-
-@container composer-toolbar (max-width: 390px) {
-  button.trigger[aria-haspopup] {
-    width: 30px;
-    height: 30px;
-  }
 }

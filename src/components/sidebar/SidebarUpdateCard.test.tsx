@@ -91,7 +91,7 @@ describe("SidebarUpdateCard", () => {
       title: "Couldn't check for updates",
       detail: "HTTP 502",
     });
-    expect(host.querySelector('[role="status"]')?.textContent).toContain(
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       "Couldn't check for updates",
     );
     expect(host.textContent).toContain("HTTP 502");

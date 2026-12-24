@@ -59,7 +59,7 @@ import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { UsageMenu } from "../sidebar/UsageMenu";
 import chrome from "../topBar/TopChrome.module.css";
 import { ThreadTitleMenu } from "../topBar/ThreadTitleMenu";
-import { TerminalsButton } from "../topBar/UtilityButtons";
+import { TerminalsButton } from "../topBar/topBarControls";
 import { Button } from "../ui/Button";
 import { InlineEmpty } from "../ui/States";
 import { Tabs } from "../ui/Tabs";

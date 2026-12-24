@@ -71,7 +71,6 @@ import { isModalOpen } from "../../lib/interaction/overlay";
 import { onVisualViewportResize } from "../../lib/platform/viewport";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
-import { Spinner } from "../ui/Spinner";
 import { ErrorBanner } from "../ui/States";
 import { ComposerAttachments } from "./ComposerAttachments";
 import { ComposerInput, type ComposerInputHandle } from "./ComposerInput";
@@ -1054,7 +1053,8 @@ export function Composer(props: ComposerProps) {
                             isOffline() ||
                             !props.client
                           }
-                          aria-busy={createBusy()}
+                          pending={createSlow()}
+                          aria-busy={createBusy() || undefined}
                           onMouseDown={(e: MouseEvent) => {
                             if (
                               document.activeElement?.tagName === "TEXTAREA" &&
@@ -1070,11 +1070,7 @@ export function Composer(props: ComposerProps) {
                               : (sendButton().title ?? sendButton().label)
                           }
                         >
-                          {createSlow() ? (
-                            <Spinner fade size={17} inheritColor />
-                          ) : (
-                            <ArrowUp size={18} strokeWidth={2} />
-                          )}
+                          <ArrowUp size={18} strokeWidth={2} />
                         </Button>
                       }
                     >

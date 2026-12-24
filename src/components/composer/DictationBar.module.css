@@ -17,13 +17,8 @@
   pointer-events: auto;
 }
 
-.row .finish:is(:disabled, [aria-disabled="true"]) {
-  opacity: 1;
-}
-
-.discard:focus-visible {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+.discard {
+  composes: focusGhost from "./composerControls.module.css";
 }
 
 .dot {

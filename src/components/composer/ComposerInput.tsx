@@ -52,6 +52,8 @@ import {
 import { isTouchKeyboardOpen } from "../../lib/platform/viewport";
 import { SkillPopover } from "./SkillPopover";
 import { createComposerSizing } from "./composerSizing";
+import { Button } from "../ui/Button";
+import { Shimmer } from "../ui/Shimmer";
 import { MentionPopover } from "./MentionPopover";
 import slash from "../ui/SlashToken.module.css";
 import styles from "./Composer.module.css";
@@ -681,15 +683,17 @@ export function ComposerInput(props: ComposerInputProps) {
                 <span class={styles.ghostText} aria-hidden="true">
                   {prediction()}
                 </span>
-                <button
-                  type="button"
+                <Button
+                  icon
+                  size="sm"
+                  variant="ghost"
                   class={styles.ghostAccept}
                   aria-label="Accept suggestion"
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={acceptPrediction}
                 >
                   <ArrowRightToLine size={16} strokeWidth={1.85} />
-                </button>
+                </Button>
               </div>
             )}
           </Show>
@@ -714,12 +718,9 @@ export function DictationStatus(props: DictationStatusProps) {
     >
       <Show when={props.transcribing}>
         <span class={styles.transcribing}>
-          <span class={styles.transcribingLabel}>
-            Transcribing…
-            <span class={styles.transcribingSheen} aria-hidden="true">
-              <span>Transcribing…</span>
-            </span>
-          </span>
+          <Shimmer active class={styles.transcribingLabel}>
+            {() => "Transcribing…"}
+          </Shimmer>
         </span>
       </Show>
     </span>

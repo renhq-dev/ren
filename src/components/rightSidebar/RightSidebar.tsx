@@ -58,8 +58,10 @@ import {
   type RepoHost,
 } from "../../lib/locations/location";
 import type { GitTab } from "../../lib/git/locationDiff";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
+import { DiffCounts } from "../ui/DiffCounts";
 import { HostGlyph } from "../ui/HostGlyph";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
 import { GitHubMark, GitLabMark } from "./RepoHostMark";
@@ -142,26 +144,27 @@ function TailVal(props: { value: string }) {
   );
 }
 
-interface GitRowProps {
+interface NavRowProps {
   icon: typeof GitCompareArrows;
   label: string;
-  tooltip: string;
+  tooltip?: string;
+  tooltipDetail?: string;
   meta?: JSX.Element;
   metaText?: string;
+  trailing?: JSX.Element;
   disabled?: boolean;
   onClick: () => void;
 }
 
-function GitRow(props: GitRowProps) {
+function NavRow(props: NavRowProps) {
+  const onClick = createMemo(() => props.onClick);
   return (
-    <button
-      type="button"
+    <BaseButton
       class={styles.navRow}
-      aria-disabled={props.disabled ? "true" : undefined}
+      disabled={props.disabled}
       data-tooltip={props.tooltip}
-      onClick={() => {
-        if (!props.disabled) props.onClick();
-      }}
+      data-tooltip-detail={props.tooltipDetail}
+      onClick={() => onClick()()}
     >
       <span class={styles.gitLead}>
         <Dynamic
@@ -173,16 +176,23 @@ function GitRow(props: GitRowProps) {
         />
         <span class={styles.gitLabel}>{props.label}</span>
       </span>
-      <span class={styles.gitMeta}>
-        <span
-          class={styles.gitMetaText}
-          data-tooltip={props.metaText || undefined}
-          data-tooltip-overflow="true"
-        >
-          {props.meta}
-        </span>
-      </span>
-    </button>
+      <Show
+        when={props.trailing}
+        fallback={
+          <span class={styles.gitMeta}>
+            <span
+              class={styles.gitMetaText}
+              data-tooltip={props.metaText || undefined}
+              data-tooltip-overflow="true"
+            >
+              {props.meta}
+            </span>
+          </span>
+        }
+      >
+        {(trailing) => trailing()}
+      </Show>
+    </BaseButton>
   );
 }
 
@@ -243,8 +253,6 @@ interface ChangesRowProps {
 }
 
 function ChangesRow(props: ChangesRowProps) {
-  const disabled = createMemo(() => Boolean(props.disabled));
-  const ariaDisabled = createMemo(() => (disabled() ? "true" : undefined));
   const onClick = createMemo(() => props.onClick);
   const display = createMemo(() => resolveChangesDisplay(props.line));
   const subline = createMemo(() => {
@@ -252,28 +260,13 @@ function ChangesRow(props: ChangesRowProps) {
     return shown?.hasSubline ? shown : null;
   });
   const isLoading = createMemo(() => props.line.kind === "loading");
-  const hasDiffStats = createMemo(() => {
-    const shown = subline();
-    return Boolean(shown && (shown.additions > 0 || shown.deletions > 0));
-  });
-  const additionsText = createMemo(() => {
-    const count = subline()?.additions ?? 0;
-    return count > 0 ? `+${formatGitCount(count)}` : null;
-  });
-  const deletionsText = createMemo(() => {
-    const count = subline()?.deletions ?? 0;
-    return count > 0 ? `−${formatGitCount(count)}` : null;
-  });
   const secondaryText = createMemo(() => subline()?.secondary ?? null);
   return (
-    <button
-      type="button"
+    <BaseButton
       class={`${styles.navRow} ${styles.changesRow}`}
-      aria-disabled={ariaDisabled()}
+      disabled={props.disabled}
       data-tooltip={props.tooltip}
-      onClick={() => {
-        if (!disabled()) onClick()();
-      }}
+      onClick={() => onClick()()}
     >
       <span class={styles.changesIcon} aria-hidden="true">
         <GitCompareArrows size={14} strokeWidth={1.85} />
@@ -302,31 +295,30 @@ function ChangesRow(props: ChangesRowProps) {
         </span>
       </span>
       <Show when={subline()}>
-        <span class={styles.changesSubline}>
-          <Show when={hasDiffStats()}>
-            <span class={styles.diffGroup}>
-              <Show when={additionsText()}>
-                {(text) => <span class={styles.diffAdd}>{text()}</span>}
-              </Show>
-              <Show when={deletionsText()}>
-                {(text) => <span class={styles.diffDel}>{text()}</span>}
-              </Show>
-            </span>
-          </Show>
-          <Show when={secondaryText()}>
-            {(secondary) => (
-              <span
-                class={styles.changesSecondary}
-                data-tooltip={secondary()}
-                data-tooltip-overflow="true"
-              >
-                {secondary()}
-              </span>
-            )}
-          </Show>
-        </span>
+        {(shown) => (
+          <span class={styles.changesSubline}>
+            <DiffCounts
+              added={shown().additions}
+              removed={shown().deletions}
+              hideZero
+              format={formatGitCount}
+              class={styles.diffGroup}
+            />
+            <Show when={secondaryText()}>
+              {(secondary) => (
+                <span
+                  class={styles.changesSecondary}
+                  data-tooltip={secondary()}
+                  data-tooltip-overflow="true"
+                >
+                  {secondary()}
+                </span>
+              )}
+            </Show>
+          </span>
+        )}
       </Show>
-    </button>
+    </BaseButton>
   );
 }
 
@@ -611,31 +603,23 @@ export function RightSidebar(props: RightSidebarProps) {
                 )}
               </Show>
               <Show when={!props.worktreeBase && (info().rawCwd.trim() || props.creating)}>
-                <button
-                  type="button"
-                  class={styles.navRow}
-                  aria-disabled={!info().rawCwd.trim() ? "true" : undefined}
+                <NavRow
+                  icon={Folder}
+                  label="Files"
+                  disabled={!info().rawCwd.trim()}
+                  trailing={
+                    <ChevronRight
+                      size={13}
+                      strokeWidth={1.85}
+                      class={styles.navArrow}
+                      aria-hidden="true"
+                    />
+                  }
                   onClick={() => {
                     const path = info().rawCwd.trim();
                     if (path) props.onOpenFiles(path);
                   }}
-                >
-                  <span class={styles.gitLead}>
-                    <Folder
-                      size={14}
-                      strokeWidth={1.85}
-                      class={styles.gitIcon}
-                      aria-hidden="true"
-                    />
-                    <span class={styles.gitLabel}>Files</span>
-                  </span>
-                  <ChevronRight
-                    size={13}
-                    strokeWidth={1.85}
-                    class={styles.navArrow}
-                    aria-hidden="true"
-                  />
-                </button>
+                />
               </Show>
               <ErrorBanner
                 class={styles.revealError}
@@ -710,7 +694,7 @@ export function RightSidebar(props: RightSidebarProps) {
                   disabled={gitDisabled()}
                   onClick={() => props.onOpenGit("changes")}
                 />
-                <GitRow
+                <NavRow
                   icon={GitCommitHorizontal}
                   label="Commits"
                   tooltip="Commits on this branch"
@@ -752,36 +736,22 @@ export function RightSidebar(props: RightSidebarProps) {
           <SectionHeader>Instructions</SectionHeader>
           <Keyed each={instructionRows()} by={(layer) => `${layer.scope}:${layer.key}`}>
             {(layer) => (
-              <button
-                type="button"
-                class={styles.navRow}
-                data-tooltip={
+              <NavRow
+                icon={ScrollText}
+                label={layer().label}
+                tooltip={
                   layer().state === "live"
                     ? "Added when this thread last opened"
                     : layer().state === "after-reload"
                       ? "Added the next time this thread reloads"
                       : layer().label
                 }
-                data-tooltip-detail={layer().preview}
+                tooltipDetail={layer().preview}
+                meta={layer().state === "after-reload" ? "Applies after reload" : undefined}
                 onClick={() =>
                   instructions?.open({ scope: layer().scope, key: layer().key, edit: true })
                 }
-              >
-                <span class={styles.gitLead}>
-                  <ScrollText
-                    size={14}
-                    strokeWidth={1.85}
-                    class={styles.gitIcon}
-                    aria-hidden="true"
-                  />
-                  <span class={styles.gitLabel}>{layer().label}</span>
-                </span>
-                <span class={styles.gitMeta}>
-                  <Show when={layer().state === "after-reload"}>
-                    <span class={styles.gitMetaText}>Applies after reload</span>
-                  </Show>
-                </span>
-              </button>
+              />
             )}
           </Keyed>
         </section>

@@ -1,40 +1,9 @@
 .trigger {
-  composes: onGlass from "../../styles/material.module.css";
-  composes: glassPill from "../../styles/material.module.css";
-}
-
-.trigger[aria-expanded] {
+  composes: pillButton from "./pillButton.module.css";
   --button-lg: var(--bar-button);
   max-width: 100%;
   padding: 0 12px 0 14px;
   gap: var(--space-1);
-  border: 1px solid var(--glass-edge);
-  border-radius: var(--radius-full);
-  background: var(--glass-pill-bg);
-  box-shadow: var(--shadow-seated-glass);
-  -webkit-backdrop-filter: var(--glass-pill-blur);
-  backdrop-filter: var(--glass-pill-blur);
-  color: var(--text-primary);
-}
-
-@media (any-hover: hover) {
-  .trigger[aria-expanded="false"]:hover:not(:disabled) {
-    background: var(--glass-hover);
-  }
-
-  .trigger[aria-expanded="true"]:hover:not(:disabled) {
-    background: var(--glass-active);
-  }
-}
-
-.trigger[aria-expanded="true"],
-.trigger[aria-expanded]:active:not(:disabled) {
-  background: var(--glass-active);
-}
-
-.trigger[aria-expanded]:active:not(:disabled) {
-  transform: none;
-  transition-duration: var(--dur-press-in);
 }
 
 .titleSlot {

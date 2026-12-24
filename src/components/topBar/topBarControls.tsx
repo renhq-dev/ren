@@ -1,13 +1,17 @@
 import { createMemo, Show } from "solid-js";
 import PanelLeft from "lucide-solid/icons/panel-left";
+import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
 import X from "lucide-solid/icons/x";
 import { focusOpenedThread } from "../../lib/threads/mainFocus";
 import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
+import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
+import { preloadTerminalCanvas } from "../terminals/terminalPaneLoader";
 import { Button } from "../ui/Button";
 import { StatusDot } from "../ui/StatusDot";
+import { TerminalGlyph } from "../ui/TerminalGlyph";
 import styles from "./topBarControls.module.css";
 
 export function LeftSidebarToggleButton(props: {
@@ -48,6 +52,21 @@ export function LeftSidebarToggleButton(props: {
   );
 }
 
+export function QuickSwitcherButton(props: { onOpen: () => void }) {
+  return (
+    <Button
+      icon
+      size="lg"
+      variant="ghost"
+      onClick={() => props.onOpen()}
+      aria-label="Open quick switcher"
+      data-tooltip="Quick switcher"
+    >
+      <Search size={20} strokeWidth={1.75} />
+    </Button>
+  );
+}
+
 export function NewThreadButton(props: {
   navigation: ThreadNavigation;
   class?: string;
@@ -64,6 +83,26 @@ export function NewThreadButton(props: {
       data-tooltip="New thread"
     >
       <SquarePen size={20} strokeWidth={1.75} />
+    </Button>
+  );
+}
+
+export function TerminalsButton(props: {
+  hasTerminals: boolean;
+  onOpen: (returnFocusEl: HTMLElement) => void;
+}) {
+  return (
+    <Button
+      icon
+      size="lg"
+      data-focus-key="terminals"
+      onClick={(e) => props.onOpen(e.currentTarget)}
+      onPointerEnter={() => void preloadTerminalCanvas().catch(() => {})}
+      onFocus={() => void preloadTerminalCanvas().catch(() => {})}
+      aria-label={terminalsButtonLabel(props.hasTerminals)}
+      data-tooltip="Terminals"
+    >
+      <TerminalGlyph badge={props.hasTerminals} size={20} />
     </Button>
   );
 }
@@ -88,7 +127,8 @@ export function ReturnToThreadButton(props: {
       size="lg"
       onClick={returnToThread}
       aria-label={`Back to ${props.target.title}`}
-      data-tooltip={`Back to ${props.target.title}`}
+      data-tooltip="Back"
+      data-tooltip-detail={props.target.title}
     >
       <X size={18} strokeWidth={2} />
     </Button>

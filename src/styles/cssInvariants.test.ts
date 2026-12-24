@@ -1130,7 +1130,6 @@ const SHARED_MATERIAL_TOKENS = [
 const ON_GLASS_ONLY_TOKENS = new Set(["--button-radius", "--button-corner"]);
 
 const GLASS_WITHOUT_ON_GLASS_ALLOWLIST = new Set([
-  "src/App.module.css .barPill",
   "src/components/design/ChromeSection.module.css .barPill",
   "src/components/design/FoundationsSection.module.css .materialMicro",
   "src/components/design/FoundationsSection.module.css .materialPill",
@@ -1150,8 +1149,6 @@ const ACCENT_MIX_BG_ALLOWLIST = new Set([
 ]);
 
 const SIGNAL_MIX_BG_ALLOWLIST = new Set([
-  'src/components/sidebar/SidebarUpdateCard.module.css .card[data-tone="warn"]',
-  'src/components/sidebar/SidebarUpdateCard.module.css .card[data-tone="danger"]',
   'src/components/ui/FormControls.module.css .input[aria-invalid="true"]:focus-visible, .textareaFrame:has([aria-invalid="true"]):focus-within',
 ]);
 
@@ -1166,20 +1163,15 @@ const STATIC_DOT_ALLOWLIST = new Set([
   "src/components/design/MotionSection.module.css .state::before",
   "src/components/design/TimelineSection.module.css .stillDot",
   "src/components/settings/ReorderRow.module.css .dropLine::before",
-  "src/components/sidebar/ThreadList.module.css .folderDropLine::before",
-  "src/components/sidebar/UsageMenu.module.css .dropLine::before",
+  "src/components/sidebar/sidebarDrag.module.css .dropLine::before",
   'src/components/ui/ChoiceRow.module.css .indicator[type="radio"]:checked::before',
 ]);
 
 const RADIUS_FULL_BADGE_ALLOWLIST = new Set([
-  "src/components/composer/NewThreadLocationBar.module.css .selector",
-  "src/components/composer/Picker.module.css .trigger",
-  "src/components/composer/QueueBar.module.css .deckToggle",
   "src/components/design/DesignSystemPage.module.css .back",
   "src/components/design/DesignSystemPage.module.css .navItem",
   "src/components/design/FoundationsSection.module.css .materialChip",
   "src/components/git/BranchPill.module.css .branch",
-  "src/components/topBar/ThreadTitleMenu.module.css .trigger[aria-expanded]",
   "src/components/ui/ArmedButton.module.css .compact",
   "src/components/ui/ImageLightbox.module.css .counter",
   "src/components/ui/ImageLightbox.module.css .fileInfo",
@@ -1229,9 +1221,8 @@ const UNLAYERED_UI_RULE_ALLOWLIST = new Set<string>();
 
 const DISABLED_PARITY_EXTRA_FILES = new Set([
   "src/components/topBar/TopChrome.module.css",
-  "src/components/topBar/TopBarPopover.module.css",
+  "src/components/topBar/pillButton.module.css",
   "src/components/sidebar/UsageMenu.module.css",
-  "src/components/composer/NewThreadLocationBar.module.css",
 ]);
 
 const UNPAIRED_DISABLED_ALLOWLIST = new Set([

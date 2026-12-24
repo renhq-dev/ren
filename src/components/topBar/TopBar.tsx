@@ -14,9 +14,13 @@ import type { GitTab } from "../../lib/git/locationDiff";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { ThreadTitleMenu } from "./ThreadTitleMenu";
-import { LeftSidebarToggleButton, NewThreadButton, ReturnToThreadButton } from "./topBarControls";
+import {
+  LeftSidebarToggleButton,
+  NewThreadButton,
+  ReturnToThreadButton,
+  TerminalsButton,
+} from "./topBarControls";
 import { RightSidebarButton } from "./RightSidebarButton";
-import { TerminalsButton } from "./UtilityButtons";
 import styles from "../../App.module.css";
 import chrome from "./TopChrome.module.css";
 

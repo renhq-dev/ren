@@ -8,17 +8,8 @@ button.unresolved {
 }
 
 .iconOnly {
+  composes: iconBtn from "./composerControls.module.css";
   flex-shrink: 0;
-}
-
-.iconOnly:focus-visible {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-button.iconOnly[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
-  background: var(--bg-active);
-  color: var(--text-primary);
 }
 
 .note {
@@ -28,11 +19,4 @@ button.iconOnly[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
   color: var(--text-muted);
   padding: 0 var(--pad-surface-x) 8px;
   flex-shrink: 0;
-}
-
-@container composer-toolbar (max-width: 390px) {
-  button.iconOnly[aria-haspopup] {
-    width: 30px;
-    height: 30px;
-  }
 }

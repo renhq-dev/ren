@@ -105,7 +105,6 @@ export function DictationBar(props: DictationBarProps) {
             variant="primary"
             size="lg"
             icon
-            class={styles.finish}
             pending={showSpinner()}
             disabled={isTranscribing()}
             aria-busy={isTranscribing() || undefined}

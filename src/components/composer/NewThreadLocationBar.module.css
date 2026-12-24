@@ -34,33 +34,9 @@
 }
 
 .selector {
-  height: 32px;
   min-width: 0;
   max-width: 100%;
-  padding: 0 12px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--border-default);
-  background: var(--bg-control);
-  color: var(--text-primary);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
   gap: var(--gap-inline);
-  transition:
-    background var(--dur-press) ease,
-    border-color var(--dur-press) ease,
-    color var(--dur-press) ease,
-    transform var(--dur-press) var(--ease-out);
-}
-
-@media (min-width: 768px) {
-  .selector {
-    border-radius: var(--radius-md);
-    corner-shape: var(--corner-shape, round);
-  }
 }
 
 .hostSelector {
@@ -72,49 +48,9 @@
   max-width: min(440px, 100%);
 }
 
-.selector:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.45;
-  cursor: default;
-}
-
 .selectorOpen {
   background: var(--bg-surface-3);
   border-color: var(--border-strong);
-}
-
-@media (any-hover: hover) {
-  .selector:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--bg-surface-3);
-    border-color: var(--border-strong);
-  }
-}
-
-.selector:active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--bg-active);
-  transform: var(--press-control);
-  transition-duration: var(--dur-press-in);
-}
-
-.addProject {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--text-on-accent);
-  transition:
-    filter var(--dur-press) ease,
-    transform var(--dur-press) var(--ease-out);
-}
-
-@media (any-hover: hover) {
-  .addProject:hover:not(:disabled, [aria-disabled="true"]) {
-    border-color: transparent;
-    background: var(--accent);
-    filter: brightness(1.08);
-  }
-}
-
-.addProject:active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--accent);
-  filter: brightness(0.92);
 }
 
 .addProjectIcon {
@@ -122,7 +58,7 @@
   color: var(--text-secondary);
 }
 
-.addProject .addProjectIcon {
+[data-project-cue="primary"] .addProjectIcon {
   color: currentColor;
 }
 
@@ -464,16 +400,6 @@
   .row,
   .hostRow {
     min-height: 44px;
-  }
-
-  .selector {
-    position: relative;
-  }
-
-  .selector::before {
-    content: "";
-    position: absolute;
-    inset: -7px 0;
   }
 }
 

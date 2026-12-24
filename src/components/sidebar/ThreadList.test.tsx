@@ -360,21 +360,21 @@ describe("ThreadList contract", () => {
     expect([keys(listEl()), inbox() !== null]).toEqual([["thread:ft1", "draft"], true]);
   });
 
-  it("renders host labels as plain text only on remote threads in multi-host mode", () => {
+  it("renders host tags only on remote threads in multi-host mode", () => {
     mountList({
       threads: [makeThread("local-1", "Local"), makeThread("srv_gpu:remote-1", "Remote")],
     });
-    expect(listEl().querySelectorAll("[data-host-tag]")).toHaveLength(0);
     expect(listEl().querySelectorAll("[data-account-tag]")).toHaveLength(0);
     dispose?.();
     mountList({
       threads: [makeThread("local-1", "Local"), makeThread("srv_gpu:remote-1", "Remote")],
       hostLabelFor: (id) => (id.startsWith("srv_gpu:") ? "GPU Box" : null),
     });
-    expect(listEl().querySelectorAll("[data-account-tag]")).toHaveLength(0);
-    expect(listEl().querySelector('[data-flip-key="thread:local-1"] [data-host-tag]')).toBeNull();
     expect(
-      listEl().querySelector('[data-flip-key="thread:srv_gpu:remote-1"] [data-host-tag]')
+      listEl().querySelector('[data-flip-key="thread:local-1"] [data-account-tag]'),
+    ).toBeNull();
+    expect(
+      listEl().querySelector('[data-flip-key="thread:srv_gpu:remote-1"] [data-account-tag]')
         ?.textContent,
     ).toBe("GPU Box");
   });

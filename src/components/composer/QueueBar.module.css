@@ -60,40 +60,11 @@
 }
 
 .deckToggle {
-  composes: onGlass from "../../styles/material.module.css";
-  composes: glassPill from "../../styles/material.module.css";
-  position: relative;
-  border: 1px solid var(--glass-edge);
-  background: var(--glass-pill-bg);
-  -webkit-backdrop-filter: var(--glass-pill-blur);
-  backdrop-filter: var(--glass-pill-blur);
-  box-shadow: var(--shadow-seated-glass);
-  color: var(--on-glass-text-pill);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+  composes: pillButton from "../topBar/pillButton.module.css";
+  height: auto;
   padding: 2px 10px;
-  border-radius: var(--radius-full);
-  cursor: pointer;
+  font-variant-numeric: tabular-nums;
   pointer-events: auto;
-  transition:
-    color var(--dur-press) ease,
-    background var(--dur-press) ease;
-}
-
-@media (any-hover: hover) {
-  .deckToggle:hover:not(:disabled) {
-    color: var(--text-primary);
-    background: var(--glass-hover);
-  }
-}
-
-.deckToggle:active:not(:disabled) {
-  color: var(--text-primary);
-  background: var(--glass-active);
-  transition-duration: var(--dur-press-in);
 }
 
 .list {
@@ -233,25 +204,18 @@
 }
 
 .deckHit:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--ring);
-}
-
-@media (forced-colors: active) {
-  .deckHit:focus-visible {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
-  }
+  outline: 1.5px solid var(--ring);
+  outline-offset: -1px;
 }
 
 @media (any-hover: hover) {
-  .deckHit:hover:not(:disabled),
+  .deckHit:hover:not(:disabled, [aria-disabled="true"]),
   .cardInteractive:has(.content:hover) > .deckHit {
     background: var(--bg-hover);
   }
 }
 
-.deckHit:active:not(:disabled) {
+.deckHit:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   transition-duration: var(--dur-press-in);
 }
@@ -444,6 +408,11 @@
   pointer-events: auto;
 }
 
+.actions .removeBtn {
+  min-width: 26px;
+  height: 26px;
+}
+
 .actions .action:active:not(:disabled, [aria-disabled="true"]) {
   transform: none;
   background: var(--bg-active);
@@ -481,12 +450,6 @@
     padding: 5px 12px;
   }
 
-  .deckToggle::before {
-    content: "";
-    position: absolute;
-    inset: -8px -8px;
-  }
-
   .actions {
     --icon-hit-w: 44px;
     gap: var(--space-3);
@@ -494,6 +457,10 @@
 
   .row .actions .action {
     width: 32px;
+    height: 32px;
+  }
+
+  .row .actions .removeBtn {
     height: 32px;
   }
 

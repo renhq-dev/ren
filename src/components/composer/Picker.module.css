@@ -1,15 +1,13 @@
+.focusGhost {
+  composes: focusGhost from "./composerControls.module.css";
+}
+
 .trigger {
   height: 32px;
   padding: 0 9px 0 8px;
-  border-radius: var(--radius-full);
   gap: var(--gap-inline);
   flex: 0 1 auto;
   min-width: 0;
-}
-
-.trigger:not([data-tone]):focus-visible {
-  background: var(--bg-hover);
-  color: var(--text-primary);
 }
 
 button.triggerModel {
@@ -30,12 +28,6 @@ button.triggerModel {
 
 .triggerCompact {
   max-width: 156px;
-}
-
-button.triggerOpen:not(:disabled, [aria-disabled="true"], [data-tone]),
-button.trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"], [data-tone]) {
-  background: var(--bg-active);
-  color: var(--text-primary);
 }
 
 button.triggerPending:not(:focus-visible) {
@@ -142,7 +134,8 @@ button.triggerPending:not(:focus-visible) {
 
 @container composer-toolbar (max-width: 574px) {
   .triggerCompact {
-    width: 32px;
+    width: var(--composer-btn-size, 32px);
+    height: var(--composer-btn-size, 32px);
     padding: 0;
     justify-content: center;
     flex-shrink: 0;
@@ -173,11 +166,6 @@ button.triggerPending:not(:focus-visible) {
 
   .triggerModel .triggerAccountTag {
     display: none;
-  }
-
-  .triggerCompact {
-    width: 30px;
-    height: 30px;
   }
 }
 

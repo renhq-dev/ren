@@ -1,5 +1,4 @@
 import { createMemo, Show } from "solid-js";
-import Search from "lucide-solid/icons/search";
 import Settings from "lucide-solid/icons/settings";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
@@ -31,7 +30,11 @@ import { ThreadList } from "./ThreadList";
 import { UsageMenu } from "./UsageMenu";
 import { preloadSettings } from "../settings/settingsTabs";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
-import { LeftSidebarToggleButton, NewThreadButton } from "../topBar/topBarControls";
+import {
+  LeftSidebarToggleButton,
+  NewThreadButton,
+  QuickSwitcherButton,
+} from "../topBar/topBarControls";
 import { Button } from "../ui/Button";
 import styles from "../../App.module.css";
 
@@ -140,16 +143,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
               when={layout.isMobile()}
               fallback={<span class={styles.barPair} aria-hidden="true" />}
             >
-              <Button
-                icon
-                size="lg"
-                variant="ghost"
-                onClick={() => props.onOpenQuickSwitcher()}
-                aria-label="Open quick switcher"
-                data-tooltip="Quick switcher"
-              >
-                <Search size={20} strokeWidth={1.75} />
-              </Button>
+              <QuickSwitcherButton onOpen={props.onOpenQuickSwitcher} />
               <NewThreadButton navigation={navigation} />
             </Show>
           </div>

@@ -655,34 +655,8 @@
   pointer-events: auto;
 }
 
-.barStart > button,
-.barEnd > button {
-  background: var(--glass-pill-bg);
-  border: 1px solid var(--glass-edge);
-  box-shadow: var(--shadow-seated-glass);
-  color: var(--on-glass-text-pill);
-  -webkit-backdrop-filter: var(--glass-pill-blur);
-  backdrop-filter: var(--glass-pill-blur);
-}
-
-@media (any-hover: hover) {
-  .barStart > button:hover:not(:disabled),
-  .barEnd > button:hover:not(:disabled) {
-    background: var(--glass-hover);
-    color: var(--text-primary);
-  }
-}
-
-.barStart > button:active:not(:disabled),
-.barEnd > button:active:not(:disabled) {
-  transform: none;
-  background: var(--glass-active);
-  color: var(--text-primary);
-  transition-duration: var(--dur-press-in);
-}
-
 .barPill {
-  composes: glassPill from "./styles/material.module.css";
+  composes: pillButton from "./components/topBar/pillButton.module.css";
 }
 
 .barSlot,

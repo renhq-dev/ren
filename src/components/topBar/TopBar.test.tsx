@@ -225,6 +225,7 @@ describe("TopBar & TopChrome", () => {
       scene.setSelected({ ...thread, id: "origin", title: "Captain" } as RenAgent);
     });
     const back = host.querySelector<HTMLButtonElement>('button[aria-label="Back to Captain"]')!;
+    expect([back.dataset.tooltip, back.dataset.tooltipDetail]).toEqual(["Back", "Captain"]);
     back.focus();
     back.click();
     expect(calls.selectThread).toHaveBeenCalledWith("origin");

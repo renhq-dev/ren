@@ -151,12 +151,8 @@
 }
 
 .diffGroup {
-  display: inline-flex;
   align-items: baseline;
-  gap: var(--gap-inline);
-  flex-shrink: 0;
   font-weight: 400;
-  font-variant-numeric: tabular-nums;
 }
 
 .gitLead {
@@ -195,14 +191,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.diffAdd {
-  color: var(--diff-add);
-}
-
-.diffDel {
-  color: var(--diff-del-text);
 }
 
 .metaRow > .copyBtn {
@@ -296,7 +284,7 @@
     color var(--dur-press) ease;
 }
 
-.navRow[aria-disabled="true"] {
+.navRow:is(:disabled, [aria-disabled="true"]) {
   cursor: default;
 }
 
@@ -432,7 +420,7 @@
 }
 
 @media (any-hover: hover) {
-  .navRow:hover:not([aria-disabled="true"]):where(:not([data-hover-glide] *)) {
+  .navRow:hover:not(:disabled, [aria-disabled="true"]):where(:not([data-hover-glide] *)) {
     background: var(--bg-hover);
   }
 }
@@ -474,23 +462,23 @@
   transition: color var(--dur-press) ease;
 }
 
-.navRow:focus-within:not([aria-disabled="true"]) .navArrow,
+.navRow:focus-within:not(:disabled, [aria-disabled="true"]) .navArrow,
 .navRow:active:not(:disabled, [aria-disabled="true"]) .navArrow {
   color: var(--text-primary);
 }
 
 @media (any-hover: hover) {
-  .navRow:hover:not([aria-disabled="true"]) .navArrow {
+  .navRow:hover:not(:disabled, [aria-disabled="true"]) .navArrow {
     color: var(--text-primary);
   }
 
-  .navRow:hover:not([aria-disabled="true"]) .gitMeta,
-  .navRow:hover:not([aria-disabled="true"]) .changesSecondary {
+  .navRow:hover:not(:disabled, [aria-disabled="true"]) .gitMeta,
+  .navRow:hover:not(:disabled, [aria-disabled="true"]) .changesSecondary {
     color: var(--text-muted-raised);
   }
 
-  .navRowSecondary:hover:not([aria-disabled="true"]),
-  .navRowMuted:hover:not([aria-disabled="true"]) {
+  .navRowSecondary:hover:not(:disabled, [aria-disabled="true"]),
+  .navRowMuted:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
   }
 }

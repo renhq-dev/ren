@@ -1,9 +1,5 @@
-.trigger:focus-visible {
-  background: var(--bg-hover);
-}
-
-button.trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
-  background: var(--bg-active);
+.trigger {
+  composes: iconBtn from "./composerControls.module.css";
 }
 
 .trigger[data-enter="true"] {
@@ -59,25 +55,31 @@ button.trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
 
 @media (min-width: 768px) {
   @container composer-toolbar (min-width: 435px) {
-    button.trigger[data-tone="danger"] {
+    button.trigger[aria-haspopup][data-tone="danger"] {
       width: 68px;
       gap: var(--gap-inline);
       background: var(--context-pill);
       color: var(--danger-text);
     }
 
-    button.trigger[data-tone="danger"]:is(:focus-visible, [aria-expanded="true"]) {
+    button.trigger[aria-haspopup][data-tone="danger"]:is(:focus-visible, [aria-expanded="true"]) {
       background: var(--danger-soft-hover);
     }
 
     @media (any-hover: hover) {
-      button.trigger[data-tone="danger"]:hover:not(:disabled, [aria-disabled="true"]) {
+      button.trigger[aria-haspopup][data-tone="danger"]:hover:not(
+          :disabled,
+          [aria-disabled="true"]
+        ) {
         background: var(--danger-soft-hover);
         color: var(--danger-text);
       }
     }
 
-    button.trigger[data-tone="danger"]:active:not(:disabled, [aria-disabled="true"]) {
+    button.trigger[aria-haspopup][data-tone="danger"]:active:not(
+        :disabled,
+        [aria-disabled="true"]
+      ) {
       background: var(--danger-soft-active);
     }
 
@@ -95,8 +97,6 @@ button.trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
 @container composer-toolbar (max-width: 390px) {
   button.trigger[aria-haspopup] {
     --icon-hit-w: 34px;
-    width: 30px;
-    height: 30px;
   }
 }
 

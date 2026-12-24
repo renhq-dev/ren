@@ -52,6 +52,7 @@ function ImageThumb(props: {
       class={styles.thumbWrap}
       data-enter={props.enter ? "true" : undefined}
       aria-busy={props.image.uploaded === null ? "true" : undefined}
+      data-tooltip={slow() ? "Uploading…" : undefined}
     >
       <img
         src={props.image.previewUrl}
@@ -60,7 +61,7 @@ function ImageThumb(props: {
         data-zoomable="true"
       />
       <Show when={slow()}>
-        <div class={styles.thumbUploading} data-tooltip="Uploading…">
+        <div class={styles.thumbUploading}>
           <Spinner fade size={16} inheritColor />
         </div>
       </Show>

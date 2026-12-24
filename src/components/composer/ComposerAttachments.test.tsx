@@ -79,4 +79,44 @@ describe("ComposerAttachments uploads", () => {
     expect(document.body.textContent).toContain("Uploading…");
     vi.useRealTimers();
   });
+
+  it("places Uploading… tooltip on the pointer-reachable image wrapper when upload is slow", () => {
+    vi.useFakeTimers();
+    dispose = render(
+      () => (
+        <ComposerAttachments
+          images={[
+            {
+              id: "img1",
+              name: "shot.png",
+              mimeType: "image/png",
+              size: 1024,
+              previewUrl: "blob:shot",
+              uploaded: null,
+            },
+          ]}
+          imageAttachments={[]}
+          fileAttachments={[]}
+          uploads={[]}
+          systemPrompt={null}
+          systemPromptSource={null}
+          instructions={null}
+          removable
+          onRemoveImage={() => {}}
+          onRemoveAttachment={() => {}}
+          onCancelUpload={() => {}}
+          onClearSystemPrompt={() => {}}
+        />
+      ),
+      document.body,
+    );
+    const img = document.body.querySelector("img")!;
+    const wrapper = img.parentElement!;
+    vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+    expect(wrapper.getAttribute("data-tooltip")).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(wrapper.getAttribute("data-tooltip")).toBe("Uploading…");
+    expect(wrapper.querySelectorAll('[data-tooltip="Uploading…"]')).toHaveLength(0);
+    vi.useRealTimers();
+  });
 });

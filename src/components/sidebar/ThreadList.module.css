@@ -263,7 +263,7 @@
 
 @media (any-hover: hover) {
   .rowWrap:not(:has(.rowActionArmed)):hover .item:not(:last-child):not(:has(.hostTag)) .titleWrap,
-  .rowWrap:not(:has(.rowActionArmed)):has(:focus-visible)
+  .rowWrap:not(:has(.rowActionArmed)):focus-within
     .item:not(:last-child):not(:has(.hostTag))
     .titleWrap,
   .rowWrapMenuOpen:not(:has(.rowActionArmed))
@@ -274,68 +274,29 @@
   }
 
   .rowWrap:not(:has(.rowActionArmed)):hover .item:not(:last-child) .hostTag,
-  .rowWrap:not(:has(.rowActionArmed)):has(:focus-visible) .item:not(:last-child) .hostTag,
+  .rowWrap:not(:has(.rowActionArmed)):focus-within .item:not(:last-child) .hostTag,
   .rowWrapMenuOpen:not(:has(.rowActionArmed)) .item:not(:last-child) .hostTag {
     opacity: 0;
     pointer-events: none;
-  }
-
-  .rowWrap:hover .hostTag,
-  .rowWrapMenuOpen .hostTag {
-    color: var(--text-secondary);
   }
 }
 
 .hostTag {
   flex-shrink: 0;
-  min-width: 0;
   max-width: 72px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  line-height: 1;
-  letter-spacing: 0;
-  font-weight: 400;
-  color: var(--text-muted);
   transition: opacity var(--dur-press) ease;
-}
-
-.rowWrapActive .hostTag,
-.itemEmphasized .hostTag {
-  color: var(--text-secondary);
 }
 
 .rowAction {
   position: relative;
   z-index: 1;
-  height: 26px;
   margin-right: 2px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   flex-shrink: 0;
-  transition:
-    background var(--dur-press) var(--ease-out),
-    color var(--dur-press) var(--ease-out),
-    transform var(--dur-press) var(--ease-out);
 }
 
 .rowAction:not(.rowActionArmed) {
-  width: 26px;
-  border-radius: var(--radius-full);
-  color: color-mix(in srgb, var(--text-muted) 65%, transparent);
-}
-
-.rowWrapMenuOpen .rowAction:not(.rowActionArmed),
-.folderWrap:focus-within .rowAction {
+  --btn-ghost-hover: var(--bg-control);
   color: var(--text-muted);
-}
-
-@media (any-hover: none) {
-  .rowWrap:focus-within .rowAction:not(.rowActionArmed) {
-    color: var(--text-muted);
-  }
 }
 
 @media (any-hover: hover) {
@@ -347,55 +308,56 @@
   .rowWrap .rowAction {
     position: absolute;
     top: 0;
-    right: 0;
+    right: calc(var(--pad-row-x) - 7px);
     bottom: 0;
-    margin-block: auto;
+    margin: auto 0;
   }
 
   .folderWrap .rowAction {
     position: absolute;
     top: 0;
-    right: 0;
+    right: calc(var(--pad-row-x) - 7px);
     bottom: 0;
-    margin-block: auto;
+    margin: auto 0;
   }
 
   .folderWrap .folderAdd {
-    right: 28px;
+    right: calc(var(--pad-row-x) + 21px);
   }
 
   .rowWrap:hover .rowAction,
-  .rowWrap:has(:focus-visible) .rowAction,
+  .rowWrap:focus-within .rowAction,
   .rowWrapMenuOpen .rowAction,
   .rowWrap .rowAction.rowActionArmed,
   .folderWrap:hover .rowAction,
-  .folderWrap:has(:focus-visible) .rowAction {
+  .folderWrap:focus-within .rowAction {
     pointer-events: auto;
   }
 
   .folderWrap:hover .folderLabel,
-  .folderWrap:has(:focus-visible) .folderLabel,
+  .folderWrap:focus-within .folderLabel,
   .folderWrap.rowWrapMenuOpen .folderLabel {
     -webkit-mask-image: linear-gradient(to left, transparent 18px, #000 50px);
     mask-image: linear-gradient(to left, transparent 18px, #000 50px);
   }
 
   .folderWrap:has(.folderAdd):hover .folderLabel,
-  .folderWrap:has(.folderAdd):has(:focus-visible) .folderLabel,
+  .folderWrap:has(.folderAdd):focus-within .folderLabel,
   .folderWrap.rowWrapMenuOpen:has(.folderAdd) .folderLabel {
     -webkit-mask-image: linear-gradient(to left, transparent 48px, #000 76px);
     mask-image: linear-gradient(to left, transparent 48px, #000 76px);
   }
 
   .rowWrap:hover .rowAction:not(.rowActionArmed),
-  .rowWrap:has(:focus-visible) .rowAction:not(.rowActionArmed),
-  .folderWrap:hover .rowAction {
+  .rowWrap:focus-within .rowAction:not(.rowActionArmed),
+  .rowWrapMenuOpen .rowAction:not(.rowActionArmed),
+  .folderWrap:hover .rowAction,
+  .folderWrap:focus-within .rowAction {
     color: var(--text-muted);
   }
 
-  .rowWrap .rowAction:not(.rowActionArmed):hover,
-  .folderWrap .rowAction:hover {
-    background: var(--bg-control);
+  .rowWrap .rowAction:not(.rowActionArmed):hover:not(:disabled, [aria-disabled="true"]),
+  .folderWrap .rowAction:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
   }
 }
@@ -415,30 +377,13 @@
   }
 }
 
-.rowWrap .rowAction:not(.rowActionArmed):active:not(:disabled, [aria-disabled="true"]),
-.folderWrap .rowAction:active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--bg-active);
-  transition-duration: var(--dur-press-in);
-}
-
 @media (max-width: 767px) {
   .sectionHeader {
     --section-action-end: -3px;
   }
 
   .rowAction {
-    position: relative;
     margin-right: 6px;
-  }
-
-  .rowAction::before {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: max(100%, 44px);
-    height: 44px;
-    transform: translate(-50%, -50%);
   }
 }
 
@@ -702,46 +647,14 @@
 }
 
 .folderDropLine {
-  position: absolute;
-  top: 0;
-  left: var(--pad-row-x);
-  right: var(--pad-row-x);
-  height: 2px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  pointer-events: none;
-  z-index: var(--z-raised);
-}
-
-.folderDropLine::before {
-  content: "";
-  position: absolute;
-  left: -3px;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  transform: translateY(-50%);
+  composes: dropLine from "./sidebarDrag.module.css";
+  --drop-line-x: var(--pad-row-x);
 }
 
 .dragGhost {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: var(--z-menu);
-  pointer-events: none;
-  display: flex;
-  align-items: center;
+  composes: dragGhost from "./sidebarDrag.module.css";
   gap: var(--gap-row);
   padding: 0 var(--pad-row-x);
-  border-radius: var(--radius-md);
-  corner-shape: var(--corner-shape, round);
-  background: var(--bg-raised);
-  border: 1px solid var(--border-default);
-  box-shadow: var(--shadow-floating);
-  color: var(--text-primary);
-  will-change: transform;
 }
 
 .dragGhostName {

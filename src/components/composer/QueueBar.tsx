@@ -56,6 +56,7 @@ import {
   threadSenderName,
 } from "../../lib/timeline/turns";
 import { AccountTag } from "../ui/AccountTag";
+import { ArmedButton } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
 import { HarnessIcon } from "../ui/HarnessIcon";
@@ -514,7 +515,7 @@ export function QueueBar(props: QueueBarProps) {
           />
           <Show when={deck().expanded}>
             <div class={styles.deckBar}>
-              <button
+              <Button
                 ref={(el) => {
                   collapseBtnEl = el;
                   glassSheen(el);
@@ -522,13 +523,14 @@ export function QueueBar(props: QueueBarProps) {
                     if (collapseBtnEl === el) collapseBtnEl = undefined;
                   });
                 }}
-                type="button"
+                size="xs"
+                variant="ghost"
                 class={styles.deckToggle}
                 aria-expanded="true"
                 onClick={() => collapseDeck(false)}
               >
                 {`Collapse stack (${deck().total})`}
-              </button>
+              </Button>
             </div>
           </Show>
           <div
@@ -767,28 +769,17 @@ export function QueueBar(props: QueueBarProps) {
                             <ArrowUp size={14} strokeWidth={1.85} />
                           </Button>
                         </Show>
-                        <Button
-                          icon={!removeArmed()}
-                          size="xs"
-                          variant={removeArmed() ? "danger" : "ghost"}
-                          class={`${removeArmed() ? "" : styles.action} ${editable() ? styles.wideOnly : ""}`}
+                        <ArmedButton
+                          confirm={removal}
+                          armKey={item().id}
+                          icon={<X size={14} strokeWidth={1.85} />}
+                          label="Remove"
+                          confirmLabel="Confirm remove"
+                          aria-label="Remove from queue"
                           disabled={busy()}
                           pending={rowSlow() && rowAction() === "remove"}
-                          data-arm={item().id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removal.press(item().id);
-                          }}
-                          onBlur={removal.blur}
-                          aria-label={
-                            removeArmed() ? "Confirm remove from queue" : "Remove from queue"
-                          }
-                          data-tooltip={removeArmed() ? undefined : "Remove"}
-                        >
-                          <Show when={removeArmed()} fallback={<X size={14} strokeWidth={1.85} />}>
-                            Confirm remove
-                          </Show>
-                        </Button>
+                          class={`${styles.removeBtn} ${removeArmed() ? "" : styles.action} ${editable() ? styles.wideOnly : ""}`}
+                        />
                         <Show when={editable()}>
                           <QueueRowMenu
                             armKey={item().id}

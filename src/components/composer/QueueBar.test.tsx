@@ -138,7 +138,7 @@ describe("QueueBar Remove", () => {
     removeButton.click();
     await settle();
     expect(withdraw).not.toHaveBeenCalled();
-    expect(removeButton.getAttribute("aria-label")).toBe("Confirm remove from queue");
+    expect(removeButton.getAttribute("aria-label")).toBe("Confirm remove");
     expect(removeButton.textContent).toBe("Confirm remove");
 
     removeButton.click();

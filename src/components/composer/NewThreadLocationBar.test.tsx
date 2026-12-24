@@ -215,6 +215,11 @@ describe("NewThreadLocationBar", () => {
       expect(pills).toHaveLength(1);
       expect(pills[0].dataset.pill).toBe("target");
       expect(pills[0].textContent).toBe(text);
+      expect(pills[0].dataset.tooltip).toBe(projectId);
+      if (projectId === "ren") {
+        expect(pills[0].dataset.tooltip).not.toContain(" / ");
+        expect(pills[0].dataset.tooltipDetail).toContain(text.split("/")[1]);
+      }
     },
   );
 
@@ -636,6 +641,7 @@ describe("NewThreadLocationBar", () => {
     expect(document.querySelector('[data-pill="target"]')!.getAttribute("aria-label")).toBe(
       "Add project",
     );
+    expect(document.querySelector('[data-pill="target"]')!.getAttribute("data-tooltip")).toBeNull();
     expect(document.querySelector<HTMLElement>('[data-pill="target"]')!.dataset.projectCue).toBe(
       "primary",
     );

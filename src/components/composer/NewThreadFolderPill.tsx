@@ -7,6 +7,7 @@ import { placeMenu } from "../../lib/interaction/placement";
 import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SidebarFolder } from "@ren/protocol/ren/sidebar";
+import { Button } from "../ui/Button";
 import { FolderMenuRows, requestNewFolder } from "../ui/FolderMenuRows";
 import { attachMenuGlide } from "../ui/menuGlide";
 import rows from "../ui/MenuRows.module.css";
@@ -44,12 +45,14 @@ export function NewThreadFolderPill(props: NewThreadFolderPillProps) {
 
   return (
     <>
-      <button
+      <Button
         ref={(el) => {
           triggerEl = el;
         }}
-        type="button"
-        class={`${pill.selector} ${styles.trigger} ${folder() ? "" : styles.quiet} ${open() ? pill.selectorOpen : ""}`}
+        size="md"
+        variant="secondary"
+        icon={!folder()}
+        class={`${pill.selector} ${folder() ? styles.trigger : ""} ${open() ? pill.selectorOpen : ""}`}
         aria-haspopup="menu"
         aria-expanded={Boolean(open())}
         aria-label={`Folder: ${label()}`}
@@ -74,7 +77,7 @@ export function NewThreadFolderPill(props: NewThreadFolderPillProps) {
             </>
           )}
         </Show>
-      </button>
+      </Button>
       <Popover
         when={open()}
         anchor={() => triggerEl}

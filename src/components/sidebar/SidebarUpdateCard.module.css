@@ -38,13 +38,13 @@
 }
 
 .card[data-tone="warn"] {
-  border-color: color-mix(in srgb, var(--warn) 28%, var(--border-subtle));
-  background: color-mix(in srgb, var(--warn) 7%, var(--bg-card-soft));
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
 }
 
 .card[data-tone="danger"] {
-  border-color: color-mix(in srgb, var(--danger) 28%, var(--border-subtle));
-  background: color-mix(in srgb, var(--danger) 7%, var(--bg-card-soft));
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
 }
 
 .header {
@@ -128,10 +128,6 @@
   color: var(--text-muted-raised);
 }
 
-.copied {
-  color: var(--success);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -150,9 +146,5 @@
 
   .command {
     padding-block: var(--space-1);
-  }
-
-  .actions > button {
-    min-height: 44px;
   }
 }

@@ -573,32 +573,8 @@
 }
 
 .transcribingLabel {
-  position: relative;
-  display: inline-block;
-  overflow: hidden;
+  display: inline-flex;
   vertical-align: top;
-}
-
-.transcribingSheen {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent 20%, #000 50%, transparent 80%);
-  mask-image: linear-gradient(90deg, transparent 20%, #000 50%, transparent 80%);
-  pointer-events: none;
-  transform: translate3d(-100%, 0, 0);
-  will-change: transform;
-  animation: dictationSheen var(--dur-loader) var(--ease-loader) infinite;
-}
-
-.transcribingSheen > span {
-  position: absolute;
-  top: 0;
-  left: 0;
-  color: var(--text-primary);
-  transform: translate3d(100%, 0, 0);
-  will-change: transform;
-  animation: dictationSheenText var(--dur-loader) var(--ease-loader) infinite;
 }
 
 @keyframes dictationFadeIn {
@@ -613,24 +589,6 @@
   }
 }
 
-@keyframes dictationSheen {
-  from {
-    transform: translate3d(-100%, 0, 0);
-  }
-  to {
-    transform: translate3d(100%, 0, 0);
-  }
-}
-
-@keyframes dictationSheenText {
-  from {
-    transform: translate3d(100%, 0, 0);
-  }
-  to {
-    transform: translate3d(-100%, 0, 0);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .dictationCaret::after {
     animation: none;
@@ -638,11 +596,6 @@
 
   .transcribing {
     color: var(--text-secondary);
-  }
-
-  .transcribingSheen {
-    display: none;
-    animation: none;
   }
 }
 
@@ -688,43 +641,13 @@
 }
 
 .ghostAccept {
-  position: relative;
-  isolation: isolate;
   display: none;
   flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  margin: -10px -14px -10px auto;
-  padding: 0;
-  border: none;
-  background: transparent;
+  margin-left: auto;
+  margin-right: -6px;
   color: var(--text-muted);
-  cursor: pointer;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
-  transition: color var(--dur-press) ease;
-}
-
-.ghostAccept::before {
-  content: "";
-  position: absolute;
-  inset: 8px;
-  z-index: -1;
-  border-radius: 50%;
-  background: transparent;
-  transition: background-color var(--dur-press) ease;
-}
-
-.ghostAccept:active:not(:disabled) {
-  color: var(--text-primary);
-  transition-duration: var(--dur-press-in);
-}
-
-.ghostAccept:active:not(:disabled)::before {
-  background-color: var(--glass-tint-active);
-  transition-duration: var(--dur-press-in);
 }
 
 @media (any-hover: none) {
@@ -733,7 +656,7 @@
   }
 
   .ghostAccept {
-    display: flex;
+    display: inline-flex;
   }
 }
 
@@ -753,6 +676,7 @@
 }
 
 .toolbar {
+  --composer-btn-size: 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -819,10 +743,9 @@
   display: none;
 }
 
-.attachBtn:focus-visible,
-.micBtn:focus-visible {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+.attachBtn,
+.micBtn {
+  composes: focusGhost from "./composerControls.module.css";
 }
 
 .toolbar .attachBtn {
@@ -906,6 +829,10 @@
 }
 
 @container composer-toolbar (max-width: 390px) {
+  .toolbar {
+    --composer-btn-size: 30px;
+  }
+
   .toolbar,
   .actions {
     gap: var(--space-1);
@@ -929,8 +856,7 @@
 @container composer-toolbar (max-width: 300px) {
   .leftActions:has(> button:nth-of-type(5)) + .actions > .contextMeter {
     --icon-hit-w: 26px;
-    width: 26px;
-    height: 26px;
+    --composer-btn-size: 26px;
   }
 }
 

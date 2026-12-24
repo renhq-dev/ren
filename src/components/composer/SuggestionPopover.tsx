@@ -6,7 +6,9 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { ShortcutHint } from "../ui/Kbd";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
+import list from "../ui/PickerList.module.css";
 import { Popover, type VirtualAnchor } from "../ui/Popover";
+import { InlineEmpty } from "../ui/States";
 import styles from "./SuggestionPopover.module.css";
 
 const MIN_LIST_HEIGHT = 32;
@@ -76,8 +78,8 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
     >
       {(shown) => (
         <>
-          <div class={styles.headingRow}>
-            <span class={styles.heading}>{props.heading}</span>
+          <div class={list.headingRow}>
+            <span class={list.heading}>{props.heading}</span>
             <ShortcutHint variant="plain" aria-hidden="true">
               ↑↓ ↵
             </ShortcutHint>
@@ -89,11 +91,11 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
               attachMenuGlide(el, { cursor: '[aria-selected="true"]', isSelected: () => false });
               dismissWhenHidden(el);
             }}
-            class={styles.scroll}
+            class={`${list.scroll} ${styles.scroll}`}
           >
             <Show
               when={shown().items.length > 0}
-              fallback={<div class={styles.empty}>{props.empty}</div>}
+              fallback={<InlineEmpty class={styles.empty}>{props.empty}</InlineEmpty>}
             >
               <Keyed each={shown().items} by={props.by}>
                 {(item, index) => {

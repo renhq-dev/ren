@@ -290,7 +290,9 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     const selectedTab = tabsEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
     const resultButtons = scrollEl
       ? [
-          ...scrollEl.querySelectorAll<HTMLElement>("button:not([tabindex='-1']):not(:disabled)"),
+          ...scrollEl.querySelectorAll<HTMLElement>(
+            'button:not([tabindex="-1"]):not(:disabled):not([aria-disabled="true"])',
+          ),
         ].filter((el) => !el.closest("[hidden]"))
       : [];
     return [inputEl, clearEl, selectedTab, ...resultButtons, closeEl].filter(

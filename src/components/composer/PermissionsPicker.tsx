@@ -56,16 +56,26 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
 
   const activePermission = () =>
     props.permissions.find((m) => m.id === props.value) ?? props.permissions[0] ?? null;
+  const currentPermission = () =>
+    props.permissions.find((m) => m.id === props.currentPermissionId) ?? null;
   const label = () =>
     props.unresolved ? "Choose permissions" : (activePermission()?.label ?? "Permissions");
   const heading = () => {
     if (!props.unresolved) return "Permissions";
-    const current = props.permissions.find((m) => m.id === props.currentPermissionId);
+    const current = currentPermission();
     return current ? `Choose permissions, currently ${current.label}` : "Choose permissions";
   };
   const title = () => {
     const state = props.unresolved ? heading() : `Permissions: ${label()}`;
     return props.note ? `${state}. ${props.note}.` : state;
+  };
+  const tooltipDetail = () => {
+    const state = props.unresolved
+      ? currentPermission()
+        ? `Currently ${currentPermission()!.label}`
+        : null
+      : label();
+    return [state, props.note].filter(Boolean).join("\n") || undefined;
   };
 
   return (
@@ -85,10 +95,8 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
         open={props.open}
         onOpenChange={props.onOpenChange}
         label={title()}
-        tooltip={props.unresolved ? heading() : "Permissions"}
-        data-tooltip-detail={
-          [props.unresolved ? null : label(), props.note].filter(Boolean).join("\n") || undefined
-        }
+        tooltip={props.unresolved ? "Choose permissions" : "Permissions"}
+        data-tooltip-detail={tooltipDetail()}
         data-tooltip-tone={props.note ? "warn" : undefined}
         applying={props.applying}
         applyingLabel={`Updating permissions to ${label()}…`}

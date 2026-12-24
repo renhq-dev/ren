@@ -1,0 +1,9 @@
+.focusGhost:not([data-tone]):focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+button.iconBtn[aria-haspopup] {
+  width: var(--composer-btn-size, 32px);
+  height: var(--composer-btn-size, 32px);
+}

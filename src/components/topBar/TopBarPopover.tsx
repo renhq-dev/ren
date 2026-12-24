@@ -42,7 +42,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         }}
         size="lg"
         icon={props.triggerIcon}
-        class={`${styles.trigger} ${props.triggerClass ?? ""} ${props.open ? styles.triggerOpen : ""}`}
+        class={`${styles.trigger} ${props.triggerClass ?? ""}`}
         data-focus-key={props.triggerFocusKey}
         onClick={(e) => {
           if (props.onTriggerClick) props.onTriggerClick(e);

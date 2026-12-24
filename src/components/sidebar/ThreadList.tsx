@@ -51,7 +51,9 @@ import {
 } from "../../lib/sidebar/threadDrag";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { CollapsedSections } from "../../lib/sidebar/sidebarStore";
+import { AccountTag } from "../ui/AccountTag";
 import { ArmedButton } from "../ui/ArmedButton";
+import { Button } from "../ui/Button";
 import { requestNewFolder } from "../ui/FolderMenuRows";
 import { requestName } from "../ui/NameDialog";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
@@ -468,26 +470,21 @@ export function ThreadList(props: ThreadListProps) {
             {(host) => (
               <>
                 {" "}
-                <span
-                  class={styles.hostTag}
-                  data-host-tag=""
-                  data-tooltip={host()}
-                  data-tooltip-overflow="true"
-                >
-                  {host()}
-                </span>
+                <AccountTag label={host()} class={styles.hostTag} />
               </>
             )}
           </Show>
         </button>
 
         <Show when={!props.creatingThreadIds?.has(id)}>
-          <button
+          <Button
             ref={(el) => {
               actionEl = el;
               if (menuActive()) adoptMenuTrigger(el);
             }}
-            type="button"
+            icon
+            size="xs"
+            variant="ghost"
             class={styles.rowAction}
             data-drag-ignore="true"
             aria-label={`Actions for ${name()}`}
@@ -507,7 +504,7 @@ export function ThreadList(props: ThreadListProps) {
             }}
           >
             <Ellipsis size={14} strokeWidth={1.85} />
-          </button>
+          </Button>
         </Show>
       </div>
     );
@@ -632,8 +629,10 @@ export function ThreadList(props: ThreadListProps) {
           </button>
           <Show when={props.onNewThreadIn}>
             {(start) => (
-              <button
-                type="button"
+              <Button
+                icon
+                size="xs"
+                variant="ghost"
                 data-drag-ignore="true"
                 class={`${styles.rowAction} ${styles.folderAdd}`}
                 aria-label={`New thread in ${g().folder.name}`}
@@ -644,15 +643,17 @@ export function ThreadList(props: ThreadListProps) {
                 }}
               >
                 <Plus size={14} strokeWidth={1.85} />
-              </button>
+              </Button>
             )}
           </Show>
-          <button
+          <Button
             ref={(el) => {
               actionEl = el;
               if (menuActive()) adoptMenuTrigger(el);
             }}
-            type="button"
+            icon
+            size="xs"
+            variant="ghost"
             data-drag-ignore="true"
             class={styles.rowAction}
             aria-label={`Folder actions for ${g().folder.name}`}
@@ -672,7 +673,7 @@ export function ThreadList(props: ThreadListProps) {
             }}
           >
             <Ellipsis size={14} strokeWidth={1.85} />
-          </button>
+          </Button>
         </div>
 
         <Disclosure open={!collapsed()} class={styles.folderItems}>
@@ -972,11 +973,7 @@ export function ThreadList(props: ThreadListProps) {
                         <span class={styles.dragGhostName}>{c.name}</span>
                       </span>
                       <Show when={c.hostLabel}>
-                        {(host) => (
-                          <span class={styles.hostTag} data-host-tag="">
-                            {host()}
-                          </span>
-                        )}
+                        {(host) => <AccountTag label={host()} class={styles.hostTag} />}
                       </Show>
                     </>
                   );

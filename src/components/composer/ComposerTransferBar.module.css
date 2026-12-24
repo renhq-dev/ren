@@ -47,20 +47,16 @@
   font-weight: 500;
 }
 
-button.choose {
+.choose {
+  composes: focusGhost from "./composerControls.module.css";
   --button-pad-x: 9px;
   flex-shrink: 0;
   color: var(--warn);
 }
 
 .cancel {
+  composes: focusGhost from "./composerControls.module.css";
   flex-shrink: 0;
-}
-
-button.choose:focus-visible,
-button.cancel:focus-visible {
-  background: var(--bg-hover);
-  color: var(--text-primary);
 }
 
 @media (max-width: 767px) {

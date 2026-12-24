@@ -6,7 +6,7 @@ import type { DraftMentionBinding } from "../../lib/composer/mentions";
 import { createSkills, type SkillEntry } from "../../lib/composer/skills";
 import slash from "../ui/SlashToken.module.css";
 import { ComposerInput, type ComposerInputHandle } from "./ComposerInput";
-import suggestions from "./SuggestionPopover.module.css";
+import suggestions from "../ui/PickerList.module.css";
 
 const PREDICTION = "Run the full check and build";
 

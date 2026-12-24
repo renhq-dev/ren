@@ -67,7 +67,7 @@ import { InlineExternalLink } from "../ui/InlineLink";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { DialogHeader } from "../ui/DialogHeader";
-import { focusMoved, ReorderControls } from "../ui/ReorderControls";
+import { EditToggle, focusMoved, ReorderControls } from "../ui/ReorderControls";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import { ApiKeyTag } from "./ApiKeyTag";
 import type { UsageMenuProps } from "./UsageMenu";
@@ -150,8 +150,10 @@ function PinToggle(props: { pinned: boolean; label: string; onToggle: () => void
 
 function HideToggle(props: { hidden: boolean; label: string; onToggle: () => void }) {
   return (
-    <button
-      type="button"
+    <Button
+      icon
+      size="xs"
+      variant="ghost"
       class={`${styles.hide} ${props.hidden ? styles.hideActive : ""}`}
       aria-pressed={props.hidden}
       aria-label={props.hidden ? `Show ${props.label}` : `Hide ${props.label}`}
@@ -164,7 +166,7 @@ function HideToggle(props: { hidden: boolean; label: string; onToggle: () => voi
       <Show when={props.hidden} fallback={<Eye size={13} strokeWidth={1.85} />}>
         <EyeOff size={13} strokeWidth={1.85} />
       </Show>
-    </button>
+    </Button>
   );
 }
 
@@ -736,15 +738,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   };
 
   const editButton = () => (
-    <Button
-      size="xs"
-      variant="ghost"
-      tone={editingMenu() ? "accent" : undefined}
-      class={styles.editBtn}
-      onClick={() => props.onEditingChange(!props.editing)}
-    >
-      {editingMenu() ? "Done" : "Edit"}
-    </Button>
+    <EditToggle editing={editingMenu()} onToggle={() => props.onEditingChange(!props.editing)} />
   );
 
   const refreshIconButton = () => (

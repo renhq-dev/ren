@@ -1,6 +1,5 @@
 import { createEffect, createMemo, Show, type JSX } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import Search from "lucide-solid/icons/search";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import type { ChromeSide } from "../../lib/shell/paneGlide";
 import type { ReturnTarget } from "../../lib/threads/returnTarget";
@@ -9,10 +8,14 @@ import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { StageDetails } from "../../lib/threads/stageDetails";
 import type { GitTab } from "../../lib/git/locationDiff";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
-import { Button } from "../ui/Button";
-import { LeftSidebarToggleButton, NewThreadButton, ReturnToThreadButton } from "./topBarControls";
+import {
+  LeftSidebarToggleButton,
+  NewThreadButton,
+  QuickSwitcherButton,
+  ReturnToThreadButton,
+  TerminalsButton,
+} from "./topBarControls";
 import { RightSidebarButton } from "./RightSidebarButton";
-import { TerminalsButton } from "./UtilityButtons";
 import styles from "./TopChrome.module.css";
 
 interface TopChromeProps {
@@ -95,15 +98,7 @@ export function TopChrome(props: TopChromeProps) {
         />
       </Unit>
       <Unit class={styles.leftTools} side="left" collapsed={leftCollapsed()} solo={solo()}>
-        <Button
-          icon
-          size="lg"
-          onClick={() => props.onOpenQuickSwitcher()}
-          aria-label="Open quick switcher"
-          data-tooltip="Quick switcher"
-        >
-          <Search size={20} strokeWidth={1.75} />
-        </Button>
+        <QuickSwitcherButton onOpen={props.onOpenQuickSwitcher} />
         <NewThreadButton navigation={navigation} class={styles.soloHidden} inert={solo()} />
       </Unit>
       <Show when={props.returnTarget}>

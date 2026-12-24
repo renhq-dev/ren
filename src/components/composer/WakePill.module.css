@@ -4,18 +4,11 @@ button.pill {
   max-width: 168px;
   padding: 0 12px 0 10px;
   gap: var(--gap-inline);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
 
 button.pill[aria-disabled="true"] {
   opacity: 1;
-}
-
-button.pill:focus-visible {
-  color: var(--text-primary);
 }
 
 .text {
