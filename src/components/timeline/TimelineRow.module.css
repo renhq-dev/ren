@@ -62,7 +62,16 @@
 }
 
 .slashToken {
-  color: color-mix(in srgb, var(--accent) 80%, var(--text-primary));
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--code-inline-text) 9.5%, transparent);
+  color: var(--text-primary);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.slashPrefix {
+  color: color-mix(in srgb, var(--text-secondary) 78%, var(--text-muted));
 }
 
 .userImages {

@@ -68,7 +68,6 @@ import {
   UserImage,
   UserVideo,
 } from "./TimelineMedia";
-import slash from "../ui/SlashToken.module.css";
 import styles from "./TimelineRow.module.css";
 import { createForkRun, TurnFooter, TurnFooterReserve } from "./TurnFooter";
 import { VisualFrame } from "./VisualFrame";
@@ -197,7 +196,16 @@ function UserMessageRow(props: {
                   seg.kind === "mention" ? (
                     <ThreadLink threadId={seg.threadId} label={seg.label} />
                   ) : seg.kind === "slash" ? (
-                    <span class={`${slash.slash} ${styles.slashToken}`}>{seg.text}</span>
+                    <span class={styles.slashToken}>
+                      {seg.text.startsWith("/") ? (
+                        <>
+                          <span class={styles.slashPrefix}>/</span>
+                          {seg.text.slice(1)}
+                        </>
+                      ) : (
+                        seg.text
+                      )}
+                    </span>
                   ) : (
                     seg.text
                   )
