@@ -45,12 +45,10 @@ export function SettingsScroll(props: SettingsScrollProps) {
 interface AddRowProps extends Omit<BaseButtonProps, "type" | "children"> {
   label: string;
   split?: boolean;
-  chevron?: boolean;
 }
 
 export function AddRow(props: AddRowProps) {
-  const [local, button] = splitProps(props, ["label", "split", "chevron", "class"]);
-  const showChevron = () => local.chevron ?? true;
+  const [local, button] = splitProps(props, ["label", "split", "class"]);
   const content = () => (
     <>
       <Plus size={18} strokeWidth={2} class={`${list.icon} ${styles.addIcon}`} aria-hidden="true" />
@@ -65,15 +63,11 @@ export function AddRow(props: AddRowProps) {
       fallback={
         <BaseButton {...button} class={`${list.row} ${local.class ?? ""}`}>
           {content()}
-          <Show when={showChevron()}>
-            <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
-          </Show>
+          <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
         </BaseButton>
       }
     >
-      <SplitRow {...button} trailing={showChevron() ? undefined : null}>
-        {content()}
-      </SplitRow>
+      <SplitRow {...button}>{content()}</SplitRow>
     </Show>
   );
 }

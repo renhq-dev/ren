@@ -24,7 +24,7 @@ interface AddAccountFormProps {
   onAdd: (input: {
     name: string;
     configDir: string;
-  }) => Promise<{ ok: true } | { ok: false; error: string }>;
+  }) => Promise<{ ok: true } | { ok: false; error: string; field?: "name" | "configDir" }>;
   onDone: () => void;
   onDiscardClose: () => void;
   onRegisterCloseGuard: RegisterCloseGuard;
@@ -71,11 +71,9 @@ export function AddAccountForm(props: AddAccountFormProps) {
     try {
       const result = await props.onAdd({ name: name(), configDir: configDir() });
       if (result.ok) props.onDone();
-      else if (!name().trim() || /\bname\b/i.test(result.error)) setNameError(result.error);
-      else if (
-        !configDir().trim() ||
-        /\b(?:directory|path|folder|already|use)\b/i.test(result.error)
-      )
+      else if (result.field === "name" || (!result.field && !name().trim()))
+        setNameError(result.error);
+      else if (result.field === "configDir" || (!result.field && !configDir().trim()))
         setDirError(result.error);
       else setError(result.error);
     } finally {

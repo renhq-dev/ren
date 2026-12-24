@@ -35,9 +35,13 @@ const [details, setDetails] = createSignal<ReadonlyMap<string, HarnessDetail>>(n
 const [phases, setPhases] = createSignal<ReadonlyMap<string, string>>(new Map());
 const refresh = vi.fn(async () => {});
 const update = vi.fn(async () => {});
-const addAccount = vi.fn(async (..._args: unknown[]): Promise<{ ok: boolean; error?: string }> => ({
-  ok: true,
-}));
+const addAccount = vi.fn(
+  async (
+    ..._args: unknown[]
+  ): Promise<{ ok: boolean; error?: string; field?: "name" | "configDir" }> => ({
+    ok: true,
+  }),
+);
 const harnessStore = fakeStore<object>({
   harnesses: harnessList,
   accounts: storeAccounts,
@@ -196,10 +200,15 @@ describe("HarnessesSettings", () => {
     discard.click();
     await vi.waitFor(() => expect(s.depth()).toBe(0));
 
-    addAccount.mockResolvedValueOnce({ ok: false, error: "Enter a name for this account." });
+    addAccount.mockResolvedValueOnce({
+      ok: false,
+      error: "Enter a name for this account.",
+      field: "name",
+    });
     s.click('[data-harness="claude"]');
     s.click("[data-add-account]");
     const n2 = s.container.querySelector<HTMLInputElement>("[data-account-name-input]")!;
+    const d2 = s.container.querySelector<HTMLInputElement>("[data-account-dir-input]")!;
     s.container
       .querySelector<HTMLFormElement>("[data-add-account-form]")!
       .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
@@ -209,16 +218,35 @@ describe("HarnessesSettings", () => {
       "Enter a name for this account.",
     );
 
-    let finish!: (r: { ok: boolean }) => void;
-    addAccount.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+    addAccount.mockResolvedValueOnce({
+      ok: false,
+      error: "Choose a subdirectory for this account.",
+      field: "configDir",
+    });
     n2.value = "Team";
     n2.dispatchEvent(new InputEvent("input", { bubbles: true }));
     expect(n2.getAttribute("aria-invalid")).toBeNull();
+    d2.value = "/";
+    d2.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    s.container
+      .querySelector<HTMLFormElement>("[data-add-account-form]")!
+      .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(d2.getAttribute("aria-invalid")).toBe("true"));
+    const dirErrId = d2.getAttribute("aria-describedby")!;
+    expect(s.container.querySelector(`#${CSS.escape(dirErrId)}`)?.textContent).toBe(
+      "Choose a subdirectory for this account.",
+    );
+
+    let finish!: (r: { ok: boolean }) => void;
+    addAccount.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+    d2.value = "~/.claude-team";
+    d2.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(d2.getAttribute("aria-invalid")).toBeNull();
     expect(s.requestClose()).toBe(true);
     s.container
       .querySelector<HTMLFormElement>("[data-add-account-form]")!
       .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
-    const { isActive } = addAccount.mock.calls[1][2] as { isActive: () => boolean };
+    const { isActive } = addAccount.mock.calls[2][2] as { isActive: () => boolean };
     finish({ ok: true });
     await vi.waitFor(() => expect(s.container.querySelector("[data-add-account-form]")).toBeNull());
     expect([s.title(), isActive()]).toEqual(["Claude", true]);

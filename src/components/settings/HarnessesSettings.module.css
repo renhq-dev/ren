@@ -136,7 +136,7 @@ button.refreshing:is(:disabled, [aria-disabled="true"]) {
 
 @media (max-width: 767px) {
   .accountTrail {
-    gap: var(--space-3);
+    gap: var(--space-5);
   }
 }
 

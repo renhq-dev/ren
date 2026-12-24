@@ -684,15 +684,20 @@ export function createHarnessesStore(
       parentHarnessId: string,
       input: { name: string; configDir: string },
       options?: AccountProbeOptions,
-    ): Promise<{ ok: true; id: string; configDir: string } | { ok: false; error: string }> => {
+    ): Promise<
+      | { ok: true; id: string; configDir: string }
+      | { ok: false; error: string; field?: "name" | "configDir" }
+    > => {
       const spec = getAccountHarnessSpec(parentHarnessId);
       if (!spec) return { ok: false, error: "This harness doesn't support multiple accounts." };
       const label = input.name.trim();
-      if (!label) return { ok: false, error: "Enter a name for this account." };
+      if (!label) return { ok: false, error: "Enter a name for this account.", field: "name" };
       const rawDir = input.configDir.trim();
       const homeDir = hostHomeDir(client);
       const expanded = expandAccountConfigDir(rawDir, homeDir);
-      if (expanded.path === null) return { ok: false, error: expanded.error };
+      if (expanded.path === null) {
+        return { ok: false, error: expanded.error, field: "configDir" };
+      }
 
       const existingConfig = await readHarnessConfigs().catch(() => undefined);
       const existingAccounts = existingConfig ? parseAlternateAccounts(existingConfig) : accounts();
@@ -706,7 +711,7 @@ export function createHarnessesStore(
         homeDir,
         parentDirs.get(spec.parentHarnessId) ?? null,
       );
-      if (conflict) return { ok: false, error: conflict };
+      if (conflict) return { ok: false, error: conflict, field: "configDir" };
 
       const existingIds = new Set<string>([
         ...(harnesses() ?? []).map((h) => h.provider),
@@ -714,7 +719,13 @@ export function createHarnessesStore(
         ...Object.keys(existingConfig ?? {}),
       ]);
       const id = buildAlternateAccountId(spec.parentHarnessId, label, existingIds);
-      if (!id) return { ok: false, error: "Use letters or numbers in the account name." };
+      if (!id) {
+        return {
+          ok: false,
+          error: "Use letters or numbers in the account name.",
+          field: "name",
+        };
+      }
 
       setActionFailure(null);
       try {
