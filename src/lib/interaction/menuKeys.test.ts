@@ -90,4 +90,18 @@ describe("focusFirstMenuItem", () => {
     flush();
     expect(item.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
+
+  it("accepts a list of allowed openers and still skips when focus moves elsewhere", () => {
+    const { env, opener, item, panel, flush, setActive } = setup();
+    const input = { id: "composer" } as unknown as Element;
+    setActive(input);
+    focusFirstMenuItem(() => panel, [opener, input], env);
+    flush();
+    expect(item.focus).toHaveBeenCalledTimes(1);
+
+    setActive({ id: "elsewhere" } as unknown as Element);
+    focusFirstMenuItem(() => panel, [opener, input], env);
+    flush();
+    expect(item.focus).toHaveBeenCalledTimes(1);
+  });
 });

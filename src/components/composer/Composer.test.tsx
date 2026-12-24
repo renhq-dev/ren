@@ -774,4 +774,157 @@ describe("Composer", () => {
     expect(animations[0].keyframes[0]).toEqual({ transform: "translate3d(0, -362px, 0)" });
     expect(animations[0].keyframes.at(-1)).toEqual({ transform: "translate3d(0, 0px, 0)" });
   });
+
+  it("keeps focus continuity across composer buttons, dead space, and picker switches, and returns mouse picker focus to the textarea", async () => {
+    const thread = {
+      id: "t-focus",
+      provider: "claude",
+      model: "claude-m",
+      currentModeId: "auto",
+      availableModes: [],
+      status: "idle",
+      cwd: "/repo",
+      pendingPermissions: [],
+      labels: {},
+    } as unknown as RenAgent;
+    const el = mountComposer({
+      thread,
+      catalog: [entry("claude", "Claude"), entry("codex", "Codex")],
+    });
+    const form = el.querySelector("form")!;
+    const textarea = el.querySelector<HTMLTextAreaElement>("textarea")!;
+    const attach = el.querySelector<HTMLButtonElement>('button[aria-label="Attach files"]')!;
+    const model = el.querySelector<HTMLButtonElement>('[data-picker-trigger="model"]')!;
+    const perms = el.querySelector<HTMLButtonElement>('[data-picker-trigger="permissions"]')!;
+    const pressDown = (target: Element) => {
+      const ev = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
+      target.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+
+    textarea.focus();
+    expect([pressDown(attach), pressDown(model), pressDown(form), pressDown(textarea)]).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+
+    model.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-picker-popover="model"]')?.contains(document.activeElement),
+      ).toBe(true),
+    );
+
+    const opt = document.querySelector<HTMLElement>(
+      '[data-picker-popover="model"] [role="option"]',
+    )!;
+    expect(pressDown(opt)).toBe(true);
+    const codexTab = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-picker-popover="model"] [role="tab"], [data-picker-popover="model"] [role="radio"]',
+      ),
+    ].find((t) => t.textContent?.includes("Codex"))!;
+    expect(pressDown(codexTab)).toBe(true);
+    expect(document.activeElement).toBe(codexTab);
+    codexTab.click();
+    expect(
+      document.querySelector('[data-picker-popover="model"]')?.contains(document.activeElement),
+    ).toBe(true);
+
+    document.querySelector<HTMLElement>('[data-picker-popover="model"] [role="option"]')!.click();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(textarea);
+
+    model.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-picker-popover="model"]')?.contains(document.activeElement),
+      ).toBe(true),
+    );
+    perms.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    expect(document.activeElement).toBe(textarea);
+    expect(pressDown(perms)).toBe(true);
+    perms.click();
+    await vi.waitFor(() =>
+      expect(
+        document
+          .querySelector('[data-picker-popover="permissions"]')
+          ?.contains(document.activeElement),
+      ).toBe(true),
+    );
+    const permOpt = document.querySelector<HTMLElement>(
+      '[data-picker-popover="permissions"] [role="option"]',
+    )!;
+    const permHeading = document.querySelector<HTMLElement>(
+      '[data-picker-popover="permissions"] > div > div',
+    )!;
+    expect(pressDown(permHeading)).toBe(true);
+    permOpt.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(document.activeElement).toBe(perms);
+
+    attach.focus();
+    expect(pressDown(model)).toBe(false);
+    model.focus();
+    model.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-picker-popover="model"]')?.contains(document.activeElement),
+      ).toBe(true),
+    );
+    document.querySelector<HTMLElement>('[data-picker-popover="model"] [role="option"]')!.click();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(model);
+  });
+
+  it("keeps the prompt prediction visible while a picker is open without accepting it on Tab", () => {
+    setPromptPredictionsEnabled(true);
+    onTestFinished(() => setPromptPredictionsEnabled(false));
+    const predEntry = {
+      turnKey: "ep-1:4",
+      predictions: ["Ship it"],
+      updatedAt: "2026-12-23T00:00:00.000Z",
+    };
+    const thread = {
+      id: "t-pred-menu",
+      provider: "claude",
+      model: "claude-m",
+      currentModeId: "auto",
+      availableModes: [],
+      status: "idle",
+      cwd: "/repo",
+      pendingPermissions: [],
+      labels: {},
+      archivedAt: null,
+    } as unknown as RenAgent;
+    const el = mountComposer({
+      thread,
+      catalog: [entry("claude", "Claude")],
+      latestReply: { threadId: "t-pred-menu", turnKey: "ep-1:4" },
+      promptPredictions: { forThread: () => predEntry },
+    });
+    const textarea = el.querySelector<HTMLTextAreaElement>("textarea")!;
+    const perms = el.querySelector<HTMLButtonElement>('[data-picker-trigger="permissions"]')!;
+    textarea.focus();
+    expect(el.querySelector("[data-prediction-ghost]")?.textContent).toContain("Ship it");
+    expect(textarea.placeholder).toBe("");
+
+    perms.click();
+    expect(el.querySelector("[data-prediction-ghost]")?.textContent).toContain("Ship it");
+    expect(textarea.placeholder).toBe("");
+
+    const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    textarea.dispatchEvent(tab);
+    expect([tab.defaultPrevented, textarea.value]).toEqual([false, ""]);
+  });
 });

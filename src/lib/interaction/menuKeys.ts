@@ -26,15 +26,22 @@ const browserFocusEnv: MenuFocusEnv = {
   },
 };
 
+type MenuFocusOpener = Element | null | undefined | readonly (Element | null | undefined)[];
+
+function matchesOpener(active: Element, opener: MenuFocusOpener): boolean {
+  if (Array.isArray(opener)) return opener.includes(active);
+  return active === opener;
+}
+
 export function focusFirstMenuItem(
   panel: () => Pick<HTMLElement, "querySelector"> | null | undefined,
-  opener: Element | null | undefined,
+  opener: MenuFocusOpener,
   env: MenuFocusEnv = browserFocusEnv,
   targets: readonly string[] = MENU_ITEM_FIRST,
 ): () => void {
   const handle = env.requestFrame(() => {
     const active = env.activeElement();
-    if (active && active !== opener) return;
+    if (active && !matchesOpener(active, opener)) return;
     const root = panel();
     if (!root) return;
     for (const target of targets) {

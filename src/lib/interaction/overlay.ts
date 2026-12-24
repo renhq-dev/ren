@@ -84,6 +84,7 @@ export function tabLeaves(panel: HTMLElement, backward: boolean): boolean {
   const active = deepActiveElement(panel.ownerDocument.activeElement);
   if (!active || !panel.contains(panel.ownerDocument.activeElement)) return false;
   const stops = tabbableIn(panel);
+  if (stops.length === 0) return true;
   return active === (backward ? stops[0] : stops.at(-1));
 }
 

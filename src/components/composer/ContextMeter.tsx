@@ -54,9 +54,6 @@ export function ContextMeter(props: ContextMeterProps) {
           onOpenChange={props.onOpenChange}
           data-tone={alertTone()}
           data-enter={arrivesLater ? "true" : undefined}
-          onMouseDown={(e) => {
-            if (props.open) e.preventDefault();
-          }}
           aria-label={`Context: ${info().usedLabel} of ${info().maxLabel} tokens, ${info().percent}%`}
           data-tooltip="Context"
           data-tooltip-detail={`${info().usedLabel} / ${info().maxLabel} (${info().percent}%)`}

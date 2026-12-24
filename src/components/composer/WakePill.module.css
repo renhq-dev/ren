@@ -22,7 +22,8 @@ button.pill[aria-disabled="true"] {
 @container composer-toolbar (max-width: 574px) {
   button.pill {
     flex: 0 0 auto;
-    width: 32px;
+    width: var(--composer-btn-size, 32px);
+    height: var(--composer-btn-size, 32px);
     padding: 0;
   }
 

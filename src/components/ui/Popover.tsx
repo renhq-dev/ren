@@ -214,6 +214,7 @@ export function Popover<T>(props: PopoverProps<T>) {
   let hasEntered = false;
   let pendingRestore: (() => void) | null = null;
   let restoreFrame = 0;
+  let restoreToken = 0;
   let restoreMode: "frame" | "press" | "now" | "none" = "frame";
   let restoreAfterPress = false;
 
@@ -230,6 +231,7 @@ export function Popover<T>(props: PopoverProps<T>) {
   const usesWaapiExit = () => canAnimate(untrack(panel)) && !prefersReducedMotion() && hasEntered;
 
   const cancelRestore = () => {
+    restoreToken++;
     cancelAnimationFrame(restoreFrame);
     restoreFrame = 0;
     restoreAfterPress = false;
@@ -308,6 +310,7 @@ export function Popover<T>(props: PopoverProps<T>) {
     panelEl: HTMLElement,
     active: HTMLElement | null,
     shiftKey: boolean,
+    force = false,
   ): boolean => {
     const scope = topModalPanel() ?? document.body;
     const inExiting = (node: Node | null | undefined) =>
@@ -315,7 +318,7 @@ export function Popover<T>(props: PopoverProps<T>) {
     const all = tabbableIn(scope);
     const idx = active ? all.indexOf(active) : -1;
     const nextInAll = idx >= 0 ? all[idx + (shiftKey ? -1 : 1)] : undefined;
-    if (!inExiting(active) && !inExiting(nextInAll)) return false;
+    if (!force && !inExiting(active) && !inExiting(nextInAll)) return false;
     const stops = all.filter(
       (el) =>
         !inExiting(el) &&
@@ -340,17 +343,24 @@ export function Popover<T>(props: PopoverProps<T>) {
     if (e.key !== "Tab" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const el = untrack(panel);
     if (!el || !tabLeaves(el, e.shiftKey)) return;
-    const target = returnTarget();
-    restoreMode = "now";
+    const anchor = anchorElement();
+    const target =
+      anchor?.isConnected && anchor.tabIndex >= 0 && !anchor.matches(":disabled")
+        ? anchor
+        : returnTarget();
+    restoreMode = "none";
     close("dismiss");
     restoreMode = "frame";
     if (untrack(session.isOpen)) return;
-    flushRestore();
+    cancelRestore();
+    if (target?.isConnected && !target.matches(":disabled")) {
+      target.focus({ preventScroll: true });
+    }
     if (e.shiftKey && document.activeElement === target) {
       e.preventDefault();
       return;
     }
-    if (movePastExiting(el, document.activeElement as HTMLElement | null, e.shiftKey)) {
+    if (movePastExiting(el, document.activeElement as HTMLElement | null, e.shiftKey, true)) {
       e.preventDefault();
     }
   };
@@ -402,8 +412,11 @@ export function Popover<T>(props: PopoverProps<T>) {
     const origin = returnOrigin();
     const anchor = anchorElement();
     const initialFocus = untrack(() => local.initialFocus);
-    if (initialFocus)
-      onCleanup(focusFirstMenuItem(() => untrack(panel), anchor, undefined, initialFocus));
+    if (initialFocus) {
+      const target = originElement(origin);
+      const openers = target && target !== anchor ? [anchor, target] : anchor;
+      onCleanup(focusFirstMenuItem(() => untrack(panel), openers, undefined, initialFocus));
+    }
     anchor?.addEventListener("focusout", leaveByFocus);
     onCleanup(() => {
       anchor?.removeEventListener("focusout", leaveByFocus);
@@ -418,6 +431,12 @@ export function Popover<T>(props: PopoverProps<T>) {
       } else {
         pendingRestore = () => restoreFocus(target);
         restoreAfterPress = restoreMode === "press";
+        if (!restoreAfterPress) {
+          const token = restoreToken;
+          queueMicrotask(() => {
+            if (restoreToken === token) flushRestore();
+          });
+        }
         restoreFrame = requestAnimationFrame(flushRestore);
       }
     });

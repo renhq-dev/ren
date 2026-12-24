@@ -530,4 +530,144 @@ describe("Popover contract", () => {
       restore();
     }
   });
+
+  it("restores focus in a microtask on choice close, closes a non-tabbable details popover on Shift+Tab, and resumes Tab from anchor even with custom returnFocus", async () => {
+    const { settle, restore } = mockAnimate();
+    try {
+      const m = mount();
+      m.trigger.focus();
+      m.setOpen(true);
+      settle();
+      m.opts()[1].focus();
+
+      m.opts()[1].click();
+      expect(m.open()).toBe(false);
+      await Promise.resolve();
+      expect(document.activeElement).toBe(m.trigger);
+      settle();
+    } finally {
+      restore();
+    }
+    const reset = () => {
+      dispose?.();
+      dispose = null;
+      document.body.replaceChildren();
+    };
+    reset();
+
+    const mountDetails = () => {
+      const [open, setOpen] = createSignal(false);
+      let input!: HTMLTextAreaElement;
+      let trigger!: HTMLButtonElement;
+      let after!: HTMLButtonElement;
+      dispose = render(
+        () => (
+          <>
+            <textarea ref={(el) => (input = el)} />
+            <button type="button">Before</button>
+            <button type="button" ref={(el) => (trigger = el)} onClick={() => setOpen(true)}>
+              Context
+            </button>
+            <Popover
+              when={open()}
+              anchor={() => trigger}
+              returnFocus={() => input}
+              place={place}
+              onClose={() => setOpen(false)}
+            >
+              {() => (
+                <div data-details="" tabIndex={-1}>
+                  Read-only
+                </div>
+              )}
+            </Popover>
+            <button type="button" ref={(el) => (after = el)}>
+              After
+            </button>
+          </>
+        ),
+        document.body,
+      );
+      return { open, setOpen, trigger, after };
+    };
+    const d = mountDetails();
+    const details = () => document.querySelector<HTMLElement>("[data-details]")!;
+    d.setOpen(true);
+    details().focus();
+    const back = new KeyboardEvent("keydown", {
+      key: "Tab",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    details().dispatchEvent(back);
+    expect([d.open(), back.defaultPrevented, document.activeElement === d.trigger]).toEqual([
+      false,
+      true,
+      true,
+    ]);
+
+    d.setOpen(true);
+    details().focus();
+    const forward = new KeyboardEvent("keydown", {
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    details().dispatchEvent(forward);
+    expect([d.open(), forward.defaultPrevented, document.activeElement === d.after]).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    reset();
+
+    const mountContextStyle = () => {
+      const [open, setOpen] = createSignal(true);
+      let opener!: HTMLButtonElement;
+      let nextBtn!: HTMLButtonElement;
+      let anchorSpan!: HTMLSpanElement;
+      dispose = render(
+        () => (
+          <>
+            <button type="button" ref={(el) => (opener = el)}>
+              Row
+            </button>
+            <button type="button" ref={(el) => (nextBtn = el)}>
+              Next
+            </button>
+            <span ref={(el) => (anchorSpan = el)} />
+            <Popover
+              when={open()}
+              anchor={() => anchorSpan}
+              returnFocus={() => opener}
+              place={place}
+              onClose={() => setOpen(false)}
+            >
+              {() => <button type="button">Rename</button>}
+            </Popover>
+          </>
+        ),
+        document.body,
+      );
+      return { open, setOpen, opener, nextBtn };
+    };
+    const cm = mountContextStyle();
+    const rename = () =>
+      [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+        (b) => b.textContent === "Rename",
+      )!;
+    rename().focus();
+    rename().dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }),
+    );
+    expect([cm.open(), document.activeElement === cm.opener]).toEqual([false, true]);
+
+    cm.setOpen(true);
+    rename().focus();
+    rename().dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }),
+    );
+    expect([cm.open(), document.activeElement === cm.nextBtn]).toEqual([false, true]);
+  });
 });

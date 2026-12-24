@@ -94,6 +94,7 @@ interface ComposerInputProps {
   recording: boolean;
   held: boolean;
   canQueue: boolean;
+  menuOpen?: boolean;
   placeholder: string;
   prediction?: string | null;
   preview: ReturnType<typeof previewDictation> | null;
@@ -137,6 +138,7 @@ export function ComposerInput(props: ComposerInputProps) {
   const recording = createMemo(() => props.recording);
   const held = createMemo(() => props.held);
   const canQueue = createMemo(() => props.canQueue);
+  const menuOpen = createMemo(() => Boolean(props.menuOpen));
   const prediction = createMemo(() => props.prediction ?? null);
   const slashRanges = createMemo(() => findSkillTokens(text(), skills.skills(), mentions()));
   const hasTokens = () => mentions().length > 0 || slashRanges().length > 0;
@@ -680,7 +682,9 @@ export function ComposerInput(props: ComposerInputProps) {
                 e.preventDefault();
                 return;
               }
-              if (predictionActionForKey(e, Boolean(activePrediction())) === "accept") {
+              if (
+                predictionActionForKey(e, Boolean(activePrediction()) && !menuOpen()) === "accept"
+              ) {
                 e.preventDefault();
                 acceptPrediction();
                 return;

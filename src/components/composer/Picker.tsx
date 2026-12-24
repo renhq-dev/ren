@@ -1,4 +1,4 @@
-import { Show, splitProps, type JSX } from "solid-js";
+import { createContext, Show, splitProps, useContext, type JSX } from "solid-js";
 import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
 import { placePicker, type Place } from "../../lib/interaction/placement";
@@ -6,6 +6,10 @@ import { Button, type ButtonProps } from "../ui/Button";
 import { Popover } from "../ui/Popover";
 import { Spinner } from "../ui/Spinner";
 import styles from "./Picker.module.css";
+
+export const ComposerPopoverContext = createContext<
+  (() => HTMLElement | null | undefined) | undefined
+>(undefined);
 
 export interface ComposerPopoverProps extends Pick<
   ButtonProps,
@@ -18,7 +22,6 @@ export interface ComposerPopoverProps extends Pick<
   | "pending"
   | "aria-busy"
   | "aria-label"
-  | "onMouseDown"
 > {
   popoverName: string;
   triggerName?: string;
@@ -58,6 +61,7 @@ export function ComposerPopover(props: ComposerPopoverProps) {
     "popoverLabel",
     "children",
   ]);
+  const returnFocus = useContext(ComposerPopoverContext);
   let triggerEl: HTMLButtonElement | undefined;
 
   return (
@@ -70,6 +74,9 @@ export function ComposerPopover(props: ComposerPopoverProps) {
           local.triggerRef?.(el);
         }}
         class={`${styles.focusGhost} ${local.class ?? ""}`}
+        onMouseDown={(e) => {
+          if (local.open) e.preventDefault();
+        }}
         onClick={() => local.onOpenChange(!local.open)}
         aria-expanded={local.open}
         aria-haspopup={local.haspopup ?? "dialog"}
@@ -81,6 +88,7 @@ export function ComposerPopover(props: ComposerPopoverProps) {
       <Popover
         when={local.open}
         anchor={() => triggerEl}
+        returnFocus={returnFocus ? () => returnFocus() ?? triggerEl : undefined}
         place={local.place ?? placePicker}
         onClose={() => local.onOpenChange(false)}
         initialFocus={local.initialFocus}
