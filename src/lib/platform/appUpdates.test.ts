@@ -552,6 +552,34 @@ describe("npm releases", () => {
     keptCheck.dismissError();
     expect(kept.store.notice()).toBeNull();
     disposeKept();
+
+    let recoveryHost = CURRENT;
+    let recoveryRelease: () => Promise<ReleaseCheck> = () => Promise.reject(new Error("HTTP 502"));
+    const recovered = setup({
+      shell: IOS,
+      host: () => Promise.resolve(recoveryHost),
+      release: () => recoveryRelease(),
+    });
+    let recoveredCheck!: ReturnType<typeof createManualUpdateCheck>;
+    const disposeRecovered = createRoot((d) => {
+      recoveredCheck = createManualUpdateCheck(() => recovered.store);
+      return d;
+    });
+    await recoveredCheck.run();
+    expect(recoveredCheck.feedback()).toEqual({
+      kind: "error",
+      title: "Couldn't reach npm",
+      detail: null,
+    });
+    recoveryHost = manifest("needs-api-2", 2);
+    recoveryRelease = () => Promise.resolve(published("0.0.1"));
+    recovered.advance(BACKGROUND_CHECK_INTERVAL_MS);
+    await recovered.store.checkInBackground();
+    expect([recovered.store.notice(), recoveredCheck.feedback()]).toEqual([
+      "native-update-required",
+      { kind: "idle" },
+    ]);
+    disposeRecovered();
   });
 });
 
