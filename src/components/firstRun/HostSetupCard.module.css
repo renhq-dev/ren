@@ -3,23 +3,7 @@
   animation: cardIn var(--dur-popover) var(--ease-out);
 }
 
-.rows {
-  margin: 0 calc(var(--space-4) * -1) calc(var(--space-4) * -1);
-  border: 0;
-  border-top: 1px solid var(--border-subtle);
-  border-radius: 0;
-  background: var(--bg-surface);
-}
-
-.rows > * {
-  padding-inline: var(--space-4);
-}
-
-.rows > *::before {
-  inset-inline: var(--space-4);
-}
-
-.rows > .done {
+.done {
   min-height: 38px;
   padding-block: var(--space-2);
 }

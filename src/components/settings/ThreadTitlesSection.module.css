@@ -1,7 +1,0 @@
-@media (max-width: 767px) {
-  .reset {
-    --link-hit-top: -12px;
-    --link-hit-bottom: -6px;
-    min-height: 26px;
-  }
-}

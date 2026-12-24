@@ -19,7 +19,7 @@ import { voiceChoice } from "../../lib/voice/voiceConfig";
 import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
 import { glideSettingsRows } from "../settings/settingsGlide";
 import { Button } from "../ui/Button";
-import { EditorialCompactCard } from "../ui/EditorialCard";
+import { EditorialCompactCard, EditorialList } from "../ui/EditorialCard";
 import list from "../ui/SettingsList.module.css";
 import { NoticeDismiss } from "../ui/Callout";
 import styles from "./HostSetupCard.module.css";
@@ -85,7 +85,7 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
           </Show>
         }
       >
-        <div ref={glideSettingsRows} class={`${list.groupCard} ${styles.rows}`}>
+        <EditorialList ref={glideSettingsRows}>
           <Keyed each={props.steps} by={(step) => step.id}>
             {(step) => (
               <Switch>
@@ -144,7 +144,7 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
               </Switch>
             )}
           </Keyed>
-        </div>
+        </EditorialList>
       </EditorialCompactCard>
     </Show>
   );

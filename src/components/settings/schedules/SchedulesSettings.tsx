@@ -16,9 +16,9 @@ import {
   type SchedulesClient,
 } from "../../../lib/settings/schedules";
 import { createSchedulesStore, type SchedulesStore } from "../../../lib/settings/schedulesStore";
-import { attachScrollFade } from "../../../lib/motion/scrollFade";
 import { AccountTag } from "../../ui/AccountTag";
 import { Button } from "../../ui/Button";
+import dialogHeader from "../../ui/DialogHeader.module.css";
 import { useDialogTrail, useTrailRoot, useTrailStep } from "../../ui/DialogTrail";
 import { ModelIcon } from "../../ui/ModelIcon";
 import { LiveDot } from "../../ui/LiveDot";
@@ -35,7 +35,7 @@ import {
   type RegisterCloseGuard,
   type SettingsCloseGuard,
 } from "../../../lib/settings/settingsDirtyGuard";
-import { HeaderAddButton } from "../SettingsParts";
+import { HeaderAddButton, SettingsScroll } from "../SettingsParts";
 import parts from "../SettingsParts.module.css";
 import list from "../../ui/SettingsList.module.css";
 import styles from "./SchedulesSettings.module.css";
@@ -256,7 +256,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
           icon
           size="xs"
           variant="ghost"
-          class={styles.edit}
+          class={dialogHeader.iconAction}
           disabled={!store.connected() || store.pending() !== null || store.startingId() !== null}
           aria-label="Edit schedule"
           data-tooltip="Edit schedule"
@@ -352,15 +352,13 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
       <Show when={store.schedules()} fallback={renderStage()}>
         {(schedules) => (
           <Show when={schedules().length > 0} fallback={editing() ? null : renderEmpty()}>
-            <div
+            <SettingsScroll
               ref={(el) => {
                 listEl = el;
-                attachScrollFade(el);
               }}
-              class={styles.scroll}
               hidden={selected() !== null || editing() !== null}
             >
-              <div class={`${list.list} ${styles.list}`}>
+              <div class={list.list}>
                 <p class={parts.lead}>
                   Recurring tasks that start a fresh thread each run. Create one here, or ask any
                   thread to repeat a task.
@@ -371,7 +369,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
                   </Keyed>
                 </div>
               </div>
-            </div>
+            </SettingsScroll>
           </Show>
         )}
       </Show>

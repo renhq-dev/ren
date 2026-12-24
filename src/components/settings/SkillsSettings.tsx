@@ -154,7 +154,7 @@ function SkillRow(props: {
           fallback={
             <Show when={props.skill.description}>
               <span
-                class={`${list.subtitle} ${styles.description}`}
+                class={`${list.subtitle} ${list.subtitleTruncate}`}
                 data-tooltip={props.skill.description}
                 data-tooltip-overflow="true"
               >
@@ -243,9 +243,7 @@ function SkillDetail(props: {
             <Show when={body()}>
               {(text) => (
                 <>
-                  <SectionHeader as="h3" class={styles.section}>
-                    SKILL.md
-                  </SectionHeader>
+                  <SectionHeader as="h3">SKILL.md</SectionHeader>
                   <div class={styles.document} data-host-id={props.hostId ?? ""}>
                     <Markdown
                       text={text()}
@@ -386,17 +384,13 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
             </div>
           </Show>
           <Show when={personal().length > 0 || !query()}>
-            <SectionHeader
-              as="h3"
-              class={builtIn().length > 0 ? styles.section : undefined}
-              meta={personal().length || undefined}
-            >
+            <SectionHeader as="h3" meta={personal().length || undefined}>
               Yours
             </SectionHeader>
             <Show
               when={personal().length > 0}
               fallback={
-                <InlineEmpty class={styles.empty}>
+                <InlineEmpty class={parts.listInset}>
                   Skills you add to a harness on this host show up here.
                 </InlineEmpty>
               }

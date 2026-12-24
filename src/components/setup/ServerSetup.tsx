@@ -24,6 +24,7 @@ import {
   type LaunchScreen,
 } from "../../lib/platform/platform";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { createDelayedPending } from "../../lib/pending";
 import {
   attachLocalServer,
   onNavigationBlocked,
@@ -34,7 +35,6 @@ import { Button } from "../ui/Button";
 import { EditorialSplitCard, EditorialSteps } from "../ui/EditorialCard";
 import forms from "../ui/FormControls.module.css";
 import { isSplashDiagnostic, SplashScreen } from "../ui/SplashScreen";
-import { BusyLabel } from "../ui/States";
 import styles from "./ServerSetup.module.css";
 
 const BEFORE_YOU_CONNECT = [
@@ -153,6 +153,7 @@ interface PairServerViewProps {
 export function PairServerView(props: PairServerViewProps) {
   const fallbackErrorId = createUniqueId();
   const errorId = () => props.errorId ?? fallbackErrorId;
+  const slow = createDelayedPending(() => props.busy);
   let errorEl: HTMLParagraphElement | undefined;
   const [errorOverflows, setErrorOverflows] = createSignal(false);
   createEffect(() => {
@@ -237,11 +238,11 @@ export function PairServerView(props: PairServerViewProps) {
             variant="primary"
             size="lg"
             class={styles.button}
-            aria-busy={props.busy}
+            disabled={props.busy}
+            pending={slow()}
+            aria-busy={props.busy || undefined}
           >
-            <BusyLabel busy={props.busy} label="Connecting" inheritColor>
-              Connect
-            </BusyLabel>
+            Connect
           </Button>
         </div>
       </form>

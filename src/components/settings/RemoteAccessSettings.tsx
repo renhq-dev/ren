@@ -218,6 +218,7 @@ function ActiveTurnOffCommand(props: { command: string }) {
     <div class={styles.commandDisclosure}>
       <CollapseToggle
         open={open()}
+        bleed
         class={styles.commandToggle}
         onToggle={() => setOpen((shown) => !shown)}
       >
@@ -358,9 +359,9 @@ function ServiceSection(props: AccessProps) {
     ) : undefined,
   );
   return (
-    <section class={styles.section}>
+    <section>
       <SectionHeader as="h3">Background service</SectionHeader>
-      <div class={styles.access} data-access-row="service" tabIndex={-1}>
+      <div class={`${parts.listInset} ${styles.access}`} data-access-row="service" tabIndex={-1}>
         <EditorialCompactCard
           as="h3"
           tone="neutral"
@@ -393,7 +394,7 @@ function ManageAccess(props: AccessProps & { onCheck: () => void; checkingSlow: 
 
   return (
     <>
-      <div class={styles.access} data-access-row="access" tabIndex={-1}>
+      <div class={`${parts.listInset} ${styles.access}`} data-access-row="access" tabIndex={-1}>
         <EditorialSplitCard
           as="h3"
           tone={accessTone(props.status)}

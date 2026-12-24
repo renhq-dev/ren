@@ -1,13 +1,9 @@
-.section {
-  margin-top: var(--space-6);
-}
-
-.access {
-  margin-inline: var(--pad-row-x);
-}
-
 .access:focus {
   outline: none;
+}
+
+.access + * {
+  margin-top: var(--space-6);
 }
 
 .link {
@@ -28,8 +24,6 @@
 }
 
 .commandToggle {
-  width: calc(100% + 2 * var(--pad-row-x));
-  margin-inline: calc(-1 * var(--pad-row-x));
   color: var(--text-muted-raised);
 }
 

@@ -1,15 +1,81 @@
-import { For, Show, splitProps, type JSX, type ParentProps } from "solid-js";
+import { For, onMount, Show, splitProps, type JSX, type ParentProps } from "solid-js";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
 import type { Fact } from "../../lib/harnesses/harnessesAdmin";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SystemLoadSource, SystemStore } from "../../lib/settings/systemStore";
+import { BaseButton, type BaseButtonProps } from "../ui/BaseButton";
 import { Button, type ButtonProps } from "../ui/Button";
+import dialogHeader from "../ui/DialogHeader.module.css";
+import list from "../ui/SettingsList.module.css";
+import { SplitRow } from "../ui/SplitRow";
 import { ErrorBanner } from "../ui/States";
 import styles from "./SettingsParts.module.css";
 
-export function SettingsScroll(props: Omit<JSX.HTMLAttributes<HTMLDivElement>, "ref">) {
-  const [local, rest] = splitProps(props, ["class"]);
-  return <div {...rest} ref={attachScrollFade} class={`${styles.scroll} ${local.class ?? ""}`} />;
+type ScrollFadeOpts = Parameters<typeof attachScrollFade>[1];
+
+export interface SettingsScrollProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "ref"> {
+  ref?: (el: HTMLDivElement) => void;
+  scrollFadeOptions?: ScrollFadeOpts | (() => ScrollFadeOpts);
+}
+
+export function SettingsScroll(props: SettingsScrollProps) {
+  const [local, rest] = splitProps(props, ["class", "ref", "scrollFadeOptions"]);
+  let scrollEl: HTMLDivElement | undefined;
+  onMount(() => {
+    if (!scrollEl) return;
+    const opts =
+      typeof local.scrollFadeOptions === "function"
+        ? local.scrollFadeOptions()
+        : local.scrollFadeOptions;
+    attachScrollFade(scrollEl, opts);
+  });
+  return (
+    <div
+      {...rest}
+      ref={(el) => {
+        scrollEl = el;
+        local.ref?.(el);
+      }}
+      class={`${styles.scroll} ${local.class ?? ""}`}
+    />
+  );
+}
+
+interface AddRowProps extends Omit<BaseButtonProps, "type" | "children"> {
+  label: string;
+  split?: boolean;
+  chevron?: boolean;
+}
+
+export function AddRow(props: AddRowProps) {
+  const [local, button] = splitProps(props, ["label", "split", "chevron", "class"]);
+  const showChevron = () => local.chevron ?? true;
+  const content = () => (
+    <>
+      <Plus size={18} strokeWidth={2} class={`${list.icon} ${styles.addIcon}`} aria-hidden="true" />
+      <span class={list.body}>
+        <span class={list.title}>{local.label}</span>
+      </span>
+    </>
+  );
+  return (
+    <Show
+      when={local.split}
+      fallback={
+        <BaseButton {...button} class={`${list.row} ${local.class ?? ""}`}>
+          {content()}
+          <Show when={showChevron()}>
+            <ChevronRight size={15} strokeWidth={1.85} class={list.chevron} aria-hidden="true" />
+          </Show>
+        </BaseButton>
+      }
+    >
+      <SplitRow {...button} trailing={showChevron() ? undefined : null}>
+        {content()}
+      </SplitRow>
+    </Show>
+  );
 }
 
 interface HeaderAddButtonProps extends ButtonProps {
@@ -25,7 +91,7 @@ export function HeaderAddButton(props: HeaderAddButtonProps) {
       icon={local.isMobile}
       variant="secondary"
       size="sm"
-      class={local.isMobile ? styles.addCompact : styles.toolButton}
+      class={local.isMobile ? dialogHeader.iconAction : styles.toolButton}
       aria-label={local.label}
       data-tooltip={local.isMobile ? local.label : undefined}
     >

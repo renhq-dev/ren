@@ -155,7 +155,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
           <span class={styles.line}>
             <span class={list.title}>{hostLabel() || PRIMARY_HOST_LABEL}</span>
             <span
-              class={styles.version}
+              class={`${styles.version} ${parts.mono}`}
               data-selectable="true"
               data-tooltip={buildTooltip()}
             >{`v${__REN_VERSION__}`}</span>
@@ -176,7 +176,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
           <Show when={daemon()?.text ?? props.host?.serverId}>
             {(text) => (
               <span
-                class={`${list.subtitle} ${styles.daemon}`}
+                class={`${list.subtitle} ${styles.daemon} ${parts.mono}`}
                 data-selectable="true"
                 data-tooltip={daemon()?.tooltip}
               >
@@ -197,7 +197,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
             <span class={list.body}>
               <span class={list.title}>Remote access</span>
               <span
-                class={`${list.subtitle} ${remoteAccess().mono ? styles.accessUrl : ""}`}
+                class={`${list.subtitle} ${remoteAccess().mono ? `${list.subtitleTruncate} ${parts.mono}` : ""}`}
                 data-tooltip={remoteAccess().mono ? remoteAccess().subtitle : undefined}
                 data-tooltip-overflow={remoteAccess().mono ? "true" : undefined}
               >

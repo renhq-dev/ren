@@ -41,7 +41,7 @@
     left: var(--space-3);
     right: var(--space-3);
     height: 1px;
-    background: var(--border-subtle);
+    background: color-mix(in srgb, var(--border-subtle) 78%, transparent);
     pointer-events: none;
   }
 

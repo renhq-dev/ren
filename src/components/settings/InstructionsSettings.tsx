@@ -11,7 +11,6 @@ import {
 } from "solid-js";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronRight from "lucide-solid/icons/chevron-right";
-import Plus from "lucide-solid/icons/plus";
 import type { InstructionsScope } from "@ren/protocol/ren/instructions";
 import { instructionsEntry, MAX_INSTRUCTIONS } from "@ren/protocol/ren/instructions";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -57,7 +56,7 @@ import { ArmedButton } from "../ui/ArmedButton";
 import { glideSettingsRows } from "./settingsGlide";
 import { ErrorBanner, InlineEmpty, InlineLoading, MessagePane } from "../ui/States";
 import styles from "./InstructionsSettings.module.css";
-import { SettingsScroll } from "./SettingsParts";
+import { AddRow, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 
 type EditTarget = { scope: InstructionsScope | "thread"; key: string; label: string };
@@ -139,7 +138,7 @@ function RowButton(props: {
         <span class={list.title}>{props.label}</span>
         <Show when={props.subtitle}>
           <span
-            class={`${list.subtitle} ${styles.subtitle}`}
+            class={`${list.subtitle} ${list.subtitleTruncate}`}
             data-tooltip={props.subtitle ?? undefined}
             data-tooltip-overflow="true"
           >
@@ -493,13 +492,13 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
           </p>
           <Show
             when={store}
-            fallback={<InlineEmpty class={styles.inline}>Not connected</InlineEmpty>}
+            fallback={<InlineEmpty class={parts.listInset}>Not connected</InlineEmpty>}
           >
             <Show
               when={!coldLoading()}
               fallback={
                 <Show when={showColdLoading()}>
-                  <InlineLoading class={styles.inline} label="Loading instructions" shown />
+                  <InlineLoading class={parts.listInset} label="Loading instructions" shown />
                 </Show>
               }
             >
@@ -508,9 +507,9 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                 fallback={
                   <Show
                     when={threadError()}
-                    fallback={<InlineEmpty class={styles.inline}>Not connected</InlineEmpty>}
+                    fallback={<InlineEmpty class={parts.listInset}>Not connected</InlineEmpty>}
                   >
-                    {(message) => <ErrorBanner class={styles.listBanner} message={message()} />}
+                    {(message) => <ErrorBanner class={parts.listInset} message={message()} />}
                   </Show>
                 }
               >
@@ -527,9 +526,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                 <Match when={harnesses()}>
                   {(rows) => (
                     <>
-                      <SectionHeader as="h3" class={styles.section}>
-                        By harness or model
-                      </SectionHeader>
+                      <SectionHeader as="h3">By harness or model</SectionHeader>
                       <p class={parts.sectionNote}>
                         Each one has its own habits. Correct one here without changing the rest.
                       </p>
@@ -577,18 +574,10 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                             </button>
                           }
                         >
-                          <RowButton
-                            target={{ scope: "add", key: "entry" }}
+                          <AddRow
+                            data-instructions-row={ADD_ROW}
                             label="Add harness or model…"
-                            icon={
-                              <Plus
-                                size={18}
-                                strokeWidth={2}
-                                class={`${list.icon} ${styles.addIcon}`}
-                                aria-hidden="true"
-                              />
-                            }
-                            onOpen={() => setPage({ kind: "add" })}
+                            onClick={() => setPage({ kind: "add" })}
                           />
                         </Show>
                       </div>

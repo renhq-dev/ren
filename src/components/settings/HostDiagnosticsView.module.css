@@ -1,8 +1,6 @@
 .diagnostics {
   margin: 0;
-  padding: 14px 18px;
-  font-family: var(--font-mono);
-  letter-spacing: 0;
+  padding: var(--space-4) var(--pad-dialog-x);
   color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

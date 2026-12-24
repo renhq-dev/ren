@@ -6,18 +6,6 @@
     padding: var(--space-4) var(--space-3) var(--space-6);
   }
 
-  .list > button:not(.row) {
-    position: relative;
-    isolation: isolate;
-  }
-
-  .list > button:not(.row)::after {
-    content: "";
-    position: absolute;
-    inset: calc(var(--space-1) / -2) 0;
-    z-index: -1;
-  }
-
   .row {
     position: relative;
     width: 100%;
@@ -62,6 +50,12 @@
     min-width: 0;
     color: var(--text-muted);
     overflow-wrap: anywhere;
+  }
+
+  .subtitleTruncate {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .state {

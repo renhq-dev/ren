@@ -17,14 +17,13 @@ export function ExplainerHeading(props: ExplainerHeadingProps) {
 
   return (
     <>
-      <SectionHeader as="h3" class={styles.section}>
+      <SectionHeader as="h3">
         <span class={styles.heading}>
           {props.heading}
           <SectionAction
             ref={(el: HTMLButtonElement) => {
               button = el;
             }}
-            class={styles.info}
             aria-label={props.title}
             aria-expanded={open()}
             aria-haspopup="dialog"

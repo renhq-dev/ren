@@ -254,8 +254,8 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
       <div class={split.railFooter}>
         <button
           type="button"
-          class={styles.footerButton}
-          classList={{ [styles.footerButtonActive]: props.view === "shortcuts" }}
+          class={`${split.railRow} ${styles.footerButton}`}
+          classList={{ [split.railRowActive]: props.view === "shortcuts" }}
           data-settings-utility="shortcuts"
           aria-label="Keyboard shortcuts"
           aria-current={props.view === "shortcuts" ? "page" : undefined}
@@ -267,8 +267,8 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
         </button>
         <button
           type="button"
-          class={`${styles.footerButton} ${styles.versionButton}`}
-          classList={{ [styles.footerButtonActive]: props.view === "about" }}
+          class={`${split.railRow} ${styles.footerButton} ${styles.versionButton}`}
+          classList={{ [split.railRowActive]: props.view === "about" }}
           data-settings-utility="about"
           aria-label={`About ren v${__REN_VERSION__}`}
           aria-current={props.view === "about" ? "page" : undefined}

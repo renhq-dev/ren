@@ -65,7 +65,7 @@
 }
 
 .hostSelect {
-  padding-inline: 9px 11px;
+  padding-inline: var(--pad-row-x);
 }
 
 .hostOffline {
@@ -75,67 +75,34 @@
 }
 
 .footerButton {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gap-inline);
+  width: auto;
   height: 28px;
+  gap: var(--gap-inline);
   padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
-  corner-shape: var(--corner-shape, round);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  color: var(--text-muted);
   white-space: nowrap;
-  flex-shrink: 0;
-  transition:
-    background var(--dur-press) ease,
-    color var(--dur-press) ease;
 }
 
-.versionButton {
-  font-variant-numeric: tabular-nums;
+.footerButton::after {
+  display: none;
 }
 
-.footerButton:focus-visible {
-  outline-offset: -2px;
-}
-
-.footerButton:disabled {
-  opacity: 0.45;
-  cursor: default;
+.footerButton:not([aria-current="page"]) {
+  color: var(--text-muted);
 }
 
 @media (any-hover: hover) {
   .footerButton:hover:not(:disabled) {
-    background: var(--bg-hover);
     color: var(--text-primary);
   }
 }
 
 .footerButton:active:not(:disabled) {
-  background: var(--bg-active);
-  color: var(--text-primary);
-  transition-duration: var(--dur-press-in);
-}
-
-.footerButtonActive {
-  background: var(--bg-active);
-  box-shadow: var(--row-edge, none);
   color: var(--text-primary);
 }
 
-@media (any-hover: hover) {
-  .footerButtonActive:hover:not(:disabled) {
-    background: var(--bg-active);
-    color: var(--text-primary);
-  }
-}
-
-:root[data-window-active="false"] .footerButtonActive {
-  background: var(--bg-hover);
-  box-shadow: none;
+.versionButton {
+  font-variant-numeric: tabular-nums;
 }
 
 .srOnly {

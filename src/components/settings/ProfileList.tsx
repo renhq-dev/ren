@@ -28,7 +28,6 @@ import {
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
 import { formatProfileBundleSummary, type Profile } from "../../lib/harnesses/profiles";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { AccountTag } from "../ui/AccountTag";
 import { InlineAction } from "../ui/InlineLink";
 import { ModelIcon } from "../ui/ModelIcon";
@@ -40,6 +39,7 @@ import { glideSplitRows } from "./settingsGlide";
 import list from "../ui/SettingsList.module.css";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import styles from "./ProfilesSettings.module.css";
+import { SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 
 interface ProfileListProps {
@@ -235,10 +235,9 @@ export function ProfileList(props: ProfileListProps) {
   };
 
   return (
-    <div
+    <SettingsScroll
       ref={(el) => {
         listEl = el;
-        attachScrollFade(el);
         const onScroll = () => cancelFlip();
         el.addEventListener("scroll", onScroll, { passive: true });
         onCleanup(() => {
@@ -247,7 +246,6 @@ export function ProfileList(props: ProfileListProps) {
           cancelFlip();
         });
       }}
-      class={parts.scroll}
     >
       <Show
         when={hasList()}
@@ -365,7 +363,7 @@ export function ProfileList(props: ProfileListProps) {
                         </span>
                         <Show when={p().notes}>
                           <span
-                            class={`${list.subtitle} ${styles.rowNotes}`}
+                            class={`${list.subtitle} ${list.subtitleTruncate}`}
                             data-profile-notes="true"
                             data-tooltip={p().notes}
                             data-tooltip-overflow="true"
@@ -455,6 +453,6 @@ export function ProfileList(props: ProfileListProps) {
           </Show>
         </Show>
       </Show>
-    </div>
+    </SettingsScroll>
   );
 }

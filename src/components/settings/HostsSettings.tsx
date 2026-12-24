@@ -46,7 +46,7 @@ import formControls from "../ui/FormControls.module.css";
 import { HostGlyph } from "../ui/HostGlyph";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
-import { ErrorBanner, InlineLoading } from "../ui/States";
+import { ErrorBanner, InlineEmpty, InlineLoading } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
 import { ArmedButton } from "../ui/ArmedButton";
 import { HostDiagnosticsView } from "./HostDiagnosticsView";
@@ -100,6 +100,7 @@ function AddHostForm(props: {
 }) {
   const [connection, setConnection] = createSignal("");
   const [label, setLabel] = createSignal("");
+  const [connectionError, setConnectionError] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [submitting, setSubmitting] = createSignal(false);
   const slowSubmit = createDelayedPending(submitting);
@@ -125,10 +126,12 @@ function AddHostForm(props: {
     if (submitting()) return;
     const validation = validateHostConnection(connection());
     if (validation) {
-      setError(validation);
+      setConnectionError(validation);
+      setError(null);
       return;
     }
     setSubmitting(true);
+    setConnectionError(null);
     setError(null);
     try {
       const trimmedLabel = label().trim();
@@ -162,12 +165,25 @@ function AddHostForm(props: {
             spellcheck={false}
             value={connection()}
             disabled={submitting()}
-            aria-describedby="ren-host-connection-hint"
+            aria-invalid={connectionError() ? "true" : undefined}
+            aria-describedby={
+              connectionError()
+                ? "ren-host-connection-error ren-host-connection-hint"
+                : "ren-host-connection-hint"
+            }
             onInput={(e) => {
               setConnection(e.currentTarget.value);
+              setConnectionError(null);
               setError(null);
             }}
           />
+          <Show when={connectionError()}>
+            {(message) => (
+              <p id="ren-host-connection-error" class={formControls.fieldError} role="alert">
+                {message()}
+              </p>
+            )}
+          </Show>
           <p id="ren-host-connection-hint" class={formControls.hint}>
             Connect over SSH, direct host:port, or a wss:// URL.
           </p>
@@ -233,6 +249,7 @@ function EditHostView(props: {
 }) {
   const [labelEdit, setLabelEdit] = createSignal<string | null>(null);
   const [connection, setConnection] = createSignal("");
+  const [connectionError, setConnectionError] = createSignal<string | null>(null);
   const [saving, setSaving] = createSignal(false);
   const [removing, setRemoving] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -315,11 +332,13 @@ function EditHostView(props: {
     if (nextConn) {
       const validation = validateHostConnection(nextConn);
       if (validation) {
-        setError(validation);
+        setConnectionError(validation);
+        setError(null);
         return;
       }
     }
     setSaving(true);
+    setConnectionError(null);
     setError(null);
     try {
       const patch: HostUpdate = {};
@@ -384,11 +403,27 @@ function EditHostView(props: {
                   spellcheck={false}
                   value={connection()}
                   disabled={busy()}
+                  aria-invalid={connectionError() ? "true" : undefined}
+                  aria-describedby={
+                    connectionError() ? "ren-edit-host-connection-error" : undefined
+                  }
                   onInput={(e) => {
                     setConnection(e.currentTarget.value);
+                    setConnectionError(null);
                     setError(null);
                   }}
                 />
+                <Show when={connectionError()}>
+                  {(message) => (
+                    <p
+                      id="ren-edit-host-connection-error"
+                      class={formControls.fieldError}
+                      role="alert"
+                    >
+                      {message()}
+                    </p>
+                  )}
+                </Show>
               </div>
 
               <div class={`${list.groupCard} ${parts.formCard}`}>
@@ -646,31 +681,19 @@ export default function HostsSettings(props: HostsSettingsProps) {
                 <Show
                   when={props.connected || props.data.loaded}
                   fallback={
-                    <div class={list.groupCard}>
-                      <div class={styles.emptyCard}>
-                        <span>Reconnect to this host to manage remote hosts</span>
-                      </div>
-                    </div>
+                    <InlineEmpty class={parts.pending}>
+                      Reconnect to this host to manage remote hosts
+                    </InlineEmpty>
                   }
                 >
                   <Show
                     when={props.data.loaded}
-                    fallback={
-                      <div class={list.groupCard}>
-                        <div class={styles.emptyCard}>
-                          <InlineLoading label="Loading remote hosts" />
-                        </div>
-                      </div>
-                    }
+                    fallback={<InlineLoading class={parts.pending} label="Loading remote hosts" />}
                   >
                     <Show
                       when={props.data.hosts.length > 0}
                       fallback={
-                        <div class={list.groupCard}>
-                          <div class={styles.emptyCard}>
-                            <span>No other hosts connected</span>
-                          </div>
-                        </div>
+                        <InlineEmpty class={parts.pending}>No other hosts connected</InlineEmpty>
                       }
                     >
                       <div class={list.groupCard} ref={glideSplitRows}>
@@ -722,7 +745,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                     </span>
                                   </span>
                                   <span
-                                    class={`${list.subtitle} ${styles.target}`}
+                                    class={`${list.subtitle} ${list.subtitleTruncate} ${parts.mono}`}
                                     data-tooltip={host().targetDescription}
                                     data-tooltip-overflow="true"
                                   >

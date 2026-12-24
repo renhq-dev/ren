@@ -181,7 +181,8 @@ function DaemonDictation(props: { store: SystemStore; connected: boolean }) {
           <Show when={split().other.length > 0}>
             <CollapseToggle
               open={othersOpen()}
-              class={styles.toggle}
+              bleed
+              class={styles.modelsToggle}
               onToggle={() => setOthersOpen((open) => !open)}
             >
               Other local models ({split().other.length})
@@ -258,7 +259,6 @@ function GeminiForm(props: GeminiFormProps) {
               when={props.draft.clearKey}
               fallback={
                 <InlineAction
-                  class={styles.inline}
                   disabled={props.busy || saved().source !== "saved" || Boolean(props.draft.apiKey)}
                   onClick={() => props.onFields({ clearKey: true, apiKey: undefined })}
                 >
@@ -267,7 +267,6 @@ function GeminiForm(props: GeminiFormProps) {
               }
             >
               <InlineAction
-                class={styles.inline}
                 disabled={props.busy}
                 onClick={() => props.onFields({ clearKey: undefined })}
               >
@@ -303,7 +302,7 @@ function GeminiForm(props: GeminiFormProps) {
         />
         <Show when={keyProblem()}>
           {(message) => (
-            <p id={fieldId("key-error")} class={styles.fieldError}>
+            <p id={fieldId("key-error")} class={form.fieldError}>
               {message()}
             </p>
           )}
@@ -335,7 +334,7 @@ function GeminiForm(props: GeminiFormProps) {
         </Switch>
       </div>
       <div class={styles.advanced}>
-        <CollapseToggle open={advancedOpen()} class={styles.toggle} onToggle={toggleAdvanced}>
+        <CollapseToggle open={advancedOpen()} bleed onToggle={toggleAdvanced}>
           Advanced
           <Show when={!advancedOpen()}>
             {" "}
@@ -365,7 +364,7 @@ function GeminiForm(props: GeminiFormProps) {
             />
             <Show when={modelProblem()}>
               {(message) => (
-                <p id={fieldId("model-error")} class={styles.fieldError}>
+                <p id={fieldId("model-error")} class={form.fieldError}>
                   {message()}
                 </p>
               )}

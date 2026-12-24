@@ -46,12 +46,6 @@
   gap: var(--gap-section);
 }
 
-.fieldError {
-  margin: 0;
-  color: var(--danger-text);
-  overflow-wrap: anywhere;
-}
-
 .labelActions {
   display: flex;
   align-items: center;
@@ -65,12 +59,7 @@
   gap: var(--gap-inline);
 }
 
-.toggle {
-  width: calc(100% + 2 * var(--pad-row-x));
-  margin-inline: calc(-1 * var(--pad-row-x));
-}
-
-.group > .toggle:last-child {
+.group > .modelsToggle:last-child {
   margin-bottom: calc(-1 * var(--space-1));
 }
 
@@ -121,18 +110,7 @@
 }
 
 @media (max-width: 767px) {
-  .slot {
-    min-height: 36px;
-  }
-
   .labelActions {
     gap: var(--space-4);
-  }
-
-  .inline,
-  .labelActions > a {
-    --link-hit-top: -12px;
-    --link-hit-bottom: -6px;
-    min-height: 26px;
   }
 }

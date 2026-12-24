@@ -47,7 +47,6 @@ import { Switch as Toggle } from "../ui/Switch";
 import { TargetLabel } from "../ui/TargetLabel";
 import { SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
-import styles from "./ThreadTitlesSection.module.css";
 
 export function AutoHint(props: { id?: string; line: AutoLine }) {
   return (
@@ -189,7 +188,6 @@ function TitlesForm(props: TitlesFormProps) {
               Style instructions
             </label>
             <InlineAction
-              class={styles.reset}
               disabled={props.busy || !text().trim()}
               onClick={() => props.onInstructions("")}
             >

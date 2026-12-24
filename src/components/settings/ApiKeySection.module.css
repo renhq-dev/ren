@@ -1,7 +1,3 @@
-.banner {
-  margin-inline: var(--pad-row-x);
-}
-
 .form {
   padding: var(--space-3);
 }

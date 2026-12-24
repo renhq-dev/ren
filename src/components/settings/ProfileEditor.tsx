@@ -28,6 +28,7 @@ import { ModelField } from "./ModelField";
 import { Select } from "../ui/Select";
 import { Switch } from "../ui/Switch";
 import { ErrorBanner } from "../ui/States";
+import { SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import styles from "./ProfilesSettings.module.css";
 
@@ -51,7 +52,6 @@ export function ProfileEditor(props: ProfileEditorProps) {
   const trail = useDialogTrail();
   const draft = props.draft;
   let nameInputEl: HTMLInputElement | undefined;
-  let formScrollEl: HTMLDivElement | undefined;
   let formInnerEl: HTMLDivElement | undefined;
   let notesFade: ScrollFadeHandle | undefined;
   let promptFade: ScrollFadeHandle | undefined;
@@ -82,9 +82,6 @@ export function ProfileEditor(props: ProfileEditorProps) {
   };
 
   onMount(() => {
-    if (formScrollEl && formInnerEl) {
-      attachScrollFade(formScrollEl, { contentEl: formInnerEl, observeMutations: false });
-    }
     requestAnimationFrame(() => {
       if (isCoarsePointer()) trail?.backEl()?.focus({ preventScroll: true });
       else nameInputEl?.focus({ preventScroll: true });
@@ -108,11 +105,8 @@ export function ProfileEditor(props: ProfileEditorProps) {
         void submit();
       }}
     >
-      <div
-        ref={(el) => {
-          formScrollEl = el;
-        }}
-        class={parts.scroll}
+      <SettingsScroll
+        scrollFadeOptions={() => ({ contentEl: formInnerEl, observeMutations: false })}
       >
         <div
           ref={(el) => {
@@ -329,7 +323,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
             </p>
           </div>
         </div>
-      </div>
+      </SettingsScroll>
 
       <DialogFooter
         confirm={props.discardConfirm}

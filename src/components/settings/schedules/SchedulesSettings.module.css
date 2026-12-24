@@ -1,15 +1,5 @@
-.scroll {
-  composes: body from "../../../styles/scroll.module.css";
-  scroll-padding-block: 24px;
-  touch-action: pan-y;
-}
-
 .stage {
   padding-bottom: var(--space-6);
-}
-
-.list {
-  padding-bottom: 8px;
 }
 
 .run:focus-visible {
@@ -101,10 +91,6 @@
   color: var(--text-secondary);
 }
 
-.detail {
-  padding: var(--space-2) var(--space-2) var(--space-3);
-}
-
 .factLine {
   display: flex;
   align-items: baseline;
@@ -140,17 +126,12 @@
   flex-shrink: 0;
 }
 
-.mono {
-  font-family: var(--font-mono);
-  letter-spacing: 0;
-}
-
 .path {
   direction: rtl;
   text-align: left;
 }
 
-.factLineWrap .mono {
+.cadenceSource {
   flex-shrink: 1;
 }
 
@@ -168,15 +149,6 @@
   corner-shape: var(--corner-shape, round);
   color: var(--text-muted-raised);
   transition: color var(--dur-press) ease;
-}
-
-.sectionTitle {
-  margin-top: var(--gap-section);
-}
-
-.noRuns {
-  padding: 6px 10px;
-  color: var(--text-muted);
 }
 
 .runItem {
@@ -197,7 +169,7 @@
   column-gap: var(--space-2);
   align-content: center;
   align-items: start;
-  padding: 9px var(--space-3);
+  padding: var(--pad-row-x) var(--space-3);
   border-radius: 0;
   text-align: left;
   transition: background var(--dur-press) ease;
@@ -280,11 +252,12 @@
   max-width: 100%;
 }
 
-.output > [data-selectable="true"] {
-  color: var(--text-secondary);
+.outputDiagnostic {
+  align-self: stretch;
 }
 
 .outputText {
+  color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -334,12 +307,6 @@ button.run:active:not(:disabled, [aria-disabled="true"])
 }
 
 @media (max-width: 767px) {
-  .outputButton,
-  .moreRuns {
-    min-height: 36px;
-  }
-
-  .moreRuns::before,
   .promptToggle::before {
     content: "";
     position: absolute;
@@ -351,11 +318,6 @@ button.run:active:not(:disabled, [aria-disabled="true"])
   .run {
     min-height: 44px;
   }
-}
-
-.edit {
-  --icon-hit-w: 32px;
-  margin-inline-end: 4px;
 }
 
 .fields {
@@ -398,11 +360,5 @@ button.run:active:not(:disabled, [aria-disabled="true"])
 
   .run[aria-expanded="true"] .runSnippet {
     display: none;
-  }
-}
-
-@media (max-height: 420px) {
-  .scroll {
-    overflow: visible;
   }
 }

@@ -200,8 +200,18 @@ describe("HostsSettings contract", () => {
     header.querySelector<HTMLButtonElement>("button")!.click();
     await settle();
     const conn = container.querySelector<HTMLInputElement>("#ren-host-connection")!;
+    conn.value = "bad host";
+    conn.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await settle();
+    expect(addHost).not.toHaveBeenCalled();
+    expect(conn.getAttribute("aria-invalid")).toBe("true");
+    expect(conn.getAttribute("aria-describedby")).toContain("ren-host-connection-error");
+    expect(container.querySelector("#ren-host-connection-error")?.textContent).toBeTruthy();
+
     conn.value = "ssh dev@builder";
     conn.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(conn.getAttribute("aria-invalid")).toBeNull();
     await settle();
     container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await settle();
@@ -212,6 +222,17 @@ describe("HostsSettings contract", () => {
       .querySelector<HTMLButtonElement>('[data-host-row="reg_1"] button:not([role=switch])')!
       .click();
     await settle();
+    const editConn = container.querySelector<HTMLInputElement>("#ren-edit-host-connection")!;
+    editConn.value = "bad host";
+    editConn.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await settle();
+    expect(updateHost).not.toHaveBeenCalled();
+    expect(editConn.getAttribute("aria-invalid")).toBe("true");
+    expect(editConn.getAttribute("aria-describedby")).toBe("ren-edit-host-connection-error");
+    editConn.value = "";
+    editConn.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(editConn.getAttribute("aria-invalid")).toBeNull();
     const label = container.querySelector<HTMLInputElement>("#ren-edit-host-label")!;
     label.value = "Builder";
     label.dispatchEvent(new InputEvent("input", { bubbles: true }));

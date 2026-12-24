@@ -176,7 +176,7 @@ export function ApiKeySection(props: {
       <Show when={!view() && props.store.loadError()}>
         {(message) => (
           <ErrorBanner
-            class={styles.banner}
+            class={parts.listInset}
             message={message()}
             action="Retry"
             onAction={() => void props.store.load().catch(() => {})}
@@ -192,7 +192,7 @@ export function ApiKeySection(props: {
               </ol>
             </ExplainerHeading>
             <ErrorBanner
-              class={styles.banner}
+              class={parts.listInset}
               message={
                 actionError() ??
                 change.error() ??

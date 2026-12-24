@@ -155,7 +155,7 @@ export default function AddHarnessList(props: AddHarnessListProps) {
                           {icon(entry())}
                           <span class={list.body}>
                             <span class={list.title}>{entry().title}</span>
-                            <span class={`${list.subtitle} ${styles.description}`}>
+                            <span class={`${list.subtitle} ${list.subtitleTruncate}`}>
                               {entry().description}
                             </span>
                           </span>

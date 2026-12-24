@@ -25,7 +25,7 @@ import {
   type TimeContext,
 } from "../../../lib/settings/schedules";
 import type { ScheduleAction, SchedulesStore } from "../../../lib/settings/schedulesStore";
-import { attachScrollFade } from "../../../lib/motion/scrollFade";
+import { DiagnosticBlock } from "../../ui/Callout";
 import { Disclosure } from "../../ui/Disclosure";
 import { DisclosureChevron } from "../../ui/DisclosureChevron";
 import { Markdown } from "../../ui/Markdown";
@@ -37,8 +37,10 @@ import { DialogFooter } from "../../ui/DialogFooter";
 import { SectionHeader } from "../../ui/SectionHeader";
 import list from "../../ui/SettingsList.module.css";
 import { FailedGlyph } from "../../ui/StateGlyph";
+import { InlineEmpty } from "../../ui/States";
 import { ArmedButton } from "../../ui/ArmedButton";
-import { FactList, FactRow } from "../SettingsParts";
+import { FactList, FactRow, SettingsScroll } from "../SettingsParts";
+import parts from "../SettingsParts.module.css";
 import styles from "./SchedulesSettings.module.css";
 import { LinkPreview } from "../../ui/LinkPreview";
 
@@ -164,9 +166,18 @@ function RunRow(props: {
           <Show
             when={!failed() && props.run.text}
             fallback={
-              <p class={styles.outputText} data-selectable="true">
-                {props.run.text || props.run.snippet}
-              </p>
+              <Show
+                when={failed()}
+                fallback={
+                  <p class={styles.outputText} data-selectable="true">
+                    {props.run.text || props.run.snippet}
+                  </p>
+                }
+              >
+                <DiagnosticBlock tone="danger" class={styles.outputDiagnostic}>
+                  {props.run.text || props.run.snippet}
+                </DiagnosticBlock>
+              </Show>
             }
           >
             <Markdown
@@ -268,14 +279,12 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
   return (
     <>
       <LinkPreview root={() => scrollEl} />
-      <div
+      <SettingsScroll
         ref={(el) => {
           scrollEl = el;
-          attachScrollFade(el);
         }}
-        class={styles.scroll}
       >
-        <div class={styles.detail}>
+        <div class={list.list}>
           <div class={list.groupCard}>
             <FactList>
               <FactRow label="Prompt">
@@ -293,11 +302,15 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                 <span class={`${styles.factLine} ${styles.factLineWrap}`}>
                   <Show
                     when={cadence().label !== cadence().source}
-                    fallback={<span class={styles.mono}>{cadence().label}</span>}
+                    fallback={<span class={parts.mono}>{cadence().label}</span>}
                   >
                     <span>{cadence().label}</span>
                     <Show when={cadence().source}>
-                      {(source) => <span class={`${styles.side} ${styles.mono}`}>{source()}</span>}
+                      {(source) => (
+                        <span class={`${styles.side} ${styles.cadenceSource} ${parts.mono}`}>
+                          {source()}
+                        </span>
+                      )}
                     </Show>
                   </Show>
                 </span>
@@ -357,12 +370,10 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
               </FactRow>
             </FactList>
           </div>
-          <SectionHeader as="h3" class={styles.sectionTitle}>
-            Runs
-          </SectionHeader>
+          <SectionHeader as="h3">Runs</SectionHeader>
           <Show
             when={props.schedule.runs.length > 0}
-            fallback={<p class={styles.noRuns}>No runs yet</p>}
+            fallback={<InlineEmpty class={parts.pending}>No runs yet</InlineEmpty>}
           >
             <div
               ref={(el) => attachHoverGlide(el, { rows: `button.${styles.run}` })}
@@ -387,7 +398,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
             </Show>
           </Show>
         </div>
-      </div>
+      </SettingsScroll>
       <DialogFooter
         start={
           <ArmedButton

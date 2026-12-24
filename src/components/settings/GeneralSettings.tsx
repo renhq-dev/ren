@@ -16,7 +16,6 @@ import list from "../ui/SettingsList.module.css";
 import { InlineEmpty, InlineLoading } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
 import DictationSettings from "./DictationSettings";
-import styles from "./GeneralSettings.module.css";
 import { PromptPredictionsSection } from "./PromptPredictionsSection";
 import type { AdminSettingsProps, GeneralEntryPage } from "./SettingsDialog";
 import { HostBanner, SettingsScroll } from "./SettingsParts";
@@ -167,9 +166,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                 </div>
 
                 <Show when={hasThreadAssistance()}>
-                  <SectionHeader as="h3" class={styles.section}>
-                    Thread assistance
-                  </SectionHeader>
+                  <SectionHeader as="h3">Thread assistance</SectionHeader>
                   <div ref={glideSplitRows} class={list.groupCard}>
                     <Show when={store()?.titles()}>
                       {(titles) => {

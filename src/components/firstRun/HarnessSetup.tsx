@@ -12,13 +12,13 @@ import type { Harness } from "../../lib/harnesses/harnessesAdmin";
 import { describeHarnessSetup } from "../../lib/harnesses/harnessSetup";
 import { getHarnessesStore, type HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import { Keyed } from "../../lib/keyed";
-import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { AcpIcon } from "../settings/AcpIcon";
-import { glideSettingsRows } from "../settings/settingsGlide";
+import { glideSettingsRows, glideSplitRows } from "../settings/settingsGlide";
 import { Button } from "../ui/Button";
 import { DiagnosticBlock } from "../ui/Callout";
 import { EditorialList, EditorialPoints, EditorialSplitCard } from "../ui/EditorialCard";
 import list from "../ui/SettingsList.module.css";
+import { SplitRow } from "../ui/SplitRow";
 import { ErrorBanner, LoadingPane, MessagePane } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
 import styles from "./HarnessSetup.module.css";
@@ -276,59 +276,52 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                 </>
               }
               aside={
-                <EditorialList
-                  ref={(el) =>
-                    attachHoverGlide(el, {
-                      rows: `.${styles.blocked}:has(> .${styles.blockedOpen}:hover:not(:disabled))`,
-                    })
-                  }
-                >
+                <EditorialList ref={glideSplitRows} class={styles.blockedList}>
                   <Keyed each={harnesses()} by={(harness) => harness.provider}>
                     {(harness) => (
-                      <div class={`${list.row} ${styles.blocked}`}>
-                        <button
-                          type="button"
-                          class={styles.blockedOpen}
-                          onClick={(e) =>
-                            props.onOpenHarness(
-                              settingsHarnessId(harness().provider),
-                              e.currentTarget,
-                            )
-                          }
-                        >
-                          <AcpIcon
-                            harnessId={harness().provider}
-                            label={harness().label}
-                            svg={harness().iconSvg}
-                            size={18}
-                            class={list.icon}
+                      <SplitRow
+                        rowData={{ "data-blocked": "" }}
+                        onClick={(e) =>
+                          props.onOpenHarness(
+                            settingsHarnessId(harness().provider),
+                            e.currentTarget,
+                          )
+                        }
+                        trailing={
+                          <div class={styles.problem}>
+                            <Show
+                              when={harness().error}
+                              fallback={
+                                <p class={list.subtitle}>Open harnesses to see what it needs.</p>
+                              }
+                            >
+                              {(error) => (
+                                <DiagnosticBlock tone="danger" class={styles.diagnostic}>
+                                  {error()}
+                                </DiagnosticBlock>
+                              )}
+                            </Show>
+                          </div>
+                        }
+                      >
+                        <AcpIcon
+                          harnessId={harness().provider}
+                          label={harness().label}
+                          svg={harness().iconSvg}
+                          size={18}
+                          class={list.icon}
+                        />
+                        <span class={list.title}>{harness().label}</span>{" "}
+                        <span class={styles.blockedAction}>
+                          <span>Open</span>
+                          <ChevronRight
+                            size={15}
+                            strokeWidth={1.85}
+                            class={list.chevron}
+                            aria-hidden="true"
                           />
-                          <span class={list.title}>{harness().label}</span>{" "}
-                          <span class={styles.blockedAction}>
-                            <span>Open</span>
-                            <ChevronRight
-                              size={14}
-                              strokeWidth={1.85}
-                              class={list.chevron}
-                              aria-hidden="true"
-                            />
-                          </span>
-                        </button>
-                        <div class={styles.problem}>
-                          <Show
-                            when={harness().error}
-                            fallback={
-                              <p class={list.subtitle}>Open harnesses to see what it needs.</p>
-                            }
-                          >
-                            {(error) => (
-                              <div class={styles.diagnostic}>
-                                <DiagnosticBlock tone="danger">{error()}</DiagnosticBlock>
-                              </div>
-                            )}
-                          </Show>
-                        </div>
-                      </div>
+                        </span>
+                      </SplitRow>
                     )}
                   </Keyed>
                 </EditorialList>

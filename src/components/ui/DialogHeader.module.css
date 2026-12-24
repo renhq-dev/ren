@@ -38,6 +38,11 @@
     --icon-hit-w: calc(var(--dialog-close-size) + var(--space-2));
   }
 
+  .iconAction {
+    --icon-hit-w: 32px;
+    margin-inline-end: 4px;
+  }
+
   .tabbed > .top {
     min-height: 0;
     padding-block: var(--dialog-corner-inset) 2px;

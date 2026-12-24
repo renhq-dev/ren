@@ -69,7 +69,7 @@ import { ErrorBanner, MessagePane, PaneAction } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
 import type { AdminSettingsProps, ProjectDefaults } from "./SettingsDialog";
-import { HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
+import { FactList, FactRow, HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import styles from "./ProjectsSettings.module.css";
 import { errorText } from "../../lib/errorText";
@@ -135,6 +135,9 @@ function ProjectEditor(props: ProjectEditorProps) {
   const [snapshot, setSnapshot] = createSignal<ProjectConfigSnapshot | null>(null);
   const [configError, setConfigError] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
+  const [nameError, setNameError] = createSignal<string | null>(null);
+  const [baseError, setBaseError] = createSignal<string | null>(null);
+  const [setupError, setSetupError] = createSignal<string | null>(null);
   const [pending, setPending] = createSignal<"save" | "remove" | null>(null);
   const loadingConfig = createMemo(
     () => props.row.isGit && snapshot() === null && configError() === null,
@@ -234,6 +237,9 @@ function ProjectEditor(props: ProjectEditorProps) {
     batch(() => {
       setPending("save");
       setError(null);
+      setNameError(null);
+      setBaseError(null);
+      setSetupError(null);
     });
     const [renameProblem, baseProblem, setupProblem] = await Promise.all([
       customName === undefined
@@ -253,10 +259,13 @@ function ProjectEditor(props: ProjectEditorProps) {
         : null,
     ]);
     if (disposed) return;
-    setPending(null);
-    const problem = [renameProblem, baseProblem, setupProblem].filter(Boolean).join(" ");
-    if (problem) setError(problem);
-    else props.onDone();
+    batch(() => {
+      setPending(null);
+      setNameError(renameProblem);
+      setBaseError(baseProblem);
+      setSetupError(setupProblem);
+    });
+    if (!renameProblem && !baseProblem && !setupProblem) props.onDone();
   };
 
   const remove = async () => {
@@ -323,39 +332,82 @@ function ProjectEditor(props: ProjectEditorProps) {
     >
       <ErrorBanner class={parts.banner} message={error()} onDismiss={() => setError(null)} />
       <SettingsScroll class={parts.form}>
-        <div class={formControls.field} data-project-path>
-          <span class={formControls.label}>Path</span>
-          <span class={`${styles.mono} ${styles.pathValue}`} data-selectable="true">
-            {props.row.path}
-          </span>
+        <div class={`${list.groupCard} ${parts.formCard}`} data-project-path>
+          <FactList>
+            <FactRow label="Path" mono>
+              {props.row.path}
+            </FactRow>
+          </FactList>
         </div>
         <div class={props.row.isGit ? formControls.gridTwo : undefined}>
-          <label class={formControls.field}>
-            <span class={formControls.label}>Display name</span>
+          <div class={formControls.field}>
+            <label class={formControls.label} for={`project-name-${props.row.projectId}`}>
+              Display name
+            </label>
             <input
+              id={`project-name-${props.row.projectId}`}
               class={formControls.input}
               value={name()}
               placeholder={props.row.name}
               disabled={pending() !== null}
+              aria-invalid={nameError() ? "true" : undefined}
+              aria-describedby={
+                nameError() ? `project-name-${props.row.projectId}-error` : undefined
+              }
               autocomplete="off"
               spellcheck={false}
-              onInput={(e) => setNameEdit(e.currentTarget.value)}
+              onInput={(e) => {
+                setNameEdit(e.currentTarget.value);
+                setNameError(null);
+              }}
             />
-          </label>
+            <Show when={nameError()}>
+              {(message) => (
+                <p
+                  id={`project-name-${props.row.projectId}-error`}
+                  class={formControls.fieldError}
+                  role="alert"
+                >
+                  {message()}
+                </p>
+              )}
+            </Show>
+          </div>
           <Show when={props.row.isGit}>
-            <label class={formControls.field}>
-              <span class={formControls.label}>Default base branch</span>
+            <div class={formControls.field}>
+              <label class={formControls.label} for={`project-base-${props.row.projectId}`}>
+                Default base branch
+              </label>
               <input
-                class={`${formControls.input} ${styles.mono}`}
+                id={`project-base-${props.row.projectId}`}
+                class={`${formControls.input} ${parts.mono}`}
                 value={baseBranch()}
                 placeholder="Repository default"
                 disabled={pending() !== null}
+                aria-invalid={baseError() ? "true" : undefined}
+                aria-describedby={
+                  baseError() ? `project-base-${props.row.projectId}-error` : undefined
+                }
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck={false}
-                onInput={(e) => setBaseEdit(e.currentTarget.value)}
+                onInput={(e) => {
+                  setBaseEdit(e.currentTarget.value);
+                  setBaseError(null);
+                }}
               />
-            </label>
+              <Show when={baseError()}>
+                {(message) => (
+                  <p
+                    id={`project-base-${props.row.projectId}-error`}
+                    class={formControls.fieldError}
+                    role="alert"
+                  >
+                    {message()}
+                  </p>
+                )}
+              </Show>
+            </div>
           </Show>
         </div>
         <div class={formControls.field}>
@@ -434,23 +486,40 @@ function ProjectEditor(props: ProjectEditorProps) {
                       });
                     }}
                     id={`setup-${props.row.projectId}`}
-                    class={`${formControls.textarea} ${styles.mono}`}
+                    class={`${formControls.textarea} ${parts.mono}`}
                     rows={2}
                     value={setup()}
                     placeholder="pnpm install"
                     readOnly={savedSetup()?.editable === false}
                     disabled={pending() !== null || loadingConfig()}
                     aria-busy={loadingConfig() || undefined}
-                    aria-describedby={`setup-${props.row.projectId}-hint`}
+                    aria-invalid={setupError() ? "true" : undefined}
+                    aria-describedby={
+                      setupError()
+                        ? `setup-${props.row.projectId}-error setup-${props.row.projectId}-hint`
+                        : `setup-${props.row.projectId}-hint`
+                    }
                     autocomplete="off"
                     autocapitalize="off"
                     spellcheck={false}
                     onInput={(e) => {
                       setSetup(e.currentTarget.value);
+                      setSetupError(null);
                       setupFade?.update();
                     }}
                   />
                 </div>
+                <Show when={setupError()}>
+                  {(message) => (
+                    <p
+                      id={`setup-${props.row.projectId}-error`}
+                      class={formControls.fieldError}
+                      role="alert"
+                    >
+                      {message()}
+                    </p>
+                  )}
+                </Show>
                 <p id={`setup-${props.row.projectId}-hint`} class={formControls.hint}>
                   {savedSetup()?.editable === false
                     ? "Some steps span several lines, so edit them in ren.json."

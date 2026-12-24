@@ -1,7 +1,3 @@
-.listBanner {
-  margin-inline: var(--pad-row-x);
-}
-
 .offWarning {
   width: auto;
   margin: 0 var(--pad-row-x) var(--space-2);
@@ -16,13 +12,13 @@
   margin-top: var(--space-2);
 }
 
-.section {
-  margin-top: var(--gap-section);
-}
-
 .diagnostic {
   display: flex;
   margin: var(--space-2) var(--pad-row-x) 0;
+}
+
+.diagnostic + * {
+  margin-top: var(--space-6);
 }
 
 .diagnosticButton {
@@ -74,11 +70,6 @@
   flex: 1 0 auto;
 }
 
-.refresh {
-  --icon-hit-w: 32px;
-  margin-inline-end: 4px;
-}
-
 button.refreshing:is(:disabled, [aria-disabled="true"]) {
   opacity: 1;
 }
@@ -100,11 +91,6 @@ button.refreshing:is(:disabled, [aria-disabled="true"]) {
   margin-left: auto;
   flex-shrink: 0;
   max-width: 100%;
-}
-
-.accountDir {
-  font-family: var(--font-mono);
-  letter-spacing: 0;
 }
 
 .accountHeading {
@@ -152,15 +138,6 @@ button.refreshing:is(:disabled, [aria-disabled="true"]) {
   .accountTrail {
     gap: var(--space-3);
   }
-
-  .accountTrail > button.accountIconBtn {
-    width: 32px;
-    height: 32px;
-  }
-}
-
-.addIcon {
-  color: var(--text-muted);
 }
 
 .linkRow {

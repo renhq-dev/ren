@@ -196,18 +196,29 @@ describe("HarnessesSettings", () => {
     discard.click();
     await vi.waitFor(() => expect(s.depth()).toBe(0));
 
-    let finish!: (r: { ok: boolean }) => void;
-    addAccount.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+    addAccount.mockResolvedValueOnce({ ok: false, error: "Enter a name for this account." });
     s.click('[data-harness="claude"]');
     s.click("[data-add-account]");
     const n2 = s.container.querySelector<HTMLInputElement>("[data-account-name-input]")!;
+    s.container
+      .querySelector<HTMLFormElement>("[data-add-account-form]")!
+      .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(n2.getAttribute("aria-invalid")).toBe("true"));
+    const nameErrId = n2.getAttribute("aria-describedby")!;
+    expect(s.container.querySelector(`#${CSS.escape(nameErrId)}`)?.textContent).toBe(
+      "Enter a name for this account.",
+    );
+
+    let finish!: (r: { ok: boolean }) => void;
+    addAccount.mockImplementationOnce(() => new Promise((r) => (finish = r)));
     n2.value = "Team";
     n2.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(n2.getAttribute("aria-invalid")).toBeNull();
     expect(s.requestClose()).toBe(true);
     s.container
       .querySelector<HTMLFormElement>("[data-add-account-form]")!
       .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
-    const { isActive } = addAccount.mock.calls[0][2] as { isActive: () => boolean };
+    const { isActive } = addAccount.mock.calls[1][2] as { isActive: () => boolean };
     finish({ ok: true });
     await vi.waitFor(() => expect(s.container.querySelector("[data-add-account-form]")).toBeNull());
     expect([s.title(), isActive()]).toEqual(["Claude", true]);

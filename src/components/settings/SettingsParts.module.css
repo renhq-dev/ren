@@ -12,7 +12,12 @@
   composes: body from "../../styles/scroll.module.css";
   display: flex;
   flex-direction: column;
+  scroll-padding-block: var(--space-6);
   touch-action: pan-y;
+}
+
+.scroll[hidden] {
+  display: none;
 }
 
 .search {
@@ -34,7 +39,15 @@
 }
 
 .banner {
-  margin: 10px var(--pad-dialog-x) 0;
+  margin: var(--space-3) var(--pad-dialog-x) 0;
+}
+
+.listInset {
+  margin-inline: var(--pad-row-x);
+}
+
+.addIcon {
+  color: var(--text-muted);
 }
 
 .pending {
@@ -45,11 +58,6 @@
 
 .toolButton {
   gap: var(--gap-inline);
-}
-
-.addCompact {
-  --icon-hit-w: 34px;
-  margin-inline-end: 4px;
 }
 
 .secondary {
@@ -130,11 +138,6 @@
   .pending {
     min-height: 56px;
   }
-
-  .action {
-    min-width: 44px;
-    min-height: 36px;
-  }
 }
 
 @media (max-height: 420px) {
@@ -145,6 +148,10 @@
 
   .view > * {
     flex: none;
+  }
+
+  .scroll {
+    overflow: visible;
   }
 }
 

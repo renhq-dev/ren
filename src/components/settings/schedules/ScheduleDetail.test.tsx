@@ -261,4 +261,58 @@ describe("ScheduleDetail Model fact", () => {
     expect(fact.textContent).not.toContain("(Remote)");
     expect(fact.querySelector("[data-account-tag]")!.textContent).toBe("Remote");
   });
+
+  it("renders failed run output in a selectable diagnostic block and empty runs via InlineEmpty", () => {
+    dispose = render(
+      () => (
+        <ScheduleDetail
+          schedule={{
+            ...schedule,
+            runs: [
+              {
+                id: "r_fail",
+                state: "failed",
+                startedAt: "2026-12-19T07:00:00.000Z",
+                duration: "12s",
+                text: "Error: exit code 1",
+                snippet: "exit code 1",
+                threadId: null,
+              },
+            ],
+          }}
+          store={store}
+          time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
+          harnessCatalog={[]}
+          hostId={null}
+          readFile={null}
+          canOpenThread={() => false}
+          onOpenThread={() => {}}
+        />
+      ),
+      host,
+    );
+    host.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    const block = host.querySelector<HTMLElement>('[data-selectable="true"]:not(dd)');
+    expect(block?.tagName).toBe("DIV");
+    expect(block?.textContent).toBe("Error: exit code 1");
+
+    dispose();
+    host.replaceChildren();
+    dispose = render(
+      () => (
+        <ScheduleDetail
+          schedule={{ ...schedule, runs: [] }}
+          store={store}
+          time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
+          harnessCatalog={[]}
+          hostId={null}
+          readFile={null}
+          canOpenThread={() => false}
+          onOpenThread={() => {}}
+        />
+      ),
+      host,
+    );
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("No runs yet");
+  });
 });

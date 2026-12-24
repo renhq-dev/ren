@@ -187,6 +187,9 @@ describe("ProjectsSettings", () => {
       "release",
       expect.stringContaining("Project not found"),
     ]);
+    expect(field()!.getAttribute("aria-invalid")).toBe("true");
+    const errId = field()!.getAttribute("aria-describedby")!;
+    expect(root.querySelector(`#${CSS.escape(errId)}`)?.textContent).toContain("Project not found");
     save().click();
     await wait(10);
     expect(setDefaultBaseBranch).toHaveBeenCalledTimes(2);

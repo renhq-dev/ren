@@ -411,7 +411,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                     expressionEl = el;
                   }}
                   id={FIELD_IDS.expression}
-                  class={`${form.input} ${styles.mono}`}
+                  class={`${form.input} ${parts.mono}`}
                   type="text"
                   inputmode="text"
                   autocomplete="off"

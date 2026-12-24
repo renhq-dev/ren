@@ -51,6 +51,7 @@ import { createDelayedPending } from "../../lib/pending";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
+import dialogHeader from "../ui/DialogHeader.module.css";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
@@ -76,7 +77,7 @@ import type {
   HarnessesEntryPage,
   SignInAccountRequest,
 } from "./SettingsDialog";
-import { SettingsScroll } from "./SettingsParts";
+import { AddRow, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 
 const AddHarnessList = lazy(() => import("./AddHarnessList"));
@@ -286,7 +287,7 @@ function HarnessDetail(props: HarnessDetailProps) {
           <SettingsScroll>
             <div class={list.list}>
               <ErrorBanner
-                class={styles.listBanner}
+                class={parts.listInset}
                 message={problems()}
                 action="Retry"
                 dismissible
@@ -294,7 +295,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                 onAction={() => void props.store.refresh()}
               />
               <ErrorBanner
-                class={styles.listBanner}
+                class={parts.listInset}
                 message={copyError()}
                 onDismiss={() => setCopyError(null)}
               />
@@ -716,7 +717,7 @@ function HarnessesView(props: HarnessesViewProps) {
           icon
           size="xs"
           variant="ghost"
-          class={`${styles.refresh} ${refresh.busy() ? styles.refreshing : ""}`}
+          class={`${dialogHeader.iconAction} ${refresh.busy() ? styles.refreshing : ""}`}
           disabled={refresh.busy() || !props.connected}
           aria-label="Refresh harnesses"
           data-tooltip="Refresh harnesses"
@@ -813,17 +814,12 @@ function HarnessesView(props: HarnessesViewProps) {
               <Keyed each={listed()} by={(h) => h.provider}>
                 {renderRow}
               </Keyed>
-              <SplitRow data-add-harness onClick={() => setPage({ kind: "add" })}>
-                <Plus
-                  size={18}
-                  strokeWidth={2}
-                  class={`${list.icon} ${styles.addIcon}`}
-                  aria-hidden="true"
-                />
-                <span class={list.body}>
-                  <span class={list.title}>Add harness…</span>
-                </span>
-              </SplitRow>
+              <AddRow
+                split
+                data-add-harness
+                label="Add harness…"
+                onClick={() => setPage({ kind: "add" })}
+              />
             </div>
             <Show when={props.onOpenProfiles}>
               <p class={parts.crossLink}>

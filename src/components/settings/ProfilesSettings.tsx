@@ -17,7 +17,6 @@ import { EditToggle } from "../ui/ReorderControls";
 import { ErrorBanner } from "../ui/States";
 import { ProfileEditor } from "./ProfileEditor";
 import { ProfileList } from "./ProfileList";
-import styles from "./ProfilesSettings.module.css";
 import type { ProfilesEntryPage } from "./SettingsDialog";
 import { HeaderAddButton } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
@@ -155,7 +154,7 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
       ref={(el) => {
         containerEl = el;
       }}
-      class={styles.container}
+      class={parts.view}
     >
       <ErrorBanner
         class={parts.banner}

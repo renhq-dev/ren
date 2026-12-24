@@ -20,46 +20,9 @@
   text-decoration: none;
 }
 
-.blocked {
+.blockedList > [data-blocked] {
   flex-wrap: wrap;
   padding-block: var(--space-3);
-}
-
-.blockedOpen {
-  flex: 1 0 100%;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--gap-row);
-  text-align: left;
-  color: inherit;
-}
-
-.blockedOpen::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  corner-shape: inherit;
-}
-
-.blockedOpen:focus-visible {
-  outline: none;
-}
-
-.blocked:has(> .blockedOpen:focus-visible) {
-  box-shadow: inset 0 0 0 2px var(--ring);
-}
-
-.blocked:has(> .blockedOpen:focus-visible)::before {
-  display: none;
-}
-
-@media (forced-colors: active) {
-  .blocked:has(> .blockedOpen:focus-visible) {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
-  }
 }
 
 .blockedAction {
@@ -68,27 +31,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--text-muted-raised);
+  color: var(--row-muted, var(--text-muted-raised));
   font-weight: 500;
-}
-
-@media (any-hover: hover) {
-  .blocked:where(:not([data-hover-glide] *)):has(> .blockedOpen:hover) {
-    background: var(--bg-control);
-  }
-
-  .blocked:has(> .blockedOpen:hover) .blockedAction {
-    color: var(--text-secondary);
-  }
-}
-
-.blocked:has(> .blockedOpen:active) {
-  background: var(--bg-active);
-  transition-duration: var(--dur-press-in);
-}
-
-.blocked:has(> .blockedOpen:active) .blockedAction {
-  color: var(--text-secondary);
 }
 
 .problem {
@@ -108,11 +52,11 @@
 }
 
 @media (max-width: 767px) {
-  .blocked {
+  .blockedList > [data-blocked] {
     padding-top: 0;
   }
 
-  .blockedOpen {
+  .blockedList > [data-blocked] > button {
     min-height: 44px;
   }
 

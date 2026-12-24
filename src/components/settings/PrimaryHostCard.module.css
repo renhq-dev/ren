@@ -24,8 +24,6 @@
 
 .version {
   flex-shrink: 0;
-  font-family: var(--font-mono);
-  letter-spacing: 0;
   color: var(--text-muted-raised);
 }
 
@@ -44,16 +42,6 @@
 .daemon {
   align-self: flex-start;
   max-width: 100%;
-  font-family: var(--font-mono);
-  letter-spacing: 0;
-}
-
-.accessUrl {
-  font-family: var(--font-mono);
-  letter-spacing: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .accessState[data-tone="ok"] {

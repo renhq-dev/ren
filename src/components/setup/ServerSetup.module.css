@@ -72,7 +72,7 @@
 @keyframes formIn {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: var(--enter-card);
   }
   to {
     opacity: 1;
@@ -83,10 +83,6 @@
 @media (max-width: 767px) {
   .error {
     --error-lines: 3;
-  }
-
-  .button {
-    height: 44px;
   }
 }
 

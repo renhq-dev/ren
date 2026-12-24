@@ -38,7 +38,9 @@
   }
 
   .fieldError {
+    margin: 0;
     color: var(--danger-text);
+    overflow-wrap: anywhere;
   }
 
   .harnessIcon {
@@ -148,6 +150,12 @@
   }
 
   @media (max-width: 767px) {
+    .labelActionRow :is(button, a) {
+      --link-hit-top: -12px;
+      --link-hit-bottom: -6px;
+      min-height: 26px;
+    }
+
     .input {
       height: 44px;
     }

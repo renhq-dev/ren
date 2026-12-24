@@ -1,7 +1,6 @@
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { createMemo, Match, Show, Switch } from "solid-js";
 import LogIn from "lucide-solid/icons/log-in";
-import Plus from "lucide-solid/icons/plus";
 import Trash from "lucide-solid/icons/trash";
 import { ANTIGRAVITY_HARNESS_ID } from "../../lib/usage/apiKeyFallback";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -18,6 +17,7 @@ import { Keyed } from "../../lib/keyed";
 import { formatHomePath } from "../../lib/links";
 import { createDelayedPending } from "../../lib/pending";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
+import { ArmedButton } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { LiveDot } from "../ui/LiveDot";
 import { Pill } from "../ui/Pill";
@@ -26,6 +26,7 @@ import list from "../ui/SettingsList.module.css";
 import { ExplainerHeading } from "./ExplainerHeading";
 import styles from "./HarnessesSettings.module.css";
 import type { SignInAccountRequest } from "./SettingsDialog";
+import { AddRow } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 
 interface HarnessAccountsSectionProps {
@@ -66,7 +67,7 @@ function AntigravityAccountsSection(props: { hasApiKey: boolean }) {
         <div class={list.row} data-account-row="default">
           <span class={list.body}>
             <span class={list.title}>Default</span>
-            <span class={`${list.subtitle} ${styles.accountDir}`}>~/.gemini/antigravity-cli</span>
+            <span class={`${list.subtitle} ${parts.mono}`}>~/.gemini/antigravity-cli</span>
           </span>
           <span class={list.state}>Single account</span>
         </div>
@@ -124,14 +125,12 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
       }
     >
       <>
-        <SectionHeader as="h3" class={styles.section}>
-          Accounts
-        </SectionHeader>
+        <SectionHeader as="h3">Accounts</SectionHeader>
         <div class={list.groupCard} data-accounts-card>
           <div class={list.row} data-account-row="default">
             <span class={list.body}>
               <span class={list.title}>Default</span>
-              <span class={`${list.subtitle} ${styles.accountDir}`}>{defaultDisplayDir()}</span>
+              <span class={`${list.subtitle} ${parts.mono}`}>{defaultDisplayDir()}</span>
             </span>
           </div>
           <Keyed each={alternateAccounts()} by={(account) => account.id}>
@@ -195,7 +194,6 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
               const signInAction = createMemo(() => describeAccountSignInAction(state()));
               const removing = () => props.store.removingAccounts().has(account().id);
               const removingSlow = createDelayedPending(removing);
-              const armed = () => accountRemoval.isArmed(account().id);
               return (
                 <div
                   class={`${list.row} ${styles.accountRow} ${rowToneClass()}`}
@@ -218,7 +216,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                         <Show when={displayDir()}>
                           {(dir) => (
                             <span
-                              class={`${list.subtitle} ${styles.accountDir}`}
+                              class={`${list.subtitle} ${parts.mono}`}
                               data-tooltip={
                                 account().configDir && account().configDir !== dir()
                                   ? account().configDir!
@@ -280,7 +278,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                         variant={signInAction().again ? "ghost" : "secondary"}
                         size={signInAction().again ? "xs" : "sm"}
                         icon={signInAction().again}
-                        class={signInAction().again ? styles.accountIconBtn : parts.action}
+                        class={signInAction().again ? undefined : parts.action}
                         disabled={!props.connected || removing() || signInAction().disabled}
                         data-account-signin={account().id}
                         aria-label={
@@ -294,53 +292,29 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                         </Show>
                       </Button>
                     </Show>
-                    <Button
-                      variant={armed() || removing() ? "danger" : "ghost"}
-                      size={armed() || removing() ? "sm" : "xs"}
-                      icon={!armed() && !removing()}
-                      class={!armed() && !removing() ? styles.accountIconBtn : parts.action}
+                    <ArmedButton
+                      icon={<Trash size={14} strokeWidth={1.85} aria-hidden="true" />}
                       disabled={!props.connected || removing()}
                       pending={removingSlow()}
-                      data-arm={account().id}
                       data-account-remove={account().id}
-                      aria-label={
-                        armed() || removing()
-                          ? `Confirm remove ${account().label}`
-                          : `Remove ${account().label}`
-                      }
-                      data-tooltip={armed() || removing() ? undefined : "Remove account"}
-                      onClick={() => accountRemoval.press(account().id)}
-                      onBlur={accountRemoval.blur}
-                    >
-                      <Show
-                        when={armed() || removing()}
-                        fallback={<Trash size={14} strokeWidth={1.85} />}
-                      >
-                        Confirm remove
-                      </Show>
-                    </Button>
+                      confirm={accountRemoval}
+                      armKey={account().id}
+                      label={`Remove ${account().label}`}
+                      confirmLabel="Confirm remove"
+                      data-tooltip="Remove account"
+                      acting={removing()}
+                    />
                   </div>
                 </div>
               );
             }}
           </Keyed>
-          <button
-            type="button"
-            class={list.row}
+          <AddRow
             disabled={!props.connected}
             data-add-account
+            label="Add account…"
             onClick={() => props.onAddAccount()}
-          >
-            <Plus
-              size={18}
-              strokeWidth={2}
-              class={`${list.icon} ${styles.addIcon}`}
-              aria-hidden="true"
-            />
-            <span class={list.body}>
-              <span class={list.title}>Add account…</span>
-            </span>
-          </button>
+          />
         </div>
       </>
     </Show>

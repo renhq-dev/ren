@@ -1,26 +1,7 @@
-.section {
-  margin-top: var(--space-6);
-}
-
-.listBanner,
-.inline {
-  margin-inline: var(--pad-row-x);
-}
-
-.addIcon {
-  color: var(--text-muted);
-}
-
 .preview {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 55%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.subtitle {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
