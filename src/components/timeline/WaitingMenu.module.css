@@ -18,7 +18,7 @@
 .commandRow {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--gap-row);
   padding: 7px var(--pad-row-x);
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);

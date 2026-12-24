@@ -68,6 +68,7 @@ import {
   type StepsGroupHeader,
   type ToolImage,
 } from "../../lib/timeline/turns";
+import { DiffCounts } from "../ui/DiffCounts";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { Shimmer } from "../ui/Shimmer";
@@ -161,15 +162,6 @@ function StepResult(props: { result: NonNullable<ToolStep["result"]>; arriving: 
         {(diff) => <DiffCounts added={diff().added} removed={diff().removed} />}
       </Show>
     </span>
-  );
-}
-
-function DiffCounts(props: { added: number; removed: number }) {
-  return (
-    <>
-      <span class={styles.added}>+{props.added}</span>{" "}
-      <span class={styles.removed}>−{props.removed}</span>
-    </>
   );
 }
 

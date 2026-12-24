@@ -1,0 +1,23 @@
+@layer primitives {
+  .bar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    min-height: 36px;
+    padding: 6px 18px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-raised);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+  }
+
+  @media (max-height: 420px) {
+    .bar {
+      min-height: 28px;
+      padding-block: 4px;
+    }
+  }
+}

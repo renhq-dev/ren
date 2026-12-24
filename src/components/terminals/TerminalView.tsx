@@ -42,6 +42,7 @@ import { Button } from "../ui/Button";
 import { DialogHeader } from "../ui/DialogHeader";
 import { DiagnosticBlock, NoticeDismiss } from "../ui/Callout";
 import { EditorialCompactCard } from "../ui/EditorialCard";
+import { ShortcutHint } from "../ui/Kbd";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
@@ -699,7 +700,7 @@ export default function TerminalView(props: TerminalViewProps) {
               class={split.rail}
               inert={props.railCollapsed}
             >
-              <div class={`${split.railHeader} ${styles.railHeader}`}>
+              <div class={split.railHeader}>
                 <h2 class={`${split.railTitle} ${styles.railTitle}`}>Terminals</h2>
                 {createButton("ghost")}
               </div>
@@ -834,9 +835,7 @@ export default function TerminalView(props: TerminalViewProps) {
                   <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
                   <span class={rows.rowLabel}>Rename</span>
                 </span>
-                <span class={rows.rowMeta}>
-                  <span class={`${rows.rowMetaText} ${styles.menuHint}`}>F2</span>
-                </span>
+                <ShortcutHint variant="caps" keys={["F2"]} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -849,10 +848,10 @@ export default function TerminalView(props: TerminalViewProps) {
               >
                 <span class={rows.rowLeft}>
                   <Square
-                    size={15}
+                    size={12}
                     fill="currentColor"
                     strokeWidth={0}
-                    class={`${styles.menuStopIcon} ${confirming() ? "" : rows.rowIcon}`}
+                    class={confirming() ? undefined : rows.rowIcon}
                     aria-hidden="true"
                   />
                   <span class={rows.rowLabel}>

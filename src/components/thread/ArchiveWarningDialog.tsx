@@ -19,6 +19,7 @@ import { Callout } from "../ui/Callout";
 import { Dialog } from "../ui/Dialog";
 import { DialogFooter } from "../ui/DialogFooter";
 import { DialogHeader } from "../ui/DialogHeader";
+import { DiffCounts } from "../ui/DiffCounts";
 import { ErrorBanner } from "../ui/States";
 import styles from "./ArchiveWarningDialog.module.css";
 
@@ -67,10 +68,7 @@ function WarningLine(props: { line: ArchiveWarningLine }) {
         </Show>
       </span>
       <Show when={hasDiff()}>
-        <span class={styles.diffStat}>
-          <span class={styles.diffAdd}>+{additions() ?? 0}</span>
-          <span class={styles.diffDel}>−{deletions() ?? 0}</span>
-        </span>
+        <DiffCounts added={additions() ?? 0} removed={deletions() ?? 0} class={styles.diffStat} />
       </Show>
     </li>
   );

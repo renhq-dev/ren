@@ -26,11 +26,12 @@ import { formatFullTimestamp, formatRelativeTime } from "../../lib/timeline/turn
 import { BaseButton } from "../ui/BaseButton";
 import { CopyIcon } from "../ui/CopyIcon";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
+import { DiffCounts } from "../ui/DiffCounts";
 import { Pill } from "../ui/Pill";
 import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
-import { DiffCounts, FileDiff } from "./FileDiff";
+import { FileDiff } from "./FileDiff";
 import type { GitViewProps } from "./GitView";
 import {
   createRailReturn,
@@ -201,10 +202,10 @@ function CommitTime(props: { commit: GitCommit }) {
   );
 }
 
-function Unpushed(props: { commit: GitCommit }) {
+function Unpushed(props: { commit: GitCommit; class?: string }) {
   return (
     <Show when={!props.commit.isOnRemote}>
-      <Pill size="sm" tone="neutral" class={styles.unpushedBadge}>
+      <Pill size="sm" tone="neutral" class={props.class}>
         Not pushed
       </Pill>
     </Show>
@@ -216,17 +217,15 @@ function CommitBanner(props: { commit: GitCommit }) {
 
   return (
     <div class={styles.banner}>
-      <p class={styles.bannerSubject} data-selectable="true">
+      <p class={styles.commitSubject} data-selectable="true">
         {props.commit.subject || "No message"}
       </p>
       <div class={styles.bannerMeta}>
         <ShaButton commit={props.commit} />
         <span class={styles.author}>{props.commit.authorName}</span>
         <CommitTime commit={props.commit} />
-        <DiffCounts additions={totals().additions} deletions={totals().deletions} />
-        <Show when={!props.commit.isOnRemote}>
-          <span class={styles.unpushed}>Not pushed</span>
-        </Show>
+        <DiffCounts added={totals().additions} removed={totals().deletions} hideZero />
+        <Unpushed commit={props.commit} />
       </div>
     </div>
   );
@@ -236,12 +235,12 @@ function CommitSummary(props: { commit: GitCommit }) {
   const totals = createMemo(() => summarizeDiffFiles(props.commit.files));
   return (
     <div class={styles.summary}>
-      <p class={styles.summarySubject} data-selectable="true">
+      <p class={styles.commitSubject} data-selectable="true">
         {props.commit.subject || "No message"}
       </p>
       <div class={styles.summaryMeta}>
         <span>{`${formatFileCount(props.commit.files.length)} changed`}</span>
-        <DiffCounts additions={totals().additions} deletions={totals().deletions} />
+        <DiffCounts added={totals().additions} removed={totals().deletions} hideZero />
       </div>
     </div>
   );
@@ -296,7 +295,7 @@ function CommitTitle(props: { state: CommitsState }) {
             >
               {fileTitle()}
             </Show>
-            <Unpushed commit={commit()} />
+            <Unpushed commit={commit()} class={styles.unpushedBadge} />
           </span>
         </Show>
       )}

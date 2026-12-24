@@ -11,6 +11,7 @@ import { AccountTag } from "../ui/AccountTag";
 import { ApiKeyForm } from "../ui/ApiKeyForm";
 import { Button } from "../ui/Button";
 import { EditorialCompactCard } from "../ui/EditorialCard";
+import { ErrorBanner } from "../ui/States";
 import styles from "./OutOfQuotaCard.module.css";
 
 interface OutOfQuotaCardProps {
@@ -132,13 +133,7 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
         meta={meta()}
         actions={actions()}
       >
-        <Show when={props.error}>
-          {(message) => (
-            <p class={styles.error} role="alert" data-selectable="true">
-              {message()}
-            </p>
-          )}
-        </Show>
+        <ErrorBanner message={props.error} />
         <Show when={!unsupportedModel() && !props.hasKey}>
           <ApiKeyForm
             variant={props.card.harness}

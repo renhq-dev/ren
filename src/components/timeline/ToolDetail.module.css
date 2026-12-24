@@ -1,5 +1,6 @@
 .detail {
   composes: thin from "../../styles/scroll.module.css";
+  composes: focusRegion from "../../styles/scroll.module.css";
   max-height: 260px;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
@@ -38,6 +39,7 @@
 .empty {
   padding: var(--pad-compact-y) var(--pad-compact-x);
   font-family: var(--font-sans);
+  letter-spacing: var(--text-sm-tracking);
   color: var(--text-muted);
 }
 
@@ -63,5 +65,10 @@
   padding-left: var(--pad-compact-x);
   text-indent: 0;
   font-family: var(--font-sans);
+  letter-spacing: var(--text-sm-tracking);
   color: var(--text-muted);
+}
+
+.line[data-kind="gap"] {
+  font-variant-numeric: tabular-nums;
 }

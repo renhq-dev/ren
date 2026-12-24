@@ -95,19 +95,7 @@
 }
 
 .diffStat {
-  display: inline-flex;
   align-self: start;
-  gap: var(--gap-inline);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.diffAdd {
-  color: var(--diff-add);
-}
-
-.diffDel {
-  color: var(--diff-del-text);
 }
 
 .error {

@@ -1,5 +1,16 @@
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+  type Accessor,
+} from "solid-js";
+import { attachScrollFade, type ScrollFadeHandle } from "../motion/scrollFade";
+
 const VIRTUAL_LINE_THRESHOLD = 1000;
-export const VIRTUAL_LINE_SLACK_COLS = 4;
+const VIRTUAL_LINE_SLACK_COLS = 4;
 export const LINE_HEIGHT_PX = 20;
 export const DIFF_META_HEIGHT_PX = 26;
 export const VIRTUAL_OVERSCAN_LINES = 40;
@@ -115,4 +126,99 @@ export function lineColumns(text: string, tabSize = 4, startCol = 0): number {
     }
   }
   return col;
+}
+
+export function createVirtualLineScroller<T>(options: {
+  items: Accessor<readonly T[]>;
+  rowHeight?: (item: T) => number;
+  paddingTop: number;
+  lineCols?: (item: T) => number;
+}) {
+  const [scrollTop, setScrollTop] = createSignal(0);
+  const [viewportHeight, setViewportHeight] = createSignal(0);
+  let scrollerEl: HTMLDivElement | undefined;
+  let fadeHandle: ScrollFadeHandle | null = null;
+
+  const rowOffsets = createMemo(() => {
+    const list = options.items();
+    if (!shouldVirtualizeLines(list.length)) return null;
+    const measure = options.rowHeight;
+    return buildRowOffsets(list.map((item) => (measure ? measure(item) : LINE_HEIGHT_PX)));
+  });
+  const virtualized = createMemo(() => rowOffsets() !== null);
+  const window = createMemo(() => {
+    const offsets = rowOffsets();
+    if (!offsets) return null;
+    return computeVirtualWindow({
+      offsets,
+      scrollTop: Math.max(0, scrollTop() - options.paddingTop),
+      viewportHeight: viewportHeight(),
+    });
+  });
+  const visibleItems = createMemo(() => {
+    const win = window();
+    const list = options.items();
+    return win ? list.slice(win.start, win.end) : list;
+  });
+  const maxCols = createMemo(() => {
+    if (!virtualized() || !options.lineCols) return 0;
+    let max = 0;
+    for (const item of options.items()) {
+      const cols = options.lineCols(item);
+      if (cols > max) max = cols;
+    }
+    return max > 0 ? max + VIRTUAL_LINE_SLACK_COLS : 0;
+  });
+
+  onMount(() => {
+    if (!scrollerEl) return;
+    const fade = attachScrollFade(scrollerEl, { observeMutations: false });
+    fadeHandle = fade;
+    onCleanup(() => {
+      fadeHandle = null;
+      fade.stop();
+    });
+  });
+
+  createEffect(on(options.items, () => fadeHandle?.update(), { defer: true }));
+
+  createEffect(() => {
+    if (!virtualized() || !scrollerEl) return;
+    const el = scrollerEl;
+    setViewportHeight(el.clientHeight);
+    setScrollTop(el.scrollTop);
+    const onScroll = () => setScrollTop(el.scrollTop);
+    el.addEventListener("scroll", onScroll, { passive: true });
+    const ro = new ResizeObserver(() => setViewportHeight(el.clientHeight));
+    ro.observe(el);
+    onCleanup(() => {
+      el.removeEventListener("scroll", onScroll);
+      ro.disconnect();
+    });
+  });
+
+  return {
+    ref: (el: HTMLDivElement) => {
+      scrollerEl = el;
+    },
+    element: () => scrollerEl,
+    virtualized,
+    window,
+    visibleItems,
+    maxCols,
+    viewportHeight,
+    setViewportHeight,
+    setScrollTop,
+    resetScroll: () => {
+      if (scrollerEl) {
+        scrollerEl.scrollTop = 0;
+        scrollerEl.scrollLeft = 0;
+      }
+      setScrollTop(0);
+    },
+    scrollTo: (top: number) => {
+      if (scrollerEl) scrollerEl.scrollTop = top;
+      setScrollTop(top);
+    },
+  };
 }

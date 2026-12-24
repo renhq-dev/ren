@@ -66,45 +66,19 @@
 }
 
 .column {
-  max-width: var(--column-max-w);
-  margin: 0 auto;
-  transition: opacity var(--dur-press) var(--ease-out);
+  composes: column from "../timeline/TranscriptColumn.module.css";
 }
 
 .columnHidden {
-  opacity: 0;
-  transition: none;
+  composes: columnHidden from "../timeline/TranscriptColumn.module.css";
 }
 
 .columnReady {
-  opacity: 1;
-  transition-delay: 0ms;
+  composes: columnReady from "../timeline/TranscriptColumn.module.css";
 }
 
 .column > :last-child {
   margin-bottom: 0;
-}
-
-.column
-  > :not([data-chapter], [data-user-message], [data-steps-group]):has(
-    + :is([data-steps-group], [data-working-status])
-  ) {
-  margin-bottom: var(--turn-attach-gap);
-}
-
-.column > [data-steps-group]:has(+ :is([data-steps-group], [data-working-status])) {
-  margin-bottom: var(--space-1);
-}
-
-.column > [data-steps-group] + [data-working-status] {
-  --status-row-h: 20px;
-}
-
-@media (max-width: 767px) {
-  .column > [data-steps-group]:has(+ [data-steps-group]),
-  .column > [data-steps-group]:has(+ [data-working-status] [role="button"]) {
-    margin-bottom: var(--space-6);
-  }
 }
 
 .bodyAnchored {
@@ -116,15 +90,11 @@
 }
 
 .loadOlderRow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  composes: loadOlderRow from "../timeline/TranscriptColumn.module.css";
 }
 
 .loadOlderError {
-  width: 100%;
+  composes: loadOlderError from "../timeline/TranscriptColumn.module.css";
 }
 
 .placeholder {

@@ -47,6 +47,27 @@ function errorLayoutForDims(
   return "full";
 }
 
+function ImageRetryTile(props: { retrying: boolean; bordered?: boolean; onRetry: () => void }) {
+  return (
+    <BaseButton
+      class={`${styles.imageRetryTile} ${props.bordered ? styles.imageRetryTileBordered : ""}`}
+      disabled={props.retrying}
+      aria-busy={props.retrying || undefined}
+      aria-label="Retry loading image"
+      data-tooltip="Couldn't load image"
+      data-tooltip-detail="Click to retry"
+      onClick={() => props.onRetry()}
+    >
+      <Show
+        when={props.retrying}
+        fallback={<ImageOff size={16} strokeWidth={1.85} aria-hidden="true" />}
+      >
+        <Spinner size={14} inheritColor />
+      </Show>
+    </BaseButton>
+  );
+}
+
 export function StandaloneImage(props: {
   src: string;
   alt: string;
@@ -178,22 +199,7 @@ export function StandaloneImage(props: {
             </div>
           }
         >
-          <BaseButton
-            class={styles.imageErrorTile}
-            disabled={isManualRetrying()}
-            aria-busy={isManualRetrying() || undefined}
-            aria-label="Retry loading image"
-            data-tooltip="Couldn't load image"
-            data-tooltip-detail="Click to retry"
-            onClick={() => image.retry()}
-          >
-            <Show
-              when={isManualRetrying()}
-              fallback={<ImageOff size={16} strokeWidth={1.85} aria-hidden="true" />}
-            >
-              <Spinner size={14} inheritColor />
-            </Show>
-          </BaseButton>
+          <ImageRetryTile retrying={isManualRetrying()} bordered onRetry={() => image.retry()} />
         </Show>
       </Show>
     </div>
@@ -256,22 +262,7 @@ export function UserImage(props: {
         </div>
       </Show>
       <Show when={isError()}>
-        <BaseButton
-          class={styles.userImgRetry}
-          disabled={isManualRetrying()}
-          aria-busy={isManualRetrying() || undefined}
-          aria-label="Retry loading image"
-          data-tooltip="Couldn't load image"
-          data-tooltip-detail="Click to retry"
-          onClick={() => image.retry()}
-        >
-          <Show
-            when={isManualRetrying()}
-            fallback={<ImageOff size={16} strokeWidth={1.85} aria-hidden="true" />}
-          >
-            <Spinner size={14} inheritColor />
-          </Show>
-        </BaseButton>
+        <ImageRetryTile retrying={isManualRetrying()} onRetry={() => image.retry()} />
       </Show>
     </div>
   );

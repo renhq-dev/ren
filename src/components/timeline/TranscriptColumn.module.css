@@ -1,0 +1,59 @@
+@layer primitives {
+  .column {
+    max-width: var(--column-max-w);
+    margin: 0 auto;
+    transition: opacity var(--dur-press) var(--ease-out);
+  }
+
+  .column
+    > :not([data-chapter], [data-user-message], [data-steps-group]):has(
+      + :is([data-steps-group], [data-working-status])
+    ) {
+    margin-bottom: var(--turn-attach-gap);
+  }
+
+  .column > [data-steps-group]:has(+ :is([data-steps-group], [data-working-status])) {
+    margin-bottom: var(--space-1);
+  }
+
+  .column > [data-steps-group] + [data-working-status] {
+    --status-row-h: 20px;
+  }
+
+  .columnHidden {
+    opacity: 0;
+    transition: none;
+  }
+
+  .columnReady {
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+
+  .loadOlderRow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    margin-bottom: var(--space-4);
+  }
+
+  .loadOlderError {
+    width: 100%;
+  }
+
+  @media (max-width: 767px) {
+    .column > [data-steps-group]:has(+ [data-steps-group]),
+    .column > [data-steps-group]:has(+ [data-working-status] [role="button"]) {
+      margin-bottom: var(--space-6);
+    }
+
+    .column > [data-steps-group] + [data-working-status] {
+      padding-bottom: calc(var(--space-6) - var(--space-1));
+    }
+
+    .column > [data-steps-group] + [data-working-status]:has([role="button"]) {
+      padding-bottom: 0;
+    }
+  }
+}

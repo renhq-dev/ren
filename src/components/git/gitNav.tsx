@@ -3,8 +3,9 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";
 import { splitFilePath } from "../../lib/git/locationDiff";
+import { DiffCounts } from "../ui/DiffCounts";
 import { FileName } from "../ui/FileName";
-import { DiffCounts } from "./FileDiff";
+import split from "../ui/SplitDialog.module.css";
 import styles from "./GitView.module.css";
 
 interface RailKeys {
@@ -117,7 +118,7 @@ export function RailRow(props: {
       aria-selected={props.selected}
       tabIndex={props.tabbable ? 0 : -1}
       data-key={props.itemKey}
-      class={`${styles.row} ${props.selected ? styles.rowActive : ""}`}
+      class={`${split.railRow} ${split.railRowTall} ${props.selected ? split.railRowActive : ""} ${styles.row}`}
       data-tooltip={props.tooltip}
       data-tooltip-overflow={props.tooltipOverflow ? "true" : undefined}
       onClick={(e) => props.onSelect(e)}
@@ -163,7 +164,7 @@ export function FileRow(props: {
       secondary={parts().dir ? parts().dir.replace(/\/$/, "") : undefined}
       end={
         props.additions > 0 || props.deletions > 0 ? (
-          <DiffCounts additions={props.additions} deletions={props.deletions} />
+          <DiffCounts added={props.additions} removed={props.deletions} hideZero />
         ) : (
           <Show when={props.tag}>{(tag) => <span class={styles.tag}>{tag()}</span>}</Show>
         )
@@ -186,6 +187,7 @@ export function FileTitle(props: {
       <span
         class={styles.filePath}
         data-tooltip={props.oldPath ? `${props.oldPath} → ${props.path}` : props.path}
+        data-tooltip-overflow={!props.oldPath ? "true" : undefined}
       >
         <Show when={parts().dir}>{(dir) => <span class={styles.fileDir}>{dir()}</span>}</Show>
         <FileName class={styles.fileName} name={parts().name} />
@@ -197,7 +199,7 @@ export function FileTitle(props: {
             <Show when={props.tag}>{(tag) => <span class={styles.tag}>{tag()}</span>}</Show>
           }
         >
-          <DiffCounts additions={props.additions} deletions={props.deletions} />
+          <DiffCounts added={props.additions} removed={props.deletions} hideZero />
         </Show>
       </span>
     </span>

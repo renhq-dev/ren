@@ -195,7 +195,7 @@ export function TerminalDialog(props: TerminalDialogProps) {
     >
       <div class={`${split.headers} ${railCollapsed() ? styles.splitCollapsed : ""}`}>
         <Show when={!railCollapsed()}>
-          <div class={`${split.railHeader} ${styles.railHeader}`}>
+          <div class={split.railHeader}>
             <h2 class={`${split.railTitle} ${styles.railTitle}`}>Terminals</h2>
           </div>
         </Show>

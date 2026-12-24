@@ -13,6 +13,7 @@ import { isImageEntry, type DirectoryEntry } from "../../lib/media/directoryPrev
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { FileName } from "../ui/FileName";
+import split from "../ui/SplitDialog.module.css";
 import { MessagePane } from "../ui/States";
 import styles from "./DirectoryView.module.css";
 
@@ -36,7 +37,7 @@ function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
   return (
     <button
       type="button"
-      class={`${styles.row} ${directory() ? styles.directory : ""}`}
+      class={`${split.railRow} ${styles.row} ${directory() ? styles.directory : ""}`}
       data-entry={props.entry.name}
       data-tooltip={props.entry.name}
       data-tooltip-overflow="true"

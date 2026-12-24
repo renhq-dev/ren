@@ -121,7 +121,8 @@
   justify-content: center;
 }
 
-.userImgRetry {
+.imageRetryTile {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -140,7 +141,13 @@
     color var(--dur-press) ease;
 }
 
-.userImgRetry:is(:disabled, [aria-disabled="true"]) {
+.imageRetryTileBordered {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+}
+
+.imageRetryTile:is(:disabled, [aria-disabled="true"]) {
   cursor: default;
 }
 
@@ -149,22 +156,36 @@
     outline-color: var(--media-ring-hover);
   }
 
-  .userImgRetry:hover:not(:disabled, [aria-disabled="true"]) {
+  .imageRetryTile:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
     color: var(--text-primary);
   }
 }
 
-.userImgRetry:active:not(:disabled, [aria-disabled="true"]) {
+.imageRetryTile:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
 }
 
 .userImg:focus-visible,
-.userImgRetry:focus-visible {
+.imageRetryTile:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
+}
+
+@media (max-width: 767px) {
+  .standaloneFrame[data-image-state="error"][data-sized="true"]:not(.containFrame):has(
+      .imageRetryTile
+    ) {
+    overflow: visible;
+  }
+
+  .imageRetryTile::before {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+  }
 }
 
 .userFiles {
@@ -358,47 +379,6 @@
   white-space: nowrap;
 }
 
-.imageErrorTile {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  corner-shape: var(--corner-shape, round);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color var(--dur-press) ease,
-    color var(--dur-press) ease;
-}
-
-.imageErrorTile:is(:disabled, [aria-disabled="true"]) {
-  cursor: default;
-}
-
-@media (any-hover: hover) {
-  .imageErrorTile:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-  }
-}
-
-.imageErrorTile:active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--bg-active);
-  color: var(--text-primary);
-  transition-duration: var(--dur-press-in);
-}
-
-.imageErrorTile:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
 .imageErrorIcon {
   display: inline-flex;
   align-items: center;
@@ -542,7 +522,7 @@ button.rule:focus-visible .ruleLabel {
 }
 
 .ruleFromIcon {
-  color: color-mix(in srgb, var(--text-muted) 68%, transparent);
+  color: var(--text-placeholder);
 }
 
 .ruleSwitch {
@@ -593,7 +573,7 @@ button.rule:focus-visible .ruleLabel {
 
 .ruleArrow {
   flex-shrink: 0;
-  color: color-mix(in srgb, var(--text-muted) 65%, transparent);
+  color: var(--text-placeholder);
 }
 
 .ruleLabel:not(.ruleSwitch) > .ruleText + .ruleIcon {
@@ -661,6 +641,7 @@ button.rule:focus-visible .ruleLabel {
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
@@ -681,26 +662,35 @@ button.rule:focus-visible .ruleLabel {
 }
 
 .noticeIcon {
+  composes: firstLineIcon from "../../styles/layout.module.css";
   grid-column: 1;
   grid-row: 1;
-  align-self: start;
   width: 15px;
-  height: 1lh;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   color: var(--text-muted);
 }
 
-.noticeText {
-  grid-column: 2;
+.noticeGlyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.noticeBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .noticeCoded {
-  grid-template-columns: 15px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+}
+
+.noticeText {
+  grid-column: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .noticeCoded .noticeText,
@@ -709,7 +699,7 @@ button.rule:focus-visible .ruleLabel {
 }
 
 .noticeCode {
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 1;
   color: var(--text-muted);
   font-family: var(--font-mono);
@@ -718,7 +708,7 @@ button.rule:focus-visible .ruleLabel {
 }
 
 .noticeDetail {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   min-width: 0;
   color: var(--text-secondary);
   white-space: pre-wrap;
@@ -735,52 +725,14 @@ button.rule:focus-visible .ruleLabel {
 
 .noticeError {
   margin-bottom: var(--space-4);
+  font-size: var(--text-base);
+  line-height: var(--text-base-leading);
+  letter-spacing: var(--text-base-tracking);
   contain: layout style;
 }
 
-.noticeErrorIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.noticeErrorBody {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.noticeErrorCoded {
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: var(--space-2);
-}
-
-.noticeErrorText {
-  grid-column: 1;
-  min-width: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.noticeErrorCoded .noticeErrorText,
-.noticeErrorCode {
-  align-self: baseline;
-}
-
-.noticeErrorCode {
-  grid-column: 2;
-  grid-row: 1;
+.noticeError .noticeCode {
   color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  letter-spacing: 0;
-}
-
-.noticeErrorDetail {
-  grid-column: 1 / -1;
-  min-width: 0;
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .videoFigure {

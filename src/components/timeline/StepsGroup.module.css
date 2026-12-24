@@ -81,6 +81,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 .groupRunning {
@@ -88,6 +89,7 @@
   align-items: center;
   flex-shrink: 0;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .groupComma {
@@ -228,7 +230,7 @@
 }
 
 .statusSlotCanceled {
-  color: color-mix(in srgb, var(--text-muted) 55%, transparent);
+  color: var(--text-placeholder);
 }
 
 .stepBtn .stepContent {
@@ -344,14 +346,6 @@
   color: var(--danger-text);
 }
 
-.removed {
-  color: var(--diff-del);
-}
-
-.added {
-  color: var(--diff-add);
-}
-
 .stepChevron {
   height: 1lh;
   align-self: start;
@@ -374,7 +368,7 @@
   }
 
   .stepBtn:hover .statusSlotCanceled {
-    color: color-mix(in srgb, var(--text-primary) 55%, transparent);
+    color: var(--text-muted);
   }
 }
 
@@ -395,7 +389,7 @@
 }
 
 .stepBtn:focus-visible .statusSlotCanceled {
-  color: color-mix(in srgb, var(--text-primary) 55%, transparent);
+  color: var(--text-muted);
 }
 
 .stepBtn:active:not(:disabled) {
@@ -417,7 +411,7 @@
 }
 
 .stepBtn:active:not(:disabled) .statusSlotCanceled {
-  color: color-mix(in srgb, var(--text-primary) 55%, transparent);
+  color: var(--text-muted);
   transition-duration: var(--dur-press-in);
 }
 
@@ -451,14 +445,14 @@
     justify-content: start;
   }
 
-  .singleStepBtn {
-    min-height: 20px;
-  }
-
-  .singleStepBtn::before {
+  .stepBtn::before {
     content: "";
     position: absolute;
-    inset: -12px -4px;
+    inset: min(0px, calc(50% - 22px)) -4px;
+  }
+
+  .singleStepBtn {
+    min-height: 20px;
   }
 
   .stepBtn:focus-visible {

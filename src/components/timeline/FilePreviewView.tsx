@@ -6,7 +6,6 @@ import {
   Match,
   on,
   onCleanup,
-  onMount,
   Show,
   Switch,
   untrack,
@@ -54,15 +53,11 @@ import {
 } from "../../lib/timeline/highlight";
 import { fileBaseName, fileDirName, isVideoPath } from "../../lib/links";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
-import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
 import {
   computeLineRangeScrollTop,
-  computeVirtualWindow,
-  buildRowOffsets,
+  createVirtualLineScroller,
   LINE_HEIGHT_PX,
   lineColumns,
-  shouldVirtualizeLines,
-  VIRTUAL_LINE_SLACK_COLS,
 } from "../../lib/timeline/virtualLines";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import code from "./CodeBlock.module.css";
@@ -156,86 +151,31 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
   });
   const truncated = () => view().end - view().start < lineCount();
   const digits = () => String(view().end).length;
-  const rowOffsets = createMemo(() => {
-    const list = shownLines();
-    return shouldVirtualizeLines(list.length)
-      ? buildRowOffsets(list.map(() => LINE_HEIGHT_PX))
-      : null;
-  });
-  const virtualized = createMemo(() => rowOffsets() !== null);
-  const [scrollTop, setScrollTop] = createSignal(0);
-  const [viewportHeight, setViewportHeight] = createSignal(0);
-  const virtualWindow = createMemo(() => {
-    const offsets = rowOffsets();
-    if (!offsets) return null;
-    return computeVirtualWindow({
-      offsets,
-      scrollTop: Math.max(0, scrollTop() - CODE_PADDING_TOP_PX),
-      viewportHeight: viewportHeight(),
-    });
-  });
-  const renderedLines = createMemo(() => {
-    const win = virtualWindow();
-    const list = shownLines();
-    return win ? list.slice(win.start, win.end) : list;
-  });
-  const maxCols = createMemo(() => {
-    if (!virtualized()) return 0;
-    let max = 0;
-    for (const line of shownLines()) {
+  const virtual = createVirtualLineScroller({
+    items: shownLines,
+    paddingTop: CODE_PADDING_TOP_PX,
+    lineCols: (line) => {
       let col = 0;
       for (const token of line.tokens) col = lineColumns(token.text, 4, col);
-      if (col > max) max = col;
-    }
-    return max > 0 ? max + VIRTUAL_LINE_SLACK_COLS : 0;
-  });
-  let scroller: HTMLDivElement | undefined;
-  let fadeHandle: ScrollFadeHandle | null = null;
-
-  onMount(() => {
-    if (!scroller) return;
-    const fade = attachScrollFade(scroller, { observeMutations: false });
-    fadeHandle = fade;
-    onCleanup(() => {
-      fadeHandle = null;
-      fade?.stop();
-    });
-  });
-
-  createEffect(on(shownLines, () => fadeHandle?.update(), { defer: true }));
-
-  createEffect(() => {
-    if (!virtualized() || !scroller) return;
-    const el = scroller;
-    setViewportHeight(el.clientHeight);
-    setScrollTop(el.scrollTop);
-    const onScroll = () => setScrollTop(el.scrollTop);
-    el.addEventListener("scroll", onScroll, { passive: true });
-    const ro = new ResizeObserver(() => setViewportHeight(el.clientHeight));
-    ro.observe(el);
-    onCleanup(() => {
-      el.removeEventListener("scroll", onScroll);
-      ro.disconnect();
-    });
+      return col;
+    },
   });
 
   createEffect(
     on(
-      () => ({ target: viewTarget(), virtualized: virtualized() }),
+      () => ({ target: viewTarget(), virtualized: virtual.virtualized() }),
       ({ target: { identity, range: current }, virtualized: isVirt }, previous) => {
+        const scroller = virtual.element();
         if (!scroller) return;
         const fileChanged = previous !== undefined && previous.target.identity !== identity;
         if (fileChanged) scroller.scrollLeft = 0;
         if (!current) {
-          if (fileChanged) {
-            scroller.scrollTop = 0;
-            setScrollTop(0);
-          }
+          if (fileChanged) virtual.scrollTo(0);
           return;
         }
         if (isVirt) {
-          const room = scroller.clientHeight || viewportHeight();
-          if (room !== viewportHeight()) setViewportHeight(room);
+          const room = scroller.clientHeight || virtual.viewportHeight();
+          if (room !== virtual.viewportHeight()) virtual.setViewportHeight(room);
           const nextTop = computeLineRangeScrollTop({
             startLine: current.start - view().start,
             endLine: current.end - view().start,
@@ -243,8 +183,7 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
             rowHeight: LINE_HEIGHT_PX,
             paddingTop: CODE_PADDING_TOP_PX,
           });
-          scroller.scrollTop = nextTop;
-          setScrollTop(nextTop);
+          virtual.scrollTo(nextTop);
           return;
         }
         const first = scroller.querySelector<HTMLElement>(`[data-line="${current.start}"]`);
@@ -283,21 +222,21 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
         </p>
       </Show>
       <div
-        ref={(el) => (scroller = el)}
+        ref={virtual.ref}
         class={styles.scroller}
         style={{
           "--line-h": `${LINE_HEIGHT_PX}px`,
           "--gutter": `${digits()}ch`,
-          ...(virtualized() ? { "--max-cols": String(maxCols()) } : {}),
+          ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
         }}
-        data-virtualized={virtualized() ? "true" : undefined}
+        data-virtualized={virtual.virtualized() ? "true" : undefined}
         tabIndex={0}
         role="region"
         aria-label={`${fileBaseName(props.target.path)} contents`}
         data-selectable="true"
       >
         <div class={styles.code}>
-          <Show when={virtualWindow()}>
+          <Show when={virtual.window()}>
             {(win) => (
               <div
                 class={styles.spacer}
@@ -306,7 +245,7 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
               />
             )}
           </Show>
-          <For each={renderedLines()}>
+          <For each={virtual.visibleItems()}>
             {(line) => (
               <div
                 class={styles.line}
@@ -326,7 +265,7 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
               </div>
             )}
           </For>
-          <Show when={virtualWindow()}>
+          <Show when={virtual.window()}>
             {(win) => (
               <div
                 class={styles.spacer}

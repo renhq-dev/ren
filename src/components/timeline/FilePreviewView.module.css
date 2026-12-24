@@ -32,13 +32,8 @@
 }
 
 .notice {
-  flex-shrink: 0;
+  composes: bar from "./PaneSubHeader.module.css";
   margin: 0;
-  padding: 6px 18px;
-  border-bottom: 1px solid var(--border-subtle);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
@@ -47,11 +42,7 @@
   composes: body from "../../styles/scroll.module.css";
   composes: focusRegion from "../../styles/scroll.module.css";
   position: relative;
-  flex: 1;
-  min-height: 0;
   overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   touch-action: pan-y;
 }
 
@@ -96,7 +87,7 @@
 }
 
 .line[data-highlighted="true"] {
-  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  background: var(--accent-soft);
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
@@ -143,6 +134,7 @@
   max-height: 100%;
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);
-  background: var(--bg-canvas);
-  border: 1px solid var(--border-subtle);
+  outline: 1px solid var(--media-ring);
+  outline-offset: -1px;
+  background: var(--bg-media);
 }

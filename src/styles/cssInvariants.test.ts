@@ -1101,11 +1101,6 @@ const SELECTED_RAIL_TARGETS = [
     base: ".railRow",
     active: ".railRowActive",
   },
-  {
-    file: "src/components/git/GitView.module.css",
-    base: ".row",
-    active: ".rowActive",
-  },
 ] as const;
 
 const SHARED_MATERIAL_TOKENS = [
@@ -1142,8 +1137,6 @@ const ACCENT_MIX_BG_ALLOWLIST = new Set([
   "src/components/composer/Composer.module.css .inputLayered::selection",
   "src/components/design/FoundationsSection.module.css .nestInner",
   'src/components/sidebar/ThreadList.module.css .floatingPinSlot[data-drop-active="true"]',
-  'src/components/timeline/FilePreviewView.module.css .line[data-highlighted="true"]',
-  "src/components/timeline/VisualFrame.module.css .badge",
   "src/components/ui/SlashToken.module.css .slash",
   "src/styles/base.css ::highlight(ren-search)",
 ]);
@@ -1661,7 +1654,7 @@ const RIGHT_RAIL_OVERLAY_TARGETS = [
   {
     file: "src/components/terminals/TerminalDialog.module.css",
     selector: ".railRowWrap .railClose:not(.railCloseArmed)",
-    context: "",
+    context: "@media (any-hover: hover)",
   },
 ] as const;
 

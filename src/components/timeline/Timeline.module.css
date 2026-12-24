@@ -49,47 +49,28 @@
 }
 
 .column {
+  composes: column from "./TranscriptColumn.module.css";
   --timeline-pad-top: 0px;
   --timeline-clearance: 0px;
   --notice-top: 0px;
   --notice-shift: 0px;
   --setup-shift: 0px;
-  max-width: var(--column-max-w);
-  margin: 0 auto;
-  transition: opacity var(--dur-press) var(--ease-out);
+}
+
+.columnHidden {
+  composes: columnHidden from "./TranscriptColumn.module.css";
+}
+
+.columnReady {
+  composes: columnReady from "./TranscriptColumn.module.css";
 }
 
 .column > :has(+ .workingSlot) {
   margin-bottom: 0;
 }
 
-.column
-  > :not([data-chapter], [data-user-message], [data-steps-group]):has(
-    + :is([data-steps-group], [data-working-status])
-  ) {
-  margin-bottom: var(--turn-attach-gap);
-}
-
-.column > [data-steps-group]:has(+ :is([data-steps-group], [data-working-status])) {
-  margin-bottom: var(--space-1);
-}
-
-.column > [data-steps-group] + [data-working-status] {
-  --status-row-h: 20px;
-}
-
 .column > [data-user-message]:has(+ .workingSlot:not([data-slot="idle"])) {
   margin-bottom: calc(var(--space-4) - var(--turn-attach-gap));
-}
-
-.columnHidden {
-  opacity: 0;
-  transition: none;
-}
-
-.columnReady {
-  opacity: 1;
-  transition-delay: 0ms;
 }
 
 .column[data-handoff] {
@@ -124,15 +105,11 @@
 }
 
 .loadOlderRow {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 36px;
-  margin-bottom: var(--space-4);
+  composes: loadOlderRow from "./TranscriptColumn.module.css";
 }
 
 .loadOlderError {
-  width: 100%;
+  composes: loadOlderError from "./TranscriptColumn.module.css";
 }
 
 .workingSlot {
@@ -225,19 +202,6 @@
 }
 
 @media (max-width: 767px) {
-  .column > [data-steps-group]:has(+ [data-steps-group]),
-  .column > [data-steps-group]:has(+ [data-working-status] [role="button"]) {
-    margin-bottom: var(--space-6);
-  }
-
-  .column > [data-steps-group] + [data-working-status] {
-    padding-bottom: calc(var(--space-6) - var(--space-1));
-  }
-
-  .column > [data-steps-group] + [data-working-status]:has([role="button"]) {
-    padding-bottom: 0;
-  }
-
   .column > [data-steps-group] + .workingSlot[data-slot="reserve"] {
     height: calc(var(--space-6) + 20px);
   }

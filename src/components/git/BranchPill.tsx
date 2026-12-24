@@ -27,7 +27,7 @@ export function BranchPill(props: { branch: string; class?: string }) {
 
 export function GitRailHeader(props: { branch: string | null }) {
   return (
-    <div class={`${split.railHeader} ${styles.railHeader}`}>
+    <div class={split.railHeader}>
       <h2 class={`${split.railTitle} ${styles.railTitle}`}>Git</h2>
       <Show when={props.branch}>
         {(name) => <BranchPill branch={name()} class={styles.railBranch} />}

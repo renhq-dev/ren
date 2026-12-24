@@ -16,6 +16,7 @@ import {
   type WaitingTargets,
 } from "../../lib/threads/activeWork";
 import { formatElapsedSeconds } from "../../lib/timeline/turns";
+import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
@@ -101,6 +102,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
     const ms = Date.parse(iso);
     return Number.isFinite(ms) ? formatElapsedSeconds(nowMs() - ms) : null;
   };
+  const hostId = createMemo(() => hostIdFromKey(props.threadId));
   const hasThreads = createMemo(() => threads().length + harness().length > 0);
   const popupRole = createMemo(() =>
     waitingPopupRole({
@@ -149,6 +151,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       onClose={() => close()()}
       class={styles.menu}
       data-waiting-menu=""
+      data-host-id={hostId() ?? ""}
       role={popupRole()}
       aria-label="Waiting on"
     >

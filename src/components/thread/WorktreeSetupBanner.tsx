@@ -9,10 +9,12 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { createDelayedPending } from "../../lib/pending";
 import { cleanSetupLog, type WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
 import { Button } from "../ui/Button";
+import { DiagnosticBlock } from "../ui/Callout";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import { LiveDot } from "../ui/LiveDot";
+import { ErrorBanner } from "../ui/States";
 import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "./WorktreeSetupBanner.module.css";
@@ -71,6 +73,27 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
     </Keyed>
   );
 
+  const renderLog = (
+    state: () => NonNullable<ReturnType<typeof presence.value>>,
+    options: { disclosureClass: string; logClass: string },
+  ) => (
+    <Disclosure open={setup.expanded()} class={options.disclosureClass}>
+      <div
+        ref={(el) => {
+          attachScrollFade(el);
+        }}
+        id={logId}
+        class={`${styles.log} ${options.logClass}`}
+        data-selectable="true"
+      >
+        {renderCommands(() => state().commands)}
+        <Show when={state().error}>
+          {(error) => <DiagnosticBlock tone="danger">{error()}</DiagnosticBlock>}
+        </Show>
+      </div>
+    </Disclosure>
+  );
+
   return (
     <Show when={presence.value()}>
       {(state) => {
@@ -94,7 +117,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
             </Button>
           ) : undefined,
         );
-        const blockedActions = createMemo(() => (
+        const cardActions = createMemo(() => (
           <>
             <Button variant="ghost" size="sm" onClick={setup.dismiss}>
               Dismiss
@@ -106,23 +129,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
               pending={startingSlow()}
               onClick={() => void setup.rerun()}
             >
-              {state().rerunLabel ?? "Run setup"}
-            </Button>
-          </>
-        ));
-        const failedActions = createMemo(() => (
-          <>
-            <Button variant="ghost" size="sm" onClick={setup.dismiss}>
-              Dismiss
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={setup.starting()}
-              pending={startingSlow()}
-              onClick={() => void setup.rerun()}
-            >
-              {state().rerunLabel ?? "Rerun setup"}
+              {state().rerunLabel ?? (state().status === "blocked" ? "Run setup" : "Rerun setup")}
             </Button>
           </>
         ));
@@ -149,7 +156,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                     badge={blockedBadge()}
                     detail={state().detail ?? undefined}
                     meta="Commands from ren.json"
-                    actions={blockedActions()}
+                    actions={cardActions()}
                   >
                     <Show when={state().commands.length > 0}>
                       <ul class={styles.blockedCommands}>
@@ -162,13 +169,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                         </Keyed>
                       </ul>
                     </Show>
-                    <Show when={setup.rerunError()}>
-                      {(message) => (
-                        <p class={styles.cardError} role="alert" data-selectable="true">
-                          {message()}
-                        </p>
-                      )}
-                    </Show>
+                    <ErrorBanner message={setup.rerunError()} />
                   </EditorialCompactCard>
                 </div>
               </Match>
@@ -192,31 +193,14 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                     badgeTone="danger"
                     detail={state().detail ?? undefined}
                     meta={failedMeta()}
-                    actions={failedActions()}
+                    actions={cardActions()}
                   >
-                    <Show when={setup.rerunError()}>
-                      {(message) => (
-                        <p class={styles.cardError} role="alert" data-selectable="true">
-                          {message()}
-                        </p>
-                      )}
-                    </Show>
+                    <ErrorBanner message={setup.rerunError()} />
                     <Show when={expandable()}>
-                      <Disclosure open={setup.expanded()} class={styles.cardLogDisclosure}>
-                        <div
-                          ref={(el) => {
-                            attachScrollFade(el);
-                          }}
-                          id={logId}
-                          class={styles.cardLog}
-                          data-selectable="true"
-                        >
-                          {renderCommands(() => state().commands)}
-                          <Show when={state().error}>
-                            <div class={styles.logError}>{state().error}</div>
-                          </Show>
-                        </div>
-                      </Disclosure>
+                      {renderLog(state, {
+                        disclosureClass: styles.logDisclosure,
+                        logClass: styles.cardLog,
+                      })}
                     </Show>
                   </EditorialCompactCard>
                 </div>
@@ -284,29 +268,14 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                         </Button>
                       </Show>
                     </div>
-                    <Show when={setup.rerunError()}>
-                      <div class={styles.error} role="alert" data-selectable="true">
-                        {setup.rerunError()}
-                      </div>
-                    </Show>
+                    <ErrorBanner class={styles.error} message={setup.rerunError()} />
                   </div>
 
                   <div class={styles.logSlot}>
-                    <Disclosure open={setup.expanded()} class={styles.logDisclosure}>
-                      <div
-                        ref={(el) => {
-                          attachScrollFade(el);
-                        }}
-                        id={logId}
-                        class={styles.log}
-                        data-selectable="true"
-                      >
-                        {renderCommands(() => state().commands)}
-                        <Show when={state().error}>
-                          <div class={styles.logError}>{state().error}</div>
-                        </Show>
-                      </div>
-                    </Disclosure>
+                    {renderLog(state, {
+                      disclosureClass: `${styles.logDisclosure} ${styles.bannerLogDisclosure}`,
+                      logClass: styles.bannerLog,
+                    })}
                   </div>
                 </section>
               </Match>

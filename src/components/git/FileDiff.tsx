@@ -1,5 +1,4 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
-import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
+import { createEffect, createMemo, on, Show } from "solid-js";
 import {
   fileChangeTag,
   keyedDiffLines,
@@ -9,32 +8,15 @@ import {
   type LocationDiffFile,
 } from "../../lib/git/locationDiff";
 import {
-  buildRowOffsets,
-  computeVirtualWindow,
+  createVirtualLineScroller,
   DIFF_META_HEIGHT_PX,
   LINE_HEIGHT_PX,
   lineColumns,
-  shouldVirtualizeLines,
-  VIRTUAL_LINE_SLACK_COLS,
 } from "../../lib/timeline/virtualLines";
 import { DiffLines } from "../timeline/ToolDetail";
+import { DiffCounts } from "../ui/DiffCounts";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import styles from "./FileDiff.module.css";
-
-export function DiffCounts(props: { additions: number; deletions: number }) {
-  return (
-    <Show when={props.additions > 0 || props.deletions > 0}>
-      <span class={styles.counts}>
-        <Show when={props.additions > 0}>
-          <span class={styles.add}>+{props.additions}</span>
-        </Show>
-        <Show when={props.deletions > 0}>
-          <span class={styles.del}>−{props.deletions}</span>
-        </Show>
-      </span>
-    </Show>
-  );
-}
 
 const DIFF_PADDING_TOP_PX = 8;
 
@@ -51,10 +33,6 @@ interface FileDiffProps {
 }
 
 export function FileDiff(props: FileDiffProps) {
-  let bodyEl: HTMLDivElement | undefined;
-  let fadeHandle: ScrollFadeHandle | null = null;
-  const [scrollTop, setScrollTop] = createSignal(0);
-  const [viewportHeight, setViewportHeight] = createSignal(0);
   const diffKey = createMemo(() => (props.file ? (props.path ?? props.file.path) : null));
   const keyed = createMemo<{ path: string | null; lines: KeyedDiffLine[] }>(
     (previous) => {
@@ -69,39 +47,13 @@ export function FileDiff(props: FileDiffProps) {
     { path: null, lines: [] },
   );
   const lines = createMemo(() => keyed().lines.map((entry) => entry.line));
-  const rowOffsets = createMemo(() => {
-    const list = lines();
-    if (!shouldVirtualizeLines(list.length)) return null;
-    return buildRowOffsets(
-      list.map((line) =>
-        line.kind === "gap" || line.kind === "note" ? DIFF_META_HEIGHT_PX : LINE_HEIGHT_PX,
-      ),
-    );
-  });
-  const virtualized = createMemo(() => rowOffsets() !== null);
-  const virtualWindow = createMemo(() => {
-    const offsets = rowOffsets();
-    if (!offsets) return null;
-    return computeVirtualWindow({
-      offsets,
-      scrollTop: Math.max(0, scrollTop() - DIFF_PADDING_TOP_PX),
-      viewportHeight: viewportHeight(),
-    });
-  });
-  const visibleLines = createMemo(() => {
-    const win = virtualWindow();
-    const list = lines();
-    return win ? list.slice(win.start, win.end) : list;
-  });
-  const maxCols = createMemo(() => {
-    if (!virtualized()) return 0;
-    let max = 0;
-    for (const line of lines()) {
-      if (line.kind === "gap") continue;
-      const cols = lineColumns(line.text, 2, line.kind === "note" ? 0 : 2);
-      if (cols > max) max = cols;
-    }
-    return max > 0 ? max + VIRTUAL_LINE_SLACK_COLS : 0;
+  const virtual = createVirtualLineScroller({
+    items: lines,
+    paddingTop: DIFF_PADDING_TOP_PX,
+    rowHeight: (line) =>
+      line.kind === "gap" || line.kind === "note" ? DIFF_META_HEIGHT_PX : LINE_HEIGHT_PX,
+    lineCols: (line) =>
+      line.kind === "gap" ? 0 : lineColumns(line.text, 2, line.kind === "note" ? 0 : 2),
   });
   const counts = () => props.file ?? props.expected ?? { additions: 0, deletions: 0 };
   const tag = () => {
@@ -116,43 +68,10 @@ export function FileDiff(props: FileDiffProps) {
     return props.showHeader && !empty ? props.path : null;
   });
 
-  onMount(() => {
-    if (!bodyEl) return;
-    const fade = attachScrollFade(bodyEl, { observeMutations: false });
-    fadeHandle = fade;
-    onCleanup(() => {
-      fadeHandle = null;
-      fade?.stop();
-    });
-  });
-
-  createEffect(on(lines, () => fadeHandle?.update(), { defer: true }));
-
-  createEffect(() => {
-    if (!virtualized() || !bodyEl) return;
-    const el = bodyEl;
-    setViewportHeight(el.clientHeight);
-    setScrollTop(el.scrollTop);
-    const onScroll = () => setScrollTop(el.scrollTop);
-    el.addEventListener("scroll", onScroll, { passive: true });
-    const ro = new ResizeObserver(() => setViewportHeight(el.clientHeight));
-    ro.observe(el);
-    onCleanup(() => {
-      el.removeEventListener("scroll", onScroll);
-      ro.disconnect();
-    });
-  });
-
   createEffect(
     on(
       createMemo(() => props.path),
-      () => {
-        if (bodyEl) {
-          bodyEl.scrollTop = 0;
-          bodyEl.scrollLeft = 0;
-        }
-        setScrollTop(0);
-      },
+      () => virtual.resetScroll(),
       { defer: true },
     ),
   );
@@ -173,22 +92,20 @@ export function FileDiff(props: FileDiffProps) {
                 </h3>
               )}
             </Show>
-            <DiffCounts additions={counts().additions} deletions={counts().deletions} />
+            <DiffCounts added={counts().additions} removed={counts().deletions} hideZero />
             <Show when={tag()}>{(label) => <span class={styles.tag}>{label()}</span>}</Show>
           </div>
         )}
       </Show>
       <div
-        ref={(el) => {
-          bodyEl = el;
-        }}
+        ref={virtual.ref}
         class={`${styles.body} ${props.file ? "" : styles.bodyStage}`}
         style={{
           "--diff-line-h": `${LINE_HEIGHT_PX}px`,
           "--diff-meta-h": `${DIFF_META_HEIGHT_PX}px`,
-          ...(virtualized() ? { "--max-cols": String(maxCols()) } : {}),
+          ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
         }}
-        data-virtualized={virtualized() ? "true" : undefined}
+        data-virtualized={virtual.virtualized() ? "true" : undefined}
         tabIndex={0}
         role="region"
         aria-label={props.path ? `Diff for ${props.path}` : "Diff"}
@@ -216,7 +133,7 @@ export function FileDiff(props: FileDiffProps) {
         >
           {(_path) => (
             <Show
-              when={virtualWindow()}
+              when={virtual.window()}
               fallback={
                 <div class={styles.lines}>
                   <DiffLines lines={lines()} />
@@ -231,7 +148,7 @@ export function FileDiff(props: FileDiffProps) {
                     aria-hidden="true"
                   />
                   <div class={styles.rows}>
-                    <DiffLines lines={visibleLines()} />
+                    <DiffLines lines={virtual.visibleItems()} />
                   </div>
                   <div
                     class={styles.spacer}

@@ -62,14 +62,6 @@
   pointer-events: none;
 }
 
-.action:is(:disabled, [aria-disabled="true"]) {
-  opacity: 1;
-}
-
-.action:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) {
-  color: color-mix(in srgb, var(--text-muted) 45%, transparent);
-}
-
 .error {
   min-width: 0;
   overflow: hidden;

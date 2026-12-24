@@ -4,6 +4,8 @@ import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import type { KeybarState } from "../../lib/terminals/terminalKeybar";
 import { pasteKeyAction } from "../../lib/terminals/terminalPaste";
 import type { TerminalKey } from "../../lib/terminals/terminalProtocol";
+import { Button } from "../ui/Button";
+import form from "../ui/FormControls.module.css";
 import styles from "./TerminalDialog.module.css";
 
 interface TerminalKeybarProps {
@@ -143,7 +145,7 @@ function PasteField(props: PasteFieldProps) {
         ref={(el) => {
           fieldEl = el;
         }}
-        class={styles.pasteField}
+        class={`${form.input} ${styles.pasteField}`}
         rows={1}
         value={props.text}
         placeholder="Paste here"
@@ -153,23 +155,23 @@ function PasteField(props: PasteFieldProps) {
         spellcheck={false}
         onInput={(e) => props.onInput(e.currentTarget.value)}
       />
-      <button
-        type="button"
-        class={styles.key}
+      <Button
+        variant="secondary"
+        class={styles.pasteBtn}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => props.onClose()}
       >
         Cancel
-      </button>
-      <button
-        type="button"
-        class={`${styles.key} ${styles.keyPrimary}`}
+      </Button>
+      <Button
+        variant="primary"
+        class={styles.pasteBtn}
         disabled={!props.text || props.disabled}
         onMouseDown={(e) => e.preventDefault()}
         onClick={insert}
       >
         Insert
-      </button>
+      </Button>
     </div>
   );
 }

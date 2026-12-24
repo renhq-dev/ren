@@ -12,6 +12,7 @@ import LayoutPanelTop from "lucide-solid/icons/layout-panel-top";
 import { copyText } from "../../lib/platform/clipboard";
 import { openExternalUrl } from "../../lib/links";
 import { topModalPanel } from "../../lib/interaction/overlay";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { visualFrameSrc } from "../../lib/visuals/visualDocs";
 import { visualDocs, type VisualDoc } from "../../lib/visuals/visualStore";
 import {
@@ -209,7 +210,14 @@ function VisualDialogContent(props: VisualDialogContentProps) {
         closeLabel="Close visual"
         onClose={() => props.onClose()}
       />
-      <div class={styles.body} data-host-id={props.target.hostId ?? ""}>
+      <div
+        ref={(el) => {
+          const fade = attachScrollFade(el);
+          onCleanup(() => fade.stop());
+        }}
+        class={styles.body}
+        data-host-id={props.target.hostId ?? ""}
+      >
         <Switch fallback={<LoadingPane class={styles.loading} label="Loading visual" />}>
           <Match when={entry()?.visual}>
             {(visual) => <VisualShadow class={styles.shadowHost} visual={visual()} />}

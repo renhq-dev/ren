@@ -54,7 +54,7 @@
   height: 32px;
   border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape, round);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 

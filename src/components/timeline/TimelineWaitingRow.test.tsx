@@ -83,6 +83,7 @@ const task = (id: string, description: string, canStop = true): RenAgentBackgrou
 });
 
 function mount(initial: {
+  threadId?: string;
   children?: SidebarNode[];
   peers?: SidebarNode[];
   harness?: HarnessSubagentInfo[];
@@ -92,6 +93,7 @@ function mount(initial: {
   entries?: readonly Record<string, unknown>[];
   turnStartedAt?: string;
 }) {
+  const threadId = initial.threadId ?? "p";
   const [children, setChildren] = createSignal(initial.children ?? []);
   const [harness] = createSignal(initial.harness ?? []);
   const [bg, setBg] = createSignal(initial.bg ?? []);
@@ -134,7 +136,7 @@ function mount(initial: {
       <PrWatchContext.Provider value={() => prStore}>
         <Timeline
           client={activeClient}
-          threadId="p"
+          threadId={threadId}
           thread={
             {
               status: threadStatus,
@@ -144,7 +146,7 @@ function mount(initial: {
             } as RenAgent
           }
           waitingActivity={resolveWaitingActivity(node(), harness(), bg(), peers())}
-          waitingActions={{ activity, threadId: "p", peek, openSubagent }}
+          waitingActions={{ activity, threadId, peek, openSubagent }}
           connState="connected"
           bottomInset={0}
           searchOpen={false}
@@ -415,5 +417,20 @@ describe("Timeline waiting row", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("propagates data-host-id onto the portaled WaitingMenu for both local and remote threads", async () => {
+    mount({ children: [child("c1", "qa"), child("c2", "docs")] });
+    const localBtn = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
+    localBtn.click();
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+    expect(menu()!.getAttribute("data-host-id")).toBe("");
+    dispose!();
+
+    mount({ threadId: "srv_gpu:p", children: [child("c1", "qa"), child("c2", "docs")] });
+    const remoteBtn = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
+    remoteBtn.click();
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+    expect(menu()!.getAttribute("data-host-id")).toBe("srv_gpu");
   });
 });

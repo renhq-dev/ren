@@ -387,22 +387,43 @@ export function TimelineNotice(props: {
   const isError = createMemo(() => level() === "error");
   const errorIcon = createMemo(() =>
     isError() ? (
-      <span class={styles.noticeErrorIcon} role="img" aria-label={NOTICE_LABELS.error}>
+      <span class={styles.noticeGlyph} role="img" aria-label={NOTICE_LABELS.error}>
         <CircleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
       </span>
     ) : undefined,
   );
-  const errorBodyClass = createMemo(
-    () => `${styles.noticeErrorBody} ${props.code ? styles.noticeErrorCoded : ""}`,
+  const bodyClass = createMemo(
+    () => `${styles.noticeBody} ${props.code ? styles.noticeCoded : ""}`,
   );
   const tone = () => (level() === "warning" ? styles.noticeWarn : "");
+  const renderBody = () => (
+    <div class={bodyClass()}>
+      <span class={styles.noticeText} data-search-text="">
+        {props.text}
+      </span>
+      <Show when={props.code}>
+        {(code) => (
+          <span class={styles.noticeCode} data-search-text="">
+            {code()}
+          </span>
+        )}
+      </Show>
+      <Show when={props.detail}>
+        {(detail) => (
+          <span class={styles.noticeDetail} data-search-text="">
+            {detail()}
+          </span>
+        )}
+      </Show>
+    </div>
+  );
 
   return (
     <Show
       when={isError()}
       fallback={
         <div
-          class={`${styles.notice} ${tone()} ${props.code ? styles.noticeCoded : ""}`}
+          class={`${styles.notice} ${tone()}`}
           data-timeline-key={props.itemKey}
           data-selectable="true"
           data-arrive={arrival.motion()}
@@ -416,23 +437,7 @@ export function TimelineNotice(props: {
               </Match>
             </Switch>
           </span>
-          <span class={styles.noticeText} data-search-text="">
-            {props.text}
-          </span>
-          <Show when={props.code}>
-            {(code) => (
-              <span class={styles.noticeCode} data-search-text="">
-                {code()}
-              </span>
-            )}
-          </Show>
-          <Show when={props.detail}>
-            {(detail) => (
-              <span class={styles.noticeDetail} data-search-text="">
-                {detail()}
-              </span>
-            )}
-          </Show>
+          {renderBody()}
         </div>
       }
     >
@@ -447,25 +452,7 @@ export function TimelineNotice(props: {
         onAnimationEnd={arrival.settle}
         onAnimationCancel={arrival.settle}
       >
-        <div class={errorBodyClass()}>
-          <span class={styles.noticeErrorText} data-search-text="">
-            {props.text}
-          </span>
-          <Show when={props.code}>
-            {(code) => (
-              <span class={styles.noticeErrorCode} data-search-text="">
-                {code()}
-              </span>
-            )}
-          </Show>
-          <Show when={props.detail}>
-            {(detail) => (
-              <span class={styles.noticeErrorDetail} data-search-text="">
-                {detail()}
-              </span>
-            )}
-          </Show>
-        </div>
+        {renderBody()}
       </Callout>
     </Show>
   );
