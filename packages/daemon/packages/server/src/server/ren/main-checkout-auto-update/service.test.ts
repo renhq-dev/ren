@@ -15,7 +15,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { DEFAULT_GIT_PROCESS_POLICY } from "../../../utils/git-process-scheduler.js";
 import { createIsolatedGitEnv } from "../../../utils/git-test-env.js";
 import { configureGitProcessPolicy, runGitCommand } from "../../../utils/run-git-command.js";
-import { createMainCheckoutAutoUpdate, type MainCheckoutAutoUpdateOptions } from "./service.js";
+import type { AgentManagerEvent, ManagedAgent, SubscribeOptions } from "../../agent/agent-manager.js";
+import {
+  createMainCheckoutAutoUpdate,
+  subscribeMainCheckoutAutoUpdate,
+  type MainCheckoutAutoUpdateOptions,
+} from "./service.js";
 
 let template: string;
 let root: string;
@@ -538,5 +543,99 @@ describe("afterAgentIdle", () => {
     });
     expect(await service.afterAgentIdle(main)).toEqual({ status: "failed", error: failure });
     expect(onUpdated).not.toHaveBeenCalled();
+  });
+});
+
+describe("subscribeMainCheckoutAutoUpdate", () => {
+  function setupSubscriber(initialEvents: AgentManagerEvent[] = []) {
+    let listener: ((event: AgentManagerEvent) => void) | null = null;
+    let receivedOptions: SubscribeOptions | undefined;
+    const afterAgentIdle = vi.fn(async () => ({ status: "skipped" as const, reason: "up-to-date" as const }));
+    const warn = vi.fn();
+    const unsubscribeSpy = vi.fn(() => {
+      listener = null;
+    });
+    const unsubscribe = subscribeMainCheckoutAutoUpdate(
+      {
+        subscribe(callback, options) {
+          listener = callback;
+          receivedOptions = options;
+          for (const event of initialEvents) callback(event);
+          return unsubscribeSpy;
+        },
+      },
+      { afterAgentIdle },
+      { warn },
+    );
+    const emitState = (id: string, lifecycle: ManagedAgent["lifecycle"], cwd = main) => {
+      listener?.({
+        type: "agent_state",
+        agent: { id, lifecycle, cwd } as ManagedAgent,
+      });
+    };
+    const emitRemoved = (agentId: string) => {
+      listener?.({ type: "agent_removed", agentId, internal: false });
+    };
+    return { afterAgentIdle, warn, unsubscribe, unsubscribeSpy, receivedOptions, emitState, emitRemoved };
+  }
+
+  it("subscribes with includeInternal and triggers on active-to-inactive transitions and removals", () => {
+    const h = setupSubscriber();
+    expect(h.receivedOptions).toEqual({ includeInternal: true });
+
+    h.emitState("a1", "running", main);
+    expect(h.afterAgentIdle).not.toHaveBeenCalled();
+
+    h.emitState("a1", "idle", main);
+    expect(h.afterAgentIdle).toHaveBeenCalledTimes(1);
+    expect(h.afterAgentIdle).toHaveBeenLastCalledWith(main);
+
+    h.emitState("a1", "idle", main);
+    h.emitState("a1", "closed", main);
+    expect(h.afterAgentIdle).toHaveBeenCalledTimes(1);
+
+    h.emitState("a2", "initializing", main);
+    h.emitState("a2", "error", main);
+    expect(h.afterAgentIdle).toHaveBeenCalledTimes(2);
+
+    h.emitState("a3", "running", main);
+    h.emitRemoved("a3");
+    expect(h.afterAgentIdle).toHaveBeenCalledTimes(3);
+
+    h.unsubscribe();
+    expect(h.unsubscribeSpy).toHaveBeenCalledOnce();
+  });
+
+  it("triggers when a publishWhenReady agent emits idle without a prior initializing event", () => {
+    const h = setupSubscriber();
+
+    h.emitState("imported", "idle", main);
+    expect(h.afterAgentIdle).toHaveBeenCalledExactlyOnceWith(main);
+
+    h.emitState("imported", "idle", main);
+    expect(h.afterAgentIdle).toHaveBeenCalledTimes(1);
+
+    h.emitState("imported", "closed", main);
+    expect(h.afterAgentIdle).toHaveBeenCalledTimes(1);
+
+    h.emitState("imported", "idle", main);
+    expect(h.afterAgentIdle).toHaveBeenCalledTimes(2);
+
+    h.emitState("aborted", "closed", main);
+    expect(h.afterAgentIdle).toHaveBeenCalledTimes(3);
+  });
+
+  it("seeds replayed states without firing spurious triggers on subscribe", () => {
+    const h = setupSubscriber([
+      { type: "agent_state", agent: { id: "idle-1", lifecycle: "idle", cwd: main } as ManagedAgent },
+      { type: "agent_state", agent: { id: "run-1", lifecycle: "running", cwd: main } as ManagedAgent },
+    ]);
+    expect(h.afterAgentIdle).not.toHaveBeenCalled();
+
+    h.emitState("idle-1", "idle", main);
+    expect(h.afterAgentIdle).not.toHaveBeenCalled();
+
+    h.emitState("run-1", "idle", main);
+    expect(h.afterAgentIdle).toHaveBeenCalledExactlyOnceWith(main);
   });
 });

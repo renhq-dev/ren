@@ -9,7 +9,7 @@ import { withTimeout } from "../../../utils/promise-timeout.js";
 import { GitProcessScheduler } from "../../../utils/git-process-scheduler.js";
 import { createRunGitCommand, type RunGitCommand } from "../../../utils/run-git-command.js";
 import { resolveBaseRefInput } from "../../../utils/worktree-base-ref.js";
-import type { ManagedAgent } from "../../agent/agent-manager.js";
+import type { AgentManager, ManagedAgent } from "../../agent/agent-manager.js";
 import type { ProcessEnvRecord } from "../../ren-env.js";
 import type { PersistedProjectRecord } from "../../workspace-registry.js";
 import { buildBackgroundFetchEnvOverlay } from "../../workspace-git-fetch.js";
@@ -91,6 +91,8 @@ interface Attempt {
 }
 
 const skipped = (reason: SkipReason): MainCheckoutUpdate => ({ status: "skipped", reason });
+const isActiveLifecycle = (lifecycle: ManagedAgent["lifecycle"]): boolean =>
+  lifecycle === "running" || lifecycle === "initializing";
 
 async function directoryId(dir: string): Promise<string | null> {
   const stats = await stat(dir).catch(() => null);
@@ -328,5 +330,57 @@ export function createMainCheckoutAutoUpdate(
         logger.warn({ err: error, cwd }, "Starting thread without updating main checkout");
       }
     },
+  };
+}
+
+export function subscribeMainCheckoutAutoUpdate(
+  agentManager: Pick<AgentManager, "subscribe">,
+  autoUpdate: Pick<MainCheckoutAutoUpdate, "afterAgentIdle">,
+  logger: Pick<Logger, "warn">,
+): () => void {
+  const agentStateById = new Map<string, { lifecycle: ManagedAgent["lifecycle"]; cwd: string }>();
+  const trigger = (cwd: string) => {
+    void autoUpdate.afterAgentIdle(cwd).catch((error) => {
+      logger.warn({ err: error, cwd }, "Couldn't fast-forward main checkout");
+    });
+  };
+  let replaying = true;
+  const unsubscribe = agentManager.subscribe(
+    (event) => {
+      if (event.type === "agent_removed") {
+        const previous = agentStateById.get(event.agentId);
+        agentStateById.delete(event.agentId);
+        if (!replaying && previous && isActiveLifecycle(previous.lifecycle)) {
+          trigger(previous.cwd);
+        }
+        return;
+      }
+      if (event.type !== "agent_state") return;
+      const { id, lifecycle, cwd } = event.agent;
+      const previous = agentStateById.get(id);
+      if (isActiveLifecycle(lifecycle)) {
+        agentStateById.set(id, { lifecycle, cwd });
+        return;
+      }
+      if (lifecycle === "closed") {
+        agentStateById.delete(id);
+      } else {
+        agentStateById.set(id, { lifecycle, cwd });
+      }
+      if (replaying) return;
+      const wasActive = previous ? isActiveLifecycle(previous.lifecycle) : false;
+      const becameIdle = lifecycle === "idle" && previous?.lifecycle !== "idle";
+      const endedUnseen =
+        previous === undefined && (lifecycle === "closed" || lifecycle === "error");
+      if (wasActive || becameIdle || endedUnseen) {
+        trigger(previous && wasActive ? previous.cwd : cwd);
+      }
+    },
+    { includeInternal: true },
+  );
+  replaying = false;
+  return () => {
+    unsubscribe();
+    agentStateById.clear();
   };
 }
