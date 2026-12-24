@@ -239,4 +239,82 @@
   .danger:active:not(:disabled, [aria-disabled="true"]) {
     background: var(--danger-soft-active);
   }
+
+  .toneAccent,
+  .toneAccent:focus-visible {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .toneAccent.bordered,
+  .toneAccent.bordered:focus-visible {
+    border: 1px solid var(--accent-border);
+  }
+
+  .toneAccent[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+    background: var(--accent-soft-hover);
+    color: var(--accent);
+  }
+
+  .toneAccent.bordered[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+    border-color: var(--accent-border);
+  }
+
+  .toneWarn,
+  .toneWarn:focus-visible {
+    background: var(--warn-soft);
+    color: var(--warn);
+  }
+
+  .toneWarn.bordered,
+  .toneWarn.bordered:focus-visible {
+    border: 1px solid var(--warn-border);
+  }
+
+  .toneWarn[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+    background: var(--warn-soft-hover);
+    color: var(--warn);
+  }
+
+  .toneWarn.bordered[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+    border-color: var(--warn-border);
+  }
+
+  @media (any-hover: hover) {
+    .toneAccent:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--accent-soft-hover);
+      color: var(--accent);
+    }
+
+    .toneAccent.bordered:hover:not(:disabled, [aria-disabled="true"]) {
+      border-color: var(--accent-border);
+    }
+
+    .toneWarn:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--warn-soft-hover);
+      color: var(--warn);
+    }
+
+    .toneWarn.bordered:hover:not(:disabled, [aria-disabled="true"]) {
+      border-color: var(--warn-border);
+    }
+  }
+
+  .toneAccent:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--accent-soft-active);
+    color: var(--accent);
+  }
+
+  .toneAccent.bordered:active:not(:disabled, [aria-disabled="true"]) {
+    border-color: var(--accent-border);
+  }
+
+  .toneWarn:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--warn-soft-active);
+    color: var(--warn);
+  }
+
+  .toneWarn.bordered:active:not(:disabled, [aria-disabled="true"]) {
+    border-color: var(--warn-border);
+  }
 }

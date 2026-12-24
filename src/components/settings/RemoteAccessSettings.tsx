@@ -10,7 +10,7 @@ import { encodeQr, qrPath } from "../../lib/platform/qrCode";
 import type { RemoteAccessAction, RemoteAccessStatus } from "../../lib/platform/remoteAccess";
 import type { RemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
-import { CopyButton } from "../timeline/CopyButton";
+import { CopyButton } from "../ui/CopyButton";
 import { Button } from "../ui/Button";
 import { CollapseToggle } from "../ui/CollapseToggle";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";

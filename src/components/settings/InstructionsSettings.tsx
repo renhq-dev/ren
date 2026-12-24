@@ -53,7 +53,7 @@ import { InlineAction } from "../ui/InlineLink";
 import { ModelIcon } from "../ui/ModelIcon";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
-import { ArmedButton } from "./ArmedButton";
+import { ArmedButton } from "../ui/ArmedButton";
 import { glideSettingsRows } from "./settingsGlide";
 import { ErrorBanner, InlineEmpty, InlineLoading, MessagePane } from "../ui/States";
 import styles from "./InstructionsSettings.module.css";

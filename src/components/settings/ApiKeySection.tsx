@@ -27,7 +27,7 @@ import { Button } from "../ui/Button";
 import list from "../ui/SettingsList.module.css";
 import { ErrorBanner } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
-import { ArmedButton } from "./ArmedButton";
+import { ArmedButton } from "../ui/ArmedButton";
 import styles from "./ApiKeySection.module.css";
 import { ExplainerHeading } from "./ExplainerHeading";
 import { ApiKeyForm } from "../ui/ApiKeyForm";

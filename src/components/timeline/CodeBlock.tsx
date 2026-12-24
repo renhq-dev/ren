@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, Index, untrack } from "solid-js";
 import { createCodeBlockLines } from "../../lib/timeline/codeLines";
 import { loadLanguage, normalizeLanguage, type CodeToken } from "../../lib/timeline/highlight";
-import { CopyButton } from "./CopyButton";
+import { CopyButton } from "../ui/CopyButton";
 import styles from "./CodeBlock.module.css";
 
 interface CodeBlockProps {

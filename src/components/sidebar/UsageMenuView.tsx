@@ -129,9 +129,12 @@ function WindowTrack(props: { remainingPct: number; timeLeftPct: number | null }
 
 function PinToggle(props: { pinned: boolean; label: string; onToggle: () => void }) {
   return (
-    <button
-      type="button"
-      class={`${styles.pin} ${props.pinned ? styles.pinned : ""}`}
+    <Button
+      icon
+      size="xs"
+      variant="ghost"
+      tone={props.pinned ? "accent" : undefined}
+      class={styles.pin}
       aria-pressed={props.pinned}
       aria-label={`Pin ${props.label}`}
       data-tooltip={props.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
@@ -141,7 +144,7 @@ function PinToggle(props: { pinned: boolean; label: string; onToggle: () => void
       }}
     >
       <Pin size={13} strokeWidth={1.85} />
-    </button>
+    </Button>
   );
 }
 
@@ -729,7 +732,8 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     <Button
       size="xs"
       variant="ghost"
-      class={`${styles.editBtn} ${editingMenu() ? styles.editBtnActive : ""}`}
+      tone={editingMenu() ? "accent" : undefined}
+      class={styles.editBtn}
       onClick={() => props.onEditingChange(!props.editing)}
     >
       {editingMenu() ? "Done" : "Edit"}

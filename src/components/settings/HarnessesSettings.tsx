@@ -64,7 +64,7 @@ import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States"
 import { StatusDot } from "../ui/StatusDot";
 import { Switch as Toggle } from "../ui/Switch";
 import { AddAccountForm } from "./AddAccountForm";
-import { ArmedButton } from "./ArmedButton";
+import { ArmedButton } from "../ui/ArmedButton";
 import { AcpIcon } from "./AcpIcon";
 import { HarnessAccountsSection } from "./HarnessAccountsSection";
 import { glideSettingsRows, glideSplitRows } from "./settingsGlide";

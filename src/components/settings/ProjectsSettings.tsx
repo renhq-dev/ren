@@ -62,7 +62,7 @@ import { HarnessIcon } from "../ui/HarnessIcon";
 import { ModelIcon } from "../ui/ModelIcon";
 import { Select } from "../ui/Select";
 import { SectionHeader } from "../ui/SectionHeader";
-import { ArmedButton } from "./ArmedButton";
+import { ArmedButton } from "../ui/ArmedButton";
 import { glideSettingsRows } from "./settingsGlide";
 import list from "../ui/SettingsList.module.css";
 import { ErrorBanner, MessagePane, PaneAction } from "../ui/States";

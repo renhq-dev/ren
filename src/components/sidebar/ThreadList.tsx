@@ -51,6 +51,7 @@ import {
 } from "../../lib/sidebar/threadDrag";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { CollapsedSections } from "../../lib/sidebar/sidebarStore";
+import { ArmedButton } from "../ui/ArmedButton";
 import { requestNewFolder } from "../ui/FolderMenuRows";
 import { requestName } from "../ui/NameDialog";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
@@ -553,23 +554,16 @@ export function ThreadList(props: ThreadListProps) {
           </span>
         </button>
         <Show when={d().hasContent || props.nodeById.size > 0}>
-          <button
-            type="button"
-            data-arm={DRAFT_KEY}
+          <ArmedButton
+            confirm={discardConfirm}
+            armKey={DRAFT_KEY}
+            icon={<X size={13} strokeWidth={1.85} />}
+            label="Discard draft"
+            confirmLabel="Confirm discard"
+            onImmediate={d().hasContent ? undefined : () => props.onDiscardDraft?.()}
             data-drag-ignore="true"
             class={`${styles.rowAction} ${discardConfirm.isArmed() ? styles.rowActionArmed : ""}`}
-            aria-label={discardConfirm.isArmed() ? "Confirm discard" : "Discard draft"}
-            data-tooltip={discardConfirm.isArmed() ? undefined : "Discard draft"}
-            onClick={() => {
-              if (d().hasContent) discardConfirm.press();
-              else props.onDiscardDraft?.();
-            }}
-            onBlur={discardConfirm.blur}
-          >
-            <Show when={discardConfirm.isArmed()} fallback={<X size={13} strokeWidth={1.85} />}>
-              Confirm discard
-            </Show>
-          </button>
+          />
         </Show>
       </div>
     );

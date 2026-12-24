@@ -23,7 +23,7 @@ import { useDialogTrail } from "../ui/DialogTrail";
 import form from "../ui/FormControls.module.css";
 import list from "../ui/SettingsList.module.css";
 import { HarnessFields } from "./HarnessFields";
-import { ArmedButton } from "./ArmedButton";
+import { ArmedButton } from "../ui/ArmedButton";
 import { ModelField } from "./ModelField";
 import { Select } from "../ui/Select";
 import { Switch } from "../ui/Switch";

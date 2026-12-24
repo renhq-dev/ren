@@ -156,24 +156,6 @@
   --button-pad-x: 10px;
 }
 
-.editBtnActive {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-@media (any-hover: hover) {
-  .editBtnActive:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--accent-soft-hover);
-    color: var(--accent);
-  }
-}
-
-.editBtnActive:active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--accent-soft-active);
-  color: var(--accent);
-  transition-duration: var(--dur-press-in);
-}
-
 button.refresh:is(:disabled, [aria-disabled="true"]) {
   opacity: 1;
 }
@@ -414,7 +396,15 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   flex-shrink: 0;
 }
 
-.pin,
+.pin {
+  width: 24px;
+  height: 24px;
+}
+
+.pin:not([data-tone]) {
+  color: var(--text-muted);
+}
+
 .hide {
   position: relative;
   flex-shrink: 0;
@@ -431,38 +421,28 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
     opacity var(--dur-press) var(--ease-out);
 }
 
-.pinned {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
 .hideActive {
   color: var(--text-secondary);
 }
 
 @media (any-hover: hover) {
-  .pin:hover:not(:disabled, [aria-disabled="true"]),
+  .pin:not([data-tone]):hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--text-primary);
+  }
+
   .hide:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
     color: var(--text-primary);
   }
-
-  .pinned:hover:not(:disabled, [aria-disabled="true"]) {
-    background: var(--accent-soft-hover);
-    color: var(--accent);
-  }
 }
 
-.pin:active:not(:disabled, [aria-disabled="true"]),
+.pin:not([data-tone]):active:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text-primary);
+}
+
 .hide:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   color: var(--text-primary);
-  transition-duration: var(--dur-press-in);
-}
-
-.pinned:active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--accent-soft-active);
-  color: var(--accent);
   transition-duration: var(--dur-press-in);
 }
 
@@ -475,7 +455,6 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
     gap: var(--space-5);
   }
 
-  .pin::before,
   .hide::before {
     content: "";
     position: absolute;

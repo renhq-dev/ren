@@ -7,7 +7,7 @@
   min-width: 0;
 }
 
-.trigger:focus-visible {
+.trigger:not([data-tone]):focus-visible {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
@@ -32,8 +32,8 @@ button.triggerModel {
   max-width: 156px;
 }
 
-button.triggerOpen:not(:disabled, [aria-disabled="true"]),
-button.trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+button.triggerOpen:not(:disabled, [aria-disabled="true"], [data-tone]),
+button.trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"], [data-tone]) {
   background: var(--bg-active);
   color: var(--text-primary);
 }

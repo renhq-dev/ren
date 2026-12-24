@@ -4,7 +4,6 @@ import { isDisabled } from "../../lib/interaction/disabled";
 import { haptic } from "../../lib/platform/platform";
 import { BaseButton } from "./BaseButton";
 import { Button } from "./Button";
-import toggle from "./EditToggle.module.css";
 import styles from "./ReorderControls.module.css";
 
 interface ReorderControlsProps {
@@ -53,7 +52,8 @@ export function EditToggle(props: { editing: boolean; size?: "xs" | "sm"; onTogg
     <Button
       size={props.size ?? "xs"}
       variant="ghost"
-      class={`${toggle.toggle} ${props.editing ? toggle.active : ""}`}
+      tone={props.editing ? "accent" : undefined}
+      class={styles.editToggle}
       onClick={() => props.onToggle()}
     >
       {props.editing ? "Done" : "Edit"}

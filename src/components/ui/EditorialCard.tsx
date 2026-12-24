@@ -1,9 +1,7 @@
 import { createMemo, createUniqueId, For, Show, type Component, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { createCopyFeedback } from "../../lib/copyFeedback";
-import { Button } from "./Button";
 import { DiagnosticBlock } from "./Callout";
-import { CopyIcon } from "./CopyIcon";
+import { CopyButton } from "./CopyButton";
 import { LiveDot } from "./LiveDot";
 import { Pill, type PillTone } from "./Pill";
 import { StatusDot, type StatusDotTone } from "./StatusDot";
@@ -241,8 +239,6 @@ export function EditorialDiagnostic(props: { children: string }) {
 }
 
 export function EditorialCommand(props: { command: string; label?: string; note?: string }) {
-  const feedback = createCopyFeedback();
-  const copied = () => feedback.isCopied(props.command);
   return (
     <div class={styles.commandBlock}>
       <Show when={props.label}>
@@ -257,16 +253,12 @@ export function EditorialCommand(props: { command: string; label?: string; note?
             <span class={styles.commandNote}>{props.note}</span>
           </Show>
         </span>
-        <Button
-          icon
-          size="xs"
-          class={styles.copy}
+        <CopyButton
+          text={props.command}
+          copyKey={props.command}
+          label="Copy"
           aria-label={`Copy ${props.command}`}
-          data-tooltip={copied() ? "Copied" : "Copy"}
-          onClick={() => void feedback.copy(props.command, props.command)}
-        >
-          <CopyIcon copied={copied()} checkClass={styles.copied} />
-        </Button>
+        />
       </div>
     </div>
   );

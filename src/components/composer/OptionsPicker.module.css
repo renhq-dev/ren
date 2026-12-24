@@ -1,57 +1,23 @@
 .trigger {
   position: relative;
-  color: var(--text-secondary);
 }
 
-.trigger:focus-visible,
-.optionButton:focus-visible {
+.trigger:not([data-tone]):focus-visible,
+.optionButton:not([data-tone]):focus-visible {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
 
-button.trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]),
-button.optionButton[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+button.trigger:not([data-tone])[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]),
+button.optionButton:not([data-tone])[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   color: var(--text-primary);
-}
-
-button.active,
-button.active:focus-visible {
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-}
-
-button.active[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
-  color: var(--accent);
 }
 
 .dot {
   position: absolute;
   top: 4px;
   right: 4px;
-}
-
-@media (any-hover: hover) {
-  .trigger:hover:not(:disabled, [aria-disabled="true"], .active),
-  .optionButton:hover:not(:disabled, [aria-disabled="true"], .active) {
-    color: var(--text-primary);
-  }
-
-  button.active:hover:not(:disabled, [aria-disabled="true"]) {
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
-    border-color: color-mix(in srgb, var(--accent) 34%, transparent);
-    color: var(--accent);
-  }
-}
-
-button.active:active:not(:disabled, [aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-  color: var(--accent);
-  transition-duration: var(--dur-press-in);
 }
 
 .list {
@@ -160,7 +126,6 @@ button.active:active:not(:disabled, [aria-disabled="true"]) {
 
 .optionButton {
   flex-shrink: 0;
-  color: var(--text-secondary);
 }
 
 .optionButtonLabeled {

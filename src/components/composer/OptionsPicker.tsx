@@ -207,9 +207,11 @@ function ToggleButton(props: {
     <Button
       type="button"
       variant={props.on ? "secondary" : "ghost"}
+      tone={props.on ? "accent" : undefined}
+      bordered={props.on}
       size="md"
       icon={!labeled()}
-      class={`${styles.optionButton} ${labeled() ? styles.optionButtonLabeled : ""} ${props.on ? styles.active : ""}`}
+      class={`${styles.optionButton} ${labeled() ? styles.optionButtonLabeled : ""}`}
       disabled={props.disabled}
       pending={props.applying}
       onClick={() => {
@@ -257,9 +259,11 @@ function SelectButton(props: {
         }}
         type="button"
         variant={choice() ? "secondary" : "ghost"}
+        tone={choice() ? "accent" : undefined}
+        bordered={Boolean(choice())}
         size="md"
         icon={!label()}
-        class={`${styles.optionButton} ${label() ? styles.optionButtonLabeled : ""} ${choice() ? styles.active : ""} ${props.open ? picker.triggerOpen : ""}`}
+        class={`${styles.optionButton} ${label() ? styles.optionButtonLabeled : ""} ${props.open ? picker.triggerOpen : ""}`}
         disabled={props.disabled}
         pending={props.applying}
         onClick={() => props.onOpenChange(!props.open)}
@@ -377,9 +381,11 @@ export function OptionsPicker(props: OptionsPickerProps) {
         }}
         type="button"
         variant={activeCount() > 0 ? "secondary" : "ghost"}
+        tone={activeCount() > 0 ? "accent" : undefined}
+        bordered={activeCount() > 0}
         size="md"
         icon
-        class={`${styles.trigger} ${activeCount() > 0 ? styles.active : ""} ${props.open ? picker.triggerOpen : ""}`}
+        class={`${styles.trigger} ${props.open ? picker.triggerOpen : ""}`}
         disabled={props.disabled}
         pending={applyingSlow()}
         onClick={() => props.onOpenChange(!props.open)}

@@ -7,7 +7,10 @@ import { Popover } from "../ui/Popover";
 import { Spinner } from "../ui/Spinner";
 import styles from "./Picker.module.css";
 
-interface PickerProps extends Pick<ButtonProps, "variant" | "icon" | "class" | "disabled"> {
+interface PickerProps extends Pick<
+  ButtonProps,
+  "variant" | "tone" | "bordered" | "icon" | "class" | "disabled"
+> {
   name: "model" | "reasoning" | "permissions";
   open: boolean;
   onOpenChange: (open: boolean) => void;

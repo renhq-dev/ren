@@ -2,6 +2,7 @@ import { Show, splitProps } from "solid-js";
 import Square from "lucide-solid/icons/square";
 import { createDelayedPending } from "../../lib/pending";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
+import armedStyles from "./ArmedButton.module.css";
 import { Spinner } from "./Spinner";
 import styles from "./StopButton.module.css";
 
@@ -20,7 +21,7 @@ export function StopButton(props: StopButtonProps) {
     <BaseButton
       aria-disabled={local.stopping || undefined}
       aria-busy={local.stopping || undefined}
-      class={`${styles.button} ${confirming() ? styles.armed : ""} ${slow() ? styles.slow : ""} ${local.class ?? ""}`}
+      class={`${armedStyles.compact} ${confirming() ? armedStyles.armed : ""} ${slow() ? styles.slow : ""} ${local.class ?? ""}`}
       {...rest}
     >
       <Show

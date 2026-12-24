@@ -4,7 +4,7 @@ import { createArmConfirm } from "../../lib/interaction/confirm";
 import { createDelayedPending } from "../../lib/pending";
 import type { SystemStore } from "../../lib/settings/systemStore";
 import { Button } from "../ui/Button";
-import { ArmedButton } from "./ArmedButton";
+import { ArmedButton } from "../ui/ArmedButton";
 import styles from "./HostSystemActions.module.css";
 import parts from "./SettingsParts.module.css";
 

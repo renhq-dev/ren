@@ -23,6 +23,7 @@ import { Keyed } from "../../lib/keyed";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { formatFullTimestamp, formatRelativeTime } from "../../lib/timeline/turns";
+import { BaseButton } from "../ui/BaseButton";
 import { CopyIcon } from "../ui/CopyIcon";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { Pill } from "../ui/Pill";
@@ -180,8 +181,7 @@ function ShaButton(props: { commit: GitCommit }) {
   const copy = createCopyFeedback();
   const copied = () => copy.isCopied("sha");
   return (
-    <button
-      type="button"
+    <BaseButton
       class={styles.sha}
       aria-label={copied() ? "Copied commit SHA" : `Copy commit SHA ${props.commit.shortSha}`}
       data-tooltip={copied() ? "Copied" : "Copy commit SHA"}
@@ -189,7 +189,7 @@ function ShaButton(props: { commit: GitCommit }) {
     >
       <span>{props.commit.shortSha}</span>
       <CopyIcon copied={copied()} size={11} checkClass={styles.copied} />
-    </button>
+    </BaseButton>
   );
 }
 

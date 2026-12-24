@@ -6,6 +6,7 @@ import { createCopyFeedback } from "../../lib/copyFeedback";
 import { placeClippedMenu, type Place } from "../../lib/interaction/placement";
 import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { formatHomePath, openLocalPath } from "../../lib/links";
+import { BaseButton } from "./BaseButton";
 import { Button, type ButtonProps } from "./Button";
 import { CopyIcon } from "./CopyIcon";
 import rows from "./MenuRows.module.css";
@@ -17,8 +18,7 @@ export function CopyPathButton(props: { path: string }) {
   const feedback = createCopyFeedback();
   const copied = () => feedback.isCopied();
   return (
-    <button
-      type="button"
+    <BaseButton
       class={`${styles.pathButton} ${copied() ? styles.pathCopied : ""}`}
       data-tooltip={copied() ? "Copied" : props.path}
       data-tooltip-detail={copied() ? undefined : "Copy path"}
@@ -27,7 +27,7 @@ export function CopyPathButton(props: { path: string }) {
     >
       <span class={styles.pathText}>{formatHomePath(props.path)}</span>
       <CopyIcon copied={copied()} size={12} />
-    </button>
+    </BaseButton>
   );
 }
 

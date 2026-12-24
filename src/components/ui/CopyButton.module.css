@@ -1,0 +1,54 @@
+@layer primitives {
+  button.btn {
+    color: var(--text-muted);
+  }
+
+  button.btn.copied {
+    color: var(--success);
+  }
+
+  @media (any-hover: hover) {
+    button.btn:hover:not(:disabled, [aria-disabled="true"], .copied) {
+      color: var(--copy-hover-ink, var(--text-primary));
+    }
+
+    button.btn.copied:hover:not(:disabled, [aria-disabled="true"]) {
+      color: var(--success);
+    }
+  }
+
+  @media (any-hover: hover) and (min-width: 768px) {
+    button.hoverReveal {
+      position: absolute;
+      top: 0;
+      right: var(--copy-reveal-right, calc(var(--pad-row-x) - 7px));
+      bottom: 0;
+      z-index: 1;
+      margin-block: auto;
+      color: transparent;
+      pointer-events: none;
+    }
+
+    :where(*:hover, *:focus-within) > button.hoverReveal,
+    :where(*:hover, *:focus-within) > * > button.hoverReveal,
+    button.hoverReveal[data-copied="true"] {
+      color: var(--text-muted);
+      pointer-events: auto;
+    }
+
+    :where(*:hover, *:focus-within)
+      > button.hoverReveal:hover:not(:disabled, [aria-disabled="true"], .copied),
+    :where(*:hover, *:focus-within)
+      > *
+      > button.hoverReveal:hover:not(:disabled, [aria-disabled="true"], .copied) {
+      color: var(--copy-hover-ink, var(--text-primary));
+    }
+
+    button.hoverReveal.copied,
+    :where(*:hover, *:focus-within) > button.hoverReveal.copied,
+    :where(*:hover, *:focus-within) > * > button.hoverReveal.copied {
+      color: var(--success);
+      pointer-events: auto;
+    }
+  }
+}

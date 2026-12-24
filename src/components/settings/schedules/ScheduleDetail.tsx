@@ -37,7 +37,7 @@ import { DialogFooter } from "../../ui/DialogFooter";
 import { SectionHeader } from "../../ui/SectionHeader";
 import list from "../../ui/SettingsList.module.css";
 import { FailedGlyph } from "../../ui/StateGlyph";
-import { ArmedButton } from "../ArmedButton";
+import { ArmedButton } from "../../ui/ArmedButton";
 import { FactList, FactRow } from "../SettingsParts";
 import styles from "./SchedulesSettings.module.css";
 import { LinkPreview } from "../../ui/LinkPreview";

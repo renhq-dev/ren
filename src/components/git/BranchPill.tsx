@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import GitBranch from "lucide-solid/icons/git-branch";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import { BaseButton } from "../ui/BaseButton";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./BranchPill.module.css";
 
@@ -9,8 +10,7 @@ export function BranchPill(props: { branch: string; class?: string }) {
   const copy = createCopyFeedback();
   const copied = () => copy.isCopied("branch");
   return (
-    <button
-      type="button"
+    <BaseButton
       class={`${styles.branch} ${props.class ?? ""}`}
       aria-label={copied() ? "Copied branch" : `Copy branch ${props.branch}`}
       data-tooltip={copied() ? "Copied" : props.branch}
@@ -21,7 +21,7 @@ export function BranchPill(props: { branch: string; class?: string }) {
         <Check size={12} strokeWidth={2} class={styles.copied} aria-hidden="true" />
       </Show>
       <span class={styles.name}>{props.branch}</span>
-    </button>
+    </BaseButton>
   );
 }
 

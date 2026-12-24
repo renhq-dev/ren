@@ -1,15 +1,5 @@
-button.unresolved,
-button.unresolved:focus-visible {
+button.unresolved {
   max-width: none;
-  background: var(--warn-soft);
-  border-color: color-mix(in srgb, var(--warn) 30%, transparent);
-  color: var(--warn);
-}
-
-button.unresolved[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--warn) 22%, transparent);
-  border-color: color-mix(in srgb, var(--warn) 42%, transparent);
-  color: var(--warn);
 }
 
 .unresolved svg,
@@ -29,21 +19,6 @@ button.unresolved[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
 button.iconOnly[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   color: var(--text-primary);
-}
-
-@media (any-hover: hover) {
-  button.unresolved:hover:not(:disabled, [aria-disabled="true"]) {
-    background: color-mix(in srgb, var(--warn) 22%, transparent);
-    border-color: color-mix(in srgb, var(--warn) 42%, transparent);
-    color: var(--warn);
-  }
-}
-
-button.unresolved:active:not(:disabled, [aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--warn) 26%, transparent);
-  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
-  color: var(--warn);
-  transition-duration: var(--dur-press-in);
 }
 
 .note {

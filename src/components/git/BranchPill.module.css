@@ -38,13 +38,13 @@
 }
 
 @media (any-hover: hover) {
-  .branch:hover {
+  .branch:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
     color: var(--text-secondary);
   }
 }
 
-.branch:active:not(:disabled) {
+.branch:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);

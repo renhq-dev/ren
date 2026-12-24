@@ -7,11 +7,15 @@ import { ArmedButton } from "./ArmedButton";
 let host: HTMLDivElement;
 let dispose: () => void;
 let removed: string[];
+let immediates: number;
 const [acting, setActing] = createSignal(false);
+const [immediateMode, setImmediateMode] = createSignal(false);
 
 beforeEach(() => {
   removed = [];
+  immediates = 0;
   setActing(false);
+  setImmediateMode(false);
   host = document.createElement("div");
   document.body.append(host);
   dispose = render(() => {
@@ -25,7 +29,18 @@ beforeEach(() => {
         acting={id === "a" && acting()}
       />
     );
-    return [row("a"), row("b")];
+    return [
+      row("a"),
+      row("b"),
+      <ArmedButton
+        confirm={confirm}
+        armKey="draft"
+        icon={<span data-icon="x">x</span>}
+        label="Discard draft"
+        confirmLabel="Confirm discard"
+        onImmediate={immediateMode() ? () => immediates++ : undefined}
+      />,
+    ];
   }, host);
 });
 
@@ -35,7 +50,10 @@ afterEach(() => {
 });
 
 const buttons = () => [...host.querySelectorAll("button")];
-const labels = () => buttons().map((el) => el.textContent);
+const labels = () =>
+  buttons()
+    .slice(0, 2)
+    .map((el) => el.textContent);
 
 describe("ArmedButton", () => {
   it("acts on the second press, and only for the row that was armed", () => {
@@ -66,5 +84,28 @@ describe("ArmedButton", () => {
   it("keeps the confirming label while the action runs", () => {
     setActing(true);
     expect(labels()).toEqual(["Confirm a", "Remove b"]);
+  });
+
+  it("morphs compact icon mode into Confirm label, drops tooltip once armed, and supports immediate bypass", () => {
+    const compact = buttons()[2];
+    expect(compact.getAttribute("aria-label")).toBe("Discard draft");
+    expect(compact.getAttribute("data-tooltip")).toBe("Discard draft");
+    expect(compact.querySelector('[data-icon="x"]')).not.toBeNull();
+
+    compact.click();
+    expect(compact.textContent).toBe("Confirm discard");
+    expect(compact.getAttribute("aria-label")).toBe("Confirm discard");
+    expect(compact.getAttribute("data-tooltip")).toBeNull();
+    expect(compact.getAttribute("data-armed")).toBe("true");
+    expect(removed).toEqual([]);
+
+    compact.click();
+    expect(removed).toEqual(["draft"]);
+    expect(compact.getAttribute("data-tooltip")).toBe("Discard draft");
+
+    setImmediateMode(true);
+    compact.click();
+    expect(immediates).toBe(1);
+    expect(compact.getAttribute("data-armed")).toBeNull();
   });
 });

@@ -6,6 +6,10 @@
     flex-shrink: 0;
   }
 
+  .editToggle {
+    --button-pad-x: 10px;
+  }
+
   .move {
     position: relative;
     width: 24px;

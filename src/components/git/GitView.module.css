@@ -443,13 +443,13 @@
 }
 
 @media (any-hover: hover) {
-  .sha:hover {
+  .sha:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
     color: var(--text-primary);
   }
 }
 
-.sha:active:not(:disabled) {
+.sha:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);

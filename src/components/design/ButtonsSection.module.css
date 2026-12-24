@@ -1,5 +1,6 @@
 .matrix,
-.states {
+.states,
+.tonesGrid {
   display: grid;
   align-items: center;
   gap: var(--space-3) var(--space-4);
@@ -15,6 +16,55 @@
 
 .states {
   grid-template-columns: 5.5rem repeat(3, max-content) max-content;
+}
+
+.tonesGrid {
+  grid-template-columns: 5.5rem repeat(3, max-content);
+}
+
+.armedList,
+.copyList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.copyRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 5px 8px 5px var(--pad-compact-x);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+}
+
+.copyRowHover {
+  --copy-reveal-right: 8px;
+}
+
+@media (any-hover: hover) and (min-width: 768px) {
+  .copyRowHover:hover .copySample,
+  .copyRowHover:focus-within .copySample,
+  .copyRowHover:has([data-copied="true"]) .copySample {
+    -webkit-mask-image: linear-gradient(to left, transparent 26px, #000 54px);
+    mask-image: linear-gradient(to left, transparent 26px, #000 54px);
+  }
+}
+
+.copySample {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  letter-spacing: 0;
+  color: var(--text-primary);
 }
 
 .corner {

@@ -48,7 +48,7 @@ import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { ErrorBanner, InlineLoading } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
-import { ArmedButton } from "./ArmedButton";
+import { ArmedButton } from "../ui/ArmedButton";
 import { HostDiagnosticsView } from "./HostDiagnosticsView";
 import { HostSystemActions } from "./HostSystemActions";
 import { PrimaryHostCard } from "./PrimaryHostCard";

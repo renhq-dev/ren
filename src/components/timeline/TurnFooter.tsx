@@ -6,7 +6,7 @@ import { createDelayedPending } from "../../lib/pending";
 import { formatThreadActionError } from "../../lib/threads/threadActions";
 import { formatDuration, formatFullTimestamp, formatRelativeTime } from "../../lib/timeline/turns";
 import { Button } from "../ui/Button";
-import { CopyButton } from "./CopyButton";
+import { CopyButton } from "../ui/CopyButton";
 import styles from "./TurnFooter.module.css";
 
 const [nowTick, setNowTick] = createSignal(Date.now());

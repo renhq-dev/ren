@@ -86,7 +86,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 Use the lowest tier that fits:
 
 - **Immediate:** reversible or urgent actions.
-- **Arm in place** (`createArmConfirm`): the button changes to `Confirm <verb>` and resets after a moment. Stopping a thread, discarding a dictation, and discarding an empty draft skip this step.
+- **Arm in place** (`createArmConfirm` + `ArmedButton`): the button changes to `Confirm <verb>`, drops its tooltip, and resets after a moment. `ArmedButton` covers both text buttons in Settings (`ghost` → `danger`) and compact icon-to-label morphs (shared with `StopButton` and `ThreadList` draft discard). Stopping a thread, discarding a dictation, and discarding an empty draft skip this step.
 - **Inline strip** in `DialogFooter`: a dialog with unsaved edits. It fades in without changing the height, and Escape keeps editing.
 - **Dialog:** `Rewind`, and archiving or removing something with warnings, through `ArchiveWarningDialog`. Both are opaque and share one width and one danger callout: `--danger-soft` with primary text and a `--danger` icon.
 
@@ -110,6 +110,7 @@ The position of a `DisclosureChevron` carries meaning: after the text for rows a
 
 ## Controls and Dialogs
 
+- **Buttons and copy controls:** active tinted toggles and picker triggers use `Button` with `tone="accent" | "warn"` and optional `bordered` (mapping to `--*-soft`, `--*-soft-hover`, `--*-soft-active`, and `--*-border` with no per-component `color-mix()` rules). Icon-only copy actions use `CopyButton` (`iconSize` 13 or 14, `reveal="always" | "hover"`, optional shared `feedback`/`copyKey`, `Button` ghost hover fill), while monospace value copy-chips (`BranchPill`, `CommitsPane` SHA, `CopyPathButton`) build on `BaseButton`.
 - **Pills:** static inline tags, badges, and counts use `Pill` (`xs` 18px/11px for micro-tags like `AccountTag` and `ApiKeyTag`, `sm` 22px/13px for status and counts) in six tones — borderless filled `neutral`, `accent`, `success`, `warn`, and `danger`, with a hairline outline only on `muted`. Interactive pill controls stay distinct: `BranchPill` keeps its bordered monospace copy button, while composer accent pills (`WakePill` and active `OptionsPicker` triggers) share `--accent-soft` and `--accent-border`.
 - **Keycaps and shortcut hints:** render every `<kbd>` through `Kbd` (`sm` 20px for menus and the quick switcher, `md` 24px for the Settings shortcuts reference, where keycaps stay visible even on touch devices). Inline interactive shortcut affordances use `ShortcutHint` in `caps` (`QuickSwitcher`, `ThreadActions`) or quiet sans `plain` (`SuggestionPopover`, never `--font-mono`), hiding uniformly under `@media (any-hover: none)`. Active rows brighten keycaps via `--kbd-ink`.
 - **File chips:** attachment and file chips across `ComposerAttachments`, `QueueBar`, and `TimelineMedia` share `FileChip` and `AttachmentKindIcon` in `md` (28px, `--radius-md`) for composer drafts and sent timeline files and `sm` (24px, `--radius-sm`, optional 18px image thumbnail) for queued messages. Clickable chips and trailing remove actions render through `BaseButton` with standard focus rings and paired `aria-disabled` styling.

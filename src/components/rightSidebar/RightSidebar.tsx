@@ -59,7 +59,8 @@ import {
   type RepoHost,
 } from "../../lib/locations/location";
 import type { GitTab } from "../../lib/git/locationDiff";
-import { CopyIcon } from "../ui/CopyIcon";
+import { Button } from "../ui/Button";
+import { CopyButton } from "../ui/CopyButton";
 import { HostGlyph } from "../ui/HostGlyph";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
 import { GitHubMark, GitLabMark } from "./RepoHostMark";
@@ -368,26 +369,28 @@ export function RightSidebar(props: RightSidebarProps) {
   const pathActions = (target: () => string) => (
     <span class={styles.pathActions}>
       <Show when={canReveal()}>
-        <button
-          type="button"
-          class={`${styles.copyBtn} ${styles.revealBtn}`}
+        <Button
+          icon
+          size="xs"
+          variant="ghost"
+          class={styles.revealBtn}
           onClick={() => void reveal(target())}
           aria-label="Reveal in Finder"
           data-tooltip="Reveal in Finder"
         >
           <FolderOpen size={13} strokeWidth={1.85} aria-hidden="true" />
-        </button>
+        </Button>
       </Show>
-      <button
-        type="button"
+      <CopyButton
+        text={target()}
+        label="Copy path"
+        copiedLabel="Copied path"
+        iconSize={13}
+        reveal="hover"
+        feedback={copy}
+        copyKey="path"
         class={styles.copyBtn}
-        data-copied={copy.isCopied("path") ? "true" : undefined}
-        onClick={() => void copy.copy(target(), "path")}
-        aria-label={copy.isCopied("path") ? "Copied path" : "Copy path"}
-        data-tooltip={copy.isCopied("path") ? "Copied" : "Copy path"}
-      >
-        <CopyIcon copied={copy.isCopied("path")} size={13} checkClass={styles.copyDone} />
-      </button>
+      />
     </span>
   );
 
@@ -586,22 +589,18 @@ export function RightSidebar(props: RightSidebarProps) {
                       label="Branch"
                       icon={<GitBranch size={14} strokeWidth={1.85} aria-hidden="true" />}
                       actions={
-                        <button
-                          type="button"
+                        <CopyButton
+                          text={br()}
+                          label="Copy branch"
+                          copiedLabel="Copied branch"
+                          iconSize={13}
+                          reveal="hover"
+                          feedback={copy}
+                          copyKey="branch"
                           class={styles.copyBtn}
-                          data-copied={copy.isCopied("branch") ? "true" : undefined}
-                          onClick={() => void copy.copy(br(), "branch")}
-                          aria-label={copy.isCopied("branch") ? "Copied branch" : "Copy branch"}
-                          data-tooltip={copy.isCopied("branch") ? "Copied" : "Copy branch"}
                           data-tooltip-detail={branchCopyDetail()}
                           data-tooltip-tone={branchCopyTone()}
-                        >
-                          <CopyIcon
-                            copied={copy.isCopied("branch")}
-                            size={13}
-                            checkClass={styles.copyDone}
-                          />
-                        </button>
+                        />
                       }
                     >
                       <TailVal value={br()} />

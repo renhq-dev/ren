@@ -5,19 +5,29 @@ import { Spinner } from "./Spinner";
 import styles from "./Button.module.css";
 
 export type ButtonVariant = "ghost" | "secondary" | "primary" | "danger";
+export type ButtonTone = "accent" | "warn";
 export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 export interface ButtonProps extends BaseButtonProps {
   variant?: ButtonVariant;
+  tone?: ButtonTone;
+  bordered?: boolean;
   size?: ButtonSize;
   icon?: boolean;
   pending?: boolean;
   done?: boolean;
 }
 
+const TONE_CLASSES: Record<ButtonTone, string> = {
+  accent: styles.toneAccent,
+  warn: styles.toneWarn,
+};
+
 export function Button(props: ButtonProps) {
   const [local, rest] = splitProps(props, [
     "variant",
+    "tone",
+    "bordered",
     "size",
     "icon",
     "class",
@@ -34,6 +44,8 @@ export function Button(props: ButtonProps) {
     [
       styles.button,
       styles[variant()],
+      local.tone ? TONE_CLASSES[local.tone] : "",
+      local.bordered ? styles.bordered : "",
       styles[size()],
       local.icon ? styles.icon : "",
       status() ? styles.covered : "",
@@ -44,7 +56,12 @@ export function Button(props: ButtonProps) {
       .join(" ");
 
   return (
-    <BaseButton class={classes()} aria-busy={local.pending || undefined} {...rest}>
+    <BaseButton
+      class={classes()}
+      data-tone={local.tone}
+      aria-busy={local.pending || undefined}
+      {...rest}
+    >
       <span class={styles.label}>{local.children}</span>
       <Show when={status()}>
         {(kind) => (

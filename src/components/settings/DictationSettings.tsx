@@ -52,7 +52,7 @@ import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { DelayedSpinner, ErrorBanner, InlineEmpty, InlineLoading, MessagePane } from "../ui/States";
 import { ChoiceCard } from "../ui/ChoiceRow";
-import { ArmedButton } from "./ArmedButton";
+import { ArmedButton } from "../ui/ArmedButton";
 import styles from "./DictationSettings.module.css";
 import type { AdminSettingsProps } from "./SettingsDialog";
 import { HostBanner, SettingsScroll } from "./SettingsParts";

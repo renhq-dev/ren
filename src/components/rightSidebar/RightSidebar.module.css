@@ -206,43 +206,21 @@
   color: var(--diff-del);
 }
 
-.copyBtn {
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-full);
-  color: var(--text-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition:
-    background var(--dur-press) ease,
-    color var(--dur-press) ease;
-}
-
 .metaRow > .copyBtn {
   margin-left: calc(var(--gap-inline) - var(--gap-row));
   margin-right: -7px;
 }
 
-@media (max-width: 767px) {
-  .copyBtn {
-    position: relative;
-  }
-
-  .copyBtn::before {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 44px;
-    height: 44px;
-    transform: translate(-50%, -50%);
-  }
-}
-
 @media (any-hover: hover) and (min-width: 768px) {
-  .metaRow > .copyBtn,
+  .metaRow > .copyBtn {
+    position: absolute;
+    top: 0;
+    right: calc(var(--pad-row-x) - 7px);
+    bottom: 0;
+    z-index: 1;
+    margin: auto 0;
+  }
+
   .pathActions {
     position: absolute;
     top: 0;
@@ -250,38 +228,35 @@
     bottom: 0;
     z-index: 1;
     margin: auto 0;
-    pointer-events: none;
-  }
-
-  .copyBtn {
     color: transparent;
     pointer-events: none;
   }
 
-  .metaRow:hover .copyBtn,
-  .metaRow:focus-within .copyBtn,
-  .copyBtn[data-copied="true"] {
+  .pathActions > .copyBtn {
+    position: static;
+    margin-block: 0;
+  }
+
+  .pathActions .revealBtn {
+    color: inherit;
+    pointer-events: none;
+  }
+
+  .metaRow:hover .pathActions,
+  .metaRow:focus-within .pathActions {
     color: var(--text-muted);
+  }
+
+  .metaRow:hover .revealBtn,
+  .metaRow:focus-within .revealBtn {
     pointer-events: auto;
   }
 }
 
 @media (any-hover: hover) {
-  .metaRow .copyBtn:hover {
-    background: var(--bg-control);
+  .metaRow .revealBtn:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
   }
-}
-
-.copyBtn:active:not(:disabled) {
-  background: var(--bg-active);
-  color: var(--text-primary);
-  transition-duration: var(--dur-press-in);
-}
-
-.copyDone {
-  color: var(--success);
-  flex-shrink: 0;
 }
 
 .navRow {
@@ -469,6 +444,7 @@
 }
 
 .revealBtn {
+  color: var(--text-muted);
   margin-right: -2px;
 }
 
@@ -480,10 +456,6 @@
   .metaRow,
   .navRow {
     min-height: 44px;
-  }
-
-  .copyBtn {
-    color: var(--text-muted);
   }
 
   .revealBtn {

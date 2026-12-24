@@ -1,10 +1,15 @@
 import { createSignal, For, onCleanup } from "solid-js";
+import Pin from "lucide-solid/icons/pin";
 import Plus from "lucide-solid/icons/plus";
+import ShieldQuestionMark from "lucide-solid/icons/shield-question-mark";
+import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import X from "lucide-solid/icons/x";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { createDelayedPending } from "../../lib/pending";
-import { Button, type ButtonSize, type ButtonVariant } from "../ui/Button";
+import { ArmedButton } from "../ui/ArmedButton";
+import { Button, type ButtonSize, type ButtonTone, type ButtonVariant } from "../ui/Button";
 import { CollapseToggle } from "../ui/CollapseToggle";
+import { CopyButton } from "../ui/CopyButton";
 import { CopyIcon } from "../ui/CopyIcon";
 import { Disclosure } from "../ui/Disclosure";
 import { MessageCard } from "../timeline/MessageCard";
@@ -16,6 +21,7 @@ import s from "./Specimen.module.css";
 import styles from "./ButtonsSection.module.css";
 
 const VARIANTS: readonly ButtonVariant[] = ["primary", "secondary", "ghost", "danger"];
+const TONES: readonly ButtonTone[] = ["accent", "warn"];
 const SIZES: readonly ButtonSize[] = ["xs", "sm", "md", "lg"];
 const LABELS: Record<ButtonVariant, string> = {
   primary: "Save",
@@ -85,6 +91,49 @@ function StopDemo(props: { armKey: string; label: string }) {
         aria-label={confirm.isArmed(props.armKey) ? "Confirm stop" : `Stop ${props.label}`}
         data-tooltip={confirm.isArmed(props.armKey) || stopping() ? undefined : "Stop"}
       />
+    </div>
+  );
+}
+
+function ArmedDemo() {
+  const copy = useCopy();
+  const [removed, setRemoved] = createSignal<string | null>(null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+  const confirm = createArmConfirm({
+    onConfirm: (key) => {
+      setRemoved(key);
+      clearTimeout(timer);
+      timer = setTimeout(() => setRemoved(null), 1600);
+    },
+  });
+  return (
+    <div class={styles.armedList}>
+      <div class={styles.stopCard}>
+        <span class={styles.stopLabel}>
+          {copy("Text button (Settings row)", "Text button for destructive settings row action")}
+        </span>
+        <ArmedButton
+          confirm={confirm}
+          armKey="design-armed-text"
+          label="Remove"
+          confirmLabel="Confirm remove"
+          acting={removed() === "design-armed-text"}
+        />
+      </div>
+      <div class={styles.stopCard}>
+        <span class={styles.stopLabel}>
+          {copy("Compact morph (Draft discard)", "Compact icon-to-label morph for draft discard")}
+        </span>
+        <ArmedButton
+          confirm={confirm}
+          armKey="design-armed-compact"
+          icon={<X size={13} strokeWidth={1.85} />}
+          label="Discard draft"
+          confirmLabel="Confirm discard"
+          acting={removed() === "design-armed-compact"}
+        />
+      </div>
     </div>
   );
 }
@@ -228,6 +277,88 @@ export function ButtonsSection() {
       </Specimen>
 
       <Specimen
+        title="Tinted tones"
+        source='tone="accent" | "warn" bordered'
+        note="Tinted active toggles and picker triggers use semantic soft fills without hand-mixed color-mix rules. Add bordered for floating composer buttons."
+        wide
+      >
+        <div class={styles.tonesGrid}>
+          <span class={styles.corner} />
+          <Caption>plain</Caption>
+          <Caption>bordered</Caption>
+          <Caption>icon</Caption>
+          <For each={TONES}>
+            {(tone) => (
+              <>
+                <Caption>{tone}</Caption>
+                <div class={styles.cell}>
+                  <Button variant="ghost" size="sm" tone={tone}>
+                    {tone === "accent"
+                      ? copy("Done", "Done editing 99+ items")
+                      : copy("Needs choice", "Choose permissions before running")}
+                  </Button>
+                </div>
+                <div class={styles.cell}>
+                  <Button variant="secondary" size="md" tone={tone} bordered>
+                    {tone === "accent" ? (
+                      <>
+                        <SlidersHorizontal size={15} strokeWidth={1.85} />
+                        {copy("Fast", "Fast option active")}
+                      </>
+                    ) : (
+                      <>
+                        <ShieldQuestionMark size={15} strokeWidth={1.85} />
+                        {copy("Choose permissions", "Choose permissions for this thread")}
+                      </>
+                    )}
+                  </Button>
+                </div>
+                <div class={`${styles.cell} ${s.row}`}>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    icon
+                    tone={tone}
+                    aria-label={tone === "accent" ? "Pinned" : "Needs attention"}
+                    data-tooltip={tone === "accent" ? "Pinned" : "Needs attention"}
+                  >
+                    {tone === "accent" ? (
+                      <Pin size={13} strokeWidth={1.85} />
+                    ) : (
+                      <ShieldQuestionMark size={14} strokeWidth={1.85} />
+                    )}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    icon
+                    tone={tone}
+                    bordered
+                    aria-label={tone === "accent" ? "Options active" : "Permissions unresolved"}
+                    data-tooltip={tone === "accent" ? "Options active" : "Permissions unresolved"}
+                  >
+                    {tone === "accent" ? (
+                      <SlidersHorizontal size={16} strokeWidth={1.85} />
+                    ) : (
+                      <ShieldQuestionMark size={15} strokeWidth={1.85} />
+                    )}
+                  </Button>
+                </div>
+              </>
+            )}
+          </For>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="ArmedButton"
+        source="ArmedButton.tsx"
+        note="Text buttons keep ghost-to-danger sizing in Settings; compact buttons morph a 24px icon into a Confirm label and drop their tooltip once armed."
+      >
+        <ArmedDemo />
+      </Specimen>
+
+      <Specimen
         title="StopButton"
         source="StopButton.tsx"
         note="Press once to arm, again to stop. It disarms after 4s, on Escape, or on a press elsewhere."
@@ -334,7 +465,34 @@ export function ButtonsSection() {
         </div>
       </Specimen>
 
-      <Specimen title="CopyIcon" source="CopyIcon.tsx">
+      <Specimen
+        title="CopyButton"
+        source="CopyButton.tsx CopyIcon.tsx"
+        note="Always-visible copy buttons use ghost hover (--bg-hover) and switch to a success check for 1.5s. Hover-reveal overlays sit on the right rail without shifting text and stay visible on touch."
+      >
+        <div class={styles.copyList}>
+          <div class={styles.copyRow}>
+            <span class={styles.copySample}>
+              {copy("pnpm run verify", "pnpm run verify --filter @ren/design-system-specimen")}
+            </span>
+            <CopyButton text="pnpm run verify" label="Copy command" />
+          </div>
+          <div class={`${styles.copyRow} ${styles.copyRowHover}`}>
+            <span class={styles.copySample}>
+              {copy(
+                "feat/ds-button-tones-armed-and-copy",
+                "feat/ds-button-tones-armed-and-copy-very-long-branch-name",
+              )}
+            </span>
+            <CopyButton
+              text="feat/ds-button-tones-armed-and-copy"
+              label="Copy branch"
+              copiedLabel="Copied branch"
+              iconSize={13}
+              reveal="hover"
+            />
+          </div>
+        </div>
         <div class={s.row}>
           <Button
             variant="ghost"

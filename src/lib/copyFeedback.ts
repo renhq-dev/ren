@@ -3,6 +3,8 @@ import { copyText } from "./platform/clipboard";
 
 export const COPY_FEEDBACK_MS = 1500;
 
+export type CopyFeedback = ReturnType<typeof createCopyFeedback>;
+
 export function createCopyFeedback(write: (text: string) => Promise<boolean> = copyText) {
   const [copiedKey, setCopiedKey] = createSignal<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;

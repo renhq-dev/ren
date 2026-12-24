@@ -380,10 +380,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .copied {
-    color: var(--success);
-  }
-
   .card:not([data-tone="neutral"]) .well {
     border-color: color-mix(in srgb, var(--tone) 24%, transparent);
     background: color-mix(in srgb, var(--tone) 14%, transparent);
@@ -408,10 +404,6 @@
       }
     }
   }
-}
-
-.command > .copy {
-  color: var(--text-muted);
 }
 
 @media (max-width: 767px) {

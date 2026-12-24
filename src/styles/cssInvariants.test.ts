@@ -1156,9 +1156,6 @@ const GLASS_WITHOUT_ON_GLASS_ALLOWLIST = new Set([
 
 const ACCENT_MIX_BG_ALLOWLIST = new Set([
   "src/components/composer/Composer.module.css .inputLayered::selection",
-  'src/components/composer/OptionsPicker.module.css button.active[aria-expanded="true"]:not(:disabled, [aria-disabled="true"])',
-  'src/components/composer/OptionsPicker.module.css button.active:hover:not(:disabled, [aria-disabled="true"])',
-  'src/components/composer/OptionsPicker.module.css button.active:active:not(:disabled, [aria-disabled="true"])',
   "src/components/design/FoundationsSection.module.css .nestInner",
   'src/components/sidebar/ThreadList.module.css .floatingPinSlot[data-drop-active="true"]',
   'src/components/timeline/FilePreviewView.module.css .line[data-highlighted="true"]',
@@ -1168,9 +1165,6 @@ const ACCENT_MIX_BG_ALLOWLIST = new Set([
 ]);
 
 const SIGNAL_MIX_BG_ALLOWLIST = new Set([
-  'src/components/composer/PermissionsPicker.module.css button.unresolved[aria-expanded="true"]:not(:disabled, [aria-disabled="true"])',
-  'src/components/composer/PermissionsPicker.module.css button.unresolved:hover:not(:disabled, [aria-disabled="true"])',
-  'src/components/composer/PermissionsPicker.module.css button.unresolved:active:not(:disabled, [aria-disabled="true"])',
   'src/components/sidebar/SidebarUpdateCard.module.css .card[data-tone="warn"]',
   'src/components/sidebar/SidebarUpdateCard.module.css .card[data-tone="danger"]',
   'src/components/ui/FormControls.module.css .input[aria-invalid="true"]:focus-visible, .textareaFrame:has([aria-invalid="true"]):focus-within',
@@ -1200,14 +1194,13 @@ const RADIUS_FULL_BADGE_ALLOWLIST = new Set([
   "src/components/design/DesignSystemPage.module.css .navItem",
   "src/components/design/FoundationsSection.module.css .materialChip",
   "src/components/git/BranchPill.module.css .branch",
-  "src/components/sidebar/ThreadList.module.css .rowWrap .rowAction.rowActionArmed",
   "src/components/topBar/ThreadTitleMenu.module.css .trigger[aria-expanded]",
+  "src/components/ui/ArmedButton.module.css .compact",
   "src/components/ui/ImageLightbox.module.css .counter",
   "src/components/ui/ImageLightbox.module.css .fileInfo",
   "src/components/ui/ImageLightbox.module.css .saveError",
   "src/components/ui/SearchField.module.css .clear",
   "src/components/ui/States.module.css .floatingInline",
-  "src/components/ui/StopButton.module.css .button",
   "src/components/ui/Switch.module.css .switch",
 ]);
 
@@ -1261,7 +1254,6 @@ const UNLAYERED_UI_FILES_ALLOWLIST = new Set([
 ]);
 
 const UNLAYERED_UI_RULE_ALLOWLIST = new Set([
-  "src/components/ui/EditorialCard.module.css .command > .copy",
   "src/components/ui/EditorialCard.module.css .actions > button",
 ]);
 
@@ -1269,7 +1261,6 @@ const DISABLED_PARITY_EXTRA_FILES = new Set([
   "src/components/topBar/TopChrome.module.css",
   "src/components/topBar/TopBarPopover.module.css",
   "src/components/sidebar/UsageMenu.module.css",
-  "src/components/timeline/CopyButton.module.css",
   "src/components/composer/NewThreadLocationBar.module.css",
 ]);
 
@@ -1280,7 +1271,6 @@ const UNPAIRED_DISABLED_ALLOWLIST = new Set([
   "src/components/ui/ChoiceRow.module.css .row:active:not(:has(:disabled)) .description",
   "src/components/ui/ChoiceRow.module.css .row:has(:disabled)",
   "src/components/ui/CollapseToggle.module.css .toggle:active:not(:disabled)",
-  "src/components/ui/FileActions.module.css .pathButton:active:not(:disabled)",
   "src/components/ui/InlineLink.module.css .action:disabled",
   "src/components/ui/MenuRows.module.css .back:active:not(:disabled)",
   "src/components/ui/Switch.module.css .switch:disabled",
@@ -1833,6 +1823,25 @@ function findPillDriftOffenders(
   };
 }
 
+function findTintedButtonColorMixOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  const MIX_RE = /color-mix\(\s*in\s+srgb\s*,\s*var\(--(?:accent|warn)\)/i;
+  const BUTTON_TONE_PROP_RE = /^(?:background(?:-color)?|border(?:-color)?)$/;
+  const BUTTON_INTERACTIVE_RE =
+    /(?:^|[\s>+~,(])button(?![\w-])|:(?:hover|active)(?![\w-])|\[aria-(?:expanded|pressed)="true"\]/i;
+
+  for (const r of rules) {
+    if (r.file === TOKENS || r.file.startsWith("src/components/ui/")) continue;
+    if (!BUTTON_INTERACTIVE_RE.test(r.selector)) continue;
+    for (const [property, value] of r.entries) {
+      if (BUTTON_TONE_PROP_RE.test(property) && MIX_RE.test(value)) {
+        offenders.push(`${label(r)} ${property}: ${value}`);
+      }
+    }
+  }
+  return offenders;
+}
+
 function findSignalMixBgOffenders(
   rules: readonly Rule[],
   allowlist: ReadonlySet<string>,
@@ -2309,6 +2318,28 @@ describe("design system CSS guardrails", () => {
       offenders: [],
       stale: [],
     });
+    expect(findTintedButtonColorMixOffenders(RULES)).toEqual([]);
+    expect(
+      findTintedButtonColorMixOffenders(
+        parseRules(
+          "src/components/composer/CustomPicker.module.css",
+          `
+            button.active { border-color: color-mix(in srgb, var(--accent) 34%, transparent); }
+            @media (any-hover: hover) {
+              .trigger:hover { background: color-mix(in srgb, var(--warn) 22%, transparent); }
+            }
+            .trigger:active { border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+            .trigger[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+            .card { border-color: color-mix(in srgb, var(--warn) 28%, var(--border-subtle)); }
+          `,
+        ),
+      ),
+    ).toEqual([
+      "src/components/composer/CustomPicker.module.css button.active border-color: color-mix(in srgb, var(--accent) 34%, transparent)",
+      "src/components/composer/CustomPicker.module.css .trigger:hover background: color-mix(in srgb, var(--warn) 22%, transparent)",
+      "src/components/composer/CustomPicker.module.css .trigger:active border-color: color-mix(in srgb, var(--warn) 45%, transparent)",
+      'src/components/composer/CustomPicker.module.css .trigger[aria-expanded="true"] background: color-mix(in srgb, var(--accent) 20%, transparent)',
+    ]);
     expect(
       findSignalMixBgOffenders(
         parseRules(

@@ -73,6 +73,8 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
       <Picker
         name="permissions"
         variant={props.unresolved ? "secondary" : "ghost"}
+        tone={props.unresolved ? "warn" : undefined}
+        bordered={props.unresolved}
         icon={!props.unresolved}
         class={
           props.unresolved
