@@ -165,7 +165,7 @@ describe("app updates store", () => {
     const { store, fetchManifest } = setup({ host: () => pending.promise });
     const bg = store.checkInBackground();
     const manual = store.checkNow();
-    expect([store.checking(), store.manualChecking()]).toEqual([true, true]);
+    expect(store.manualChecking()).toBe(true);
     pending.reject(new Error("offline"));
     await Promise.all([bg, manual]);
     expect([
@@ -396,6 +396,30 @@ describe("npm releases", () => {
     await store.checkNow();
     expect(store.notice()).toBe("release-available");
 
+    const pendingRelease = Promise.withResolvers<ReleaseCheck>();
+    const inflight = setup({
+      host: () => Promise.resolve(CURRENT),
+      release: () => pendingRelease.promise,
+    });
+    const first = inflight.store.checkNow();
+    pendingRelease.resolve(published("0.2.0"));
+    await first;
+    expect(inflight.store.notice()).toBe("release-available");
+
+    const secondRelease = Promise.withResolvers<ReleaseCheck>();
+    const inflight2 = setup({
+      shell: IOS,
+      host: () => Promise.resolve(CURRENT),
+      release: (force) => (force ? secondRelease.promise : Promise.resolve(published("0.2.0"))),
+    });
+    await inflight2.store.checkInBackground();
+    expect(inflight2.store.notice()).toBe("release-available");
+    const recheck = inflight2.store.checkNow();
+    inflight2.store.dismiss();
+    secondRelease.resolve(published("0.2.0"));
+    await recheck;
+    expect(inflight2.store.notice()).toBeNull();
+
     store.dismiss();
     expect(store.notice()).toBeNull();
     host = manifest("next");
@@ -489,14 +513,45 @@ describe("npm releases", () => {
     ]);
 
     let next: () => Promise<ReleaseCheck> = () => Promise.resolve(published("0.2.0"));
-    const kept = setup({ release: () => next() });
+    let hostAnswer: () => Promise<BundleManifest> = () => Promise.resolve(CURRENT);
+    const kept = setup({ host: () => hostAnswer(), release: () => next() });
     expect(await kept.store.checkNow()).toBe("release-available");
     next = () => Promise.reject(new Error("HTTP 502"));
-    expect([
-      await kept.store.checkNow(),
-      kept.store.releaseFailed(),
-      kept.store.latestVersion(),
-    ]).toEqual(["release-available", true, "0.2.0"]);
+    let keptCheck!: ReturnType<typeof createManualUpdateCheck>;
+    const disposeKept = createRoot((d) => {
+      keptCheck = createManualUpdateCheck(() => kept.store);
+      return d;
+    });
+    await keptCheck.run();
+    expect([kept.store.releaseFailed(), kept.store.latestVersion(), keptCheck.feedback()]).toEqual([
+      true,
+      "0.2.0",
+      { kind: "error", title: "Couldn't reach npm", detail: null },
+    ]);
+
+    hostAnswer = () => Promise.reject(new Error("HTTP 502"));
+    await keptCheck.run();
+    expect(keptCheck.feedback()).toEqual({
+      kind: "error",
+      title: "Couldn't check for updates",
+      detail: "HTTP 502",
+    });
+    keptCheck.dismissError();
+    expect([keptCheck.feedback(), kept.store.notice()]).toEqual([
+      { kind: "idle" },
+      "release-available",
+    ]);
+
+    kept.store.dismiss();
+    await keptCheck.run();
+    expect(keptCheck.feedback()).toEqual({
+      kind: "error",
+      title: "Couldn't check for updates",
+      detail: "HTTP 502",
+    });
+    keptCheck.dismissError();
+    expect(kept.store.notice()).toBeNull();
+    disposeKept();
   });
 });
 

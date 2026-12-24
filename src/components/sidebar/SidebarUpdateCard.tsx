@@ -57,9 +57,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
 
   const view = createMemo(() => {
     const current = feedback();
-    if (current.kind === "checking") return current;
+    if (current.kind === "checking" || current.kind === "error") return current;
     if (props.notice) return { kind: "notice" as const, notice: props.notice };
-    if (current.kind === "up-to-date" || current.kind === "error") return current;
+    if (current.kind === "up-to-date") return current;
     return null;
   });
 

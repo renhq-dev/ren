@@ -241,10 +241,8 @@ export interface AppUpdatesStore {
   current: BundleManifest;
   shell: NativeShell | null;
   state: Accessor<AppUpdateState>;
-  checking: Accessor<boolean>;
   manualChecking: Accessor<boolean>;
   hostManifest: Accessor<BundleManifest | null>;
-  lastCheckedAt: Accessor<number | null>;
   error: Accessor<string | null>;
   latestVersion: Accessor<string | null>;
   releaseFailed: Accessor<boolean>;
@@ -292,10 +290,8 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     options.relaunchNativeApp ?? (nativeSupported ? () => relaunchNativeApp() : null);
   const now = options.now ?? Date.now;
   const [bundleState, setBundleState] = createSignal<BundleState>("idle");
-  const [checking, setChecking] = createSignal(false);
   const [manualChecking, setManualChecking] = createSignal(false);
   const [hostManifest, setHostManifest] = createSignal<BundleManifest | null>(null);
-  const [lastCheckedAt, setLastCheckedAt] = createSignal<number | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [dismissedBundleId, setDismissedBundleId] = createSignal<string | null>(null);
   const [latestVersion, setLatestVersion] = createSignal<string | null>(null);
@@ -313,6 +309,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   let manualReleaseSeq = 0;
   let manualReleasePending = 0;
   let nativeActionSeq = 0;
+  let dismissSeq = 0;
   let inFlight: Promise<CheckOutcome> | null = null;
   let lastAttemptAt: number | null = null;
 
@@ -400,14 +397,12 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   const request = (): Promise<CheckOutcome> => {
     if (inFlight) return inFlight;
     lastAttemptAt = now();
-    setChecking(true);
     inFlight = fetchManifest().then(
       (manifest) => ({ manifest }),
       (err: unknown) => ({ error: err instanceof Error ? err.message : String(err) }),
     );
     void inFlight.then(() => {
       inFlight = null;
-      setChecking(false);
     });
     return inFlight;
   };
@@ -415,7 +410,6 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   const apply = (outcome: CheckOutcome, manual: boolean) => {
     if ("manifest" in outcome) {
       setHostManifest(outcome.manifest);
-      setLastCheckedAt(now());
       setError(null);
       setBundleState(evaluateBundleUpdate(options.current, outcome.manifest, options.shell));
       return;
@@ -428,6 +422,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
 
   const checkNow = async () => {
     setManualChecking(true);
+    const startDismissSeq = dismissSeq;
     const shouldCheckNative = Boolean(triggerNativeCheck) && !nativeInstalling();
     const nativeSeq = shouldCheckNative ? ++nativeActionSeq : 0;
     const [outcome, applyRelease, nativeOutcome] = await Promise.all([
@@ -448,9 +443,11 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
           setNativeError(null);
         }
       }
-      setDismissedBundleId(null);
-      setDismissedReleaseVersion(null);
-      setDismissedNativeVersion(null);
+      if (dismissSeq === startDismissSeq) {
+        if ("manifest" in outcome) setDismissedBundleId(null);
+        if (!releaseFailed()) setDismissedReleaseVersion(null);
+        if (!nativeFailed()) setDismissedNativeVersion(null);
+      }
       setManualChecking(false);
     });
     return state();
@@ -557,10 +554,8 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     current: options.current,
     shell: options.shell,
     state,
-    checking,
     manualChecking,
     hostManifest,
-    lastCheckedAt,
     error,
     latestVersion,
     releaseFailed,
@@ -580,6 +575,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     installNativeUpdate,
     relaunchApp,
     dismiss: () => {
+      dismissSeq++;
       const current = state();
       if (current === "native-update-ready") setDismissedNativeVersion(nativeDismissKey());
       else if (current === "release-available") setDismissedReleaseVersion(latestVersion());
@@ -620,16 +616,21 @@ export function createManualUpdateCheck(
     setFeedback({ kind: "checking" });
     const nextState = await store.checkNow();
     if (runSeq !== seq) return;
-    if (isUpdateOffered(nextState)) {
-      setFeedback({ kind: "idle" });
-      return;
-    }
-    if (nextState === "error") {
+    const hostError = store.error();
+    if (hostError !== null) {
       setFeedback({
         kind: "error",
         title: "Couldn't check for updates",
-        detail: store.error(),
+        detail: hostError,
       });
+      return;
+    }
+    if (
+      nextState === "native-update-required" ||
+      nextState === "native-update-ready" ||
+      nextState === "update-ready"
+    ) {
+      setFeedback({ kind: "idle" });
       return;
     }
     if (store.releaseFailed() && store.nativeFailed()) {
@@ -650,6 +651,10 @@ export function createManualUpdateCheck(
     }
     if (store.releaseFailed()) {
       setFeedback({ kind: "error", title: "Couldn't reach npm", detail: null });
+      return;
+    }
+    if (isUpdateOffered(nextState)) {
+      setFeedback({ kind: "idle" });
       return;
     }
     setFeedback({ kind: "up-to-date" });

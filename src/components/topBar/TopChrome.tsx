@@ -82,7 +82,9 @@ export function TopChrome(props: TopChromeProps) {
     layout.rightSidebarDockable() ? layout.toggleRightSidebar : undefined,
   );
 
-  const collapsedUpdateDot = createMemo(() => (leftCollapsed() ? (props.updateDot ?? null) : null));
+  const collapsedUpdateDot = createMemo(() =>
+    !layout.leftSidebarPresent() ? (props.updateDot ?? null) : null,
+  );
 
   return (
     <div ref={layout.refs.chrome} class={styles.layer} onClick={(e) => props.onClick(e)}>

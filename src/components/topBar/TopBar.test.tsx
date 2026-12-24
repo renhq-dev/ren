@@ -247,6 +247,7 @@ describe("TopBar & TopChrome", () => {
             layout: {
               refs: { chrome: () => {} },
               leftSidebarOpen: () => true,
+              leftSidebarPresent: () => true,
               rightSidebarSlot,
               rightSidebarDockable,
               toggleLeftSidebar: calls.toggleLeftSidebar,
@@ -328,8 +329,9 @@ describe("TopBar & TopChrome", () => {
     }
   });
 
-  it("shows a single update dot on LeftSidebarToggleButton only while the sidebar is collapsed or closed", () => {
+  it("shows a single update dot on LeftSidebarToggleButton only while the sidebar is fully off-screen", () => {
     const [leftOpen, setLeftOpen] = createSignal(true);
+    const [leftPresent, setLeftPresent] = createSignal(true);
     const [updateDot, setUpdateDot] = createSignal<"accent" | "warn" | null>("accent");
     dispose = render(
       () => (
@@ -338,6 +340,7 @@ describe("TopBar & TopChrome", () => {
             layout: {
               refs: { chrome: () => {} },
               leftSidebarOpen: leftOpen,
+              leftSidebarPresent: leftPresent,
               rightSidebarSlot: () => false,
               rightSidebarDockable: () => false,
               toggleLeftSidebar: calls.toggleLeftSidebar,
@@ -377,6 +380,8 @@ describe("TopBar & TopChrome", () => {
 
     expect(host.querySelector("[data-update-dot]")).toBeNull();
     setLeftOpen(false);
+    expect(host.querySelector("[data-update-dot]")).toBeNull();
+    setLeftPresent(false);
     expect(host.querySelector("[data-update-dot]")?.getAttribute("data-update-dot")).toBe("accent");
     setUpdateDot("warn");
     expect(host.querySelector("[data-update-dot]")?.getAttribute("data-update-dot")).toBe("warn");

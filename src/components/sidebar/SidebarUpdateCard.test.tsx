@@ -101,6 +101,29 @@ describe("SidebarUpdateCard", () => {
     expect(onDismissError).toHaveBeenCalledOnce();
   });
 
+  it("shows manual check error ahead of a cached notice and reveals the notice after dismissing the error", () => {
+    const [feedback, setFeedback] = createSignal<ManualCheckFeedback>({
+      kind: "error",
+      title: "Couldn't reach npm",
+      detail: null,
+    });
+    dispose = render(
+      () => (
+        <SidebarUpdateCard
+          notice="release-available"
+          shell={null}
+          latestVersion="0.28.4"
+          feedback={feedback()}
+          onDismissError={() => setFeedback({ kind: "idle" })}
+        />
+      ),
+      host,
+    );
+    expect(host.textContent).toContain("Couldn't reach npm");
+    button("Dismiss update status")!.click();
+    expect(host.textContent).toContain("ren v0.28.4");
+  });
+
   it("handles update-ready reload and dismiss, and native-update-ready restart and inline error", () => {
     const onReload = vi.fn();
     const onDismiss = vi.fn();
