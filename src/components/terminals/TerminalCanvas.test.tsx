@@ -231,8 +231,10 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(onExitFocus).toHaveBeenCalledTimes(2);
 
     dispose();
-    otherButton.remove();
-    document.body.focus();
+    const originBtn = document.createElement("button");
+    originBtn.textContent = "Switcher";
+    host.append(originBtn);
+    originBtn.focus();
     dispose = render(
       () => (
         <TerminalCanvas
@@ -242,6 +244,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
           label="dev"
           keybar={false}
           autofocus
+          autofocusOrigin={originBtn}
           onExitFocus={onExitFocus}
         />
       ),
@@ -249,5 +252,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     );
     frames.flush();
     expect(focusMock).toHaveBeenCalledTimes(1);
+    originBtn.remove();
+    otherButton.remove();
   });
 });

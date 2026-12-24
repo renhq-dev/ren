@@ -275,11 +275,15 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     closeContextMenu();
   };
 
-  const selectAndFocusPane = (terminalId: string, byKeyboard = false) => {
+  const selectAndFocusPane = (
+    terminalId: string,
+    byKeyboard = false,
+    origin: Element | null = document.activeElement,
+  ) => {
     const wasActive = store.activeId() === terminalId;
     setKeepRailFocus(false);
     setKeyboardPick(byKeyboard ? terminalId : null);
-    setAutofocusOrigin(document.activeElement);
+    setAutofocusOrigin(origin);
     store.select(terminalId);
     if (wasActive && (byKeyboard || !isCoarsePointer())) focusTerminalTextarea();
   };

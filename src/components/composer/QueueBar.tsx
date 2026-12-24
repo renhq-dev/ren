@@ -60,7 +60,7 @@ import {
   threadSenderName,
 } from "../../lib/timeline/turns";
 import { AccountTag } from "../ui/AccountTag";
-import { ArmedButton } from "../ui/ArmedButton";
+import { ArmedButton, useArmAnnouncement } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
 import { HarnessIcon } from "../ui/HarnessIcon";
@@ -365,6 +365,10 @@ export function QueueBar(props: QueueBarProps) {
     targetKey: () => props.threadId,
     onConfirm: (messageId) => void props.queue.withdraw(messageId),
   });
+  useArmAnnouncement(
+    () => rowMenu() !== null && removal.armedKey() !== null,
+    () => "Confirm remove",
+  );
 
   const expandDeck = (moveFocus: boolean) => {
     if (!deck().collapsed || locked()) return;

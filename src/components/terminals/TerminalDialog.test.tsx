@@ -15,7 +15,11 @@ import { TerminalDialog } from "./TerminalDialog";
 import { stubMatchMedia } from "../../test/domStubs";
 
 const paneAutofocusCalls: Array<{ terminalId: string; autofocus: boolean }> = [];
-const paneProps: Array<{ client: unknown; onExitFocus?: () => void }> = [];
+const paneProps: Array<{
+  client: unknown;
+  autofocusOrigin?: Element | null;
+  onExitFocus?: () => void;
+}> = [];
 
 const panelGate = vi.hoisted(() => {
   let release = () => {};
@@ -32,6 +36,7 @@ vi.mock("./terminalPaneLoader", () => ({
   TerminalCanvas: (props: {
     terminalId: string;
     autofocus: boolean;
+    autofocusOrigin?: Element | null;
     client: unknown;
     onExitFocus?: () => void;
   }) => {
@@ -948,7 +953,7 @@ describe("TerminalDialog phone switcher", () => {
     expect(renameDialog.querySelector<HTMLInputElement>("input")!.value).toBe("solo");
   });
 
-  it("moves focus to active rail row, + button when collapsed, switcher on mobile, or close in sign-in without closing on Ctrl+Shift+Escape", () => {
+  it("moves focus to active rail row, + button when collapsed, switcher on mobile, or close in sign-in without closing on Ctrl+Shift+Escape, and preserves switcher autofocusOrigin + stop arm announcement", async () => {
     const split = openDialog(false, "t2", { local: three() });
     const activeRow = split.dialog.querySelector<HTMLButtonElement>(
       '[data-terminal-row="t2"] > button[aria-keyshortcuts="F2"]',
@@ -957,6 +962,12 @@ describe("TerminalDialog phone switcher", () => {
     expect(document.activeElement).toBe(activeRow);
     expect(split.onClose).not.toHaveBeenCalled();
 
+    const stopBtn = split.dialog.querySelector<HTMLButtonElement>('[aria-label="Stop two"]')!;
+    stopBtn.click();
+    expect(document.body.querySelector("[data-arm-live]")?.textContent).toBe("Confirm stop");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.body.querySelector("[data-arm-live]")?.textContent).toBe("");
+
     split.dialog.querySelector<HTMLButtonElement>('[aria-label="Hide terminal list"]')!.click();
     paneProps.at(-1)!.onExitFocus?.();
     expect(document.activeElement).toBe(createButton(split.dialog));
@@ -964,9 +975,19 @@ describe("TerminalDialog phone switcher", () => {
     dispose?.();
 
     const mobile = openDialog(false, "t1", { isMobile: true, local: three() });
+    const trigger = switcherButton(mobile.dialog);
     paneProps.at(-1)!.onExitFocus?.();
-    expect(document.activeElement).toBe(switcherButton(mobile.dialog));
+    expect(document.activeElement).toBe(trigger);
     expect(mobile.onClose).not.toHaveBeenCalled();
+
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    await frame();
+    press("ArrowDown");
+    const targetOption = [...menu()!.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+      (el) => el.textContent?.includes("two"),
+    )!;
+    targetOption.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(paneProps.at(-1)!.autofocusOrigin).toBe(trigger);
     dispose?.();
 
     const signIn = openDialog(true, "t1");

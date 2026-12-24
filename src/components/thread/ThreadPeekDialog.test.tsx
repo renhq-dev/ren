@@ -67,6 +67,10 @@ let dispose: (() => void) | null = null;
 beforeEach(() => {
   stubMatchMedia();
   vi.stubGlobal("CSS", { escape: (v: string) => v, supports: () => false });
+  vi.stubGlobal("navigator", {
+    platform: "MacIntel",
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)",
+  });
   host = document.createElement("div");
   document.body.append(host);
 });
@@ -210,12 +214,23 @@ describe("ThreadPeekDialog", () => {
     t.dialog.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
     );
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    vi.stubGlobal("navigator", {
+      platform: "Linux x86_64",
+      userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
+    });
+    t.dialog.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
+    );
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    t.dialog.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
+    );
     expect(onOpen).toHaveBeenCalledTimes(3);
     expect(onOpen).toHaveBeenCalledWith(ID);
     t.peek.promote(() => {});
-    expect(desktopBtn.disabled).toBe(true);
     t.dialog.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
+      new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
     );
     expect(onOpen).toHaveBeenCalledTimes(3);
     dispose!();

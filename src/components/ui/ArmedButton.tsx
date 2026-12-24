@@ -6,6 +6,7 @@ import {
   onMount,
   Show,
   splitProps,
+  type Accessor,
   type JSX,
 } from "solid-js";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
@@ -58,6 +59,31 @@ function clearArmAnnouncement(owner: symbol): void {
   liveRegion.el.textContent = "";
 }
 
+export function useArmAnnouncement(armed: Accessor<boolean>, label: Accessor<string>): void {
+  const announcementOwner = Symbol();
+  onMount(() => {
+    const release = acquireArmLiveRegion();
+    onCleanup(() => {
+      clearArmAnnouncement(announcementOwner);
+      release();
+    });
+  });
+  createEffect(
+    on(
+      armed,
+      (isNowArmed, wasArmed) => {
+        if (isNowArmed && !wasArmed) {
+          const message = label();
+          if (message) announceArm(announcementOwner, message);
+        } else if (!isNowArmed && wasArmed) {
+          clearArmAnnouncement(announcementOwner);
+        }
+      },
+      { defer: true },
+    ),
+  );
+}
+
 function forwardKeyDown(
   handler: JSX.EventHandlerUnion<HTMLButtonElement, KeyboardEvent> | undefined,
   e: KeyboardEvent & { currentTarget: HTMLButtonElement; target: Element },
@@ -92,6 +118,11 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
     Boolean(local.pending) ||
     local["aria-busy"] === true ||
     local["aria-busy"] === "true";
+
+  useArmAnnouncement(
+    () => local.armed && !busy(),
+    () => local.confirmLabel,
+  );
 
   return (
     <BaseButton
@@ -150,25 +181,10 @@ export function ArmedButton(props: ArmedButtonProps) {
   const onImmediate = createMemo(() => local.onImmediate);
   const armed = createMemo(() => confirm().isArmed(armKey()));
   const asking = createMemo(() => armed() || Boolean(local.acting) || Boolean(local.pending));
-  const announcementOwner = Symbol();
 
-  onMount(() => {
-    const release = acquireArmLiveRegion();
-    onCleanup(() => {
-      clearArmAnnouncement(announcementOwner);
-      release();
-    });
-  });
-
-  createEffect(
-    on(
-      armed,
-      (isNowArmed, wasArmed) => {
-        if (isNowArmed && !wasArmed) announceArm(announcementOwner, local.confirmLabel);
-        else if (!isNowArmed && wasArmed) clearArmAnnouncement(announcementOwner);
-      },
-      { defer: true },
-    ),
+  useArmAnnouncement(
+    () => !("icon" in local) && armed(),
+    () => local.confirmLabel,
   );
 
   const handleClick = () => {

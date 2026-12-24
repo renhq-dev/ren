@@ -1,4 +1,5 @@
-import { isImeKeyEvent } from "../interaction/keyGuards";
+import { isImeKeyEvent, isModKey } from "../interaction/keyGuards";
+import { isMac } from "../interaction/keyboardShortcuts";
 
 type ComposerKeyEvent = Pick<
   KeyboardEvent,
@@ -36,12 +37,17 @@ export function predictionActionForKey(
 
 export function submitModeForKey(
   event: ComposerKeyEvent,
-  { touchKeyboard, canQueue }: { touchKeyboard: boolean; canQueue: boolean },
+  {
+    touchKeyboard,
+    canQueue,
+    mac = isMac(),
+  }: { touchKeyboard: boolean; canQueue: boolean; mac?: boolean },
 ): "send" | "queue" | null {
   if (event.key !== "Enter" || event.repeat) return null;
   if (isImeKeyEvent(event)) return null;
   if (event.shiftKey || event.altKey) return null;
-  if (event.metaKey || event.ctrlKey) return "send";
+  if (isModKey(event, mac)) return "send";
+  if (event.metaKey || event.ctrlKey) return null;
   if (touchKeyboard) return null;
   return canQueue ? "queue" : "send";
 }

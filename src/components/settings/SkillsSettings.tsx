@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import type { BuiltInSkill, HostSkill } from "@ren/protocol/ren/skills";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
 import {
@@ -25,6 +26,7 @@ import { Keyed } from "../../lib/keyed";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createDelayedPending } from "../../lib/pending";
 import { Markdown } from "../ui/Markdown";
+import { useArmAnnouncement } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { useTrailStep } from "../ui/DialogTrail";
 import { InlineAction } from "../ui/InlineLink";
@@ -100,6 +102,13 @@ function SkillSwitch(props: {
   connected: boolean;
 }) {
   const name = () => props.skill.name;
+  useArmAnnouncement(
+    () => Boolean(props.switches.asking(name())),
+    () => {
+      const asked = props.switches.asking(name());
+      return asked ? confirmLabel(asked.on) : "";
+    },
+  );
   return (
     <Show
       when={props.switches.asking(name())}
@@ -123,6 +132,9 @@ function SkillSwitch(props: {
           data-skill-control={name()}
           aria-label={`${confirmLabel(asked().on)}, ${name()}. ${confirmDetail(asked().on)}.`}
           disabled={!props.connected}
+          onKeyDown={(e) => {
+            blockRepeatedEnter(e);
+          }}
           onClick={() => props.switches.confirm(name())}
           onBlur={props.switches.blur}
         >

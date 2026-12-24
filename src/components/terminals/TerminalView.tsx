@@ -40,6 +40,7 @@ import {
 import { createTerminalViewActions } from "../../lib/terminals/terminalViewActions";
 import { touchKeyboardOpen } from "../../lib/platform/viewport";
 import { AccountTag } from "../ui/AccountTag";
+import { useArmAnnouncement } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { DialogHeader } from "../ui/DialogHeader";
 import { DiagnosticBlock, NoticeDismiss } from "../ui/Callout";
@@ -412,6 +413,7 @@ export default function TerminalView(props: TerminalViewProps) {
     getCloseEl: () =>
       closeEl ?? headerEl?.querySelector<HTMLButtonElement>('[data-tooltip="Close"]') ?? undefined,
   });
+  useArmAnnouncement(actions.menuStopConfirm.isArmed, () => "Confirm stop");
 
   const switcherPress = createPressToggle(() => switcher() !== null);
   const [switcher, setSwitcher] = createSignal<{
@@ -493,8 +495,9 @@ export default function TerminalView(props: TerminalViewProps) {
         stopping={store.isStopping(t().id)}
         connected={store.connected()}
         onSelect={(byKeyboard) => {
+          const origin = inMenu ? (switcherBtnEl ?? null) : document.activeElement;
           if (inMenu) setSwitcher(null);
-          actions.selectAndFocusPane(t().id, byKeyboard);
+          actions.selectAndFocusPane(t().id, byKeyboard, origin);
         }}
         onClosePress={() => {
           const confirming = actions.rowStopConfirm.isArmed(t().id);

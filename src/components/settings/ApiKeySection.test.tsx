@@ -237,7 +237,10 @@ describe("KeySection contracts", () => {
 
     input.value = "bad-key";
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    host.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    const saveBtn = btn("Save")!;
+    saveBtn.focus();
+    expect(document.activeElement).toBe(saveBtn);
+    saveBtn.click();
     await flush();
     expect(input.disabled).toBe(false);
     expect(document.activeElement).toBe(input);

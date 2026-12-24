@@ -1,6 +1,6 @@
 import { getSidebarAncestorIds, type SidebarNode, type SidebarSections } from "../sidebar/sidebar";
 import type { CollapsedSections } from "../sidebar/sidebarStore";
-import { isImeKeyEvent } from "./keyGuards";
+import { isImeKeyEvent, isModKey } from "./keyGuards";
 import { isMac } from "./keyboardShortcuts";
 
 export type ShortcutAction =
@@ -78,7 +78,7 @@ export function resolveShortcut(
 
   if (isTerminalShortcut(e)) return e.repeat ? null : "toggleTerminals";
 
-  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  const mod = isModKey(e, mac);
   if (mod) {
     const key = e.key.toLowerCase();
     if (key === "k" && !e.shiftKey && !e.altKey) {

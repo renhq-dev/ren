@@ -29,6 +29,7 @@ import { MAX_THREAD_TITLE_LENGTH, normalizeThreadTitle } from "../../lib/threads
 import { createDelayedPending } from "../../lib/pending";
 import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { FolderMenuRows, requestNewFolder } from "../ui/FolderMenuRows";
+import { useArmAnnouncement } from "../ui/ArmedButton";
 import { ShortcutHint } from "../ui/Kbd";
 import { requestName } from "../ui/NameDialog";
 import { bindTrailSlide } from "../ui/DialogTrail";
@@ -216,6 +217,10 @@ export function ThreadActions(props: ThreadActionsProps) {
   const confirmArchive = () => confirm.isArmed("archive");
 
   const confirmReload = () => confirm.isArmed("reload") || interrupting();
+  useArmAnnouncement(
+    () => confirm.isArmed("reload") || confirm.isArmed("archive"),
+    () => (confirm.isArmed("reload") ? CONFIRM_RELOAD_LABEL : "Confirm archive (running)"),
+  );
 
   const isSlow = (action: ThreadAction) => powerSlow() && powerState()?.pending === action;
 

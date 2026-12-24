@@ -16,6 +16,7 @@ import { preloadSoon } from "../../lib/idle";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { resolveModelBrand, resolveModelIconLabel } from "../../lib/harnesses/models";
 import { escapeStepsBack, type OverlayCloseReason } from "../../lib/interaction/overlay";
+import { isImeKeyEvent, isModKey } from "../../lib/interaction/keyGuards";
 import type { ThreadLookup, ThreadPeek } from "../../lib/threads/threadPeek";
 import { threadDisplayName, type ThreadStatusKind } from "../../lib/threads/threads";
 import { AccountTag } from "../ui/AccountTag";
@@ -166,9 +167,11 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
   const onKeyDown = (e: KeyboardEvent) => {
     if (
       e.key !== "Enter" ||
-      !(e.metaKey || e.ctrlKey) ||
+      !isModKey(e) ||
+      e.altKey ||
+      e.shiftKey ||
       e.defaultPrevented ||
-      e.isComposing ||
+      isImeKeyEvent(e) ||
       e.repeat
     )
       return;

@@ -56,7 +56,7 @@ import {
 import type { SidebarFolder, SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { CollapsedSections } from "../../lib/sidebar/sidebarStore";
 import { AccountTag } from "../ui/AccountTag";
-import { ArmedButton } from "../ui/ArmedButton";
+import { ArmedButton, useArmAnnouncement } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { requestNewFolder } from "../ui/FolderMenuRows";
 import { requestName } from "../ui/NameDialog";
@@ -279,6 +279,7 @@ export function ThreadList(props: ThreadListProps) {
       );
     },
   });
+  useArmAnnouncement(deleteConfirm.isArmed, () => "Confirm delete");
 
   const discardConfirm = createArmConfirm({
     targetKey: () => (props.draft?.hasContent ? DRAFT_KEY : null),

@@ -200,5 +200,9 @@ describe("ArmedButton", () => {
     });
     compact.dispatchEvent(repeatCompact);
     expect(repeatCompact.defaultPrevented).toBe(true);
+    compact.click();
+    expect(live()?.textContent).toBe("Confirm discard");
+    compact.click();
+    expect(live()?.textContent).toBe("");
   });
 });

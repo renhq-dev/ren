@@ -22,10 +22,26 @@ describe("submitModeForKey", () => {
     expect(submitModeForKey(BASE_ENTER, IDLE)).toBe("send");
   });
 
-  it("sends now on Cmd/Ctrl+Enter, including while a touch keyboard is open", () => {
+  it("sends now on platform mod+Enter (Cmd+Enter on Mac, Ctrl+Enter off-Mac), including while a touch keyboard is open", () => {
     for (const context of [IDLE, RUNNING, TOUCH_RUNNING]) {
-      expect(submitModeForKey({ ...BASE_ENTER, metaKey: true }, context)).toBe("send");
-      expect(submitModeForKey({ ...BASE_ENTER, ctrlKey: true }, context)).toBe("send");
+      expect(submitModeForKey({ ...BASE_ENTER, metaKey: true }, { ...context, mac: true })).toBe(
+        "send",
+      );
+      expect(
+        submitModeForKey({ ...BASE_ENTER, ctrlKey: true }, { ...context, mac: true }),
+      ).toBeNull();
+      expect(
+        submitModeForKey(
+          { ...BASE_ENTER, metaKey: true, ctrlKey: true },
+          { ...context, mac: true },
+        ),
+      ).toBeNull();
+      expect(submitModeForKey({ ...BASE_ENTER, ctrlKey: true }, { ...context, mac: false })).toBe(
+        "send",
+      );
+      expect(
+        submitModeForKey({ ...BASE_ENTER, metaKey: true }, { ...context, mac: false }),
+      ).toBeNull();
     }
   });
 
