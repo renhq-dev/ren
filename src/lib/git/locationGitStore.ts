@@ -7,6 +7,7 @@ import {
   createLocationDiffStore,
   defaultDiffMode,
   formatFileCount,
+  formatGitCount,
   summarizeDiffFiles,
   type ChangesView,
   type DiffComparison,
@@ -19,7 +20,7 @@ import type { createNewThreadStore } from "../threads/newThreadStore";
 import type { createDaemonStore } from "../daemon/daemon";
 import { AMBIENT_LOADING_DELAY_MS, createDelayedPending } from "../pending";
 
-export { formatFileCount };
+export { formatFileCount, formatGitCount };
 
 interface ShownChanges {
   source: DiffSource;
@@ -39,7 +40,13 @@ export interface GitSummary {
 
 export type ChangesLine =
   | { kind: "loading" | "pending" | "error" | "clean" }
-  | { kind: "summary"; text: string; full?: string }
+  | {
+      kind: "summary";
+      text: string;
+      secondary?: string;
+      additions: number;
+      deletions: number;
+    }
   | { kind: "files"; files: number; additions: number; deletions: number };
 
 export type RightSidebarView = Pick<
@@ -125,12 +132,28 @@ export function describeChanges(
     uncommitted.deletions === branch.deletions;
   if (same) return files(uncommitted);
   if (uncommitted.files > 0) {
-    const text = `${uncommitted.files} uncommitted`;
+    const text = `${formatGitCount(uncommitted.files)} uncommitted`;
     return branch.files > 0
-      ? { kind: "summary", text, full: `${text}, ${branch.files} vs ${baseName(baseRef)}` }
-      : { kind: "summary", text };
+      ? {
+          kind: "summary",
+          text,
+          secondary: `${formatGitCount(branch.files)} vs ${baseName(baseRef)}`,
+          additions: uncommitted.additions,
+          deletions: uncommitted.deletions,
+        }
+      : {
+          kind: "summary",
+          text,
+          additions: uncommitted.additions,
+          deletions: uncommitted.deletions,
+        };
   }
-  return { kind: "summary", text: `${branch.files} vs ${baseName(baseRef)}` };
+  return {
+    kind: "summary",
+    text: `${formatGitCount(branch.files)} vs ${baseName(baseRef)}`,
+    additions: branch.additions,
+    deletions: branch.deletions,
+  };
 }
 
 export const isSettledLine = (line: ChangesLine) =>

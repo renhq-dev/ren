@@ -152,31 +152,89 @@ function mount(
 const section = (label: string) => host.querySelector(`section[aria-label="${label}"]`);
 
 describe("RightSidebar", () => {
-  it("leaves the Changes row blank when clean, shows counts when files differ, and puts split breakdowns in the tooltip", () => {
+  it("renders single-line Changes when clean, loading, or zero-line, and two-line stats and dual-scope summaries when dirty", () => {
     const [line, setLine] = createSignal<ChangesLine>({ kind: "clean" });
     mount({ changes: line });
     const changesRow = () =>
       [...section("Git")!.querySelectorAll("button")].find((btn) =>
         btn.textContent?.includes("Changes"),
       )!;
+    const overflowTooltips = () =>
+      [...changesRow().querySelectorAll("[data-tooltip-overflow]")].map((el) =>
+        el.getAttribute("data-tooltip"),
+      );
+
     expect(changesRow().textContent).toBe("Changes");
+    expect(changesRow().children).toHaveLength(2);
     expect(changesRow().getAttribute("data-tooltip")).toBe(
       "Uncommitted and branch changes vs origin/main",
     );
-    expect(
-      changesRow().querySelector("[data-tooltip-overflow]")?.getAttribute("data-tooltip"),
-    ).toBeNull();
-    setLine({ kind: "files", files: 2, additions: 5, deletions: 1 });
-    expect(changesRow().textContent).toContain("2 files");
-    expect(
-      changesRow().querySelector("[data-tooltip-overflow]")?.getAttribute("data-tooltip"),
-    ).toBe("2 files +5 −1");
-    setLine({ kind: "summary", text: "51 uncommitted", full: "51 uncommitted, 57 vs main" });
-    expect(changesRow().textContent).toBe("Changes51 uncommitted");
-    expect(changesRow().getAttribute("data-tooltip")).toBe("51 uncommitted, 57 vs main");
-    expect(
-      changesRow().querySelector("[data-tooltip-overflow]")?.getAttribute("data-tooltip"),
-    ).toBe("51 uncommitted, 57 vs main");
+    expect(overflowTooltips()).toEqual([]);
+
+    setLine({ kind: "loading" });
+    expect(changesRow().children).toHaveLength(2);
+    expect(changesRow().querySelector('[aria-label="Loading changes"]')).not.toBeNull();
+
+    setLine({ kind: "files", files: 1, additions: 0, deletions: 0 });
+    expect(changesRow().children).toHaveLength(2);
+    expect(changesRow().textContent).toBe("Changes1 file");
+    expect(overflowTooltips()).toEqual(["1 file"]);
+
+    setLine({ kind: "files", files: 1_024, additions: 12_480, deletions: 3_910 });
+    expect(changesRow().children).toHaveLength(3);
+    expect(changesRow().textContent).toBe("Changes1,024 files+12,480−3,910");
+    expect(overflowTooltips()).toEqual(["1,024 files"]);
+
+    setLine({ kind: "files", files: 2, additions: 5, deletions: 0 });
+    expect(changesRow().children).toHaveLength(3);
+    expect(changesRow().textContent).toBe("Changes2 files+5");
+
+    setLine({ kind: "files", files: 2, additions: 0, deletions: 4 });
+    expect(changesRow().children).toHaveLength(3);
+    expect(changesRow().textContent).toBe("Changes2 files−4");
+
+    setLine({ kind: "summary", text: "18 vs main", additions: 312, deletions: 48 });
+    expect(changesRow().children).toHaveLength(3);
+    expect(changesRow().textContent).toBe("Changes18 vs main+312−48");
+    expect(changesRow().getAttribute("data-tooltip")).toBe(
+      "Uncommitted and branch changes vs origin/main",
+    );
+    expect(overflowTooltips()).toEqual(["18 vs main"]);
+
+    setLine({ kind: "summary", text: "2 uncommitted", additions: 0, deletions: 0 });
+    expect(changesRow().children).toHaveLength(2);
+    expect(changesRow().textContent).toBe("Changes2 uncommitted");
+
+    setLine({
+      kind: "summary",
+      text: "5 uncommitted",
+      secondary: "18 vs main",
+      additions: 312,
+      deletions: 48,
+    });
+    expect(changesRow().children).toHaveLength(3);
+    expect(changesRow().textContent).toBe("Changes5 uncommitted+312−4818 vs main");
+    expect(changesRow().getAttribute("data-tooltip")).toBe("5 uncommitted, 18 vs main");
+    expect(overflowTooltips()).toEqual(["5 uncommitted", "18 vs main"]);
+
+    setLine({
+      kind: "summary",
+      text: "2 uncommitted",
+      secondary: "18 vs main",
+      additions: 0,
+      deletions: 0,
+    });
+    expect(changesRow().children).toHaveLength(3);
+    expect(changesRow().textContent).toBe("Changes2 uncommitted18 vs main");
+    expect(changesRow().getAttribute("data-tooltip")).toBe("2 uncommitted, 18 vs main");
+    expect(overflowTooltips()).toEqual(["2 uncommitted", "18 vs main"]);
+
+    mount({
+      baseRef: null,
+      changes: () => ({ kind: "files", files: 18, additions: 2_603, deletions: 412 }),
+    });
+    expect(changesRow().getAttribute("data-tooltip")).toBe("Changes since the last commit");
+    expect(changesRow().textContent).toBe("Changes18 files+2,603−412");
   });
 
   it("splits ahead and behind between Commits and Branch, mirrors behind status onto Copy branch, and clears detail while copied", async () => {

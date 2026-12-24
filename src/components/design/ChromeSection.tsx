@@ -888,13 +888,17 @@ const SPECIMEN_ACTIVITY = {
   clearStopError: () => {},
 } as unknown as ThreadActivityStore;
 
-function specimenComparison(files: () => ReturnType<typeof changedFiles>, baseRef: string | null) {
+function specimenComparison(
+  files: () => ReturnType<typeof changedFiles>,
+  cwd: () => string,
+  baseRef: string | null,
+) {
   return {
     files,
     error: () => null,
     loading: () => false,
     settled: () => true,
-    source: () => ({ hostId: null, cwd: "/Users/sam/Developer/ren", baseRef }),
+    source: () => ({ hostId: null, cwd: cwd(), baseRef }),
     retry: () => {},
   };
 }
@@ -928,8 +932,8 @@ function RightSidebarSpecimen() {
     diff: {
       hostId: () => null,
       baseRef: () => base,
-      uncommitted: specimenComparison(() => changedFiles(copy(0, 128)), null),
-      branch: specimenComparison(() => changedFiles(copy(4, 1_024)), base),
+      uncommitted: specimenComparison(() => changedFiles(copy(0, 128)), worktreeDirectory, null),
+      branch: specimenComparison(() => changedFiles(copy(4, 1_024)), worktreeDirectory, base),
     },
   });
   return (
@@ -1330,7 +1334,7 @@ export function ChromeSection() {
       <Specimen
         title="Details"
         source="RightSidebarPanel.tsx RightSidebar.tsx"
-        note="The docked panel beside the stage edge, with no tabs: Terminals at the header's inner edge and the Details toggle at its outer edge, then one scroll of Location, Git, Subagents, Background, and Same worktree. A completed harness subagent shows no status text, and Background shows no count. A remote project renders as a full clickable row ending in a softly visible ExternalLink (0.55 lifting to 1 on hover), while quiet navigation rows (Changes, Commits, Instructions, Subagents, Same worktree, Recent) carry no trailing arrow so metadata sits flush on the right ink rail at rest and on hover. Info rows with utility buttons (worktree/path, local Project, Branch) never trigger hoverGlide or a whole-row hover pill: on hover-capable devices their utility buttons reserve 0px at rest as right-rail overlays so trailing tags and behind counts sit flush on the right ink rail, revealing on row hover, focus-within, or active copy feedback while trailing metadata crossfades out in place (with Copy branch carrying the behind status or auto-update warning in its tooltip detail) and long values fade under a right-edge mask with zero horizontal shift. Git holds three rows, the branch with an amber count when it is behind and Copy branch, then Changes and commits rows that open the Git dialog's two tabs, 32px tall like the sidebar's thread and folder rows (44px on a phone), where Changes stays blank when clean and shows one primary summary (uncommitted count when both uncommitted and branch diffs differ, with the full breakdown in its tooltip). When a draft has no chosen location yet, the docked pane shows one line that says to choose one."
+        note="The docked panel beside the stage edge, with no tabs: Terminals at the header's inner edge and the Details toggle at its outer edge, then one scroll of Location, Git, Subagents, Background, and Same worktree. A completed harness subagent shows no status text, and Background shows no count. A remote project renders as a full clickable row ending in a softly visible ExternalLink (0.55 lifting to 1 on hover), while quiet navigation rows (Changes, Commits, Instructions, Subagents, Same worktree, Recent) carry no trailing arrow so metadata sits flush on the right ink rail at rest and on hover. Info rows with utility buttons (worktree/path, local Project, Branch) never trigger hoverGlide or a whole-row hover pill: on hover-capable devices their utility buttons reserve 0px at rest as right-rail overlays so trailing tags and behind counts sit flush on the right ink rail, revealing on row hover, focus-within, or active copy feedback while trailing metadata crossfades out in place (with Copy branch carrying the behind status or auto-update warning in its tooltip detail) and long values fade under a right-edge mask with zero horizontal shift. Git holds three rows: the branch with an amber count when it is behind and Copy branch, then Changes and Commits rows that open the Git dialog's two tabs. Changes uses the two-line quiet-row variation when dirty, keeping the icon and primary scope count on line 1 and indenting +add and −del (plus the branch count when uncommitted and branch scopes differ) on line 2, and collapses to a single 32px row (44px on a phone) matching Commits when clean. When a draft has no chosen location yet, the docked pane shows one line that says to choose one."
         wide
       >
         <WidthFrame>

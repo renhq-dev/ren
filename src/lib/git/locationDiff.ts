@@ -15,8 +15,14 @@ import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
 import { formatAheadBehind } from "../locations/location";
 
+const COUNT_FORMAT = new Intl.NumberFormat("en-US");
+
+export function formatGitCount(count: number): string {
+  return COUNT_FORMAT.format(count);
+}
+
 export function formatFileCount(count: number): string {
-  return `${count} ${count === 1 ? "file" : "files"}`;
+  return `${formatGitCount(count)} ${count === 1 ? "file" : "files"}`;
 }
 
 export type LocationDiffFile = Extract<DiffState, { phase: "ready" }>["files"][number];

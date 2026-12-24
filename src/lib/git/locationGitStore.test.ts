@@ -144,16 +144,46 @@ describe("locationGitStore & detailsView contract", () => {
     expect(
       describeChanges(summary("changed", 5, 42, 18), summary("changed", 5, 42, 18), MAIN),
     ).toEqual({ kind: "files", files: 5, additions: 42, deletions: 18 });
+    expect(describeChanges(summary("changed", 1, 0, 0), summary("clean"), null)).toEqual({
+      kind: "files",
+      files: 1,
+      additions: 0,
+      deletions: 0,
+    });
+    expect(describeChanges(summary("clean"), summary("clean"), null)).toEqual({ kind: "clean" });
+    expect(describeChanges(summary("clean"), summary("clean"), MAIN)).toEqual({ kind: "clean" });
+    expect(describeChanges(summary("loading"), summary("clean"), MAIN)).toEqual({
+      kind: "loading",
+    });
     expect(
       describeChanges(summary("changed", 51, 10, 2), summary("changed", 57, 20, 4), MAIN),
-    ).toEqual({ kind: "summary", text: "51 uncommitted", full: "51 uncommitted, 57 vs main" });
-    expect(describeChanges(summary("clean"), summary("changed", 57, 20, 4), MAIN)).toEqual({
+    ).toEqual({
       kind: "summary",
-      text: "57 vs main",
+      text: "51 uncommitted",
+      secondary: "57 vs main",
+      additions: 10,
+      deletions: 2,
     });
-    expect(describeChanges(summary("changed", 2, 1, 0), summary("clean"), MAIN)).toEqual({
+    expect(
+      describeChanges(summary("changed", 1_024, 0, 0), summary("changed", 2_048, 312, 48), MAIN),
+    ).toEqual({
       kind: "summary",
-      text: "2 uncommitted",
+      text: "1,024 uncommitted",
+      secondary: "2,048 vs main",
+      additions: 0,
+      deletions: 0,
+    });
+    expect(describeChanges(summary("clean"), summary("changed", 1_057, 20, 4), MAIN)).toEqual({
+      kind: "summary",
+      text: "1,057 vs main",
+      additions: 20,
+      deletions: 4,
+    });
+    expect(describeChanges(summary("changed", 1_002, 1, 0), summary("clean"), MAIN)).toEqual({
+      kind: "summary",
+      text: "1,002 uncommitted",
+      additions: 1,
+      deletions: 0,
     });
     expect(describeChanges(summary("clean"), summary("pending"), MAIN)).toEqual({
       kind: "pending",
@@ -161,7 +191,11 @@ describe("locationGitStore & detailsView contract", () => {
     expect(describeChanges(summary("changed", 2), summary("error"), MAIN)).toEqual({
       kind: "error",
     });
-    expect([formatFileCount(1), formatFileCount(0)]).toEqual(["1 file", "0 files"]);
+    expect([formatFileCount(1), formatFileCount(0), formatFileCount(1_024)]).toEqual([
+      "1 file",
+      "0 files",
+      "1,024 files",
+    ]);
   });
 
   it("never flashes clean when opening an uncached or newly dirtied worktree", () => {

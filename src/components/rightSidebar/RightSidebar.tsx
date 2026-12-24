@@ -3,12 +3,10 @@ import {
   createMemo,
   createSignal,
   lazy,
-  Match,
   on,
   onCleanup,
   Show,
   Suspense,
-  Switch,
   useContext,
   type JSX,
 } from "solid-js";
@@ -28,6 +26,7 @@ import ScrollText from "lucide-solid/icons/scroll-text";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import {
   formatFileCount,
+  formatGitCount,
   resolveRepoRow,
   type ChangesLine,
   type RightSidebarView,
@@ -187,20 +186,37 @@ function GitRow(props: GitRowProps) {
   );
 }
 
-function changesText(line: ChangesLine): string {
-  if (line.kind === "summary") return line.full ?? line.text;
+interface ChangesRowDisplay {
+  primary: string;
+  secondary?: string;
+  additions: number;
+  deletions: number;
+  hasSubline: boolean;
+}
+
+function resolveChangesDisplay(line: ChangesLine): ChangesRowDisplay | null {
   if (line.kind === "files") {
-    const diff = [
-      line.additions > 0 ? `+${line.additions}` : "",
-      line.deletions > 0 ? `−${line.deletions}` : "",
-    ];
-    return [formatFileCount(line.files), ...diff].filter(Boolean).join(" ");
+    return {
+      primary: formatFileCount(line.files),
+      additions: line.additions,
+      deletions: line.deletions,
+      hasSubline: line.additions > 0 || line.deletions > 0,
+    };
   }
-  return "";
+  if (line.kind === "summary") {
+    return {
+      primary: line.text,
+      secondary: line.secondary,
+      additions: line.additions,
+      deletions: line.deletions,
+      hasSubline: line.additions > 0 || line.deletions > 0 || Boolean(line.secondary),
+    };
+  }
+  return null;
 }
 
 function changesTooltip(line: ChangesLine, baseRef: string | null): string {
-  if (line.kind === "summary" && line.full) return line.full;
+  if (line.kind === "summary" && line.secondary) return `${line.text}, ${line.secondary}`;
   return baseRef
     ? `Uncommitted and branch changes vs ${baseName(baseRef)}`
     : "Changes since the last commit";
@@ -219,33 +235,98 @@ function firstLine(text: string | undefined): string | undefined {
   return line ? truncateText(line, 120) : undefined;
 }
 
-function ChangesMeta(props: { line: ChangesLine }) {
+interface ChangesRowProps {
+  line: ChangesLine;
+  tooltip: string;
+  disabled?: boolean;
+  onClick: () => void;
+}
+
+function ChangesRow(props: ChangesRowProps) {
+  const disabled = createMemo(() => Boolean(props.disabled));
+  const ariaDisabled = createMemo(() => (disabled() ? "true" : undefined));
+  const onClick = createMemo(() => props.onClick);
+  const display = createMemo(() => resolveChangesDisplay(props.line));
+  const subline = createMemo(() => {
+    const shown = display();
+    return shown?.hasSubline ? shown : null;
+  });
+  const isLoading = createMemo(() => props.line.kind === "loading");
+  const hasDiffStats = createMemo(() => {
+    const shown = subline();
+    return Boolean(shown && (shown.additions > 0 || shown.deletions > 0));
+  });
+  const additionsText = createMemo(() => {
+    const count = subline()?.additions ?? 0;
+    return count > 0 ? `+${formatGitCount(count)}` : null;
+  });
+  const deletionsText = createMemo(() => {
+    const count = subline()?.deletions ?? 0;
+    return count > 0 ? `−${formatGitCount(count)}` : null;
+  });
+  const secondaryText = createMemo(() => subline()?.secondary ?? null);
   return (
-    <Switch>
-      <Match when={props.line.kind === "summary" && props.line}>
-        {(line) => <span>{line().text}</span>}
-      </Match>
-      <Match when={props.line.kind === "files" && props.line}>
-        {(line) => (
-          <>
-            <span>{formatFileCount(line().files)}</span>
-            <Show when={line().additions > 0 || line().deletions > 0}>
-              <span class={styles.diffGroup}>
-                <Show when={line().additions > 0}>
-                  <span class={styles.diffAdd}>+{line().additions}</span>
-                </Show>
-                <Show when={line().deletions > 0}>
-                  <span class={styles.diffDel}>−{line().deletions}</span>
-                </Show>
+    <button
+      type="button"
+      class={`${styles.navRow} ${styles.changesRow}`}
+      aria-disabled={ariaDisabled()}
+      data-tooltip={props.tooltip}
+      onClick={() => {
+        if (!disabled()) onClick()();
+      }}
+    >
+      <span class={styles.changesIcon} aria-hidden="true">
+        <GitCompareArrows size={14} strokeWidth={1.85} />
+      </span>
+      <span class={styles.changesTop}>
+        <span class={styles.changesLabel}>Changes</span>
+        <span class={styles.gitMeta}>
+          <Show
+            when={display()}
+            fallback={
+              <Show when={isLoading()}>
+                <Spinner fade size={12} label="Loading changes" />
+              </Show>
+            }
+          >
+            {(shown) => (
+              <span
+                class={styles.gitMetaText}
+                data-tooltip={shown().primary}
+                data-tooltip-overflow="true"
+              >
+                {shown().primary}
               </span>
-            </Show>
-          </>
-        )}
-      </Match>
-      <Match when={props.line.kind === "loading"}>
-        <Spinner fade size={12} label="Loading changes" />
-      </Match>
-    </Switch>
+            )}
+          </Show>
+        </span>
+      </span>
+      <Show when={subline()}>
+        <span class={styles.changesSubline}>
+          <Show when={hasDiffStats()}>
+            <span class={styles.diffGroup}>
+              <Show when={additionsText()}>
+                {(text) => <span class={styles.diffAdd}>{text()}</span>}
+              </Show>
+              <Show when={deletionsText()}>
+                {(text) => <span class={styles.diffDel}>{text()}</span>}
+              </Show>
+            </span>
+          </Show>
+          <Show when={secondaryText()}>
+            {(secondary) => (
+              <span
+                class={styles.changesSecondary}
+                data-tooltip={secondary()}
+                data-tooltip-overflow="true"
+              >
+                {secondary()}
+              </span>
+            )}
+          </Show>
+        </span>
+      </Show>
+    </button>
   );
 }
 
@@ -270,6 +351,10 @@ export function RightSidebar(props: RightSidebarProps) {
   const isGit = createMemo(() => props.view.isGit());
   const changes = createMemo(() => props.view.changes());
   const baseRef = createMemo(() => props.view.baseRef());
+  const hasCwd = createMemo(() => Boolean(location()?.rawCwd.trim()));
+  const gitDisabled = createMemo(() => !hasCwd());
+  const changesLine = createMemo<ChangesLine>(() => (hasCwd() ? changes() : { kind: "clean" }));
+  const changesRowTooltip = createMemo(() => changesTooltip(changesLine(), baseRef()));
   const siblings = createMemo(() => (props.thread ? props.sameWorktreeThreads : []));
   const subagents = createMemo(() => (props.thread ? props.activity.subagents() : []));
   const harnessSubagents = createMemo(() =>
@@ -619,13 +704,10 @@ export function RightSidebar(props: RightSidebarProps) {
                     </MetaRow>
                   )}
                 </Show>
-                <GitRow
-                  icon={GitCompareArrows}
-                  label="Changes"
-                  tooltip={changesTooltip(changes(), baseRef())}
-                  meta={location()?.rawCwd.trim() ? <ChangesMeta line={changes()} /> : undefined}
-                  metaText={location()?.rawCwd.trim() ? changesText(changes()) : undefined}
-                  disabled={!location()?.rawCwd.trim()}
+                <ChangesRow
+                  line={changesLine()}
+                  tooltip={changesRowTooltip()}
+                  disabled={gitDisabled()}
                   onClick={() => props.onOpenGit("changes")}
                 />
                 <GitRow
@@ -634,7 +716,7 @@ export function RightSidebar(props: RightSidebarProps) {
                   tooltip="Commits on this branch"
                   meta={aheadText()}
                   metaText={aheadText()}
-                  disabled={!location()?.rawCwd.trim()}
+                  disabled={gitDisabled()}
                   onClick={() => props.onOpenGit("commits")}
                 />
                 <ErrorBanner
