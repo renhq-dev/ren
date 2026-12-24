@@ -11,7 +11,12 @@ import type { HostSummary } from "@ren/client";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { DEFAULT_VOICE_CONFIG_VIEW } from "../../lib/voice/voiceConfig";
 import list from "../ui/SettingsList.module.css";
-import { SettingsDialog, type SettingsEntryPage, type SettingsTab } from "./SettingsDialog";
+import {
+  SettingsDialog,
+  type SettingsEntryPage,
+  type SettingsPage,
+  type SettingsTab,
+} from "./SettingsDialog";
 import { preloadSettings } from "./settingsTabs";
 import { fakeStore } from "./settingsTrail.fixtures";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
@@ -179,8 +184,10 @@ afterEach(() => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
 const all = (selector: string) => [...dialog().querySelectorAll<HTMLElement>(selector)];
-const row = (tab: SettingsTab) =>
-  dialog().querySelector<HTMLElement>(`[data-settings-tab="${tab}"]`)!;
+const row = (tab: SettingsPage) =>
+  dialog().querySelector<HTMLElement>(
+    `[data-settings-tab="${tab}"], [data-settings-utility="${tab}"]`,
+  )!;
 const button = (name: string) =>
   all("button").find((el) => (el.getAttribute("aria-label") ?? el.textContent)?.trim() === name)!;
 const title = () => all("h2").at(-1)?.textContent;
@@ -201,7 +208,7 @@ const openVoice = () =>
 
 async function open(
   mobile: boolean,
-  target?: SettingsTab | SettingsEntryPage,
+  target?: SettingsPage | SettingsEntryPage,
   extra?: {
     daemon?: Parameters<typeof fakeDaemon>[0];
     primaryCatalog?: HarnessCatalogEntry[];
@@ -319,12 +326,12 @@ describe("SettingsDialog", () => {
       expect(document.activeElement).toBe(row(settings.tab() as SettingsTab));
     }
     expect(visited).toEqual([
-      "remote-access",
+      "instructions",
       "hosts",
-      "remote-access",
-      "skills",
+      "instructions",
+      "schedules",
       "general",
-      "skills",
+      "schedules",
       "general",
     ]);
     expect(all("[data-settings-tab]").filter((el) => el.tabIndex === 0)).toEqual([row("general")]);
@@ -396,32 +403,41 @@ describe("SettingsDialog", () => {
     expect(errors).toEqual([]);
   });
 
-  it("drills in and back inside the stage while keeping the sidebar mounted", async () => {
+  it("drills in and back inside the stage while keeping the sidebar mounted, and opens footer utility views", async () => {
     const { settings } = await open(false);
     const anchored = row("general");
-    await step(() => dialog().querySelector<HTMLElement>("[data-predictions]")!.click());
-    expect([crumbs(), title()]).toEqual([["General"], "Prompt predictions"]);
+    await step(() => dialog().querySelector<HTMLElement>("[data-dictation]")!.click());
+    expect([crumbs(), title()]).toEqual([["General"], "Voice dictation"]);
     await step(() => back().click());
     expect([crumbs(), title()]).toEqual([[], "General"]);
     expect(row("general")).toBe(anchored);
-    await step(() => dialog().querySelector<HTMLElement>("[data-predictions]")!.click());
+    await step(() => dialog().querySelector<HTMLElement>("[data-dictation]")!.click());
     await step(() => key("Escape"));
     expect([settings.open(), title()]).toEqual([true, "General"]);
 
-    await step(() => dialog().querySelector<HTMLElement>("[data-shortcuts]")!.click());
-    await step(() => key("Escape"));
-    expect([settings.open(), title()]).toEqual([true, "General"]);
+    await step(() => row("shortcuts").click());
+    expect([crumbs(), title(), settings.tab()]).toEqual([[], "Keyboard shortcuts", "shortcuts"]);
+    expect(all("[data-settings-tab]").filter((el) => el.tabIndex === 0)).toEqual([row("general")]);
+
+    await step(() => row("about").click());
+    expect([crumbs(), title(), settings.tab()]).toEqual([[], "About ren", "about"]);
+    expect(dialog().textContent).toContain(
+      "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
+    );
 
     await step(() => key("Escape"));
     expect(settings.open()).toBe(false);
   });
 
   it("opens each entry page once, then shows that section's list", async () => {
-    const { settings } = await open(false, { tab: "general", page: "shortcuts" });
-    expect([title(), settings.entryPage()]).toEqual(["Shortcuts", null]);
+    const { settings } = await open(false, { tab: "hosts", page: "remote-access" });
+    expect([crumbs(), title(), settings.entryPage()]).toEqual([["Hosts"], "Remote access", null]);
     await step(() => row("profiles").click());
-    await step(() => row("general").click());
-    expect([crumbs(), title()]).toEqual([[], "General"]);
+    await step(() => row("hosts").click());
+    expect([crumbs(), title()]).toEqual([[], "Hosts"]);
+
+    await step(() => settings.openSettings("shortcuts"));
+    expect([title(), settings.entryPage()]).toEqual(["Keyboard shortcuts", null]);
 
     await step(() => settings.openSettings({ tab: "harnesses", page: { harnessId: "claude" } }));
     expect([title(), settings.entryPage()]).toEqual(["Claude", null]);
@@ -541,9 +557,10 @@ describe("SettingsDialog", () => {
     });
     const bare = () =>
       all(`.${list.row}`).filter((el) => !el.parentElement!.classList.contains(list.groupCard));
-    const pages: [SettingsTab, string?][] = [
+    const pages: [SettingsPage, string?][] = [
       ["general"],
-      ["general", "[data-shortcuts]"],
+      ["shortcuts"],
+      ["about"],
       ["hosts"],
       ["harnesses"],
       ["harnesses", '[data-harness="claude"]'],
@@ -671,28 +688,22 @@ describe("SettingsDialog", () => {
     expect(dialog().querySelector("[data-host-scope]")).not.toBeNull();
     expect(all("[data-settings-tab]").map((el) => el.dataset.settingsTab)).toEqual([
       "general",
-      "remote-access",
+      "instructions",
       "hosts",
-      "projects",
       "harnesses",
       "profiles",
-      "schedules",
-      "instructions",
+      "projects",
       "skills",
+      "schedules",
     ]);
 
     await step(() => settings.hostScope()!.onChange("srv_gpu"));
     expect(settings.selectedHostId()).toBe("srv_gpu");
-    expect(all("[data-settings-tab]").length).toBe(9);
+    expect(all("[data-settings-tab]").length).toBe(8);
     expect(dialog().querySelector('[data-project-row="rp1"]')).not.toBeNull();
 
     await step(() => row("instructions").click());
-    expect(dialog().querySelector("[data-switch-primary]")?.textContent).toContain("Mac Studio");
-    const switchBtn = dialog().querySelector<HTMLElement>("[data-switch-primary]")!;
-    switchBtn.focus();
-    await step(() => switchBtn.click());
-    expect(settings.selectedHostId()).toBeNull();
-    expect(dialog().contains(document.activeElement)).toBe(true);
+    expect(dialog().querySelector("[data-switch-primary]")).toBeNull();
 
     const pickerBtn = dialog().querySelector<HTMLElement>("[data-host-scope] button")!;
     pickerBtn.focus();
@@ -704,6 +715,31 @@ describe("SettingsDialog", () => {
     await step(() => setPeerOnline(false));
     expect(settings.selectedHostId()).toBeNull();
     expect(dialog().querySelector('[data-project-row="p1"]')).not.toBeNull();
+  });
+
+  it("keeps App-scoped subpages uninterrupted when switching Configuring host", async () => {
+    const peerClient = {
+      projects: client.projects,
+      schedules: client.schedules,
+      providers: { subscribe: () => () => {} },
+    } as unknown as RenDaemonClient;
+    const { settings } = await open(
+      false,
+      { tab: "general", page: "dictation" },
+      {
+        daemon: {
+          hostPool: makePool(peerClient, () => true),
+        },
+      },
+    );
+    expect(title()).toBe("Voice dictation");
+    await step(() => settings.hostScope()!.onChange("srv_gpu"));
+    expect([settings.selectedHostId(), settings.tab(), title()]).toEqual([
+      "srv_gpu",
+      "general",
+      "Voice dictation",
+    ]);
+    expect(errors).toEqual([]);
   });
 
   it("roots phone drill-ins at the configuring host when peers exist and returns to the index", async () => {

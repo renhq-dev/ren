@@ -3,7 +3,7 @@ import {
   createMemo,
   createSignal,
   Match,
-  on,
+  onMount,
   Show,
   Switch,
   untrack,
@@ -67,9 +67,6 @@ type Page = { kind: "list" } | { kind: "add" } | { kind: "edit"; target: EditTar
 interface InstructionsSettingsProps {
   client: RenDaemonClient | null;
   connected: boolean;
-  isRemoteHost?: boolean;
-  primaryHostLabel?: string;
-  onSwitchToPrimary?: () => void;
   onOpenHarnesses: () => void;
   onOpenSkills: () => void;
   harnessCatalog: readonly HarnessCatalogEntry[];
@@ -86,8 +83,7 @@ const ADD_ROW = "add:entry";
 const targetId = (target: { scope: string; key: string }) => `${target.scope}:${target.key}`;
 
 function instructionsNote(target: EditTarget): string {
-  if (target.scope === "thread")
-    return "Applies to every thread on this host when it starts or reloads.";
+  if (target.scope === "thread") return "Applies to every thread when it starts or reloads.";
   const where =
     target.scope === "harness"
       ? `in ${target.label} threads`
@@ -344,7 +340,6 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
   const threadError = () => store?.threadPromptError() ?? null;
   const file = () => store?.file() ?? null;
   const coldLoading = () =>
-    !props.isRemoteHost &&
     Boolean(store) &&
     props.connected &&
     ((threadPrompt() === null && !threadError()) || (!file() && store?.status() !== "error"));
@@ -375,18 +370,13 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     return current.kind === "edit" ? current.target : null;
   });
 
-  createEffect(
-    on(
-      () => props.isRemoteHost,
-      (remote) => {
-        if (!remote) void store?.reload();
-      },
-    ),
-  );
+  onMount(() => {
+    void store?.reload();
+  });
 
   createEffect(() => {
-    const client = !props.isRemoteHost && props.connected ? props.client : null;
-    if (!props.isRemoteHost) void store?.loadThreadPrompt(client);
+    const client = props.connected ? props.client : null;
+    void store?.loadThreadPrompt(client);
   });
 
   const focusRow = (id: string) =>
@@ -488,14 +478,12 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
 
   const listView = () => (
     <>
-      <Show when={!props.isRemoteHost}>
-        <ErrorBanner
-          class={parts.banner}
-          message={store?.error() ? `Couldn't load instructions. ${store.error()}` : null}
-          action="Retry"
-          onAction={() => void store?.reload()}
-        />
-      </Show>
+      <ErrorBanner
+        class={parts.banner}
+        message={store?.error() ? `Couldn't load instructions. ${store.error()}` : null}
+        action="Retry"
+        onAction={() => void store?.reload()}
+      />
       <SettingsScroll>
         <div class={list.list}>
           <p class={parts.lead}>
@@ -503,187 +491,143 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
             throughout.
           </p>
           <Show
-            when={!props.isRemoteHost}
-            fallback={
-              <div ref={glideSettingsRows} class={list.groupCard}>
-                <Show
-                  when={props.onSwitchToPrimary}
-                  fallback={
-                    <div class={list.row}>
-                      <span class={list.body}>
-                        <span class={list.title}>Primary host only</span>
-                        <span class={list.subtitle}>
-                          Instructions apply from {props.primaryHostLabel ?? "the primary host"}
-                        </span>
-                      </span>
-                    </div>
-                  }
-                >
-                  {(switchHost) => (
-                    <button
-                      type="button"
-                      class={list.row}
-                      data-switch-primary
-                      onClick={() => switchHost()()}
-                    >
-                      <span class={list.body}>
-                        <span class={list.title}>Primary host only</span>
-                        <span class={list.subtitle}>
-                          Instructions apply from {props.primaryHostLabel ?? "the primary host"}
-                        </span>
-                      </span>
-                      <span class={list.state}>Switch</span>
-                      <ArrowUpRight
-                        size={14}
-                        strokeWidth={1.85}
-                        class={list.chevron}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  )}
-                </Show>
-              </div>
-            }
+            when={store}
+            fallback={<InlineEmpty class={styles.inline}>Not connected</InlineEmpty>}
           >
             <Show
-              when={store}
-              fallback={<InlineEmpty class={styles.inline}>Not connected</InlineEmpty>}
+              when={!coldLoading()}
+              fallback={
+                <Show when={showColdLoading()}>
+                  <InlineLoading class={styles.inline} label="Loading instructions" shown />
+                </Show>
+              }
             >
               <Show
-                when={!coldLoading()}
+                when={threadPrompt() !== null}
                 fallback={
-                  <Show when={showColdLoading()}>
-                    <InlineLoading class={styles.inline} label="Loading instructions" shown />
+                  <Show
+                    when={threadError()}
+                    fallback={<InlineEmpty class={styles.inline}>Not connected</InlineEmpty>}
+                  >
+                    {(message) => <ErrorBanner class={styles.listBanner} message={message()} />}
                   </Show>
                 }
               >
-                <Show
-                  when={threadPrompt() !== null}
-                  fallback={
-                    <Show
-                      when={threadError()}
-                      fallback={<InlineEmpty class={styles.inline}>Not connected</InlineEmpty>}
-                    >
-                      {(message) => <ErrorBanner class={styles.listBanner} message={message()} />}
-                    </Show>
-                  }
-                >
-                  <div ref={glideSettingsRows} class={list.groupCard}>
-                    <SavedRow
-                      target={THREAD_TARGET}
-                      label={THREAD_TARGET.label}
-                      text={threadPrompt() ?? ""}
-                      onOpen={() => open(THREAD_TARGET)}
-                    />
-                  </div>
-                </Show>
-                <Switch>
-                  <Match when={harnesses()}>
-                    {(rows) => (
-                      <>
-                        <SectionHeader as="h3" class={styles.section}>
-                          By harness or model
-                        </SectionHeader>
-                        <p class={parts.sectionNote}>
-                          Each one has its own habits. Correct one here without changing the rest.
-                        </p>
-                        <div ref={glideSettingsRows} class={list.groupCard}>
-                          <Keyed each={customHarnesses()} by={targetId}>
-                            {(row) => (
-                              <SavedRow
-                                target={row()}
-                                label={row().label}
-                                text={row().text}
-                                icon={harnessRowIcon(row())}
-                                onOpen={() => open(row())}
-                              />
-                            )}
-                          </Keyed>
-                          <Keyed each={models()} by={targetId}>
-                            {(row) => (
-                              <SavedRow
-                                target={row()}
-                                label={row().label}
-                                text={row().text}
-                                icon={modelRowIcon(row())}
-                                onOpen={() => open(row())}
-                              />
-                            )}
-                          </Keyed>
-                          <Show
-                            when={rows().active.length > 0}
-                            fallback={
-                              <button
-                                type="button"
-                                class={list.row}
-                                data-open-harnesses
-                                onClick={() => props.onOpenHarnesses()}
-                              >
-                                <span class={list.body}>
-                                  <span class={list.title}>Turn on a harness</span>
-                                </span>
-                                <ArrowUpRight
-                                  size={14}
-                                  strokeWidth={1.85}
-                                  class={list.chevron}
-                                  aria-hidden="true"
-                                />
-                              </button>
-                            }
-                          >
-                            <RowButton
-                              target={{ scope: "add", key: "entry" }}
-                              label="Add harness or model…"
-                              icon={
-                                <Plus
-                                  size={18}
-                                  strokeWidth={2}
-                                  class={`${list.icon} ${styles.addIcon}`}
-                                  aria-hidden="true"
-                                />
-                              }
-                              onOpen={() => setPage({ kind: "add" })}
-                            />
-                          </Show>
-                        </div>
-                        <Show when={rows().missing.length > 0}>
-                          <CollapseToggle
-                            open={inactiveOpen()}
-                            onToggle={() => setInactiveChoice(!inactiveOpen())}
-                          >
-                            Inactive ({rows().missing.length})
-                          </CollapseToggle>
-                          <Disclosure open={inactiveOpen()}>
-                            <div ref={glideSettingsRows} class={list.groupCard}>
-                              <Keyed each={rows().missing} by={targetId}>
-                                {(row) => (
-                                  <SavedRow
-                                    target={row()}
-                                    label={row().label}
-                                    text={row().text}
-                                    icon={harnessRowIcon(row(), true)}
-                                    muted
-                                    onOpen={() => open(row())}
-                                  />
-                                )}
-                              </Keyed>
-                            </div>
-                          </Disclosure>
-                        </Show>
-                        <p class={parts.crossLink}>
-                          Only matters for certain tasks?{" "}
-                          <InlineAction onClick={() => props.onOpenSkills()}>
-                            Use a skill
-                          </InlineAction>
-                        </p>
-                      </>
-                    )}
-                  </Match>
-                  <Match when={!props.connected}>
-                    <MessagePane title="Not connected" />
-                  </Match>
-                </Switch>
+                <div ref={glideSettingsRows} class={list.groupCard}>
+                  <SavedRow
+                    target={THREAD_TARGET}
+                    label={THREAD_TARGET.label}
+                    text={threadPrompt() ?? ""}
+                    onOpen={() => open(THREAD_TARGET)}
+                  />
+                </div>
               </Show>
+              <Switch>
+                <Match when={harnesses()}>
+                  {(rows) => (
+                    <>
+                      <SectionHeader as="h3" class={styles.section}>
+                        By harness or model
+                      </SectionHeader>
+                      <p class={parts.sectionNote}>
+                        Each one has its own habits. Correct one here without changing the rest.
+                      </p>
+                      <div ref={glideSettingsRows} class={list.groupCard}>
+                        <Keyed each={customHarnesses()} by={targetId}>
+                          {(row) => (
+                            <SavedRow
+                              target={row()}
+                              label={row().label}
+                              text={row().text}
+                              icon={harnessRowIcon(row())}
+                              onOpen={() => open(row())}
+                            />
+                          )}
+                        </Keyed>
+                        <Keyed each={models()} by={targetId}>
+                          {(row) => (
+                            <SavedRow
+                              target={row()}
+                              label={row().label}
+                              text={row().text}
+                              icon={modelRowIcon(row())}
+                              onOpen={() => open(row())}
+                            />
+                          )}
+                        </Keyed>
+                        <Show
+                          when={rows().active.length > 0}
+                          fallback={
+                            <button
+                              type="button"
+                              class={list.row}
+                              data-open-harnesses
+                              onClick={() => props.onOpenHarnesses()}
+                            >
+                              <span class={list.body}>
+                                <span class={list.title}>Turn on a harness</span>
+                              </span>
+                              <ArrowUpRight
+                                size={14}
+                                strokeWidth={1.85}
+                                class={list.chevron}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          }
+                        >
+                          <RowButton
+                            target={{ scope: "add", key: "entry" }}
+                            label="Add harness or model…"
+                            icon={
+                              <Plus
+                                size={18}
+                                strokeWidth={2}
+                                class={`${list.icon} ${styles.addIcon}`}
+                                aria-hidden="true"
+                              />
+                            }
+                            onOpen={() => setPage({ kind: "add" })}
+                          />
+                        </Show>
+                      </div>
+                      <Show when={rows().missing.length > 0}>
+                        <CollapseToggle
+                          open={inactiveOpen()}
+                          onToggle={() => setInactiveChoice(!inactiveOpen())}
+                        >
+                          Inactive ({rows().missing.length})
+                        </CollapseToggle>
+                        <Disclosure open={inactiveOpen()}>
+                          <div ref={glideSettingsRows} class={list.groupCard}>
+                            <Keyed each={rows().missing} by={targetId}>
+                              {(row) => (
+                                <SavedRow
+                                  target={row()}
+                                  label={row().label}
+                                  text={row().text}
+                                  icon={harnessRowIcon(row(), true)}
+                                  muted
+                                  onOpen={() => open(row())}
+                                />
+                              )}
+                            </Keyed>
+                          </div>
+                        </Disclosure>
+                      </Show>
+                      <p class={parts.crossLink}>
+                        Only matters for certain tasks?{" "}
+                        <InlineAction onClick={() => props.onOpenSkills()}>
+                          Use a skill
+                        </InlineAction>
+                      </p>
+                    </>
+                  )}
+                </Match>
+                <Match when={!props.connected}>
+                  <MessagePane title="Not connected" />
+                </Match>
+              </Switch>
             </Show>
           </Show>
         </div>

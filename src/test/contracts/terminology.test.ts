@@ -48,9 +48,9 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
     reason: "The selector for focusable elements, and is never shown",
   },
   {
-    file: "src/components/settings/GeneralSettings.tsx",
+    file: "src/components/settings/AboutView.tsx",
     text: "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
-    reason: "Credits the Apache-2.0 project the daemon is built from in Settings › General › About",
+    reason: "Credits the Apache-2.0 project the daemon is built from in Settings › About",
   },
   {
     file: "src/lib/settings/schedules.ts",
@@ -135,7 +135,7 @@ describe("user-facing terminology", () => {
       "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
     );
     expect(isAllowed("src/components/planted.tsx", heading.text)).toBe(false);
-    expect(isAllowed("src/components/settings/GeneralSettings.tsx", heading.text)).toBe(true);
+    expect(isAllowed("src/components/settings/AboutView.tsx", heading.text)).toBe(true);
     expect(findLeaks([heading])).toHaveLength(2);
   });
 });

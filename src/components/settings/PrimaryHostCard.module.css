@@ -47,3 +47,26 @@
   font-family: var(--font-mono);
   letter-spacing: 0;
 }
+
+.accessUrl {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.accessState[data-tone="ok"] {
+  color: var(--success);
+  font-weight: 500;
+}
+
+.accessState[data-tone="warn"] {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.accessState[data-tone="danger"] {
+  color: var(--danger-text);
+  font-weight: 500;
+}

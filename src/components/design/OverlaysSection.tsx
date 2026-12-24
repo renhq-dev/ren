@@ -39,7 +39,7 @@ import overlay from "../ui/Overlay.module.css";
 import split from "../ui/SplitDialog.module.css";
 import { Tabs, type TabItem } from "../ui/Tabs";
 import { SettingsIndex, SettingsRail, type SettingsBadges } from "../settings/SettingsNav";
-import { settingsTabLabel, type SettingsView } from "../settings/settingsTabs";
+import { settingsTabLabel, type SettingsView } from "../../lib/settings/settingsTabs";
 import { RewindDialog, type RewindTarget } from "../timeline/RewindDialog";
 import type { RenArchiveWarning } from "@ren/client";
 import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
@@ -1039,7 +1039,7 @@ export function OverlaysSection() {
       <Specimen
         title="Live overlays"
         source="Popover.tsx Dialog.tsx SplitDialog.module.css SettingsNav.tsx"
-        note="A split window (Settings, Git, and Terminals) pairs a smoked glass rail with an opaque stage, here with the grouped Settings sections and their live dot and update dot. Every dialog turns into a full-width opaque sheet on a phone, where Settings opens on its section list and drills in."
+        note="A split window (Settings, Git, and Terminals) pairs a smoked glass rail with an opaque stage, here with the grouped Settings sections and their live dot. Every dialog turns into a full-width opaque sheet on a phone, where Settings opens on its section list and drills in."
         wide
       >
         <div class={s.row}>

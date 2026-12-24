@@ -5,8 +5,10 @@ import {
   Match,
   on,
   onCleanup,
+  onMount,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
 import type { HostAdd, HostDirectory, HostSummary, HostUpdate } from "@ren/client";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -28,6 +30,7 @@ import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import type { NativeShell } from "../../lib/platform/platform";
+import { getRemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import {
   createDirtyGuard,
   useCloseGuard,
@@ -49,6 +52,8 @@ import { ArmedButton } from "./ArmedButton";
 import { HostDiagnosticsView } from "./HostDiagnosticsView";
 import { HostSystemActions } from "./HostSystemActions";
 import { PrimaryHostCard } from "./PrimaryHostCard";
+import { RemoteAccessPage } from "./RemoteAccessSettings";
+import type { HostsEntryPage } from "./SettingsDialog";
 import { FactList, HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import { glideSplitRows } from "./settingsGlide";
@@ -73,6 +78,8 @@ interface HostsSettingsProps {
   shell: NativeShell | null;
   connected: boolean;
   isMobile: boolean;
+  entryPage?: HostsEntryPage | null;
+  onEntryPageShown?: () => void;
   onRegisterCloseGuard: RegisterCloseGuard;
   onRequestDialogClose: () => void;
 }
@@ -81,7 +88,8 @@ type HostsPage =
   | { kind: "list" }
   | { kind: "add" }
   | { kind: "edit"; registrationId: string }
-  | { kind: "diagnostics"; text: string };
+  | { kind: "diagnostics"; text: string }
+  | { kind: "remote-access" };
 
 function AddHostForm(props: {
   connected: boolean;
@@ -444,13 +452,28 @@ function EditHostView(props: {
 }
 
 export default function HostsSettings(props: HostsSettingsProps) {
-  const [page, setPage] = createSignal<HostsPage>({ kind: "list" });
+  const [page, setPage] = createSignal<HostsPage>(
+    untrack(() => props.entryPage) === "remote-access"
+      ? { kind: "remote-access" }
+      : { kind: "list" },
+  );
   const [toggling, setToggling] = createSignal<ReadonlyMap<string, boolean>>(new Map());
   const [actionError, setActionError] = createSignal<string | null>(null);
   const [nowMs, setNowMs] = createSignal(Date.now());
+  const remoteAccess = getRemoteAccessStore();
   const primaryStore = createMemo(() =>
     props.primaryClient ? getSystemStore(props.primaryClient) : null,
   );
+
+  onMount(() => onCleanup(remoteAccess.open()));
+
+  createEffect(() => {
+    if (props.entryPage !== "remote-access") return;
+    untrack(() => {
+      props.onEntryPageShown?.();
+      setPage({ kind: "remote-access" });
+    });
+  });
 
   const needsCountdown = createMemo(() => hasPendingRetryCountdown(props.data.hosts, nowMs()));
 
@@ -572,6 +595,20 @@ export default function HostsSettings(props: HostsSettingsProps) {
             onRegisterCloseGuard={props.onRegisterCloseGuard}
           />
         </Match>
+        <Match when={page().kind === "remote-access"}>
+          <RemoteAccessPage
+            store={remoteAccess}
+            onBack={() => {
+              setPage({ kind: "list" });
+              requestAnimationFrame(() =>
+                viewEl
+                  ?.querySelector<HTMLElement>("[data-remote-access]")
+                  ?.focus({ preventScroll: true }),
+              );
+            }}
+            onRegisterCloseGuard={props.onRegisterCloseGuard}
+          />
+        </Match>
         <Match when={true}>
           <HostBanner
             store={primaryStore()}
@@ -598,6 +635,8 @@ export default function HostsSettings(props: HostsSettingsProps) {
                   connected={props.connected}
                   current={props.current}
                   shell={props.shell}
+                  remoteAccessStatus={remoteAccess.status()}
+                  onOpenRemoteAccess={() => setPage({ kind: "remote-access" })}
                   onDiagnostics={(text) => setPage({ kind: "diagnostics", text })}
                 />
               </section>

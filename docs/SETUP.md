@@ -47,7 +47,7 @@ On Linux, run `ren up` in `tmux` or a systemd user unit, and check it with `ren 
 
 ## Remote access and native apps
 
-- **iPhone and iPad over Tailscale:** HTTPS is required for microphone dictation and clipboard access. Open `Settings > Remote access` on the host and choose `Turn on`, or run:
+- **iPhone and iPad over Tailscale:** HTTPS is required for microphone dictation and clipboard access. Open `Settings > Hosts > Remote access` on the host and choose `Turn on`, or run:
 
 ```sh
 tailscale serve --bg --https=5173 http://127.0.0.1:5173

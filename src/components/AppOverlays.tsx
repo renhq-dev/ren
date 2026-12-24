@@ -162,8 +162,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     else if (item.action === "toggleRightSidebar") layout.toggleRightSidebar();
     else if (item.action === "openGitChanges") locationGit.openGit("changes", null);
     else if (item.action === "openSchedules") settings.openSettings("schedules");
-    else if (item.action === "openShortcuts")
-      settings.openSettings({ tab: "general", page: "shortcuts" });
+    else if (item.action === "openShortcuts") settings.openSettings("shortcuts");
     else if (item.action === "checkForUpdates") props.onCheckForUpdates();
     else if (item.action === "openSettings") settings.openSettings();
     else {

@@ -596,7 +596,7 @@ export default function App() {
             onOpen={(item, opener) =>
               item === "dictation"
                 ? settings.openSettings({ tab: "general", page: "dictation" }, opener)
-                : settings.openSettings("remote-access", opener)
+                : settings.openSettings({ tab: "hosts", page: "remote-access" }, opener)
             }
             onDismiss={() => {
               hostSetupDismissal.dismiss();

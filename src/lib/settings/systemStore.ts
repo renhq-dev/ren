@@ -259,6 +259,25 @@ export function createSystemStore(client: RenDaemonClient) {
     }
   };
 
+  const loadConfig = async () => {
+    if (!client.config?.get) return;
+    const configAt = configSeq;
+    const dictationAt = dictationSeq;
+    try {
+      const res = await client.config.get();
+      batch(() => {
+        if (dictationAt === dictationSeq) setDictation(readDictation(res.config));
+        if (configAt === configSeq) applyConfig(res.config);
+        setLoadFailures((prev) => prev.filter((failure) => failure.source !== "config"));
+      });
+    } catch (err) {
+      setLoadFailures((prev) => [
+        ...prev.filter((failure) => failure.source !== "config"),
+        { source: "config", message: errorText(err) },
+      ]);
+    }
+  };
+
   return {
     loaded,
     dictation,
@@ -281,6 +300,7 @@ export function createSystemStore(client: RenDaemonClient) {
     actionError,
     dismissError: () => setActionError(null),
     load,
+    loadConfig,
     refreshSummary,
     open: () => {
       isOpen = true;

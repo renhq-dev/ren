@@ -25,7 +25,7 @@
   flex-direction: column;
   gap: var(--gap-section);
   min-width: 0;
-  padding: var(--space-3) var(--pad-dialog-x) var(--gap-section);
+  padding: var(--space-4) var(--pad-dialog-x) var(--space-6);
 }
 
 .formCard {
@@ -149,7 +149,7 @@
 }
 
 .lead {
-  margin: var(--space-1) var(--pad-row-x) calc(var(--gap-section) - var(--gap-list));
+  margin: 0 var(--pad-row-x) var(--space-3);
   color: var(--text-secondary);
   overflow-wrap: anywhere;
   text-wrap: pretty;
@@ -162,6 +162,6 @@
 }
 
 .crossLink {
-  margin: var(--gap-section) var(--pad-row-x) var(--space-2);
+  margin: var(--space-5) var(--pad-row-x) var(--space-2);
   color: var(--text-muted);
 }

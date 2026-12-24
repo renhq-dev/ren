@@ -1,5 +1,5 @@
 .section {
-  margin-top: var(--gap-section);
+  margin-top: var(--space-6);
 }
 
 .access {

@@ -238,6 +238,16 @@
     padding: var(--space-2);
   }
 
+  .railFooter {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gap-inline);
+    padding: var(--space-2);
+    border-top: 1px solid var(--border-subtle);
+  }
+
   .railRow,
   .railRowWrap {
     position: relative;

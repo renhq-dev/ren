@@ -1,10 +1,16 @@
 import type { RenDaemonClient } from "../daemon/daemon";
 import { loadServerMode } from "../daemon/reachability";
+import { getRemoteAccessStore } from "../platform/remoteAccessStore";
 import { getSystemStore } from "./systemStore";
 
 export const warm = (client: RenDaemonClient) => {
   void loadServerMode();
-  return getSystemStore(client).open();
+  const stopSystem = getSystemStore(client).open();
+  const stopRemoteAccess = getRemoteAccessStore().open();
+  return () => {
+    stopSystem();
+    stopRemoteAccess();
+  };
 };
 
 export const prime = (client: RenDaemonClient) => {

@@ -1,11 +1,11 @@
 .group {
   display: flex;
   flex-direction: column;
-  gap: var(--gap-list);
+  gap: var(--space-1);
 }
 
 .group + .group {
-  margin-top: var(--gap-section);
+  margin-top: var(--space-6);
 }
 
 .rows {

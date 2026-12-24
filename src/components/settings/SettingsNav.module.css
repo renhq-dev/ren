@@ -1,6 +1,7 @@
 .nav {
   composes: body from "../../styles/scroll.module.css";
-  gap: var(--gap-section);
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-2);
   scrollbar-gutter: auto;
 }
 
@@ -45,17 +46,17 @@
 .hostScope {
   display: flex;
   flex-direction: column;
-  gap: var(--gap-list);
+  gap: var(--space-1);
   flex-shrink: 0;
 }
 
 .hostScopeIndex {
   display: flex;
   flex-direction: column;
-  gap: var(--gap-list);
+  gap: var(--space-1);
   padding: var(--space-3) var(--pad-row-x) 0;
   margin-top: var(--space-2);
-  margin-bottom: var(--gap-section);
+  margin-bottom: var(--space-2);
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -71,6 +72,70 @@
   flex-shrink: 0;
   color: var(--row-muted, var(--text-muted));
   white-space: nowrap;
+}
+
+.footerButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background var(--dur-press) ease,
+    color var(--dur-press) ease;
+}
+
+.versionButton {
+  font-variant-numeric: tabular-nums;
+}
+
+.footerButton:focus-visible {
+  outline-offset: -2px;
+}
+
+.footerButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (any-hover: hover) {
+  .footerButton:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+}
+
+.footerButton:active:not(:disabled) {
+  background: var(--bg-active);
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.footerButtonActive {
+  background: var(--bg-active);
+  box-shadow: var(--row-edge, none);
+  color: var(--text-primary);
+}
+
+@media (any-hover: hover) {
+  .footerButtonActive:hover:not(:disabled) {
+    background: var(--bg-active);
+    color: var(--text-primary);
+  }
+}
+
+:root[data-window-active="false"] .footerButtonActive {
+  background: var(--bg-hover);
+  box-shadow: none;
 }
 
 .srOnly {

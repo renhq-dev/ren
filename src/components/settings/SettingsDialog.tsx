@@ -43,18 +43,22 @@ import {
 } from "./SettingsNav";
 import {
   isHostSettingsTab,
+  settingsTabLabel,
+  type SettingsPage,
+  type SettingsTab,
+  type SettingsView,
+} from "../../lib/settings/settingsTabs";
+import {
   loadSystem,
   loadHarnesses,
   loadSchedules,
   preloadSettings,
   SETTINGS_PAGES,
-  settingsTabLabel,
-  type SettingsTab,
-  type SettingsView,
 } from "./settingsTabs";
 
-export { type SettingsTab, type SettingsView };
-export type GeneralEntryPage = "shortcuts" | "dictation";
+export { type SettingsPage, type SettingsTab, type SettingsView };
+export type GeneralEntryPage = "dictation";
+export type HostsEntryPage = "remote-access";
 export type ProfilesEntryPage = "new-profile";
 export interface HarnessesEntryPage {
   harnessId: string;
@@ -62,6 +66,7 @@ export interface HarnessesEntryPage {
 }
 export type SettingsEntryPage =
   | { tab: "general"; page: GeneralEntryPage }
+  | { tab: "hosts"; page: HostsEntryPage }
   | { tab: "profiles"; page: ProfilesEntryPage }
   | { tab: "harnesses"; page: HarnessesEntryPage }
   | { tab: "instructions"; page: InstructionsTargetRequest };
@@ -126,14 +131,15 @@ interface SettingsDialogProps extends AdminSettingsProps {
 
 const {
   general: GeneralSettings,
-  "remote-access": RemoteAccessSettings,
+  instructions: InstructionsSettings,
   hosts: HostsSettings,
   harnesses: HarnessesSettings,
   profiles: ProfilesSettings,
-  instructions: InstructionsSettings,
+  projects: ProjectsSettings,
   skills: SkillsSettings,
   schedules: SchedulesSettings,
-  projects: ProjectsSettings,
+  shortcuts: ShortcutsView,
+  about: AboutView,
 } = SETTINGS_PAGES;
 
 export function SettingsDialog(props: SettingsDialogProps) {
@@ -179,7 +185,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
     on(
       hostScopeKey,
       () => {
-        hostScopeHadFocus = Boolean(contentEl?.contains(document.activeElement));
+        hostScopeHadFocus =
+          isHostSettingsTab(props.tab) && Boolean(contentEl?.contains(document.activeElement));
       },
       { defer: true },
     ),
@@ -189,14 +196,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
     on(
       hostScopeKey,
       () => {
+        if (!isHostSettingsTab(props.tab)) return;
         trail.cancel();
         if (!props.open || !hostScopeHadFocus) return;
         hostScopeHadFocus = false;
         if (!panel()?.contains(document.activeElement)) {
-          moveFocus(
-            contentEl?.querySelector<HTMLElement>('[data-instructions-row="thread:all"]') ??
-              (props.isMobile ? backEl() : navRow(props.tab)),
-          );
+          moveFocus(props.isMobile ? backEl() : navRow(props.tab));
         }
       },
       { defer: true },
@@ -308,7 +313,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
   };
 
   const navRow = (tab: SettingsView) =>
-    panel()?.querySelector<HTMLElement>(`[data-settings-tab="${tab}"]`);
+    panel()?.querySelector<HTMLElement>(
+      `[data-settings-tab="${tab}"], [data-settings-utility="${tab}"]`,
+    );
   const backEl = () => headerEl?.querySelector<HTMLElement>("[data-crumb-back]");
   const moveFocus = (target: HTMLElement | null | undefined) => {
     (target ?? panel())?.focus({ preventScroll: true });
@@ -356,9 +363,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
   const entryPageFor = <T extends SettingsEntryPage["tab"]>(tab: T) =>
     (props.entryPage?.tab === tab ? props.entryPage.page : null) as EntryPageFor<T> | null;
-  const primaryHost = () =>
-    props.hostScope?.options.find((option) => option.value === PRIMARY_HOST_VALUE) ?? null;
-  const switchToPrimary = () => props.hostScope?.onChange(PRIMARY_HOST_VALUE);
 
   createEffect(() => {
     const primary = props.primaryClient;
@@ -453,15 +457,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
                               client={props.primaryClient}
                               connected={props.primaryConnected}
                               harnessCatalog={props.primaryHarnessCatalog}
-                              current={props.bundleManifest}
                               entryPage={entryPageFor("general")}
                               onEntryPageShown={props.onEntryPageShown}
                               onRequestDialogClose={props.onRequestDialogClose}
-                              onRegisterCloseGuard={props.onRegisterCloseGuard}
-                            />
-                          </Match>
-                          <Match when={props.tab === "remote-access"}>
-                            <RemoteAccessSettings
                               onRegisterCloseGuard={props.onRegisterCloseGuard}
                             />
                           </Match>
@@ -505,9 +503,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
                             <InstructionsSettings
                               client={props.primaryClient}
                               connected={props.primaryConnected}
-                              isRemoteHost={isRemoteHost()}
-                              primaryHostLabel={primaryHost()?.label}
-                              onSwitchToPrimary={primaryHost() ? switchToPrimary : undefined}
                               onOpenHarnesses={() => requestTab("harnesses")}
                               onOpenSkills={() => requestTab("skills")}
                               harnessCatalog={props.primaryHarnessCatalog}
@@ -556,9 +551,17 @@ export function SettingsDialog(props: SettingsDialogProps) {
                               shell={props.shell}
                               connected={props.primaryConnected}
                               isMobile={props.isMobile}
+                              entryPage={entryPageFor("hosts")}
+                              onEntryPageShown={props.onEntryPageShown}
                               onRegisterCloseGuard={props.onRegisterCloseGuard}
                               onRequestDialogClose={props.onRequestDialogClose}
                             />
+                          </Match>
+                          <Match when={props.tab === "shortcuts"}>
+                            <ShortcutsView />
+                          </Match>
+                          <Match when={props.tab === "about"}>
+                            <AboutView current={props.bundleManifest} />
                           </Match>
                         </Switch>
                       </LazyBoundary>

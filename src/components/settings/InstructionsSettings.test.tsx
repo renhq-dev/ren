@@ -399,33 +399,4 @@ describe("InstructionsSettings", () => {
     );
     expect(btn(current.container, "Save")?.disabled).toBe(true);
   });
-
-  it("shows a primary-host switch row on remote hosts", async () => {
-    const onSwitch = vi.fn();
-    const client = {
-      config: {
-        get: async () => ({ config: { appendSystemPrompt: "" } }),
-        patch: async () => ({ config: { appendSystemPrompt: "" } }),
-      },
-    } as unknown as RenDaemonClient;
-    const remote = (view = mountSettings((g) => (
-      <InstructionsSettings
-        client={client}
-        connected
-        isRemoteHost
-        primaryHostLabel="Mac Studio"
-        onSwitchToPrimary={onSwitch}
-        harnessCatalog={catalog}
-        onOpenHarnesses={() => {}}
-        onOpenSkills={() => {}}
-        onRegisterCloseGuard={g}
-        onRequestDialogClose={() => {}}
-      />
-    )));
-    expect(remote.container.querySelector("[data-switch-primary]")?.textContent).toContain(
-      "Mac Studio",
-    );
-    remote.click("[data-switch-primary]");
-    expect(onSwitch).toHaveBeenCalledTimes(1);
-  });
 });

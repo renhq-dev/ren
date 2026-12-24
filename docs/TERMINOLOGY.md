@@ -44,7 +44,6 @@ Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (
 | **Terminal** | Live host shell, shown by its title | `terminalId`, `TerminalInfo` | `PTY`, `Shell`, `Console` |
 | **Schedule** | Recurring task starting a new thread each run | `schedule` | `Heartbeat`, `Cron`, `Cron job`, `Automation` |
 | **Heartbeat** | Recurring wake-up of the same thread (`Background`) | `kind: "heartbeat"` | — |
-| **Guidance** | Settings group for `Instructions` and `Skills` | — | A second name for either one |
 | **Instructions** | System text appended on open (Settings › Instructions, and a profile's own) | `appendSystemPrompt` | `Rules`, `Custom instructions`, `System prompt` |
 
 ## Copy

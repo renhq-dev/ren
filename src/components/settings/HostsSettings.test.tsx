@@ -260,6 +260,14 @@ describe("HostsSettings contract", () => {
     await settle();
     expect(hosts.title()).toBe("Settings");
     expect(document.activeElement).toBe(container.querySelector("[data-diagnostics]"));
+
+    hosts.click("[data-remote-access]");
+    await settle();
+    expect(hosts.title()).toBe("Remote access");
+    expect(hosts.escape()).toBe(true);
+    await settle();
+    expect(hosts.title()).toBe("Settings");
+    expect(document.activeElement).toBe(container.querySelector("[data-remote-access]"));
   });
 
   it("keeps unsaved edits through a remote host's diagnostics, and restarts that host only when confirmed", async () => {

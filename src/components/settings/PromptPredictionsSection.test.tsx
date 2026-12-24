@@ -53,18 +53,19 @@ const catalog: HarnessCatalogEntry[] = [
 ];
 
 describe("PromptPredictionsSection", () => {
-  it("renders ModelField with harness and AccountTag, saves model picks, and holds close while saving", () => {
+  it("renders inline ModelField with harness and AccountTag, saves model picks, and holds close while saving", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-alt", parentHarnessId: "claude", label: "Alternate", enabled: true },
     ]);
     const savePredictionModel = vi.fn(async () => {});
     const [saving, setSaving] = createSignal(false);
     let guard: SettingsCloseGuard | null = null;
+    const predictions = {
+      enabled: true,
+      model: { provider: "claude-alt", model: "claude-haiku-5-5" },
+    };
     const store = {
-      predictions: () => ({
-        enabled: true,
-        model: { provider: "claude-alt", model: "claude-haiku-5-5" },
-      }),
+      predictions: () => predictions,
       pendingPredictions: () => null,
       savingPredictions: saving,
       togglePredictions: async () => {},
@@ -76,11 +77,10 @@ describe("PromptPredictionsSection", () => {
         <div role="dialog">
           <PromptPredictionsSection
             store={store}
+            predictions={predictions}
             catalog={catalog}
             autoPick={null}
             connected
-            banner={() => null}
-            onBack={() => {}}
             onRegisterCloseGuard={(next) => (guard = next)}
           />
         </div>
@@ -108,7 +108,7 @@ describe("PromptPredictionsSection", () => {
     expect(guard).toBeNull();
   });
 
-  it("stays off on Auto without a fast model until a model is chosen or a fast one is installed", async () => {
+  it("stays off on Auto without a fast model until a model is chosen or a fast one is installed, and hides picker when turned off", async () => {
     const [model, setModel] = createSignal<ModelPick | null>(null);
     const [enabled, setEnabled] = createSignal(true);
     const [autoPick, setAutoPick] = createSignal<AutoPick | null>({ kind: "not-installed" });
@@ -129,24 +129,22 @@ describe("PromptPredictionsSection", () => {
         <div role="dialog">
           <PromptPredictionsSection
             store={store}
+            predictions={{ enabled: enabled(), model: model() }}
             catalog={catalog}
             autoPick={autoPick()}
             connected
-            banner={() => null}
-            onBack={() => {}}
-            onRegisterCloseGuard={() => {}}
           />
         </div>
       ),
       document.body,
     );
     const toggle = document.querySelector<HTMLButtonElement>('[role="switch"]')!;
-    const trigger = document.querySelector<HTMLButtonElement>("#prompt-predictions-model")!;
+    const trigger = () => document.querySelector<HTMLButtonElement>("#prompt-predictions-model");
     const isOn = () => toggle.getAttribute("aria-checked") === "true";
 
-    expect([isOn(), toggle.disabled, trigger.disabled]).toEqual([false, true, false]);
+    expect([isOn(), toggle.disabled, trigger()!.disabled]).toEqual([false, true, false]);
     expect(document.body.textContent).toContain("No fast model installed");
-    expect(trigger.textContent).toContain("None available");
+    expect(trigger()!.textContent).toContain("None available");
 
     setAutoPick({ kind: "model", provider: "claude", model: "claude-haiku-5-5" });
     expect([isOn(), toggle.disabled]).toEqual([true, false]);
@@ -154,18 +152,18 @@ describe("PromptPredictionsSection", () => {
     expect(document.body.textContent).not.toContain("No fast model installed");
 
     setEnabled(false);
-    expect([isOn(), toggle.disabled]).toEqual([false, false]);
+    expect([isOn(), toggle.disabled, trigger()]).toEqual([false, false, null]);
 
     setAutoPick({ kind: "not-installed" });
     expect([isOn(), toggle.disabled]).toEqual([false, true]);
-    trigger.click();
+    trigger()!.click();
     const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     popover
       .querySelector<HTMLButtonElement>('[role="listbox"][aria-label="Auto"] [role="option"]')!
       .click();
     expect(savePredictionModel).toHaveBeenLastCalledWith(null, false);
     expect(isOn()).toBe(false);
-    trigger.click();
+    trigger()!.click();
     const reopened = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     [...reopened.querySelectorAll<HTMLElement>('[role="tab"], [role="radio"]')]
       .find((el) => (el.getAttribute("aria-label") ?? el.textContent)?.includes("Codex"))!

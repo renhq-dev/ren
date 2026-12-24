@@ -2,8 +2,8 @@
   .list {
     display: flex;
     flex-direction: column;
-    gap: var(--gap-list);
-    padding: var(--space-2);
+    gap: var(--space-1);
+    padding: var(--space-4) var(--space-3) var(--space-6);
   }
 
   .list > button:not(.row) {
@@ -14,7 +14,7 @@
   .list > button:not(.row)::after {
     content: "";
     position: absolute;
-    inset: calc(var(--gap-list) / -2) 0;
+    inset: calc(var(--space-1) / -2) 0;
     z-index: -1;
   }
 
@@ -25,7 +25,7 @@
     display: flex;
     align-items: center;
     gap: var(--gap-row);
-    padding-block: 9px;
+    padding-block: 10px;
     text-align: left;
     font-size: var(--text-sm);
     line-height: var(--text-sm-leading);
@@ -87,10 +87,11 @@
   .groupCard {
     display: flex;
     flex-direction: column;
-    background: color-mix(in srgb, var(--bg-control) 48%, var(--bg-raised));
-    border: 1px solid color-mix(in srgb, var(--border-default) 55%, transparent);
+    background: color-mix(in srgb, var(--bg-control) 44%, var(--bg-raised));
+    border: 1px solid color-mix(in srgb, var(--border-default) 32%, transparent);
     border-radius: var(--radius-lg);
     corner-shape: var(--corner-shape, round);
+    box-shadow: var(--shadow-row-edge);
     margin-inline: var(--pad-row-x);
     overflow: hidden;
     --btn-ghost-hover: var(--bg-control);
@@ -99,8 +100,14 @@
     --reorder-bg-hover: var(--bg-surface-4);
   }
 
+  @media (prefers-contrast: more) {
+    .groupCard {
+      border-color: var(--border-strong);
+    }
+  }
+
   .list > .groupCard + * {
-    margin-top: var(--gap-section);
+    margin-top: var(--space-6);
   }
 
   .groupCard > :where(:not([data-hover-glide-plane])) {
@@ -140,7 +147,7 @@
     left: var(--space-3);
     right: var(--space-3);
     height: 1px;
-    background: var(--border-subtle);
+    background: color-mix(in srgb, var(--border-subtle) 78%, transparent);
     pointer-events: none;
   }
 
@@ -209,6 +216,10 @@
   }
 
   @media (max-width: 767px) {
+    .list {
+      padding: var(--space-3) var(--space-2) var(--space-5);
+    }
+
     .row {
       min-height: 56px;
     }

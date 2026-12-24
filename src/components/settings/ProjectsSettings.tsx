@@ -61,17 +61,20 @@ import formControls from "../ui/FormControls.module.css";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { ModelIcon } from "../ui/ModelIcon";
 import { Select } from "../ui/Select";
+import { SectionHeader } from "../ui/SectionHeader";
 import { ArmedButton } from "./ArmedButton";
 import { glideSettingsRows } from "./settingsGlide";
 import list from "../ui/SettingsList.module.css";
 import { ErrorBanner, MessagePane, PaneAction } from "../ui/States";
+import { Switch as Toggle } from "../ui/Switch";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
 import type { AdminSettingsProps, ProjectDefaults } from "./SettingsDialog";
-import { HeaderAddButton, SettingsScroll } from "./SettingsParts";
+import { HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import styles from "./ProjectsSettings.module.css";
 import { errorText } from "../../lib/errorText";
 import { projectLocationKind } from "../../lib/locations/location";
+import { getSystemStore } from "../../lib/settings/systemStore";
 import {
   createDirtyGuard,
   useCloseGuard,
@@ -509,11 +512,16 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
   const { host } = props;
   const [view, setView] = createSignal<ProjectsPage>({ kind: "list" });
   const connected = createMemo(() => props.connected);
+  const system = createMemo(() => (props.client ? getSystemStore(props.client) : null));
   createEffect(
     on(connected, (isConnected) => {
       if (isConnected) host.refreshProjects();
     }),
   );
+  createEffect(() => {
+    const store = system();
+    if (props.connected && store && !store.mainCheckoutAutoUpdate()) void store.loadConfig();
+  });
   const rows = createMemo(() => toProjectRows(host.projects()));
   const catalog = createMemo(() =>
     buildNewThreadCatalog(host.projects(), host.locations(), host.threads()),
@@ -626,6 +634,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
           }}
           class={parts.view}
         >
+          <HostBanner store={system()} connected={props.connected} sources={["config"]} />
           <SettingsScroll>
             <Show
               when={rows().length > 0}
@@ -688,6 +697,33 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                     }}
                   </Keyed>
                 </div>
+                <Show when={system()?.mainCheckoutAutoUpdate()}>
+                  {(autoUpdate) => (
+                    <>
+                      <SectionHeader as="h3">Git</SectionHeader>
+                      <div class={list.groupCard}>
+                        <div class={list.row}>
+                          <div class={list.body}>
+                            <span class={list.title}>Keep main checkout up to date</span>
+                            <span class={list.subtitle}>
+                              Fast-forwards clean, idle main checkouts after fetch
+                            </span>
+                          </div>
+                          <Toggle
+                            checked={
+                              system()!.pendingMainCheckoutAutoUpdate() ?? autoUpdate().enabled
+                            }
+                            aria-label="Keep main checkout up to date"
+                            disabled={
+                              system()!.pendingMainCheckoutAutoUpdate() !== null || !props.connected
+                            }
+                            onChange={() => void system()!.toggleMainCheckoutAutoUpdate()}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </Show>
               </div>
             </Show>
           </SettingsScroll>

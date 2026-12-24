@@ -253,7 +253,7 @@ describe("createSettingsController", () => {
   it("opens on requested tab/page, refreshes catalog/profiles once when connected, and tracks host scope", () => {
     const ctx = setup({ onlinePeer: "peer-1" });
     const button = {} as HTMLElement;
-    ctx.settings.openSettings({ tab: "general", page: "shortcuts" }, button);
+    ctx.settings.openSettings("shortcuts", button);
     expect([
       ctx.beforeOpen.mock.calls.length,
       ctx.refreshCatalog.mock.calls.length,
@@ -264,7 +264,13 @@ describe("createSettingsController", () => {
       ctx.settings.tab(),
       ctx.settings.entryPage(),
       ctx.settings.returnFocus(),
-    ]).toEqual([true, "general", { tab: "general", page: "shortcuts" }, button]);
+    ]).toEqual([true, "shortcuts", null, button]);
+
+    ctx.settings.openSettings({ tab: "hosts", page: "remote-access" });
+    expect([ctx.settings.tab(), ctx.settings.entryPage()]).toEqual([
+      "hosts",
+      { tab: "hosts", page: "remote-access" },
+    ]);
     ctx.settings.clearEntryPage();
     expect(ctx.settings.entryPage()).toBeNull();
 
@@ -286,10 +292,9 @@ describe("createSettingsController", () => {
     ctx.settings.openSettings(
       { tab: "instructions", page: { scope: "harness", key: "claude", edit: false } },
       null,
-      "peer-1",
     );
     expect([ctx.settings.selectedHostId(), ctx.settings.entryPage()]).toEqual([
-      null,
+      "peer-1",
       { tab: "instructions", page: { scope: "harness", key: "claude", edit: false } },
     ]);
     ctx.settings.openSettings("profiles");

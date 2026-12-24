@@ -196,4 +196,73 @@ describe("ProjectsSettings", () => {
     await wait(60);
     expect(root.querySelector("[data-project-path]")?.textContent).toBe("Path/ren");
   });
+
+  it("switches Keep main checkout up to date under the Git section", async () => {
+    const toggle = vi.fn(async () => ({
+      config: {
+        ren: {
+          mainCheckoutAutoUpdate: { enabled: false },
+          promptPredictions: { enabled: false },
+          threadTitles: { enabled: false },
+          visuals: { enabled: true },
+        },
+      },
+    }));
+    const projectsHost = {
+      projects: () => [ren()],
+      locations: () => [],
+      threads: () => [],
+      refreshProjects: () => {},
+    };
+    const client = {
+      projects: projectsHost,
+      providers: {},
+      config: {
+        get: async () => ({
+          config: {
+            ren: {
+              mainCheckoutAutoUpdate: { enabled: true },
+              promptPredictions: { enabled: false },
+              threadTitles: { enabled: false },
+              visuals: { enabled: true },
+            },
+          },
+        }),
+        patch: toggle,
+      },
+      admin: {
+        getLastServerInfoMessage: () => null,
+        listLocalSpeechModels: async () => [],
+        getDaemonStatus: async () => ({}),
+        listConnectedClients: async () => ({ sessions: [] }),
+      },
+    } as unknown as RenDaemonClient;
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(
+      () => (
+        <ProjectsSettings
+          client={client}
+          connected
+          defaults={{ harnesses: {}, setHarness: () => {} }}
+          harnessCatalog={[]}
+          profiles={[]}
+          alternateAccounts={[]}
+          isMobile={false}
+          onRegisterCloseGuard={() => {}}
+          onRequestDialogClose={() => {}}
+        />
+      ),
+      root,
+    );
+    await wait(30);
+    expect([...root.querySelectorAll("h3")].map((h) => h.textContent?.trim())).toContain("Git");
+    const sw = root.querySelector<HTMLButtonElement>(
+      '[role="switch"][aria-label="Keep main checkout up to date"]',
+    )!;
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    sw.click();
+    await wait(30);
+    expect(toggle).toHaveBeenCalledWith({ ren: { mainCheckoutAutoUpdate: { enabled: false } } });
+  });
 });

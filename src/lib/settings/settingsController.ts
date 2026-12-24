@@ -13,12 +13,8 @@ import type { SchedulesSettingsData } from "../../components/settings/schedules/
 import type { HostsSettingsData } from "../../components/settings/HostsSettings";
 import type { ProfilesSettingsData } from "../../components/settings/ProfilesSettings";
 import type { SettingsHostScope } from "../../components/settings/SettingsNav";
-import type {
-  ProjectDefaults,
-  SettingsEntryPage,
-  SettingsTab,
-  SettingsView,
-} from "../../components/settings/SettingsDialog";
+import type { ProjectDefaults, SettingsEntryPage } from "../../components/settings/SettingsDialog";
+import { isHostSettingsTab, type SettingsPage, type SettingsView } from "./settingsTabs";
 import { createDeferredClose } from "../interaction/dialog";
 import {
   buildHostOptions,
@@ -176,9 +172,11 @@ export function createSettingsController(options: SettingsControllerOptions) {
       onChange: (value) => {
         const nextId = hostIdFromValue(value);
         if (nextId === selectedHostId()) return;
-        discardHostId = nextId;
-        if (closeGuard?.("close", false)) return;
-        discardHostId = undefined;
+        if (isHostSettingsTab(tab())) {
+          discardHostId = nextId;
+          if (closeGuard?.("close", false)) return;
+          discardHostId = undefined;
+        }
         setSelectedHostId(nextId);
       },
     };
@@ -203,7 +201,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
   const activeHarnessCatalog = scope.catalog;
 
   const openSettings = (
-    target: SettingsTab | SettingsEntryPage | null = null,
+    target: SettingsPage | SettingsEntryPage | null = null,
     opener: HTMLElement | null = null,
     hostId?: string | null,
   ) => {
@@ -218,7 +216,6 @@ export function createSettingsController(options: SettingsControllerOptions) {
       void daemon.profiles.refresh().catch(() => {});
     }
     if (hostId !== undefined) setSelectedHostId(hostId);
-    if (entry?.tab === "instructions") setSelectedHostId(null);
     setEntryPage(entry);
     setTab(next ?? (options.isMobile() ? "index" : "general"));
     setOpen(true);

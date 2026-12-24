@@ -1,12 +1,14 @@
 .panel {
-  --dialog-w: min(780px, calc(100vw - 48px));
-  --dialog-h: min(620px, calc(var(--vv-height, 100dvh) - 64px));
-  --split-rail-w: 208px;
+  --dialog-w: min(840px, calc(100vw - 48px));
+  --dialog-h: min(640px, calc(var(--vv-height, 100dvh) - 64px));
+  --split-rail-w: 216px;
+  --pad-dialog-x: calc(var(--space-3) + var(--pad-row-x));
 }
 
 .panelSheet {
   --dialog-h: 640px;
   --sheet-h: 88%;
+  --pad-dialog-x: calc(var(--space-2) + var(--pad-row-x));
 }
 
 .body {

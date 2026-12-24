@@ -1,13 +1,4 @@
-import {
-  createMemo,
-  createSignal,
-  Match,
-  onCleanup,
-  onMount,
-  Show,
-  Switch,
-  type JSX,
-} from "solid-js";
+import { createMemo, createSignal, Match, onCleanup, Show, Switch, type JSX } from "solid-js";
 import Lock from "lucide-solid/icons/lock";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import Server from "lucide-solid/icons/server";
@@ -17,12 +8,12 @@ import { openExternalUrl } from "../../lib/links";
 import { createDelayedPending } from "../../lib/pending";
 import { encodeQr, qrPath } from "../../lib/platform/qrCode";
 import type { RemoteAccessAction, RemoteAccessStatus } from "../../lib/platform/remoteAccess";
-import { getRemoteAccessStore, type RemoteAccessStore } from "../../lib/platform/remoteAccessStore";
+import type { RemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { CopyButton } from "../timeline/CopyButton";
 import { Button } from "../ui/Button";
 import { CollapseToggle } from "../ui/CollapseToggle";
-import { useTrailRoot } from "../ui/DialogTrail";
+import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import { Disclosure } from "../ui/Disclosure";
 import {
   EditorialCommand,
@@ -506,11 +497,9 @@ function ViewAccess(props: { status: RemoteAccessStatus }) {
   );
 }
 
-export function RemoteAccessView(props: { store: RemoteAccessStore }) {
+function RemoteAccessBody(props: { store: RemoteAccessStore }) {
   const check = createAction(() => props.store.load());
   let viewEl: HTMLDivElement | undefined;
-
-  useTrailRoot({ busy: () => props.store.pending() !== null });
 
   const restoreFocus = (row: "access" | "service") => {
     if (
@@ -586,13 +575,31 @@ export function RemoteAccessView(props: { store: RemoteAccessStore }) {
   );
 }
 
-export default function RemoteAccessSettings(props: { onRegisterCloseGuard: RegisterCloseGuard }) {
-  const store = getRemoteAccessStore();
+export function RemoteAccessView(props: { store: RemoteAccessStore }) {
+  useTrailRoot({ busy: () => props.store.pending() !== null });
+  return <RemoteAccessBody store={props.store} />;
+}
+
+export function RemoteAccessPage(props: {
+  store: RemoteAccessStore;
+  onBack: () => void;
+  onRegisterCloseGuard: RegisterCloseGuard;
+}) {
+  const onBack = createMemo(() => props.onBack);
+  useTrailStep({
+    label: () => "Remote access",
+    back: () => onBack()(),
+    busy: () => props.store.pending() !== null,
+  });
   useCloseGuard(
     (guard) => props.onRegisterCloseGuard(guard),
-    () => store.pending() !== null,
+    (reason) => {
+      if (props.store.pending() !== null) return true;
+      if (reason !== "escape") return false;
+      onBack()();
+      return true;
+    },
   );
-  onMount(() => onCleanup(store.open()));
-  onCleanup(() => store.dismissError());
-  return <RemoteAccessView store={store} />;
+  onCleanup(() => props.store.dismissError());
+  return <RemoteAccessBody store={props.store} />;
 }

@@ -4,7 +4,6 @@ import {
   resetRegisteredAlternateAccounts,
   setRegisteredAlternateAccounts,
 } from "../../lib/harnesses/accountRegistry";
-import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import { fetchAutoPick, type AutoPick, type AutoPluginId } from "../../lib/settings/autoModel";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
@@ -19,6 +18,7 @@ const systemStore = (
 ) =>
   fakeStore<object>({
     togglePredictions,
+    toggleTitles: () => {},
     autoPick: async (): Promise<AutoPick | null> => null,
     dictation: () => ({ enabled: true }),
     models: () => [],
@@ -38,12 +38,6 @@ const systemStore = (
     savingPredictions: () => false,
     ...extra,
   });
-const manifest: BundleManifest = {
-  bundleId: "test",
-  builtAt: "2026-01-01T00:00:00.000Z",
-  minNativeApi: 1,
-  appVersion: "0.0.1",
-};
 const voiceStore = fakeStore<object>({
   loaded: () => true,
   engineKnown: () => true,
@@ -75,7 +69,6 @@ const mount = (catalog: readonly HarnessCatalogEntry[] = []) =>
     <GeneralSettings
       client={client()}
       connected
-      current={manifest}
       onRegisterCloseGuard={onReg}
       harnessCatalog={catalog}
       entryPage={null}
@@ -93,77 +86,59 @@ const mountWith = (
   setClient(next);
   return mount(catalog);
 };
-const rowText = (settings: MountedSettings, title: string) =>
-  [...settings.container.querySelectorAll("span")].find((span) => span.textContent === title)
-    ?.parentElement?.parentElement ?? undefined;
 
 describe("GeneralSettings contract", () => {
-  it("drills into Voice dictation and Prompt predictions with Escape and rebinds open section on client swap", () => {
+  it("drills into Voice dictation and Thread titles, toggles Thread titles and inline Prompt predictions, and rebinds on client swap", () => {
     const toggles: string[] = [];
+    const titleToggles = vi.fn();
     const c1 = makeClient();
     const c2 = makeClient();
     stores.set(
       c1,
-      systemStore(() => toggles.push("c1")),
+      systemStore(() => toggles.push("c1"), {}, { toggleTitles: titleToggles }),
     );
     stores.set(
       c2,
-      systemStore(() => toggles.push("c2")),
+      systemStore(() => toggles.push("c2"), {}, { toggleTitles: titleToggles }),
     );
     setClient(c1);
     const s = mount();
 
-    expect(s.container.querySelector("[data-dictation]")?.textContent).toContain("Voice dictation");
+    const dictation = s.container.querySelector("[data-dictation]")!;
+    expect(dictation.textContent).toContain("Voice dictation");
+    expect(dictation.textContent).toContain("Host");
+    expect(dictation.textContent).not.toContain("On");
     s.click("[data-dictation]");
     expect(s.title()).toBe("Voice dictation");
     expect(s.escape()).toBe(true);
     expect(s.title()).toBe("Settings");
 
-    s.click("[data-predictions]");
-    expect(s.title()).toBe("Prompt predictions");
+    s.click('[data-titles] [role="switch"]');
+    expect(titleToggles).toHaveBeenCalledOnce();
+    expect(s.title()).toBe("Settings");
+    s.click('[data-titles] button:not([role="switch"])');
+    expect(s.title()).toBe("Thread titles");
+    expect(s.escape()).toBe(true);
+    expect(s.title()).toBe("Settings");
+
     setClient(c2);
     s.click('[role="switch"][aria-label="Prompt predictions"]');
     expect(toggles).toEqual(["c2"]);
-    expect(s.escape()).toBe(true);
-    expect(s.title()).toBe("Settings");
     expect(s.errors).toEqual([]);
   });
 
-  it("switches main checkout updates", () => {
-    const toggle = vi.fn();
-    const selector = '[role="switch"][aria-label="Keep main checkout up to date"]';
-    const s = mountWith(
-      {},
-      {
-        mainCheckoutAutoUpdate: () => ({ enabled: true }),
-        pendingMainCheckoutAutoUpdate: () => null,
-        toggleMainCheckoutAutoUpdate: toggle,
-      },
-    );
-    expect(s.container.querySelector(selector)?.getAttribute("aria-checked")).toBe("true");
-    s.click(selector);
-    expect(toggle).toHaveBeenCalledOnce();
-  });
-
-  it("keeps About strictly static with version, build tooltip, and Paseo credit and zero update UI", () => {
+  it("shows only Reading & input and Thread assistance sections with no Git, Shortcuts, or About rows", () => {
     const s = mount();
     const headings = [...s.container.querySelectorAll("h3")].map((el) => el.textContent?.trim());
-    expect(headings).toContain("About");
-    expect(headings).not.toContain("Updates & about");
-    const ren = rowText(s, "ren")!;
-    expect(ren.textContent).toContain(`v${__REN_VERSION__}`);
-    expect(ren.textContent).not.toContain("Update available");
-    expect(ren.querySelector('[role="status"]')).toBeNull();
-    expect(ren.querySelector("button")).toBeNull();
-    expect(s.container.querySelector("[data-open-hosts]")).toBeNull();
-    expect(s.container.querySelector('[aria-label="Check for updates"]')).toBeNull();
-    expect(s.container.querySelector('[aria-label="Copy ren update"]')).toBeNull();
-    expect(s.container.textContent).toContain(
-      "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
-    );
+    expect(headings).toEqual(["Reading & input", "Thread assistance"]);
+    expect(
+      s.container.querySelector('[role="switch"][aria-label="Keep main checkout up to date"]'),
+    ).toBeNull();
+    expect(s.container.querySelector("[data-shortcuts]")).toBeNull();
+    expect(s.container.textContent).not.toContain("Paseo");
   });
 
-  it("queries Auto model, tags alternate accounts, and degrades gracefully without auto RPC", async () => {
+  it("queries Auto model inline, tags alternate accounts, and degrades gracefully without auto RPC", async () => {
     const catalog = [
       { provider: "claude", label: "Claude Code", models: [{ id: "h", label: "Haiku 5.5" }] },
     ] as unknown as HarnessCatalogEntry[];
@@ -175,7 +150,6 @@ describe("GeneralSettings contract", () => {
       { autoPick: async () => ({ kind: "model", provider: "claude-alt", model: "h" }) },
       catalog,
     );
-    s.click("[data-predictions]");
     await flush();
     expect(s.container.querySelector("[data-auto-hint] [data-account-tag]")?.textContent).toBe(
       "Alternate",
@@ -197,24 +171,31 @@ describe("GeneralSettings contract", () => {
       },
       catalog,
     );
-    old.click("[data-predictions]");
     await flush();
     expect(old.container.textContent).toContain("Auto prefers the fastest available model");
     expect(old.errors).toEqual([]);
   });
 
-  it("lists both features as off while Auto has no fast model", async () => {
+  it("disables both toggles while Auto has no fast model and keeps the inline prediction model picker reachable", async () => {
     const s = mountWith({}, { autoPick: async () => ({ kind: "not-installed" }) });
-    expect(s.container.querySelector("[data-predictions]")!.textContent).toBe(
-      "Prompt predictionsAuto modelOn",
-    );
     await flush();
-    expect(s.container.querySelector("[data-predictions]")!.textContent).toBe(
-      "Prompt predictionsNo fast model installedOff",
+    const titleToggle = s.container.querySelector<HTMLButtonElement>(
+      '[data-titles] [role="switch"]',
+    )!;
+    const predToggle = s.container.querySelector<HTMLButtonElement>(
+      '[data-predictions] [role="switch"]',
+    )!;
+    expect(titleToggle.getAttribute("aria-checked")).toBe("false");
+    expect(titleToggle.disabled).toBe(true);
+    expect(predToggle.getAttribute("aria-checked")).toBe("false");
+    expect(predToggle.disabled).toBe(true);
+    expect(s.container.querySelector("[data-titles]")!.textContent).toContain(
+      "No fast model installed",
     );
-    expect(s.container.querySelector("[data-titles]")!.textContent).toBe(
-      "Thread titlesNo fast model installedOff",
+    expect(s.container.querySelector("[data-predictions]")!.textContent).toContain(
+      "No fast model installed",
     );
+    expect(s.container.querySelector("#prompt-predictions-model")).not.toBeNull();
     expect(s.errors).toEqual([]);
   });
 });

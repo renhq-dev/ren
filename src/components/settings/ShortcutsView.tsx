@@ -5,22 +5,17 @@ import {
   SHORTCUT_GROUPS,
   shortcutRuns,
 } from "../../lib/interaction/keyboardShortcuts";
-import { useTrailStep } from "../ui/DialogTrail";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { SettingsScroll } from "./SettingsParts";
+import parts from "./SettingsParts.module.css";
 import styles from "./ShortcutsView.module.css";
 
-export function ShortcutsView(props: { onBack: () => void }) {
+export default function ShortcutsView() {
   const mac = isMac();
 
-  useTrailStep({
-    label: () => "Shortcuts",
-    back: () => props.onBack(),
-  });
-
   return (
-    <>
+    <div class={parts.view}>
       <SettingsScroll>
         <div class={list.list}>
           <For each={SHORTCUT_GROUPS}>
@@ -67,6 +62,6 @@ export function ShortcutsView(props: { onBack: () => void }) {
           </For>
         </div>
       </SettingsScroll>
-    </>
+    </div>
   );
 }

@@ -8,14 +8,15 @@ const ENTRY = "src/index.tsx";
 
 const TAB_MODULES = [
   "src/components/settings/GeneralSettings.tsx",
-  "src/components/settings/RemoteAccessSettings.tsx",
+  "src/components/settings/InstructionsSettings.tsx",
   "src/components/settings/HostsSettings.tsx",
   "src/components/settings/HarnessesSettings.tsx",
   "src/components/settings/ProfilesSettings.tsx",
-  "src/components/settings/InstructionsSettings.tsx",
+  "src/components/settings/ProjectsSettings.tsx",
   "src/components/settings/SkillsSettings.tsx",
   "src/components/settings/schedules/SchedulesSettings.tsx",
-  "src/components/settings/ProjectsSettings.tsx",
+  "src/components/settings/ShortcutsView.tsx",
+  "src/components/settings/AboutView.tsx",
 ];
 
 function parse(file: string) {
@@ -111,7 +112,7 @@ describe("Settings entry boundary", () => {
       "PrimaryHostCard.tsx",
       "ProfileEditor.tsx",
       "ProfileList.tsx",
-      "ShortcutsView.tsx",
+      "RemoteAccessSettings.tsx",
       "ThreadTitlesSection.tsx",
     ]) {
       expect(closure).not.toContain(`src/components/settings/${part}`);
