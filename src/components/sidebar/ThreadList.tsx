@@ -422,6 +422,7 @@ export function ThreadList(props: ThreadListProps) {
       const m = openMenu();
       return m?.kind === "agent" && m.threadId === id;
     };
+    const rowDragPhase = createMemo(() => dragSourcePhase(key));
     let actionEl!: HTMLButtonElement;
     let wrapEl: HTMLDivElement | undefined;
     createEffect(on(active, () => snapSelection(wrapEl), { defer: true }));
@@ -435,8 +436,8 @@ export function ThreadList(props: ThreadListProps) {
         data-drag-kind="thread"
         data-drag-id={id}
         data-drag-key={key}
-        data-drag-source={dragSourcePhase(key)}
-        data-flip-key={isDragSource(key) ? undefined : key}
+        data-drag-source={rowDragPhase()}
+        data-flip-key={rowDragPhase() ? undefined : key}
         data-thread-row-active={active() ? "true" : undefined}
         class={`${styles.rowWrap} ${ink() === "muted" ? styles.rowWrapIdle : ""} ${active() ? styles.rowWrapActive : ""} ${menuActive() ? styles.rowWrapMenuOpen : ""}`}
         onContextMenu={(e) => {
@@ -521,6 +522,7 @@ export function ThreadList(props: ThreadListProps) {
 
   const renderDraft = (d: Accessor<ThreadListDraftItem>) => {
     const active = createMemo(() => d().active);
+    const draftDragPhase = createMemo(() => dragSourcePhase(DRAFT_KEY));
     let draftEl: HTMLDivElement | undefined;
     createEffect(on(active, () => snapSelection(draftEl), { defer: true }));
     return (
@@ -531,8 +533,8 @@ export function ThreadList(props: ThreadListProps) {
         data-thread-row="true"
         data-drag-kind="draft"
         data-drag-key={DRAFT_KEY}
-        data-drag-source={dragSourcePhase(DRAFT_KEY)}
-        data-flip-key={isDragSource(DRAFT_KEY) ? undefined : DRAFT_KEY}
+        data-drag-source={draftDragPhase()}
+        data-flip-key={draftDragPhase() ? undefined : DRAFT_KEY}
         data-thread-row-active={active() ? "true" : undefined}
         class={`${styles.rowWrap} ${active() ? styles.rowWrapActive : ""}`}
       >
@@ -579,7 +581,7 @@ export function ThreadList(props: ThreadListProps) {
       const m = openMenu();
       return m?.kind === "folder" && m.folderId === fid;
     };
-    const folderDragPhase = () => dragSourcePhase(key);
+    const folderDragPhase = createMemo(() => dragSourcePhase(key));
     let actionEl!: HTMLButtonElement;
 
     return (
@@ -596,7 +598,7 @@ export function ThreadList(props: ThreadListProps) {
           data-drag-id={fid}
           data-drag-key={key}
           data-drag-source={folderDragPhase() === "settling" ? "settling" : undefined}
-          data-flip-key={isDragSource(key) ? undefined : key}
+          data-flip-key={folderDragPhase() ? undefined : key}
           data-disclosure=""
           class={`${styles.folderWrap} ${menuActive() ? styles.rowWrapMenuOpen : ""}`}
           onContextMenu={(e) => {

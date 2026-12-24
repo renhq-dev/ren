@@ -282,7 +282,7 @@ describe("createUsageStore", () => {
     }
   });
 
-  it("cleans up primary and peer subscriptions on root disposal and keeps peer subs isolated from isPeerExpected updates", async () => {
+  it("cleans up primary and peer subscriptions on root disposal and keeps peer subs isolated from directory label/retry updates", async () => {
     const primaryRelease = vi.fn();
     const peerRelease = vi.fn();
     const peerSubscribe = vi.fn(() => peerRelease);
@@ -296,27 +296,41 @@ describe("createUsageStore", () => {
       subscribeUsageReportChanges: peerSubscribe,
     } as unknown as RenDaemonClient;
 
-    let setExpectedTick!: (v: number) => void;
+    let setHostDirTick!: (v: number) => void;
     let setExpected!: (v: boolean) => void;
     let setPeersOpen!: (v: boolean) => void;
-    let getPeersCalls = 0;
+    let bumpPeerEpoch!: () => void;
+    let peerClientReads = 0;
     const { store, cleanup } = createRoot((d) => {
       const [peersOpen, _setPeersOpen] = createSignal(true);
+      const [peerEpoch, setPeerEpoch] = createSignal(1);
       const [expected, _setExpected] = createSignal(true);
-      const [expectedTick, _setExpectedTick] = createSignal(0);
+      const [hostDirTick, _setHostDirTick] = createSignal(0);
       setPeersOpen = _setPeersOpen;
       setExpected = _setExpected;
-      setExpectedTick = _setExpectedTick;
+      setHostDirTick = _setHostDirTick;
+      bumpPeerEpoch = () => setPeerEpoch((n) => n + 1);
       const store = createUsageStore({
         getClient: () => primaryClient,
         clientEpoch: () => 1,
         connState: () => "connected",
+        peerEpoch,
         getPeers: () => {
-          getPeersCalls++;
-          return peersOpen() ? [{ serverId: "srv_gpu", hostLabel: "GPU", client: peerClient }] : [];
+          const label = hostDirTick() >= 2 ? "GPU Renamed" : "GPU";
+          if (!peersOpen()) return [];
+          return [
+            {
+              serverId: "srv_gpu",
+              hostLabel: label,
+              get client() {
+                peerClientReads++;
+                return peerClient;
+              },
+            },
+          ];
         },
         isPeerExpected: () => {
-          expectedTick();
+          hostDirTick();
           return expected();
         },
       });
@@ -324,22 +338,30 @@ describe("createUsageStore", () => {
     });
     dispose = cleanup;
     await settle();
-    expect(store.reports().map((entry) => entry.sourceId)).toEqual(["claude", "codex"]);
+    expect(store.reports().map((entry) => [entry.sourceId, entry.hostLabel ?? null])).toEqual([
+      ["claude", "GPU"],
+      ["codex", null],
+    ]);
 
+    peerClientReads = 0;
     const peerSubCallsBefore = peerSubscribe.mock.calls.length;
     const peerListCallsBefore = peerList.mock.calls.length;
-    setExpectedTick(1);
-    setExpectedTick(2);
-    expect([peerSubscribe.mock.calls.length, peerList.mock.calls.length]).toEqual([
+    setHostDirTick(1);
+    setHostDirTick(2);
+    expect([peerClientReads, peerSubscribe.mock.calls.length, peerList.mock.calls.length]).toEqual([
+      0,
       peerSubCallsBefore,
       peerListCallsBefore,
     ]);
+    expect(store.reports().map((entry) => [entry.sourceId, entry.hostLabel ?? null])).toEqual([
+      ["claude", "GPU Renamed"],
+      ["codex", null],
+    ]);
 
     setPeersOpen(false);
-    const peersCallsWhileOffline = getPeersCalls;
-    setExpectedTick(3);
-    expect(getPeersCalls).toBe(peersCallsWhileOffline + 1);
-    expect(peerSubscribe.mock.calls.length).toBe(peerSubCallsBefore);
+    bumpPeerEpoch();
+    setHostDirTick(3);
+    expect([peerClientReads, peerSubscribe.mock.calls.length]).toEqual([0, peerSubCallsBefore]);
     expect(store.reports().map((entry) => entry.sourceId)).toEqual(["claude", "codex"]);
 
     setExpected(false);

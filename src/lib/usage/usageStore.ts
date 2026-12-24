@@ -85,9 +85,15 @@ export function createUsageStore(options: UsageStoreOptions) {
     { serverId, hostLabel }: UsagePeerClient,
     update: (prev: UsageReportEntry[]) => UsageReportEntry[],
   ) => {
+    const currentLabel =
+      untrack(() => options.getPeers?.().find((peer) => peer.serverId === serverId)?.hostLabel) ??
+      hostLabel;
     setPeerUsageById((prev) => {
       const next = new Map(prev);
-      next.set(serverId, { hostLabel, reports: update(prev.get(serverId)?.reports ?? []) });
+      next.set(serverId, {
+        hostLabel: currentLabel,
+        reports: update(prev.get(serverId)?.reports ?? []),
+      });
       return next;
     });
   };
@@ -254,9 +260,14 @@ export function createUsageStore(options: UsageStoreOptions) {
     if (options.connState() === "connected") untrack(() => void fetchAll(false));
   });
 
+  const readSubscriptionPeers = () => {
+    if (!options.peerEpoch) return options.getPeers?.() ?? [];
+    options.peerEpoch();
+    return untrack(() => options.getPeers?.() ?? []);
+  };
+
   createEffect(() => {
-    options.peerEpoch?.();
-    const peers = options.getPeers?.() ?? [];
+    const peers = readSubscriptionPeers();
     for (const [serverId, entry] of peerUnsubs.entries()) {
       const current = peers.find((peer) => peer.serverId === serverId);
       if (!current || current.client !== entry.client) {
@@ -283,7 +294,7 @@ export function createUsageStore(options: UsageStoreOptions) {
   onCleanup(stopPeerChanges);
 
   createEffect(() => {
-    const activeIds = new Set((options.getPeers?.() ?? []).map((peer) => peer.serverId));
+    const activeIds = new Set(readSubscriptionPeers().map((peer) => peer.serverId));
     const isGone = (id: string) => !activeIds.has(id) && !options.isPeerExpected?.(id);
     const gone = new Set([...untrack(peerUsageById).keys()].filter(isGone));
     if (gone.size > 0) {

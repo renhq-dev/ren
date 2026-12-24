@@ -580,18 +580,20 @@ describe("ThreadList contract", () => {
     expect(listEl().dataset.threadDragging).toBeUndefined();
   });
 
-  it("does not re-evaluate non-dragged rows while moving across drop targets", () => {
+  it("does not re-evaluate non-dragged rows or untouched folders while moving across drop targets", () => {
     stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
       cb(performance.now());
       return 1;
     });
     const statusReads = new Map<string, number>();
+    const folderCollapsedReads = new Map<string, number>();
     const initialState: SidebarState = {
       ...DEFAULT_SIDEBAR_STATE,
       folders: [
         { id: "f1", name: "Alpha" },
         { id: "f2", name: "Beta" },
+        { id: "f3", name: "Gamma" },
       ],
       agentFolders: { ft1: "f1" },
     };
@@ -617,6 +619,15 @@ describe("ThreadList contract", () => {
         },
       });
     }
+    const collapsedFolders = new Proxy<Record<string, boolean>>(
+      {},
+      {
+        get(_target, prop: string) {
+          folderCollapsedReads.set(prop, (folderCollapsedReads.get(prop) ?? 0) + 1);
+          return false;
+        },
+      },
+    );
     const nodeById = new Map(
       [...built.pinned, ...built.folders.flatMap((g) => g.nodes), ...built.inbox].map((n) => [
         n.thread.id,
@@ -634,7 +645,7 @@ describe("ThreadList contract", () => {
           error={null}
           onRetry={() => {}}
           sidebarState={initialState}
-          collapsedFolders={{}}
+          collapsedFolders={collapsedFolders}
           collapsedSections={{}}
           onToggleSectionCollapsed={() => {}}
           visible
@@ -654,15 +665,17 @@ describe("ThreadList contract", () => {
       if (el) rectMap.set(el, new DOMRect(x, y, w, h));
     };
     const syncRects = () => {
-      setRect(listEl(), 0, 0, 260, 500);
+      setRect(listEl(), 0, 0, 260, 540);
       setRect(listEl().querySelector('[data-folder-id="f1"]'), 8, 60, 244, 68);
       setRect(listEl().querySelector('[data-folder-id="f2"]'), 8, 130, 244, 32);
+      setRect(listEl().querySelector('[data-folder-id="f3"]'), 8, 164, 244, 32);
       setRect(listEl().querySelector('[data-drag-key="folder:f1"]'), 8, 60, 244, 32);
       setRect(listEl().querySelector('[data-drag-key="folder:f2"]'), 8, 130, 244, 32);
-      setRect(listEl().querySelector('[data-section="inbox"]'), 8, 180, 244, 160);
-      setRect(listEl().querySelector('[data-drag-key="thread:t1"]'), 8, 210, 244, 32);
-      setRect(listEl().querySelector('[data-drag-key="thread:t2"]'), 8, 244, 244, 32);
-      setRect(listEl().querySelector('[data-drag-key="thread:t3"]'), 8, 278, 244, 32);
+      setRect(listEl().querySelector('[data-drag-key="folder:f3"]'), 8, 164, 244, 32);
+      setRect(listEl().querySelector('[data-section="inbox"]'), 8, 210, 244, 160);
+      setRect(listEl().querySelector('[data-drag-key="thread:t1"]'), 8, 240, 244, 32);
+      setRect(listEl().querySelector('[data-drag-key="thread:t2"]'), 8, 274, 244, 32);
+      setRect(listEl().querySelector('[data-drag-key="thread:t3"]'), 8, 308, 244, 32);
     };
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
@@ -687,8 +700,9 @@ describe("ThreadList contract", () => {
 
     const t1Row = listEl().querySelector<HTMLElement>('[data-drag-key="thread:t1"]')!;
     statusReads.clear();
+    folderCollapsedReads.clear();
 
-    fire(t1Row, "pointerdown", 100, 226);
+    fire(t1Row, "pointerdown", 100, 256);
     fire(window, "pointermove", 100, 146);
     expect(t1Row.getAttribute("data-drag-source")).toBe("dragging");
     expect(listEl().querySelector('[data-folder-id="f2"]')?.getAttribute("data-drop-active")).toBe(
@@ -697,8 +711,10 @@ describe("ThreadList contract", () => {
     expect(statusReads.get("t2")).toBeUndefined();
     expect(statusReads.get("t3")).toBeUndefined();
     expect(statusReads.get("ft1")).toBeUndefined();
+    expect(folderCollapsedReads.get("f3")).toBeUndefined();
 
     statusReads.clear();
+    folderCollapsedReads.clear();
     fire(window, "pointermove", 100, 76);
     expect(listEl().querySelector('[data-folder-id="f1"]')?.getAttribute("data-drop-active")).toBe(
       "true",
@@ -708,11 +724,13 @@ describe("ThreadList contract", () => {
     ).toBeNull();
     fire(window, "pointermove", 100, 146);
     expect([...statusReads.keys()]).toEqual([]);
+    expect(folderCollapsedReads.get("f3")).toBeUndefined();
 
     fire(window, "pointerup", 100, 146);
     expect(statusReads.get("t2")).toBeUndefined();
     expect(statusReads.get("t3")).toBeUndefined();
     expect(statusReads.get("ft1")).toBeUndefined();
+    expect(folderCollapsedReads.get("f3")).toBeUndefined();
   });
 
   it("snaps selection only on leaving and entering rows across thread and draft switches", () => {
