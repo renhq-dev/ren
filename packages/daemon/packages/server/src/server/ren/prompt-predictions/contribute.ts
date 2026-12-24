@@ -7,6 +7,7 @@ import {
   shouldPredictHook,
 } from "./predictor.js";
 import { handleAutoRpc } from "../auto-rpc.js";
+import { findCuratedFallbacks } from "../warm-helper/curated-models.js";
 import { createWarmHelper } from "../warm-helper/warm-helper.js";
 import { createPredictionStore, defaultPredictionsFile } from "./store.js";
 
@@ -77,7 +78,7 @@ export function createPromptPredictions(host: PromptPredictionsHost) {
         });
     });
 
-    handleAutoRpc(server, warmHelper);
+    handleAutoRpc(server, warmHelper, findCuratedFallbacks);
 
     server.handle(stateSubscription, async (_input, ctx) =>
       store.subscribe((changes) => void ctx.push(changes).catch(() => undefined))

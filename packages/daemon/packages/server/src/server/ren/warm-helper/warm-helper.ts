@@ -1,5 +1,11 @@
 import type { RenAgentHandle, RenApi } from "@ren/client";
-import { createLimitSkips, isUsageLimitError, limitKey } from "./limits.js";
+import {
+  createLimitSkips,
+  limitKey,
+  type SkipReason,
+  skipReasonForError,
+  skipReasonForIdleOutput,
+} from "./limits.js";
 
 export const SKIPPED_STATUS = "skipped";
 export const IDLE_MS = 10 * 60_000;
@@ -48,11 +54,11 @@ interface WarmEntry {
   uses: number;
 }
 
-export function firstUnskipped<T extends { provider: string }>(
+export function filterUnskipped<T extends { provider: string }>(
   candidates: readonly T[],
   helper: Pick<WarmHelper, "skippedUntil">
-): T | null {
-  return candidates.find((candidate) => helper.skippedUntil(candidate.provider) === null) ?? null;
+): T[] {
+  return candidates.filter((candidate) => helper.skippedUntil(candidate.provider) === null);
 }
 
 function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | null> {
@@ -86,8 +92,10 @@ function buildCreateOptions(spec: WarmHelperSpec, prompt: string) {
   };
 }
 
-function resultError(result: WarmHelperRunResult): string | null {
-  return result.error ?? (result.status === "idle" ? result.lastMessage : null);
+function resultSkipReason(result: WarmHelperRunResult): SkipReason | null {
+  if (result.error) return skipReasonForError(result.error);
+  if (result.status === "idle") return skipReasonForIdleOutput(result.lastMessage);
+  return null;
 }
 
 export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
@@ -165,7 +173,7 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
         lastMessage: null,
         error: error instanceof Error ? error.message : String(error),
       }));
-      if (!result || isOk(result) || isUsageLimitError(resultError(result))) return result;
+      if (!result || isOk(result) || resultSkipReason(result) !== null) return result;
     } else if (held) {
       await teardown(held);
     }
@@ -182,27 +190,26 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
     validate: (raw: string | null) => boolean
   ): Promise<WarmHelperRunResult | null> => {
     const key = limitKey(spec.provider);
-    const skipped = limits.skippedUntil(key, now());
+    const skipped = limits.skipped(key, now());
     if (skipped !== null) {
       return {
         status: SKIPPED_STATUS,
         lastMessage: null,
-        error: `usage limit until ${new Date(skipped).toISOString()}`,
+        error: `${skipped.reason} until ${new Date(skipped.until).toISOString()}`,
       };
     }
-    const noteLimit = (error: string | null) => {
-      const until = limits.record(key, error, now());
-      if (until !== null) {
-        console.log(`${logPrefix} skipping ${key} until ${new Date(until).toISOString()} after a usage limit`);
-      }
+    const noteSkip = (reason: SkipReason | null) => {
+      if (!reason) return;
+      const until = limits.recordReason(key, reason, now());
+      console.log(`${logPrefix} skipping ${key} until ${new Date(until).toISOString()} after a ${reason}`);
     };
     const isOk = (result: WarmHelperRunResult) => result.status === "idle" && validate(result.lastMessage);
     try {
       const result = await execute(ren, spec, prompt, signal, isOk);
-      if (result && !isOk(result)) noteLimit(resultError(result));
+      if (result && !isOk(result)) noteSkip(resultSkipReason(result));
       return result;
     } catch (error) {
-      noteLimit(error instanceof Error ? error.message : String(error));
+      noteSkip(skipReasonForError(error instanceof Error ? error.message : String(error)));
       throw error;
     }
   };

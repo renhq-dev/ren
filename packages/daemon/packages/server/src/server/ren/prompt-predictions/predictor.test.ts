@@ -13,7 +13,7 @@ import {
   isInteractiveTopLevelThread,
   parsePredictionsOutput,
   PREDICTIONS_SYSTEM_PROMPT,
-  resolvePredictionCandidate,
+  resolvePredictionCandidates,
   shouldPredictHook,
 } from "./predictor.js";
 import { createPredictionStore, type PredictionStore } from "./store.js";
@@ -58,7 +58,7 @@ describe("shouldPredictHook and isInteractiveTopLevelThread", () => {
   });
 });
 
-describe("resolvePredictionCandidate", () => {
+describe("resolvePredictionCandidates", () => {
   const providers = snap([
     {
       provider: "claude",
@@ -68,6 +68,11 @@ describe("resolvePredictionCandidate", () => {
           id: "claude-haiku-5-5",
           label: "Haiku 5.5",
           thinkingOptions: [{ id: "off" }, { id: "low" }],
+        },
+        {
+          id: "claude-haiku-4-5",
+          label: "Haiku 4.5",
+          thinkingOptions: [{ id: "off" }],
         },
         { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true },
       ],
@@ -87,7 +92,8 @@ describe("resolvePredictionCandidate", () => {
     },
   ]);
 
-  const haiku = { provider: "claude", model: "claude-haiku-5-5", thinkingOptionId: "off", modeId: "plan" };
+  const haiku55 = { provider: "claude", model: "claude-haiku-5-5", thinkingOptionId: "off", modeId: "plan" };
+  const haiku45 = { provider: "claude", model: "claude-haiku-4-5", thinkingOptionId: "off", modeId: "plan" };
   const hydrogen = {
     provider: "antigravity",
     model: "gemini-4-hydrogen",
@@ -98,19 +104,22 @@ describe("resolvePredictionCandidate", () => {
     skippedUntil: (provider: string) => (skipped.includes(provider) ? Date.now() + 60_000 : null),
   });
 
-  it("resolves Auto to the first curated model whose harness isn't at its usage limit", () => {
-    expect(resolvePredictionCandidate(providers, null, helper())).toEqual(haiku);
-    expect(resolvePredictionCandidate(providers, null, helper("claude"))).toEqual(hydrogen);
-    expect(resolvePredictionCandidate(providers, null, helper("claude", "antigravity"))).toBeNull();
+  it("resolves Auto in fallback order across distinct harnesses, omitting cooled-down providers", () => {
+    expect(resolvePredictionCandidates(providers, null, helper())).toEqual([haiku55, hydrogen, haiku45]);
+    expect(resolvePredictionCandidates(providers, null, helper("claude"))).toEqual([hydrogen]);
+    expect(resolvePredictionCandidates(providers, null, helper("claude", "antigravity"))).toEqual([]);
   });
 
-  it("resolves an explicit pick to that model, fast or not", () => {
-    expect(resolvePredictionCandidate(providers, "antigravity/gemini-4-hydrogen", helper())).toEqual(hydrogen);
-    expect(resolvePredictionCandidate(providers, "claude/claude-opus-5-5", helper())).toEqual({
-      provider: "claude",
-      model: "claude-opus-5-5",
-      modeId: "plan",
-    });
+  it("resolves an explicit pick to only that model without falling back", () => {
+    expect(resolvePredictionCandidates(providers, "antigravity/gemini-4-hydrogen", helper())).toEqual([hydrogen]);
+    expect(resolvePredictionCandidates(providers, "claude/claude-opus-5-5", helper())).toEqual([
+      {
+        provider: "claude",
+        model: "claude-opus-5-5",
+        modeId: "plan",
+      },
+    ]);
+    expect(resolvePredictionCandidates(providers, "invalid-without-slash", helper())).toEqual([]);
   });
 });
 
@@ -712,6 +721,204 @@ describe("generatePromptPredictions and persistence", () => {
     );
     const saved = JSON.parse(await readFile(file, "utf8")) as Record<string, { predictions: string[] }>;
     expect(saved.t1.predictions).toEqual(["Run the tests"]);
+    await helper.dispose();
+  });
+
+  it("falls back to the next harness on billing/auth error, cools down the broken provider, and stops on []", async () => {
+    const billingError =
+      "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due · Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly)";
+    const createdProviders: string[] = [];
+    const outcomes: Array<
+      | { status: string; lastMessage: string | null; error?: string }
+      | { throw: Error }
+    > = [
+      { status: "error", lastMessage: null, error: billingError },
+      { status: "idle", lastMessage: '{"predictions":["ship it"]}' },
+      { status: "idle", lastMessage: '{"predictions":[]}' },
+    ];
+    const ren = {
+      config,
+      agents: {
+        ref: () => ({
+          refresh: async () => ({
+            agent: { id: "t1", cwd: "/repo", status: "idle", labels: {}, metadata: {} },
+          }),
+          timeline: {
+            refetch: async () => ({
+              epoch: "ep-10",
+              entries: [
+                { seqStart: 1, seqEnd: 1, item: { type: "user_message", text: "Fix it" } },
+                { seqStart: 2, seqEnd: 2, item: { type: "assistant_message", text: "Fixed. Ship it?" } },
+              ],
+            }),
+          },
+        }),
+        create: vi.fn(async (input: { config: { provider: string } }) => {
+          createdProviders.push(input.config.provider);
+          const next = () => {
+            const item = outcomes.shift() ?? { status: "error", lastMessage: null, error: "unexpected" };
+            if ("throw" in item) return Promise.reject(item.throw);
+            return Promise.resolve(item);
+          };
+          return {
+            id: `warm-fb-${createdProviders.length}`,
+            waitForFinish: next,
+            run: next,
+            archive: async () => ({}),
+          };
+        }),
+      },
+      providers: {
+        waitForReady: async () =>
+          snap([
+            {
+              provider: "claude",
+              enabled: true,
+              models: [
+                { id: "claude-haiku-5-5", label: "Haiku 5.5" },
+                { id: "claude-haiku-4-5", label: "Haiku 4.5" },
+              ],
+              modes: [{ id: "plan" }],
+            },
+            {
+              provider: "codex",
+              enabled: true,
+              models: [{ id: "gpt-5.4-mini", label: "GPT 5.4 Mini" }],
+              modes: [],
+            },
+            {
+              provider: "antigravity",
+              enabled: true,
+              models: [{ id: "gemini-4-hydrogen", label: "Hydrogen" }],
+              modes: [],
+            },
+          ]),
+        snapshot: async () => snap([]),
+      },
+    } as unknown as RenApi;
+
+    const now = Date.parse("2026-12-19T05:39:00.000Z");
+    const helper = createWarmHelper({
+      logPrefix: "[test]",
+      timeoutMs: 5000,
+      maxUses: 5,
+      deleteThread: async () => undefined,
+      now: () => now,
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+
+    await generatePromptPredictions(hookAgent(), null, ren, helper, store, new AbortController().signal, () => false);
+    expect(createdProviders).toEqual(["claude/claude-haiku-5-5", "codex/gpt-5.4-mini"]);
+    expect(helper.skippedUntil("claude")).not.toBeNull();
+    const first = JSON.parse(await readFile(file, "utf8")) as Record<string, { predictions: string[] }>;
+    expect(first.t1.predictions).toEqual(["ship it"]);
+
+    await generatePromptPredictions(hookAgent(), null, ren, helper, store, new AbortController().signal, () => false);
+    expect(createdProviders).toEqual(["claude/claude-haiku-5-5", "codex/gpt-5.4-mini"]);
+    const second = JSON.parse(await readFile(file, "utf8")) as Record<string, { predictions: string[] }>;
+    expect(second.t1.predictions).toEqual([]);
+
+    errorSpy.mockRestore();
+    logSpy.mockRestore();
+    await helper.dispose();
+  });
+
+  it("falls back when a candidate throws, stops on explicit pin failure, and respects abort/staleness between attempts", async () => {
+    const createdProviders: string[] = [];
+    let stale = false;
+    let mode: "throw-then-succeed" | "pin-fail" | "stale-after-first" = "throw-then-succeed";
+    const ren = {
+      config,
+      agents: {
+        ref: () => ({
+          refresh: async () => ({
+            agent: { id: "t1", cwd: "/repo", status: "idle", labels: {}, metadata: {} },
+          }),
+          timeline: {
+            refetch: async () => ({
+              epoch: "ep-11",
+              entries: [
+                { seqStart: 1, seqEnd: 1, item: { type: "user_message", text: "Check status" } },
+                { seqStart: 2, seqEnd: 2, item: { type: "assistant_message", text: "Deploy now?" } },
+              ],
+            }),
+          },
+        }),
+        create: vi.fn(async (input: { config: { provider: string } }) => {
+          createdProviders.push(input.config.provider);
+          if (mode === "throw-then-succeed" && input.config.provider === "claude/claude-haiku-5-5") {
+            throw new Error("spawn claude ENOENT");
+          }
+          if (mode === "stale-after-first") {
+            stale = true;
+            throw new Error("network blip");
+          }
+          if (mode === "pin-fail") {
+            return {
+              id: "warm-pin",
+              waitForFinish: async () => ({ status: "error", lastMessage: null, error: "Turn timed out" }),
+              archive: async () => ({}),
+            };
+          }
+          return {
+            id: "warm-ok",
+            waitForFinish: async () => ({ status: "idle", lastMessage: '{"predictions":["yes"]}' }),
+            archive: async () => ({}),
+          };
+        }),
+      },
+      providers: {
+        waitForReady: async () =>
+          snap([
+            {
+              provider: "claude",
+              enabled: true,
+              models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5" }],
+              modes: [],
+            },
+            {
+              provider: "codex",
+              enabled: true,
+              models: [{ id: "gpt-5.4-mini", label: "GPT 5.4 Mini" }],
+              modes: [],
+            },
+          ]),
+        snapshot: async () => snap([]),
+      },
+    } as unknown as RenApi;
+
+    const helper = createWarmHelper({
+      logPrefix: "[test]",
+      timeoutMs: 5000,
+      maxUses: 1,
+      deleteThread: async () => undefined,
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await generatePromptPredictions(hookAgent(), null, ren, helper, store, new AbortController().signal, () => false);
+    expect(createdProviders).toEqual(["claude/claude-haiku-5-5", "codex/gpt-5.4-mini"]);
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[ren-prompt-predictions] Candidate claude/claude-haiku-5-5 threw:",
+      expect.any(Error)
+    );
+    const saved = JSON.parse(await readFile(file, "utf8")) as Record<string, { predictions: string[] }>;
+    expect(saved.t1.predictions).toEqual(["yes"]);
+
+    createdProviders.length = 0;
+    mode = "pin-fail";
+    configuredModel = "claude/claude-haiku-5-5";
+    await generatePromptPredictions(hookAgent(), null, ren, helper, store, new AbortController().signal, () => false);
+    expect(createdProviders).toEqual(["claude/claude-haiku-5-5"]);
+
+    createdProviders.length = 0;
+    mode = "stale-after-first";
+    configuredModel = null;
+    stale = false;
+    await generatePromptPredictions(hookAgent(), null, ren, helper, store, new AbortController().signal, () => stale);
+    expect(createdProviders).toEqual(["claude/claude-haiku-5-5"]);
+
+    errorSpy.mockRestore();
     await helper.dispose();
   });
 

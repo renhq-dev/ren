@@ -2,7 +2,7 @@ import type { RenApi } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LIMIT_COOLDOWN_MS } from "./limits.js";
-import { createWarmHelper, firstUnskipped, IDLE_MS, SKIPPED_STATUS } from "./warm-helper.js";
+import { createWarmHelper, filterUnskipped, IDLE_MS, SKIPPED_STATUS } from "./warm-helper.js";
 
 const MAX_USES = 15;
 const NOW = Date.parse("2026-12-19T05:39:00.000Z");
@@ -170,16 +170,16 @@ describe("createWarmHelper", () => {
     ];
 
     expect(helper.skippedUntil("claude")).toBeNull();
-    expect(firstUnskipped(candidates, helper)).toEqual(candidates[0]);
+    expect(filterUnskipped(candidates, helper)).toEqual(candidates);
 
     await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p1", new AbortController().signal, anyOutput);
     expect(helper.skippedUntil("claude")).toBe(NOW + LIMIT_COOLDOWN_MS);
     expect(helper.skippedUntil("claude/claude-sonnet-5-5")).toBe(NOW + LIMIT_COOLDOWN_MS);
-    expect(firstUnskipped(candidates, helper)).toEqual(candidates[1]);
-    expect(firstUnskipped(candidates.slice(0, 1), helper)).toBeNull();
+    expect(filterUnskipped(candidates, helper)).toEqual([candidates[1]]);
+    expect(filterUnskipped(candidates.slice(0, 1), helper)).toEqual([]);
 
     nowMs = NOW + LIMIT_COOLDOWN_MS;
-    expect(firstUnskipped(candidates, helper)).toEqual(candidates[0]);
+    expect(filterUnskipped(candidates, helper)).toEqual(candidates);
     log.mockRestore();
     await helper.dispose();
   });
@@ -210,6 +210,90 @@ describe("createWarmHelper", () => {
     await helper.run(ren, makeSpec("codex/gpt-6.1-terra"), "p5", signal, anyOutput);
     expect(create).toHaveBeenCalledTimes(2);
     log.mockRestore();
+    await helper.dispose();
+  });
+
+  it("cools down a provider on billing/auth failure and does not respawn on warm reuse", async () => {
+    const billingError =
+      "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due · Pay or renew at https://claude.ai/settings/billing";
+    const { ren, create } = fakeRen([
+      { status: "idle", lastMessage: '{"predictions":["Next"]}' },
+      { status: "error", lastMessage: null, error: billingError },
+    ]);
+    let nowMs = NOW;
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const helper = createWarmHelper({
+      logPrefix: "[test]",
+      timeoutMs: 5000,
+      maxUses: MAX_USES,
+      deleteThread,
+      now: () => nowMs,
+    });
+    const signal = new AbortController().signal;
+
+    await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p1", signal, anyOutput);
+    expect(await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p2", signal, anyOutput)).toMatchObject({
+      status: "error",
+      error: billingError,
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      "[test] skipping claude until 2026-12-19T05:54:00.000Z after a billing/auth error"
+    );
+    expect(helper.skippedUntil("claude")).toBe(NOW + LIMIT_COOLDOWN_MS);
+
+    expect(await helper.run(ren, makeSpec("claude/claude-haiku-4-5"), "p3", signal, anyOutput)).toMatchObject({
+      status: SKIPPED_STATUS,
+      lastMessage: null,
+      error: "billing/auth error until 2026-12-19T05:54:00.000Z",
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+
+    expect(await helper.run(ren, makeSpec("codex/gpt-5.4-mini"), "p4", signal, anyOutput)).toMatchObject({
+      status: "idle",
+    });
+    expect(create).toHaveBeenCalledTimes(2);
+
+    nowMs = NOW + LIMIT_COOLDOWN_MS;
+    expect(helper.skippedUntil("claude")).toBeNull();
+    expect(await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p5", signal, anyOutput)).toMatchObject({
+      status: "idle",
+    });
+    expect(create).toHaveBeenCalledTimes(3);
+    log.mockRestore();
+    await helper.dispose();
+  });
+
+  it("does not cool down a provider when an idle reply is malformed JSON containing auth phrases", async () => {
+    const { ren, create } = fakeRen([
+      { status: "idle", lastMessage: '{"predictions":["fix the not logged in banner"]' },
+      { status: "idle", lastMessage: '{"predictions":["fix the not logged in banner"]}' },
+    ]);
+    const isValidJson = (raw: string | null) => {
+      if (!raw) return false;
+      try {
+        JSON.parse(raw);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const helper = createWarmHelper({
+      logPrefix: "[test]",
+      timeoutMs: 5000,
+      maxUses: MAX_USES,
+      deleteThread,
+      now: () => NOW,
+    });
+    const signal = new AbortController().signal;
+
+    await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p1", signal, isValidJson);
+    expect(helper.skippedUntil("claude")).toBeNull();
+    expect(await helper.run(ren, makeSpec("claude/claude-haiku-5-5"), "p2", signal, isValidJson)).toMatchObject({
+      status: "idle",
+      lastMessage: '{"predictions":["fix the not logged in banner"]}',
+    });
+    expect(create).toHaveBeenCalledTimes(2);
     await helper.dispose();
   });
 

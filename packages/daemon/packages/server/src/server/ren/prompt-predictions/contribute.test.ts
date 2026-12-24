@@ -74,12 +74,91 @@ function mount() {
 }
 
 describe("prompt predictions plugin hooks", () => {
-  it("answers the auto RPC with the model its next prediction would use", async () => {
-    const { rpcs, dispose } = mount();
+  it("answers the auto RPC with the model its next prediction would use in fallback order", async () => {
+    generatePromptPredictions.mockReset();
+    let capturedHelper: {
+      run: (
+        ren: unknown,
+        spec: Record<string, unknown>,
+        prompt: string,
+        signal: AbortSignal,
+        validate: (raw: string | null) => boolean
+      ) => Promise<unknown>;
+    } | null = null;
+    generatePromptPredictions.mockImplementation(async (_agent, _turnId, _ren, helper) => {
+      capturedHelper = helper;
+    });
+    const multiSnapshot = {
+      entries: [
+        {
+          provider: "claude",
+          enabled: true,
+          models: [
+            { id: "claude-haiku-5-5", label: "Haiku 5.5" },
+            { id: "claude-haiku-4-5", label: "Haiku 4.5" },
+          ],
+          modes: [],
+        },
+        {
+          provider: "claude-alt",
+          enabled: true,
+          models: [{ id: "claude-haiku-4-5", label: "Haiku 4.5" }],
+          modes: [],
+        },
+        {
+          provider: "codex",
+          enabled: true,
+          models: [{ id: "gpt-5.4-mini", label: "GPT 5.4 Mini" }],
+          modes: [],
+        },
+      ],
+    };
+    const multiRen = {
+      providers: { waitForReady: async () => multiSnapshot, snapshot: async () => multiSnapshot },
+    };
+    const { rpcs, fireAfter, dispose } = mount();
     expect(await rpcs.get("auto")!({}, { ren: snapshotRen })).toEqual({
       kind: "model",
       provider: "claude",
       model: "claude-haiku-5-5",
+    });
+
+    await fireAfter({});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    await capturedHelper!.run(
+      {
+        agents: {
+          create: async () => ({
+            id: "h1",
+            waitForFinish: async () => ({
+              status: "error",
+              lastMessage: null,
+              error:
+                "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due",
+            }),
+            archive: async () => ({}),
+          }),
+        },
+      },
+      {
+        key: "k",
+        provider: "claude/claude-haiku-5-5",
+        systemPrompt: "sys",
+        cwd: "/repo",
+        title: "prompt predictor",
+        metadata: {},
+        outputSchema: {},
+      },
+      "p",
+      new AbortController().signal,
+      () => true
+    );
+    logSpy.mockRestore();
+
+    expect(await rpcs.get("auto")!({}, { ren: multiRen })).toEqual({
+      kind: "model",
+      provider: "codex",
+      model: "gpt-5.4-mini",
     });
     await dispose();
   });

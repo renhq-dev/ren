@@ -303,6 +303,45 @@ describe("generateThreadTitle", () => {
     await helper.dispose();
   });
 
+  it("goes straight to the fallback for later threads once the primary fails with a billing/auth error", async () => {
+    const { ren, created } = fakeRen({
+      providers: [
+        { provider: "claude", model: "haiku" },
+        { provider: "codex", model: "gpt-6-luna" },
+      ],
+      results: [
+        {
+          status: "error",
+          error:
+            "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due · Pay or renew at https://claude.ai/settings/billing",
+        },
+        { status: "idle", lastMessage: '{"title":"shop grid"}' },
+        { status: "idle", lastMessage: '{"title":"sea"}' },
+      ],
+    });
+    const helper = createWarmHelper({
+      logPrefix: "[test]",
+      timeoutMs: 5000,
+      maxUses: 1,
+      deleteThread,
+      now: () => Date.parse("2026-12-19T05:39:00.000Z"),
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await generateThreadTitle(hookThread({ id: "t1" }), "turn-1", ren, signal(), helper, renameThread);
+    await generateThreadTitle(hookThread({ id: "t2" }), "turn-1", ren, signal(), helper, renameThread);
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+    log.mockRestore();
+    expect(created.map((input) => input.config.provider)).toEqual([
+      "claude/haiku",
+      "codex/gpt-6-luna",
+      "codex/gpt-6-luna",
+    ]);
+    expect(renameThread).toHaveBeenCalledWith("t2", "sea");
+    await helper.dispose();
+  });
+
   it("leaves a thread someone already named", async () => {
     const { ren, setMetadata, create } = fakeRen({ title: "my own name" });
     await generateThreadTitle(hookThread(), "turn-1", ren, signal(), oneShotHelper(), renameThread);

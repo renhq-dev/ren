@@ -4,19 +4,20 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { RenAgent, RenApi, RenProviderSnapshotResult } from "@ren/client";
 import type { PluginHookAgent, PluginTurnOutcome } from "@ren/plugin/server";
 import {
-  findCuratedModels,
+  findCuratedFallbacks,
   type ModelMatch,
   type ProviderModelEntry,
   type ProviderSnapshotEntry,
   selectableModels,
 } from "../warm-helper/curated-models.js";
 import {
+  describeCandidate,
   type HelperCandidate,
   readJsonReply,
   runJsonHelper,
   selectSafeModeId,
 } from "../warm-helper/json-helper.js";
-import { firstUnskipped, type WarmHelper } from "../warm-helper/warm-helper.js";
+import { filterUnskipped, type WarmHelper } from "../warm-helper/warm-helper.js";
 import {
   createHabitPair,
   type HabitPair,
@@ -173,29 +174,28 @@ function findExactModel(
   return selectableModels(entries).find(({ model }) => model.id.toLowerCase() === nested) ?? null;
 }
 
-export function resolvePredictionCandidate(
+export function resolvePredictionCandidates(
   snapshot: RenProviderSnapshotResult,
   configuredModel: string | null,
   helper: Pick<WarmHelper, "skippedUntil">
-): HelperCandidate | null {
+): HelperCandidate[] {
   const enabled = snapshot.entries.filter(
     (entry) => entry.enabled !== false && (entry.models?.length ?? 0) > 0
   );
 
   if (configuredModel) {
     const slash = configuredModel.indexOf("/");
-    if (slash > 0 && slash < configuredModel.length - 1) {
-      const provider = configuredModel.slice(0, slash);
-      const modelId = configuredModel.slice(slash + 1);
-      const match = findExactModel(enabled, provider, modelId);
-      if (match) return toCandidate(match);
-      const byProvider = enabled.find((entry) => entry.provider === provider);
-      const modeId = selectSafeModeId(byProvider);
-      return { provider, model: modelId, ...(modeId ? { modeId } : {}) };
-    }
+    if (slash <= 0 || slash >= configuredModel.length - 1) return [];
+    const provider = configuredModel.slice(0, slash);
+    const modelId = configuredModel.slice(slash + 1);
+    const match = findExactModel(enabled, provider, modelId);
+    if (match) return [toCandidate(match)];
+    const byProvider = enabled.find((entry) => entry.provider === provider);
+    const modeId = selectSafeModeId(byProvider);
+    return [{ provider, model: modelId, ...(modeId ? { modeId } : {}) }];
   }
 
-  return firstUnskipped(findCuratedModels(snapshot).map(toCandidate), helper);
+  return filterUnskipped(findCuratedFallbacks(snapshot).map(toCandidate), helper);
 }
 
 function clipTail(text: string, maxChars: number): string {
@@ -520,27 +520,38 @@ export async function generatePromptPredictions(
   ]);
   if (signal.aborted || isStale()) return;
 
-  const candidate = resolvePredictionCandidate(
+  const candidates = resolvePredictionCandidates(
     snapshot,
     config.ren.promptPredictions.model ?? null,
     warmHelper
   );
-  if (!candidate) return;
+  if (candidates.length === 0) return;
 
-  const predictions = await runJsonHelper(
-    ren,
-    warmHelper,
-    {
-      feature: "prompt-predictions",
-      title: "prompt predictor",
-      candidate,
-      systemPrompt: PREDICTIONS_SYSTEM_PROMPT,
-      schema: PREDICTIONS_OUTPUT_SCHEMA,
-      prompt: buildPredictionPrompt(context, habits),
-      parse: (raw) => parsePredictionsOutput(raw, context.lastUserPrompt),
-    },
-    signal
-  );
+  const prompt = buildPredictionPrompt(context, habits);
+  let predictions: string[] | null = null;
+  for (const candidate of candidates) {
+    if (signal.aborted || isStale()) return;
+    try {
+      predictions = await runJsonHelper(
+        ren,
+        warmHelper,
+        {
+          feature: "prompt-predictions",
+          title: "prompt predictor",
+          candidate,
+          systemPrompt: PREDICTIONS_SYSTEM_PROMPT,
+          schema: PREDICTIONS_OUTPUT_SCHEMA,
+          prompt,
+          parse: (raw) => parsePredictionsOutput(raw, context.lastUserPrompt),
+        },
+        signal
+      );
+      if (predictions !== null) break;
+    } catch (error) {
+      if (signal.aborted || isStale()) return;
+      console.error(`${LOG_PREFIX} Candidate ${describeCandidate(candidate)} threw:`, error);
+    }
+  }
   if (predictions === null || signal.aborted || isStale()) return;
 
   const latest = (await ref.refresh())?.agent;
