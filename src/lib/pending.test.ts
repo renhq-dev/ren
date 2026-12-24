@@ -1,15 +1,20 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { batch, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "./pending";
+import {
+  ACTION_PENDING_DELAY_MS,
+  createDelayedPending,
+  PENDING_MIN_VISIBLE_MS,
+  type DelayedPendingOptions,
+} from "./pending";
 
 describe("createDelayedPending", () => {
   let dispose = () => {};
 
-  const setup = (initial: boolean, delayMs?: number) => {
+  const setup = (initial: boolean, delayMs?: number, options?: DelayedPendingOptions) => {
     const [busy, setBusy] = createSignal(initial);
     const pending = createRoot((d) => {
       dispose = d;
-      return createDelayedPending(busy, delayMs);
+      return createDelayedPending(busy, delayMs, undefined, options);
     });
     return { pending, setBusy };
   };
@@ -39,6 +44,21 @@ describe("createDelayedPending", () => {
     expect(pending()).toBe(true);
     setBusy(false);
     expect(pending()).toBe(false);
+  });
+
+  it("clears synchronously for render observers when minVisibleMs is omitted", () => {
+    const [busy, setBusy] = createSignal(true);
+    const seen: boolean[] = [];
+    createRoot((d) => {
+      dispose = d;
+      const pending = createDelayedPending(busy);
+      vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
+      createRenderEffect(() => {
+        if (!busy()) seen.push(pending());
+      });
+      setBusy(false);
+    });
+    expect(seen).toEqual([false]);
   });
 
   it("never shows for work that ends early, and starts the next wait from zero", () => {
@@ -126,5 +146,68 @@ describe("createDelayedPending", () => {
     dispose();
     expect(vi.getTimerCount()).toBe(0);
     expect(pending()).toBe(false);
+  });
+
+  describe("with minVisibleMs", () => {
+    it("skips the hold when work finishes before the show delay", () => {
+      const { pending, setBusy } = setup(true, ACTION_PENDING_DELAY_MS, {
+        minVisibleMs: PENDING_MIN_VISIBLE_MS,
+      });
+      vi.advanceTimersByTime(180);
+      setBusy(false);
+      expect(pending()).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("holds a shown spinner until minVisibleMs has elapsed", () => {
+      const { pending, setBusy } = setup(true, ACTION_PENDING_DELAY_MS, {
+        minVisibleMs: PENDING_MIN_VISIBLE_MS,
+      });
+      vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS + 30);
+      expect(pending()).toBe(true);
+      setBusy(false);
+      expect(pending()).toBe(true);
+      vi.advanceTimersByTime(PENDING_MIN_VISIBLE_MS - 31);
+      expect(pending()).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(pending()).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("turns off at once when work already lasted longer than minVisibleMs", () => {
+      const { pending, setBusy } = setup(true, ACTION_PENDING_DELAY_MS, {
+        minVisibleMs: PENDING_MIN_VISIBLE_MS,
+      });
+      vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS + PENDING_MIN_VISIBLE_MS);
+      setBusy(false);
+      expect(pending()).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("cancels the hold and keeps showing when new work starts mid-hold", () => {
+      const { pending, setBusy } = setup(true, ACTION_PENDING_DELAY_MS, {
+        minVisibleMs: PENDING_MIN_VISIBLE_MS,
+      });
+      vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS + 30);
+      setBusy(false);
+      vi.advanceTimersByTime(100);
+      setBusy(true);
+      vi.advanceTimersByTime(PENDING_MIN_VISIBLE_MS);
+      expect(pending()).toBe(true);
+      setBusy(false);
+      expect(pending()).toBe(false);
+    });
+
+    it("clears a pending hold timer on disposal", () => {
+      const { pending, setBusy } = setup(true, ACTION_PENDING_DELAY_MS, {
+        minVisibleMs: PENDING_MIN_VISIBLE_MS,
+      });
+      vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS + 30);
+      setBusy(false);
+      expect(pending()).toBe(true);
+      dispose();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(pending()).toBe(false);
+    });
   });
 });

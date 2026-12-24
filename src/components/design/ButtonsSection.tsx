@@ -197,7 +197,7 @@ export function ButtonsSection() {
       <Specimen
         title="States"
         source="pending done disabled icon"
-        note="Press a button in the second column: the spinner fades in after 300ms, then the check holds for 1.6s, and the width never changes."
+        note="Press a button in the second column: the spinner fades in after 400ms, then the check holds for 1.6s, and the width never changes."
         wide
       >
         <div class={styles.states}>

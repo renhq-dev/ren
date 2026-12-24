@@ -2,7 +2,11 @@ import { createMemo, Match, Show, Switch } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { openExternalUrl } from "../../lib/links";
-import { createDelayedPending } from "../../lib/pending";
+import {
+  ACTION_PENDING_DELAY_MS,
+  createDelayedPending,
+  PENDING_MIN_VISIBLE_MS,
+} from "../../lib/pending";
 import {
   createManualUpdateCheck,
   formatAboutVersion,
@@ -44,7 +48,10 @@ export default function AboutView(props: AboutViewProps) {
   const checking = createMemo(
     () => check.feedback().kind === "checking" || appUpdates().manualChecking(),
   );
-  const checkSlow = createDelayedPending(checking);
+  const checkSlow = createDelayedPending(checking, ACTION_PENDING_DELAY_MS, undefined, {
+    minVisibleMs: PENDING_MIN_VISIBLE_MS,
+  });
+  const visuallyChecking = createMemo(() => checking() || checkSlow());
   const buildTooltip = createMemo(() =>
     formatBuildTooltip(appUpdates().current.bundleId, appUpdates().current.builtAt),
   );
@@ -83,24 +90,26 @@ export default function AboutView(props: AboutViewProps) {
                     {versionLabel()}
                   </span>
                   <span class={styles.status} role="status">
-                    <Switch>
-                      <Match when={check.feedback().kind === "up-to-date"}>
-                        <span class={styles.statusOk}>
-                          <Check
-                            size={12}
-                            strokeWidth={2}
-                            class={styles.statusIcon}
-                            aria-hidden="true"
-                          />
-                          <span>Up to date</span>
-                        </span>
-                      </Match>
-                      <Match when={errorFeedback()}>
-                        {(err) => (
-                          <span class={styles.statusError}>{formatManualCheckError(err())}</span>
-                        )}
-                      </Match>
-                    </Switch>
+                    <Show when={!visuallyChecking()}>
+                      <Switch>
+                        <Match when={check.feedback().kind === "up-to-date"}>
+                          <span class={styles.statusOk}>
+                            <Check
+                              size={12}
+                              strokeWidth={2}
+                              class={styles.statusIcon}
+                              aria-hidden="true"
+                            />
+                            <span>Up to date</span>
+                          </span>
+                        </Match>
+                        <Match when={errorFeedback()}>
+                          {(err) => (
+                            <span class={styles.statusError}>{formatManualCheckError(err())}</span>
+                          )}
+                        </Match>
+                      </Switch>
+                    </Show>
                   </span>
                 </div>
               </div>
@@ -108,7 +117,7 @@ export default function AboutView(props: AboutViewProps) {
                 variant="secondary"
                 size="sm"
                 class={parts.action}
-                disabled={checking()}
+                disabled={visuallyChecking()}
                 pending={checkSlow()}
                 onClick={() => void handleCheck()}
               >

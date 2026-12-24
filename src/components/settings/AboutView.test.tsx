@@ -1,6 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
+import { ACTION_PENDING_DELAY_MS, PENDING_MIN_VISIBLE_MS } from "../../lib/pending";
 import {
   createAppUpdatesStore,
   formatBuildTooltip,
@@ -146,7 +146,7 @@ describe("AboutView", () => {
     );
   });
 
-  it("disables Check for updates with delayed pending, shows Up to date, and auto-clears after 3s", async () => {
+  it("disables Check for updates with delayed pending, holds the spinner, shows Up to date, and auto-clears after 3s", async () => {
     vi.useFakeTimers();
     const pendingHost = Promise.withResolvers<BundleManifest>();
     let hostAnswer: () => Promise<BundleManifest> = () => pendingHost.promise;
@@ -165,12 +165,21 @@ describe("AboutView", () => {
 
     pendingHost.resolve(CURRENT);
     await vi.advanceTimersByTimeAsync(0);
+    expect(checkBtn.disabled).toBe(true);
+    expect(checkBtn.getAttribute("aria-busy")).toBe("true");
+    expect(status()?.textContent).toBe("");
+
+    await vi.advanceTimersByTimeAsync(PENDING_MIN_VISIBLE_MS - 1);
+    expect(checkBtn.getAttribute("aria-busy")).toBe("true");
+    expect(status()?.textContent).toBe("");
+
+    await vi.advanceTimersByTimeAsync(1);
     expect(status()?.textContent).toContain("Up to date");
     expect(checkBtn.disabled).toBe(false);
     expect(checkBtn.getAttribute("aria-busy")).toBeNull();
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(UP_TO_DATE_CLEAR_MS - 1);
+    await vi.advanceTimersByTimeAsync(UP_TO_DATE_CLEAR_MS - PENDING_MIN_VISIBLE_MS - 1);
     expect(status()?.textContent).toContain("Up to date");
     await vi.advanceTimersByTimeAsync(1);
     expect(status()?.textContent).toBe("");
@@ -180,6 +189,7 @@ describe("AboutView", () => {
     checkBtn.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(status()?.textContent).toContain("Up to date");
+    expect(checkBtn.getAttribute("aria-busy")).toBeNull();
     await vi.advanceTimersByTimeAsync(UP_TO_DATE_CLEAR_MS - 500);
     hostAnswer = () => secondHost.promise;
     checkBtn.click();
