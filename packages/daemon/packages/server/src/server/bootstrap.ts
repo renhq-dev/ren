@@ -1050,6 +1050,37 @@ async function assembleRenDaemon({
   workspaceGitService.onRepoFetched(({ gitCommonDir }) => {
     void mainCheckoutAutoUpdate.afterFetch(gitCommonDir);
   });
+  const mainCheckoutActiveAgentCwdById = new Map<string, string>();
+  const triggerMainCheckoutAfterAgentIdle = (cwd: string) => {
+    void mainCheckoutAutoUpdate.afterAgentIdle(cwd).catch((error) => {
+      logger.warn({ err: error, cwd }, "Couldn't fast-forward main checkout");
+    });
+  };
+  const unsubscribeMainCheckoutAutoUpdate = agentManager.subscribe(
+    (event) => {
+      if (event.type === "agent_removed") {
+        const previousCwd = mainCheckoutActiveAgentCwdById.get(event.agentId);
+        if (previousCwd !== undefined) {
+          mainCheckoutActiveAgentCwdById.delete(event.agentId);
+          triggerMainCheckoutAfterAgentIdle(previousCwd);
+        }
+        return;
+      }
+      if (event.type !== "agent_state") {
+        return;
+      }
+      if (event.agent.lifecycle === "running" || event.agent.lifecycle === "initializing") {
+        mainCheckoutActiveAgentCwdById.set(event.agent.id, event.agent.cwd);
+        return;
+      }
+      const previousCwd = mainCheckoutActiveAgentCwdById.get(event.agent.id);
+      if (previousCwd !== undefined) {
+        mainCheckoutActiveAgentCwdById.delete(event.agent.id);
+        triggerMainCheckoutAfterAgentIdle(previousCwd);
+      }
+    },
+    { includeInternal: true },
+  );
 
   const createRenWorktreeForTools = async (
     input: Parameters<typeof createRenWorktreeWorkflow>[1],
@@ -1736,6 +1767,8 @@ async function assembleRenDaemon({
       unsubscribeObservedUsage();
       unsubscribeRunningAgentInvalidation();
       runningAgentCwdById.clear();
+      unsubscribeMainCheckoutAutoUpdate();
+      mainCheckoutActiveAgentCwdById.clear();
       await pluginRuntime.stopAllPlugins().catch(() => undefined);
       await agentProviderRuntime.shutdown().catch(() => undefined);
       await listeners.stop();
@@ -1768,6 +1801,8 @@ async function assembleRenDaemon({
       unsubscribeObservedUsage();
       unsubscribeRunningAgentInvalidation();
       runningAgentCwdById.clear();
+      unsubscribeMainCheckoutAutoUpdate();
+      mainCheckoutActiveAgentCwdById.clear();
       workspaceReconciliation.dispose();
       unsubscribeIdleRuntimeCleanup();
       await idleRuntimeCleanup.close();

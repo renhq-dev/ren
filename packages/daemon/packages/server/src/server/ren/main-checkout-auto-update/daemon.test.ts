@@ -14,6 +14,7 @@ let main: string;
 let daemon: TestRenDaemon;
 let client: DaemonClient;
 let headAtLaunch: string | null;
+let turnGate: PromiseWithResolvers<void> | null;
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
@@ -45,7 +46,12 @@ beforeEach(async () => {
   git(root, "clone", "-q", origin, main);
 
   headAtLaunch = null;
-  const claude = createTestAgentClient("claude");
+  turnGate = null;
+  const claude = createTestAgentClient("claude", {
+    beforeTurnComplete: async () => {
+      await turnGate?.promise;
+    },
+  });
   const createSession = claude.createSession.bind(claude);
   claude.createSession = (...args) => {
     headAtLaunch = head();
@@ -57,6 +63,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  turnGate?.resolve();
+  turnGate = null;
   await client.close();
   await daemon.close();
   rmSync(root, { recursive: true, force: true });
@@ -93,4 +101,61 @@ it("updates the main checkout after a background fetch", async () => {
       { timeout: 15_000 },
     )
     .toEqual([0]);
+}, 60_000);
+
+it("updates the main checkout once the last running agent finishes", async () => {
+  const first = head();
+  const { workspace } = await client.openProject(main);
+  await client.fetchWorkspaces({ subscribe: {} });
+  await expect
+    .poll(
+      async () => {
+        const { entries } = await client.fetchWorkspaces();
+        return entries.map(({ gitRuntime }) => gitRuntime?.behindOfOrigin);
+      },
+      { timeout: 15_000 },
+    )
+    .toEqual([0]);
+
+  const agent = await client.createAgent({
+    provider: "claude",
+    cwd: main,
+    ...(workspace ? { workspaceId: workspace.id } : {}),
+  });
+  turnGate = Promise.withResolvers<void>();
+  try {
+    await client.sendMessage(agent.id, "Hold main checkout");
+    await client.waitForAgentUpsert(agent.id, (snapshot) => snapshot.status === "running");
+
+    const second = publish("two");
+    git(main, "fetch", "-q");
+    await expect
+      .poll(
+        async () => {
+          const { entries } = await client.fetchWorkspaces();
+          return entries.map(({ gitRuntime }) => gitRuntime?.behindOfOrigin);
+        },
+        { timeout: 15_000 },
+      )
+      .toEqual([1]);
+    expect(head()).toBe(first);
+
+    turnGate.resolve();
+    turnGate = null;
+    await client.waitForAgentUpsert(agent.id, (snapshot) => snapshot.status === "idle");
+
+    await expect.poll(head, { timeout: 15_000 }).toBe(second);
+    await expect
+      .poll(
+        async () => {
+          const { entries } = await client.fetchWorkspaces();
+          return entries.map(({ gitRuntime }) => gitRuntime?.behindOfOrigin);
+        },
+        { timeout: 15_000 },
+      )
+      .toEqual([0]);
+  } finally {
+    turnGate?.resolve();
+    turnGate = null;
+  }
 }, 60_000);

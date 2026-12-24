@@ -421,3 +421,122 @@ describe("beforeThreadStart", () => {
     await expect(service.beforeThreadStart(root)).resolves.toBeUndefined();
   });
 });
+
+describe("afterAgentIdle", () => {
+  it("fast-forwards a clean, idle main checkout from a subdirectory", async () => {
+    const nested = path.join(main, "packages", "app");
+    mkdirSync(nested, { recursive: true });
+    const { service, onUpdated } = setup();
+    expect(await service.afterAgentIdle(nested)).toEqual({
+      status: "updated",
+      rootPath: main,
+      behind: 2,
+    });
+    expect(head()).toBe(git(main, "rev-parse", "origin/main"));
+    expect(onUpdated).toHaveBeenCalledExactlyOnceWith(main);
+  });
+
+  it("skips as busy without reading git while another active agent remains, then updates once idle", async () => {
+    const nested = path.join(main, "packages", "app");
+    mkdirSync(nested, { recursive: true });
+    const before = head();
+    let agents: Array<{ cwd: string; lifecycle: "running" | "initializing" | "idle" }> = [
+      { cwd: main, lifecycle: "running" },
+    ];
+    const listProjects = vi.fn(async () => [{ projectId: "p", rootPath: main, archivedAt: null }]);
+    const { service, onUpdated } = setup({
+      listProjects,
+      listAgents: () => agents,
+    });
+
+    expect(await service.afterAgentIdle(main)).toEqual({ status: "skipped", reason: "busy" });
+    expect(listProjects).not.toHaveBeenCalled();
+    expect(head()).toBe(before);
+
+    agents = [{ cwd: nested, lifecycle: "initializing" }];
+    expect(await service.afterAgentIdle(main)).toEqual({ status: "skipped", reason: "busy" });
+    expect(listProjects).not.toHaveBeenCalled();
+    expect(head()).toBe(before);
+
+    agents = [{ cwd: main, lifecycle: "idle" }];
+    expect(await service.afterAgentIdle(main)).toEqual({
+      status: "updated",
+      rootPath: main,
+      behind: 2,
+    });
+    expect(listProjects).toHaveBeenCalled();
+    expect(head()).toBe(git(main, "rev-parse", "origin/main"));
+    expect(onUpdated).toHaveBeenCalledExactlyOnceWith(main);
+  });
+
+  it("skips linked worktrees and non-git directories without reading project or git state", async () => {
+    const linked = path.join(root, "linked");
+    const linkedNested = path.join(linked, "sub");
+    git(main, "worktree", "add", "-q", "-b", "feature", linked);
+    mkdirSync(linkedNested, { recursive: true });
+    const before = head();
+    const linkedBefore = head(linked);
+    const listProjects = vi.fn(async () => [{ projectId: "p", rootPath: main, archivedAt: null }]);
+    const listAgents = vi.fn(() => []);
+    const { service, onUpdated } = setup({ listProjects, listAgents });
+
+    expect(await service.afterAgentIdle(linked)).toEqual({
+      status: "skipped",
+      reason: "no-project",
+    });
+    expect(await service.afterAgentIdle(linkedNested)).toEqual({
+      status: "skipped",
+      reason: "no-project",
+    });
+    expect(await service.afterAgentIdle(root)).toEqual({
+      status: "skipped",
+      reason: "no-project",
+    });
+    expect(listProjects).not.toHaveBeenCalled();
+    expect(listAgents).not.toHaveBeenCalled();
+    expect(head()).toBe(before);
+    expect(head(linked)).toBe(linkedBefore);
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+
+  it("skips immediately when disabled", async () => {
+    const before = head();
+    const listProjects = vi.fn(async () => [{ projectId: "p", rootPath: main, archivedAt: null }]);
+    const listAgents = vi.fn(() => []);
+    const { service, onUpdated } = setup({
+      isEnabled: () => false,
+      listProjects,
+      listAgents,
+    });
+
+    expect(await service.afterAgentIdle(main)).toEqual({ status: "skipped", reason: "off" });
+    expect(listProjects).not.toHaveBeenCalled();
+    expect(listAgents).not.toHaveBeenCalled();
+    expect(head()).toBe(before);
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+
+  it("coalesces with an in-flight update", async () => {
+    const { service, onUpdated } = setup();
+    const results = await Promise.all([
+      service.afterFetch(path.join(main, ".git")),
+      service.afterAgentIdle(main),
+    ]);
+    expect(results).toEqual([
+      { status: "updated", rootPath: main, behind: 2 },
+      { status: "updated", rootPath: main, behind: 2 },
+    ]);
+    expect(onUpdated).toHaveBeenCalledOnce();
+  });
+
+  it("returns failed when checking active agents throws", async () => {
+    const failure = new Error("agent list unavailable");
+    const { service, onUpdated } = setup({
+      listAgents: () => {
+        throw failure;
+      },
+    });
+    expect(await service.afterAgentIdle(main)).toEqual({ status: "failed", error: failure });
+    expect(onUpdated).not.toHaveBeenCalled();
+  });
+});

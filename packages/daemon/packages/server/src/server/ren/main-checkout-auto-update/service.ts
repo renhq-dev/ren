@@ -68,6 +68,7 @@ export interface MainCheckoutAutoUpdateOptions {
 
 export interface MainCheckoutAutoUpdate {
   afterFetch(gitCommonDir: string): Promise<MainCheckoutUpdate>;
+  afterAgentIdle(cwd: string): Promise<MainCheckoutUpdate>;
   beforeThreadStart(cwd: string): Promise<void>;
 }
 
@@ -290,6 +291,20 @@ export function createMainCheckoutAutoUpdate(
   return {
     afterFetch: async (gitCommonDir) =>
       startOrJoin(await keyOf(gitCommonDir), gitCommonDir, backgroundGit).result,
+    async afterAgentIdle(cwd) {
+      try {
+        if (!options.isEnabled()) return skipped("off");
+        const dirs = await resolveGitDirsFromAncestors(cwd);
+        if (!dirs || !(await isSameDirectory(dirs.gitDir, dirs.commonDir))) {
+          return skipped("no-project");
+        }
+        if (await hasActiveAgent(dirs.gitDir)) return skipped("busy");
+        return await startOrJoin(await keyOf(dirs.commonDir), dirs.commonDir, backgroundGit).result;
+      } catch (error) {
+        logger.warn({ err: error, cwd }, "Couldn't fast-forward main checkout");
+        return { status: "failed", error };
+      }
+    },
     async beforeThreadStart(cwd) {
       let expired = false;
       let attempt: Attempt | undefined;
