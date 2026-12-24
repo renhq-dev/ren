@@ -72,9 +72,9 @@ import styles from "./FilePreviewView.module.css";
 import { errorText } from "../../lib/errorText";
 
 type Loaded =
-  | { kind: "text"; cacheKey: string; text: string; size: number }
-  | { kind: "binary"; cacheKey: string; mime: string; size: number }
-  | { kind: "directory"; cacheKey: string; path: string; entries: readonly DirectoryEntry[] };
+  | { kind: "text"; text: string; size: number }
+  | { kind: "binary"; mime: string; size: number }
+  | { kind: "directory"; path: string; entries: readonly DirectoryEntry[] };
 
 type LoadState =
   | { status: "loading" }
@@ -370,14 +370,12 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
         ? {
             status: "ready",
             cacheKey: key,
-            file: { kind: "directory", cacheKey: key, path, entries: listing.entries },
+            file: { kind: "directory", path, entries: listing.entries },
           }
         : null;
     }
     const hit = readCachedPreview(key);
-    return hit
-      ? { status: "ready", cacheKey: key, file: { kind: "text", cacheKey: key, ...hit } }
-      : null;
+    return hit ? { status: "ready", cacheKey: key, file: { kind: "text", ...hit } } : null;
   };
   const [state, setState] = createSignal<LoadState>(untrack(cachedState) ?? { status: "loading" });
   const effectiveState = createMemo<LoadState>(() => {
@@ -399,8 +397,8 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
   const shownText = () => {
     const current = state();
     return current.status === "ready" &&
-      current.file.kind === "text" &&
-      current.file.cacheKey === currentCacheKey()
+      current.cacheKey === currentCacheKey() &&
+      current.file.kind === "text"
       ? current.file
       : null;
   };
@@ -454,7 +452,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
           scrollTop: listings.get(cacheKey)?.scrollTop ?? 0,
         });
         setReveal(state().status === "loading");
-        setState({ status: "ready", cacheKey, file: { ...result, cacheKey } });
+        setState({ status: "ready", cacheKey, file: result });
         return;
       }
       const waitForGrammar =
@@ -477,7 +475,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
         setState({
           status: "ready",
           cacheKey,
-          file: { kind: "text", cacheKey, text, size: result.size },
+          file: { kind: "text", text, size: result.size },
         });
         return;
       }
@@ -485,7 +483,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
       setState({
         status: "ready",
         cacheKey,
-        file: { kind: "binary", cacheKey, mime: result.mime, size: result.size },
+        file: { kind: "binary", mime: result.mime, size: result.size },
       });
     } catch (err) {
       if (current !== token) return;

@@ -136,6 +136,24 @@ describe("extractFrontmatter", () => {
       hasFrontmatter: true,
       body: "# Body",
     });
+
+    const scalarBracketsAndApostrophe = [
+      "---",
+      "title: Guide",
+      "description: |",
+      "  Use [ to begin a character class.",
+      "tags: [O'Brien, Dev]",
+      "---",
+      "# Body",
+    ].join("\n");
+    expect(extractFrontmatter(scalarBracketsAndApostrophe)).toEqual({
+      entries: [
+        { key: "title", value: "Guide" },
+        { key: "tags", value: "O'Brien · Dev" },
+      ],
+      hasFrontmatter: true,
+      body: "# Body",
+    });
   });
 
   it("leaves non-frontmatter horizontal rules untouched", () => {
@@ -312,14 +330,35 @@ describe("renderMarkdownDocument", () => {
     expect(nextHeadingSlug("Foo 1", counts)).toBe("foo-1");
     expect(nextHeadingSlug("Foo", counts)).toBe("foo-2");
 
-    const entityDoc = renderMarkdownDocument("# Rock &amp; Roll and `&amp;`", {
-      filePath: "/Users/me/ren/README.md",
-      local: true,
-      hostId: null,
-    });
+    const entityDoc = renderMarkdownDocument(
+      "# Rock &amp; Roll and `&amp;`\n\n## Caf&eacute; &mdash; Setup",
+      {
+        filePath: "/Users/me/ren/README.md",
+        local: true,
+        hostId: null,
+      },
+    );
     const entityHtml =
       entityDoc.segments[0]?.kind === "markdown" ? entityDoc.segments[0].blocks.join("\n") : "";
     expect(entityHtml).toContain('data-md-heading="rock--roll-and-amp"');
+    expect(entityHtml).toContain('data-md-heading="café--setup"');
+  });
+
+  it("preserves encoded remote filenames without double-decoding and ignores prototype keys on undefined references", () => {
+    const remoteEncoded = renderMarkdownDocument(
+      "![screenshot](issue%231.png)\n\n![photo][constructor]",
+      {
+        filePath: "/home/dev/a/doc.md",
+        local: false,
+        hostId: "srv_gpu",
+      },
+    );
+    const html =
+      remoteEncoded.segments[0]?.kind === "markdown"
+        ? remoteEncoded.segments[0].blocks.join("\n")
+        : "";
+    expect(html).toContain('data-remote-image-path="/home/dev/a/issue#1.png"');
+    expect(html).toContain("![photo][constructor]");
   });
 
   it("splits CRLF code fences without frontmatter and resolves reference links across code fences", () => {
@@ -350,7 +389,7 @@ describe("renderMarkdownDocument", () => {
     expect(firstHtml).toContain('src="/local-image?path=%2FUsers%2Fme%2Fren%2Fdocs%2Fshot.png"');
   });
 
-  it("enforces host policy on raw HTML images, srcset, media tags, links, and ids", () => {
+  it("enforces host policy on raw HTML images, inputs, styles, host/context markers, media tags, links, and ids", () => {
     const rawHtml = [
       '<img src="/local-image?path=%2Ftmp%2Fsecret.png" srcset="/local-image?path=%2Ftmp%2Fa.png 2x">',
       "",
@@ -360,7 +399,11 @@ describe("renderMarkdownDocument", () => {
       "",
       '<video src="/local-video?path=%2Ftmp%2Fclip.mp4" poster="/local-image?path=%2Ftmp%2Fp.png"></video>',
       "",
-      '<a href="/local-visual?path=%2Ftmp%2Fv.html">route</a> <a href="./sibling.md">sibling</a> <div id="root">safe</div>',
+      '<input type="image" src="/local-image?path=%2Ftmp%2Fbtn.png"><table background="/local-image?path=%2Ftmp%2Ft.png"><tr><td style="background-image:url(/local-image?path=%2Ftmp%2Fc.png)">cell</td></tr></table>',
+      "",
+      '<div data-context-scope="" data-host-id=""><a href="./sibling.md">sibling</a></div>',
+      "",
+      '<a href="/local-visual?path=%2Ftmp%2Fv.html">route</a> <div id="root">safe</div>',
     ].join("\n");
 
     const remoteDoc = renderMarkdownDocument(rawHtml, {
@@ -376,6 +419,11 @@ describe("renderMarkdownDocument", () => {
     expect(remoteHtml).not.toContain("srcset");
     expect(remoteHtml).not.toContain("<video");
     expect(remoteHtml).not.toContain("<source");
+    expect(remoteHtml).not.toContain("<input");
+    expect(remoteHtml).not.toContain("background=");
+    expect(remoteHtml).not.toContain("style=");
+    expect(remoteHtml).not.toContain("data-context-scope");
+    expect(remoteHtml).not.toContain("data-host-id");
     expect(remoteHtml).not.toContain('id="root"');
     expect(remoteHtml).toContain('data-remote-image-path="/home/dev/docs/diagram.png"');
     expect(remoteHtml).toContain('width="120"');
