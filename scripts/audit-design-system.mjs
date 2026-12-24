@@ -174,7 +174,24 @@ function resolvePropsFromType(typeNode, ctx, resolver, seen = new Set()) {
     return props;
   }
   if (typeNode.type === "TSTypeReference" && typeNode.typeName?.type === "Identifier") {
-    const resolved = resolver.lookupType(ctx, typeNode.typeName.name);
+    const typeName = typeNode.typeName.name;
+    const typeArgs = typeNode.typeArguments?.params ?? [];
+    if (
+      (typeName === "Partial" || typeName === "Required" || typeName === "Readonly") &&
+      typeArgs.length >= 1
+    ) {
+      return resolvePropsFromType(typeArgs[0], ctx, resolver, seen);
+    }
+    if ((typeName === "Pick" || typeName === "Omit") && typeArgs.length >= 2) {
+      const base = resolvePropsFromType(typeArgs[0], ctx, resolver, seen);
+      const keys = collectStringLiterals(typeArgs[1], ctx, resolver).literals;
+      const filtered = new Map();
+      for (const [k, v] of base) {
+        if (typeName === "Pick" ? keys.has(k) : !keys.has(k)) filtered.set(k, v);
+      }
+      return filtered;
+    }
+    const resolved = resolver.lookupType(ctx, typeName);
     if (!resolved || seen.has(resolved.key)) return props;
     const nextSeen = new Set(seen);
     nextSeen.add(resolved.key);
@@ -185,7 +202,11 @@ function resolvePropsFromType(typeNode, ctx, resolver, seen = new Set()) {
       for (const ext of resolved.decl.extends ?? []) {
         if (ext.expression?.type === "Identifier") {
           const base = resolvePropsFromType(
-            { type: "TSTypeReference", typeName: ext.expression },
+            {
+              type: "TSTypeReference",
+              typeName: ext.expression,
+              typeArguments: ext.typeArguments,
+            },
             resolved.ctx,
             resolver,
             nextSeen,
@@ -202,7 +223,10 @@ function resolvePropsFromType(typeNode, ctx, resolver, seen = new Set()) {
         if (propName.startsWith("aria-") || propName.startsWith("data-")) continue;
         const typeAnn = member.typeAnnotation?.typeAnnotation;
         const info = collectStringLiterals(typeAnn, resolved.ctx, resolver);
-        mergePropSpec(props, propName, info);
+        props.set(propName, {
+          literals: new Set(info.literals),
+          hasNonLiteral: info.hasNonLiteral,
+        });
       }
     }
   }
