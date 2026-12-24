@@ -207,7 +207,7 @@ interface StepRowProps {
 
 function StepRow(props: StepRowProps) {
   const standalone = untrack(() => Boolean(props.standalone));
-  const iconSize = standalone ? 14 : 13;
+  const iconSize = 13;
   const description = createMemo(
     () => describeStep(props.item(), props.threadNames, props.prWatches),
     undefined,
@@ -276,7 +276,7 @@ function StepRow(props: StepRowProps) {
         onClick={() => props.onToggle(rowEl, btnEl)}
       >
         <span
-          class={`${styles.statusSlot} ${standalone ? styles.singleStatusSlot : ""} ${slot().status === "failed" ? styles.statusSlotFailed : ""} ${slot().status === "canceled" ? styles.statusSlotCanceled : ""}`}
+          class={`${styles.statusSlot} ${slot().status === "failed" ? styles.statusSlotFailed : ""} ${slot().status === "canceled" ? styles.statusSlotCanceled : ""}`}
           data-slot-status={slot().status}
           data-step-icon={slot().icon}
           aria-hidden="true"
@@ -317,11 +317,15 @@ function StepRow(props: StepRowProps) {
               </span>
             )}
           </Show>
-          <DisclosureChevron open={props.open} rest="open" class={styles.stepChevron} />
+          <DisclosureChevron
+            open={props.open}
+            rest={standalone ? undefined : "open"}
+            class={styles.stepChevron}
+          />
         </span>
       </button>
       <Disclosure open={props.open}>
-        <div class={`${styles.detailCard} ${standalone ? styles.singleDetailCard : ""}`}>
+        <div class={styles.detailCard}>
           <Show when={openSubagent()}>
             {(open) => (
               <div class={styles.detailActions}>
@@ -603,7 +607,7 @@ export function StepsGroup(props: StepsGroupProps) {
                       </span>
                     </Show>
                   </span>
-                  <DisclosureChevron open={open()} rest="open" />
+                  <DisclosureChevron open={open()} />
                 </button>
               </div>
 

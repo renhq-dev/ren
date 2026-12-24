@@ -86,10 +86,24 @@
 }
 
 .column
-  > :not([data-chapter], [data-user-message]):has(
+  > :not([data-chapter], [data-user-message], [data-steps-group]):has(
     + :is([data-steps-group], [data-working-status])
   ) {
   margin-bottom: var(--turn-attach-gap);
+}
+
+.column > [data-steps-group]:has(+ :is([data-steps-group], [data-working-status])) {
+  margin-bottom: var(--space-1);
+}
+
+.column > [data-steps-group] + [data-working-status] {
+  --status-row-h: 20px;
+}
+
+@media (max-width: 767px) {
+  .column > [data-steps-group] + :is([data-steps-group], [data-working-status]) {
+    --work-hit-top: -2px;
+  }
 }
 
 .bodyAnchored {

@@ -43,9 +43,9 @@
 }
 
 .meta {
-  font-size: var(--text-base);
-  line-height: var(--text-base-leading);
-  letter-spacing: var(--text-base-tracking);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   padding: 0 4px;
@@ -75,9 +75,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-base);
-  line-height: var(--text-base-leading);
-  letter-spacing: var(--text-base-tracking);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
   color: var(--danger-text);
   padding: 0 4px;
 }

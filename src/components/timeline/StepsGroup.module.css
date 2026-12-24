@@ -1,5 +1,5 @@
 .group {
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
   contain: layout style;
 }
 
@@ -19,8 +19,8 @@
   justify-content: flex-start;
   width: 100%;
   min-width: 0;
-  height: var(--turn-footer-h);
-  letter-spacing: var(--text-base-tracking);
+  height: 20px;
+  letter-spacing: var(--text-sm-tracking);
 }
 
 .groupHeader {
@@ -33,9 +33,9 @@
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-muted);
-  font-size: var(--text-base);
-  line-height: var(--text-base-leading);
-  letter-spacing: var(--text-base-tracking);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
   text-align: left;
   cursor: pointer;
   -webkit-user-select: none;
@@ -49,8 +49,6 @@
   min-width: 0;
   flex: 0 1 auto;
   max-width: 100%;
-  color: var(--text-secondary);
-  transition: color var(--dur-press) ease;
 }
 
 .groupLabel {
@@ -74,30 +72,39 @@
 }
 
 .groupRunningShimmer {
+  --shimmer-crest: var(--text-secondary);
   display: inline-flex;
   align-items: center;
-  color: var(--text-secondary);
 }
 
 .groupHeader:focus-visible {
   position: relative;
   z-index: var(--z-raised);
+  color: var(--text-primary);
   outline-offset: 2px;
 }
 
+.groupHeader:focus-visible .groupRunningShimmer {
+  --shimmer-crest: var(--text-primary);
+}
+
 @media (any-hover: hover) {
-  .groupHeader:hover,
-  .groupHeader:hover .groupHeaderBody,
-  .groupHeader:hover .groupRunningShimmer {
+  .groupHeader:hover {
     color: var(--text-primary);
+  }
+
+  .groupHeader:hover .groupRunningShimmer {
+    --shimmer-crest: var(--text-primary);
   }
 }
 
-.groupHeader:active:not(:disabled),
-.groupHeader:active:not(:disabled) .groupHeaderBody,
-.groupHeader:active:not(:disabled) .groupRunningShimmer {
+.groupHeader:active:not(:disabled) {
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
+}
+
+.groupHeader:active:not(:disabled) .groupRunningShimmer {
+  --shimmer-crest: var(--text-primary);
 }
 
 .listFrame {
@@ -152,11 +159,12 @@
 .stepBtn {
   position: relative;
   isolation: isolate;
+  width: fit-content;
   max-width: 100%;
   padding: 5px 0;
   border-radius: var(--radius-xs);
   background: transparent;
-  display: inline-grid;
+  display: grid;
   grid-template-columns: 15px minmax(0, 1fr) auto;
   align-items: start;
   align-content: center;
@@ -177,12 +185,8 @@
 }
 
 .singleStepBtn {
-  min-height: var(--turn-footer-h);
+  min-height: 20px;
   padding: 0;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  font-size: var(--text-base);
-  line-height: var(--text-base-leading);
-  letter-spacing: var(--text-base-tracking);
 }
 
 .singleStepBtn::after {
@@ -196,10 +200,6 @@
   transition: color var(--dur-press) ease;
 }
 
-.singleStatusSlot {
-  width: 16px;
-}
-
 .statusSlotFailed {
   color: var(--danger);
 }
@@ -209,16 +209,14 @@
 }
 
 .stepBtn .stepContent {
+  --shimmer-crest: var(--text-secondary);
+  --shimmer-crest-muted: color-mix(in srgb, var(--text-muted) 40%, var(--text-secondary));
   display: inline-flex;
   align-items: center;
   gap: var(--gap-inline);
   min-width: 0;
   max-width: 100%;
   --shimmer-inset: calc(15px + var(--gap-inline));
-}
-
-.singleStepBtn .stepContent {
-  --shimmer-inset: calc(16px + var(--gap-inline));
 }
 
 .verb,
@@ -232,7 +230,7 @@
 }
 
 .verb {
-  color: var(--text-secondary);
+  color: color-mix(in srgb, var(--text-muted) 55%, var(--text-secondary));
   flex-shrink: 0;
   max-width: min(100%, 26ch);
   transition: color var(--dur-press) ease;
@@ -277,10 +275,6 @@
 .targetCode {
   font-family: var(--font-mono);
   letter-spacing: 0;
-}
-
-.singleStepBtn .targetCode {
-  font-size: 14.5px;
 }
 
 .result {
@@ -346,9 +340,14 @@
   }
 
   .stepBtn:hover .verb,
-  .stepBtnRunning:hover .stepContent,
   .stepBtn:hover .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
     color: var(--text-primary);
+  }
+
+  .stepBtnRunning:hover .stepContent {
+    color: var(--text-primary);
+    --shimmer-crest: var(--text-primary);
+    --shimmer-crest-muted: var(--text-secondary);
   }
 
   .stepBtn:hover .statusSlotCanceled {
@@ -362,9 +361,14 @@
 }
 
 .stepBtn:focus-visible .verb,
-.stepBtnRunning:focus-visible .stepContent,
 .stepBtn:focus-visible .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
   color: var(--text-primary);
+}
+
+.stepBtnRunning:focus-visible .stepContent {
+  color: var(--text-primary);
+  --shimmer-crest: var(--text-primary);
+  --shimmer-crest-muted: var(--text-secondary);
 }
 
 .stepBtn:focus-visible .statusSlotCanceled {
@@ -377,9 +381,15 @@
 }
 
 .stepBtn:active:not(:disabled) .verb,
-.stepBtnRunning:active:not(:disabled) .stepContent,
 .stepBtn:active:not(:disabled) .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
   color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.stepBtnRunning:active:not(:disabled) .stepContent {
+  color: var(--text-primary);
+  --shimmer-crest: var(--text-primary);
+  --shimmer-crest-muted: var(--text-secondary);
   transition-duration: var(--dur-press-in);
 }
 
@@ -396,7 +406,7 @@
   .groupHeader::before {
     content: "";
     position: absolute;
-    inset: -10px -4px;
+    inset: var(--work-hit-top, -13px) -4px -13px;
   }
 
   .list {
@@ -418,14 +428,13 @@
   }
 
   .singleStepBtn {
-    min-height: var(--turn-footer-h);
-    grid-template-columns: 16px minmax(0, max-content) auto;
+    min-height: 20px;
   }
 
   .singleStepBtn::before {
     content: "";
     position: absolute;
-    inset: -10px -4px;
+    inset: var(--work-hit-top, -13px) -4px -13px;
   }
 
   .stepBtn:focus-visible {
@@ -446,10 +455,6 @@
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   overflow: hidden;
-}
-
-.singleDetailCard {
-  margin-left: calc(16px + var(--gap-inline));
 }
 
 .detailActions {

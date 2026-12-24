@@ -493,7 +493,7 @@ export function TimelineSection() {
       <Specimen
         title="Steps"
         source="StepsGroup.tsx"
-        note="Step groups describe only their own items and never display the turn clock. A single-step block renders directly as a flat top-level expandable row at prose size with its Lucide icon and opens its detail card directly. Multi-step groups show their factual completed summary plus a shimmering running count while any step inside is still running, and running steps tick their own elapsed timer once past 5s while slow finished commands keep theirs."
+        note="Step groups describe only their own items and never display the turn clock. A single-step block renders directly as a flat top-level expandable row at --text-sm with its Lucide icon and always-visible chevron, opening its detail card directly. Multi-step groups show their factual completed summary plus a shimmering running count while any step inside is still running, and running steps tick their own elapsed timer once past 5s while slow finished commands keep theirs."
         wide
       >
         <WidthFrame>
@@ -565,7 +565,7 @@ export function TimelineSection() {
       <Specimen
         title="Live activity"
         source="StatusRow.tsx LiveDot.tsx"
-        note="The bottom turn working row owns the 26px footer slot at prose size and swaps into the turn footer with zero layout shift when a turn ends. It displays only turn-level status and the turn clock (omitting the clock when no valid turn start is known), turns calm --warn ink with no shimmer when waiting for approval, and opens a menu when waiting on parallel subagents or commands."
+        note="The bottom turn working row renders at --text-sm with a calm secondary shimmer crest, owns the 26px footer slot below an assistant reply so it swaps into the turn footer with zero layout shift when a turn ends, displays only turn-level status and the turn clock (omitting the clock when no valid turn start is known), turns calm --warn ink with no shimmer when waiting for approval, and opens a menu when waiting on parallel subagents or commands."
         wide
       >
         <LiveActivity />

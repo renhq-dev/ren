@@ -64,10 +64,18 @@
 }
 
 .column
-  > :not([data-chapter], [data-user-message]):has(
+  > :not([data-chapter], [data-user-message], [data-steps-group]):has(
     + :is([data-steps-group], [data-working-status])
   ) {
   margin-bottom: var(--turn-attach-gap);
+}
+
+.column > [data-steps-group]:has(+ :is([data-steps-group], [data-working-status])) {
+  margin-bottom: var(--space-1);
+}
+
+.column > [data-steps-group] + [data-working-status] {
+  --status-row-h: 20px;
 }
 
 .column > [data-user-message]:has(+ .workingSlot:not([data-slot="idle"])) {
@@ -138,6 +146,10 @@
 .workingSlot[data-slot="reserve"] {
   margin-top: 0;
   height: calc(var(--turn-attach-gap) + var(--turn-footer-h));
+}
+
+.column > [data-steps-group] + .workingSlot[data-slot="reserve"] {
+  height: calc(var(--space-1) + 20px);
 }
 
 .workingSlot[data-slot="reserve-double"] {
@@ -213,6 +225,10 @@
 }
 
 @media (max-width: 767px) {
+  .column > [data-steps-group] + :is([data-steps-group], [data-working-status]) {
+    --work-hit-top: -2px;
+  }
+
   .jumpBtn::before {
     content: "";
     position: absolute;

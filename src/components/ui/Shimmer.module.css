@@ -1,3 +1,8 @@
+:where(.shimmer) {
+  --shimmer-crest: var(--text-primary);
+  --shimmer-crest-muted: color-mix(in srgb, var(--text-muted) 25%, var(--text-primary));
+}
+
 .shimmer {
   position: relative;
   isolation: isolate;
@@ -47,8 +52,6 @@
 }
 
 .copy {
-  --shimmer-crest: var(--text-primary);
-  --shimmer-crest-muted: color-mix(in srgb, var(--text-muted) 25%, var(--text-primary));
   position: absolute;
   top: 0;
   bottom: 0;

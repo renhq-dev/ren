@@ -54,6 +54,7 @@ describe("StatusRow header", () => {
     expect(view.unit().hasAttribute("data-shimmer")).toBe(true);
     expect(view.base().map((el) => el.textContent)).toEqual(["Working", "23s"]);
     expect(host.querySelector("svg")?.closest("[data-shimmer]")).toBeNull();
+    expect(host.querySelector("[data-disclosure-chevron]")?.hasAttribute("data-rest")).toBe(false);
   });
 
   it("paints the highlight as a hidden bright copy of the same unit, never a veil", () => {

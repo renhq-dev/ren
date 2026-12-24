@@ -39,7 +39,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 ## Typography
 
 - **Three sizes:** `--text-title`, `--text-base` for prose, and `--text-sm` for chrome. The exceptions are wordmarks, inputs, Markdown headings, inline prose tokens, and `xs` `Pill` tags (such as `AccountTag` and `ApiKeyTag`).
-- **Timeline chrome uses the prose size.** Step labels, turn metadata, notices, and the live status step back through ink, never size or weight. Expanded step rows, chapter rules, and thread message cards stay `--text-sm`.
+- **Timeline chrome uses `--text-sm`.** Step headers, standalone and expanded step rows, live turn status, turn metadata, chapter rules, and thread message cards step back to `--text-sm` with muted ink so primary conversation prose stays prominent at `--text-base`. Inline notices remain `--text-base`.
 - **Three weights:** `600` for titles, headings, and strong text; `500` for buttons, tabs, active rows, and small titles; `400` for the rest. No `600` on buttons or small chrome.
 - **Four inks:** primary, secondary, muted, and placeholder. Muted text needs `--text-muted-raised` on hover fills and group cards, and `--text-secondary` on control fills, to keep 4.5:1 contrast. Don't put `opacity` on muted or placeholder text.
 - **Tracking and numerals:** `--text-sm` always comes with `--text-sm-tracking`. Monospace has no tracking. Times, counts, and metrics use tabular numerals.
@@ -51,7 +51,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 ## Spacing and Layout
 
 - **Spacing ladder:** gaps use a ladder token or the 4px grid.
-- **Turn rhythm:** what belongs to a block sits closest to it, blocks in a turn sit further apart, and a user message opens the largest gap. The live status and steps group later become the footer, so their gaps must match its own or the turn jumps.
+- **Turn rhythm:** what belongs to a block sits closest to it, adjacent work rows (`StepsGroup` and `TurnStatusRow`) sit tightest at `--space-1`, blocks in a turn sit further apart, and a user message opens the largest gap. The live status below an assistant reply later becomes the footer, so its gap and `--turn-footer-h` height must match or the turn jumps.
 - **Markdown rhythm:** segments and blocks space themselves with margins that collapse, so a gap is the same on both sides of a segment boundary. A gap may depend on what comes before it, never on what comes after, or streaming text jumps. Numbered lists always reserve two digits for the same reason, and an item past 99 indents only itself.
 - **Separation:** try proximity, then whitespace, then a hairline. No vertical `|` between inline controls. Only `.groupCard` puts lines between rows. A list under a line gets padding on every side, so highlights don't touch it.
 - **Corners:** an outer radius is the inner radius plus the padding. Text buttons have rounded corners up to `md`; `lg`, phone, and glass ones are capsules. Icon buttons are circles. Use `corner-shape` only on containers that aren't pills.
@@ -106,7 +106,7 @@ Each icon has one meaning:
 
 A step shows an icon or a dot, never both. New brand logos go through `BrandFrame`. `ReasoningIcon` is the only hand-drawn gauge.
 
-The position of a `DisclosureChevron` carries meaning: after the text for rows and list toggles, at the right edge pointing down for cards, and before the text for logs that people scan. Quiet rows show it only on hover or focus. A collapsed sidebar section always shows it, because nothing else on the header says that rows are hidden. Touch layouts always show it.
+The position of a `DisclosureChevron` carries meaning: after the text for rows and list toggles, at the right edge pointing down for cards, and before the text for logs that people scan. Top-level timeline step headers, standalone step rows, interactive `StatusRow` controls, and collapsed sidebar sections always show it at rest because nothing else on the row marks that details can open. Quiet inner rows (such as expanded steps) show it only on hover or focus. Touch layouts always show it.
 
 ## Controls and Dialogs
 

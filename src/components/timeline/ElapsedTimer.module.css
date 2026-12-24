@@ -1,7 +1,7 @@
 .timer {
-  font-size: var(--text-base);
-  line-height: var(--text-base-leading);
-  letter-spacing: var(--text-base-tracking);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
   font-weight: 400;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;

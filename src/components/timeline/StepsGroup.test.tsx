@@ -133,10 +133,25 @@ describe("StepsGroup", () => {
     expect(buttons[0].textContent).toContain("pnpm run verify");
     expect(buttons[0].textContent).not.toContain("timeout");
     expect(buttons[0].getAttribute("aria-expanded")).toBe("false");
+    expect(buttons[0].querySelector("[data-disclosure-chevron]")?.hasAttribute("data-rest")).toBe(
+      false,
+    );
 
     buttons[0].click();
     await vi.waitFor(() => expect(buttons[0].getAttribute("aria-expanded")).toBe("true"));
     expect(host.querySelector("[class*='detailCard']")?.textContent).toContain(raw);
+  });
+
+  it("keeps top-level multi-step chevrons visible at rest while keeping expanded child row chevrons hover-only", () => {
+    mountGroup([read("r1"), shell("s1", "pnpm test", "completed", "ok", 0)], true);
+    expect(
+      groupHeader().querySelector("[data-disclosure-chevron]")?.hasAttribute("data-rest"),
+    ).toBe(false);
+    const childChevrons = [
+      ...host.querySelectorAll<SVGElement>("button[data-step-key] [data-disclosure-chevron]"),
+    ];
+    expect(childChevrons).toHaveLength(2);
+    expect(childChevrons.every((el) => el.getAttribute("data-rest") === "open")).toBe(true);
   });
 
   it("shows truthful completed summary plus shimmering N running count on multi-step headers and pauses shimmer on prompt", () => {

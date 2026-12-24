@@ -19,8 +19,8 @@
   justify-content: flex-start;
   width: 100%;
   min-width: 0;
-  height: var(--turn-footer-h);
-  letter-spacing: var(--text-base-tracking);
+  height: var(--status-row-h, var(--turn-footer-h));
+  letter-spacing: var(--text-sm-tracking);
 }
 
 .pill {
@@ -32,9 +32,9 @@
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-muted);
-  font-size: var(--text-base);
-  line-height: var(--text-base-leading);
-  letter-spacing: var(--text-base-tracking);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
 }
 
 .pill[data-tone="warn"] {
@@ -61,7 +61,14 @@
 .pillButton:focus-visible {
   position: relative;
   z-index: var(--z-raised);
+  color: var(--text-primary);
   outline-offset: 2px;
+}
+
+.pillButton:focus-visible .body {
+  color: var(--text-primary);
+  --shimmer-crest: var(--text-primary);
+  --shimmer-crest-muted: var(--text-secondary);
 }
 
 @media (any-hover: hover) {
@@ -71,6 +78,8 @@
 
   .pillButton:hover .body {
     color: var(--text-primary);
+    --shimmer-crest: var(--text-primary);
+    --shimmer-crest-muted: var(--text-secondary);
   }
 }
 
@@ -81,6 +90,8 @@
 
 .pillButton:active:not(:disabled) .body {
   color: var(--text-primary);
+  --shimmer-crest: var(--text-primary);
+  --shimmer-crest-muted: var(--text-secondary);
   transition-duration: var(--dur-press-in);
 }
 
@@ -92,18 +103,20 @@
   .pillButton::before {
     content: "";
     position: absolute;
-    inset: -10px -4px;
+    inset: var(--work-hit-top, -13px) -4px -13px;
   }
 }
 
 .pill .body {
+  --shimmer-crest: var(--text-secondary);
+  --shimmer-crest-muted: color-mix(in srgb, var(--text-muted) 50%, var(--text-secondary));
   display: inline-flex;
   align-items: center;
   min-width: 0;
   flex: 0 1 auto;
   max-width: 100%;
   gap: var(--gap-inline);
-  color: var(--text-secondary);
+  color: color-mix(in srgb, var(--text-muted) 65%, var(--text-secondary));
 }
 
 .labelTrack {

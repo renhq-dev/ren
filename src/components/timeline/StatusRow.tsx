@@ -115,7 +115,7 @@ export function StatusRow(props: StatusRowProps) {
           )}
         </Shimmer>
         <Show when={interactive()}>
-          <DisclosureChevron down={opensMenu()} open={Boolean(props.expanded)} rest="open" />
+          <DisclosureChevron down={opensMenu()} open={Boolean(props.expanded)} />
         </Show>
       </div>
     </div>

@@ -427,7 +427,7 @@ export function ButtonsSection() {
       <Specimen
         title="Collapsibles"
         source="DisclosureChevron.tsx CollapseToggle.tsx Disclosure.tsx"
-        note="Position sets the meaning. Text rows and list toggles put a right chevron after the text and turn it 90 degrees; timeline rows and sidebar folders hide it until hover or focus. Cards put a down chevron at the right edge and flip it. Only scanned logs such as schedule runs lead with one. A static right chevron at the right edge opens a page."
+        note="Position sets the meaning. Text rows and list toggles put a right chevron after the text and turn it 90 degrees; top-level timeline rows keep it visible at rest while quiet inner rows and sidebar folders hide it until hover or focus. Cards put a down chevron at the right edge and flip it. Only scanned logs such as schedule runs lead with one. A static right chevron at the right edge opens a page."
       >
         <Caption>Timeline row</Caption>
         <StatusRow
