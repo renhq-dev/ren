@@ -144,7 +144,7 @@
 
 .card[data-dictation],
 .card[data-dictation]:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border-default));
+  border-color: var(--accent-border-strong);
   box-shadow: var(--shadow-floating-drop);
 }
 
@@ -230,11 +230,6 @@
   border-radius: inherit;
   corner-shape: inherit;
   cursor: zoom-in;
-}
-
-.thumbTrigger:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .thumb {

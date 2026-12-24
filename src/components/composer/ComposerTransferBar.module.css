@@ -5,7 +5,7 @@
   min-height: 34px;
   margin: calc(-1 * var(--pad-card-frame)) calc(-1 * var(--pad-card-frame)) 0;
   padding: 3px 7px 3px 16px;
-  border-bottom: 1px solid var(--on-glass-border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
   border-radius: calc(var(--radius-composer) - 1px) calc(var(--radius-composer) - 1px) 0 0;
   corner-shape: var(--corner-shape, round);
   background: var(--accent-tint);

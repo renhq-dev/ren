@@ -43,7 +43,7 @@
     left: var(--row-divider-inset, var(--space-3));
     right: var(--row-divider-inset, var(--space-3));
     height: 1px;
-    background: var(--row-divider-bg);
+    background: var(--row-divider-bg, var(--border-divider));
     pointer-events: none;
   }
 

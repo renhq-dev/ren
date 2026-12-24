@@ -17,6 +17,7 @@
   --bg-surface-3: #2d343f;
   --bg-surface-4: #3e4651;
   --bg-card-soft: var(--bg-canvas);
+  --bg-group-card: color-mix(in srgb, var(--bg-control) 44%, var(--bg-raised));
   --bg-scrim: rgba(0, 0, 0, 0.5);
   --bg-media: #090c10;
 
@@ -29,6 +30,8 @@
   --border-subtle: #232a32;
   --border-default: #2b323c;
   --border-strong: #3e4651;
+  --border-card: color-mix(in srgb, var(--border-default) 32%, transparent);
+  --border-divider: color-mix(in srgb, var(--border-subtle) 78%, transparent);
 
   --accent: #6ca3e8;
   --accent-sky: #7ac7ff;
@@ -37,6 +40,7 @@
   --accent-soft-hover: color-mix(in srgb, var(--accent) 20%, transparent);
   --accent-soft-active: color-mix(in srgb, var(--accent) 26%, transparent);
   --accent-border: color-mix(in srgb, var(--accent) 26%, transparent);
+  --accent-border-strong: color-mix(in srgb, var(--accent) 42%, transparent);
   --code-inline-bg: color-mix(in srgb, var(--accent-sky) 7.5%, transparent);
   --code-inline-text: color-mix(in srgb, var(--accent-sky) 24%, var(--text-primary));
   --file-link-bg: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -66,6 +70,7 @@
   --danger-soft-hover: color-mix(in srgb, var(--danger) 24%, transparent);
   --danger-soft-active: color-mix(in srgb, var(--danger) 28%, transparent);
   --danger-border: color-mix(in srgb, var(--danger) 24%, transparent);
+  --danger-tint: color-mix(in srgb, var(--danger) 6%, transparent);
   --danger-text: #eea3ae;
   --diff-add: var(--success);
   --diff-del: var(--danger);
@@ -437,6 +442,11 @@
 
 @media (prefers-contrast: more) {
   :root {
+    --border-subtle: #2b323c;
+    --border-default: #3e4651;
+    --border-card: var(--border-strong);
+    --border-divider: var(--border-subtle);
+    --accent-border-strong: var(--accent);
     --media-ring: var(--border-strong);
     --media-ring-hover: var(--text-muted);
     --file-link-ring: var(--accent);

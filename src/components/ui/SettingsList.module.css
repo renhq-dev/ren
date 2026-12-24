@@ -81,8 +81,8 @@
   .groupCard {
     display: flex;
     flex-direction: column;
-    background: color-mix(in srgb, var(--bg-control) 44%, var(--bg-raised));
-    border: 1px solid color-mix(in srgb, var(--border-default) 32%, transparent);
+    background: var(--bg-group-card);
+    border: 1px solid var(--border-card);
     border-radius: var(--radius-lg);
     corner-shape: var(--corner-shape, round);
     box-shadow: var(--shadow-row-edge);
@@ -92,14 +92,8 @@
     --hover-glide-bg: var(--bg-control);
     --reorder-bg: var(--bg-surface-3);
     --reorder-bg-hover: var(--bg-surface-4);
-    --row-divider-bg: color-mix(in srgb, var(--border-subtle) 78%, transparent);
+    --row-divider-bg: var(--border-divider);
     --row-divider-inset: var(--space-3);
-  }
-
-  @media (prefers-contrast: more) {
-    .groupCard {
-      border-color: var(--border-strong);
-    }
   }
 
   .list > .groupCard + * {

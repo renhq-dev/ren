@@ -69,10 +69,10 @@
     width: 36px;
     height: 36px;
     margin-bottom: var(--space-2);
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
     corner-shape: var(--corner-shape, round);
-    background: var(--icon-well-bg, var(--bg-raised));
+    background: var(--icon-well-bg, var(--bg-control));
     box-shadow: var(--specular);
     color: var(--text-muted);
   }

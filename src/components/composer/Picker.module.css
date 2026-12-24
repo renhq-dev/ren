@@ -31,7 +31,7 @@ button.triggerModel {
 }
 
 button.triggerPending:not(:focus-visible) {
-  outline: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  outline: 1px solid var(--accent-border);
   outline-offset: -1px;
 }
 

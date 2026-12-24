@@ -358,7 +358,6 @@
   }
 }
 
-.standaloneTrigger:focus-visible,
 .standaloneImg:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -437,8 +436,8 @@ button.rule:active:not(:disabled) .ruleLabel {
 }
 
 button.rule:focus-visible .ruleLabel {
-  outline: 1.5px solid var(--ring);
-  outline-offset: 0;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .ruleIcon {
@@ -832,8 +831,8 @@ button.rule:focus-visible .ruleLabel {
 }
 
 .threadMessageCard:has(.threadMessageToggle:focus-visible) {
-  outline: 1.5px solid var(--ring);
-  outline-offset: -1px;
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 @media (any-hover: hover) {

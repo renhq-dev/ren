@@ -25,6 +25,7 @@ const ROOT = decodeURIComponent(new URL("../..", import.meta.url).pathname);
 const SRC = path.join(ROOT, "src");
 const TOKENS = "src/styles/tokens.css";
 const REDUCED_TRANSPARENCY = "@media (prefers-reduced-transparency: reduce)";
+const HIGH_CONTRAST = "@media (prefers-contrast: more)";
 
 const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
   "src/components/ui/Overlay.module.css": [
@@ -1957,6 +1958,49 @@ function findBackdropAncestorWillChangeOpacityOffenders(
   return offenders;
 }
 
+const INLINE_PROSE_RING_ALLOWLIST = new Set([
+  "src/components/timeline/TimelineRow.module.css .threadMessagePrLink:focus-visible",
+  "src/components/ui/InlineLink.module.css .link:focus-visible",
+  "src/components/ui/Markdown.module.css .prose :global(.ren-file-link):focus-visible",
+  "src/components/ui/Markdown.module.css .prose :global(.ren-thread-link):focus-visible",
+  "src/components/whatsNew/WhatsNewDialog.module.css .link:focus-visible",
+]);
+
+function findThinFocusRingOffenders(
+  rules: readonly Rule[],
+  allowlist: ReadonlySet<string>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const used = new Set<string>();
+  const THIN_RING_RE = /^1\.5px\s+solid\s+var\(--ring\)$/i;
+  for (const r of rules) {
+    const outline = r.decls.get("outline");
+    if (!outline || !THIN_RING_RE.test(outline)) continue;
+    const key = label(r);
+    if (allowlist.has(key)) used.add(key);
+    else offenders.push(key);
+  }
+  return {
+    offenders,
+    stale: [...allowlist].filter((entry) => !used.has(entry)),
+  };
+}
+
+function findRawBorderColorMixOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  const BORDER_PROP_RE =
+    /^(?:border(?:-(?:top|right|bottom|left|inline|block|color))?|outline(?:-color)?)$/;
+  for (const r of rules) {
+    if (r.file === TOKENS) continue;
+    for (const [property, value] of r.entries) {
+      if (BORDER_PROP_RE.test(property) && /color-mix\(/i.test(value)) {
+        offenders.push(`${label(r)} ${property}: ${value}`);
+      }
+    }
+  }
+  return offenders;
+}
+
 describe("design system CSS guardrails", () => {
   it("keeps selected rail and sidebar rows aligned on --bg-active, --radius-md, and inactive-window dimming", () => {
     expect(findSelectedRailRowOffenders(RULES)).toEqual([]);
@@ -2482,5 +2526,59 @@ describe("design system CSS guardrails", () => {
       "src/components/ui/ImageLightbox.module.css .actions will-change: opacity",
       "src/components/ui/SplitDialog.module.css .window will-change: opacity",
     ]);
+  });
+
+  it("steps up neutral border tokens under prefers-contrast: more, bans raw color-mix borders, and reserves 1.5px focus rings for inline prose links", () => {
+    const baseRoot = new Map(
+      RULES.filter(
+        (r) => r.file === TOKENS && r.selector === ":root" && r.context.length === 0,
+      ).flatMap((r) => r.entries),
+    );
+    const contrast = new Map(
+      RULES.filter(
+        (r) => r.file === TOKENS && r.selector === ":root" && r.context.includes(HIGH_CONTRAST),
+      ).flatMap((r) => r.entries),
+    );
+    expect(contrast.get("--border-subtle")).toBe(baseRoot.get("--border-default"));
+    expect(contrast.get("--border-default")).toBe(baseRoot.get("--border-strong"));
+    expect(contrast.get("--border-card")).toBe("var(--border-strong)");
+    expect(contrast.get("--border-divider")).toBe("var(--border-subtle)");
+
+    expect(findRawBorderColorMixOffenders(RULES)).toEqual([]);
+    expect(
+      findRawBorderColorMixOffenders(
+        parseRules(
+          "synthetic/border.module.css",
+          `
+            .card { border: 1px solid color-mix(in srgb, var(--border-default) 32%, transparent); }
+            .pending { outline: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+            .ok { border: 1px solid var(--border-card); }
+          `,
+        ),
+      ),
+    ).toEqual([
+      "synthetic/border.module.css .card border: 1px solid color-mix(in srgb, var(--border-default) 32%, transparent)",
+      "synthetic/border.module.css .pending outline: 1px solid color-mix(in srgb, var(--accent) 30%, transparent)",
+    ]);
+
+    expect(findThinFocusRingOffenders(RULES, INLINE_PROSE_RING_ALLOWLIST)).toEqual({
+      offenders: [],
+      stale: [],
+    });
+    expect(
+      findThinFocusRingOffenders(
+        parseRules(
+          "synthetic/focus.module.css",
+          `
+            .card:focus-visible { outline: 1.5px solid var(--ring); outline-offset: -1px; }
+            .btn:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+          `,
+        ),
+        new Set(),
+      ),
+    ).toEqual({
+      offenders: ["synthetic/focus.module.css .card:focus-visible"],
+      stale: [],
+    });
   });
 });
