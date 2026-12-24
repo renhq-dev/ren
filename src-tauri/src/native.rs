@@ -15,8 +15,7 @@ pub const DENIED: &str = "This page can't use ren's native features.";
 pub const NO_UPDATE_READY: &str = "No app update is ready to install.";
 
 #[cfg(any(desktop, test))]
-pub const NATIVE_UPDATE_EVENT_SCRIPT: &str =
-    "window.dispatchEvent(new Event('ren-native-update'))";
+pub const NATIVE_UPDATE_EVENT_SCRIPT: &str = "window.dispatchEvent(new Event('ren-native-update'))";
 
 #[cfg(desktop)]
 pub const SHELL_COMMANDS: &[&str] = &[
@@ -102,7 +101,10 @@ impl NativeUpdateState {
     }
 
     pub fn is_ready(&self) -> bool {
-        matches!(self.inner.lock().unwrap().status, NativeUpdateStatus::Ready { .. })
+        matches!(
+            self.inner.lock().unwrap().status,
+            NativeUpdateStatus::Ready { .. }
+        )
     }
 
     fn set_installing(&self, version: String) {
@@ -182,9 +184,7 @@ pub fn notify_native_update<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
 }
 
 #[cfg(desktop)]
-pub async fn run_native_update_check<R: Runtime>(
-    app: &tauri::AppHandle<R>,
-) -> NativeUpdateStatus {
+pub async fn run_native_update_check<R: Runtime>(app: &tauri::AppHandle<R>) -> NativeUpdateStatus {
     use tauri_plugin_updater::UpdaterExt;
     if tauri::is_dev() {
         return NativeUpdateStatus::Idle;
@@ -1451,10 +1451,10 @@ mod tests {
             );
 
             let s2 = state.clone();
-            let waiter =
-                tauri::async_runtime::spawn(
-                    async move { s2.run_serialized(|| async { NativeUpdateStatus::Idle }).await },
-                );
+            let waiter = tauri::async_runtime::spawn(async move {
+                s2.run_serialized(|| async { NativeUpdateStatus::Idle })
+                    .await
+            });
 
             for _ in 0..200 {
                 if state.waiter_count() == 1 {

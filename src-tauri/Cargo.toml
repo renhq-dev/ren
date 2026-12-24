@@ -1,6 +1,6 @@
 [package]
 name = "ren"
-version = "0.1.0"
+version = "0.2.0"
 description = "ren, a desktop and mobile workspace for AI coding agents"
 authors = ["Hector Garcia"]
 license = "Apache-2.0"
