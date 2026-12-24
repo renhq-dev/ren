@@ -7,7 +7,7 @@ import {
 } from "../../lib/harnesses/accountRegistry";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { AutoPick } from "../../lib/settings/autoModel";
-import type { ModelPick } from "../../lib/settings/systemAdmin";
+import type { ModelPick, PromptPredictions } from "../../lib/settings/systemAdmin";
 import type { SystemStore } from "../../lib/settings/systemStore";
 import { PromptPredictionsSection } from "./PromptPredictionsSection";
 import type { SettingsCloseGuard } from "../../lib/settings/settingsDirtyGuard";
@@ -53,14 +53,15 @@ const catalog: HarnessCatalogEntry[] = [
 ];
 
 describe("PromptPredictionsSection", () => {
-  it("renders inline ModelField with harness and AccountTag, saves model picks, and holds close while saving", () => {
+  it("renders ModelField with harness and AccountTag, saves model picks, and holds close while saving", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-alt", parentHarnessId: "claude", label: "Alternate", enabled: true },
     ]);
     const savePredictionModel = vi.fn(async () => {});
     const [saving, setSaving] = createSignal(false);
+    const [connected, setConnected] = createSignal(true);
     let guard: SettingsCloseGuard | null = null;
-    const predictions = {
+    const predictions: PromptPredictions = {
       enabled: true,
       model: { provider: "claude-alt", model: "claude-haiku-5-5" },
     };
@@ -77,15 +78,21 @@ describe("PromptPredictionsSection", () => {
         <div role="dialog">
           <PromptPredictionsSection
             store={store}
-            predictions={predictions}
             catalog={catalog}
             autoPick={null}
-            connected
+            connected={connected()}
+            banner={() => null}
+            onBack={() => {}}
             onRegisterCloseGuard={(next) => (guard = next)}
           />
         </div>
       ),
       document.body,
+    );
+
+    expect(document.body.textContent).toContain("Suggest likely next replies");
+    expect(document.body.textContent).toContain(
+      "Predicts follow-ups in the composer while you read",
     );
 
     const trigger = document.querySelector<HTMLButtonElement>("#prompt-predictions-model")!;
@@ -102,13 +109,17 @@ describe("PromptPredictionsSection", () => {
 
     expect([guard!("close"), guard!("escape")]).toEqual([false, false]);
     setSaving(true);
+    expect(trigger.getAttribute("aria-disabled")).toBe("true");
     expect([guard!("close"), guard!("escape")]).toEqual([true, true]);
+    setSaving(false);
+    setConnected(false);
+    expect(trigger.getAttribute("aria-disabled")).toBe("true");
     dispose?.();
     dispose = null;
     expect(guard).toBeNull();
   });
 
-  it("stays off on Auto without a fast model until a model is chosen or a fast one is installed, and hides picker when turned off", async () => {
+  it("stays off on Auto without a fast model until a model is chosen or a fast one is installed, and keeps the model picker visible when turned off", async () => {
     const [model, setModel] = createSignal<ModelPick | null>(null);
     const [enabled, setEnabled] = createSignal(true);
     const [autoPick, setAutoPick] = createSignal<AutoPick | null>({ kind: "not-installed" });
@@ -129,10 +140,12 @@ describe("PromptPredictionsSection", () => {
         <div role="dialog">
           <PromptPredictionsSection
             store={store}
-            predictions={{ enabled: enabled(), model: model() }}
             catalog={catalog}
             autoPick={autoPick()}
             connected
+            banner={() => null}
+            onBack={() => {}}
+            onRegisterCloseGuard={() => {}}
           />
         </div>
       ),
@@ -152,7 +165,7 @@ describe("PromptPredictionsSection", () => {
     expect(document.body.textContent).not.toContain("No fast model installed");
 
     setEnabled(false);
-    expect([isOn(), toggle.disabled, trigger()]).toEqual([false, false, null]);
+    expect([isOn(), toggle.disabled, trigger() !== null]).toEqual([false, false, true]);
 
     setAutoPick({ kind: "not-installed" });
     expect([isOn(), toggle.disabled]).toEqual([false, true]);
@@ -174,5 +187,37 @@ describe("PromptPredictionsSection", () => {
     expect(savePredictionModel).toHaveBeenCalledWith("codex/gpt-6", true);
     expect([isOn(), toggle.disabled]).toEqual([true, false]);
     expect(togglePredictions).not.toHaveBeenCalled();
+  });
+
+  it("shows loading and offline fallbacks before predictions load", () => {
+    const [connected, setConnected] = createSignal(true);
+    const store = {
+      predictions: () => null,
+      pendingPredictions: () => null,
+      savingPredictions: () => false,
+      togglePredictions: async () => {},
+      savePredictionModel: async () => {},
+    } as unknown as SystemStore;
+
+    dispose = render(
+      () => (
+        <div role="dialog">
+          <PromptPredictionsSection
+            store={store}
+            catalog={catalog}
+            autoPick={null}
+            connected={connected()}
+            banner={() => null}
+            onBack={() => {}}
+            onRegisterCloseGuard={() => {}}
+          />
+        </div>
+      ),
+      document.body,
+    );
+
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    setConnected(false);
+    expect(document.body.textContent).toContain("Not connected");
   });
 });

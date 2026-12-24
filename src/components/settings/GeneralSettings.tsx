@@ -3,18 +3,13 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createAutoPick, lacksFastModel, NO_FAST_MODEL } from "../../lib/settings/autoModel";
-import { summarizeThreadTitles } from "../../lib/settings/systemAdmin";
+import { summarizePromptPredictions, summarizeThreadTitles } from "../../lib/settings/systemAdmin";
 import { getSystemStore } from "../../lib/settings/systemStore";
 import { VOICE_CHOICE_LABELS } from "../../lib/voice/voiceChoice";
 import { voiceChoice } from "../../lib/voice/voiceConfig";
-import {
-  useCloseGuard,
-  type RegisterCloseGuard,
-  type SettingsCloseGuard,
-} from "../../lib/settings/settingsDirtyGuard";
+import { usePageCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
 import { AccountTag } from "../ui/AccountTag";
-import { useTrailRoot } from "../ui/DialogTrail";
 import { SectionHeader } from "../ui/SectionHeader";
 import { glideSettingsRows, glideSplitRows } from "./settingsGlide";
 import list from "../ui/SettingsList.module.css";
@@ -30,11 +25,12 @@ import { SplitRow } from "./SplitRow";
 import split from "./SplitRow.module.css";
 import { ThreadTitlesSection } from "./ThreadTitlesSection";
 
-type GeneralPage = "list" | "titles" | GeneralEntryPage;
+type GeneralPage = "list" | "titles" | "predictions" | GeneralEntryPage;
 
 const PAGE_ROWS: Record<Exclude<GeneralPage, "list">, string> = {
   dictation: "[data-dictation]",
   titles: '[data-titles] button:not([role="switch"])',
+  predictions: '[data-predictions] button:not([role="switch"])',
 };
 
 function Chevron() {
@@ -67,8 +63,6 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
   const [page, setPage] = createSignal<GeneralPage>(untrack(() => props.entryPage) ?? "list");
   if (untrack(() => props.entryPage)) untrack(() => props.onEntryPageShown());
   let viewEl: HTMLDivElement | undefined;
-  let childGuard: SettingsCloseGuard | null = null;
-  let predictionsGuard: SettingsCloseGuard | null = null;
 
   const dictationLabel = createMemo(() => {
     if (!voice.loaded() || !voice.engineKnown()) return null;
@@ -94,6 +88,10 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
     const titles = store()?.titles();
     return !!titles && lacksFastModel(titles.primary, titlesAutoPick());
   });
+  const predictionsLackModel = createMemo(() => {
+    const predictions = store()?.predictions();
+    return !!predictions && lacksFastModel(predictions.model, predictionsAutoPick());
+  });
 
   const goBack = () => {
     const from = page();
@@ -104,27 +102,9 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
     );
   };
 
-  const savingPredictions = () => Boolean(store()?.savingPredictions());
-  const openSubpage = (next: Exclude<GeneralPage, "list">) => {
-    if (savingPredictions()) return;
-    setPage(next);
-  };
-
-  useCloseGuard(props.onRegisterCloseGuard, (reason, departing) => {
-    if (savingPredictions() || predictionsGuard?.(reason, departing)) return true;
-    if (page() === "list") return false;
-    if (childGuard?.(reason, departing)) return true;
-    if (reason !== "escape") return false;
-    goBack();
-    return true;
-  });
-
-  const registerPage: RegisterCloseGuard = (guard) => {
-    childGuard = guard;
-  };
-
-  useTrailRoot({
-    busy: () => Boolean(store()?.savingPredictions()),
+  const registerPage = usePageCloseGuard(props.onRegisterCloseGuard, {
+    isNested: () => page() !== "list",
+    back: goBack,
   });
 
   const banner = () => <HostBanner store={store()} connected={props.connected} />;
@@ -173,8 +153,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                     type="button"
                     class={list.row}
                     data-dictation=""
-                    disabled={savingPredictions()}
-                    onClick={() => openSubpage("dictation")}
+                    onClick={() => setPage("dictation")}
                   >
                     <span class={list.body}>
                       <span class={list.title}>Voice dictation</span>
@@ -199,8 +178,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                         return (
                           <SplitRow
                             rowData={{ "data-titles": "" }}
-                            disabled={savingPredictions()}
-                            onClick={() => openSubpage("titles")}
+                            onClick={() => setPage("titles")}
                             control={
                               <Toggle
                                 class={split.control}
@@ -229,18 +207,40 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                       }}
                     </Show>
                     <Show when={store()?.predictions()}>
-                      {(predictions) => (
-                        <PromptPredictionsSection
-                          store={store()!}
-                          predictions={predictions()}
-                          catalog={props.harnessCatalog}
-                          autoPick={predictionsAutoPick()}
-                          connected={props.connected}
-                          onRegisterCloseGuard={(guard) => {
-                            predictionsGuard = guard;
-                          }}
-                        />
-                      )}
+                      {(predictions) => {
+                        const enabled = () =>
+                          !predictionsLackModel() &&
+                          (store()!.pendingPredictions() ?? predictions().enabled);
+                        return (
+                          <SplitRow
+                            rowData={{ "data-predictions": "" }}
+                            onClick={() => setPage("predictions")}
+                            control={
+                              <Toggle
+                                class={split.control}
+                                checked={enabled()}
+                                disabled={
+                                  predictionsLackModel() ||
+                                  store()!.pendingPredictions() !== null ||
+                                  !props.connected
+                                }
+                                aria-label="Prompt predictions"
+                                onChange={() => void store()!.togglePredictions()}
+                              />
+                            }
+                          >
+                            <span class={list.body}>
+                              <span class={list.title}>Prompt predictions</span>
+                              <span class={list.subtitle}>
+                                {predictionsLackModel()
+                                  ? NO_FAST_MODEL
+                                  : summarizePromptPredictions(predictions(), props.harnessCatalog)}
+                                <SummaryTag harnessId={predictions().model?.provider ?? null} />
+                              </span>
+                            </span>
+                          </SplitRow>
+                        );
+                      }}
                     </Show>
                   </div>
                 </Show>
@@ -281,6 +281,19 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
               banner={banner}
               onBack={goBack}
               onDiscardClose={props.onRequestDialogClose}
+              onRegisterCloseGuard={registerPage}
+            />
+          )}
+        </Match>
+        <Match when={page() === "predictions" && store()} keyed>
+          {(current) => (
+            <PromptPredictionsSection
+              store={current}
+              catalog={props.harnessCatalog}
+              autoPick={predictionsAutoPick()}
+              connected={props.connected}
+              banner={banner}
+              onBack={goBack}
               onRegisterCloseGuard={registerPage}
             />
           )}

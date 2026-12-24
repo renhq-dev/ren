@@ -88,7 +88,7 @@ const mountWith = (
 };
 
 describe("GeneralSettings contract", () => {
-  it("drills into Voice dictation and Thread titles, toggles Thread titles and inline Prompt predictions, and rebinds on client swap", () => {
+  it("drills into Voice dictation, Thread titles, and Prompt predictions, toggles in place, restores focus, and rebinds on client swap", async () => {
     const toggles: string[] = [];
     const titleToggles = vi.fn();
     const c1 = makeClient();
@@ -121,9 +121,21 @@ describe("GeneralSettings contract", () => {
     expect(s.escape()).toBe(true);
     expect(s.title()).toBe("Settings");
 
+    s.click('[data-predictions] [role="switch"]');
+    expect(toggles).toEqual(["c1"]);
+    expect(s.title()).toBe("Settings");
+    s.click('[data-predictions] button:not([role="switch"])');
+    expect(s.title()).toBe("Prompt predictions");
+    expect(s.escape()).toBe(true);
+    expect(s.title()).toBe("Settings");
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(document.activeElement).toBe(
+      s.container.querySelector('[data-predictions] button:not([role="switch"])'),
+    );
+
     setClient(c2);
-    s.click('[role="switch"][aria-label="Prompt predictions"]');
-    expect(toggles).toEqual(["c2"]);
+    s.click('[data-predictions] [role="switch"]');
+    expect(toggles).toEqual(["c1", "c2"]);
     expect(s.errors).toEqual([]);
   });
 
@@ -138,19 +150,28 @@ describe("GeneralSettings contract", () => {
     expect(s.container.textContent).not.toContain("Paseo");
   });
 
-  it("queries Auto model inline, tags alternate accounts, and degrades gracefully without auto RPC", async () => {
+  it("summarizes Prompt predictions with alternate account tag, queries Auto model on the subpage, and degrades gracefully without auto RPC", async () => {
     const catalog = [
       { provider: "claude", label: "Claude Code", models: [{ id: "h", label: "Haiku 5.5" }] },
     ] as unknown as HarnessCatalogEntry[];
     setRegisteredAlternateAccounts([
       { id: "claude-alt", parentHarnessId: "claude", label: "Alternate", enabled: true },
     ]);
+    const configured = mountWith({ model: { provider: "claude-alt", model: "h" } }, {}, catalog);
+    const configuredRow = configured.container.querySelector("[data-predictions]")!;
+    expect(configuredRow.textContent).toContain("Claude Code / Haiku 5.5");
+    expect(configuredRow.querySelector("[data-account-tag]")?.textContent).toBe("Alternate");
+    configured.close();
+
     const s = mountWith(
       {},
       { autoPick: async () => ({ kind: "model", provider: "claude-alt", model: "h" }) },
       catalog,
     );
     await flush();
+    expect(s.container.querySelector("[data-predictions]")!.textContent).toContain("Auto model");
+    s.click('[data-predictions] button:not([role="switch"])');
+    expect(s.title()).toBe("Prompt predictions");
     expect(s.container.querySelector("[data-auto-hint] [data-account-tag]")?.textContent).toBe(
       "Alternate",
     );
@@ -172,11 +193,12 @@ describe("GeneralSettings contract", () => {
       catalog,
     );
     await flush();
+    old.click('[data-predictions] button:not([role="switch"])');
     expect(old.container.textContent).toContain("Auto prefers the fastest available model");
     expect(old.errors).toEqual([]);
   });
 
-  it("disables both toggles while Auto has no fast model and keeps the inline prediction model picker reachable", async () => {
+  it("disables both toggles while Auto has no fast model and still opens the Prompt predictions subpage", async () => {
     const s = mountWith({}, { autoPick: async () => ({ kind: "not-installed" }) });
     await flush();
     const titleToggle = s.container.querySelector<HTMLButtonElement>(
@@ -195,21 +217,25 @@ describe("GeneralSettings contract", () => {
     expect(s.container.querySelector("[data-predictions]")!.textContent).toContain(
       "No fast model installed",
     );
+    s.click('[data-predictions] button:not([role="switch"])');
+    expect(s.title()).toBe("Prompt predictions");
     expect(s.container.querySelector("#prompt-predictions-model")).not.toBeNull();
     expect(s.errors).toEqual([]);
   });
 
-  it("blocks subpage drill-ins and close while a prediction model save is in flight", () => {
+  it("blocks back, escape, and close while a prediction model save is in flight on the subpage", () => {
     const [saving, setSaving] = createSignal(true);
     const s = mountWith({}, { savingPredictions: saving });
-    s.click("[data-dictation]");
-    expect(s.title()).toBe("Settings");
-    s.click('[data-titles] button:not([role="switch"])');
-    expect(s.title()).toBe("Settings");
+    s.click('[data-predictions] button:not([role="switch"])');
+    expect(s.title()).toBe("Prompt predictions");
+    s.back();
+    expect(s.title()).toBe("Prompt predictions");
     expect([s.escape(), s.requestClose()]).toEqual([true, true]);
+    expect(s.title()).toBe("Prompt predictions");
     setSaving(false);
-    s.click('[data-titles] button:not([role="switch"])');
-    expect(s.title()).toBe("Thread titles");
+    expect(s.requestClose()).toBe(false);
+    expect(s.escape()).toBe(true);
+    expect(s.title()).toBe("Settings");
     expect(s.errors).toEqual([]);
   });
 });
