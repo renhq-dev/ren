@@ -237,18 +237,22 @@ export function ErrorBanner(props: ErrorBannerProps) {
   const [hidden, setHidden] = createSignal(false);
   createRenderEffect(on([() => props.message, () => props.action], () => setHidden(false)));
   const shown = () => (hidden() ? null : props.message);
+  const actionLabel = createMemo(() => props.action);
+  const hasAction = createMemo(() => Boolean(actionLabel()));
+  const onAction = createMemo(() => props.onAction);
+  const onDismissProp = createMemo(() => props.onDismiss);
   const dismiss = () => {
     setHidden(true);
-    props.onDismiss?.();
+    onDismissProp()?.();
   };
   const action = createMemo(() =>
-    props.action ? (
-      <NoticeAction danger disabled={props.disabled} onClick={() => props.onAction?.()}>
-        {props.action}
+    hasAction() ? (
+      <NoticeAction danger disabled={props.disabled} onClick={() => onAction()?.()}>
+        {actionLabel()}
       </NoticeAction>
     ) : undefined,
   );
-  const onDismiss = createMemo(() => (props.dismissible || props.onDismiss ? dismiss : undefined));
+  const onDismiss = createMemo(() => (props.dismissible || onDismissProp() ? dismiss : undefined));
   return (
     <Show when={shown()}>
       {(message) => (

@@ -99,6 +99,33 @@ describe("ErrorBanner", () => {
     expect(buttons().map((button) => button.textContent)).toEqual(["Retry"]);
   });
 
+  it("keeps focus on the action button when a fresh issue object preserves the same message and action", () => {
+    const [issue, setIssue] = createSignal<{
+      message: string;
+      action: "Choose location";
+    }>({
+      message: "Choose a folder on this host.",
+      action: "Choose location",
+    });
+    const onAction = vi.fn();
+    dispose = render(
+      () => <ErrorBanner message={issue().message} action={issue().action} onAction={onAction} />,
+      document.body,
+    );
+    const actionBtn = buttons()[0];
+    actionBtn.focus();
+    expect(document.activeElement).toBe(actionBtn);
+
+    setIssue({
+      message: "Choose a folder on this host.",
+      action: "Choose location",
+    });
+    expect(buttons()[0]).toBe(actionBtn);
+    expect(document.activeElement).toBe(actionBtn);
+    actionBtn.click();
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps NoticeDismiss tooltip reachable while disabled and blocks clicks via BaseButton", () => {
     const onClick = vi.fn();
     dispose = render(

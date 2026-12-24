@@ -981,7 +981,8 @@ button.rule:focus-visible .ruleLabel {
 
 .threadMessageCard[data-arrive="settle"],
 .chapter[data-arrive="settle"],
-.notice[data-arrive="settle"] {
+.notice[data-arrive="settle"],
+.noticeError[data-arrive="settle"] {
   animation: arriveSettle var(--dur-popover) var(--ease-out) backwards;
 }
 
@@ -1024,7 +1025,8 @@ button.rule:focus-visible .ruleLabel {
   .userRow[data-arrive],
   .threadMessageCard[data-arrive],
   .chapter[data-arrive],
-  .notice[data-arrive] {
+  .notice[data-arrive],
+  .noticeError[data-arrive] {
     animation-name: arriveFade;
   }
 

@@ -1775,6 +1775,9 @@ function findInFlowHoverHiddenOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
+const isFillProperty = (property: string) =>
+  property === "background" || property === "background-color" || property.endsWith("-bg");
+
 function findPillDriftOffenders(
   rules: readonly Rule[],
   accentMixAllowlist: ReadonlySet<string>,
@@ -1794,10 +1797,7 @@ function findPillDriftOffenders(
   for (const r of rules) {
     if (r.file !== TOKENS) {
       for (const [property, value] of r.entries) {
-        if (
-          (property === "background" || property === "background-color") &&
-          ACCENT_MIX_RE.test(value)
-        ) {
+        if (isFillProperty(property) && ACCENT_MIX_RE.test(value)) {
           const key = label(r);
           if (accentMixAllowlist.has(key)) usedAccentMix.add(key);
           else accentMixOffenders.push(`${key} ${property}: ${value}`);
@@ -1844,10 +1844,7 @@ function findSignalMixBgOffenders(
   for (const r of rules) {
     if (r.file === TOKENS) continue;
     for (const [property, value] of r.entries) {
-      if (
-        (property === "background" || property === "background-color") &&
-        SIGNAL_MIX_RE.test(value)
-      ) {
+      if (isFillProperty(property) && SIGNAL_MIX_RE.test(value)) {
         const key = label(r);
         if (allowlist.has(key)) used.add(key);
         else offenders.push(`${key} ${property}: ${value}`);
@@ -2261,6 +2258,7 @@ describe("design system CSS guardrails", () => {
       `
         .adHocBadge { padding: 0 7px; border-radius: var(--radius-full); font-size: var(--text-sm); background: color-mix(in srgb, var(--accent) 12%, transparent); }
         .adHocCount { border-radius: var(--radius-full); padding: 2px 6px; background: var(--bg-control); }
+        .adHocCallout { --callout-bg: color-mix(in srgb, var(--accent) 12%, transparent); }
         .dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--accent); }
         .circleBtn { width: 32px; height: 32px; padding: 0; border-radius: var(--radius-full); }
       `,
@@ -2268,6 +2266,7 @@ describe("design system CSS guardrails", () => {
     expect(findPillDriftOffenders(synthetic, new Set(), new Set())).toEqual({
       accentMixOffenders: [
         "synthetic/badges.module.css .adHocBadge background: color-mix(in srgb, var(--accent) 12%, transparent)",
+        "synthetic/badges.module.css .adHocCallout --callout-bg: color-mix(in srgb, var(--accent) 12%, transparent)",
       ],
       staleAccentMix: [],
       badgeOffenders: [
@@ -2317,6 +2316,8 @@ describe("design system CSS guardrails", () => {
           `
             .diagnostic { background: color-mix(in srgb, var(--danger) 7%, var(--bg-surface)); }
             .banner { background-color: color-mix(in srgb, var(--warn) 10%, transparent); }
+            .warnToken { --callout-bg: color-mix(in srgb, var(--warn) 12%, transparent); }
+            .dangerToken { --callout-bg: color-mix(in srgb, var(--danger) 12%, transparent); }
             .ok { background: var(--danger-soft); }
           `,
         ),
@@ -2326,6 +2327,8 @@ describe("design system CSS guardrails", () => {
       offenders: [
         "synthetic/callout.module.css .diagnostic background: color-mix(in srgb, var(--danger) 7%, var(--bg-surface))",
         "synthetic/callout.module.css .banner background-color: color-mix(in srgb, var(--warn) 10%, transparent)",
+        "synthetic/callout.module.css .warnToken --callout-bg: color-mix(in srgb, var(--warn) 12%, transparent)",
+        "synthetic/callout.module.css .dangerToken --callout-bg: color-mix(in srgb, var(--danger) 12%, transparent)",
       ],
       stale: [],
     });

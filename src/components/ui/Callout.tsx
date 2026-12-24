@@ -31,7 +31,8 @@ export function Callout(props: CalloutProps) {
   ]);
   const icon = createMemo(() => local.icon);
   const action = createMemo(() => local.action);
-  const hasDismiss = createMemo(() => Boolean(local.onDismiss));
+  const onDismiss = createMemo(() => local.onDismiss);
+  const hasDismiss = createMemo(() => Boolean(onDismiss()));
   const hasControls = createMemo(() => Boolean(action() || hasDismiss()));
   const classes = createMemo(() =>
     [
@@ -58,7 +59,7 @@ export function Callout(props: CalloutProps) {
               class={styles.dismiss}
               aria-label="Dismiss"
               data-tooltip="Dismiss"
-              onClick={() => local.onDismiss?.()}
+              onClick={() => onDismiss()?.()}
             >
               <X size={14} strokeWidth={1.85} aria-hidden="true" />
             </BaseButton>
