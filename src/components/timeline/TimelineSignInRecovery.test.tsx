@@ -120,6 +120,23 @@ describe("TimelineRow sign-in recovery", () => {
     const diagnostic = card?.querySelector<HTMLElement>('div[data-selectable="true"]');
     expect(diagnostic?.textContent).toBe("stderr: missing binary");
     expect(diagnostic?.className).not.toContain("diagnosticDanger");
+
+    dispose?.();
+    dispose = null;
+    document.body.innerHTML = "";
+
+    const unprefixed = mountRow({
+      text: "[System Error] Provider execution failed\n\ncode: 126\n\nNo preset version installed for command claude",
+    });
+    const unprefixedCard = unprefixed.host.querySelector<HTMLElement>(
+      'section[data-tone="danger"]',
+    );
+    expect(unprefixedCard?.querySelector("h3")?.textContent).toBe("Provider execution failed");
+    expect(unprefixedCard?.querySelector("code")?.textContent).toBe("126");
+    expect(unprefixedCard?.querySelector("p")).toBeNull();
+    expect(unprefixedCard?.querySelector('div[data-selectable="true"]')?.textContent).toBe(
+      "No preset version installed for command claude",
+    );
   });
 
   it("routes explicit API key failures to Open harnesses without an ineffective CLI Sign in button", () => {

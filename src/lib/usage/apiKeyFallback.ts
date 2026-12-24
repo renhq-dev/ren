@@ -125,13 +125,26 @@ export function turnErrorText(
   return null;
 }
 
-export function findTrailingTurnFailure<T extends { type: string; text?: string }>(
+export function findTrailingTurnFailure<T extends { key: string; type: string; text?: string }>(
   items: readonly T[],
+  activeContinuationKey?: string | null,
 ): T | null {
+  let crossedKeyOn = false;
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
-    if (turnErrorText(item) !== null) return item;
+    if (turnErrorText(item) !== null) {
+      return !crossedKeyOn || item.key === activeContinuationKey ? item : null;
+    }
     if (item.type === "tool_call" || item.type === "notification") continue;
+    if (
+      activeContinuationKey &&
+      !crossedKeyOn &&
+      item.type === API_KEY_SWITCH_TYPE &&
+      item.text === API_KEY_ON_LABEL
+    ) {
+      crossedKeyOn = true;
+      continue;
+    }
     return null;
   }
   return null;

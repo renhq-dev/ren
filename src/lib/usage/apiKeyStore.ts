@@ -13,7 +13,6 @@ import {
   CLAUDE_HARNESS_ID,
   closeApiKeySpan,
   CONTINUE_PROMPT,
-  findTrailingTurnFailure,
   HARNESS_KEY_SPECS,
   isClaudeModel,
   isClaudeQuotaErrorText,
@@ -96,8 +95,7 @@ export interface OutOfQuotaInput {
   model: string | null | undefined;
   running: boolean;
   lastError: string | null | undefined;
-  lastItem?: Pick<TimelineItem, "key" | "type" | "text"> | null | undefined;
-  items?: readonly Pick<TimelineItem, "key" | "type" | "text">[];
+  lastItem: Pick<TimelineItem, "key" | "type" | "text"> | null | undefined;
   reports: readonly UsageReportEntry[];
   nowMs: number;
   onKey: boolean;
@@ -249,7 +247,7 @@ export function findExhaustedClaudeQuotaWindow(
 
 export function resolveOutOfQuotaCard(input: OutOfQuotaInput): OutOfQuotaCard | null {
   if (input.running || input.onKey) return null;
-  const item = input.items ? findTrailingTurnFailure(input.items) : (input.lastItem ?? null);
+  const item = input.lastItem;
   const errText = turnErrorText(item);
   if (!item || errText === null) return null;
 

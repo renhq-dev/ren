@@ -5,6 +5,7 @@ export const SYSTEM_ERROR_PREFIX = "[System Error]";
 export interface TurnFailure {
   lead: string;
   detail: string | null;
+  diagnostic: string | null;
   code: string | null;
 }
 
@@ -49,15 +50,15 @@ export function parseTurnFailure(text: string | null | undefined): TurnFailure |
   }
   const [first = "Turn failed", ...rest] = paragraphs;
   const split = LEAD_RE.exec(first);
-  const head = split ? split[2].charAt(0).toUpperCase() + split[2].slice(1) : null;
-  const detail = [head, ...rest].filter(Boolean).join("\n\n");
-  return { lead: split ? split[1] : first, detail: detail || null, code };
+  const detail = split ? split[2].charAt(0).toUpperCase() + split[2].slice(1) : null;
+  const diagnostic = rest.length > 0 ? rest.join("\n\n") : null;
+  return { lead: split ? split[1] : first, detail, diagnostic, code };
 }
 
 export function classifyTurnFailure(failure: TurnFailure | null | undefined): TurnFailureKind {
   if (!failure) return "generic";
   const code = failure.code?.trim() ?? "";
-  const text = [failure.lead, failure.detail].filter(Boolean).join("\n");
+  const text = [failure.lead, failure.detail, failure.diagnostic].filter(Boolean).join("\n");
   if ((code && API_KEY_CODE_RE.test(code)) || API_KEY_TEXT_RE.test(text)) return "api_key";
   if ((code && AUTH_CODE_RE.test(code)) || AUTH_TEXT_RE.test(text)) return "sign_in";
   return "generic";
@@ -69,7 +70,7 @@ export function isSignInTurnFailure(failure: TurnFailure | null | undefined): bo
 
 export function formatTurnFailureDiagnostic(failure: TurnFailure): string {
   const head = failure.code ? `${failure.code}: ${failure.lead}` : failure.lead;
-  return [head, failure.detail].filter(Boolean).join("\n");
+  return [head, failure.detail, failure.diagnostic].filter(Boolean).join("\n");
 }
 
 function stripCliUsageCredits(text: string): string {
@@ -110,13 +111,19 @@ function splitDetailAndDiagnostic(raw: string): {
   };
 }
 
+function joinBlocks(first: string | null, second: string | null): string | null {
+  return [first, second].filter(Boolean).join("\n\n") || null;
+}
+
 export function resolveTimelineErrorCard(input: {
   text: string;
   detail?: string | null;
+  diagnostic?: string | null;
   code?: string | null;
 }): TimelineErrorCardContent {
   const rawText = input.text.trim();
   const rawDetail = input.detail?.trim() || null;
+  const rawDiagnostic = input.diagnostic?.trim() || null;
   const code = input.code?.trim() || null;
   const codeTitle = code ? (KNOWN_ERROR_TITLES[code.toLowerCase()] ?? null) : null;
 
@@ -124,12 +131,26 @@ export function resolveTimelineErrorCard(input: {
     const split = rawDetail
       ? splitDetailAndDiagnostic(rawDetail)
       : { detail: null, diagnostic: null };
-    return { title: codeTitle ?? DEFAULT_ERROR_TITLE, ...split, code };
+    return {
+      title: codeTitle ?? DEFAULT_ERROR_TITLE,
+      detail: split.detail,
+      diagnostic: joinBlocks(split.diagnostic, rawDiagnostic),
+      code,
+    };
   }
 
   if (isShortHeading(rawText)) {
     if (rawDetail) {
-      return { title: rawText, ...splitDetailAndDiagnostic(rawDetail), code };
+      const split = splitDetailAndDiagnostic(rawDetail);
+      return {
+        title: rawText,
+        detail: split.detail,
+        diagnostic: joinBlocks(split.diagnostic, rawDiagnostic),
+        code,
+      };
+    }
+    if (rawDiagnostic) {
+      return { title: rawText, detail: null, diagnostic: rawDiagnostic, code };
     }
     if (rawText.toLowerCase() === DEFAULT_ERROR_TITLE.toLowerCase()) {
       return { title: codeTitle ?? DEFAULT_ERROR_TITLE, detail: null, diagnostic: null, code };
@@ -139,11 +160,12 @@ export function resolveTimelineErrorCard(input: {
 
   const title = codeTitle ?? DEFAULT_ERROR_TITLE;
   const cleanedLead = stripCliUsageCredits(rawText);
-  if (rawDetail) {
+  const detail = cleanedLead.toLowerCase() === title.toLowerCase() ? null : cleanedLead;
+  if (rawDetail || rawDiagnostic) {
     return {
       title,
-      detail: cleanedLead.toLowerCase() === title.toLowerCase() ? null : cleanedLead,
-      diagnostic: rawDetail,
+      detail,
+      diagnostic: joinBlocks(rawDetail, rawDiagnostic),
       code,
     };
   }
@@ -152,7 +174,7 @@ export function resolveTimelineErrorCard(input: {
   }
   return {
     title,
-    detail: cleanedLead.toLowerCase() === title.toLowerCase() ? null : cleanedLead,
+    detail,
     diagnostic: null,
     code,
   };

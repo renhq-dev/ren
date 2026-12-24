@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  API_KEY_OFF_LABEL,
+  API_KEY_ON_LABEL,
   API_KEY_SPANS_LABEL,
   API_KEY_SWITCH_TYPE,
   apiKeySwitchItems,
@@ -215,15 +217,15 @@ describe("apiKeyFallback contract", () => {
       level: "info",
       text: "Background task finished",
     };
-    expect(findTrailingTurnFailure([failure, trailingTool, trailingNotice])?.key).toBe("err-155");
+    const trailing = findTrailingTurnFailure([failure, trailingTool, trailingNotice]);
+    expect(trailing?.key).toBe("err-155");
     expect(
       resolveOutOfQuotaCard(
         input({
           harnessId: "claude",
           model: "claude-sonnet-5",
           reports: [],
-          lastItem: null,
-          items: [failure, trailingTool, trailingNotice],
+          lastItem: trailing,
         }),
       ),
     ).toEqual({
@@ -233,10 +235,25 @@ describe("apiKeyFallback contract", () => {
       resetsAt: null,
     });
 
+    const keyOn: TimelineItem = {
+      key: "api-key:on",
+      type: API_KEY_SWITCH_TYPE,
+      text: API_KEY_ON_LABEL,
+    };
+    const keyOff: TimelineItem = {
+      key: "api-key:off",
+      type: API_KEY_SWITCH_TYPE,
+      text: API_KEY_OFF_LABEL,
+    };
+    expect(findTrailingTurnFailure([failure, trailingTool, keyOn])).toBeNull();
+    expect(findTrailingTurnFailure([failure, trailingTool, keyOn], "err-155")?.key).toBe("err-155");
+    expect(findTrailingTurnFailure([failure, trailingTool, keyOn], "other-key")).toBeNull();
+    expect(findTrailingTurnFailure([failure, trailingTool, keyOn, keyOff], "err-155")).toBeNull();
+
     for (const blocker of [
       { key: "u2", type: "user_message", text: "continue" },
       { key: "a2", type: "assistant_message", text: "Recovered." },
-      { key: "k1", type: API_KEY_SWITCH_TYPE, text: "Continued on API key" },
+      keyOn,
       { key: "p1", type: "provider_switch" },
     ] satisfies TimelineItem[]) {
       expect(findTrailingTurnFailure([failure, trailingTool, blocker, trailingTool])).toBeNull();

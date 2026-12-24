@@ -436,13 +436,19 @@ export function TimelineNotice(props: {
   level?: NoticeLevel;
   text: string;
   detail?: string | null;
+  diagnostic?: string | null;
   code?: string | null;
 }) {
   const arrival = createArrival(untrack(() => props.arrival));
   const level = createMemo<NoticeLevel>(() => props.level ?? "info");
   const errorCard = createMemo(() =>
     level() === "error"
-      ? resolveTimelineErrorCard({ text: props.text, detail: props.detail, code: props.code })
+      ? resolveTimelineErrorCard({
+          text: props.text,
+          detail: props.detail,
+          diagnostic: props.diagnostic,
+          code: props.code,
+        })
       : null,
   );
   const calloutTone = createMemo<CalloutTone>(() => (level() === "warning" ? "warn" : "danger"));

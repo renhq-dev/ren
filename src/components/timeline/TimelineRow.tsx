@@ -506,6 +506,7 @@ export function TimelineRow(props: TimelineRowProps) {
             level="error"
             text={failed().lead}
             detail={failed().detail}
+            diagnostic={failed().diagnostic}
             code={failed().code}
           />
         )}

@@ -15,7 +15,7 @@ describe("parseTurnFailure", () => {
     expect(parseTurnFailure(undefined)).toBeNull();
   });
 
-  it("splits the daemon's turn failure into lead, detail, and code", () => {
+  it("splits the daemon's turn failure into lead, detail, diagnostic, and code", () => {
     expect(
       parseTurnFailure(
         "[System Error] Sandbox provider error: upstream rate limit exceeded (HTTP 429). Retry or switch model.\n\ncode: rate_limit",
@@ -23,16 +23,33 @@ describe("parseTurnFailure", () => {
     ).toEqual({
       lead: "Sandbox provider error",
       detail: "Upstream rate limit exceeded (HTTP 429). Retry or switch model.",
+      diagnostic: null,
       code: "rate_limit",
     });
   });
 
-  it("keeps diagnostics after the code in the detail", () => {
+  it("keeps diagnostics after the code separate from detail prose", () => {
     expect(
       parseTurnFailure(
         "[System Error] Provider run failed\n\ncode: exit_1\n\nstderr: missing binary",
       ),
-    ).toEqual({ lead: "Provider run failed", detail: "stderr: missing binary", code: "exit_1" });
+    ).toEqual({
+      lead: "Provider run failed",
+      detail: null,
+      diagnostic: "stderr: missing binary",
+      code: "exit_1",
+    });
+
+    expect(
+      parseTurnFailure(
+        "[System Error] Provider execution failed\n\ncode: 126\n\nNo preset version installed for command claude",
+      ),
+    ).toEqual({
+      lead: "Provider execution failed",
+      detail: null,
+      diagnostic: "No preset version installed for command claude",
+      code: "126",
+    });
   });
 
   it("keeps the whole message as the lead when no short heading precedes a colon", () => {
@@ -40,12 +57,14 @@ describe("parseTurnFailure", () => {
       {
         lead: "Request to https://api.example.com timed out",
         detail: null,
+        diagnostic: null,
         code: null,
       },
     );
     expect(parseTurnFailure("[System Error] The model stopped. See logs: /tmp/run.log")).toEqual({
       lead: "The model stopped. See logs: /tmp/run.log",
       detail: null,
+      diagnostic: null,
       code: null,
     });
   });
@@ -54,6 +73,7 @@ describe("parseTurnFailure", () => {
     expect(parseTurnFailure("[System Error]")).toEqual({
       lead: "Turn failed",
       detail: null,
+      diagnostic: null,
       code: null,
     });
   });
@@ -108,6 +128,7 @@ describe("parseTurnFailure", () => {
       resolveTimelineErrorCard({
         text: claudeSpend.lead,
         detail: claudeSpend.detail,
+        diagnostic: claudeSpend.diagnostic,
         code: claudeSpend.code,
       }),
     ).toEqual({
@@ -115,6 +136,23 @@ describe("parseTurnFailure", () => {
       detail: "You've hit your individual spend limit · your 5-hour limit resets 10pm (Asia/Tokyo)",
       diagnostic: "Warning: claude.ai MCP servers blocked by enterprise policy: claude.ai Gmail",
       code: "rate_limit",
+    });
+
+    const unprefixedDiag = parseTurnFailure(
+      "[System Error] Provider execution failed\n\ncode: 126\n\nNo preset version installed for command claude",
+    )!;
+    expect(
+      resolveTimelineErrorCard({
+        text: unprefixedDiag.lead,
+        detail: unprefixedDiag.detail,
+        diagnostic: unprefixedDiag.diagnostic,
+        code: unprefixedDiag.code,
+      }),
+    ).toEqual({
+      title: "Provider execution failed",
+      detail: null,
+      diagnostic: "No preset version installed for command claude",
+      code: "126",
     });
 
     expect(

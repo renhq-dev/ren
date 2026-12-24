@@ -81,10 +81,12 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
       const id = setInterval(() => setNowMs(now()), CLOCK_MS);
       onCleanup(() => clearInterval(id));
     });
-    const failureItem = createMemo(() => findTrailingTurnFailure(items()));
+    const storeContinuation = createMemo(() => activeStore()?.continuation(threadId) ?? null);
+    const failureItem = createMemo(() =>
+      findTrailingTurnFailure(items(), storeContinuation()?.turnKey),
+    );
     const continuation = createMemo(() => {
-      const store = activeStore();
-      const state = store?.continuation(threadId) ?? null;
+      const state = storeContinuation();
       return state && state.turnKey === failureItem()?.key ? state : null;
     });
     const card = createMemo(() => {

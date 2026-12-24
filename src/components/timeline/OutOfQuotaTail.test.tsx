@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createMemo, createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,9 @@ import type { HarnessKeyMode as AntigravityKeyMode } from "@ren/protocol/ren/cre
 import {
   API_KEY_SPANS_LABEL,
   API_KEY_SWITCH_TYPE,
+  apiKeySwitchItems,
+  insertApiKeyDividers,
+  parseApiKeySpans,
   serializeApiKeySpans,
 } from "../../lib/usage/apiKeyFallback";
 import { createAntigravityKeyStore, createClaudeKeyStore } from "../../lib/usage/apiKeyStore";
@@ -84,6 +87,10 @@ function mountAgy(
   const [threads, setThreads] = createSignal<readonly RenAgent[]>([options.thread ?? agent()]);
   const [items, setItems] = createSignal<readonly TimelineItem[]>([options.item ?? QUOTA_ERROR]);
   const setItem = (next: TimelineItem | null) => setItems(next ? [next] : []);
+  const timelineItems = createMemo(() => {
+    const current = threads().find((t) => t.id === "a");
+    return insertApiKeyDividers(items(), apiKeySwitchItems(parseApiKeySpans(current?.labels)));
+  });
   const refreshThread = vi.fn(async (id: string) => void order.push(`refresh:${id}`));
   const sendText = vi.fn(async (id: string, text: string) => {
     order.push(`send:${id}:${text}`);
@@ -126,7 +133,7 @@ function mountAgy(
   const remount = () => {
     host = document.createElement("div");
     document.body.append(host);
-    disposers.push(render(() => tail("a", items), host));
+    disposers.push(render(() => tail("a", timelineItems), host));
   };
   remount();
   return {
@@ -243,6 +250,17 @@ describe("out-of-quota tail (personal Claude)", () => {
     });
     const [threads, setThreads] = createSignal<readonly RenAgent[]>([thread]);
     const [items, setItems] = createSignal<readonly TimelineItem[]>(options.items ?? [claudeError]);
+    const timelineItems = createMemo(() => {
+      const current = threads().find((t) => t.id === "c1");
+      return insertApiKeyDividers(items(), apiKeySwitchItems(parseApiKeySpans(current?.labels)));
+    });
+    const sendText = vi.fn(async (id: string, text: string) => {
+      order.push(`send:${id}:${text}`);
+      setItems((prev) => [
+        ...prev,
+        { key: "u2", type: "user_message", text, timestamp: new Date().toISOString() },
+      ]);
+    });
     const agyStore = createRoot(
       (d) => (
         disposers.push(d),
@@ -278,13 +296,7 @@ describe("out-of-quota tail (personal Claude)", () => {
             );
           },
           refreshUsage: () => {},
-          sendText: async (id, text) => {
-            order.push(`send:${id}:${text}`);
-            setItems((prev) => [
-              ...prev,
-              { key: "u2", type: "user_message", text, timestamp: new Date().toISOString() },
-            ]);
-          },
+          sendText,
         })
       ),
     );
@@ -297,10 +309,11 @@ describe("out-of-quota tail (personal Claude)", () => {
     });
     const host = document.createElement("div");
     document.body.append(host);
-    disposers.push(render(() => tail("c1", items), host));
+    disposers.push(render(() => tail("c1", timelineItems), host));
     return {
       host,
       order,
+      sendText,
       setItems,
       btn: (label: string) =>
         [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null,
@@ -453,5 +466,20 @@ describe("out-of-quota tail (personal Claude)", () => {
     });
     await flush();
     expect(switched.shown()).toBeNull();
+
+    const rejected = mountClaude({
+      hasKey: true,
+      items: [spendLimitError, trailingCall1],
+    });
+    await flush();
+    rejected.sendText.mockRejectedValueOnce(new Error("Send failed"));
+    rejected.btn("Continue on API key")!.click();
+    await flush();
+    expect(rejected.shown()).not.toBeNull();
+    expect(rejected.host.querySelector("[role=alert]")?.textContent).toContain("Send failed");
+    rejected.btn("Continue on API key")!.click();
+    await flush();
+    expect(rejected.shown()).toBeNull();
+    expect(rejected.order.slice(-2)).toEqual(["refresh:c1", "send:c1:continue"]);
   });
 });
