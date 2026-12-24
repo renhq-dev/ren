@@ -52,6 +52,7 @@ function mount(scene: {
   parent?: { id: string; title: string } | null;
   returnTarget?: { id: string; title: string } | null;
   onWheelForward?: ((e: WheelEvent) => void) | null;
+  updateDot?: "accent" | "warn" | null;
   notice?: () => JSX.Element;
 }) {
   const isMobile = scene.isMobile ?? true;
@@ -110,6 +111,7 @@ function mount(scene: {
     sameWorktreeThreads: [],
     recentThreads: [],
     hasTerminals: false,
+    updateDot: scene.updateDot ?? null,
     threadActions: {},
     onFindInThread: () => {},
     onOpenTerminals: calls.openTerminals,
@@ -324,5 +326,66 @@ describe("TopBar & TopChrome", () => {
     } finally {
       delete document.documentElement.dataset.shell;
     }
+  });
+
+  it("shows a single update dot on LeftSidebarToggleButton only while the sidebar is collapsed or closed", () => {
+    const [leftOpen, setLeftOpen] = createSignal(true);
+    const [updateDot, setUpdateDot] = createSignal<"accent" | "warn" | null>("accent");
+    dispose = render(
+      () => (
+        <TopChrome
+          {...({
+            layout: {
+              refs: { chrome: () => {} },
+              leftSidebarOpen: leftOpen,
+              rightSidebarSlot: () => false,
+              rightSidebarDockable: () => false,
+              toggleLeftSidebar: calls.toggleLeftSidebar,
+              toggleRightSidebar: vi.fn(),
+              barPopover: () => null,
+              setBarPopoverOpen: calls.setBarPopoverOpen,
+            },
+            navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
+            details: {
+              host: () => null,
+              remote: () => false,
+              draft: () => null,
+              view: {},
+              activity: {},
+            },
+            held: false,
+            afterSwitch: (run: () => void) => run(),
+            newThreadOpen: false,
+            hasRightSidebarContent: false,
+            thread: null,
+            returnTarget: null,
+            sameWorktreeThreads: [],
+            recentThreads: [],
+            hasTerminals: false,
+            get updateDot() {
+              return updateDot();
+            },
+            onOpenQuickSwitcher: () => {},
+            onOpenTerminals: calls.openTerminals,
+            onOpenSettings: () => {},
+            onClick: () => {},
+          } as unknown as Parameters<typeof TopChrome>[0])}
+        />
+      ),
+      host,
+    );
+
+    expect(host.querySelector("[data-update-dot]")).toBeNull();
+    setLeftOpen(false);
+    expect(host.querySelector("[data-update-dot]")?.getAttribute("data-update-dot")).toBe("accent");
+    setUpdateDot("warn");
+    expect(host.querySelector("[data-update-dot]")?.getAttribute("data-update-dot")).toBe("warn");
+    setUpdateDot(null);
+    expect(host.querySelector("[data-update-dot]")).toBeNull();
+    dispose?.();
+    dispose = null;
+
+    mount({ isMobile: true, leftSidebarVisible: false, updateDot: "accent" });
+    expect(host.querySelector("[data-update-dot]")?.getAttribute("data-update-dot")).toBe("accent");
   });
 });

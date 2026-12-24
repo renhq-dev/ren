@@ -1,21 +1,19 @@
+import { createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
-  appUpdateStatus,
   BACKGROUND_CHECK_INTERVAL_MS,
   createAppUpdatesStore,
-  createUpdateCheck,
+  createManualUpdateCheck,
   evaluateBundleUpdate,
   fetchBundleManifest,
   fetchReleaseCheck,
   formatBuildTimestampTitle,
   formatBuildTooltip,
-  nativeUpdateText,
   RELEASES_URL,
-  shouldShowUpdateNotice,
+  sidebarUpdateSpec,
   TESTFLIGHT_URL,
-  updateCallout,
-  updateNoticeAction,
-  updateNoticeText,
+  UP_TO_DATE_CLEAR_MS,
+  updateDotTone,
 } from "./appUpdates";
 import { createBundleManifest, parseBundleManifest, type BundleManifest } from "./bundleManifest";
 import type { NativeShell, NativeUpdateStatus } from "./platform";
@@ -83,8 +81,8 @@ function setup(
   };
 }
 
-describe("manifest, compatibility & notice suppression", () => {
-  it("validates manifests, generates unique build IDs, evaluates native compatibility, and formats status/build", () => {
+describe("manifest, compatibility & update dot tone", () => {
+  it("validates manifests, generates unique build IDs, evaluates native compatibility, and maps dot tones", () => {
     expect(parseBundleManifest(CURRENT)).toEqual(CURRENT);
     for (const bad of [
       { ...CURRENT, bundleId: "" },
@@ -106,37 +104,12 @@ describe("manifest, compatibility & notice suppression", () => {
       evaluateBundleUpdate(CURRENT, CURRENT, null),
     ]).toEqual(["update-ready", "native-update-required", "update-ready", "up-to-date"]);
     expect([
-      nativeUpdateText(IOS),
-      nativeUpdateText(MAC),
-      appUpdateStatus("error", null, { latestVersion: null, failed: false }, true)?.tone,
-    ]).toEqual(["Update ren in TestFlight", "Update ren app", "danger"]);
-    expect(
-      shouldShowUpdateNotice({
-        notice: "update-ready",
-        booted: true,
-        otherNotice: false,
-        composing: false,
-        dictating: false,
-      }),
-    ).toBe(true);
-    for (const patch of [
-      { booted: false },
-      { otherNotice: true },
-      { composing: true },
-      { dictating: true },
-      { notice: null },
-    ]) {
-      expect(
-        shouldShowUpdateNotice({
-          notice: "update-ready",
-          booted: true,
-          otherNotice: false,
-          composing: false,
-          dictating: false,
-          ...patch,
-        }),
-      ).toBe(false);
-    }
+      updateDotTone(null),
+      updateDotTone("update-ready"),
+      updateDotTone("native-update-ready"),
+      updateDotTone("release-available"),
+      updateDotTone("native-update-required"),
+    ]).toEqual([null, "accent", "accent", "accent", "warn"]);
   });
 
   it("fetches manifest with no-store and formats build timestamps across time zones", async () => {
@@ -301,157 +274,100 @@ describe("npm releases", () => {
       release: () => Promise.resolve(published("0.2.0")),
     });
     expect(await store.checkNow()).toBe("release-available");
-    const release = { latestVersion: store.latestVersion(), failed: store.releaseFailed() };
-    expect(appUpdateStatus(store.state(), null, release)?.text).toBe(
-      "ren v0.2.0 available, run ren update",
-    );
-    expect(appUpdateStatus(store.state(), IOS, release)?.text).toBe(
-      "Host update v0.2.0 available, run ren update on your host",
-    );
-    expect(updateNoticeText("release-available", null, store.latestVersion())).toBe(
-      "ren v0.2.0 available",
-    );
-    expect(updateNoticeText("release-available", IOS, store.latestVersion())).toBe(
-      "Host update v0.2.0 available",
-    );
     expect(TESTFLIGHT_URL).toBe("https://testflight.apple.com/join/aHVaThwA");
     expect(RELEASES_URL).toBe("https://github.com/renhq-dev/ren/releases/latest");
-    expect([
-      updateNoticeAction("update-ready", null),
-      updateNoticeAction("native-update-ready", MAC_UPDATER, {
-        status: "ready",
-        version: "0.29.0",
-      }),
-      updateNoticeAction("release-available", null),
-      updateNoticeAction("release-available", IOS),
-      updateNoticeAction("native-update-required", IOS),
-      updateNoticeAction("native-update-required", MAC),
-      updateNoticeAction("native-update-required", MAC_UPDATER, { status: "idle" }),
-      updateNoticeAction("native-update-required", MAC_UPDATER, {
-        status: "ready",
-        version: "0.29.0",
-      }),
-    ]).toEqual([
-      { kind: "reload", label: "Reload" },
-      { kind: "relaunch-app", label: "Restart app" },
-      { kind: "copy-command", label: "Copy command" },
-      { kind: "open-hosts", label: "Open Hosts" },
-      { kind: "open-testflight", label: "Open TestFlight" },
-      { kind: "open-releases", label: "Releases ↗" },
-      { kind: "install-native-update", label: "Install & restart" },
-      { kind: "relaunch-app", label: "Restart app" },
-    ]);
-    expect(updateNoticeText("native-update-ready", MAC_UPDATER, null, "0.29.0")).toBe(
-      "ren app v0.29.0 ready",
-    );
-    expect(updateNoticeText("native-update-ready", MAC_UPDATER, null, null)).toBe(
-      "ren app update ready",
-    );
-    expect(updateCallout("update-ready", null, { hostVersion: "0.2.0" })).toMatchObject({
+    expect(sidebarUpdateSpec("update-ready", null, { hostVersion: "0.2.0" })).toEqual({
       tone: "accent",
-      icon: "reload",
       title: "Update ready",
-      badge: "v0.2.0",
-      meta: "No threads will be stopped",
-      action: "reload",
-      secondaryAction: null,
+      detail: "Host is on v0.2.0. Reload to finish.",
       command: null,
+      action: { kind: "reload", label: "Reload", variant: "primary" },
+      secondaryAction: null,
+    });
+    expect(sidebarUpdateSpec("update-ready", null)).toMatchObject({
+      title: "Update ready",
+      detail: "Reload to finish.",
     });
     expect(
-      updateCallout("native-update-ready", MAC_UPDATER, {
+      sidebarUpdateSpec("native-update-ready", MAC_UPDATER, {
         nativeStatus: { status: "ready", version: "0.29.0" },
         nativeVersion: "0.29.0",
       }),
-    ).toMatchObject({
+    ).toEqual({
       tone: "accent",
-      icon: "app",
-      title: "Mac app update ready",
-      badge: "v0.29.0",
-      detail:
-        "A newer version of ren.app finished downloading in the background. Restart the app to apply it.",
-      meta: "Running threads keep going on your host",
-      action: "relaunch-app",
-      secondaryAction: null,
+      title: "Mac app ready",
+      detail: "ren.app v0.29.0 downloaded. Threads keep running.",
       command: null,
+      action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
+      secondaryAction: null,
     });
     expect(
-      updateCallout("release-available", null, {
-        currentVersion: "0.0.1",
+      sidebarUpdateSpec("release-available", null, {
         latestVersion: "0.2.0",
         hostLabel: "studio",
       }),
-    ).toMatchObject({
+    ).toEqual({
       tone: "accent",
-      icon: "download",
-      title: "ren v0.2.0 available",
-      badge: "v0.0.1 → v0.2.0",
-      detail: "Run this on studio to update ren, then reload.",
+      title: "ren v0.2.0",
+      detail: null,
       command: "ren update",
-      action: "copy-command",
+      action: { kind: "copy-command", label: "Copy command", variant: "primary" },
+      secondaryAction: null,
     });
     expect(
-      updateCallout("release-available", IOS, {
-        currentVersion: "0.0.1",
+      sidebarUpdateSpec("release-available", IOS, {
         latestVersion: "0.2.0",
         hostLabel: "studio",
       }),
-    ).toMatchObject({
+    ).toEqual({
       tone: "accent",
-      icon: "host",
-      title: "Host update v0.2.0 available",
-      badge: "studio",
+      title: "Host update v0.2.0",
+      detail: "Run ren update on studio, then check again.",
       command: null,
-      action: "check-again",
-    });
-    expect(updateCallout("native-update-required", IOS, { hostVersion: "0.3.0" })).toMatchObject({
-      tone: "warn",
-      icon: "smartphone",
-      title: "Update ren in TestFlight",
-      badge: "v0.3.0",
-      command: null,
-      meta: null,
-      action: "open-testflight",
+      action: { kind: "check-again", label: "Check again", variant: "secondary" },
       secondaryAction: null,
     });
-    expect(updateCallout("native-update-required", MAC, { hostVersion: "0.29.0" })).toMatchObject({
+    expect(sidebarUpdateSpec("native-update-required", IOS, { hostVersion: "0.3.0" })).toEqual({
       tone: "warn",
-      icon: "app",
-      title: "Update ren app",
-      badge: "v0.29.0",
+      title: "Update in TestFlight",
+      detail: "Host requires a newer iOS build (v0.3.0).",
       command: null,
-      meta: null,
-      action: "open-releases",
+      action: { kind: "open-testflight", label: "Open TestFlight", variant: "primary" },
+      secondaryAction: null,
+    });
+    expect(sidebarUpdateSpec("native-update-required", MAC, { hostVersion: "0.29.0" })).toEqual({
+      tone: "warn",
+      title: "Update ren app",
+      detail: "Host requires a newer ren app.",
+      command: null,
+      action: { kind: "open-releases", label: "Releases ↗", variant: "primary" },
       secondaryAction: null,
     });
     expect(
-      updateCallout("native-update-required", MAC_UPDATER, {
+      sidebarUpdateSpec("native-update-required", MAC_UPDATER, {
         hostVersion: "0.29.0",
         nativeStatus: { status: "idle" },
       }),
-    ).toMatchObject({
+    ).toEqual({
       tone: "warn",
-      icon: "app",
       title: "Update ren app",
-      badge: "v0.29.0",
-      detail:
-        "Your host requires a newer version of the ren app. Install the latest app build before reconnecting.",
-      action: "install-native-update",
-      secondaryAction: "open-releases",
+      detail: "Host requires a newer ren app.",
+      command: null,
+      action: { kind: "install-native-update", label: "Install & restart", variant: "primary" },
+      secondaryAction: { kind: "open-releases", label: "Releases ↗" },
     });
     expect(
-      updateCallout("native-update-required", MAC_UPDATER, {
+      sidebarUpdateSpec("native-update-required", MAC_UPDATER, {
         hostVersion: "0.29.0",
         nativeStatus: { status: "ready", version: "0.29.0" },
       }),
-    ).toMatchObject({
+    ).toEqual({
       tone: "warn",
-      icon: "app",
       title: "Update ren app",
-      badge: "v0.29.0",
-      detail:
-        "Your host requires a newer version of the ren app. Restart the app to apply the downloaded update.",
-      action: "relaunch-app",
-      secondaryAction: "open-releases",
+      detail: "Host requires a newer ren app.",
+      command: null,
+      action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
+      secondaryAction: { kind: "open-releases", label: "Releases ↗" },
     });
     host = manifest("next");
     expect(await store.checkNow()).toBe("update-ready");
@@ -463,28 +379,39 @@ describe("npm releases", () => {
     expect(await native.store.checkNow()).toBe("native-update-required");
   });
 
-  it("remembers a dismissed release by version, apart from the dismissed bundle", async () => {
+  it("remembers a dismissed release across background checks and re-surfaces it on a manual check", async () => {
     let latest = "0.2.0";
     let host = CURRENT;
-    const { store } = setup({
+    const { store, advance } = setup({
       host: () => Promise.resolve(host),
       release: () => Promise.resolve(published(latest)),
     });
-    await store.checkNow();
+    await store.checkInBackground();
     expect(store.notice()).toBe("release-available");
     store.dismiss();
-    await store.checkNow();
+    advance(BACKGROUND_CHECK_INTERVAL_MS);
+    await store.checkInBackground();
     expect([store.notice(), store.state()]).toEqual([null, "release-available"]);
-    host = manifest("next");
+
     await store.checkNow();
+    expect(store.notice()).toBe("release-available");
+
+    store.dismiss();
+    expect(store.notice()).toBeNull();
+    host = manifest("next");
+    advance(BACKGROUND_CHECK_INTERVAL_MS);
+    await store.checkInBackground();
     expect(store.notice()).toBe("update-ready");
+
+    store.dismiss();
     host = CURRENT;
     latest = "0.3.0";
-    await store.checkNow();
+    advance(BACKGROUND_CHECK_INTERVAL_MS);
+    await store.checkInBackground();
     expect(store.notice()).toBe("release-available");
   });
 
-  it("stays up to date without a usable release, and says so when npm couldn't be reached", async () => {
+  it("stays up to date without a usable release, and reports npm failures on manual check", async () => {
     for (const release of [
       published(null, { disabled: true }),
       published(null, { notPublished: true }),
@@ -504,15 +431,17 @@ describe("npm releases", () => {
     expect([await store.checkNow(), store.releaseFailed()]).toEqual(["release-available", true]);
 
     const failed = setup({ release: () => Promise.resolve(published(null, { error: "offline" })) });
-    expect(await failed.store.checkNow()).toBe("up-to-date");
-    expect(
-      appUpdateStatus(
-        "up-to-date",
-        null,
-        { latestVersion: null, failed: failed.store.releaseFailed() },
-        true,
-      ),
-    ).toEqual({ text: "Couldn't reach npm", tone: null, confirmed: false });
+    let feedback!: ReturnType<typeof createManualUpdateCheck>["feedback"];
+    const dispose = createRoot((d) => {
+      const check = createManualUpdateCheck(() => failed.store);
+      feedback = check.feedback;
+      void check.run();
+      return d;
+    });
+    await vi.waitFor(() =>
+      expect(feedback()).toEqual({ kind: "error", title: "Couldn't reach npm", detail: null }),
+    );
+    dispose();
 
     const local = setup({
       host: () => Promise.resolve(manifest("next")),
@@ -558,14 +487,6 @@ describe("npm releases", () => {
       "up-to-date",
       true,
     ]);
-    expect(
-      appUpdateStatus(
-        "up-to-date",
-        null,
-        { latestVersion: null, failed: failing.store.releaseFailed() },
-        true,
-      ),
-    ).toEqual({ text: "Couldn't reach npm", tone: null, confirmed: false });
 
     let next: () => Promise<ReleaseCheck> = () => Promise.resolve(published("0.2.0"));
     const kept = setup({ release: () => next() });
@@ -603,13 +524,6 @@ describe("macOS native updater bridge", () => {
     expect(store.state()).toBe("native-update-ready");
     expect(store.notice()).toBe("native-update-ready");
     expect(store.nativeVersion()).toBe("0.29.0");
-    expect(
-      appUpdateStatus(store.state(), MAC_UPDATER, {
-        latestVersion: store.latestVersion(),
-        failed: false,
-        nativeVersion: store.nativeVersion(),
-      }),
-    ).toEqual({ text: "ren app v0.29.0 ready", tone: "accent", confirmed: false });
 
     store.dismiss();
     expect(store.dismissedNativeVersion()).toBe("0.29.0");
@@ -673,48 +587,62 @@ describe("macOS native updater bridge", () => {
     expect(store.nativeError()).toBe("No app update is ready to install.");
   });
 
-  it("surfaces failed manual native checks instead of confirming Up to date, and reflects in-flight native work in nativeBusy", async () => {
-    const deferred = Promise.withResolvers<NativeUpdateStatus>();
-    let nativeResult: () => Promise<NativeUpdateStatus> = () => deferred.promise;
-    const { store } = setup({
-      shell: MAC_UPDATER,
-      checkNativeUpdate: () => nativeResult(),
-    });
-    const check = createUpdateCheck(() => store);
+  it("surfaces failed manual native checks, auto-clears Up to date after 3s, and reflects in-flight native work in nativeBusy", async () => {
+    vi.useFakeTimers();
+    try {
+      const deferred = Promise.withResolvers<NativeUpdateStatus>();
+      let nativeResult: () => Promise<NativeUpdateStatus> = () => deferred.promise;
+      const { store } = setup({
+        shell: MAC_UPDATER,
+        checkNativeUpdate: () => nativeResult(),
+      });
+      let check!: ReturnType<typeof createManualUpdateCheck>;
+      const dispose = createRoot((d) => {
+        check = createManualUpdateCheck(() => store);
+        return d;
+      });
 
-    const running = check.check();
-    expect(store.nativeBusy()).toBe(true);
-    deferred.resolve({ status: "error", message: "Signature verification failed" });
-    await running;
-    expect(store.nativeBusy()).toBe(false);
-    expect(store.nativeFailed()).toBe(true);
-    expect(store.nativeError()).toBe("Signature verification failed");
-    expect(check.status()).toEqual({
-      text: "Couldn't check for app updates",
-      tone: null,
-      confirmed: false,
-    });
+      const running = check.run();
+      expect(check.feedback()).toEqual({ kind: "checking" });
+      expect(store.nativeBusy()).toBe(true);
+      deferred.resolve({ status: "error", message: "Signature verification failed" });
+      await running;
+      expect(store.nativeBusy()).toBe(false);
+      expect(store.nativeFailed()).toBe(true);
+      expect(store.nativeError()).toBe("Signature verification failed");
+      expect(check.feedback()).toEqual({
+        kind: "error",
+        title: "Couldn't check for app updates",
+        detail: "Signature verification failed",
+      });
 
-    nativeResult = async () => ({ status: "idle" });
-    await check.check();
-    expect(store.nativeFailed()).toBe(false);
-    expect(store.nativeError()).toBeNull();
-    expect(check.status()).toEqual({
-      text: "Up to date",
-      tone: null,
-      confirmed: true,
-    });
+      check.dismissError();
+      expect(check.feedback()).toEqual({ kind: "idle" });
 
-    let status: NativeUpdateStatus = { status: "installing", version: "0.29.0" };
-    const bg = setup({
-      shell: MAC_UPDATER,
-      getNativeUpdateStatus: async () => status,
-    });
-    await bg.store.syncNativeUpdateStatus();
-    expect(bg.store.nativeBusy()).toBe(true);
-    status = { status: "idle" };
-    await bg.store.syncNativeUpdateStatus();
-    expect(bg.store.nativeBusy()).toBe(false);
+      nativeResult = async () => ({ status: "idle" });
+      await check.run();
+      expect(store.nativeFailed()).toBe(false);
+      expect(store.nativeError()).toBeNull();
+      expect(check.feedback()).toEqual({ kind: "up-to-date" });
+      vi.advanceTimersByTime(UP_TO_DATE_CLEAR_MS - 1);
+      expect(check.feedback()).toEqual({ kind: "up-to-date" });
+      vi.advanceTimersByTime(1);
+      expect(check.feedback()).toEqual({ kind: "idle" });
+      dispose();
+
+      let status: NativeUpdateStatus = { status: "installing", version: "0.29.0" };
+      const bg = setup({
+        shell: MAC_UPDATER,
+        getNativeUpdateStatus: async () => status,
+      });
+      await bg.store.syncNativeUpdateStatus();
+      expect(bg.store.nativeBusy()).toBe(true);
+      status = { status: "idle" };
+      await bg.store.syncNativeUpdateStatus();
+      expect(bg.store.nativeBusy()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("preserves a later or overlapping install error when a slower manual Check settles", async () => {

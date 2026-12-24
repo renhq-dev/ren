@@ -6,6 +6,12 @@ import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import type { createNewThreadStore } from "../../lib/threads/newThreadStore";
 import type { createDaemonStore } from "../../lib/daemon/daemon";
 import { chromeDragRegion } from "../../lib/platform/platform";
+import { createDelayedPending } from "../../lib/pending";
+import {
+  formatBuildTooltip,
+  type AppUpdatesStore,
+  type ManualCheckFeedback,
+} from "../../lib/platform/appUpdates";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import {
   deleteSidebarFolder,
@@ -24,11 +30,13 @@ import {
   toggleUsagePin,
 } from "../../lib/usage/usagePrefs";
 import type { createUsageStore } from "../../lib/usage/usageStore";
+import { SidebarUpdateCard } from "./SidebarUpdateCard";
 import { ThreadList } from "./ThreadList";
 import { UsageMenu } from "./UsageMenu";
 import { preloadSettings } from "../settings/settingsTabs";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { LeftSidebarToggleButton, NewThreadButton } from "../topBar/topBarControls";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import styles from "../../App.module.css";
 
@@ -59,6 +67,10 @@ interface LeftSidebarProps {
     | "setDraftFolder"
   >;
   usage: ReturnType<typeof createUsageStore>;
+  appUpdates: AppUpdatesStore;
+  updateFeedback: ManualCheckFeedback;
+  onCheckForUpdates: () => void;
+  onDismissUpdateError: () => void;
   antigravityKeyView: HarnessKeyView | null;
   claudeKeyView?: HarnessKeyView | null;
   reconnecting: boolean;
@@ -76,9 +88,16 @@ interface LeftSidebarProps {
 
 export function LeftSidebar(props: LeftSidebarProps) {
   const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
-  const { layout, navigation, daemon, sidebar, newThread, usage } = props;
+  const { layout, navigation, daemon, sidebar, newThread, usage, appUpdates } = props;
   let scrollEl: HTMLDivElement | undefined;
   const loaded = createMemo(() => daemon.initialLoaded() && sidebar.initialSettled());
+  const checkSlow = createDelayedPending(() => appUpdates.manualChecking());
+  const nativeBusy = createMemo(() => appUpdates.nativeBusy());
+  const nativeSlow = createDelayedPending(nativeBusy);
+  const hostLabel = createMemo(() => daemon.hostPool.primaryHost()?.label?.trim() || null);
+  const buildTooltip = formatBuildTooltip(appUpdates.current.bundleId, appUpdates.current.builtAt);
+  const onCheckForUpdates = createMemo(() => props.onCheckForUpdates);
+  const onDismissUpdateError = createMemo(() => props.onDismissUpdateError);
   const draft = createMemo(() => {
     if (!newThread.newThreadOpen() && !newThread.hasContent()) return null;
     const forkSource = newThread.forkSourceTitle();
@@ -199,6 +218,29 @@ export function LeftSidebar(props: LeftSidebarProps) {
         />
       </div>
 
+      <SidebarUpdateCard
+        notice={appUpdates.notice()}
+        shell={appUpdates.shell}
+        feedback={props.updateFeedback}
+        latestVersion={appUpdates.latestVersion()}
+        hostVersion={appUpdates.hostManifest()?.appVersion ?? null}
+        hostLabel={hostLabel()}
+        nativeStatus={appUpdates.nativeUpdateStatus()}
+        nativeVersion={appUpdates.nativeVersion()}
+        nativeBusy={nativeBusy()}
+        nativePending={nativeSlow()}
+        nativeError={appUpdates.nativeError()}
+        checking={appUpdates.manualChecking()}
+        checkPending={checkSlow()}
+        onReload={() => void appUpdates.reload()}
+        onCheckAgain={() => void appUpdates.checkNow()}
+        onRetryCheck={() => onCheckForUpdates()()}
+        onRelaunch={() => void appUpdates.relaunchApp()}
+        onInstallNative={() => void appUpdates.installNativeUpdate()}
+        onDismiss={() => appUpdates.dismiss()}
+        onDismissError={() => onDismissUpdateError()()}
+      />
+
       <div class={styles.paneFooter}>
         <div class={styles.paneFooterUsage}>
           <UsageMenu
@@ -232,6 +274,16 @@ export function LeftSidebar(props: LeftSidebarProps) {
             onToggleHidden={(key) => toggleUsageHidden(sidebar, key)}
           />
         </div>
+        <BaseButton
+          class={styles.footerVersion}
+          disabled={appUpdates.manualChecking()}
+          aria-label={`v${__REN_VERSION__}, check for updates`}
+          data-tooltip="Check for updates"
+          data-tooltip-detail={buildTooltip}
+          onClick={() => onCheckForUpdates()()}
+        >
+          {`v${__REN_VERSION__}`}
+        </BaseButton>
         <Show when={layout.isMobile()}>
           <Button
             icon

@@ -298,6 +298,44 @@
   min-width: 0;
 }
 
+.footerVersion {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  transition:
+    background var(--dur-press) ease,
+    color var(--dur-press) ease;
+}
+
+@media (any-hover: hover) {
+  .footerVersion:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+}
+
+.footerVersion:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--bg-active);
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.footerVersion:is(:disabled, [aria-disabled="true"]) {
+  cursor: progress;
+}
+
 .footerSettings {
   flex-shrink: 0;
   margin-right: calc((var(--bar-button) - 32px) / 2);
@@ -305,9 +343,13 @@
 
 @media (max-width: 767px) {
   .paneFooter {
-    --footer-gap: var(--space-3);
+    --footer-gap: var(--space-2);
     padding-top: var(--space-1);
     padding-bottom: calc(var(--space-4) + var(--safe-bottom));
+  }
+
+  .footerVersion {
+    min-height: 44px;
   }
 }
 

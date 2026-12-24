@@ -1,14 +1,14 @@
 import { createSignal } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import { isDisabled } from "../../lib/interaction/disabled";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { loadServerMode } from "../../lib/daemon/reachability";
-import { RELEASES_URL, TESTFLIGHT_URL, type AppUpdatesStore } from "../../lib/platform/appUpdates";
+import type { BundleManifest } from "../../lib/platform/bundleManifest";
+import type { NativeShell } from "../../lib/platform/platform";
 import { getSystemStore } from "../../lib/settings/systemStore";
 import HostsSettings, { type HostsSettingsData } from "./HostsSettings";
-import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
+import { mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
 
 const PEER_ONLINE: HostSummary = {
   registrationId: "reg_gpu",
@@ -50,20 +50,12 @@ afterEach(() => {
 });
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
-const appUpdates = (fields: Record<string, unknown> = {}) =>
-  fakeStore<AppUpdatesStore>({
-    current: {
-      bundleId: "test",
-      builtAt: "2026-01-01T00:00:00.000Z",
-      minNativeApi: 1,
-      appVersion: "0.12.0",
-    },
-    shell: null,
-    state: () => "idle",
-    manualChecking: () => false,
-    releaseFailed: () => false,
-    ...fields,
-  });
+const BUNDLE_MANIFEST: BundleManifest = {
+  bundleId: "test",
+  builtAt: "2026-01-01T00:00:00.000Z",
+  minNativeApi: 1,
+  appVersion: "0.12.0",
+};
 
 function fakeClient(version: string) {
   const admin = {
@@ -87,7 +79,7 @@ function mountHosts(
   extra: {
     primary?: RenDaemonClient;
     peer?: RenDaemonClient;
-    updates?: AppUpdatesStore;
+    shell?: NativeShell | null;
     loaded?: boolean;
     connected?: boolean;
   } = {},
@@ -144,7 +136,8 @@ function mountHosts(
     <HostsSettings
       data={data}
       primaryClient={extra.primary ?? null}
-      appUpdates={extra.updates ?? appUpdates()}
+      current={BUNDLE_MANIFEST}
+      shell={extra.shell ?? null}
       connected={connected()}
       isMobile={false}
       onRegisterCloseGuard={onReg}
@@ -307,67 +300,27 @@ describe("HostsSettings contract", () => {
     expect(hosts.errors).toEqual([]);
   });
 
-  it("offers the update command on a computer, and iOS-safe guidance with Check again and host switching on a paired iPhone", async () => {
-    const writeText = vi.fn(async () => {});
-    vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const checkNow = vi.fn(async () => "release-available" as const);
-    const release = { state: () => "release-available", latestVersion: () => "0.13.0", checkNow };
-    const { view: desktop } = mountHosts([], { updates: appUpdates(release) });
-    const callout = () => container.querySelector('[data-update-callout="release-available"]');
-    expect(callout()?.textContent).toContain("ren v0.13.0 available");
-    expect(callout()?.querySelector("code")?.textContent).toBe("ren update");
-    button("Copy command")!.click();
-    await settle();
-    expect(writeText).toHaveBeenCalledWith("ren update");
+  it("renders zero update UI in PrimaryHostCard and keeps host switching on a paired iPhone", () => {
+    const { view: desktop } = mountHosts([]);
+    expect(container.querySelector('[aria-label="Check for updates"]')).toBeNull();
+    expect(container.querySelector("[data-update-callout]")).toBeNull();
+    expect(container.querySelector('[data-self-host] [role="status"]')).toBeNull();
     expect(button("Change")).toBeUndefined();
     desktop.close();
 
-    const [iosState, setIosState] = createSignal<"release-available" | "update-ready">(
-      "release-available",
-    );
     mountHosts([], {
-      updates: appUpdates({
-        ...release,
-        state: iosState,
-        shell: { platform: "ios", home: "ren://home" },
-      }),
+      shell: { platform: "ios", home: "ren://home" },
     });
-    const liveStatus = container.querySelector('[data-self-host] [role="status"]');
-    expect(liveStatus?.textContent).toContain("Host update v0.13.0 available");
-    expect(callout()?.textContent).toContain("Host update v0.13.0 available");
-    expect(callout()?.textContent).toContain(
-      "Tap Check again once the host restarts, then reload.",
-    );
-    expect(button("Copy command")).toBeUndefined();
-    expect(callout()?.querySelector("code")).toBeNull();
-    button("Check again")!.click();
-    await settle();
-    expect(checkNow).toHaveBeenCalledOnce();
-    setIosState("update-ready");
-    expect(liveStatus?.textContent).toBe("Update ready");
-    expect(container.querySelector('[data-update-callout="update-ready"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Check for updates"]')).toBeNull();
+    expect(container.querySelector("[data-update-callout]")).toBeNull();
     expect(button("Change")).toBeDefined();
-  });
-
-  it("blocks a second update check at once, and spins only once the check runs long", () => {
-    vi.useFakeTimers();
-    const [manualChecking, setManualChecking] = createSignal(false);
-    mountHosts([], { updates: appUpdates({ state: () => "up-to-date", manualChecking }) });
-    const check = container.querySelector<HTMLButtonElement>('[aria-label="Check for updates"]')!;
-    setManualChecking(true);
-    expect(check.disabled).toBe(true);
-    vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
-    expect(check.querySelector("[data-status=pending]")).toBeNull();
-    vi.advanceTimersByTime(1);
-    expect(check.querySelector("[data-status=pending]")).not.toBeNull();
-    vi.useRealTimers();
   });
 
   it("keeps the primary card available while disconnected or before remote hosts load", () => {
     mountHosts([], {
       loaded: false,
       connected: false,
-      updates: appUpdates({ shell: { platform: "ios", home: "ren://home" } }),
+      shell: { platform: "ios", home: "ren://home" },
     });
     expect(container.querySelector("[data-self-host]")?.textContent).toContain("Not connected");
     expect(button("Change")).toBeDefined();
@@ -392,116 +345,6 @@ describe("HostsSettings contract", () => {
     expect(diagnostics.disabled).toBe(true);
     expect(restart.textContent?.trim()).toBe("Restart");
     expect(peer.admin.restartServer).not.toHaveBeenCalled();
-  });
-
-  it("opens TestFlight from the iOS native-update-required callout", async () => {
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
-    mountHosts([], {
-      updates: appUpdates({
-        state: () => "native-update-required",
-        shell: { platform: "ios", home: "tauri://localhost" },
-      }),
-    });
-    const callout = container.querySelector('[data-update-callout="native-update-required"]')!;
-    expect(callout.textContent).toContain("Update ren in TestFlight");
-    expect(callout.textContent).not.toContain("Open TestFlight on this device to update");
-    button("Open TestFlight")!.click();
-    expect(open).toHaveBeenCalledWith(TESTFLIGHT_URL, "_blank", "noopener,noreferrer");
-    open.mockRestore();
-  });
-
-  it("renders macOS staged update and native-update-required callouts with Restart app, Install & restart, and Releases fallback", () => {
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
-    const relaunchApp = vi.fn(async () => {});
-    const installNativeUpdate = vi.fn(async () => {});
-    const macShell = {
-      platform: "macos" as const,
-      home: "tauri://localhost",
-      commands: ["native_update_status", "check_native_update", "relaunch_app"] as const,
-    };
-
-    const m1 = mountHosts([], {
-      updates: appUpdates({
-        state: () => "native-update-ready",
-        shell: macShell,
-        nativeUpdateStatus: () => ({ status: "ready", version: "0.29.0" }),
-        nativeVersion: () => "0.29.0",
-        relaunchApp,
-      }),
-    });
-    const staged = container.querySelector('[data-update-callout="native-update-ready"]')!;
-    expect(staged.textContent).toContain("Mac app update ready");
-    expect(staged.textContent).toContain("v0.29.0");
-    expect(staged.textContent).toContain("Running threads keep going on your host");
-    button("Restart app")!.click();
-    expect(relaunchApp).toHaveBeenCalledOnce();
-    m1.view.close();
-
-    const m2 = mountHosts([], {
-      updates: appUpdates({
-        state: () => "native-update-required",
-        shell: macShell,
-        hostManifest: () => ({
-          bundleId: "next",
-          builtAt: "2026-12-23T10:00:00.000Z",
-          minNativeApi: 2,
-          appVersion: "0.29.0",
-        }),
-        nativeUpdateStatus: () => ({ status: "idle" }),
-        nativeError: () => "No newer app build is published yet.",
-        installNativeUpdate,
-      }),
-    });
-    const required = container.querySelector('[data-update-callout="native-update-required"]')!;
-    expect(required.textContent).toContain("Update ren app");
-    expect(required.textContent).toContain("v0.29.0");
-    expect(required.querySelector('[role="alert"]')?.textContent).toContain(
-      "No newer app build is published yet.",
-    );
-    button("Install & restart")!.click();
-    expect(installNativeUpdate).toHaveBeenCalledOnce();
-    button("Releases ↗")!.click();
-    expect(open).toHaveBeenCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
-    m2.view.close();
-
-    const m3 = mountHosts([], {
-      updates: appUpdates({
-        state: () => "native-update-required",
-        shell: macShell,
-        nativeUpdateStatus: () => ({ status: "installing", version: "0.29.0" }),
-        nativeBusy: () => true,
-        installNativeUpdate,
-      }),
-    });
-    expect(button("Install & restart")?.disabled).toBe(true);
-    expect(button("Releases ↗")?.disabled).toBe(false);
-    expect(container.textContent).toContain("Downloading…");
-    m3.view.close();
-
-    const m4 = mountHosts([], {
-      updates: appUpdates({
-        state: () => "native-update-required",
-        shell: macShell,
-        nativeUpdateStatus: () => ({ status: "ready", version: "0.29.0" }),
-        nativeVersion: () => "0.29.0",
-        relaunchApp,
-      }),
-    });
-    expect(button("Restart app")).toBeDefined();
-    expect(button("Releases ↗")).toBeDefined();
-    m4.view.close();
-
-    mountHosts([], {
-      updates: appUpdates({
-        state: () => "native-update-required",
-        shell: { platform: "macos", home: "tauri://localhost" },
-      }),
-    });
-    expect(button("Install & restart")).toBeUndefined();
-    expect(button("Restart app")).toBeUndefined();
-    button("Releases ↗")!.click();
-    expect(open).toHaveBeenCalledTimes(2);
-    open.mockRestore();
   });
 
   it("routes local service primary restarts through POST /api/restart with fallback and error handling", async () => {

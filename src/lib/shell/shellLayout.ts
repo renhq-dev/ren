@@ -637,6 +637,17 @@ export function createShellLayout(options: ShellLayoutOptions) {
     if (!glide) stopGlides();
   };
 
+  const openLeftSidebar = (intent?: GlideIntent) => {
+    if (isMobile()) {
+      if (mobileLeftSidebarOpen()) return;
+      blurMainFocus();
+      changeMobileLeftSidebarOpen(true);
+      return;
+    }
+    if (leftSidebarOpen()) return;
+    commitPanes({ left: true }, intent);
+  };
+
   const toggleLeftSidebar = (intent?: GlideIntent) => {
     if (isMobile()) {
       changeMobileLeftSidebarOpen((v) => {
@@ -710,6 +721,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     resetPaneWidth,
     resizeLeftBy,
     resizeRightSidebarBy,
+    openLeftSidebar,
     toggleLeftSidebar,
     setBarPopoverOpen,
     toggleRightSidebar,

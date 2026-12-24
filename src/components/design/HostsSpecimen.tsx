@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
-import { createAppUpdatesStore } from "../../lib/platform/appUpdates";
+import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import HostsSettings, { type HostsSettingsData } from "../settings/HostsSettings";
 import { DialogHeader } from "../ui/DialogHeader";
 import { createDialogTrail, DialogTrailContext } from "../ui/DialogTrail";
@@ -128,24 +128,18 @@ export function HostsSpecimen() {
     },
   };
 
-  const appUpdates = createAppUpdatesStore({
-    current: {
-      bundleId: "specimen",
-      builtAt: "2026-12-18T10:00:00.000Z",
-      minNativeApi: 1,
-      appVersion: "0.12.0",
-    },
-    shell: null,
-    autoCheck: false,
-    fetchManifest: async () => appUpdates.current,
-    fetchRelease: async () => ({ latestVersion: "0.13.0", checkedAt: null }),
-  });
+  const bundleManifest: BundleManifest = {
+    bundleId: "specimen",
+    builtAt: "2026-12-18T10:00:00.000Z",
+    minNativeApi: 1,
+    appVersion: "0.12.0",
+  };
 
   return (
     <Specimen
       title="Hosts settings"
       source="HostsSettings.tsx"
-      note="Hosts shows the primary host with its update state, then one row for each connection state: online, connecting, offline with a retry countdown, turned off, and failed. Adding, editing, and removing a host update this page only."
+      note="Hosts shows the primary host, then one row for each connection state: online, connecting, offline with a retry countdown, turned off, and failed. Adding, editing, and removing a host update this page only."
       wide
     >
       <WidthFrame>
@@ -163,7 +157,8 @@ export function HostsSpecimen() {
             <HostsSettings
               data={hostsData}
               primaryClient={null}
-              appUpdates={appUpdates}
+              current={bundleManifest}
+              shell={null}
               connected
               isMobile={phone()}
               onRegisterCloseGuard={() => {}}

@@ -1,0 +1,236 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  RELEASES_URL,
+  TESTFLIGHT_URL,
+  type AppUpdateNotice,
+  type ManualCheckFeedback,
+} from "../../lib/platform/appUpdates";
+import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
+import { SidebarUpdateCard, type SidebarUpdateCardProps } from "./SidebarUpdateCard";
+
+const IOS_SHELL: NativeShell = {
+  platform: "ios",
+  home: "tauri://localhost",
+  nativeApi: 1,
+  appVersion: "0.28.3",
+};
+
+const MAC_SHELL: NativeShell = {
+  platform: "macos",
+  home: "tauri://localhost",
+  nativeApi: 1,
+  appVersion: "0.28.3",
+  commands: ["native_update_status", "check_native_update", "relaunch_app"],
+};
+
+const MAC_LEGACY_SHELL: NativeShell = {
+  platform: "macos",
+  home: "tauri://localhost",
+  nativeApi: 1,
+  appVersion: "0.28.3",
+};
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+const mount = (props: SidebarUpdateCardProps) => {
+  dispose?.();
+  dispose = render(() => <SidebarUpdateCard {...props} />, host);
+};
+
+const button = (label: string) =>
+  [...host.querySelectorAll("button")].find(
+    (el) => (el.getAttribute("aria-label") ?? el.textContent)?.trim() === label,
+  );
+
+describe("SidebarUpdateCard", () => {
+  it("renders nothing when idle and announces transient checking, up-to-date, and error states", () => {
+    const onRetryCheck = vi.fn();
+    const onDismissError = vi.fn();
+    const [feedback, setFeedback] = createSignal<ManualCheckFeedback>({ kind: "idle" });
+    dispose = render(
+      () => (
+        <SidebarUpdateCard
+          notice={null}
+          shell={null}
+          feedback={feedback()}
+          onRetryCheck={onRetryCheck}
+          onDismissError={onDismissError}
+        />
+      ),
+      host,
+    );
+
+    expect(host.firstElementChild).toBeNull();
+
+    setFeedback({ kind: "checking" });
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("Checking for updates…");
+    expect(button("Dismiss update")).toBeUndefined();
+    expect(button("Dismiss update status")).toBeUndefined();
+
+    setFeedback({ kind: "up-to-date" });
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("Up to date");
+    expect(button("Dismiss update status")).toBeUndefined();
+
+    setFeedback({
+      kind: "error",
+      title: "Couldn't check for updates",
+      detail: "HTTP 502",
+    });
+    expect(host.querySelector('[role="status"]')?.textContent).toContain(
+      "Couldn't check for updates",
+    );
+    expect(host.textContent).toContain("HTTP 502");
+    button("Retry")!.click();
+    expect(onRetryCheck).toHaveBeenCalledOnce();
+    button("Dismiss update status")!.click();
+    expect(onDismissError).toHaveBeenCalledOnce();
+  });
+
+  it("handles update-ready reload and dismiss, and native-update-ready restart and inline error", () => {
+    const onReload = vi.fn();
+    const onDismiss = vi.fn();
+    mount({
+      notice: "update-ready",
+      shell: null,
+      hostVersion: "0.28.4",
+      onReload,
+      onDismiss,
+    });
+    expect(host.textContent).toContain("Update ready");
+    expect(host.textContent).toContain("Host is on v0.28.4. Reload to finish.");
+    button("Reload")!.click();
+    expect(onReload).toHaveBeenCalledOnce();
+    button("Dismiss update")!.click();
+    expect(onDismiss).toHaveBeenCalledOnce();
+
+    const onRelaunch = vi.fn();
+    mount({
+      notice: "native-update-ready",
+      shell: MAC_SHELL,
+      nativeStatus: { status: "ready", version: "0.29.0" },
+      nativeVersion: "0.29.0",
+      nativeError: "Couldn't restart ren.",
+      onRelaunch,
+      onDismiss,
+    });
+    expect(host.textContent).toContain("Mac app ready");
+    expect(host.textContent).toContain("ren.app v0.29.0 downloaded. Threads keep running.");
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't restart ren.");
+    button("Restart app")!.click();
+    expect(onRelaunch).toHaveBeenCalledOnce();
+  });
+
+  it("copies ren update on desktop release-available and runs Check again on iOS", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const onDismiss = vi.fn();
+    mount({
+      notice: "release-available",
+      shell: null,
+      latestVersion: "0.28.4",
+      onDismiss,
+    });
+    expect(host.textContent).toContain("ren v0.28.4");
+    expect(host.querySelector("code")?.textContent).toBe("ren update");
+    button("Copy command")!.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith("ren update");
+
+    const onCheckAgain = vi.fn();
+    mount({
+      notice: "release-available",
+      shell: IOS_SHELL,
+      latestVersion: "0.28.4",
+      hostLabel: "studio",
+      onCheckAgain,
+      onDismiss,
+    });
+    expect(host.textContent).toContain("Host update v0.28.4");
+    expect(host.textContent).toContain("Run ren update on studio, then check again.");
+    expect(host.querySelector("code")).toBeNull();
+    button("Check again")!.click();
+    expect(onCheckAgain).toHaveBeenCalledOnce();
+  });
+
+  it("renders all native-update-required variants (iOS TestFlight, Mac staged, Mac updater, Mac legacy)", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const onRelaunch = vi.fn();
+    const onInstallNative = vi.fn();
+
+    mount({
+      notice: "native-update-required",
+      shell: IOS_SHELL,
+      hostVersion: "0.29.0",
+    });
+    expect(host.textContent).toContain("Update in TestFlight");
+    expect(host.textContent).toContain("Host requires a newer iOS build (v0.29.0).");
+    button("Open TestFlight")!.click();
+    expect(open).toHaveBeenCalledWith(TESTFLIGHT_URL, "_blank", "noopener,noreferrer");
+
+    mount({
+      notice: "native-update-required",
+      shell: MAC_SHELL,
+      nativeStatus: { status: "ready", version: "0.29.0" },
+      onRelaunch,
+    });
+    expect(host.textContent).toContain("Update ren app");
+    button("Restart app")!.click();
+    expect(onRelaunch).toHaveBeenCalledOnce();
+    button("Releases ↗")!.click();
+    expect(open).toHaveBeenCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
+
+    const [nativeStatus, setNativeStatus] = createSignal<NativeUpdateStatus>({ status: "idle" });
+    const [nativeBusy, setNativeBusy] = createSignal(false);
+    const [notice] = createSignal<AppUpdateNotice>("native-update-required");
+    dispose?.();
+    dispose = render(
+      () => (
+        <SidebarUpdateCard
+          notice={notice()}
+          shell={MAC_SHELL}
+          nativeStatus={nativeStatus()}
+          nativeBusy={nativeBusy()}
+          nativeError="No newer app build is published yet."
+          onInstallNative={onInstallNative}
+        />
+      ),
+      host,
+    );
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+      "No newer app build is published yet.",
+    );
+    button("Install & restart")!.click();
+    expect(onInstallNative).toHaveBeenCalledOnce();
+
+    setNativeStatus({ status: "installing", version: "0.29.0" });
+    setNativeBusy(true);
+    expect(host.textContent).toContain("Downloading…");
+    expect((button("Install & restart") as HTMLButtonElement).disabled).toBe(true);
+    expect((button("Releases ↗") as HTMLButtonElement).disabled).toBe(false);
+
+    mount({
+      notice: "native-update-required",
+      shell: MAC_LEGACY_SHELL,
+    });
+    expect(button("Install & restart")).toBeUndefined();
+    expect(button("Restart app")).toBeUndefined();
+    button("Releases ↗")!.click();
+    expect(open).toHaveBeenCalledTimes(3);
+    open.mockRestore();
+  });
+});

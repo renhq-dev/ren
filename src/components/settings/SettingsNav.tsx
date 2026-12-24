@@ -32,7 +32,6 @@ import {
 
 interface SettingsBadge {
   live?: string | null;
-  notice?: string | null;
 }
 
 export type SettingsBadges = Partial<Record<SettingsTab, SettingsBadge>>;
@@ -76,25 +75,13 @@ function TabIcon(props: { tab: SettingsTab; size: number }) {
 
 function Badge(props: { badge?: SettingsBadge }) {
   return (
-    <>
-      <Show when={props.badge?.live}>
-        {(label) => (
-          <span class={styles.mark} role="img" aria-label={label()} data-tooltip={label()}>
-            <LiveDot />
-          </span>
-        )}
-      </Show>
-      <Show when={props.badge?.notice}>
-        {(label) => (
-          <span
-            class={`${styles.mark} ${styles.notice}`}
-            role="img"
-            aria-label={label()}
-            data-tooltip={label()}
-          />
-        )}
-      </Show>
-    </>
+    <Show when={props.badge?.live}>
+      {(label) => (
+        <span class={styles.mark} role="img" aria-label={label()} data-tooltip={label()}>
+          <LiveDot />
+        </span>
+      )}
+    </Show>
   );
 }
 

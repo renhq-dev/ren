@@ -26,6 +26,7 @@ export type QuickSwitcherAction =
   | "openTerminals"
   | "openSchedules"
   | "openShortcuts"
+  | "checkForUpdates"
   | "openSettings";
 
 interface ItemBase {
@@ -290,6 +291,13 @@ function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] 
     ["openTerminals", "Terminals", "⌃`", true],
     ["openSchedules", "Schedules", null, true, ["Scheduled threads", "Recurring", "Cron"]],
     ["openShortcuts", "Shortcuts", null, true, ["Keyboard shortcuts", "Keys", "Hotkeys"]],
+    [
+      "checkForUpdates",
+      "Check for updates",
+      null,
+      true,
+      ["Update", "Version", "Upgrade", "Restart"],
+    ],
     ["openSettings", "Settings", "⌘,", true],
   ];
   return actions

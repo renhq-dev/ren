@@ -41,15 +41,9 @@ import { createDaemonStore } from "./lib/daemon/daemon";
 import { createPresence, PRESENCE_EXIT_MS } from "./lib/motion/presence";
 import {
   createAppUpdatesStore,
-  RELEASES_URL,
-  TESTFLIGHT_URL,
-  updateNoticeAction,
-  updateNoticeText,
+  createManualUpdateCheck,
+  updateDotTone,
 } from "./lib/platform/appUpdates";
-import { openExternalUrl } from "./lib/links";
-import { copyText } from "./lib/platform/clipboard";
-import { UPDATE_COMMAND } from "./lib/platform/releaseCheck";
-import { createAction } from "./lib/actionStatus";
 import { createUsageStore } from "./lib/usage/usageStore";
 import {
   createAntigravityKeyStore,
@@ -263,8 +257,6 @@ export default function App() {
     },
   });
 
-  const [dictating, setDictating] = createSignal(false);
-  const [composerFocused, setComposerFocused] = createSignal(false);
   const [timelineNotice, setTimelineNotice] = createSignal(false);
 
   const selected = createSelectedThread({ daemon, newThread });
@@ -719,7 +711,12 @@ export default function App() {
     shell: nativeShell(),
     autoCheck: !import.meta.env.DEV,
   });
-  const copyUpdateCommand = createAction(() => copyText(UPDATE_COMMAND));
+  const manualUpdateCheck = createManualUpdateCheck(() => appUpdates);
+  const collapsedUpdateDot = createMemo(() => updateDotTone(appUpdates.notice()));
+  const checkForUpdates = (openSidebar = false) => {
+    if (openSidebar) layout.openLeftSidebar();
+    void manualUpdateCheck.run();
+  };
   const notices = createAppNotices({
     hasBooted,
     connState: daemon.connState,
@@ -727,9 +724,6 @@ export default function App() {
     hasSetupBanner: () => worktreeSetup.banner() !== null,
     timelineNotice,
     actionFailure,
-    updateNotice: appUpdates.notice,
-    composing: composerFocused,
-    dictating,
   });
   const inlineNotice = createInlineNotice({
     isMobile: layout.isMobile,
@@ -1030,6 +1024,7 @@ export default function App() {
                   sameWorktreeThreads={sameWorktreeThreads()}
                   recentThreads={draftRecentThreads()}
                   hasTerminals={threadDialogs.terminals.hasTerminals()}
+                  updateDot={collapsedUpdateDot()}
                   onOpenQuickSwitcher={openQuickSwitcher}
                   onOpenTerminals={openTerminals}
                   onOpenSettings={openSettings}
@@ -1054,6 +1049,10 @@ export default function App() {
                 sidebar={sidebar}
                 newThread={newThread}
                 usage={usage}
+                appUpdates={appUpdates}
+                updateFeedback={manualUpdateCheck.feedback()}
+                onCheckForUpdates={() => checkForUpdates(false)}
+                onDismissUpdateError={manualUpdateCheck.dismissError}
                 antigravityKeyView={apiKeys.antigravity.view()}
                 claudeKeyView={apiKeys.claude.view()}
                 reconnecting={hasBooted() && notices.reconnecting()}
@@ -1138,6 +1137,7 @@ export default function App() {
                           sameWorktreeThreads={sameWorktreeThreads()}
                           recentThreads={draftRecentThreads()}
                           hasTerminals={threadDialogs.terminals.hasTerminals()}
+                          updateDot={collapsedUpdateDot()}
                           notice={
                             <Switch>
                               <Match when={inlineNotice() === "connection"}>
@@ -1189,92 +1189,6 @@ export default function App() {
                               </FloatingNotice>
                             </div>
                           )}
-                        </Show>
-
-                        <Show when={notices.update.value()}>
-                          {(notice) => {
-                            const action = () =>
-                              updateNoticeAction(
-                                notice(),
-                                appUpdates.shell,
-                                appUpdates.nativeUpdateStatus(),
-                              );
-                            const nativeBusy = () =>
-                              (notice() === "native-update-ready" ||
-                                notice() === "native-update-required") &&
-                              appUpdates.nativeBusy();
-                            return (
-                              <div class={styles.connOverlay}>
-                                <FloatingNotice
-                                  busy={nativeBusy()}
-                                  state={notices.update.visible() ? "open" : "closed"}
-                                  animated={notices.update.animated()}
-                                  inert={notices.update.exiting()}
-                                  action={
-                                    <>
-                                      <Show when={action()}>
-                                        {(item) => (
-                                          <NoticeAction
-                                            disabled={
-                                              item().kind === "reload"
-                                                ? appUpdates.checking()
-                                                : item().kind === "copy-command"
-                                                  ? copyUpdateCommand.busy()
-                                                  : item().kind === "relaunch-app" ||
-                                                      item().kind === "install-native-update"
-                                                    ? appUpdates.nativeBusy()
-                                                    : false
-                                            }
-                                            done={
-                                              item().kind === "copy-command"
-                                                ? copyUpdateCommand.done()
-                                                : false
-                                            }
-                                            onClick={(e) => {
-                                              if (item().kind === "reload") {
-                                                void appUpdates.reload();
-                                              } else if (item().kind === "copy-command") {
-                                                void copyUpdateCommand.start();
-                                              } else if (item().kind === "open-testflight") {
-                                                openExternalUrl(TESTFLIGHT_URL);
-                                              } else if (item().kind === "open-releases") {
-                                                openExternalUrl(RELEASES_URL);
-                                              } else if (item().kind === "relaunch-app") {
-                                                void appUpdates.relaunchApp().then(() => {
-                                                  const err = appUpdates.nativeError();
-                                                  if (err) reportActionFailure(err);
-                                                });
-                                              } else if (item().kind === "install-native-update") {
-                                                void appUpdates.installNativeUpdate().then(() => {
-                                                  const err = appUpdates.nativeError();
-                                                  if (err) reportActionFailure(err);
-                                                });
-                                              } else if (item().kind === "open-hosts") {
-                                                settings.openSettings("hosts", e.currentTarget);
-                                              }
-                                            }}
-                                          >
-                                            {item().label}
-                                          </NoticeAction>
-                                        )}
-                                      </Show>
-                                      <NoticeDismiss
-                                        aria-label="Dismiss update notice"
-                                        onClick={() => appUpdates.dismiss()}
-                                      />
-                                    </>
-                                  }
-                                >
-                                  {updateNoticeText(
-                                    notice(),
-                                    appUpdates.shell,
-                                    appUpdates.latestVersion(),
-                                    appUpdates.nativeVersion(),
-                                  )}
-                                </FloatingNotice>
-                              </div>
-                            );
-                          }}
                         </Show>
 
                         <WorktreeSetupBanner
@@ -1456,8 +1370,8 @@ export default function App() {
                           onHeightChange={setComposerHeight}
                           centerAnchor={composerAnchor()}
                           handleRef={(handle) => (composer = handle)}
-                          onDictatingChange={setDictating}
-                          onFocusChange={setComposerFocused}
+                          onDictatingChange={() => {}}
+                          onFocusChange={() => {}}
                           readSentPrompts={(threadId) =>
                             timeline()?.readSentPrompts(threadId) ?? []
                           }
@@ -1546,7 +1460,9 @@ export default function App() {
               usage={usage}
               apiKeys={apiKeys}
               skillCache={skillCache}
-              appUpdates={appUpdates}
+              bundleManifest={appUpdates.current}
+              shell={appUpdates.shell}
+              onCheckForUpdates={() => checkForUpdates(true)}
               readyThread={readyThread}
               selectedThread={selectedThread}
               overlays={overlays}

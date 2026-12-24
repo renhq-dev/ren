@@ -417,15 +417,14 @@ export function StatesSection() {
   const [loading, load] = createBeat();
   const [retrying, retry] = createBeat();
   const [starting, start] = createBeat();
-  const [reloading, reload] = createBeat(1200);
   const [refreshing, refresh] = createBeat();
   const [banner, setBanner] = createSignal(true);
   const [notice, setNotice] = createSignal(true);
-  const [update, setUpdate] = createSignal(true);
+  const [failureNotice, setFailureNotice] = createSignal(true);
   const restore = () => {
     setBanner(true);
     setNotice(true);
-    setUpdate(true);
+    setFailureNotice(true);
   };
 
   return (
@@ -508,7 +507,7 @@ export function StatesSection() {
       <Specimen
         title="Notice"
         source="ErrorBanner FloatingNotice"
-        note="Retry, Reload, and Dismiss play out here only and never reload the page."
+        note="Retry and Dismiss play out here only."
       >
         <ErrorBanner
           message={
@@ -558,25 +557,19 @@ export function StatesSection() {
                   "Couldn't start the terminal in a directory with a very long path",
                 )}
           </FloatingNotice>
-          <Show when={update()}>
+          <Show when={failureNotice()}>
             <FloatingNotice
-              busy={reloading()}
+              danger
               animated={false}
               action={
-                <Show when={!reloading()}>
-                  <NoticeAction onClick={() => reload(() => setUpdate(false))}>Reload</NoticeAction>
-                  <NoticeDismiss
-                    aria-label="Dismiss update notice"
-                    onClick={() => setUpdate(false)}
-                  />
-                </Show>
+                <NoticeDismiss aria-label="Dismiss error" onClick={() => setFailureNotice(false)} />
               }
             >
-              {reloading() ? "Reloading…" : "Update ready"}
+              Couldn't archive the thread
             </FloatingNotice>
           </Show>
         </div>
-        <Show when={!banner() || !notice() || !update()}>
+        <Show when={!banner() || !notice() || !failureNotice()}>
           <div class={s.row}>
             <Button variant="ghost" size="sm" onClick={restore}>
               Restore notices

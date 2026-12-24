@@ -42,6 +42,7 @@ interface TopBarProps {
   sameWorktreeThreads: readonly SidebarNode[];
   recentThreads: readonly SidebarNode[];
   hasTerminals: boolean;
+  updateDot?: "accent" | "warn" | null;
   notice?: JSX.Element;
   threadActions: ThreadActionHandlers;
   onFindInThread: () => void;
@@ -89,7 +90,11 @@ export function TopBar(props: TopBarProps) {
                 }
               >
                 <div ref={glassSheen} class={`${chrome.glass} ${chrome.joined}`} data-collapsed="">
-                  <LeftSidebarToggleButton layout={layout} open={layout.leftSidebarVisible()} />
+                  <LeftSidebarToggleButton
+                    layout={layout}
+                    open={layout.leftSidebarVisible()}
+                    updateDot={props.updateDot}
+                  />
                   <Show when={newThreadBtn.mounted()}>
                     <span
                       class={chrome.mobileSlot}

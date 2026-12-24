@@ -31,6 +31,7 @@ interface TopChromeProps {
   sameWorktreeThreads: readonly SidebarNode[];
   recentThreads: readonly SidebarNode[];
   hasTerminals: boolean;
+  updateDot?: "accent" | "warn" | null;
   onOpenQuickSwitcher: () => void;
   onOpenTerminals: (returnFocusEl: HTMLElement) => void;
   onOpenSettings: (returnFocusEl: HTMLElement) => void;
@@ -81,10 +82,16 @@ export function TopChrome(props: TopChromeProps) {
     layout.rightSidebarDockable() ? layout.toggleRightSidebar : undefined,
   );
 
+  const collapsedUpdateDot = createMemo(() => (leftCollapsed() ? (props.updateDot ?? null) : null));
+
   return (
     <div ref={layout.refs.chrome} class={styles.layer} onClick={(e) => props.onClick(e)}>
       <Unit class={styles.leftSidebarToggle} side="left" collapsed={leftCollapsed()}>
-        <LeftSidebarToggleButton layout={layout} open={!leftCollapsed()} />
+        <LeftSidebarToggleButton
+          layout={layout}
+          open={!leftCollapsed()}
+          updateDot={collapsedUpdateDot()}
+        />
       </Unit>
       <Unit class={styles.leftTools} side="left" collapsed={leftCollapsed()} solo={solo()}>
         <Button

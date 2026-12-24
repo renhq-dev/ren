@@ -1,3 +1,4 @@
+import { createMemo, Show } from "solid-js";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import SquarePen from "lucide-solid/icons/square-pen";
 import X from "lucide-solid/icons/x";
@@ -6,19 +7,42 @@ import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import { Button } from "../ui/Button";
+import styles from "./topBarControls.module.css";
 
-export function LeftSidebarToggleButton(props: { layout: ShellLayout; open: boolean }) {
+export function LeftSidebarToggleButton(props: {
+  layout: ShellLayout;
+  open: boolean;
+  updateDot?: "accent" | "warn" | null;
+}) {
+  const dot = createMemo(() => (!props.open ? (props.updateDot ?? null) : null));
+  const label = createMemo(() =>
+    props.open
+      ? "Close left sidebar"
+      : dot()
+        ? "Open left sidebar, update available"
+        : "Open left sidebar",
+  );
+  const tooltipDetail = createMemo(() => (dot() ? "Update available" : undefined));
+  const tooltipTone = createMemo(() => (dot() === "warn" ? "warn" : undefined));
+
   return (
     <Button
       icon
       size="lg"
       onClick={props.layout.toggleLeftSidebar}
-      aria-label={props.open ? "Close left sidebar" : "Open left sidebar"}
+      aria-label={label()}
       data-focus-key="left-sidebar"
       aria-expanded={props.open}
       data-tooltip="Toggle left sidebar"
+      data-tooltip-detail={tooltipDetail()}
+      data-tooltip-tone={tooltipTone()}
     >
-      <PanelLeft size={20} strokeWidth={1.75} />
+      <span class={styles.glyph} aria-hidden="true">
+        <PanelLeft size={20} strokeWidth={1.75} />
+        <Show when={dot()}>
+          {(tone) => <span class={styles.updateDot} data-tone={tone()} data-update-dot={tone()} />}
+        </Show>
+      </span>
     </Button>
   );
 }

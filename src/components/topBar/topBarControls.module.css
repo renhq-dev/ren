@@ -1,0 +1,20 @@
+.glyph {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.updateDot {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.updateDot[data-tone="warn"] {
+  background: var(--warn);
+}

@@ -15,7 +15,8 @@ import {
 import { PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
-import { isUpdateOffered, type AppUpdatesStore } from "../../lib/platform/appUpdates";
+import type { BundleManifest } from "../../lib/platform/bundleManifest";
+import type { NativeShell } from "../../lib/platform/platform";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { preloadSoon } from "../../lib/idle";
 import type { InstructionsTargetRequest } from "../../lib/settings/instructionsStore";
@@ -118,7 +119,8 @@ interface SettingsDialogProps extends AdminSettingsProps {
   hostScope: SettingsHostScope | null;
   primaryClient: RenDaemonClient | null;
   primaryConnected: boolean;
-  appUpdates: AppUpdatesStore;
+  bundleManifest: BundleManifest;
+  shell: NativeShell | null;
   onClick?: (e: MouseEvent) => void;
 }
 
@@ -247,7 +249,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const badges = createMemo<SettingsBadges>(() => {
     const schedules = schedulesStore()?.schedules() ?? [];
     return {
-      hosts: { notice: isUpdateOffered(props.appUpdates.state()) ? "Update available" : null },
       schedules: {
         live: schedules.some((schedule) => schedule.isRunning) ? "Running" : null,
       },
@@ -452,10 +453,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
                               client={props.primaryClient}
                               connected={props.primaryConnected}
                               harnessCatalog={props.primaryHarnessCatalog}
-                              appUpdates={props.appUpdates}
+                              current={props.bundleManifest}
                               entryPage={entryPageFor("general")}
                               onEntryPageShown={props.onEntryPageShown}
-                              onOpenHosts={() => requestTab("hosts")}
                               onRequestDialogClose={props.onRequestDialogClose}
                               onRegisterCloseGuard={props.onRegisterCloseGuard}
                             />
@@ -552,7 +552,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
                             <HostsSettings
                               data={props.hosts}
                               primaryClient={props.primaryClient}
-                              appUpdates={props.appUpdates}
+                              current={props.bundleManifest}
+                              shell={props.shell}
                               connected={props.primaryConnected}
                               isMobile={props.isMobile}
                               onRegisterCloseGuard={props.onRegisterCloseGuard}

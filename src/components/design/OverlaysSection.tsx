@@ -87,7 +87,6 @@ type HeaderTab = (typeof HEADER_TABS)[number]["id"];
 const TRAIL = ["Settings", "Projects", "ren"];
 
 const SETTINGS_BADGES: SettingsBadges = {
-  general: { notice: "Update available" },
   schedules: { live: "Running" },
 };
 

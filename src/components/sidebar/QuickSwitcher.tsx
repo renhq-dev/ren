@@ -19,6 +19,7 @@ import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
 import Keyboard from "lucide-solid/icons/keyboard";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import PanelRight from "lucide-solid/icons/panel-right";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
 import Search from "lucide-solid/icons/search";
 import Settings from "lucide-solid/icons/settings";
 import SquarePen from "lucide-solid/icons/square-pen";
@@ -132,6 +133,7 @@ const ACTION_ICONS: Record<QuickSwitcherAction, typeof Search> = {
   openTerminals: Terminal,
   openSchedules: CalendarClock,
   openShortcuts: Keyboard,
+  checkForUpdates: RefreshCw,
   openSettings: Settings,
 };
 

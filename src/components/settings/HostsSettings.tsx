@@ -26,7 +26,8 @@ import {
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
-import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
+import type { BundleManifest } from "../../lib/platform/bundleManifest";
+import type { NativeShell } from "../../lib/platform/platform";
 import {
   createDirtyGuard,
   useCloseGuard,
@@ -68,7 +69,8 @@ export interface HostsSettingsData {
 interface HostsSettingsProps {
   data: HostsSettingsData;
   primaryClient: RenDaemonClient | null;
-  appUpdates: AppUpdatesStore;
+  current: BundleManifest;
+  shell: NativeShell | null;
   connected: boolean;
   isMobile: boolean;
   onRegisterCloseGuard: RegisterCloseGuard;
@@ -594,7 +596,8 @@ export default function HostsSettings(props: HostsSettingsProps) {
                   host={props.data.primaryHost}
                   store={primaryStore()}
                   connected={props.connected}
-                  updates={props.appUpdates}
+                  current={props.current}
+                  shell={props.shell}
                   onDiagnostics={(text) => setPage({ kind: "diagnostics", text })}
                 />
               </section>

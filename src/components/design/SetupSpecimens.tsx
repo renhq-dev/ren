@@ -7,7 +7,6 @@ import {
   type WorktreeSetupSnapshot,
   type WorktreeSetupStore,
 } from "../../lib/locations/worktreeSetup";
-import { updateNoticeAction, updateNoticeText } from "../../lib/platform/appUpdates";
 import type { NativeShell } from "../../lib/platform/platform";
 import type { RemoteAccessAction, RemoteAccessStatus } from "../../lib/platform/remoteAccess";
 import type { RemoteAccessStore } from "../../lib/platform/remoteAccessStore";
@@ -15,16 +14,15 @@ import type { HostSetupStep } from "../../lib/threads/hostSetup";
 import { HarnessSetupView } from "../firstRun/HarnessSetup";
 import { HostSetupCardView } from "../firstRun/HostSetupCard";
 import { HarnessesOffWarningCard } from "../settings/HarnessesSettings";
-import { UpdateCallout } from "../settings/PrimaryHostCard";
 import { RemoteAccessView } from "../settings/RemoteAccessSettings";
 import { PairServerView } from "../setup/ServerSetup";
+import { SidebarUpdateCard } from "../sidebar/SidebarUpdateCard";
 import { SignInTerminalFailureCard } from "../terminals/TerminalView";
 import { WorktreeSetupBanner } from "../thread/WorktreeSetupBanner";
 import { OutOfQuotaCard } from "../timeline/OutOfQuotaCard";
 import { TimelineSignInCard } from "../timeline/TimelineMarkers";
 import { Button } from "../ui/Button";
 import { SplashErrorCard } from "../ui/SplashScreen";
-import { FloatingNotice, NoticeAction, NoticeDismiss } from "../ui/States";
 import { STRESS_PATH } from "./fixtures";
 import { Caption, Specimen, useCopy } from "./Specimen";
 import s from "./Specimen.module.css";
@@ -615,6 +613,13 @@ const MAC_SHELL: NativeShell = {
   commands: ["native_update_status", "check_native_update", "relaunch_app"],
 };
 
+const MAC_LEGACY_SHELL: NativeShell = {
+  platform: "macos",
+  home: "tauri://localhost",
+  nativeApi: 1,
+  appVersion: "0.28.3",
+};
+
 function UpdatesSpecimens() {
   const copy = useCopy();
   const [reloading, setReloading] = createSignal(false);
@@ -622,150 +627,146 @@ function UpdatesSpecimens() {
   const [relaunching, setRelaunching] = createSignal(false);
   const [installing, setInstalling] = createSignal(false);
   const hostLabel = () => copy("studio", LONG_HOST);
-  const desktopAction = updateNoticeAction("release-available", null);
-  const iosAction = updateNoticeAction("release-available", IOS_SHELL);
-  const iosNativeAction = updateNoticeAction("native-update-required", IOS_SHELL);
-  const macReadyAction = updateNoticeAction("native-update-ready", MAC_SHELL, {
-    status: "ready",
-    version: "0.29.0",
-  });
-  const readyAction = updateNoticeAction("update-ready", null);
   return (
     <Specimen
       title="Updates"
-      source="PrimaryHostCard.tsx appUpdates.ts"
-      note="Unified update copy across Settings › Hosts callouts and the floating update pill, with macOS app relaunch and iOS-safe actions."
+      source="SidebarUpdateCard.tsx appUpdates.ts"
+      note="Single update surface anchored above Usage in the left sidebar across all actionable and transient manual-check states."
       wide
     >
-      <div class={s.specimenBody} data-recovery-specimen="updates">
-        <Caption>Ready</Caption>
-        <UpdateCallout
-          as="h3"
-          notice="update-ready"
-          shell={null}
-          hostVersion="0.28.4"
-          busy={reloading()}
-          pending={reloading()}
-          onReload={() => {
-            setReloading(true);
-            void wait(900).then(() => setReloading(false));
-          }}
-        />
-        <Caption>Mac app update ready</Caption>
-        <UpdateCallout
-          as="h3"
-          notice="native-update-ready"
-          shell={MAC_SHELL}
-          nativeStatus={{ status: "ready", version: "0.29.0" }}
-          nativeVersion="0.29.0"
-          nativeBusy={relaunching()}
-          nativePending={relaunching()}
-          onRelaunch={() => {
-            setRelaunching(true);
-            void wait(900).then(() => setRelaunching(false));
-          }}
-        />
-        <Caption>Release (Mac)</Caption>
-        <UpdateCallout
-          as="h3"
-          notice="release-available"
-          shell={null}
-          currentVersion="0.28.3"
-          latestVersion="0.28.4"
-          hostLabel={hostLabel()}
-        />
-        <Caption>Release (iOS)</Caption>
-        <UpdateCallout
-          as="h3"
-          notice="release-available"
-          shell={IOS_SHELL}
-          currentVersion="0.28.3"
-          latestVersion="0.28.4"
-          hostLabel={hostLabel()}
-          busy={checking()}
-          pending={checking()}
-          onCheck={() => {
-            setChecking(true);
-            void wait(900).then(() => setChecking(false));
-          }}
-        />
-        <Caption>Native required (Mac)</Caption>
-        <UpdateCallout
-          as="h3"
-          notice="native-update-required"
-          shell={MAC_SHELL}
-          hostVersion="0.29.0"
-          nativeBusy={installing()}
-          nativePending={installing()}
-          onInstallNative={() => {
-            setInstalling(true);
-            void wait(900).then(() => setInstalling(false));
-          }}
-        />
-        <Caption>Native required (iOS)</Caption>
-        <UpdateCallout
-          as="h3"
-          notice="native-update-required"
-          shell={IOS_SHELL}
-          hostVersion="0.29.0"
-        />
-        <Caption>Floating update pills</Caption>
-        <div class={statesStyles.floatingFrame}>
-          <FloatingNotice
-            animated={false}
-            action={
-              <>
-                <NoticeAction onClick={() => {}}>{readyAction?.label}</NoticeAction>
-                <NoticeDismiss aria-label="Dismiss update notice" onClick={() => {}} />
-              </>
-            }
-          >
-            {updateNoticeText("update-ready", null, null)}
-          </FloatingNotice>
-          <FloatingNotice
-            animated={false}
-            action={
-              <>
-                <NoticeAction onClick={() => {}}>{macReadyAction?.label}</NoticeAction>
-                <NoticeDismiss aria-label="Dismiss update notice" onClick={() => {}} />
-              </>
-            }
-          >
-            {updateNoticeText("native-update-ready", MAC_SHELL, null, "0.29.0")}
-          </FloatingNotice>
-          <FloatingNotice
-            animated={false}
-            action={
-              <>
-                <NoticeAction onClick={() => {}}>{desktopAction?.label}</NoticeAction>
-                <NoticeDismiss aria-label="Dismiss update notice" onClick={() => {}} />
-              </>
-            }
-          >
-            {updateNoticeText("release-available", null, "0.28.4")}
-          </FloatingNotice>
-          <FloatingNotice
-            animated={false}
-            action={
-              <>
-                <NoticeAction onClick={() => {}}>{iosAction?.label}</NoticeAction>
-                <NoticeDismiss aria-label="Dismiss update notice" onClick={() => {}} />
-              </>
-            }
-          >
-            {updateNoticeText("release-available", IOS_SHELL, "0.28.4")}
-          </FloatingNotice>
-          <FloatingNotice
-            animated={false}
-            action={
-              <>
-                <NoticeAction onClick={() => {}}>{iosNativeAction?.label}</NoticeAction>
-                <NoticeDismiss aria-label="Dismiss update notice" onClick={() => {}} />
-              </>
-            }
-          >
-            {updateNoticeText("native-update-required", IOS_SHELL, null)}
-          </FloatingNotice>
+      <div class={statesStyles.sidebarUpdateGrid} data-recovery-specimen="updates">
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>Mac app ready</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard
+              notice="native-update-ready"
+              shell={MAC_SHELL}
+              nativeStatus={{ status: "ready", version: "0.29.0" }}
+              nativeVersion="0.29.0"
+              nativeBusy={relaunching()}
+              nativePending={relaunching()}
+              onRelaunch={() => {
+                setRelaunching(true);
+                void wait(900).then(() => setRelaunching(false));
+              }}
+              onDismiss={() => {}}
+            />
+          </div>
+        </div>
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>Host reload</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard
+              notice="update-ready"
+              shell={null}
+              hostVersion="0.28.4"
+              checking={reloading()}
+              checkPending={reloading()}
+              onReload={() => {
+                setReloading(true);
+                void wait(900).then(() => setReloading(false));
+              }}
+              onDismiss={() => {}}
+            />
+          </div>
+        </div>
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>CLI release</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard
+              notice="release-available"
+              shell={null}
+              latestVersion="0.28.4"
+              hostLabel={hostLabel()}
+              onDismiss={() => {}}
+            />
+          </div>
+        </div>
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>iOS host update</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard
+              notice="release-available"
+              shell={IOS_SHELL}
+              latestVersion="0.28.4"
+              hostLabel={hostLabel()}
+              checking={checking()}
+              checkPending={checking()}
+              onCheckAgain={() => {
+                setChecking(true);
+                void wait(900).then(() => setChecking(false));
+              }}
+              onDismiss={() => {}}
+            />
+          </div>
+        </div>
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>Mac native required</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard
+              notice="native-update-required"
+              shell={MAC_SHELL}
+              hostVersion="0.29.0"
+              nativeStatus={{ status: "idle" }}
+              nativeBusy={installing()}
+              nativePending={installing()}
+              onInstallNative={() => {
+                setInstalling(true);
+                void wait(900).then(() => setInstalling(false));
+              }}
+              onDismiss={() => {}}
+            />
+          </div>
+        </div>
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>Mac native required (legacy)</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard
+              notice="native-update-required"
+              shell={MAC_LEGACY_SHELL}
+              hostVersion="0.29.0"
+              onDismiss={() => {}}
+            />
+          </div>
+        </div>
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>iOS TestFlight required</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard
+              notice="native-update-required"
+              shell={IOS_SHELL}
+              hostVersion="0.29.0"
+              onDismiss={() => {}}
+            />
+          </div>
+        </div>
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>Manual check: Checking</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard notice={null} shell={null} feedback={{ kind: "checking" }} />
+          </div>
+        </div>
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>Manual check: Up to date</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard notice={null} shell={null} feedback={{ kind: "up-to-date" }} />
+          </div>
+        </div>
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>Manual check: Error</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard
+              notice={null}
+              shell={null}
+              feedback={{
+                kind: "error",
+                title: "Couldn't check for updates",
+                detail: copy("HTTP 502", "connect ETIMEDOUT registry.npmjs.org:443"),
+              }}
+              onRetryCheck={() => {}}
+              onDismissError={() => {}}
+            />
+          </div>
         </div>
       </div>
     </Specimen>

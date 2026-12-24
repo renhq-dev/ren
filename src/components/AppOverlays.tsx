@@ -3,7 +3,8 @@ import type { RenAgent } from "@ren/client";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { ApiKeyStore } from "../lib/usage/apiKeyStore";
 import type { AppOverlayStore } from "../lib/interaction/appOverlays";
-import type { AppUpdatesStore } from "../lib/platform/appUpdates";
+import type { BundleManifest } from "../lib/platform/bundleManifest";
+import type { NativeShell } from "../lib/platform/platform";
 import type { BootPhase } from "../lib/boot";
 import type { HarnessSubagentStore } from "../lib/threads/harnessSubagents";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
@@ -64,7 +65,9 @@ interface AppOverlaysProps {
   usage: UsageStore;
   apiKeys: Record<ApiKeyHarness, ApiKeyStore>;
   skillCache: SkillCache;
-  appUpdates: AppUpdatesStore;
+  bundleManifest: BundleManifest;
+  shell: NativeShell | null;
+  onCheckForUpdates: () => void;
   readyThread: Accessor<RenAgent | null>;
   selectedThread: Accessor<RenAgent | null>;
   overlays: AppOverlayStore;
@@ -161,6 +164,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     else if (item.action === "openSchedules") settings.openSettings("schedules");
     else if (item.action === "openShortcuts")
       settings.openSettings({ tab: "general", page: "shortcuts" });
+    else if (item.action === "checkForUpdates") props.onCheckForUpdates();
     else if (item.action === "openSettings") settings.openSettings();
     else {
       const nextId = navigation.nextAttentionThreadId();
@@ -332,7 +336,8 @@ export function AppOverlays(props: AppOverlaysProps) {
         client={settings.client()}
         connected={settings.connected()}
         onRegisterCloseGuard={settings.registerCloseGuard}
-        appUpdates={props.appUpdates}
+        bundleManifest={props.bundleManifest}
+        shell={props.shell}
         onClick={props.onDialogClick}
         schedulesForHost={settings.schedulesForHost}
         profiles={settings.profiles}

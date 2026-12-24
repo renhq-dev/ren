@@ -136,6 +136,12 @@ describe("quickSwitcher", () => {
     expect(titles(items, "gpu box")).toEqual(expect.arrayContaining(["GPU job", "ren"]));
     expect(titles(items, "git")[0]).toBe("Git changes");
     expect(titles(items, "cron")[0]).toBe("Schedules");
+    expect(titles(items, "upgrade")[0]).toBe("Check for updates");
+    expect(find(items, "action:checkForUpdates")).toMatchObject({
+      kind: "action",
+      action: "checkForUpdates",
+      title: "Check for updates",
+    });
     expect(titles(items, "unread")[0]).toContain("finished or needs input");
     expect(titles(items, "~/repo")).toContain("ren");
     expect(items.filter(defersQuickSwitcherClose).map((i) => i.key)).toEqual([

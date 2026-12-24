@@ -21,9 +21,6 @@ function setup() {
     const [hasSetupBanner, setSetupBanner] = createSignal(false);
     const [timelineNotice, setTimelineNotice] = createSignal(false);
     const [actionFailure, setActionFailure] = createSignal<string | null>(null);
-    const [updateNotice, setUpdateNotice] = createSignal<"update-ready" | null>(null);
-    const [composing, setComposing] = createSignal(false);
-    const [dictating, setDictating] = createSignal(false);
     const notices = createAppNotices({
       hasBooted,
       connState,
@@ -31,16 +28,12 @@ function setup() {
       hasSetupBanner,
       timelineNotice,
       actionFailure,
-      updateNotice,
-      composing,
-      dictating,
     });
     const shown = () => [
       ...(notices.connection.mounted() ? ["connection"] : []),
       ...(notices.offline.mounted() ? ["offline"] : []),
       ...(notices.setupBannerOpen() ? ["setup"] : []),
       ...(notices.failure.value() ? ["failure"] : []),
-      ...(notices.update.value() ? ["update"] : []),
     ];
     return {
       notices,
@@ -51,9 +44,6 @@ function setup() {
       setSetupBanner,
       setTimelineNotice,
       setActionFailure,
-      setUpdateNotice,
-      setComposing,
-      setDictating,
     };
   });
 }
@@ -61,16 +51,11 @@ function setup() {
 describe("createAppNotices", () => {
   it("shows one notice at a time, and each waits for the one above it to finish its exit", () => {
     const n = setup();
-    n.setUpdateNotice("update-ready");
-    expect(n.shown()).toEqual(["update"]);
-
     n.setActionFailure("Couldn't archive");
-    expect(n.notices.failure.value()).toBe("Couldn't archive");
-    expect(n.notices.update.exiting()).toBe(true);
-    vi.advanceTimersByTime(PRESENCE_EXIT_MS);
     expect(n.shown()).toEqual(["failure"]);
 
     n.setOfflineNotice("buildbox is offline");
+    expect(n.notices.failure.exiting()).toBe(true);
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
     expect(n.shown()).toEqual(["offline"]);
 
@@ -90,14 +75,13 @@ describe("createAppNotices", () => {
     n.setActionFailure(null);
     expect(n.shown()).toEqual(["failure"]);
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
-    expect(n.shown()).toEqual(["update"]);
+    expect(n.shown()).toEqual([]);
   });
 
   it("lets the setup banner share the screen with an offline host but not with a connection notice", () => {
     const n = setup();
     n.setSetupBanner(true);
     n.setActionFailure("Couldn't archive");
-    n.setUpdateNotice("update-ready");
     expect(n.shown()).toEqual(["setup"]);
     n.setOfflineNotice("buildbox is offline");
     expect(n.shown()).toEqual(["offline", "setup"]);
@@ -111,24 +95,13 @@ describe("createAppNotices", () => {
     expect(n.shown()).toEqual(["offline", "setup"]);
   });
 
-  it("holds failures and updates behind a timeline notice, and updates while composing or dictating", () => {
+  it("holds failures behind a timeline notice", () => {
     const n = setup();
     n.setTimelineNotice(true);
     n.setActionFailure("Couldn't archive");
-    n.setUpdateNotice("update-ready");
     expect(n.shown()).toEqual([]);
     n.setTimelineNotice(false);
     expect(n.shown()).toEqual(["failure"]);
-
-    n.setActionFailure(null);
-    n.setComposing(true);
-    vi.advanceTimersByTime(PRESENCE_EXIT_MS);
-    expect(n.shown()).toEqual([]);
-    n.setComposing(false);
-    expect(n.shown()).toEqual(["update"]);
-    n.setDictating(true);
-    vi.advanceTimersByTime(PRESENCE_EXIT_MS);
-    expect(n.shown()).toEqual([]);
   });
 
   it("waits out a short reconnect and shows nothing before the app has booted", () => {
@@ -142,7 +115,6 @@ describe("createAppNotices", () => {
     n.setHasBooted(false);
     n.setConnState("error");
     n.setActionFailure("Couldn't archive");
-    n.setUpdateNotice("update-ready");
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
     expect(n.shown()).toEqual([]);
   });

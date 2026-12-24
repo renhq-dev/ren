@@ -31,13 +31,6 @@
   inset: -8px;
 }
 
-.notice {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-}
-
 .index {
   composes: body from "../../styles/scroll.module.css";
   touch-action: pan-y;

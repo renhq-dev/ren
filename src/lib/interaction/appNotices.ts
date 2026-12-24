@@ -2,7 +2,6 @@ import { createMemo } from "solid-js";
 import type { DaemonConnState } from "../daemon/daemon";
 import { createPresence, createPresenceValue, type PresenceState } from "../motion/presence";
 import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../pending";
-import { shouldShowUpdateNotice, type AppUpdatesStore } from "../platform/appUpdates";
 
 interface AppNoticesOptions {
   hasBooted: () => boolean;
@@ -11,9 +10,6 @@ interface AppNoticesOptions {
   hasSetupBanner: () => boolean;
   timelineNotice: () => boolean;
   actionFailure: () => string | null;
-  updateNotice: AppUpdatesStore["notice"];
-  composing: () => boolean;
-  dictating: () => boolean;
 }
 
 export function createAppNotices(options: AppNoticesOptions) {
@@ -38,21 +34,8 @@ export function createAppNotices(options: AppNoticesOptions) {
 
   const wantedFailure = () => (hasBooted() && !statusHolds() ? options.actionFailure() : null);
   const failure = createPresenceValue(wantedFailure);
-  const failureHolds = () => wantedFailure() !== null || failure.value() !== null;
 
-  const update = createPresenceValue(() =>
-    shouldShowUpdateNotice({
-      notice: options.updateNotice(),
-      booted: hasBooted(),
-      otherNotice: statusHolds() || failureHolds(),
-      composing: options.composing(),
-      dictating: options.dictating(),
-    })
-      ? options.updateNotice()
-      : null,
-  );
-
-  return { reconnecting, connection, offline, setupBannerOpen, failure, update };
+  return { reconnecting, connection, offline, setupBannerOpen, failure };
 }
 
 interface InlineNoticeOptions {

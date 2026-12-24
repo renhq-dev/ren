@@ -4,7 +4,7 @@ import {
   resetRegisteredAlternateAccounts,
   setRegisteredAlternateAccounts,
 } from "../../lib/harnesses/accountRegistry";
-import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
+import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import { fetchAutoPick, type AutoPick, type AutoPluginId } from "../../lib/settings/autoModel";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
@@ -38,18 +38,12 @@ const systemStore = (
     savingPredictions: () => false,
     ...extra,
   });
-const updates = fakeStore<AppUpdatesStore>({
-  current: {
-    bundleId: "test",
-    builtAt: "2026-01-01T00:00:00.000Z",
-    minNativeApi: 1,
-    appVersion: "0.0.1",
-  },
-  shell: null,
-  state: () => "idle",
-  manualChecking: () => false,
-  lastCheckedAt: () => null,
-});
+const manifest: BundleManifest = {
+  bundleId: "test",
+  builtAt: "2026-01-01T00:00:00.000Z",
+  minNativeApi: 1,
+  appVersion: "0.0.1",
+};
 const voiceStore = fakeStore<object>({
   loaded: () => true,
   engineKnown: () => true,
@@ -76,20 +70,16 @@ afterEach(() => {
 const makeClient = () => ({ projects: { projects: () => [] } }) as unknown as RenDaemonClient;
 const [client, setClient] = createSignal(makeClient());
 const flush = () => new Promise((r) => setTimeout(r));
-const mount = (
-  catalog: readonly HarnessCatalogEntry[] = [],
-  opts: { updates?: AppUpdatesStore; onOpenHosts?: () => void } = {},
-) =>
+const mount = (catalog: readonly HarnessCatalogEntry[] = []) =>
   (view = mountSettings((onReg) => (
     <GeneralSettings
       client={client()}
       connected
-      appUpdates={opts.updates ?? updates}
+      current={manifest}
       onRegisterCloseGuard={onReg}
       harnessCatalog={catalog}
       entryPage={null}
       onEntryPageShown={() => {}}
-      onOpenHosts={opts.onOpenHosts}
       onRequestDialogClose={() => {}}
     />
   )));
@@ -155,52 +145,22 @@ describe("GeneralSettings contract", () => {
     expect(toggle).toHaveBeenCalledOnce();
   });
 
-  it("keeps About quiet when no update is offered and shows a Hosts jump link only when one is offered", () => {
-    const onOpenHosts = vi.fn();
-    for (const state of ["idle", "up-to-date", "error"] as const) {
-      const s = mount([], {
-        onOpenHosts,
-        updates: fakeStore<AppUpdatesStore>({
-          current: updates.current,
-          shell: null,
-          state: () => state,
-        }),
-      });
-      const headings = [...s.container.querySelectorAll("h3")].map((el) => el.textContent?.trim());
-      expect(headings).toContain("About");
-      expect(headings).not.toContain("Updates & about");
-      const ren = rowText(s, "ren")!;
-      expect(ren.textContent).toContain(`v${__REN_VERSION__}`);
-      expect(ren.querySelector('[role="status"]')).toBeNull();
-      expect(ren.querySelector("button")).toBeNull();
-      expect(s.container.querySelector("[data-open-hosts]")).toBeNull();
-      expect(s.container.querySelector('[aria-label="Check for updates"]')).toBeNull();
-      expect(s.container.querySelector('[aria-label="Copy ren update"]')).toBeNull();
-      expect(s.container.textContent).toContain(
-        "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
-      );
-      s.close();
-    }
-
-    for (const state of ["update-ready", "release-available", "native-update-required"] as const) {
-      onOpenHosts.mockClear();
-      const s = mount([], {
-        onOpenHosts,
-        updates: fakeStore<AppUpdatesStore>({
-          current: updates.current,
-          shell: null,
-          state: () => state,
-        }),
-      });
-      const ren = rowText(s, "ren")!;
-      expect(ren.textContent).toContain("Update available");
-      expect(ren.querySelector('[role="status"]')).toBeNull();
-      const jump = s.container.querySelector<HTMLButtonElement>("[data-open-hosts]")!;
-      expect(jump.textContent?.trim()).toBe("Hosts");
-      jump.click();
-      expect(onOpenHosts).toHaveBeenCalledOnce();
-      s.close();
-    }
+  it("keeps About strictly static with version, build tooltip, and Paseo credit and zero update UI", () => {
+    const s = mount();
+    const headings = [...s.container.querySelectorAll("h3")].map((el) => el.textContent?.trim());
+    expect(headings).toContain("About");
+    expect(headings).not.toContain("Updates & about");
+    const ren = rowText(s, "ren")!;
+    expect(ren.textContent).toContain(`v${__REN_VERSION__}`);
+    expect(ren.textContent).not.toContain("Update available");
+    expect(ren.querySelector('[role="status"]')).toBeNull();
+    expect(ren.querySelector("button")).toBeNull();
+    expect(s.container.querySelector("[data-open-hosts]")).toBeNull();
+    expect(s.container.querySelector('[aria-label="Check for updates"]')).toBeNull();
+    expect(s.container.querySelector('[aria-label="Copy ren update"]')).toBeNull();
+    expect(s.container.textContent).toContain(
+      "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
+    );
   });
 
   it("queries Auto model, tags alternate accounts, and degrades gracefully without auto RPC", async () => {

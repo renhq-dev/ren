@@ -1,11 +1,8 @@
 import { createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
-import {
-  formatBuildTooltip,
-  isUpdateOffered,
-  type AppUpdatesStore,
-} from "../../lib/platform/appUpdates";
+import { formatBuildTooltip } from "../../lib/platform/appUpdates";
+import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import { openExternalUrl } from "../../lib/links";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createAutoPick, lacksFastModel, NO_FAST_MODEL } from "../../lib/settings/autoModel";
@@ -85,11 +82,7 @@ function FeatureSwitchRow(props: {
   );
 }
 
-function RenRow(props: { updates: AppUpdatesStore; onOpenHosts?: () => void }) {
-  const offered = createMemo(() => isUpdateOffered(props.updates.state()));
-  const onOpenHosts = createMemo(() => props.onOpenHosts);
-  const showHostsJump = createMemo(() => offered() && Boolean(onOpenHosts()));
-  const { bundleId, builtAt } = props.updates.current;
+function RenRow(props: { current: BundleManifest }) {
   return (
     <div class={list.row}>
       <div class={list.body}>
@@ -97,26 +90,11 @@ function RenRow(props: { updates: AppUpdatesStore; onOpenHosts?: () => void }) {
         <span
           class={`${list.subtitle} ${styles.build}`}
           data-selectable="true"
-          data-tooltip={formatBuildTooltip(bundleId, builtAt)}
+          data-tooltip={formatBuildTooltip(props.current.bundleId, props.current.builtAt)}
         >
           {`v${__REN_VERSION__}`}
         </span>
-        <Show when={offered()}>
-          <span class={`${list.subtitle} ${styles.updateAvailable}`}>Update available</span>
-        </Show>
       </div>
-      <Show when={showHostsJump()}>
-        <Button
-          variant="ghost"
-          size="sm"
-          class={`${parts.action} ${styles.hostsLink}`}
-          data-open-hosts=""
-          onClick={() => onOpenHosts()?.()}
-        >
-          Hosts
-          <Chevron />
-        </Button>
-      </Show>
     </div>
   );
 }
@@ -144,10 +122,9 @@ function AboutRow() {
 
 interface GeneralSettingsProps extends AdminSettingsProps {
   harnessCatalog: readonly HarnessCatalogEntry[];
-  appUpdates: AppUpdatesStore;
+  current: BundleManifest;
   entryPage: GeneralEntryPage | null;
   onEntryPageShown: () => void;
-  onOpenHosts?: () => void;
   onRequestDialogClose: () => void;
 }
 
@@ -366,7 +343,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                   About
                 </SectionHeader>
                 <div class={list.groupCard}>
-                  <RenRow updates={props.appUpdates} onOpenHosts={props.onOpenHosts} />
+                  <RenRow current={props.current} />
                   <AboutRow />
                 </div>
               </div>

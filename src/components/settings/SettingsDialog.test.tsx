@@ -3,7 +3,6 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isDisabled } from "../../lib/interaction/disabled";
 import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
-import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { Profile } from "../../lib/harnesses/profiles";
@@ -261,18 +260,13 @@ async function open(
         client={settings.client()}
         connected={settings.connected()}
         onRegisterCloseGuard={settings.registerCloseGuard}
-        appUpdates={fakeStore<AppUpdatesStore>({
-          state: () => "update-ready",
-          current: {
-            bundleId: "test",
-            builtAt: "2026-01-01T00:00:00.000Z",
-            minNativeApi: 1,
-            appVersion: "0.0.1",
-          },
-          shell: null,
-          manualChecking: () => false,
-          lastCheckedAt: () => null,
-        })}
+        bundleManifest={{
+          bundleId: "test",
+          builtAt: "2026-01-01T00:00:00.000Z",
+          minNativeApi: 1,
+          appVersion: "0.0.1",
+        }}
+        shell={null}
         schedulesForHost={settings.schedulesForHost}
         apiKeys={{ antigravity: fakeStore<ApiKeyStore>({}), claude: fakeStore<ApiKeyStore>({}) }}
         profiles={settings.profiles}
@@ -594,16 +588,10 @@ describe("SettingsDialog", () => {
     expect(document.activeElement).toBe(dialog().querySelector('[data-profile-row="Builder"]'));
   });
 
-  it("jumps from Harnesses to Profiles to Instructions through their cross-links on desktop and phone", async () => {
-    for (const mobile of [false, true]) {
-      const { settings } = await open(mobile, "general");
-      await step(() => dialog().querySelector<HTMLElement>("[data-open-hosts]")!.click());
-      expect([settings.tab(), title()]).toEqual(["hosts", "Hosts"]);
-      dispose?.();
-      dispose = null;
-    }
+  it("jumps from Harnesses to Profiles to Instructions through their cross-links on desktop and phone and shows no update badge in Settings", async () => {
     for (const mobile of [false, true]) {
       const { settings } = await open(mobile, "harnesses");
+      expect(dialog().querySelector('[aria-label="Update available"]')).toBeNull();
       await step(() => button("Create a profile").click());
       expect([settings.tab(), title()]).toEqual(["profiles", "Profiles"]);
       expect(all("[data-profile-row]")).toHaveLength(2);
