@@ -58,6 +58,7 @@ import {
   createVirtualLineScroller,
   LINE_HEIGHT_PX,
   lineColumns,
+  VirtualRows,
 } from "../../lib/timeline/virtualLines";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import code from "./CodeBlock.module.css";
@@ -77,6 +78,7 @@ type LoadState =
   | { status: "failed"; cacheKey: string; reason: PreviewFailure; message: string };
 
 const CODE_PADDING_TOP_PX = 10;
+const CODE_PADDING_BOTTOM_PX = 14;
 const LINE_NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 
 export interface DirectoryListing {
@@ -154,6 +156,7 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
   const virtual = createVirtualLineScroller({
     items: shownLines,
     paddingTop: CODE_PADDING_TOP_PX,
+    paddingBottom: CODE_PADDING_BOTTOM_PX,
     lineCols: (line) => {
       let col = 0;
       for (const token of line.tokens) col = lineColumns(token.text, 4, col);
@@ -214,6 +217,25 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
     return Boolean(current && lineNumber >= current.start && lineNumber <= current.end);
   };
 
+  const renderLine = (line: PreviewLineEntry) => (
+    <div
+      class={styles.line}
+      data-line={line.lineNumber}
+      data-highlighted={isHighlighted(line.lineNumber) ? "true" : undefined}
+    >
+      <span class={styles.lineNumber} aria-hidden="true">
+        {line.lineNumber}
+      </span>
+      <span class={styles.lineText}>
+        <For each={line.tokens}>
+          {(token) =>
+            token.kind ? <span class={code[token.kind]}>{token.text}</span> : token.text
+          }
+        </For>
+      </span>
+    </div>
+  );
+
   return (
     <div class={styles.codePane}>
       <Show when={truncated()}>
@@ -236,42 +258,21 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
         data-selectable="true"
       >
         <div class={styles.code}>
-          <Show when={virtual.window()}>
+          <Show when={virtual.window()} fallback={<For each={shownLines()}>{renderLine}</For>}>
             {(win) => (
-              <div
-                class={styles.spacer}
-                style={{ height: `${win().topSpacerPx}px` }}
-                aria-hidden="true"
-              />
-            )}
-          </Show>
-          <For each={virtual.visibleItems()}>
-            {(line) => (
-              <div
-                class={styles.line}
-                data-line={line.lineNumber}
-                data-highlighted={isHighlighted(line.lineNumber) ? "true" : undefined}
-              >
-                <span class={styles.lineNumber} aria-hidden="true">
-                  {line.lineNumber}
-                </span>
-                <span class={styles.lineText}>
-                  <For each={line.tokens}>
-                    {(token) =>
-                      token.kind ? <span class={code[token.kind]}>{token.text}</span> : token.text
-                    }
-                  </For>
-                </span>
-              </div>
-            )}
-          </For>
-          <Show when={virtual.window()}>
-            {(win) => (
-              <div
-                class={styles.spacer}
-                style={{ height: `${win().bottomSpacerPx}px` }}
-                aria-hidden="true"
-              />
+              <>
+                <div
+                  class={styles.spacer}
+                  style={{ height: `${win().topSpacerPx}px` }}
+                  aria-hidden="true"
+                />
+                <VirtualRows items={virtual.visibleItems()} render={renderLine} />
+                <div
+                  class={styles.spacer}
+                  style={{ height: `${win().bottomSpacerPx}px` }}
+                  aria-hidden="true"
+                />
+              </>
             )}
           </Show>
         </div>

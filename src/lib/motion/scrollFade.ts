@@ -2,7 +2,7 @@ import { createEffect, getOwner, on, onCleanup } from "solid-js";
 
 type ScrollFadeAxis = "y" | "x";
 
-interface ScrollFadeMetrics {
+export interface ScrollFadeMetrics {
   scrollPos: number;
   scrollSize: number;
   clientSize: number;
@@ -19,6 +19,7 @@ interface ScrollFadeOptions {
   size?: number;
   contentEl?: HTMLElement | null;
   observeMutations?: boolean;
+  readMetrics?: () => ScrollFadeMetrics | null;
 }
 
 export const SCROLL_FADE_SM = 16;
@@ -190,12 +191,13 @@ export function attachScrollFade(
 ): ScrollFadeHandle {
   const axis: ScrollFadeAxis = options.axis ?? "y";
   const maxFadePx = options.size ?? SCROLL_FADE_MD;
+  const { readMetrics } = options;
   let last: ScrollFadeState | null = null;
   return observeScroll(el, {
     contentEl: options.contentEl,
     mutations: options.observeMutations ?? true,
     update: () => {
-      const next = computeScrollFade(readAxisMetrics(el, axis), maxFadePx);
+      const next = computeScrollFade(readMetrics?.() ?? readAxisMetrics(el, axis), maxFadePx);
       if (
         last &&
         last.active === next.active &&

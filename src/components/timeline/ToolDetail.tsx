@@ -17,7 +17,7 @@ const SIGNS: Record<Exclude<DiffLine["kind"], "gap">, string> = {
   note: "",
 };
 
-function DiffRow(props: { line: DiffLine }) {
+export function DiffRow(props: { line: DiffLine }) {
   return (
     <div class={styles.line} data-kind={props.line.kind}>
       {props.line.kind === "gap"

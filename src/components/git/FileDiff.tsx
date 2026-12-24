@@ -12,13 +12,15 @@ import {
   DIFF_META_HEIGHT_PX,
   LINE_HEIGHT_PX,
   lineColumns,
+  VirtualRows,
 } from "../../lib/timeline/virtualLines";
-import { DiffLines } from "../timeline/ToolDetail";
+import { DiffLines, DiffRow } from "../timeline/ToolDetail";
 import { DiffCounts } from "../ui/DiffCounts";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import styles from "./FileDiff.module.css";
 
 const DIFF_PADDING_TOP_PX = 8;
+const DIFF_PADDING_BOTTOM_PX = 12;
 
 interface FileDiffProps {
   path: string | null;
@@ -50,6 +52,7 @@ export function FileDiff(props: FileDiffProps) {
   const virtual = createVirtualLineScroller({
     items: lines,
     paddingTop: DIFF_PADDING_TOP_PX,
+    paddingBottom: DIFF_PADDING_BOTTOM_PX,
     rowHeight: (line) =>
       line.kind === "gap" || line.kind === "note" ? DIFF_META_HEIGHT_PX : LINE_HEIGHT_PX,
     lineCols: (line) =>
@@ -147,9 +150,11 @@ export function FileDiff(props: FileDiffProps) {
                     style={{ height: `${win().topSpacerPx}px` }}
                     aria-hidden="true"
                   />
-                  <div class={styles.rows}>
-                    <DiffLines lines={virtual.visibleItems()} />
-                  </div>
+                  <VirtualRows
+                    class={styles.rows}
+                    items={virtual.visibleItems()}
+                    render={(line) => <DiffRow line={line} />}
+                  />
                   <div
                     class={styles.spacer}
                     style={{ height: `${win().bottomSpacerPx}px` }}

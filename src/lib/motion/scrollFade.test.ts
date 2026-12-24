@@ -235,4 +235,76 @@ describe("scrollFade math & attachments", () => {
     dispose();
     expect(frame.attrs.size).toBe(0);
   });
+
+  it("uses readMetrics without reading DOM geometry when present and falls back to DOM metrics when null", () => {
+    const { flush } = stubFrames();
+    const { el, attrs, styleProps } = createFakeEl({
+      scrollTop: 0,
+      scrollHeight: 2000,
+      clientHeight: 400,
+    });
+    let domReads = 0;
+    const realMetrics = { scrollTop: 0, scrollHeight: 2000, clientHeight: 400 };
+    Object.defineProperties(el, {
+      scrollTop: {
+        get: () => {
+          domReads++;
+          return realMetrics.scrollTop;
+        },
+        set: (v: number) => {
+          realMetrics.scrollTop = v;
+        },
+      },
+      scrollHeight: {
+        get: () => {
+          domReads++;
+          return realMetrics.scrollHeight;
+        },
+      },
+      clientHeight: {
+        get: () => {
+          domReads++;
+          return realMetrics.clientHeight;
+        },
+      },
+    });
+
+    const ref = createFakeEl({ scrollTop: 0, scrollHeight: 2000, clientHeight: 400 });
+    let virtual: { scrollPos: number; scrollSize: number; clientSize: number } | null = {
+      scrollPos: 0,
+      scrollSize: 2000,
+      clientSize: 400,
+    };
+
+    const handle = attachScrollFade(el as unknown as HTMLElement, {
+      observeMutations: false,
+      readMetrics: () => virtual,
+    });
+    const refHandle = attachScrollFade(ref.el as unknown as HTMLElement, {
+      observeMutations: false,
+    });
+
+    for (const pos of [0, 800, 1600]) {
+      virtual = { scrollPos: pos, scrollSize: 2000, clientSize: 400 };
+      ref.el.scrollTop = pos;
+      el.dispatch("scroll");
+      ref.el.dispatch("scroll");
+      flush();
+      expect(domReads).toBe(0);
+      expect(attrs.get("data-scroll-fade")).toBe(ref.attrs.get("data-scroll-fade"));
+      expect(styleProps.get("mask-image")).toBe(ref.styleProps.get("mask-image"));
+    }
+
+    virtual = null;
+    realMetrics.scrollTop = 500;
+    realMetrics.scrollHeight = 1200;
+    realMetrics.clientHeight = 400;
+    el.dispatch("scroll");
+    flush();
+    expect(domReads).toBeGreaterThan(0);
+    expect(attrs.get("data-scroll-fade")).toBe("y");
+
+    handle.stop();
+    refHandle.stop();
+  });
 });
