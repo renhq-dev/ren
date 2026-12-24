@@ -207,7 +207,7 @@ describe("GitDialog on a phone", () => {
 
   it("returns focus to the file a phone stepped to when it steps back, auto-expanding collapsed folders", async () => {
     const { view } = await open(true, { start: { tab: "commits", sha: MIXED.sha, path: null } });
-    const supportingSrc = control('[data-key="folder:supporting:src"]');
+    const supportingSrc = control('[data-key="d:supporting:src"]');
     supportingSrc.click();
     expect(supportingSrc.getAttribute("aria-expanded")).toBe("false");
 
@@ -243,9 +243,9 @@ describe("GitDialog on a phone", () => {
         '[aria-label^="Files in commit"] [role="treeitem"], [aria-label^="Files in commit"] [role="option"]',
       ).map((el) => el.dataset.key);
     expect(rowKeys()).toEqual([
-      "folder:core:src",
+      "d:core:src",
       "src/core.ts",
-      "folder:supporting:src",
+      "d:supporting:src",
       "src/core.test.ts",
       "AGENTS.md",
     ]);
@@ -261,7 +261,7 @@ describe("GitDialog on a phone", () => {
     const viewButton = control('[aria-label="View files: Tree · Smart"]');
     viewButton.click();
     menuOption("Path").click();
-    expect(rowKeys()).toEqual(["folder:src", "src/core.test.ts", "src/core.ts", "AGENTS.md"]);
+    expect(rowKeys()).toEqual(["d:path:src", "src/core.test.ts", "src/core.ts", "AGENTS.md"]);
 
     control('[aria-label="View files: Tree · Path"]').click();
     menuOption("List").click();

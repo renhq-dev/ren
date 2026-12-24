@@ -1,6 +1,12 @@
 import { createSignal, type Accessor } from "solid-js";
 import { browserStorage, readStoredItem, writeStoredItem } from "../platform/browserStorage";
-import { compareDiffPaths, type DiffOrderFile, type OrderedDiffFiles } from "./diffOrder";
+import {
+  classifyDiffFile,
+  compareDiffPaths,
+  type DiffOrderFile,
+  type DiffOrderMode,
+  type OrderedDiffFiles,
+} from "./diffOrder";
 
 export const DIFF_LAYOUT_STORAGE_KEY = "ren.gitDiffLayout.v1";
 
@@ -86,8 +92,21 @@ function splitNormalizedPath(rawPath: string): { dirs: string[]; name: string } 
   return { dirs: parts.slice(0, -1), name: parts[parts.length - 1] };
 }
 
-function folderKey(scope: string, dirPath: string): string {
-  return scope ? `folder:${scope}:${dirPath}` : `folder:${dirPath}`;
+export function folderNodeKey(scope: string, dirPath: string): string {
+  return `d:${scope}:${dirPath}`;
+}
+
+export function fileNodeKey(filePath: string): string {
+  return `f:${filePath}`;
+}
+
+export function resolveTreeScope<T extends DiffOrderFile>(
+  ordered: OrderedDiffFiles<T>,
+  orderMode: DiffOrderMode,
+): string {
+  if (orderMode === "path") return "path";
+  const first = ordered.files[0];
+  return first ? classifyDiffFile(first) : "core";
 }
 
 function compactDir<T extends FileTreeFile>(
@@ -103,13 +122,13 @@ function compactDir<T extends FileTreeFile>(
     segments.push(onlyChild.segment);
     current = onlyChild;
   }
-  const key = folderKey(scope, current.path);
+  const key = folderNodeKey(scope, current.path);
   const childDirs = [...current.dirs.values()]
     .sort((a, b) => compareDiffPaths(a.segment, b.segment))
     .map((child) => compactDir(child, scope, depth + 1, key));
   const childFiles: FileTreeFileNode<T>[] = current.files.map(({ file, name }) => ({
     kind: "file",
-    key: file.path,
+    key: fileNodeKey(file.path),
     path: file.path,
     name,
     depth: depth + 1,
@@ -162,7 +181,7 @@ export function buildFileTree<T extends FileTreeFile>(
     .map((dir) => compactDir(dir, scope, 0, null));
   const rootFiles: FileTreeFileNode<T>[] = root.files.map(({ file, name }) => ({
     kind: "file",
-    key: file.path,
+    key: fileNodeKey(file.path),
     path: file.path,
     name,
     depth: 0,
@@ -189,6 +208,7 @@ export function collectTreeFiles<T extends FileTreeFile>(
 export function orderFilesForLayout<T extends DiffOrderFile>(
   ordered: OrderedDiffFiles<T>,
   layout: DiffLayoutMode,
+  orderMode: DiffOrderMode = "smart",
 ): readonly T[] {
   if (layout === "list") return ordered.files;
   if (ordered.grouped) {
@@ -196,12 +216,32 @@ export function orderFilesForLayout<T extends DiffOrderFile>(
       collectTreeFiles(buildFileTree(group.files, group.id)),
     );
   }
-  return collectTreeFiles(buildFileTree(ordered.files));
+  return collectTreeFiles(buildFileTree(ordered.files, resolveTreeScope(ordered, orderMode)));
+}
+
+export function treeStructureSignature<T extends DiffOrderFile>(
+  ordered: OrderedDiffFiles<T>,
+  orderMode: DiffOrderMode,
+): string {
+  const parts: string[] = [];
+  const visit = (nodes: readonly FileTreeNode<T>[]) => {
+    for (const node of nodes) {
+      parts.push(`${node.parentKey ?? ""}\0${node.key}`);
+      if (node.kind === "folder") visit(node.children);
+    }
+  };
+  if (ordered.grouped) {
+    for (const group of ordered.groups) visit(buildFileTree(group.files, group.id));
+  } else {
+    visit(buildFileTree(ordered.files, resolveTreeScope(ordered, orderMode)));
+  }
+  return parts.join("\n");
 }
 
 export interface TreeNavItem {
   kind: "folder" | "file";
   key: string;
+  path?: string;
   parentKey: string | null;
   collapsed?: boolean;
   firstChildKey?: string | null;
@@ -228,6 +268,7 @@ export function flattenVisibleNavItems<T extends FileTreeFile>(
         items.push({
           kind: "file",
           key: node.key,
+          path: node.path,
           parentKey: node.parentKey,
         });
       }
@@ -269,7 +310,8 @@ export function resolveTreeTabbableKey(
 ): string | null {
   if (items.length === 0) return null;
   if (focusedKey && items.some((item) => item.key === focusedKey)) return focusedKey;
-  if (selectedPath && items.some((item) => item.key === selectedPath)) return selectedPath;
+  const selectedKey = selectedPath ? fileNodeKey(selectedPath) : null;
+  if (selectedKey && items.some((item) => item.key === selectedKey)) return selectedKey;
   for (let i = ancestorsOfSelected.length - 1; i >= 0; i--) {
     const key = ancestorsOfSelected[i];
     if (items.some((item) => item.key === key)) return key;
@@ -339,10 +381,11 @@ export function treeKeyIntent(
 export function ancestorKeysForOrdered<T extends DiffOrderFile>(
   ordered: OrderedDiffFiles<T>,
   targetPath: string,
+  orderMode: DiffOrderMode = "smart",
 ): readonly string[] {
   const trees = ordered.grouped
     ? ordered.groups.map((group) => buildFileTree(group.files, group.id))
-    : [buildFileTree(ordered.files)];
+    : [buildFileTree(ordered.files, resolveTreeScope(ordered, orderMode))];
   return ancestorFolderKeys(trees, targetPath);
 }
 

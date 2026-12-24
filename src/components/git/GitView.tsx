@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, on, Show, untrack, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, on, Show, type Accessor } from "solid-js";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
@@ -6,7 +6,10 @@ import {
   ancestorKeysForOrdered,
   createTreeCollapseState,
   diffLayoutMode,
+  fileNodeKey,
   orderFilesForLayout,
+  resolveTreeScope,
+  treeStructureSignature,
 } from "../../lib/git/fileTree";
 import {
   emptyChangesLabel,
@@ -66,7 +69,7 @@ function createChangesState(props: GitViewProps) {
     { source: { hostId: null, cwd: null, baseRef: null }, files: [] },
   );
   const ordered = createMemo(() => orderDiffFiles(shown().files, { mode: diffOrderMode() }));
-  const files = createMemo(() => orderFilesForLayout(ordered(), diffLayoutMode()));
+  const files = createMemo(() => orderFilesForLayout(ordered(), diffLayoutMode(), diffOrderMode()));
   let shownMode: DiffMode | null = null;
   const path = createMemo<string | null>((prev) => {
     if (!active()) {
@@ -88,12 +91,16 @@ function createChangesState(props: GitViewProps) {
   const collapse = createTreeCollapseState(
     () => `${shown().source.hostId ?? ""}\0${shown().source.cwd ?? ""}\0${props.diff.mode()}`,
   );
+  const activeAncestors = createMemo(() => {
+    const nextPath = path();
+    if (!nextPath || diffLayoutMode() !== "tree") return "";
+    return ancestorKeysForOrdered(ordered(), nextPath, diffOrderMode()).join("\0");
+  });
   createEffect(
-    on([path, diffLayoutMode, diffOrderMode], ([nextPath, layout, order], prev) => {
-      if (!nextPath || layout !== "tree") return;
-      if (prev && prev[0] === nextPath && prev[1] === layout && prev[2] === order) return;
-      const ancestors = ancestorKeysForOrdered(untrack(ordered), nextPath);
-      if (ancestors.length > 0) collapse.expandMany(ancestors);
+    on([path, diffLayoutMode, activeAncestors], ([nextPath, layout, ancestorsStr], prev) => {
+      if (!nextPath || layout !== "tree" || !ancestorsStr) return;
+      if (prev && prev[0] === nextPath && prev[1] === layout && prev[2] === ancestorsStr) return;
+      collapse.expandMany(ancestorsStr.split("\0"));
     }),
   );
   const file = createMemo(() => files().find((entry) => entry.path === path()) ?? null);
@@ -171,8 +178,18 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
     return { label: "Files", count: String(ordered.files.length) };
   });
   const orderResetKey = createMemo(() => props.diff.mode());
-  const focusPreserveKey = createMemo(() => `${grouped()}:${diffLayoutMode()}:${diffOrderMode()}`);
+  const structureKey = createMemo(() =>
+    isTree() ? treeStructureSignature(props.state.ordered(), diffOrderMode()) : "",
+  );
+  const focusPreserveKey = createMemo(
+    () => `${grouped()}:${diffLayoutMode()}:${diffOrderMode()}:${structureKey()}`,
+  );
   const revealKey = createMemo(() => `${diffOrderMode()}:${diffLayoutMode()}`);
+  createEffect(
+    on([() => props.state.path(), diffLayoutMode], ([next, layout]) => {
+      if (layout === "tree") setFocusedKey(next ? fileNodeKey(next) : null);
+    }),
+  );
   const toDisplay = (entry: LocationDiffFile): FileTreeFileDisplay => ({
     path: entry.path,
     oldPath: entry.oldPath,
@@ -190,7 +207,12 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
         files: group.files.map(toDisplay),
       }));
     }
-    return [{ id: "", files: ordered.files.map(toDisplay) }];
+    return [
+      {
+        id: resolveTreeScope(ordered, diffOrderMode()),
+        files: ordered.files.map(toDisplay),
+      },
+    ];
   });
   createListFocusPreserve(() => listEl, focusPreserveKey);
   revealSelected(

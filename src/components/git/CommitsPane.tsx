@@ -15,6 +15,9 @@ import {
   ancestorKeysForOrdered,
   createTreeCollapseState,
   diffLayoutMode,
+  fileNodeKey,
+  resolveTreeScope,
+  treeStructureSignature,
 } from "../../lib/git/fileTree";
 import { formatFileCount, gitBack, gitDepth, summarizeDiffFiles } from "../../lib/git/locationDiff";
 import {
@@ -85,12 +88,16 @@ export function createCommitsState(props: GitViewProps) {
   );
   const collapse = createTreeCollapseState(() => commit()?.sha ?? "");
   const path = createMemo(() => selection().path);
+  const activeAncestors = createMemo(() => {
+    const nextPath = path();
+    if (!nextPath || diffLayoutMode() !== "tree") return "";
+    return ancestorKeysForOrdered(ordered(), nextPath, diffOrderMode()).join("\0");
+  });
   createEffect(
-    on([path, diffLayoutMode, diffOrderMode], ([nextPath, layout, order], prev) => {
-      if (!nextPath || layout !== "tree") return;
-      if (prev && prev[0] === nextPath && prev[1] === layout && prev[2] === order) return;
-      const ancestors = ancestorKeysForOrdered(untrack(ordered), nextPath);
-      if (ancestors.length > 0) collapse.expandMany(ancestors);
+    on([path, diffLayoutMode, activeAncestors], ([nextPath, layout, ancestorsStr], prev) => {
+      if (!nextPath || layout !== "tree" || !ancestorsStr) return;
+      if (prev && prev[0] === nextPath && prev[1] === layout && prev[2] === ancestorsStr) return;
+      collapse.expandMany(ancestorsStr.split("\0"));
     }),
   );
   const files = () => selection().files;
@@ -505,7 +512,12 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
   const isMobile = createMemo(() => props.isMobile);
   const isTree = createMemo(() => diffLayoutMode() === "tree");
   const grouped = createMemo(() => props.state.ordered().grouped);
-  const focusPreserveKey = createMemo(() => `${grouped()}:${diffLayoutMode()}:${diffOrderMode()}`);
+  const structureKey = createMemo(() =>
+    isTree() ? treeStructureSignature(props.state.ordered(), diffOrderMode()) : "",
+  );
+  const focusPreserveKey = createMemo(
+    () => `${grouped()}:${diffLayoutMode()}:${diffOrderMode()}:${structureKey()}`,
+  );
   createListFocusPreserve(() => filesEl, focusPreserveKey);
   const rovingKey = createMemo(() => {
     const files = props.state.files();
@@ -527,7 +539,12 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
         files: group.files.map(toDisplay),
       }));
     }
-    return [{ id: "", files: ordered.files.map(toDisplay) }];
+    return [
+      {
+        id: resolveTreeScope(ordered, diffOrderMode()),
+        files: ordered.files.map(toDisplay),
+      },
+    ];
   });
 
   createEffect(
@@ -547,7 +564,7 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
       (next) => {
         if (next !== null) {
           setOpened(next);
-          setFocusedKey(next);
+          setFocusedKey(fileNodeKey(next));
         }
       },
     ),
@@ -629,7 +646,7 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
           onExpandFolder={props.state.collapse.expand}
           onCollapseFolder={props.state.collapse.collapse}
           selectedPath={null}
-          focusedKey={focusedKey() ?? rovingKey()}
+          focusedKey={focusedKey() ?? (rovingKey() ? fileNodeKey(rovingKey()!) : null)}
           onFocusKey={setFocusedKey}
           onSelectFile={(next) => props.state.pickFile(next)}
           isMobile={isMobile()}

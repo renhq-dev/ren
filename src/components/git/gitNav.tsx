@@ -300,7 +300,7 @@ export function createListFocusPreserve(
   list: () => HTMLElement | undefined,
   trigger: () => unknown,
 ) {
-  let focusedKey: string | null = null;
+  let focused: { key: string; kind: "file" | "folder" } | null = null;
   const rowSelector = '[role="option"][data-key], [role="treeitem"][data-key]';
   const tabbableSelector = '[role="option"][tabindex="0"], [role="treeitem"][tabindex="0"]';
 
@@ -314,7 +314,9 @@ export function createListFocusPreserve(
           container && active instanceof HTMLElement && container.contains(active)
             ? active.closest<HTMLElement>(rowSelector)
             : null;
-        focusedKey = row?.dataset.key ?? null;
+        focused = row?.dataset.key
+          ? { key: row.dataset.key, kind: row.dataset.rowKind === "folder" ? "folder" : "file" }
+          : null;
       },
       { defer: true },
     ),
@@ -324,18 +326,21 @@ export function createListFocusPreserve(
     on(
       trigger,
       () => {
-        const key = focusedKey;
-        focusedKey = null;
-        if (!key) return;
+        const saved = focused;
+        focused = null;
+        if (!saved) return;
         const container = list();
         if (!container) return;
         const active = document.activeElement;
         if (active && active !== document.body && container.contains(active)) return;
-        const escaped = CSS.escape(key);
+        const escaped = CSS.escape(saved.key);
+        const matchSelector =
+          saved.kind === "folder"
+            ? `[role="treeitem"][data-row-kind="folder"][data-key="${escaped}"]`
+            : `[role="option"][data-key="${escaped}"], [role="treeitem"][data-row-kind="file"][data-key="${escaped}"]`;
         const target =
-          container.querySelector<HTMLElement>(
-            `[role="option"][data-key="${escaped}"], [role="treeitem"][data-key="${escaped}"]`,
-          ) ?? container.querySelector<HTMLElement>(tabbableSelector);
+          container.querySelector<HTMLElement>(matchSelector) ??
+          container.querySelector<HTMLElement>(tabbableSelector);
         target?.focus({ preventScroll: true });
       },
       { defer: true },
@@ -383,7 +388,11 @@ export function createRailReturn(depth: () => number, level = 0) {
       if (next !== level || prev === undefined || prev <= level || !list) return;
       list.scrollTop = top;
       if (key === null) return;
-      const row = list.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+      const escaped = CSS.escape(key);
+      const row =
+        list.querySelector<HTMLElement>(`[data-row-kind="file"][data-key="${escaped}"]`) ??
+        list.querySelector<HTMLElement>(`[role="option"][data-key="${escaped}"]`) ??
+        list.querySelector<HTMLElement>(`[data-key="${escaped}"]`);
       if (!row) return;
       row.focus({ preventScroll: true });
       if (!isRowVisibleInList(list, row)) scrollRowIntoView(list, row, "auto");

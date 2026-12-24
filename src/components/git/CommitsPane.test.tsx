@@ -181,8 +181,8 @@ describe("CommitsPane", () => {
     expect(host.querySelector("[data-crumb-back]")).toBeNull();
   });
 
-  it("drills a phone from the list to the commit's tree to one file and preserves collapsed folders", () => {
-    const { view } = open([OWN, BASE], true);
+  it("drills a phone from the list to the commit's tree to one file and preserves collapsed folders on return", () => {
+    const { view, setView } = open([OWN, BASE], true);
     expect(shown(host.querySelector('[aria-label="Commits"]'))).toBe(true);
 
     commitRow(OWN).click();
@@ -192,7 +192,7 @@ describe("CommitsPane", () => {
     expect(host.querySelector(`[aria-label="Copy commit SHA ${OWN.shortSha}"]`)).not.toBeNull();
 
     const docsFolder = () =>
-      overview()!.querySelector<HTMLElement>('[data-key="folder:supporting:docs"]')!;
+      overview()!.querySelector<HTMLElement>('[data-key="d:supporting:docs"]')!;
     docsFolder().click();
     expect(docsFolder().getAttribute("aria-expanded")).toBe("false");
     expect(docsFolder().textContent).toBe("docs1");
@@ -201,6 +201,14 @@ describe("CommitsPane", () => {
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "src/lib/one.ts" });
     expect(shown(overview())).toBe(false);
     expect(host.querySelector("h3[data-tooltip]")?.textContent).toBe("src/lib/");
+
+    setView({ tab: "commits", sha: OWN.sha, path: null });
+    expect(shown(overview())).toBe(true);
+    expect(docsFolder().getAttribute("aria-expanded")).toBe("false");
+    expect(docsFolder().textContent).toBe("docs1");
+    expect(document.activeElement).toBe(
+      overview()!.querySelector<HTMLElement>('[data-key="src/lib/one.ts"]'),
+    );
   });
 
   it("renders Tree + Smart by default, switches Order and Layout via View popover, and aligns GitStepper", () => {
@@ -213,9 +221,9 @@ describe("CommitsPane", () => {
 
     expect(fileGroups().map((g) => g.getAttribute("aria-label"))).toEqual(["Core", "Supporting"]);
     expect(rowKeys()).toEqual([
-      "folder:core:src/lib",
+      "d:core:src/lib",
       "src/lib/one.ts",
-      "folder:supporting:docs",
+      "d:supporting:docs",
       "docs/guide.md",
       "README.md",
     ]);
@@ -232,9 +240,9 @@ describe("CommitsPane", () => {
     expect(viewTrigger.getAttribute("aria-label")).toBe("View files: Tree · Path");
     expect(fileGroups()).toHaveLength(0);
     expect(rowKeys()).toEqual([
-      "folder:docs",
+      "d:path:docs",
       "docs/guide.md",
-      "folder:src/lib",
+      "d:path:src/lib",
       "src/lib/one.ts",
       "README.md",
     ]);

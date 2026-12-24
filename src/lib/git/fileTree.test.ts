@@ -9,13 +9,17 @@ import {
   createTreeCollapseState,
   DIFF_LAYOUT_STORAGE_KEY,
   diffLayoutMode,
+  fileNodeKey,
   flattenVisibleNavItems,
+  folderNodeKey,
   orderFilesForLayout,
   readDiffLayoutMode,
+  resolveTreeScope,
   resolveTreeTabbableKey,
   setDiffLayoutMode,
   syncDiffLayoutMode,
   treeKeyIntent,
+  treeStructureSignature,
   writeDiffLayoutMode,
   type FileTreeFolderNode,
   type FileTreeNode,
@@ -68,7 +72,7 @@ describe("buildFileTree", () => {
     const src = tree[0] as FileTreeFolderNode<(typeof files)[number]>;
     expect(src).toMatchObject({
       kind: "folder",
-      key: "folder:src",
+      key: "d::src",
       path: "src",
       prefix: "",
       name: "src",
@@ -88,7 +92,7 @@ describe("buildFileTree", () => {
       prefix: "",
       name: "components",
       depth: 1,
-      parentKey: "folder:src",
+      parentKey: "d::src",
       fileCount: 4,
     });
     const git = components.children[0] as FileTreeFolderNode<(typeof files)[number]>;
@@ -150,15 +154,43 @@ describe("buildFileTree", () => {
     const gitUtils = src.children[1] as FileTreeFolderNode<(typeof files)[number]>;
     expect(gitUtils.children[0]).toMatchObject({
       kind: "file",
-      key: "src/git-utils/b.ts",
+      key: "f:src/git-utils/b.ts",
+      path: "src/git-utils/b.ts",
       file: { path: "src/git-utils/b.ts", oldPath: "src/git-utils/old-b.ts" },
     });
     const git = src.children[0] as FileTreeFolderNode<(typeof files)[number]>;
     expect(git.children[0]).toMatchObject({
       kind: "file",
-      key: "./src/git/a.ts",
+      key: "f:./src/git/a.ts",
+      path: "./src/git/a.ts",
       name: "a.ts",
     });
+  });
+
+  it("uses disjoint keys for folders and files even when a filename looks like a folder key", () => {
+    const files = [{ path: "src/a.ts" }, { path: "d:core:src" }, { path: "folder:src" }];
+    const tree = buildFileTree(files, "core");
+    expect(tree.map((n) => n.key)).toEqual([
+      folderNodeKey("core", "src"),
+      fileNodeKey("d:core:src"),
+      fileNodeKey("folder:src"),
+    ]);
+    expect(new Set(tree.map((n) => n.key)).size).toBe(3);
+  });
+
+  it("keeps Smart scope stable when ungrouped and changes treeStructureSignature on directory split", () => {
+    const onlyCore = orderDiffFiles([{ path: "src/lib/a.ts" }, { path: "src/lib/b.ts" }], {
+      mode: "smart",
+    });
+    const splitCore = orderDiffFiles(
+      [{ path: "src/lib/a.ts" }, { path: "src/lib/b.ts" }, { path: "src/c.ts" }],
+      { mode: "smart" },
+    );
+    expect(resolveTreeScope(onlyCore, "smart")).toBe("core");
+    expect(resolveTreeScope(onlyCore, "path")).toBe("path");
+    expect(treeStructureSignature(onlyCore, "smart")).not.toBe(
+      treeStructureSignature(splitCore, "smart"),
+    );
   });
 
   it("scopes folder keys per Smart bucket and orders files consistently for Tree vs List", () => {
@@ -171,8 +203,8 @@ describe("buildFileTree", () => {
     const smart = orderDiffFiles(sample, { mode: "smart" });
     const coreTree = buildFileTree(smart.groups[0].files, smart.groups[0].id);
     const supportingTree = buildFileTree(smart.groups[1].files, smart.groups[1].id);
-    expect(coreTree[0].key).toBe("folder:core:src/lib/git");
-    expect(supportingTree[1].key).toBe("folder:supporting:src/lib/git");
+    expect(coreTree[0].key).toBe("d:core:src/lib/git");
+    expect(supportingTree[1].key).toBe("d:supporting:src/lib/git");
     expect(coreTree[0].key).not.toBe(supportingTree[1].key);
 
     expect(orderFilesForLayout(smart, "tree").map((f) => f.path)).toEqual([
@@ -210,48 +242,48 @@ describe("tree visibility, ancestors, and tabbable resolution", () => {
   it("hides descendants of collapsed folders and resolves ancestor keys", () => {
     const allVisible = flattenVisibleNavItems([tree], new Set());
     expect(allVisible.map((item) => item.key)).toEqual([
-      "folder:src/components",
-      "folder:src/components/git",
-      "src/components/git/GitView.tsx",
-      "folder:src/components/ui",
-      "src/components/ui/Button.tsx",
-      "README.md",
+      "d::src/components",
+      "d::src/components/git",
+      "f:src/components/git/GitView.tsx",
+      "d::src/components/ui",
+      "f:src/components/ui/Button.tsx",
+      "f:README.md",
     ]);
 
-    const collapsed = new Set(["folder:src/components/git"]);
+    const collapsed = new Set(["d::src/components/git"]);
     const partial = flattenVisibleNavItems([tree], collapsed);
     expect(partial.map((item) => item.key)).toEqual([
-      "folder:src/components",
-      "folder:src/components/git",
-      "folder:src/components/ui",
-      "src/components/ui/Button.tsx",
-      "README.md",
+      "d::src/components",
+      "d::src/components/git",
+      "d::src/components/ui",
+      "f:src/components/ui/Button.tsx",
+      "f:README.md",
     ]);
 
     const ancestors = ancestorFolderKeys([tree], "src/components/git/GitView.tsx");
-    expect(ancestors).toEqual(["folder:src/components", "folder:src/components/git"]);
+    expect(ancestors).toEqual(["d::src/components", "d::src/components/git"]);
 
     expect(resolveTreeTabbableKey(partial, null, "src/components/git/GitView.tsx", ancestors)).toBe(
-      "folder:src/components/git",
+      "d::src/components/git",
     );
     expect(
       resolveTreeTabbableKey(
-        flattenVisibleNavItems([tree], new Set(["folder:src/components"])),
+        flattenVisibleNavItems([tree], new Set(["d::src/components"])),
         null,
         "src/components/git/GitView.tsx",
         ancestors,
       ),
-    ).toBe("folder:src/components");
+    ).toBe("d::src/components");
     expect(
-      resolveTreeTabbableKey(allVisible, "README.md", "src/components/ui/Button.tsx", []),
-    ).toBe("README.md");
+      resolveTreeTabbableKey(allVisible, "f:README.md", "src/components/ui/Button.tsx", []),
+    ).toBe("f:README.md");
   });
 
   it("finds ancestors across grouped Smart ordered files", () => {
     const ordered = orderDiffFiles(sample, { mode: "smart" });
     expect(ancestorKeysForOrdered(ordered, "src/components/git/GitView.tsx")).toEqual([
-      "folder:core:src/components",
-      "folder:core:src/components/git",
+      "d:core:src/components",
+      "d:core:src/components/git",
     ]);
     expect(ancestorKeysForOrdered(ordered, "README.md")).toEqual([]);
   });

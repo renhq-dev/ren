@@ -130,9 +130,9 @@ describe("GitView changes pane", () => {
     expect(
       [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')].map((el) => el.dataset.key),
     ).toEqual([
-      "folder:core:src/lib/git",
+      "d:core:src/lib/git",
       "src/lib/git/locationDiff.ts",
-      "folder:supporting:src/lib/git",
+      "d:supporting:src/lib/git",
       "src/lib/git/locationDiff.test.ts",
       "AGENTS.md",
       "pnpm-lock.yaml",
@@ -188,7 +188,7 @@ describe("GitView changes pane", () => {
         ),
       ].map((el) => el.dataset.key),
     ).toEqual([
-      "folder:src/lib/git",
+      "d:path:src/lib/git",
       "src/lib/git/locationDiff.test.ts",
       "src/lib/git/locationDiff.ts",
       "AGENTS.md",
@@ -226,7 +226,7 @@ describe("GitView changes pane", () => {
       fixtureFile("README.md"),
     ];
     const { setView } = mount(files, null);
-    const folder = () => host.querySelector<HTMLElement>('[data-key="folder:core:src/lib/git"]')!;
+    const folder = () => host.querySelector<HTMLElement>('[data-key="d:core:src/lib/git"]')!;
 
     expect(folder().getAttribute("aria-expanded")).toBe("true");
     expect(folder().textContent).toBe("src/lib/git");
@@ -250,7 +250,7 @@ describe("GitView changes pane", () => {
       fixtureFile("README.md"),
     ];
     const { setView } = mount(files, null, true);
-    const folder = () => host.querySelector<HTMLElement>('[data-key="folder:core:src/lib/git"]')!;
+    const folder = () => host.querySelector<HTMLElement>('[data-key="d:core:src/lib/git"]')!;
     folder().click();
     expect(folder().getAttribute("aria-expanded")).toBe("false");
     expect(folder().textContent).toBe("src/lib/git2");
@@ -292,9 +292,9 @@ describe("GitView changes pane", () => {
     const tree = host.querySelector<HTMLElement>('[role="tree"][aria-label="Changed files"]')!;
     const rows = () => [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')];
     expect(rows().map((r) => r.dataset.key)).toEqual([
-      "folder:core:src",
+      "d:core:src",
       "src/a.ts",
-      "folder:supporting:src",
+      "d:supporting:src",
       "src/a.test.ts",
       "AGENTS.md",
     ]);
@@ -411,5 +411,91 @@ describe("GitView changes pane", () => {
     expect(document.activeElement).toBe(row("src/b.ts"));
     setDiffLayoutMode("tree");
     expect(document.activeElement).toBe(row("src/b.ts"));
+  });
+
+  it("preserves focus across live directory splits, keeps collapse stable on Smart regroup, syncs tab stop from List, uses mobile roving tabindex, and avoids folder-key collisions", () => {
+    const [uncommitted, setUncommitted] = createSignal<readonly LocationDiffFile[]>([
+      fixtureFile("src/lib/a.ts"),
+      fixtureFile("src/lib/b.ts"),
+      fixtureFile("README.md"),
+    ]);
+    const [view, setView] = createSignal<ChangesView>({ tab: "changes", path: null, sha: null });
+    const baseDiff = fixtureDiff({ uncommitted: [], branch: [], baseRef: null });
+    const liveDiff = {
+      ...baseDiff,
+      files: uncommitted,
+      uncommitted: { ...baseDiff.uncommitted, files: uncommitted },
+    };
+    dispose = render(
+      () => (
+        <GitView
+          view={view()}
+          diff={liveDiff}
+          history={fixtureHistory([])}
+          branch="feature"
+          ahead={0}
+          behind={0}
+          isMobile={false}
+          stageRef={() => {}}
+          onViewChange={setView}
+          onClose={() => {}}
+        />
+      ),
+      host,
+    );
+
+    const row = (key: string) =>
+      host.querySelector<HTMLElement>(`[aria-label="Changed files"] [data-key="${key}"]`)!;
+
+    row("src/lib/b.ts").click();
+    row("src/lib/b.ts").focus();
+    expect(document.activeElement).toBe(row("src/lib/b.ts"));
+
+    setUncommitted([
+      fixtureFile("src/lib/a.ts"),
+      fixtureFile("src/lib/b.ts"),
+      fixtureFile("src/c.ts"),
+      fixtureFile("README.md"),
+    ]);
+    expect(document.activeElement).toBe(row("src/lib/b.ts"));
+
+    row("d:core:src").click();
+    expect(row("d:core:src").getAttribute("aria-expanded")).toBe("false");
+    setUncommitted([
+      fixtureFile("src/lib/a.ts"),
+      fixtureFile("src/lib/b.ts"),
+      fixtureFile("src/c.ts"),
+    ]);
+    expect(row("d:core:src").getAttribute("aria-expanded")).toBe("false");
+    row("d:core:src").click();
+    expect(row("d:core:src").getAttribute("aria-expanded")).toBe("true");
+
+    row("src/lib/a.ts").click();
+    const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    trigger.click();
+    menuOption("List").click();
+    row("src/lib/b.ts").click();
+    trigger.click();
+    menuOption("Tree").click();
+    const tabbable = [
+      ...host.querySelectorAll<HTMLElement>(
+        '[role="tree"][aria-label="Changed files"] [role="treeitem"]',
+      ),
+    ].filter((el) => el.tabIndex === 0);
+    expect(tabbable.map((el) => el.dataset.key)).toEqual(["src/lib/b.ts"]);
+
+    setUncommitted([fixtureFile("src/a.ts"), fixtureFile("d:core:src")]);
+    expect(host.querySelector('[data-row-kind="folder"][data-key="d:core:src"]')).not.toBeNull();
+    expect(host.querySelector('[data-row-kind="file"][data-key="d:core:src"]')).not.toBeNull();
+    expect(host.querySelector('[data-row-kind="file"][data-key="src/a.ts"]')).not.toBeNull();
+
+    unmount();
+    mount([fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("README.md")], null, true);
+    const mobileTabbable = [
+      ...host.querySelectorAll<HTMLElement>(
+        '[role="tree"][aria-label="Changed files"] [role="treeitem"]',
+      ),
+    ].filter((el) => el.tabIndex === 0);
+    expect(mobileTabbable).toHaveLength(1);
   });
 });

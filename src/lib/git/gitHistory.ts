@@ -257,7 +257,7 @@ export function resolveCommitSelection(
     commit = commits.find((entry) => entry.isOnBase === false) ?? commits[0] ?? null;
   const orderOptions = typeof order === "string" ? { mode: order } : order;
   const ordered = commit ? orderDiffFiles(commit.files, orderOptions) : null;
-  const files = ordered ? orderFilesForLayout(ordered, layout) : [];
+  const files = ordered ? orderFilesForLayout(ordered, layout, orderOptions.mode) : [];
   const single = files.length === 1;
   const picked = files.find((file) => file.path === view.path)?.path ?? null;
   const path = picked ?? (single && !isMobile ? files[0].path : null);

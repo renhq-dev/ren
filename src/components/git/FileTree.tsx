@@ -79,7 +79,7 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
   const onFocusKey = createMemo(() => props.onFocusKey);
   const onToggleFolder = createMemo(() => props.onToggleFolder);
   const isCollapsed = createMemo(() => props.collapsed.has(nodeKey()));
-  const tabbable = createMemo(() => props.isMobile || nodeKey() === props.tabbableKey);
+  const tabbable = createMemo(() => nodeKey() === props.tabbableKey);
   const countLabel = createMemo(() => formatGitCount(props.node.fileCount));
   const toggle = () => {
     const key = nodeKey();
@@ -97,6 +97,8 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
         aria-level={props.node.depth + 1}
         tabIndex={tabbable() ? 0 : -1}
         data-key={nodeKey()}
+        data-tree-key={nodeKey()}
+        data-row-kind="folder"
         data-git-row=""
         class={`${split.railRow} ${styles.folderRow}`}
         onFocus={focus}
@@ -149,7 +151,7 @@ function TreeFileRow<T extends FileTreeFileDisplay>(props: {
   const onFocusKey = createMemo(() => props.onFocusKey);
   const onSelectFile = createMemo(() => props.onSelectFile);
   const selected = createMemo(() => !props.isMobile && nodePath() === props.selectedPath);
-  const tabbable = createMemo(() => props.isMobile || nodeKey() === props.tabbableKey);
+  const tabbable = createMemo(() => nodeKey() === props.tabbableKey);
   const hasCounts = createMemo(() => file().additions > 0 || file().deletions > 0);
   const tooltip = createMemo(() =>
     file().oldPath ? `${file().oldPath} → ${nodePath()}` : nodePath(),
@@ -172,7 +174,9 @@ function TreeFileRow<T extends FileTreeFileDisplay>(props: {
       aria-selected={selected()}
       aria-level={props.node.depth + 1}
       tabIndex={tabbable() ? 0 : -1}
-      data-key={nodeKey()}
+      data-key={nodePath()}
+      data-tree-key={nodeKey()}
+      data-row-kind="file"
       data-git-row=""
       class={rowClass()}
       data-tooltip={tooltip()}
@@ -267,17 +271,17 @@ export function FileTree<T extends FileTreeFileDisplay>(props: FileTreeProps<T>)
   const onSelectFile = createMemo(() => props.onSelectFile);
   const scrollContainer = createMemo(() => props.scrollContainer);
 
-  const focusRow = (key: string, kind: "folder" | "file", followSelect: boolean) => {
-    onFocusKey()(key);
+  const focusRow = (item: { key: string; kind: "folder" | "file"; path?: string }) => {
+    onFocusKey()(item.key);
     const el = treeEl?.querySelector<HTMLElement>(
-      `[role="treeitem"][data-key="${CSS.escape(key)}"]`,
+      `[role="treeitem"][data-tree-key="${CSS.escape(item.key)}"]`,
     );
     if (!el) return;
     el.focus({ preventScroll: true });
     const scroller = scrollContainer()();
     if (scroller) scrollRowIntoView(scroller, el, "auto");
-    if (followSelect && follow() && kind === "file" && key !== selectedPath()) {
-      onSelectFile()(key);
+    if (follow() && item.kind === "file" && item.path && item.path !== selectedPath()) {
+      onSelectFile()(item.path);
     }
   };
 
@@ -288,9 +292,11 @@ export function FileTree<T extends FileTreeFileDisplay>(props: FileTreeProps<T>)
     const active = document.activeElement;
     const activeRow =
       active instanceof HTMLElement && container.contains(active)
-        ? active.closest<HTMLElement>('[role="treeitem"][data-key]')
+        ? active.closest<HTMLElement>('[role="treeitem"][data-tree-key]')
         : null;
-    let current = activeRow ? items.findIndex((item) => item.key === activeRow.dataset.key) : -1;
+    let current = activeRow
+      ? items.findIndex((item) => item.key === activeRow.dataset.treeKey)
+      : -1;
     if (current < 0 && active === container) {
       const targetKey = tabbableKey();
       current = targetKey ? items.findIndex((item) => item.key === targetKey) : -1;
@@ -318,16 +324,17 @@ export function FileTree<T extends FileTreeFileDisplay>(props: FileTreeProps<T>)
       return;
     }
     if (intent.kind === "drill") {
-      onSelectFile()(intent.key);
+      const target = items.find((item) => item.key === intent.key);
+      if (target?.path) onSelectFile()(target.path);
       return;
     }
     if (intent.kind === "move") {
       const target = items[intent.index];
-      if (target) focusRow(target.key, target.kind, true);
+      if (target) focusRow(target);
       return;
     }
     const target = items.find((item) => item.key === intent.key);
-    if (target) focusRow(target.key, target.kind, true);
+    if (target) focusRow(target);
   };
 
   return (
