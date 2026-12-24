@@ -621,8 +621,8 @@ describe("subscribeMainCheckoutAutoUpdate", () => {
     h.emitState("imported", "idle", main);
     expect(h.afterAgentIdle).toHaveBeenCalledTimes(2);
 
-    h.emitState("aborted", "closed", main);
-    expect(h.afterAgentIdle).toHaveBeenCalledTimes(3);
+    h.emitState("stored-closed", "closed", main);
+    expect(h.afterAgentIdle).toHaveBeenCalledTimes(2);
   });
 
   it("seeds replayed states without firing spurious triggers on subscribe", () => {

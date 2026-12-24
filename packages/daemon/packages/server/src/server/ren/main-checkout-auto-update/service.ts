@@ -370,9 +370,7 @@ export function subscribeMainCheckoutAutoUpdate(
       if (replaying) return;
       const wasActive = previous ? isActiveLifecycle(previous.lifecycle) : false;
       const becameIdle = lifecycle === "idle" && previous?.lifecycle !== "idle";
-      const endedUnseen =
-        previous === undefined && (lifecycle === "closed" || lifecycle === "error");
-      if (wasActive || becameIdle || endedUnseen) {
+      if (wasActive || becameIdle) {
         trigger(previous && wasActive ? previous.cwd : cwd);
       }
     },
