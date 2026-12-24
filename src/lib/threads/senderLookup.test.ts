@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSenderLookup, createSenderModel, type SenderLookupClient } from "./senderLookup";
 
@@ -139,6 +139,28 @@ describe("createSenderLookup", () => {
     });
     expect(after.fetchAgent).toHaveBeenCalledTimes(1);
   });
+
+  it("indexes a threads snapshot once across repeated lookups", () => {
+    const lookup = createSenderLookup();
+    const { api } = client(async () => null);
+    let idReads = 0;
+    const makeThread = (id: string) => ({
+      get id() {
+        idReads += 1;
+        return id;
+      },
+      title: `Thread ${id}`,
+      model: "gpt-5.5",
+      provider: "codex",
+    });
+    const snapshot = [makeThread("a"), makeThread("b"), makeThread("c"), makeThread("d")];
+    expect(lookup.peek(api, "d", snapshot)?.title).toBe("Thread d");
+    expect(idReads).toBe(4);
+    expect(lookup.peek(api, "a", snapshot)?.title).toBe("Thread a");
+    expect(lookup.peek(api, "c", snapshot)?.title).toBe("Thread c");
+    expect(lookup.peek(api, "missing", snapshot)).toBeUndefined();
+    expect(idReads).toBe(4);
+  });
 });
 
 describe("createSenderModel", () => {
@@ -217,5 +239,128 @@ describe("createSenderModel", () => {
     await vi.waitFor(() => expect(fetchAgent).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     expect(model()).toBeNull();
+  });
+
+  it("isolates unrelated thread updates while propagating live sender updates", () => {
+    const lookup = createSenderLookup();
+    const peekSpy = vi.spyOn(lookup, "peek");
+    const { fetchAgent, api } = client(async () => null);
+    const other = { id: "other", title: "Other", model: "gpt-5.5", provider: "codex" };
+    const [threads, setThreads] = createSignal<typeof LIVE>([LIVE[0], other]);
+    let observerRuns = 0;
+    const model = createRoot((d) => {
+      dispose = d;
+      const result = createSenderModel(
+        () => api,
+        () => "live",
+        threads,
+        lookup,
+      );
+      createEffect(() => {
+        result();
+        observerRuns += 1;
+      });
+      return result;
+    });
+    expect(model()).toEqual({
+      title: "Live sender",
+      model: "claude-opus-5-5",
+      provider: "claude",
+    });
+    expect(observerRuns).toBe(1);
+    const peeksAfterMount = peekSpy.mock.calls.length;
+
+    setThreads([LIVE[0], { ...other, title: "Other renamed" }]);
+    setThreads([{ ...other, title: "Other reordered" }, LIVE[0]]);
+    setThreads([{ ...LIVE[0] }, { id: "third", title: "Third", model: "o4", provider: "codex" }]);
+    expect(peekSpy).toHaveBeenCalledTimes(peeksAfterMount);
+    expect(observerRuns).toBe(1);
+
+    setThreads([{ ...LIVE[0], title: "Renamed live" }, other]);
+    expect(model()).toEqual({
+      title: "Renamed live",
+      model: "claude-opus-5-5",
+      provider: "claude",
+    });
+    expect(observerRuns).toBe(2);
+
+    setThreads([{ ...LIVE[0], title: "Renamed live", model: "gpt-5.5", provider: "codex" }, other]);
+    expect(model()).toEqual({
+      title: "Renamed live",
+      model: "gpt-5.5",
+      provider: "codex",
+    });
+    expect(observerRuns).toBe(3);
+
+    setThreads([other]);
+    expect(model()).toEqual({
+      title: "Renamed live",
+      model: "gpt-5.5",
+      provider: "codex",
+    });
+    expect(observerRuns).toBe(3);
+    expect(fetchAgent).not.toHaveBeenCalled();
+  });
+
+  it("ignores unrelated thread updates for an archived sender and switches to live when it appears", async () => {
+    const lookup = createSenderLookup();
+    const peekSpy = vi.spyOn(lookup, "peek");
+    const { fetchAgent, api } = client(async () => archived("gpt-5.5", "Archived"));
+    const other = { id: "other", title: "Other", model: "claude-opus-5-5", provider: "claude" };
+    const [threads, setThreads] = createSignal<typeof LIVE>([other]);
+    let observerRuns = 0;
+    const model = createRoot((d) => {
+      dispose = d;
+      const result = createSenderModel(
+        () => api,
+        () => "gone",
+        threads,
+        lookup,
+      );
+      createEffect(() => {
+        result();
+        observerRuns += 1;
+      });
+      return result;
+    });
+    await vi.waitFor(() =>
+      expect(model()).toEqual({ title: "Archived", model: "gpt-5.5", provider: "codex" }),
+    );
+    const peeksAfterResolve = peekSpy.mock.calls.length;
+    const runsAfterResolve = observerRuns;
+
+    setThreads([{ ...other, title: "Other updated" }]);
+    setThreads([other, { id: "third", title: "Third", model: "o4", provider: "codex" }]);
+    setThreads([]);
+    expect(peekSpy).toHaveBeenCalledTimes(peeksAfterResolve);
+    expect(observerRuns).toBe(runsAfterResolve);
+    expect(fetchAgent).toHaveBeenCalledTimes(1);
+
+    setThreads([{ id: "gone", title: "Back live", model: "claude-opus-5-5", provider: "claude" }]);
+    expect(model()).toEqual({
+      title: "Back live",
+      model: "claude-opus-5-5",
+      provider: "claude",
+    });
+    expect(observerRuns).toBe(runsAfterResolve + 1);
+    expect(fetchAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it("tracks distinct live senders that share identical metadata", () => {
+    const { fetchAgent, api } = client(async () => null);
+    const first = { id: "first", title: "Bot", model: "gpt-5.5", provider: "codex" };
+    const second = { id: "second", title: "Bot", model: "gpt-5.5", provider: "codex" };
+    const [id, setId] = createSignal<string | null>("first");
+    const [threads, setThreads] = createSignal<typeof LIVE>([first, second]);
+    const model = createRoot((d) => {
+      dispose = d;
+      return createSenderModel(() => api, id, threads, createSenderLookup());
+    });
+    expect(model()).toEqual({ title: "Bot", model: "gpt-5.5", provider: "codex" });
+    setId("second");
+    expect(model()).toEqual({ title: "Bot", model: "gpt-5.5", provider: "codex" });
+    setThreads([first]);
+    expect(model()).toEqual({ title: "Bot", model: "gpt-5.5", provider: "codex" });
+    expect(fetchAgent).not.toHaveBeenCalled();
   });
 });

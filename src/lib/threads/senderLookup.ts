@@ -12,12 +12,47 @@ export type SenderLookupClient = Pick<RenDaemonClient, "fetchAgent">;
 
 type LiveThread = Pick<RenAgent, "id" | "title" | "model" | "provider">;
 
+const EMPTY_THREADS: readonly LiveThread[] = [];
+const threadIndexes = new WeakMap<readonly LiveThread[], Map<string, LiveThread>>();
+
+function findLiveThread(threads: readonly LiveThread[], senderId: string): LiveThread | undefined {
+  if (threads.length === 0) return undefined;
+  if (threads.length === 1) return threads[0].id === senderId ? threads[0] : undefined;
+  let byId = threadIndexes.get(threads);
+  if (!byId) {
+    byId = new Map();
+    for (const thread of threads) {
+      const id = thread.id;
+      if (!byId.has(id)) byId.set(id, thread);
+    }
+    threadIndexes.set(threads, byId);
+  }
+  return byId.get(senderId);
+}
+
 function toSenderModel(thread: Pick<RenAgent, "title" | "model" | "provider">): SenderModel {
   return {
     title: thread.title?.trim() || undefined,
     model: thread.model ?? undefined,
     provider: thread.provider || undefined,
   };
+}
+
+function sameSenderModel(a: SenderModel | null, b: SenderModel | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.title === b.title && a.model === b.model && a.provider === b.provider;
+}
+
+function sameLiveThread(a: LiveThread | undefined, b: LiveThread | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    (a.title?.trim() || undefined) === (b.title?.trim() || undefined) &&
+    (a.model ?? undefined) === (b.model ?? undefined) &&
+    (a.provider || undefined) === (b.provider || undefined)
+  );
 }
 
 export function createSenderLookup() {
@@ -40,7 +75,7 @@ export function createSenderLookup() {
     senderId: string,
     threads: readonly LiveThread[],
   ): SenderModel | null | undefined => {
-    const live = threads.find((thread) => thread.id === senderId);
+    const live = findLiveThread(threads, senderId);
     if (live) {
       const model = toSenderModel(live);
       if (client) scoped(resolved, client).set(senderId, model);
@@ -97,16 +132,27 @@ export function createSenderModel(
   lookup = senderLookup,
 ): Accessor<SenderModel | null> {
   const [tick, setTick] = createSignal(0);
+  const liveThread = createMemo(
+    () => {
+      const id = senderId();
+      return id ? findLiveThread(threads(), id) : undefined;
+    },
+    undefined,
+    { equals: sameLiveThread },
+  );
   createEffect(() => {
     lookup.generation();
     const id = senderId();
     const current = client();
-    if (!id || !current || lookup.peek(current, id, threads()) !== undefined) return;
+    if (!id || !current) return;
+    const live = liveThread();
+    const liveThreads = live ? [live] : EMPTY_THREADS;
+    if (lookup.peek(current, id, liveThreads) !== undefined) return;
     let active = true;
     onCleanup(() => {
       active = false;
     });
-    void lookup.resolve(current, id, threads()).then(() => {
+    void lookup.resolve(current, id, liveThreads).then(() => {
       if (active) setTick((n) => n + 1);
     });
   });
@@ -114,13 +160,12 @@ export function createSenderModel(
     () => {
       tick();
       const id = senderId();
-      const found = id ? lookup.peek(client(), id, threads()) : null;
+      if (!id) return null;
+      const live = liveThread();
+      const found = lookup.peek(client(), id, live ? [live] : EMPTY_THREADS);
       return found && (found.model || found.provider) ? found : null;
     },
     null,
-    {
-      equals: (a, b) =>
-        a?.title === b?.title && a?.model === b?.model && a?.provider === b?.provider,
-    },
+    { equals: sameSenderModel },
   );
 }
