@@ -47,6 +47,7 @@ import {
   formatTurnFailureDiagnostic,
   parseTurnFailure,
 } from "../../lib/usage/turnFailure";
+import { DiagnosticBlock } from "../ui/Callout";
 import { provideContextMenu } from "../ui/ContextMenu";
 import { ThreadLink } from "../ui/ThreadLink";
 import { CodeBlock } from "./CodeBlock";
@@ -374,9 +375,9 @@ function AssistantMessageRow(props: {
 
 function ErrorBox(props: { text: string | undefined }) {
   return (
-    <div class={`${styles.row} ${styles.errorBox}`} data-selectable="true">
+    <DiagnosticBlock tone="danger" class={styles.row}>
       {props.text}
-    </div>
+    </DiagnosticBlock>
   );
 }
 

@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ErrorBanner } from "./States";
+import { ErrorBanner, NoticeDismiss } from "./States";
 
 let dispose: (() => void) | null = null;
 afterEach(() => {
@@ -97,5 +97,19 @@ describe("ErrorBanner", () => {
       document.body,
     );
     expect(buttons().map((button) => button.textContent)).toEqual(["Retry"]);
+  });
+
+  it("keeps NoticeDismiss tooltip reachable while disabled and blocks clicks via BaseButton", () => {
+    const onClick = vi.fn();
+    dispose = render(
+      () => <NoticeDismiss aria-label="Dismiss error" disabled onClick={onClick} />,
+      document.body,
+    );
+    const dismiss = document.querySelector<HTMLButtonElement>("button")!;
+    expect(dismiss.disabled).toBe(false);
+    expect(dismiss.getAttribute("aria-disabled")).toBe("true");
+    expect(dismiss.getAttribute("data-tooltip")).toBe("Dismiss");
+    dismiss.click();
+    expect(onClick).not.toHaveBeenCalled();
   });
 });

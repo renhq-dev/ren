@@ -13,8 +13,12 @@ import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import { LiveDot } from "../ui/LiveDot";
+import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "./WorktreeSetupBanner.module.css";
+
+const setupDotTone = (status: string): StatusDotTone =>
+  status === "failed" ? "danger" : "neutral";
 
 interface WorktreeSetupBannerProps {
   setup: WorktreeSetupStore;
@@ -48,7 +52,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
             {command().status === "running" ? (
               <LiveDot label="Running" />
             ) : (
-              <span class={styles.dot} data-status={command().status} />
+              <StatusDot tone={setupDotTone(command().status)} data-status={command().status} />
             )}
           </span>
           <div class={styles.commandHeader}>
@@ -232,7 +236,12 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                     <span class={styles.glyph} aria-hidden="true">
                       <Show
                         when={state().status === "running" || setup.starting()}
-                        fallback={<span class={styles.dot} data-status={state().status} />}
+                        fallback={
+                          <StatusDot
+                            tone={setupDotTone(state().status)}
+                            data-status={state().status}
+                          />
+                        }
                       >
                         <LiveDot />
                       </Show>

@@ -27,19 +27,13 @@
 }
 
 .dot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
   margin-left: var(--space-1);
-  border-radius: var(--radius-full);
-  background: var(--danger);
   opacity: 0;
   transition: opacity var(--dur-fade) var(--ease-exit);
 }
 
 .row[data-phase="recording"] .dot {
   opacity: 1;
-  animation: dictationPulse 1.4s ease-in-out infinite;
 }
 
 .meter {
@@ -110,20 +104,10 @@
   color: var(--text-muted);
 }
 
-@keyframes dictationPulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .row {
     transform: none;
     transition: opacity var(--dur-fade) var(--ease-exit);
-  }
-
-  .row[data-phase="recording"] .dot {
-    animation: none;
   }
 
   .wave i {

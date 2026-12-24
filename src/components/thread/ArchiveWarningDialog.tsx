@@ -15,6 +15,7 @@ import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { Button } from "../ui/Button";
+import { Callout } from "../ui/Callout";
 import { Dialog } from "../ui/Dialog";
 import { DialogFooter } from "../ui/DialogFooter";
 import { DialogHeader } from "../ui/DialogHeader";
@@ -160,9 +161,11 @@ function ArchiveWarningPanel(props: {
                         </span>
                       )}
                     </Show>
-                    <ul class={styles.lines}>
-                      <For each={group.lines}>{(line) => <WarningLine line={line} />}</For>
-                    </ul>
+                    <Callout variant="filled" tone="danger" class={styles.linesCallout}>
+                      <ul class={styles.lines}>
+                        <For each={group.lines}>{(line) => <WarningLine line={line} />}</For>
+                      </ul>
+                    </Callout>
                   </li>
                 )}
               </For>
@@ -170,10 +173,13 @@ function ArchiveWarningPanel(props: {
           }
         >
           {(left) => (
-            <div class={styles.notice} role="status">
-              <span class={styles.noticeIcon} aria-hidden="true">
-                <TriangleExclamationPoint size={13} strokeWidth={1.85} />
-              </span>
+            <Callout
+              variant="filled"
+              tone="warn"
+              role="status"
+              class={styles.notice}
+              icon={<TriangleExclamationPoint size={13} strokeWidth={1.85} aria-hidden="true" />}
+            >
               <div class={styles.noticeText}>
                 <span>{LEFT_BEHIND}</span>
                 <span class={styles.noticePath} data-selectable="true">
@@ -181,7 +187,7 @@ function ArchiveWarningPanel(props: {
                 </span>
                 <span class={styles.noticeReason}>{left().reason}</span>
               </div>
-            </div>
+            </Callout>
           )}
         </Show>
         <ErrorBanner class={styles.error} message={error()} onDismiss={() => setError(null)} />

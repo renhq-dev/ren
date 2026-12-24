@@ -21,6 +21,7 @@ import {
   type TabsRole,
 } from "../../lib/interaction/tabs";
 import { BaseButton } from "./BaseButton";
+import { StatusDot } from "./StatusDot";
 import styles from "./Tabs.module.css";
 
 export interface TabItem<T extends string> {
@@ -257,7 +258,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
                 )}
               </Show>
               <Show when={item().dot}>
-                <span class={styles.dot} aria-hidden="true" />
+                <StatusDot size="sm" tone="accent" />
               </Show>
             </BaseButton>
           );

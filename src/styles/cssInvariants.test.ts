@@ -1156,7 +1156,6 @@ const GLASS_WITHOUT_ON_GLASS_ALLOWLIST = new Set([
 
 const ACCENT_MIX_BG_ALLOWLIST = new Set([
   "src/components/composer/Composer.module.css .inputLayered::selection",
-  "src/components/composer/ComposerTransferBar.module.css .bar",
   'src/components/composer/OptionsPicker.module.css button.active[aria-expanded="true"]:not(:disabled, [aria-disabled="true"])',
   'src/components/composer/OptionsPicker.module.css button.active:hover:not(:disabled, [aria-disabled="true"])',
   'src/components/composer/OptionsPicker.module.css button.active:active:not(:disabled, [aria-disabled="true"])',
@@ -1166,6 +1165,31 @@ const ACCENT_MIX_BG_ALLOWLIST = new Set([
   "src/components/timeline/VisualFrame.module.css .badge",
   "src/components/ui/SlashToken.module.css .slash",
   "src/styles/base.css ::highlight(ren-search)",
+]);
+
+const SIGNAL_MIX_BG_ALLOWLIST = new Set([
+  'src/components/composer/PermissionsPicker.module.css button.unresolved[aria-expanded="true"]:not(:disabled, [aria-disabled="true"])',
+  'src/components/composer/PermissionsPicker.module.css button.unresolved:hover:not(:disabled, [aria-disabled="true"])',
+  'src/components/composer/PermissionsPicker.module.css button.unresolved:active:not(:disabled, [aria-disabled="true"])',
+  'src/components/sidebar/SidebarUpdateCard.module.css .card[data-tone="warn"]',
+  'src/components/sidebar/SidebarUpdateCard.module.css .card[data-tone="danger"]',
+  'src/components/ui/FormControls.module.css .input[aria-invalid="true"]:focus-visible, .textareaFrame:has([aria-invalid="true"]):focus-within',
+]);
+
+const STATIC_DOT_EXEMPT_FILES = new Set([
+  "src/components/ui/StatusDot.module.css",
+  "src/components/ui/LiveDot.module.css",
+  "src/components/ui/HostGlyph.module.css",
+]);
+
+const STATIC_DOT_ALLOWLIST = new Set([
+  "src/components/design/FoundationsSection.module.css .dot",
+  "src/components/design/MotionSection.module.css .state::before",
+  "src/components/design/TimelineSection.module.css .stillDot",
+  "src/components/settings/ReorderRow.module.css .dropLine::before",
+  "src/components/sidebar/ThreadList.module.css .folderDropLine::before",
+  "src/components/sidebar/UsageMenu.module.css .dropLine::before",
+  'src/components/ui/ChoiceRow.module.css .indicator[type="radio"]:checked::before',
 ]);
 
 const RADIUS_FULL_BADGE_ALLOWLIST = new Set([
@@ -1232,7 +1256,6 @@ const UNLAYERED_UI_FILES_ALLOWLIST = new Set([
   "src/components/ui/StateGlyph.module.css",
   "src/components/ui/SubagentStatusIcon.module.css",
   "src/components/ui/TargetLabel.module.css",
-  "src/components/ui/TerminalDot.module.css",
   "src/components/ui/TerminalGlyph.module.css",
   "src/components/ui/TooltipHost.module.css",
 ]);
@@ -1260,8 +1283,6 @@ const UNPAIRED_DISABLED_ALLOWLIST = new Set([
   "src/components/ui/FileActions.module.css .pathButton:active:not(:disabled)",
   "src/components/ui/InlineLink.module.css .action:disabled",
   "src/components/ui/MenuRows.module.css .back:active:not(:disabled)",
-  "src/components/ui/States.module.css .noticeDismiss:active:not(:disabled)",
-  "src/components/ui/States.module.css .banner > .noticeDismiss:active:not(:disabled)",
   "src/components/ui/Switch.module.css .switch:disabled",
   'src/components/ui/Switch.module.css .switch:hover:not(:disabled, [aria-checked="true"])',
   'src/components/ui/Switch.module.css .switch:hover:not(:disabled, [aria-checked="true"]) .thumb',
@@ -1812,6 +1833,65 @@ function findPillDriftOffenders(
   };
 }
 
+function findSignalMixBgOffenders(
+  rules: readonly Rule[],
+  allowlist: ReadonlySet<string>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const used = new Set<string>();
+  const SIGNAL_MIX_RE = /color-mix\(\s*in\s+srgb\s*,\s*var\(--(?:warn|danger)\)/i;
+
+  for (const r of rules) {
+    if (r.file === TOKENS) continue;
+    for (const [property, value] of r.entries) {
+      if (
+        (property === "background" || property === "background-color") &&
+        SIGNAL_MIX_RE.test(value)
+      ) {
+        const key = label(r);
+        if (allowlist.has(key)) used.add(key);
+        else offenders.push(`${key} ${property}: ${value}`);
+      }
+    }
+  }
+
+  return {
+    offenders,
+    stale: [...allowlist].filter((entry) => !used.has(entry)),
+  };
+}
+
+function findStaticStatusDotOffenders(
+  rules: readonly Rule[],
+  allowlist: ReadonlySet<string>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const used = new Set<string>();
+  const parsePx = (value: string | undefined): number | null => {
+    const match = value?.match(/^(\d+(?:\.\d+)?)px$/);
+    return match ? Number(match[1]) : null;
+  };
+
+  for (const r of rules) {
+    if (STATIC_DOT_EXEMPT_FILES.has(r.file)) continue;
+    const radius = r.decls.get("border-radius");
+    if (radius !== "var(--radius-full)" && radius !== "50%" && radius !== "9999px") continue;
+    const w = parsePx(r.decls.get("width"));
+    const h = parsePx(r.decls.get("height"));
+    if (w === null || h === null || w !== h) continue;
+    if (w > 10 || (w > 8 && !/(?:dot|notice)/i.test(r.selector))) continue;
+    if (r.decls.has("padding") || r.decls.has("font-size")) continue;
+    const key = label(r);
+    if (allowlist.has(key)) used.add(key);
+    else offenders.push(key);
+  }
+
+  return {
+    offenders,
+    stale: [...allowlist].filter((entry) => !used.has(entry)),
+  };
+}
+
 function findBackdropAncestorWillChangeOpacityOffenders(
   rules: readonly Rule[],
   ancestorsByFile: Readonly<Record<string, ReadonlySet<string>>> = BACKDROP_ANCESTOR_CLASSES,
@@ -2195,6 +2275,59 @@ describe("design system CSS guardrails", () => {
         "synthetic/badges.module.css .adHocCount",
       ],
       staleBadges: [],
+    });
+  });
+
+  it("routes static status dots through StatusDot and bans ad-hoc warn/danger callout or diagnostic color-mix fills", () => {
+    expect(findStaticStatusDotOffenders(RULES, STATIC_DOT_ALLOWLIST)).toEqual({
+      offenders: [],
+      stale: [],
+    });
+    expect(
+      findStaticStatusDotOffenders(
+        [
+          ...parseRules(
+            "synthetic/dots.module.css",
+            `
+              .dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--accent); }
+              .notice { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+              .iconBtn { width: 26px; height: 26px; border-radius: var(--radius-full); }
+            `,
+          ),
+          ...parseRules(
+            "src/components/ui/StatusDot.module.css",
+            `@layer primitives { .md { width: 6px; height: 6px; border-radius: var(--radius-full); } }`,
+          ),
+        ],
+        new Set(),
+      ),
+    ).toEqual({
+      offenders: ["synthetic/dots.module.css .dot", "synthetic/dots.module.css .notice"],
+      stale: [],
+    });
+
+    expect(findSignalMixBgOffenders(RULES, SIGNAL_MIX_BG_ALLOWLIST)).toEqual({
+      offenders: [],
+      stale: [],
+    });
+    expect(
+      findSignalMixBgOffenders(
+        parseRules(
+          "synthetic/callout.module.css",
+          `
+            .diagnostic { background: color-mix(in srgb, var(--danger) 7%, var(--bg-surface)); }
+            .banner { background-color: color-mix(in srgb, var(--warn) 10%, transparent); }
+            .ok { background: var(--danger-soft); }
+          `,
+        ),
+        new Set(),
+      ),
+    ).toEqual({
+      offenders: [
+        "synthetic/callout.module.css .diagnostic background: color-mix(in srgb, var(--danger) 7%, var(--bg-surface))",
+        "synthetic/callout.module.css .banner background-color: color-mix(in srgb, var(--warn) 10%, transparent)",
+      ],
+      stale: [],
     });
   });
 

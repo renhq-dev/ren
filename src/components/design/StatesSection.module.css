@@ -94,6 +94,13 @@
   background: var(--bg-canvas);
 }
 
+.calloutStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .glyphGrid {
   display: grid;
   grid-template-columns: 4.5rem repeat(6, minmax(64px, 1fr));

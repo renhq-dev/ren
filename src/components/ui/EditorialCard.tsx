@@ -2,9 +2,11 @@ import { createMemo, createUniqueId, For, Show, type Component, type JSX } from 
 import { Dynamic } from "solid-js/web";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { Button } from "./Button";
+import { DiagnosticBlock } from "./Callout";
 import { CopyIcon } from "./CopyIcon";
 import { LiveDot } from "./LiveDot";
 import { Pill, type PillTone } from "./Pill";
+import { StatusDot, type StatusDotTone } from "./StatusDot";
 import list from "./SettingsList.module.css";
 import styles from "./EditorialCard.module.css";
 
@@ -134,18 +136,13 @@ export function EditorialCompactCard(props: EditorialCompactCardProps) {
 }
 
 export function EditorialStatus(props: {
-  tone?: EditorialTone | "success";
+  tone?: StatusDotTone;
   live?: boolean;
   children: JSX.Element;
 }) {
   return (
     <span class={styles.status}>
-      <Show
-        when={props.live}
-        fallback={
-          <span class={styles.dot} data-tone={props.tone ?? "neutral"} aria-hidden="true" />
-        }
-      >
+      <Show when={props.live} fallback={<StatusDot tone={props.tone ?? "neutral"} />}>
         <LiveDot size={6} />
       </Show>
       <span class={styles.statusLabel}>{props.children}</span>
@@ -240,11 +237,7 @@ export function EditorialList(props: {
 }
 
 export function EditorialDiagnostic(props: { children: string }) {
-  return (
-    <p class={styles.diagnostic} data-selectable="true">
-      {props.children}
-    </p>
-  );
+  return <DiagnosticBlock tone="danger">{props.children}</DiagnosticBlock>;
 }
 
 export function EditorialCommand(props: { command: string; label?: string; note?: string }) {

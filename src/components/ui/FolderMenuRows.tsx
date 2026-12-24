@@ -8,6 +8,7 @@ import type { SidebarFolder } from "@ren/protocol/ren/sidebar";
 import rows from "./MenuRows.module.css";
 import styles from "./FolderMenuRows.module.css";
 import { requestName } from "./NameDialog";
+import { StatusDot } from "./StatusDot";
 
 interface FolderMenuRowsProps {
   folders: readonly SidebarFolder[];
@@ -55,7 +56,7 @@ export function FolderMenuRows(props: FolderMenuRowsProps) {
           pickRow(
             folder().id,
             () => folder().name,
-            () => <span class={styles.dot} aria-hidden="true" />,
+            () => <StatusDot tone="neutral" class={styles.dot} />,
           )
         }
       </Keyed>

@@ -1,0 +1,196 @@
+@layer primitives {
+  .callout {
+    --callout-bg: var(--bg-surface);
+    --callout-border: var(--border-subtle);
+    --callout-icon: var(--text-muted);
+    --callout-banner-ink: var(--text-secondary);
+    --callout-dismiss-color: var(--text-muted);
+    --callout-dismiss-hover-bg: color-mix(in srgb, currentColor 12%, transparent);
+    --callout-dismiss-hover-color: var(--text-primary);
+    --callout-dismiss-active-bg: color-mix(in srgb, currentColor 16%, transparent);
+    --callout-dismiss-active-color: var(--text-primary);
+    border-radius: var(--radius-md);
+    corner-shape: var(--corner-shape, round);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+  }
+
+  .danger {
+    --callout-bg: var(--danger-soft);
+    --callout-border: var(--danger-border);
+    --callout-icon: var(--danger);
+    --callout-banner-ink: var(--danger-text);
+  }
+
+  .warn {
+    --callout-bg: var(--warn-soft);
+    --callout-border: var(--warn-border);
+    --callout-icon: var(--warn);
+    --callout-banner-ink: var(--warn);
+  }
+
+  .accent {
+    --callout-bg: var(--accent-soft);
+    --callout-border: var(--accent-border);
+    --callout-icon: var(--accent);
+    --callout-banner-ink: var(--accent);
+  }
+
+  .neutral {
+    --callout-bg: var(--bg-surface);
+    --callout-border: var(--border-subtle);
+    --callout-icon: var(--text-muted);
+    --callout-banner-ink: var(--text-secondary);
+  }
+
+  .filled {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    border: none;
+    padding: var(--pad-compact-y) var(--pad-compact-x);
+    background: var(--callout-bg);
+    color: var(--text-primary);
+  }
+
+  .filled.withIcon {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-2);
+  }
+
+  .filled.withIcon.withControls {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .banner {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--pad-compact-y) var(--pad-compact-x);
+    border: 1px solid var(--callout-border);
+    background: var(--callout-bg);
+    color: var(--callout-banner-ink);
+    flex-shrink: 0;
+  }
+
+  .banner.withControls {
+    align-items: center;
+    min-height: 40px;
+    padding: 6px 6px 6px var(--space-3);
+  }
+
+  .banner.danger {
+    --callout-dismiss-color: var(--danger);
+    --callout-dismiss-hover-bg: var(--danger-soft);
+    --callout-dismiss-hover-color: var(--danger-text);
+    --callout-dismiss-active-bg: var(--danger-soft-hover);
+    --callout-dismiss-active-color: var(--danger-text);
+  }
+
+  .banner.warn {
+    --callout-dismiss-color: var(--warn);
+    --callout-dismiss-hover-bg: var(--warn-soft-hover);
+    --callout-dismiss-hover-color: var(--warn);
+    --callout-dismiss-active-bg: var(--warn-soft-active);
+    --callout-dismiss-active-color: var(--warn);
+  }
+
+  .banner.accent {
+    --callout-dismiss-color: var(--accent);
+    --callout-dismiss-hover-bg: var(--accent-soft-hover);
+    --callout-dismiss-hover-color: var(--accent);
+    --callout-dismiss-active-bg: var(--accent-soft-active);
+    --callout-dismiss-active-color: var(--accent);
+  }
+
+  .icon {
+    composes: firstLineIcon from "../../styles/layout.module.css";
+    flex-shrink: 0;
+    color: var(--callout-icon);
+  }
+
+  .body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .controls {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-shrink: 0;
+  }
+
+  .dismiss {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    margin-left: -4px;
+    border-radius: var(--radius-full);
+    color: var(--callout-dismiss-color);
+    transition:
+      background var(--dur-press) var(--ease-out),
+      color var(--dur-press) var(--ease-out);
+  }
+
+  @media (any-hover: hover) {
+    .dismiss:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--callout-dismiss-hover-bg);
+      color: var(--callout-dismiss-hover-color);
+    }
+  }
+
+  .dismiss:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--callout-dismiss-active-bg);
+    color: var(--callout-dismiss-active-color);
+    transition-duration: var(--dur-press-in);
+  }
+
+  .dismiss:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  @media (max-width: 767px) {
+    .dismiss {
+      margin-left: 0;
+    }
+
+    .dismiss::before {
+      content: "";
+      position: absolute;
+      inset: -9px;
+    }
+  }
+
+  .diagnostic {
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    corner-shape: var(--corner-shape, round);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .diagnosticDanger {
+    border-color: var(--danger-border);
+    background: var(--danger-soft);
+    color: var(--danger-text);
+  }
+}

@@ -17,6 +17,7 @@ import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { Button } from "../ui/Button";
 import { CopyIcon } from "../ui/CopyIcon";
 import { Spinner } from "../ui/Spinner";
+import { StatusDot } from "../ui/StatusDot";
 import styles from "./SidebarUpdateCard.module.css";
 
 const IDLE_FEEDBACK: ManualCheckFeedback = { kind: "idle" };
@@ -149,7 +150,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                 <div class={styles.card} data-tone="danger" role="status">
                   <div class={styles.header}>
                     <div class={styles.titleWrap}>
-                      <span class={styles.dot} aria-hidden="true" />
+                      <StatusDot tone="danger" class={styles.dot} />
                       <span class={styles.title}>{err().title}</span>
                     </div>
                     <Button
@@ -185,7 +186,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                 <div class={styles.card} data-tone={card().tone}>
                   <div class={styles.header}>
                     <div class={styles.titleWrap}>
-                      <span class={styles.dot} aria-hidden="true" />
+                      <StatusDot tone={card().tone} class={styles.dot} />
                       <span class={styles.title}>{card().title}</span>
                     </div>
                     <Button

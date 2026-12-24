@@ -236,31 +236,6 @@
     overflow-wrap: anywhere;
   }
 
-  .dot {
-    --tone: var(--text-muted);
-    flex-shrink: 0;
-    width: 7px;
-    height: 7px;
-    border-radius: var(--radius-full);
-    background: var(--tone);
-  }
-
-  .dot[data-tone="accent"] {
-    --tone: var(--accent);
-  }
-
-  .dot[data-tone="success"] {
-    --tone: var(--success);
-  }
-
-  .dot[data-tone="warn"] {
-    --tone: var(--warn);
-  }
-
-  .dot[data-tone="danger"] {
-    --tone: var(--danger);
-  }
-
   .points {
     align-self: stretch;
     display: flex;
@@ -355,25 +330,6 @@
     background: none;
   }
 
-  .diagnostic,
-  .command {
-    min-width: 0;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    corner-shape: var(--corner-shape, round);
-    background: var(--bg-surface);
-  }
-
-  .diagnostic {
-    padding: var(--space-2) var(--space-3);
-    border-color: color-mix(in srgb, var(--danger) 24%, transparent);
-    background: color-mix(in srgb, var(--danger) 7%, var(--bg-surface));
-    font-family: var(--font-mono);
-    letter-spacing: 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
   .commandBlock {
     display: flex;
     flex-direction: column;
@@ -389,7 +345,12 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
+    min-width: 0;
     padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    corner-shape: var(--corner-shape, round);
+    background: var(--bg-surface);
   }
 
   .aside .command {

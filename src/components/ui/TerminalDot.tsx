@@ -1,5 +1,5 @@
-import styles from "./TerminalDot.module.css";
+import { StatusDot } from "./StatusDot";
 
 export function TerminalDot() {
-  return <span class={styles.dot} aria-hidden="true" />;
+  return <StatusDot tone="neutral" />;
 }

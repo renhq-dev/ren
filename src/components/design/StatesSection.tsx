@@ -3,6 +3,7 @@ import CalendarClock from "lucide-solid/icons/calendar-clock";
 import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
 import Download from "lucide-solid/icons/download";
 import ExternalLink from "lucide-solid/icons/external-link";
+import Info from "lucide-solid/icons/info";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import Plus from "lucide-solid/icons/plus";
 import Server from "lucide-solid/icons/server";
@@ -41,6 +42,7 @@ import { StateGlyph } from "../ui/StateGlyph";
 import { TargetLabel } from "../ui/TargetLabel";
 import { AutoHint } from "../settings/ThreadTitlesSection";
 import { Button } from "../ui/Button";
+import { Callout, DiagnosticBlock, type CalloutTone } from "../ui/Callout";
 import list from "../ui/SettingsList.module.css";
 import {
   ErrorBanner,
@@ -53,6 +55,7 @@ import {
   NoticeDismiss,
   PaneAction,
 } from "../ui/States";
+import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
 import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
 import { TerminalDot } from "../ui/TerminalDot";
 import {
@@ -154,6 +157,37 @@ const REMOTE_POINTS = [
 ];
 
 const SUBAGENT_STATUSES = ["running", "waiting", "completed", "failed", "canceled"] as const;
+
+const CALLOUT_TONES: readonly { tone: CalloutTone; filled: string; banner: string }[] = [
+  {
+    tone: "danger",
+    filled: "Uncommitted file changes made since this message will be reverted.",
+    banner: "The harness returned an error while running this turn.",
+  },
+  {
+    tone: "warn",
+    filled: "The worktree was archived, but its directory couldn't be deleted.",
+    banner: "Context was trimmed to fit the next harness.",
+  },
+  {
+    tone: "accent",
+    filled: "Switching to the secondary account for the next turn.",
+    banner: "A new bundle is ready on this host.",
+  },
+  {
+    tone: "neutral",
+    filled: "Files stay untouched when rewinding the thread only.",
+    banner: "Using the project's default worktree setup.",
+  },
+];
+
+const STATUS_DOT_TONES: readonly StatusDotTone[] = [
+  "neutral",
+  "accent",
+  "success",
+  "warn",
+  "danger",
+];
 
 const PILL_TONES: readonly {
   tone: PillTone;
@@ -435,6 +469,7 @@ export function StatesSection() {
   const [starting, start] = createBeat();
   const [refreshing, refresh] = createBeat();
   const [banner, setBanner] = createSignal(true);
+  const [calloutBanner, setCalloutBanner] = createSignal(true);
   const [notice, setNotice] = createSignal(true);
   const [failureNotice, setFailureNotice] = createSignal(true);
   const restore = () => {
@@ -442,6 +477,14 @@ export function StatesSection() {
     setNotice(true);
     setFailureNotice(true);
   };
+  const calloutIcon = (tone: CalloutTone) =>
+    tone === "danger" ? (
+      <CircleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
+    ) : tone === "warn" ? (
+      <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
+    ) : (
+      <Info size={14} strokeWidth={1.85} aria-hidden="true" />
+    );
 
   return (
     <Section id="states" title="States & Icons" source="src/components/ui/States.tsx">
@@ -517,6 +560,113 @@ export function StatesSection() {
         </div>
         <div class={s.recessed}>
           <InlineEmpty detail={messageSearchHint()}>{`No matches for “${query()}”`}</InlineEmpty>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Callouts & Diagnostics"
+        source="Callout.tsx"
+        note="Filled callouts are borderless with primary prose ink and a tinted icon (used in destructive confirmations). Banner callouts carry a matching hairline border and semantic ink for alerts and inline error strips. DiagnosticBlock renders selectable monospace output."
+        wide
+      >
+        <Caption>Callout (filled)</Caption>
+        <div class={styles.calloutStack}>
+          <For each={CALLOUT_TONES}>
+            {(item) => (
+              <Callout variant="filled" tone={item.tone} icon={calloutIcon(item.tone)}>
+                {copy(
+                  item.filled,
+                  `${item.filled} Additional stress copy with an unbroken path ${STRESS_PATH} to verify wrapping.`,
+                )}
+              </Callout>
+            )}
+          </For>
+        </div>
+        <Caption>Callout (banner)</Caption>
+        <div class={styles.calloutStack}>
+          <Show
+            when={calloutBanner()}
+            fallback={
+              <div class={s.row}>
+                <Button variant="ghost" size="sm" onClick={() => setCalloutBanner(true)}>
+                  Restore banner
+                </Button>
+              </div>
+            }
+          >
+            <Callout
+              variant="banner"
+              tone="danger"
+              role="alert"
+              icon={calloutIcon("danger")}
+              action={
+                <NoticeAction danger onClick={() => setCalloutBanner(false)}>
+                  Retry
+                </NoticeAction>
+              }
+              onDismiss={() => setCalloutBanner(false)}
+            >
+              {copy(
+                CALLOUT_TONES[0].banner,
+                `${CALLOUT_TONES[0].banner} ECONNRESET_WITHOUT_BREAKS_FOR_NARROW_LAYOUT_TEST.`,
+              )}
+            </Callout>
+          </Show>
+          <For each={CALLOUT_TONES.slice(1)}>
+            {(item) => (
+              <Callout variant="banner" tone={item.tone} icon={calloutIcon(item.tone)}>
+                {copy(item.banner, `${item.banner} ${STRESS_PATH}`)}
+              </Callout>
+            )}
+          </For>
+        </div>
+        <Caption>DiagnosticBlock</Caption>
+        <div class={styles.calloutStack}>
+          <DiagnosticBlock tone="neutral">
+            {copy(
+              "connect ECONNREFUSED 127.0.0.1:6768",
+              `ENOENT: no such file or directory, open ${STRESS_PATH}`,
+            )}
+          </DiagnosticBlock>
+          <DiagnosticBlock tone="danger">
+            {copy(
+              "authentication_failed: Run `/login` to continue.",
+              `fatal: worktree remove failed for ${STRESS_PATH}: EBUSY resource busy or locked`,
+            )}
+          </DiagnosticBlock>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Status dots"
+        source="StatusDot.tsx"
+        note="Static indicator dots in two sizes (sm 5px for compact tabs, md 6px elsewhere) across five semantic tones, plus an optional recording pulse. Active background work stays on LiveDot."
+      >
+        <Caption>md (6px)</Caption>
+        <div class={s.row}>
+          <For each={STATUS_DOT_TONES}>
+            {(tone) => (
+              <span class={styles.mark}>
+                <StatusDot size="md" tone={tone} />
+                <Caption>{tone}</Caption>
+              </span>
+            )}
+          </For>
+          <span class={styles.mark}>
+            <StatusDot size="md" tone="danger" pulse />
+            <Caption>pulse</Caption>
+          </span>
+        </div>
+        <Caption>sm (5px)</Caption>
+        <div class={s.row}>
+          <For each={STATUS_DOT_TONES}>
+            {(tone) => (
+              <span class={styles.mark}>
+                <StatusDot size="sm" tone={tone} />
+                <Caption>{tone}</Caption>
+              </span>
+            )}
+          </For>
         </div>
       </Specimen>
 

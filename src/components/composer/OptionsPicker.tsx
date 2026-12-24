@@ -30,6 +30,7 @@ import rows from "../ui/MenuRows.module.css";
 import list from "../ui/PickerList.module.css";
 import { Popover } from "../ui/Popover";
 import { DelayedSpinner } from "../ui/States";
+import { StatusDot } from "../ui/StatusDot";
 import { Switch as Toggle } from "../ui/Switch";
 import { Tabs } from "../ui/Tabs";
 import picker from "./Picker.module.css";
@@ -390,7 +391,7 @@ export function OptionsPicker(props: OptionsPickerProps) {
       >
         <SlidersHorizontal size={16} strokeWidth={1.85} />
         <Show when={activeCount() > 0}>
-          <span class={styles.dot} aria-hidden="true" />
+          <StatusDot tone="accent" class={styles.dot} />
         </Show>
       </Button>
 

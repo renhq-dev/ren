@@ -56,28 +56,7 @@
 }
 
 .banner {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--space-2);
   margin: 0 var(--pad-row-x);
-  padding: var(--pad-compact-y) var(--pad-compact-x);
-  border-radius: var(--radius-md);
-  corner-shape: var(--corner-shape, round);
-  background: var(--danger-soft);
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-
-.bannerIcon {
-  composes: firstLineIcon from "../../styles/layout.module.css";
-  grid-column: 1;
-  grid-row: 1;
-  color: var(--danger);
-}
-
-.bannerText {
-  grid-column: 2;
-  min-width: 0;
 }
 
 .error {

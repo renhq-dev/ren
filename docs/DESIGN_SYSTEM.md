@@ -28,7 +28,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 
 ## Status and Waiting
 
-- **`LiveDot` or `Spinner`:** `LiveDot` shows work that goes on by itself, such as a thread, subagent, or schedule. `Spinner` shows a short wait for something the user asked for. Never show both for one state, and stop the spinner once the wait is on the user.
+- **`LiveDot`, `Spinner`, or `StatusDot`:** `LiveDot` (6.5px animated) shows work that goes on by itself, such as a thread, subagent, or schedule. `Spinner` shows a short wait for something the user asked for. Never show both for one state, and stop the spinner once the wait is on the user. Static status indicators use `StatusDot` (`sm` 5px for compact tabs, `md` 6px everywhere else) across `neutral`, `accent`, `success`, `warn`, and `danger`, with optional `pulse` for recording in `DictationBar`; don't hand-roll circular `.dot` elements (except `HostGlyph`'s cutout overlay and drag-reorder end-caps).
 - **Labels:** pass `label` to either one only when nothing around it names the state.
 - **Thread states:** both sidebars take ink from `THREAD_STATUS_INK`, and `StateGlyph` draws the mark. Every badge shares one anchor, so a state change never moves it.
 - **Hosts** get a badge only when one needs attention.
@@ -133,7 +133,8 @@ The position of a `DisclosureChevron` carries meaning: after the text for rows a
 - **Thread actions** live in `ThreadActions`, not in the right sidebar.
 - **Overlays** use `bindOverlay` for Escape and outside clicks.
 - **Loading:** spinners wait before they appear, and stale content stays visible meanwhile. A `LoadingPane` that stalls adds its label as a caption outside the layout, so the spinner stays put, and the spinner drops its own label.
-- **Error details:** `MessagePane` keeps readable prose under the title and moves technical text into a selectable monospace chip.
+- **Callouts and diagnostics:** inline callouts go through `Callout` in two explicit variants — `filled` (borderless `--*-soft` with `--text-primary` prose and a tinted icon, used in destructive confirmation dialogs such as `RewindDialog` and `ArchiveWarningDialog`) and `banner` (bordered `--*-border` strip with semantic ink and optional action or dismiss controls, used by `ErrorBanner` and error `TimelineNotice`). Technical error text goes through `DiagnosticBlock` (`neutral` in `MessagePane`, `danger` in `EditorialDiagnostic` and timeline `ErrorBox`), always with `data-selectable="true"`.
+- **Error details:** `MessagePane` keeps readable prose under the title and moves technical text into a selectable `DiagnosticBlock`.
 - **Wheel events:** `bindWheelPassthrough` belongs only on the macOS drag bands.
 
 ## Tooltips

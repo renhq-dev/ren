@@ -72,14 +72,6 @@
     color: var(--text-muted);
   }
 
-  .dot {
-    flex-shrink: 0;
-    width: 5px;
-    height: 5px;
-    border-radius: var(--radius-full);
-    background: var(--accent);
-  }
-
   .indicator {
     position: absolute;
     z-index: 0;

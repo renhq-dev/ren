@@ -65,20 +65,7 @@
 }
 
 .dot {
-  width: 6px;
-  height: 6px;
   margin-top: calc((var(--text-sm) * var(--text-sm-leading) - 6px) / 2);
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  flex-shrink: 0;
-}
-
-.card[data-tone="warn"] .dot {
-  background: var(--warn);
-}
-
-.card[data-tone="danger"] .dot {
-  background: var(--danger);
 }
 
 .title {

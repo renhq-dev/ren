@@ -7,6 +7,7 @@ import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import { Button } from "../ui/Button";
+import { StatusDot } from "../ui/StatusDot";
 import styles from "./topBarControls.module.css";
 
 export function LeftSidebarToggleButton(props: {
@@ -40,7 +41,7 @@ export function LeftSidebarToggleButton(props: {
       <span class={styles.glyph} aria-hidden="true">
         <PanelLeft size={20} strokeWidth={1.75} />
         <Show when={dot()}>
-          {(tone) => <span class={styles.updateDot} data-tone={tone()} data-update-dot={tone()} />}
+          {(tone) => <StatusDot tone={tone()} class={styles.updateDot} data-update-dot={tone()} />}
         </Show>
       </span>
     </Button>

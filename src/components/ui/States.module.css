@@ -101,8 +101,12 @@
     min-width: 0;
     max-height: 96px;
     overflow-wrap: anywhere;
-    white-space: pre-line;
     touch-action: pan-y;
+  }
+
+  .detail,
+  .noticeText {
+    white-space: pre-line;
   }
 
   .detail {
@@ -112,15 +116,7 @@
 
   .diagnostic {
     margin-top: var(--space-2);
-    padding: 6px 10px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    corner-shape: var(--corner-shape, round);
-    background: var(--bg-surface);
-    font-family: var(--font-mono);
-    letter-spacing: 0;
     text-align: left;
-    color: var(--text-muted-raised);
   }
 
   .paneAction {
@@ -170,31 +166,6 @@
 
   .busyLabelHidden {
     visibility: hidden;
-  }
-
-  .banner {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 40px;
-    padding: 6px 6px 6px var(--space-3);
-    border: 1px solid var(--danger-border);
-    border-radius: var(--radius-md);
-    corner-shape: var(--corner-shape, round);
-    background: var(--danger-soft);
-    color: var(--danger-text);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm-leading);
-    letter-spacing: var(--text-sm-tracking);
-    flex-shrink: 0;
-  }
-
-  .banner > .noticeText {
-    flex: 1;
-  }
-
-  .banner > .noticeDismiss {
-    color: color-mix(in srgb, var(--danger) 72%, transparent);
   }
 
   .noticeTitle {
@@ -385,26 +356,21 @@
   }
 
   @media (any-hover: hover) {
-    .noticeDismiss:hover {
+    .noticeDismiss:hover:not(:disabled, [aria-disabled="true"]) {
       background: color-mix(in srgb, currentColor 12%, transparent);
       color: var(--text-primary);
     }
-
-    .banner > .noticeDismiss:hover {
-      background: color-mix(in srgb, var(--danger) 14%, transparent);
-      color: var(--danger-text);
-    }
   }
 
-  .noticeDismiss:active:not(:disabled) {
+  .noticeDismiss:active:not(:disabled, [aria-disabled="true"]) {
     background: color-mix(in srgb, currentColor 16%, transparent);
     color: var(--text-primary);
     transition-duration: var(--dur-press-in);
   }
 
-  .banner > .noticeDismiss:active:not(:disabled) {
-    background: color-mix(in srgb, var(--danger) 18%, transparent);
-    color: var(--danger-text);
+  .noticeDismiss:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.45;
+    cursor: default;
   }
 
   @media (max-width: 767px) {

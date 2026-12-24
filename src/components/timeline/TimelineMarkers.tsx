@@ -27,6 +27,7 @@ import {
 } from "../../lib/timeline/turns";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
+import { Callout } from "../ui/Callout";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { EditorialCompactCard, EditorialDiagnostic } from "../ui/EditorialCard";
@@ -383,45 +384,90 @@ export function TimelineNotice(props: {
 }) {
   const arrival = createArrival(untrack(() => props.arrival));
   const level = () => props.level ?? "info";
-  const tone = () =>
-    level() === "error" ? styles.noticeError : level() === "warning" ? styles.noticeWarn : "";
+  const isError = createMemo(() => level() === "error");
+  const errorIcon = createMemo(() =>
+    isError() ? (
+      <span class={styles.noticeErrorIcon} role="img" aria-label={NOTICE_LABELS.error}>
+        <CircleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
+      </span>
+    ) : undefined,
+  );
+  const errorBodyClass = createMemo(
+    () => `${styles.noticeErrorBody} ${props.code ? styles.noticeErrorCoded : ""}`,
+  );
+  const tone = () => (level() === "warning" ? styles.noticeWarn : "");
+
   return (
-    <div
-      class={`${styles.notice} ${tone()} ${props.code ? styles.noticeCoded : ""}`}
-      data-timeline-key={props.itemKey}
-      data-selectable="true"
-      data-arrive={arrival.motion()}
-      onAnimationEnd={arrival.settle}
-      onAnimationCancel={arrival.settle}
+    <Show
+      when={isError()}
+      fallback={
+        <div
+          class={`${styles.notice} ${tone()} ${props.code ? styles.noticeCoded : ""}`}
+          data-timeline-key={props.itemKey}
+          data-selectable="true"
+          data-arrive={arrival.motion()}
+          onAnimationEnd={arrival.settle}
+          onAnimationCancel={arrival.settle}
+        >
+          <span class={styles.noticeIcon} role="img" aria-label={NOTICE_LABELS[level()]}>
+            <Switch fallback={<Info size={14} strokeWidth={1.85} aria-hidden="true" />}>
+              <Match when={level() === "warning"}>
+                <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
+              </Match>
+            </Switch>
+          </span>
+          <span class={styles.noticeText} data-search-text="">
+            {props.text}
+          </span>
+          <Show when={props.code}>
+            {(code) => (
+              <span class={styles.noticeCode} data-search-text="">
+                {code()}
+              </span>
+            )}
+          </Show>
+          <Show when={props.detail}>
+            {(detail) => (
+              <span class={styles.noticeDetail} data-search-text="">
+                {detail()}
+              </span>
+            )}
+          </Show>
+        </div>
+      }
     >
-      <span class={styles.noticeIcon} role="img" aria-label={NOTICE_LABELS[level()]}>
-        <Switch fallback={<Info size={14} strokeWidth={1.85} aria-hidden="true" />}>
-          <Match when={level() === "error"}>
-            <CircleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
-          </Match>
-          <Match when={level() === "warning"}>
-            <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
-          </Match>
-        </Switch>
-      </span>
-      <span class={styles.noticeText} data-search-text="">
-        {props.text}
-      </span>
-      <Show when={props.code}>
-        {(code) => (
-          <span class={styles.noticeCode} data-search-text="">
-            {code()}
+      <Callout
+        variant="banner"
+        tone="danger"
+        class={styles.noticeError}
+        icon={errorIcon()}
+        data-timeline-key={props.itemKey}
+        data-selectable="true"
+        data-arrive={arrival.motion()}
+        onAnimationEnd={arrival.settle}
+        onAnimationCancel={arrival.settle}
+      >
+        <div class={errorBodyClass()}>
+          <span class={styles.noticeErrorText} data-search-text="">
+            {props.text}
           </span>
-        )}
-      </Show>
-      <Show when={props.detail}>
-        {(detail) => (
-          <span class={styles.noticeDetail} data-search-text="">
-            {detail()}
-          </span>
-        )}
-      </Show>
-    </div>
+          <Show when={props.code}>
+            {(code) => (
+              <span class={styles.noticeErrorCode} data-search-text="">
+                {code()}
+              </span>
+            )}
+          </Show>
+          <Show when={props.detail}>
+            {(detail) => (
+              <span class={styles.noticeErrorDetail} data-search-text="">
+                {detail()}
+              </span>
+            )}
+          </Show>
+        </div>
+      </Callout>
+    </Show>
   );
 }
 

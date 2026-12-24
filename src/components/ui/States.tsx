@@ -18,7 +18,9 @@ import {
 import { isDiagnosticText } from "../../lib/errorText";
 import { createEnterPhase } from "../../lib/interaction/dialog";
 import { glassSheen } from "../../lib/motion/glassSheen";
+import { BaseButton } from "./BaseButton";
 import { Button } from "./Button";
+import { Callout, DiagnosticBlock } from "./Callout";
 import { Shimmer } from "./Shimmer";
 import { Spinner } from "./Spinner";
 import styles from "./States.module.css";
@@ -47,14 +49,13 @@ export function NoticeAction(props: ActionProps & { danger?: boolean; done?: boo
 export function NoticeDismiss(props: Omit<ActionProps, "children"> & { "aria-label": string }) {
   const [local, rest] = splitProps(props, ["class"]);
   return (
-    <button
-      type="button"
+    <BaseButton
       class={`${styles.noticeDismiss} ${local.class ?? ""}`}
       data-tooltip="Dismiss"
       {...rest}
     >
       <X size={14} strokeWidth={1.85} aria-hidden="true" />
-    </button>
+    </BaseButton>
   );
 }
 
@@ -184,11 +185,7 @@ export function MessagePane(props: MessagePaneProps) {
         )}
       </Show>
       <Show when={diagnostic()}>
-        {(text) => (
-          <p class={styles.diagnostic} data-selectable="true">
-            {text()}
-          </p>
-        )}
+        {(text) => <DiagnosticBlock class={styles.diagnostic}>{text()}</DiagnosticBlock>}
       </Show>
       {props.children}
     </div>
@@ -244,26 +241,33 @@ export function ErrorBanner(props: ErrorBannerProps) {
     setHidden(true);
     props.onDismiss?.();
   };
+  const action = createMemo(() =>
+    props.action ? (
+      <NoticeAction danger disabled={props.disabled} onClick={() => props.onAction?.()}>
+        {props.action}
+      </NoticeAction>
+    ) : undefined,
+  );
+  const onDismiss = createMemo(() => (props.dismissible || props.onDismiss ? dismiss : undefined));
   return (
     <Show when={shown()}>
-      <div class={`${styles.banner} ${props.class ?? ""}`} role="alert">
-        <span class={styles.noticeText} data-selectable="true">
-          <Show when={props.title}>
-            <span class={styles.noticeTitle}>{props.title}</span>
-          </Show>
-          {shown()}
-        </span>
-        <Show when={props.action}>
-          {(action) => (
-            <NoticeAction danger disabled={props.disabled} onClick={() => props.onAction?.()}>
-              {action()}
-            </NoticeAction>
-          )}
-        </Show>
-        <Show when={props.dismissible || props.onDismiss}>
-          <NoticeDismiss aria-label="Dismiss" onClick={dismiss} />
-        </Show>
-      </div>
+      {(message) => (
+        <Callout
+          variant="banner"
+          tone="danger"
+          role="alert"
+          class={props.class}
+          action={action()}
+          onDismiss={onDismiss()}
+        >
+          <span class={styles.noticeText} data-selectable="true">
+            <Show when={props.title}>
+              <span class={styles.noticeTitle}>{props.title}</span>
+            </Show>
+            {message()}
+          </span>
+        </Callout>
+      )}
     </Show>
   );
 }

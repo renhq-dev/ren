@@ -61,6 +61,7 @@ import { LiveDot } from "../ui/LiveDot";
 import list from "../ui/SettingsList.module.css";
 import { Spinner } from "../ui/Spinner";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { StatusDot } from "../ui/StatusDot";
 import { Switch as Toggle } from "../ui/Switch";
 import { AddAccountForm } from "./AddAccountForm";
 import { ArmedButton } from "./ArmedButton";
@@ -143,7 +144,7 @@ function HarnessRow(props: HarnessRowProps) {
               class={`${list.subtitle} ${styles.meta} ${meta().tone === "muted" ? "" : styles[meta().tone]}`}
             >
               <Show when={meta().tone === "notable"}>
-                <Show when={updating()} fallback={<span class={styles.dot} aria-hidden="true" />}>
+                <Show when={updating()} fallback={<StatusDot tone="accent" class={styles.dot} />}>
                   <LiveDot class={styles.live} />
                 </Show>
               </Show>

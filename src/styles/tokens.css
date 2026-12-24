@@ -57,6 +57,9 @@
   --success-tint: color-mix(in srgb, var(--success) 9%, transparent);
   --warn: #d4ae6a;
   --warn-soft: color-mix(in srgb, var(--warn) 14%, transparent);
+  --warn-soft-hover: color-mix(in srgb, var(--warn) 20%, transparent);
+  --warn-soft-active: color-mix(in srgb, var(--warn) 26%, transparent);
+  --warn-border: color-mix(in srgb, var(--warn) 24%, transparent);
   --warn-tint: color-mix(in srgb, var(--warn) 9%, transparent);
   --danger: #d97886;
   --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);

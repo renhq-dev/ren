@@ -12,6 +12,7 @@ import {
 } from "../../lib/threads/threadActions";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { Button } from "../ui/Button";
+import { Callout } from "../ui/Callout";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { Dialog } from "../ui/Dialog";
 import { DialogFooter } from "../ui/DialogFooter";
@@ -138,15 +139,16 @@ function RewindPanel(props: RewindPanelProps) {
         </Show>
 
         <Show when={rewindRevertsFiles(mode())}>
-          <div class={styles.banner} role="note">
-            <span class={styles.bannerIcon} aria-hidden="true">
-              <TriangleExclamationPoint size={13} strokeWidth={1.85} />
-            </span>
-            <span class={styles.bannerText}>
-              Uncommitted file changes made since this message will be reverted. Changes made by
-              commands may stay.
-            </span>
-          </div>
+          <Callout
+            variant="filled"
+            tone="danger"
+            role="note"
+            class={styles.banner}
+            icon={<TriangleExclamationPoint size={13} strokeWidth={1.85} aria-hidden="true" />}
+          >
+            Uncommitted file changes made since this message will be reverted. Changes made by
+            commands may stay.
+          </Callout>
         </Show>
         <ErrorBanner class={styles.error} message={error()} onDismiss={() => setError(null)} />
       </div>

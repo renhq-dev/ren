@@ -1,0 +1,54 @@
+@layer primitives {
+  .dot {
+    display: inline-block;
+    flex-shrink: 0;
+    border-radius: var(--radius-full);
+  }
+
+  .md {
+    width: 6px;
+    height: 6px;
+  }
+
+  .sm {
+    width: 5px;
+    height: 5px;
+  }
+
+  .neutral {
+    background: var(--bg-surface-4);
+  }
+
+  .accent {
+    background: var(--accent);
+  }
+
+  .success {
+    background: var(--success);
+  }
+
+  .warn {
+    background: var(--warn);
+  }
+
+  .danger {
+    background: var(--danger);
+  }
+
+  .pulse {
+    animation: statusDotPulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes statusDotPulse {
+    50% {
+      opacity: 0.35;
+      transform: scale(0.92);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pulse {
+      animation: none;
+    }
+  }
+}
