@@ -1,4 +1,4 @@
-import { createEffect, createMemo, Index, Show } from "solid-js";
+import { createEffect, createMemo, Index, onCleanup, Show } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import X from "lucide-solid/icons/x";
 import { createEnterPhase } from "../../lib/interaction/dialog";
@@ -20,6 +20,7 @@ interface DictationBarProps {
   view: DictationView | null;
   sessionKey: string | null;
   shouldFocusFinish: () => boolean;
+  barRef?: (el: HTMLElement | undefined) => void;
   onDiscard: () => void;
   onFinish: () => void;
 }
@@ -63,6 +64,10 @@ export function DictationBar(props: DictationBarProps) {
     <Show when={presence.value()}>
       {(view) => (
         <div
+          ref={(el) => {
+            props.barRef?.(el);
+            onCleanup(() => props.barRef?.(undefined));
+          }}
           class={styles.row}
           data-state={entered() ? "open" : "closed"}
           data-enter={presence.animated() ? "true" : undefined}

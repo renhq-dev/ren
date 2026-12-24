@@ -480,9 +480,12 @@ export function QueueBar(props: QueueBarProps) {
     onConfirm: (messageId) => {
       const actionKind = rowMenuEl?.contains(document.activeElement) ? "menu" : "remove";
       armFocusAction(messageId, actionKind);
-      void props.queue.withdraw(messageId).catch(() => {
-        if (pendingFocusAction?.itemId === messageId) clearPendingFocusAction();
-      });
+      void props.queue
+        .withdraw(messageId)
+        .catch(() => {})
+        .finally(() => {
+          if (pendingFocusAction?.itemId === messageId) clearPendingFocusAction();
+        });
     },
   });
 
@@ -855,11 +858,14 @@ export function QueueBar(props: QueueBarProps) {
                                 e.stopPropagation();
                                 const target = item();
                                 armFocusAction(target.id, "send-now");
-                                void props.queue.sendNow(target).catch(() => {
-                                  if (pendingFocusAction?.itemId === target.id) {
-                                    clearPendingFocusAction();
-                                  }
-                                });
+                                void props.queue
+                                  .sendNow(target)
+                                  .catch(() => {})
+                                  .finally(() => {
+                                    if (pendingFocusAction?.itemId === target.id) {
+                                      clearPendingFocusAction();
+                                    }
+                                  });
                               }}
                               aria-label="Send now"
                               data-tooltip="Send now"

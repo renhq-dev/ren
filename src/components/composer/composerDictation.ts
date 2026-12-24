@@ -27,6 +27,7 @@ export function createComposerDictation(input: {
   skills: () => readonly SkillEntry[] | null;
   field: () => ComposerInputHandle | undefined;
   toolbar?: () => HTMLElement | undefined;
+  dictationBar?: () => HTMLElement | undefined;
   onStart: () => void;
   onError: (message: string | null) => void;
 }) {
@@ -52,7 +53,14 @@ export function createComposerDictation(input: {
     },
     onError: (message) => {
       input.onError(message);
-      if (isCoarsePointer() || document.activeElement !== document.body) return;
+      if (isCoarsePointer() && !byKeyboard) return;
+      const activeEl = document.activeElement;
+      const owned =
+        !activeEl ||
+        activeEl === document.body ||
+        Boolean(input.dictationBar?.()?.contains(activeEl)) ||
+        Boolean(input.toolbar?.()?.contains(activeEl));
+      if (!owned) return;
       input.field()?.focus();
     },
     onNotice: (message) => input.onError(message),

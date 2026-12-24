@@ -176,10 +176,10 @@ export function Composer(props: ComposerProps) {
   const [columnWidth, setColumnWidth] = createSignal<number | null>(null);
   let cardEl: HTMLFormElement | undefined;
   let toolbarEl: HTMLDivElement | undefined;
+  let dictationBarEl: HTMLElement | undefined;
   let fileInputEl: HTMLInputElement | undefined;
   let field: ComposerInputHandle | undefined;
   let returnFocusToInput = false;
-  let formSubmitByKeyboard = false;
 
   const isDraftMode = createMemo(() => Boolean(props.newThread));
   const draftSessionId = createMemo(() => props.newThread?.sessionId ?? 0);
@@ -364,6 +364,7 @@ export function Composer(props: ComposerProps) {
     skills: skills.skills,
     field: () => field,
     toolbar: () => toolbarEl,
+    dictationBar: () => dictationBarEl,
     onStart: () => {
       setOpenMenu(null);
       field?.closeSuggestions();
@@ -847,9 +848,7 @@ export function Composer(props: ComposerProps) {
             onClick={onCardClick}
             onSubmit={(e) => {
               e.preventDefault();
-              const viaKeyboard = formSubmitByKeyboard;
-              formSubmitByKeyboard = false;
-              void submit("send", viaKeyboard);
+              void submit("send");
             }}
           >
             <ComposerPopoverContext.Provider value={popoverReturnFocus}>
@@ -1133,12 +1132,6 @@ export function Composer(props: ComposerProps) {
                             variant="primary"
                             size="lg"
                             icon
-                            onPointerDown={() => {
-                              formSubmitByKeyboard = false;
-                            }}
-                            onClick={(e) => {
-                              formSubmitByKeyboard = isKeyboardActivation(e);
-                            }}
                             disabled={
                               (props.newThread
                                 ? !props.newThread.canSubmit
@@ -1186,6 +1179,9 @@ export function Composer(props: ComposerProps) {
                     view={dictation.view()}
                     sessionKey={sessionKey()}
                     shouldFocusFinish={dictation.shouldFocusFinish}
+                    barRef={(el) => {
+                      dictationBarEl = el;
+                    }}
                     onDiscard={dictation.discard}
                     onFinish={dictation.toggle}
                   />

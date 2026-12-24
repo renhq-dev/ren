@@ -114,7 +114,7 @@ interface NewThreadLocationBarProps {
   isMobile: boolean;
   bottomInset?: number;
   unavailable?: boolean;
-  openRequest?: number | { seq: number; byKeyboard: boolean } | null;
+  openRequest?: { seq: number; byKeyboard: boolean } | null;
   onSelectLocation: (location: NewThreadLocation, options?: NewWorktreeOptions | null) => void;
   onDonePicker?: () => void;
 }
@@ -555,8 +555,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       () => props.openRequest,
       (req) => {
         if (!req || props.hostOnly || open() || formOpen()) return;
-        const byKeyboard = typeof req === "object" ? req.byKeyboard : false;
-        openPicker(byKeyboard);
+        openPicker(req.byKeyboard);
       },
       { defer: true },
     ),

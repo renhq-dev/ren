@@ -10,6 +10,7 @@ import { createComposerDictation } from "./composerDictation";
 const fake = vi.hoisted(() => ({
   options: null as null | {
     onTranscript: (transcript: string, anchor: DictationAnchor) => void;
+    onError: (message: string) => void;
   },
   start: vi.fn(async (_anchor: unknown) => {}),
   cancel: vi.fn(),
@@ -266,6 +267,61 @@ describe("createComposerDictation", () => {
       dictation.toggle(true);
       expect(dictation.shouldFocusFinish()).toBe(true);
       dictation.toggle(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("restores composer focus when startup fails while the dictation bar owns focus, without stealing outside focus", () => {
+    const finishBtn = {};
+    const outsideBtn = {};
+    const bar = { contains: (node: unknown) => node === finishBtn };
+    const doc = { body: {}, activeElement: finishBtn as unknown };
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", {
+      matchMedia: (q: string) => ({ matches: q === "(pointer: coarse)" }),
+    });
+    const focus = vi.fn();
+    try {
+      const dictation = createRoot((disposeRoot) => {
+        dispose = disposeRoot;
+        const [sessionKey] = createSignal<string | null>("a");
+        const [locked] = createSignal(false);
+        const [held] = createSignal(false);
+        return createComposerDictation({
+          client: () => ({}) as never,
+          sessionKey,
+          locked,
+          held,
+          offline: () => false,
+          draft: () => ({ text: "", mentions: [] }),
+          skills: () => null,
+          field: () => ({
+            element: () => undefined,
+            selection: () => ({ start: 0, end: 0 }),
+            replace: vi.fn(),
+            focus,
+            focusRange: vi.fn(),
+            refocus: vi.fn(),
+            resize: vi.fn(),
+            settle: vi.fn(),
+            collapse: vi.fn(),
+            closeSuggestions: vi.fn(),
+            reset: vi.fn(),
+          }),
+          dictationBar: () => bar as unknown as HTMLElement,
+          onStart: vi.fn(),
+          onError: vi.fn(),
+        });
+      });
+
+      dictation.toggle(true);
+      fake.options!.onError("Microphone permission denied");
+      expect(focus).toHaveBeenCalledTimes(1);
+
+      doc.activeElement = outsideBtn;
+      fake.options!.onError("Microphone permission denied");
+      expect(focus).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
     }

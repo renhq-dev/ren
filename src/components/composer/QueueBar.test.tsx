@@ -558,4 +558,46 @@ describe("QueueBar floating expanded deck", () => {
       vi.useRealTimers();
     }
   });
+
+  it("clears pending focus ownership when withdrawal fails internally so later dispatch does not steal focus", async () => {
+    const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("a")]);
+    const main = document.createElement("main");
+    const composer = document.createElement("textarea");
+    const slot = document.createElement("div");
+    main.append(slot, composer);
+    document.body.append(main);
+
+    dispose = render(
+      () => (
+        <QueueBar
+          client={null}
+          clientEpoch={1}
+          threadId="t1"
+          threads={[]}
+          connState="connected"
+          queue={queueOf(items, {
+            withdraw: async () => {},
+          })}
+        />
+      ),
+      slot,
+    );
+
+    const removeBtn = slot.querySelector<HTMLButtonElement>(
+      '[data-flip-key="a"] [data-queue-action="remove"]',
+    )!;
+    removeBtn.focus();
+    removeBtn.click();
+    removeBtn.click();
+    removeBtn.blur();
+    expect(document.activeElement).toBe(document.body);
+
+    await Promise.resolve();
+    await Promise.resolve();
+
+    setItems([]);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(document.body);
+  });
 });
