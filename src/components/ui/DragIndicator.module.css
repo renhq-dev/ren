@@ -5,7 +5,6 @@
     left: var(--drop-line-x, 0);
     right: var(--drop-line-x, 0);
     height: 2px;
-    margin: 0;
     border-radius: var(--radius-full);
     background: var(--accent);
     pointer-events: none;

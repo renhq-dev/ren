@@ -81,6 +81,7 @@
   composes: dropLine from "../ui/DragIndicator.module.css";
   --drop-line-top: -1px;
   --drop-line-x: calc(var(--space-2) + var(--pad-row-x));
+  margin: 0;
 }
 
 .dragGhost {
