@@ -82,7 +82,7 @@ export function SplashErrorCard(props: SplashErrorCardProps) {
         {(command) => <EditorialCommand label="Start it with" command={command()} />}
       </Show>
       <Show when={resolved().diagnostic}>
-        {(text) => <DiagnosticBlock tone="danger">{text()}</DiagnosticBlock>}
+        {(text) => <DiagnosticBlock>{text()}</DiagnosticBlock>}
       </Show>
     </EditorialCompactCard>
   );

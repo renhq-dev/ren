@@ -7,7 +7,11 @@ import {
   setRegisteredAlternateAccounts,
 } from "../../lib/harnesses/accountRegistry";
 import type { HarnessKeyMode as AntigravityKeyMode } from "@ren/protocol/ren/credentials";
-import { API_KEY_SPANS_LABEL, serializeApiKeySpans } from "../../lib/usage/apiKeyFallback";
+import {
+  API_KEY_SPANS_LABEL,
+  API_KEY_SWITCH_TYPE,
+  serializeApiKeySpans,
+} from "../../lib/usage/apiKeyFallback";
 import { createAntigravityKeyStore, createClaudeKeyStore } from "../../lib/usage/apiKeyStore";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
@@ -78,7 +82,8 @@ function mountAgy(
     mode: options.mode ?? "subscription",
   };
   const [threads, setThreads] = createSignal<readonly RenAgent[]>([options.thread ?? agent()]);
-  const [item, setItem] = createSignal<TimelineItem | null>(options.item ?? QUOTA_ERROR);
+  const [items, setItems] = createSignal<readonly TimelineItem[]>([options.item ?? QUOTA_ERROR]);
+  const setItem = (next: TimelineItem | null) => setItems(next ? [next] : []);
   const refreshThread = vi.fn(async (id: string) => void order.push(`refresh:${id}`));
   const sendText = vi.fn(async (id: string, text: string) => {
     order.push(`send:${id}:${text}`);
@@ -121,7 +126,7 @@ function mountAgy(
   const remount = () => {
     host = document.createElement("div");
     document.body.append(host);
-    disposers.push(render(() => tail("a", item), host));
+    disposers.push(render(() => tail("a", items), host));
   };
   remount();
   return {
@@ -221,6 +226,7 @@ describe("out-of-quota tail (personal Claude)", () => {
       hasKey?: boolean;
       mode?: AntigravityKeyMode;
       createdAt?: string;
+      items?: readonly TimelineItem[];
     } = {},
   ) {
     const order: string[] = [];
@@ -236,7 +242,7 @@ describe("out-of-quota tail (personal Claude)", () => {
       ...(options.createdAt ? { createdAt: options.createdAt } : {}),
     });
     const [threads, setThreads] = createSignal<readonly RenAgent[]>([thread]);
-    const [item, setItem] = createSignal<TimelineItem | null>(claudeError);
+    const [items, setItems] = createSignal<readonly TimelineItem[]>(options.items ?? [claudeError]);
     const agyStore = createRoot(
       (d) => (
         disposers.push(d),
@@ -274,7 +280,10 @@ describe("out-of-quota tail (personal Claude)", () => {
           refreshUsage: () => {},
           sendText: async (id, text) => {
             order.push(`send:${id}:${text}`);
-            setItem({ key: "u2", type: "user_message", text, timestamp: new Date().toISOString() });
+            setItems((prev) => [
+              ...prev,
+              { key: "u2", type: "user_message", text, timestamp: new Date().toISOString() },
+            ]);
           },
         })
       ),
@@ -288,8 +297,15 @@ describe("out-of-quota tail (personal Claude)", () => {
     });
     const host = document.createElement("div");
     document.body.append(host);
-    disposers.push(render(() => tail("c1", item), host));
-    return { host, order };
+    disposers.push(render(() => tail("c1", items), host));
+    return {
+      host,
+      order,
+      setItems,
+      btn: (label: string) =>
+        [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) ?? null,
+      shown: () => host.querySelector("[data-out-of-quota]"),
+    };
   }
 
   it("continues Default Claude on key, tags Default when multi-account, and skips claude-work or already-on-key threads", async () => {
@@ -377,5 +393,65 @@ describe("out-of-quota tail (personal Claude)", () => {
     expect(unsupported.shown()!.querySelector("[data-out-of-quota-reset]")!.textContent).toBe(
       "Resets in 2h 14m",
     );
+  });
+
+  it("shows OutOfQuotaCard below trailing tool calls/notifications, dismisses via Wait keyed to the failure, and hides on new turns", async () => {
+    const spendLimitError: TimelineItem = {
+      key: "turn-err-155",
+      type: "assistant_message",
+      text: "[System Error] You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit · your 5-hour limit resets 10pm (Asia/Tokyo)\n\ncode: rate_limit",
+      timestamp: "2026-12-18T11:59:30.000Z",
+    };
+    const trailingCall1: TimelineItem = {
+      key: "call:bg-1",
+      type: "tool_call",
+      name: "Task",
+      timestamp: "2026-12-18T11:59:32.000Z",
+    };
+    const trailingNotice: TimelineItem = {
+      key: "note:bg-2",
+      type: "notification",
+      level: "info",
+      text: "Background task finished",
+      timestamp: "2026-12-18T11:59:33.000Z",
+    };
+
+    const waited = mountClaude({
+      hasKey: true,
+      items: [spendLimitError, trailingCall1, trailingNotice],
+    });
+    await flush();
+    expect(waited.shown()).not.toBeNull();
+    waited.btn("Wait")!.click();
+    expect(waited.shown()).toBeNull();
+
+    waited.setItems((prev) => [
+      ...prev,
+      { key: "call:bg-3", type: "tool_call", name: "Task", timestamp: "2026-12-18T11:59:35.000Z" },
+    ]);
+    expect(waited.shown()).toBeNull();
+
+    const active = mountClaude({
+      hasKey: true,
+      items: [spendLimitError, trailingCall1],
+    });
+    await flush();
+    expect(active.shown()).not.toBeNull();
+    active.setItems((prev) => [
+      ...prev,
+      { key: "a-next", type: "assistant_message", text: "Resumed." },
+    ]);
+    expect(active.shown()).toBeNull();
+
+    const switched = mountClaude({
+      hasKey: true,
+      items: [
+        spendLimitError,
+        trailingCall1,
+        { key: "api-key:on", type: API_KEY_SWITCH_TYPE, text: "Continued on API key" },
+      ],
+    });
+    await flush();
+    expect(switched.shown()).toBeNull();
   });
 });

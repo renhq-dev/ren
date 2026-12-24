@@ -4,6 +4,8 @@ import {
   formatTurnFailureDiagnostic,
   isSignInTurnFailure,
   parseTurnFailure,
+  resolveErrorBoxCard,
+  resolveTimelineErrorCard,
 } from "./turnFailure";
 
 describe("parseTurnFailure", () => {
@@ -96,5 +98,97 @@ describe("parseTurnFailure", () => {
         )!,
       ),
     ).toBe("authentication_failed: Authentication failed\nRun `/login`.");
+  });
+
+  it("formats timeline error cards with clean titles, stripped CLI credits hints, and neutral diagnostics", () => {
+    const claudeSpend = parseTurnFailure(
+      "[System Error] You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit · your 5-hour limit resets 10pm (Asia/Tokyo)\n\ncode: rate_limit\n\nWarning: claude.ai MCP servers blocked by enterprise policy: claude.ai Gmail",
+    )!;
+    expect(
+      resolveTimelineErrorCard({
+        text: claudeSpend.lead,
+        detail: claudeSpend.detail,
+        code: claudeSpend.code,
+      }),
+    ).toEqual({
+      title: "Rate limit reached",
+      detail: "You've hit your individual spend limit · your 5-hour limit resets 10pm (Asia/Tokyo)",
+      diagnostic: "Warning: claude.ai MCP servers blocked by enterprise policy: claude.ai Gmail",
+      code: "rate_limit",
+    });
+
+    expect(
+      resolveTimelineErrorCard({
+        text: "Sandbox provider error",
+        detail: "Upstream rate limit exceeded (HTTP 429). Retry or switch model.",
+        code: "rate_limit",
+      }),
+    ).toEqual({
+      title: "Sandbox provider error",
+      detail: "Upstream rate limit exceeded (HTTP 429). Retry or switch model.",
+      diagnostic: null,
+      code: "rate_limit",
+    });
+
+    expect(
+      resolveTimelineErrorCard({
+        text: "Provider run failed",
+        detail: "stderr: missing binary",
+        code: "exit_1",
+      }),
+    ).toEqual({
+      title: "Provider run failed",
+      detail: null,
+      diagnostic: "stderr: missing binary",
+      code: "exit_1",
+    });
+
+    expect(
+      resolveTimelineErrorCard({
+        text: "Request to https://api.example.com timed out",
+      }),
+    ).toEqual({
+      title: "Turn failed",
+      detail: "Request to https://api.example.com timed out",
+      diagnostic: null,
+      code: null,
+    });
+
+    expect(resolveTimelineErrorCard({ text: "Turn failed" })).toEqual({
+      title: "Turn failed",
+      detail: null,
+      diagnostic: null,
+      code: null,
+    });
+  });
+
+  it("formats ErrorBox cards without duplicating single-line errors", () => {
+    expect(resolveErrorBoxCard("Command exited with code 1: missing binary in PATH")).toEqual({
+      title: "Turn failed",
+      detail: "Command exited with code 1: missing binary in PATH",
+      diagnostic: null,
+      code: null,
+    });
+
+    expect(resolveErrorBoxCard("Error: ENOENT\n  at spawn (index.ts:12)")).toEqual({
+      title: "Turn failed",
+      detail: null,
+      diagnostic: "Error: ENOENT\n  at spawn (index.ts:12)",
+      code: null,
+    });
+
+    expect(resolveErrorBoxCard("Request failed\n\nstderr: connection reset")).toEqual({
+      title: "Turn failed",
+      detail: "Request failed",
+      diagnostic: "stderr: connection reset",
+      code: null,
+    });
+
+    expect(resolveErrorBoxCard(undefined)).toEqual({
+      title: "Turn failed",
+      detail: null,
+      diagnostic: null,
+      code: null,
+    });
   });
 });

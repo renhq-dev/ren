@@ -107,13 +107,19 @@ describe("TimelineRow sign-in recovery", () => {
     expect(onOpenHarnesses).toHaveBeenCalledWith("claude", expect.any(HTMLElement));
   });
 
-  it("keeps generic non-auth turn failures as quiet TimelineNotice", () => {
+  it("renders generic non-auth turn failures as danger editorial error cards with neutral diagnostics", () => {
     const { host } = mountRow({
       text: "[System Error] Provider run failed\n\ncode: exit_1\n\nstderr: missing binary",
     });
 
     expect(host.querySelector("[data-sign-in-recovery]")).toBeNull();
-    expect(host.textContent).toContain("Provider run failed");
+    const card = host.querySelector<HTMLElement>('section[data-tone="danger"]');
+    expect(card).not.toBeNull();
+    expect(card?.querySelector("h3")?.textContent).toBe("Provider run failed");
+    expect(card?.querySelector("code")?.textContent).toBe("exit_1");
+    const diagnostic = card?.querySelector<HTMLElement>('div[data-selectable="true"]');
+    expect(diagnostic?.textContent).toBe("stderr: missing binary");
+    expect(diagnostic?.className).not.toContain("diagnosticDanger");
   });
 
   it("routes explicit API key failures to Open harnesses without an ineffective CLI Sign in button", () => {

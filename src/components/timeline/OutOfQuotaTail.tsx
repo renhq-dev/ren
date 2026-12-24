@@ -1,7 +1,11 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, type JSX } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
-import { hasOpenApiKeySpan, parseApiKeySpans } from "../../lib/usage/apiKeyFallback";
+import {
+  findTrailingTurnFailure,
+  hasOpenApiKeySpan,
+  parseApiKeySpans,
+} from "../../lib/usage/apiKeyFallback";
 import {
   isAntigravityThread,
   isDefaultClaudeThread,
@@ -53,7 +57,7 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
   const now = deps.now ?? Date.now;
   const [waited, setWaited] = createSignal<ReadonlySet<string>>(new Set());
 
-  return (threadId: string, lastItem: () => TimelineItem | null): JSX.Element => {
+  return (threadId: string, items: () => readonly TimelineItem[]): JSX.Element => {
     const [nowMs, setNowMs] = createSignal(now());
     const thread = createMemo(() =>
       isRemoteHostKey(threadId)
@@ -77,16 +81,17 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
       const id = setInterval(() => setNowMs(now()), CLOCK_MS);
       onCleanup(() => clearInterval(id));
     });
+    const failureItem = createMemo(() => findTrailingTurnFailure(items()));
     const continuation = createMemo(() => {
       const store = activeStore();
       const state = store?.continuation(threadId) ?? null;
-      return state && state.turnKey === lastItem()?.key ? state : null;
+      return state && state.turnKey === failureItem()?.key ? state : null;
     });
     const card = createMemo(() => {
       const current = thread();
       const store = activeStore();
       const view = store?.view() ?? null;
-      const item = lastItem();
+      const item = failureItem();
       if (!current || !store || !view || !item || waited().has(item.key)) return null;
       const onKey = isThreadOnKey(current, view);
       return resolveOutOfQuotaCard({
@@ -116,7 +121,7 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
       return store.continueThread({
         threadId,
         turnKey: shown.turnKey,
-        after: lastItem()?.timestamp ?? null,
+        after: failureItem()?.timestamp ?? null,
       });
     };
 

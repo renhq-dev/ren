@@ -137,7 +137,7 @@ interface TimelineProps {
   embedded?: boolean;
   stage?: StageGate;
   offstage?: boolean;
-  tail?: (threadId: string, lastItem: () => TimelineItem | null) => JSX.Element;
+  tail?: (threadId: string, items: () => readonly TimelineItem[]) => JSX.Element;
 }
 
 export function Timeline(props: TimelineProps) {
@@ -243,15 +243,11 @@ export function Timeline(props: TimelineProps) {
     const raw = apiKeySpansLabel();
     return raw ? apiKeySwitchItems(parseApiKeySpans({ [API_KEY_SPANS_LABEL]: raw })) : [];
   });
-  const lastItem = createMemo(() => displayedItems().at(-1) ?? null);
+  const timelineItems = createMemo(() => insertApiKeyDividers(displayedItems(), apiKeyDividers()));
 
   const isActiveView = () => renderedThreadId() === props.threadId && !switching();
   const blocks = createMemo<TimelineBlock[]>(
-    (prev) =>
-      reconcileTimelineBlocks(
-        prev,
-        groupTimelineBlocks(insertApiKeyDividers(displayedItems(), apiKeyDividers())),
-      ),
+    (prev) => reconcileTimelineBlocks(prev, groupTimelineBlocks(timelineItems())),
     [],
   );
 
@@ -753,7 +749,7 @@ export function Timeline(props: TimelineProps) {
           />
 
           <Show when={!embedded && props.tail && ready() && renderedThreadId()} keyed>
-            {(id) => props.tail!(id, lastItem)}
+            {(id) => props.tail!(id, timelineItems)}
           </Show>
 
           <ErrorBanner

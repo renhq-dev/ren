@@ -47,8 +47,8 @@ import {
   classifyTurnFailure,
   formatTurnFailureDiagnostic,
   parseTurnFailure,
+  resolveErrorBoxCard,
 } from "../../lib/usage/turnFailure";
-import { DiagnosticBlock } from "../ui/Callout";
 import { provideContextMenu } from "../ui/ContextMenu";
 import { ThreadLink } from "../ui/ThreadLink";
 import { CodeBlock } from "./CodeBlock";
@@ -59,6 +59,7 @@ import {
   ApiKeyRule,
   CompactionRule,
   HarnessSwitchRule,
+  TimelineErrorCard,
   TimelineNotice,
   TimelineSignInCard,
 } from "./TimelineMarkers";
@@ -399,12 +400,13 @@ function AssistantMessageRow(props: {
   );
 }
 
-function ErrorBox(props: { text: string | undefined }) {
-  return (
-    <DiagnosticBlock tone="danger" class={styles.row}>
-      {props.text}
-    </DiagnosticBlock>
-  );
+function ErrorBox(props: {
+  itemKey: string;
+  arrival?: ArrivalMotion | null;
+  text: string | undefined;
+}) {
+  const card = createMemo(() => resolveErrorBoxCard(props.text));
+  return <TimelineErrorCard itemKey={props.itemKey} arrival={props.arrival} card={card()} />;
 }
 
 export function TimelineRow(props: TimelineRowProps) {
@@ -464,7 +466,7 @@ export function TimelineRow(props: TimelineRowProps) {
   };
 
   return (
-    <Switch fallback={<ErrorBox text={item().text} />}>
+    <Switch fallback={<ErrorBox itemKey={item().key} arrival={props.arrival} text={item().text} />}>
       <Match when={isPrWakeMessage(item())}>
         <ErrorBoundary fallback={null}>
           <Suspense>

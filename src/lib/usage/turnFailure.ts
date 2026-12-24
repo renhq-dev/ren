@@ -1,3 +1,5 @@
+import { isDiagnosticText } from "../errorText";
+
 export const SYSTEM_ERROR_PREFIX = "[System Error]";
 
 export interface TurnFailure {
@@ -6,10 +8,26 @@ export interface TurnFailure {
   code: string | null;
 }
 
+export interface TimelineErrorCardContent {
+  title: string;
+  detail: string | null;
+  diagnostic: string | null;
+  code: string | null;
+}
+
 export type TurnFailureKind = "sign_in" | "api_key" | "generic";
 
+const DEFAULT_ERROR_TITLE = "Turn failed";
 const CODE_RE = /^code: (\S+)$/;
 const LEAD_RE = /^([^:.\n]{1,48}):\s+(\S[\s\S]*)$/;
+const HEADING_PUNCTUATION_RE = /[.!?·•:]/;
+const CLI_USAGE_CREDITS_RE = /\/usage-credits\b/i;
+const TECHNICAL_DIAGNOSTIC_RE =
+  /^(?:stderr|stdout|warning|error|fatal|panic|traceback|caused by)\s*:|^[{[]|\n/i;
+const KNOWN_ERROR_TITLES: Readonly<Record<string, string>> = {
+  rate_limit: "Rate limit reached",
+  rate_limit_error: "Rate limit reached",
+};
 const API_KEY_CODE_RE = /^(?:invalid_api_key|api_key_invalid|api_key_rejected|api_key_expired)$/i;
 const API_KEY_TEXT_RE =
   /\b(?:invalid\s+api[\s_-]?key|api[\s_-]?key\s+(?:is\s+)?(?:invalid|rejected|expired|revoked|not\s+valid)|incorrect\s+api[\s_-]?key)\b/i;
@@ -52,4 +70,124 @@ export function isSignInTurnFailure(failure: TurnFailure | null | undefined): bo
 export function formatTurnFailureDiagnostic(failure: TurnFailure): string {
   const head = failure.code ? `${failure.code}: ${failure.lead}` : failure.lead;
   return [head, failure.detail].filter(Boolean).join("\n");
+}
+
+function stripCliUsageCredits(text: string): string {
+  if (!CLI_USAGE_CREDITS_RE.test(text)) return text;
+  const parts = text
+    .split(/\s*[·•]\s*/)
+    .map((part) => part.trim())
+    .filter((part) => part && !CLI_USAGE_CREDITS_RE.test(part));
+  return parts.length > 0 ? parts.join(" · ") : text;
+}
+
+function isShortHeading(text: string): boolean {
+  return (
+    text.length > 0 &&
+    text.length <= 48 &&
+    !text.includes("\n") &&
+    !HEADING_PUNCTUATION_RE.test(text) &&
+    !isDiagnosticText(text)
+  );
+}
+
+function splitDetailAndDiagnostic(raw: string): {
+  detail: string | null;
+  diagnostic: string | null;
+} {
+  const paragraphs = raw
+    .split(/\n\s*\n/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (paragraphs.length === 0) return { detail: null, diagnostic: null };
+  const [first, ...rest] = paragraphs;
+  if (TECHNICAL_DIAGNOSTIC_RE.test(first)) {
+    return { detail: null, diagnostic: raw };
+  }
+  return {
+    detail: stripCliUsageCredits(first),
+    diagnostic: rest.length > 0 ? rest.join("\n\n") : null,
+  };
+}
+
+export function resolveTimelineErrorCard(input: {
+  text: string;
+  detail?: string | null;
+  code?: string | null;
+}): TimelineErrorCardContent {
+  const rawText = input.text.trim();
+  const rawDetail = input.detail?.trim() || null;
+  const code = input.code?.trim() || null;
+  const codeTitle = code ? (KNOWN_ERROR_TITLES[code.toLowerCase()] ?? null) : null;
+
+  if (!rawText) {
+    const split = rawDetail
+      ? splitDetailAndDiagnostic(rawDetail)
+      : { detail: null, diagnostic: null };
+    return { title: codeTitle ?? DEFAULT_ERROR_TITLE, ...split, code };
+  }
+
+  if (isShortHeading(rawText)) {
+    if (rawDetail) {
+      return { title: rawText, ...splitDetailAndDiagnostic(rawDetail), code };
+    }
+    if (rawText.toLowerCase() === DEFAULT_ERROR_TITLE.toLowerCase()) {
+      return { title: codeTitle ?? DEFAULT_ERROR_TITLE, detail: null, diagnostic: null, code };
+    }
+    return { title: rawText, detail: null, diagnostic: null, code };
+  }
+
+  const title = codeTitle ?? DEFAULT_ERROR_TITLE;
+  const cleanedLead = stripCliUsageCredits(rawText);
+  if (rawDetail) {
+    return {
+      title,
+      detail: cleanedLead.toLowerCase() === title.toLowerCase() ? null : cleanedLead,
+      diagnostic: rawDetail,
+      code,
+    };
+  }
+  if (rawText.includes("\n")) {
+    return { title, ...splitDetailAndDiagnostic(rawText), code };
+  }
+  return {
+    title,
+    detail: cleanedLead.toLowerCase() === title.toLowerCase() ? null : cleanedLead,
+    diagnostic: null,
+    code,
+  };
+}
+
+export function resolveErrorBoxCard(text: string | undefined): TimelineErrorCardContent {
+  const trimmed = text?.trim() ?? "";
+  if (!trimmed) {
+    return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: null, code: null };
+  }
+  const paragraphs = trimmed
+    .split(/\n\s*\n/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (paragraphs.length === 1) {
+    const [only] = paragraphs;
+    if (only.includes("\n")) {
+      return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: only, code: null };
+    }
+    const cleaned = stripCliUsageCredits(only);
+    return {
+      title: DEFAULT_ERROR_TITLE,
+      detail: cleaned.toLowerCase() === DEFAULT_ERROR_TITLE.toLowerCase() ? null : cleaned,
+      diagnostic: null,
+      code: null,
+    };
+  }
+  const [first, ...rest] = paragraphs;
+  if (TECHNICAL_DIAGNOSTIC_RE.test(first)) {
+    return { title: DEFAULT_ERROR_TITLE, detail: null, diagnostic: trimmed, code: null };
+  }
+  return {
+    title: DEFAULT_ERROR_TITLE,
+    detail: stripCliUsageCredits(first),
+    diagnostic: rest.join("\n\n"),
+    code: null,
+  };
 }

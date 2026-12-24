@@ -420,10 +420,28 @@ function EditorialSpecimens() {
           }
         >
           <EditorialCommand label="Start it with" command="ren up" />
-          <DiagnosticBlock tone="danger">
+          <DiagnosticBlock>
             {copy(
               "connect ECONNREFUSED 127.0.0.1:6768",
               `ENOENT: no such file or directory, open ${STRESS_PATH}`,
+            )}
+          </DiagnosticBlock>
+        </EditorialCompactCard>
+        <EditorialCompactCard
+          as="h3"
+          tone="danger"
+          icon={<CircleAlert size={15} strokeWidth={1.85} aria-hidden="true" />}
+          title="Rate limit reached"
+          badge={<code class={styles.monoBadge}>rate_limit</code>}
+          detail={copy(
+            "You've hit your individual spend limit · your 5-hour limit resets 10pm (Asia/Tokyo)",
+            "You've hit your individual spend limit on the Enterprise Research Sandbox Organization account · your 5-hour limit resets 10pm (Asia/Tokyo)",
+          )}
+        >
+          <DiagnosticBlock>
+            {copy(
+              "Warning: claude.ai MCP servers blocked by enterprise policy: claude.ai Campsite, claude.ai Google Calendar, claude.ai Granola",
+              `Warning: claude.ai MCP servers blocked by enterprise policy for ${STRESS_PATH}`,
             )}
           </DiagnosticBlock>
         </EditorialCompactCard>
@@ -556,7 +574,7 @@ export function StatesSection() {
       <Specimen
         title="Callouts & Diagnostics"
         source="Callout.tsx"
-        note="Filled callouts are borderless with primary prose ink and a tinted icon (used in destructive confirmations). Banner callouts carry a matching hairline border and semantic ink for alerts and inline error strips. DiagnosticBlock renders selectable monospace output."
+        note="Filled callouts are borderless with primary prose ink and a tinted icon (used in destructive confirmations). Banner callouts carry a matching hairline border and semantic ink for alerts and inline notice strips. DiagnosticBlock stays neutral inside EditorialCompactCard and MessagePane, reserving danger for standalone technical errors."
         wide
       >
         <Caption>Callout (filled)</Caption>

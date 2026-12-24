@@ -622,9 +622,13 @@ button.rule:focus-visible .ruleLabel {
   overflow-wrap: anywhere;
 }
 
-.noticeWarn .noticeText,
-.noticeError .noticeText {
+.noticeWarn .noticeText {
   font-weight: 500;
+}
+
+.errorCode {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
 }
 
 .noticeCoded .noticeText,

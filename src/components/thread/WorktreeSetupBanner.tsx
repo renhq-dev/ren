@@ -90,9 +90,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
         data-selectable="true"
       >
         {renderCommands(() => state().commands)}
-        <Show when={state().error}>
-          {(error) => <DiagnosticBlock tone="danger">{error()}</DiagnosticBlock>}
-        </Show>
+        <Show when={state().error}>{(error) => <DiagnosticBlock>{error()}</DiagnosticBlock>}</Show>
       </div>
     </Disclosure>
   );

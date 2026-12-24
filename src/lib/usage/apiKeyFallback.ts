@@ -25,7 +25,7 @@ const MAX_SPANS = 20;
 const QUOTA_RE =
   /RESOURCE_EXHAUSTED|QUOTA_(?:EXCEEDED|EXHAUSTED)|exhausted your (?:quota|capacity)|out of quota|quota (?:limit )?(?:reached|exceeded|exhausted)|individual quota|\b429\b/i;
 const CLAUDE_QUOTA_RE =
-  /hit your limit|usage limit|out of extra usage|rate_limit_error|spending limit/i;
+  /hit your limit|usage limit|out of extra usage|\brate_limit(?:_error)?\b|spend(?:ing)? limit\b/i;
 
 export interface HarnessKeySpec {
   harness: ApiKeyHarness;
@@ -121,6 +121,18 @@ export function turnErrorText(
   if (item.type === "error") return text || SYSTEM_ERROR_PREFIX;
   if (item.type === "assistant_message" && text.startsWith(SYSTEM_ERROR_PREFIX)) {
     return text.slice(SYSTEM_ERROR_PREFIX.length).trim() || SYSTEM_ERROR_PREFIX;
+  }
+  return null;
+}
+
+export function findTrailingTurnFailure<T extends { type: string; text?: string }>(
+  items: readonly T[],
+): T | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (turnErrorText(item) !== null) return item;
+    if (item.type === "tool_call" || item.type === "notification") continue;
+    return null;
   }
   return null;
 }

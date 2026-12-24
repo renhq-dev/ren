@@ -343,9 +343,7 @@ export function SignInTerminalFailureCard(props: {
       detail={detail()}
       actions={actions()}
     >
-      <Show when={props.error}>
-        {(message) => <DiagnosticBlock tone="danger">{message()}</DiagnosticBlock>}
-      </Show>
+      <Show when={props.error}>{(message) => <DiagnosticBlock>{message()}</DiagnosticBlock>}</Show>
     </EditorialCompactCard>
   );
 }

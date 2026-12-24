@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Match, Show, Switch, untrack, type JSX } from "solid-js";
+import { createMemo, createSignal, Show, untrack, type JSX } from "solid-js";
 import ArrowsToAxis from "lucide-solid/icons/arrows-to-axis-horizontal";
 import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
 import Info from "lucide-solid/icons/info";
@@ -8,6 +8,10 @@ import Undo2 from "lucide-solid/icons/undo-2";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import { formatTokenCount } from "../../lib/threads/activeWork";
 import { API_KEY_ON_LABEL } from "../../lib/usage/apiKeyFallback";
+import {
+  resolveTimelineErrorCard,
+  type TimelineErrorCardContent,
+} from "../../lib/usage/turnFailure";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
 import {
@@ -374,6 +378,58 @@ const NOTICE_LABELS: Record<NoticeLevel, string> = {
   error: "Error",
 };
 
+function ErrorCardContent(props: { card: TimelineErrorCardContent }) {
+  const badge = createMemo(() => {
+    const code = props.card.code;
+    return code ? (
+      <code class={styles.errorCode} data-search-text="">
+        {code}
+      </code>
+    ) : undefined;
+  });
+  const detail = createMemo(() => props.card.detail ?? undefined);
+  return (
+    <div data-search-text="">
+      <EditorialCompactCard
+        as="h3"
+        tone="danger"
+        icon={
+          <span class={styles.noticeGlyph} role="img" aria-label={NOTICE_LABELS.error}>
+            <CircleAlert size={15} strokeWidth={1.85} aria-hidden="true" />
+          </span>
+        }
+        title={props.card.title}
+        badge={badge()}
+        detail={detail()}
+      >
+        <Show when={props.card.diagnostic}>
+          {(diagnostic) => <DiagnosticBlock data-search-text="">{diagnostic()}</DiagnosticBlock>}
+        </Show>
+      </EditorialCompactCard>
+    </div>
+  );
+}
+
+export function TimelineErrorCard(props: {
+  itemKey: string;
+  arrival?: ArrivalMotion | null;
+  card: TimelineErrorCardContent;
+}) {
+  const arrival = createArrival(untrack(() => props.arrival));
+  return (
+    <div
+      class={styles.notice}
+      data-timeline-key={props.itemKey}
+      data-selectable="true"
+      data-arrive={arrival.motion()}
+      onAnimationEnd={arrival.settle}
+      onAnimationCancel={arrival.settle}
+    >
+      <ErrorCardContent card={props.card} />
+    </div>
+  );
+}
+
 export function TimelineNotice(props: {
   itemKey: string;
   arrival?: ArrivalMotion | null;
@@ -384,25 +440,25 @@ export function TimelineNotice(props: {
 }) {
   const arrival = createArrival(untrack(() => props.arrival));
   const level = createMemo<NoticeLevel>(() => props.level ?? "info");
+  const errorCard = createMemo(() =>
+    level() === "error"
+      ? resolveTimelineErrorCard({ text: props.text, detail: props.detail, code: props.code })
+      : null,
+  );
   const calloutTone = createMemo<CalloutTone>(() => (level() === "warning" ? "warn" : "danger"));
-  const noticeClass = createMemo(() => {
-    const current = level();
-    if (current === "warning") return `${styles.notice} ${styles.noticeWarn}`;
-    if (current === "error") return `${styles.notice} ${styles.noticeError}`;
-    return `${styles.notice} ${styles.noticeInfo}`;
-  });
-  const noticeIcon = createMemo(() => {
+  const bannerClass = createMemo(() =>
+    level() === "warning" ? styles.noticeWarn : styles.noticeInfo,
+  );
+  const bannerIcon = createMemo(() => {
     const current = level();
     return (
       <span class={styles.noticeGlyph} role="img" aria-label={NOTICE_LABELS[current]}>
-        <Switch fallback={<Info size={14} strokeWidth={1.85} aria-hidden="true" />}>
-          <Match when={current === "warning"}>
-            <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
-          </Match>
-          <Match when={current === "error"}>
-            <CircleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
-          </Match>
-        </Switch>
+        <Show
+          when={current === "warning"}
+          fallback={<Info size={14} strokeWidth={1.85} aria-hidden="true" />}
+        >
+          <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
+        </Show>
       </span>
     );
   });
@@ -411,37 +467,43 @@ export function TimelineNotice(props: {
   );
 
   return (
-    <Callout
-      variant="banner"
-      tone={calloutTone()}
-      class={noticeClass()}
-      icon={noticeIcon()}
+    <div
+      class={styles.notice}
       data-timeline-key={props.itemKey}
       data-selectable="true"
       data-arrive={arrival.motion()}
       onAnimationEnd={arrival.settle}
       onAnimationCancel={arrival.settle}
     >
-      <div class={bodyClass()}>
-        <span class={styles.noticeText} data-search-text="">
-          {props.text}
-        </span>
-        <Show when={props.code}>
-          {(code) => (
-            <span class={styles.noticeCode} data-search-text="">
-              {code()}
-            </span>
-          )}
-        </Show>
-        <Show when={props.detail}>
-          {(detail) => (
-            <span class={styles.noticeDetail} data-search-text="">
-              {detail()}
-            </span>
-          )}
-        </Show>
-      </div>
-    </Callout>
+      <Show
+        when={errorCard()}
+        fallback={
+          <Callout variant="banner" tone={calloutTone()} class={bannerClass()} icon={bannerIcon()}>
+            <div class={bodyClass()}>
+              <span class={styles.noticeText} data-search-text="">
+                {props.text}
+              </span>
+              <Show when={props.code}>
+                {(code) => (
+                  <span class={styles.noticeCode} data-search-text="">
+                    {code()}
+                  </span>
+                )}
+              </Show>
+              <Show when={props.detail}>
+                {(detail) => (
+                  <span class={styles.noticeDetail} data-search-text="">
+                    {detail()}
+                  </span>
+                )}
+              </Show>
+            </div>
+          </Callout>
+        }
+      >
+        {(card) => <ErrorCardContent card={card()} />}
+      </Show>
+    </div>
   );
 }
 
@@ -518,7 +580,7 @@ export function TimelineSignInCard(props: {
         detail={detail()}
         actions={actions()}
       >
-        <DiagnosticBlock tone="danger">{props.diagnostic}</DiagnosticBlock>
+        <DiagnosticBlock>{props.diagnostic}</DiagnosticBlock>
       </EditorialCompactCard>
     </div>
   );

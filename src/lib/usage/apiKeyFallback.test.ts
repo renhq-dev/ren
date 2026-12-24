@@ -5,6 +5,7 @@ import {
   apiKeySwitchItems,
   boundaryAt,
   closeApiKeySpan,
+  findTrailingTurnFailure,
   formatKeySince,
   hasOpenApiKeySpan,
   insertApiKeyDividers,
@@ -128,9 +129,14 @@ describe("apiKeyFallback contract", () => {
     ]).toEqual([true, false, false, false]);
     expect([
       isClaudeQuotaErrorText("You've hit your limit · resets 5pm"),
+      isClaudeQuotaErrorText("You've hit your individual spend limit · resets 10pm (Asia/Tokyo)"),
+      isClaudeQuotaErrorText("You've reached your spending limit"),
+      isClaudeQuotaErrorText("Provider failed\n\ncode: rate_limit"),
       isClaudeQuotaErrorText("rate_limit_error"),
       isClaudeQuotaErrorText("network timeout"),
-    ]).toEqual([true, true, false]);
+      isClaudeQuotaErrorText("check_rate_limit failed"),
+      isClaudeQuotaErrorText("spend limited time"),
+    ]).toEqual([true, true, true, true, true, false, false, false]);
 
     const personalFable = report(
       [
@@ -194,6 +200,47 @@ describe("apiKeyFallback contract", () => {
         }),
       ),
     ).toBeNull();
+  });
+
+  it("resolves trailing quota failures across post-error tool calls and notifications but stops at turns or switches", () => {
+    const failure: TimelineItem = {
+      key: "err-155",
+      type: "assistant_message",
+      text: "[System Error] You've hit your individual spend limit · resets 10pm\n\ncode: rate_limit",
+    };
+    const trailingTool: TimelineItem = { key: "call:1", type: "tool_call", name: "Task" };
+    const trailingNotice: TimelineItem = {
+      key: "note:1",
+      type: "notification",
+      level: "info",
+      text: "Background task finished",
+    };
+    expect(findTrailingTurnFailure([failure, trailingTool, trailingNotice])?.key).toBe("err-155");
+    expect(
+      resolveOutOfQuotaCard(
+        input({
+          harnessId: "claude",
+          model: "claude-sonnet-5",
+          reports: [],
+          lastItem: null,
+          items: [failure, trailingTool, trailingNotice],
+        }),
+      ),
+    ).toEqual({
+      harness: "claude",
+      turnKey: "err-155",
+      claude: false,
+      resetsAt: null,
+    });
+
+    for (const blocker of [
+      { key: "u2", type: "user_message", text: "continue" },
+      { key: "a2", type: "assistant_message", text: "Recovered." },
+      { key: "k1", type: API_KEY_SWITCH_TYPE, text: "Continued on API key" },
+      { key: "p1", type: "provider_switch" },
+    ] satisfies TimelineItem[]) {
+      expect(findTrailingTurnFailure([failure, trailingTool, blocker, trailingTool])).toBeNull();
+    }
   });
 
   it("round-trips api key spans, places dividers outside turn endings, and formats copy across time zones", () => {
