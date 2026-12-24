@@ -208,7 +208,6 @@ export function createVirtualLineScroller<T>(options: {
     maxCols,
     viewportHeight,
     setViewportHeight,
-    setScrollTop,
     resetScroll: () => {
       if (scrollerEl) {
         scrollerEl.scrollTop = 0;

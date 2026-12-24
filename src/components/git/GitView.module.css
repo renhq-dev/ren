@@ -185,7 +185,6 @@
 .strip {
   composes: bar from "../timeline/PaneSubHeader.module.css";
   gap: var(--space-3);
-  padding-block: 8px;
 }
 
 .stripSubject {

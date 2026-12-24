@@ -179,8 +179,14 @@ function VisualDialogContent(props: VisualDialogContentProps) {
     untrack(() => visualDocs.peek(props.target.path, props.target.hostId)) ?? undefined,
   );
   const docLoad = new AbortController();
+  let bodyEl: HTMLDivElement | undefined;
+  let contentEl: HTMLDivElement | undefined;
 
   onMount(() => {
+    if (bodyEl) {
+      const fade = attachScrollFade(bodyEl, { contentEl });
+      onCleanup(() => fade.stop());
+    }
     if (entry() !== undefined) return;
     void visualDocs.fetchDoc(props.target.path, docLoad.signal, remoteSource()).then((next) => {
       if (!docLoad.signal.aborted) setEntry(next);
@@ -212,24 +218,30 @@ function VisualDialogContent(props: VisualDialogContentProps) {
       />
       <div
         ref={(el) => {
-          const fade = attachScrollFade(el);
-          onCleanup(() => fade.stop());
+          bodyEl = el;
         }}
         class={styles.body}
         data-host-id={props.target.hostId ?? ""}
       >
-        <Switch fallback={<LoadingPane class={styles.loading} label="Loading visual" />}>
-          <Match when={entry()?.visual}>
-            {(visual) => <VisualShadow class={styles.shadowHost} visual={visual()} />}
-          </Match>
-          <Match when={entry() !== undefined}>
-            <VisualDialogFrame
-              target={props.target}
-              panelEl={props.panelEl}
-              onClose={props.onClose}
-            />
-          </Match>
-        </Switch>
+        <div
+          ref={(el) => {
+            contentEl = el;
+          }}
+          class={styles.bodyContent}
+        >
+          <Switch fallback={<LoadingPane class={styles.loading} label="Loading visual" />}>
+            <Match when={entry()?.visual}>
+              {(visual) => <VisualShadow class={styles.shadowHost} visual={visual()} />}
+            </Match>
+            <Match when={entry() !== undefined}>
+              <VisualDialogFrame
+                target={props.target}
+                panelEl={props.panelEl}
+                onClose={props.onClose}
+              />
+            </Match>
+          </Switch>
+        </div>
       </div>
     </>
   );

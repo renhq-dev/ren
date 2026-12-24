@@ -439,7 +439,7 @@
 
   .stepBtn {
     width: 100%;
-    min-height: 32px;
+    min-height: 44px;
     padding-block: 0;
     grid-template-columns: 15px minmax(0, max-content) auto;
     justify-content: start;

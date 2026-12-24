@@ -15,12 +15,18 @@
   contain: layout paint;
 }
 
+.bodyContent {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
 .shadowHost {
   display: block;
 }
 
 .loading {
-  height: 100%;
+  flex: 1;
 }
 
 .canvas {
@@ -29,7 +35,7 @@
 }
 
 .canvasPending {
-  height: 100%;
+  flex: 1;
   overflow: hidden;
 }
 

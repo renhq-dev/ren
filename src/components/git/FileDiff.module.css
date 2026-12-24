@@ -1,6 +1,5 @@
 .head {
   composes: bar from "../timeline/PaneSubHeader.module.css";
-  min-height: 38px;
 }
 
 .title {
