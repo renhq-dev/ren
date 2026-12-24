@@ -34,6 +34,7 @@ export function ThreadMessageCard(props: {
   timestamp?: string;
   isTurnStart?: boolean;
   hostId?: string | null;
+  connected?: boolean;
   client?: RenDaemonClient | null;
   threads?: readonly RenAgent[];
   holdPosition?: (apply: () => void) => void;
@@ -134,6 +135,7 @@ export function ThreadMessageCard(props: {
           compact
           hostId={props.hostId}
           readFile={props.client?.readFile ?? null}
+          connected={props.connected}
         />
       </MessageCard>
       <TurnFooter text={props.message.text} align="right" timestamp={props.timestamp} />

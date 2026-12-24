@@ -368,8 +368,12 @@ describe("StepsGroup", () => {
     ].filter((b) => b.querySelector("[data-step-icon]"));
     expect(host.querySelector("img")).toBeNull();
     shotBtn.click();
-    await vi.waitFor(() => expect(host.querySelectorAll("img[data-zoomable]")).toHaveLength(1));
-    expect(host.querySelector("img")?.getAttribute("src")).toContain("paseo-attachments");
+    await vi.waitFor(() => expect(host.querySelectorAll("img")).toHaveLength(1));
+    const toolImg = host.querySelector("img")!;
+    expect(toolImg.getAttribute("src")).toContain("paseo-attachments");
+    expect(host.querySelectorAll("img[data-zoomable]")).toHaveLength(0);
+    toolImg.dispatchEvent(new Event("load"));
+    expect(host.querySelectorAll("img[data-zoomable]")).toHaveLength(1);
     expect(host.textContent).not.toContain("[image]");
     readBtn.click();
     await vi.waitFor(() => expect(host.textContent).toContain("App.tsx"));

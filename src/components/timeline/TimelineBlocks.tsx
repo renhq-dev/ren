@@ -54,6 +54,7 @@ interface TimelineBlocksProps {
   threadNames?: ReadonlyMap<string, string>;
   skills: readonly SkillEntry[] | null;
   connState: DaemonConnState;
+  connected?: boolean;
   rewindModes: readonly RewindMode[];
   rewindBlocked: string | null;
   onRewind?: (item: TimelineItem, preview: string) => void;
@@ -66,6 +67,7 @@ interface TimelineBlocksProps {
 export function TimelineBlocks(props: TimelineBlocksProps) {
   const renderedId = createMemo(() => props.renderedId);
   const hostId = createMemo(() => hostIdFromKey(renderedId()));
+  const connected = createMemo(() => props.connected ?? props.connState === "connected");
   const rowClient = createMemo(() =>
     hostIdFromKey(props.clientThreadId) === hostId() ? props.client : null,
   );
@@ -156,6 +158,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                       rowHarnessIds().get(b().item.key) ?? currentThread()?.provider ?? null
                     }
                     hostId={hostId()}
+                    connected={connected()}
                     holdPosition={holdPosition}
                     arrival={arrival}
                     client={rowClient()}
@@ -187,6 +190,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                     toolImages={b().toolImages}
                     hostId={hostId()}
                     readFile={rowClient()?.readFile ?? null}
+                    connected={connected()}
                     cwd={props.cwd}
                     threadNames={threadNames()}
                     prWatches={prWatches()}

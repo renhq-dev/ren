@@ -80,29 +80,91 @@
   gap: var(--space-2);
 }
 
-.userImg {
-  display: block;
+.userImgFrame {
+  position: relative;
   width: 56px;
   height: 56px;
+  flex-shrink: 0;
   border-radius: calc(var(--radius-bubble) - 10px);
   corner-shape: var(--corner-shape, round);
-  object-fit: cover;
-  cursor: zoom-in;
   background: var(--bg-raised);
   outline: 1px solid var(--media-ring);
   outline-offset: -1px;
+  overflow: hidden;
   transition: outline-color var(--dur-press) ease;
 }
 
+.userImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  corner-shape: inherit;
+  object-fit: cover;
+  cursor: zoom-in;
+  background: var(--bg-raised);
+}
+
+.userImg[data-reveal="pending"] {
+  opacity: 0;
+}
+
+.userImg[data-reveal="fade"] {
+  transition: opacity var(--dur-popover) var(--ease-out);
+}
+
+.userImgLoading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.userImgRetry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-press) ease,
+    color var(--dur-press) ease;
+}
+
+.userImgRetry:is(:disabled, [aria-disabled="true"]) {
+  cursor: default;
+}
+
 @media (any-hover: hover) {
-  .userImg:hover {
+  .userImgFrame[data-image-state="loaded"]:hover {
     outline-color: var(--media-ring-hover);
+  }
+
+  .userImgRetry:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
   }
 }
 
-.userImg:focus-visible {
+.userImgRetry:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--bg-active);
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.userImg:focus-visible,
+.userImgRetry:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .userFiles {
@@ -180,12 +242,31 @@
 }
 
 .standaloneFrame {
+  position: relative;
   width: fit-content;
   max-width: 100%;
   margin-inline: auto;
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);
   background: var(--bg-raised);
+}
+
+.standaloneFrame[data-image-state="loading"],
+.standaloneFrame[data-image-state="retrying"] {
+  outline: 1px solid var(--media-ring);
+  outline-offset: -1px;
+  overflow: hidden;
+}
+
+.standaloneFrame[data-image-state="loading"]:not([data-sized="true"]):not(.containFrame),
+.standaloneFrame[data-image-state="retrying"]:not([data-sized="true"]):not(.containFrame) {
+  width: min(360px, 100%);
+  aspect-ratio: 16 / 10;
+}
+
+.standaloneFrame[data-image-state="error"]:not(.containFrame) {
+  width: min(360px, 100%);
+  background: transparent;
 }
 
 .standaloneImg {
@@ -201,10 +282,78 @@
   transition: outline-color var(--dur-press) ease;
 }
 
+.imageHidden {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  outline: none;
+  pointer-events: none;
+}
+
+.imageLoading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.imageError {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  text-align: center;
+}
+
+.imageErrorCompact {
+  height: 100%;
+  min-height: 0;
+  padding: var(--space-3);
+  gap: var(--gap-inline);
+}
+
+.imageErrorIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted-raised);
+}
+
+.imageErrorTitle {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-primary);
+}
+
+.imageErrorDetail {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-secondary);
+}
+
 .containFrame {
   flex: 1;
   min-width: 0;
-  width: auto;
+  width: 100%;
+  height: 100%;
   margin-inline: 0;
 }
 
@@ -225,7 +374,7 @@
 }
 
 @media (any-hover: hover) {
-  .standaloneImg:hover {
+  .standaloneImg[data-zoomable="true"]:hover {
     outline-color: var(--media-ring-hover);
   }
 }

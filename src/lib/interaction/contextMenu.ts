@@ -1,3 +1,5 @@
+import { stripImageRetryParam } from "../media/imageLoad";
+
 export type ContextMenuAction =
   | "copy-message"
   | "fork"
@@ -39,7 +41,8 @@ export const KEEPS_NATIVE_MENU =
 export const FILE_TARGET = "[data-file-path]";
 export const THREAD_TARGET = "[data-thread-id]";
 export const CODE_TARGET = "pre";
-export const IMAGE_TARGET = 'img[src][data-zoomable="true"], [data-selectable="true"] img[src]';
+export const IMAGE_TARGET =
+  'img[src][data-zoomable="true"], [data-selectable="true"] img[src]:not([data-image-state])';
 
 export function resolveContextTarget<
   N extends ContextNode & { readonly textContent: string | null },
@@ -59,7 +62,7 @@ export function resolveContextTarget<
     }
     if (el.matches(IMAGE_TARGET)) {
       const src = el.getAttribute("src");
-      if (src) return { kind: "image", el, src };
+      if (src) return { kind: "image", el, src: stripImageRetryParam(src) };
     }
     if (el.matches(CODE_TARGET)) {
       const code = (el.textContent ?? "").replace(/\n$/, "");

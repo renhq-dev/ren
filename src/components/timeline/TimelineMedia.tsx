@@ -1,30 +1,18 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-  Show,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import Download from "lucide-solid/icons/download";
-import { resolveImageSrc } from "../../lib/timeline/markdown";
+import ImageOff from "lucide-solid/icons/image-off";
 import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { formatBytes } from "../../lib/composer/queue";
-import {
-  extractLocalMediaPath,
-  loadRemoteImage,
-  peekRemoteImage,
-  pinRemoteImage,
-} from "../../lib/media/remoteMedia";
+import { createImageLoad, imageAltDetail } from "../../lib/media/imageLoad";
 import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
 import { userVideoSrc, type UserFileRef } from "../../lib/timeline/timeline";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
+import { Spinner } from "../ui/Spinner";
+import { DelayedSpinner } from "../ui/States";
 import styles from "./TimelineRow.module.css";
-
-type ImageReveal = "pending" | "fade" | "shown";
 
 const VIDEO_FALLBACK_DIMS: ImageDims = { w: 16, h: 9 };
 const USER_VIDEO_HEIGHT = 300;
@@ -47,98 +35,127 @@ export function userFileKey(file: UserFileRef): string {
   return `${file.kind ?? "file"}:${file.id ?? file.path ?? file.fileName}`;
 }
 
-function useResolvedImageSrc(
-  rawSrc: () => string,
-  hostId: () => string | null | undefined,
-  readFile: () => RenDaemonClient["readFile"] | null | undefined,
-): () => string | null {
-  const [blobSrc, setBlobSrc] = createSignal<string | null>(null);
-  createEffect(() => {
-    const raw = rawSrc();
-    const host = hostId();
-    const reader = readFile();
-    if (!host) {
-      setBlobSrc(null);
-      return;
-    }
-    const localPath = extractLocalMediaPath(raw);
-    if (!localPath) {
-      setBlobSrc(null);
-      return;
-    }
-    const releasePin = pinRemoteImage(host, localPath);
-    const cached = peekRemoteImage(host, localPath);
-    if (cached) {
-      setBlobSrc(cached);
-      onCleanup(releasePin);
-      return;
-    }
-    setBlobSrc(null);
-    if (!reader) {
-      onCleanup(releasePin);
-      return;
-    }
-    let alive = true;
-    void loadRemoteImage(host, localPath, reader).then((url) => {
-      if (alive && url) setBlobSrc(url);
-    });
-    onCleanup(() => {
-      alive = false;
-      releasePin();
-    });
-  });
-  return () => {
-    const raw = rawSrc();
-    const host = hostId();
-    if (!host) return resolveImageSrc(raw);
-    const localPath = extractLocalMediaPath(raw);
-    if (!localPath) return resolveImageSrc(raw, true);
-    return blobSrc();
-  };
-}
-
 export function StandaloneImage(props: {
   src: string;
   alt: string;
   hostId?: string | null;
   readFile?: RenDaemonClient["readFile"] | null;
+  connected?: boolean;
   contain?: boolean;
 }) {
-  const resolved = useResolvedImageSrc(
-    () => props.src,
-    () => props.hostId,
-    () => props.readFile,
-  );
   const contain = createMemo(() => Boolean(props.contain));
-  const [reveal, setReveal] = createSignal<ImageReveal>("pending");
-  let imgEl: HTMLImageElement | undefined;
-  onMount(() => {
-    if (imgEl && resolved()) setReveal(imgEl.complete ? "shown" : "pending");
+  const image = createImageLoad({
+    src: () => props.src,
+    hostId: () => props.hostId,
+    readFile: () => props.readFile,
+    connected: () => props.connected ?? true,
   });
+  const cachedDims = createMemo(() =>
+    contain() ? null : getCachedImageDims(image.canonicalSrc()),
+  );
+  const frameReserve = createMemo(() =>
+    !contain() && image.isLoading() ? imageReserveStyle(cachedDims()) : undefined,
+  );
+  const imgReserve = createMemo(() =>
+    !contain() && image.isLoaded() ? imageReserveStyle(cachedDims()) : undefined,
+  );
+  const errorDetail = createMemo(() =>
+    imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
+  );
+  const isManualRetrying = createMemo(() => image.isManualRetrying());
+  const isLoaded = createMemo(() => image.isLoaded());
+  const isLoading = createMemo(() => image.isLoading());
+  const isError = createMemo(() => image.isError());
+  const imgClass = createMemo(() =>
+    [
+      styles.standaloneImg,
+      contain() ? styles.containImg : "",
+      !isLoaded() ? styles.imageHidden : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+
+  let imgEl: HTMLImageElement | undefined;
+  createEffect(() => {
+    const key = image.imgMountKey();
+    const src = image.displaySrc();
+    if (!key || !src || !imgEl) return;
+    const el = imgEl;
+    const isContain = contain();
+    const canonical = image.canonicalSrc();
+    image.syncMountedImg(el, () => {
+      if (!isContain) syncLoadedImageStyle(el, canonical);
+    });
+  });
+
   return (
-    <Show when={resolved()}>
-      {(src) => (
-        <div class={`${styles.standaloneFrame} ${contain() ? styles.containFrame : ""}`}>
+    <div
+      class={`${styles.standaloneFrame} ${contain() ? styles.containFrame : ""}`}
+      data-image-state={image.status()}
+      data-sized={cachedDims() ? "true" : undefined}
+      style={frameReserve()}
+    >
+      <Show when={image.imgMountKey()} keyed>
+        {(_mountKey) => (
           <img
             ref={(el) => {
               imgEl = el;
             }}
-            src={src()}
+            src={image.displaySrc() || undefined}
             alt={props.alt}
-            class={`${styles.standaloneImg} ${contain() ? styles.containImg : ""}`}
-            style={contain() ? undefined : imageReserveStyle(getCachedImageDims(src()))}
-            data-zoomable="true"
-            data-reveal={reveal() === "shown" ? undefined : reveal()}
+            class={imgClass()}
+            style={imgReserve()}
+            data-image-state={image.status()}
+            data-zoomable={isLoaded() ? "true" : undefined}
+            data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
+            aria-hidden={!isLoaded() ? "true" : undefined}
             decoding="async"
             onLoad={(e) => {
-              if (!contain()) syncLoadedImageStyle(e.currentTarget, src());
-              setReveal((phase) => (phase === "pending" ? "fade" : phase));
+              if (!contain()) syncLoadedImageStyle(e.currentTarget, image.canonicalSrc());
+              image.handleLoad();
             }}
-            onError={() => setReveal("shown")}
+            onError={() => image.handleError()}
           />
+        )}
+      </Show>
+      <Show when={isLoading()}>
+        <div class={styles.imageLoading} aria-busy="true">
+          <DelayedSpinner size={contain() ? 16 : 18} label="Loading image" />
         </div>
-      )}
-    </Show>
+      </Show>
+      <Show when={isError()}>
+        <div
+          class={`${styles.imageError} ${contain() ? styles.imageErrorCompact : ""}`}
+          role="status"
+        >
+          <span class={styles.imageErrorIcon} aria-hidden="true">
+            <ImageOff size={contain() ? 16 : 18} strokeWidth={1.85} />
+          </span>
+          <span class={styles.imageErrorTitle}>Couldn't load image</span>
+          <Show when={errorDetail()}>
+            {(detail) => (
+              <span
+                class={styles.imageErrorDetail}
+                data-tooltip={detail()}
+                data-tooltip-overflow="true"
+              >
+                {detail()}
+              </span>
+            )}
+          </Show>
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={isManualRetrying()}
+            pending={isManualRetrying()}
+            onClick={() => image.retry()}
+          >
+            Retry
+          </Button>
+        </div>
+      </Show>
+    </div>
   );
 }
 
@@ -147,24 +164,75 @@ export function UserImage(props: {
   alt: string;
   hostId?: string | null;
   readFile?: RenDaemonClient["readFile"] | null;
+  connected?: boolean;
 }) {
-  const resolved = useResolvedImageSrc(
-    () => props.path,
-    () => props.hostId,
-    () => props.readFile,
+  const image = createImageLoad({
+    src: () => props.path,
+    hostId: () => props.hostId,
+    readFile: () => props.readFile,
+    connected: () => props.connected ?? true,
+  });
+  const isLoaded = createMemo(() => image.isLoaded());
+  const isLoading = createMemo(() => image.isLoading());
+  const isError = createMemo(() => image.isError());
+  const isManualRetrying = createMemo(() => image.isManualRetrying());
+  const imgClass = createMemo(() =>
+    [styles.userImg, !isLoaded() ? styles.imageHidden : ""].filter(Boolean).join(" "),
   );
+
+  let imgEl: HTMLImageElement | undefined;
+  createEffect(() => {
+    const key = image.imgMountKey();
+    const src = image.displaySrc();
+    if (!key || !src || !imgEl) return;
+    image.syncMountedImg(imgEl);
+  });
+
   return (
-    <Show when={resolved()}>
-      {(src) => (
-        <img
-          src={src()}
-          alt={props.alt}
-          class={styles.userImg}
-          data-zoomable="true"
-          decoding="async"
-        />
-      )}
-    </Show>
+    <div class={styles.userImgFrame} data-image-state={image.status()}>
+      <Show when={image.imgMountKey()} keyed>
+        {(_mountKey) => (
+          <img
+            ref={(el) => {
+              imgEl = el;
+            }}
+            src={image.displaySrc() || undefined}
+            alt={props.alt}
+            class={imgClass()}
+            data-image-state={image.status()}
+            data-zoomable={isLoaded() ? "true" : undefined}
+            data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
+            aria-hidden={!isLoaded() ? "true" : undefined}
+            decoding="async"
+            onLoad={() => image.handleLoad()}
+            onError={() => image.handleError()}
+          />
+        )}
+      </Show>
+      <Show when={isLoading()}>
+        <div class={styles.userImgLoading} aria-busy="true">
+          <DelayedSpinner size={14} label="Loading image" />
+        </div>
+      </Show>
+      <Show when={isError()}>
+        <BaseButton
+          class={styles.userImgRetry}
+          disabled={isManualRetrying()}
+          aria-busy={isManualRetrying() || undefined}
+          aria-label="Retry loading image"
+          data-tooltip="Couldn't load image"
+          data-tooltip-detail="Click to retry"
+          onClick={() => image.retry()}
+        >
+          <Show
+            when={isManualRetrying()}
+            fallback={<ImageOff size={16} strokeWidth={1.85} aria-hidden="true" />}
+          >
+            <Spinner size={14} inheritColor />
+          </Show>
+        </BaseButton>
+      </Show>
+    </div>
   );
 }
 

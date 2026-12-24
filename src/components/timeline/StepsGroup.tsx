@@ -193,6 +193,7 @@ interface StepRowProps {
   imagesByCall: () => ReadonlyMap<string, ToolImage[]>;
   hostId?: string | null;
   readFile?: RenDaemonClient["readFile"] | null;
+  connected?: boolean;
   cwd: string | null;
   threadNames?: ReadonlyMap<string, string>;
   prWatches?: PrWatchLookup;
@@ -345,6 +346,7 @@ function StepRow(props: StepRowProps) {
                       alt={image().alt}
                       hostId={props.hostId}
                       readFile={props.readFile}
+                      connected={props.connected}
                       contain
                     />
                   </div>
@@ -366,6 +368,7 @@ interface StepsListProps {
   imagesByCall: () => ReadonlyMap<string, ToolImage[]>;
   hostId?: string | null;
   readFile?: RenDaemonClient["readFile"] | null;
+  connected?: boolean;
   cwd: string | null;
   threadNames?: ReadonlyMap<string, string>;
   prWatches?: PrWatchLookup;
@@ -460,6 +463,7 @@ function StepsList(props: StepsListProps) {
                   imagesByCall={props.imagesByCall}
                   hostId={props.hostId}
                   readFile={props.readFile}
+                  connected={props.connected}
                   cwd={props.cwd}
                   threadNames={props.threadNames}
                   prWatches={props.prWatches}
@@ -483,6 +487,7 @@ interface StepsGroupProps {
   toolImages?: readonly TimelineItem[];
   hostId?: string | null;
   readFile?: RenDaemonClient["readFile"] | null;
+  connected?: boolean;
   cwd: string | null;
   threadNames?: ReadonlyMap<string, string>;
   prWatches?: PrWatchLookup;
@@ -617,6 +622,7 @@ export function StepsGroup(props: StepsGroupProps) {
                   imagesByCall={imagesByCall}
                   hostId={props.hostId}
                   readFile={props.readFile}
+                  connected={props.connected}
                   cwd={props.cwd}
                   threadNames={props.threadNames}
                   prWatches={props.prWatches}
@@ -635,6 +641,7 @@ export function StepsGroup(props: StepsGroupProps) {
             imagesByCall={imagesByCall}
             hostId={props.hostId}
             readFile={props.readFile}
+            connected={props.connected}
             cwd={props.cwd}
             threadNames={props.threadNames}
             prWatches={props.prWatches}

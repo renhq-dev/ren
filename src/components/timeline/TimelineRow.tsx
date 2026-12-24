@@ -80,6 +80,7 @@ interface TimelineRowProps {
   threadId?: string | null;
   harnessId?: string | null;
   hostId?: string | null;
+  connected?: boolean;
   holdPosition?: (apply: () => void) => void;
   arrival?: ArrivalMotion | null;
   client?: RenDaemonClient | null;
@@ -175,6 +176,7 @@ function UserMessageRow(props: {
                     alt={img.fileName || "Attached image"}
                     hostId={props.row.hostId}
                     readFile={props.row.client?.readFile ?? null}
+                    connected={props.row.connected}
                   />
                 )}
               </For>
@@ -310,6 +312,7 @@ function AssistantMessageRow(props: {
                       alt={(s() as Extract<MessageSegment, { kind: "image" }>).alt}
                       hostId={props.row.hostId}
                       readFile={props.row.client?.readFile ?? null}
+                      connected={props.row.connected}
                     />
                   </Match>
                   <Match when={s().kind === "video"}>
@@ -346,6 +349,7 @@ function AssistantMessageRow(props: {
                       hydrating={props.row.hydrating}
                       hostId={props.row.hostId}
                       readFile={props.row.client?.readFile ?? null}
+                      connected={props.row.connected}
                     />
                   </Match>
                 </Switch>
@@ -497,6 +501,7 @@ export function TimelineRow(props: TimelineRowProps) {
             timestamp={item().timestamp}
             isTurnStart={props.isTurnStart}
             hostId={props.hostId}
+            connected={props.connected}
             client={props.client}
             threads={props.threads}
             holdPosition={props.holdPosition}

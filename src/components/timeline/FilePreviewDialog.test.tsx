@@ -690,6 +690,9 @@ describe("FilePreviewDialog markdown preview", () => {
       "/local-image?path=%2FUsers%2Fme%2Fren%2Fdocs%2Fdiagram.png",
     );
     img.click();
+    expect(onOpenLightbox).not.toHaveBeenCalled();
+    img.dispatchEvent(new Event("load"));
+    img.click();
     expect(onOpenLightbox).toHaveBeenCalledTimes(1);
 
     const fileLink = preview.querySelector<HTMLButtonElement>(
@@ -841,6 +844,7 @@ describe("FilePreviewDialog markdown preview", () => {
       const linkedImg = document.querySelector<HTMLImageElement>(
         '[aria-label="README.md preview"] img[src="blob:linked-one"]',
       )!;
+      linkedImg.dispatchEvent(new Event("load"));
       linkedImg.click();
       expect(onOpenLightbox).toHaveBeenCalledTimes(1);
       expect(document.querySelector('[aria-label="README.md preview"]')).not.toBeNull();

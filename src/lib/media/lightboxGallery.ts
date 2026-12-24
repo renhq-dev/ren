@@ -1,5 +1,6 @@
 import { fileBaseName } from "../links";
 import type { FilePreviewTarget } from "./filePreview";
+import { stripImageRetryParam } from "./imageLoad";
 
 export type ImageFileTarget = Pick<FilePreviewTarget, "path" | "hostId" | "local">;
 
@@ -21,14 +22,24 @@ export function imageFileGallery(file: ImageFileTarget): LightboxGallery {
 
 const GALLERY_SCOPE = "[data-lightbox-gallery], [data-timeline-key]";
 const GALLERY_IMG =
-  'img[src][data-zoomable="true"], [data-selectable="true"] img[src], img[src][data-lightbox-thumb="true"]';
+  'img[src][data-zoomable="true"], [data-selectable="true"] img[src]:not([data-image-state]), img[src][data-lightbox-thumb="true"]';
+
+export function isZoomableImage(img: HTMLImageElement | null | undefined): img is HTMLImageElement {
+  if (!img?.src) return false;
+  if (img.dataset.zoomable === "true") return true;
+  return img.dataset.imageState === undefined && Boolean(img.closest("[data-selectable='true']"));
+}
+
+function galleryItem(img: HTMLImageElement): LightboxImage {
+  return {
+    src: stripImageRetryParam(img.src),
+    alt: img.alt || undefined,
+    sourceEl: img,
+  };
+}
 
 export function collectLightboxGallery(clicked: HTMLImageElement): LightboxGallery {
-  const fallback: LightboxImage = {
-    src: clicked.src,
-    alt: clicked.alt || undefined,
-    sourceEl: clicked,
-  };
+  const fallback = galleryItem(clicked);
   const scope = clicked.closest(GALLERY_SCOPE);
   if (!scope) return { items: [fallback], index: 0 };
   const nodes = Array.from(scope.querySelectorAll<HTMLImageElement>(GALLERY_IMG)).filter(
@@ -37,11 +48,7 @@ export function collectLightboxGallery(clicked: HTMLImageElement): LightboxGalle
   const index = nodes.indexOf(clicked);
   if (index < 0) return { items: [fallback], index: 0 };
   return {
-    items: nodes.map((img) => ({
-      src: img.src,
-      alt: img.alt || undefined,
-      sourceEl: img,
-    })),
+    items: nodes.map(galleryItem),
     index,
   };
 }

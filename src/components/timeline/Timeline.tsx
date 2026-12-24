@@ -737,6 +737,7 @@ export function Timeline(props: TimelineProps) {
             threadNames={threadNames()}
             skills={renderedSkills()}
             connState={shownConnState()}
+            connected={connState() === "connected"}
             rewindModes={rewindModes()}
             rewindBlocked={rewindBlockedAt(shownConnState())}
             onRewind={embedded ? undefined : openRewind}

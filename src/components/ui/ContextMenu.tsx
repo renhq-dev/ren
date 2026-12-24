@@ -34,6 +34,7 @@ import { createDeferredClose } from "../../lib/interaction/dialog";
 import { contentHostId } from "../../lib/daemon/hostRef";
 import { canTakeFocus, nearestFocusable } from "../../lib/interaction/overlay";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
+import { stripImageRetryParam } from "../../lib/media/imageLoad";
 import { followThreadLink, threadLinkId } from "../../lib/threads/threadLinks";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
@@ -134,7 +135,7 @@ function itemsFor(target: Element): { el: Element; items: readonly ContextMenuIt
   }
   if (found.kind === "code") return { el: found.el, items: codeMenuItems(found.code, copy) };
   if (found.kind === "image") {
-    const src = (found.el as HTMLImageElement).src || found.src;
+    const src = stripImageRetryParam((found.el as HTMLImageElement).src || found.src);
     return { el: found.el, items: imageMenuItems(open, () => void saveImage(src)) };
   }
   return found;

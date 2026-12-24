@@ -16,6 +16,7 @@ import { previewCacheKey, type FilePreviewTarget } from "../../lib/media/filePre
 import {
   collectLightboxGallery,
   imageFileGallery,
+  isZoomableImage,
   type LightboxGallery,
 } from "../../lib/media/lightboxGallery";
 import {
@@ -108,7 +109,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
     if (!target) return;
 
     const img = target.closest<HTMLImageElement>("img");
-    if (img?.src) {
+    if (isZoomableImage(img)) {
       e.preventDefault();
       e.stopPropagation();
       props.onOpenLightbox(collectLightboxGallery(img));

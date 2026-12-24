@@ -384,8 +384,119 @@
     opacity var(--dur-press) ease;
 }
 
+.inlineImageHost {
+  display: block;
+  margin: var(--md-block) auto;
+  max-width: 100%;
+}
+
+.inlineImageFrame {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-raised);
+}
+
+.inlineImageFrame[data-image-state="loading"],
+.inlineImageFrame[data-image-state="retrying"] {
+  outline: 1px solid var(--media-ring);
+  outline-offset: -1px;
+  overflow: hidden;
+}
+
+.inlineImageFrame[data-image-state="loading"]:not([data-sized="true"]),
+.inlineImageFrame[data-image-state="retrying"]:not([data-sized="true"]) {
+  width: min(360px, 100%);
+  aspect-ratio: 16 / 10;
+}
+
+.inlineImageFrame[data-image-state="error"] {
+  width: min(360px, 100%);
+  background: transparent;
+}
+
+.prose .inlineImg {
+  margin: 0;
+  background: var(--bg-raised);
+}
+
+.prose .inlineImg[data-reveal="pending"] {
+  opacity: 0;
+}
+
+.prose .inlineImg[data-reveal="fade"] {
+  transition:
+    opacity var(--dur-popover) var(--ease-out),
+    outline-color var(--dur-press) ease;
+}
+
+.prose .inlineImgHidden {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  outline: none;
+  pointer-events: none;
+}
+
+.inlineImageLoading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.inlineImageError {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  text-align: center;
+}
+
+.inlineImageErrorIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted-raised);
+}
+
+.inlineImageErrorTitle {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-primary);
+}
+
+.inlineImageErrorDetail {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-secondary);
+}
+
 @media (any-hover: hover) {
-  .prose img:hover {
+  .prose img:not([data-image-state]):hover,
+  .prose img[data-zoomable="true"]:hover {
     outline-color: var(--media-ring-hover);
   }
 }

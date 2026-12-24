@@ -1,21 +1,25 @@
 import {
+  createEffect,
   createMemo,
   createRenderEffect,
   createSignal,
   getOwner,
   onCleanup,
   runWithOwner,
+  Show,
   untrack,
   type Component,
 } from "solid-js";
 import { render } from "solid-js/web";
+import ImageOff from "lucide-solid/icons/image-off";
 import {
   renderMarkdownBlocks,
   renderStreamingMarkdownBlocks,
   type StreamingMarkdownState,
 } from "../../lib/timeline/markdown";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
-import { loadRemoteImage, peekRemoteImage, pinRemoteImage } from "../../lib/media/remoteMedia";
+import { createImageLoad, imageAltDetail } from "../../lib/media/imageLoad";
+import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
 import {
   attachScrollFade,
   SCROLL_FADE_SM,
@@ -27,6 +31,8 @@ import {
   resolveMarkdownStreamed,
 } from "../../lib/timeline/streamFade";
 import { completeStreamingMarkdown } from "../../lib/timeline/streamingMarkdown";
+import { Button } from "./Button";
+import { DelayedSpinner } from "./States";
 import styles from "./Markdown.module.css";
 
 type ListCode = Component<{ lang: string; code: string }>;
@@ -42,9 +48,213 @@ interface MarkdownProps {
   listCode?: ListCode;
   hostId?: string | null;
   readFile?: RenDaemonClient["readFile"] | null;
+  connected?: boolean;
 }
 
 const FADE_ATTRS = ["style", "data-scroll-fade"];
+
+function inlineReserveStyle(dims: ImageDims | null): Record<string, string> | undefined {
+  if (!dims) return undefined;
+  return { width: `${dims.w}px`, "aspect-ratio": `${dims.w} / ${dims.h}` };
+}
+
+function syncInlineLoadedStyle(img: HTMLImageElement, src: string) {
+  const nw = img.naturalWidth;
+  const nh = img.naturalHeight;
+  setCachedImageDims(src, nw, nh);
+  const next = inlineReserveStyle(nw > 0 && nh > 0 ? { w: nw, h: nh } : null);
+  img.style.width = next ? next.width : "";
+  img.style.aspectRatio = next ? next["aspect-ratio"] : "";
+}
+
+function InlineMarkdownImage(props: {
+  src: string;
+  remotePath: string | null;
+  alt: string;
+  hostId: () => string | null | undefined;
+  readFile: () => RenDaemonClient["readFile"] | null | undefined;
+  connected: () => boolean;
+}) {
+  const image = createImageLoad({
+    src: () => props.src,
+    remotePath: () => props.remotePath,
+    hostId: () => props.hostId(),
+    readFile: () => props.readFile(),
+    connected: () => props.connected(),
+  });
+  const cachedDims = createMemo(() => getCachedImageDims(image.canonicalSrc()));
+  const frameReserve = createMemo(() =>
+    image.isLoading() ? inlineReserveStyle(cachedDims()) : undefined,
+  );
+  const imgReserve = createMemo(() =>
+    image.isLoaded() ? inlineReserveStyle(cachedDims()) : undefined,
+  );
+  const errorDetail = createMemo(() =>
+    imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
+  );
+  const isLoaded = createMemo(() => image.isLoaded());
+  const isLoading = createMemo(() => image.isLoading());
+  const isError = createMemo(() => image.isError());
+  const isManualRetrying = createMemo(() => image.isManualRetrying());
+  const imgClass = createMemo(() =>
+    [styles.inlineImg, !isLoaded() ? styles.inlineImgHidden : ""].filter(Boolean).join(" "),
+  );
+
+  let imgEl: HTMLImageElement | undefined;
+  createEffect(() => {
+    const key = image.imgMountKey();
+    const src = image.displaySrc();
+    if (!key || !src || !imgEl) return;
+    const el = imgEl;
+    const canonical = image.canonicalSrc();
+    image.syncMountedImg(el, () => syncInlineLoadedStyle(el, canonical));
+  });
+
+  return (
+    <span
+      class={styles.inlineImageFrame}
+      data-image-state={image.status()}
+      data-sized={cachedDims() ? "true" : undefined}
+      style={frameReserve()}
+    >
+      <Show when={image.imgMountKey()} keyed>
+        {(_mountKey) => (
+          <img
+            ref={(el) => {
+              imgEl = el;
+            }}
+            src={image.displaySrc() || undefined}
+            alt={props.alt}
+            class={imgClass()}
+            style={imgReserve()}
+            data-remote-image-path={props.remotePath ?? undefined}
+            data-image-state={image.status()}
+            data-zoomable={isLoaded() ? "true" : undefined}
+            data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
+            aria-hidden={!isLoaded() ? "true" : undefined}
+            decoding="async"
+            onLoad={(e) => {
+              syncInlineLoadedStyle(e.currentTarget, image.canonicalSrc());
+              image.handleLoad();
+            }}
+            onError={() => image.handleError()}
+          />
+        )}
+      </Show>
+      <Show when={isLoading()}>
+        <span class={styles.inlineImageLoading} aria-busy="true">
+          <DelayedSpinner size={18} label="Loading image" />
+        </span>
+      </Show>
+      <Show when={isError()}>
+        <span class={styles.inlineImageError} role="status">
+          <span class={styles.inlineImageErrorIcon} aria-hidden="true">
+            <ImageOff size={18} strokeWidth={1.85} />
+          </span>
+          <span class={styles.inlineImageErrorTitle}>Couldn't load image</span>
+          <Show when={errorDetail()}>
+            {(detail) => (
+              <span
+                class={styles.inlineImageErrorDetail}
+                data-tooltip={detail()}
+                data-tooltip-overflow="true"
+              >
+                {detail()}
+              </span>
+            )}
+          </Show>
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={isManualRetrying()}
+            pending={isManualRetrying()}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              image.retry();
+            }}
+          >
+            Retry
+          </Button>
+        </span>
+      </Show>
+    </span>
+  );
+}
+
+interface MountedInlineImage {
+  sig: string;
+  host: HTMLSpanElement;
+  dispose: () => void;
+}
+
+function createMarkdownImages(
+  root: HTMLElement,
+  hostId: () => string | null | undefined,
+  readFile: () => RenDaemonClient["readFile"] | null | undefined,
+  connected: () => boolean,
+) {
+  const owner = getOwner();
+  const mounted = new Set<MountedInlineImage>();
+  onCleanup(() => {
+    for (const entry of mounted) entry.dispose();
+    mounted.clear();
+  });
+
+  return () => {
+    const detachedBySig = new Map<string, MountedInlineImage[]>();
+    for (const entry of mounted) {
+      if (root.contains(entry.host)) continue;
+      const bucket = detachedBySig.get(entry.sig);
+      if (bucket) bucket.push(entry);
+      else detachedBySig.set(entry.sig, [entry]);
+    }
+
+    const rawImgs = Array.from(root.querySelectorAll<HTMLImageElement>("img")).filter(
+      (img) => !img.closest("[data-md-image-host]"),
+    );
+
+    for (const img of rawImgs) {
+      const srcAttr = img.getAttribute("src") ?? "";
+      const remotePath = img.dataset.remoteImagePath || null;
+      if (!srcAttr && !remotePath) continue;
+      const alt = img.getAttribute("alt") ?? "";
+      const sig = `${srcAttr}\0${remotePath ?? ""}\0${alt}`;
+      const reused = detachedBySig.get(sig)?.shift();
+      if (reused) {
+        img.replaceWith(reused.host);
+        continue;
+      }
+      const host = document.createElement("span");
+      host.className = styles.inlineImageHost;
+      host.dataset.mdImageHost = "";
+      img.replaceWith(host);
+      const dispose = render(
+        () => (
+          <InlineMarkdownImage
+            src={srcAttr}
+            remotePath={remotePath}
+            alt={alt}
+            hostId={hostId}
+            readFile={readFile}
+            connected={connected}
+          />
+        ),
+        host,
+        undefined,
+        { owner },
+      );
+      mounted.add({ sig, host, dispose });
+    }
+
+    for (const bucket of detachedBySig.values()) {
+      for (const entry of bucket) {
+        entry.dispose();
+        mounted.delete(entry);
+      }
+    }
+  };
+}
 
 function createTableFades(root: HTMLElement) {
   const fades = new Map<HTMLElement, ScrollFadeHandle>();
@@ -135,58 +345,22 @@ export function Markdown(props: MarkdownProps) {
   });
   let streamed = false;
 
-  const hydrateRemoteImages = (
-    root: HTMLElement,
-    hostId: string | null | undefined,
-    readFile: RenDaemonClient["readFile"] | null | undefined,
-    pinned: Map<string, () => void>,
-  ) => {
-    const activeKeys = new Set<string>();
-    if (hostId) {
-      for (const img of root.querySelectorAll<HTMLImageElement>("img[data-remote-image-path]")) {
-        const path = img.dataset.remoteImagePath;
-        if (!path) continue;
-        const pinKey = `${hostId}\0${path}`;
-        activeKeys.add(pinKey);
-        if (!pinned.has(pinKey)) pinned.set(pinKey, pinRemoteImage(hostId, path));
-        const cached = peekRemoteImage(hostId, path);
-        if (cached) {
-          if (img.getAttribute("src") !== cached) img.src = cached;
-          continue;
-        }
-        if (!readFile || img.dataset.remoteImageLoading === "true") continue;
-        img.dataset.remoteImageLoading = "true";
-        void loadRemoteImage(hostId, path, readFile).then((url) => {
-          if (img.dataset.remoteImagePath !== path) return;
-          delete img.dataset.remoteImageLoading;
-          if (url && img.isConnected) img.src = url;
-        });
-      }
-    }
-    for (const [key, release] of pinned) {
-      if (activeKeys.has(key)) continue;
-      pinned.delete(key);
-      release();
-    }
-  };
-
   return (
     <div
       ref={(root) => {
-        const pinnedRemoteImages = new Map<string, () => void>();
-        onCleanup(() => {
-          for (const release of pinnedRemoteImages.values()) release();
-          pinnedRemoteImages.clear();
-        });
         const patch = createBlockPatcher(root, styles.block, styles.newWord, styles.newChrome);
         onCleanup(patch.dispose);
         const keepTableFades = createTableFades(root);
         const listCode = untrack(() => props.listCode);
         const mountListCode = listCode && createListCode(root, listCode);
+        const syncImages = createMarkdownImages(
+          root,
+          () => props.hostId,
+          () => props.readFile,
+          () => props.connected ?? true,
+        );
         createRenderEffect(() => {
           const next = blocks();
-          const hostId = props.hostId;
-          const readFile = props.readFile;
           const streaming = Boolean(props.streaming);
           const hydrating = Boolean(untrack(() => props.hydrating));
           streamed = resolveMarkdownStreamed(
@@ -197,7 +371,7 @@ export function Markdown(props: MarkdownProps) {
           );
           keepTableFades(() => patch(next, hydrating || !streamed, streaming));
           mountListCode?.();
-          hydrateRemoteImages(root, hostId, readFile, pinnedRemoteImages);
+          syncImages();
         });
       }}
       class={`${styles.prose} ${props.compact ? styles.proseCompact : ""} ${props.segment ? styles.segment : ""}`}

@@ -1,0 +1,249 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createImageLoadController,
+  IMAGE_RETRY_DELAYS_MS,
+  imageAltDetail,
+  isImageFetchActive,
+  isLocalImageUrl,
+  stripImageRetryParam,
+  withImageRetryParam,
+  type ImageLoadState,
+} from "./imageLoad";
+import { collectLightboxGallery } from "./lightboxGallery";
+import { IMAGE_TARGET, resolveContextTarget, CONTEXT_SCOPE } from "../interaction/contextMenu";
+
+function createFakeWake() {
+  const listeners = new Set<() => void>();
+  const wakeSource = (handler: () => void) => {
+    listeners.add(handler);
+    return () => {
+      listeners.delete(handler);
+    };
+  };
+  return {
+    wakeSource,
+    count: () => listeners.size,
+    fire: () => {
+      for (const fn of Array.from(listeners)) fn();
+    },
+  };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("imageLoad URL helpers", () => {
+  it("appends and strips retry params only for same-origin /local-image URLs", () => {
+    const local = "/local-image?path=%2Ftmp%2Fshot.png";
+    expect(isLocalImageUrl(local)).toBe(true);
+    expect(withImageRetryParam(local, 0)).toBe(local);
+    expect(withImageRetryParam(local, 1)).toBe("/local-image?path=%2Ftmp%2Fshot.png&_r=1");
+    expect(withImageRetryParam("/local-image?path=%2Ftmp%2Fshot.png&_r=1", 2)).toBe(
+      "/local-image?path=%2Ftmp%2Fshot.png&_r=2",
+    );
+    expect(stripImageRetryParam("/local-image?path=%2Ftmp%2Fshot.png&_r=3")).toBe(local);
+
+    const sameOriginAbs = "https://ren.local:5173/local-image?path=%2Ftmp%2Fshot.png";
+    expect(isLocalImageUrl(sameOriginAbs, "https://ren.local:5173")).toBe(true);
+    expect(withImageRetryParam(sameOriginAbs, 2, "https://ren.local:5173")).toBe(
+      "https://ren.local:5173/local-image?path=%2Ftmp%2Fshot.png&_r=2",
+    );
+    expect(
+      stripImageRetryParam(
+        "https://ren.local:5173/local-image?path=%2Ftmp%2Fshot.png&_r=2",
+        "https://ren.local:5173",
+      ),
+    ).toBe(sameOriginAbs);
+
+    const signedExternal = "https://s3.example.com/bucket/a.png?X-Amz-Signature=abc123";
+    const trickyExternal = "https://evil.example.com/local-image?path=%2Ftmp%2Fa.png&_r=keep";
+    const blobUrl = "blob:http://127.0.0.1:5173/1234-5678";
+    const dataUrl = "data:image/png;base64,AAAA";
+    for (const url of [signedExternal, trickyExternal, blobUrl, dataUrl]) {
+      expect(isLocalImageUrl(url, "https://ren.local:5173")).toBe(false);
+      expect(withImageRetryParam(url, 2, "https://ren.local:5173")).toBe(url);
+      expect(stripImageRetryParam(url, "https://ren.local:5173")).toBe(url);
+    }
+  });
+
+  it("extracts concise non-generic alt or filename detail", () => {
+    expect(imageAltDetail("Timeline screenshot", "/local-image?path=%2Ftmp%2Fa.png")).toBe(
+      "Timeline screenshot",
+    );
+    expect(imageAltDetail("Image", "/local-image?path=%2Ftmp%2Fcapture.png")).toBe("capture.png");
+    expect(imageAltDetail("", "/local-image?path=%2Ftmp%2Fdir%2Fphoto.webp")).toBe("photo.webp");
+    expect(imageAltDetail("Attached image", "", "/remote/dir/diagram.png")).toBe("diagram.png");
+    expect(imageAltDetail("", "https://example.com/pic.png")).toBeNull();
+  });
+});
+
+describe("createImageLoadController", () => {
+  it("runs bounded backoff retries before transitioning to error and cleans up wake listeners on load", () => {
+    vi.useFakeTimers();
+    const wake = createFakeWake();
+    const states: ImageLoadState[] = [];
+    const ctrl = createImageLoadController({
+      wakeSource: wake.wakeSource,
+      onChange: (next) => states.push(next),
+    });
+
+    expect(ctrl.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
+    expect(isImageFetchActive(ctrl.state())).toBe(true);
+    expect(wake.count()).toBe(0);
+
+    ctrl.onError();
+    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
+    expect(isImageFetchActive(ctrl.state())).toBe(false);
+    expect(wake.count()).toBe(1);
+
+    vi.advanceTimersByTime(IMAGE_RETRY_DELAYS_MS[0] - 1);
+    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
+    vi.advanceTimersByTime(1);
+    expect(ctrl.state()).toEqual({
+      status: "retrying",
+      attempt: 1,
+      reloadKey: 1,
+      scheduled: false,
+    });
+    expect(isImageFetchActive(ctrl.state())).toBe(true);
+
+    ctrl.onError();
+    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 2, reloadKey: 1, scheduled: true });
+    vi.advanceTimersByTime(IMAGE_RETRY_DELAYS_MS[1]);
+    expect(ctrl.state()).toEqual({
+      status: "retrying",
+      attempt: 2,
+      reloadKey: 2,
+      scheduled: false,
+    });
+
+    ctrl.onError();
+    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 3, reloadKey: 2, scheduled: true });
+    vi.advanceTimersByTime(IMAGE_RETRY_DELAYS_MS[2]);
+    expect(ctrl.state()).toEqual({
+      status: "retrying",
+      attempt: 3,
+      reloadKey: 3,
+      scheduled: false,
+    });
+
+    ctrl.onError();
+    expect(ctrl.state()).toEqual({ status: "error", attempt: 3, reloadKey: 3, retryKind: "idle" });
+    expect(isImageFetchActive(ctrl.state())).toBe(false);
+    expect(wake.count()).toBe(1);
+
+    ctrl.retry();
+    expect(ctrl.state()).toEqual({
+      status: "error",
+      attempt: 4,
+      reloadKey: 4,
+      retryKind: "manual",
+    });
+    expect(isImageFetchActive(ctrl.state())).toBe(true);
+
+    ctrl.onError();
+    expect(ctrl.state()).toEqual({ status: "error", attempt: 4, reloadKey: 4, retryKind: "idle" });
+
+    wake.fire();
+    expect(ctrl.state()).toEqual({ status: "error", attempt: 5, reloadKey: 5, retryKind: "auto" });
+    expect(isImageFetchActive(ctrl.state())).toBe(true);
+
+    ctrl.onLoad();
+    expect(ctrl.state()).toEqual({ status: "loaded", attempt: 5, reloadKey: 5 });
+    expect(wake.count()).toBe(0);
+    expect(states.length).toBeGreaterThan(0);
+
+    ctrl.dispose();
+  });
+
+  it("accelerates a pending backoff timer immediately on wake or reconnect", () => {
+    vi.useFakeTimers();
+    const wake = createFakeWake();
+    const ctrl = createImageLoadController({ wakeSource: wake.wakeSource });
+
+    ctrl.onError();
+    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
+
+    ctrl.onReconnect();
+    expect(ctrl.state()).toEqual({
+      status: "retrying",
+      attempt: 1,
+      reloadKey: 1,
+      scheduled: false,
+    });
+
+    ctrl.onError();
+    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 2, reloadKey: 1, scheduled: true });
+    wake.fire();
+    expect(ctrl.state()).toEqual({
+      status: "retrying",
+      attempt: 2,
+      reloadKey: 2,
+      scheduled: false,
+    });
+
+    ctrl.onLoad();
+    expect(ctrl.state()).toEqual({ status: "loaded", attempt: 2, reloadKey: 2 });
+    expect(wake.count()).toBe(0);
+  });
+
+  it("cancels timers and wake listeners on reset and dispose", () => {
+    vi.useFakeTimers();
+    const wake = createFakeWake();
+    const onChange = vi.fn();
+    const ctrl = createImageLoadController({ wakeSource: wake.wakeSource, onChange });
+
+    ctrl.onError();
+    expect(wake.count()).toBe(1);
+    ctrl.reset();
+    expect(wake.count()).toBe(0);
+    expect(ctrl.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
+
+    vi.advanceTimersByTime(10_000);
+    expect(ctrl.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
+
+    ctrl.onError();
+    expect(wake.count()).toBe(1);
+    const changesBeforeDispose = onChange.mock.calls.length;
+    ctrl.dispose();
+    expect(wake.count()).toBe(0);
+
+    vi.advanceTimersByTime(10_000);
+    wake.fire();
+    ctrl.onReconnect();
+    ctrl.retry();
+    ctrl.onLoad();
+    expect(onChange).toHaveBeenCalledTimes(changesBeforeDispose);
+  });
+
+  it("strips retry params from lightbox gallery items and context menu image targets", () => {
+    const img = {
+      src: "/local-image?path=%2Ftmp%2Fa.png&_r=2",
+      alt: "Shot",
+      closest: () => null,
+    } as unknown as HTMLImageElement;
+    expect(collectLightboxGallery(img).items[0].src).toBe("/local-image?path=%2Ftmp%2Fa.png");
+
+    const scope = {
+      parentElement: null,
+      textContent: null,
+      matches: (s: string) => s === CONTEXT_SCOPE,
+      closest: (s: string) => (s === CONTEXT_SCOPE ? scope : null),
+      getAttribute: () => null,
+    };
+    const target = {
+      parentElement: scope,
+      textContent: null,
+      matches: (s: string) => s === IMAGE_TARGET,
+      closest: (s: string) => (s === CONTEXT_SCOPE ? scope : null),
+      getAttribute: (name: string) =>
+        name === "src" ? "/local-image?path=%2Ftmp%2Fa.png&_r=4" : null,
+    };
+    expect(resolveContextTarget(target, () => undefined)).toEqual({
+      kind: "image",
+      el: target,
+      src: "/local-image?path=%2Ftmp%2Fa.png",
+    });
+  });
+});

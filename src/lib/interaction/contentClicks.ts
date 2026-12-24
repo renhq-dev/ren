@@ -3,6 +3,7 @@ import { contentHostId } from "../daemon/hostRef";
 import {
   collectLightboxGallery,
   imageFileGallery,
+  isZoomableImage,
   type LightboxGallery,
 } from "../media/lightboxGallery";
 import { isImageFilePath, openExternalUrl, opensLinksOutside } from "../links";
@@ -56,7 +57,7 @@ export function createContentClicks(options: ContentClicksOptions) {
     const target = e.target as HTMLElement | null;
     if (!target || openFile(e) || openLink(e)) return;
     const img = target.closest<HTMLImageElement>("img");
-    if (img?.src && (img.dataset.zoomable === "true" || img.closest("[data-selectable='true']"))) {
+    if (isZoomableImage(img)) {
       e.preventDefault();
       options.openLightbox(collectLightboxGallery(img));
     }
