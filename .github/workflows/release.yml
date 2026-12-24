@@ -49,6 +49,10 @@ jobs:
             echo "Tag $GITHUB_REF_NAME doesn't match package.json $version" >&2
             exit 1
           fi
+      - name: Extract release notes
+        id: release-notes
+        if: env.PUBLISH == 'true'
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" --github-output body
       - run: pnpm run check
       - name: Write the App Store Connect API key
         env:
@@ -76,6 +80,7 @@ jobs:
           args: --target aarch64-apple-darwin
           tagName: ${{ env.PUBLISH == 'true' && github.ref_name || '' }}
           releaseName: ren ${{ github.ref_name }}
+          releaseBody: ${{ steps.release-notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true

@@ -190,6 +190,48 @@ function findServerMissingExtensions(
   return problems;
 }
 
+function findVersionMismatches(
+  expected: string,
+  files: {
+    cargoToml: string;
+    cargoLock: string;
+    projectYml: string;
+    infoPlist: string;
+    homebrewCask: string;
+  },
+): string[] {
+  const problems: string[] = [];
+  const check = (label: string, actual: string | undefined) => {
+    if (actual !== expected)
+      problems.push(`${label}: expected ${expected}, found ${actual ?? "missing"}`);
+  };
+  const cargoPkg =
+    /(?:^|\r?\n)\[package\]\r?\n([\s\S]*?)(?=\r?\n\[|$)/.exec(files.cargoToml)?.[1] ?? "";
+  check("src-tauri/Cargo.toml", /^version\s*=\s*"([^"]+)"/m.exec(cargoPkg)?.[1]);
+  check(
+    "src-tauri/Cargo.lock",
+    /\[\[package\]\]\r?\nname = "ren"\r?\nversion = "([^"]+)"/.exec(files.cargoLock)?.[1],
+  );
+  check(
+    "src-tauri/gen/apple/project.yml CFBundleShortVersionString",
+    /^\s*CFBundleShortVersionString:\s*"?([^\s"]+)"?/m.exec(files.projectYml)?.[1],
+  );
+  check(
+    "src-tauri/gen/apple/project.yml CFBundleVersion",
+    /^\s*CFBundleVersion:\s*"?([^\s"]+)"?/m.exec(files.projectYml)?.[1],
+  );
+  check(
+    "src-tauri/gen/apple/ren_iOS/Info.plist CFBundleShortVersionString",
+    /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/.exec(files.infoPlist)?.[1],
+  );
+  check(
+    "src-tauri/gen/apple/ren_iOS/Info.plist CFBundleVersion",
+    /<key>CFBundleVersion<\/key>\s*<string>([^<]+)<\/string>/.exec(files.infoPlist)?.[1],
+  );
+  check("packaging/homebrew/ren.rb", /^\s*version\s+"([^"]+)"/m.exec(files.homebrewCask)?.[1]);
+  return problems;
+}
+
 describe("repoContracts", () => {
   const srcFiles = listDirTs(SRC, "src");
   const serverFiles = listDirTs(SERVER, "server");
@@ -412,5 +454,25 @@ describe("repoContracts", () => {
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  it("keeps release version strings synced with package.json across native and Homebrew manifests", () => {
+    const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
+      version: string;
+    };
+    const files = {
+      cargoToml: readFileSync(path.join(ROOT, "src-tauri/Cargo.toml"), "utf8"),
+      cargoLock: readFileSync(path.join(ROOT, "src-tauri/Cargo.lock"), "utf8"),
+      projectYml: readFileSync(path.join(ROOT, "src-tauri/gen/apple/project.yml"), "utf8"),
+      infoPlist: readFileSync(path.join(ROOT, "src-tauri/gen/apple/ren_iOS/Info.plist"), "utf8"),
+      homebrewCask: readFileSync(path.join(ROOT, "packaging/homebrew/ren.rb"), "utf8"),
+    };
+    expect(findVersionMismatches(pkg.version, files)).toEqual([]);
+    expect(
+      findVersionMismatches("9.9.9", {
+        ...files,
+        cargoToml: '[package]\nname = "ren"\nversion = "9.9.9"\n',
+      }),
+    ).toHaveLength(6);
   });
 });

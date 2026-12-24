@@ -45,6 +45,7 @@ With that check and a web fallback, an older app keeps working. Raise `APP_NATIV
 Run these in `src-tauri/`. In a worktree, first set `CARGO_TARGET_DIR="$HOME/.local/state/ren/cargo-target"` for every Cargo, Clippy, and Tauri command, so worktrees share one build cache.
 
 ```bash
+cargo fmt --check
 cargo test
 cargo clippy --all-targets -- -D warnings
 cargo clippy --target aarch64-apple-ios -- -D warnings

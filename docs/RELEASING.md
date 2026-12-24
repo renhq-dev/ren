@@ -38,7 +38,7 @@ A deploy restarts nothing. [What to restart](ARCHITECTURE.md#what-to-restart) co
 
 Pushing a `v*` tag matching `package.json`'s `version` triggers `.github/workflows/release.yml`:
 
-- **`macos-release`:** runs `pnpm run check`, builds Apple silicon `ren.app`, signs and notarizes it, and publishes a GitHub release with `.dmg`, signed `.app.tar.gz`, and `latest.json`. Installed Mac apps fetch `releases/latest/download/latest.json` without credentials, so auto-updates work only while the repo (or mirror) is public.
+- **`macos-release`:** runs `pnpm run check`, extracts the matching section from `CHANGELOG.md` (`scripts/release-notes.mjs`), builds Apple silicon `ren.app`, signs and notarizes it, and publishes a GitHub release with those notes, `.dmg`, signed `.app.tar.gz`, and `latest.json`. Installed Mac apps fetch `releases/latest/download/latest.json` without credentials, so auto-updates work only while the repo (or mirror) is public.
 - **`ios-testflight`:** builds a signed IPA with build number `GITHUB_RUN_NUMBER` and uploads it to TestFlight.
 - **`ios-testflight-distribute`:** runs on `ubuntu-latest` after `ios-testflight` on tagged releases, waits for App Store Connect to mark the uploaded build `VALID`, attaches it to the `Public Beta` external group, and submits it for Beta App Review (`scripts/asc_build.py distribute`).
 - **`npm-publish`:** runs `pnpm run build` and `node scripts/pack.mjs`, installs both tarballs into a scratch prefix and boots their daemon, then publishes `@renhq/daemon` and `renhq` with `--provenance` through npm Trusted Publishing (OIDC, no token), skipping a version npm already has.
@@ -96,15 +96,15 @@ REN_ASC_APP_ID=1234567890
    - Update the bottom reference links: point `[Unreleased]` to `https://github.com/renhq-dev/ren/compare/vX.Y.Z...HEAD` and add `[X.Y.Z]: https://github.com/renhq-dev/ren/compare/vPREV...vX.Y.Z`.
 3. **Native API gate (rare):** only if the web build [needs a new native command](../src-tauri/AGENTS.md#adding-a-command) without a web fallback, bump `APP_NATIVE_API` and `MIN_NATIVE_API` together, and deploy that web build only after the new native apps ship.
 4. **Verify locally:** run `pnpm run check && pnpm run build`, the [native checks](../src-tauri/AGENTS.md#verification), and `node scripts/pack.mjs --out /tmp/ren-pack` (spot-checking the packed `@renhq/daemon` and `renhq` tarballs).
-5. **Commit and push `main`:** use a conventional commit (`chore(release): prepare vX.Y.Z`) and wait for `Check` and `Rust` CI on `main` to pass.
+5. **Commit and push `main`:** use a conventional commit (`chore(release): prepare vX.Y.Z`) and wait for `Check` and `Rust` CI on `main` to pass (check `gh run list --branch main --workflow rust.yml --limit 3` explicitly since `gh run list --limit 5` can be filled by `Check`; GitHub `macos-latest` capacity queues can delay `Rust`, `macos-release`, and `ios-testflight`).
 6. **Tag and push** once [approved](../AGENTS.md#shipping):
    ```sh
    git tag -a vX.Y.Z -m "ren vX.Y.Z"
    git push origin vX.Y.Z
    ```
 7. **Post-release checks** once `.github/workflows/release.yml` finishes green:
-   - **GitHub Release:** confirm `.dmg`, `.app.tar.gz`, and `latest.json` are attached, and paste the `CHANGELOG.md` notes into the release body if needed.
-   - **npm:** confirm `npm view renhq version` and `npm view @renhq/daemon version` return `X.Y.Z`.
+   - **GitHub Release:** confirm the release notes, `.dmg`, `.app.tar.gz`, and `latest.json` are attached.
+   - **npm:** confirm `npm view renhq version --prefer-online` and `npm view @renhq/daemon version --prefer-online` return `X.Y.Z` (bypasses stale local npm cache right after publish).
    - **Homebrew:** confirm `renhq-dev/homebrew-tap` updated `Casks/ren.rb` to `X.Y.Z` with the matching DMG SHA256.
    - **TestFlight:** `ios-testflight-distribute` automatically attaches the processed build to `Public Beta` and submits it for Beta App Review (while `Internal` receives every build automatically).
 
