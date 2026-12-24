@@ -147,6 +147,166 @@ describe("ImageLightbox loading", () => {
       URL.revokeObjectURL = origRevoke;
     }
   });
+
+  it("uses a distinct lightbox URL for /local-image and refreshes natural dimensions on load for active and adjacent slides", () => {
+    const thumbA = thumbnail();
+    thumbA.src = "/local-image?path=%2Ftmp%2FIMG_1.png";
+    Object.defineProperty(thumbA, "naturalWidth", { configurable: true, value: 112 });
+    Object.defineProperty(thumbA, "naturalHeight", { configurable: true, value: 242 });
+
+    const thumbB = thumbnail();
+    thumbB.src = "/local-image?path=%2Ftmp%2FIMG_2.png";
+    Object.defineProperty(thumbB, "naturalWidth", { configurable: true, value: 112 });
+    Object.defineProperty(thumbB, "naturalHeight", { configurable: true, value: 242 });
+
+    const items: LightboxImage[] = [
+      { src: "/local-image?path=%2Ftmp%2FIMG_1.png", alt: "Shot 1", sourceEl: thumbA },
+      { src: "/local-image?path=%2Ftmp%2FIMG_2.png", alt: "Shot 2", sourceEl: thumbB },
+    ];
+    const [index, setIndex] = createSignal<number | null>(null);
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => (
+        <ImageLightboxView
+          image={index() === null ? null : items[index()!]}
+          items={items}
+          index={index() ?? 0}
+          onIndexChange={setIndex}
+          onClose={() => setIndex(null)}
+        />
+      ),
+      host,
+    );
+    setIndex(0);
+
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shot 1"]')!;
+    const slide0 = dialog.querySelector<HTMLImageElement>('[data-slide-index="0"] img')!;
+    const slide1 = dialog.querySelector<HTMLImageElement>('[data-slide-index="1"] img')!;
+
+    expect(slide0.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_1.png&view=lightbox");
+    expect(slide1.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_2.png&view=lightbox");
+    expect(slide0.style.getPropertyValue("--nw")).toBe("112");
+    expect(slide0.style.getPropertyValue("--nh")).toBe("242");
+
+    Object.defineProperty(slide0, "naturalWidth", { configurable: true, value: 1170 });
+    Object.defineProperty(slide0, "naturalHeight", { configurable: true, value: 2532 });
+    slide0.dispatchEvent(new Event("load"));
+    expect(slide0.style.getPropertyValue("--nw")).toBe("1170");
+    expect(slide0.style.getPropertyValue("--nh")).toBe("2532");
+
+    Object.defineProperty(slide1, "naturalWidth", { configurable: true, value: 1170 });
+    Object.defineProperty(slide1, "naturalHeight", { configurable: true, value: 2532 });
+    slide1.dispatchEvent(new Event("load"));
+    expect(slide1.style.getPropertyValue("--nw")).toBe("1170");
+    expect(slide1.style.getPropertyValue("--nh")).toBe("2532");
+
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    const activeAfterNext = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
+    expect(activeAfterNext).toBe(slide1);
+    expect(activeAfterNext.style.getPropertyValue("--nw")).toBe("1170");
+    expect(activeAfterNext.style.getPropertyValue("--nh")).toBe("2532");
+  });
+
+  it("prefers an already-loaded lightbox image's natural dimensions over a smaller thumbnail on open", () => {
+    const origNatW = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalWidth");
+    const origNatH = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalHeight");
+    const thumb = thumbnail();
+    thumb.src = "/local-image?path=%2Ftmp%2FIMG_3.png";
+    Object.defineProperty(thumb, "naturalWidth", { configurable: true, value: 112 });
+    Object.defineProperty(thumb, "naturalHeight", { configurable: true, value: 242 });
+
+    Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", {
+      configurable: true,
+      get() {
+        return this.getAttribute("src")?.includes("view=lightbox") ? 1170 : 0;
+      },
+    });
+    Object.defineProperty(HTMLImageElement.prototype, "naturalHeight", {
+      configurable: true,
+      get() {
+        return this.getAttribute("src")?.includes("view=lightbox") ? 2532 : 0;
+      },
+    });
+
+    try {
+      const [image, setImage] = createSignal<LightboxImage | null>(null);
+      const host = document.createElement("div");
+      document.body.append(host);
+      dispose = render(
+        () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+        host,
+      );
+      setImage({ src: "/local-image?path=%2Ftmp%2FIMG_3.png", alt: "Shot 3", sourceEl: thumb });
+
+      const slide = document.querySelector<HTMLImageElement>("img[data-active-slide]")!;
+      expect(slide.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_3.png&view=lightbox");
+      expect(slide.style.getPropertyValue("--nw")).toBe("1170");
+      expect(slide.style.getPropertyValue("--nh")).toBe("2532");
+    } finally {
+      if (origNatW) Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", origNatW);
+      else Reflect.deleteProperty(HTMLImageElement.prototype, "naturalWidth");
+      if (origNatH) Object.defineProperty(HTMLImageElement.prototype, "naturalHeight", origNatH);
+      else Reflect.deleteProperty(HTMLImageElement.prototype, "naturalHeight");
+    }
+  });
+
+  it("falls back to the original /local-image URL if view=lightbox fails and saves the displayed URL", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } }),
+    );
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    vi.stubGlobal("fetch", fetchMock);
+    URL.createObjectURL = vi.fn(() => "blob:save-test");
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      const thumb = thumbnail();
+      thumb.src = "/local-image?path=%2Ftmp%2FIMG_4.png";
+      const [image, setImage] = createSignal<LightboxImage | null>(null);
+      const host = document.createElement("div");
+      document.body.append(host);
+      dispose = render(
+        () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+        host,
+      );
+      setImage({ src: "/local-image?path=%2Ftmp%2FIMG_4.png", alt: "Shot 4", sourceEl: thumb });
+
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Shot 4"]')!;
+      const slide = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
+      const saveBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Save image"]')!;
+
+      expect(slide.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_4.png&view=lightbox");
+      saveBtn.click();
+      await vi.waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith(
+          "/local-image?path=%2Ftmp%2FIMG_4.png&view=lightbox",
+        ),
+      );
+
+      slide.dispatchEvent(new Event("error"));
+      expect(slide.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_4.png");
+
+      saveBtn.click();
+      await vi.waitFor(() =>
+        expect(fetchMock).toHaveBeenLastCalledWith("/local-image?path=%2Ftmp%2FIMG_4.png"),
+      );
+
+      setImage(null);
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+
+      setImage({ src: "/local-image?path=%2Ftmp%2FIMG_4.png", alt: "Shot 4", sourceEl: thumb });
+      const reopened = document.querySelector<HTMLImageElement>("img[data-active-slide]")!;
+      expect(reopened.getAttribute("src")).toBe(
+        "/local-image?path=%2Ftmp%2FIMG_4.png&view=lightbox",
+      );
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
+  });
 });
 
 function pointerEvent(

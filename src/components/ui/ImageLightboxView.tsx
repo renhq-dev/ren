@@ -1,4 +1,4 @@
-import { createMemo, createSignal, mapArray, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, mapArray, Show, untrack } from "solid-js";
 import { Portal } from "solid-js/web";
 import Download from "lucide-solid/icons/download";
 import FileQuestion from "lucide-solid/icons/file-question-mark";
@@ -11,6 +11,7 @@ import { isMacDesktop } from "../../lib/links";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { Keyed } from "../../lib/keyed";
 import { createImageFile, type ImageFileFailure } from "../../lib/media/imageFile";
+import { withLightboxImageParam } from "../../lib/media/imageLoad";
 import { previewHostAttr } from "../../lib/media/filePreview";
 import { createLightboxController } from "../../lib/media/lightboxController";
 import type { ImageFileTarget, LightboxImage } from "../../lib/media/lightboxGallery";
@@ -69,8 +70,20 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   const imageFileOf = (item: LightboxImage | null) =>
     slideFiles().find((slide) => slide.target === item?.file)?.image ?? null;
   const activeImageFile = createMemo(() => imageFileOf(ctrl.activeItem()));
-  const srcOf = (item: LightboxImage | null) =>
-    (item?.file ? imageFileOf(item)?.url() : item?.src) || undefined;
+  const [lightboxFallbackSrcs, setLightboxFallbackSrcs] = createSignal<ReadonlySet<string>>(
+    new Set(),
+  );
+  createEffect(() => {
+    if (!ctrl.holdsPage() && untrack(lightboxFallbackSrcs).size > 0) {
+      setLightboxFallbackSrcs(new Set<string>());
+    }
+  });
+  const srcOf = (item: LightboxImage | null) => {
+    if (!item) return undefined;
+    if (item.file) return imageFileOf(item)?.url() || undefined;
+    const src = lightboxFallbackSrcs().has(item.src) ? item.src : withLightboxImageParam(item.src);
+    return src || undefined;
+  };
   const [openError, setOpenError] = createSignal<string | null>(null);
 
   const retry = () => {
@@ -79,7 +92,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   };
 
   const save = createSaveMediaAction(
-    () => (activeFile() ? activeImageFile()?.blob() : ctrl.activeItem()?.src),
+    () => (activeFile() ? activeImageFile()?.blob() : srcOf(ctrl.activeItem())),
     "image",
     () => (activeFile() ? ctrl.activeItem()?.alt : undefined),
   );
@@ -290,9 +303,21 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                                   ctrl.onSlideImageLoad(untrack(slideIndex), e.currentTarget)
                                 }
                                 onError={(e) => {
-                                  if (untrack(slideItem).file)
-                                    imageFileOf(untrack(slideItem))?.markUnreadable();
-                                  else ctrl.onSlideImageError(untrack(slideIndex), e.currentTarget);
+                                  const current = untrack(slideItem);
+                                  if (current.file) {
+                                    imageFileOf(current)?.markUnreadable();
+                                    return;
+                                  }
+                                  if (
+                                    withLightboxImageParam(current.src) !== current.src &&
+                                    !untrack(lightboxFallbackSrcs).has(current.src)
+                                  ) {
+                                    setLightboxFallbackSrcs((prev) =>
+                                      new Set(prev).add(current.src),
+                                    );
+                                    return;
+                                  }
+                                  ctrl.onSlideImageError(untrack(slideIndex), e.currentTarget);
                                 }}
                               />
                             </div>

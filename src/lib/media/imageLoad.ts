@@ -12,6 +12,8 @@ import {
 
 export const IMAGE_RETRY_DELAYS_MS = [400, 1200, 3000] as const;
 const IMAGE_RETRY_PARAM = "_r";
+const IMAGE_VIEW_PARAM = "view";
+const LIGHTBOX_IMAGE_VIEW = "lightbox";
 
 type ImageErrorRetryKind = "idle" | "manual" | "auto";
 export type ImageReveal = "pending" | "fade" | "shown";
@@ -121,6 +123,16 @@ export function stripImageRetryParam(src: string, origin?: string | null): strin
   const parsed = parseLocalImageUrl(src, origin);
   if (!parsed || !parsed.url.searchParams.has(IMAGE_RETRY_PARAM)) return src;
   parsed.url.searchParams.delete(IMAGE_RETRY_PARAM);
+  return parsed.relative
+    ? `${parsed.url.pathname}${parsed.url.search}${parsed.url.hash}`
+    : parsed.url.href;
+}
+
+export function withLightboxImageParam(src: string, origin?: string | null): string {
+  if (!src) return src;
+  const parsed = parseLocalImageUrl(src, origin);
+  if (!parsed) return src;
+  parsed.url.searchParams.set(IMAGE_VIEW_PARAM, LIGHTBOX_IMAGE_VIEW);
   return parsed.relative
     ? `${parsed.url.pathname}${parsed.url.search}${parsed.url.hash}`
     : parsed.url.href;

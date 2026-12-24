@@ -484,6 +484,8 @@ export function createLightboxController(input: LightboxControllerInput) {
   const awaitActiveFile = () => {
     decoder.cancel();
     const el = activeImgEl();
+    const nat = naturalOf(el);
+    if (nat) applyNaturalTo(el, untrack(activeIndex), nat);
     const loaded = el !== undefined && el.complete && el.naturalWidth > 0;
     setAwaitingFile(untrack(activeItem)?.file !== undefined && !loaded);
     if (document.activeElement === document.body) overlayEl?.focus({ preventScroll: true });
@@ -551,7 +553,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     }
     setAwaitingFile(false);
     const source = resolveActiveSource();
-    const nat = naturalOf(source) ?? naturalOf(el);
+    const nat = naturalOf(el) ?? naturalOf(source);
     applyNaturalTo(el, untrack(activeIndex), nat);
     if (prefersReducedMotion()) {
       if (source && measureSource(source)) concealer.hide(source);
@@ -870,8 +872,7 @@ export function createLightboxController(input: LightboxControllerInput) {
 
   const onSlideImageLoad = (index: number, el: HTMLImageElement) => {
     const nat = naturalOf(el);
-    const isFile = untrack(activeItems)[index]?.file !== undefined;
-    if (nat && (isFile || !slideNaturals.has(index))) applyNaturalTo(el, index, nat);
+    if (nat) applyNaturalTo(el, index, nat);
     if (index !== untrack(activeIndex)) return;
     if (untrack(awaitingFile)) {
       if (!untrack(closing)) decoder.run(el, revealFile);
@@ -1338,7 +1339,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     sourceEl: HTMLImageElement | null | undefined,
   ) => {
     slideImgs.set(index, el);
-    const nat = naturalOf(sourceEl) ?? naturalOf(el);
+    const nat = naturalOf(el) ?? naturalOf(sourceEl);
     if (nat) applyNaturalTo(el, index, nat);
     onCleanup(() => {
       if (slideImgs.get(index) === el) slideImgs.delete(index);

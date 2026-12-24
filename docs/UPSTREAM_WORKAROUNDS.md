@@ -87,6 +87,14 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** the vibrancy script tests in `src-tauri/src/navigation.rs`
 - **Removable when:** Every supported macOS WKWebView matches `prefers-reduced-transparency`.
 
+### Separate lightbox URL for local images
+- **Symptom:** On iOS and iPadOS WebKit (seen on iPadOS 27.3, WebKit `8626.1.17.10.7`), a cached `/local-image` decoded asynchronously for a `56×56` thumbnail can have its intrinsic dimensions and shared bitmap replaced with the thumbnail's drawing size (such as `112×242` at 2× DPR) when the disk cache swaps the encoded buffer, causing `ImageLightbox` to open tiny and pixelated when it reuses the same URL.
+- **Upstream:** [WebKit 325301](https://bugs.webkit.org/show_bug.cgi?id=325301), fixed in Safari Technology Preview 254
+- **Workaround:** `withLightboxImageParam` appends `view=lightbox` to same-origin `/local-image` URLs rendered in `ImageLightboxView` so WebKit keeps a separate full-size cache entry from thumbnails, and `lightboxController` prefers the slide `<img>`'s own natural dimensions and refreshes them on load instead of locking the thumbnail's dimensions.
+- **Files:** `src/lib/media/imageLoad.ts`, `src/lib/media/lightboxController.ts`, `src/components/ui/ImageLightboxView.tsx`
+- **Guard:** `src/lib/media/imageLoad.test.ts`, `src/components/ui/ImageLightbox.test.tsx`
+- **Removable when:** Bug `325301` is fixed in every supported Safari, iOS, and iPadOS release.
+
 ## Build & Dependencies
 
 ### Declaration order for the production CSS minifier

@@ -7,6 +7,7 @@ import {
   isLocalImageUrl,
   stripImageRetryParam,
   withImageRetryParam,
+  withLightboxImageParam,
   type ImageLoadState,
 } from "./imageLoad";
 import { collectLightboxGallery } from "./lightboxGallery";
@@ -76,7 +77,26 @@ describe("imageLoad URL helpers", () => {
       expect(isLocalImageUrl(url, "https://ren.local:5173")).toBe(false);
       expect(withImageRetryParam(url, 2, "https://ren.local:5173")).toBe(url);
       expect(stripImageRetryParam(url, "https://ren.local:5173")).toBe(url);
+      expect(withLightboxImageParam(url, "https://ren.local:5173")).toBe(url);
     }
+  });
+
+  it("appends view=lightbox only for same-origin /local-image URLs", () => {
+    const local = "/local-image?path=%2Ftmp%2Fshot.png";
+    expect(withLightboxImageParam("")).toBe("");
+    expect(withLightboxImageParam(local)).toBe("/local-image?path=%2Ftmp%2Fshot.png&view=lightbox");
+    expect(withLightboxImageParam("/local-image?path=%2Ftmp%2Fshot.png&view=lightbox")).toBe(
+      "/local-image?path=%2Ftmp%2Fshot.png&view=lightbox",
+    );
+    expect(withLightboxImageParam("/local-image?path=%2Ftmp%2Fshot.png#top")).toBe(
+      "/local-image?path=%2Ftmp%2Fshot.png&view=lightbox#top",
+    );
+    expect(
+      withLightboxImageParam(
+        "https://ren.local:5173/local-image?path=%2Ftmp%2Fshot.png",
+        "https://ren.local:5173",
+      ),
+    ).toBe("https://ren.local:5173/local-image?path=%2Ftmp%2Fshot.png&view=lightbox");
   });
 
   it("extracts concise non-generic alt or filename detail", () => {
