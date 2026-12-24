@@ -1,4 +1,5 @@
 import {
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -716,6 +717,14 @@ export default function App() {
   const checkForUpdates = (openSidebar = false) => {
     if (openSidebar) layout.openLeftSidebar();
     void manualUpdateCheck.run();
+  };
+  const showUpdateInSidebar = () => {
+    manualUpdateCheck.dismissError();
+    if (!settings.open()) return;
+    batch(() => {
+      settings.close();
+      layout.openLeftSidebar();
+    });
   };
   const notices = createAppNotices({
     hasBooted,
@@ -1459,9 +1468,9 @@ export default function App() {
               usage={usage}
               apiKeys={apiKeys}
               skillCache={skillCache}
-              bundleManifest={appUpdates.current}
-              shell={appUpdates.shell}
+              appUpdates={appUpdates}
               onCheckForUpdates={() => checkForUpdates(true)}
+              onShowUpdateInSidebar={showUpdateInSidebar}
               readyThread={readyThread}
               selectedThread={selectedThread}
               overlays={overlays}

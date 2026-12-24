@@ -40,6 +40,17 @@ export type ManualCheckFeedback =
   | { kind: "up-to-date" }
   | { kind: "error"; title: string; detail: string | null };
 
+export type ManualCheckOutcome = "offered" | "up-to-date" | "error";
+
+export function formatManualCheckError(
+  error: Extract<ManualCheckFeedback, { kind: "error" }>,
+): string {
+  const detail = error.detail?.trim() ?? "";
+  if (!detail) return error.title;
+  if (detail.replace(/\.$/, "").toLowerCase() === error.title.toLowerCase()) return error.title;
+  return `${error.title}. ${detail}`;
+}
+
 export function evaluateBundleUpdate(
   current: BundleManifest,
   host: BundleManifest,
@@ -632,19 +643,19 @@ export function createManualUpdateCheck(
     });
   }
 
-  const run = async () => {
+  const run = async (): Promise<ManualCheckOutcome | null> => {
     const store = updates();
-    if (store.manualChecking()) return;
+    if (store.manualChecking()) return null;
     clearTimer();
     const runSeq = ++seq;
     errorOfferKey = null;
     setRawFeedback({ kind: "checking" });
     const nextState = await store.checkNow();
-    if (runSeq !== seq) return;
+    if (runSeq !== seq) return null;
     const hostError = store.error();
     if (hostError !== null) {
       setErrorFeedback("Couldn't check for updates", hostError);
-      return;
+      return "error";
     }
     if (
       nextState === "native-update-required" ||
@@ -652,29 +663,30 @@ export function createManualUpdateCheck(
       nextState === "update-ready"
     ) {
       setRawFeedback({ kind: "idle" });
-      return;
+      return "offered";
     }
     if (store.releaseFailed() && store.nativeFailed()) {
       setErrorFeedback("Couldn't check for updates", store.nativeError());
-      return;
+      return "error";
     }
     if (store.nativeFailed()) {
       setErrorFeedback("Couldn't check for app updates", store.nativeError());
-      return;
+      return "error";
     }
     if (store.releaseFailed()) {
       setErrorFeedback("Couldn't reach npm", null);
-      return;
+      return "error";
     }
     if (isUpdateOffered(nextState)) {
       setRawFeedback({ kind: "idle" });
-      return;
+      return "offered";
     }
     setRawFeedback({ kind: "up-to-date" });
     timer = setTimeout(() => {
       timer = undefined;
       if (runSeq === seq) setRawFeedback({ kind: "idle" });
     }, upToDateMs);
+    return "up-to-date";
   };
 
   const dismissError = () => {

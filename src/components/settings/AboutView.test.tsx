@@ -1,0 +1,265 @@
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
+import {
+  createAppUpdatesStore,
+  formatBuildTooltip,
+  UP_TO_DATE_CLEAR_MS,
+  type AppUpdatesStore,
+} from "../../lib/platform/appUpdates";
+import type { BundleManifest } from "../../lib/platform/bundleManifest";
+import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
+import type { ReleaseCheck } from "../../lib/platform/releaseCheck";
+import AboutView from "./AboutView";
+
+const CURRENT: BundleManifest = {
+  bundleId: "a1b2c3d-1a2b",
+  builtAt: "2026-12-16T10:00:00.000Z",
+  minNativeApi: 1,
+  appVersion: "0.0.1",
+};
+
+const MAC_UPDATER: NativeShell = {
+  platform: "macos",
+  home: "tauri://localhost",
+  nativeApi: 1,
+  appVersion: "0.0.1",
+  commands: ["native_update_status", "check_native_update", "relaunch_app"],
+};
+
+const IOS: NativeShell = {
+  platform: "ios",
+  home: "tauri://localhost",
+  nativeApi: 1,
+  appVersion: "0.0.1",
+};
+
+const manifest = (bundleId: string, minNativeApi = 1): BundleManifest => ({
+  ...CURRENT,
+  bundleId,
+  minNativeApi,
+});
+
+const published = (
+  latestVersion: string | null,
+  extra: Partial<ReleaseCheck> = {},
+): ReleaseCheck => ({ latestVersion, checkedAt: 1, ...extra });
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+function mountAbout(
+  opts: {
+    shell?: NativeShell | null;
+    host?: () => Promise<BundleManifest>;
+    release?: (force: boolean) => Promise<ReleaseCheck>;
+    checkNativeUpdate?: () => Promise<NativeUpdateStatus | null>;
+    store?: AppUpdatesStore;
+  } = {},
+) {
+  const store =
+    opts.store ??
+    createAppUpdatesStore({
+      current: CURRENT,
+      shell: opts.shell ?? null,
+      autoCheck: false,
+      fetchManifest: opts.host ?? (async () => CURRENT),
+      fetchRelease: opts.release ?? (async () => published("0.0.1")),
+      checkNativeUpdate: opts.checkNativeUpdate,
+    });
+  const onShowUpdateInSidebar = vi.fn();
+  dispose?.();
+  dispose = render(
+    () => <AboutView appUpdates={store} onShowUpdateInSidebar={onShowUpdateInSidebar} />,
+    host,
+  );
+  const button = (label: string) =>
+    [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (el) => el.textContent?.trim() === label,
+    )!;
+  const status = () => host.querySelector<HTMLElement>('[role="status"]');
+  return { store, onShowUpdateInSidebar, button, status };
+}
+
+describe("AboutView", () => {
+  it("renders version tooltip, Check for updates action, and Paseo attribution unchanged", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const { button, status } = mountAbout();
+    const version = host.querySelector<HTMLElement>("[data-tooltip]")!;
+    expect(version.textContent).toBe(`v${__REN_VERSION__}`);
+    expect(version.dataset.tooltip).toBe(formatBuildTooltip(CURRENT.bundleId, CURRENT.builtAt));
+    expect(status()?.textContent).toBe("");
+    expect(button("Check for updates").disabled).toBe(false);
+    expect(host.textContent).toContain(
+      "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
+    );
+    button("View source").click();
+    expect(open).toHaveBeenCalledWith(
+      "https://github.com/getpaseo/paseo",
+      "_blank",
+      "noopener,noreferrer",
+    );
+  });
+
+  it("disables Check for updates with delayed pending, shows Up to date, and auto-clears after 3s", async () => {
+    vi.useFakeTimers();
+    const pendingHost = Promise.withResolvers<BundleManifest>();
+    let hostAnswer: () => Promise<BundleManifest> = () => pendingHost.promise;
+    const { button, status, onShowUpdateInSidebar } = mountAbout({
+      host: () => hostAnswer(),
+    });
+
+    const checkBtn = button("Check for updates");
+    checkBtn.click();
+    expect(checkBtn.disabled).toBe(true);
+    expect(checkBtn.getAttribute("aria-busy")).toBeNull();
+    expect(status()?.textContent).toBe("");
+
+    await vi.advanceTimersByTimeAsync(ACTION_PENDING_DELAY_MS);
+    expect(checkBtn.getAttribute("aria-busy")).toBe("true");
+
+    pendingHost.resolve(CURRENT);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(status()?.textContent).toContain("Up to date");
+    expect(checkBtn.disabled).toBe(false);
+    expect(checkBtn.getAttribute("aria-busy")).toBeNull();
+    expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(UP_TO_DATE_CLEAR_MS - 1);
+    expect(status()?.textContent).toContain("Up to date");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(status()?.textContent).toBe("");
+
+    const secondHost = Promise.withResolvers<BundleManifest>();
+    hostAnswer = () => Promise.resolve(CURRENT);
+    checkBtn.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(status()?.textContent).toContain("Up to date");
+    await vi.advanceTimersByTimeAsync(UP_TO_DATE_CLEAR_MS - 500);
+    hostAnswer = () => secondHost.promise;
+    checkBtn.click();
+    expect(status()?.textContent).toBe("");
+    await vi.advanceTimersByTimeAsync(1000);
+    secondHost.resolve(CURRENT);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(status()?.textContent).toContain("Up to date");
+    await vi.advanceTimersByTimeAsync(UP_TO_DATE_CLEAR_MS);
+    expect(status()?.textContent).toBe("");
+  });
+
+  it("shows inline error text for host, npm, and native check failures and allows retrying", async () => {
+    let hostAnswer: () => Promise<BundleManifest> = () => Promise.reject(new Error("HTTP 502"));
+    let releaseAnswer: () => Promise<ReleaseCheck> = () => Promise.resolve(published("0.0.1"));
+    let nativeAnswer: () => Promise<NativeUpdateStatus> = () => Promise.resolve({ status: "idle" });
+    const { button, status, onShowUpdateInSidebar } = mountAbout({
+      shell: MAC_UPDATER,
+      host: () => hostAnswer(),
+      release: () => releaseAnswer(),
+      checkNativeUpdate: () => nativeAnswer(),
+    });
+
+    button("Check for updates").click();
+    await vi.waitFor(() =>
+      expect(status()?.textContent).toBe("Couldn't check for updates. HTTP 502"),
+    );
+
+    hostAnswer = () => Promise.resolve(CURRENT);
+    releaseAnswer = () => Promise.resolve(published(null, { error: "offline" }));
+    button("Check for updates").click();
+    await vi.waitFor(() => expect(status()?.textContent).toBe("Couldn't reach npm"));
+
+    releaseAnswer = () => Promise.resolve(published("0.0.1"));
+    nativeAnswer = () =>
+      Promise.resolve({ status: "error", message: "Signature verification failed" });
+    button("Check for updates").click();
+    await vi.waitFor(() =>
+      expect(status()?.textContent).toBe(
+        "Couldn't check for app updates. Signature verification failed",
+      ),
+    );
+
+    nativeAnswer = () => Promise.resolve({ status: "idle" });
+    button("Check for updates").click();
+    await vi.waitFor(() => expect(status()?.textContent).toContain("Up to date"));
+    expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
+  });
+
+  it("hands off to the sidebar for every offered update state and re-surfaces previously dismissed offers", async () => {
+    const cases: Array<{
+      name: string;
+      shell?: NativeShell | null;
+      host?: () => Promise<BundleManifest>;
+      release?: () => Promise<ReleaseCheck>;
+      checkNativeUpdate?: () => Promise<NativeUpdateStatus | null>;
+      expectedNotice: string;
+    }> = [
+      {
+        name: "update-ready",
+        host: async () => manifest("next-bundle"),
+        expectedNotice: "update-ready",
+      },
+      {
+        name: "release-available",
+        release: async () => published("0.2.0"),
+        expectedNotice: "release-available",
+      },
+      {
+        name: "native-update-ready",
+        shell: MAC_UPDATER,
+        checkNativeUpdate: async () => ({ status: "ready", version: "0.29.0" }),
+        expectedNotice: "native-update-ready",
+      },
+      {
+        name: "native-update-required",
+        shell: IOS,
+        host: async () => manifest("needs-api-2", 2),
+        expectedNotice: "native-update-required",
+      },
+    ];
+
+    for (const entry of cases) {
+      const { store, button, onShowUpdateInSidebar } = mountAbout(entry);
+      button("Check for updates").click();
+      await vi.waitFor(() => expect(onShowUpdateInSidebar).toHaveBeenCalledOnce());
+      expect(store.notice(), entry.name).toBe(entry.expectedNotice);
+
+      store.dismiss();
+      expect(store.notice(), `${entry.name} dismissed`).toBeNull();
+
+      button("Check for updates").click();
+      await vi.waitFor(() => expect(onShowUpdateInSidebar).toHaveBeenCalledTimes(2));
+      expect(store.notice(), `${entry.name} re-surfaced`).toBe(entry.expectedNotice);
+    }
+  });
+
+  it("does not trigger sidebar handoff if unmounted mid-check while still updating the store", async () => {
+    const pendingHost = Promise.withResolvers<BundleManifest>();
+    const { store, button, onShowUpdateInSidebar } = mountAbout({
+      host: () => pendingHost.promise,
+    });
+
+    button("Check for updates").click();
+    expect(store.manualChecking()).toBe(true);
+
+    dispose?.();
+    dispose = null;
+
+    pendingHost.resolve(manifest("next-bundle"));
+    await vi.waitFor(() => expect(store.manualChecking()).toBe(false));
+    expect(store.notice()).toBe("update-ready");
+    expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
+  });
+});

@@ -7,6 +7,7 @@ import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { Profile } from "../../lib/harnesses/profiles";
 import { createSettingsController } from "../../lib/settings/settingsController";
+import { createAppUpdatesStore, type AppUpdatesStore } from "../../lib/platform/appUpdates";
 import type { HostSummary } from "@ren/client";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { DEFAULT_VOICE_CONFIG_VIEW } from "../../lib/voice/voiceConfig";
@@ -213,11 +214,33 @@ async function open(
     daemon?: Parameters<typeof fakeDaemon>[0];
     primaryCatalog?: HarnessCatalogEntry[];
     selectedHostId?: string | null;
+    appUpdates?: AppUpdatesStore;
+    onShowUpdateInSidebar?: () => void;
   },
 ) {
   const [isMobile, setMobile] = createSignal(mobile);
   let settings!: ReturnType<typeof createSettingsController>;
   const primaryCatalog = extra?.primaryCatalog ?? [];
+  const appUpdates =
+    extra?.appUpdates ??
+    createAppUpdatesStore({
+      current: {
+        bundleId: "test",
+        builtAt: "2026-01-01T00:00:00.000Z",
+        minNativeApi: 1,
+        appVersion: "0.0.1",
+      },
+      shell: null,
+      autoCheck: false,
+      fetchManifest: async () => ({
+        bundleId: "test",
+        builtAt: "2026-01-01T00:00:00.000Z",
+        minNativeApi: 1,
+        appVersion: "0.0.1",
+      }),
+      fetchRelease: async () => ({ latestVersion: "0.0.1", checkedAt: 1 }),
+    });
+  const onShowUpdateInSidebar = extra?.onShowUpdateInSidebar ?? (() => {});
   dispose = render(() => {
     settings = createSettingsController({
       daemon: fakeDaemon({
@@ -267,13 +290,8 @@ async function open(
         client={settings.client()}
         connected={settings.connected()}
         onRegisterCloseGuard={settings.registerCloseGuard}
-        bundleManifest={{
-          bundleId: "test",
-          builtAt: "2026-01-01T00:00:00.000Z",
-          minNativeApi: 1,
-          appVersion: "0.0.1",
-        }}
-        shell={null}
+        appUpdates={appUpdates}
+        onShowUpdateInSidebar={onShowUpdateInSidebar}
         schedulesForHost={settings.schedulesForHost}
         apiKeys={{ antigravity: fakeStore<ApiKeyStore>({}), claude: fakeStore<ApiKeyStore>({}) }}
         profiles={settings.profiles}
@@ -850,6 +868,56 @@ describe("SettingsDialog", () => {
     await step(() => setPeerOnline(false));
     expect(row("projects")).toBe(projectsRow);
     expect(document.activeElement).toBe(projectsRow);
+    expect(errors).toEqual([]);
+  });
+
+  it("hands off About update checks to the sidebar and skips handoff if Settings closes mid-check", async () => {
+    const manifest = {
+      bundleId: "test",
+      builtAt: "2026-01-01T00:00:00.000Z",
+      minNativeApi: 1,
+      appVersion: "0.0.1",
+    };
+    const pendingRelease = Promise.withResolvers<{
+      latestVersion: string | null;
+      checkedAt: number;
+    }>();
+    let releaseAnswer: () => Promise<{
+      latestVersion: string | null;
+      checkedAt: number;
+    }> = async () => ({
+      latestVersion: "0.2.0",
+      checkedAt: 1,
+    });
+    const appUpdates = createAppUpdatesStore({
+      current: manifest,
+      shell: null,
+      autoCheck: false,
+      fetchManifest: async () => manifest,
+      fetchRelease: () => releaseAnswer(),
+    });
+    const onShowUpdateInSidebar = vi.fn();
+
+    const { settings } = await open(false, "about", {
+      appUpdates,
+      onShowUpdateInSidebar,
+    });
+    await step(() => button("Check for updates").click());
+    expect(onShowUpdateInSidebar).toHaveBeenCalledOnce();
+    expect(appUpdates.notice()).toBe("release-available");
+
+    onShowUpdateInSidebar.mockClear();
+    releaseAnswer = () => pendingRelease.promise;
+    button("Check for updates").click();
+    expect(appUpdates.manualChecking()).toBe(true);
+    settings.close();
+    expect(settings.open()).toBe(false);
+
+    pendingRelease.resolve({ latestVersion: "0.3.0", checkedAt: 2 });
+    await vi.waitFor(() => expect(appUpdates.manualChecking()).toBe(false));
+    expect(appUpdates.latestVersion()).toBe("0.3.0");
+    expect(appUpdates.notice()).toBe("release-available");
+    expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
     expect(errors).toEqual([]);
   });
 });

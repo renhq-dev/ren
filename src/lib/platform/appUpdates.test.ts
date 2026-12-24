@@ -9,6 +9,7 @@ import {
   fetchReleaseCheck,
   formatBuildTimestampTitle,
   formatBuildTooltip,
+  formatManualCheckError,
   RELEASES_URL,
   sidebarUpdateSpec,
   TESTFLIGHT_URL,
@@ -698,18 +699,39 @@ describe("macOS native updater bridge", () => {
         title: "Couldn't check for app updates",
         detail: "Signature verification failed",
       });
+      expect(
+        formatManualCheckError({ kind: "error", title: "Couldn't reach npm", detail: null }),
+      ).toBe("Couldn't reach npm");
+      expect(
+        formatManualCheckError({
+          kind: "error",
+          title: "Couldn't check for app updates",
+          detail: "Couldn't check for app updates.",
+        }),
+      ).toBe("Couldn't check for app updates");
+      expect(
+        formatManualCheckError({
+          kind: "error",
+          title: "Couldn't check for updates",
+          detail: "HTTP 502",
+        }),
+      ).toBe("Couldn't check for updates. HTTP 502");
 
       check.dismissError();
       expect(check.feedback()).toEqual({ kind: "idle" });
 
       nativeResult = async () => ({ status: "idle" });
-      await check.run();
+      await expect(check.run()).resolves.toBe("up-to-date");
       expect(store.nativeFailed()).toBe(false);
       expect(store.nativeError()).toBeNull();
       expect(check.feedback()).toEqual({ kind: "up-to-date" });
       vi.advanceTimersByTime(UP_TO_DATE_CLEAR_MS - 1);
       expect(check.feedback()).toEqual({ kind: "up-to-date" });
       vi.advanceTimersByTime(1);
+      expect(check.feedback()).toEqual({ kind: "idle" });
+
+      nativeResult = async () => ({ status: "ready", version: "0.31.0" });
+      await expect(check.run()).resolves.toBe("offered");
       expect(check.feedback()).toEqual({ kind: "idle" });
       dispose();
 

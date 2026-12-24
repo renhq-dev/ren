@@ -15,8 +15,7 @@ import {
 import { PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
-import type { BundleManifest } from "../../lib/platform/bundleManifest";
-import type { NativeShell } from "../../lib/platform/platform";
+import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { preloadSoon } from "../../lib/idle";
 import type { InstructionsTargetRequest } from "../../lib/settings/instructionsStore";
@@ -124,8 +123,8 @@ interface SettingsDialogProps extends AdminSettingsProps {
   hostScope: SettingsHostScope | null;
   primaryClient: RenDaemonClient | null;
   primaryConnected: boolean;
-  bundleManifest: BundleManifest;
-  shell: NativeShell | null;
+  appUpdates: AppUpdatesStore;
+  onShowUpdateInSidebar: () => void;
   onClick?: (e: MouseEvent) => void;
 }
 
@@ -310,6 +309,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const requestTab = (tab: SettingsView) => {
     if (tab === props.tab || props.onBeforeClose?.("close", tab)) return;
     props.onTabChange(tab);
+  };
+
+  const showUpdateInSidebar = () => {
+    if (!props.open) return;
+    props.onShowUpdateInSidebar();
   };
 
   const navRow = (tab: SettingsView) =>
@@ -548,8 +552,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
                             <HostsSettings
                               data={props.hosts}
                               primaryClient={props.primaryClient}
-                              current={props.bundleManifest}
-                              shell={props.shell}
+                              current={props.appUpdates.current}
+                              shell={props.appUpdates.shell}
                               connected={props.primaryConnected}
                               isMobile={props.isMobile}
                               entryPage={entryPageFor("hosts")}
@@ -562,7 +566,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
                             <ShortcutsView />
                           </Match>
                           <Match when={props.tab === "about"}>
-                            <AboutView current={props.bundleManifest} />
+                            <AboutView
+                              appUpdates={props.appUpdates}
+                              onShowUpdateInSidebar={showUpdateInSidebar}
+                            />
                           </Match>
                         </Switch>
                       </LazyBoundary>

@@ -3,8 +3,7 @@ import type { RenAgent } from "@ren/client";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { ApiKeyStore } from "../lib/usage/apiKeyStore";
 import type { AppOverlayStore } from "../lib/interaction/appOverlays";
-import type { BundleManifest } from "../lib/platform/bundleManifest";
-import type { NativeShell } from "../lib/platform/platform";
+import type { AppUpdatesStore } from "../lib/platform/appUpdates";
 import type { BootPhase } from "../lib/boot";
 import type { HarnessSubagentStore } from "../lib/threads/harnessSubagents";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
@@ -65,9 +64,9 @@ interface AppOverlaysProps {
   usage: UsageStore;
   apiKeys: Record<ApiKeyHarness, ApiKeyStore>;
   skillCache: SkillCache;
-  bundleManifest: BundleManifest;
-  shell: NativeShell | null;
+  appUpdates: AppUpdatesStore;
   onCheckForUpdates: () => void;
+  onShowUpdateInSidebar: () => void;
   readyThread: Accessor<RenAgent | null>;
   selectedThread: Accessor<RenAgent | null>;
   overlays: AppOverlayStore;
@@ -335,8 +334,8 @@ export function AppOverlays(props: AppOverlaysProps) {
         client={settings.client()}
         connected={settings.connected()}
         onRegisterCloseGuard={settings.registerCloseGuard}
-        bundleManifest={props.bundleManifest}
-        shell={props.shell}
+        appUpdates={props.appUpdates}
+        onShowUpdateInSidebar={props.onShowUpdateInSidebar}
         onClick={props.onDialogClick}
         schedulesForHost={settings.schedulesForHost}
         profiles={settings.profiles}
