@@ -57,12 +57,6 @@
   gap: var(--gap-inline);
 }
 
-.utilityGroup {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-inline);
-}
-
 .topBar {
   composes: onGlass from "../../styles/material.module.css";
   --button-lg: var(--bar-button);

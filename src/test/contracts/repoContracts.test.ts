@@ -19,12 +19,7 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "components/rightSidebar": [],
   "components/terminals": [],
   "components/thread": ["components/composer", "components/timeline"],
-  "components/topBar": [
-    "components/rightSidebar",
-    "components/settings",
-    "components/terminals",
-    "components/thread",
-  ],
+  "components/topBar": ["components/rightSidebar", "components/terminals", "components/thread"],
   "lib/git": ["lib/daemon", "lib/locations", "lib/threads"],
   "lib/shell": ["lib/interaction", "lib/motion", "lib/platform"],
 };

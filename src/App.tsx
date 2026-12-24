@@ -1027,7 +1027,6 @@ export default function App() {
                   updateDot={collapsedUpdateDot()}
                   onOpenQuickSwitcher={openQuickSwitcher}
                   onOpenTerminals={openTerminals}
-                  onOpenSettings={openSettings}
                   onClick={onMainClick}
                 />
               </Show>

@@ -7,11 +7,7 @@ import type { createNewThreadStore } from "../../lib/threads/newThreadStore";
 import type { createDaemonStore } from "../../lib/daemon/daemon";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { createDelayedPending } from "../../lib/pending";
-import {
-  formatBuildTooltip,
-  type AppUpdatesStore,
-  type ManualCheckFeedback,
-} from "../../lib/platform/appUpdates";
+import type { AppUpdatesStore, ManualCheckFeedback } from "../../lib/platform/appUpdates";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import {
   deleteSidebarFolder,
@@ -36,7 +32,6 @@ import { UsageMenu } from "./UsageMenu";
 import { preloadSettings } from "../settings/settingsTabs";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { LeftSidebarToggleButton, NewThreadButton } from "../topBar/topBarControls";
-import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import styles from "../../App.module.css";
 
@@ -95,7 +90,6 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const nativeBusy = createMemo(() => appUpdates.nativeBusy());
   const nativeSlow = createDelayedPending(nativeBusy);
   const hostLabel = createMemo(() => daemon.hostPool.primaryHost()?.label?.trim() || null);
-  const buildTooltip = formatBuildTooltip(appUpdates.current.bundleId, appUpdates.current.builtAt);
   const onCheckForUpdates = createMemo(() => props.onCheckForUpdates);
   const onDismissUpdateError = createMemo(() => props.onDismissUpdateError);
   const draft = createMemo(() => {
@@ -274,30 +268,18 @@ export function LeftSidebar(props: LeftSidebarProps) {
             onToggleHidden={(key) => toggleUsageHidden(sidebar, key)}
           />
         </div>
-        <BaseButton
-          class={styles.footerVersion}
-          disabled={appUpdates.manualChecking()}
-          aria-label={`v${__REN_VERSION__}, check for updates`}
-          data-tooltip="Check for updates"
-          data-tooltip-detail={buildTooltip}
-          onClick={() => onCheckForUpdates()()}
+        <Button
+          icon
+          size="md"
+          class={styles.footerSettings}
+          data-focus-key="settings"
+          onClick={(e) => props.onOpenSettings(e.currentTarget)}
+          onPointerEnter={() => void preloadSettings().catch(() => {})}
+          aria-label="Settings"
+          data-tooltip="Settings"
         >
-          {`v${__REN_VERSION__}`}
-        </BaseButton>
-        <Show when={layout.isMobile()}>
-          <Button
-            icon
-            size="md"
-            class={styles.footerSettings}
-            data-focus-key="settings"
-            onClick={(e) => props.onOpenSettings(e.currentTarget)}
-            onPointerEnter={() => void preloadSettings().catch(() => {})}
-            aria-label="Settings"
-            data-tooltip="Settings"
-          >
-            <Settings size={18} strokeWidth={2} />
-          </Button>
-        </Show>
+          <Settings size={18} strokeWidth={2} />
+        </Button>
       </div>
     </aside>
   );

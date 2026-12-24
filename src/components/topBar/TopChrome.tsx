@@ -12,7 +12,7 @@ import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import { Button } from "../ui/Button";
 import { LeftSidebarToggleButton, NewThreadButton, ReturnToThreadButton } from "./topBarControls";
 import { RightSidebarButton } from "./RightSidebarButton";
-import { UtilityButtons } from "./UtilityButtons";
+import { TerminalsButton } from "./UtilityButtons";
 import styles from "./TopChrome.module.css";
 
 interface TopChromeProps {
@@ -34,7 +34,6 @@ interface TopChromeProps {
   updateDot?: "accent" | "warn" | null;
   onOpenQuickSwitcher: () => void;
   onOpenTerminals: (returnFocusEl: HTMLElement) => void;
-  onOpenSettings: (returnFocusEl: HTMLElement) => void;
   onClick: (e: MouseEvent) => void;
 }
 
@@ -130,11 +129,7 @@ export function TopChrome(props: TopChromeProps) {
         collapsed={rightCollapsed()}
         alone={rightHidden()}
       >
-        <UtilityButtons
-          hasTerminals={props.hasTerminals}
-          onOpenTerminals={props.onOpenTerminals}
-          onOpenSettings={props.onOpenSettings}
-        />
+        <TerminalsButton hasTerminals={props.hasTerminals} onOpen={props.onOpenTerminals} />
       </Unit>
       <Unit
         class={styles.rightSidebarToggle}

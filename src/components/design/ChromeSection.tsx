@@ -59,7 +59,7 @@ import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { UsageMenu } from "../sidebar/UsageMenu";
 import chrome from "../topBar/TopChrome.module.css";
 import { ThreadTitleMenu } from "../topBar/ThreadTitleMenu";
-import { UtilityButtons } from "../topBar/UtilityButtons";
+import { TerminalsButton } from "../topBar/UtilityButtons";
 import { Button } from "../ui/Button";
 import { InlineEmpty } from "../ui/States";
 import { Tabs } from "../ui/Tabs";
@@ -684,11 +684,7 @@ function ThreadHeaderSpecimen() {
                       }
                     >
                       <div ref={glassSheen} class={chrome.glass} data-collapsed="">
-                        <UtilityButtons
-                          hasTerminals={hasTerminals()}
-                          onOpenTerminals={() => {}}
-                          onOpenSettings={() => {}}
-                        />
+                        <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
                       </div>
                       <Button
                         ref={glassSheen}
@@ -723,13 +719,7 @@ function ThreadHeaderSpecimen() {
               </span>
             </div>
             <div class={`${styles.paneSlice} ${styles.paneSliceEnd}`}>
-              <div class={styles.utilityGroup}>
-                <UtilityButtons
-                  hasTerminals={hasTerminals()}
-                  onOpenTerminals={() => {}}
-                  onOpenSettings={() => {}}
-                />
-              </div>
+              <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
               <Button
                 icon
                 size="lg"
@@ -832,17 +822,15 @@ function LeftSidebarFooterSpecimen() {
               }
             />
           </div>
-          <Show when={phone()}>
-            <Button
-              icon
-              size="md"
-              class={appStyles.footerSettings}
-              aria-label="Settings"
-              data-tooltip="Settings"
-            >
-              <Settings size={18} strokeWidth={2} />
-            </Button>
-          </Show>
+          <Button
+            icon
+            size="md"
+            class={appStyles.footerSettings}
+            aria-label="Settings"
+            data-tooltip="Settings"
+          >
+            <Settings size={18} strokeWidth={2} />
+          </Button>
         </div>
       </div>
     </div>
@@ -963,13 +951,7 @@ function RightSidebarSpecimen() {
           class={`${styles.rightSidebar} ${mode() === "draft" ? styles.rightSidebarEmpty : ""}`}
         >
           <div class={styles.rightSidebarHeader}>
-            <div class={styles.utilityGroup}>
-              <UtilityButtons
-                hasTerminals={false}
-                onOpenTerminals={() => {}}
-                onOpenSettings={() => {}}
-              />
-            </div>
+            <TerminalsButton hasTerminals={false} onOpen={() => {}} />
             <Button
               icon
               size="lg"
@@ -1332,8 +1314,8 @@ export function ChromeSection() {
     <Section id="chrome" title="Chrome" source="src/App.tsx">
       <Specimen
         title="Stage bar"
-        source="App.tsx resolveTopBar UtilityButtons"
-        note="The full-height four-corner stage on the deeper frame, its 28px corners concentric with the 38px bar buttons 8px inside its edge. With the panes closed, the quiet floating bar holds the sidebar toggle in its own glass circle, Search and New thread in one shared glass capsule separated by spacing alone, the real frosted title menu with its ThreadActions centered between equal side tracks, and Terminals and Settings in a second capsule before the Details circle on the right, each button keeping its own hover, press, and focus ring, while a draft leaves Search alone in its own circle and a phone groups its 44px buttons into two capsules around the title (Sidebar and New thread left, Terminals and Details right); with both panes open the stage carries no bar at all, and the Details header mirrors the sidebar's around the stage, Terminals and Settings at its inner edge and the Details toggle at its outer edge, so closing Details only closes the gap between them. Clicking a pane toggle or pressing ⌘B or ⌥⌘B glides the live pane over 220ms while that side's two chrome units travel with it and their glass capsules morph in or out, and reduced motion commits at once, and pausing over either gap beside the stage fades in its 3px resize bar. Pin, Mark as unread, and Move to update this page only."
+        source="App.tsx resolveTopBar TerminalsButton"
+        note="The full-height four-corner stage on the deeper frame, its 28px corners concentric with the 38px bar buttons 8px inside its edge. With the panes closed, the quiet floating bar holds the sidebar toggle in its own glass circle, Search and New thread in one shared glass capsule separated by spacing alone, the real frosted title menu with its ThreadActions centered between equal side tracks, and Terminals in its own glass circle before the Details circle on the right, each button keeping its own hover, press, and focus ring, while a draft leaves Search alone in its own circle and a phone groups its 44px buttons into two capsules around the title (Sidebar and New thread left, Terminals and Details right); with both panes open the stage carries no bar at all, and the Details header mirrors the sidebar's around the stage, Terminals at its inner edge and the Details toggle at its outer edge, so closing Details only closes the gap between them. Clicking a pane toggle or pressing ⌘B or ⌥⌘B glides the live pane over 220ms while that side's two chrome units travel with it and their glass capsules morph in or out, and reduced motion commits at once, and pausing over either gap beside the stage fades in its 3px resize bar. Pin, Mark as unread, and Move to update this page only."
         wide
       >
         <ThreadHeaderSpecimen />
@@ -1341,14 +1323,14 @@ export function ChromeSection() {
       <Specimen
         title="Sidebar footer"
         source="App.tsx .paneFooter"
-        note="The 260px sidebar's one-row footer is a 32px left-clustered usage trigger aligned to the row ink rail under a subtle inset hairline, flush with the stage's bottom edge. On a phone it is a 44px drawer footer under a full-bleed hairline, where the Settings gear follows the usage strip. While Antigravity runs on its API key, a neutral key pill follows its value, or stands alone after the Antigravity mark when only the key is pinned. The opened card marks the key Off or On beside Spend, and Edit swaps Spend for Pin and Hide: unpinning the key clears the pill from the footer, while hiding the key or the whole card clears it from both."
+        note="The 260px sidebar's one-row footer pairs the 32px left-clustered usage trigger with the Settings gear on both desktop and phone (44px drawer footer on a phone), aligned to the row ink rail and flush with the stage's bottom edge. While Antigravity runs on its API key, a neutral key pill follows its value, or stands alone after the Antigravity mark when only the key is pinned. The opened card marks the key Off or On beside Spend, and Edit swaps Spend for Pin and Hide: unpinning the key clears the pill from the footer, while hiding the key or the whole card clears it from both."
       >
         <LeftSidebarFooterSpecimen />
       </Specimen>
       <Specimen
         title="Details"
         source="RightSidebarPanel.tsx RightSidebar.tsx"
-        note="The docked panel beside the stage edge, with no tabs: Terminals and Settings at the header's inner edge and the Details toggle at its outer edge, then one scroll of Location, Git, Subagents, Background, and Same worktree. A completed harness subagent shows no status text, and Background shows no count. A remote project renders as a full clickable row ending in a softly visible ExternalLink (0.55 lifting to 1 on hover), while quiet navigation rows (Changes, Commits, Instructions, Subagents, Same worktree, Recent) carry no trailing arrow so metadata sits flush on the right ink rail at rest and on hover. Info rows with utility buttons (worktree/path, local Project, Branch) never trigger hoverGlide or a whole-row hover pill: on hover-capable devices their utility buttons reserve 0px at rest as right-rail overlays so trailing tags and behind counts sit flush on the right ink rail, revealing on row hover, focus-within, or active copy feedback while trailing metadata crossfades out in place (with Copy branch carrying the behind status or auto-update warning in its tooltip detail) and long values fade under a right-edge mask with zero horizontal shift. Git holds three rows, the branch with an amber count when it is behind and Copy branch, then Changes and commits rows that open the Git dialog's two tabs, 32px tall like the sidebar's thread and folder rows (44px on a phone), where Changes stays blank when clean and shows one primary summary (uncommitted count when both uncommitted and branch diffs differ, with the full breakdown in its tooltip). When a draft has no chosen location yet, the docked pane shows one line that says to choose one."
+        note="The docked panel beside the stage edge, with no tabs: Terminals at the header's inner edge and the Details toggle at its outer edge, then one scroll of Location, Git, Subagents, Background, and Same worktree. A completed harness subagent shows no status text, and Background shows no count. A remote project renders as a full clickable row ending in a softly visible ExternalLink (0.55 lifting to 1 on hover), while quiet navigation rows (Changes, Commits, Instructions, Subagents, Same worktree, Recent) carry no trailing arrow so metadata sits flush on the right ink rail at rest and on hover. Info rows with utility buttons (worktree/path, local Project, Branch) never trigger hoverGlide or a whole-row hover pill: on hover-capable devices their utility buttons reserve 0px at rest as right-rail overlays so trailing tags and behind counts sit flush on the right ink rail, revealing on row hover, focus-within, or active copy feedback while trailing metadata crossfades out in place (with Copy branch carrying the behind status or auto-update warning in its tooltip detail) and long values fade under a right-edge mask with zero horizontal shift. Git holds three rows, the branch with an amber count when it is behind and Copy branch, then Changes and commits rows that open the Git dialog's two tabs, 32px tall like the sidebar's thread and folder rows (44px on a phone), where Changes stays blank when clean and shows one primary summary (uncommitted count when both uncommitted and branch diffs differ, with the full breakdown in its tooltip). When a draft has no chosen location yet, the docked pane shows one line that says to choose one."
         wide
       >
         <WidthFrame>

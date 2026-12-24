@@ -151,7 +151,7 @@ export function TopBar(props: TopBarProps) {
                 when={layout.isMobile()}
                 fallback={
                   <>
-                    <span class={styles.barPair} aria-hidden="true" />
+                    <span class={styles.barSlot} aria-hidden="true" />
                     <Show when={showRightSidebarControl()}>
                       <span class={styles.barSlot} aria-hidden="true" />
                     </Show>

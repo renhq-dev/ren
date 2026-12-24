@@ -278,13 +278,15 @@ describe("TopBar & TopChrome", () => {
             hasTerminals: false,
             onOpenQuickSwitcher: () => {},
             onOpenTerminals: calls.openTerminals,
-            onOpenSettings: () => {},
             onClick: () => {},
           } as unknown as Parameters<typeof TopChrome>[0])}
         />
       ),
       host,
     );
+    expect(host.querySelector('button[aria-label="Settings"]')).toBeNull();
+    host.querySelector<HTMLButtonElement>('button[aria-label="Terminals"]')!.click();
+    expect(calls.openTerminals).toHaveBeenCalledTimes(1);
     const unit = () =>
       host
         .querySelector('button[aria-label="Back to Captain"]')!
@@ -370,7 +372,6 @@ describe("TopBar & TopChrome", () => {
             },
             onOpenQuickSwitcher: () => {},
             onOpenTerminals: calls.openTerminals,
-            onOpenSettings: () => {},
             onClick: () => {},
           } as unknown as Parameters<typeof TopChrome>[0])}
         />

@@ -176,13 +176,11 @@
 }
 
 .returnButton {
-  right: calc(
-    var(--chrome-end-out) + var(--button-lg) + var(--space-2) + var(--chrome-pair) + var(--space-2)
-  );
+  right: calc(var(--chrome-end-out) + var(--button-lg) * 2 + var(--space-2) * 2);
 }
 
 .returnButton[data-alone] {
-  right: calc(var(--chrome-end-out) + var(--chrome-pair) + var(--space-2));
+  right: calc(var(--chrome-end-out) + var(--button-lg) + var(--space-2));
 }
 
 .returnButton[data-docked] {
@@ -190,7 +188,7 @@
 }
 
 .rightTools {
-  right: calc(var(--safe-inline) + var(--right-w) - var(--space-2) - var(--chrome-pair));
+  right: calc(var(--safe-inline) + var(--right-w) - var(--space-2) - var(--button-lg));
 }
 
 .rightTools[data-collapsed] {
