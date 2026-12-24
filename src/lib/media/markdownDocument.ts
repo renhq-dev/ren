@@ -16,7 +16,7 @@ import {
   type DocumentFileLink,
 } from "../timeline/markdown";
 import { parseMessageSegments } from "../timeline/segments";
-import { MAX_HIGHLIGHT_BYTES, type FilePreviewMode, type FilePreviewTarget } from "./filePreview";
+import { MAX_HIGHLIGHT_BYTES, type FilePreviewTarget } from "./filePreview";
 
 export type DocumentHostMode = "local" | "remote" | "unresolved";
 
@@ -188,10 +188,6 @@ export function isMarkdownFilePath(filePath: string): boolean {
 
 export function canPreviewMarkdown(filePath: string, size: number): boolean {
   return isMarkdownFilePath(filePath) && size <= MAX_HIGHLIGHT_BYTES;
-}
-
-export function defaultFilePreviewMode(target: Pick<FilePreviewTarget, "line">): FilePreviewMode {
-  return target.line !== null ? "source" : "preview";
 }
 
 function documentHostMode(target: Pick<FilePreviewTarget, "local" | "hostId">): DocumentHostMode {

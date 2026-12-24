@@ -15,6 +15,7 @@ import FileQuestion from "lucide-solid/icons/file-question-mark";
 import {
   clampLineRange,
   classifyReadError,
+  defaultFilePreviewMode,
   GRAMMAR_WAIT_MS,
   highlightLanguage,
   MAX_PREVIEW_BYTES,
@@ -33,7 +34,7 @@ import {
   type FilePreviewTarget,
   type PreviewFailure,
 } from "../../lib/media/filePreview";
-import { canPreviewMarkdown, defaultFilePreviewMode } from "../../lib/media/markdownDocument";
+import { canPreviewMarkdown } from "../../lib/media/markdownDocument";
 import {
   childNameWithin,
   childTarget,

@@ -4,6 +4,7 @@ import {
   clampLineRange,
   classifyReadError,
   clearPreviewCache,
+  defaultFilePreviewMode,
   forgetPreview,
   highlightLanguage,
   MAX_HIGHLIGHT_BYTES,
@@ -19,6 +20,11 @@ import {
 } from "./filePreview";
 
 describe("file preview helpers", () => {
+  it("defaults to preview unless targeting a specific line", () => {
+    expect(defaultFilePreviewMode({ line: null })).toBe("preview");
+    expect(defaultFilePreviewMode({ line: 42 })).toBe("source");
+  });
+
   it("picks a grammar from the file name", () => {
     expect(previewLanguage("/a/App.tsx")).toBe("typescript");
     expect(previewLanguage("/a/Dockerfile")).toBe("dockerfile");

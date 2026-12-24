@@ -20,6 +20,10 @@ export interface FilePreviewTarget {
 
 export type FilePreviewMode = "preview" | "source";
 
+export function defaultFilePreviewMode(target: Pick<FilePreviewTarget, "line">): FilePreviewMode {
+  return target.line !== null ? "source" : "preview";
+}
+
 export const previewHostAttr = (
   target: Pick<FilePreviewTarget, "hostId" | "local"> | null | undefined,
 ) => (target?.local ? "" : (target?.hostId ?? undefined));

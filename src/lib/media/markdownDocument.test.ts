@@ -14,7 +14,6 @@ vi.stubGlobal("window", dom.window);
 const { MAX_HIGHLIGHT_BYTES } = await import("./filePreview");
 const {
   canPreviewMarkdown,
-  defaultFilePreviewMode,
   extractFrontmatter,
   isMarkdownFilePath,
   nextHeadingSlug,
@@ -30,7 +29,7 @@ afterAll(() => {
   dom.window.close();
 });
 
-describe("markdownDocument detection and defaults", () => {
+describe("markdownDocument detection", () => {
   it("matches .md and .markdown paths case-insensitively and excludes other extensions", () => {
     for (const path of [
       "README.md",
@@ -55,8 +54,6 @@ describe("markdownDocument detection and defaults", () => {
     expect(canPreviewMarkdown("README.md", MAX_HIGHLIGHT_BYTES)).toBe(true);
     expect(canPreviewMarkdown("README.md", MAX_HIGHLIGHT_BYTES + 1)).toBe(false);
     expect(canPreviewMarkdown("app.ts", 100)).toBe(false);
-    expect(defaultFilePreviewMode({ line: null })).toBe("preview");
-    expect(defaultFilePreviewMode({ line: 42 })).toBe("source");
   });
 });
 

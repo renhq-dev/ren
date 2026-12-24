@@ -2,12 +2,12 @@ import { createEffect, createMemo, createSignal, lazy, on, onCleanup, Show } fro
 import CodeXml from "lucide-solid/icons/code-xml";
 import FileText from "lucide-solid/icons/file-text";
 import {
+  defaultFilePreviewMode,
   previewCacheKey,
   previewHostAttr,
   type FilePreviewMode,
   type FilePreviewTarget,
 } from "../../lib/media/filePreview";
-import { defaultFilePreviewMode } from "../../lib/media/markdownDocument";
 import type { LightboxGallery } from "../../lib/media/lightboxGallery";
 import { createPreviewNavigation, type PreviewNavigation } from "../../lib/media/previewNavigation";
 import { preloadSoon } from "../../lib/idle";
