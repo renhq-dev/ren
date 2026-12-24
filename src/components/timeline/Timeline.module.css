@@ -230,6 +230,18 @@
     margin-bottom: var(--space-6);
   }
 
+  .column > [data-steps-group] + [data-working-status] {
+    padding-bottom: calc(var(--space-6) - var(--space-1));
+  }
+
+  .column > [data-steps-group] + [data-working-status]:has([role="button"]) {
+    padding-bottom: 0;
+  }
+
+  .column > [data-steps-group] + .workingSlot[data-slot="reserve"] {
+    height: calc(var(--space-6) + 20px);
+  }
+
   .jumpBtn::before {
     content: "";
     position: absolute;
