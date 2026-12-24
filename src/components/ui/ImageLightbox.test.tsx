@@ -536,4 +536,38 @@ describe("ImageLightbox gestures", () => {
       HTMLImageElement.prototype.decode = origDecode;
     }
   });
+
+  it("zooms around the pointer on WebKit gesture events, which the iPad shell replays for a trackpad pinch", () => {
+    const [image, setImage] = createSignal<LightboxImage | null>(null);
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+      host,
+    );
+    setImage({ src: "https://example.test/pinch.png", alt: "Pinch" });
+
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Pinch"]')!;
+    const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
+    const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+    stubViewportSize(stage, img, 400, 600);
+    const pinch = (type: string, scale: number) =>
+      img.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+          scale,
+          clientX: 300,
+          clientY: 300,
+        }),
+      );
+
+    pinch("gesturestart", 1);
+    pinch("gesturechange", 1.5);
+    pinch("gesturechange", 2);
+    pinch("gestureend", 2);
+    expect(parseTransform(img.style.transform)).toEqual({ x: -100, y: 0, scale: 2 });
+
+    pinch("gesturestart", 1);
+    pinch("gesturechange", 0.5);
+    expect(parseTransform(img.style.transform).scale).toBe(1);
+  });
 });

@@ -6,6 +6,8 @@ mod navigation;
 mod probe;
 #[cfg(target_os = "macos")]
 mod runtime;
+#[cfg(any(target_os = "ios", test))]
+mod trackpad;
 #[cfg(target_os = "macos")]
 mod vibrancy;
 
@@ -216,6 +218,8 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     _window.with_webview(prepare_webview)?;
     #[cfg(target_os = "ios")]
     _window.with_webview(keyboard::observe)?;
+    #[cfg(target_os = "ios")]
+    _window.with_webview(trackpad::observe)?;
     #[cfg(target_os = "macos")]
     if let Some(mtm) = objc2::MainThreadMarker::new() {
         app.manage(vibrancy::observe(_window.clone(), mtm));

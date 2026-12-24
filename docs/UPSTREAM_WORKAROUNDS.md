@@ -71,6 +71,14 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** none
 - **Removable when:** On every supported iPadOS release, touching the trackpad over a wide table stops a coasting timeline without `isolation`.
 
+### Trackpad pinch on iPadOS
+- **Symptom:** On iPadOS, WebKit sends the page no event for a trackpad pinch: no `gesturestart`, no `wheel` with `ctrlKey`, no touches. It leaves the pinch to native page zoom, which the app's WKWebView turns off for `user-scalable=no`, so a Magic Keyboard can't zoom the lightbox. Seen in the iPadOS 27.3 Simulator.
+- **Upstream:** none linked. [WebKit 230545](https://bugs.webkit.org/show_bug.cgi?id=230545) is related, but asks for touchscreen pinches, so closing it may not fix this.
+- **Workaround:** `trackpad.rs` adds a `UIPinchGestureRecognizer` that accepts only trackpad pinches and replays them on the element under the pointer as `gesturestart`, `gesturechange`, and `gestureend`, the events the lightbox already handles for macOS. Safari has no such bridge and zooms the whole page instead.
+- **Files:** `src-tauri/src/trackpad.rs`, `src-tauri/src/trackpad.js`, `src-tauri/src/lib.rs`, `src/lib/media/lightboxController.ts`
+- **Guard:** the unit tests in `src-tauri/src/trackpad.rs` cover the replayed events and `src/components/ui/ImageLightbox.test.tsx` covers the zoom; nothing covers the recognizer
+- **Removable when:** On every supported iPadOS release, a trackpad pinch over a page with `user-scalable=no` sends `gesturechange` or `wheel` with `ctrlKey`.
+
 ### Native vibrancy wash underlay during live resize
 - **Symptom:** On macOS, `WKWebView`'s remote layer tree commits asynchronously while AppKit advances `NSWindow` and `NSVisualEffectView` synchronously during live resize. With `drawsBackground = false`, growing edges briefly expose raw unwashed `Sidebar` vibrancy where CSS `.shell` has not yet painted.
 - **Upstream:** [WebKit 323132](https://bugs.webkit.org/show_bug.cgi?id=323132)
