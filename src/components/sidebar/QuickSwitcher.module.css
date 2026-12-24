@@ -101,6 +101,7 @@
 }
 
 .rowActive {
+  --kbd-ink: var(--text-primary);
   background: var(--bg-hover);
   color: var(--text-primary);
 }
@@ -167,14 +168,10 @@
     :is(.detail, .shortId, .historyMeta, .historyReason) {
     color: var(--text-muted-raised);
   }
-
-  .row:hover:not(:disabled, [aria-disabled="true"]) .shortcut {
-    color: var(--text-secondary);
-  }
 }
 
 .row:active:not(:disabled, [aria-disabled="true"])
-  :is(.detail, .shortId, .historyMeta, .historyReason, .shortcut) {
+  :is(.detail, .shortId, .historyMeta, .historyReason) {
   color: var(--text-secondary);
 }
 
@@ -216,51 +213,6 @@
 
 .shortcut {
   margin-left: auto;
-  flex-shrink: 0;
-  font-family: var(--font-sans);
-  color: var(--text-muted);
-}
-
-.rowActive .shortcut {
-  color: var(--text-secondary);
-}
-
-.keycaps {
-  margin-left: auto;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.keycap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-xs);
-  background: var(--bg-control);
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  line-height: 1;
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.rowActive .keycap {
-  color: var(--text-primary);
-}
-
-@media (any-hover: none) {
-  .shortcut,
-  .keycaps {
-    display: none;
-  }
 }
 
 .srOnly {

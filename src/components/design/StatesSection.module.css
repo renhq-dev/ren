@@ -207,6 +207,16 @@
   min-width: 0;
 }
 
+.kbdCombo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.kbdActiveSample {
+  --kbd-ink: var(--text-primary);
+}
+
 .accountSample {
   display: inline-flex;
   align-items: center;

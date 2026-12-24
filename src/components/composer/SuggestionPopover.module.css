@@ -21,15 +21,6 @@
   color: var(--text-muted);
 }
 
-.kbdHint {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: 0;
-  color: var(--text-muted);
-  white-space: pre;
-}
-
 .scroll {
   --menu-row-min-h: auto;
   --menu-row-pad-y: 8px;
@@ -57,10 +48,6 @@
 }
 
 @media (max-width: 767px) {
-  .kbdHint {
-    display: none;
-  }
-
   .scroll {
     --menu-row-min-h: 44px;
   }

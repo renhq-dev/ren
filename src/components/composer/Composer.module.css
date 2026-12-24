@@ -247,12 +247,12 @@
 }
 
 @media (any-hover: hover) {
-  .thumbRemove:hover:not(:disabled) {
+  .thumbRemove:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-media);
   }
 }
 
-.thumbRemove:active:not(:disabled) {
+.thumbRemove:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-raised);
   transform: var(--press-badge);
   transition-duration: var(--dur-press-in);
@@ -291,26 +291,7 @@
   padding: 0 var(--pad-card-frame);
 }
 
-.attachmentChip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gap-inline);
-  max-width: 100%;
-  height: 28px;
-  padding: 0 4px 0 9px;
-  border-radius: var(--radius-md);
-  corner-shape: var(--corner-shape, round);
-  background: var(--bg-control);
-  border: 1px solid var(--border-default);
-  color: var(--text-primary);
-  font-size: var(--text-sm);
-  line-height: 1.3;
-  letter-spacing: var(--text-sm-tracking);
-  min-width: 0;
-}
-
-.thumbWrap[data-enter="true"],
-.attachmentChip[data-enter="true"] {
+.thumbWrap[data-enter="true"] {
   animation: attachmentEnter var(--dur-press) var(--ease-out) backwards;
 }
 
@@ -321,76 +302,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .thumbWrap[data-enter="true"],
-  .attachmentChip[data-enter="true"] {
+  .thumbWrap[data-enter="true"] {
     animation: none;
   }
-}
-
-.settingChip {
-  padding-inline-end: 9px;
-  transition: background var(--dur-press) ease;
-}
-
-@media (any-hover: hover) {
-  .settingChip:hover {
-    background: var(--bg-active);
-  }
-}
-
-.attachmentChipUploading {
-  border-color: var(--border-strong);
-  color: var(--text-secondary);
-}
-
-.attachmentChipDetail {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.attachmentChipIcon {
-  flex-shrink: 0;
-  color: var(--text-muted);
-}
-
-.attachmentChipLabel {
-  min-width: 0;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.attachmentChipRemove {
-  position: relative;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-full);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-  flex-shrink: 0;
-  transition:
-    background var(--dur-press) ease,
-    color var(--dur-press) ease,
-    transform var(--dur-press) var(--ease-out);
-}
-
-@media (any-hover: hover) {
-  .attachmentChipRemove:hover {
-    background: var(--bg-active);
-    color: var(--text-primary);
-  }
-}
-
-.attachmentChipRemove:active:not(:disabled) {
-  background: var(--bg-active);
-  color: var(--text-primary);
-  transform: var(--press-badge);
-  transition-duration: var(--dur-press-in);
 }
 
 @media (max-width: 767px) {
@@ -399,22 +313,6 @@
     position: absolute;
     inset: -11px;
     border-bottom-left-radius: 100%;
-  }
-
-  .attachmentChipRemove::before {
-    content: "";
-    position: absolute;
-    inset: -12px;
-  }
-
-  .settingChip {
-    position: relative;
-  }
-
-  .settingChip::before {
-    content: "";
-    position: absolute;
-    inset: -8px 0;
   }
 
   .attachments {

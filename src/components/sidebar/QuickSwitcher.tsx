@@ -4,7 +4,6 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
-  For,
   lazy,
   on,
   Show,
@@ -52,6 +51,7 @@ import { THREAD_STATUS_LABELS } from "../../lib/threads/threads";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { ShortcutHint } from "../ui/Kbd";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import { SearchField } from "../ui/SearchField";
 import { StateGlyph } from "../ui/StateGlyph";
@@ -419,13 +419,12 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         />
         <Show when={shortcut()}>
           {(keys) => (
-            <Show when={!props.isMobile} fallback={<kbd class={styles.shortcut}>{keys()}</kbd>}>
-              <span class={styles.keycaps}>
-                <For each={splitShortcutKeys(keys())}>
-                  {(token) => <kbd class={styles.keycap}>{token}</kbd>}
-                </For>
-              </span>
-            </Show>
+            <ShortcutHint
+              variant="caps"
+              size="sm"
+              keys={splitShortcutKeys(keys())}
+              class={styles.shortcut}
+            />
           )}
         </Show>
       </button>

@@ -6,6 +6,7 @@ import ExternalLink from "lucide-solid/icons/external-link";
 import Info from "lucide-solid/icons/info";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import Plus from "lucide-solid/icons/plus";
+import ScrollText from "lucide-solid/icons/scroll-text";
 import Server from "lucide-solid/icons/server";
 import SquareCode from "lucide-solid/icons/square-code";
 import TimerReset from "lucide-solid/icons/timer-reset";
@@ -32,7 +33,9 @@ import {
   EditorialSplitCard,
   EditorialStatus,
 } from "../ui/EditorialCard";
+import { FileChip } from "../ui/FileChip";
 import { HarnessIcon } from "../ui/HarnessIcon";
+import { Kbd, ShortcutHint } from "../ui/Kbd";
 import { LiveDot } from "../ui/LiveDot";
 import { ModelIcon } from "../ui/ModelIcon";
 import { Pill, type PillTone } from "../ui/Pill";
@@ -60,6 +63,7 @@ import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
 import { TerminalDot } from "../ui/TerminalDot";
 import {
   AUTO_LINE_SOLE_ALTERNATE,
+  LIGHTBOX_PHOTOS,
   STRESS_PATH,
   TARGET_SINGLE_DEFAULT,
   TARGET_SOLE_ALTERNATE,
@@ -472,6 +476,8 @@ export function StatesSection() {
   const [calloutBanner, setCalloutBanner] = createSignal(true);
   const [notice, setNotice] = createSignal(true);
   const [failureNotice, setFailureNotice] = createSignal(true);
+  const [removableChip, setRemovableChip] = createSignal(true);
+  const [clickedChip, setClickedChip] = createSignal(false);
   const restore = () => {
     setBanner(true);
     setNotice(true);
@@ -881,6 +887,173 @@ export function StatesSection() {
               </div>
             )}
           </For>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Keycaps & Shortcuts"
+        source="Kbd.tsx"
+        note="Kbd renders keycaps at md (24px, Shortcuts reference — always visible) and sm (20px, QuickSwitcher and ThreadActions). ShortcutHint renders keycap combos or quiet plain sans hints and hides on touch-only devices via @media (any-hover: none)."
+        wide
+      >
+        <Caption>Opaque surface</Caption>
+        <div class={styles.pillSurface}>
+          <div class={styles.pillRow}>
+            <span class={styles.pillTone}>md</span>
+            <div class={styles.pillGroup}>
+              <span class={styles.kbdCombo}>
+                <Kbd size="md">⌘</Kbd>
+                <Kbd size="md">N</Kbd>
+              </span>
+              <span class={styles.kbdCombo}>
+                <Kbd size="md">⌥</Kbd>
+                <Kbd size="md">⇧</Kbd>
+                <Kbd size="md">U</Kbd>
+              </span>
+              <Kbd size="md">Esc</Kbd>
+            </div>
+          </div>
+          <div class={styles.pillRow}>
+            <span class={styles.pillTone}>sm</span>
+            <div class={styles.pillGroup}>
+              <span class={styles.kbdCombo}>
+                <Kbd size="sm">⌘</Kbd>
+                <Kbd size="sm">F</Kbd>
+              </span>
+              <span class={styles.kbdCombo}>
+                <Kbd size="sm">⌥</Kbd>
+                <Kbd size="sm">Click</Kbd>
+              </span>
+            </div>
+          </div>
+          <div class={styles.pillRow}>
+            <span class={styles.pillTone}>hint</span>
+            <div class={styles.pillGroup}>
+              <ShortcutHint variant="caps" size="sm" keys={["⌘", "K"]} />
+              <ShortcutHint variant="caps" size="sm" keys={["⌥", "Click"]} />
+              <ShortcutHint variant="plain">↑↓ ↵</ShortcutHint>
+            </div>
+          </div>
+        </div>
+        <Caption>On glass (.onGlass)</Caption>
+        <div class={styles.pillGlassSurface}>
+          <div class={styles.pillRow}>
+            <span class={styles.pillTone}>rest</span>
+            <div class={styles.pillGroup}>
+              <span class={styles.kbdCombo}>
+                <Kbd size="sm">⌘</Kbd>
+                <Kbd size="sm">N</Kbd>
+              </span>
+              <span class={styles.kbdCombo}>
+                <Kbd size="sm">⌥</Kbd>
+                <Kbd size="sm">⌘</Kbd>
+                <Kbd size="sm">B</Kbd>
+              </span>
+              <ShortcutHint variant="plain">↑↓ ↵</ShortcutHint>
+            </div>
+          </div>
+          <div class={styles.pillRow}>
+            <span class={styles.pillTone}>active</span>
+            <div class={`${styles.pillGroup} ${styles.kbdActiveSample}`}>
+              <span class={styles.kbdCombo}>
+                <Kbd size="sm">⌘</Kbd>
+                <Kbd size="sm">N</Kbd>
+              </span>
+              <span class={styles.kbdCombo}>
+                <Kbd size="sm">⌥</Kbd>
+                <Kbd size="sm">Click</Kbd>
+              </span>
+            </div>
+          </div>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="File Chips"
+        source="FileChip.tsx AttachmentKindIcon.tsx"
+        note="Shared attachment and file chips in md (28px, Composer and Timeline) and sm (24px, QueueBar). Clickable and remove buttons use BaseButton with paired aria-disabled support, and .onGlass shifts control and border tokens automatically."
+        wide
+      >
+        <Caption>Opaque surface (Timeline)</Caption>
+        <div class={styles.pillSurface}>
+          <div class={styles.pillRow}>
+            <span class={styles.pillTone}>md</span>
+            <div class={styles.pillGroup}>
+              <FileChip
+                kind="file"
+                label={copy(
+                  "release-notes.pdf",
+                  "very-long-attachment-filename-with-hyphens-2026-12-24-final-v2.pdf",
+                )}
+                detail="24 KB"
+              />
+              <FileChip
+                interactive
+                kind="text"
+                label={copy("design-tokens.md", "src/components/ui/FileChip.module.css")}
+                detail="4.2 KB"
+                aria-label={`Open ${copy("design-tokens.md", "src/components/ui/FileChip.module.css")}, 4.2 KB`}
+                onClick={() => setClickedChip((v) => !v)}
+              />
+              <Show when={clickedChip()}>
+                <Caption>Opened</Caption>
+              </Show>
+            </div>
+          </div>
+        </div>
+        <Caption>On glass (.onGlass — Composer & QueueBar)</Caption>
+        <div class={styles.pillGlassSurface}>
+          <div class={styles.pillRow}>
+            <span class={styles.pillTone}>md</span>
+            <div class={styles.pillGroup}>
+              <FileChip
+                icon={<ScrollText size={13} strokeWidth={1.85} aria-hidden="true" />}
+                label={copy("Instructions: Opus", "Instructions: Opus 5.5 + worktree rules")}
+                onClick={() => {}}
+              />
+              <Show
+                when={removableChip()}
+                fallback={
+                  <Button variant="ghost" size="xs" onClick={() => setRemovableChip(true)}>
+                    Restore chip
+                  </Button>
+                }
+              >
+                <FileChip
+                  kind="file"
+                  label={copy(
+                    "schema.sql",
+                    "long-database-migration-schema-snapshot-2026-12-24.sql",
+                  )}
+                  detail="128 KB"
+                  onRemove={() => setRemovableChip(false)}
+                />
+              </Show>
+              <FileChip
+                kind="file"
+                label="recording.mov"
+                detail="Uploading…"
+                busy
+                aria-busy="true"
+                onRemove={() => {}}
+                removeLabel="Cancel upload of recording.mov"
+                removeTooltip="Cancel upload"
+              />
+            </div>
+          </div>
+          <div class={styles.pillRow}>
+            <span class={styles.pillTone}>sm</span>
+            <div class={styles.pillGroup}>
+              <FileChip
+                size="sm"
+                kind="image"
+                label={copy("screenshot.png", "very-long-queued-screenshot-capture-2026.png")}
+                thumb={<img src={LIGHTBOX_PHOTOS[0].src} alt="Specimen attachment" />}
+              />
+              <FileChip size="sm" kind="text" label="notes.txt" />
+              <FileChip size="sm" kind="file" label="archive.zip" />
+            </div>
+          </div>
         </div>
       </Specimen>
 

@@ -12,18 +12,6 @@
   flex-direction: column;
 }
 
-.shortcut {
-  flex-shrink: 0;
-  font-family: var(--font-sans);
-  color: var(--row-muted, var(--text-muted));
-}
-
-@media (max-width: 767px) {
-  .shortcut {
-    display: none;
-  }
-}
-
 .powerRow:disabled {
   opacity: 0.45;
   cursor: default;

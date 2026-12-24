@@ -5,6 +5,7 @@ import {
   SHORTCUT_GROUPS,
   shortcutRuns,
 } from "../../lib/interaction/keyboardShortcuts";
+import { Kbd } from "../ui/Kbd";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { SettingsScroll } from "./SettingsParts";
@@ -43,7 +44,7 @@ export default function ShortcutsView() {
                                     ) : (
                                       <span class={styles.combo}>
                                         <For each={part.caps}>
-                                          {(cap) => <kbd class={styles.cap}>{cap}</kbd>}
+                                          {(cap) => <Kbd size="md">{cap}</Kbd>}
                                         </For>
                                       </span>
                                     )

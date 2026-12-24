@@ -57,6 +57,7 @@ import {
 } from "../../lib/timeline/turns";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
+import { FileChip } from "../ui/FileChip";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { LinkPreview } from "../ui/LinkPreview";
 import { attachMenuGlide } from "../ui/menuGlide";
@@ -65,7 +66,6 @@ import { ModelIcon } from "../ui/ModelIcon";
 import { Pill } from "../ui/Pill";
 import { Popover } from "../ui/Popover";
 import { ThreadLink } from "../ui/ThreadLink";
-import { AttachmentKindIcon } from "./AttachmentKindIcon";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import styles from "./QueueBar.module.css";
 
@@ -683,46 +683,41 @@ export function QueueBar(props: QueueBarProps) {
                                   ),
                                 );
                                 const brokenKey = () => `${item().id}:${att().key}`;
-                                const showThumb = () =>
-                                  meta().kind === "image" &&
-                                  Boolean(meta().imageSrc) &&
-                                  !brokenImages()[brokenKey()];
-                                return (
-                                  <div
-                                    class={`${styles.attachmentChip} ${
-                                      showThumb() ? styles.attachmentChipImage : ""
-                                    }`}
-                                    data-tooltip={meta().title}
-                                    data-tooltip-overflow={
-                                      meta().title === meta().label ? "true" : undefined
-                                    }
-                                  >
-                                    <Show
-                                      when={showThumb()}
-                                      fallback={
-                                        <AttachmentKindIcon
-                                          kind={meta().kind}
-                                          size={12}
-                                          class={styles.attachmentIcon}
-                                        />
+                                const showThumb = createMemo(
+                                  () =>
+                                    meta().kind === "image" &&
+                                    Boolean(meta().imageSrc) &&
+                                    !brokenImages()[brokenKey()],
+                                );
+                                const thumb = createMemo(() =>
+                                  showThumb() ? (
+                                    <img
+                                      src={meta().imageSrc}
+                                      alt={meta().label}
+                                      data-zoomable="true"
+                                      decoding="async"
+                                      onError={() =>
+                                        setBrokenImages((prev) => ({
+                                          ...prev,
+                                          [brokenKey()]: true,
+                                        }))
                                       }
-                                    >
-                                      <img
-                                        src={meta().imageSrc}
-                                        alt={meta().label}
-                                        class={styles.attachmentThumb}
-                                        data-zoomable="true"
-                                        decoding="async"
-                                        onError={() =>
-                                          setBrokenImages((prev) => ({
-                                            ...prev,
-                                            [brokenKey()]: true,
-                                          }))
-                                        }
-                                      />
-                                    </Show>
-                                    <span class={styles.attachmentLabel}>{meta().label}</span>
-                                  </div>
+                                    />
+                                  ) : undefined,
+                                );
+                                const tooltipOverflow = createMemo(() =>
+                                  meta().title === meta().label ? "true" : undefined,
+                                );
+                                return (
+                                  <FileChip
+                                    size="sm"
+                                    class={styles.attachmentChip}
+                                    kind={meta().kind}
+                                    label={meta().label}
+                                    thumb={thumb()}
+                                    data-tooltip={meta().title}
+                                    data-tooltip-overflow={tooltipOverflow()}
+                                  />
                                 );
                               }}
                             </Keyed>

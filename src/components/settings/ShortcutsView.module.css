@@ -41,26 +41,6 @@
   gap: var(--space-1);
 }
 
-.cap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  corner-shape: var(--corner-shape, round);
-  background: var(--bg-control);
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  line-height: 1;
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 500;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
 .joiner {
   color: var(--text-muted-raised);
 }

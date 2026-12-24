@@ -3,6 +3,7 @@ import { Keyed } from "../../lib/keyed";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { placeMentions } from "../../lib/interaction/placement";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { ShortcutHint } from "../ui/Kbd";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
 import { Popover, type VirtualAnchor } from "../ui/Popover";
@@ -77,9 +78,9 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
         <>
           <div class={styles.headingRow}>
             <span class={styles.heading}>{props.heading}</span>
-            <span class={styles.kbdHint} aria-hidden="true">
+            <ShortcutHint variant="plain" aria-hidden="true">
               ↑↓ ↵
-            </span>
+            </ShortcutHint>
           </div>
           <div
             ref={(el) => {

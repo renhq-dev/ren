@@ -1,5 +1,4 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
-import FileText from "lucide-solid/icons/file-text";
 import ScrollText from "lucide-solid/icons/scroll-text";
 import X from "lucide-solid/icons/x";
 import { createAttachmentArrival } from "../../lib/composer/attachmentArrival";
@@ -14,8 +13,10 @@ import {
   type QueueAttachment,
 } from "../../lib/composer/queue";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { AttachmentKindIcon } from "../ui/AttachmentKindIcon";
+import { BaseButton } from "../ui/BaseButton";
+import { FileChip } from "../ui/FileChip";
 import { Spinner } from "../ui/Spinner";
-import { AttachmentKindIcon } from "./AttachmentKindIcon";
 import styles from "./Composer.module.css";
 
 const PROMPT_TOOLTIP_MAX = 240;
@@ -26,16 +27,16 @@ function RemoveButton(props: {
   tooltip?: string;
   onRemove: () => void;
 }) {
+  const onRemove = createMemo(() => props.onRemove);
   return (
-    <button
-      type="button"
+    <BaseButton
       class={props.class}
-      onClick={() => props.onRemove()}
+      onClick={() => onRemove()()}
       aria-label={props.label}
       data-tooltip={props.tooltip ?? "Remove"}
     >
       <X size={12} strokeWidth={2} />
-    </button>
+    </BaseButton>
   );
 }
 
@@ -77,31 +78,22 @@ function ImageThumb(props: {
 
 function UploadChip(props: { upload: PendingFileUpload; enter: boolean; onCancel: () => void }) {
   const slow = createDelayedPending(() => true);
+  const onCancel = createMemo(() => props.onCancel);
+  const detail = createMemo(() => (slow() ? "Uploading…" : formatBytes(props.upload.size)));
   return (
-    <div
-      class={`${styles.attachmentChip} ${slow() ? styles.attachmentChipUploading : ""}`}
-      data-enter={props.enter ? "true" : undefined}
+    <FileChip
+      kind="file"
+      label={props.upload.fileName}
+      detail={detail()}
+      busy={slow()}
+      enter={props.enter}
+      aria-busy="true"
       data-tooltip={props.upload.fileName}
       data-tooltip-overflow="true"
-      aria-busy="true"
-    >
-      <Show
-        when={slow()}
-        fallback={<AttachmentKindIcon kind="file" size={13} class={styles.attachmentChipIcon} />}
-      >
-        <Spinner fade size={13} />
-      </Show>
-      <span class={styles.attachmentChipLabel}>{props.upload.fileName}</span>
-      <span class={styles.attachmentChipDetail}>
-        {slow() ? "Uploading…" : formatBytes(props.upload.size)}
-      </span>
-      <RemoveButton
-        class={styles.attachmentChipRemove}
-        label={`Cancel upload of ${props.upload.fileName}`}
-        tooltip="Cancel upload"
-        onRemove={() => props.onCancel()}
-      />
-    </div>
+      onRemove={() => onCancel()()}
+      removeLabel={`Cancel upload of ${props.upload.fileName}`}
+      removeTooltip="Cancel upload"
+    />
   );
 }
 
@@ -202,42 +194,29 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
               {(prompt) => {
                 const enter = arrival.shouldAnimate();
                 return (
-                  <div
-                    class={styles.attachmentChip}
-                    data-enter={enter ? "true" : undefined}
-                    data-tooltip={truncateText(prompt(), PROMPT_TOOLTIP_MAX)}
-                  >
-                    <FileText size={13} strokeWidth={1.85} class={styles.attachmentChipIcon} />
-                    <span class={styles.attachmentChipLabel}>
-                      {props.systemPromptSource
+                  <FileChip
+                    kind="text"
+                    label={
+                      props.systemPromptSource
                         ? `Instructions from ${props.systemPromptSource}`
-                        : "Instructions"}
-                    </span>
-                    <RemoveButton
-                      class={styles.attachmentChipRemove}
-                      label="Remove instructions"
-                      onRemove={() => props.onClearSystemPrompt()}
-                    />
-                  </div>
+                        : "Instructions"
+                    }
+                    enter={enter}
+                    data-tooltip={truncateText(prompt(), PROMPT_TOOLTIP_MAX)}
+                    onRemove={() => props.onClearSystemPrompt()}
+                    removeLabel="Remove instructions"
+                  />
                 );
               }}
             </Show>
             <Show when={props.instructions}>
               {(instructions) => (
-                <button
-                  type="button"
-                  class={`${styles.attachmentChip} ${styles.settingChip}`}
-                  data-instructions-chip
+                <FileChip
+                  icon={<ScrollText size={13} strokeWidth={1.85} aria-hidden="true" />}
+                  label={instructions().label}
+                  data-instructions-chip=""
                   onClick={(e) => instructions().onOpen(e.currentTarget)}
-                >
-                  <ScrollText
-                    size={13}
-                    strokeWidth={1.85}
-                    class={styles.attachmentChipIcon}
-                    aria-hidden="true"
-                  />
-                  <span class={styles.attachmentChipLabel}>{instructions().label}</span>
-                </button>
+                />
               )}
             </Show>
             <For each={props.fileAttachments}>
@@ -245,27 +224,16 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                 const enter = arrival.shouldAnimate(att);
                 const meta = describeQueueAttachment(att, Boolean(props.remote));
                 return (
-                  <div
-                    class={styles.attachmentChip}
-                    data-enter={enter ? "true" : undefined}
+                  <FileChip
+                    kind={meta.kind}
+                    label={meta.label}
+                    detail={meta.sizeLabel || undefined}
+                    enter={enter}
                     data-tooltip={meta.title}
                     data-tooltip-overflow={meta.title === meta.label ? "true" : undefined}
-                  >
-                    <AttachmentKindIcon
-                      kind={meta.kind}
-                      size={13}
-                      class={styles.attachmentChipIcon}
-                    />
-                    <span class={styles.attachmentChipLabel}>{meta.label}</span>
-                    <Show when={meta.sizeLabel}>
-                      <span class={styles.attachmentChipDetail}>{meta.sizeLabel}</span>
-                    </Show>
-                    <RemoveButton
-                      class={styles.attachmentChipRemove}
-                      label={`Remove ${meta.label}`}
-                      onRemove={() => props.onRemoveAttachment(att)}
-                    />
-                  </div>
+                    onRemove={() => props.onRemoveAttachment(att)}
+                    removeLabel={`Remove ${meta.label}`}
+                  />
                 );
               }}
             </For>

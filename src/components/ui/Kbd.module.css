@@ -1,0 +1,56 @@
+@layer primitives {
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-control);
+    corner-shape: var(--corner-shape, round);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: 1;
+    letter-spacing: var(--text-sm-tracking);
+    font-weight: 500;
+    color: var(--kbd-ink, var(--text-secondary));
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .md {
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: var(--radius-sm);
+  }
+
+  .sm {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: var(--radius-xs);
+  }
+
+  .caps {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex-shrink: 0;
+  }
+
+  .plain {
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    color: var(--row-muted, var(--text-muted));
+    white-space: pre;
+    flex-shrink: 0;
+  }
+
+  @media (any-hover: none) {
+    .caps,
+    .plain {
+      display: none;
+    }
+  }
+}

@@ -129,6 +129,20 @@ function findDisabledRawButtonTooltipOffenders(file: string, code: string): stri
   return offenders;
 }
 
+const RAW_KBD_ALLOWED_FILES = new Set(["src/components/ui/Kbd.tsx"]);
+
+function findRawKbdOffenders(file: string, code: string): string[] {
+  if (RAW_KBD_ALLOWED_FILES.has(file)) return [];
+  const offenders: string[] = [];
+  const { program } = parseTsx(file, code);
+  walk(program, (node) => {
+    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+    if (node.name.type !== "JSXIdentifier" || node.name.name !== "kbd") return;
+    offenders.push(`${file}:${lineAt(code, node.start)} <kbd>`);
+  });
+  return offenders;
+}
+
 function findLucideStrokeWidthOffenders(
   file: string,
   code: string,
@@ -373,6 +387,33 @@ describe("design system TSX contracts", () => {
       "synthetic/Button.tsx:5 <button disabled data-tooltip>",
       "synthetic/Button.tsx:6 <button disabled data-tooltip>",
     ]);
+  });
+
+  it("bans raw <kbd> elements outside src/components/ui/Kbd.tsx", () => {
+    const offenders = tsxFiles.flatMap((file) => findRawKbdOffenders(file, sources.get(file)!));
+    expect(offenders).toEqual([]);
+
+    expect(
+      findRawKbdOffenders(
+        "synthetic/Shortcut.tsx",
+        `
+          export function Sample() {
+            return (
+              <div>
+                <kbd>⌘</kbd>
+                <Kbd size="sm">K</Kbd>
+              </div>
+            );
+          }
+        `,
+      ),
+    ).toEqual(["synthetic/Shortcut.tsx:5 <kbd>"]);
+    expect(
+      findRawKbdOffenders(
+        "src/components/ui/Kbd.tsx",
+        `export function Kbd() { return <kbd>K</kbd>; }`,
+      ),
+    ).toEqual([]);
   });
 
   it("enforces Lucide icon strokeWidth scale across src/components", () => {

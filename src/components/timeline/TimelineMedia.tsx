@@ -20,8 +20,8 @@ import {
 } from "../../lib/media/remoteMedia";
 import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
 import { userVideoSrc, type UserFileRef } from "../../lib/timeline/timeline";
-import { AttachmentKindIcon } from "../composer/AttachmentKindIcon";
 import { Button } from "../ui/Button";
+import { FileChip } from "../ui/FileChip";
 import styles from "./TimelineRow.module.css";
 
 type ImageReveal = "pending" | "fade" | "shown";
@@ -280,45 +280,35 @@ export function UserVideo(props: { file: UserFileRef }) {
 }
 
 export function UserFileChip(props: { file: UserFileRef }) {
-  const kind = () => (props.file.kind === "video" || !props.file.kind ? "file" : props.file.kind);
-  const body = () => (
-    <>
-      <AttachmentKindIcon kind={kind()} size={13} class={styles.userFileIcon} />
-      <span class={styles.userFileName}>{props.file.fileName}</span>
-      <Show when={formatBytes(props.file.size)}>
-        {(size) => (
-          <>
-            {" "}
-            <span class={styles.userFileSize}>{size()}</span>
-          </>
-        )}
-      </Show>
-    </>
+  const kind = createMemo(() =>
+    props.file.kind === "video" || !props.file.kind ? "file" : props.file.kind,
+  );
+  const size = createMemo(() => formatBytes(props.file.size) || undefined);
+  const actionLabel = createMemo(() =>
+    [`Open ${props.file.fileName}`, size()].filter(Boolean).join(", "),
   );
   return (
     <Show
       when={props.file.path}
       fallback={
-        <span
-          class={styles.userFile}
+        <FileChip
+          kind={kind()}
+          label={props.file.fileName}
+          detail={size()}
           data-tooltip={props.file.fileName}
           data-tooltip-overflow="true"
-        >
-          {body()}
-        </span>
+        />
       }
     >
       {(path) => (
-        <button
-          type="button"
-          class={`${styles.userFile} ${styles.userFileAction}`}
+        <FileChip
+          interactive
+          kind={kind()}
+          label={props.file.fileName}
+          detail={size()}
           data-file-path={path()}
-          aria-label={[`Open ${props.file.fileName}`, formatBytes(props.file.size)]
-            .filter(Boolean)
-            .join(", ")}
-        >
-          {body()}
-        </button>
+          aria-label={actionLabel()}
+        />
       )}
     </Show>
   );

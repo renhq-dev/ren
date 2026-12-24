@@ -18,6 +18,7 @@ import { MAX_THREAD_TITLE_LENGTH, normalizeThreadTitle } from "../../lib/threads
 import { createDelayedPending } from "../../lib/pending";
 import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { FolderMenuRows, requestNewFolder } from "../ui/FolderMenuRows";
+import { ShortcutHint } from "../ui/Kbd";
 import { requestName } from "../ui/NameDialog";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
@@ -274,9 +275,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   <Eye size={15} strokeWidth={1.85} class={rows.rowIcon} />
                   <span class={rows.rowLabel}>Peek thread</span>
                 </span>
-                <kbd class={styles.shortcut} aria-hidden="true">
-                  ⌥ Click
-                </kbd>
+                <ShortcutHint variant="caps" size="sm" keys={["⌥", "Click"]} aria-hidden="true" />
               </button>
               <div class={rows.divider} role="separator" />
             </Show>
@@ -295,9 +294,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   <Search size={15} strokeWidth={1.85} class={rows.rowIcon} />
                   <span class={rows.rowLabel}>Find in thread</span>
                 </span>
-                <kbd class={styles.shortcut} aria-hidden="true">
-                  ⌘F
-                </kbd>
+                <ShortcutHint variant="caps" size="sm" keys={["⌘", "F"]} aria-hidden="true" />
               </button>
               <div class={rows.divider} role="separator" />
             </Show>
