@@ -443,6 +443,9 @@ describe("TerminalDialog behavior", () => {
       vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
       expect(pop.dataset.state).toBe("closed");
     } finally {
+      dispose?.();
+      dispose = null;
+      vi.runOnlyPendingTimers();
       vi.useRealTimers();
     }
   });
@@ -1006,5 +1009,52 @@ describe("TerminalDialog phone switcher", () => {
     expect(document.activeElement).toBe(
       signIn.dialog.querySelector<HTMLButtonElement>('button[aria-label="Close sign-in"]'),
     );
+  });
+
+  it("anchors keyboard contextmenu on a terminal rail row to the row rect and restores focus on Escape", async () => {
+    const { dialog } = openDialog(false, "t1", { local: three() });
+    const rowBtn = dialog.querySelector<HTMLButtonElement>(
+      '[data-terminal-row="t2"] > button[aria-keyshortcuts="F2"]',
+    )!;
+    const rectSpy = vi.spyOn(rowBtn, "getBoundingClientRect").mockReturnValue({
+      left: 120,
+      top: 240,
+      right: 320,
+      bottom: 276,
+      width: 200,
+      height: 36,
+      x: 120,
+      y: 240,
+      toJSON: () => {},
+    });
+    rowBtn.focus();
+
+    rowBtn.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 0,
+        clientY: 0,
+        button: 0,
+      }),
+    );
+    await frame();
+
+    const actionsMenu = document.querySelector<HTMLElement>(
+      '[role="menu"][aria-label="Terminal actions"]',
+    )!;
+    expect(actionsMenu).not.toBeNull();
+    expect(rectSpy).toHaveBeenCalled();
+    expect(Number.parseFloat(actionsMenu.style.left)).toBeGreaterThanOrEqual(120);
+    expect(Number.parseFloat(actionsMenu.style.top)).toBeGreaterThanOrEqual(240);
+    expect(document.activeElement).toBe(actionsMenu.querySelector('[role="menuitem"]'));
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(
+      document.querySelector<HTMLElement>('[role="menu"][aria-label="Terminal actions"]'),
+    ).toBeNull();
+    expect(document.activeElement).toBe(rowBtn);
   });
 });

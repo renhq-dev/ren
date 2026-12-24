@@ -476,6 +476,16 @@ describe("ProjectsSettings", () => {
       expect(root.querySelector<HTMLDivElement>("[class*='scroll']")!.scrollTop).toBe(90);
       expect(document.activeElement).toBe(root.querySelector('[data-project-row="p1"]'));
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+
+      root.querySelector<HTMLButtonElement>('[data-project-row="p1"]')!.click();
+      await wait(30);
+      const removeBtn = root.querySelector<HTMLButtonElement>('[data-arm="p1"]')!;
+      removeBtn.click();
+      removeBtn.click();
+      await wait(30);
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      expect(root.querySelector('[data-project-row="p1"]')).toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('[data-project-row="p2"]'));
     } finally {
       Element.prototype.scrollIntoView = prevScrollIntoView;
     }

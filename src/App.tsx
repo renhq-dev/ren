@@ -604,7 +604,7 @@ export default function App() {
             needsProject={noProject()}
             hostLabel={daemon.hostPool.primaryHost()?.label?.trim() || null}
             harnessLabel={draftHarnessLabel()}
-            onAddProject={() => newThread.composerDraft()?.onChooseLocation()}
+            onAddProject={(byKeyboard) => newThread.composerDraft()?.onChooseLocation(byKeyboard)}
             onOpen={(item, opener) =>
               item === "dictation"
                 ? settings.openSettings({ tab: "general", page: "dictation" }, opener)

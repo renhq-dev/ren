@@ -49,11 +49,13 @@ export function DictationBar(props: DictationBarProps) {
     false,
   );
 
-  const recording = createMemo(() => props.view?.phase === "recording");
+  const focusable = createMemo(
+    () => props.view?.phase === "starting" || props.view?.phase === "recording",
+  );
   const mounted = createMemo(() => presence.value() !== null);
 
   createEffect(() => {
-    if (!recording() || !mounted() || !props.shouldFocusFinish()) return;
+    if (!focusable() || !mounted() || !props.shouldFocusFinish()) return;
     finishEl?.focus({ preventScroll: true });
   });
 

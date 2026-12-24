@@ -6,6 +6,7 @@ import Mic from "lucide-solid/icons/mic";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import Server from "lucide-solid/icons/server";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import { getRemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import { getSystemStore } from "../../lib/settings/systemStore";
@@ -58,7 +59,7 @@ interface HostSetupCardViewProps {
   hostLabel: string | null;
   harnessLabel: string | null;
   as?: "h2" | "h3";
-  onAddProject: () => void;
+  onAddProject: (byKeyboard?: boolean) => void;
   onOpen: (item: HostSetupItem, opener: HTMLElement) => void;
   onDismiss: () => void;
 }
@@ -112,7 +113,11 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                       <span class={list.title}>Add your first project</span>
                       <span class={list.subtitle}>Threads run inside a project</span>
                     </span>
-                    <Button variant="primary" size="sm" onClick={() => props.onAddProject()}>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={(e) => props.onAddProject(isKeyboardActivation(e))}
+                    >
                       Add project
                     </Button>
                   </div>

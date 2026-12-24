@@ -114,7 +114,7 @@ interface NewThreadLocationBarProps {
   isMobile: boolean;
   bottomInset?: number;
   unavailable?: boolean;
-  openRequest?: number;
+  openRequest?: number | { seq: number; byKeyboard: boolean } | null;
   onSelectLocation: (location: NewThreadLocation, options?: NewWorktreeOptions | null) => void;
   onDonePicker?: () => void;
 }
@@ -202,6 +202,15 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   let hostTriggerEl: HTMLButtonElement | undefined;
   const moveInHostMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const moveInColumn = createRovingFocus({ items: COLUMN_ROWS, reveal: true });
+  const onColumnKeyDown = (e: KeyboardEvent) => {
+    if (
+      (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") &&
+      (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+    ) {
+      return;
+    }
+    moveInColumn(e);
+  };
   let projectsEl: HTMLDivElement | undefined;
   let locationsEl: HTMLDivElement | undefined;
   let lastProjectEl: HTMLElement | null = null;
@@ -544,8 +553,10 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   createEffect(
     on(
       () => props.openRequest,
-      () => {
-        if (!props.hostOnly && !open() && !formOpen()) openPicker(true);
+      (req) => {
+        if (!req || props.hostOnly || open() || formOpen()) return;
+        const byKeyboard = typeof req === "object" ? req.byKeyboard : false;
+        openPicker(byKeyboard);
       },
       { defer: true },
     ),
@@ -727,7 +738,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     <div
       ref={columnRef("projects")}
       class={`${styles.scroll} ${styles.column}`}
-      onKeyDown={moveInColumn}
+      onKeyDown={onColumnKeyDown}
       onFocusIn={(e) => {
         const row = e.target instanceof Element ? e.target.closest<HTMLElement>(COLUMN_ROWS) : null;
         if (row) lastProjectEl = row;
@@ -860,7 +871,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       ref={columnRef("places")}
       class={`${styles.scroll} ${styles.column}`}
       data-column="places"
-      onKeyDown={moveInColumn}
+      onKeyDown={onColumnKeyDown}
       onFocusIn={(e) => {
         const row = e.target instanceof Element ? e.target.closest<HTMLElement>(COLUMN_ROWS) : null;
         if (row) lastLocationEl = row;

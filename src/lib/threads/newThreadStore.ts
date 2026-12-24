@@ -358,7 +358,10 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   );
   const [error, setError] = createSignal<string | null>(null);
   const [focusKey, setFocusKey] = createSignal(0);
-  const [locationRequest, setLocationRequest] = createSignal(0);
+  const [locationRequest, setLocationRequest] = createSignal<{
+    seq: number;
+    byKeyboard: boolean;
+  } | null>(null);
 
   const pendingThreads = createPendingThreadsOverlay({
     threads: daemon.threads,
@@ -1159,7 +1162,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     },
     isUploadPending: (uploadId: string) => isUploadPending(files(), uploadId),
     onClearSystemPrompt: () => editChoice({ systemPrompt: null, systemPromptSource: null }),
-    onChooseLocation: () => setLocationRequest((n) => n + 1),
+    onChooseLocation: (byKeyboard = false) =>
+      setLocationRequest((prev) => ({ seq: (prev?.seq ?? 0) + 1, byKeyboard })),
     onError: setError,
     onModelChange: changeModel,
     onApplyProfile: applyProfile,

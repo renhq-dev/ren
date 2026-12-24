@@ -279,6 +279,37 @@ export function QueueBar(props: QueueBarProps) {
   let prevExpanded = false;
   let pendingCommit: PendingCommit | null = null;
   let scrollFadeHandle: ReturnType<typeof attachScrollFade> | undefined;
+  let pendingFocusAction: {
+    itemId: string;
+    actionKind: string | null;
+    prevIds: string[];
+  } | null = null;
+  let deferredMenuHandoff: { targetId: string | null; actionKind: string | null } | null = null;
+
+  const onPendingFocusMove = (e: FocusEvent) => {
+    if (!pendingFocusAction) return;
+    const next = e.target;
+    if (!(next instanceof Node)) return;
+    if (zoneEl?.contains(next) || rowMenuEl?.contains(next)) return;
+    pendingFocusAction = null;
+    document.removeEventListener("focusin", onPendingFocusMove, true);
+  };
+
+  const clearPendingFocusAction = () => {
+    pendingFocusAction = null;
+    document.removeEventListener("focusin", onPendingFocusMove, true);
+  };
+
+  const armFocusAction = (itemId: string, actionKind: string | null) => {
+    const active = document.activeElement;
+    if (!active || (!zoneEl?.contains(active) && !rowMenuEl?.contains(active))) return;
+    pendingFocusAction = {
+      itemId,
+      actionKind,
+      prevIds: props.queue.items().map((entry) => entry.id),
+    };
+    document.addEventListener("focusin", onPendingFocusMove, true);
+  };
 
   createComputed(() => {
     const currentScope = scope();
@@ -292,6 +323,8 @@ export function QueueBar(props: QueueBarProps) {
         prevItems = nextItems;
         hadVisibleItems = nextItems.length > 0;
         prevExpanded = false;
+        clearPendingFocusAction();
+        deferredMenuHandoff = null;
         props.queue.intents.clear();
         deckMotion.reset();
         setHasGhosts(false);
@@ -322,20 +355,42 @@ export function QueueBar(props: QueueBarProps) {
       const menuForExited = Boolean(
         rowMenu() && exitedIds.has(rowMenu()!.id) && rowMenuEl?.contains(activeEl),
       );
+      const pendingOwned = Boolean(
+        pendingFocusAction &&
+        exitedIds.has(pendingFocusAction.itemId) &&
+        (!activeEl ||
+          activeEl === document.body ||
+          !activeEl.isConnected ||
+          zoneEl?.contains(activeEl) ||
+          rowMenuEl?.contains(activeEl)),
+      );
       const collapseOwned =
         nextItems.length <= 1 &&
         prevExpanded &&
         Boolean(collapseBtnEl && activeEl === collapseBtnEl);
-      if ((activeCardId && exitedIds.has(activeCardId)) || menuForExited || collapseOwned) {
-        const lostId = menuForExited ? rowMenu()!.id : activeCardId;
-        const prevIds = prevItems.map((entry) => entry.id);
+      if (
+        (activeCardId && exitedIds.has(activeCardId)) ||
+        menuForExited ||
+        pendingOwned ||
+        collapseOwned
+      ) {
+        const saved = pendingOwned ? pendingFocusAction : null;
+        if (saved) clearPendingFocusAction();
+        const lostId = menuForExited ? rowMenu()!.id : (saved?.itemId ?? activeCardId);
+        const prevIds = saved?.prevIds ?? prevItems.map((entry) => entry.id);
         const targetId = lostId
           ? pickNeighbor(prevIds, prevIds.indexOf(lostId))
           : (nextItems[0]?.id ?? null);
         const actionKind = menuForExited
           ? "menu"
-          : (activeEl?.closest<HTMLElement>("[data-queue-action]")?.dataset.queueAction ?? null);
-        handOffQueueFocus(targetId, actionKind);
+          : (saved?.actionKind ??
+            activeEl?.closest<HTMLElement>("[data-queue-action]")?.dataset.queueAction ??
+            null);
+        if (rowMenuBlink.isBlinking() && rowMenu()?.id === lostId) {
+          deferredMenuHandoff = { targetId, actionKind };
+        } else {
+          handOffQueueFocus(targetId, actionKind);
+        }
       }
       const reduced = prefersReducedMotion();
       const canAnimate = !reduced && (hadVisibleItems || animateIn);
@@ -414,13 +469,21 @@ export function QueueBar(props: QueueBarProps) {
   });
 
   onCleanup(() => {
+    clearPendingFocusAction();
+    deferredMenuHandoff = null;
     deckMotion.reset();
     setLockedHeight(null);
   });
 
   const removal = createArmConfirm({
     targetKey: () => props.threadId,
-    onConfirm: (messageId) => void props.queue.withdraw(messageId),
+    onConfirm: (messageId) => {
+      const actionKind = rowMenuEl?.contains(document.activeElement) ? "menu" : "remove";
+      armFocusAction(messageId, actionKind);
+      void props.queue.withdraw(messageId).catch(() => {
+        if (pendingFocusAction?.itemId === messageId) clearPendingFocusAction();
+      });
+    },
   });
 
   const expandDeck = (moveFocus: boolean) => {
@@ -455,8 +518,11 @@ export function QueueBar(props: QueueBarProps) {
   const moveInRowMenu = createRovingFocus({ items: MENU_ITEMS });
   let rowMenuEl: HTMLDivElement | undefined;
   const closeRowMenu = () => {
+    const deferred = deferredMenuHandoff;
+    deferredMenuHandoff = null;
     rowMenuBlink.clear();
     setRowMenu(null);
+    if (deferred) handOffQueueFocus(deferred.targetId, deferred.actionKind);
   };
   const rowMenuItem = createMemo<RenAgentQueueItem | null>((prev) => {
     const id = rowMenu()?.id;
@@ -787,7 +853,13 @@ export function QueueBar(props: QueueBarProps) {
                               disabled={busy()}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                void props.queue.sendNow(item());
+                                const target = item();
+                                armFocusAction(target.id, "send-now");
+                                void props.queue.sendNow(target).catch(() => {
+                                  if (pendingFocusAction?.itemId === target.id) {
+                                    clearPendingFocusAction();
+                                  }
+                                });
                               }}
                               aria-label="Send now"
                               data-tooltip="Send now"

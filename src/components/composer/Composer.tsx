@@ -115,7 +115,7 @@ interface ComposerNewThreadConfig extends NewThreadDraftSource, NewThreadSetting
   systemPromptSource: string | null;
   focusKey: number;
   onClearSystemPrompt: () => void;
-  onChooseLocation: () => void;
+  onChooseLocation: (byKeyboard?: boolean) => void;
   onSubmit: () => Promise<void> | void;
 }
 
@@ -179,6 +179,7 @@ export function Composer(props: ComposerProps) {
   let fileInputEl: HTMLInputElement | undefined;
   let field: ComposerInputHandle | undefined;
   let returnFocusToInput = false;
+  let formSubmitByKeyboard = false;
 
   const isDraftMode = createMemo(() => Boolean(props.newThread));
   const draftSessionId = createMemo(() => props.newThread?.sessionId ?? 0);
@@ -583,18 +584,18 @@ export function Composer(props: ComposerProps) {
     drafts.error() ||
     (drafts.failedSend() ? "Previous message failed to send." : settings.optionsError());
   const draftIssue = createMemo(() => (bannerMessage() ? null : (props.newThread?.issue ?? null)));
-  const resolveIssue = () => {
+  const resolveIssue = (e?: MouseEvent) => {
     const issue = draftIssue();
     if (issue?.field === "harness") setOpenMenu("model");
-    else if (issue) props.newThread?.onChooseLocation();
+    else if (issue) props.newThread?.onChooseLocation(Boolean(e && isKeyboardActivation(e)));
   };
 
-  const submit = async (mode: DeliveryMode) => {
+  const submit = async (mode: DeliveryMode, byKeyboard = false) => {
     if (held() || dictation.active() || inputLocked()) return;
     const draft = props.newThread;
     if (draft) {
       if (isOffline() || !props.client || drafts.reading()) return;
-      if (draft.needsLocation && drafts.hasContent()) draft.onChooseLocation();
+      if (draft.needsLocation && drafts.hasContent()) draft.onChooseLocation(byKeyboard);
       if (!draft.canSubmit) return;
       haptic("commit");
       const keepFocus = !isCoarsePointer() && Boolean(cardEl?.contains(document.activeElement));
@@ -846,7 +847,9 @@ export function Composer(props: ComposerProps) {
             onClick={onCardClick}
             onSubmit={(e) => {
               e.preventDefault();
-              void submit("send");
+              const viaKeyboard = formSubmitByKeyboard;
+              formSubmitByKeyboard = false;
+              void submit("send", viaKeyboard);
             }}
           >
             <ComposerPopoverContext.Provider value={popoverReturnFocus}>
@@ -900,7 +903,7 @@ export function Composer(props: ComposerProps) {
                   readSentPrompts={props.readSentPrompts}
                   onCommit={drafts.commitText}
                   onFiles={drafts.addFiles}
-                  onSubmit={(mode) => void submit(mode)}
+                  onSubmit={(mode) => void submit(mode, true)}
                   onFocusChange={setInputFocused}
                 >
                   <ComposerAttachments
@@ -1130,6 +1133,12 @@ export function Composer(props: ComposerProps) {
                             variant="primary"
                             size="lg"
                             icon
+                            onPointerDown={() => {
+                              formSubmitByKeyboard = false;
+                            }}
+                            onClick={(e) => {
+                              formSubmitByKeyboard = isKeyboardActivation(e);
+                            }}
                             disabled={
                               (props.newThread
                                 ? !props.newThread.canSubmit

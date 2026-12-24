@@ -725,6 +725,16 @@ describe("NewThreadLocationBar", () => {
       expect(modified.defaultPrevented).toBe(false);
       expect(document.activeElement).toBe(mainRow);
 
+      const modifiedVertical = new KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      mainRow.dispatchEvent(modifiedVertical);
+      expect(modifiedVertical.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(mainRow);
+
       scrollIntoView.mockClear();
       mainRow.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
@@ -740,6 +750,79 @@ describe("NewThreadLocationBar", () => {
       expect(scrollIntoView).toHaveBeenCalledTimes(2);
     } finally {
       Element.prototype.scrollIntoView = prevScrollIntoView;
+      matchMedia.mockRestore();
+    }
+  });
+
+  it("respects pointer vs keyboard openRequest on coarse pointers", async () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+      matches: query === "(pointer: coarse)",
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    try {
+      const [req, setReq] = createSignal<{ seq: number; byKeyboard: boolean } | null>(null);
+      const catalog = buildNewThreadCatalog(
+        [
+          {
+            projectId: "ren",
+            projectDisplayName: "ren",
+            projectRootPath: "/Users/h/ren",
+            projectKind: "git",
+          },
+        ],
+        [],
+        [],
+      );
+      dispose = render(
+        () => (
+          <NewThreadLocationBar
+            catalog={catalog}
+            location={null}
+            chosenLocation={null}
+            worktreeOptions={null}
+            draftWorktreeOptions={null}
+            defaultBaseBranch={() => "main"}
+            host={
+              {
+                addProject: vi.fn(),
+                createProject: vi.fn(),
+                cloneProject: vi.fn(),
+                inspectPath: vi.fn(),
+                browseFolder: vi.fn(),
+                setDefaultBaseBranch: vi.fn(),
+                listBranches: vi.fn(),
+                listPullRequests: vi.fn(),
+              } as never
+            }
+            connected
+            isMobile={false}
+            openRequest={req()}
+            onSelectLocation={() => {}}
+          />
+        ),
+        document.body,
+      );
+
+      setReq({ seq: 1, byKeyboard: false });
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      const searchEl = () =>
+        document.querySelector<HTMLInputElement>(
+          'input[aria-label="Search projects or worktrees"]',
+        );
+      expect(searchEl()).not.toBeNull();
+      expect(document.activeElement).not.toBe(searchEl());
+
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      setReq({ seq: 2, byKeyboard: true });
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      expect(document.activeElement).toBe(searchEl());
+    } finally {
       matchMedia.mockRestore();
     }
   });

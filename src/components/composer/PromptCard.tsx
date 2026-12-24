@@ -349,21 +349,64 @@ export function PromptCard(props: PromptCardProps) {
   let prevPromptId: string | null = null;
   let prevExiting = false;
   let handoffFrame = 0;
-  onCleanup(() => cancelAnimationFrame(handoffFrame));
+  let pendingFocusOwner: { requestId: string; scope: HTMLElement | null } | null = null;
+
+  const onPendingFocusMove = (e: FocusEvent) => {
+    if (!pendingFocusOwner) return;
+    const next = e.target;
+    if (next instanceof Node && cardEl?.contains(next)) return;
+    pendingFocusOwner = null;
+    document.removeEventListener("focusin", onPendingFocusMove, true);
+  };
+
+  const clearPendingFocusOwner = () => {
+    pendingFocusOwner = null;
+    document.removeEventListener("focusin", onPendingFocusMove, true);
+  };
+
+  const respondWithFocus: PromptCardProps["onRespond"] = (id, response) => {
+    const card = cardEl;
+    if (card?.contains(document.activeElement)) {
+      pendingFocusOwner = {
+        requestId: id,
+        scope: card.closest<HTMLElement>('[role="dialog"]') ?? card.closest<HTMLElement>("main"),
+      };
+      document.addEventListener("focusin", onPendingFocusMove, true);
+    }
+    const result = props.onRespond(id, response);
+    void result.catch(() => {
+      if (pendingFocusOwner?.requestId === id) clearPendingFocusOwner();
+    });
+    return result;
+  };
+
+  onCleanup(() => {
+    cancelAnimationFrame(handoffFrame);
+    clearPendingFocusOwner();
+  });
 
   createComputed(() => {
     const nextId = requestId();
     const nextExiting = presence.exiting();
     untrack(() => {
-      const replaced = prevPromptId !== null && nextId !== prevPromptId;
+      const previousId = prevPromptId;
+      const replaced = previousId !== null && nextId !== previousId;
       const startedExit = nextExiting && !prevExiting;
       prevPromptId = nextId;
       prevExiting = nextExiting;
       if (!replaced && !startedExit) return;
       const card = cardEl;
-      if (!card || !card.contains(document.activeElement)) return;
+      const directOwned = Boolean(card && card.contains(document.activeElement));
+      const pendingOwned = Boolean(
+        pendingFocusOwner && pendingFocusOwner.requestId === previousId && isFocusLost(card),
+      );
+      if (!directOwned && !pendingOwned) return;
       const scope =
-        card.closest<HTMLElement>('[role="dialog"]') ?? card.closest<HTMLElement>("main");
+        pendingFocusOwner?.scope ??
+        card?.closest<HTMLElement>('[role="dialog"]') ??
+        card?.closest<HTMLElement>("main") ??
+        null;
+      clearPendingFocusOwner();
       cancelAnimationFrame(handoffFrame);
       handoffFrame = requestAnimationFrame(() => {
         handoffFrame = 0;
@@ -436,7 +479,7 @@ export function PromptCard(props: PromptCardProps) {
               readFile={presence.value()!.readFile}
               total={presence.value()?.requests.length ?? 0}
               disabled={props.disabled}
-              onRespond={props.onRespond}
+              onRespond={respondWithFocus}
             />
           )}
         </Show>

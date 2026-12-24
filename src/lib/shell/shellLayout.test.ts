@@ -649,13 +649,15 @@ describe("createShellLayout", () => {
       activeElement = drawerToggle;
     });
     activeElement = drawerToggle;
+    asideChild.focus.mockClear();
     layout.toggleLeftSidebar("shortcut");
     frames.flush();
-    expect(asideChild.focus).toHaveBeenCalled();
-    activeElement = asideChild;
+    expect(asideChild.focus).toHaveBeenCalledTimes(1);
+    expect(activeElement).toBe(asideChild);
     layout.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
     frames.flush();
-    expect(drawerToggle.focus).toHaveBeenCalled();
+    expect(drawerToggle.focus).toHaveBeenCalledTimes(1);
+    expect(activeElement).toBe(drawerToggle);
     vi.useRealTimers();
   });
 });

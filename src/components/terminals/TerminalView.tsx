@@ -428,6 +428,10 @@ export default function TerminalView(props: TerminalViewProps) {
     const cur = switcher();
     return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
   });
+  const contextMenuMotion = createMemo<"none" | undefined>((prev) => {
+    const cur = actions.contextMenu();
+    return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
+  });
   const activeTitle = createMemo(() => {
     const active = store.active();
     return active ? terminalShortLabel(active) : "Terminals";
@@ -835,6 +839,8 @@ export default function TerminalView(props: TerminalViewProps) {
         when={actions.menuTerminal()}
         anchor={() => actions.contextMenu()?.anchor}
         place={placeClippedMenu}
+        motion={contextMenuMotion()}
+        byKeyboard={Boolean(actions.contextMenu()?.byKeyboard)}
         instantOpen
         onClose={() => actions.closeContextMenu()}
         class={styles.tabActions}

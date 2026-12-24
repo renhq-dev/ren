@@ -480,4 +480,82 @@ describe("QueueBar floating expanded deck", () => {
     await Promise.resolve();
     expect(document.activeElement).toBe(other);
   });
+
+  it("hands off focus when narrow menu removal finishes during the 85ms blink and when async withdrawal blurs a disabled button", async () => {
+    vi.useFakeTimers();
+    try {
+      const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("a"), item("b")]);
+      const main = document.createElement("main");
+      const composer = document.createElement("textarea");
+      const slot = document.createElement("div");
+      main.append(slot, composer);
+      document.body.append(main);
+      const pending: { finish?: () => void } = {};
+      dispose = render(
+        () => (
+          <QueueBar
+            client={null}
+            clientEpoch={1}
+            threadId="t1"
+            threads={[]}
+            connState="connected"
+            queue={queueOf(items, {
+              withdraw: async (id) => {
+                if (id === "a") {
+                  setItems((prev) => prev.filter((entry) => entry.id !== id));
+                  return;
+                }
+                await new Promise<void>((resolve) => {
+                  pending.finish = () => {
+                    setItems((prev) => prev.filter((entry) => entry.id !== id));
+                    resolve();
+                  };
+                });
+              },
+            })}
+          />
+        ),
+        slot,
+      );
+
+      const trigger = slot.querySelector<HTMLButtonElement>(
+        '[data-flip-key="a"] [data-queue-action="menu"]',
+      )!;
+      trigger.focus();
+      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      const removeMenuItem = [
+        ...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+      ].find((el) => el.textContent?.includes("Remove"))!;
+      removeMenuItem.focus();
+      removeMenuItem.click();
+      removeMenuItem.click();
+      expect(
+        [...slot.querySelectorAll<HTMLElement>("[data-flip-key]")].map((e) => e.dataset.flipKey),
+      ).toEqual(["b"]);
+      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
+      await Promise.resolve();
+      const bMenuBtn = slot.querySelector<HTMLButtonElement>(
+        '[data-flip-key="b"] [data-queue-action="menu"]',
+      )!;
+      expect(document.activeElement).toBe(bMenuBtn);
+
+      const bRemove = slot.querySelector<HTMLButtonElement>(
+        '[data-flip-key="b"] [data-queue-action="remove"]',
+      )!;
+      bRemove.focus();
+      bRemove.click();
+      bRemove.click();
+      bRemove.blur();
+      expect(document.activeElement).toBe(document.body);
+      pending.finish?.();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(document.activeElement).toBe(composer);
+    } finally {
+      dispose?.();
+      dispose = null;
+      vi.runOnlyPendingTimers();
+      vi.useRealTimers();
+    }
+  });
 });

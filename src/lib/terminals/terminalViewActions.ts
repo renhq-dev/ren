@@ -21,6 +21,7 @@ interface TerminalContextTarget {
     element: HTMLElement;
     rect: () => { left: number; top: number; width: number; height: number };
   };
+  byKeyboard: boolean;
 }
 
 interface TerminalViewActionsOptions {
@@ -218,10 +219,13 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     e.preventDefault();
     menuBlink.clear();
     rowStopConfirm.disarm();
+    const byKeyboard = e.clientX === 0 && e.clientY === 0;
     const row = e.currentTarget as HTMLElement;
     const element = row.querySelector<HTMLElement>("button[aria-keyshortcuts]") ?? row;
-    const point = { left: e.clientX, top: e.clientY, width: 0, height: 0 };
-    setContextMenu({ id: terminal.id, anchor: { element, rect: () => point } });
+    const point = byKeyboard
+      ? element.getBoundingClientRect()
+      : { left: e.clientX, top: e.clientY, width: 0, height: 0 };
+    setContextMenu({ id: terminal.id, anchor: { element, rect: () => point }, byKeyboard });
   };
 
   const startRename = (terminal: TerminalInfo) => {

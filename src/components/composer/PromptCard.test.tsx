@@ -559,4 +559,70 @@ describe("PromptCard responses", () => {
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     expect(document.activeElement).toBe(outside);
   });
+
+  it("preserves focus handoff when async prompt submission disables and blurs the pressed button, unless focus moved elsewhere", async () => {
+    const req: PromptRequest = {
+      id: "perm-async-1",
+      provider: "claude",
+      name: "Bash",
+      kind: "tool",
+      title: "Run async",
+      input: { command: "echo hi" },
+    };
+    const [requests, setRequests] = createSignal<readonly PromptRequest[]>([req]);
+    const pending: { resolve?: () => void } = {};
+    const main = document.createElement("main");
+    const slot = document.createElement("div");
+    const composer = document.createElement("textarea");
+    const sidebar = document.createElement("button");
+    main.append(slot, composer, sidebar);
+    document.body.append(main);
+
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={requests()}
+          disabled={false}
+          onRespond={async () => {
+            await new Promise<void>((resolve) => {
+              pending.resolve = () => {
+                setRequests([]);
+                resolve();
+              };
+            });
+          }}
+        />
+      ),
+      slot,
+    );
+
+    const allowBtn = [...slot.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === "Allow",
+    )!;
+    allowBtn.focus();
+    allowBtn.click();
+    allowBtn.blur();
+    expect(document.activeElement).toBe(document.body);
+    pending.resolve?.();
+    await Promise.resolve();
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.activeElement).toBe(composer);
+
+    setRequests([{ ...req, id: "perm-async-2" }]);
+    const allowBtn2 = [...slot.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === "Allow",
+    )!;
+    allowBtn2.focus();
+    allowBtn2.click();
+    sidebar.focus();
+    pending.resolve?.();
+    await Promise.resolve();
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.activeElement).toBe(sidebar);
+  });
 });

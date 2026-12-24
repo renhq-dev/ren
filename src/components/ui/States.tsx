@@ -220,7 +220,7 @@ interface ErrorBannerProps {
   disabled?: boolean;
   dismissible?: boolean;
   class?: string;
-  onAction?: () => void;
+  onAction?: (e?: MouseEvent) => void;
   onDismiss?: () => void;
 }
 
@@ -238,7 +238,7 @@ export function ErrorBanner(props: ErrorBannerProps) {
   };
   const action = createMemo(() =>
     hasAction() ? (
-      <NoticeAction danger disabled={props.disabled} onClick={() => onAction()?.()}>
+      <NoticeAction danger disabled={props.disabled} onClick={(e) => onAction()?.(e)}>
         {actionLabel()}
       </NoticeAction>
     ) : undefined,
