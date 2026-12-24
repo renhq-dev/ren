@@ -30,7 +30,7 @@ const missingIconTooltip: TagCheck = (tag, attributes, iconOnly) => {
 };
 
 const TOUCH_ONLY_ICON_BUTTONS = [
-  "src/components/composer/ComposerInput.tsx <button data-tooltip> Accept suggestion",
+  "src/components/composer/ComposerInput.tsx <Button data-tooltip> Accept suggestion",
 ];
 
 const tagName = (element: AstNode, code: string) => {
