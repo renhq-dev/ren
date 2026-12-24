@@ -70,42 +70,8 @@
     margin-inline-end: var(--section-action-end, -7px);
   }
 
-  .button {
-    position: relative;
-    width: 26px;
-    height: 26px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    border-radius: var(--radius-full);
+  .header .button {
     color: var(--text-muted);
-    transition:
-      background var(--dur-press) var(--ease-out),
-      color var(--dur-press) var(--ease-out);
-  }
-
-  .button[aria-expanded="true"] {
-    background: var(--bg-active);
-    color: var(--text-primary);
-  }
-
-  .button:is(:disabled, [aria-disabled="true"]) {
-    opacity: 0.45;
-    cursor: default;
-  }
-
-  @media (any-hover: hover) {
-    .button:hover:not(:disabled, [aria-disabled="true"]) {
-      background: var(--bg-hover);
-      color: var(--text-primary);
-    }
-  }
-
-  .button:active:not(:disabled, [aria-disabled="true"]) {
-    background: var(--bg-active);
-    color: var(--text-primary);
-    transition-duration: var(--dur-press-in);
   }
 
   @media (max-width: 767px) {
@@ -114,16 +80,6 @@
       position: absolute;
       inset: auto 0 -1px;
       height: 44px;
-    }
-
-    .button::before {
-      content: "";
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: var(--icon-hit-w, 44px);
-      height: 44px;
-      transform: translate(-50%, -50%);
     }
   }
 }

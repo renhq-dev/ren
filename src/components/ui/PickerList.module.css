@@ -43,21 +43,13 @@
   }
 
   button.optionTop,
-  .optionTop > .optionLeft {
+  .optionTop > :has(> .optionText) {
     align-items: flex-start;
   }
 
   .optionTop > svg,
-  .optionTop > .optionLeft > :first-child {
+  .optionTop > :has(> .optionText) > :first-child {
     margin-top: 2px;
-  }
-
-  .optionLeft {
-    display: flex;
-    align-items: center;
-    gap: var(--gap-row);
-    min-width: 0;
-    flex: 1;
   }
 
   .optionText {
@@ -80,11 +72,6 @@
     color: var(--row-muted, var(--text-muted));
     margin-top: 2px;
     overflow-wrap: anywhere;
-  }
-
-  .check {
-    color: var(--accent);
-    flex-shrink: 0;
   }
 
   @media (max-width: 767px) {

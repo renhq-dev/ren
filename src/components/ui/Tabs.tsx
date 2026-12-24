@@ -36,11 +36,8 @@ export interface TabItem<T extends string> {
   ariaLabel?: string;
 }
 
-type TabsVariantProps =
-  | { variant: "underline"; role?: "tablist" }
-  | { variant: "rail"; role: "radiogroup" };
-
-type TabsProps<T extends string> = TabsVariantProps & {
+interface TabsProps<T extends string> {
+  variant: "underline" | "rail";
   items: readonly TabItem<T>[];
   value: T;
   size?: "sm" | "md";
@@ -52,7 +49,7 @@ type TabsProps<T extends string> = TabsVariantProps & {
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
   onChange: (id: T) => void;
-};
+}
 
 export function Tabs<T extends string>(props: TabsProps<T>) {
   let list!: HTMLDivElement;
@@ -61,7 +58,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   let intent: T | null = null;
   const [visited, setVisited] = createSignal<T | null>(null);
 
-  const role = (): TabsRole => props.role ?? "tablist";
+  const role = (): TabsRole => (props.variant === "rail" ? "radiogroup" : "tablist");
   const sizeClass = () =>
     props.variant === "rail"
       ? styles[props.size ?? "md"]
@@ -258,7 +255,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
                 )}
               </Show>
               <Show when={item().dot}>
-                <StatusDot size="sm" tone="accent" />
+                <StatusDot tone="accent" />
               </Show>
             </BaseButton>
           );

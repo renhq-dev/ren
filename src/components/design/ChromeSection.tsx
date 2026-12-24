@@ -265,7 +265,6 @@ function ComposerDictationSpecimen() {
           <Tabs
             variant="rail"
             size="sm"
-            role="radiogroup"
             aria-label="Dictation"
             items={DICTATION_PHASES}
             value={phase()}
@@ -280,7 +279,6 @@ function ComposerDictationSpecimen() {
           <Tabs
             variant="rail"
             size="sm"
-            role="radiogroup"
             aria-label="Draft"
             items={DICTATION_DRAFTS}
             value={draft()}
@@ -552,7 +550,6 @@ function ThreadHeaderSpecimen() {
         <Tabs
           variant="rail"
           size="sm"
-          role="radiogroup"
           aria-label="Panes"
           items={PANE_STATES}
           value={panes()}
@@ -561,7 +558,6 @@ function ThreadHeaderSpecimen() {
         <Tabs
           variant="rail"
           size="sm"
-          role="radiogroup"
           aria-label="Terminals badge"
           items={TERMINAL_BADGES}
           value={badge()}
@@ -751,7 +747,6 @@ function LeftSidebarFooterSpecimen() {
         <Tabs
           variant="rail"
           size="sm"
-          role="radiogroup"
           aria-label="Pinned usage"
           items={USAGE_PIN_COUNTS}
           value={pinCount()}
@@ -764,7 +759,6 @@ function LeftSidebarFooterSpecimen() {
         <Tabs
           variant="rail"
           size="sm"
-          role="radiogroup"
           aria-label="Antigravity API key"
           items={API_KEY_STATES}
           value={apiKey()}
@@ -773,7 +767,6 @@ function LeftSidebarFooterSpecimen() {
         <Tabs
           variant="rail"
           size="sm"
-          role="radiogroup"
           aria-label="Claude API key"
           items={API_KEY_STATES}
           value={claudeKey()}
@@ -945,7 +938,6 @@ function RightSidebarSpecimen() {
           onChange={setMode}
           variant="rail"
           size="sm"
-          role="radiogroup"
           aria-label="Details state"
         />
       </div>
@@ -1074,7 +1066,6 @@ function ComposerToolbarSpecimen() {
           <Tabs
             variant="rail"
             size="sm"
-            role="radiogroup"
             aria-label="Number of options"
             items={OPTION_COUNTS}
             value={optionCount()}
@@ -1086,7 +1077,6 @@ function ComposerToolbarSpecimen() {
           <Tabs
             variant="rail"
             size="sm"
-            role="radiogroup"
             aria-label="Turn"
             items={RUN_STATES}
             value={runState()}
@@ -1098,7 +1088,6 @@ function ComposerToolbarSpecimen() {
           <Tabs
             variant="rail"
             size="sm"
-            role="radiogroup"
             aria-label="Toolbar state"
             items={COMPOSER_STATES}
             value={composerState()}
@@ -1110,7 +1099,6 @@ function ComposerToolbarSpecimen() {
           <Tabs
             variant="rail"
             size="sm"
-            role="radiogroup"
             aria-label="Wakes"
             items={WAKE_STATES}
             value={wakeState()}
@@ -1122,7 +1110,6 @@ function ComposerToolbarSpecimen() {
           <Tabs
             variant="rail"
             size="sm"
-            role="radiogroup"
             aria-label="Context usage"
             items={CONTEXT_STATES}
             value={contextState()}

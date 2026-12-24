@@ -197,7 +197,7 @@
 .prose a[href] {
   color: var(--accent);
   text-decoration: none;
-  transition: color var(--dur-press) ease;
+  transition: color var(--dur-press) var(--ease-out);
 }
 
 @media (any-hover: hover) {
@@ -228,7 +228,7 @@
   text-decoration: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: color var(--dur-press) ease;
+  transition: color var(--dur-press) var(--ease-out);
 }
 
 @media (any-hover: hover) {
@@ -288,7 +288,7 @@
   overflow-wrap: anywhere;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--dur-press) ease;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 
 .prose :global(.ren-file-link)::before {
@@ -317,7 +317,7 @@
 .prose a:global(.ren-pending-link) code {
   background: var(--file-link-bg);
   color: inherit;
-  transition: background-color var(--dur-press) ease;
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 
 @media (any-hover: hover) {
@@ -380,8 +380,8 @@
   outline-offset: -1px;
   cursor: zoom-in;
   transition:
-    outline-color var(--dur-press) ease,
-    opacity var(--dur-press) ease;
+    outline-color var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out);
 }
 
 .prose :global(.ren-file-link):has([data-md-image-host]),
@@ -464,7 +464,7 @@
 .prose .inlineImg[data-reveal="fade"] {
   transition:
     opacity var(--dur-popover) var(--ease-out),
-    outline-color var(--dur-press) ease;
+    outline-color var(--dur-press) var(--ease-out);
 }
 
 .prose .inlineImgHidden {
@@ -545,8 +545,8 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
-    background-color var(--dur-press) ease,
-    color var(--dur-press) ease;
+    background-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
 }
 
 .inlineImageErrorTile:is(:disabled, [aria-disabled="true"]) {

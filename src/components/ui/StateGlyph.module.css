@@ -1,74 +1,76 @@
-.slot {
-  position: relative;
-  width: var(--sidebar-icon-slot);
-  height: var(--sidebar-icon-slot);
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
+@layer primitives {
+  .slot {
+    position: relative;
+    width: var(--sidebar-icon-slot);
+    height: var(--sidebar-icon-slot);
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 
-.modelIcon {
-  color: color-mix(in srgb, var(--text-muted) 88%, transparent);
-  transition: color var(--dur-press) ease;
-}
+  .modelIcon {
+    color: color-mix(in srgb, var(--text-muted) 88%, transparent);
+    transition: color var(--dur-press) var(--ease-out);
+  }
 
-.modelIconIdle {
-  color: color-mix(in srgb, var(--text-muted) 75%, transparent);
-}
+  .modelIconIdle {
+    color: color-mix(in srgb, var(--text-muted) 75%, transparent);
+  }
 
-.modelIconEmphasized {
-  color: color-mix(in srgb, var(--text-primary) 88%, transparent);
-}
+  .modelIconEmphasized {
+    color: color-mix(in srgb, var(--text-primary) 88%, transparent);
+  }
 
-.modelIconFinished {
-  color: var(--text-primary);
-}
-
-:global([data-thread-row-active="true"]) .modelIcon {
-  color: var(--text-primary);
-}
-
-@media (any-hover: hover) {
-  :global([data-thread-row]:hover) .modelIcon {
+  .modelIconFinished {
     color: var(--text-primary);
   }
-}
 
-.slot:has(.halo) > :not(.halo) {
-  --badge-cutout: 6.5px;
-  box-sizing: content-box;
-  padding: 2px;
-  margin: -2px;
-  -webkit-mask-image: radial-gradient(
-    circle at calc(100% - 3.5px) calc(100% - 3.5px),
-    transparent var(--badge-cutout),
-    #000 calc(var(--badge-cutout) + 0.5px)
-  );
-  mask-image: radial-gradient(
-    circle at calc(100% - 3.5px) calc(100% - 3.5px),
-    transparent var(--badge-cutout),
-    #000 calc(var(--badge-cutout) + 0.5px)
-  );
-}
+  :global([data-thread-row-active="true"]) .modelIcon {
+    color: var(--text-primary);
+  }
 
-.slot:has(.haloDot) > :not(.halo) {
-  --badge-cutout: 5.2px;
-}
+  @media (any-hover: hover) {
+    :global([data-thread-row]:hover) .modelIcon {
+      color: var(--text-primary);
+    }
+  }
 
-.halo {
-  position: absolute;
-  right: -3.5px;
-  bottom: -3.5px;
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-full);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
+  .slot:has(.halo) > :not(.halo) {
+    --badge-cutout: 6.5px;
+    box-sizing: content-box;
+    padding: 2px;
+    margin: -2px;
+    -webkit-mask-image: radial-gradient(
+      circle at calc(100% - 3.5px) calc(100% - 3.5px),
+      transparent var(--badge-cutout),
+      #000 calc(var(--badge-cutout) + 0.5px)
+    );
+    mask-image: radial-gradient(
+      circle at calc(100% - 3.5px) calc(100% - 3.5px),
+      transparent var(--badge-cutout),
+      #000 calc(var(--badge-cutout) + 0.5px)
+    );
+  }
 
-.badgeCutout {
-  stroke: var(--text-on-accent);
+  .slot:has(.haloDot) > :not(.halo) {
+    --badge-cutout: 5.2px;
+  }
+
+  .halo {
+    position: absolute;
+    right: -3.5px;
+    bottom: -3.5px;
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-full);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .badgeCutout {
+    stroke: var(--text-on-accent);
+  }
 }

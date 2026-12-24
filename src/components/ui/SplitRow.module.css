@@ -1,0 +1,76 @@
+@layer primitives {
+  .open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-row);
+    text-align: left;
+    color: inherit;
+  }
+
+  .open::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
+  }
+
+  .open [data-tooltip] {
+    position: relative;
+    z-index: var(--z-raised);
+  }
+
+  .open:focus-visible {
+    outline: none;
+  }
+
+  .row:has(> .open:focus-visible) {
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+
+  .row:has(> .open:focus-visible)::before,
+  .row:has(> .open:focus-visible) > .divider {
+    display: none;
+  }
+
+  .divider {
+    position: absolute;
+    top: 0;
+    left: var(--space-3);
+    right: var(--space-3);
+    height: 1px;
+    background: var(--border-subtle);
+    pointer-events: none;
+  }
+
+  .row:has(> .divider)::before {
+    display: none;
+  }
+
+  .control {
+    position: relative;
+    z-index: var(--z-raised);
+  }
+
+  @media (any-hover: hover) {
+    .row:where(:not([data-hover-glide] *)):has(
+        > .open:hover:not(:disabled, [aria-disabled="true"])
+      ) {
+      background: var(--bg-control);
+    }
+  }
+
+  .row:has(> .open:active:not(:disabled, [aria-disabled="true"])) {
+    background: var(--bg-active);
+    transition-duration: var(--dur-press-in);
+  }
+
+  @media (forced-colors: active) {
+    .row:has(> .open:focus-visible) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+}

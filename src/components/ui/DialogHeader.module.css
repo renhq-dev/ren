@@ -164,8 +164,8 @@
     font-weight: 500;
     color: var(--text-muted);
     transition:
-      background var(--dur-press) ease,
-      color var(--dur-press) ease,
+      background var(--dur-press) var(--ease-out),
+      color var(--dur-press) var(--ease-out),
       opacity var(--dur-press) var(--ease-out);
   }
 

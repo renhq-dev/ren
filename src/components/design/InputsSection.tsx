@@ -26,7 +26,7 @@ import reorder from "../settings/ReorderRow.module.css";
 import { FactList } from "../settings/SettingsParts";
 import parts from "../settings/SettingsParts.module.css";
 import { glideSettingsRows, glideSplitRows } from "../settings/settingsGlide";
-import { ChoiceCard, ChoiceRow } from "../ui/ChoiceRow";
+import { ChoiceRow } from "../ui/ChoiceRow";
 import form from "../ui/FormControls.module.css";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { ModelIcon } from "../ui/ModelIcon";
@@ -527,14 +527,18 @@ export function InputsSection() {
           />
         </div>
         <div class={s.stack} role="radiogroup" aria-label="Engine">
-          <ChoiceCard
+          <ChoiceRow
+            type="radio"
+            variant="card"
             name="design-engine"
             checked={engine() === "host"}
             label={VOICE_ENGINE_LABELS.host}
             description="Transcribes locally on this host after you finish speaking"
             onChange={() => setEngine("host")}
           />
-          <ChoiceCard
+          <ChoiceRow
+            type="radio"
+            variant="card"
             name="design-engine"
             checked={engine() === "gemini"}
             label={VOICE_ENGINE_LABELS.gemini}
@@ -550,7 +554,7 @@ export function InputsSection() {
               aria-label="API key"
               placeholder="Paste an API key"
             />
-          </ChoiceCard>
+          </ChoiceRow>
         </div>
       </Specimen>
 

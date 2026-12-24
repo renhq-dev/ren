@@ -21,8 +21,8 @@ import { PromptPredictionsSection } from "./PromptPredictionsSection";
 import type { AdminSettingsProps, GeneralEntryPage } from "./SettingsDialog";
 import { HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
-import { SplitRow } from "./SplitRow";
-import split from "./SplitRow.module.css";
+import { SplitRow } from "../ui/SplitRow";
+import split from "../ui/SplitRow.module.css";
 import { ThreadTitlesSection } from "./ThreadTitlesSection";
 
 type GeneralPage = "list" | "titles" | "predictions" | GeneralEntryPage;

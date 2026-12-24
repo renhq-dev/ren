@@ -1,0 +1,18 @@
+@layer primitives {
+  .counts {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-inline);
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .added {
+    color: var(--diff-add);
+  }
+
+  .removed {
+    color: var(--diff-del-text);
+  }
+}

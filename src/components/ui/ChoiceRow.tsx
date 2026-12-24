@@ -11,14 +11,13 @@ interface ChoiceRowProps {
   label: JSX.Element;
   description?: JSX.Element;
   class?: string;
+  children?: JSX.Element;
   onChange: () => void;
 }
 
 export function ChoiceRow(props: ChoiceRowProps) {
-  return (
-    <label
-      class={`${styles.row} ${props.variant === "card" ? styles.card : ""} ${props.class ?? ""}`}
-    >
+  const control = (rowClass: string) => (
+    <label class={rowClass}>
       <input
         type={props.type}
         class={styles.indicator}
@@ -40,28 +39,23 @@ export function ChoiceRow(props: ChoiceRowProps) {
       </span>
     </label>
   );
-}
 
-type ChoiceCardProps = Omit<ChoiceRowProps, "type" | "variant" | "class"> & {
-  children?: JSX.Element;
-};
-
-export function ChoiceCard(props: ChoiceCardProps) {
   return (
-    <div class={styles.choiceCard} data-selected={props.checked ? "" : undefined}>
-      <ChoiceRow
-        type="radio"
-        class={styles.choiceCardHead}
-        name={props.name}
-        checked={props.checked}
-        disabled={props.disabled}
-        label={props.label}
-        description={props.description}
-        onChange={props.onChange}
-      />
-      <Show when={props.checked}>
-        <div class={styles.choiceCardBody}>{props.children}</div>
-      </Show>
-    </div>
+    <Show
+      when={props.variant === "card" && props.children !== undefined}
+      fallback={control(
+        `${styles.row} ${props.variant === "card" ? styles.card : ""} ${props.class ?? ""}`,
+      )}
+    >
+      <div
+        class={`${styles.card} ${styles.cardGroup} ${props.class ?? ""}`}
+        data-selected={props.checked ? "" : undefined}
+      >
+        {control(`${styles.row} ${styles.cardHead}`)}
+        <Show when={props.checked}>
+          <div class={styles.cardBody}>{props.children}</div>
+        </Show>
+      </div>
+    </Show>
   );
 }

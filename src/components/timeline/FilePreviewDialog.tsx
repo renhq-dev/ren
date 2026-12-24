@@ -115,7 +115,6 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
                 fallback={
                   <Tabs
                     variant="rail"
-                    role="radiogroup"
                     size="sm"
                     items={PREVIEW_MODE_TABS}
                     value={props.mode}

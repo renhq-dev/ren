@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 import Terminal from "lucide-solid/icons/terminal";
-import { TerminalDot } from "./TerminalDot";
+import { StatusDot } from "./StatusDot";
 import styles from "./TerminalGlyph.module.css";
 
 export function TerminalGlyph(props: { badge: boolean; size: number }) {
@@ -10,7 +10,7 @@ export function TerminalGlyph(props: { badge: boolean; size: number }) {
       <Terminal size={props.size} strokeWidth={stroke()} />
       <Show when={props.badge}>
         <span class={styles.badge}>
-          <TerminalDot />
+          <StatusDot tone="neutral" />
         </span>
       </Show>
     </span>

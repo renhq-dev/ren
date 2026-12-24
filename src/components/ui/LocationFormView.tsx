@@ -64,7 +64,6 @@ function Rail<T extends string>(props: {
       variant="rail"
       size="sm"
       stretch
-      role="radiogroup"
       class={props.class ?? styles.rail}
       aria-label={props.label}
       items={props.tabs}

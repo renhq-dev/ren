@@ -8,7 +8,6 @@ import {
   type JSX,
 } from "solid-js";
 import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
-import X from "lucide-solid/icons/x";
 import {
   createDelayedPending,
   PANE_LOADING_DELAY_MS,
@@ -18,7 +17,6 @@ import {
 import { isDiagnosticText } from "../../lib/errorText";
 import { createEnterPhase } from "../../lib/interaction/dialog";
 import { glassSheen } from "../../lib/motion/glassSheen";
-import { BaseButton } from "./BaseButton";
 import { Button } from "./Button";
 import { Callout, DiagnosticBlock } from "./Callout";
 import { Shimmer } from "./Shimmer";
@@ -34,7 +32,7 @@ export function PaneAction(props: ActionProps) {
   );
 }
 
-export function NoticeAction(props: ActionProps & { danger?: boolean; done?: boolean }) {
+export function NoticeAction(props: ActionProps & { danger?: boolean }) {
   const [local, rest] = splitProps(props, ["class", "danger"]);
   return (
     <Button
@@ -43,19 +41,6 @@ export function NoticeAction(props: ActionProps & { danger?: boolean; done?: boo
       class={`${styles.noticeAction} ${local.class ?? ""}`}
       {...rest}
     />
-  );
-}
-
-export function NoticeDismiss(props: Omit<ActionProps, "children"> & { "aria-label": string }) {
-  const [local, rest] = splitProps(props, ["class"]);
-  return (
-    <BaseButton
-      class={`${styles.noticeDismiss} ${local.class ?? ""}`}
-      data-tooltip="Dismiss"
-      {...rest}
-    >
-      <X size={14} strokeWidth={1.85} aria-hidden="true" />
-    </BaseButton>
   );
 }
 
@@ -143,7 +128,6 @@ export function LoadingPane(props: LoadingPaneProps) {
 interface MessagePaneProps {
   title: string;
   detail?: string | null;
-  diagnostic?: string | null;
   icon?: JSX.Element;
   error?: boolean;
   canvas?: boolean;
@@ -153,13 +137,10 @@ interface MessagePaneProps {
 }
 
 export function MessagePane(props: MessagePaneProps) {
-  const technicalDetail = createMemo(() =>
-    props.error && !props.diagnostic && props.detail && isDiagnosticText(props.detail)
-      ? props.detail
-      : null,
+  const diagnostic = createMemo(() =>
+    props.error && props.detail && isDiagnosticText(props.detail) ? props.detail : null,
   );
-  const prose = () => (technicalDetail() ? null : props.detail);
-  const diagnostic = () => props.diagnostic || technicalDetail();
+  const prose = () => (diagnostic() ? null : props.detail);
   return (
     <div
       class={`${styles.pane} ${props.canvas ? styles.canvas : ""} ${props.class ?? ""}`}

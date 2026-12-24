@@ -369,7 +369,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                                 <Check
                                   size={16}
                                   strokeWidth={2}
-                                  class={styles.check}
+                                  class={rows.rowCheck}
                                   aria-hidden="true"
                                 />
                               </Show>

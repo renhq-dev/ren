@@ -419,12 +419,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         />
         <Show when={shortcut()}>
           {(keys) => (
-            <ShortcutHint
-              variant="caps"
-              size="sm"
-              keys={splitShortcutKeys(keys())}
-              class={styles.shortcut}
-            />
+            <ShortcutHint variant="caps" keys={splitShortcutKeys(keys())} class={styles.shortcut} />
           )}
         </Show>
       </button>

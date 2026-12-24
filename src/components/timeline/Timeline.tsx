@@ -64,13 +64,13 @@ import {
   type TimelineBlock,
 } from "../../lib/timeline/turns";
 import { Button } from "../ui/Button";
+import { NoticeDismiss } from "../ui/Callout";
 import {
   ErrorBanner,
   FloatingNotice,
   LoadingPane,
   MessagePane,
   NoticeAction,
-  NoticeDismiss,
   PaneAction,
 } from "../ui/States";
 import { RewindDialog, type RewindTarget } from "./RewindDialog";

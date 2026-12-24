@@ -1,42 +1,42 @@
-.glyph {
-  position: relative;
-  display: inline-flex;
-  flex-shrink: 0;
-  color: var(--text-muted);
-}
+@layer primitives {
+  .glyph {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--text-muted);
+  }
 
-.badge {
-  position: absolute;
-  display: inline-flex;
-  pointer-events: none;
-}
+  .badge {
+    position: absolute;
+    display: inline-flex;
+    pointer-events: none;
+  }
 
-.dot {
-  right: -1.5px;
-  bottom: -1.5px;
-  width: 6px;
-  height: 6px;
-}
+  .dot {
+    right: -1.5px;
+    bottom: -1.5px;
+  }
 
-.mark {
-  right: -3.5px;
-  bottom: -3.5px;
-}
+  .mark {
+    right: -3.5px;
+    bottom: -3.5px;
+  }
 
-.glyph:has(.badge) > .icon {
-  --badge-cutout: 6.5px;
-  -webkit-mask-image: radial-gradient(
-    circle at calc(100% - 1.5px) calc(100% - 1.5px),
-    transparent var(--badge-cutout),
-    #000 calc(var(--badge-cutout) + 0.5px)
-  );
-  mask-image: radial-gradient(
-    circle at calc(100% - 1.5px) calc(100% - 1.5px),
-    transparent var(--badge-cutout),
-    #000 calc(var(--badge-cutout) + 0.5px)
-  );
-}
+  .glyph:has(.badge) > .icon {
+    --badge-cutout: 6.5px;
+    -webkit-mask-image: radial-gradient(
+      circle at calc(100% - 1.5px) calc(100% - 1.5px),
+      transparent var(--badge-cutout),
+      #000 calc(var(--badge-cutout) + 0.5px)
+    );
+    mask-image: radial-gradient(
+      circle at calc(100% - 1.5px) calc(100% - 1.5px),
+      transparent var(--badge-cutout),
+      #000 calc(var(--badge-cutout) + 0.5px)
+    );
+  }
 
-.glyph:has(.dot) > .icon {
-  --badge-cutout: 4.6px;
+  .glyph:has(.dot) > .icon {
+    --badge-cutout: 4.85px;
+  }
 }

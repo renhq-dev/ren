@@ -63,7 +63,7 @@ import {
   type UsageReportWindow,
 } from "../../lib/usage/usageReconcile";
 import { AccountTag } from "../ui/AccountTag";
-import { SpendLink } from "../ui/SpendLink";
+import { InlineExternalLink } from "../ui/InlineLink";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { DialogHeader } from "../ui/DialogHeader";
@@ -657,7 +657,14 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                   </span>
                   <Show
                     when={editingMenu()}
-                    fallback={<SpendLink href={HARNESS_KEY_SPECS[apiKeyKind()!].spendUrl} />}
+                    fallback={
+                      <InlineExternalLink
+                        href={HARNESS_KEY_SPECS[apiKeyKind()!].spendUrl}
+                        tone="muted"
+                      >
+                        Spend
+                      </InlineExternalLink>
+                    }
                   >
                     <span class={styles.rowActions}>
                       <Show when={apiKeyActive()}>

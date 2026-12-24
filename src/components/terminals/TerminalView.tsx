@@ -40,7 +40,8 @@ import { touchKeyboardOpen } from "../../lib/platform/viewport";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { DialogHeader } from "../ui/DialogHeader";
-import { EditorialCompactCard, EditorialDiagnostic } from "../ui/EditorialCard";
+import { DiagnosticBlock, NoticeDismiss } from "../ui/Callout";
+import { EditorialCompactCard } from "../ui/EditorialCard";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
@@ -55,10 +56,9 @@ import {
   LoadingPane,
   MessagePane,
   NoticeAction,
-  NoticeDismiss,
   PaneAction,
 } from "../ui/States";
-import { TerminalDot } from "../ui/TerminalDot";
+import { StatusDot } from "../ui/StatusDot";
 import type { TerminalDialogProps, TerminalSignInSession } from "./TerminalDialog";
 import styles from "./TerminalDialog.module.css";
 import { TERMINAL_LOCATION_MENU_TITLE, TerminalLocationMenu } from "./TerminalLocationMenu";
@@ -269,7 +269,7 @@ function TerminalListItem(props: TerminalListItemProps) {
           props.onStartRename();
         }}
       >
-        <TerminalDot />
+        <StatusDot tone="neutral" />
         <span class={styles.railRowText}>
           <span class={styles.railRowName}>{label()}</span>
           <Show when={alias()}>{(name) => <span class={styles.railRowAlias}>{name()}</span>}</Show>
@@ -342,7 +342,7 @@ export function SignInTerminalFailureCard(props: {
       actions={actions()}
     >
       <Show when={props.error}>
-        {(message) => <EditorialDiagnostic>{message()}</EditorialDiagnostic>}
+        {(message) => <DiagnosticBlock tone="danger">{message()}</DiagnosticBlock>}
       </Show>
     </EditorialCompactCard>
   );
@@ -653,7 +653,7 @@ export default function TerminalView(props: TerminalViewProps) {
                       }}
                     >
                       <Show when={store.active()}>
-                        <TerminalDot />
+                        <StatusDot tone="neutral" />
                       </Show>
                       <span class={styles.switcherText}>
                         <span class={styles.switcherTitle}>{activeTitle()}</span>

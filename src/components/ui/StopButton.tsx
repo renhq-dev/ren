@@ -1,10 +1,8 @@
-import { Show, splitProps } from "solid-js";
+import { splitProps } from "solid-js";
 import Square from "lucide-solid/icons/square";
 import { createDelayedPending } from "../../lib/pending";
-import { BaseButton, type BaseButtonProps } from "./BaseButton";
-import armedStyles from "./ArmedButton.module.css";
-import { Spinner } from "./Spinner";
-import styles from "./StopButton.module.css";
+import { CompactArmedButton } from "./ArmedButton";
+import type { BaseButtonProps } from "./BaseButton";
 
 interface StopButtonProps extends Omit<BaseButtonProps, "children"> {
   armed: boolean;
@@ -13,28 +11,20 @@ interface StopButtonProps extends Omit<BaseButtonProps, "children"> {
 }
 
 export function StopButton(props: StopButtonProps) {
-  const [local, rest] = splitProps(props, ["armed", "stopping", "confirmLabel", "class"]);
+  const [local, rest] = splitProps(props, ["armed", "stopping", "confirmLabel"]);
   const slow = createDelayedPending(() => local.stopping);
   const confirming = () => local.armed || local.stopping;
 
   return (
-    <BaseButton
-      aria-disabled={local.stopping || undefined}
-      aria-busy={local.stopping || undefined}
-      class={`${armedStyles.compact} ${confirming() ? armedStyles.armed : ""} ${slow() ? styles.slow : ""} ${local.class ?? ""}`}
+    <CompactArmedButton
       {...rest}
-    >
-      <Show
-        when={confirming()}
-        fallback={<Square size={11} fill="currentColor" strokeWidth={0} aria-hidden="true" />}
-      >
-        <span class={styles.label}>{local.confirmLabel ?? "Stop"}</span>
-        <Show when={slow()}>
-          <span class={styles.overlay} aria-hidden="true">
-            <Spinner size={11} inheritColor />
-          </span>
-        </Show>
-      </Show>
-    </BaseButton>
+      armed={confirming()}
+      pending={slow()}
+      busy={local.stopping}
+      aria-disabled={local.stopping || rest["aria-disabled"] || undefined}
+      icon={<Square size={11} fill="currentColor" strokeWidth={0} aria-hidden="true" />}
+      confirmLabel={local.confirmLabel ?? "Stop"}
+      spinnerSize={11}
+    />
   );
 }

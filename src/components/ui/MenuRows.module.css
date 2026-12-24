@@ -28,8 +28,8 @@
     letter-spacing: var(--text-sm-tracking);
     color: var(--text-primary);
     transition:
-      background var(--dur-press) ease,
-      color var(--dur-press) ease;
+      background var(--dur-press) var(--ease-out),
+      color var(--dur-press) var(--ease-out);
   }
 
   .row::after {
@@ -121,6 +121,11 @@
     flex-shrink: 0;
   }
 
+  .rowCheck {
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
   .rowLabel {
     min-width: 0;
     overflow: hidden;
@@ -176,8 +181,8 @@
     font-weight: 500;
     color: var(--text-secondary);
     transition:
-      background var(--dur-press) ease,
-      color var(--dur-press) ease;
+      background var(--dur-press) var(--ease-out),
+      color var(--dur-press) var(--ease-out);
   }
 
   @media (any-hover: hover) {
@@ -187,7 +192,7 @@
     }
   }
 
-  .back:active:not(:disabled) {
+  .back:active:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-active);
     color: var(--text-primary);
     transition-duration: var(--dur-press-in);

@@ -22,7 +22,7 @@ import { closedTooltip } from "../../lib/interaction/tooltip";
 import { errorText } from "../../lib/errorText";
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
-import { SpendLink } from "../ui/SpendLink";
+import { InlineExternalLink } from "../ui/InlineLink";
 import { Button } from "../ui/Button";
 import list from "../ui/SettingsList.module.css";
 import { ErrorBanner } from "../ui/States";
@@ -310,7 +310,12 @@ export function ApiKeySection(props: {
                       </span>
                       <span class={`${list.subtitle} ${styles.spend}`}>
                         Billed per token
-                        <SpendLink href={HARNESS_KEY_SPECS[props.harness].spendUrl} />
+                        <InlineExternalLink
+                          href={HARNESS_KEY_SPECS[props.harness].spendUrl}
+                          tone="muted"
+                        >
+                          Spend
+                        </InlineExternalLink>
                       </span>
                     </span>
                     <span class={styles.trail}>

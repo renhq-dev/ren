@@ -9,8 +9,8 @@
     letter-spacing: var(--text-input-tracking);
     color: var(--text-primary);
     transition:
-      background var(--dur-press) ease,
-      border-color var(--dur-press) ease,
+      background var(--dur-press) var(--ease-out),
+      border-color var(--dur-press) var(--ease-out),
       transform var(--dur-press) var(--ease-out);
   }
 
@@ -118,11 +118,6 @@
     }
   }
 
-  .check {
-    flex-shrink: 0;
-    color: var(--accent);
-  }
-
   .group {
     display: flex;
     flex-direction: column;
@@ -166,8 +161,8 @@
   @media (prefers-reduced-motion: reduce) {
     .trigger {
       transition:
-        background var(--dur-press) ease,
-        border-color var(--dur-press) ease;
+        background var(--dur-press) var(--ease-out),
+        border-color var(--dur-press) var(--ease-out);
     }
 
     .chevron {

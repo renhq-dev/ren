@@ -1,9 +1,10 @@
-import { splitProps, type JSX } from "solid-js";
+import { splitProps } from "solid-js";
 import { haptic } from "../../lib/platform/platform";
+import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import styles from "./Switch.module.css";
 
 interface SwitchProps extends Omit<
-  JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+  BaseButtonProps,
   "type" | "role" | "onChange" | "onClick" | "aria-checked" | "children"
 > {
   checked: boolean;
@@ -14,9 +15,8 @@ interface SwitchProps extends Omit<
 export function Switch(props: SwitchProps) {
   const [local, rest] = splitProps(props, ["checked", "onChange", "size", "class"]);
   return (
-    <button
+    <BaseButton
       {...rest}
-      type="button"
       role="switch"
       aria-checked={local.checked}
       class={`${styles.switch} ${local.size === "sm" ? styles.sm : ""} ${local.class ?? ""}`}
@@ -26,6 +26,6 @@ export function Switch(props: SwitchProps) {
       }}
     >
       <span class={styles.thumb} />
-    </button>
+    </BaseButton>
   );
 }

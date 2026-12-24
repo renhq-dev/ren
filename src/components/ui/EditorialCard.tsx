@@ -1,6 +1,5 @@
 import { createMemo, createUniqueId, For, Show, type Component, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { DiagnosticBlock } from "./Callout";
 import { CopyButton } from "./CopyButton";
 import { LiveDot } from "./LiveDot";
 import { Pill, type PillTone } from "./Pill";
@@ -141,7 +140,7 @@ export function EditorialStatus(props: {
   return (
     <span class={styles.status}>
       <Show when={props.live} fallback={<StatusDot tone={props.tone ?? "neutral"} />}>
-        <LiveDot size={6} />
+        <LiveDot />
       </Show>
       <span class={styles.statusLabel}>{props.children}</span>
     </span>
@@ -225,34 +224,26 @@ export function EditorialSteps(props: {
 
 export function EditorialList(props: {
   ref?: (el: HTMLDivElement) => void;
+  class?: string;
   children: JSX.Element;
 }) {
   return (
-    <div ref={props.ref} class={`${list.groupCard} ${styles.list}`}>
+    <div ref={props.ref} class={`${list.groupCard} ${styles.list} ${props.class ?? ""}`}>
       {props.children}
     </div>
   );
 }
 
-export function EditorialDiagnostic(props: { children: string }) {
-  return <DiagnosticBlock tone="danger">{props.children}</DiagnosticBlock>;
-}
-
-export function EditorialCommand(props: { command: string; label?: string; note?: string }) {
+export function EditorialCommand(props: { command: string; label?: string }) {
   return (
     <div class={styles.commandBlock}>
       <Show when={props.label}>
         <span class={styles.commandLabel}>{props.label}</span>
       </Show>
       <div class={styles.command}>
-        <span class={styles.commandText}>
-          <code class={styles.code} data-selectable="true">
-            {props.command}
-          </code>
-          <Show when={props.note}>
-            <span class={styles.commandNote}>{props.note}</span>
-          </Show>
-        </span>
+        <code class={styles.code} data-selectable="true">
+          {props.command}
+        </code>
         <CopyButton
           text={props.command}
           copyKey={props.command}

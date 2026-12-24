@@ -18,7 +18,7 @@ import { ErrorBanner, MessagePane } from "../ui/States";
 import { AcpIcon } from "./AcpIcon";
 import styles from "./AddHarnessList.module.css";
 import { glideSplitRows } from "./settingsGlide";
-import { SplitRow } from "./SplitRow";
+import { SplitRow } from "../ui/SplitRow";
 import { SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 

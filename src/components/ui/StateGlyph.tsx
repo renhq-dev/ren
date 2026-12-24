@@ -79,7 +79,7 @@ function CornerStatusBadge(props: { kind: ThreadStatusKind }) {
     <Switch>
       <Match when={props.kind === "working"}>
         <span class={`${styles.halo} ${styles.haloDot}`}>
-          <LiveDot size={7} />
+          <LiveDot />
         </span>
       </Match>
       <Match when={props.kind === "waiting"}>

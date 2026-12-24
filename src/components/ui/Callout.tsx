@@ -1,11 +1,25 @@
 import { createMemo, Show, splitProps, type JSX } from "solid-js";
 import X from "lucide-solid/icons/x";
-import { BaseButton } from "./BaseButton";
+import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import styles from "./Callout.module.css";
 
 type CalloutVariant = "filled" | "banner";
-export type CalloutTone = "danger" | "warn" | "accent" | "neutral";
+export type CalloutTone = "danger" | "warn";
 type DiagnosticTone = "neutral" | "danger";
+
+export function NoticeDismiss(props: Omit<BaseButtonProps, "children"> & { "aria-label": string }) {
+  const [local, rest] = splitProps(props, ["class"]);
+  return (
+    <BaseButton
+      class={`${styles.dismiss} ${local.class ?? ""}`}
+      data-notice-dismiss=""
+      data-tooltip="Dismiss"
+      {...rest}
+    >
+      <X size={14} strokeWidth={1.85} aria-hidden="true" />
+    </BaseButton>
+  );
+}
 
 interface CalloutProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title" | "role"> {
   variant?: CalloutVariant;
@@ -38,7 +52,7 @@ export function Callout(props: CalloutProps) {
     [
       styles.callout,
       styles[local.variant ?? "filled"],
-      styles[local.tone ?? "neutral"],
+      styles[local.tone ?? "danger"],
       icon() ? styles.withIcon : "",
       hasControls() ? styles.withControls : "",
       local.class ?? "",
@@ -55,14 +69,7 @@ export function Callout(props: CalloutProps) {
         <span class={styles.controls}>
           {action()}
           <Show when={hasDismiss()}>
-            <BaseButton
-              class={styles.dismiss}
-              aria-label="Dismiss"
-              data-tooltip="Dismiss"
-              onClick={() => onDismiss()?.()}
-            >
-              <X size={14} strokeWidth={1.85} aria-hidden="true" />
-            </BaseButton>
+            <NoticeDismiss aria-label="Dismiss" onClick={() => onDismiss()?.()} />
           </Show>
         </span>
       </Show>

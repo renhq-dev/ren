@@ -330,6 +330,22 @@
     background: none;
   }
 
+  .compact > .body > .list {
+    margin: 0 calc(var(--space-4) * -1) calc(var(--space-4) * -1);
+    border: 0;
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 0;
+    background: var(--bg-surface);
+  }
+
+  .compact > .body > .list > * {
+    padding-inline: var(--space-4);
+  }
+
+  .compact > .body > .list > *::before {
+    inset-inline: var(--space-4);
+  }
+
   .commandBlock {
     display: flex;
     flex-direction: column;
@@ -357,27 +373,13 @@
     background: var(--bg-media);
   }
 
-  .commandText {
-    flex: 1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0 var(--space-3);
-    min-width: 0;
-  }
-
   .code {
+    flex: 1;
     min-width: 0;
     font-family: var(--font-mono);
     letter-spacing: 0;
     color: var(--text-primary);
     overflow-wrap: anywhere;
-  }
-
-  .commandNote {
-    color: var(--text-muted-raised);
-    font-variant-numeric: tabular-nums;
   }
 
   .card:not([data-tone="neutral"]) .well {
@@ -403,12 +405,5 @@
         padding: var(--space-4);
       }
     }
-  }
-}
-
-@media (max-width: 767px) {
-  .actions > button {
-    min-height: 44px;
-    padding-inline: var(--space-4);
   }
 }

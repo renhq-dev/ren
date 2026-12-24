@@ -13,9 +13,9 @@
     background: var(--bg-control);
     border: 1px solid var(--border-default);
     transition:
-      background var(--dur-press) ease,
-      border-color var(--dur-press) ease,
-      opacity var(--dur-press) ease;
+      background var(--dur-press) var(--ease-out),
+      border-color var(--dur-press) var(--ease-out),
+      opacity var(--dur-press) var(--ease-out);
   }
 
   .sm {
@@ -30,7 +30,7 @@
     background: var(--thumb-off);
     transition:
       transform var(--dur-press) var(--ease-out),
-      background var(--dur-press) ease;
+      background var(--dur-press) var(--ease-out);
   }
 
   .switch[aria-checked="true"] {
@@ -43,21 +43,21 @@
     transform: translateX(calc(var(--switch-w) - var(--switch-h)));
   }
 
-  .switch:disabled {
+  .switch:is(:disabled, [aria-disabled="true"]) {
     opacity: 0.45;
     cursor: default;
   }
 
   @media (any-hover: hover) {
-    .switch:hover:not(:disabled, [aria-checked="true"]) {
+    .switch:hover:not(:disabled, [aria-disabled="true"], [aria-checked="true"]) {
       border-color: var(--border-strong);
     }
 
-    .switch:hover:not(:disabled, [aria-checked="true"]) .thumb {
+    .switch:hover:not(:disabled, [aria-disabled="true"], [aria-checked="true"]) .thumb {
       background: var(--text-secondary);
     }
 
-    .switch[aria-checked="true"]:hover:not(:disabled) {
+    .switch[aria-checked="true"]:hover:not(:disabled, [aria-disabled="true"]) {
       filter: brightness(1.08);
     }
   }
@@ -77,7 +77,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .thumb {
-      transition: background var(--dur-press) ease;
+      transition: background var(--dur-press) var(--ease-out);
     }
   }
 }

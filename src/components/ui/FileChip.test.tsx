@@ -44,10 +44,9 @@ describe("FileChip", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it("wires removable chips with BaseButton disabled parity and swaps the icon when busy", () => {
+  it("wires removable chips and swaps the icon when busy", () => {
     const onRemove = vi.fn();
     const [busy, setBusy] = createSignal(false);
-    const [removeDisabled, setRemoveDisabled] = createSignal(false);
     dispose = render(
       () => (
         <FileChip
@@ -56,7 +55,6 @@ describe("FileChip", () => {
           detail={busy() ? "Uploading…" : "1.2 MB"}
           busy={busy()}
           onRemove={onRemove}
-          removeDisabled={removeDisabled()}
           removeTooltip="Cancel upload"
         />
       ),
@@ -67,12 +65,6 @@ describe("FileChip", () => {
       'button[aria-label="Remove clip.mov"]',
     )!;
     expect(removeBtn.getAttribute("data-tooltip")).toBe("Cancel upload");
-    removeBtn.click();
-    expect(onRemove).toHaveBeenCalledTimes(1);
-
-    setRemoveDisabled(true);
-    expect(removeBtn.disabled).toBe(false);
-    expect(removeBtn.getAttribute("aria-disabled")).toBe("true");
     removeBtn.click();
     expect(onRemove).toHaveBeenCalledTimes(1);
 
@@ -109,7 +101,7 @@ describe("Kbd and ShortcutHint", () => {
       () => (
         <div>
           <Kbd size="md">Esc</Kbd>
-          <ShortcutHint variant="caps" size="sm" keys={["⌥", "Click"]} />
+          <ShortcutHint variant="caps" keys={["⌥", "Click"]} />
           <ShortcutHint variant="plain">↑↓ ↵</ShortcutHint>
         </div>
       ),

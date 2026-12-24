@@ -1,6 +1,7 @@
 import { children, Show, splitProps, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { BaseButton, type BaseButtonProps } from "./BaseButton";
+import type { BaseButtonProps } from "./BaseButton";
+import { Button } from "./Button";
 import { DisclosureChevron } from "./DisclosureChevron";
 import styles from "./SectionHeader.module.css";
 
@@ -51,6 +52,15 @@ export function SectionHeader(props: SectionHeaderProps) {
 }
 
 export function SectionAction(props: BaseButtonProps) {
-  const [local, rest] = splitProps(props, ["class"]);
-  return <BaseButton class={`${styles.button} ${local.class ?? ""}`} {...rest} />;
+  const [local, rest] = splitProps(props, ["class", "data-tooltip"]);
+  return (
+    <Button
+      icon
+      size="xs"
+      variant="ghost"
+      class={`${styles.button} ${local.class ?? ""}`}
+      data-tooltip={local["data-tooltip"]}
+      {...rest}
+    />
+  );
 }

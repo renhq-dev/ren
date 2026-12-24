@@ -1,108 +1,108 @@
-:where(.shimmer) {
-  --shimmer-crest: var(--text-primary);
-  --shimmer-crest-muted: color-mix(in srgb, var(--text-muted) 25%, var(--text-primary));
-}
-
-.shimmer {
-  position: relative;
-  isolation: isolate;
-  padding-block: 1px;
-  margin-block: -1px;
-}
-
-.shimmer[data-shimmer] {
-  overflow: hidden;
-  clip-path: inset(0);
-}
-
-.window {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(-1 * var(--shimmer-repeat));
-  right: 0;
-  gap: inherit;
-  pointer-events: none;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent calc(50% - var(--shimmer-band)),
-    #000 50%,
-    transparent calc(50% + var(--shimmer-band))
-  );
-  mask-image: linear-gradient(
-    90deg,
-    transparent calc(50% - var(--shimmer-band)),
-    #000 50%,
-    transparent calc(50% + var(--shimmer-band))
-  );
-  -webkit-mask-size: var(--shimmer-repeat) 100%;
-  mask-size: var(--shimmer-repeat) 100%;
-  -webkit-mask-repeat: repeat-x;
-  mask-repeat: repeat-x;
-  -webkit-mask-position: calc(
-      var(--shimmer-repeat) / 2 + var(--shimmer-rest) - var(--shimmer-inset, 0px)
-    )
-    0;
-  mask-position: calc(var(--shimmer-repeat) / 2 + var(--shimmer-rest) - var(--shimmer-inset, 0px)) 0;
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
-  animation: shimmerWindow var(--dur-loader) var(--ease-loader) var(--shimmer-delay, 0ms) infinite;
-}
-
-.copy {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: var(--shimmer-repeat);
-  right: 0;
-  display: flex;
-  align-items: center;
-  gap: inherit;
-  padding-block: 1px;
-  color: var(--shimmer-crest);
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
-  animation: shimmerCopy var(--dur-loader) var(--ease-loader) var(--shimmer-delay, 0ms) infinite;
-}
-
-.shimmer:not([data-shimmer]) > .window {
-  visibility: hidden;
-  will-change: auto;
-  animation: none;
-}
-
-.shimmer:not([data-shimmer]) > .window > .copy {
-  will-change: auto;
-  animation: none;
-}
-
-@keyframes shimmerWindow {
-  from {
-    transform: translate3d(0, 0, 0);
+@layer primitives {
+  .shimmer {
+    --shimmer-crest: var(--text-primary);
+    --shimmer-crest-muted: color-mix(in srgb, var(--text-muted) 25%, var(--text-primary));
+    position: relative;
+    isolation: isolate;
+    padding-block: 1px;
+    margin-block: -1px;
   }
-  to {
-    transform: translate3d(392px, 0, 0);
-  }
-}
 
-@keyframes shimmerCopy {
-  from {
-    transform: translate3d(0, 0, 0);
+  .shimmer[data-shimmer] {
+    overflow: hidden;
+    clip-path: inset(0);
   }
-  to {
-    transform: translate3d(-392px, 0, 0);
-  }
-}
 
-@media (prefers-reduced-motion: reduce) {
   .window {
-    display: none;
-    animation: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(-1 * var(--shimmer-repeat));
+    right: 0;
+    gap: inherit;
+    pointer-events: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent calc(50% - var(--shimmer-band)),
+      #000 50%,
+      transparent calc(50% + var(--shimmer-band))
+    );
+    mask-image: linear-gradient(
+      90deg,
+      transparent calc(50% - var(--shimmer-band)),
+      #000 50%,
+      transparent calc(50% + var(--shimmer-band))
+    );
+    -webkit-mask-size: var(--shimmer-repeat) 100%;
+    mask-size: var(--shimmer-repeat) 100%;
+    -webkit-mask-repeat: repeat-x;
+    mask-repeat: repeat-x;
+    -webkit-mask-position: calc(
+        var(--shimmer-repeat) / 2 + var(--shimmer-rest) - var(--shimmer-inset, 0px)
+      )
+      0;
+    mask-position: calc(var(--shimmer-repeat) / 2 + var(--shimmer-rest) - var(--shimmer-inset, 0px))
+      0;
+    transform: translate3d(0, 0, 0);
+    will-change: transform;
+    animation: shimmerWindow var(--dur-loader) var(--ease-loader) var(--shimmer-delay, 0ms) infinite;
   }
 
   .copy {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--shimmer-repeat);
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: inherit;
+    padding-block: 1px;
+    color: var(--shimmer-crest);
+    transform: translate3d(0, 0, 0);
+    will-change: transform;
+    animation: shimmerCopy var(--dur-loader) var(--ease-loader) var(--shimmer-delay, 0ms) infinite;
+  }
+
+  .shimmer:not([data-shimmer]) > .window {
+    visibility: hidden;
+    will-change: auto;
     animation: none;
+  }
+
+  .shimmer:not([data-shimmer]) > .window > .copy {
+    will-change: auto;
+    animation: none;
+  }
+
+  @keyframes shimmerWindow {
+    from {
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      transform: translate3d(392px, 0, 0);
+    }
+  }
+
+  @keyframes shimmerCopy {
+    from {
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      transform: translate3d(-392px, 0, 0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .window {
+      display: none;
+      animation: none;
+    }
+
+    .copy {
+      animation: none;
+    }
   }
 }

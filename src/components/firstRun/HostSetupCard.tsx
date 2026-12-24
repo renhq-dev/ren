@@ -21,7 +21,7 @@ import { glideSettingsRows } from "../settings/settingsGlide";
 import { Button } from "../ui/Button";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import list from "../ui/SettingsList.module.css";
-import { NoticeDismiss } from "../ui/States";
+import { NoticeDismiss } from "../ui/Callout";
 import styles from "./HostSetupCard.module.css";
 
 const ITEMS = {

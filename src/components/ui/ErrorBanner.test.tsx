@@ -1,7 +1,8 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ErrorBanner, NoticeDismiss } from "./States";
+import { NoticeDismiss } from "./Callout";
+import { ErrorBanner } from "./States";
 
 let dispose: (() => void) | null = null;
 afterEach(() => {

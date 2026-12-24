@@ -275,7 +275,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   <Eye size={15} strokeWidth={1.85} class={rows.rowIcon} />
                   <span class={rows.rowLabel}>Peek thread</span>
                 </span>
-                <ShortcutHint variant="caps" size="sm" keys={["⌥", "Click"]} aria-hidden="true" />
+                <ShortcutHint variant="caps" keys={["⌥", "Click"]} aria-hidden="true" />
               </button>
               <div class={rows.divider} role="separator" />
             </Show>
@@ -294,7 +294,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                   <Search size={15} strokeWidth={1.85} class={rows.rowIcon} />
                   <span class={rows.rowLabel}>Find in thread</span>
                 </span>
-                <ShortcutHint variant="caps" size="sm" keys={["⌘", "F"]} aria-hidden="true" />
+                <ShortcutHint variant="caps" keys={["⌘", "F"]} aria-hidden="true" />
               </button>
               <div class={rows.divider} role="separator" />
             </Show>

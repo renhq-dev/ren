@@ -12,7 +12,7 @@ export function HostGlyph(props: { tone: HostStatusTone; size: number }) {
       <Switch>
         <Match when={props.tone === "connecting"}>
           <span class={`${styles.badge} ${styles.dot}`}>
-            <LiveDot size={6} />
+            <LiveDot />
           </span>
         </Match>
         <Match when={props.tone === "retrying"}>

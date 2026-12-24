@@ -1,7 +1,7 @@
 import { createMemo, For, Show, splitProps, type JSX } from "solid-js";
 import styles from "./Kbd.module.css";
 
-export type KbdSize = "sm" | "md";
+type KbdSize = "sm" | "md";
 
 interface KbdProps extends Omit<JSX.HTMLAttributes<HTMLElement>, "title"> {
   size?: KbdSize;
@@ -25,7 +25,6 @@ type ShortcutHintProps =
   | (ShortcutHintBaseProps & {
       variant: "caps";
       keys: readonly string[];
-      size?: KbdSize;
     })
   | (ShortcutHintBaseProps & {
       variant: "plain";
@@ -37,12 +36,10 @@ export function ShortcutHint(props: ShortcutHintProps) {
     props as ShortcutHintBaseProps & {
       variant: "caps" | "plain";
       keys?: readonly string[];
-      size?: KbdSize;
       children?: JSX.Element;
     },
-    ["variant", "keys", "size", "children", "class"],
+    ["variant", "keys", "children", "class"],
   );
-  const size = createMemo<KbdSize>(() => local.size ?? "sm");
   const keys = createMemo(() => local.keys ?? []);
   const classes = () =>
     [local.variant === "plain" ? styles.plain : styles.caps, local.class ?? ""]
@@ -52,7 +49,7 @@ export function ShortcutHint(props: ShortcutHintProps) {
   return (
     <span class={classes()} {...rest}>
       <Show when={local.variant === "caps"} fallback={local.children}>
-        <For each={keys()}>{(token) => <Kbd size={size()}>{token}</Kbd>}</For>
+        <For each={keys()}>{(token) => <Kbd size="sm">{token}</Kbd>}</For>
       </Show>
     </span>
   );

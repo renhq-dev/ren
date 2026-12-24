@@ -1,24 +1,26 @@
-.icon {
-  width: var(--sidebar-icon-slot);
-  height: var(--sidebar-icon-slot);
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: color-mix(in srgb, var(--text-muted) 45%, transparent);
-  transition: color var(--dur-press) ease;
-}
+@layer primitives {
+  .icon {
+    width: var(--sidebar-icon-slot);
+    height: var(--sidebar-icon-slot);
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: color-mix(in srgb, var(--text-muted) 45%, transparent);
+    transition: color var(--dur-press) var(--ease-out);
+  }
 
-.iconBadged {
-  color: color-mix(in srgb, var(--text-muted) 88%, transparent);
-}
+  .iconBadged {
+    color: color-mix(in srgb, var(--text-muted) 88%, transparent);
+  }
 
-.iconCompleted {
-  color: color-mix(in srgb, var(--text-muted) 65%, transparent);
-}
+  .iconCompleted {
+    color: color-mix(in srgb, var(--text-muted) 65%, transparent);
+  }
 
-@media (any-hover: hover) {
-  :global([data-subagent-row]:hover) .icon {
-    color: var(--text-primary);
+  @media (any-hover: hover) {
+    :global([data-subagent-row]:hover) .icon {
+      color: var(--text-primary);
+    }
   }
 }

@@ -176,22 +176,6 @@
     font-weight: 500;
   }
 
-  .noticeDismiss {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    width: 26px;
-    height: 26px;
-    margin-left: -4px;
-    border-radius: var(--radius-full);
-    color: var(--text-muted);
-    transition:
-      background var(--dur-press) var(--ease-out),
-      color var(--dur-press) var(--ease-out);
-  }
-
   .floating {
     composes: onGlass from "../../styles/material.module.css";
     composes: glassSmoked from "../../styles/material.module.css";
@@ -264,7 +248,7 @@
   }
 
   .floating:has(.noticeAction),
-  .floating:has(.noticeDismiss) {
+  .floating:has([data-notice-dismiss]) {
     padding-right: 6px;
   }
 
@@ -352,36 +336,6 @@
   @keyframes stateIn {
     from {
       opacity: 0;
-    }
-  }
-
-  @media (any-hover: hover) {
-    .noticeDismiss:hover:not(:disabled, [aria-disabled="true"]) {
-      background: color-mix(in srgb, currentColor 12%, transparent);
-      color: var(--text-primary);
-    }
-  }
-
-  .noticeDismiss:active:not(:disabled, [aria-disabled="true"]) {
-    background: color-mix(in srgb, currentColor 16%, transparent);
-    color: var(--text-primary);
-    transition-duration: var(--dur-press-in);
-  }
-
-  .noticeDismiss:is(:disabled, [aria-disabled="true"]) {
-    opacity: 0.45;
-    cursor: default;
-  }
-
-  @media (max-width: 767px) {
-    .noticeDismiss {
-      margin-left: 0;
-    }
-
-    .noticeDismiss::before {
-      content: "";
-      position: absolute;
-      inset: -9px;
     }
   }
 

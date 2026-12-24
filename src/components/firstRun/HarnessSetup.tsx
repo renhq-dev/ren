@@ -16,12 +16,8 @@ import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { AcpIcon } from "../settings/AcpIcon";
 import { glideSettingsRows } from "../settings/settingsGlide";
 import { Button } from "../ui/Button";
-import {
-  EditorialDiagnostic,
-  EditorialList,
-  EditorialPoints,
-  EditorialSplitCard,
-} from "../ui/EditorialCard";
+import { DiagnosticBlock } from "../ui/Callout";
+import { EditorialList, EditorialPoints, EditorialSplitCard } from "../ui/EditorialCard";
 import list from "../ui/SettingsList.module.css";
 import { ErrorBanner, LoadingPane, MessagePane } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
@@ -327,7 +323,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                           >
                             {(error) => (
                               <div class={styles.diagnostic}>
-                                <EditorialDiagnostic>{error()}</EditorialDiagnostic>
+                                <DiagnosticBlock tone="danger">{error()}</DiagnosticBlock>
                               </div>
                             )}
                           </Show>

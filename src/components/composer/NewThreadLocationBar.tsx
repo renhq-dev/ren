@@ -599,7 +599,6 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             size="sm"
             stretch
             scrollable
-            role="radiogroup"
             aria-label="Host"
             items={hostPicker().options.map((opt) => ({ id: opt.value, label: opt.label }))}
             value={hostPicker().value}

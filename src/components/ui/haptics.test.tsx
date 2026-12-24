@@ -50,7 +50,7 @@ describe("haptics in shared controls", () => {
             <span id="switch-label">Label</span>
             <Switch checked={on()} onChange={setOn} />
           </label>
-          <Tabs variant="rail" role="radiogroup" items={TABS} value={rail()} onChange={setRail} />
+          <Tabs variant="rail" items={TABS} value={rail()} onChange={setRail} />
           <PickerList label="Pick">
             <PickerOption selected={picked() === "a"} onPick={() => setPicked("a")}>
               A
@@ -92,7 +92,7 @@ describe("haptics in shared controls", () => {
       return (
         <>
           <Tabs variant="underline" items={TABS} value={view()} onChange={setView} />
-          <Tabs variant="rail" role="radiogroup" items={TABS} value={rail()} onChange={setRail} />
+          <Tabs variant="rail" items={TABS} value={rail()} onChange={setRail} />
         </>
       );
     }, root);
@@ -124,5 +124,29 @@ describe("haptics in shared controls", () => {
     tap("button", 1);
     expect(played()).toEqual(["medium"]);
     expect([onKeep, onConfirm].map((fn) => fn.mock.calls.length)).toEqual([1, 1]);
+  });
+
+  it("keeps Switch tooltips reachable via BaseButton aria-disabled parity without toggling", () => {
+    const onChange = vi.fn();
+    dispose = render(
+      () => (
+        <Switch
+          checked={false}
+          disabled
+          data-tooltip="Unavailable offline"
+          aria-label="Visuals"
+          onChange={onChange}
+        />
+      ),
+      root,
+    );
+
+    const toggle = root.querySelector<HTMLButtonElement>('button[role="switch"]')!;
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.getAttribute("aria-disabled")).toBe("true");
+    expect(toggle.getAttribute("data-tooltip")).toBe("Unavailable offline");
+    toggle.click();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(played()).toEqual([]);
   });
 });

@@ -1215,32 +1215,17 @@ const MASK_PROPERTIES = new Set(["mask", "-webkit-mask", "mask-image", "-webkit-
 const LITERAL_COLOR_RE = /(?:^|[^&\w-])#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(/i;
 
 const UNLAYERED_UI_FILES_ALLOWLIST = new Set([
-  "src/components/ui/BrandFrame.module.css",
   "src/components/ui/ContextMenu.module.css",
-  "src/components/ui/CopyIcon.module.css",
   "src/components/ui/FileActions.module.css",
-  "src/components/ui/FileName.module.css",
-  "src/components/ui/FolderMenuRows.module.css",
-  "src/components/ui/HostGlyph.module.css",
   "src/components/ui/ImageLightbox.module.css",
   "src/components/ui/LinkPreview.module.css",
-  "src/components/ui/LiveDot.module.css",
   "src/components/ui/Markdown.module.css",
-  "src/components/ui/NameDialog.module.css",
   "src/components/ui/ReadingDialog.module.css",
-  "src/components/ui/Shimmer.module.css",
-  "src/components/ui/Spinner.module.css",
   "src/components/ui/SplashScreen.module.css",
-  "src/components/ui/StateGlyph.module.css",
-  "src/components/ui/SubagentStatusIcon.module.css",
-  "src/components/ui/TargetLabel.module.css",
-  "src/components/ui/TerminalGlyph.module.css",
   "src/components/ui/TooltipHost.module.css",
 ]);
 
-const UNLAYERED_UI_RULE_ALLOWLIST = new Set([
-  "src/components/ui/EditorialCard.module.css .actions > button",
-]);
+const UNLAYERED_UI_RULE_ALLOWLIST = new Set<string>();
 
 const DISABLED_PARITY_EXTRA_FILES = new Set([
   "src/components/topBar/TopChrome.module.css",
@@ -1255,13 +1240,7 @@ const UNPAIRED_DISABLED_ALLOWLIST = new Set([
   "src/components/ui/ChoiceRow.module.css .row:active:not(:has(:disabled))",
   "src/components/ui/ChoiceRow.module.css .row:active:not(:has(:disabled)) .description",
   "src/components/ui/ChoiceRow.module.css .row:has(:disabled)",
-  "src/components/ui/CollapseToggle.module.css .toggle:active:not(:disabled)",
   "src/components/ui/InlineLink.module.css .action:disabled",
-  "src/components/ui/MenuRows.module.css .back:active:not(:disabled)",
-  "src/components/ui/Switch.module.css .switch:disabled",
-  'src/components/ui/Switch.module.css .switch:hover:not(:disabled, [aria-checked="true"])',
-  'src/components/ui/Switch.module.css .switch:hover:not(:disabled, [aria-checked="true"]) .thumb',
-  'src/components/ui/Switch.module.css .switch[aria-checked="true"]:hover:not(:disabled)',
 ]);
 
 const ALLOWED_FONT_WEIGHTS = new Set(["400", "500", "600", "inherit", "normal"]);

@@ -85,7 +85,6 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
           >
             <Tabs
               variant="rail"
-              role="radiogroup"
               size="sm"
               stretch
               scrollable

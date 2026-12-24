@@ -65,7 +65,7 @@
     corner-shape: var(--corner-shape, round);
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
-    transition: border-color var(--dur-press) ease;
+    transition: border-color var(--dur-press) var(--ease-out);
   }
 
   .input,

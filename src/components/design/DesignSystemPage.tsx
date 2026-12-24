@@ -123,7 +123,6 @@ export default function DesignSystemPage() {
           <Tabs
             variant="rail"
             size="sm"
-            role="radiogroup"
             aria-label="Width frame"
             items={WIDTHS}
             value={width()}
@@ -132,7 +131,6 @@ export default function DesignSystemPage() {
           <Tabs
             variant="rail"
             size="sm"
-            role="radiogroup"
             aria-label="Copy"
             items={COPY}
             value={stress() ? "stress" : "normal"}

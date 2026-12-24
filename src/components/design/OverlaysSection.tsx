@@ -772,7 +772,6 @@ export function OverlaysSection() {
                   variant="rail"
                   size="md"
                   stretch
-                  role="radiogroup"
                   class={styles.stretch}
                   items={[
                     { id: "hourly", label: "Hourly" },
@@ -791,7 +790,6 @@ export function OverlaysSection() {
                   variant="rail"
                   size="sm"
                   scrollable
-                  role="radiogroup"
                   class={styles.scrollRail}
                   items={HARNESSES.map((item) => ({
                     id: item.id,
@@ -1059,6 +1057,24 @@ export function OverlaysSection() {
             Open split window
           </Button>
           <MentionDemo />
+        </div>
+        <div class={`${s.panel} ${styles.locationMenu}`}>
+          <div class={split.railHeader}>
+            <span class={split.railTitle}>Split rail</span>
+            <Caption>header</Caption>
+          </div>
+          <div class={split.railNav}>
+            <button type="button" class={`${split.railRow} ${split.railRowActive}`}>
+              Standard row
+            </button>
+            <button type="button" class={`${split.railRow} ${split.railRowTall}`}>
+              <span>
+                Two-line tall row
+                <br />
+                <Caption>src/components/ui</Caption>
+              </span>
+            </button>
+          </div>
         </div>
         <Popover
           when={menuAnchor()}

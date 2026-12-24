@@ -18,7 +18,8 @@ import {
   loadTerminalRenderer,
   type TerminalRenderer,
 } from "../../lib/terminals/terminalRenderer";
-import { FloatingNotice, LoadingPane, NoticeAction, NoticeDismiss } from "../ui/States";
+import { NoticeDismiss } from "../ui/Callout";
+import { FloatingNotice, LoadingPane, NoticeAction } from "../ui/States";
 import { TerminalKeybar } from "./TerminalKeybar";
 import styles from "./TerminalDialog.module.css";
 

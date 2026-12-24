@@ -169,7 +169,6 @@ function SelectRow(props: OptionRowProps<SelectOption>) {
           variant="rail"
           size="sm"
           stretch
-          role="radiogroup"
           class={styles.rail}
           aria-labelledby={labelId}
           aria-describedby={props.option.description ? descId : undefined}

@@ -242,7 +242,7 @@ export function ContextMenuHost() {
                 return (
                   <BaseButton
                     role="menuitem"
-                    class={`${rows.row} ${styles.item}`}
+                    class={rows.row}
                     disabled={Boolean(item.blocked)}
                     data-tooltip={item.blocked ?? undefined}
                     onClick={() => {

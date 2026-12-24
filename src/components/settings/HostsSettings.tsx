@@ -57,8 +57,8 @@ import type { HostsEntryPage } from "./SettingsDialog";
 import { FactList, HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import { glideSplitRows } from "./settingsGlide";
-import { SplitRow } from "./SplitRow";
-import split from "./SplitRow.module.css";
+import { SplitRow } from "../ui/SplitRow";
+import split from "../ui/SplitRow.module.css";
 import styles from "./HostsSettings.module.css";
 
 export interface HostsSettingsData {

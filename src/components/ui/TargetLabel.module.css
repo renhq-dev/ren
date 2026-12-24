@@ -1,26 +1,28 @@
-.target {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--gap-inline);
-  min-width: 0;
-  max-width: 100%;
-  vertical-align: bottom;
-}
+@layer primitives {
+  .target {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-inline);
+    min-width: 0;
+    max-width: 100%;
+    vertical-align: bottom;
+  }
 
-.icon {
-  flex-shrink: 0;
-}
+  .icon {
+    flex-shrink: 0;
+  }
 
-.model {
-  min-width: 1px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--target-model-color, var(--text-secondary));
-}
+  .model {
+    min-width: 1px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--target-model-color, var(--text-secondary));
+  }
 
-.harness {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  white-space: nowrap;
+  .harness {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
 }

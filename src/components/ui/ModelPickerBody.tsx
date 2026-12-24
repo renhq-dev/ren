@@ -25,9 +25,9 @@ import { CollapseToggle } from "./CollapseToggle";
 import { Disclosure } from "./Disclosure";
 import { HarnessIcon } from "./HarnessIcon";
 import { attachMenuGlide } from "./menuGlide";
+import rows from "./MenuRows.module.css";
 import { ModelIcon } from "./ModelIcon";
 import { PickerList, PickerOption, PickerOptionText } from "./PickerList";
-import list from "./PickerList.module.css";
 import styles from "./ModelPickerBody.module.css";
 import { SearchField } from "./SearchField";
 import { Tabs, type TabItem } from "./Tabs";
@@ -214,7 +214,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
       selected={special.selected}
       onPick={() => special.onSelect()}
     >
-      <div class={list.optionLeft}>
+      <div class={rows.rowLeft}>
         <Show when={special.icon}>{(icon) => icon()()}</Show>
         <PickerOptionText label={special.label} description={special.detail} />
       </div>
@@ -246,7 +246,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
           props.onSelectModel(harness, getModel().id);
         }}
       >
-        <div class={list.optionLeft}>
+        <div class={rows.rowLeft}>
           <ModelIcon
             brand={resolveModelBrand(getModel().id, browsedHarness(), parentHarnessByAccountId())}
             label={getModel().label || iconLabel()}
@@ -299,7 +299,6 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
           size="sm"
           stretch
           scrollable
-          role="radiogroup"
           class={styles.accountTabs}
           aria-label="Select account"
           items={accountTabs()}

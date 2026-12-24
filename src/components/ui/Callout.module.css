@@ -1,14 +1,9 @@
 @layer primitives {
   .callout {
-    --callout-bg: var(--bg-surface);
-    --callout-border: var(--border-subtle);
-    --callout-icon: var(--text-muted);
-    --callout-banner-ink: var(--text-secondary);
-    --callout-dismiss-color: var(--text-muted);
-    --callout-dismiss-hover-bg: color-mix(in srgb, currentColor 12%, transparent);
-    --callout-dismiss-hover-color: var(--text-primary);
-    --callout-dismiss-active-bg: color-mix(in srgb, currentColor 16%, transparent);
-    --callout-dismiss-active-color: var(--text-primary);
+    --callout-bg: var(--danger-soft);
+    --callout-border: var(--danger-border);
+    --callout-icon: var(--danger);
+    --callout-banner-ink: var(--danger-text);
     border-radius: var(--radius-md);
     corner-shape: var(--corner-shape, round);
     font-size: var(--text-sm);
@@ -28,20 +23,6 @@
     --callout-border: var(--warn-border);
     --callout-icon: var(--warn);
     --callout-banner-ink: var(--warn);
-  }
-
-  .accent {
-    --callout-bg: var(--accent-soft);
-    --callout-border: var(--accent-border);
-    --callout-icon: var(--accent);
-    --callout-banner-ink: var(--accent);
-  }
-
-  .neutral {
-    --callout-bg: var(--bg-surface);
-    --callout-border: var(--border-subtle);
-    --callout-icon: var(--text-muted);
-    --callout-banner-ink: var(--text-secondary);
   }
 
   .filled {
@@ -82,27 +63,19 @@
   }
 
   .banner.danger {
-    --callout-dismiss-color: var(--danger);
-    --callout-dismiss-hover-bg: var(--danger-soft);
-    --callout-dismiss-hover-color: var(--danger-text);
-    --callout-dismiss-active-bg: var(--danger-soft-hover);
-    --callout-dismiss-active-color: var(--danger-text);
+    --dismiss-color: var(--danger);
+    --dismiss-hover-bg: var(--danger-soft);
+    --dismiss-hover-color: var(--danger-text);
+    --dismiss-active-bg: var(--danger-soft-hover);
+    --dismiss-active-color: var(--danger-text);
   }
 
   .banner.warn {
-    --callout-dismiss-color: var(--warn);
-    --callout-dismiss-hover-bg: var(--warn-soft-hover);
-    --callout-dismiss-hover-color: var(--warn);
-    --callout-dismiss-active-bg: var(--warn-soft-active);
-    --callout-dismiss-active-color: var(--warn);
-  }
-
-  .banner.accent {
-    --callout-dismiss-color: var(--accent);
-    --callout-dismiss-hover-bg: var(--accent-soft-hover);
-    --callout-dismiss-hover-color: var(--accent);
-    --callout-dismiss-active-bg: var(--accent-soft-active);
-    --callout-dismiss-active-color: var(--accent);
+    --dismiss-color: var(--warn);
+    --dismiss-hover-bg: var(--warn-soft-hover);
+    --dismiss-hover-color: var(--warn);
+    --dismiss-active-bg: var(--warn-soft-active);
+    --dismiss-active-color: var(--warn);
   }
 
   .icon {
@@ -136,7 +109,7 @@
     height: 26px;
     margin-left: -4px;
     border-radius: var(--radius-full);
-    color: var(--callout-dismiss-color);
+    color: var(--dismiss-color, var(--text-muted));
     transition:
       background var(--dur-press) var(--ease-out),
       color var(--dur-press) var(--ease-out);
@@ -144,14 +117,14 @@
 
   @media (any-hover: hover) {
     .dismiss:hover:not(:disabled, [aria-disabled="true"]) {
-      background: var(--callout-dismiss-hover-bg);
-      color: var(--callout-dismiss-hover-color);
+      background: var(--dismiss-hover-bg, color-mix(in srgb, currentColor 12%, transparent));
+      color: var(--dismiss-hover-color, var(--text-primary));
     }
   }
 
   .dismiss:active:not(:disabled, [aria-disabled="true"]) {
-    background: var(--callout-dismiss-active-bg);
-    color: var(--callout-dismiss-active-color);
+    background: var(--dismiss-active-bg, color-mix(in srgb, currentColor 16%, transparent));
+    color: var(--dismiss-active-color, var(--text-primary));
     transition-duration: var(--dur-press-in);
   }
 

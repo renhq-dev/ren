@@ -13,8 +13,3 @@
   max-width: min(280px, calc(100vw - 16px));
   max-height: calc(var(--vv-height, 100dvh) - var(--safe-top) - 24px);
 }
-
-.item:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.45;
-  cursor: default;
-}

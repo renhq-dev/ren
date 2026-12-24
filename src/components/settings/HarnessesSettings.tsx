@@ -68,8 +68,8 @@ import { ArmedButton } from "../ui/ArmedButton";
 import { AcpIcon } from "./AcpIcon";
 import { HarnessAccountsSection } from "./HarnessAccountsSection";
 import { glideSettingsRows, glideSplitRows } from "./settingsGlide";
-import { SplitRow } from "./SplitRow";
-import split from "./SplitRow.module.css";
+import { SplitRow } from "../ui/SplitRow";
+import split from "../ui/SplitRow.module.css";
 import styles from "./HarnessesSettings.module.css";
 import type {
   AdminSettingsProps,

@@ -57,7 +57,7 @@ export function PickerOption(props: PickerOptionProps) {
     >
       {props.children}
       <Show when={props.selected}>
-        <Check size={16} strokeWidth={2} class={styles.check} />
+        <Check size={16} strokeWidth={2} class={rows.rowCheck} />
       </Show>
     </button>
   );

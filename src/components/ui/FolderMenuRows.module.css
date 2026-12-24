@@ -1,8 +1,5 @@
-.dot {
-  margin: 0 4.5px;
-}
-
-.check {
-  color: var(--accent);
-  flex-shrink: 0;
+@layer primitives {
+  .dot {
+    margin: 0 4.5px;
+  }
 }

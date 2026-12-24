@@ -56,11 +56,11 @@
     animation: statusIn var(--dur-press) var(--ease-out) backwards;
   }
 
-  .covered:is(:disabled, [aria-disabled="true"]) {
+  :is(.covered, [aria-busy="true"]):is(:disabled, [aria-disabled="true"]) {
     opacity: 1;
   }
 
-  .pending:is(:disabled, [aria-disabled="true"]) {
+  :is(.pending, [aria-busy="true"]):is(:disabled, [aria-disabled="true"]) {
     cursor: progress;
   }
 
@@ -226,6 +226,12 @@
   .ghost:active:not(:disabled, [aria-disabled="true"]) {
     transform: none;
     background: var(--bg-active);
+    color: var(--text-primary);
+  }
+
+  .ghost[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-active);
+    color: var(--text-primary);
   }
 
   .secondary:active:not(:disabled, [aria-disabled="true"]) {

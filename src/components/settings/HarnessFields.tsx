@@ -82,7 +82,6 @@ export function HarnessFields(props: HarnessFieldsProps) {
             size="md"
             stretch
             scrollable
-            role="radiogroup"
             aria-labelledby={id("harness-label")}
             aria-describedby={errorId()}
             items={harnessTabs()}
@@ -108,7 +107,6 @@ export function HarnessFields(props: HarnessFieldsProps) {
             size="sm"
             stretch
             scrollable
-            role="radiogroup"
             aria-labelledby={id("account")}
             items={selection().accounts}
             disabled={props.disabled}

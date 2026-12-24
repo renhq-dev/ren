@@ -66,8 +66,8 @@
     text-decoration: none;
     cursor: pointer;
     transition:
-      background-color var(--dur-press) ease,
-      border-color var(--dur-press) ease;
+      background-color var(--dur-press) var(--ease-out),
+      border-color var(--dur-press) var(--ease-out);
   }
 
   .action:focus-visible {
@@ -157,8 +157,8 @@
     color: var(--text-muted-raised);
     flex-shrink: 0;
     transition:
-      background var(--dur-press) ease,
-      color var(--dur-press) ease,
+      background var(--dur-press) var(--ease-out),
+      color var(--dur-press) var(--ease-out),
       transform var(--dur-press) var(--ease-out);
   }
 

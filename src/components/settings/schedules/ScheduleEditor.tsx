@@ -396,7 +396,6 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
               variant="rail"
               size="sm"
               stretch
-              role="radiogroup"
               aria-labelledby="schedule-repeats"
               items={CADENCE_PRESETS}
               value={preset()}
@@ -545,7 +544,6 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
               variant="rail"
               size="sm"
               stretch
-              role="radiogroup"
               aria-labelledby="schedule-place"
               items={locations()}
               value={draft().usesWorktree ? "worktree" : "local"}

@@ -518,8 +518,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .hostSheet {
-      --scrim-enter: var(--dur-press) ease;
-      --scrim-exit: var(--dur-press) ease;
+      --scrim-enter: var(--dur-press) var(--ease-out);
+      --scrim-exit: var(--dur-press) var(--ease-out);
     }
 
     .popover,
@@ -533,12 +533,12 @@
 
     .sheet {
       opacity: 0;
-      transition: opacity var(--dur-press) ease;
+      transition: opacity var(--dur-press) var(--ease-out);
     }
 
     .sheet[data-state="open"] {
       opacity: 1;
-      transition: opacity var(--dur-press) ease;
+      transition: opacity var(--dur-press) var(--ease-out);
     }
 
     .sheet[data-state="open"]:not([data-swiping="true"]) {

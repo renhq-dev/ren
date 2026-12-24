@@ -25,7 +25,7 @@ const mount = (initial: string) => {
 
 const marks = () => ({
   workflow: host.querySelectorAll("svg.lucide-workflow").length,
-  live: host.querySelectorAll('[style*="--live-dot-size"]').length,
+  live: host.querySelectorAll("[data-live-dot]").length,
   failed: host.querySelectorAll('circle[fill="var(--danger)"]').length,
   waiting: host.querySelectorAll('circle[fill="var(--text-secondary)"]').length,
   emptySpans: [...host.querySelectorAll("span")].filter((el) => !el.childElementCount).length,

@@ -15,8 +15,8 @@
     text-align: left;
     cursor: pointer;
     transition:
-      background var(--dur-press) ease,
-      border-color var(--dur-press) ease;
+      background var(--dur-press) var(--ease-out),
+      border-color var(--dur-press) var(--ease-out);
   }
 
   .row::after {
@@ -28,16 +28,51 @@
 
   .card {
     background: var(--bg-surface);
-    border-color: var(--border-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    corner-shape: var(--corner-shape, round);
   }
 
-  .card:has(:checked) {
+  .card:has(> .indicator:checked),
+  .card[data-selected] {
     background: var(--bg-hover);
     border-color: var(--border-strong);
   }
 
+  .card:has(> .indicator:checked) .description,
+  .card[data-selected] .description {
+    color: var(--text-muted-raised);
+  }
+
   .card[data-hover-glide-row]:not(:active) {
     background: transparent;
+  }
+
+  .cardGroup {
+    min-width: 0;
+    overflow: hidden;
+    transition:
+      background var(--dur-press) var(--ease-out),
+      border-color var(--dur-press) var(--ease-out);
+  }
+
+  .cardHead {
+    padding: 10px var(--space-3);
+    border: 0;
+    border-radius: 0;
+  }
+
+  .cardHead::after {
+    content: none;
+  }
+
+  .cardBody {
+    padding: var(--space-3);
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .cardBody:empty {
+    display: none;
   }
 
   @media (any-hover: hover) {
@@ -88,8 +123,8 @@
     outline: none;
     cursor: inherit;
     transition:
-      border-color var(--dur-press) ease,
-      background var(--dur-press) ease;
+      border-color var(--dur-press) var(--ease-out),
+      background var(--dur-press) var(--ease-out);
   }
 
   .indicator[type="checkbox"] {
@@ -138,50 +173,6 @@
     color: var(--text-muted);
     overflow-wrap: anywhere;
     text-wrap: pretty;
-  }
-
-  .choiceCard {
-    min-width: 0;
-    overflow: hidden;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    corner-shape: var(--corner-shape, round);
-    background: var(--bg-surface);
-    transition:
-      background var(--dur-press) ease,
-      border-color var(--dur-press) ease;
-  }
-
-  .choiceCard[data-selected] {
-    border-color: color-mix(in srgb, var(--accent) 42%, transparent);
-    background: var(--bg-raised);
-  }
-
-  .choiceCard[data-selected] .description {
-    color: var(--text-muted-raised);
-  }
-
-  .choiceCardHead {
-    padding: 10px var(--space-3);
-    border: 0;
-    border-radius: 0;
-  }
-
-  .choiceCardHead::after {
-    content: none;
-  }
-
-  .choiceCardBody {
-    padding: var(--space-3);
-    border-top: 1px solid var(--border-subtle);
-  }
-
-  .choiceCardBody:empty {
-    display: none;
-  }
-
-  .card:has(:checked) .description {
-    color: var(--text-muted-raised);
   }
 
   @media (max-width: 767px) {

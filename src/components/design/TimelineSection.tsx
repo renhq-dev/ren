@@ -69,7 +69,6 @@ function StepSwaps() {
         <Tabs
           variant="rail"
           size="sm"
-          role="radiogroup"
           aria-label="Step phase"
           items={STEP_SWAP_PHASES}
           value={phase()}
@@ -683,7 +682,6 @@ export function TimelineSection() {
               <Tabs
                 variant="rail"
                 size="sm"
-                role="radiogroup"
                 aria-label="Queued messages"
                 items={QUEUE_COUNTS}
                 value={String(Math.min(4, queued().length))}

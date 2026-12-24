@@ -31,7 +31,6 @@ type FileChipInteractiveProps = FileChipSharedProps &
     onRemove?: never;
     removeLabel?: never;
     removeTooltip?: never;
-    removeDisabled?: never;
   };
 
 type FileChipStaticProps = FileChipSharedProps &
@@ -42,7 +41,6 @@ type FileChipStaticProps = FileChipSharedProps &
     onRemove?: () => void;
     removeLabel?: string;
     removeTooltip?: string;
-    removeDisabled?: boolean;
   };
 
 export type FileChipProps = FileChipInteractiveProps | FileChipStaticProps;
@@ -56,7 +54,6 @@ export function FileChip(props: FileChipProps) {
       onRemove?: () => void;
       removeLabel?: string;
       removeTooltip?: string;
-      removeDisabled?: boolean;
     },
     [
       "size",
@@ -74,7 +71,6 @@ export function FileChip(props: FileChipProps) {
       "onRemove",
       "removeLabel",
       "removeTooltip",
-      "removeDisabled",
     ],
   );
 
@@ -167,7 +163,6 @@ export function FileChip(props: FileChipProps) {
           <Show when={isRemovable()}>
             <BaseButton
               class={styles.remove}
-              disabled={local.removeDisabled}
               onClick={() => onRemove()?.()}
               aria-label={removeLabel()}
               data-tooltip={removeTooltip()}

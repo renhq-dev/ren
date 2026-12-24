@@ -18,8 +18,13 @@
     font-weight: 400;
     color: var(--text-muted);
     transition:
-      background var(--dur-press) ease,
-      color var(--dur-press) ease;
+      background var(--dur-press) var(--ease-out),
+      color var(--dur-press) var(--ease-out);
+  }
+
+  .bleed {
+    width: calc(100% + 2 * var(--pad-row-x));
+    margin-inline: calc(-1 * var(--pad-row-x));
   }
 
   .toggle::after {
@@ -39,7 +44,7 @@
     }
   }
 
-  .toggle:active:not(:disabled) {
+  .toggle:active {
     background: var(--bg-active);
     color: var(--text-primary);
     transition-duration: var(--dur-press-in);

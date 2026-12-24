@@ -2,21 +2,13 @@
   .dot {
     display: inline-block;
     flex-shrink: 0;
+    width: 6px;
+    height: 6px;
     border-radius: var(--radius-full);
   }
 
-  .md {
-    width: 6px;
-    height: 6px;
-  }
-
-  .sm {
-    width: 5px;
-    height: 5px;
-  }
-
   .neutral {
-    background: var(--bg-surface-4);
+    background: var(--status-dot-bg, var(--bg-surface-4));
   }
 
   .accent {

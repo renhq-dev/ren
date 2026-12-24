@@ -36,8 +36,8 @@
     white-space: nowrap;
     color: var(--tab-ink);
     transition:
-      background var(--dur-press) ease,
-      color var(--dur-press) ease;
+      background var(--dur-press) var(--ease-out),
+      color var(--dur-press) var(--ease-out);
   }
 
   .active {

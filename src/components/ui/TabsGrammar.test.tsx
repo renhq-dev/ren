@@ -45,7 +45,6 @@ describe("Tabs control grammar", () => {
     const host = mount(() => (
       <Tabs
         variant="rail"
-        role="radiogroup"
         size="sm"
         scrollable
         items={ITEMS}
@@ -68,14 +67,7 @@ describe("Tabs control grammar", () => {
       { id: "c", label: "Gamma", disabled: true, tooltip: "Needs a worktree" },
     ] as const;
     const host = mount(() => (
-      <Tabs
-        variant="rail"
-        role="radiogroup"
-        items={items}
-        value="b"
-        aria-label="Pick"
-        onChange={onChange}
-      />
+      <Tabs variant="rail" items={items} value="b" aria-label="Pick" onChange={onChange} />
     ));
     const radios = [...host.querySelectorAll("button")];
     const press = (key: string) =>
@@ -106,14 +98,7 @@ describe("Tabs control grammar", () => {
       { id: string; label: string; disabled?: boolean; tooltip?: string }[]
     >([...ITEMS, gamma]);
     const host = mount(() => (
-      <Tabs
-        variant="rail"
-        role="radiogroup"
-        items={items()}
-        value="b"
-        aria-label="Pick"
-        onChange={() => {}}
-      />
+      <Tabs variant="rail" items={items()} value="b" aria-label="Pick" onChange={() => {}} />
     ));
     const stops = () => [...host.querySelectorAll("button")].map((radio) => radio.tabIndex);
     host.querySelectorAll("button")[2].focus();
@@ -125,22 +110,11 @@ describe("Tabs control grammar", () => {
     expect(stops()).toEqual([-1, 0, -1]);
   });
 
-  it("only type-checks a rail that carries radiogroup semantics", () => {
-    const untyped = () => (
-      // @ts-expect-error a rail picks a value, so it must be a radiogroup
-      <Tabs
-        variant="rail"
-        size="sm"
-        items={ITEMS}
-        value="a"
-        aria-label="Misuse"
-        onChange={() => {}}
-      />
-    );
+  it("derives role from variant and rejects a manual role override", () => {
     const tablistRail = () => (
-      // @ts-expect-error a rail is never a tablist
       <Tabs
         variant="rail"
+        // @ts-expect-error role is derived from variant
         role="tablist"
         items={ITEMS}
         value="a"
@@ -148,7 +122,6 @@ describe("Tabs control grammar", () => {
         onChange={() => {}}
       />
     );
-    expect(untyped).toBeTypeOf("function");
     expect(tablistRail).toBeTypeOf("function");
   });
 });

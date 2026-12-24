@@ -5,12 +5,8 @@ import { loaderPhaseDelay, scheduleSplashExit, type BootPhase } from "../../lib/
 import { isDiagnosticText } from "../../lib/errorText";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { Button } from "./Button";
-import {
-  EditorialCommand,
-  EditorialCompactCard,
-  EditorialDiagnostic,
-  EditorialStatus,
-} from "./EditorialCard";
+import { DiagnosticBlock } from "./Callout";
+import { EditorialCommand, EditorialCompactCard, EditorialStatus } from "./EditorialCard";
 import { Shimmer } from "./Shimmer";
 import styles from "./SplashScreen.module.css";
 
@@ -86,7 +82,7 @@ export function SplashErrorCard(props: SplashErrorCardProps) {
         {(command) => <EditorialCommand label="Start it with" command={command()} />}
       </Show>
       <Show when={resolved().diagnostic}>
-        {(text) => <EditorialDiagnostic>{text()}</EditorialDiagnostic>}
+        {(text) => <DiagnosticBlock tone="danger">{text()}</DiagnosticBlock>}
       </Show>
     </EditorialCompactCard>
   );

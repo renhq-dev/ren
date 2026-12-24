@@ -27,10 +27,10 @@ import {
 } from "../../lib/timeline/turns";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
-import { Callout } from "../ui/Callout";
+import { Callout, DiagnosticBlock } from "../ui/Callout";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
-import { EditorialCompactCard, EditorialDiagnostic } from "../ui/EditorialCard";
+import { EditorialCompactCard } from "../ui/EditorialCard";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { ModelIcon } from "../ui/ModelIcon";
 import { createArrival } from "./MessageCard";
@@ -544,7 +544,7 @@ export function TimelineSignInCard(props: {
         detail={detail()}
         actions={actions()}
       >
-        <EditorialDiagnostic>{props.diagnostic}</EditorialDiagnostic>
+        <DiagnosticBlock tone="danger">{props.diagnostic}</DiagnosticBlock>
       </EditorialCompactCard>
     </div>
   );

@@ -51,7 +51,7 @@ import form from "../ui/FormControls.module.css";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { DelayedSpinner, ErrorBanner, InlineEmpty, InlineLoading, MessagePane } from "../ui/States";
-import { ChoiceCard } from "../ui/ChoiceRow";
+import { ChoiceRow } from "../ui/ChoiceRow";
 import { ArmedButton } from "../ui/ArmedButton";
 import styles from "./DictationSettings.module.css";
 import type { AdminSettingsProps } from "./SettingsDialog";
@@ -535,7 +535,9 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
               <div class={styles.engines} role="radiogroup" aria-labelledby="voice-engine-label">
                 <For each={VOICE_CHOICES}>
                   {(id) => (
-                    <ChoiceCard
+                    <ChoiceRow
+                      type="radio"
+                      variant="card"
                       name="voice-engine"
                       checked={shown() === id}
                       disabled={saving() || unavailable(id)}
@@ -558,7 +560,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
                           />
                         </Match>
                       </Switch>
-                    </ChoiceCard>
+                    </ChoiceRow>
                   )}
                 </For>
               </div>

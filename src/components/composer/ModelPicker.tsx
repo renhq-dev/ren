@@ -26,6 +26,7 @@ import { AccountTag } from "../ui/AccountTag";
 import { ModelIcon } from "../ui/ModelIcon";
 import { ModelPickerBody } from "../ui/ModelPickerBody";
 import { PickerList, PickerOption } from "../ui/PickerList";
+import rows from "../ui/MenuRows.module.css";
 import list from "../ui/PickerList.module.css";
 import { Tabs, type TabItem } from "../ui/Tabs";
 import { Picker } from "./Picker";
@@ -293,7 +294,7 @@ export function ModelPicker(props: ModelPickerProps) {
                     props.onSelectProfile(p());
                   }}
                 >
-                  <div class={list.optionLeft}>
+                  <div class={rows.rowLeft}>
                     <ModelIcon
                       brand={resolveModelBrand(p().model, p().provider, parentHarnessByAccountId())}
                       label={resolveModelIconLabel(

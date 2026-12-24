@@ -9,12 +9,14 @@ let dispose: () => void;
 let removed: string[];
 let immediates: number;
 const [acting, setActing] = createSignal(false);
+const [compactPending, setCompactPending] = createSignal(false);
 const [immediateMode, setImmediateMode] = createSignal(false);
 
 beforeEach(() => {
   removed = [];
   immediates = 0;
   setActing(false);
+  setCompactPending(false);
   setImmediateMode(false);
   host = document.createElement("div");
   document.body.append(host);
@@ -38,6 +40,7 @@ beforeEach(() => {
         icon={<span data-icon="x">x</span>}
         label="Discard draft"
         confirmLabel="Confirm discard"
+        pending={compactPending()}
         onImmediate={immediateMode() ? () => immediates++ : undefined}
       />,
     ];
@@ -107,5 +110,17 @@ describe("ArmedButton", () => {
     compact.click();
     expect(immediates).toBe(1);
     expect(compact.getAttribute("data-armed")).toBeNull();
+  });
+
+  it("renders a spinner overlay and marks compact mode busy while pending", () => {
+    const compact = buttons()[2];
+    expect(compact.getAttribute("aria-busy")).toBeNull();
+    expect(compact.querySelector('[data-status="pending"]')).toBeNull();
+
+    setCompactPending(true);
+    expect(compact.getAttribute("aria-busy")).toBe("true");
+    expect(compact.getAttribute("data-armed")).toBe("true");
+    expect(compact.querySelector('[data-status="pending"] svg')).not.toBeNull();
+    expect(compact.textContent).toBe("Confirm discard");
   });
 });

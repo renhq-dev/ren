@@ -1,16 +1,18 @@
-.name {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  white-space: nowrap;
-}
+@layer primitives {
+  .name {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+  }
 
-.stem {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+  .stem {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
-.extension {
-  flex-shrink: 0;
+  .extension {
+    flex-shrink: 0;
+  }
 }

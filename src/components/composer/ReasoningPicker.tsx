@@ -4,6 +4,7 @@ import {
   resolveReasoningGaugeAngle,
   type ModelOption,
 } from "../../lib/harnesses/models";
+import rows from "../ui/MenuRows.module.css";
 import list from "../ui/PickerList.module.css";
 import { PickerList, PickerOption } from "../ui/PickerList";
 import { Picker } from "./Picker";
@@ -93,7 +94,7 @@ export function ReasoningPicker(props: ReasoningPickerProps) {
                   props.onChange(opt.id);
                 }}
               >
-                <div class={list.optionLeft}>
+                <div class={rows.rowLeft}>
                   <ReasoningIcon angle={resolveReasoningGaugeAngle(opt.id, options())} />
                   <span class={list.optionLabel}>{formatReasoningLabel(opt.label) || opt.id}</span>
                 </div>

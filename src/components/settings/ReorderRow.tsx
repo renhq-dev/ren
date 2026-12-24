@@ -4,8 +4,8 @@ import GripVertical from "lucide-solid/icons/grip-vertical";
 import { ReorderControls } from "../ui/ReorderControls";
 import list from "../ui/SettingsList.module.css";
 import styles from "./ReorderRow.module.css";
-import { SplitRow } from "./SplitRow";
-import split from "./SplitRow.module.css";
+import { SplitRow } from "../ui/SplitRow";
+import split from "../ui/SplitRow.module.css";
 
 interface ReorderRowProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
   id: string;

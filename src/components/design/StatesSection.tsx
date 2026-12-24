@@ -3,7 +3,6 @@ import CalendarClock from "lucide-solid/icons/calendar-clock";
 import CircleAlert from "lucide-solid/icons/circle-exclamation-point";
 import Download from "lucide-solid/icons/download";
 import ExternalLink from "lucide-solid/icons/external-link";
-import Info from "lucide-solid/icons/info";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import Plus from "lucide-solid/icons/plus";
 import ScrollText from "lucide-solid/icons/scroll-text";
@@ -24,10 +23,10 @@ import { encodeQr, qrPath } from "../../lib/platform/qrCode";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { AccountTag } from "../ui/AccountTag";
 import { ApiKeyTag } from "../sidebar/ApiKeyTag";
+import { DiffCounts } from "../ui/DiffCounts";
 import {
   EditorialCommand,
   EditorialCompactCard,
-  EditorialDiagnostic,
   EditorialList,
   EditorialPoints,
   EditorialSplitCard,
@@ -45,7 +44,7 @@ import { StateGlyph } from "../ui/StateGlyph";
 import { TargetLabel } from "../ui/TargetLabel";
 import { AutoHint } from "../settings/ThreadTitlesSection";
 import { Button } from "../ui/Button";
-import { Callout, DiagnosticBlock, type CalloutTone } from "../ui/Callout";
+import { Callout, DiagnosticBlock, NoticeDismiss, type CalloutTone } from "../ui/Callout";
 import list from "../ui/SettingsList.module.css";
 import {
   ErrorBanner,
@@ -55,12 +54,10 @@ import {
   LoadingPane,
   MessagePane,
   NoticeAction,
-  NoticeDismiss,
   PaneAction,
 } from "../ui/States";
 import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
 import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
-import { TerminalDot } from "../ui/TerminalDot";
 import {
   AUTO_LINE_SOLE_ALTERNATE,
   LIGHTBOX_PHOTOS,
@@ -172,16 +169,6 @@ const CALLOUT_TONES: readonly { tone: CalloutTone; filled: string; banner: strin
     tone: "warn",
     filled: "The worktree was archived, but its directory couldn't be deleted.",
     banner: "Context was trimmed to fit the next harness.",
-  },
-  {
-    tone: "accent",
-    filled: "Switching to the secondary account for the next turn.",
-    banner: "A new bundle is ready on this host.",
-  },
-  {
-    tone: "neutral",
-    filled: "Files stay untouched when rewinding the thread only.",
-    banner: "Using the project's default worktree setup.",
   },
 ];
 
@@ -389,7 +376,7 @@ function EditorialSpecimens() {
           title="ren v0.28.4 available"
           detail="Run this on your host, then reload."
         >
-          <EditorialCommand command={UPDATE_COMMAND} note="v0.28.3 → v0.28.4" />
+          <EditorialCommand command={UPDATE_COMMAND} />
         </EditorialCompactCard>
         <EditorialCompactCard
           as="h3"
@@ -433,12 +420,12 @@ function EditorialSpecimens() {
           }
         >
           <EditorialCommand label="Start it with" command="ren up" />
-          <EditorialDiagnostic>
+          <DiagnosticBlock tone="danger">
             {copy(
               "connect ECONNREFUSED 127.0.0.1:6768",
               `ENOENT: no such file or directory, open ${STRESS_PATH}`,
             )}
-          </EditorialDiagnostic>
+          </DiagnosticBlock>
         </EditorialCompactCard>
         <EditorialCompactCard
           as="h3"
@@ -486,10 +473,8 @@ export function StatesSection() {
   const calloutIcon = (tone: CalloutTone) =>
     tone === "danger" ? (
       <CircleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
-    ) : tone === "warn" ? (
-      <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
     ) : (
-      <Info size={14} strokeWidth={1.85} aria-hidden="true" />
+      <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
     );
 
   return (
@@ -529,8 +514,7 @@ export function StatesSection() {
               <MessagePane
                 error
                 title="Couldn't load harnesses"
-                detail="The host didn't answer in time."
-                diagnostic={copy(
+                detail={copy(
                   "connect ECONNREFUSED 127.0.0.1:6768",
                   `ENOENT: no such file or directory, open ${STRESS_PATH}`,
                 )}
@@ -646,33 +630,21 @@ export function StatesSection() {
       <Specimen
         title="Status dots"
         source="StatusDot.tsx"
-        note="Static indicator dots in two sizes (sm 5px for compact tabs, md 6px elsewhere) across five semantic tones, plus an optional recording pulse. Active background work stays on LiveDot."
+        note="Static 6px indicator dots across five semantic tones, plus an optional recording pulse. Active background work stays on LiveDot."
       >
-        <Caption>md (6px)</Caption>
         <div class={s.row}>
           <For each={STATUS_DOT_TONES}>
             {(tone) => (
               <span class={styles.mark}>
-                <StatusDot size="md" tone={tone} />
+                <StatusDot tone={tone} />
                 <Caption>{tone}</Caption>
               </span>
             )}
           </For>
           <span class={styles.mark}>
-            <StatusDot size="md" tone="danger" pulse />
+            <StatusDot tone="danger" pulse />
             <Caption>pulse</Caption>
           </span>
-        </div>
-        <Caption>sm (5px)</Caption>
-        <div class={s.row}>
-          <For each={STATUS_DOT_TONES}>
-            {(tone) => (
-              <span class={styles.mark}>
-                <StatusDot size="sm" tone={tone} />
-                <Caption>{tone}</Caption>
-              </span>
-            )}
-          </For>
         </div>
       </Specimen>
 
@@ -773,18 +745,14 @@ export function StatesSection() {
 
       <Specimen
         title="Status marks"
-        source="LiveDot Spinner SubagentStatusIcon TerminalDot"
-        note="A breathing LiveDot marks work that keeps running on its own, and a Spinner marks a short wait on a request the user just made."
+        source="LiveDot Spinner SubagentStatusIcon DiffCounts"
+        note="A breathing LiveDot marks work that keeps running on its own, a Spinner marks a short wait on a request the user just made, and DiffCounts formats tabular +N −M line counts."
       >
         <div class={s.row}>
-          <For each={[6.5, 7]}>
-            {(size) => (
-              <span class={styles.mark}>
-                <LiveDot size={size} />
-                <Caption>{`Live ${size}`}</Caption>
-              </span>
-            )}
-          </For>
+          <span class={styles.mark}>
+            <LiveDot />
+            <Caption>Live 6.5</Caption>
+          </span>
           <For each={[11, 14, 18, 20]}>
             {(size) => (
               <span class={styles.mark}>
@@ -806,8 +774,16 @@ export function StatesSection() {
         </div>
         <div class={s.row}>
           <span class={styles.mark}>
-            <TerminalDot />
-            <Caption>Terminal</Caption>
+            <DiffCounts added={42} removed={18} />
+            <Caption>both</Caption>
+          </span>
+          <span class={styles.mark}>
+            <DiffCounts added={12} removed={0} hideZero />
+            <Caption>add only</Caption>
+          </span>
+          <span class={styles.mark}>
+            <DiffCounts added={0} removed={7} hideZero />
+            <Caption>del only</Caption>
           </span>
         </div>
       </Specimen>
@@ -929,8 +905,8 @@ export function StatesSection() {
           <div class={styles.pillRow}>
             <span class={styles.pillTone}>hint</span>
             <div class={styles.pillGroup}>
-              <ShortcutHint variant="caps" size="sm" keys={["⌘", "K"]} />
-              <ShortcutHint variant="caps" size="sm" keys={["⌥", "Click"]} />
+              <ShortcutHint variant="caps" keys={["⌘", "K"]} />
+              <ShortcutHint variant="caps" keys={["⌥", "Click"]} />
               <ShortcutHint variant="plain">↑↓ ↵</ShortcutHint>
             </div>
           </div>

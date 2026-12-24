@@ -12,12 +12,12 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: color var(--dur-press) ease;
+  transition: color var(--dur-press) var(--ease-out);
 }
 
 .pathButton > :last-child {
   color: var(--text-muted);
-  transition: color var(--dur-press) ease;
+  transition: color var(--dur-press) var(--ease-out);
 }
 
 .pathCopied {

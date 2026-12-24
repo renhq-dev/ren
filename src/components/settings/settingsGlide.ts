@@ -1,6 +1,6 @@
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import list from "../ui/SettingsList.module.css";
-import split from "./SplitRow.module.css";
+import split from "../ui/SplitRow.module.css";
 
 const SETTINGS_ROWS = `:is(button, a).${list.row}:not(:disabled):not([aria-disabled="true"])`;
 

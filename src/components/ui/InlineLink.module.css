@@ -13,7 +13,7 @@
     text-decoration: none;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: color var(--dur-press) ease;
+    transition: color var(--dur-press) var(--ease-out);
   }
 
   .action {
@@ -33,10 +33,22 @@
     flex-shrink: 0;
   }
 
+  .muted {
+    font-weight: inherit;
+    color: var(--text-muted);
+    border-radius: var(--radius-sm);
+    corner-shape: var(--corner-shape, round);
+  }
+
   @media (any-hover: hover) {
     .link:hover {
       text-decoration: underline;
       text-underline-offset: 2px;
+    }
+
+    .muted:hover {
+      color: var(--text-primary);
+      text-decoration: none;
     }
   }
 
@@ -45,6 +57,10 @@
     text-decoration: underline;
     text-underline-offset: 2px;
     transition-duration: var(--dur-press-in);
+  }
+
+  .muted:active {
+    text-decoration: none;
   }
 
   .link:focus-visible {
@@ -61,6 +77,16 @@
       left: -8px;
       right: -8px;
       bottom: var(--link-hit-bottom, -19px);
+    }
+
+    .muted::before {
+      top: 50%;
+      left: 50%;
+      right: auto;
+      bottom: auto;
+      width: max(100%, 44px);
+      height: 44px;
+      transform: translate(-50%, -50%);
     }
   }
 }
