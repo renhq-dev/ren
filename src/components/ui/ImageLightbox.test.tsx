@@ -658,4 +658,52 @@ describe("ImageLightbox gestures", () => {
     expect(dialog.querySelector('button[aria-label="Previous image"]')).toBeNull();
     expect(dialog.querySelector('button[aria-label="Next image"]')).toBeNull();
   });
+
+  it("pans from the intended zoom destination when ArrowRight interrupts a keyboard zoom spring mid-flight", () => {
+    stubMatchMedia();
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      configurable: true,
+      value() {
+        return {
+          currentTime: 90,
+          onfinish: null as (() => void) | null,
+          cancel() {},
+        };
+      },
+    });
+    try {
+      const [image, setImage] = createSignal<LightboxImage | null>(null);
+      const host = document.createElement("div");
+      document.body.append(host);
+      dispose = render(
+        () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+        host,
+      );
+      setImage({ src: "https://example.test/zoom-pan.png", alt: "ZoomPan" });
+
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="ZoomPan"]')!;
+      const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
+      const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+      stubViewportSize(stage, img, 400, 600);
+
+      const press = (key: string) =>
+        dialog.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+        );
+
+      press("+");
+      press("ArrowRight");
+      const settled = parseTransform(img.style.transform);
+      expect(settled.scale).toBeCloseTo(1.5, 4);
+      expect(settled.x).toBeCloseTo(-80, 1);
+
+      press("+");
+      press("+");
+      press("ArrowLeft");
+      const doubleZoomed = parseTransform(img.style.transform);
+      expect(doubleZoomed.scale).toBeCloseTo(1.5 * 1.5 * 1.5, 3);
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, "animate");
+    }
+  });
 });

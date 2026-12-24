@@ -164,25 +164,51 @@ function resolveReadingAnchorElement(
   return null;
 }
 
+function isElementOverflowing(el: Element, deltaY: number): boolean {
+  if (el.scrollHeight <= el.clientHeight + 1 || typeof getComputedStyle !== "function")
+    return false;
+  const overflowY = getComputedStyle(el).overflowY;
+  if (overflowY !== "auto" && overflowY !== "scroll" && overflowY !== "overlay") return false;
+  if (deltaY < 0 && el.scrollTop > 0.5) return true;
+  return deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+}
+
+function parentAcrossShadow(node: Element): Element | null {
+  if (node.parentElement) return node.parentElement;
+  const root = node.parentNode as { host?: unknown } | null;
+  return root && root.host && typeof (root.host as Element).scrollHeight === "number"
+    ? (root.host as Element)
+    : null;
+}
+
 function nestedScrollerConsumes(
   target: EventTarget | null,
   boundary: HTMLElement,
   deltaY: number,
+  path?: readonly EventTarget[],
 ): boolean {
   if (deltaY === 0) return false;
+  if (path && path.length > 0) {
+    for (const node of path) {
+      if (node === boundary) return false;
+      if (
+        node &&
+        typeof (node as Element).scrollHeight === "number" &&
+        typeof (node as Element).clientHeight === "number" &&
+        isElementOverflowing(node as Element, deltaY)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
   let el: Element | null =
     target && typeof (target as Element).parentElement !== "undefined"
       ? (target as Element)
       : ((target as Node | null)?.parentElement ?? null);
   while (el && el !== boundary) {
-    if (el.scrollHeight > el.clientHeight + 1 && typeof getComputedStyle === "function") {
-      const overflowY = getComputedStyle(el).overflowY;
-      if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
-        if (deltaY < 0 && el.scrollTop > 0.5) return true;
-        if (deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
-      }
-    }
-    el = el.parentElement;
+    if (isElementOverflowing(el, deltaY)) return true;
+    el = parentAcrossShadow(el);
   }
   return false;
 }
@@ -482,7 +508,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const y = primaryTouchY(e.touches);
     if (y === null) return;
     if (y > lastTouchY + 1) {
-      if (nestedScrollerConsumes(e.target, scrollEl, -1)) {
+      const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
+      if (nestedScrollerConsumes(e.target, scrollEl, -1, path)) {
         lastTouchY = y;
         return;
       }
@@ -540,9 +567,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const modal = topModalPanel();
     if (modal && typeof modal.contains === "function" && !modal.contains(scrollEl)) return;
     const target = e.target as HTMLElement | null;
-    const origin = (
-      typeof e.composedPath === "function" ? (e.composedPath()[0] ?? target) : target
-    ) as HTMLElement | null;
+    const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
+    const origin = (path?.[0] ?? target) as HTMLElement | null;
     if (isEditableOrigin(origin) || isEditableOrigin(target)) return;
     if (
       !isScrollKey(e) ||
@@ -551,7 +577,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
           (target instanceof Element && target.closest(SPACE_CONTROLS))))
     )
       return;
-    if (nestedScrollerConsumes(e.target, scrollEl, isScrollUpKey(e) ? -1 : 1)) return;
+    if (nestedScrollerConsumes(e.target, scrollEl, isScrollUpKey(e) ? -1 : 1, path)) return;
     clearSmooth();
     if (isScrollUpKey(e)) {
       cancelChase();
@@ -593,7 +619,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   scrollEl.addEventListener(
     "wheel",
     (e) => {
-      if (!e.defaultPrevented && !nestedScrollerConsumes(e.target, scrollEl, e.deltaY)) {
+      const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
+      if (!e.defaultPrevented && !nestedScrollerConsumes(e.target, scrollEl, e.deltaY, path)) {
         onWheel(e.deltaY);
       }
     },

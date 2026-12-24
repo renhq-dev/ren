@@ -44,9 +44,9 @@ const OPEN_TAGS = new Set([
 
 const BASE_CSS = `:host{all:initial;display:block;position:relative;color-scheme:dark;container-type:inline-size;font-family:system-ui,sans-serif;font-size:16px;line-height:normal;color:CanvasText;text-align:start;-webkit-text-size-adjust:100%}
 .${VISUAL_ROOT_CLASS}{display:block;box-sizing:border-box;max-width:100%;overflow-x:auto;user-select:text;-webkit-user-select:text}
-.${VISUAL_ROOT_CLASS}:focus{outline:none}
-.${VISUAL_ROOT_CLASS}:focus-visible{outline:2px solid var(--ring,#6396d6);outline-offset:-2px}
-@media(forced-colors:active){.${VISUAL_ROOT_CLASS}:focus-visible{outline:2px solid Highlight}}`;
+[data-ren-scroll-region="true"]:focus{outline:none}
+[data-ren-scroll-region="true"]:focus-visible{outline:2px solid var(--ring,#6396d6);outline-offset:-2px}
+@media(forced-colors:active){[data-ren-scroll-region="true"]:focus-visible{outline:2px solid Highlight}}`;
 
 const DROP = new Set([
   "script",
@@ -781,29 +781,79 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
   root.replaceChildren(base, sheet, visual.content.cloneNode(true));
 
   const visualRoot = root.querySelector<HTMLElement>(`.${VISUAL_ROOT_CLASS}`);
-  let lastOverflows: boolean | null = null;
-  const syncOverflow = () => {
-    if (!visualRoot) return;
+  const win = doc.defaultView;
+  const RO =
+    (win as { ResizeObserver?: typeof ResizeObserver } | null)?.ResizeObserver ??
+    (typeof ResizeObserver !== "undefined" ? ResizeObserver : undefined);
+  const readComputed =
+    win && typeof win.getComputedStyle === "function"
+      ? (el: Element) => win.getComputedStyle(el)
+      : typeof getComputedStyle === "function"
+        ? (el: Element) => getComputedStyle(el)
+        : null;
+  const isHorizontallyScrollable = (el: HTMLElement): boolean => {
+    if (el === visualRoot) return true;
+    const inlineX = el.style?.overflowX || el.style?.overflow;
+    if (inlineX === "auto" || inlineX === "scroll" || inlineX === "overlay") return true;
+    if (!readComputed) return false;
+    const ox = readComputed(el).overflowX;
+    return ox === "auto" || ox === "scroll" || ox === "overlay";
+  };
+
+  interface ManagedScrollRegion {
+    addedTabIndex: boolean;
+    addedRole: boolean;
+    addedLabel: boolean;
+  }
+  const managed = new Map<HTMLElement, ManagedScrollRegion>();
+  const observed = new Set<HTMLElement>();
+  const restoreManaged = (el: HTMLElement, state: ManagedScrollRegion) => {
+    if (state.addedTabIndex) el.removeAttribute("tabindex");
+    if (state.addedRole) el.removeAttribute("role");
+    if (state.addedLabel) el.removeAttribute("aria-label");
+    el.removeAttribute("data-ren-scroll-region");
+    managed.delete(el);
+  };
+  const syncElementOverflow = (el: HTMLElement) => {
     const overflows =
-      visualRoot.clientWidth > 0 && visualRoot.scrollWidth - visualRoot.clientWidth > 1;
-    if (lastOverflows === overflows) return;
-    lastOverflows = overflows;
+      el.clientWidth > 0 && el.scrollWidth - el.clientWidth > 1 && isHorizontallyScrollable(el);
+    const existing = managed.get(el);
     if (overflows) {
-      visualRoot.setAttribute("tabindex", "0");
-      visualRoot.setAttribute("role", "region");
-      visualRoot.setAttribute("aria-label", "Scrollable visual");
-    } else {
-      visualRoot.removeAttribute("tabindex");
-      visualRoot.removeAttribute("role");
-      visualRoot.removeAttribute("aria-label");
+      if (existing) return;
+      const addedTabIndex = !el.hasAttribute("tabindex");
+      const addedRole = !el.hasAttribute("role");
+      const addedLabel = !el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby");
+      if (addedTabIndex) el.setAttribute("tabindex", "0");
+      if (addedRole) el.setAttribute("role", "region");
+      if (addedLabel) el.setAttribute("aria-label", "Scrollable visual");
+      el.setAttribute("data-ren-scroll-region", "true");
+      managed.set(el, { addedTabIndex, addedRole, addedLabel });
+    } else if (existing) {
+      restoreManaged(el, existing);
     }
   };
+
+  let ro: ResizeObserver | null = null;
+  const syncOverflow = () => {
+    if (!visualRoot) return;
+    const candidates: HTMLElement[] = [visualRoot];
+    for (const node of Array.from(visualRoot.querySelectorAll<HTMLElement>("*"))) {
+      if (isHorizontallyScrollable(node)) candidates.push(node);
+    }
+    const candidateSet = new Set(candidates);
+    for (const [el, state] of Array.from(managed.entries())) {
+      if (!candidateSet.has(el) || !el.isConnected) restoreManaged(el, state);
+    }
+    for (const el of candidates) {
+      if (ro && !observed.has(el)) {
+        ro.observe(el);
+        observed.add(el);
+      }
+      syncElementOverflow(el);
+    }
+  };
+  ro = visualRoot && RO ? new RO(syncOverflow) : null;
   syncOverflow();
-  const RO =
-    (doc.defaultView as { ResizeObserver?: typeof ResizeObserver } | null)?.ResizeObserver ??
-    (typeof ResizeObserver !== "undefined" ? ResizeObserver : undefined);
-  const ro = visualRoot && RO ? new RO(syncOverflow) : null;
-  if (ro && visualRoot) ro.observe(visualRoot);
 
   const onClick = (event: Event) => {
     const link = linkIn(event.composedPath(), root);
@@ -829,6 +879,8 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
   root.addEventListener("toggle", syncOverflow, true);
   return () => {
     ro?.disconnect();
+    managed.clear();
+    observed.clear();
     root.removeEventListener("click", onClick);
     root.removeEventListener("submit", onSubmit);
     root.removeEventListener("toggle", syncOverflow, true);

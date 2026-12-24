@@ -1,4 +1,5 @@
 import {
+  createMemo,
   createSignal,
   Match,
   onCleanup,
@@ -53,7 +54,9 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
   const isRemote = () => Boolean(props.target.hostId);
   const [height, setHeight] = createSignal(clampVisualHeight(DEFAULT_VISUAL_HEIGHT));
   const [ready, setReady] = createSignal(false);
+  const [trusted, setTrusted] = createSignal(false);
   const [mounted, setMounted] = createSignal(false);
+  const interactive = createMemo(() => ready() && trusted());
   const [doc, setDoc] = createSignal<string | null | undefined>(
     untrack(() => visualDocs.cached(props.target.path, frameToken, props.target.hostId)) ??
       undefined,
@@ -94,6 +97,7 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
 
   const onMessage = (event: MessageEvent) => {
     session.handleMessage(event);
+    setTrusted(session.isTrusted());
   };
 
   onMount(() => {
@@ -158,11 +162,12 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
           }
           srcdoc={untrack(doc) ?? undefined}
           sandbox="allow-scripts"
-          tabIndex={ready() ? 0 : -1}
-          inert={!ready()}
+          tabIndex={interactive() ? 0 : -1}
+          inert={!interactive()}
           style={{ height: `${height()}px` }}
           onLoad={() => {
             session.onFrameLoad();
+            setTrusted(session.isTrusted());
             revealGate.reveal();
           }}
         />

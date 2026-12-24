@@ -911,11 +911,18 @@ export function createLightboxController(input: LightboxControllerInput) {
     );
   };
 
-  const zoomAt = (factor: number, clientX: number, clientY: number, animate: boolean) => {
+  const zoomAt = (
+    factor: number,
+    clientX: number,
+    clientY: number,
+    animate: boolean,
+    from?: PanState,
+  ) => {
     const stopped = stopMotion();
     restoreBackdrop();
     const v = viewport();
-    const current = stopped.scale < 1 ? settleView(stopped, v) : stopped;
+    const base = from ?? stopped;
+    const current = base.scale < 1 ? settleView(base, v) : base;
     const off = toStageOffset(clientX, clientY);
     const next = pinchZoomFromStart(
       current,
@@ -935,7 +942,8 @@ export function createLightboxController(input: LightboxControllerInput) {
 
   const zoomAtCenter = (factor: number) => {
     const center = stageCenter();
-    zoomAt(factor, center.x, center.y, true);
+    const from = zoomSpring.isRunning() ? untrack(view) : undefined;
+    zoomAt(factor, center.x, center.y, true, from);
   };
 
   const toggleDoubleTap = (clientX: number, clientY: number) => {
@@ -1372,11 +1380,10 @@ export function createLightboxController(input: LightboxControllerInput) {
         e.key === "ArrowUp" ||
         e.key === "ArrowDown")
     ) {
-      const targetView = untrack(view);
-      if (isZoomed(pose) || isZoomed(targetView)) {
-        const stopped = stopMotion();
-        const base = isZoomed(stopped) ? stopped : targetView;
-        const next = panByKey(base, e.key, viewport());
+      const targetView = zoomSpring.isRunning() ? untrack(view) : pose;
+      if (isZoomed(targetView)) {
+        stopMotion();
+        const next = panByKey(targetView, e.key, viewport());
         if (next) {
           e.preventDefault();
           restoreBackdrop();

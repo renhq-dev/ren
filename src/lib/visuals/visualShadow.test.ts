@@ -451,4 +451,66 @@ describe("visual Shadow DOM mount", () => {
     unmount();
     expect(disconnect).toHaveBeenCalledOnce();
   });
+
+  it("makes nested horizontal scrollers focusable and preserves authored role and aria-label when resizing", () => {
+    let roCb: (() => void) | null = null;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          roCb = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const { root } = mount(
+      '<div id="wrap" style="overflow-x:auto"><div style="width:900px">Wide table</div></div>',
+    );
+    const visualRoot = root.querySelector<HTMLElement>(".ren-visual-root")!;
+    visualRoot.setAttribute("role", "figure");
+    visualRoot.setAttribute("aria-label", "Latency chart");
+    const wrap = root.getElementById("wrap")!;
+
+    let rootScroll = 400;
+    let wrapScroll = 900;
+    Object.defineProperty(visualRoot, "clientWidth", { configurable: true, get: () => 400 });
+    Object.defineProperty(visualRoot, "scrollWidth", { configurable: true, get: () => rootScroll });
+    Object.defineProperty(wrap, "clientWidth", { configurable: true, get: () => 400 });
+    Object.defineProperty(wrap, "scrollWidth", { configurable: true, get: () => wrapScroll });
+
+    roCb!();
+    expect([
+      wrap.getAttribute("tabindex"),
+      wrap.getAttribute("role"),
+      wrap.getAttribute("aria-label"),
+    ]).toEqual(["0", "region", "Scrollable visual"]);
+    expect([
+      visualRoot.getAttribute("tabindex"),
+      visualRoot.getAttribute("role"),
+      visualRoot.getAttribute("aria-label"),
+    ]).toEqual([null, "figure", "Latency chart"]);
+
+    rootScroll = 800;
+    wrapScroll = 400;
+    roCb!();
+    expect([
+      visualRoot.getAttribute("tabindex"),
+      visualRoot.getAttribute("role"),
+      visualRoot.getAttribute("aria-label"),
+    ]).toEqual(["0", "figure", "Latency chart"]);
+    expect([
+      wrap.getAttribute("tabindex"),
+      wrap.getAttribute("role"),
+      wrap.getAttribute("aria-label"),
+    ]).toEqual([null, null, null]);
+
+    rootScroll = 400;
+    roCb!();
+    expect([
+      visualRoot.getAttribute("tabindex"),
+      visualRoot.getAttribute("role"),
+      visualRoot.getAttribute("aria-label"),
+    ]).toEqual([null, "figure", "Latency chart"]);
+  });
 });

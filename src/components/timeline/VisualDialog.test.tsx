@@ -43,14 +43,20 @@ it("resolves the visual's content to the host it was read from", () => {
   expect(contentHost()).toBeNull();
 });
 
-it("keeps an interactive iframe inert and untabbable until ready, then enables tabbing", async () => {
+it("keeps an interactive iframe inert and untabbable until verified handshake, and revokes on reload", async () => {
   const html =
-    '<!DOCTYPE html><html><head></head><body><script>console.log("hi")</script><button>Go</button></body></html>';
+    '<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'"></head><body><script>console.log("hi")</script><button>Go</button><script id="ren-visual-bridge">(function(){var T="__TOK__";})();</script></body></html>';
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () => new Response(html, { status: 200, headers: { "content-type": "text/html" } }),
-    ),
+    vi.fn(async (input: RequestInfo | URL) => {
+      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const url = new URL(raw, "https://ren.test");
+      const token = url.searchParams.get("token") ?? "";
+      return new Response(html.replace("__TOK__", token), {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      });
+    }),
   );
   dispose = render(
     () => (
@@ -67,12 +73,35 @@ it("keeps an interactive iframe inert and untabbable until ready, then enables t
     expect(el).not.toBeNull();
     return el!;
   });
+  const src = iframe.getAttribute("src") ?? "";
+  const token =
+    /var T="([^"]+)"/.exec(iframe.getAttribute("srcdoc") ?? "")?.[1] ??
+    new URL(src, "https://ren.test").searchParams.get("token") ??
+    "";
+  expect(token).not.toBe("");
   expect(iframe.tabIndex).toBe(-1);
   expect(iframe.inert).toBe(true);
 
   iframe.dispatchEvent(new Event("load"));
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  expect(iframe.tabIndex).toBe(-1);
+  expect(iframe.inert).toBe(true);
+
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      origin: "null",
+      source: iframe.contentWindow,
+      data: { type: "ren-visual:ready", token },
+    }),
+  );
   await vi.waitFor(() => {
     expect(iframe.tabIndex).toBe(0);
     expect(iframe.inert).toBe(false);
+  });
+
+  iframe.dispatchEvent(new Event("load"));
+  await vi.waitFor(() => {
+    expect(iframe.tabIndex).toBe(-1);
+    expect(iframe.inert).toBe(true);
   });
 });

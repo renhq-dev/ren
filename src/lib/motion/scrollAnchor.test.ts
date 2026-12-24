@@ -405,6 +405,39 @@ describe("scrollAnchor", () => {
       nested.scrollTop = 0;
       h.scrollEl.emit("wheel", { deltaY: -80, target: nested });
       expect(h.anchor.mode()).toBe("reading");
+
+      h.anchor.stick();
+      const shadowHost = {
+        scrollTop: 0,
+        scrollHeight: 300,
+        clientHeight: 300,
+        parentElement: h.scrollEl as unknown as Element,
+        tagName: "DIV",
+      };
+      const shadowScroller = {
+        scrollTop: 120,
+        scrollHeight: 600,
+        clientHeight: 300,
+        tagName: "DIV",
+      };
+      const composedPath = () => [shadowScroller, shadowHost, h.scrollEl];
+      h.scrollEl.emit("keydown", {
+        key: "PageUp",
+        shiftKey: false,
+        target: shadowHost,
+        composedPath,
+      });
+      expect(h.anchor.mode()).toBe("follow");
+      h.scrollEl.emit("wheel", { deltaY: -80, target: shadowHost, composedPath });
+      expect(h.anchor.mode()).toBe("follow");
+      shadowScroller.scrollTop = 0;
+      h.scrollEl.emit("keydown", {
+        key: "PageUp",
+        shiftKey: false,
+        target: shadowHost,
+        composedPath,
+      });
+      expect(h.anchor.mode()).toBe("reading");
     } finally {
       if (prev === undefined)
         delete (globalThis as { getComputedStyle?: unknown }).getComputedStyle;
