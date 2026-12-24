@@ -25,12 +25,8 @@ import { buildThreadNameMap, sameThreadNames } from "../../lib/threads/threads";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { resolveBlockHarnessIds, type TimelineBlock } from "../../lib/timeline/turns";
-import {
-  StepsGroup,
-  type StepSubagentModel,
-  type StepSubagentOpener,
-  type WaitingActions,
-} from "./StepsGroup";
+import { StepsGroup, type StepSubagentModel, type StepSubagentOpener } from "./StepsGroup";
+import { TurnStatusRow, type WaitingActions } from "./StatusRow";
 import { TimelineRow } from "./TimelineRow";
 
 interface TimelineBlocksProps {
@@ -38,12 +34,14 @@ interface TimelineBlocksProps {
   renderedId: string | null;
   cwd: string | null;
   working: boolean;
+  showWorking?: boolean;
   streamingKey: string | null;
   footerHeldKey: string | null;
   footerReservedKey: string | null;
   statusLabel: string | null;
   promptStatus: string | null;
   turnStartMs: number | null;
+  statusArrival?: () => ArrivalMotion | null;
   waitingActivity?: WaitingActivity | null;
   waitingActions?: WaitingActions;
   hydrating: boolean;
@@ -119,98 +117,105 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     resolveBlockHarnessIds(props.blocks, currentThread()?.provider),
   );
 
+  const waitingBackground = createMemo(() => Boolean(props.waitingActivity) && !props.working);
+  const statusStartMs = createMemo(() =>
+    waitingBackground() ? (props.waitingActivity?.startedAtMs ?? null) : props.turnStartMs,
+  );
+
   return (
-    <Keyed each={props.blocks} by={blockKey}>
-      {(block, index) => {
-        const key = untrack(() => blockKey(block()));
-        const isLast = createMemo(() => index() === props.blocks.length - 1);
-        const active = createMemo(() => props.working && isLast());
-        const message = () => {
-          const b = block();
-          return b.kind === "item" ? b : null;
-        };
-        const steps = () => {
-          const b = block();
-          return b.kind === "steps" ? b : null;
-        };
-        const streaming = createMemo(
-          () => props.working && message()?.item.key === props.streamingKey,
-        );
-        const footerHeld = createMemo(() => props.footerHeldKey === block().key);
-        const footerReserved = createMemo(() => props.footerReservedKey === block().key);
-        const statusLabel = createMemo(() => (active() ? props.statusLabel : null));
-        const promptStatus = createMemo(() => (active() ? props.promptStatus : null));
-        const startedAtMs = createMemo(() => (active() ? props.turnStartMs : null));
-        const waiting = createMemo(() =>
-          isLast() && (steps()?.items.length ?? -1) === 0 ? (props.waitingActivity ?? null) : null,
-        );
-        const waitingBackground = createMemo(() => Boolean(waiting()) && !props.working);
-        const holdPosition = (apply: () => void) => props.holdToggle(apply, { isLast: isLast() });
-        const arrival = untrack(() => props.arrivalFor?.(block()) ?? null);
-        const toggle = () => holdPosition(() => stepsGroupOpen.toggle(key));
-        return (
-          <>
-            <Show when={message()}>
-              {(b) => (
-                <TimelineRow
-                  item={b().item}
-                  threadId={renderedId()}
-                  harnessId={rowHarnessIds().get(b().item.key) ?? currentThread()?.provider ?? null}
-                  hostId={hostId()}
-                  holdPosition={holdPosition}
-                  arrival={arrival}
-                  client={rowClient()}
-                  threads={props.threads}
-                  skills={props.skills}
-                  isTurnStart={b().isTurnStart}
-                  isTurnEnd={b().isTurnEnd}
-                  footerHeld={footerHeld()}
-                  footerReserved={footerReserved()}
-                  turnDurationMs={b().turnDurationMs}
-                  streaming={streaming()}
-                  hydrating={props.hydrating}
-                  searchActive={props.isSearchActive(b().item.key)}
-                  rewindModes={props.rewindModes}
-                  rewindBlocked={props.rewindBlocked}
-                  onRewind={props.onRewind}
-                  forkBlocked={forkBlockedReason(props.connState, streaming())}
-                  onFork={props.onFork}
-                  onOpenHarnesses={props.onOpenHarnesses}
-                  onSignInHarness={props.onSignInHarness}
-                  canSignInHarness={props.canSignInHarness}
-                />
-              )}
-            </Show>
-            <Show when={steps()}>
-              {(b) => (
-                <StepsGroup
-                  items={b().items}
-                  toolImages={b().toolImages}
-                  hostId={hostId()}
-                  readFile={rowClient()?.readFile ?? null}
-                  cwd={props.cwd}
-                  threadNames={threadNames()}
-                  prWatches={prWatches()}
-                  subagentOpener={subagentOpener()}
-                  subagentModel={subagentModel()}
-                  open={stepsGroupOpen.isOpen(key)}
-                  arrival={arrival}
-                  active={active() || Boolean(waiting())}
-                  activeStatusLabel={waiting() ? waiting()!.label : statusLabel()}
-                  promptStatus={waiting() ? null : promptStatus()}
-                  startedAtMs={waitingBackground() ? waiting()!.startedAtMs : startedAtMs()}
-                  resetKey={renderedId()}
-                  waiting={waiting()}
-                  waitingBackground={waitingBackground()}
-                  waitingActions={waiting() ? props.waitingActions : undefined}
-                  onToggle={toggle}
-                  holdPosition={holdPosition}
-                />
-              )}
-            </Show>
-          </>
-        );
-      }}
-    </Keyed>
+    <>
+      <Keyed each={props.blocks} by={blockKey}>
+        {(block, index) => {
+          const key = untrack(() => blockKey(block()));
+          const isLast = createMemo(() => index() === props.blocks.length - 1);
+          const message = () => {
+            const b = block();
+            return b.kind === "item" ? b : null;
+          };
+          const steps = () => {
+            const b = block();
+            return b.kind === "steps" ? b : null;
+          };
+          const streaming = createMemo(
+            () => props.working && message()?.item.key === props.streamingKey,
+          );
+          const footerHeld = createMemo(() => props.footerHeldKey === block().key);
+          const footerReserved = createMemo(() => props.footerReservedKey === block().key);
+          const holdPosition = (apply: () => void) =>
+            props.holdToggle(apply, { isLast: isLast() && !props.showWorking });
+          const arrival = untrack(() => props.arrivalFor?.(block()) ?? null);
+          const toggle = () => holdPosition(() => stepsGroupOpen.toggle(key));
+          return (
+            <>
+              <Show when={message()}>
+                {(b) => (
+                  <TimelineRow
+                    item={b().item}
+                    threadId={renderedId()}
+                    harnessId={
+                      rowHarnessIds().get(b().item.key) ?? currentThread()?.provider ?? null
+                    }
+                    hostId={hostId()}
+                    holdPosition={holdPosition}
+                    arrival={arrival}
+                    client={rowClient()}
+                    threads={props.threads}
+                    skills={props.skills}
+                    isTurnStart={b().isTurnStart}
+                    isTurnEnd={b().isTurnEnd}
+                    footerHeld={footerHeld()}
+                    footerReserved={footerReserved()}
+                    turnDurationMs={b().turnDurationMs}
+                    streaming={streaming()}
+                    hydrating={props.hydrating}
+                    searchActive={props.isSearchActive(b().item.key)}
+                    rewindModes={props.rewindModes}
+                    rewindBlocked={props.rewindBlocked}
+                    onRewind={props.onRewind}
+                    forkBlocked={forkBlockedReason(props.connState, streaming())}
+                    onFork={props.onFork}
+                    onOpenHarnesses={props.onOpenHarnesses}
+                    onSignInHarness={props.onSignInHarness}
+                    canSignInHarness={props.canSignInHarness}
+                  />
+                )}
+              </Show>
+              <Show when={steps()}>
+                {(b) => (
+                  <StepsGroup
+                    items={b().items}
+                    toolImages={b().toolImages}
+                    hostId={hostId()}
+                    readFile={rowClient()?.readFile ?? null}
+                    cwd={props.cwd}
+                    threadNames={threadNames()}
+                    prWatches={prWatches()}
+                    subagentOpener={subagentOpener()}
+                    subagentModel={subagentModel()}
+                    open={stepsGroupOpen.isOpen(key)}
+                    arrival={arrival}
+                    paused={Boolean(props.working && props.promptStatus)}
+                    onToggle={toggle}
+                    holdPosition={holdPosition}
+                  />
+                )}
+              </Show>
+            </>
+          );
+        }}
+      </Keyed>
+      <Show when={props.showWorking}>
+        <TurnStatusRow
+          label={props.statusLabel ?? "Working…"}
+          promptStatus={props.working ? props.promptStatus : null}
+          startedAtMs={statusStartMs()}
+          resetKey={renderedId()}
+          waiting={props.waitingActivity ?? null}
+          waitingBackground={waitingBackground()}
+          waitingActions={props.waitingActions}
+          arrival={props.statusArrival?.() ?? null}
+        />
+      </Show>
+    </>
   );
 }

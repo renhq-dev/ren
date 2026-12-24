@@ -65,6 +65,9 @@ export function ToolDetail(props: ToolDetailProps) {
         attachScrollFade(el, { size: SCROLL_FADE_SM });
       }}
       class={styles.detail}
+      tabIndex={0}
+      role="region"
+      aria-label="Step details"
       data-selectable="true"
     >
       <Show when={keyed().length > 0} fallback={<div class={styles.empty}>No details</div>}>

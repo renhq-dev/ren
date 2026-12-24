@@ -1,6 +1,6 @@
 import { firstLine, humanizeName, readMcpTool, readText } from "./daemonTools";
 import { fileBaseName } from "../links";
-import { describeKnownTool, formatHost, INLINE_URL } from "./knownTools";
+import { cleanCommand, describeKnownTool, formatHost, INLINE_URL } from "./knownTools";
 import { ensureEllipsis, truncateText } from "./labelText";
 import { isUuid, type TimelineItem } from "./timeline";
 import { readRecord } from "../records";
@@ -53,12 +53,6 @@ const ACTION_BY_TOOL_NAME = new Map<string, StepAction>([
   ["subagent", "subagent"],
 ]);
 
-function liveCommand(command: string): string {
-  const collapsed = command.replace(/\s+/g, " ").trim();
-  const stripped = collapsed.replace(/^cd\s+\S+\s*&&\s*/i, "");
-  return truncateText(stripped || collapsed, 36);
-}
-
 function describeDetail(item: TimelineItem): ToolDescription {
   const detail = item.detail ?? {};
   const raw = (key: string): string => {
@@ -91,19 +85,26 @@ function describeDetail(item: TimelineItem): ToolDescription {
 
   switch (detail.type) {
     case "shell": {
-      const command = raw("command");
-      const live = command ? ensureEllipsis(`Running ${liveCommand(command)}`) : "Running command…";
-      const proxied = PROXIED_MCP_COMMAND.exec(readText(command));
-      return proxied
-        ? { verbs: ["Used", "Using"], target: proxied[1], targetKind: "text", icon: "mcp", live }
-        : {
-            verbs: ["Ran", "Running"],
-            target: firstLine(readText(command)),
-            targetKind: "code",
-            icon: "terminal",
-            action: "command",
-            live,
-          };
+      const command = readText(detail.command);
+      const proxied = PROXIED_MCP_COMMAND.exec(command);
+      if (proxied) {
+        return {
+          verbs: ["Used", "Using"],
+          target: proxied[1],
+          targetKind: "text",
+          icon: "mcp",
+          live: ensureEllipsis(`Running ${truncateText(command, 36)}`),
+        };
+      }
+      const cleaned = firstLine(cleanCommand(command));
+      return {
+        verbs: ["Ran", "Running"],
+        target: cleaned,
+        targetKind: "code",
+        icon: "terminal",
+        action: "command",
+        live: cleaned ? ensureEllipsis(`Running ${truncateText(cleaned, 36)}`) : "Running command…",
+      };
     }
     case "edit":
       return file(["Edited", "Editing"], "edit");

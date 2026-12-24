@@ -97,7 +97,7 @@ import { LeftSidebar } from "./components/sidebar/LeftSidebar";
 import { PaneResizer } from "./components/sidebar/PaneResizer";
 import { AppOverlays } from "./components/AppOverlays";
 import { Timeline, type TimelineHandle } from "./components/timeline/Timeline";
-import type { WaitingActions } from "./components/timeline/StepsGroup";
+import type { WaitingActions } from "./components/timeline/StatusRow";
 import { createOutOfQuotaTail } from "./components/timeline/OutOfQuotaTail";
 import { Composer, type ComposerHandle } from "./components/composer/Composer";
 import type { ComposerStageAnchor } from "./lib/composer/composerStage";

@@ -61,7 +61,6 @@ import {
   reconcileTimelineBlocks,
   resolveWorkingSlotState,
   sameTurnFooterState,
-  trailingStatusBlockKey,
   type TimelineBlock,
 } from "../../lib/timeline/turns";
 import { Button } from "../ui/Button";
@@ -76,7 +75,7 @@ import {
 } from "../ui/States";
 import { RewindDialog, type RewindTarget } from "./RewindDialog";
 import { LinkPreview } from "../ui/LinkPreview";
-import type { WaitingActions } from "./StepsGroup";
+import type { WaitingActions } from "./StatusRow";
 import { TimelineBlocks } from "./TimelineBlocks";
 import { TimelineSearchBar } from "./TimelineSearchBar";
 import { createTimelineSearchView } from "./timelineSearchView";
@@ -341,7 +340,6 @@ export function Timeline(props: TimelineProps) {
     turnCompletions: session.turnCompletions,
     isStarting: (threadId) => Boolean(props.optimistic?.isStarting(threadId)),
     displayedItems,
-    blocks,
     columnVisible,
     threadNames,
   });
@@ -364,30 +362,9 @@ export function Timeline(props: TimelineProps) {
     }
   });
 
-  const workingStatusBlock = createMemo<TimelineBlock | null>((prev) => {
-    if (!showWorking()) return null;
-    if (working() && activity.lastBlockIsSteps()) return null;
-    const key = trailingStatusBlockKey(blocks());
-    if (prev && prev.kind === "steps" && prev.key === key && prev.items.length === 0) {
-      return prev;
-    }
-    return { kind: "steps", key, items: [] };
-  }, null);
-
-  const renderedBlocks = createMemo<readonly TimelineBlock[]>(() => {
-    const base = blocks();
-    const statusBlock = workingStatusBlock();
-    return statusBlock ? [...base, statusBlock] : base;
-  });
-
-  const activeStatusLabel = () =>
-    activity.statusLabel() ?? (activity.replyHandoff() ? activity.rowLabel() : null);
-
   const liveStatusAnnouncement = () => {
-    if (!columnVisible()) return "";
-    const raw = activity.tailWaiting()?.label ?? (working() ? activeStatusLabel() : null);
-    if (!raw) return "";
-    return raw === "Thinking…" ? "Working…" : raw;
+    if (!columnVisible() || !showWorking()) return "";
+    return activity.rowLabel();
   };
 
   const footerHold = createTurnFooterHold();
@@ -433,20 +410,20 @@ export function Timeline(props: TimelineProps) {
       handoffThreadId = null;
     }
   });
-  const arrivalFor = (block: TimelineBlock) => {
-    if (block.kind === "steps" && block.items.length === 0) {
-      if (
-        handoff() ||
-        (handoffThreadId !== null && handoffThreadId === renderedThreadId()) ||
-        switching() ||
-        session.hydratingSnapshot() ||
-        activity.replyHandoff() ||
-        shownThreadId !== renderedThreadId()
-      ) {
-        return null;
-      }
-      return "materialize";
+  const statusArrival = () => {
+    if (
+      handoff() ||
+      (handoffThreadId !== null && handoffThreadId === renderedThreadId()) ||
+      switching() ||
+      session.hydratingSnapshot() ||
+      activity.replyHandoff() ||
+      shownThreadId !== renderedThreadId()
+    ) {
+      return null;
     }
+    return "materialize" as const;
+  };
+  const arrivalFor = (block: TimelineBlock) => {
     const motion = viewport.arrivalFor(block);
     return motion === "lift" && handoff() ? "handoff" : motion;
   };
@@ -736,16 +713,18 @@ export function Timeline(props: TimelineProps) {
           </Show>
 
           <TimelineBlocks
-            blocks={renderedBlocks()}
+            blocks={blocks()}
             renderedId={renderedThreadId()}
             cwd={renderedCwd()}
             working={working()}
+            showWorking={showWorking()}
             streamingKey={activity.streamingKey()}
             footerHeldKey={turnFooter().held}
             footerReservedKey={turnFooter().reserved}
-            statusLabel={activeStatusLabel()}
+            statusLabel={activity.rowLabel()}
             promptStatus={activity.promptStatus()}
             turnStartMs={activity.turnStartMs()}
+            statusArrival={statusArrival}
             waitingActivity={activity.tailWaiting()}
             waitingActions={props.waitingActions}
             hydrating={session.hydratingSnapshot()}

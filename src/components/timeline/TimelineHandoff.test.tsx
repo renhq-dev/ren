@@ -99,7 +99,7 @@ describe("Timeline new-thread handoff", () => {
       host,
     );
     const row = await vi.waitFor(() => {
-      const found = host.querySelector<HTMLElement>("[data-steps-group]");
+      const found = host.querySelector<HTMLElement>("[data-working-status]");
       expect(found?.textContent).toContain("Creating worktree…");
       return found!;
     });
@@ -109,8 +109,8 @@ describe("Timeline new-thread handoff", () => {
     setCreating(false);
     setStatus("running");
     await vi.advanceTimersByTimeAsync(4000);
-    expect(row.textContent).toContain("Working…");
-    expect(host.querySelector("[data-steps-group]")).toBe(row);
+    expect(row.textContent).toContain("Starting…");
+    expect(host.querySelector("[data-working-status]")).toBe(row);
     expect(row.hasAttribute("data-arrive")).toBe(false);
   });
 
@@ -140,7 +140,7 @@ describe("Timeline new-thread handoff", () => {
       host,
     );
     await vi.waitFor(() => {
-      const found = host.querySelector<HTMLElement>("[data-steps-group]");
+      const found = host.querySelector<HTMLElement>("[data-working-status]");
       expect(found?.textContent).toContain("Creating worktree…");
       expect(found?.hasAttribute("data-arrive")).toBe(false);
     });
@@ -149,8 +149,8 @@ describe("Timeline new-thread handoff", () => {
     setCreating(false);
     setStatus("running");
     await vi.advanceTimersByTimeAsync(4000);
-    const found = host.querySelector<HTMLElement>("[data-steps-group]");
-    expect(found?.textContent).toContain("Working…");
+    const found = host.querySelector<HTMLElement>("[data-working-status]");
+    expect(found?.textContent).toContain("Starting…");
     expect(found?.hasAttribute("data-arrive")).toBe(false);
   });
 
@@ -202,7 +202,7 @@ describe("Timeline new-thread handoff", () => {
       host,
     );
     const row = await vi.waitFor(() => {
-      const found = host.querySelector<HTMLElement>("[data-steps-group]");
+      const found = host.querySelector<HTMLElement>("[data-working-status]");
       expect(found?.textContent).toContain("Creating worktree…");
       return found!;
     });
@@ -211,7 +211,7 @@ describe("Timeline new-thread handoff", () => {
     setStatus("idle");
     await Promise.resolve();
     await Promise.resolve();
-    expect(host.querySelector("[data-steps-group]")).toBe(row);
+    expect(host.querySelector("[data-working-status]")).toBe(row);
 
     tail.resolve({
       epoch: "e1",
@@ -240,7 +240,7 @@ describe("Timeline new-thread handoff", () => {
       agent: { status: "idle" },
     });
     await vi.waitFor(() => expect(host.textContent).toContain("Done."));
-    expect(host.querySelector("[data-steps-group]")).toBeNull();
+    expect(host.querySelector("[data-working-status]")).toBeNull();
   });
 
   it("reserves Rewind and Fork slots from pending thread capabilities before the real thread lands in threads", async () => {

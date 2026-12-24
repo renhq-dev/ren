@@ -8,6 +8,8 @@ import styles from "./ElapsedTimer.module.css";
 interface ElapsedClockOptions {
   startedAtMs: () => number | null | undefined;
   resetKey?: () => string | null | undefined;
+  minMs?: number;
+  exitMs?: number;
 }
 
 interface ElapsedClock {
@@ -17,13 +19,14 @@ interface ElapsedClock {
 
 export function createElapsedClock(options: ElapsedClockOptions): ElapsedClock {
   const [nowMs, setNowMs] = createSignal(Date.now());
+  const minMs = options.minMs ?? 0;
   const activeStart = () => {
     const start = options.startedAtMs();
     return typeof start === "number" ? start : null;
   };
   const presence = createPresenceValue(
     activeStart,
-    () => (prefersReducedMotion() ? 0 : STATUS_TIMER_EXIT_MS),
+    () => (prefersReducedMotion() ? 0 : (options.exitMs ?? STATUS_TIMER_EXIT_MS)),
     () => options.resetKey?.(),
   );
 
@@ -37,7 +40,10 @@ export function createElapsedClock(options: ElapsedClockOptions): ElapsedClock {
   return {
     text: () => {
       const start = presence.value();
-      return start === null ? null : formatElapsedSeconds(nowMs() - start);
+      if (start === null) return null;
+      const elapsed = nowMs() - start;
+      if (minMs > 0 && elapsed < minMs) return null;
+      return formatElapsedSeconds(elapsed);
     },
     exiting: () => presence.exiting(),
   };

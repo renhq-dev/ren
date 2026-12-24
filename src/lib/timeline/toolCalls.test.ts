@@ -7,6 +7,9 @@ import {
   describeStepSections,
   reconcileToolSections,
   sameStepSlot,
+  STEP_TIMER_MIN_MS,
+  stepCompletedDurationMs,
+  stepStartMs,
   stripImagePlaceholders,
   sameToolStep,
   stepIconKind,
@@ -176,6 +179,65 @@ describe("describeStep & stepSlot", () => {
         describeStep(call({ type: "shell", command: "pnpm test", output: "ok" })),
       ),
     ).toBe(false);
+  });
+
+  it("computes per-step start and slow completed durations only for commands and subagents >= 5s", () => {
+    const t0 = "2026-12-24T10:00:00.000Z";
+    const t3 = "2026-12-24T10:00:03.000Z";
+    const t14 = "2026-12-24T10:00:14.000Z";
+    const runningCmd = call(
+      { type: "shell", command: "cd /w && pnpm test" },
+      { status: "running", startTimestamp: t0, timestamp: t14 },
+    );
+    expect(stepStartMs(runningCmd)).toBe(Date.parse(t0));
+    expect(stepCompletedDurationMs(runningCmd, "command")).toBeNull();
+    expect(
+      stepCompletedDurationMs(
+        call({ type: "shell", command: "pnpm test" }, { startTimestamp: t0, timestamp: t14 }),
+        "command",
+      ),
+    ).toBe(14_000);
+    expect(
+      stepCompletedDurationMs(
+        call(
+          { type: "shell", command: "pnpm test" },
+          { status: "failed", startTimestamp: t0, timestamp: t14 },
+        ),
+        "command",
+      ),
+    ).toBe(14_000);
+    expect(
+      stepCompletedDurationMs(
+        call({ type: "sub_agent", description: "Audit" }, { startTimestamp: t0, timestamp: t14 }),
+        "subagent",
+      ),
+    ).toBe(14_000);
+    expect(
+      stepCompletedDurationMs(
+        call({ type: "shell", command: "ls" }, { startTimestamp: t0, timestamp: t3 }),
+        "command",
+      ),
+    ).toBeNull();
+    expect(
+      stepCompletedDurationMs(
+        call({ type: "read", filePath: "/w/a.ts" }, { startTimestamp: t0, timestamp: t14 }),
+        "read",
+      ),
+    ).toBeNull();
+    expect(
+      stepCompletedDurationMs(
+        call({ type: "shell", command: "pnpm test" }, { timestamp: t14 }),
+        "command",
+      ),
+    ).toBeNull();
+    expect(STEP_TIMER_MIN_MS).toBe(5_000);
+  });
+
+  it("preserves full unstripped shell command in detailCard heading while stripping clutter in step row", () => {
+    const raw = 'cd "/Users/sam/My Project" && timeout -k 5s 1500 pnpm run test:daemon --all';
+    const item = call({ type: "shell", command: raw });
+    expect(describeStep(item).target).toBe("pnpm run test:daemon --all");
+    expect(describeStepSections(item)).toEqual([{ kind: "heading", text: raw }]);
   });
 });
 

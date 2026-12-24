@@ -1,6 +1,7 @@
 import {
   createEffect,
   createMemo,
+  createSignal,
   lazy,
   on,
   onCleanup,
@@ -8,11 +9,13 @@ import {
   Suspense,
   useContext,
 } from "solid-js";
+import SquareTerminal from "lucide-solid/icons/square-terminal";
 import {
   selectWaitingThreads,
   waitingPopupRole,
   type WaitingTargets,
 } from "../../lib/threads/activeWork";
+import { formatElapsedSeconds } from "../../lib/timeline/turns";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
@@ -82,6 +85,14 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       : [],
   );
   const tasks = createMemo(() => withoutPrWatchWork(waitingWork(), prRows()));
+  const commands = createMemo(() => props.targets.commands ?? []);
+  const [nowMs, setNowMs] = createSignal(Date.now());
+  createEffect(() => {
+    if (commands().length === 0) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    onCleanup(() => window.clearInterval(id));
+  });
   const hasThreads = createMemo(() => threads().length + harness().length > 0);
   const popupRole = createMemo(() =>
     waitingPopupRole({
@@ -106,7 +117,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
 
   createEffect(
     on(
-      [threads, harness, tasks, prRows, popupRole],
+      [threads, harness, tasks, prRows, commands, popupRole],
       () => {
         const frame = requestAnimationFrame(() => {
           const active = document.activeElement;
@@ -171,7 +182,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
               />
             )}
           </Keyed>
-          <Show when={hasThreads() && tasks().length + prRows().length > 0}>
+          <Show when={hasThreads() && tasks().length + prRows().length + commands().length > 0}>
             <div class={rows.divider} role="separator" />
           </Show>
           <BackgroundRows
@@ -187,6 +198,27 @@ export default function WaitingMenu(props: WaitingMenuProps) {
               </Suspense>
             )}
           </Show>
+          <Keyed each={commands()} by={(c) => c.key}>
+            {(cmd) => (
+              <div
+                class={styles.commandRow}
+                role={asMenu() ? "none" : undefined}
+                data-waiting-command=""
+                data-tooltip={cmd().rawCommand}
+                data-tooltip-overflow="true"
+              >
+                <span class={styles.commandIcon} aria-hidden="true">
+                  <SquareTerminal size={14} strokeWidth={1.85} />
+                </span>
+                <span class={styles.commandLabel}>{cmd().command}</span>
+                <Show when={cmd().startedAtMs !== null}>
+                  <span class={styles.commandAge}>
+                    {formatElapsedSeconds(nowMs() - cmd().startedAtMs!)}
+                  </span>
+                </Show>
+              </div>
+            )}
+          </Keyed>
         </div>
       )}
     </Popover>

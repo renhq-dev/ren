@@ -1,9 +1,38 @@
-import { Show, type JSX } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  on,
+  Show,
+  Suspense,
+  untrack,
+  type JSX,
+} from "solid-js";
+import {
+  selectWaitingThreads,
+  waitingPopupRole,
+  type WaitingActivity,
+  type WaitingTargets,
+} from "../../lib/threads/activeWork";
+import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
+import { createPressToggle } from "../../lib/interaction/pressToggle";
+import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { createElapsedClock, ElapsedTimer } from "./ElapsedTimer";
 import { Shimmer } from "../ui/Shimmer";
 import styles from "./StatusRow.module.css";
 import { createSwapLabelTwin, SwapLabel } from "./SwapLabel";
+
+const loadWaitingMenu = () => import("./WaitingMenu");
+const WaitingMenu = lazy(loadWaitingMenu);
+
+export interface WaitingActions {
+  activity: ThreadActivityStore;
+  threadId: string | null;
+  peek: (threadId: string) => void;
+  openSubagent: (subagentId: string, returnFocusEl: HTMLElement | undefined) => void;
+}
 
 interface StatusRowProps {
   label: string;
@@ -89,6 +118,137 @@ export function StatusRow(props: StatusRowProps) {
           <DisclosureChevron down={opensMenu()} open={Boolean(props.expanded)} rest="open" />
         </Show>
       </div>
+    </div>
+  );
+}
+
+interface TurnStatusRowProps {
+  label: string;
+  promptStatus?: string | null;
+  startedAtMs?: number | null;
+  resetKey?: string | null;
+  waiting?: WaitingActivity | null;
+  waitingBackground?: boolean;
+  waitingActions?: WaitingActions;
+  arrival?: ArrivalMotion | null;
+}
+
+export function TurnStatusRow(props: TurnStatusRowProps) {
+  let triggerEl: HTMLElement | undefined;
+  const [arriving, setArriving] = createSignal(untrack(() => props.arrival ?? null));
+  const [menuOpen, setMenuOpen] = createSignal(false);
+  const [menuUsed, setMenuUsed] = createSignal(false);
+  const trigger = createPressToggle(menuOpen);
+  const settle = (e: AnimationEvent) => {
+    if (e.target === e.currentTarget) setArriving(null);
+  };
+
+  const actions = createMemo(() => props.waitingActions);
+  const waitingTarget = createMemo(() =>
+    actions() && !props.promptStatus ? (props.waiting?.target ?? null) : null,
+  );
+  const waitingTargets = createMemo<WaitingTargets | null>(
+    (prev) => props.waiting?.targets ?? prev,
+    null,
+  );
+  const waitingMenuMode = createMemo(() => menuOpen() || waitingTarget()?.kind === "menu");
+  const waitingMenuRole = createMemo<"menu" | "dialog">(() => {
+    const current = menuOpen() ? waitingTargets() : (props.waiting?.targets ?? null);
+    const run = actions();
+    if (!current || !run) return "menu";
+    const threadIds = new Set(current.threadIds);
+    const harnessIds = new Set(current.harnessSubagentIds);
+    const bgIds = new Set(current.bgItemIds);
+    const hasThreads =
+      selectWaitingThreads(run.activity.subagents(), run.activity.waitingPeers(), threadIds)
+        .length > 0 || run.activity.harnessSubagents().some((s) => harnessIds.has(s.id));
+    const tasks = run.activity.bgItems().filter((b) => bgIds.has(b.id));
+    return waitingPopupRole({ hasThreads, tasks, stopError: run.activity.stopError() });
+  });
+  const waitingTooltip = createMemo(() => {
+    const current = waitingTarget();
+    if (!current || current.kind === "menu" || !current.name) return undefined;
+    return `${current.kind === "thread" ? "Peek" : "Open"} ${current.name}`;
+  });
+
+  createEffect(() => {
+    if (!waitingTarget()) setMenuOpen(false);
+  });
+  createEffect(
+    on(
+      () => props.resetKey,
+      () => setMenuOpen(false),
+      { defer: true },
+    ),
+  );
+  createEffect(() => {
+    if (waitingTarget()?.kind === "menu") void loadWaitingMenu();
+  });
+
+  const openWaiting = (e?: MouseEvent) => {
+    const current = waitingTarget();
+    const run = actions();
+    if (!current || !run) return;
+    if (trigger.closes(e) || menuOpen()) {
+      setMenuOpen(false);
+      return;
+    }
+    if (current.kind === "thread") run.peek(current.threadId);
+    else if (current.kind === "harness") run.openSubagent(current.subagentId, triggerEl);
+    else {
+      setMenuUsed(true);
+      setMenuOpen(true);
+    }
+  };
+
+  const label = () =>
+    props.promptStatus ? props.promptStatus : (props.waiting?.label ?? props.label);
+  const tone = () => (props.promptStatus ? "warn" : props.waitingBackground ? "wait" : undefined);
+  const shimmer = () => !props.promptStatus && !props.waitingBackground;
+  const onClick = createMemo<((e?: MouseEvent) => void) | undefined>(() =>
+    waitingTarget() ? openWaiting : undefined,
+  );
+
+  return (
+    <div
+      class={styles.turnRow}
+      data-working-status=""
+      data-arrive={arriving() ?? undefined}
+      onAnimationEnd={settle}
+      onAnimationCancel={settle}
+    >
+      <StatusRow
+        label={label()}
+        running
+        shimmer={shimmer()}
+        tone={tone()}
+        startedAtMs={props.startedAtMs}
+        resetKey={props.resetKey}
+        tooltip={waitingTooltip()}
+        expanded={waitingMenuMode() ? menuOpen() : undefined}
+        haspopup={waitingTarget() ? (waitingMenuMode() ? waitingMenuRole() : "dialog") : undefined}
+        buttonRef={(el) => {
+          triggerEl = el;
+        }}
+        onPointerDown={trigger.press}
+        onClick={onClick()}
+      />
+
+      <Show when={menuUsed() && actions() && waitingTargets()}>
+        {(menuTargets) => (
+          <Suspense>
+            <WaitingMenu
+              open={menuOpen()}
+              anchor={() => triggerEl}
+              targets={menuTargets()}
+              activity={actions()!.activity}
+              threadId={actions()!.threadId}
+              onOpenSubagent={(id, el) => actions()?.openSubagent(id, el)}
+              onClose={() => setMenuOpen(false)}
+            />
+          </Suspense>
+        )}
+      </Show>
     </div>
   );
 }

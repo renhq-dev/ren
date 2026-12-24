@@ -20,7 +20,6 @@ import {
   groupTimelineBlocks,
   isToolRunning,
   reconcileTimelineBlocks,
-  trailingStatusBlockKey,
   type TimelineBlock,
 } from "../timeline/turns";
 
@@ -136,14 +135,6 @@ export function groupSubagentBlocks(
     return known ? { ...block, key: prevStepsKeys.get(known.key)! } : block;
   });
   return reconcileTimelineBlocks(prev, next);
-}
-
-export function appendWorkingBlock(
-  blocks: readonly TimelineBlock[],
-  working: boolean,
-): readonly TimelineBlock[] {
-  if (!working || blocks.at(-1)?.kind === "steps") return blocks;
-  return [...blocks, { kind: "steps", key: trailingStatusBlockKey(blocks), items: [] }];
 }
 
 function describeLoadError(loaded: boolean): string {

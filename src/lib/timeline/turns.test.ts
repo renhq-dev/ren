@@ -29,10 +29,10 @@ import {
   stepsGroupHeader,
   stepsGroupSummary,
   stepsKeyAfter,
+  runningTurnCommands,
   threadMessagePreview,
   THREAD_MESSAGE_INTERACTIVE_SELECTOR,
   trailingAssistantProse,
-  trailingStatusBlockKey,
   type CardClickEventLike,
   type CardClickTarget,
   type CardSelectionLike,
@@ -68,7 +68,6 @@ describe("timeline turn grouping & footer holds", () => {
     expect(blocks[1].key).toBe("steps-after:1");
     expect(blocks[2]).toMatchObject({ isTurnEnd: true });
     expect(stepsKeyAfter(undefined)).toBe("steps-after:start");
-    expect(trailingStatusBlockKey([])).toBe("steps-after:start");
   });
 
   it("keeps chapters/notices between turns, preserves earlier reply isTurnEnd, and preserves block refs on reconcile", () => {
@@ -287,7 +286,7 @@ describe("timeline turn grouping & footer holds", () => {
         tool("2", "running"),
         blocks[2].kind === "item" ? blocks[2].item : tool("3"),
       ]),
-    ).toBe("Thinking…");
+    ).toBe("Starting…");
   });
 });
 
@@ -320,6 +319,7 @@ describe("working status and holds", () => {
     const a = reply("8", "Here it is");
 
     expect(deriveWorkingStatus([u], { threadStatus: "closed" })).toBe("Starting…");
+    expect(deriveWorkingStatus([u])).toBe("Starting…");
     expect(deriveWorkingStatus([u, r])).toBe("Evaluating…");
     expect(deriveWorkingStatus([u, r, todo, doneTool])).toBe("Testing…");
     const agyTodo = toTimelineItem(
@@ -336,7 +336,7 @@ describe("working status and holds", () => {
     expect(deriveWorkingStatus([u, r, agyTodo, doneTool])).toBe("Run tests…");
     expect(deriveWorkingStatus([u, r, compactStart])).toBe("Compacting context…");
     expect(deriveWorkingStatus([u, compactStart, compactDone])).toBe("Thinking…");
-    expect(deriveWorkingStatus([u, compactStart, runningTool])).toBe("Running pnpm test…");
+    expect(deriveWorkingStatus([u, compactStart, runningTool])).toBe("Working…");
     expect(deriveWorkingStatus([u, r, a])).toBe("Thinking…");
     const todoDone = toTimelineItem(
       {
@@ -351,10 +351,28 @@ describe("working status and holds", () => {
 
     expect(isStreamingAssistantProse([u, a], "8")).toBe(true);
     expect(isStreamingAssistantProse([u, a], null)).toBe(false);
-    expect(isStreamingAssistantProse([u, runningTool, a], "8")).toBe(false);
+    expect(isStreamingAssistantProse([u, runningTool, a], "8")).toBe(true);
     expect(isStreamingAssistantProse([u, a, compactStart], "8")).toBe(false);
     expect(isStreamingAssistantProse([u, compactStart, a], "8")).toBe(true);
     expect(isStreamingAssistantProse([u, reply("9", " \n ")], "9")).toBe(false);
+
+    const runningCmd = {
+      ...tool(
+        "cmd1",
+        "running",
+        { type: "shell", command: "cd /w && timeout -k 5s 1500 pnpm run test:daemon --all" },
+        "Bash",
+      ),
+      timestamp: "2026-12-24T10:00:00.000Z",
+    };
+    expect(runningTurnCommands([u, runningCmd, a])).toEqual([
+      {
+        key: runningCmd.key,
+        command: "pnpm run test:daemon --all",
+        rawCommand: "cd /w && timeout -k 5s 1500 pnpm run test:daemon --all",
+        startedAtMs: Date.parse("2026-12-24T10:00:00.000Z"),
+      },
+    ]);
   });
 
   it("uses asymmetric createStatusHold dwell (0ms from generic, 900ms action switch, 4000ms to generic) without delaying null clear", () => {
@@ -494,53 +512,27 @@ describe("labels, headers, and time formatting", () => {
     expect(threadMessagePreview("## Title\n\nBody")).toBe("Title");
   });
 
-  it("handles stepsGroupHeader shimmer, reasoning fallback, warn tone, equality, open gate, and reveal clamp", () => {
+  it("derives truthful stepsGroupHeader solely from items, equality, open gate, and reveal clamp", () => {
     const running = tool("1", "running", { type: "shell", command: "pnpm test" }, "shell");
-    const reasoning = toTimelineItem(
-      { type: "reasoning", text: "**Checking scroll**\nMore" },
-      "r1",
-    );
-    expect(
-      stepsGroupHeader([running], { active: true, activeStatusLabel: "Running pnpm test…" }),
-    ).toEqual({
-      label: "Running pnpm test…",
-      running: true,
-      shimmer: true,
+    const running2 = tool("2", "running", { type: "shell", command: "pnpm lint" }, "shell");
+    const completedRead = tool("3", "completed", { type: "read", filePath: "/w/a.ts" }, "Read");
+    const unknownDone = tool("4", "completed", { type: "unknown", input: {} }, "mcp__linear__get");
+    expect(stepsGroupHeader([running, running2])).toEqual({
+      label: "",
+      runningCount: 2,
     });
-    expect(stepsGroupHeader([reasoning], { active: true })).toEqual({
-      label: "Checking scroll…",
-      running: true,
-      shimmer: true,
+    expect(stepsGroupHeader([completedRead, running])).toEqual({
+      label: "Read a.ts",
+      runningCount: 1,
     });
-    expect(stepsGroupHeader([], { active: true, activeStatusLabel: "Thinking…" })).toEqual({
-      label: "Working…",
-      running: true,
-      shimmer: true,
+    expect(stepsGroupHeader([unknownDone, running])).toEqual({
+      label: "1 tool call",
+      runningCount: 1,
     });
-    expect(
-      stepsGroupHeader([running], {
-        active: true,
-        activeStatusLabel: "Running pnpm test…",
-        promptStatus: "Waiting for approval…",
-      }),
-    ).toEqual({ label: "Waiting for approval…", running: true, shimmer: false, tone: "warn" });
-    expect(
-      stepsGroupHeader([tool("1", "completed")], {
-        active: false,
-        promptStatus: "Waiting for approval…",
-      }),
-    ).toMatchObject({ running: false, shimmer: false });
-    expect(
-      stepsGroupHeader([], {
-        active: true,
-        activeStatusLabel: "Watching #482…",
-        waitingBackground: true,
-      }),
-    ).toEqual({ label: "Watching #482…", running: true, shimmer: false, tone: "wait" });
     expect(
       sameStepsGroupHeader(
-        { label: "Working", running: true, shimmer: false },
-        { label: "Working", running: true, shimmer: false, tone: "warn" },
+        { label: "Read a.ts", runningCount: 1 },
+        { label: "Read a.ts", runningCount: 0 },
       ),
     ).toBe(false);
     expect([
@@ -551,7 +543,6 @@ describe("labels, headers, and time formatting", () => {
     expect(computeStepRevealDelta({ btnTop: 18, rowBottom: 460, listHeight: 320 })).toBe(18);
     expect(computeStepRevealDelta({ btnTop: 40, rowBottom: 180, listHeight: 320 })).toBe(0);
     expect(computeStepRevealDelta({ btnTop: -12, rowBottom: 240, listHeight: 320 })).toBe(-12);
-    expect(stepsGroupSummary([running], false)).toEqual({ label: "1 tool call", running: false });
   });
 
   describe("finished steps summary", () => {
@@ -570,11 +561,11 @@ describe("labels, headers, and time formatting", () => {
       expect(stepsGroupSummary([edit("1", "/w/src/coalescer.ts", plusTwoMinusOne)])).toEqual({
         label: "Edited coalescer.ts",
         diff: { added: 2, removed: 1, suffix: "" },
-        running: false,
+        runningCount: 0,
       });
       expect(stepsGroupSummary([edit("1", "/w/src/coalescer.ts")])).toEqual({
         label: "Edited coalescer.ts",
-        running: false,
+        runningCount: 0,
       });
       expect(stepsGroupSummary([edit("1", "")]).label).toBe("Edited 1 file");
     });
@@ -613,7 +604,7 @@ describe("labels, headers, and time formatting", () => {
       expect(stepsGroupSummary([edit("1", "alpha.txt", multiPatch)])).toEqual({
         label: "Edited 3 files",
         diff: { added: 2, removed: 2, suffix: "" },
-        running: false,
+        runningCount: 0,
       });
       const plainMulti = [
         "--- a/first.ts",
@@ -630,7 +621,7 @@ describe("labels, headers, and time formatting", () => {
       expect(stepsGroupSummary([edit("2", "first.ts", plainMulti)])).toEqual({
         label: "Edited 2 files",
         diff: { added: 2, removed: 2, suffix: "" },
-        running: false,
+        runningCount: 0,
       });
     });
 
@@ -694,7 +685,7 @@ describe("labels, headers, and time formatting", () => {
         ],
       ],
     ])("summarizes %s", (label, items) => {
-      expect(stepsGroupSummary(items)).toEqual({ label, running: false });
+      expect(stepsGroupSummary(items)).toEqual({ label, runningCount: 0 });
     });
 
     it("falls back to counts for thoughts and tools it doesn't know", () => {
@@ -710,20 +701,20 @@ describe("labels, headers, and time formatting", () => {
       expect(stepsGroupSummary([unknown, unknown, thought("2")]).label).toBe("2 tools, 1 thought");
     });
 
-    it("compares diff counts and leaves the live header alone", () => {
+    it("compares diff counts and combines completed summary with running count", () => {
       const items = [edit("1", "/w/a.ts", plusTwoMinusOne), run("2", "pnpm test")];
-      const header = stepsGroupHeader(items, { active: false });
-      expect(sameStepsGroupHeader(header, stepsGroupHeader(items, { active: false }))).toBe(true);
+      const header = stepsGroupHeader(items);
+      expect(sameStepsGroupHeader(header, stepsGroupHeader(items))).toBe(true);
       for (const change of [{ added: 9 }, { removed: 9 }, { suffix: "" }]) {
         expect(
           sameStepsGroupHeader(header, { ...header, diff: { ...header.diff!, ...change } }),
         ).toBe(false);
       }
       expect(sameStepsGroupHeader(header, { ...header, diff: undefined })).toBe(false);
-      expect(stepsGroupHeader(items, { active: true })).toEqual({
-        label: "Working…",
-        running: true,
-        shimmer: true,
+      expect(stepsGroupHeader([...items, run("3", "pnpm run test:daemon", "running")])).toEqual({
+        label: "Edited a.ts",
+        diff: { added: 2, removed: 1, suffix: ", ran tests" },
+        runningCount: 1,
       });
     });
   });

@@ -1,3 +1,18 @@
+.turnRow {
+  margin-bottom: var(--space-2);
+  contain: layout style;
+}
+
+.turnRow[data-arrive="materialize"] {
+  animation: turnRowMaterialize var(--dur-popover) var(--ease-out) backwards;
+}
+
+@keyframes turnRowMaterialize {
+  from {
+    opacity: 0;
+  }
+}
+
 .row {
   display: flex;
   align-items: center;

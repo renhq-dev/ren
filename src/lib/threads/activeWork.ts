@@ -5,10 +5,18 @@ import type { HarnessSubagentInfo, HarnessSubagentUpdate } from "../daemon/daemo
 import type { SidebarNode } from "../sidebar/sidebar";
 import { ensureEllipsis, truncateText } from "../timeline/turns";
 
+export interface RunningTurnCommand {
+  key: string;
+  command: string;
+  rawCommand: string;
+  startedAtMs: number | null;
+}
+
 export interface WaitingTargets {
   threadIds: readonly string[];
   harnessSubagentIds: readonly string[];
   bgItemIds: readonly string[];
+  commands?: readonly RunningTurnCommand[];
 }
 
 type SingleWaitingTarget =
@@ -214,8 +222,52 @@ function resolveWaitingTarget(
 
 export function hasWaitingWork(activity: WaitingActivity | null | undefined): boolean {
   if (!activity) return false;
-  const { threadIds, harnessSubagentIds, bgItemIds } = activity.targets;
-  return threadIds.length + harnessSubagentIds.length + bgItemIds.length > 0;
+  const { threadIds, harnessSubagentIds, bgItemIds, commands } = activity.targets;
+  return (
+    threadIds.length + harnessSubagentIds.length + bgItemIds.length + (commands?.length ?? 0) > 0
+  );
+}
+
+function appendWaitingCommands(label: string, commandCount: number): string {
+  const cmdPart = `${commandCount} ${commandCount === 1 ? "command" : "commands"}`;
+  const base = label.replace(/…$/, "");
+  if (base.startsWith("Waiting on ")) {
+    const body = base.slice("Waiting on ".length);
+    const commaAnd = body.lastIndexOf(", and ");
+    if (commaAnd !== -1) {
+      return `Waiting on ${body.slice(0, commaAnd)}, ${body.slice(commaAnd + ", and ".length)}, and ${cmdPart}…`;
+    }
+    const bareAnd = body.lastIndexOf(" and ");
+    if (bareAnd !== -1) {
+      return `Waiting on ${body.slice(0, bareAnd)}, ${body.slice(bareAnd + " and ".length)}, and ${cmdPart}…`;
+    }
+    return `Waiting on ${body} and ${cmdPart}…`;
+  }
+  if (base.startsWith("Watching ")) {
+    return `Waiting on ${base.slice("Watching ".length)} and ${cmdPart}…`;
+  }
+  return `Waiting on ${cmdPart}…`;
+}
+
+export function withRunningCommands(
+  activity: WaitingActivity | null,
+  commands: readonly RunningTurnCommand[],
+): WaitingActivity | null {
+  if (!activity || !hasWaitingWork(activity) || commands.length === 0) return activity;
+  const commandStarts = commands
+    .map((cmd) => cmd.startedAtMs)
+    .filter((ms): ms is number => typeof ms === "number" && Number.isFinite(ms));
+  const earliestCommand = commandStarts.length > 0 ? Math.min(...commandStarts) : null;
+  const startedAtMs =
+    activity.startedAtMs !== null && earliestCommand !== null
+      ? Math.min(activity.startedAtMs, earliestCommand)
+      : (activity.startedAtMs ?? earliestCommand);
+  return {
+    label: appendWaitingCommands(activity.label, commands.length),
+    startedAtMs,
+    targets: { ...activity.targets, commands },
+    target: { kind: "menu" },
+  };
 }
 
 export function resolveWaitingActivity(

@@ -34,6 +34,7 @@ import {
   promptRequest,
   queueItems,
   senderThread,
+  singleStepItems,
   stepItems,
   stepSwapItems,
   SWITCH_CATALOG,
@@ -51,32 +52,6 @@ import { Caption, Section, Specimen, useCopy, WidthFrame } from "./Specimen";
 import s from "./Specimen.module.css";
 import styles from "./TimelineSection.module.css";
 
-const LIVE_STATUS_STATES = [
-  { id: "thinking", label: "Thinking", status: "Thinking…", prompt: null, running: true },
-  {
-    id: "reading",
-    label: "Reading",
-    status: "Reading StatusRow.tsx…",
-    prompt: null,
-    running: true,
-  },
-  {
-    id: "editing",
-    label: "Editing",
-    status: "Editing StepsGroup.module.css…",
-    prompt: null,
-    running: true,
-  },
-  {
-    id: "waiting",
-    label: "Waiting",
-    status: "Running pnpm run check…",
-    prompt: "Waiting for approval…",
-    running: true,
-  },
-  { id: "done", label: "Done", status: null, prompt: null, running: false },
-] as const;
-
 const STEP_SWAP_PHASES: { id: StepSwapPhase; label: string }[] = [
   { id: "started", label: "Started" },
   { id: "running", label: "Running" },
@@ -84,7 +59,6 @@ const STEP_SWAP_PHASES: { id: StepSwapPhase; label: string }[] = [
 ];
 
 function StepSwaps() {
-  const startedAt = Date.now() - 24_000;
   const [phase, setPhase] = createSignal<StepSwapPhase>("running");
   const [open, setOpen] = createSignal(true);
 
@@ -106,8 +80,6 @@ function StepSwaps() {
         items={stepSwapItems(phase())}
         cwd="/Users/sam/Developer/ren"
         open={open()}
-        active
-        startedAtMs={startedAt}
         onToggle={() => setOpen((v) => !v)}
       />
     </div>
@@ -118,32 +90,29 @@ function LiveActivity() {
   const startedAt = Date.now();
   const liveGroup = createStepsGroupOpenState();
   const [doneOpen, setDoneOpen] = createSignal(false);
-  const [liveStateId, setLiveStateId] =
-    createSignal<(typeof LIVE_STATUS_STATES)[number]["id"]>("reading");
-  const liveState = () =>
-    LIVE_STATUS_STATES.find((s) => s.id === liveStateId()) ?? LIVE_STATUS_STATES[1];
 
   return (
     <div class={s.stack}>
-      <div class={styles.liveControls}>
-        <Tabs
-          variant="rail"
-          size="sm"
-          role="radiogroup"
-          aria-label="Live status phase"
-          items={LIVE_STATUS_STATES.map(({ id, label }) => ({ id, label }))}
-          value={liveStateId()}
-          onChange={(id) => setLiveStateId(id)}
-        />
-      </div>
       <div class={styles.liveGrid}>
         <div class={styles.liveCell}>
-          <Caption>Plain live</Caption>
-          <StatusRow label="Thinking…" running startedAtMs={startedAt - 12_000} />
+          <Caption>Turn starting</Caption>
+          <StatusRow label="Starting…" running startedAtMs={startedAt - 2_000} />
         </div>
         <div class={styles.liveCell}>
-          <Caption>Plain live</Caption>
-          <StatusRow label="Compacting context…" running startedAtMs={startedAt - 4_000} />
+          <Caption>Thinking</Caption>
+          <StatusRow
+            label="Checking timeline replay order…"
+            running
+            startedAtMs={startedAt - 14_000}
+          />
+        </div>
+        <div class={styles.liveCell}>
+          <Caption>Tool active above</Caption>
+          <StatusRow label="Working…" running startedAtMs={startedAt - 102_000} />
+        </div>
+        <div class={styles.liveCell}>
+          <Caption>Unknown start</Caption>
+          <StatusRow label="Working…" running startedAtMs={null} />
         </div>
         <div class={styles.liveCell}>
           <Caption>Needs you</Caption>
@@ -161,10 +130,6 @@ function LiveActivity() {
             items={LIVE_STEP_ITEMS}
             cwd="/Users/sam/Developer/ren"
             open={liveGroup.isOpen("live")}
-            active={liveState().running}
-            activeStatusLabel={liveState().status}
-            promptStatus={liveState().prompt}
-            startedAtMs={liveState().running ? startedAt - 38_000 : null}
             onToggle={() => liveGroup.toggle("live")}
           />
         </div>
@@ -182,9 +147,9 @@ function LiveActivity() {
         <div class={styles.liveCell}>
           <Caption>Opens a menu</Caption>
           <StatusRow
-            label="Waiting on 3 subagents…"
+            label="Waiting on v0224 review and 1 command…"
             running
-            startedAtMs={startedAt - 361_000}
+            startedAtMs={startedAt - 1_037_000}
             expanded={false}
             haspopup="menu"
             onClick={() => {}}
@@ -295,11 +260,14 @@ const SETUP_BANNER = {
 
 export function TimelineSection() {
   const copy = useCopy();
+  const [singleRunningOpen, setSingleRunningOpen] = createSignal(true);
+  const [singleFailedOpen, setSingleFailedOpen] = createSignal(false);
   const [liveFoldedOpen, setLiveFoldedOpen] = createSignal(false);
   const [liveStepsOpen, setLiveStepsOpen] = createSignal(true);
   const [waitingStepsOpen, setWaitingStepsOpen] = createSignal(false);
   const [settledStepsOpen, setSettledStepsOpen] = createSignal(true);
   const [answered, setAnswered] = createSignal(false);
+  const singleSteps = singleStepItems();
   let previewRoot: HTMLDivElement | undefined;
 
   const markdown = () => copy(MARKDOWN_SAMPLE, STRESS_MARKDOWN);
@@ -369,11 +337,19 @@ export function TimelineSection() {
   const steps = createMemo(() =>
     stepItems(copy("src/styles/tokens.css", STRESS_PATH.replace("~/Developer/ren/", ""))),
   );
-  const settledSteps = createMemo(() =>
-    steps().map((it) =>
-      it.type === "tool_call" && it.status === "running" ? { ...it, status: "completed" } : it,
-    ),
-  );
+  const settledSteps = createMemo(() => {
+    const now = Date.now();
+    return steps().map((it) =>
+      it.type === "tool_call" && it.status === "running"
+        ? {
+            ...it,
+            status: "completed",
+            startTimestamp: new Date(now - 24_000).toISOString(),
+            timestamp: new Date(now - 10_000).toISOString(),
+          }
+        : it,
+    );
+  });
   const [queueStart, setQueueStart] = createSignal(0);
   const [queueCount, setQueueCount] = createSignal(3);
   const [queueRounds, setQueueRounds] = createSignal<readonly number[]>([0, 0, 0, 0]);
@@ -517,12 +493,30 @@ export function TimelineSection() {
       <Specimen
         title="Steps"
         source="StepsGroup.tsx"
-        note="Every group starts closed in every phase: while work runs, one shimmering line names the live activity beside the timer, turning calm --warn ink while an approval or answer is pending, and when work ends it settles to one quiet summary line at the same height, so nothing below it moves. A click opens the group and it stays open through the turn end and after, and a closed group stays closed. An opened list always uses the same scrollable height (min(320px, calc(var(--vv-height, 100dvh) * 0.45))) whether running or settled so nothing reflows at turn end, anchored to the latest step under a header that sweeps in phase with each running row, painting --edge-fade-surface edge fades over clipped steps except the bottom edge while following, because a borderless list has no frame to clip against. Toggling flips cleanly between open and closed, while rows keep fit-content ink hover with a trailing chevron (full-width 32px rows on phones), inline results beside basename-first paths, and full paths inside expanded details. A verb or target that changes in place crossfades while its width glides, and a late target or result fades in."
+        note="Step groups describe only their own items and never display the turn clock. A single-step block renders directly as a flat top-level expandable row at prose size with its Lucide icon and opens its detail card directly. Multi-step groups show their factual completed summary plus a shimmering running count while any step inside is still running, and running steps tick their own elapsed timer once past 5s while slow finished commands keep theirs."
         wide
       >
         <WidthFrame>
           <div class={`${styles.column} ${s.stack}`}>
             <StepSwaps />
+            <div class={s.stack}>
+              <Caption>Single running step</Caption>
+              <StepsGroup
+                items={singleSteps.running}
+                cwd="/Users/sam/Developer/ren"
+                open={singleRunningOpen()}
+                onToggle={() => setSingleRunningOpen((v) => !v)}
+              />
+            </div>
+            <div class={s.stack}>
+              <Caption>Single failed slow command</Caption>
+              <StepsGroup
+                items={singleSteps.failed}
+                cwd="/Users/sam/Developer/ren"
+                open={singleFailedOpen()}
+                onToggle={() => setSingleFailedOpen((v) => !v)}
+              />
+            </div>
             <div class={s.stack}>
               <Caption>Live folded</Caption>
               <StepsGroup
@@ -530,12 +524,6 @@ export function TimelineSection() {
                 cwd="/Users/sam/Developer/ren"
                 threadNames={threadNames()}
                 open={liveFoldedOpen()}
-                active
-                activeStatusLabel={copy(
-                  "Searching tokens.css…",
-                  "Running pnpm exec vitest run src/lib/turns.test.ts --reporter verbose…",
-                )}
-                startedAtMs={Date.now() - 24_000}
                 onToggle={() => setLiveFoldedOpen((v) => !v)}
               />
             </div>
@@ -546,25 +534,17 @@ export function TimelineSection() {
                 cwd="/Users/sam/Developer/ren"
                 threadNames={threadNames()}
                 open={liveStepsOpen()}
-                active
-                activeStatusLabel={copy(
-                  "Searching tokens.css…",
-                  "Running pnpm exec vitest run src/lib/turns.test.ts --reporter verbose…",
-                )}
-                startedAtMs={Date.now() - 24_000}
                 onToggle={() => setLiveStepsOpen((v) => !v)}
               />
             </div>
             <div class={s.stack}>
-              <Caption>Waiting for approval</Caption>
+              <Caption>Paused for approval</Caption>
               <StepsGroup
                 items={steps()}
                 cwd="/Users/sam/Developer/ren"
                 threadNames={threadNames()}
                 open={waitingStepsOpen()}
-                active
-                promptStatus="Waiting for approval…"
-                startedAtMs={Date.now() - 41_000}
+                paused
                 onToggle={() => setWaitingStepsOpen((v) => !v)}
               />
             </div>
@@ -585,7 +565,7 @@ export function TimelineSection() {
       <Specimen
         title="Live activity"
         source="StatusRow.tsx LiveDot.tsx"
-        note="Status rows sit flush at x = 0 with no leading dot or hover pill box so standalone waits, running step groups, finished headers, and assistant prose align with zero shift. Collapsible headers reveal a trailing chevron on hover, focus, expansion, or touch, shimmering whenever the thread is computing, open, collapsed, or standalone, and resting in calm --warn ink with no shimmer while it waits for your approval or answer. The label rests at --text-secondary and its timer at --text-muted 6px after it, and one eased 1.6s highlight with a 392px repeat sweeps both as one unit, the header and every running step row on one vertical line, as a masked bright copy that moves on transform alone."
+        note="The bottom turn working row owns the 26px footer slot at prose size and swaps into the turn footer with zero layout shift when a turn ends. It displays only turn-level status and the turn clock (omitting the clock when no valid turn start is known), turns calm --warn ink with no shimmer when waiting for approval, and opens a menu when waiting on parallel subagents or commands."
         wide
       >
         <LiveActivity />

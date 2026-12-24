@@ -70,6 +70,7 @@ export interface TimelineItem {
   seqStart?: number;
   seqEnd?: number;
   timestamp?: string;
+  startTimestamp?: string;
   text?: string;
   name?: string;
   status?: string;
@@ -661,6 +662,12 @@ export function mergeTimelineItem(
       ) {
         replacement = { ...incoming, detail: existing.detail };
       }
+      if (existing.type === "tool_call") {
+        const startTimestamp = existing.startTimestamp ?? existing.timestamp;
+        if (startTimestamp && startTimestamp !== replacement.startTimestamp) {
+          replacement = { ...replacement, startTimestamp };
+        }
+      }
       if (existing.type === "tool_call" && sameTimelineEpoch(existing.epoch, incoming.epoch)) {
         const seqStart = minSeq(existing.seqStart, incoming.seqStart);
         const seqEnd = maxSeq(
@@ -738,6 +745,7 @@ function sameItemContent(a: TimelineItem, b: TimelineItem): boolean {
     a.status === b.status &&
     a.name === b.name &&
     a.timestamp === b.timestamp &&
+    a.startTimestamp === b.startTimestamp &&
     a.activeTodo === b.activeTodo &&
     a.level === b.level &&
     a.preTokens === b.preTokens &&
@@ -794,11 +802,24 @@ export function reconcileTimelineItems(
     const byKey = prevByKey.get(item.key);
     if (byKey && !usedItems.has(byKey) && byKey.type === item.type) {
       usedItems.add(byKey);
-      if (sameItemContent(byKey, item) && !usedKeys.has(byKey.key)) {
+      const carriedStart =
+        item.startTimestamp ??
+        (byKey.type === "tool_call" && sameTimelineEpoch(byKey.epoch, item.epoch)
+          ? (byKey.startTimestamp ??
+            (isToolRunning(byKey.status) &&
+            (!isToolRunning(item.status) || item.timestamp !== byKey.timestamp)
+              ? byKey.timestamp
+              : undefined))
+          : undefined);
+      const merged =
+        carriedStart && carriedStart !== item.startTimestamp
+          ? { ...item, startTimestamp: carriedStart }
+          : item;
+      if (sameItemContent(byKey, merged) && !usedKeys.has(byKey.key)) {
         usedKeys.add(byKey.key);
         return byKey;
       }
-      return ensureUniqueKey(item, index);
+      return ensureUniqueKey(merged, index);
     }
 
     const sig = itemFallbackSignature(item);

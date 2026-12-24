@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { hasWaitingWork, type WaitingActivity } from "../threads/activeWork";
+import { hasWaitingWork, withRunningCommands, type WaitingActivity } from "../threads/activeWork";
 import { prefersReducedMotion } from "../motion/gestures";
 import { REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
 import { isTurnActive } from "../threads/threadActions";
@@ -8,9 +8,9 @@ import type { TimelineItem } from "./timeline";
 import {
   createStatusHold,
   deriveWorkingStatus,
+  hasLoadingCompactionInTurn,
   isStreamingAssistantProse,
-  trailingAssistantProse,
-  type TimelineBlock,
+  runningTurnCommands,
 } from "./turns";
 
 interface TimelineActivityOptions {
@@ -31,7 +31,6 @@ interface TimelineActivityOptions {
   turnCompletions?: () => number;
   isStarting: (threadId: string) => boolean;
   displayedItems: () => readonly TimelineItem[];
-  blocks: () => readonly TimelineBlock[];
   columnVisible: () => boolean;
   threadNames?: () => ReadonlyMap<string, string>;
 }
@@ -92,7 +91,6 @@ export function resolveTurnStartMs(input: {
   serverStartedAt: string | null | undefined;
   ignoreServerStartedAt?: string | null;
   liveTs: number | null;
-  fallbackMs: number | null;
 }): number | null {
   if (input.startupOriginMs !== null) return input.startupOriginMs;
   const effectiveServer =
@@ -105,12 +103,11 @@ export function resolveTurnStartMs(input: {
     if (liveTs !== null && serverTs < liveTs - SERVER_CLOCK_SKEW_MS) return liveTs;
     return serverTs;
   }
-  return liveTs ?? input.fallbackMs;
+  return liveTs ?? null;
 }
 
 export function createTimelineActivity(options: TimelineActivityOptions) {
   const { isActiveView } = options;
-  const [fallbackStartMs, setFallbackStartMs] = createSignal<number | null>(null);
   const [startupOrigin, setStartupOrigin] = createSignal<StartupOrigin | null>(null);
   const [staleServerStartedAt, setStaleServerStartedAt] = createSignal<string | null>(null);
   let prevServerStartedAt: string | null = untrack(options.turnStartedAt) ?? null;
@@ -133,17 +130,6 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
   const working = held(isWorking, false);
   const streamingKey = held(options.streamingItemKey, null);
   const waiting = held(() => options.waitingActivity() ?? null, null);
-
-  createEffect(on(options.clockResets, () => setFallbackStartMs(null), { defer: true }));
-
-  createEffect(() => {
-    if (!isWorking()) {
-      setFallbackStartMs(null);
-      return;
-    }
-    if (!isActiveView() || fallbackStartMs() !== null) return;
-    setFallbackStartMs(lastUserTimestamp(options.displayedItems()) ?? Date.now());
-  });
 
   createEffect(on(options.renderedThreadId, () => setStartupOrigin(null), { defer: true }));
   createEffect(
@@ -186,7 +172,6 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
         serverStartedAt: options.turnStartedAt(),
         ignoreServerStartedAt: staleServerStartedAt(),
         liveTs: options.liveTurnStartMs(),
-        fallbackMs: fallbackStartMs(),
       }),
     null,
   );
@@ -219,14 +204,17 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     false,
   );
 
-  const replyWaiting = held<boolean>(
-    () =>
-      isWorking() &&
-      !options.creatingStatus() &&
-      trailingAssistantProse(options.displayedItems()) !== null &&
-      !replyStreaming(),
+  const runningCommands = held(
+    () => (isWorking() ? runningTurnCommands(options.displayedItems()) : []),
+    [],
+  );
+
+  const compacting = held(
+    () => isWorking() && hasLoadingCompactionInTurn(options.displayedItems()),
     false,
   );
+
+  const creatingLabel = held(() => options.creatingStatus() ?? null, null);
 
   const workingStatus = held<string | null>(() => {
     if (!isWorking()) return null;
@@ -255,16 +243,9 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
 
   const statusLabel = () => promptStatus() ?? heldWorkingStatus() ?? workingStatus();
 
-  const lastBlockIsSteps = () => {
-    const list = options.blocks();
-    return list.length > 0 && list[list.length - 1].kind === "steps";
-  };
-
   const rowBeforeProse = createMemo<boolean>(
     (prev) =>
-      streamingProse()
-        ? prev
-        : options.columnVisible() && (working() ? !lastBlockIsSteps() : Boolean(waiting())),
+      streamingProse() ? prev : options.columnVisible() && (working() || Boolean(waiting())),
     false,
   );
   let handedKey: string | null = null;
@@ -302,23 +283,32 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     const hold = handoffHold().hold;
     return hold !== null && hold !== releasedHold();
   };
-  const lastStatusLabel = createMemo<string | null>((prev) => statusLabel() ?? prev, null);
 
   const showWorking = () =>
     options.columnVisible() &&
     (working()
-      ? !lastBlockIsSteps() && (Boolean(promptStatus()) || !streamingProse() || replyHandoff())
+      ? Boolean(promptStatus()) || !streamingProse() || replyHandoff()
       : Boolean(waiting()));
 
-  const tailWaiting = () => {
+  const tailWaiting = createMemo(() => {
     const current = waiting();
     if (!working()) return current;
-    return replyWaiting() && !promptStatus() && hasWaitingWork(current) ? current : null;
-  };
+    if (promptStatus() || streamingProse() || creatingLabel() || compacting()) return null;
+    if (!hasWaitingWork(current)) return null;
+    return withRunningCommands(current, runningCommands());
+  });
+
+  const lastStatusLabel = createMemo<string | null>(
+    (prev) => tailWaiting()?.label ?? statusLabel() ?? prev,
+    null,
+  );
 
   const rowLabel = () =>
     (working()
-      ? (tailWaiting()?.label ?? statusLabel() ?? (replyHandoff() ? lastStatusLabel() : null))
+      ? (promptStatus() ??
+        tailWaiting()?.label ??
+        statusLabel() ??
+        (replyHandoff() ? lastStatusLabel() : null))
       : waiting()?.label) ?? "Working…";
 
   const statusStartMs = () => (working() ? turnStartMs() : (waiting()?.startedAtMs ?? null));
@@ -331,7 +321,6 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     promptStatus,
     statusLabel,
     statusStartMs,
-    lastBlockIsSteps,
     replyHandoff,
     showWorking,
     rowLabel,

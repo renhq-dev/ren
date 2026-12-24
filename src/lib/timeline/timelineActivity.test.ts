@@ -6,17 +6,9 @@ import { toTimelineItem, type TimelineItem } from "./timeline";
 import { makeToolCall } from "../../test/builders";
 import { REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
 import { createTimelineActivity, nextStartupOrigin, resolveTurnStartMs } from "./timelineActivity";
-import type { TimelineBlock } from "./turns";
 
 const userAt = (key: string, timestamp: string) =>
   toTimelineItem({ type: "user_message", text: "hi" }, key, timestamp);
-const itemBlock = (key: string) =>
-  ({
-    kind: "item",
-    key,
-    item: toTimelineItem({ type: "assistant_message", text: "ok" }, key),
-  }) as TimelineBlock;
-const stepsBlock = (key: string) => ({ kind: "steps", key, items: [] }) as unknown as TimelineBlock;
 const disposers: (() => void)[] = [];
 afterEach(() => {
   while (disposers.length) disposers.pop()!();
@@ -38,7 +30,6 @@ function mount() {
   const [liveStart, setLiveStart] = createSignal<number | null>(null);
   const [turnCompletions, setTurnCompletions] = createSignal(0);
   const [items, setItems] = createSignal<readonly TimelineItem[]>([]);
-  const [blocks, setBlocks] = createSignal<readonly TimelineBlock[]>([]);
   const [threadNames, setThreadNames] = createSignal<ReadonlyMap<string, string>>(new Map());
   let activity!: ReturnType<typeof createTimelineActivity>;
   const shown: boolean[] = [];
@@ -61,7 +52,6 @@ function mount() {
       turnCompletions,
       isStarting: () => false,
       displayedItems: items,
-      blocks,
       columnVisible: () => true,
       threadNames,
     });
@@ -84,7 +74,6 @@ function mount() {
     setLiveStart,
     setTurnCompletions,
     setItems,
-    setBlocks,
     setThreadNames,
   };
 }
@@ -138,7 +127,6 @@ describe("startup timer origin", () => {
         startupOriginMs: 1_000,
         serverStartedAt: new Date(2_400).toISOString(),
         liveTs: 2_500,
-        fallbackMs: 900,
       }),
     ).toBe(1_000);
     expect(
@@ -146,9 +134,15 @@ describe("startup timer origin", () => {
         startupOriginMs: null,
         serverStartedAt: new Date(2_400).toISOString(),
         liveTs: null,
-        fallbackMs: 900,
       }),
     ).toBe(2_400);
+    expect(
+      resolveTurnStartMs({
+        startupOriginMs: null,
+        serverStartedAt: null,
+        liveTs: null,
+      }),
+    ).toBeNull();
   });
 });
 
@@ -190,7 +184,7 @@ describe("createTimelineActivity", () => {
     t.setTurnStartedAt("2026-12-19T05:40:01.000Z");
     expect([t.activity.statusStartMs(), t.activity.statusLabel()]).toEqual([
       Date.parse(sendTs),
-      "Thinking…",
+      "Starting…",
     ]);
     batch(() => {
       t.setTurnCompletions(1);
@@ -201,47 +195,77 @@ describe("createTimelineActivity", () => {
     expect(t.activity.statusStartMs()).toBe(Date.parse("2026-12-19T05:40:05.200Z"));
   });
 
-  it("restarts fallback clock on clockResets and prefers live turn start over lagging server timestamp", () => {
+  it("omits turn clock when no valid turn start exists and prefers live turn start over lagging server timestamp", () => {
     const t = mount();
-    t.setItems([userAt("u1", "2026-12-16T10:00:00.000Z")]);
+    t.setItems([
+      userAt("u1", "2026-12-16T06:00:00.000Z"),
+      toTimelineItem(
+        makeToolCall("am1", {
+          name: "agent_message",
+          agentMessage: { event: "finished", sender: { id: "s1", title: "worker" }, text: "Done" },
+        }),
+        "am1",
+        "2026-12-16T10:00:00.000Z",
+      ),
+    ]);
     t.setStreamBusy(true);
-    t.setItems([userAt("u2", "2026-12-16T11:00:00.000Z")]);
-    expect(t.activity.turnStartMs()).toBe(Date.parse("2026-12-16T10:00:00.000Z"));
-    t.setClockResets(1);
-    expect(t.activity.turnStartMs()).toBe(Date.parse("2026-12-16T11:00:00.000Z"));
+    expect(t.activity.turnStartMs()).toBeNull();
+    expect(t.activity.statusStartMs()).toBeNull();
     const live = Date.parse("2026-12-16T11:00:30.000Z");
     t.setLiveStart(live);
     t.setTurnStartedAt("2026-12-16T11:00:00.000Z");
     expect(t.activity.turnStartMs()).toBe(live);
   });
 
-  it("hides working row behind live steps, shows waiting/prompt/compaction/target names, and swaps prompt status immediately", () => {
+  it("keeps bottom turn row visible above tools as Working…, combines waiting subagent + running command, and swaps prompt status immediately", () => {
     const t = mount();
-    const captainId = "f84e0ba7-38ff-460e-b5e6-c3814fab8bd3";
-    t.setThreadNames(new Map([[captainId, "captain"]]));
-    t.setItems([
-      userAt("u1", "2026-12-16T10:00:00.000Z"),
-      toTimelineItem(
-        makeToolCall("p1", {
-          name: "mcp__ren__send_agent_prompt",
-          status: "running",
-          detail: { type: "unknown", input: { agentId: captainId, prompt: "Ping" }, output: null },
-        }),
-        "p1",
-      ),
-    ]);
+    const cmdStart = "2026-12-16T10:01:00.000Z";
+    const runningCmd = toTimelineItem(
+      makeToolCall("cmd1", {
+        name: "Bash",
+        status: "running",
+        detail: {
+          type: "shell",
+          command: "cd /w && timeout -k 5s 1500 pnpm run test:daemon --all",
+        },
+      }),
+      "cmd1",
+      cmdStart,
+    );
+    const interim = toTimelineItem(
+      { type: "assistant_message", text: "Running both in parallel now." },
+      "a1",
+    );
+    t.setItems([userAt("u1", "2026-12-16T10:00:00.000Z"), runningCmd]);
     t.setThreadStatus("running");
-    t.setBlocks([itemBlock("a"), stepsBlock("s")]);
-    expect([
-      t.activity.lastBlockIsSteps(),
-      t.activity.showWorking(),
-      t.activity.statusLabel(),
-    ]).toEqual([true, false, "Messaging captain…"]);
+    expect([t.activity.showWorking(), t.activity.rowLabel()]).toEqual([true, "Working…"]);
+
+    t.setItems([userAt("u1", "2026-12-16T10:00:00.000Z"), runningCmd, interim]);
+    t.setWaiting({
+      label: "Waiting on v0224 review…",
+      startedAtMs: Date.parse("2026-12-16T10:01:30.000Z"),
+      targets: { threadIds: ["c1"], harnessSubagentIds: [], bgItemIds: [] },
+      target: { kind: "thread" as const, threadId: "c1", name: "v0224 review" },
+    });
+    expect(t.activity.rowLabel()).toBe("Waiting on v0224 review and 1 command…");
+    expect(t.activity.tailWaiting()?.target).toEqual({ kind: "menu" });
+    expect(t.activity.tailWaiting()?.targets.commands).toEqual([
+      {
+        key: runningCmd.key,
+        command: "pnpm run test:daemon --all",
+        rawCommand: "cd /w && timeout -k 5s 1500 pnpm run test:daemon --all",
+        startedAtMs: Date.parse(cmdStart),
+      },
+    ]);
+
     t.setPromptStatus("Waiting for approval…");
-    expect(t.activity.rowLabel()).toBe("Waiting for approval…");
+    expect([t.activity.rowLabel(), t.activity.tailWaiting()]).toEqual([
+      "Waiting for approval…",
+      null,
+    ]);
     t.setThreadStatus("idle");
     t.setWaiting({
-      label: "Waiting on 2 subagents",
+      label: "Waiting on 2 subagents…",
       startedAtMs: 5,
       targets: { threadIds: ["c1", "c2"], harnessSubagentIds: [], bgItemIds: [] },
       target: { kind: "menu" as const },
@@ -251,7 +275,7 @@ describe("createTimelineActivity", () => {
       t.activity.rowLabel(),
       t.activity.statusStartMs(),
       t.activity.promptStatus(),
-    ]).toEqual([true, "Waiting on 2 subagents", 5, null]);
+    ]).toEqual([true, "Waiting on 2 subagents…", 5, null]);
   });
 
   it("hands status row to streaming prose after REPLY_HANDOFF_MS, cancels on thread switch, and restores for compaction/prompts/tools/todos", () => {
@@ -260,14 +284,12 @@ describe("createTimelineActivity", () => {
     const user = userAt("u1", "2026-12-16T10:00:00.000Z");
     const prose = toTimelineItem({ type: "assistant_message", text: "Streaming reply" }, "a1");
     t.setItems([user]);
-    t.setBlocks([itemBlock("u1")]);
     t.setThreadStatus("running");
     t.shown.length = 0;
     batch(() => {
       t.setItems([user, prose]);
       t.setStreamingKey("a1");
     });
-    t.setBlocks([itemBlock("u1"), itemBlock("a1")]);
     expect(t.activity.showWorking()).toBe(true);
     vi.advanceTimersByTime(REPLY_HANDOFF_MS);
     expect(t.shown.filter((v, i) => i === 0 || v !== t.shown[i - 1])).toEqual([true, false]);
@@ -317,7 +339,6 @@ describe("createTimelineActivity", () => {
       },
     };
     t.setThreadStatus("running");
-    t.setBlocks([itemBlock("u1"), itemBlock("a1")]);
     batch(() => {
       t.setItems([user, reply("Investigating")]);
       t.setStreamingKey("a1");

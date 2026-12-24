@@ -175,7 +175,7 @@ describe("Timeline bottom space and node stability", () => {
     expect(isDisabled(fork())).toBe(false);
   });
 
-  it("applies dock clearance, unifies Working… inside StepsGroup, keeps workingSlot 2-state, and updates aria-live without timer", async () => {
+  it("applies dock clearance, renders dedicated bottom TurnStatusRow, keeps workingSlot 2-state, and updates aria-live without timer", async () => {
     const [status, setStatus] = createSignal<RenAgent["status"]>("running");
     const [waiting, setWaiting] = createSignal<WaitingActivity | null>(null);
     const client = makeClient(() => [{ type: "user_message", text: "Hello", messageId: "u1" }]);
@@ -186,15 +186,14 @@ describe("Timeline bottom space and node stability", () => {
     );
     expect(scroll.style.getPropertyValue("--timeline-clearance")).toContain("108px");
     const live = host.querySelector<HTMLElement>("[aria-live='polite']")!;
-    expect(live.closest("[data-steps-group]")).toBeNull();
+    expect(live.closest("[data-working-status]")).toBeNull();
 
     await vi.waitFor(() => {
-      const group = host.querySelector<HTMLElement>("[data-steps-group]");
-      expect(group?.textContent).toContain("Working…");
-      expect(group?.hasAttribute("data-working-status")).toBe(true);
-      expect(group?.hasAttribute("data-arrive")).toBe(false);
+      const turnRow = host.querySelector<HTMLElement>("[data-working-status]");
+      expect(turnRow?.textContent).toContain("Starting…");
+      expect(turnRow?.hasAttribute("data-arrive")).toBe(false);
       expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("idle");
-      expect(live.textContent).toBe("Working…");
+      expect(live.textContent).toBe("Starting…");
     });
 
     vi.useFakeTimers({
@@ -218,7 +217,7 @@ describe("Timeline bottom space and node stability", () => {
       target: { kind: "menu" as const },
     });
     await vi.waitFor(() =>
-      expect(host.querySelector("[data-steps-group]")?.textContent).toContain(
+      expect(host.querySelector("[data-working-status]")?.textContent).toContain(
         "Waiting on 1 subagent…",
       ),
     );
@@ -258,7 +257,7 @@ describe("Timeline bottom space and node stability", () => {
     expect(topInset()).toBe("");
   });
 
-  it("keeps the exact same StepsGroup DOM node across ackSend, server user echo, and first tool call", async () => {
+  it("keeps the exact same TurnStatusRow DOM node across ackSend, server user echo, and first tool call", async () => {
     const optimistic = createOptimisticStore();
     const [status, setStatus] = createSignal<RenAgent["status"]>("idle");
     const client = makeClient(() => [{ type: "user_message", text: "Older", messageId: "u0" }]);
@@ -274,9 +273,11 @@ describe("Timeline bottom space and node stability", () => {
         "user:client-s1",
       ),
     });
-    const group = await vi.waitFor(() => host.querySelector<HTMLElement>("[data-steps-group]")!);
-    const pill = group.querySelector("[class*='pill']")!;
-    const shimmer = group.querySelector("[data-shimmer]")!;
+    const turnRow = await vi.waitFor(() =>
+      host.querySelector<HTMLElement>("[data-working-status]")!,
+    );
+    const pill = turnRow.querySelector("[class*='pill']")!;
+    const shimmer = turnRow.querySelector("[data-shimmer]")!;
 
     optimistic.ackSend("t-1", "client-s1");
     setStatus("running");
@@ -287,12 +288,14 @@ describe("Timeline bottom space and node stability", () => {
       messageId: "client-s1",
     });
     await vi.waitFor(() => expect(optimistic.messagesFor("t-1")).toHaveLength(0));
-    expect(host.querySelector("[data-steps-group]")).toBe(group);
+    expect(host.querySelector("[data-working-status]")).toBe(turnRow);
 
     client.push({ type: "tool_call", callId: "c1", name: "Read", status: "running" });
-    await vi.waitFor(() => expect(group.querySelector("[role='button']")).toBe(pill));
-    expect(host.querySelector("[data-steps-group]")).toBe(group);
-    expect(group.querySelector("[data-shimmer]")).toBe(shimmer);
+    await vi.waitFor(() => expect(host.querySelector("[data-single-step]")).not.toBeNull());
+    expect(host.querySelector("[data-working-status]")).toBe(turnRow);
+    expect(turnRow.querySelector("[class*='pill']")).toBe(pill);
+    expect(turnRow.querySelector("[data-shimmer]")).toBe(shimmer);
+    expect(turnRow.textContent).toContain("Working…");
   });
 
   it("balances workingSlot using real resolveWaitingActivity across ordinary replies, error-tail turn_failed, and running-subagent completion", async () => {
@@ -329,7 +332,7 @@ describe("Timeline bottom space and node stability", () => {
     mount({ client, threadId: () => "t-working", status, waiting });
 
     await vi.waitFor(() => {
-      expect(host.querySelector("[data-working-status]")?.textContent).toContain("Working…");
+      expect(host.querySelector("[data-working-status]")?.textContent).toContain("Starting…");
       expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("idle");
     });
 
@@ -352,7 +355,7 @@ describe("Timeline bottom space and node stability", () => {
     client.push({ type: "error", message: "Command exited 1" });
     setStatus("running");
     await vi.waitFor(() => {
-      expect(host.querySelector("[data-working-status]")?.textContent).toContain("Working…");
+      expect(host.querySelector("[data-working-status]")?.textContent).toContain("Thinking…");
       expect(host.querySelector("[data-slot]")?.getAttribute("data-slot")).toBe("idle");
     });
 

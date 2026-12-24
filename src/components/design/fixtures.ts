@@ -688,11 +688,56 @@ export function stepItems(path: string): TimelineItem[] {
       key: "design-step-search",
       type: "tool_call",
       callId: "s4",
-      name: "Grep",
+      name: "Bash",
       status: "running",
-      detail: { type: "search", query: "radius-composer" },
+      timestamp: new Date(Date.now() - 134_000).toISOString(),
+      detail: {
+        type: "shell",
+        command: "cd /Users/sam/Developer/ren && timeout -k 5s 1500 pnpm run check --all",
+      },
     },
   ];
+}
+
+export function singleStepItems(now = Date.now()): {
+  running: TimelineItem[];
+  failed: TimelineItem[];
+} {
+  return {
+    running: [
+      {
+        key: "design-single-running",
+        type: "tool_call",
+        callId: "single-run",
+        name: "Bash",
+        status: "running",
+        timestamp: new Date(now - 8_000).toISOString(),
+        detail: {
+          type: "shell",
+          command: 'cd /Users/sam/Developer/ren && git commit -m "Sync timeline" && git push',
+          output:
+            "[main 45648b9] Sync timeline v0.22.4\n 10 files changed, 117 insertions(+), 124 deletions(-)\nEnumerating objects: 28, done.",
+        },
+      },
+    ],
+    failed: [
+      {
+        key: "design-single-failed",
+        type: "tool_call",
+        callId: "single-fail",
+        name: "Bash",
+        status: "failed",
+        startTimestamp: new Date(now - 24_000).toISOString(),
+        timestamp: new Date(now - 10_000).toISOString(),
+        detail: {
+          type: "shell",
+          command: "cd /Users/sam/Developer/ren && pnpm vitest run",
+          exitCode: 1,
+          output: "FAIL src/lib/timeline/turns.test.ts",
+        },
+      },
+    ],
+  };
 }
 
 export const LIVE_STEP_ITEMS: TimelineItem[] = [
@@ -733,7 +778,8 @@ export const LIVE_STEP_ITEMS: TimelineItem[] = [
     callId: "l3",
     name: "Bash",
     status: "running",
-    detail: { type: "shell", command: "pnpm run check" },
+    timestamp: new Date(Date.now() - 134_000).toISOString(),
+    detail: { type: "shell", command: "timeout -k 5s 1500 pnpm run check --all" },
   },
 ];
 

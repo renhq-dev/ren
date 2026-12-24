@@ -63,7 +63,10 @@
   margin-bottom: 0;
 }
 
-.column > :not([data-chapter], [data-user-message]):has(+ [data-steps-group]) {
+.column
+  > :not([data-chapter], [data-user-message]):has(
+    + :is([data-steps-group], [data-working-status])
+  ) {
   margin-bottom: var(--turn-attach-gap);
 }
 

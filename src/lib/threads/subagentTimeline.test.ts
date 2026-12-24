@@ -6,7 +6,6 @@ import type {
   RenDaemonClient,
 } from "../daemon/daemon";
 import {
-  appendWorkingBlock,
   createSubagentTimeline,
   createSubagentTimelineLoader,
   groupSubagentBlocks,
@@ -285,19 +284,6 @@ describe("subagentTimeline loader & helpers", () => {
     const b1: TimelineBlock[] = groupSubagentBlocks([], items.slice(1));
     const b2 = groupSubagentBlocks(b1, items);
     expect(b2[1]).toMatchObject({ kind: "steps", key: b1[0].key });
-  });
-
-  it("adds a working row only while no step or reply shows progress, under the key the next steps take", () => {
-    const items = page([user(1), tool(2, "running")]).rows.map((r) => ({
-      ...r.item,
-      key: `k${r.seq}`,
-    })) as SubagentTimelineState["items"];
-    const prompt = groupSubagentBlocks([], items.slice(0, 1));
-    const withSteps = groupSubagentBlocks(prompt, items);
-    const waiting = appendWorkingBlock(prompt, true);
-    expect(waiting.at(-1)).toEqual({ kind: "steps", key: withSteps[1].key, items: [] });
-    expect(appendWorkingBlock(prompt, false)).toBe(prompt);
-    expect(appendWorkingBlock(withSteps, true)).toBe(withSteps);
   });
 
   it("ignores late replies on switch/close and refreshes on matching activity or resubscribe", async () => {

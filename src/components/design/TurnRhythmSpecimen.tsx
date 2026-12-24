@@ -84,7 +84,31 @@ function rhythmBlocks(now: number): TimelineBlock[] {
       kind: "steps",
       key: "rhythm-steps-2",
       items: [
-        { key: "rhythm-thought-2", type: "reasoning", text: "Adding both installs to setup.sh." },
+        {
+          key: "rhythm-edit-2",
+          type: "tool_call",
+          callId: "r2",
+          name: "Edit",
+          status: "completed",
+          detail: {
+            type: "edit",
+            filePath: "/Users/sam/Developer/ren/setup.sh",
+            oldString: "pnpm install",
+            newString: "pnpm install\nnpm --prefix plugins/notes ci",
+          },
+        },
+        {
+          key: "rhythm-cmd-2",
+          type: "tool_call",
+          callId: "r3",
+          name: "Bash",
+          status: "running",
+          timestamp: new Date(now - 14_000).toISOString(),
+          detail: {
+            type: "shell",
+            command: "cd /Users/sam/Developer/ren && npm --prefix plugins/notes ci",
+          },
+        },
       ],
     },
     {
@@ -95,11 +119,10 @@ function rhythmBlocks(now: number): TimelineBlock[] {
       item: {
         key: "rhythm-reply-2",
         type: "assistant_message",
-        text: "Running `npm ci` in both plugin directories now (and checking whether ren supports live reload without needing a full restart).",
+        text: "Running `npm ci` in both plugin directories now while checking whether ren supports live reload without needing a full restart.",
         messageId: "rhythm-reply-2",
       },
     },
-    { kind: "steps", key: "steps-after:rhythm-reply-2", items: [] },
   ];
 }
 
@@ -115,6 +138,7 @@ export function TurnRhythmSpecimen() {
             renderedId="rhythm-thread"
             cwd="/Users/sam/Developer/ren"
             working
+            showWorking
             streamingKey={null}
             footerHeldKey={null}
             footerReservedKey={null}

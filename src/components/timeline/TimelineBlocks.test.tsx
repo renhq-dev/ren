@@ -146,7 +146,7 @@ describe("TimelineBlocks", () => {
 
     const group = document.body.querySelector<HTMLElement>("[data-steps-group]")!;
     const header = () =>
-      document.body.querySelector<HTMLElement>("[role='button'][aria-expanded]")!;
+      document.body.querySelector<HTMLElement>("[data-steps-group] button[aria-expanded]")!;
     expect(header().getAttribute("aria-expanded")).toBe("false");
     header().click();
     const row0 = document.body.querySelector("[class*='stepRow']")!;

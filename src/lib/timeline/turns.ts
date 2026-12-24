@@ -15,7 +15,10 @@ import { ensureEllipsis, truncateText } from "./labelText";
 import { parseMessageSegments } from "./segments";
 import { summarizeFinishedSteps, type StepsDiffSummary } from "./stepsSummary";
 import { describeTool, formatLiveLabel } from "./toolDescription";
+import { readText } from "./daemonTools";
+import { stepStartMs } from "./toolCalls";
 import { threadDisplayName } from "../threads/threads";
+import type { RunningTurnCommand } from "../threads/activeWork";
 import {
   isThreadMessageItem,
   isToolRunning,
@@ -202,10 +205,6 @@ export function createEmptyStatusSlotHold() {
 
 export function stepsKeyAfter(prevKey: string | undefined): string {
   return `steps-after:${prevKey ?? "start"}`;
-}
-
-export function trailingStatusBlockKey(blocks: readonly TimelineBlock[]): string {
-  return stepsKeyAfter(blocks[blocks.length - 1]?.key);
 }
 
 interface TurnFooterTurn {
@@ -417,9 +416,30 @@ function lastRunningTool(turnItems: readonly TimelineItem[]): TimelineItem | nul
   return null;
 }
 
+export function hasLoadingCompactionInTurn(items: readonly TimelineItem[]): boolean {
+  return hasLoadingCompaction(currentTurnItems(items));
+}
+
+export function runningTurnCommands(items: readonly TimelineItem[]): RunningTurnCommand[] {
+  const out: RunningTurnCommand[] = [];
+  for (const item of currentTurnItems(items)) {
+    if (item.type !== "tool_call" || item.threadMessage || !isToolRunning(item.status)) continue;
+    const desc = describeTool(item);
+    if (desc.action !== "command") continue;
+    const raw = readText(item.detail?.command) || readText(item.detail?.label) || desc.target;
+    out.push({
+      key: item.key,
+      command: desc.target || raw || "command",
+      rawCommand: raw || desc.target || "command",
+      startedAtMs: stepStartMs(item),
+    });
+  }
+  return out;
+}
+
 export function trailingAssistantProse(items: readonly TimelineItem[]): TimelineItem | null {
   const turnItems = currentTurnItems(items);
-  if (hasLoadingCompaction(turnItems) || lastRunningTool(turnItems)) return null;
+  if (hasLoadingCompaction(turnItems)) return null;
   const tail = turnItems[turnItems.length - 1];
   if (tail?.type !== "assistant_message" || !tail.text?.trim()) {
     return null;
@@ -441,7 +461,7 @@ export function isStreamingAssistantProse(
 
 export function deriveWorkingStatus(
   items: readonly TimelineItem[],
-  options: WorkingStatusOptions = {},
+  _options: WorkingStatusOptions = {},
 ): string {
   const turnItems = currentTurnItems(items);
 
@@ -449,9 +469,8 @@ export function deriveWorkingStatus(
     return COMPACTING_STATUS_LABEL;
   }
 
-  const runningTool = lastRunningTool(turnItems);
-  if (runningTool) {
-    return formatToolActivityLabel(runningTool, options.threadNames);
+  if (lastRunningTool(turnItems)) {
+    return "Working…";
   }
 
   const tail = turnItems[turnItems.length - 1];
@@ -462,10 +481,7 @@ export function deriveWorkingStatus(
   const todo = turnItems.findLast((item) => item.type === "todo")?.activeTodo;
   if (todo) return ensureEllipsis(truncateText(todo, 42));
 
-  if (
-    (options.threadStatus === "initializing" || options.threadStatus === "closed") &&
-    turnItems.length === 0
-  ) {
+  if (turnItems.length === 0) {
     return "Starting…";
   }
 
@@ -646,20 +662,16 @@ export function formatElapsedSeconds(ms: number): string {
   return formatSeconds(Math.floor(ms / 1000));
 }
 
-interface StepsGroupHeader {
+export interface StepsGroupHeader {
   label: string;
-  running: boolean;
-  shimmer: boolean;
-  tone?: "warn" | "wait";
+  runningCount: number;
   diff?: StepsDiffSummary;
 }
 
 export function sameStepsGroupHeader(a: StepsGroupHeader, b: StepsGroupHeader): boolean {
   return (
     a.label === b.label &&
-    a.running === b.running &&
-    a.shimmer === b.shimmer &&
-    a.tone === b.tone &&
+    a.runningCount === b.runningCount &&
     a.diff?.added === b.diff?.added &&
     a.diff?.removed === b.diff?.removed &&
     a.diff?.suffix === b.diff?.suffix
@@ -682,82 +694,46 @@ export function computeStepRevealDelta(metrics: {
   return Math.min(rowBottom - listHeight, btnTop);
 }
 
-export function stepsGroupSummary(
-  items: readonly TimelineItem[],
-  active = false,
-  activeStatusLabel?: string | null,
-  threadNames?: ReadonlyMap<string, string>,
-): {
-  label: string;
-  running: boolean;
-  diff?: StepsDiffSummary;
-} {
-  if (active && activeStatusLabel) {
+export function stepsGroupSummary(items: readonly TimelineItem[]): StepsGroupHeader {
+  const runningCount = items.filter(
+    (it) => it.type === "tool_call" && isToolRunning(it.status),
+  ).length;
+  const summary = summarizeFinishedSteps(items);
+  if (summary) return { ...summary, runningCount };
+  if (runningCount > 0) {
+    const doneToolCount = items.filter(
+      (it) => it.type === "tool_call" && !isToolRunning(it.status),
+    ).length;
     return {
-      label: activeStatusLabel === "Thinking…" ? "Working…" : activeStatusLabel,
-      running: true,
+      label:
+        doneToolCount > 0
+          ? `${doneToolCount} ${doneToolCount === 1 ? "tool call" : "tool calls"}`
+          : "",
+      runningCount,
     };
   }
-  if (active) {
-    const runningTool = [...items]
-      .slice()
-      .reverse()
-      .find((it) => it.type === "tool_call" && isToolRunning(it.status));
-    if (runningTool) {
-      return { label: formatToolActivityLabel(runningTool, threadNames), running: true };
-    }
-    const last = items[items.length - 1];
-    if (last?.type === "reasoning") {
-      return { label: extractReasoningHeading(last.text) ?? "Working…", running: true };
-    }
-    return { label: "Working…", running: true };
-  }
-  const summary = summarizeFinishedSteps(items);
-  if (summary) return { ...summary, running: false };
   const toolCount = items.filter((it) => it.type === "tool_call").length;
   const thoughtCount = items.filter((it) => it.type === "reasoning").length;
   if (toolCount > 0 && thoughtCount > 0) {
     return {
       label: `${toolCount} ${toolCount === 1 ? "tool" : "tools"}, ${thoughtCount} ${thoughtCount === 1 ? "thought" : "thoughts"}`,
-      running: false,
+      runningCount: 0,
     };
   }
   if (toolCount > 0) {
     return {
       label: `${toolCount} ${toolCount === 1 ? "tool call" : "tool calls"}`,
-      running: false,
-    };
-  }
-  return { label: thoughtCount === 1 ? "Thought" : `${thoughtCount} thoughts`, running: false };
-}
-
-export function stepsGroupHeader(
-  items: readonly TimelineItem[],
-  options: {
-    active: boolean;
-    activeStatusLabel?: string | null;
-    promptStatus?: string | null;
-    threadNames?: ReadonlyMap<string, string>;
-    waitingBackground?: boolean;
-  },
-): StepsGroupHeader {
-  if (!options.active) {
-    return { ...stepsGroupSummary(items, false), shimmer: false };
-  }
-  if (options.promptStatus) {
-    return { label: options.promptStatus, running: true, shimmer: false, tone: "warn" };
-  }
-  if (options.waitingBackground) {
-    return {
-      ...stepsGroupSummary(items, true, options.activeStatusLabel, options.threadNames),
-      shimmer: false,
-      tone: "wait",
+      runningCount: 0,
     };
   }
   return {
-    ...stepsGroupSummary(items, true, options.activeStatusLabel, options.threadNames),
-    shimmer: true,
+    label: thoughtCount === 1 ? "Thought" : `${thoughtCount} thoughts`,
+    runningCount: 0,
   };
+}
+
+export function stepsGroupHeader(items: readonly TimelineItem[]): StepsGroupHeader {
+  return stepsGroupSummary(items);
 }
 
 const GENERIC_WORKING_LABELS = new Set(["Starting…", "Thinking…"]);

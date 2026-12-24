@@ -3,7 +3,6 @@ import type { RenAgent } from "@ren/client";
 import { Keyed } from "../../lib/keyed";
 import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
 import {
-  appendWorkingBlock,
   createSubagentTimeline,
   groupSubagentBlocks,
   INITIAL_SUBAGENT_STREAM,
@@ -18,8 +17,9 @@ import { buildThreadNameMap, sameThreadNames } from "../../lib/threads/threads";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { createDelayedPending } from "../../lib/pending";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
-import type { TimelineBlock } from "../../lib/timeline/turns";
+import { deriveWorkingStatus, type TimelineBlock } from "../../lib/timeline/turns";
 import { preloadVisuals } from "../../lib/visuals/visualPreload";
+import { TurnStatusRow } from "../timeline/StatusRow";
 import { StepsGroup } from "../timeline/StepsGroup";
 import { TimelineRow } from "../timeline/TimelineRow";
 import { Button } from "../ui/Button";
@@ -59,20 +59,17 @@ function Transcript(props: TranscriptProps) {
     INITIAL_SUBAGENT_STREAM,
   );
   const streamingKey = () => (streamState().streaming ? streamState().key : null);
-  const messageBlocks = createMemo<TimelineBlock[]>(
-    (prev) => groupSubagentBlocks(prev, items()),
-    [],
-  );
-  const blocks = createMemo(() =>
-    appendWorkingBlock(
-      messageBlocks(),
-      loaded() && props.subagent.status === "running" && streamingKey() === null,
-    ),
-  );
+  const blocks = createMemo<TimelineBlock[]>((prev) => groupSubagentBlocks(prev, items()), []);
+  const showWorking = () =>
+    loaded() && props.subagent.status === "running" && streamingKey() === null;
+  const workingLabel = createMemo(() => deriveWorkingStatus(items()));
   const threadNames = createMemo(() => buildThreadNameMap(props.threads), undefined, {
     equals: sameThreadNames,
   });
-  const startedAtMs = () => Date.parse(props.subagent.createdAt);
+  const startedAtMs = () => {
+    const parsed = Date.parse(props.subagent.createdAt);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
   const groupScope = createMemo(() => `subagent:${props.hostId ?? ""}:${props.subagent.id}`);
   const groupKey = (blockKey: string) => `${groupScope()}:${blockKey}`;
 
@@ -174,9 +171,6 @@ function Transcript(props: TranscriptProps) {
               const b = block();
               return b.kind === "item" ? b : null;
             };
-            const active = createMemo(
-              () => props.subagent.status === "running" && index() === blocks().length - 1,
-            );
             return (
               <>
                 <Show when={message()}>
@@ -204,16 +198,16 @@ function Transcript(props: TranscriptProps) {
                       cwd={props.cwd}
                       threadNames={threadNames()}
                       open={stepsGroupOpen.isOpen(groupKey(b().key))}
-                      active={active()}
-                      startedAtMs={startedAtMs()}
                       onToggle={() => {
                         const key = groupKey(b().key);
                         anchor.holdToggle(() => stepsGroupOpen.toggle(key), {
-                          isLast: index() === blocks().length - 1,
+                          isLast: index() === blocks().length - 1 && !showWorking(),
                         });
                       }}
                       holdPosition={(apply) =>
-                        anchor.holdToggle(apply, { isLast: index() === blocks().length - 1 })
+                        anchor.holdToggle(apply, {
+                          isLast: index() === blocks().length - 1 && !showWorking(),
+                        })
                       }
                     />
                   )}
@@ -222,8 +216,15 @@ function Transcript(props: TranscriptProps) {
             );
           }}
         </Keyed>
+        <Show when={showWorking()}>
+          <TurnStatusRow
+            label={workingLabel()}
+            startedAtMs={startedAtMs()}
+            resetKey={props.subagent.id}
+          />
+        </Show>
       </div>
-      <Show when={loaded() && blocks().length === 0 && !state().hasOlder}>
+      <Show when={loaded() && blocks().length === 0 && !showWorking() && !state().hasOlder}>
         <MessagePane class={styles.placeholder} title="No messages yet" />
       </Show>
       <Show when={!loaded()}>

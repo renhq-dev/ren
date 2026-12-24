@@ -24,7 +24,8 @@ interface NativeToolSpec extends KnownToolSpec {
 
 const MCP_TOOL_ENTRY = /^mcp__(.+?)__(.+)$/;
 const WEB_SEARCH_NAMES = new Set(["web_search", "search_web", "websearch"]);
-const COMMAND_CLUTTER = /^(?:cd (?:"[^"]*"|'[^']*'|\S+) && |timeout (?:-k \S+ )?\d+[smhd]?\s+)+/;
+const COMMAND_CLUTTER =
+  /^(?:cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:&&|;|\r?\n)\s*|timeout\s+(?:-k\s+\S+\s+)?\d+[smhd]?\s+)+/i;
 const TASK_SUMMARY = /^Background command "(.+)" (?:completed|failed|was)\b/;
 const TASK_STATUS_ONLY = /^Background task \w+$/;
 const SCHEDULE_FIRED = /^Schedule\s+(?:"([^"]+)"\s+)?fired\b/i;
@@ -58,8 +59,9 @@ function heartbeatTarget(detail: Detail): string {
   return fired ? (fired[1] ?? "") : noteLine(detail);
 }
 
-function cleanCommand(line: string): string {
-  return line.replace(COMMAND_CLUTTER, "").trim() || line;
+export function cleanCommand(line: string): string {
+  const trimmed = line.trim();
+  return trimmed.replace(COMMAND_CLUTTER, "").trim() || trimmed;
 }
 
 function backgroundTaskTarget(detail: Detail): string {
@@ -158,7 +160,10 @@ const NATIVE_TOOLS: Record<string, NativeToolSpec> = {
     verbs: ["Ran", "Running"],
     icon: "terminal",
     action: "command",
-    target: (_input, detail) => ({ target: noteLine(detail), targetKind: "code" }),
+    target: (_input, detail) => ({
+      target: firstLine(cleanCommand(readText(detail.label) || readText(detail.text))),
+      targetKind: "code",
+    }),
   },
   update_steps: {
     details: ["unknown"],

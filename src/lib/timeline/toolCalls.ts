@@ -165,6 +165,29 @@ function describeOutcome(item: TimelineItem): ToolStep["result"] {
   return exitCode ? { kind: "text", text: `Exit ${exitCode}`, failed: false } : null;
 }
 
+export const STEP_TIMER_MIN_MS = 5_000;
+
+export function stepStartMs(item: TimelineItem): number | null {
+  const raw = item.startTimestamp ?? item.timestamp;
+  if (!raw) return null;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+export function stepCompletedDurationMs(
+  item: TimelineItem,
+  action: StepAction | undefined,
+): number | null {
+  if (isToolRunning(item.status) || item.status === "canceled") return null;
+  if (action !== "command" && action !== "subagent") return null;
+  if (!item.startTimestamp || !item.timestamp) return null;
+  const start = Date.parse(item.startTimestamp);
+  const end = Date.parse(item.timestamp);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  const duration = end - start;
+  return duration >= STEP_TIMER_MIN_MS ? duration : null;
+}
+
 export function stepIconKind(item: TimelineItem): StepIconKind {
   return item.type === "reasoning" ? "thought" : describeTool(item).icon;
 }

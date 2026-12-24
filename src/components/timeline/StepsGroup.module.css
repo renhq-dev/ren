@@ -13,6 +13,93 @@
   }
 }
 
+.groupHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  height: var(--turn-footer-h);
+  letter-spacing: var(--text-base-tracking);
+}
+
+.groupHeader {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-base);
+  line-height: var(--text-base-leading);
+  letter-spacing: var(--text-base-tracking);
+  text-align: left;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: color var(--dur-press) ease;
+}
+
+.groupHeaderBody {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  color: var(--text-secondary);
+  transition: color var(--dur-press) ease;
+}
+
+.groupLabel {
+  display: block;
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.groupRunning {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.groupComma {
+  white-space: pre;
+}
+
+.groupRunningShimmer {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
+.groupHeader:focus-visible {
+  position: relative;
+  z-index: var(--z-raised);
+  outline-offset: 2px;
+}
+
+@media (any-hover: hover) {
+  .groupHeader:hover,
+  .groupHeader:hover .groupHeaderBody,
+  .groupHeader:hover .groupRunningShimmer {
+    color: var(--text-primary);
+  }
+}
+
+.groupHeader:active:not(:disabled),
+.groupHeader:active:not(:disabled) .groupHeaderBody,
+.groupHeader:active:not(:disabled) .groupRunningShimmer {
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
 .listFrame {
   composes: edgeFade from "../../styles/scroll.module.css";
   --scroll-fade-size: 10px;
@@ -89,11 +176,28 @@
   z-index: -1;
 }
 
+.singleStepBtn {
+  min-height: var(--turn-footer-h);
+  padding: 0;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  font-size: var(--text-base);
+  line-height: var(--text-base-leading);
+  letter-spacing: var(--text-base-tracking);
+}
+
+.singleStepBtn::after {
+  display: none;
+}
+
 .statusSlot {
   composes: firstLineIcon from "../../styles/layout.module.css";
   width: 15px;
   color: var(--text-muted);
   transition: color var(--dur-press) ease;
+}
+
+.singleStatusSlot {
+  width: 16px;
 }
 
 .statusSlotFailed {
@@ -111,6 +215,10 @@
   min-width: 0;
   max-width: 100%;
   --shimmer-inset: calc(15px + var(--gap-inline));
+}
+
+.singleStepBtn .stepContent {
+  --shimmer-inset: calc(16px + var(--gap-inline));
 }
 
 .verb,
@@ -171,16 +279,37 @@
   letter-spacing: 0;
 }
 
+.singleStepBtn .targetCode {
+  font-size: 14.5px;
+}
+
 .result {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
 
+.stepTail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  height: 1lh;
+  align-self: start;
+  flex-shrink: 0;
+}
+
+.stepTimer {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .headerDiff {
   display: inline-grid;
   grid-template-columns: max-content minmax(0, auto);
-  flex: 0 999999 auto;
+  flex: 0 1 auto;
   min-width: min-content;
+  margin-left: var(--gap-inline);
 }
 
 .headerDiff .result {
@@ -260,6 +389,16 @@
 }
 
 @media (max-width: 767px) {
+  .groupHeader {
+    position: relative;
+  }
+
+  .groupHeader::before {
+    content: "";
+    position: absolute;
+    inset: -10px -4px;
+  }
+
   .list {
     position: relative;
     padding-bottom: 0;
@@ -276,6 +415,17 @@
     padding-block: 0;
     grid-template-columns: 15px minmax(0, max-content) auto;
     justify-content: start;
+  }
+
+  .singleStepBtn {
+    min-height: var(--turn-footer-h);
+    grid-template-columns: 16px minmax(0, max-content) auto;
+  }
+
+  .singleStepBtn::before {
+    content: "";
+    position: absolute;
+    inset: -10px -4px;
   }
 
   .stepBtn:focus-visible {
@@ -296,6 +446,10 @@
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   overflow: hidden;
+}
+
+.singleDetailCard {
+  margin-left: calc(16px + var(--gap-inline));
 }
 
 .detailActions {

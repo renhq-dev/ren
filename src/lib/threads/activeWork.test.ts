@@ -18,6 +18,7 @@ import {
   selectSameWorktreeThreads,
   sortSubagents,
   stopConfirmKey,
+  withRunningCommands,
 } from "./activeWork";
 import type { SidebarNode } from "../sidebar/sidebar";
 
@@ -453,5 +454,43 @@ describe("activeWork", () => {
       "wait",
       "wait",
     ]);
+  });
+
+  it("combines in-flight turn commands into waiting activity only when waiting work exists", () => {
+    const cmd1 = {
+      key: "call:c1",
+      command: "pnpm run test:daemon --all",
+      rawCommand: "cd /w && pnpm run test:daemon --all",
+      startedAtMs: 1_000,
+    };
+    const cmd2 = {
+      key: "call:c2",
+      command: "pnpm run lint",
+      rawCommand: "pnpm run lint",
+      startedAtMs: 2_000,
+    };
+    expect(withRunningCommands(null, [cmd1])).toBeNull();
+    const base = {
+      label: "Waiting on v0224 review…",
+      startedAtMs: 1_500,
+      targets: { threadIds: ["t1"], harnessSubagentIds: [], bgItemIds: [] },
+      target: { kind: "thread" as const, threadId: "t1", name: "v0224 review" },
+    };
+    expect(withRunningCommands(base, [])).toBe(base);
+    expect(withRunningCommands(base, [cmd1])).toEqual({
+      label: "Waiting on v0224 review and 1 command…",
+      startedAtMs: 1_000,
+      targets: { ...base.targets, commands: [cmd1] },
+      target: { kind: "menu" },
+    });
+    const multi = {
+      label: "Waiting on 2 subagents and a background task…",
+      startedAtMs: null,
+      targets: { threadIds: ["t1", "t2"], harnessSubagentIds: [], bgItemIds: ["b1"] },
+      target: { kind: "menu" as const },
+    };
+    expect(withRunningCommands(multi, [cmd1, cmd2])?.label).toBe(
+      "Waiting on 2 subagents, a background task, and 2 commands…",
+    );
   });
 });

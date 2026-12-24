@@ -262,7 +262,7 @@ describe("ThreadPeekDialog", () => {
     const client = fakeTimelineClient([{ type: "user_message", text: "Run", messageId: "u1" }]);
     const [thread, setThread] = createSignal<RenAgent | null>(liveThread(bashPrompt()));
     const { body } = await openPeek(thread, { client, isMobile: true });
-    await vi.waitFor(() => expect(body.querySelector("[data-steps-group]")).not.toBeNull());
+    await vi.waitFor(() => expect(body.querySelector("[data-working-status]")).not.toBeNull());
     expect(body.querySelector("[data-safe-bottom]")).toBeNull();
     setThread(liveThread({ status: "idle", pendingPermissions: [] }));
     await Promise.resolve();

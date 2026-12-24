@@ -27,31 +27,37 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const client = {
-  agents: {
-    ref: () => ({
-      timeline: {
-        subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
-        refetch: () =>
-          Promise.resolve({
-            epoch: "e1",
-            entries: [
-              {
-                seqStart: 1,
-                seqEnd: 1,
-                timestamp: "2026-12-19T10:00:00.000Z",
-                item: { type: "user_message", text: "Fan out", messageId: "u1" },
-              },
-            ],
-            window: { maxSeq: 1 },
-            startCursor: { epoch: "e1", seq: 1 },
-            hasOlder: false,
-            agent: { status: "idle" },
-          }),
-      },
-    }),
-  },
-} as unknown as RenDaemonClient;
+function makeClient(
+  entries: readonly Record<string, unknown>[] = [
+    {
+      seqStart: 1,
+      seqEnd: 1,
+      timestamp: "2026-12-19T10:00:00.000Z",
+      item: { type: "user_message", text: "Fan out", messageId: "u1" },
+    },
+  ],
+  status: RenAgent["status"] = "idle",
+) {
+  return {
+    agents: {
+      ref: () => ({
+        timeline: {
+          subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
+          refetch: () =>
+            Promise.resolve({
+              epoch: "e1",
+              entries,
+              window: { maxSeq: entries.length },
+              startCursor: entries.length > 0 ? { epoch: "e1", seq: 1 } : null,
+              hasOlder: false,
+              agent: { status },
+            }),
+        },
+      }),
+    },
+  } as unknown as RenDaemonClient;
+}
+const client = makeClient();
 const child = (id: string, title: string): SidebarNode => ({
   thread: {
     id,
@@ -82,6 +88,9 @@ function mount(initial: {
   harness?: HarnessSubagentInfo[];
   bg?: RenAgentBackgroundWorkItem[];
   prRows?: PrWatchRow[];
+  threadStatus?: RenAgent["status"];
+  entries?: readonly Record<string, unknown>[];
+  turnStartedAt?: string;
 }) {
   const [children, setChildren] = createSignal(initial.children ?? []);
   const [harness] = createSignal(initial.harness ?? []);
@@ -89,6 +98,7 @@ function mount(initial: {
   const [stopError, setStopError] = createSignal<string | null>(null);
   const peek = vi.fn();
   const openSubagent = vi.fn();
+  const threadStatus = initial.threadStatus ?? "idle";
   const peers = () =>
     [
       ...new Map([...children(), ...(initial.peers ?? [])].map((n) => [n.thread.id, n])).values(),
@@ -110,21 +120,29 @@ function mount(initial: {
   const node = (): SidebarNode => ({
     ...child("p", "parent"),
     parentId: null,
-    ownStatus: "waiting",
-    effectiveStatus: "waiting",
+    ownStatus: threadStatus === "running" ? "working" : "waiting",
+    effectiveStatus: threadStatus === "running" ? "working" : "waiting",
     children: children(),
   });
   const prStore = {
     watchedPrs: (threadId: string) => (threadId === "p" ? (initial.prRows ?? []) : []),
     stop: vi.fn(),
   } as unknown as PrWatchStore;
+  const activeClient = initial.entries ? makeClient(initial.entries, threadStatus) : client;
   dispose = render(
     () => (
       <PrWatchContext.Provider value={() => prStore}>
         <Timeline
-          client={client}
+          client={activeClient}
           threadId="p"
-          thread={{ status: "idle" } as RenAgent}
+          thread={
+            {
+              status: threadStatus,
+              ...(initial.turnStartedAt
+                ? { activeTurn: { startedAt: initial.turnStartedAt } }
+                : {}),
+            } as RenAgent
+          }
           waitingActivity={resolveWaitingActivity(node(), harness(), bg(), peers())}
           waitingActions={{ activity, threadId: "p", peek, openSubagent }}
           connState="connected"
@@ -144,7 +162,7 @@ function mount(initial: {
   );
   return { peek, openSubagent, setChildren, setBg, setStopError };
 }
-const rowButton = () => host.querySelector<HTMLElement>("[data-steps-group] [role='button']");
+const rowButton = () => host.querySelector<HTMLElement>("[data-working-status] [role='button']");
 const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
 
 describe("Timeline waiting row", () => {
@@ -176,7 +194,7 @@ describe("Timeline waiting row", () => {
 
     mount({});
     await vi.waitFor(() =>
-      expect(host.querySelector("[data-steps-group]")?.textContent).toContain("Waiting…"),
+      expect(host.querySelector("[data-working-status]")?.textContent).toContain("Waiting…"),
     );
     expect(rowButton()).toBeNull();
   });
@@ -317,5 +335,73 @@ describe("Timeline waiting row", () => {
     btn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     btn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     await vi.waitFor(() => expect(btn.getAttribute("aria-expanded")).toBe("false"));
+  });
+
+  it("keeps an earlier running step truthful across interim prose and lists both subagent and running command in WaitingMenu", async () => {
+    mount({
+      threadStatus: "running",
+      children: [child("c1", "v0224 review")],
+      entries: [
+        {
+          seqStart: 1,
+          seqEnd: 1,
+          timestamp: "2026-12-19T06:00:00.000Z",
+          item: { type: "user_message", text: "Sync daemon", messageId: "u1" },
+        },
+        {
+          seqStart: 2,
+          seqEnd: 2,
+          timestamp: "2026-12-19T10:00:01.000Z",
+          item: {
+            type: "tool_call",
+            callId: "r1",
+            name: "Read",
+            status: "completed",
+            detail: { type: "read", filePath: "/w/src/App.tsx" },
+          },
+        },
+        {
+          seqStart: 3,
+          seqEnd: 3,
+          timestamp: "2026-12-19T10:00:02.000Z",
+          item: {
+            type: "tool_call",
+            callId: "cmd1",
+            name: "Bash",
+            status: "running",
+            detail: {
+              type: "shell",
+              command: "cd /w && timeout -k 5s 1500 pnpm run test:daemon --all",
+            },
+          },
+        },
+        {
+          seqStart: 4,
+          seqEnd: 4,
+          timestamp: "2026-12-19T10:00:05.000Z",
+          item: {
+            type: "assistant_message",
+            text: "Running both in parallel now.",
+            messageId: "a1",
+          },
+        },
+      ],
+    });
+    const btn = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
+    expect(btn.textContent).toContain("Waiting on v0224 review and 1 command…");
+    expect(btn.textContent).not.toContain("Running pnpm");
+    expect(btn.textContent).not.toContain("4h");
+    const earlierGroup = host.querySelector<HTMLElement>("[data-steps-group]")!;
+    expect(earlierGroup.textContent).toContain("Read App.tsx");
+    expect(earlierGroup.textContent).toContain(", 1 running");
+
+    btn.click();
+    await vi.waitFor(() =>
+      expect(menu()?.querySelectorAll("[data-waiting-command]")).toHaveLength(1),
+    );
+    expect(menu()!.textContent).toContain("v0224 review");
+    expect(menu()!.querySelector("[data-waiting-command]")?.textContent).toContain(
+      "pnpm run test:daemon --all",
+    );
   });
 });

@@ -1,13 +1,9 @@
 import {
-  createEffect,
   createMemo,
   createSignal,
-  lazy,
-  on,
   onCleanup,
   onMount,
   Show,
-  Suspense,
   untrack,
   type Component,
 } from "solid-js";
@@ -34,19 +30,11 @@ import Sparkles from "lucide-solid/icons/sparkles";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import SquarePen from "lucide-solid/icons/square-pen";
 import Workflow from "lucide-solid/icons/workflow";
-import {
-  selectWaitingThreads,
-  waitingPopupRole,
-  type WaitingActivity,
-  type WaitingTargets,
-} from "../../lib/threads/activeWork";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
-import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { Button } from "../ui/Button";
-import { createPressToggle } from "../../lib/interaction/pressToggle";
 import { bindBottomAnchor, type BottomAnchor } from "../../lib/motion/scrollAnchor";
 import {
   attachEdgeFade,
@@ -58,15 +46,19 @@ import {
   describeStep,
   describeStepSections,
   sameStepSlot,
-  stripImagePlaceholders,
   sameToolStep,
+  STEP_TIMER_MIN_MS,
+  stepCompletedDurationMs,
   stepSlot,
+  stepStartMs,
+  stripImagePlaceholders,
   type ToolStep,
 } from "../../lib/timeline/toolCalls";
 import type { StepIconKind } from "../../lib/timeline/toolDescription";
 import type { StepsDiffSummary } from "../../lib/timeline/stepsSummary";
 import {
   computeStepRevealDelta,
+  formatElapsedSeconds,
   isStepsGroupOpen,
   readToolImage,
   sameStepsGroupHeader,
@@ -76,7 +68,7 @@ import {
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { Shimmer } from "../ui/Shimmer";
-import { StatusRow } from "./StatusRow";
+import { createElapsedClock } from "./ElapsedTimer";
 import { SwapLabel } from "./SwapLabel";
 import { StandaloneImage } from "./TimelineMedia";
 import { ToolDetail } from "./ToolDetail";
@@ -186,16 +178,184 @@ function HeaderDiff(props: { diff: StepsDiffSummary; arriving: boolean }) {
       <span class={styles.result}>
         <DiffCounts added={props.diff.added} removed={props.diff.removed} />
       </span>
-      <span class={styles.headerSuffix} data-tooltip={suffix()} data-tooltip-overflow="true">
-        {props.diff.suffix}
-      </span>
+      <Show when={props.diff.suffix}>
+        <span class={styles.headerSuffix} data-tooltip={suffix()} data-tooltip-overflow="true">
+          {props.diff.suffix}
+        </span>
+      </Show>
     </span>
+  );
+}
+
+interface StepRowProps {
+  item: () => TimelineItem;
+  imagesByCall: () => ReadonlyMap<string, ToolImage[]>;
+  hostId?: string | null;
+  readFile?: RenDaemonClient["readFile"] | null;
+  cwd: string | null;
+  threadNames?: ReadonlyMap<string, string>;
+  prWatches?: PrWatchLookup;
+  subagentOpener?: StepSubagentOpener;
+  subagentModel?: StepSubagentModel;
+  paused: boolean;
+  open: boolean;
+  standalone?: boolean;
+  onToggle: (rowEl: HTMLDivElement, btnEl: HTMLButtonElement) => void;
+}
+
+function StepRow(props: StepRowProps) {
+  const standalone = untrack(() => Boolean(props.standalone));
+  const iconSize = standalone ? 14 : 13;
+  const description = createMemo(
+    () => describeStep(props.item(), props.threadNames, props.prWatches),
+    undefined,
+    { equals: sameToolStep },
+  );
+  const slot = createMemo(() => stepSlot(props.item()), undefined, {
+    equals: sameStepSlot,
+  });
+  const startMs = createMemo(() => stepStartMs(props.item()));
+  const live = () => slot().status === "running";
+  const running = () => live() && !props.paused;
+  const liveClock = createElapsedClock({
+    startedAtMs: () => (live() ? startMs() : null),
+    minMs: STEP_TIMER_MIN_MS,
+    exitMs: 0,
+  });
+  const staticDuration = createMemo(() => {
+    const ms = stepCompletedDurationMs(props.item(), description().action);
+    return ms === null ? null : formatElapsedSeconds(ms);
+  });
+  const timerText = () => (live() ? liveClock.text() : staticDuration());
+  const openSubagent = createMemo(() => props.subagentOpener?.(props.item()) ?? null);
+  const stepTag = createMemo(
+    () => description().tag ?? props.subagentModel?.(props.item()) ?? null,
+  );
+  const images = createMemo(() => {
+    const callId = props.item().callId;
+    return (callId && props.imagesByCall().get(callId)) || NO_TOOL_IMAGES;
+  });
+  const sections = () =>
+    stripImagePlaceholders(
+      describeStepSections(props.item(), props.cwd, props.prWatches),
+      images().length,
+    );
+  const showToolDetail = () => images().length === 0 || sections().length > 0;
+  let rowEl!: HTMLDivElement;
+  let btnEl!: HTMLButtonElement;
+  let rowMounted = false;
+  onMount(() => {
+    rowMounted = true;
+  });
+
+  return (
+    <div
+      ref={(el) => {
+        rowEl = el;
+      }}
+      class={styles.stepRow}
+    >
+      <button
+        ref={(el) => {
+          btnEl = el;
+        }}
+        type="button"
+        class={`${styles.stepBtn} ${standalone ? styles.singleStepBtn : ""} ${running() ? styles.stepBtnRunning : ""}`}
+        data-disclosure=""
+        aria-expanded={props.open}
+        onClick={() => props.onToggle(rowEl, btnEl)}
+      >
+        <span
+          class={`${styles.statusSlot} ${standalone ? styles.singleStatusSlot : ""} ${slot().status === "failed" ? styles.statusSlotFailed : ""} ${slot().status === "canceled" ? styles.statusSlotCanceled : ""}`}
+          data-slot-status={slot().status}
+          data-step-icon={slot().icon}
+          aria-hidden="true"
+        >
+          <Show
+            when={slot().status === "failed"}
+            fallback={
+              <Dynamic component={STEP_ICONS[slot().icon]} size={iconSize} strokeWidth={1.85} />
+            }
+          >
+            <CircleExclamationPoint size={iconSize} strokeWidth={1.85} />
+          </Show>
+        </span>
+        <Shimmer active={running()} primed={live()} class={styles.stepContent}>
+          {() => (
+            <>
+              <StepSwap text={description().verb} stepKey={props.item().key} class={styles.verb} />
+              <Show when={description().target}>
+                <StepTarget
+                  step={description()}
+                  stepKey={props.item().key}
+                  streams={props.item().type === "reasoning"}
+                  arriving={rowMounted && props.item().type !== "reasoning"}
+                />
+              </Show>
+              <Show when={stepTag()}>
+                {(tag) => (
+                  <span class={tagStyles.tag}>
+                    <span class={tagStyles.text}>{tag()}</span>
+                  </span>
+                )}
+              </Show>
+              <Show when={description().result}>
+                {(result) => <StepResult result={result()} arriving={rowMounted} />}
+              </Show>
+            </>
+          )}
+        </Shimmer>
+        <span class={styles.stepTail}>
+          <Show when={timerText()}>
+            {(text) => (
+              <span class={styles.stepTimer} data-step-timer="">
+                {text()}
+              </span>
+            )}
+          </Show>
+          <DisclosureChevron open={props.open} rest="open" class={styles.stepChevron} />
+        </span>
+      </button>
+      <Disclosure open={props.open}>
+        <div class={`${styles.detailCard} ${standalone ? styles.singleDetailCard : ""}`}>
+          <Show when={openSubagent()}>
+            {(open) => (
+              <div class={styles.detailActions}>
+                <Button size="sm" onClick={(event) => open()(event.currentTarget)}>
+                  Open subagent
+                </Button>
+              </div>
+            )}
+          </Show>
+          <Show when={images().length > 0}>
+            <div class={styles.detailImages}>
+              <Keyed each={images()} by={(image) => image.key}>
+                {(image) => (
+                  <div class={styles.detailImage}>
+                    <StandaloneImage
+                      src={image().src}
+                      alt={image().alt}
+                      hostId={props.hostId}
+                      readFile={props.readFile}
+                      contain
+                    />
+                  </div>
+                )}
+              </Keyed>
+            </div>
+          </Show>
+          <Show when={showToolDetail()}>
+            <ToolDetail sections={sections()} startAtEnd={props.item().status === "failed"} />
+          </Show>
+        </div>
+      </Disclosure>
+    </div>
   );
 }
 
 interface StepsListProps {
   items: readonly TimelineItem[];
-  toolImages?: readonly TimelineItem[];
+  imagesByCall: () => ReadonlyMap<string, ToolImage[]>;
   hostId?: string | null;
   readFile?: RenDaemonClient["readFile"] | null;
   cwd: string | null;
@@ -235,15 +395,6 @@ function StepsList(props: StepsListProps) {
       nextFade.stop();
       nextAnchor.dispose();
     });
-  });
-
-  const imagesByCall = createMemo(() => {
-    const byCall = new Map<string, ToolImage[]>();
-    for (const item of props.toolImages ?? []) {
-      const image = readToolImage(item);
-      if (image) byCall.set(image.callId, [...(byCall.get(image.callId) ?? []), image]);
-    }
-    return byCall;
   });
 
   const toggleStep = (key: string, rowEl: HTMLDivElement, btnEl: HTMLButtonElement) => {
@@ -295,137 +446,21 @@ function StepsList(props: StepsListProps) {
           <Keyed each={props.items} by={(it) => it.key}>
             {(item) => {
               const key = untrack(() => item().key);
-              const description = createMemo(
-                () => describeStep(item(), props.threadNames, props.prWatches),
-                undefined,
-                { equals: sameToolStep },
-              );
-              const slot = createMemo(() => stepSlot(item()), undefined, {
-                equals: sameStepSlot,
-              });
-              const openSubagent = createMemo(() => props.subagentOpener?.(item()) ?? null);
-              const stepTag = createMemo(
-                () => description().tag ?? props.subagentModel?.(item()) ?? null,
-              );
-              const images = createMemo(() => {
-                const callId = item().callId;
-                return (callId && imagesByCall().get(callId)) || NO_TOOL_IMAGES;
-              });
-              const sections = () =>
-                stripImagePlaceholders(
-                  describeStepSections(item(), props.cwd, props.prWatches),
-                  images().length,
-                );
-              const showToolDetail = () => images().length === 0 || sections().length > 0;
-              const live = () => slot().status === "running";
-              const running = () => live() && !props.paused;
-              let rowEl!: HTMLDivElement;
-              let btnEl!: HTMLButtonElement;
-              let rowMounted = false;
-              onMount(() => {
-                rowMounted = true;
-              });
               return (
-                <div
-                  ref={(el) => {
-                    rowEl = el;
-                  }}
-                  class={styles.stepRow}
-                >
-                  <button
-                    ref={(el) => {
-                      btnEl = el;
-                    }}
-                    type="button"
-                    class={`${styles.stepBtn} ${running() ? styles.stepBtnRunning : ""}`}
-                    data-disclosure=""
-                    aria-expanded={!!props.expandedKeys[key]}
-                    onClick={() => toggleStep(key, rowEl, btnEl)}
-                  >
-                    <span
-                      class={`${styles.statusSlot} ${slot().status === "failed" ? styles.statusSlotFailed : ""} ${slot().status === "canceled" ? styles.statusSlotCanceled : ""}`}
-                      data-slot-status={slot().status}
-                      data-step-icon={slot().icon}
-                      aria-hidden="true"
-                    >
-                      <Show
-                        when={slot().status === "failed"}
-                        fallback={
-                          <Dynamic
-                            component={STEP_ICONS[slot().icon]}
-                            size={13}
-                            strokeWidth={1.85}
-                          />
-                        }
-                      >
-                        <CircleExclamationPoint size={13} strokeWidth={1.85} />
-                      </Show>
-                    </span>
-                    <Shimmer active={running()} primed={live()} class={styles.stepContent}>
-                      {() => (
-                        <>
-                          <StepSwap text={description().verb} stepKey={key} class={styles.verb} />
-                          <Show when={description().target}>
-                            <StepTarget
-                              step={description()}
-                              stepKey={key}
-                              streams={item().type === "reasoning"}
-                              arriving={rowMounted && item().type !== "reasoning"}
-                            />
-                          </Show>
-                          <Show when={stepTag()}>
-                            {(tag) => (
-                              <span class={tagStyles.tag}>
-                                <span class={tagStyles.text}>{tag()}</span>
-                              </span>
-                            )}
-                          </Show>
-                          <Show when={description().result}>
-                            {(result) => <StepResult result={result()} arriving={rowMounted} />}
-                          </Show>
-                        </>
-                      )}
-                    </Shimmer>
-                    <DisclosureChevron
-                      open={!!props.expandedKeys[key]}
-                      rest="open"
-                      class={styles.stepChevron}
-                    />
-                  </button>
-                  <Disclosure open={!!props.expandedKeys[key]}>
-                    <div class={styles.detailCard}>
-                      <Show when={openSubagent()}>
-                        {(open) => (
-                          <div class={styles.detailActions}>
-                            <Button size="sm" onClick={(event) => open()(event.currentTarget)}>
-                              Open subagent
-                            </Button>
-                          </div>
-                        )}
-                      </Show>
-                      <Show when={images().length > 0}>
-                        <div class={styles.detailImages}>
-                          <Keyed each={images()} by={(image) => image.key}>
-                            {(image) => (
-                              <div class={styles.detailImage}>
-                                <StandaloneImage
-                                  src={image().src}
-                                  alt={image().alt}
-                                  hostId={props.hostId}
-                                  readFile={props.readFile}
-                                  contain
-                                />
-                              </div>
-                            )}
-                          </Keyed>
-                        </div>
-                      </Show>
-                      <Show when={showToolDetail()}>
-                        <ToolDetail sections={sections()} startAtEnd={item().status === "failed"} />
-                      </Show>
-                    </div>
-                  </Disclosure>
-                </div>
+                <StepRow
+                  item={item}
+                  imagesByCall={props.imagesByCall}
+                  hostId={props.hostId}
+                  readFile={props.readFile}
+                  cwd={props.cwd}
+                  threadNames={props.threadNames}
+                  prWatches={props.prWatches}
+                  subagentOpener={props.subagentOpener}
+                  subagentModel={props.subagentModel}
+                  paused={props.paused}
+                  open={!!props.expandedKeys[key]}
+                  onToggle={(rowEl, btnEl) => toggleStep(key, rowEl, btnEl)}
+                />
               );
             }}
           </Keyed>
@@ -433,16 +468,6 @@ function StepsList(props: StepsListProps) {
       </div>
     </div>
   );
-}
-
-const loadWaitingMenu = () => import("./WaitingMenu");
-const WaitingMenu = lazy(loadWaitingMenu);
-
-export interface WaitingActions {
-  activity: ThreadActivityStore;
-  threadId: string | null;
-  peek: (threadId: string) => void;
-  openSubagent: (subagentId: string, returnFocusEl: HTMLElement | undefined) => void;
 }
 
 interface StepsGroupProps {
@@ -456,111 +481,35 @@ interface StepsGroupProps {
   subagentOpener?: StepSubagentOpener;
   subagentModel?: StepSubagentModel;
   open?: boolean;
-  active?: boolean;
-  activeStatusLabel?: string | null;
-  promptStatus?: string | null;
-  startedAtMs?: number | null;
-  resetKey?: string | null;
-  waiting?: WaitingActivity | null;
-  waitingBackground?: boolean;
-  waitingActions?: WaitingActions;
+  paused?: boolean;
   onToggle: () => void;
   holdPosition?: (apply: () => void) => void;
   arrival?: ArrivalMotion | null;
 }
 
 export function StepsGroup(props: StepsGroupProps) {
-  let triggerEl: HTMLElement | undefined;
   const [expandedKeys, setExpandedKeys] = createSignal<Record<string, boolean>>({});
   const [arriving, setArriving] = createSignal(untrack(() => props.arrival ?? null));
-  const [menuOpen, setMenuOpen] = createSignal(false);
-  const [menuUsed, setMenuUsed] = createSignal(false);
-  const trigger = createPressToggle(menuOpen);
   const settle = (e: AnimationEvent) => {
     if (e.target === e.currentTarget) setArriving(null);
   };
-  const hasItems = () => props.items.length > 0;
+  const isSingle = () => props.items.length === 1;
   const open = createMemo(() => isStepsGroupOpen(props.items.length, Boolean(props.open)));
-  const header = createMemo(
-    () =>
-      stepsGroupHeader(props.items, {
-        active: Boolean(props.active),
-        activeStatusLabel: props.activeStatusLabel,
-        promptStatus: props.promptStatus,
-        threadNames: props.threadNames,
-        waitingBackground: props.waitingBackground,
-      }),
-    undefined,
-    { equals: sameStepsGroupHeader },
-  );
+  const header = createMemo(() => stepsGroupHeader(props.items), undefined, {
+    equals: sameStepsGroupHeader,
+  });
+  const imagesByCall = createMemo(() => {
+    const byCall = new Map<string, ToolImage[]>();
+    for (const item of props.toolImages ?? []) {
+      const image = readToolImage(item);
+      if (image) byCall.set(image.callId, [...(byCall.get(image.callId) ?? []), image]);
+    }
+    return byCall;
+  });
 
   let mounted = false;
   onMount(() => {
     mounted = true;
-  });
-
-  const actions = createMemo(() => props.waitingActions);
-  const waitingTarget = createMemo(() =>
-    !hasItems() && actions() ? (props.waiting?.target ?? null) : null,
-  );
-  const waitingTargets = createMemo<WaitingTargets | null>(
-    (prev) => props.waiting?.targets ?? prev,
-    null,
-  );
-  const waitingMenuMode = createMemo(() => menuOpen() || waitingTarget()?.kind === "menu");
-  const waitingMenuRole = createMemo<"menu" | "dialog">(() => {
-    const current = menuOpen() ? waitingTargets() : (props.waiting?.targets ?? null);
-    const run = actions();
-    if (!current || !run) return "menu";
-    const threadIds = new Set(current.threadIds);
-    const harnessIds = new Set(current.harnessSubagentIds);
-    const bgIds = new Set(current.bgItemIds);
-    const hasThreads =
-      selectWaitingThreads(run.activity.subagents(), run.activity.waitingPeers(), threadIds)
-        .length > 0 || run.activity.harnessSubagents().some((s) => harnessIds.has(s.id));
-    const tasks = run.activity.bgItems().filter((b) => bgIds.has(b.id));
-    return waitingPopupRole({ hasThreads, tasks, stopError: run.activity.stopError() });
-  });
-  const waitingTooltip = createMemo(() => {
-    const current = waitingTarget();
-    if (!current || current.kind === "menu" || !current.name) return undefined;
-    return `${current.kind === "thread" ? "Peek" : "Open"} ${current.name}`;
-  });
-
-  createEffect(() => {
-    if (!waitingTarget()) setMenuOpen(false);
-  });
-  createEffect(
-    on(
-      () => props.resetKey,
-      () => setMenuOpen(false),
-      { defer: true },
-    ),
-  );
-  createEffect(() => {
-    if (waitingTarget()?.kind === "menu") void loadWaitingMenu();
-  });
-
-  const openWaiting = (e?: MouseEvent) => {
-    const current = waitingTarget();
-    const run = actions();
-    if (!current || !run) return;
-    if (trigger.closes(e) || menuOpen()) {
-      setMenuOpen(false);
-      return;
-    }
-    if (current.kind === "thread") run.peek(current.threadId);
-    else if (current.kind === "harness") run.openSubagent(current.subagentId, triggerEl);
-    else {
-      setMenuUsed(true);
-      setMenuOpen(true);
-    }
-  };
-
-  const onHeaderClick = createMemo<((e?: MouseEvent) => void) | undefined>(() => {
-    if (hasItems()) return props.onToggle;
-    if (waitingTarget()) return openWaiting;
-    return undefined;
   });
 
   const toggleItem = (key: string) => {
@@ -570,74 +519,91 @@ export function StepsGroup(props: StepsGroupProps) {
   };
 
   return (
-    <div
-      class={styles.group}
-      data-steps-group=""
-      data-working-status={!hasItems() ? "" : undefined}
-      data-arrive={arriving() ?? undefined}
-      onAnimationEnd={settle}
-      onAnimationCancel={settle}
-    >
-      <StatusRow
-        label={header().label}
-        trailing={
-          <Show when={header().diff}>
-            {(diff) => <HeaderDiff diff={diff()} arriving={mounted} />}
-          </Show>
-        }
-        running={header().running}
-        shimmer={header().shimmer}
-        tone={header().tone}
-        startedAtMs={props.active ? props.startedAtMs : null}
-        resetKey={props.resetKey}
-        tooltip={hasItems() ? undefined : waitingTooltip()}
-        expanded={hasItems() ? open() : waitingMenuMode() ? menuOpen() : undefined}
-        haspopup={
-          !hasItems() && waitingTarget()
-            ? waitingMenuMode()
-              ? waitingMenuRole()
-              : "dialog"
-            : undefined
-        }
-        buttonRef={(el) => {
-          triggerEl = el;
-        }}
-        onPointerDown={trigger.press}
-        onClick={onHeaderClick()}
-      />
+    <Show when={props.items.length > 0}>
+      <div
+        class={styles.group}
+        data-steps-group=""
+        data-single-step={isSingle() ? "" : undefined}
+        data-arrive={arriving() ?? undefined}
+        onAnimationEnd={settle}
+        onAnimationCancel={settle}
+      >
+        <Show
+          when={isSingle()}
+          fallback={
+            <>
+              <div class={styles.groupHeaderRow}>
+                <button
+                  type="button"
+                  class={styles.groupHeader}
+                  data-disclosure=""
+                  aria-expanded={open()}
+                  onClick={() => props.onToggle()}
+                >
+                  <span class={styles.groupHeaderBody}>
+                    <Show when={header().label}>
+                      <span
+                        class={styles.groupLabel}
+                        data-tooltip={!open() ? header().label : undefined}
+                        data-tooltip-overflow={!open() ? "true" : undefined}
+                      >
+                        {header().label}
+                      </span>
+                    </Show>
+                    <Show when={header().diff}>
+                      {(diff) => <HeaderDiff diff={diff()} arriving={mounted} />}
+                    </Show>
+                    <Show when={header().runningCount > 0}>
+                      <span class={styles.groupRunning}>
+                        <Show when={header().label}>
+                          <span class={styles.groupComma}>, </span>
+                        </Show>
+                        <Shimmer active={!props.paused} primed class={styles.groupRunningShimmer}>
+                          {() => `${header().runningCount} running`}
+                        </Shimmer>
+                      </span>
+                    </Show>
+                  </span>
+                  <DisclosureChevron open={open()} rest="open" />
+                </button>
+              </div>
 
-      <Show when={menuUsed() && actions() && waitingTargets()}>
-        {(menuTargets) => (
-          <Suspense>
-            <WaitingMenu
-              open={menuOpen()}
-              anchor={() => triggerEl}
-              targets={menuTargets()}
-              activity={actions()!.activity}
-              threadId={actions()!.threadId}
-              onOpenSubagent={(id, el) => actions()?.openSubagent(id, el)}
-              onClose={() => setMenuOpen(false)}
-            />
-          </Suspense>
-        )}
-      </Show>
-
-      <Disclosure open={open()}>
-        <StepsList
-          items={props.items}
-          toolImages={props.toolImages}
-          hostId={props.hostId}
-          readFile={props.readFile}
-          cwd={props.cwd}
-          threadNames={props.threadNames}
-          prWatches={props.prWatches}
-          subagentOpener={props.subagentOpener}
-          subagentModel={props.subagentModel}
-          paused={Boolean(props.active && props.promptStatus)}
-          expandedKeys={expandedKeys()}
-          onToggleItem={toggleItem}
-        />
-      </Disclosure>
-    </div>
+              <Disclosure open={open()}>
+                <StepsList
+                  items={props.items}
+                  imagesByCall={imagesByCall}
+                  hostId={props.hostId}
+                  readFile={props.readFile}
+                  cwd={props.cwd}
+                  threadNames={props.threadNames}
+                  prWatches={props.prWatches}
+                  subagentOpener={props.subagentOpener}
+                  subagentModel={props.subagentModel}
+                  paused={Boolean(props.paused)}
+                  expandedKeys={expandedKeys()}
+                  onToggleItem={toggleItem}
+                />
+              </Disclosure>
+            </>
+          }
+        >
+          <StepRow
+            item={() => props.items[0]}
+            imagesByCall={imagesByCall}
+            hostId={props.hostId}
+            readFile={props.readFile}
+            cwd={props.cwd}
+            threadNames={props.threadNames}
+            prWatches={props.prWatches}
+            subagentOpener={props.subagentOpener}
+            subagentModel={props.subagentModel}
+            paused={Boolean(props.paused)}
+            open={open()}
+            standalone
+            onToggle={() => props.onToggle()}
+          />
+        </Show>
+      </div>
+    </Show>
   );
 }

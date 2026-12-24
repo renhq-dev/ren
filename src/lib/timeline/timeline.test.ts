@@ -579,4 +579,60 @@ describe("mergeTimelineItem anchors", () => {
     const snap = [chunk(1, 5, "S E."), tool(2, 4, "t1", "completed"), chunk(6, 6, "New")];
     expect(reconcileTimelineItems(live, snap)[0]).toBe(live[0]);
   });
+
+  it("preserves initial startTimestamp across running updates, completion, and turn-end refetch reconciliation", () => {
+    const t0 = "2026-12-24T10:00:00.000Z";
+    const t5 = "2026-12-24T10:00:05.000Z";
+    const t14 = "2026-12-24T10:00:14.000Z";
+    const started = toTimelineItem(
+      makeToolCall("c1", {
+        name: "Bash",
+        status: "running",
+        detail: { type: "shell", command: "pnpm test" },
+      }),
+      "e1:2",
+      t0,
+      { epoch: "e1", seqStart: 2, seqEnd: 2 },
+    );
+    const streaming = toTimelineItem(
+      makeToolCall("c1", {
+        name: "Bash",
+        status: "running",
+        detail: { type: "shell", command: "pnpm test", output: "running..." },
+      }),
+      "e1:3",
+      t5,
+      { epoch: "e1", seqStart: 3, seqEnd: 3 },
+    );
+    const completed = toTimelineItem(
+      makeToolCall("c1", {
+        name: "Bash",
+        status: "completed",
+        detail: { type: "shell", command: "pnpm test", output: "passed", exitCode: 0 },
+      }),
+      "e1:4",
+      t14,
+      { epoch: "e1", seqStart: 4, seqEnd: 4 },
+    );
+    const afterStream = mergeTimelineItem([started], streaming);
+    expect(afterStream[0]).toMatchObject({ startTimestamp: t0, timestamp: t5 });
+    const afterDone = mergeTimelineItem(afterStream, completed);
+    expect(afterDone[0]).toMatchObject({ startTimestamp: t0, timestamp: t14 });
+
+    const refetched = [
+      toTimelineItem(
+        makeToolCall("c1", {
+          name: "Bash",
+          status: "completed",
+          detail: { type: "shell", command: "pnpm test", output: "passed", exitCode: 0 },
+        }),
+        "e1:2",
+        t14,
+        { epoch: "e1", seqStart: 2, seqEnd: 4 },
+      ),
+    ];
+    const reconciled = reconcileTimelineItems(afterDone, refetched);
+    expect(reconciled[0]).toBe(afterDone[0]);
+    expect(reconciled[0].startTimestamp).toBe(t0);
+  });
 });

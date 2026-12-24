@@ -26,12 +26,28 @@ const TOOLS: [label: string, item: TimelineItem, expected: Expected][] = [
   [
     "shell",
     call("Bash", { type: "shell", command: "cd /w && git status\nls" }),
+    ["Ran|git status", "Running|git status", "Running git status…", "Ran 1 command"],
+  ],
+  [
+    "shell with semicolon and timeout",
+    call("Bash", {
+      type: "shell",
+      command: 'cd "/Users/sam/My Project"; timeout -k 5s 1500 pnpm run test:daemon --all',
+    }),
     [
-      "Ran|cd /w && git status",
-      "Running|cd /w && git status",
-      "Running git status ls…",
-      "Ran 1 command",
+      "Ran|pnpm run test:daemon --all",
+      "Running|pnpm run test:daemon --all",
+      "Running pnpm run test:daemon --all…",
+      "Ran tests",
     ],
+  ],
+  [
+    "shell with cd newline",
+    call("Bash", {
+      type: "shell",
+      command: "cd /Users/sam/work\npnpm run verify",
+    }),
+    ["Ran|pnpm run verify", "Running|pnpm run verify", "Running pnpm run verify…", "Ran 1 command"],
   ],
   [
     "empty shell",
@@ -46,7 +62,7 @@ const TOOLS: [label: string, item: TimelineItem, expected: Expected][] = [
   [
     "shell with a carriage return",
     call("Bash", { type: "shell", command: "printf 'a\rb'" }),
-    ["Ran|b'", "Running|b'", "Running printf 'a b'…", "Ran 1 command"],
+    ["Ran|b'", "Running|b'", "Running b'…", "Ran 1 command"],
   ],
   [
     "terminal",
@@ -209,7 +225,7 @@ describe("tool descriptions", () => {
         formatLiveLabel(describeTool(running)),
         stepsGroupSummary([item]).label,
       ]).toEqual(expected);
-      expect(stepsGroupSummary([running], true).label).toBe(formatLiveLabel(description));
+      expect(stepsGroupSummary([running]).runningCount).toBe(1);
       expect([describeStep(item).action, describeStep(running).action, stepIconKind(item)]).toEqual(
         [description.action, description.action, description.icon],
       );
