@@ -22,6 +22,7 @@ import { resolveWorkspaceIsolation } from "@ren/protocol/workspace-isolation";
 import { ensureValidJson } from "../../json-utils.js";
 import { CompactUsageReportSchema, projectCompactUsageReport } from "./usage-projection.js";
 import type { TargetUsageReport } from "../../plugins/usage-sources/index.js";
+import { summarizeAgentActivityRange } from "../../ren/context-handoff/index.js";
 import { applyRecordPatch } from "../../record-patch.js";
 import type { Logger } from "pino";
 
@@ -55,7 +56,6 @@ import {
   WorkspaceDiscoveryItemSchema,
   WorkspaceInspectPayloadSchema,
 } from "../discovery-projections.js";
-import { summarizeAgentActivity } from "../activity-curator.js";
 import type { AgentStorage, StoredAgentRecord } from "../agent-storage.js";
 import {
   AgentNotFoundError,
@@ -3549,15 +3549,38 @@ function createToolCatalog(
           .number()
           .optional()
           .describe("Optional limit for number of activities to include (most recent first)."),
+        afterSeq: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe("Return only activities strictly after this sequence number."),
+        beforeSeq: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe("Return only activities strictly before this sequence number."),
+        maxChars: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe("Optional character cap for the returned activity body."),
       },
       outputSchema: {
         agentId: z.string(),
         updateCount: z.number(),
         currentModeId: z.string().nullable(),
         content: z.string(),
+        firstSeq: z.number().nullable(),
+        lastSeq: z.number().nullable(),
+        hasOlder: z.boolean(),
+        hasNewer: z.boolean(),
+        truncated: z.boolean(),
       },
     },
-    async ({ agentId: requestedAgentId, limit }) => {
+    async ({ agentId: requestedAgentId, limit, afterSeq, beforeSeq, maxChars }) => {
       const agentId = await resolveToolAgentId(requestedAgentId);
       const source = await loadAgentHistory(agentId, {
         agentManager,
@@ -3569,7 +3592,13 @@ function createToolCatalog(
         }
         throw error;
       });
-      const timeline = await agentManager.getTimeline(agentId);
+      const rows =
+        typeof agentManager.getTimelineRows === "function"
+          ? await agentManager.getTimelineRows(agentId)
+          : (await agentManager.getTimeline(agentId)).map((item, index) => ({
+              seq: index + 1,
+              item,
+            }));
       const currentModeId =
         source.kind === "live"
           ? (agentManager.getAgent(agentId) ?? source.agent).currentModeId
@@ -3579,7 +3608,7 @@ function createToolCatalog(
         content: [],
         structuredContent: ensureValidJson({
           agentId,
-          ...summarizeAgentActivity(timeline, limit),
+          ...summarizeAgentActivityRange(rows, { limit, afterSeq, beforeSeq, maxChars }),
           currentModeId: currentModeId ?? null,
         }),
       };

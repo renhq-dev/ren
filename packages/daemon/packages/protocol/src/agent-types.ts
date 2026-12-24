@@ -420,6 +420,7 @@ export interface ProviderSwitchContextSummary {
   charCount: number;
   budgetChars: number;
   omittedReasons?: string[];
+  mode?: "verbatim" | "compacted" | "fallback";
 }
 
 export interface ProviderSwitchTimelineItem {

@@ -88,6 +88,12 @@ import { buildArchivedAgentRecord, type ArchivedStoredAgentRecord } from "./agen
 import type { JsonValue, ProviderOptions } from "@ren/protocol/agent-types";
 import type { AgentSubscriptionTarget, AgentWaitingPeer } from "@ren/protocol/messages";
 import { attachmentFields, type SentAttachment as UploadedImage } from "../ren/sent-attachments.js";
+import {
+  applyInlineHandoffToPrompt,
+  formatInlineHandoffAttachment,
+  isSlashCommandPrompt,
+  prepareProviderSwitchHandoff,
+} from "../ren/context-handoff/index.js";
 import { toStoredAgentRecord } from "./agent-projections.js";
 import { sanitizeAgentMetrics, withModelMetric } from "./agent-metrics.js";
 import {
@@ -1431,6 +1437,7 @@ export class AgentManager {
   private readonly pendingCancellations = new Map<string, Promise<unknown>>();
   private readonly activeStopCancellations = new Map<string, ActiveStopCancellation>();
   private readonly timedOutStopRuns = new WeakSet<object>();
+
   private readonly pendingSubmittedPrompts = new Map<
     string,
     { displayText: string; providerPromptText: string; images?: readonly UploadedImage[] }
@@ -3246,18 +3253,35 @@ export class AgentManager {
     const markerRow = activeTail.rows.find(
       (row) => row.seq === activeHead.activeSegmentStartSeq && row.item.type === "provider_switch",
     );
-    const fromProvider =
-      markerRow?.item.type === "provider_switch"
-        ? markerRow.item.fromProvider
-        : source.fromProvider;
-    const handoff = buildProviderSwitchHandoff({
-      rows: activeTail.rows.filter((row) => row.seq < activeHead.activeSegmentStartSeq),
-      hasOlder: activeTail.hasOlder,
-      fromProvider,
-      toProvider: input.toProvider,
-      agentTitle: source.persistedTitle,
-      cwd: source.cwd,
-    });
+    const markerItem = markerRow?.item.type === "provider_switch" ? markerRow.item : null;
+    const fromProvider = markerItem ? markerItem.fromProvider : source.fromProvider;
+    const deferInline = isSlashCommandPrompt(input.prompt);
+    const handoff = deferInline
+      ? {
+          attachment: null,
+          summary: markerItem?.context ?? {
+            includedItems: 0,
+            truncated: false,
+            charCount: 0,
+            budgetChars: 0,
+          },
+        }
+      : (() => {
+          const built = buildProviderSwitchHandoff({
+            rows: activeTail.rows.filter((row) => row.seq < activeHead.activeSegmentStartSeq),
+            hasOlder: activeTail.hasOlder,
+            fromProvider,
+            toProvider: input.toProvider,
+            agentTitle: source.persistedTitle,
+            cwd: source.cwd,
+          });
+          return {
+            attachment: built.attachment
+              ? formatInlineHandoffAttachment(built.attachment.text)
+              : null,
+            summary: built.summary,
+          };
+        })();
     const result: SwitchAgentProviderResult = {
       agent,
       handoffPrompt: prependHandoffAttachment(input.prompt, handoff.attachment),
@@ -3314,30 +3338,6 @@ export class AgentManager {
       );
     }
     return commitResult.row.seq;
-  }
-
-  private async buildActiveSwitchHandoff(
-    scope: TimelineScope,
-    existingLive: ActiveManagedAgent | null,
-    source: { fromProvider: AgentProvider; persistedTitle: string | null; cwd: string },
-    toProvider: AgentProvider,
-  ) {
-    if (existingLive) {
-      await this.settleOpenRewind(existingLive, { judge: false });
-    }
-    const tail = await this.timeline.fetch(scope, {
-      direction: "tail",
-      limit: HANDOFF_TAIL_LIMIT,
-      wholeTurns: true,
-    });
-    return buildProviderSwitchHandoff({
-      rows: tail.rows,
-      hasOlder: tail.hasOlder,
-      fromProvider: source.fromProvider,
-      toProvider,
-      agentTitle: source.persistedTitle,
-      cwd: source.cwd,
-    });
   }
 
   private async switchAgentProviderUnlocked(
@@ -3418,13 +3418,31 @@ export class AgentManager {
         own: storedConfig.providerOptions,
       });
 
+      this.assertSourceAgentIdleForSwitch(agentId, existingLive);
+      if (existingLive) {
+        await this.settleOpenRewind(existingLive, { judge: false });
+      }
+      const headBeforeHandoff = await this.timeline.describe(scope);
+      const historyRows = headBeforeHandoff ? await this.timeline.readRows(scope) : [];
+      const preparedHandoff = await prepareProviderSwitchHandoff({
+        agentId,
+        rows: historyRows,
+        hasOlder: false,
+        fromProvider: source.fromProvider,
+        toProvider: input.toProvider,
+        baseProvider:
+          this.providerDefinitions.get(input.toProvider)?.derivedFromProviderId ?? input.toProvider,
+        agentTitle: source.persistedTitle,
+        cwd: source.cwd,
+        nextPrompt: input.prompt,
+        targetClient,
+        targetConfig: storedConfig,
+        launchEnv: source.launchEnv,
+        onWarn: (obj, msg) => this.logger.warn({ ...obj, agentId }, msg),
+      });
+
       targetSession = await targetClient.createSession(providerLaunchConfig, launchContext);
       await this.requireExternalMcpSupport(targetSession, providerLaunchConfig, launchContext);
-      const targetRuntimeInfo = await targetSession.getRuntimeInfo().catch(() => undefined);
-      const targetPersistence = normalizePersistenceForConfig(
-        targetSession.describePersistence(),
-        storedConfig,
-      );
 
       // Re-verify idle right before committing/closing the source session, then immediately
       // reserve exclusive switch admission without yielding so no turn or rewind can sneak in
@@ -3432,13 +3450,24 @@ export class AgentManager {
       this.assertSourceAgentIdleForSwitch(agentId, existingLive);
       switchReservation = this.reserveProviderSwitch(agentId, markHandedOff);
 
-      // Read handoff AFTER reserving switch admission and settling any open rewind so
-      // the marker context and first prompt reflect the exact active history.
-      const handoff = await this.buildActiveSwitchHandoff(
-        scope,
-        existingLive,
-        source,
-        input.toProvider,
+      const headAfterHandoff = await this.timeline.describe(scope);
+      if (
+        headBeforeHandoff &&
+        headAfterHandoff &&
+        (headBeforeHandoff.seq !== headAfterHandoff.seq ||
+          headBeforeHandoff.epoch !== headAfterHandoff.epoch)
+      ) {
+        throw new AgentTurnBusyError(agentId);
+      }
+
+      const delivered = applyInlineHandoffToPrompt({
+        handoff: preparedHandoff,
+        prompt: input.prompt,
+      });
+      const targetRuntimeInfo = await targetSession.getRuntimeInfo().catch(() => undefined);
+      const targetPersistence = normalizePersistenceForConfig(
+        targetSession.describePersistence(),
+        storedConfig,
       );
 
       intent = await this.timeline.beginProviderSwitch(scope, {
@@ -3449,7 +3478,7 @@ export class AgentManager {
         toProvider: input.toProvider,
         toConfig: toSerializableAgentConfig(storedConfig),
         targetPersistence,
-        context: handoff.summary,
+        context: delivered.summary,
       });
 
       await this.closeLiveSessionForSwitch(existingLive, agentId);
@@ -3464,7 +3493,7 @@ export class AgentManager {
         toModel: targetRuntimeInfo?.model ?? storedConfig.model ?? null,
         fromSessionId: source.fromPersistence?.sessionId ?? null,
         toSessionId: targetPersistence?.sessionId ?? null,
-        context: handoff.summary,
+        context: delivered.summary,
       };
       const markerSeq = await this.commitProviderSwitchMarker(
         agentId,
@@ -3501,9 +3530,9 @@ export class AgentManager {
 
       const result: SwitchAgentProviderResult = {
         agent: switchedAgent,
-        handoffPrompt: prependHandoffAttachment(input.prompt, handoff.attachment),
+        handoffPrompt: delivered.handoffPrompt,
         markerSeq,
-        context: handoff.summary,
+        context: delivered.summary,
       };
       if (input.admitFirstTurn) {
         await input.admitFirstTurn(result, switchReservation.token);
@@ -5320,7 +5349,7 @@ export class AgentManager {
     agent: ActiveManagedAgent,
     prompt: AgentPromptInput,
   ): Promise<AgentPromptInput> {
-    if (promptHasChatHistoryAttachment(prompt)) return prompt;
+    if (promptHasChatHistoryAttachment(prompt) || isSlashCommandPrompt(prompt)) return prompt;
     const scope: TimelineScope = { agentId: agent.id };
     const head = await this.timeline.describe(scope);
     if (!head || head.activeSegmentStartSeq <= 0) return prompt;
@@ -5328,9 +5357,17 @@ export class AgentManager {
     const hasAcceptedSegmentPrompt = promptRows.some(
       (row) =>
         row.seqStart > head.activeSegmentStartSeq &&
-        (!row.rejected || row.providerMessageId !== undefined),
+        (!row.rejected || row.providerMessageId !== undefined) &&
+        !(row.item.type === "user_message" && isSlashCommandPrompt(row.item.text)),
     );
     if (hasAcceptedSegmentPrompt) return prompt;
+
+    const markerPage = await this.timeline.fetch(scope, {
+      direction: "before",
+      cursor: { epoch: head.epoch, seq: head.activeSegmentStartSeq + 1 },
+      limit: 1,
+    });
+    const markerRow = markerPage.rows.find((r) => r.seqStart === head.activeSegmentStartSeq);
 
     const beforePage = await this.timeline.fetch(scope, {
       direction: "before",
@@ -5338,12 +5375,6 @@ export class AgentManager {
       limit: HANDOFF_TAIL_LIMIT,
       wholeTurns: true,
     });
-    const markerPage = await this.timeline.fetch(scope, {
-      direction: "before",
-      cursor: { epoch: head.epoch, seq: head.activeSegmentStartSeq + 1 },
-      limit: 1,
-    });
-    const markerRow = markerPage.rows.find((r) => r.seqStart === head.activeSegmentStartSeq);
     const fromProvider =
       markerRow?.item.type === "provider_switch" ? markerRow.item.fromProvider : agent.provider;
     const stored = this.registry ? await this.registry.get(agent.id) : null;
@@ -5355,7 +5386,10 @@ export class AgentManager {
       agentTitle: stored?.title ?? agent.config.title ?? null,
       cwd: agent.cwd,
     });
-    return prependHandoffAttachment(prompt, handoff.attachment);
+    const attachment = handoff.attachment
+      ? formatInlineHandoffAttachment(handoff.attachment.text)
+      : null;
+    return prependHandoffAttachment(prompt, attachment);
   }
 
   private trackPendingSubmittedPrompt(
