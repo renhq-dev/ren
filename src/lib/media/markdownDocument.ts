@@ -1,5 +1,5 @@
 import DOMPurify, { type DOMPurify as DOMPurifyInstance } from "dompurify";
-import { Lexer, Marked, Renderer, type Token, type Tokens, type TokensList } from "marked";
+import { Lexer, Marked, Renderer, type TokensList } from "marked";
 import {
   fileBaseName,
   fileDirName,
@@ -61,24 +61,16 @@ export interface RenderMarkdownDocumentOptions {
 const MARKDOWN_FILE_RE = /[^/]\.(?:md|markdown)$/i;
 const FRONTMATTER_KEY_RE =
   /^(?:([A-Za-z0-9_.-]+)|"([^"\n]+)"|'([^'\n]+)')[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/;
-const BLOCK_SCALAR_RE = /^[|>][+-]?\d*$/;
+const BLOCK_SCALAR_RE = /^[|>][+-]?\d*(?:[ \t]+#.*)?$/;
+const FLOW_CLOSE_LINE_RE = /^[ \t]*[\]}][ \t]*(?:#.*)?$/;
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 const EXTERNAL_HREF_RE = /^(?:https?:\/\/|mailto:)/i;
 const EXTERNAL_IMAGE_RE = /^https?:\/\//i;
+const LOCAL_ROUTE_PATH_RE = /^\/(?:local-image|local-video|local-visual|api\/)/i;
 const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
 const FILE_LINE_SUFFIX_RE = /^([^/:]+\.[^/:]+):(\d+)(?:-(\d+)|:\d+)?$/;
 const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+)|:\d+)?$/;
 const LINE_FRAGMENT_RE = /^L(\d+)(?:-L?(\d+))?$/i;
-const HTML_ENTITY_RE = /&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi;
-
-const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-};
 
 const DOCUMENT_SANITIZE_CONFIG = {
   ALLOWED_TAGS: [
@@ -171,7 +163,6 @@ const DOCUMENT_SANITIZE_CONFIG = {
 };
 
 let documentPurify: { window: unknown; instance: DOMPurifyInstance } | null = null;
-let entityDecoder: { document: Document; el: HTMLTextAreaElement } | null = null;
 
 function getDocumentPurify(): DOMPurifyInstance | null {
   if (typeof window === "undefined") return null;
@@ -188,40 +179,6 @@ function safeDecode(value: string): string {
   } catch {
     return value;
   }
-}
-
-function decodeHtmlEntities(value: string): string {
-  if (!value.includes("&")) return value;
-  const doc = typeof window !== "undefined" ? window.document : undefined;
-  if (doc) {
-    if (entityDecoder?.document !== doc) {
-      entityDecoder = { document: doc, el: doc.createElement("textarea") };
-    }
-    entityDecoder.el.innerHTML = value;
-    return entityDecoder.el.value;
-  }
-  return value.replace(
-    HTML_ENTITY_RE,
-    (match, hex: string | undefined, dec: string | undefined, named: string | undefined) => {
-      if (hex) {
-        const code = Number.parseInt(hex, 16);
-        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-          ? String.fromCodePoint(code)
-          : match;
-      }
-      if (dec) {
-        const code = Number.parseInt(dec, 10);
-        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-          ? String.fromCodePoint(code)
-          : match;
-      }
-      if (named) {
-        const mapped = NAMED_HTML_ENTITIES[named.toLowerCase()];
-        if (mapped !== undefined) return mapped;
-      }
-      return match;
-    },
-  );
 }
 
 export function isMarkdownFilePath(filePath: string): boolean {
@@ -241,46 +198,6 @@ function documentHostMode(target: Pick<FilePreviewTarget, "local" | "hostId">): 
   if (target.local) return "local";
   if (target.hostId) return "remote";
   return "unresolved";
-}
-
-function updateYamlFlowDepth(line: string, depth: number): number {
-  let next = depth;
-  let quote = "";
-  let canOpenQuote = true;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (quote) {
-      if (quote === '"' && ch === "\\" && i + 1 < line.length) {
-        i++;
-        continue;
-      }
-      if (quote === "'" && ch === "'" && line[i + 1] === "'") {
-        i++;
-        continue;
-      }
-      if (ch === quote) {
-        quote = "";
-        canOpenQuote = false;
-      }
-      continue;
-    }
-    if (ch === "#" && (i === 0 || line[i - 1] === " " || line[i - 1] === "\t")) break;
-    if ((ch === '"' || ch === "'") && canOpenQuote) {
-      quote = ch;
-      canOpenQuote = false;
-    } else if (ch === "[" || ch === "{") {
-      next++;
-      canOpenQuote = true;
-    } else if (ch === "]" || ch === "}") {
-      next = Math.max(0, next - 1);
-      canOpenQuote = false;
-    } else if (ch === "," || ch === ":" || ch === " " || ch === "\t") {
-      canOpenQuote = true;
-    } else {
-      canOpenQuote = false;
-    }
-  }
-  return next;
 }
 
 function unquoteYamlScalar(raw: string): string {
@@ -335,7 +252,7 @@ function parseYamlFlowArray(raw: string): string | null {
   const items: string[] = [];
   let current = "";
   let quote = "";
-  let canOpenQuote = true;
+  let itemStarted = false;
   for (let i = 0; i < inner.length; i++) {
     const ch = inner[i];
     if (quote) {
@@ -349,16 +266,13 @@ function parseYamlFlowArray(raw: string): string | null {
         i++;
         continue;
       }
-      if (ch === quote) {
-        quote = "";
-        canOpenQuote = false;
-      }
+      if (ch === quote) quote = "";
       current += ch;
       continue;
     }
-    if ((ch === '"' || ch === "'") && canOpenQuote) {
+    if ((ch === '"' || ch === "'") && !itemStarted) {
       quote = ch;
-      canOpenQuote = false;
+      itemStarted = true;
       current += ch;
     } else if (ch === "[" || ch === "{") {
       return null;
@@ -366,9 +280,9 @@ function parseYamlFlowArray(raw: string): string | null {
       const value = unquoteYamlScalar(current);
       if (value) items.push(value);
       current = "";
-      canOpenQuote = true;
+      itemStarted = false;
     } else {
-      if (ch !== " " && ch !== "\t") canOpenQuote = false;
+      if (ch !== " " && ch !== "\t") itemStarted = true;
       current += ch;
     }
   }
@@ -418,26 +332,11 @@ export function extractFrontmatter(source: string): ExtractedMarkdown {
 
   if (hasNonBlank) {
     let seenKey = false;
-    let flowDepth = 0;
-    let inBlockScalar = false;
     for (const line of blockLines) {
-      if (flowDepth > 0) {
-        flowDepth = updateYamlFlowDepth(line, flowDepth);
-        continue;
-      }
       const trimmed = line.trim();
-      if (!trimmed) continue;
-      if (inBlockScalar) {
-        if (/^[ \t]+/.test(line)) continue;
-        inBlockScalar = false;
-      }
-      if (trimmed.startsWith("#")) continue;
-      if (/^[ \t]+/.test(line) || /^-[ \t]+/.test(line)) {
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      if (/^[ \t]+/.test(line) || /^-[ \t]+/.test(line) || FLOW_CLOSE_LINE_RE.test(line)) {
         if (!seenKey) return { entries: [], hasFrontmatter: false, body: normalized };
-        const nestedVal = trimmed.replace(/^-[ \t]+/, "");
-        if (nestedVal.startsWith("[") || nestedVal.startsWith("{")) {
-          flowDepth = updateYamlFlowDepth(nestedVal, 0);
-        }
         continue;
       }
       const match = FRONTMATTER_KEY_RE.exec(line);
@@ -446,20 +345,10 @@ export function extractFrontmatter(source: string): ExtractedMarkdown {
       }
       seenKey = true;
       const key = match[1] ?? match[2] ?? match[3];
-      const rawValue = (match[4] ?? "").trim();
-      if (BLOCK_SCALAR_RE.test(rawValue)) {
-        inBlockScalar = true;
-        continue;
-      }
-      if (rawValue.startsWith("[") || rawValue.startsWith("{")) {
-        flowDepth = updateYamlFlowDepth(rawValue, 0);
-      }
-      if (flowDepth === 0) {
-        const value = parseFrontmatterValue(rawValue);
-        if (value) entries.push({ key, value });
-      }
+      const value = parseFrontmatterValue(match[4] ?? "");
+      if (value) entries.push({ key, value });
     }
-    if (!seenKey || flowDepth !== 0) {
+    if (!seenKey) {
       return { entries: [], hasFrontmatter: false, body: normalized };
     }
   }
@@ -564,6 +453,23 @@ export function resolveDocumentLink(href: string, baseDir: string): DocumentLink
   };
 }
 
+function isBlockedExternalImageUrl(rawUrl: string, hostMode: DocumentHostMode): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return true;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return true;
+  if (hostMode === "local") return false;
+  if (LOCAL_ROUTE_PATH_RE.test(parsed.pathname)) return true;
+  const appOrigin =
+    typeof window !== "undefined" && window.location?.origin && window.location.origin !== "null"
+      ? window.location.origin
+      : null;
+  return appOrigin !== null && parsed.origin === appOrigin;
+}
+
 export function resolveDocumentImage(
   href: string,
   baseDir: string,
@@ -571,7 +477,12 @@ export function resolveDocumentImage(
 ): DocumentImageTarget {
   const trimmed = (href ?? "").trim();
   if (!trimmed) return { kind: "blocked" };
-  if (EXTERNAL_IMAGE_RE.test(trimmed) || SAFE_DATA_IMAGE_RE.test(trimmed)) {
+  if (EXTERNAL_IMAGE_RE.test(trimmed)) {
+    return isBlockedExternalImageUrl(trimmed, hostMode)
+      ? { kind: "blocked" }
+      : { kind: "external", src: trimmed };
+  }
+  if (SAFE_DATA_IMAGE_RE.test(trimmed)) {
     return { kind: "external", src: trimmed };
   }
   if (trimmed.startsWith("/local-image?")) {
@@ -640,22 +551,6 @@ export function findHeadingElement(
   return null;
 }
 
-function plainTokenText(tokens: readonly Token[]): string {
-  let out = "";
-  for (const token of tokens) {
-    if ("tokens" in token && Array.isArray(token.tokens)) {
-      out += plainTokenText(token.tokens);
-    } else if (token.type === "image") {
-      out += decodeHtmlEntities((token as Tokens.Image).text ?? "");
-    } else if (token.type === "codespan") {
-      out += (token as Tokens.Codespan).text;
-    } else if (token.type !== "html" && "text" in token && typeof token.text === "string") {
-      out += decodeHtmlEntities(token.text);
-    }
-  }
-  return out;
-}
-
 interface ActiveDocumentContext {
   baseDir: string;
   hostMode: DocumentHostMode;
@@ -672,9 +567,7 @@ const documentRenderer = new Renderer();
 
 documentRenderer.heading = function ({ tokens, depth }) {
   const body = this.parser.parseInline(tokens);
-  const slug = nextHeadingSlug(plainTokenText(tokens), activeContext.slugCounts);
-  const attr = slug ? ` data-md-heading="${escapeAttr(slug)}"` : "";
-  return `<h${depth}${attr}>${body}</h${depth}>\n`;
+  return `<h${depth}>${body}</h${depth}>\n`;
 };
 
 documentRenderer.link = function ({ href, title, tokens }) {
@@ -752,6 +645,12 @@ function encodeFilePathUri(filePath: string): string {
 
 function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext): void {
   const doc = root.ownerDocument ?? document;
+
+  for (const heading of Array.from(root.querySelectorAll("h1, h2, h3, h4, h5, h6"))) {
+    const slug = nextHeadingSlug(heading.textContent ?? "", ctx.slugCounts);
+    if (slug) heading.setAttribute("data-md-heading", slug);
+    else heading.removeAttribute("data-md-heading");
+  }
 
   for (const input of Array.from(root.querySelectorAll("input"))) {
     const isTaskCheckbox =

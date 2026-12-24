@@ -140,16 +140,17 @@ describe("extractFrontmatter", () => {
     const scalarBracketsAndApostrophe = [
       "---",
       "title: Guide",
-      "description: |",
+      "description: | # literal",
+      "  [draft",
       "  Use [ to begin a character class.",
-      "tags: [O'Brien, Dev]",
+      "tags: [Class of '24, O'Brien, Dev]",
       "---",
       "# Body",
     ].join("\n");
     expect(extractFrontmatter(scalarBracketsAndApostrophe)).toEqual({
       entries: [
         { key: "title", value: "Guide" },
-        { key: "tags", value: "O'Brien · Dev" },
+        { key: "tags", value: "Class of '24 · O'Brien · Dev" },
       ],
       hasFrontmatter: true,
       body: "# Body",
@@ -271,6 +272,20 @@ describe("path, link, and image resolution", () => {
     expect(resolveDocumentImage("/local-image?path=%2Fetc%2Fpasswd", base, "remote")).toEqual({
       kind: "blocked",
     });
+    expect(
+      resolveDocumentImage("https://preview.test/local-image?path=%2Ftmp%2Fa.png", base, "remote"),
+    ).toEqual({
+      kind: "blocked",
+    });
+    expect(
+      resolveDocumentImage(
+        "http://127.0.0.1:5173/local-image?path=%2Ftmp%2Fa.png",
+        base,
+        "unresolved",
+      ),
+    ).toEqual({
+      kind: "blocked",
+    });
     expect(resolveDocumentImage("./demo.mp4", base, "remote")).toEqual({
       kind: "video",
       link: { path: "/Users/me/ren/docs/demo.mp4", line: null, endLine: null },
@@ -331,7 +346,7 @@ describe("renderMarkdownDocument", () => {
     expect(nextHeadingSlug("Foo", counts)).toBe("foo-2");
 
     const entityDoc = renderMarkdownDocument(
-      "# Rock &amp; Roll and `&amp;`\n\n## Caf&eacute; &mdash; Setup",
+      "# Rock &amp; Roll and `&amp;`\n\n## Caf&eacute; &mdash; Setup\n\n### Search ?country=CA&region=QC",
       {
         filePath: "/Users/me/ren/README.md",
         local: true,
@@ -342,6 +357,7 @@ describe("renderMarkdownDocument", () => {
       entityDoc.segments[0]?.kind === "markdown" ? entityDoc.segments[0].blocks.join("\n") : "";
     expect(entityHtml).toContain('data-md-heading="rock--roll-and-amp"');
     expect(entityHtml).toContain('data-md-heading="café--setup"');
+    expect(entityHtml).toContain('data-md-heading="search-countrycaregionqc"');
   });
 
   it("preserves encoded remote filenames without double-decoding and ignores prototype keys on undefined references", () => {
