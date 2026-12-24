@@ -41,6 +41,7 @@ import { createOptimisticStore } from "./lib/composer/optimistic";
 import { createDaemonStore } from "./lib/daemon/daemon";
 import { createPresence, PRESENCE_EXIT_MS } from "./lib/motion/presence";
 import {
+  BACKGROUND_POLL_INTERVAL_MS,
   createAppUpdatesStore,
   createManualUpdateCheck,
   updateDotTone,
@@ -880,6 +881,26 @@ export default function App() {
     },
   });
 
+  let sawPrimaryDisconnect = false;
+  createEffect(
+    on(
+      () => daemon.connState(),
+      (next) => {
+        if (next === "connected") {
+          if (sawPrimaryDisconnect) {
+            sawPrimaryDisconnect = false;
+            void appUpdates.checkManifestNow();
+          }
+          return;
+        }
+        if (next === "reconnecting" || next === "error") {
+          sawPrimaryDisconnect = true;
+        }
+      },
+      { defer: true },
+    ),
+  );
+
   onMount(() => {
     void appUpdates.checkInBackground();
     void appUpdates.syncNativeUpdateStatus();
@@ -889,9 +910,15 @@ export default function App() {
       void appUpdates.checkInBackground();
       void appUpdates.syncNativeUpdateStatus();
     });
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void appUpdates.checkInBackground();
+      }
+    }, BACKGROUND_POLL_INTERVAL_MS);
     onCleanup(() => {
       window.removeEventListener(NATIVE_UPDATE_EVENT, onNativeUpdate);
       offWake();
+      window.clearInterval(pollTimer);
     });
   });
   onMount(() => onCleanup(guardFileDrops(window)));

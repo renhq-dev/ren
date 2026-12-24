@@ -19,13 +19,13 @@ import { runUpdate } from "./update.ts";
 
 export const USAGE = `usage: ren <command>
 
-  up                         run ren in this terminal
-  restart                    restart ren on this host
+  up                         run ren server in this terminal
+  restart                    restart ren server on this host
   service install|uninstall|restart|status
                              manage the dev.renhq.server background service (macOS)
-  update [--check] [--force] update ren to its latest release
-  daemon <command> [args]    run ren-daemon daemon <command> against ren's daemon home
-  --version                  print ren's and its daemon's versions`;
+  update [--check] [--force] update ren server to its latest release
+  daemon <command> [args]    run low-level ren server commands against this host's state
+  --version                  print ren server versions`;
 
 interface CliOptions {
   entry?: string;
@@ -44,7 +44,7 @@ const defaultIo: Io = {
 
 function versionLine(layout: Layout): string {
   const daemon = daemonRelease(layout);
-  return `${PACKAGE_NAME} ${layout.version} (daemon ${release(daemon.version || "unknown", daemon.build)})`;
+  return `${PACKAGE_NAME} ${layout.version} (ren server ${release(daemon.version || "unknown", daemon.build)})`;
 }
 
 export function daemonArgs(args: readonly string[], home: string): string[] {
@@ -71,7 +71,7 @@ function holdUp(stop: () => Promise<void>, layout: Layout, io: Io, env: Env): Pr
       if (signal === "SIGINT") {
         const stopDaemon =
           layout.mode === "package" ? "ren daemon stop" : "node server/cli.ts daemon stop";
-        io.out(`up: stopped serving ren; ren-daemon is still running (${stopDaemon} stops it)`);
+        io.out(`up: stopped serving ren; ren server is still running (${stopDaemon} stops it)`);
       }
       finish(0);
     };

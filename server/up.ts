@@ -129,8 +129,7 @@ function parsePort(raw: string): number {
   if (!/^[1-9][0-9]*$/.test(trimmed) || Number(trimmed) > 65535) {
     fail(`REN_DAEMON_PORT must be a port number, not ${trimmed}`);
   }
-  if (trimmed === "6767")
-    fail("REN_DAEMON_PORT can't be 6767, which is reserved for other daemons");
+  if (trimmed === "6767") fail("REN_DAEMON_PORT can't be 6767, which is reserved");
   return Number(trimmed);
 }
 
@@ -193,14 +192,14 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
       },
     );
     if (created.code !== 0)
-      fail(`couldn't create a daemon home in ${daemonHome}: ${created.stderr.trim()}`);
-    out(`up: created a daemon home in ${daemonHome} listening on ${listen}`);
+      fail(`couldn't initialize ren server state in ${daemonHome}: ${created.stderr.trim()}`);
+    out(`up: initialized ren server state in ${daemonHome} listening on ${listen}`);
   } else if (wantedPort !== null) {
     const configured = field(readJsonFile(configFile), "daemon.listen");
     const first = configured.split(",")[0].trim();
     if (first.slice(first.lastIndexOf(":") + 1) !== String(wantedPort)) {
       fail(
-        `the daemon home in ${daemonHome} listens on ${configured || "the default address"}, not port ${wantedPort}; unset REN_DAEMON_PORT, or set REN_STATE_DIR to a new directory`,
+        `ren server in ${daemonHome} listens on ${configured || "the default address"}, not port ${wantedPort}; unset REN_DAEMON_PORT, or set REN_STATE_DIR to a new directory`,
       );
     }
   }
@@ -211,7 +210,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
     status.version !== want.version || (want.build !== "" && status.build !== want.build);
   const unready = (status: DaemonStatus): never => {
     if (status.stderr.trim()) ctx.err(status.stderr.trimEnd());
-    return fail(`the daemon in ${daemonHome} is ${describe(status)}; see ${daemonHome}/daemon.log`);
+    return fail(`ren server in ${daemonHome} is ${describe(status)}; see ${daemonHome}/daemon.log`);
   };
   const settle = async () => {
     const deadline = Date.now() + readySeconds * 1000;
@@ -229,7 +228,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
     unready(status);
   if (status.state === "running" && outdated(status)) {
     out(
-      `up: upgrading the daemon from ${release(status.version, status.build)} to ${release(want.version, want.build)}`,
+      `up: upgrading ren server from ${release(status.version, status.build)} to ${release(want.version, want.build)}`,
     );
     await daemon("stop", "--keep-terminals");
   }
@@ -239,14 +238,14 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   if (status.state !== "running" || !status.version) unready(status);
   if (outdated(status)) {
     fail(
-      `the daemon in ${daemonHome} runs ${release(status.version, status.build)}, but ren needs ${release(want.version, want.build)}`,
+      `ren server in ${daemonHome} runs ${release(status.version, status.build)}, but ren needs ${release(want.version, want.build)}`,
     );
   }
 
   const listen = status.listen.split(",")[0].trim();
-  if (!listen) fail(`the daemon in ${daemonHome} publishes no listen address`);
+  if (!listen) fail(`ren server in ${daemonHome} publishes no listen address`);
   const needsHostPort = () =>
-    fail(`the daemon in ${daemonHome} listens on ${listen}, and ren needs host:port`);
+    fail(`ren server in ${daemonHome} listens on ${listen}, and ren needs host:port`);
   if (listen.startsWith("/") || listen.startsWith("unix:") || listen.endsWith(".sock"))
     needsHostPort();
   const colon = listen.lastIndexOf(":");
@@ -257,12 +256,12 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   if (daemonPort < 1 || daemonPort > 65535) needsHostPort();
   if (wantedPort !== null && daemonPort !== wantedPort) {
     fail(
-      `the daemon in ${daemonHome} still listens on ${listen}, not port ${wantedPort}; stop it with ren daemon stop, then run up again`,
+      `ren server in ${daemonHome} still listens on ${listen}, not port ${wantedPort}; stop it with ren daemon stop, then run up again`,
     );
   }
   if (daemonPort === 6767) {
     fail(
-      `the daemon in ${daemonHome} listens on 6767, which is reserved for other daemons; set daemon.listen in ${configFile} to another port`,
+      `ren server in ${daemonHome} listens on 6767, which is reserved; set daemon.listen in ${configFile} to another port`,
     );
   }
   if (daemonHost === "0.0.0.0") daemonHost = "127.0.0.1";
@@ -359,7 +358,7 @@ export async function serve(options: ServeOptions, io: Io): Promise<() => Promis
   const address = server.address();
   const shownPort = typeof address === "object" && address ? address.port : options.port;
   const shownHost = options.host.includes(":") ? `[${options.host}]` : options.host;
-  io.out(`ren listening on http://${shownHost}:${shownPort} (daemon ${options.daemonUrl})`);
+  io.out(`ren server listening on http://${shownHost}:${shownPort} (${options.daemonUrl})`);
   return close;
 }
 

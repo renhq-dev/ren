@@ -173,14 +173,14 @@ async function upgradeDaemon(ctx: UpdateContext, env: Env, home: string): Promis
   const want = daemonRelease(layout);
   if (status.version === want.version && (!want.build || status.build === want.build)) return;
   out(
-    `update: upgrading the daemon from ${release(status.version, status.build)} to ${release(want.version, want.build)}`,
+    `update: upgrading ren server from ${release(status.version, status.build)} to ${release(want.version, want.build)}`,
   );
   for (const step of [["stop", "--keep-terminals"], ["start"]]) {
     const result = await run([...layout.daemon, "daemon", ...step, "--home", home], {
       env,
       inherit: true,
     });
-    if (result.code !== 0) fail(`ren-daemon daemon ${step[0]} failed; see ${home}/daemon.log`);
+    if (result.code !== 0) fail(`ren server ${step[0]} failed; see ${home}/daemon.log`);
   }
 }
 

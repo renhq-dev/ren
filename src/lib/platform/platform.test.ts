@@ -222,10 +222,15 @@ describe("platform", () => {
       status: "error",
       message: "Network unavailable",
     });
+    await expect(checkNativeUpdate({ automatic: true })).resolves.toEqual({
+      status: "error",
+      message: "Network unavailable",
+    });
     await expect(relaunchNativeApp()).resolves.toBeUndefined();
     expect(spy.mock.calls).toEqual([
       ["native_update_status", {}],
       ["check_native_update", {}],
+      ["check_native_update", { automatic: true }],
       ["relaunch_app", {}],
     ]);
   });

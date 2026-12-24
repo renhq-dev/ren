@@ -461,7 +461,7 @@ describe("ren service", () => {
     await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "running" }));
     const timedOut = await run("restart");
     expect(timedOut.code).toBe(1);
-    expect(timedOut.stderr).toContain("skipped daemon restart");
+    expect(timedOut.stderr).toContain("skipped ren server restart");
     expect(timedOut.calls).toEqual([
       `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,
       `launchctl kickstart -k gui/${uid}/${LABEL}`,
@@ -546,7 +546,7 @@ describe("ren service", () => {
     expect(stdout.split("\n").slice(0, 3)).toEqual([
       "LaunchAgent: not installed",
       "server: not answering at http://127.0.0.1:5173",
-      "daemon: unreachable",
+      "ren server: unreachable",
     ]);
     expect(calls).toEqual([
       "curl http://127.0.0.1:5173/api/daemon",
@@ -639,7 +639,7 @@ describe("ren service", () => {
     expect(stdout.split("\n").slice(0, 3)).toEqual([
       "LaunchAgent: installed, not loaded",
       "server: not answering at http://127.0.0.1:5173",
-      "daemon: stopped",
+      "ren server: stopped",
     ]);
   });
 
@@ -664,9 +664,9 @@ describe("ren service", () => {
     expect(stdout.split("\n")).toEqual([
       "LaunchAgent: loaded, running (pid 4242)",
       "server: up at http://127.0.0.1:5173",
-      "daemon: running 0.21.4 on 127.0.0.1:6768",
+      "ren server: running 0.21.4 on 127.0.0.1:6768",
       `plist: ${plist}`,
-      `daemon home: ${path.join(state, "daemon")}`,
+      `ren server state: ${path.join(state, "daemon")}`,
       `log: ${path.join(state, "ren-app.log")}`,
       "",
     ]);
@@ -687,7 +687,7 @@ describe("ren service", () => {
     );
     const { stdout } = await run("status");
     expect(stdout.split("\n")).toContain(
-      "daemon: running 0.22.1 (build edc3c2275470) on 127.0.0.1:6768",
+      "ren server: running 0.22.1 (build edc3c2275470) on 127.0.0.1:6768",
     );
   });
 

@@ -69,7 +69,7 @@ impl Runtime {
             }
         }
         Err(format!(
-            "ren's server isn't running on localhost:{}. In Terminal, run npm install --global renhq (needs Node 22.16+), then ren service install.",
+            "ren server isn't running on localhost:{}. In Terminal, run npm install --global renhq (needs Node 22.16+), then ren service install.",
             self.paths.port
         ))
     }
@@ -160,7 +160,7 @@ mod tests {
 
     fn missing(port: u16) -> String {
         format!(
-            "ren's server isn't running on localhost:{port}. In Terminal, run npm install --global renhq (needs Node 22.16+), then ren service install."
+            "ren server isn't running on localhost:{port}. In Terminal, run npm install --global renhq (needs Node 22.16+), then ren service install."
         )
     }
 

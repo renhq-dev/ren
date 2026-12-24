@@ -227,6 +227,9 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
             tauri::WindowEvent::Resized(_) => sync_fullscreen(&window, &fullscreen_sync, false),
             tauri::WindowEvent::Focused(active) => {
                 let _ = window.eval(navigation::window_active_script(*active));
+                if *active {
+                    trigger_background_update_check(window.app_handle());
+                }
             }
             _ => {}
         }
@@ -314,14 +317,36 @@ fn window_state() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 }
 
 #[cfg(desktop)]
-fn check_for_updates(app: &AppHandle) {
-    if tauri::is_dev() {
+fn trigger_background_update_check(app: &AppHandle) {
+    if tauri::is_dev() || native::is_update_check_disabled() {
+        return;
+    }
+    if !app
+        .state::<native::NativeUpdateState>()
+        .is_background_check_due()
+    {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let _ = native::run_native_update_check(&app).await;
+        let _ = native::run_background_native_update_check(&app).await;
     });
+}
+
+#[cfg(desktop)]
+fn check_for_updates(app: &AppHandle) {
+    if tauri::is_dev() || native::is_update_check_disabled() {
+        return;
+    }
+    let app = app.clone();
+    let _ = std::thread::Builder::new()
+        .name("ren-update-poll".into())
+        .spawn(move || {
+            loop {
+                trigger_background_update_check(&app);
+                std::thread::sleep(native::BACKGROUND_POLL_INTERVAL);
+            }
+        });
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

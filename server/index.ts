@@ -307,7 +307,7 @@ if (import.meta.main) {
     const addr = server.address();
     const shownPort = typeof addr === "object" && addr ? addr.port : cfg.port;
     const shownHost = cfg.host.includes(":") ? `[${cfg.host}]` : cfg.host;
-    console.log(`ren listening on http://${shownHost}:${shownPort} (daemon ${daemonUrl})`);
+    console.log(`ren server listening on http://${shownHost}:${shownPort} (${daemonUrl})`);
   });
 
   const shutdown = () => {

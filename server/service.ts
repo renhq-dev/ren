@@ -186,9 +186,7 @@ function parseDaemonPort(raw: string, prefix: string): number {
     throw new CliError(`${prefix}: REN_DAEMON_PORT must be a port number, not ${trimmed}`);
   }
   if (trimmed === "6767") {
-    throw new CliError(
-      `${prefix}: REN_DAEMON_PORT can't be 6767, which is reserved for other daemons`,
-    );
+    throw new CliError(`${prefix}: REN_DAEMON_PORT can't be 6767, which is reserved`);
   }
   return Number(trimmed);
 }
@@ -221,10 +219,10 @@ async function ensureDaemonHomeConfig(
   );
   if (created.code !== 0) {
     throw new CliError(
-      `${prefix}: couldn't create a daemon home in ${daemonHome}: ${created.stderr.trim()}`,
+      `${prefix}: couldn't initialize ren server state in ${daemonHome}: ${created.stderr.trim()}`,
     );
   }
-  ctx.out(`${prefix}: created a daemon home in ${daemonHome} listening on ${listen}`);
+  ctx.out(`${prefix}: initialized ren server state in ${daemonHome} listening on ${listen}`);
 }
 
 async function settleDaemonStatus(
@@ -284,7 +282,7 @@ async function restartInstalledService(ctx: ServiceContext, prefix: string): Pro
   out(`${prefix}: restarted ${SERVICE_LABEL}`);
   if (!(await waitUp())) {
     throw new CliError(
-      `${prefix}: ren isn't answering at ${paths.server}; ${wasRunning ? "skipped daemon restart; " : ""}check ${paths.log}`,
+      `${prefix}: ren server isn't answering at ${paths.server}; ${wasRunning ? "skipped ren server restart; " : ""}check ${paths.log}`,
     );
   }
   if (wasRunning) {
@@ -405,9 +403,9 @@ export async function runService(command: string | undefined, ctx: ServiceContex
         ? `server: up at ${paths.server}`
         : `server: not answering at ${paths.server}`,
     );
-    out(`daemon: ${await daemonState()}`);
+    out(`ren server: ${await daemonState()}`);
     out(`plist: ${paths.plist}`);
-    out(`daemon home: ${paths.daemonHome}`);
+    out(`ren server state: ${paths.daemonHome}`);
     out(`log: ${paths.log}`);
   };
 

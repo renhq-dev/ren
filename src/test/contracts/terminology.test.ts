@@ -25,9 +25,9 @@ const BANNED: readonly [term: RegExp, use: string][] = [
     /\b(toggle|open|close|resize)\s+sidebar\b/i,
     "Toggle/Open/Close/Resize left sidebar or right sidebar",
   ],
-  [/\bweb servers?\b/i, "ren, or Host"],
-  [/\blocal servers?\b/i, "ren, or Host"],
-  [/\bdaemons?\b/i, "ren, Host, or Background service"],
+  [/\bweb servers?\b/i, "ren server, or Host"],
+  [/\blocal servers?\b/i, "ren server, or Host"],
+  [/\bdaemons?\b/i, "ren server, Host, or Background service"],
   [/\bserver id\b/i, "Host ID"],
 ];
 
@@ -49,8 +49,8 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
   },
   {
     file: "src/components/settings/AboutView.tsx",
-    text: "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
-    reason: "Credits the Apache-2.0 project the daemon is built from in Settings › About",
+    text: "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
+    reason: "Credits the Apache-2.0 project ren server is built from in Settings › About",
   },
   {
     file: "src/lib/settings/schedules.ts",
@@ -129,13 +129,13 @@ describe("user-facing terminology", () => {
   it("allows an exception only in the file that owns it", () => {
     const [heading] = collectCopy(
       "planted.tsx",
-      "<h1>The daemon is based on Paseo, © Paseo contributors, Apache License 2.0</h1>",
+      "<h1>ren server is based on Paseo, © Paseo contributors, Apache License 2.0</h1>",
     );
     expect(heading.text).toBe(
-      "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
+      "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
     );
     expect(isAllowed("src/components/planted.tsx", heading.text)).toBe(false);
     expect(isAllowed("src/components/settings/AboutView.tsx", heading.text)).toBe(true);
-    expect(findLeaks([heading])).toHaveLength(2);
+    expect(findLeaks([heading])).toHaveLength(1);
   });
 });

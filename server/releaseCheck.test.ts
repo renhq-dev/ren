@@ -37,7 +37,8 @@ const checker = (disabled = false) =>
   createReleaseChecker({ cacheFile, disabled, fetch: npm, now: () => clock });
 
 describe("release checker", () => {
-  it("asks npm once a day, across restarts, unless the check is forced", async () => {
+  it("asks npm every 4 hours, across restarts, unless the check is forced", async () => {
+    expect(RELEASE_TTL_MS).toBe(4 * 60 * 60 * 1000);
     const check = checker();
     const [first, joined] = await Promise.all([check(false), check(false)]);
     expect([first, joined]).toEqual([

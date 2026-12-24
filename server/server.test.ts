@@ -137,7 +137,7 @@ describe("standalone ren server", () => {
         let out = "";
         child.stdout.on("data", (chunk: Buffer) => {
           out += chunk.toString("utf8");
-          const match = /listening on http:\/\/127\.0\.0\.1:(\d+) \(daemon (\S+)\)/.exec(out);
+          const match = /listening on http:\/\/127\.0\.0\.1:(\d+) \((\S+)\)/.exec(out);
           if (match) {
             expect(match[2]).toBe(`ws://127.0.0.1:${daemonPort}`);
             resolve(Number(match[1]));

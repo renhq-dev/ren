@@ -31,6 +31,7 @@ export interface SidebarUpdateCardProps {
   hostLabel?: string | null;
   nativeStatus?: NativeUpdateStatus | null;
   nativeVersion?: string | null;
+  nativeAvailableVersion?: string | null;
   nativeBusy?: boolean;
   nativePending?: boolean;
   nativeError?: string | null;
@@ -73,6 +74,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
       hostLabel: props.hostLabel,
       nativeStatus: props.nativeStatus,
       nativeVersion: props.nativeVersion,
+      nativeAvailableVersion: props.nativeAvailableVersion,
     });
   });
 

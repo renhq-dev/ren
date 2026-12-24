@@ -440,7 +440,7 @@ describe("SettingsDialog", () => {
     await step(() => row("about").click());
     expect([crumbs(), title(), settings.tab()]).toEqual([[], "About ren", "about"]);
     expect(dialog().textContent).toContain(
-      "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
+      "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
     );
 
     await step(() => key("Escape"));

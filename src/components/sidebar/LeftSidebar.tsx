@@ -221,6 +221,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
         hostLabel={hostLabel()}
         nativeStatus={appUpdates.nativeUpdateStatus()}
         nativeVersion={appUpdates.nativeVersion()}
+        nativeAvailableVersion={appUpdates.nativeAvailableVersion()}
         nativeBusy={nativeBusy()}
         nativePending={nativeSlow()}
         nativeError={appUpdates.nativeError()}

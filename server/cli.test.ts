@@ -85,7 +85,7 @@ describe("ren CLI", () => {
   it("prints renhq's version beside the bundled daemon's version and build", async () => {
     const { code, stdout } = await capture(["--version"], path.join(pkgRoot, "bin/ren.mjs"));
     expect(code).toBe(0);
-    expect(stdout).toBe("renhq 1.2.3 (daemon 0.22.1+0123456789ab)\n");
+    expect(stdout).toBe("renhq 1.2.3 (ren server 0.22.1+0123456789ab)\n");
   });
 
   it("prints usage for no command, and fails with usage for an unknown one", async () => {

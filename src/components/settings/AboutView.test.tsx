@@ -63,6 +63,7 @@ afterEach(() => {
 
 function mountAbout(
   opts: {
+    current?: BundleManifest;
     shell?: NativeShell | null;
     host?: () => Promise<BundleManifest>;
     release?: (force: boolean) => Promise<ReleaseCheck>;
@@ -70,14 +71,15 @@ function mountAbout(
     store?: AppUpdatesStore;
   } = {},
 ) {
+  const current = opts.current ?? CURRENT;
   const store =
     opts.store ??
     createAppUpdatesStore({
-      current: CURRENT,
+      current,
       shell: opts.shell ?? null,
       autoCheck: false,
-      fetchManifest: opts.host ?? (async () => CURRENT),
-      fetchRelease: opts.release ?? (async () => published("0.0.1")),
+      fetchManifest: opts.host ?? (async () => current),
+      fetchRelease: opts.release ?? (async () => published(current.appVersion)),
       checkNativeUpdate: opts.checkNativeUpdate,
     });
   const onShowUpdateInSidebar = vi.fn();
@@ -95,22 +97,42 @@ function mountAbout(
 }
 
 describe("AboutView", () => {
-  it("renders version tooltip, Check for updates action, and Paseo attribution unchanged", () => {
+  it("renders version tooltip, Check for updates action, and Paseo attribution", async () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const { button, status } = mountAbout();
     const version = host.querySelector<HTMLElement>("[data-tooltip]")!;
-    expect(version.textContent).toBe(`v${__REN_VERSION__}`);
+    expect(version.textContent).toBe(`ren server v${CURRENT.appVersion}`);
     expect(version.dataset.tooltip).toBe(formatBuildTooltip(CURRENT.bundleId, CURRENT.builtAt));
     expect(status()?.textContent).toBe("");
     expect(button("Check for updates").disabled).toBe(false);
     expect(host.textContent).toContain(
-      "The daemon is based on Paseo, © Paseo contributors, Apache License 2.0",
+      "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
     );
     button("View source").click();
     expect(open).toHaveBeenCalledWith(
       "https://github.com/getpaseo/paseo",
       "_blank",
       "noopener,noreferrer",
+    );
+
+    const skewed = { ...CURRENT, appVersion: "0.2.0" };
+    mountAbout({ current: skewed, shell: { ...IOS, appVersion: "0.1.0" } });
+    expect(host.querySelector<HTMLElement>("[data-tooltip]")?.textContent).toBe(
+      "ren server v0.2.0, ren client v0.1.0",
+    );
+
+    const upgradedHost = { ...CURRENT, bundleId: "next-030", appVersion: "0.3.0" };
+    const upgradedStore = createAppUpdatesStore({
+      current: skewed,
+      shell: { ...IOS, appVersion: "0.2.0" },
+      autoCheck: true,
+      fetchManifest: async () => upgradedHost,
+      fetchRelease: async () => published("0.3.0"),
+    });
+    await upgradedStore.checkManifestNow();
+    mountAbout({ store: upgradedStore });
+    expect(host.querySelector<HTMLElement>("[data-tooltip]")?.textContent).toBe(
+      "ren server v0.3.0, ren client v0.2.0",
     );
   });
 
@@ -200,6 +222,7 @@ describe("AboutView", () => {
   it("hands off to the sidebar for every offered update state and re-surfaces previously dismissed offers", async () => {
     const cases: Array<{
       name: string;
+      current?: BundleManifest;
       shell?: NativeShell | null;
       host?: () => Promise<BundleManifest>;
       release?: () => Promise<ReleaseCheck>;
@@ -227,6 +250,12 @@ describe("AboutView", () => {
         shell: IOS,
         host: async () => manifest("needs-api-2", 2),
         expectedNotice: "native-update-required",
+      },
+      {
+        name: "native-update-available",
+        current: { ...CURRENT, appVersion: "0.2.0" },
+        shell: { ...IOS, appVersion: "0.1.0" },
+        expectedNotice: "native-update-available",
       },
     ];
 

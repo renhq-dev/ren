@@ -233,7 +233,7 @@ describe("ren up", { timeout: 15_000 }, () => {
     expect(code).toBe(0);
     expect(calls).toEqual(UPGRADE_CALLS);
     expect(stdout).toContain(
-      `upgrading the daemon from ${CURRENT}+${OLD_BUILD} to ${CURRENT}+${WANT_BUILD}`,
+      `upgrading ren server from ${CURRENT}+${OLD_BUILD} to ${CURRENT}+${WANT_BUILD}`,
     );
   });
 
@@ -259,7 +259,7 @@ describe("ren up", { timeout: 15_000 }, () => {
     );
     expect(code).toBe(0);
     expect(calls).toEqual(UPGRADE_CALLS);
-    expect(stdout).toContain(`upgrading the daemon from ${CURRENT} to ${CURRENT}+${WANT_BUILD}`);
+    expect(stdout).toContain(`upgrading ren server from ${CURRENT} to ${CURRENT}+${WANT_BUILD}`);
   });
 
   it("refuses to serve a daemon still on the old ren build after the upgrade", async () => {
@@ -386,9 +386,7 @@ describe("ren up", { timeout: 15_000 }, () => {
         REN_DAEMON_PORT: value,
       }));
       expect([value, code, calls]).toEqual([value, 1, []]);
-      expect(stderr).toContain(
-        value === "6767" ? "which is reserved for other daemons" : "must be a port number",
-      );
+      expect(stderr).toContain(value === "6767" ? "which is reserved" : "must be a port number");
       await fsp.rm(root, { recursive: true, force: true });
     }
   });
@@ -401,7 +399,7 @@ describe("ren up", { timeout: 15_000 }, () => {
       1,
       false,
     ]);
-    expect(reserved.stderr).toContain("listens on 6767, which is reserved for other daemons");
+    expect(reserved.stderr).toContain("listens on 6767, which is reserved");
     await fsp.rm(root, { recursive: true, force: true });
     const socket = await run("/tmp/daemon.sock", [
       { localDaemon: "running", daemonVersion: CURRENT, listen: "/tmp/daemon.sock" },

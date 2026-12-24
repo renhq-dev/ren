@@ -272,7 +272,7 @@ describe("ren update", { timeout: 15_000 }, () => {
       `ren-daemon daemon start --home ${home}`,
     ]);
     expect(stdout).toContain(
-      "upgrading the daemon from 0.22.1+ba9876543210 to 0.22.1+0123456789ab",
+      "upgrading ren server from 0.22.1+ba9876543210 to 0.22.1+0123456789ab",
     );
 
     await fsp.writeFile(

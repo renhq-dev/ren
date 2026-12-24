@@ -7,6 +7,7 @@ import {
   evaluateBundleUpdate,
   fetchBundleManifest,
   fetchReleaseCheck,
+  formatAboutVersion,
   formatBuildTimestampTitle,
   formatBuildTooltip,
   formatManualCheckError,
@@ -51,7 +52,7 @@ function setup(
     host?: () => Promise<BundleManifest>;
     release?: (force: boolean) => Promise<ReleaseCheck>;
     getNativeUpdateStatus?: () => Promise<NativeUpdateStatus | null>;
-    checkNativeUpdate?: () => Promise<NativeUpdateStatus | null>;
+    checkNativeUpdate?: (options?: { automatic?: boolean }) => Promise<NativeUpdateStatus | null>;
     relaunchNativeApp?: () => Promise<void>;
   } = {},
 ) {
@@ -280,7 +281,7 @@ describe("npm releases", () => {
     expect(sidebarUpdateSpec("update-ready", null, { hostVersion: "0.2.0" })).toEqual({
       tone: "accent",
       title: "Update ready",
-      detail: "Host is on v0.2.0. Reload to finish.",
+      detail: "ren server is on v0.2.0. Reload to finish.",
       command: null,
       action: { kind: "reload", label: "Reload", variant: "primary" },
       secondaryAction: null,
@@ -296,8 +297,8 @@ describe("npm releases", () => {
       }),
     ).toEqual({
       tone: "accent",
-      title: "Mac app ready",
-      detail: "ren.app v0.29.0 downloaded. Threads keep running.",
+      title: "ren client ready",
+      detail: "ren client v0.29.0 downloaded. Threads keep running.",
       command: null,
       action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
       secondaryAction: null,
@@ -309,7 +310,7 @@ describe("npm releases", () => {
       }),
     ).toEqual({
       tone: "accent",
-      title: "ren v0.2.0",
+      title: "ren server v0.2.0",
       detail: null,
       command: "ren update",
       action: { kind: "copy-command", label: "Copy command", variant: "primary" },
@@ -322,7 +323,7 @@ describe("npm releases", () => {
       }),
     ).toEqual({
       tone: "accent",
-      title: "Host update v0.2.0",
+      title: "ren server v0.2.0",
       detail: "Run ren update on studio, then check again.",
       command: null,
       action: { kind: "check-again", label: "Check again", variant: "secondary" },
@@ -331,15 +332,15 @@ describe("npm releases", () => {
     expect(sidebarUpdateSpec("native-update-required", IOS, { hostVersion: "0.3.0" })).toEqual({
       tone: "warn",
       title: "Update in TestFlight",
-      detail: "Host requires a newer iOS build (v0.3.0).",
+      detail: "ren server requires a newer iOS client (v0.3.0).",
       command: null,
       action: { kind: "open-testflight", label: "Open TestFlight", variant: "primary" },
       secondaryAction: null,
     });
     expect(sidebarUpdateSpec("native-update-required", MAC, { hostVersion: "0.29.0" })).toEqual({
       tone: "warn",
-      title: "Update ren app",
-      detail: "Host requires a newer ren app.",
+      title: "Update ren client",
+      detail: "ren server requires a newer ren client.",
       command: null,
       action: { kind: "open-releases", label: "Releases ↗", variant: "primary" },
       secondaryAction: null,
@@ -351,8 +352,8 @@ describe("npm releases", () => {
       }),
     ).toEqual({
       tone: "warn",
-      title: "Update ren app",
-      detail: "Host requires a newer ren app.",
+      title: "Update ren client",
+      detail: "ren server requires a newer ren client.",
       command: null,
       action: { kind: "install-native-update", label: "Install & restart", variant: "primary" },
       secondaryAction: { kind: "open-releases", label: "Releases ↗" },
@@ -364,12 +365,37 @@ describe("npm releases", () => {
       }),
     ).toEqual({
       tone: "warn",
-      title: "Update ren app",
-      detail: "Host requires a newer ren app.",
+      title: "Update ren client",
+      detail: "ren server requires a newer ren client.",
       command: null,
       action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
       secondaryAction: { kind: "open-releases", label: "Releases ↗" },
     });
+    expect(
+      sidebarUpdateSpec("native-update-available", IOS, { nativeAvailableVersion: "0.2.0" }),
+    ).toEqual({
+      tone: "accent",
+      title: "ren client v0.2.0",
+      detail: "Update in TestFlight to match ren server.",
+      command: null,
+      action: { kind: "open-testflight", label: "Open TestFlight", variant: "primary" },
+      secondaryAction: null,
+    });
+    expect(
+      sidebarUpdateSpec("native-update-available", MAC, { nativeAvailableVersion: "0.2.0" }),
+    ).toEqual({
+      tone: "accent",
+      title: "ren client v0.2.0",
+      detail: "Quit and reopen ren to update, or download v0.2.0.",
+      command: null,
+      action: { kind: "open-releases", label: "Releases ↗", variant: "primary" },
+      secondaryAction: null,
+    });
+    expect(formatAboutVersion("0.2.0", null)).toBe("ren server v0.2.0");
+    expect(formatAboutVersion("0.2.0", { ...IOS, appVersion: "0.2.0" })).toBe("ren server v0.2.0");
+    expect(formatAboutVersion("0.2.0", { ...IOS, appVersion: "0.1.0" })).toBe(
+      "ren server v0.2.0, ren client v0.1.0",
+    );
     host = manifest("next");
     expect(await store.checkNow()).toBe("update-ready");
     const native = setup({
@@ -655,6 +681,8 @@ describe("macOS native updater bridge", () => {
     expect(await store.checkNow()).toBe("update-ready");
     expect(checkNative).toHaveBeenCalledTimes(1);
     store.dismiss();
+    expect(store.notice()).toBe("release-available");
+    store.dismiss();
     expect(store.notice()).toBeNull();
 
     nativeStatus = { status: "ready", version: "0.29.0" };
@@ -674,6 +702,148 @@ describe("macOS native updater bridge", () => {
     host = manifest("needs-api-2", 2);
     expect(await store.checkNow()).toBe("native-update-required");
     expect(store.notice()).toBe("native-update-required");
+    store.dismiss();
+    expect(store.notice()).toBe("native-update-ready");
+  });
+
+  it("suppresses release-available when hostManifest already reached latestVersion and bypasses throttle on checkManifestNow", async () => {
+    let host: BundleManifest = { ...CURRENT, bundleId: "next-020", appVersion: "0.2.0" };
+    const { store, fetchManifest } = setup({
+      host: () => Promise.resolve(host),
+      release: () => Promise.resolve(published("0.2.0")),
+    });
+    await store.checkInBackground();
+    expect(store.notice()).toBe("update-ready");
+    store.dismiss();
+    expect(store.notice()).toBeNull();
+
+    host = { ...CURRENT, bundleId: "next-021", appVersion: "0.2.1" };
+    await store.checkInBackground();
+    expect(fetchManifest).toHaveBeenCalledTimes(1);
+    await store.checkManifestNow();
+    expect(fetchManifest).toHaveBeenCalledTimes(2);
+    expect(store.notice()).toBe("update-ready");
+  });
+
+  it("nudges outdated iOS and legacy Mac shells via native-update-available and auto-triggers Mac updater once per version", async () => {
+    const serverV2: BundleManifest = { ...CURRENT, appVersion: "0.2.0" };
+    const iosStore = createAppUpdatesStore({
+      current: serverV2,
+      shell: { ...IOS, appVersion: "0.1.0" },
+      autoCheck: true,
+      fetchManifest: async () => serverV2,
+      fetchRelease: async () => published("0.2.0"),
+    });
+    await iosStore.checkInBackground();
+    expect(iosStore.state()).toBe("native-update-available");
+    expect(iosStore.notice()).toBe("native-update-available");
+    expect(iosStore.nativeAvailableVersion()).toBe("0.2.0");
+    iosStore.dismiss();
+    expect(iosStore.notice()).toBeNull();
+    await iosStore.checkNow();
+    expect(iosStore.notice()).toBe("native-update-available");
+
+    const legacyMac = createAppUpdatesStore({
+      current: serverV2,
+      shell: { ...MAC, appVersion: "0.1.0" },
+      autoCheck: true,
+      fetchManifest: async () => serverV2,
+      fetchRelease: async () => published("0.3.0"),
+    });
+    await legacyMac.checkInBackground();
+    expect(legacyMac.notice()).toBe("release-available");
+    legacyMac.dismiss();
+    expect(legacyMac.notice()).toBe("native-update-available");
+    expect(legacyMac.nativeAvailableVersion()).toBe("0.3.0");
+
+    let latest = "0.2.0";
+    let nativeResult: NativeUpdateStatus = { status: "ready", version: "0.2.0" };
+    const checkNative = vi.fn(async () => nativeResult);
+    const getNative = vi.fn(async () => ({ status: "idle" as const }));
+    let clock = 1_000_000;
+    const macUpdater = createAppUpdatesStore({
+      current: serverV2,
+      shell: { ...MAC_UPDATER, appVersion: "0.1.0" },
+      autoCheck: true,
+      fetchManifest: async () => serverV2,
+      fetchRelease: async () => published(latest),
+      getNativeUpdateStatus: getNative,
+      checkNativeUpdate: checkNative,
+      now: () => clock,
+    });
+    await macUpdater.checkInBackground();
+    await vi.waitFor(() => expect(macUpdater.notice()).toBe("native-update-ready"));
+    expect(checkNative).toHaveBeenCalledTimes(1);
+    expect(checkNative).toHaveBeenCalledWith({ automatic: true });
+    expect(macUpdater.nativeAvailableVersion()).toBeNull();
+
+    clock += BACKGROUND_CHECK_INTERVAL_MS;
+    await macUpdater.checkInBackground();
+    expect(checkNative).toHaveBeenCalledTimes(1);
+
+    const errCheck = vi.fn(async (): Promise<NativeUpdateStatus> => ({
+      status: "error",
+      message: "offline",
+    }));
+    let errClock = 1_000_000;
+    const silentSkew = createAppUpdatesStore({
+      current: serverV2,
+      shell: { ...MAC_UPDATER, appVersion: "0.1.0" },
+      autoCheck: true,
+      fetchManifest: async () => serverV2,
+      fetchRelease: async () => published(latest),
+      getNativeUpdateStatus: getNative,
+      checkNativeUpdate: errCheck,
+      now: () => errClock,
+    });
+    await silentSkew.checkInBackground();
+    await vi.waitFor(() =>
+      expect(silentSkew.nativeUpdateStatus()).toEqual({ status: "error", message: "offline" }),
+    );
+    expect(errCheck).toHaveBeenCalledTimes(1);
+    expect(silentSkew.nativeFailed()).toBe(false);
+    errClock += BACKGROUND_CHECK_INTERVAL_MS;
+    await silentSkew.checkInBackground();
+    expect(errCheck).toHaveBeenCalledTimes(1);
+
+    latest = "0.3.0";
+    errClock += BACKGROUND_CHECK_INTERVAL_MS;
+    await silentSkew.checkInBackground();
+    await vi.waitFor(() => expect(errCheck).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps a newer reconnect manifest and preserves manual native failure while a manual check is in flight", async () => {
+    const slowRelease = Promise.withResolvers<ReleaseCheck>();
+    let host: BundleManifest = CURRENT;
+    const manualNative = vi.fn(async (): Promise<NativeUpdateStatus> => ({
+      status: "error",
+      message: "Signature verification failed",
+    }));
+    const { store } = setup({
+      shell: { ...MAC_UPDATER, appVersion: "0.0.1" },
+      host: () => Promise.resolve(host),
+      release: () => slowRelease.promise,
+      checkNativeUpdate: manualNative,
+    });
+
+    const manual = store.checkNow();
+    await vi.waitFor(() => expect(store.nativeBusy()).toBe(false));
+    expect(manualNative).toHaveBeenCalledTimes(1);
+    expect(manualNative).toHaveBeenCalledWith(undefined);
+
+    host = { ...CURRENT, bundleId: "next-030", appVersion: "0.3.0" };
+    await store.checkManifestNow();
+    expect(store.notice()).toBe("update-ready");
+    expect(store.hostManifest()?.appVersion).toBe("0.3.0");
+    expect(manualNative).toHaveBeenCalledTimes(1);
+
+    slowRelease.resolve(published("0.3.0"));
+    await manual;
+    expect(store.hostManifest()?.bundleId).toBe("next-030");
+    expect(store.notice()).toBe("update-ready");
+    expect(store.nativeFailed()).toBe(true);
+    expect(store.nativeError()).toBe("Signature verification failed");
+    expect(manualNative).toHaveBeenCalledTimes(1);
   });
 
   it("installs and relaunches on macOS native-update-required, and surfaces inline errors on failure or missing release", async () => {

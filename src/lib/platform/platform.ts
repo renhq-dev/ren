@@ -352,11 +352,15 @@ export async function getNativeUpdateStatus(): Promise<NativeUpdateStatus | null
   }
 }
 
-export async function checkNativeUpdate(): Promise<NativeUpdateStatus | null> {
+export async function checkNativeUpdate(options?: {
+  automatic?: boolean;
+}): Promise<NativeUpdateStatus | null> {
   const native = nativeCommand("check_native_update");
   if (!native) return null;
   try {
-    return parseNativeUpdateStatus(await native.invoke("check_native_update", {}));
+    return parseNativeUpdateStatus(
+      await native.invoke("check_native_update", options?.automatic ? { automatic: true } : {}),
+    );
   } catch (err) {
     return {
       status: "error",

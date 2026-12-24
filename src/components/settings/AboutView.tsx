@@ -4,6 +4,7 @@ import { openExternalUrl } from "../../lib/links";
 import { createDelayedPending } from "../../lib/pending";
 import {
   createManualUpdateCheck,
+  formatAboutVersion,
   formatBuildTooltip,
   formatManualCheckError,
   type AppUpdatesStore,
@@ -33,6 +34,12 @@ export default function AboutView(props: AboutViewProps) {
   const buildTooltip = createMemo(() =>
     formatBuildTooltip(appUpdates().current.bundleId, appUpdates().current.builtAt),
   );
+  const versionLabel = createMemo(() =>
+    formatAboutVersion(
+      appUpdates().hostManifest()?.appVersion ?? appUpdates().current.appVersion,
+      appUpdates().shell,
+    ),
+  );
   const errorFeedback = createMemo<Extract<ManualCheckFeedback, { kind: "error" }> | null>(() => {
     const current = check.feedback();
     return current.kind === "error" ? current : null;
@@ -59,7 +66,7 @@ export default function AboutView(props: AboutViewProps) {
                     data-selectable="true"
                     data-tooltip={buildTooltip()}
                   >
-                    {`v${__REN_VERSION__}`}
+                    {versionLabel()}
                   </span>
                   <span class={styles.status} role="status">
                     <Switch>
@@ -98,7 +105,7 @@ export default function AboutView(props: AboutViewProps) {
               <div class={list.body}>
                 <span class={list.title}>About</span>
                 <span class={list.subtitle} data-selectable="true">
-                  The daemon is based on Paseo, © Paseo contributors, Apache License 2.0
+                  ren server is based on Paseo, © Paseo contributors, Apache License 2.0
                 </span>
               </div>
               <Button

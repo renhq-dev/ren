@@ -15,7 +15,24 @@ pub const DENIED: &str = "This page can't use ren's native features.";
 pub const NO_UPDATE_READY: &str = "No app update is ready to install.";
 
 #[cfg(any(desktop, test))]
+pub const BACKGROUND_UPDATE_TTL: Duration = Duration::from_secs(4 * 60 * 60);
+#[cfg(any(desktop, test))]
+pub const BACKGROUND_ERROR_RETRY_TTL: Duration = Duration::from_secs(15 * 60);
+#[cfg(desktop)]
+pub const BACKGROUND_POLL_INTERVAL: Duration = Duration::from_secs(30 * 60);
+
+#[cfg(any(desktop, test))]
 pub const NATIVE_UPDATE_EVENT_SCRIPT: &str = "window.dispatchEvent(new Event('ren-native-update'))";
+
+#[cfg(any(desktop, test))]
+pub fn is_update_check_disabled_value(value: Option<&str>) -> bool {
+    value.is_some_and(|raw| matches!(raw.trim().to_ascii_lowercase().as_str(), "1" | "true"))
+}
+
+#[cfg(desktop)]
+pub fn is_update_check_disabled() -> bool {
+    is_update_check_disabled_value(std::env::var("REN_NO_UPDATE_CHECK").ok().as_deref())
+}
 
 #[cfg(desktop)]
 pub const SHELL_COMMANDS: &[&str] = &[
@@ -57,6 +74,7 @@ pub enum NativeUpdateStatus {
 struct UpdateInner {
     status: NativeUpdateStatus,
     in_flight: bool,
+    last_checked_at: Option<SystemTime>,
     waiters: Vec<tauri::async_runtime::Sender<NativeUpdateStatus>>,
 }
 
@@ -107,14 +125,43 @@ impl NativeUpdateState {
         )
     }
 
+    fn is_due_inner(inner: &UpdateInner, now: SystemTime) -> bool {
+        if inner.in_flight || matches!(inner.status, NativeUpdateStatus::Ready { .. }) {
+            return false;
+        }
+        let Some(checked_at) = inner.last_checked_at else {
+            return true;
+        };
+        let ttl = if matches!(inner.status, NativeUpdateStatus::Error { .. }) {
+            BACKGROUND_ERROR_RETRY_TTL
+        } else {
+            BACKGROUND_UPDATE_TTL
+        };
+        match now.duration_since(checked_at) {
+            Ok(elapsed) => elapsed >= ttl,
+            Err(_) => true,
+        }
+    }
+
+    pub fn is_background_check_due_at(&self, now: SystemTime) -> bool {
+        let inner = self.inner.lock().unwrap();
+        Self::is_due_inner(&inner, now)
+    }
+
+    #[cfg(desktop)]
+    pub fn is_background_check_due(&self) -> bool {
+        self.is_background_check_due_at(SystemTime::now())
+    }
+
     fn set_installing(&self, version: String) {
         self.inner.lock().unwrap().status = NativeUpdateStatus::Installing { version };
     }
 
-    fn finish(&self, status: NativeUpdateStatus) -> NativeUpdateStatus {
+    fn finish_at(&self, status: NativeUpdateStatus, now: SystemTime) -> NativeUpdateStatus {
         let mut inner = self.inner.lock().unwrap();
         inner.status = status.clone();
         inner.in_flight = false;
+        inner.last_checked_at = Some(now);
         let waiters = std::mem::take(&mut inner.waiters);
         drop(inner);
         for waiter in waiters {
@@ -123,10 +170,16 @@ impl NativeUpdateState {
         status
     }
 
-    async fn run_serialized<F, Fut>(&self, job: F) -> (NativeUpdateStatus, bool)
+    async fn run_serialized_at<F, Fut, C>(
+        &self,
+        force: bool,
+        now: C,
+        job: F,
+    ) -> (NativeUpdateStatus, bool)
     where
         F: FnOnce() -> Fut,
         Fut: std::future::Future<Output = NativeUpdateStatus>,
+        C: Fn() -> SystemTime,
     {
         let receiver = {
             let mut inner = self.inner.lock().unwrap();
@@ -134,9 +187,14 @@ impl NativeUpdateState {
                 return (inner.status.clone(), false);
             }
             if inner.in_flight {
+                if !force {
+                    return (inner.status.clone(), false);
+                }
                 let (tx, rx) = tauri::async_runtime::channel(1);
                 inner.waiters.push(tx);
                 Some(rx)
+            } else if !force && !Self::is_due_inner(&inner, now()) {
+                return (inner.status.clone(), false);
             } else {
                 inner.in_flight = true;
                 inner.status = NativeUpdateStatus::Checking;
@@ -153,7 +211,16 @@ impl NativeUpdateState {
         };
         let status = job().await;
         guard.finished = true;
-        (self.finish(status), true)
+        (self.finish_at(status, now()), true)
+    }
+
+    #[cfg(test)]
+    async fn run_serialized<F, Fut>(&self, job: F) -> (NativeUpdateStatus, bool)
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = NativeUpdateStatus>,
+    {
+        self.run_serialized_at(true, SystemTime::now, job).await
     }
 
     #[cfg(test)]
@@ -184,14 +251,18 @@ pub fn notify_native_update<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
 }
 
 #[cfg(desktop)]
-pub async fn run_native_update_check<R: Runtime>(app: &tauri::AppHandle<R>) -> NativeUpdateStatus {
+async fn execute_native_update_check<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    bypass_ttl: bool,
+    honor_disable: bool,
+) -> NativeUpdateStatus {
     use tauri_plugin_updater::UpdaterExt;
-    if tauri::is_dev() {
+    if tauri::is_dev() || (honor_disable && is_update_check_disabled()) {
         return NativeUpdateStatus::Idle;
     }
     let state = app.state::<NativeUpdateState>();
     let (status, completed_leader) = state
-        .run_serialized(|| async {
+        .run_serialized_at(bypass_ttl, SystemTime::now, || async {
             notify_native_update(app);
             let updater = match app.updater() {
                 Ok(updater) => updater,
@@ -227,6 +298,21 @@ pub async fn run_native_update_check<R: Runtime>(app: &tauri::AppHandle<R>) -> N
     status
 }
 
+#[cfg(desktop)]
+pub async fn run_native_update_check<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    automatic: bool,
+) -> NativeUpdateStatus {
+    execute_native_update_check(app, true, automatic).await
+}
+
+#[cfg(desktop)]
+pub async fn run_background_native_update_check<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> NativeUpdateStatus {
+    execute_native_update_check(app, false, true).await
+}
+
 #[tauri::command]
 pub async fn native_update_status<R: Runtime>(
     webview: Webview<R>,
@@ -247,14 +333,16 @@ pub async fn native_update_status<R: Runtime>(
 #[tauri::command]
 pub async fn check_native_update<R: Runtime>(
     webview: Webview<R>,
+    automatic: Option<bool>,
 ) -> Result<NativeUpdateStatus, String> {
     authorize(&webview)?;
     #[cfg(desktop)]
     {
-        Ok(run_native_update_check(webview.app_handle()).await)
+        Ok(run_native_update_check(webview.app_handle(), automatic.unwrap_or(false)).await)
     }
     #[cfg(mobile)]
     {
+        let _ = automatic;
         Err("Native app updates are only available in ren for Mac.".into())
     }
 }
@@ -1309,6 +1397,10 @@ mod tests {
             invoke_json(&main, "check_native_update", json!({})),
             Ok(json!({ "status": "idle" }))
         );
+        assert_eq!(
+            invoke_json(&main, "check_native_update", json!({ "automatic": true })),
+            Ok(json!({ "status": "idle" }))
+        );
         app.state::<NativeUpdateState>()
             .set_for_test(NativeUpdateStatus::Ready {
                 version: "0.29.0".into(),
@@ -1493,5 +1585,95 @@ mod tests {
                 true
             )
         );
+    }
+
+    #[test]
+    fn background_update_checks_honor_ttl_error_retry_and_manual_force() {
+        use std::sync::atomic::AtomicUsize;
+
+        let state = NativeUpdateState::default();
+        let runs = AtomicUsize::new(0);
+        let t0 = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let clock = std::sync::Mutex::new(t0);
+        let now = || *clock.lock().unwrap();
+
+        assert!(state.is_background_check_due_at(t0));
+        let first = tauri::async_runtime::block_on(state.run_serialized_at(false, now, || async {
+            runs.fetch_add(1, Ordering::SeqCst);
+            NativeUpdateStatus::Idle
+        }));
+        assert_eq!(first, (NativeUpdateStatus::Idle, true));
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        assert!(
+            !state.is_background_check_due_at(t0 + BACKGROUND_UPDATE_TTL - Duration::from_secs(1))
+        );
+
+        *clock.lock().unwrap() = t0 + BACKGROUND_UPDATE_TTL - Duration::from_secs(1);
+        let skipped =
+            tauri::async_runtime::block_on(state.run_serialized_at(false, now, || async {
+                runs.fetch_add(1, Ordering::SeqCst);
+                NativeUpdateStatus::Idle
+            }));
+        assert_eq!(skipped, (NativeUpdateStatus::Idle, false));
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+
+        let forced = tauri::async_runtime::block_on(state.run_serialized_at(true, now, || async {
+            runs.fetch_add(1, Ordering::SeqCst);
+            NativeUpdateStatus::Error {
+                message: "offline".into(),
+            }
+        }));
+        assert_eq!(
+            forced,
+            (
+                NativeUpdateStatus::Error {
+                    message: "offline".into()
+                },
+                true
+            )
+        );
+        assert_eq!(runs.load(Ordering::SeqCst), 2);
+
+        let err_at = now();
+        assert!(!state.is_background_check_due_at(
+            err_at + BACKGROUND_ERROR_RETRY_TTL - Duration::from_secs(1)
+        ));
+        assert!(state.is_background_check_due_at(err_at + BACKGROUND_ERROR_RETRY_TTL));
+
+        *clock.lock().unwrap() = err_at + BACKGROUND_ERROR_RETRY_TTL;
+        let retried =
+            tauri::async_runtime::block_on(state.run_serialized_at(false, now, || async {
+                runs.fetch_add(1, Ordering::SeqCst);
+                NativeUpdateStatus::Idle
+            }));
+        assert_eq!(retried, (NativeUpdateStatus::Idle, true));
+        assert_eq!(runs.load(Ordering::SeqCst), 3);
+
+        let idle_at = now();
+        assert!(state.is_background_check_due_at(idle_at + BACKGROUND_UPDATE_TTL));
+        assert!(state.is_background_check_due_at(idle_at - Duration::from_secs(60)));
+
+        *clock.lock().unwrap() = idle_at + BACKGROUND_UPDATE_TTL;
+        let ready = tauri::async_runtime::block_on(state.run_serialized_at(false, now, || async {
+            runs.fetch_add(1, Ordering::SeqCst);
+            NativeUpdateStatus::Ready {
+                version: "0.3.0".into(),
+            }
+        }));
+        assert_eq!(
+            ready,
+            (
+                NativeUpdateStatus::Ready {
+                    version: "0.3.0".into()
+                },
+                true
+            )
+        );
+        assert!(!state.is_background_check_due_at(idle_at + BACKGROUND_UPDATE_TTL * 10));
+
+        assert!(is_update_check_disabled_value(Some("1")));
+        assert!(is_update_check_disabled_value(Some(" TRUE ")));
+        assert!(!is_update_check_disabled_value(Some("0")));
+        assert!(!is_update_check_disabled_value(None));
     }
 }

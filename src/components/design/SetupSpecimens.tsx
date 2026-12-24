@@ -636,7 +636,7 @@ function UpdatesSpecimens() {
     >
       <div class={statesStyles.sidebarUpdateGrid} data-recovery-specimen="updates">
         <div class={statesStyles.sidebarUpdateCell}>
-          <Caption>Mac app ready</Caption>
+          <Caption>ren client ready</Caption>
           <div class={statesStyles.sidebarFrame}>
             <SidebarUpdateCard
               notice="native-update-ready"
@@ -736,6 +736,28 @@ function UpdatesSpecimens() {
               notice="native-update-required"
               shell={IOS_SHELL}
               hostVersion="0.29.0"
+              onDismiss={() => {}}
+            />
+          </div>
+        </div>
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>iOS client update</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard
+              notice="native-update-available"
+              shell={IOS_SHELL}
+              nativeAvailableVersion="0.29.0"
+              onDismiss={() => {}}
+            />
+          </div>
+        </div>
+        <div class={statesStyles.sidebarUpdateCell}>
+          <Caption>Mac legacy client update</Caption>
+          <div class={statesStyles.sidebarFrame}>
+            <SidebarUpdateCard
+              notice="native-update-available"
+              shell={MAC_LEGACY_SHELL}
+              nativeAvailableVersion="0.29.0"
               onDismiss={() => {}}
             />
           </div>

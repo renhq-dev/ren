@@ -8,7 +8,7 @@ import { isRecord } from "../src/lib/records.ts";
 import { writeJsonAtomic } from "./httpUtils.ts";
 
 export const RELEASE_URL = "https://registry.npmjs.org/renhq/latest";
-export const RELEASE_TTL_MS = 24 * 60 * 60 * 1000;
+export const RELEASE_TTL_MS = 4 * 60 * 60 * 1000;
 export const UNPUBLISHED_TTL_MS = 60 * 60 * 1000;
 const RELEASE_TIMEOUT_MS = 5000;
 

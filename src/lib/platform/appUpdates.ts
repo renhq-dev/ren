@@ -14,12 +14,14 @@ import {
 import {
   isNewerVersion,
   parseReleaseCheck,
+  readReleaseVersion,
   RELEASE_CHECK_URL,
   UPDATE_COMMAND,
   type ReleaseCheck,
 } from "./releaseCheck";
 
 export const BACKGROUND_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+export const BACKGROUND_POLL_INTERVAL_MS = 30 * 60 * 1000;
 export const UP_TO_DATE_CLEAR_MS = 3000;
 export const TESTFLIGHT_URL = "https://testflight.apple.com/join/aHVaThwA";
 export const RELEASES_URL = "https://github.com/renhq-dev/ren/releases/latest";
@@ -27,12 +29,17 @@ const BUNDLE_MANIFEST_URL = "/api/bundle-manifest";
 const READY_DISMISS_FALLBACK = "__ready__";
 
 type BundleState = "idle" | "up-to-date" | "update-ready" | "native-update-required" | "error";
-type AppUpdateState = BundleState | "native-update-ready" | "release-available";
+type AppUpdateState =
+  | BundleState
+  | "native-update-ready"
+  | "release-available"
+  | "native-update-available";
 export type AppUpdateNotice =
   | "native-update-required"
   | "native-update-ready"
   | "update-ready"
-  | "release-available";
+  | "release-available"
+  | "native-update-available";
 
 export type ManualCheckFeedback =
   | { kind: "idle" }
@@ -70,8 +77,25 @@ function isUpdateOffered(state: AppUpdateState): state is AppUpdateNotice {
     state === "update-ready" ||
     state === "native-update-ready" ||
     state === "native-update-required" ||
-    state === "release-available"
+    state === "release-available" ||
+    state === "native-update-available"
   );
+}
+
+function higherVersion(a: string | null | undefined, b: string | null | undefined): string | null {
+  const left = readReleaseVersion(a);
+  const right = readReleaseVersion(b);
+  if (!left) return right;
+  if (!right) return left;
+  return isNewerVersion(right, left) ? right : left;
+}
+
+export function formatAboutVersion(serverVersion: string, shell: NativeShell | null): string {
+  const clientVersion = shell?.appVersion?.trim() || null;
+  if (clientVersion && clientVersion !== serverVersion) {
+    return `ren server v${serverVersion}, ren client v${clientVersion}`;
+  }
+  return `ren server v${serverVersion}`;
 }
 
 export function updateDotTone(notice: AppUpdateNotice | null): "accent" | "warn" | null {
@@ -110,6 +134,7 @@ export function sidebarUpdateSpec(
     hostLabel?: string | null;
     nativeStatus?: NativeUpdateStatus | null;
     nativeVersion?: string | null;
+    nativeAvailableVersion?: string | null;
   } = {},
 ): SidebarUpdateSpec {
   const ios = isIosShell(shell);
@@ -122,10 +147,10 @@ export function sidebarUpdateSpec(
       null;
     return {
       tone: "accent",
-      title: "Mac app ready",
+      title: "ren client ready",
       detail: version
-        ? `ren.app v${version} downloaded. Threads keep running.`
-        : "ren.app downloaded. Threads keep running.",
+        ? `ren client v${version} downloaded. Threads keep running.`
+        : "ren client downloaded. Threads keep running.",
       command: null,
       action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
       secondaryAction: null,
@@ -135,7 +160,9 @@ export function sidebarUpdateSpec(
     return {
       tone: "accent",
       title: "Update ready",
-      detail: hostVersion ? `Host is on v${hostVersion}. Reload to finish.` : "Reload to finish.",
+      detail: hostVersion
+        ? `ren server is on v${hostVersion}. Reload to finish.`
+        : "Reload to finish.",
       command: null,
       action: { kind: "reload", label: "Reload", variant: "primary" },
       secondaryAction: null,
@@ -147,8 +174,8 @@ export function sidebarUpdateSpec(
         tone: "warn",
         title: "Update in TestFlight",
         detail: hostVersion
-          ? `Host requires a newer iOS build (v${hostVersion}).`
-          : "Host requires a newer iOS build.",
+          ? `ren server requires a newer iOS client (v${hostVersion}).`
+          : "ren server requires a newer iOS client.",
         command: null,
         action: { kind: "open-testflight", label: "Open TestFlight", variant: "primary" },
         secondaryAction: null,
@@ -157,8 +184,8 @@ export function sidebarUpdateSpec(
     if (options.nativeStatus?.status === "ready") {
       return {
         tone: "warn",
-        title: "Update ren app",
-        detail: "Host requires a newer ren app.",
+        title: "Update ren client",
+        detail: "ren server requires a newer ren client.",
         command: null,
         action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
         secondaryAction: { kind: "open-releases", label: "Releases ↗" },
@@ -167,8 +194,8 @@ export function sidebarUpdateSpec(
     if (hasNativeUpdater(shell)) {
       return {
         tone: "warn",
-        title: "Update ren app",
-        detail: "Host requires a newer ren app.",
+        title: "Update ren client",
+        detail: "ren server requires a newer ren client.",
         command: null,
         action: { kind: "install-native-update", label: "Install & restart", variant: "primary" },
         secondaryAction: { kind: "open-releases", label: "Releases ↗" },
@@ -176,8 +203,31 @@ export function sidebarUpdateSpec(
     }
     return {
       tone: "warn",
-      title: "Update ren app",
-      detail: "Host requires a newer ren app.",
+      title: "Update ren client",
+      detail: "ren server requires a newer ren client.",
+      command: null,
+      action: { kind: "open-releases", label: "Releases ↗", variant: "primary" },
+      secondaryAction: null,
+    };
+  }
+  if (notice === "native-update-available") {
+    const available = options.nativeAvailableVersion?.trim() || null;
+    if (ios) {
+      return {
+        tone: "accent",
+        title: available ? `ren client v${available}` : "Update in TestFlight",
+        detail: "Update in TestFlight to match ren server.",
+        command: null,
+        action: { kind: "open-testflight", label: "Open TestFlight", variant: "primary" },
+        secondaryAction: null,
+      };
+    }
+    return {
+      tone: "accent",
+      title: available ? `ren client v${available}` : "Update ren client",
+      detail: available
+        ? `Quit and reopen ren to update, or download v${available}.`
+        : "Quit and reopen ren to update.",
       command: null,
       action: { kind: "open-releases", label: "Releases ↗", variant: "primary" },
       secondaryAction: null,
@@ -187,7 +237,7 @@ export function sidebarUpdateSpec(
   if (ios) {
     return {
       tone: "accent",
-      title: latest ? `Host update v${latest}` : "Host update",
+      title: latest ? `ren server v${latest}` : "ren server update",
       detail: `Run ${UPDATE_COMMAND} on ${hostName ?? "your host"}, then check again.`,
       command: null,
       action: { kind: "check-again", label: "Check again", variant: "secondary" },
@@ -196,7 +246,7 @@ export function sidebarUpdateSpec(
   }
   return {
     tone: "accent",
-    title: latest ? `ren v${latest}` : "Update available",
+    title: latest ? `ren server v${latest}` : "ren server update",
     detail: null,
     command: UPDATE_COMMAND,
     action: { kind: "copy-command", label: "Copy command", variant: "primary" },
@@ -246,7 +296,7 @@ export async function fetchReleaseCheck(
   return release;
 }
 
-type CheckOutcome = { manifest: BundleManifest } | { error: string };
+type CheckOutcome = { seq: number; manifest: BundleManifest } | { seq: number; error: string };
 
 export interface AppUpdatesStore {
   current: BundleManifest;
@@ -260,6 +310,7 @@ export interface AppUpdatesStore {
   releaseFailed: Accessor<boolean>;
   nativeUpdateStatus: Accessor<NativeUpdateStatus>;
   nativeVersion: Accessor<string | null>;
+  nativeAvailableVersion: Accessor<string | null>;
   nativeInstalling: Accessor<boolean>;
   nativeBusy: Accessor<boolean>;
   nativeFailed: Accessor<boolean>;
@@ -270,6 +321,7 @@ export interface AppUpdatesStore {
   notice: Accessor<AppUpdateNotice | null>;
   checkNow: () => Promise<AppUpdateState>;
   checkInBackground: () => Promise<void>;
+  checkManifestNow: () => Promise<void>;
   syncNativeUpdateStatus: () => Promise<void>;
   installNativeUpdate: () => Promise<void>;
   relaunchApp: () => Promise<void>;
@@ -284,7 +336,7 @@ interface AppUpdatesOptions {
   fetchManifest?: () => Promise<BundleManifest>;
   fetchRelease?: (force: boolean) => Promise<ReleaseCheck>;
   getNativeUpdateStatus?: () => Promise<NativeUpdateStatus | null>;
-  checkNativeUpdate?: () => Promise<NativeUpdateStatus | null>;
+  checkNativeUpdate?: (options?: { automatic?: boolean }) => Promise<NativeUpdateStatus | null>;
   relaunchNativeApp?: () => Promise<void>;
   now?: () => number;
   reload?: () => void;
@@ -297,7 +349,8 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   const readNativeStatus =
     options.getNativeUpdateStatus ?? (nativeSupported ? () => getNativeUpdateStatus() : null);
   const triggerNativeCheck =
-    options.checkNativeUpdate ?? (nativeSupported ? () => checkNativeUpdate() : null);
+    options.checkNativeUpdate ??
+    (nativeSupported ? (opts?: { automatic?: boolean }) => checkNativeUpdate(opts) : null);
   const relaunchNative =
     options.relaunchNativeApp ?? (nativeSupported ? () => relaunchNativeApp() : null);
   const now = options.now ?? Date.now;
@@ -318,11 +371,17 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   const [nativeFailed, setNativeFailed] = createSignal(false);
   const [nativeError, setNativeError] = createSignal<string | null>(null);
   const [dismissedNativeVersion, setDismissedNativeVersion] = createSignal<string | null>(null);
+  const [dismissedNativeAvailableVersion, setDismissedNativeAvailableVersion] = createSignal<
+    string | null
+  >(null);
   let releaseSeq = 0;
   let manualReleaseSeq = 0;
   let manualReleasePending = 0;
   let nativeActionSeq = 0;
   let dismissSeq = 0;
+  let manifestSeq = 0;
+  let appliedManifestSeq = 0;
+  let autoCheckedNativeVersion: string | null = null;
   let inFlight: Promise<CheckOutcome> | null = null;
   let lastAttemptAt: number | null = null;
 
@@ -334,6 +393,29 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     return null;
   };
 
+  const nativeAvailableVersion = (): string | null => {
+    const shell = options.shell;
+    const shellVersion = shell?.appVersion?.trim() || null;
+    if (!shell || !shellVersion || nativeSupported) return null;
+    if (shell.platform === "ios") {
+      return isNewerVersion(options.current.appVersion, shellVersion)
+        ? options.current.appVersion
+        : null;
+    }
+    const target = higherVersion(options.current.appVersion, latestVersion());
+    return target && isNewerVersion(target, shellVersion) ? target : null;
+  };
+
+  const nativeAutoCheckTarget = (): string | null => {
+    const shellVersion = options.shell?.appVersion?.trim() || null;
+    if (!nativeSupported || !shellVersion) return null;
+    const target = higherVersion(
+      higherVersion(options.current.appVersion, hostManifest()?.appVersion),
+      latestVersion(),
+    );
+    return target && isNewerVersion(target, shellVersion) ? target : null;
+  };
+
   const nativeBusy = (): boolean => {
     const status = nativeUpdateStatus().status;
     return (
@@ -343,15 +425,42 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
 
   const nativeDismissKey = () => nativeVersion() ?? READY_DISMISS_FALLBACK;
 
-  const state = (): AppUpdateState => {
-    const bundle = bundleState();
-    if (bundle === "native-update-required") return bundle;
-    if (nativeUpdateStatus().status === "ready") return "native-update-ready";
-    if (bundle === "update-ready") return bundle;
+  const hasReleaseAvailable = (): boolean => {
     const latest = latestVersion();
-    return latest && isNewerVersion(latest, options.current.appVersion)
-      ? "release-available"
-      : bundle;
+    if (!latest) return false;
+    const serverVersion =
+      higherVersion(options.current.appVersion, hostManifest()?.appVersion) ??
+      options.current.appVersion;
+    return isNewerVersion(latest, serverVersion);
+  };
+
+  const activeNotices = (): AppUpdateNotice[] => {
+    const list: AppUpdateNotice[] = [];
+    const bundle = bundleState();
+    if (bundle === "native-update-required") list.push("native-update-required");
+    if (nativeUpdateStatus().status === "ready") list.push("native-update-ready");
+    if (bundle === "update-ready") list.push("update-ready");
+    if (hasReleaseAvailable()) list.push("release-available");
+    if (nativeAvailableVersion() !== null) list.push("native-update-available");
+    return list;
+  };
+
+  const isNoticeDismissed = (candidate: AppUpdateNotice): boolean => {
+    if (candidate === "native-update-ready") {
+      return nativeDismissKey() === dismissedNativeVersion();
+    }
+    if (candidate === "release-available") {
+      return latestVersion() === dismissedReleaseVersion();
+    }
+    if (candidate === "native-update-available") {
+      return nativeAvailableVersion() === dismissedNativeAvailableVersion();
+    }
+    return hostManifest()?.bundleId === dismissedBundleId();
+  };
+
+  const state = (): AppUpdateState => {
+    const first = activeNotices()[0];
+    return first ?? bundleState();
   };
 
   const syncNativeUpdateStatus = async () => {
@@ -367,17 +476,37 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     });
   };
 
-  const requestNativeCheck = async (): Promise<NativeUpdateStatus | null> => {
+  const requestNativeCheck = async (automatic = false): Promise<NativeUpdateStatus | null> => {
     if (!triggerNativeCheck) return null;
     setNativeChecking(true);
     try {
-      return await triggerNativeCheck().catch((err) => ({
+      return await triggerNativeCheck(automatic ? { automatic: true } : undefined).catch((err) => ({
         status: "error" as const,
         message: errorText(err, { fallback: "Couldn't check for app updates." }),
       }));
     } finally {
       setNativeChecking(false);
     }
+  };
+
+  const maybeAutoCheckNative = () => {
+    if (!options.autoCheck || !triggerNativeCheck) return;
+    if (manualChecking()) return;
+    const target = nativeAutoCheckTarget();
+    if (!target || target === autoCheckedNativeVersion) return;
+    if (nativeBusy() || nativeUpdateStatus().status === "ready") return;
+    autoCheckedNativeVersion = target;
+    const seq = ++nativeActionSeq;
+    void requestNativeCheck(true).then((result) => {
+      if (!result || seq !== nativeActionSeq) return;
+      batch(() => {
+        setNativeUpdateStatus(result);
+        if (result.status === "ready") {
+          setNativeFailed(false);
+          setNativeError(null);
+        }
+      });
+    });
   };
 
   const requestRelease = async (force: boolean): Promise<() => void> => {
@@ -409,10 +538,11 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
 
   const request = (): Promise<CheckOutcome> => {
     if (inFlight) return inFlight;
+    const seq = ++manifestSeq;
     lastAttemptAt = now();
     inFlight = fetchManifest().then(
-      (manifest) => ({ manifest }),
-      (err: unknown) => ({ error: err instanceof Error ? err.message : String(err) }),
+      (manifest) => ({ seq, manifest }),
+      (err: unknown) => ({ seq, error: err instanceof Error ? err.message : String(err) }),
     );
     void inFlight.then(() => {
       inFlight = null;
@@ -421,13 +551,16 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   };
 
   const apply = (outcome: CheckOutcome, manual: boolean) => {
+    if (outcome.seq < appliedManifestSeq) return;
     if ("manifest" in outcome) {
+      appliedManifestSeq = outcome.seq;
       setHostManifest(outcome.manifest);
       setError(null);
       setBundleState(evaluateBundleUpdate(options.current, outcome.manifest, options.shell));
       return;
     }
     if (!manual) return;
+    appliedManifestSeq = outcome.seq;
     setError(outcome.error);
     if (bundleState() !== "update-ready" && bundleState() !== "native-update-required")
       setBundleState("error");
@@ -462,7 +595,10 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
       if (dismissSeq === startDismissSeq) {
         if ("manifest" in outcome) setDismissedBundleId(null);
         if (!releaseFailed()) setDismissedReleaseVersion(null);
-        if (!nativeFailed()) setDismissedNativeVersion(null);
+        if (!nativeFailed()) {
+          setDismissedNativeVersion(null);
+          setDismissedNativeAvailableVersion(null);
+        }
       }
       setManualChecking(false);
     });
@@ -544,6 +680,12 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     reloading = false;
   };
 
+  const checkManifestNow = async () => {
+    if (!options.autoCheck) return;
+    apply(await request(), false);
+    maybeAutoCheckNative();
+  };
+
   const checkInBackground = async () => {
     if (!options.autoCheck) return;
     if (!inFlight && lastAttemptAt !== null && now() - lastAttemptAt < BACKGROUND_CHECK_INTERVAL_MS)
@@ -553,18 +695,11 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     apply(await request(), false);
     (await release)();
     await native;
+    maybeAutoCheckNative();
   };
 
-  const notice = (): AppUpdateNotice | null => {
-    const current = state();
-    if (!isUpdateOffered(current)) return null;
-    if (current === "native-update-ready") {
-      return nativeDismissKey() === dismissedNativeVersion() ? null : current;
-    }
-    if (current === "release-available")
-      return latestVersion() === dismissedReleaseVersion() ? null : current;
-    return hostManifest()?.bundleId === dismissedBundleId() ? null : current;
-  };
+  const notice = (): AppUpdateNotice | null =>
+    activeNotices().find((candidate) => !isNoticeDismissed(candidate)) ?? null;
 
   return {
     current: options.current,
@@ -578,6 +713,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     releaseFailed,
     nativeUpdateStatus,
     nativeVersion,
+    nativeAvailableVersion,
     nativeInstalling,
     nativeBusy,
     nativeFailed,
@@ -588,14 +724,18 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     notice,
     checkNow,
     checkInBackground,
+    checkManifestNow,
     syncNativeUpdateStatus,
     installNativeUpdate,
     relaunchApp,
     dismiss: () => {
       dismissSeq++;
-      const current = state();
+      const current = notice();
+      if (!current) return;
       if (current === "native-update-ready") setDismissedNativeVersion(nativeDismissKey());
       else if (current === "release-available") setDismissedReleaseVersion(latestVersion());
+      else if (current === "native-update-available")
+        setDismissedNativeAvailableVersion(nativeAvailableVersion());
       else setDismissedBundleId(hostManifest()?.bundleId ?? null);
     },
     reload,
@@ -618,6 +758,9 @@ export function createManualUpdateCheck(
     const current = store.notice();
     if (!current) return null;
     if (current === "native-update-ready") return `${current}:${store.nativeVersion() ?? ""}`;
+    if (current === "native-update-available") {
+      return `${current}:${store.nativeAvailableVersion() ?? ""}`;
+    }
     if (current === "release-available") return `${current}:${store.latestVersion() ?? ""}`;
     return `${current}:${store.hostManifest()?.bundleId ?? ""}`;
   };
