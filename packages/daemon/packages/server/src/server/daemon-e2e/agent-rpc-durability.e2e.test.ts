@@ -388,7 +388,7 @@ test(
       });
 
       // Local: cross-workspace list_agents without cwd finds agent in wks_outside
-      const crossWsAgents = await call("list_agents", { query: "Zeta91 Outside" });
+      const crossWsAgents = await call("list_agents", { query: "Zeta91 Outside#91" });
       expect(crossWsAgents.agents).toEqual([
         expect.objectContaining({
           agentId: "ag_other_ws",
@@ -776,8 +776,8 @@ function seedDiscoveryFixture(): {
       projectId: "prj_other",
       cwd: wsOtherDir,
       kind: "directory",
-      displayName: "Zeta91 Outside",
-      title: "Zeta91 Outside",
+      displayName: "Zeta91 Outside#91",
+      title: "Zeta91 Outside#91",
       createdAt: "2026-06-06T10:00:00.000Z",
       updatedAt: "2026-06-06T10:00:00.000Z",
       archivedAt: null,
@@ -818,7 +818,7 @@ function seedDiscoveryFixture(): {
     id: "ag_other_ws",
     cwd: wsOtherDir,
     workspaceId: "wks_outside",
-    title: "Zeta91 Outside",
+    title: "Zeta91 Outside#91",
     lastStatus: "idle",
     updatedAt: "2026-06-06T10:00:00.000Z",
     lastActivityAt: "2026-06-06T10:00:00.000Z",

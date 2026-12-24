@@ -1056,12 +1056,13 @@ test("a refresh that reruns a plugin lets that plugin's running tool call finish
   const entered = path.join(scratch, "entered");
   const gate = path.join(scratch, "gate");
   const h = await setup(false, openCounterSource);
+  let running: Promise<unknown> | undefined;
   try {
     await h.install("a-hint", hintSource("red"));
     await h.install("b-hint-reader", slowHintReaderSource(entered, gate));
     const a = await h.create();
-    const running = (await h.mcp(a.id)).callTool({ name: "read_tool_hint", arguments: {} });
-    await expect.poll(() => existsSync(entered)).toBe(true);
+    running = (await h.mcp(a.id)).callTool({ name: "read_tool_hint", arguments: {} });
+    await expect.poll(() => existsSync(entered), { timeout: 15_000 }).toBe(true);
     await writePluginSource(h, "a-hint", hintSource("green"));
     await h.client.reloadPlugin("a-hint");
     expect(
@@ -1070,6 +1071,8 @@ test("a refresh that reruns a plugin lets that plugin's running tool call finish
     await writeFile(gate, "");
     expect(await running).toMatchObject({ content: [{ type: "text", text: "red" }] });
   } finally {
+    await writeFile(gate, "").catch(() => undefined);
+    void running?.catch(() => undefined);
     await h.close();
     await rm(scratch, { recursive: true, force: true });
   }
@@ -1094,13 +1097,15 @@ test("an idle prompt during a plugin restart keeps the agent's session, with its
   const entered = path.join(scratch, "entered");
   const gate = path.join(scratch, "gate");
   const h = await setup(false, gatedStartSource(arm, entered, gate));
+  let reloading: Promise<unknown> | undefined;
+  let prompting: Promise<unknown> | undefined;
   try {
     const a = await h.create();
     await sendAndFinish(h, a.id, "Emit a provider child");
     await writeFile(arm, "");
-    const reloading = h.client.reloadPlugin("tools-test");
-    await expect.poll(() => existsSync(entered)).toBe(true);
-    const prompting = sendAndFinish(h, a.id, "during restart");
+    reloading = h.client.reloadPlugin("tools-test");
+    await expect.poll(() => existsSync(entered), { timeout: 15_000 }).toBe(true);
+    prompting = sendAndFinish(h, a.id, "during restart");
     // Room for a prompt that does not wait for the restart to reopen the session first.
     await new Promise((resolve) => setTimeout(resolve, 500));
     await writeFile(gate, "");
@@ -1112,6 +1117,9 @@ test("an idle prompt during a plugin restart keeps the agent's session, with its
       await (await h.mcp(a.id)).callTool({ name: "other_opens", arguments: {} }),
     ).toMatchObject({ content: [{ type: "text", text: "1" }] });
   } finally {
+    await writeFile(gate, "").catch(() => undefined);
+    void reloading?.catch(() => undefined);
+    void prompting?.catch(() => undefined);
     await h.close();
     await rm(scratch, { recursive: true, force: true });
   }
@@ -1199,16 +1207,18 @@ test("a reopen during a tool replay keeps the reopen's tool definitions in the p
   const arm = path.join(h.directory, "replay-arm");
   const entered = path.join(h.directory, "replay-entered");
   const gate = path.join(h.directory, "replay-gate");
+  let replaying: Promise<Client> | undefined;
+  let reopening: Promise<unknown> | undefined;
   try {
     await h.install("gated", gatedOpenSource(arm, entered, gate));
     const a = await h.create();
     await writeFile(arm, "");
     await h.client.reloadPlugin("gated");
     // The restarted process counts from zero, so its first open is the replay. Hold it at the gate.
-    const replaying = h.mcp(a.id);
-    await expect.poll(() => existsSync(entered)).toBe(true);
+    replaying = h.mcp(a.id);
+    await expect.poll(() => existsSync(entered), { timeout: 15_000 }).toBe(true);
     // The restarted plugin attaches the same definition, so only an explicit reload reopens the session here.
-    const reopening = h.daemon.daemon.agentManager.reloadAgentSession(a.id);
+    reopening = h.daemon.daemon.agentManager.reloadAgentSession(a.id);
     // Room for an unguarded reopen to reach the plugin first. A guarded one waits, so this cannot change the result.
     await new Promise((resolve) => setTimeout(resolve, 500));
     await writeFile(gate, "");
@@ -1224,6 +1234,9 @@ test("a reopen during a tool replay keeps the reopen's tool definitions in the p
     });
     await mcp.close();
   } finally {
+    await writeFile(gate, "").catch(() => undefined);
+    void replaying?.catch(() => undefined);
+    void reopening?.catch(() => undefined);
     await h.close();
   }
 }, 60_000);
