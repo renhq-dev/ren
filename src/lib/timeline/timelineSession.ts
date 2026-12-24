@@ -35,7 +35,7 @@ import {
   type CachedTimeline,
 } from "./timelineCache";
 import { findLocationItem, type SearchLocation } from "./timelineSearch";
-import { isStepItem, isToolRunning } from "./turns";
+import { isStepItem, isToolRunning, type TimelineTurnFloor } from "./turns";
 
 interface PendingLiveEntry {
   item: TimelineItem;
@@ -201,6 +201,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   const [hydratingSnapshot, setHydratingSnapshot] = createSignal(false);
   const [streamingItemKey, setStreamingItemKey] = createSignal<string | null>(null);
   const [liveTurnStartMs, setLiveTurnStartMs] = createSignal<number | null>(null);
+  const [turnFloor, setTurnFloor] = createSignal<TimelineTurnFloor | null>(null);
   const [turnCompletions, setTurnCompletions] = createSignal(0);
   const [historyVersion, setHistoryVersion] = createSignal("");
   const [clockResets, setClockResets] = createSignal(0);
@@ -814,6 +815,25 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     const earlyEvents: PendingLiveEntry[] = [];
     const recentLive: PendingLiveEntry[] = [];
 
+    const currentTimelineFloor = (): TimelineTurnFloor | null => {
+      let floorEpoch = confirmedEpoch;
+      let floorSeq = confirmedMaxSeq;
+      const scanItem = (item: TimelineItem) => {
+        const itemSeq = item.seqEnd ?? item.seqStart;
+        if (!item.epoch || typeof itemSeq !== "number") return;
+        if (!floorEpoch || item.epoch !== floorEpoch) {
+          floorEpoch = item.epoch;
+          floorSeq = itemSeq;
+        } else if (itemSeq > floorSeq) {
+          floorSeq = itemSeq;
+        }
+      };
+      for (const item of untrack(items)) scanItem(item);
+      for (const entry of pendingLive) scanItem(entry.item);
+      for (const entry of earlyEvents) scanItem(entry.item);
+      return floorEpoch && floorSeq >= 0 ? { epoch: floorEpoch, seq: floorSeq } : null;
+    };
+
     detachSession = () => releaseThreadSession(threadId, session);
 
     const refetch = async (early: EarlyTail | null = null) => {
@@ -1002,6 +1022,14 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             return visible;
           });
           stampCachedTimeline(threadId, page.agent?.updatedAt);
+          if (
+            pendingStatus !== null &&
+            pendingStatus !== "running" &&
+            pendingStatus !== "initializing" &&
+            !untrack(streamBusy)
+          ) {
+            setTurnFloor(currentTimelineFloor());
+          }
           if (settledKey !== undefined) setStreamingItemKey(settledKey);
           setLoading(false);
           setHandoffPending(false);
@@ -1072,6 +1100,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
         if (inner.type === "turn_started") {
           turnEpoch++;
           newTurnBoundary = true;
+          setTurnFloor(currentTimelineFloor());
           setStreamingItemKey(null);
           setLiveTurnStartMs(Date.now());
           setStreamBusy(true);
@@ -1087,6 +1116,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
           const nextPending = inner.type !== "turn_failed" && Boolean(inner.nextTurnPending);
           const settleTurn = () => {
             batch(() => {
+              setTurnFloor(currentTimelineFloor());
               setStreamingItemKey(null);
               setTurnCompletions((n) => n + 1);
               if (!nextPending) {
@@ -1113,6 +1143,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
           if (inner.type === "replacement") {
             confirmedEpoch = "";
             confirmedMaxSeq = -1;
+            setTurnFloor(null);
             bufferedOlder = [];
             expandedOlder = false;
             setHasOlder(hasAnyOlder());
@@ -1129,6 +1160,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             if (confirmedMaxSeq >= retireFrom) {
               confirmedMaxSeq = retireFrom > 0 ? retireFrom - 1 : -1;
             }
+            setTurnFloor((prev) =>
+              prev && prev.seq >= retireFrom
+                ? retireFrom > 0
+                  ? { epoch: prev.epoch, seq: retireFrom - 1 }
+                  : null
+                : prev,
+            );
             const cachedEntry = readCachedTimeline(threadId);
             if (cachedEntry) {
               cacheTimeline(
@@ -1292,6 +1330,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     const wasCreating = sameActive && Boolean(current?.creating);
     if (!sameActive) {
       setLiveTurnStartMs(null);
+      setTurnFloor(null);
       setClockResets((n) => n + 1);
     }
     setStreamBusy(false);
@@ -1309,6 +1348,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     }
     if (creating) {
       setHandoffPending(false);
+      setTurnFloor(null);
       beginSession(threadId, true);
       cleanupSub();
       showThread(threadId);
@@ -1377,6 +1417,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     hydratingSnapshot,
     streamingItemKey,
     liveTurnStartMs,
+    turnFloor,
     turnCompletions,
     historyVersion,
     loadOlder,

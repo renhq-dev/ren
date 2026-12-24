@@ -11,6 +11,8 @@ import {
   hasLoadingCompactionInTurn,
   isStreamingAssistantProse,
   runningTurnCommands,
+  type TimelineTurnFloor,
+  type TurnBoundary,
 } from "./turns";
 
 interface TimelineActivityOptions {
@@ -28,6 +30,7 @@ interface TimelineActivityOptions {
   streamBusy: () => boolean;
   streamingItemKey: () => string | null;
   liveTurnStartMs: () => number | null;
+  turnFloor?: () => TimelineTurnFloor | null;
   turnCompletions?: () => number;
   isStarting: (threadId: string) => boolean;
   displayedItems: () => readonly TimelineItem[];
@@ -164,6 +167,21 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     );
   });
 
+  const serverTurnStartMs = () => {
+    const raw = options.turnStartedAt();
+    if (!raw || raw === staleServerStartedAt()) return null;
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
+  const turnBoundary = held<TurnBoundary>(
+    () => ({
+      floor: options.turnFloor?.() ?? null,
+      startedAtMs: serverTurnStartMs(),
+    }),
+    {},
+  );
+
   const turnStartMs = held(
     () =>
       resolveTurnStartMs({
@@ -177,7 +195,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
 
   const streamingReply = createMemo<string | null>(() => {
     const list = options.displayedItems();
-    if (!isStreamingAssistantProse(list, options.streamingItemKey())) return null;
+    if (!isStreamingAssistantProse(list, options.streamingItemKey(), turnBoundary())) return null;
     const tail = list[list.length - 1];
     return `${tail.key}:${tail.text?.length ?? 0}`;
   });
@@ -204,12 +222,12 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
   );
 
   const runningCommands = held(
-    () => (isWorking() ? runningTurnCommands(options.displayedItems()) : []),
+    () => (isWorking() ? runningTurnCommands(options.displayedItems(), turnBoundary()) : []),
     [],
   );
 
   const compacting = held(
-    () => isWorking() && hasLoadingCompactionInTurn(options.displayedItems()),
+    () => isWorking() && hasLoadingCompactionInTurn(options.displayedItems(), turnBoundary()),
     false,
   );
 
@@ -223,6 +241,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     if (options.handoffPending?.() && options.threadStatus() !== "running") return "Starting…";
     return deriveWorkingStatus(options.displayedItems(), {
       threadStatus: options.threadStatus(),
+      boundary: turnBoundary(),
     });
   }, null);
 

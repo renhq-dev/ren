@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import type { WaitingActivity } from "../threads/activeWork";
 import { toTimelineItem, type TimelineItem } from "./timeline";
+import type { TimelineTurnFloor } from "./turns";
 import { makeToolCall } from "../../test/builders";
 import { REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
 import { createTimelineActivity, nextStartupOrigin, resolveTurnStartMs } from "./timelineActivity";
@@ -28,6 +29,7 @@ function mount() {
   const [streamBusy, setStreamBusy] = createSignal(false);
   const [streamingKey, setStreamingKey] = createSignal<string | null>(null);
   const [liveStart, setLiveStart] = createSignal<number | null>(null);
+  const [turnFloor, setTurnFloor] = createSignal<TimelineTurnFloor | null>(null);
   const [turnCompletions, setTurnCompletions] = createSignal(0);
   const [items, setItems] = createSignal<readonly TimelineItem[]>([]);
   let activity!: ReturnType<typeof createTimelineActivity>;
@@ -48,6 +50,7 @@ function mount() {
       streamBusy,
       streamingItemKey: streamingKey,
       liveTurnStartMs: liveStart,
+      turnFloor,
       turnCompletions,
       isStarting: () => false,
       displayedItems: items,
@@ -70,6 +73,7 @@ function mount() {
     setStreamBusy,
     setStreamingKey,
     setLiveStart,
+    setTurnFloor,
     setTurnCompletions,
     setItems,
   };
@@ -374,5 +378,51 @@ describe("createTimelineActivity", () => {
     expect([t.activity.showWorking(), t.activity.rowLabel()]).toEqual([true, subagent.label]);
     t.setThreadStatus("idle");
     expect(t.activity.tailWaiting()).toBe(subagent);
+  });
+
+  it("excludes canceled prior-turn commands via turnFloor and server turnStartedAt while preserving steered commands", () => {
+    const t = mount();
+    const seqTool = (callId: string, command: string, seq: number, ts: string) =>
+      toTimelineItem(
+        makeToolCall(callId, {
+          name: "Bash",
+          status: "running",
+          detail: { type: "shell", command },
+        }),
+        `e1:${seq}`,
+        ts,
+        { epoch: "e1", seqStart: seq, seqEnd: seq },
+      );
+    const seqMsg = (
+      type: "user_message" | "assistant_message",
+      text: string,
+      seq: number,
+      ts: string,
+    ) =>
+      toTimelineItem({ type, text }, `e1:${seq}`, ts, { epoch: "e1", seqStart: seq, seqEnd: seq });
+
+    const history = [
+      seqMsg("user_message", "run 30", 1, "2026-12-24T10:00:00.000Z"),
+      seqTool("old", "sleep 30", 2, "2026-12-24T10:00:01.000Z"),
+      seqMsg("user_message", "hi", 3, "2026-12-24T10:01:00.000Z"),
+      seqMsg("assistant_message", "hello", 4, "2026-12-24T10:01:05.000Z"),
+      seqMsg("user_message", "run 2", 5, "2026-12-24T10:02:00.000Z"),
+      seqTool("cur", "sleep 2", 6, "2026-12-24T10:02:01.000Z"),
+      seqMsg("user_message", "steer", 7, "2026-12-24T10:02:02.000Z"),
+    ];
+    t.setItems(history);
+    t.setThreadStatus("running");
+    t.setWaiting({
+      label: "Waiting on qa…",
+      startedAtMs: Date.parse("2026-12-24T10:02:00.000Z"),
+      targets: { threadIds: ["c1"], harnessSubagentIds: [], bgItemIds: [] },
+      target: { kind: "thread", threadId: "c1", name: "qa" },
+    });
+    t.setTurnFloor({ epoch: "e1", seq: 4 });
+    expect(t.activity.tailWaiting()?.targets.commands?.map((c) => c.command)).toEqual(["sleep 2"]);
+
+    t.setTurnFloor(null);
+    t.setTurnStartedAt("2026-12-24T10:02:00.000Z");
+    expect(t.activity.tailWaiting()?.targets.commands?.map((c) => c.command)).toEqual(["sleep 2"]);
   });
 });

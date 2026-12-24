@@ -201,7 +201,7 @@ interface StepRowProps {
   paused: boolean;
   open: boolean;
   standalone?: boolean;
-  onFocusChange?: (focused: boolean) => void;
+  onCleanupFocused?: () => void;
   onToggle: (rowEl: HTMLDivElement, btnEl: HTMLButtonElement) => void;
 }
 
@@ -249,6 +249,13 @@ function StepRow(props: StepRowProps) {
   onMount(() => {
     rowMounted = true;
   });
+  if (standalone) {
+    onCleanup(() => {
+      if (btnEl && document.activeElement === btnEl) {
+        props.onCleanupFocused?.();
+      }
+    });
+  }
 
   return (
     <div
@@ -266,8 +273,6 @@ function StepRow(props: StepRowProps) {
         data-disclosure=""
         data-step-key={props.item().key}
         aria-expanded={props.open}
-        onFocus={() => props.onFocusChange?.(true)}
-        onBlur={() => props.onFocusChange?.(false)}
         onClick={() => props.onToggle(rowEl, btnEl)}
       >
         <span
@@ -494,7 +499,7 @@ interface StepsGroupProps {
 
 export function StepsGroup(props: StepsGroupProps) {
   let groupEl: HTMLDivElement | undefined;
-  let focusedSingle = false;
+  let restoreFocusOnGrow = false;
   const [expandedKeys, setExpandedKeys] = createSignal<Record<string, boolean>>({});
   const [arriving, setArriving] = createSignal(untrack(() => props.arrival ?? null));
   const settle = (e: AnimationEvent) => {
@@ -530,8 +535,8 @@ export function StepsGroup(props: StepsGroupProps) {
       if (wasOpen) {
         setExpandedKeys((prev) => (prev[keepKey] ? prev : { ...prev, [keepKey]: true }));
       }
-      if (focusedSingle) {
-        focusedSingle = false;
+      if (restoreFocusOnGrow) {
+        restoreFocusOnGrow = false;
         const active = document.activeElement;
         if (!active || active === document.body || groupEl?.contains(active)) {
           const target = wasOpen
@@ -542,6 +547,8 @@ export function StepsGroup(props: StepsGroupProps) {
           target?.focus({ preventScroll: true });
         }
       }
+    } else if (count !== 1) {
+      restoreFocusOnGrow = false;
     }
     prevCount = count;
     prevFirstKey = firstKey;
@@ -638,8 +645,8 @@ export function StepsGroup(props: StepsGroupProps) {
             paused={Boolean(props.paused)}
             open={open()}
             standalone
-            onFocusChange={(focused) => {
-              focusedSingle = focused;
+            onCleanupFocused={() => {
+              restoreFocusOnGrow = true;
             }}
             onToggle={() => props.onToggle()}
           />

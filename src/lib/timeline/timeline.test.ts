@@ -673,4 +673,104 @@ describe("mergeTimelineItem anchors", () => {
     expect(reconcileTimelineItems([oldDone], [freshRunning])[0].startTimestamp).toBeUndefined();
     expect(reconcileTimelineItems([oldDone], [freshDoneOnly])[0].startTimestamp).toBeUndefined();
   });
+
+  it("isolates reused callIds across a same-epoch provider_switch through live updates and full tail refreshes", () => {
+    const switchItem = toTimelineItem(
+      {
+        type: "provider_switch",
+        fromProvider: "claude",
+        toProvider: "codex",
+        fromModel: "claude-opus-4-7",
+        toModel: "gpt-6.3-astra",
+        context: { includedItems: 2, truncated: false, charCount: 100, budgetChars: 1000 },
+      },
+      "e1:5",
+      "2026-12-24T09:00:00.000Z",
+      { epoch: "e1", seqStart: 5, seqEnd: 5 },
+    );
+    const oldDone = toTimelineItem(
+      makeToolCall("c1", {
+        name: "Bash",
+        status: "completed",
+        detail: { type: "shell", command: "ls" },
+      }),
+      "e1:1",
+      "2026-12-24T06:00:10.000Z",
+      { epoch: "e1", seqStart: 1, seqEnd: 2 },
+    );
+    const secondRunning = toTimelineItem(
+      makeToolCall("c1", {
+        name: "Bash",
+        status: "running",
+        detail: { type: "shell", command: "pnpm test" },
+      }),
+      "e1:10",
+      "2026-12-24T10:00:02.000Z",
+      { epoch: "e1", seqStart: 10, seqEnd: 10 },
+    );
+    const secondDone = toTimelineItem(
+      makeToolCall("c1", {
+        name: "Bash",
+        status: "completed",
+        detail: { type: "shell", command: "pnpm test", exitCode: 0 },
+      }),
+      "e1:11",
+      "2026-12-24T10:00:10.000Z",
+      { epoch: "e1", seqStart: 10, seqEnd: 11 },
+    );
+
+    const liveRunning = mergeTimelineItem([oldDone, switchItem], secondRunning);
+    expect(liveRunning).toHaveLength(3);
+    expect(liveRunning[0]).toBe(oldDone);
+    expect(liveRunning[2].key).not.toBe(liveRunning[0].key);
+    expect(liveRunning[2]).toMatchObject({ seqStart: 10, seqEnd: 10, status: "running" });
+
+    const liveDone = mergeTimelineItem(liveRunning, secondDone);
+    expect(liveDone).toHaveLength(3);
+    expect(liveDone[0]).toBe(oldDone);
+    expect(liveDone[2]).toMatchObject({
+      key: liveRunning[2].key,
+      seqStart: 10,
+      seqEnd: 11,
+      startTimestamp: "2026-12-24T10:00:02.000Z",
+      timestamp: "2026-12-24T10:00:10.000Z",
+    });
+
+    const refreshedAfterDone = mergeTimelineTailPage(
+      liveDone,
+      [oldDone, switchItem, secondDone],
+      "e1",
+      1,
+      false,
+    );
+    expect(refreshedAfterDone).toHaveLength(3);
+    expect(refreshedAfterDone[0].startTimestamp).toBeUndefined();
+    expect(refreshedAfterDone[2]).toMatchObject({
+      key: liveDone[2].key,
+      startTimestamp: "2026-12-24T10:00:02.000Z",
+      timestamp: "2026-12-24T10:00:10.000Z",
+    });
+
+    const refreshedWhileRunning = mergeTimelineTailPage(
+      liveRunning,
+      [oldDone, switchItem, secondRunning],
+      "e1",
+      1,
+      false,
+    );
+    const completedAfterRefresh = mergeTimelineItem(refreshedWhileRunning, secondDone);
+    expect(completedAfterRefresh).toHaveLength(3);
+    expect(completedAfterRefresh[0]).toMatchObject({
+      key: oldDone.key,
+      status: "completed",
+      timestamp: "2026-12-24T06:00:10.000Z",
+    });
+    expect(completedAfterRefresh[0].startTimestamp).toBeUndefined();
+    expect(completedAfterRefresh[2]).toMatchObject({
+      key: refreshedWhileRunning[2].key,
+      status: "completed",
+      startTimestamp: "2026-12-24T10:00:02.000Z",
+      timestamp: "2026-12-24T10:00:10.000Z",
+    });
+  });
 });

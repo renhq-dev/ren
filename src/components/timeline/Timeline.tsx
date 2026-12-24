@@ -337,6 +337,7 @@ export function Timeline(props: TimelineProps) {
     streamBusy: session.streamBusy,
     streamingItemKey: session.streamingItemKey,
     liveTurnStartMs: session.liveTurnStartMs,
+    turnFloor: session.turnFloor,
     turnCompletions: session.turnCompletions,
     isStarting: (threadId) => Boolean(props.optimistic?.isStarting(threadId)),
     displayedItems,

@@ -2592,4 +2592,32 @@ describe("bounded cached timeline return", () => {
     await settle();
     expect(t.holdReadingAnchor).toHaveBeenCalledTimes(2);
   });
+
+  it("advances turnFloor across turn_canceled, turn_completed, turn_started, and resets on replacement or rewind", async () => {
+    const id = nextThread();
+    const t = mount(id);
+    await loadInitial(
+      t,
+      [user(1, "run 30"), makeTimelineEntry(2, makeToolCall("c1", { status: "running" }))],
+      { agent: { status: "running" } },
+    );
+    expect(t.session.turnFloor()).toBeNull();
+
+    t.subs[0].emit({ type: "turn_canceled" });
+    expect(t.session.turnFloor()).toEqual({ epoch: EPOCH, seq: 2 });
+
+    t.live(3, { type: "user_message", text: "hi" });
+    t.subs[0].emit({ type: "turn_started" });
+    expect(t.session.turnFloor()).toEqual({ epoch: EPOCH, seq: 3 });
+
+    t.live(4, { type: "assistant_message", text: "hello" });
+    t.subs[0].emit({ type: "turn_completed" });
+    expect(t.session.turnFloor()).toEqual({ epoch: EPOCH, seq: 4 });
+
+    t.subs[0].emit({ type: "rewind", retireFromSeq: 3, seq: 5 });
+    expect(t.session.turnFloor()).toEqual({ epoch: EPOCH, seq: 2 });
+
+    t.subs[0].emit({ type: "replacement" });
+    expect(t.session.turnFloor()).toBeNull();
+  });
 });

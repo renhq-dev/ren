@@ -70,8 +70,19 @@ export function resolveBlockHarnessIds(
   return result;
 }
 
+export interface TimelineTurnFloor {
+  epoch: string;
+  seq: number;
+}
+
+export interface TurnBoundary {
+  floor?: TimelineTurnFloor | null;
+  startedAtMs?: number | null;
+}
+
 interface WorkingStatusOptions {
   threadStatus?: string | null;
+  boundary?: TurnBoundary;
 }
 
 export interface ToolImage {
@@ -381,21 +392,48 @@ export function extractReasoningHeading(text: string | undefined): string | null
 
 const COMPACTING_STATUS_LABEL = "Compacting context…";
 
-function hasRunningToolBefore(items: readonly TimelineItem[], beforeIndex: number): boolean {
-  for (let j = beforeIndex - 1; j >= 0; j--) {
-    if (isThreadMessageItem(items[j])) return false;
-    if (items[j].type === "tool_call" && isToolRunning(items[j].status)) return true;
+function parseTimestampMs(iso: string | undefined): number | null {
+  if (!iso) return null;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function isBeforeTurnBoundary(item: TimelineItem, boundary?: TurnBoundary): boolean {
+  if (!boundary) return false;
+  const { floor, startedAtMs } = boundary;
+  if (floor && item.epoch && item.epoch === floor.epoch) {
+    const seq = item.seqEnd ?? item.seqStart;
+    if (typeof seq === "number") return seq <= floor.seq;
+  }
+  if (startedAtMs != null) {
+    const ts = item.type === "tool_call" ? stepStartMs(item) : parseTimestampMs(item.timestamp);
+    if (ts !== null) return ts < startedAtMs;
   }
   return false;
 }
 
-function currentTurnItems(items: readonly TimelineItem[]): TimelineItem[] {
+function hasRunningToolBefore(
+  items: readonly TimelineItem[],
+  beforeIndex: number,
+  boundary?: TurnBoundary,
+): boolean {
+  for (let j = beforeIndex - 1; j >= 0; j--) {
+    const item = items[j];
+    if (isBeforeTurnBoundary(item, boundary)) return false;
+    if (isThreadMessageItem(item)) return false;
+    if (item.type === "tool_call" && isToolRunning(item.status)) return true;
+  }
+  return false;
+}
+
+function currentTurnItems(items: readonly TimelineItem[], boundary?: TurnBoundary): TimelineItem[] {
   const turnItems: TimelineItem[] = [];
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
+    if (isBeforeTurnBoundary(item, boundary)) break;
     if (isThreadMessageItem(item)) break;
     if (item.type === "user_message") {
-      if (hasRunningToolBefore(items, i)) {
+      if (hasRunningToolBefore(items, i, boundary)) {
         turnItems.push(item);
         continue;
       }
@@ -431,13 +469,19 @@ function lastRunningTool(turnItems: readonly TimelineItem[]): TimelineItem | nul
   return null;
 }
 
-export function hasLoadingCompactionInTurn(items: readonly TimelineItem[]): boolean {
-  return hasLoadingCompaction(currentTurnItems(items));
+export function hasLoadingCompactionInTurn(
+  items: readonly TimelineItem[],
+  boundary?: TurnBoundary,
+): boolean {
+  return hasLoadingCompaction(currentTurnItems(items, boundary));
 }
 
-export function runningTurnCommands(items: readonly TimelineItem[]): RunningTurnCommand[] {
+export function runningTurnCommands(
+  items: readonly TimelineItem[],
+  boundary?: TurnBoundary,
+): RunningTurnCommand[] {
   const out: RunningTurnCommand[] = [];
-  for (const item of currentTurnItems(items)) {
+  for (const item of currentTurnItems(items, boundary)) {
     if (item.type !== "tool_call" || item.threadMessage || !isToolRunning(item.status)) continue;
     const desc = describeTool(item);
     if (desc.action !== "command") continue;
@@ -452,8 +496,11 @@ export function runningTurnCommands(items: readonly TimelineItem[]): RunningTurn
   return out;
 }
 
-export function trailingAssistantProse(items: readonly TimelineItem[]): TimelineItem | null {
-  const turnItems = currentTurnItems(items);
+export function trailingAssistantProse(
+  items: readonly TimelineItem[],
+  boundary?: TurnBoundary,
+): TimelineItem | null {
+  const turnItems = currentTurnItems(items, boundary);
   if (hasLoadingCompaction(turnItems)) return null;
   const tail = turnItems[turnItems.length - 1];
   if (tail?.type !== "assistant_message" || !tail.text?.trim()) {
@@ -469,16 +516,17 @@ export function trailingAssistantProse(items: readonly TimelineItem[]): Timeline
 export function isStreamingAssistantProse(
   items: readonly TimelineItem[],
   streamingKey: string | null,
+  boundary?: TurnBoundary,
 ): boolean {
-  const tail = trailingAssistantProse(items);
+  const tail = trailingAssistantProse(items, boundary);
   return tail !== null && tail.key === streamingKey;
 }
 
 export function deriveWorkingStatus(
   items: readonly TimelineItem[],
-  _options: WorkingStatusOptions = {},
+  options: WorkingStatusOptions = {},
 ): string {
-  const turnItems = currentTurnItems(items);
+  const turnItems = currentTurnItems(items, options.boundary);
 
   if (hasLoadingCompaction(turnItems)) {
     return COMPACTING_STATUS_LABEL;
@@ -496,7 +544,7 @@ export function deriveWorkingStatus(
   const todo = turnItems.findLast((item) => item.type === "todo")?.activeTodo;
   if (todo) return ensureEllipsis(truncateText(todo, 42));
 
-  if (turnItems.length === 0) {
+  if (turnItems.every((it) => it.type === "user_message")) {
     return "Starting…";
   }
 

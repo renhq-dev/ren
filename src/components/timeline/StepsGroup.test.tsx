@@ -187,7 +187,7 @@ describe("StepsGroup", () => {
     expect(shimmerTexts().every((t) => t === "3 running")).toBe(true);
   });
 
-  it("preserves an expanded lone step's detailCard and keyboard focus when a second step arrives", async () => {
+  it("preserves an expanded or collapsed lone step's keyboard focus when a second step arrives without stealing external focus", async () => {
     const first = shell("s1", "pnpm run verify", "running", "building…");
     const view = mountGroup([first]);
     const loneBtn = host.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
@@ -205,6 +205,32 @@ describe("StepsGroup", () => {
     expect(stepBtns[0].getAttribute("aria-expanded")).toBe("true");
     expect(stepBtns[1].getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(stepBtns[0]);
+
+    const resetHost = () => {
+      dispose?.();
+      dispose = null;
+      host.innerHTML = "";
+    };
+    resetHost();
+    const collapsed = mountGroup([first], false);
+    const loneClosed = host.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    loneClosed.focus();
+    expect(document.activeElement).toBe(loneClosed);
+    collapsed.setItems([first, read("r2")]);
+    expect(document.activeElement).toBe(groupHeader());
+
+    resetHost();
+    const outside = document.createElement("input");
+    document.body.appendChild(outside);
+    try {
+      const unsteal = mountGroup([first], true);
+      outside.focus();
+      expect(document.activeElement).toBe(outside);
+      unsteal.setItems([first, read("r2")]);
+      expect(document.activeElement).toBe(outside);
+    } finally {
+      outside.remove();
+    }
   });
 
   it("ticks per-step timer once >= 5s on running steps and keeps static duration only on slow finished commands", () => {

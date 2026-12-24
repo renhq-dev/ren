@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { toTimelineItem } from "./timeline";
+import { toTimelineItem, type TimelineItem } from "./timeline";
 import { makeToolCall } from "../../test/builders";
 import {
   computeStepRevealDelta,
@@ -382,6 +382,48 @@ describe("working status and holds", () => {
     expect(runningTurnCommands([u, runningCmd, steer, interim2, steer2])).toHaveLength(1);
     expect(deriveWorkingStatus([u, runningCmd, steer, interim2, steer2])).toBe("Working…");
     expect(deriveWorkingStatus([u, doneTool, a, steer])).toBe("Starting…");
+
+    const seqItem = (item: TimelineItem, seq: number, timestamp: string): TimelineItem => ({
+      ...item,
+      epoch: "e1",
+      seqStart: seq,
+      seqEnd: seq,
+      timestamp,
+    });
+    const canceledSleep30 = seqItem(
+      tool("t1-cmd", "running", { type: "shell", command: "sleep 30" }, "Bash"),
+      2,
+      "2026-12-24T10:00:01.000Z",
+    );
+    const turn3Cmd = seqItem(
+      tool("t3-cmd", "running", { type: "shell", command: "sleep 2" }, "Bash"),
+      6,
+      "2026-12-24T10:02:01.000Z",
+    );
+    const multiTurn = [
+      seqItem(user("u1", "run 30"), 1, "2026-12-24T10:00:00.000Z"),
+      canceledSleep30,
+      seqItem(user("u2", "hi"), 3, "2026-12-24T10:01:00.000Z"),
+      seqItem(reply("a2", "hello"), 4, "2026-12-24T10:01:05.000Z"),
+      seqItem(user("u3", "run 2"), 5, "2026-12-24T10:02:00.000Z"),
+      turn3Cmd,
+      seqItem(user("s1", "steer 1"), 7, "2026-12-24T10:02:02.000Z"),
+      seqItem(reply("a3", "checking"), 8, "2026-12-24T10:02:03.000Z"),
+      seqItem(user("s2", "steer 2"), 9, "2026-12-24T10:02:04.000Z"),
+    ];
+    expect(
+      runningTurnCommands(multiTurn, { floor: { epoch: "e1", seq: 4 } }).map((c) => c.command),
+    ).toEqual(["sleep 2"]);
+    expect(
+      runningTurnCommands(multiTurn, {
+        startedAtMs: Date.parse("2026-12-24T10:02:00.000Z"),
+      }).map((c) => c.command),
+    ).toEqual(["sleep 2"]);
+    expect(
+      deriveWorkingStatus(multiTurn.slice(0, 5), {
+        boundary: { floor: { epoch: "e1", seq: 4 } },
+      }),
+    ).toBe("Starting…");
   });
 
   it("uses asymmetric createStatusHold dwell (0ms from generic, 900ms action switch, 4000ms to generic) without delaying null clear", () => {
