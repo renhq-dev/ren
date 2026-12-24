@@ -3,6 +3,7 @@ import { writeJsonAtomic } from "../json-file.js";
 
 export const MAX_HABIT_PAIRS = 60;
 export const MAX_HABIT_EXAMPLES = 8;
+export const MAX_SAME_THREAD_HABITS = 2;
 const MAX_SAME_REPLY = 2;
 const MAX_REPLY_CHARS = 140;
 const MAX_ENDING_CHARS = 180;
@@ -116,12 +117,15 @@ export function selectHabitExamples(
     pair.threadId === thread.id ? 0 : pair.cwd === thread.cwd ? 1 : 2;
   const ranked = [...pairs].slice().reverse().slice().sort((a, b) => tier(a) - tier(b));
   const uses = new Map<string, number>();
+  let sameThread = 0;
   const selected: HabitPair[] = [];
   for (const pair of ranked) {
+    if (pair.threadId === thread.id && sameThread >= MAX_SAME_THREAD_HABITS) continue;
     const key = normalizeComparable(pair.userReply) || pair.userReply;
     const used = uses.get(key) ?? 0;
     if (used >= MAX_SAME_REPLY) continue;
     uses.set(key, used + 1);
+    if (pair.threadId === thread.id) sameThread += 1;
     selected.push(pair);
     if (selected.length === MAX_HABIT_EXAMPLES) break;
   }

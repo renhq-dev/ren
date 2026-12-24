@@ -7,6 +7,7 @@ import {
   type HabitPair,
   MAX_HABIT_EXAMPLES,
   MAX_HABIT_PAIRS,
+  MAX_SAME_THREAD_HABITS,
   readHabits,
   recordHabit,
   selectHabitExamples,
@@ -162,11 +163,51 @@ describe("selectHabitExamples", () => {
   });
 
   it("caps the examples and keeps at most two of the same reply", () => {
-    const repeats = ["a", "A", "a.", "`a`", " a "].map((userReply, i) => pair(`r${i}`, { userReply }));
-    const selected = selectHabitExamples([pair("yeet", { userReply: "yeet" }), ...repeats], thread);
+    const repeats = ["a", "A", "a.", "`a`", " a "].map((userReply, i) =>
+      pair(`r${i}`, { threadId: "t2", userReply })
+    );
+    const selected = selectHabitExamples([pair("yeet", { threadId: "t2", userReply: "yeet" }), ...repeats], thread);
     expect(selected.map((entry) => entry.id)).toEqual(["r4", "r3", "yeet"]);
     expect(
-      selectHabitExamples(Array.from({ length: 20 }, (_, i) => pair(`n${i}`)), thread)
+      selectHabitExamples(Array.from({ length: 20 }, (_, i) => pair(`n${i}`, { threadId: `t${i + 2}` })), thread)
     ).toHaveLength(MAX_HABIT_EXAMPLES);
+  });
+
+  it("caps same-thread examples so directory and global habits remain represented", () => {
+    const pairs = [
+      pair("g1", { threadId: "t9", cwd: "/other" }),
+      pair("g2", { threadId: "t8", cwd: "/other" }),
+      pair("g3", { threadId: "t7", cwd: "/other" }),
+      pair("c1", { threadId: "t2" }),
+      pair("c2", { threadId: "t3" }),
+      pair("c3", { threadId: "t4" }),
+      pair("c4", { threadId: "t5" }),
+      pair("s1"),
+      pair("s2"),
+      pair("s3"),
+      pair("s4"),
+    ];
+    expect(selectHabitExamples(pairs, thread).map((entry) => entry.id)).toEqual([
+      "s4",
+      "s3",
+      "c4",
+      "c3",
+      "c2",
+      "c1",
+      "g3",
+      "g2",
+    ]);
+    expect(
+      selectHabitExamples(Array.from({ length: 5 }, (_, i) => pair(`only${i}`)), thread)
+    ).toHaveLength(MAX_SAME_THREAD_HABITS);
+
+    const withDupes = [
+      pair("c1", { threadId: "t2", userReply: "ship it" }),
+      pair("s1", { userReply: "a" }),
+      pair("s2", { userReply: "b" }),
+      pair("s3", { userReply: "b" }),
+      pair("s4", { userReply: "b" }),
+    ];
+    expect(selectHabitExamples(withDupes, thread).map((entry) => entry.id)).toEqual(["s4", "s3", "c1"]);
   });
 });
