@@ -104,7 +104,6 @@ function ToggleRow(props: OptionRowProps<ToggleOption>) {
         </Show>
       </span>
       <Toggle
-        size="sm"
         checked={props.value === true}
         aria-label={props.option.label}
         aria-describedby={props.option.description ? descId : undefined}
@@ -166,7 +165,6 @@ function SelectRow(props: OptionRowProps<SelectOption>) {
       >
         <Tabs
           variant="rail"
-          size="sm"
           stretch
           class={styles.rail}
           aria-labelledby={labelId}
@@ -206,7 +204,6 @@ function ToggleButton(props: {
       type="button"
       variant={props.on ? "secondary" : "ghost"}
       tone={props.on ? "accent" : undefined}
-      bordered={props.on}
       size="md"
       icon={!labeled()}
       class={`${styles.optionButton} ${labeled() ? styles.optionButtonLabeled : ""}`}
@@ -253,7 +250,6 @@ function SelectButton(props: {
       popoverName="option"
       variant={choice() ? "secondary" : "ghost"}
       tone={choice() ? "accent" : undefined}
-      bordered={Boolean(choice())}
       size="md"
       icon={!label()}
       class={`${styles.optionButton} ${label() ? styles.optionButtonLabeled : ""}`}
@@ -363,7 +359,6 @@ export function OptionsPicker(props: OptionsPickerProps) {
         popoverName="options"
         variant={activeCount() > 0 ? "secondary" : "ghost"}
         tone={activeCount() > 0 ? "accent" : undefined}
-        bordered={activeCount() > 0}
         size="md"
         icon
         class={styles.trigger}

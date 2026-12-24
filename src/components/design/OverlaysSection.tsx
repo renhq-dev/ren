@@ -714,11 +714,10 @@ export function OverlaysSection() {
             </div>
             <div class={styles.rails}>
               <div class={`${s.labeled} ${styles.stretch}`}>
-                <Caption>underline sm, stretch</Caption>
+                <Caption>underline, stretch</Caption>
                 <div class={styles.underlineFlush}>
                   <Tabs
                     variant="underline"
-                    size="sm"
                     stretch
                     items={[
                       {
@@ -741,10 +740,9 @@ export function OverlaysSection() {
                 </div>
               </div>
               <div class={`${s.labeled} ${styles.scrollRail}`}>
-                <Caption>underline sm, scrollable, stretch</Caption>
+                <Caption>underline, scrollable, stretch</Caption>
                 <Tabs
                   variant="underline"
-                  size="sm"
                   stretch
                   scrollable
                   class={styles.scrollRail}
@@ -767,10 +765,9 @@ export function OverlaysSection() {
             </div>
             <div class={styles.rails}>
               <div class={s.labeled}>
-                <Caption>rail md, radiogroup, stretch</Caption>
+                <Caption>rail, radiogroup, stretch</Caption>
                 <Tabs
                   variant="rail"
-                  size="md"
                   stretch
                   class={styles.stretch}
                   items={[
@@ -785,10 +782,9 @@ export function OverlaysSection() {
                 />
               </div>
               <div class={s.labeled}>
-                <Caption>rail sm, radiogroup, scrollable, icons</Caption>
+                <Caption>rail, radiogroup, scrollable, icons</Caption>
                 <Tabs
                   variant="rail"
-                  size="sm"
                   scrollable
                   class={styles.scrollRail}
                   items={HARNESSES.map((item) => ({
@@ -868,7 +864,6 @@ export function OverlaysSection() {
                 action={
                   <>
                     <EditToggle
-                      size="sm"
                       editing={headerEditing()}
                       onToggle={() => setHeaderEditing((on) => !on)}
                     />

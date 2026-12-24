@@ -599,7 +599,6 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         <div class={styles.hostRail} data-host-picker="">
           <Tabs
             variant="rail"
-            size="sm"
             stretch
             scrollable
             aria-label="Host"

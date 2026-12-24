@@ -37,7 +37,7 @@ export function NoticeAction(props: ActionProps & { danger?: boolean }) {
   return (
     <Button
       variant={local.danger ? "danger" : "secondary"}
-      size="xs"
+      size="sm"
       class={`${styles.noticeAction} ${local.class ?? ""}`}
       {...rest}
     />

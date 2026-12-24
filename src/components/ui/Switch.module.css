@@ -1,7 +1,7 @@
 @layer primitives {
   .switch {
-    --switch-w: 38px;
-    --switch-h: 22px;
+    --switch-w: 36px;
+    --switch-h: 20px;
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -16,11 +16,6 @@
       background var(--dur-press) var(--ease-out),
       border-color var(--dur-press) var(--ease-out),
       opacity var(--dur-press) var(--ease-out);
-  }
-
-  .sm {
-    --switch-w: 34px;
-    --switch-h: 20px;
   }
 
   .thumb {
@@ -63,9 +58,9 @@
   }
 
   @media (max-width: 767px) {
-    .switch:not(.sm) {
-      --switch-w: 44px;
-      --switch-h: 26px;
+    .switch {
+      --switch-w: 40px;
+      --switch-h: 22px;
     }
 
     .switch::before {

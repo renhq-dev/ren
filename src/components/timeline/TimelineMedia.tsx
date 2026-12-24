@@ -256,7 +256,7 @@ function VideoSave(props: { src: string; label: string }) {
       </Show>
       <Button
         variant="ghost"
-        size="xs"
+        size="sm"
         class={styles.videoSave}
         disabled={save.busy()}
         pending={save.slow()}

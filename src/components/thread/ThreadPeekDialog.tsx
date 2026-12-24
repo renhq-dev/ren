@@ -274,7 +274,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
               <Show when={showOpen()}>
                 <Button
                   variant="secondary"
-                  size="xs"
+                  size="sm"
                   disabled={peek.promoting()}
                   onClick={open}
                   aria-label={openAriaLabel()}

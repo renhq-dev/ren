@@ -251,7 +251,6 @@ export function ModelPicker(props: ModelPickerProps) {
         >
           <Tabs
             variant="underline"
-            size="sm"
             aria-label="Model picker view"
             items={PICKER_VIEWS}
             value={activeView()}

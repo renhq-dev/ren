@@ -276,7 +276,6 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                           text={command()}
                           label="Copy"
                           aria-label={`Copy ${command()}`}
-                          iconSize={13}
                           feedback={copy}
                           copyKey="command"
                           class={styles.commandCopy}

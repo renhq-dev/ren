@@ -122,7 +122,6 @@ export default function DesignSystemPage() {
         <div class={styles.tools}>
           <Tabs
             variant="rail"
-            size="sm"
             aria-label="Width frame"
             items={WIDTHS}
             value={width()}
@@ -130,7 +129,6 @@ export default function DesignSystemPage() {
           />
           <Tabs
             variant="rail"
-            size="sm"
             aria-label="Copy"
             items={COPY}
             value={stress() ? "stress" : "normal"}

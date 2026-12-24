@@ -40,7 +40,6 @@ interface TabsProps<T extends string> {
   variant: "underline" | "rail";
   items: readonly TabItem<T>[];
   value: T;
-  size?: "sm" | "md";
   stretch?: boolean;
   scrollable?: boolean;
   disabled?: boolean;
@@ -59,12 +58,6 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   const [visited, setVisited] = createSignal<T | null>(null);
 
   const role = (): TabsRole => (props.variant === "rail" ? "radiogroup" : "tablist");
-  const sizeClass = () =>
-    props.variant === "rail"
-      ? styles[props.size ?? "md"]
-      : props.size === "sm"
-        ? styles.underlineSm
-        : "";
 
   const controller = createTabIndicator({
     variant: () => props.variant,
@@ -207,7 +200,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       aria-labelledby={props["aria-labelledby"]}
       aria-describedby={props["aria-describedby"]}
       aria-disabled={props.disabled || undefined}
-      class={`${styles.tabs} ${styles[props.variant]} ${sizeClass()} ${props.stretch ? styles.stretch : ""} ${props.scrollable ? styles.scroller : (props.class ?? "")}`}
+      class={`${styles.tabs} ${styles[props.variant]} ${props.stretch ? styles.stretch : ""} ${props.scrollable ? styles.scroller : (props.class ?? "")}`}
       onKeyDown={onKeyDown}
       onFocusIn={onFocusIn}
       onFocusOut={onFocusOut}
@@ -267,7 +260,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   return (
     <Show when={props.scrollable} fallback={tabs}>
       <div
-        class={`${styles.shell} ${props.variant === "rail" ? styles.railShell : ""} ${sizeClass()} ${props.class ?? ""}`}
+        class={`${styles.shell} ${props.variant === "rail" ? styles.railShell : ""} ${props.class ?? ""}`}
       >
         {tabs}
       </div>

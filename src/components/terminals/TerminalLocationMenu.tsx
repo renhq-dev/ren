@@ -85,7 +85,6 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
           >
             <Tabs
               variant="rail"
-              size="sm"
               stretch
               scrollable
               aria-label="Host"

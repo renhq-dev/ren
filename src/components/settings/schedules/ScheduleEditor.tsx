@@ -394,7 +394,6 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
             </div>
             <Tabs
               variant="rail"
-              size="sm"
               stretch
               aria-labelledby="schedule-repeats"
               items={CADENCE_PRESETS}
@@ -542,7 +541,6 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
             </span>
             <Tabs
               variant="rail"
-              size="sm"
               stretch
               aria-labelledby="schedule-place"
               items={locations()}

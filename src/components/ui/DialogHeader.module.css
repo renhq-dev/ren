@@ -58,12 +58,13 @@
   }
 
   .tabs {
+    --tabs-h: 38px;
     max-width: none;
   }
 
   @media (max-width: 767px) {
     .tabs {
-      --tab-h: 44px;
+      --tabs-h: 44px;
     }
   }
 
@@ -328,7 +329,7 @@
     }
 
     .tabs {
-      --tab-h: 36px;
+      --tabs-h: 36px;
     }
   }
 }

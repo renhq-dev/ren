@@ -524,7 +524,7 @@ export function QueueBar(props: QueueBarProps) {
                     if (collapseBtnEl === el) collapseBtnEl = undefined;
                   });
                 }}
-                size="xs"
+                size="sm"
                 variant="ghost"
                 class={styles.deckToggle}
                 aria-expanded="true"

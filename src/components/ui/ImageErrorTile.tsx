@@ -66,7 +66,7 @@ export function ImageErrorTile(props: ImageErrorTileProps) {
             <Button
               ref={bindRetry}
               variant="secondary"
-              size="xs"
+              size="sm"
               class={styles.action}
               disabled={retrying()}
               pending={retrying()}

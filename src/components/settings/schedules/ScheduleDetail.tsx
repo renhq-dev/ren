@@ -198,7 +198,7 @@ function RunRow(props: {
             {(id) => (
               <Button
                 variant="secondary"
-                size="xs"
+                size="sm"
                 class={styles.outputButton}
                 onClick={() => props.onOpenThread(id())}
               >

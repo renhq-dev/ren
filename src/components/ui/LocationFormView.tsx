@@ -62,7 +62,6 @@ function Rail<T extends string>(props: {
   return (
     <Tabs
       variant="rail"
-      size="sm"
       stretch
       class={props.class ?? styles.rail}
       aria-label={props.label}

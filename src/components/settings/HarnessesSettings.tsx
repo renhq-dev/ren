@@ -125,7 +125,6 @@ function HarnessRow(props: HarnessRowProps) {
       control={
         <Show when={canToggleHarness(props.harness)}>
           <Toggle
-            size="sm"
             class={split.control}
             checked={switching() ?? props.harness.enabled}
             aria-label={`${props.harness.label} enabled`}

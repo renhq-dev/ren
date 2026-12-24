@@ -119,7 +119,7 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
     action: () => (
       <>
         <Show when={canReorder()}>
-          <EditToggle size="sm" editing={reordering()} onToggle={() => setEditing((on) => !on)} />
+          <EditToggle editing={reordering()} onToggle={() => setEditing((on) => !on)} />
         </Show>
         <Show when={props.profiles.list().length > 0}>
           <HeaderAddButton

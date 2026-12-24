@@ -47,10 +47,10 @@ export function ReorderControls(props: ReorderControlsProps) {
   );
 }
 
-export function EditToggle(props: { editing: boolean; size?: "xs" | "sm"; onToggle: () => void }) {
+export function EditToggle(props: { editing: boolean; onToggle: () => void }) {
   return (
     <Button
-      size={props.size ?? "xs"}
+      size="sm"
       variant="ghost"
       tone={props.editing ? "accent" : undefined}
       class={styles.editToggle}

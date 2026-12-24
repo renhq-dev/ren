@@ -481,7 +481,6 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       >
         <Tabs
           variant="underline"
-          size="sm"
           items={TABS}
           value={tab()}
           aria-label="Search in"

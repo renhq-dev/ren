@@ -104,7 +104,6 @@ function SkillSwitch(props: {
       when={props.switches.asking(name())}
       fallback={
         <Toggle
-          size="sm"
           class={split.control}
           checked={props.store.switching().get(name()) ?? props.skill.on}
           aria-label={`${name()} enabled`}
@@ -340,7 +339,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
                 <Show when={allOff() && !query()}>
                   <Button
                     variant="ghost"
-                    size="xs"
+                    size="sm"
                     pending={turningOn()}
                     disabled={!props.connected}
                     onClick={() =>

@@ -6,12 +6,11 @@ import styles from "./CopyButton.module.css";
 
 export interface CopyButtonProps extends Omit<
   ButtonProps,
-  "variant" | "tone" | "bordered" | "size" | "icon" | "children" | "onClick"
+  "variant" | "tone" | "size" | "icon" | "children" | "onClick"
 > {
   text: string;
   label: string;
   copiedLabel?: string;
-  iconSize?: 13 | 14;
   reveal?: "always" | "hover";
   feedback?: CopyFeedback;
   copyKey?: string;
@@ -22,7 +21,6 @@ export function CopyButton(props: CopyButtonProps) {
     "text",
     "label",
     "copiedLabel",
-    "iconSize",
     "reveal",
     "feedback",
     "copyKey",
@@ -48,7 +46,7 @@ export function CopyButton(props: CopyButtonProps) {
       aria-label={copied() ? (local.copiedLabel ?? "Copied") : (local["aria-label"] ?? local.label)}
       data-tooltip={copied() ? "Copied" : (local["data-tooltip"] ?? local.label)}
     >
-      <CopyIcon copied={copied()} size={local.iconSize ?? 14} />
+      <CopyIcon copied={copied()} size={14} />
     </Button>
   );
 }

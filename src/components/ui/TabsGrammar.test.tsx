@@ -25,14 +25,7 @@ const mount = (view: () => ReturnType<typeof Tabs>) => {
 describe("Tabs control grammar", () => {
   it("renders underline views as a tablist of tabs", () => {
     const host = mount(() => (
-      <Tabs
-        variant="underline"
-        size="sm"
-        items={ITEMS}
-        value="a"
-        aria-label="View"
-        onChange={() => {}}
-      />
+      <Tabs variant="underline" items={ITEMS} value="a" aria-label="View" onChange={() => {}} />
     ));
     const list = host.querySelector('[aria-label="View"]')!;
     expect(list.getAttribute("role")).toBe("tablist");
@@ -45,7 +38,6 @@ describe("Tabs control grammar", () => {
     const host = mount(() => (
       <Tabs
         variant="rail"
-        size="sm"
         scrollable
         items={ITEMS}
         value="b"

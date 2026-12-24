@@ -274,23 +274,34 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                   </span>
                   <div class={styles.accountTrail}>
                     <Show when={account().configDir && props.onSignInAccount}>
-                      <Button
-                        variant={signInAction().again ? "ghost" : "secondary"}
-                        size={signInAction().again ? "xs" : "sm"}
-                        icon={signInAction().again}
-                        class={signInAction().again ? undefined : parts.action}
-                        disabled={!props.connected || removing() || signInAction().disabled}
-                        data-account-signin={account().id}
-                        aria-label={
-                          signInAction().again ? `Sign in again for ${account().label}` : undefined
+                      <Show
+                        when={signInAction().again}
+                        fallback={
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            class={parts.action}
+                            disabled={!props.connected || removing() || signInAction().disabled}
+                            data-account-signin={account().id}
+                            onClick={() => handleSignIn(account())}
+                          >
+                            {signInAction().label}
+                          </Button>
                         }
-                        data-tooltip={signInAction().again ? "Sign in again" : undefined}
-                        onClick={() => handleSignIn(account())}
                       >
-                        <Show when={signInAction().again} fallback={signInAction().label}>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          icon
+                          disabled={!props.connected || removing() || signInAction().disabled}
+                          data-account-signin={account().id}
+                          aria-label={`Sign in again for ${account().label}`}
+                          data-tooltip="Sign in again"
+                          onClick={() => handleSignIn(account())}
+                        >
                           <LogIn size={14} strokeWidth={1.85} />
-                        </Show>
-                      </Button>
+                        </Button>
+                      </Show>
                     </Show>
                     <ArmedButton
                       icon={<Trash size={14} strokeWidth={1.85} aria-hidden="true" />}

@@ -722,7 +722,6 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                 }
                                 control={
                                   <Toggle
-                                    size="sm"
                                     class={split.control}
                                     checked={enabled()}
                                     disabled={!props.connected || busy()}

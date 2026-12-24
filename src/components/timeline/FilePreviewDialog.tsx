@@ -115,7 +115,6 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
                 fallback={
                   <Tabs
                     variant="rail"
-                    size="sm"
                     items={PREVIEW_MODE_TABS}
                     value={props.mode}
                     aria-label="Document view"

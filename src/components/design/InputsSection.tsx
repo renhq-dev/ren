@@ -133,7 +133,7 @@ function ReorderCardSpecimen() {
     <WidthFrame>
       <div class={s.stack}>
         <div>
-          <EditToggle size="sm" editing={editing()} onToggle={() => setEditing((on) => !on)} />
+          <EditToggle editing={editing()} onToggle={() => setEditing((on) => !on)} />
         </div>
         <div class={s.recessed}>
           <div
@@ -778,7 +778,7 @@ export function InputsSection() {
                       )}
                     </span>
                   </span>
-                  <Button variant="ghost" size="xs">
+                  <Button variant="ghost" size="sm">
                     Add
                   </Button>
                 </div>
@@ -789,7 +789,7 @@ export function InputsSection() {
                     <span class={list.subtitle}>Not installed</span>
                   </span>
                   <a
-                    class={`${buttons.button} ${buttons.ghost} ${buttons.xs} ${addHarness.install}`}
+                    class={`${buttons.button} ${buttons.ghost} ${buttons.sm} ${addHarness.install}`}
                     href="#install"
                     onClick={(e) => e.preventDefault()}
                   >

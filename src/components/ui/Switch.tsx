@@ -9,17 +9,16 @@ interface SwitchProps extends Omit<
 > {
   checked: boolean;
   onChange: (checked: boolean) => void;
-  size?: "sm" | "md";
 }
 
 export function Switch(props: SwitchProps) {
-  const [local, rest] = splitProps(props, ["checked", "onChange", "size", "class"]);
+  const [local, rest] = splitProps(props, ["checked", "onChange", "class"]);
   return (
     <BaseButton
       {...rest}
       role="switch"
       aria-checked={local.checked}
-      class={`${styles.switch} ${local.size === "sm" ? styles.sm : ""} ${local.class ?? ""}`}
+      class={`${styles.switch} ${local.class ?? ""}`}
       onClick={() => {
         haptic("select");
         local.onChange(!local.checked);

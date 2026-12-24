@@ -7,7 +7,7 @@ import { placeClippedMenu, type Place } from "../../lib/interaction/placement";
 import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { formatHomePath, openLocalPath } from "../../lib/links";
 import { BaseButton } from "./BaseButton";
-import { Button, type ButtonProps } from "./Button";
+import { Button, type IconButtonProps } from "./Button";
 import { CopyIcon } from "./CopyIcon";
 import rows from "./MenuRows.module.css";
 import { attachMenuGlide } from "./menuGlide";
@@ -31,7 +31,10 @@ export function CopyPathButton(props: { path: string }) {
   );
 }
 
-interface FileActionsMenuProps extends Pick<ButtonProps, "size" | "variant" | "class" | "style"> {
+interface FileActionsMenuProps extends Pick<
+  IconButtonProps,
+  "size" | "variant" | "class" | "style"
+> {
   path: string;
   directory?: boolean;
   iconSize?: number;

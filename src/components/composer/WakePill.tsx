@@ -9,9 +9,8 @@ export function WakePill(props: { class?: string; pill: WakePillState }) {
   return (
     <Button
       type="button"
-      variant="ghost"
+      variant="secondary"
       tone="accent"
-      bordered
       size="md"
       class={`${styles.pill} ${props.class ?? ""}`}
       aria-disabled="true"

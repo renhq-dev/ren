@@ -54,16 +54,7 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
 
 export interface ArmedButtonProps extends Omit<
   ButtonProps,
-  | "variant"
-  | "tone"
-  | "bordered"
-  | "size"
-  | "done"
-  | "icon"
-  | "type"
-  | "children"
-  | "onClick"
-  | "onBlur"
+  "variant" | "tone" | "size" | "done" | "icon" | "type" | "children" | "onClick" | "onBlur"
 > {
   confirm: ArmConfirm;
   armKey: string;

@@ -462,7 +462,6 @@ export function RightSidebar(props: RightSidebarProps) {
         text={target()}
         label="Copy path"
         copiedLabel="Copied path"
-        iconSize={13}
         reveal="hover"
         feedback={copy}
         copyKey="path"
@@ -662,7 +661,6 @@ export function RightSidebar(props: RightSidebarProps) {
                           text={br()}
                           label="Copy branch"
                           copiedLabel="Copied branch"
-                          iconSize={13}
                           reveal="hover"
                           feedback={copy}
                           copyKey="branch"

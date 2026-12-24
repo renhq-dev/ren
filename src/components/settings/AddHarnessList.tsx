@@ -161,7 +161,7 @@ export default function AddHarnessList(props: AddHarnessListProps) {
                           </span>
                           <Button
                             variant="ghost"
-                            size="xs"
+                            size="sm"
                             class={styles.action}
                             data-add-focus
                             data-acp-add={entry().id}
@@ -186,7 +186,7 @@ export default function AddHarnessList(props: AddHarnessListProps) {
                             <Show when={host().installUrl}>
                               {(href) => (
                                 <a
-                                  class={`${buttons.button} ${buttons.ghost} ${buttons.xs} ${styles.action} ${styles.install}`}
+                                  class={`${buttons.button} ${buttons.ghost} ${buttons.sm} ${styles.action} ${styles.install}`}
                                   href={href()}
                                   target="_blank"
                                   rel="noopener noreferrer"

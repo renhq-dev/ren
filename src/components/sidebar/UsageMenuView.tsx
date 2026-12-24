@@ -698,7 +698,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
             <div class={styles.stateRow}>
               <span class={styles.stateNote}>Not fetched yet</span>
               <Button
-                size="xs"
+                size="sm"
                 variant="secondary"
                 disabled={isSectionRefreshing()}
                 pending={refreshSlow()}

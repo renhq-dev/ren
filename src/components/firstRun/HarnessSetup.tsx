@@ -58,7 +58,6 @@ function HarnessToggleRow(props: {
         <Show when={status()}>{(text) => <span class={list.subtitle}>{text()}</span>}</Show>
       </span>
       <Toggle
-        size="sm"
         checked={on()}
         aria-label={`${props.harness.label} enabled`}
         disabled={switching() !== undefined}

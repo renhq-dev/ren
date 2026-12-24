@@ -282,7 +282,6 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
       <Show when={props.showHarnessTabs}>
         <Tabs
           variant="underline"
-          size="sm"
           stretch
           scrollable
           class={styles.harnessTabs}
@@ -296,7 +295,6 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
       <Show when={accountTabs().length > 1}>
         <Tabs
           variant="rail"
-          size="sm"
           stretch
           scrollable
           class={styles.accountTabs}

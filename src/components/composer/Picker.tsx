@@ -11,7 +11,6 @@ export interface ComposerPopoverProps extends Pick<
   ButtonProps,
   | "variant"
   | "tone"
-  | "bordered"
   | "size"
   | "icon"
   | "class"
@@ -98,7 +97,7 @@ export function ComposerPopover(props: ComposerPopoverProps) {
 
 interface PickerProps extends Pick<
   ButtonProps,
-  "variant" | "tone" | "bordered" | "icon" | "class" | "disabled"
+  "variant" | "tone" | "icon" | "class" | "disabled"
 > {
   name: "model" | "reasoning" | "permissions";
   open: boolean;

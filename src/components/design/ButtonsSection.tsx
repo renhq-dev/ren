@@ -7,7 +7,13 @@ import X from "lucide-solid/icons/x";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { createDelayedPending } from "../../lib/pending";
 import { ArmedButton } from "../ui/ArmedButton";
-import { Button, type ButtonSize, type ButtonTone, type ButtonVariant } from "../ui/Button";
+import {
+  Button,
+  type ButtonSize,
+  type ButtonTone,
+  type ButtonVariant,
+  type IconButtonSize,
+} from "../ui/Button";
 import { CollapseToggle } from "../ui/CollapseToggle";
 import { CopyButton } from "../ui/CopyButton";
 import { CopyIcon } from "../ui/CopyIcon";
@@ -22,7 +28,8 @@ import styles from "./ButtonsSection.module.css";
 
 const VARIANTS: readonly ButtonVariant[] = ["primary", "secondary", "ghost", "danger"];
 const TONES: readonly ButtonTone[] = ["accent", "warn"];
-const SIZES: readonly ButtonSize[] = ["xs", "sm", "md", "lg"];
+const SIZES: readonly ButtonSize[] = ["sm", "md", "lg"];
+const ICON_BUTTON_SIZES: readonly IconButtonSize[] = ["xs", "sm", "md", "lg"];
 const LABELS: Record<ButtonVariant, string> = {
   primary: "Save",
   secondary: "Run now",
@@ -35,7 +42,7 @@ const STRESS_LABELS: Record<ButtonVariant, string> = {
   ghost: "Keep editing this profile",
   danger: "Confirm delete of 1,284 threads",
 };
-const ICON_SIZES: Record<ButtonSize, number> = { xs: 14, sm: 15, md: 16, lg: 18 };
+const ICON_SIZES: Record<IconButtonSize, number> = { xs: 14, sm: 15, md: 16, lg: 18 };
 
 function PendingDemo(props: { variant: ButtonVariant; label: string }) {
   const [busy, setBusy] = createSignal(false);
@@ -141,7 +148,7 @@ function ArmedDemo() {
 export function ButtonsSection() {
   const copy = useCopy();
   const label = (variant: ButtonVariant) => copy(LABELS[variant], STRESS_LABELS[variant]);
-  const [switches, setSwitches] = createSignal<Record<string, boolean>>({ smOn: true, mdOn: true });
+  const [switches, setSwitches] = createSignal<Record<string, boolean>>({ on: true });
   const flip = (key: string) => (next: boolean) =>
     setSwitches((prev) => ({ ...prev, [key]: next }));
   const [rowOpen, setRowOpen] = createSignal(false);
@@ -162,7 +169,7 @@ export function ButtonsSection() {
       <Specimen
         title="Variant and size"
         source="variant size"
-        note="xs 26px, sm 28px, md 32px, lg 38px. Text buttons size to their resting label. Through md they are rounded rectangles; lg, phone, and glass ones are capsules."
+        note="Text buttons: sm 28px, md 32px, lg 38px (icon buttons also have xs 26px). Text buttons size to their resting label. Through md they are rounded rectangles; lg, phone, and glass ones are capsules."
         wide
       >
         <div class={styles.matrix}>
@@ -217,7 +224,7 @@ export function ButtonsSection() {
                   </Button>
                 </div>
                 <div class={`${styles.cell} ${s.row}`}>
-                  <For each={SIZES}>
+                  <For each={ICON_BUTTON_SIZES}>
                     {(size) => (
                       <Button
                         variant={variant}
@@ -285,14 +292,14 @@ export function ButtonsSection() {
 
       <Specimen
         title="Tinted tones"
-        source='tone="accent" | "warn" bordered'
-        note="Tinted active toggles and picker triggers use semantic soft fills without hand-mixed color-mix rules. Add bordered for floating composer buttons."
+        source='variant="ghost" | "secondary" tone="accent" | "warn"'
+        note="Tinted active toggles and picker triggers use semantic soft fills without hand-mixed color-mix rules. Secondary buttons carry their tone border automatically while ghost buttons stay borderless."
         wide
       >
         <div class={styles.tonesGrid}>
           <span class={styles.corner} />
-          <Caption>plain</Caption>
-          <Caption>bordered</Caption>
+          <Caption>ghost</Caption>
+          <Caption>secondary</Caption>
           <Caption>icon</Caption>
           <For each={TONES}>
             {(tone) => (
@@ -306,7 +313,7 @@ export function ButtonsSection() {
                   </Button>
                 </div>
                 <div class={styles.cell}>
-                  <Button variant="secondary" size="md" tone={tone} bordered>
+                  <Button variant="secondary" size="md" tone={tone}>
                     {tone === "accent" ? (
                       <>
                         <SlidersHorizontal size={15} strokeWidth={1.85} />
@@ -340,7 +347,6 @@ export function ButtonsSection() {
                     size="md"
                     icon
                     tone={tone}
-                    bordered
                     aria-label={tone === "accent" ? "Options active" : "Permissions unresolved"}
                     data-tooltip={tone === "accent" ? "Options active" : "Permissions unresolved"}
                   >
@@ -388,38 +394,18 @@ export function ButtonsSection() {
 
       <Specimen title="Switch" source="Switch.tsx">
         <div class={styles.switchGrid}>
-          <span />
           <Caption>on</Caption>
           <Caption>off</Caption>
           <Caption>disabled</Caption>
-          <Caption>md</Caption>
-          <Switch checked={switches().mdOn} onChange={flip("mdOn")} aria-label="Visuals" />
+          <Switch checked={switches().on} onChange={flip("on")} aria-label="Visuals" />
           <Switch
-            checked={Boolean(switches().mdOff)}
-            onChange={flip("mdOff")}
+            checked={Boolean(switches().off)}
+            onChange={flip("off")}
             aria-label="Voice dictation"
           />
           <span class={s.row}>
             <Switch checked onChange={() => {}} disabled aria-label="Locked on" />
             <Switch checked={false} onChange={() => {}} disabled aria-label="Locked off" />
-          </span>
-          <Caption>sm</Caption>
-          <Switch size="sm" checked={switches().smOn} onChange={flip("smOn")} aria-label="Fast" />
-          <Switch
-            size="sm"
-            checked={Boolean(switches().smOff)}
-            onChange={flip("smOff")}
-            aria-label="Todo list"
-          />
-          <span class={s.row}>
-            <Switch size="sm" checked onChange={() => {}} disabled aria-label="Locked on" />
-            <Switch
-              size="sm"
-              checked={false}
-              onChange={() => {}}
-              disabled
-              aria-label="Locked off"
-            />
           </span>
         </div>
       </Specimen>
@@ -488,7 +474,6 @@ export function ButtonsSection() {
               text={copyBranch()}
               label="Copy branch"
               copiedLabel="Copied branch"
-              iconSize={13}
               reveal="hover"
             />
           </div>

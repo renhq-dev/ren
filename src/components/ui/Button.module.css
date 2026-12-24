@@ -64,11 +64,6 @@
     cursor: progress;
   }
 
-  .xs {
-    height: 26px;
-    padding: 0 var(--button-pad-x, 10px);
-  }
-
   .sm {
     height: 28px;
     padding: 0 var(--button-pad-x, 12px);
@@ -85,7 +80,6 @@
   }
 
   @media (min-width: 768px) {
-    .xs:where(:not(.icon)),
     .sm:where(:not(.icon)) {
       border-radius: var(--button-radius, var(--radius-sm));
       corner-shape: var(--button-corner, var(--corner-shape, round));
@@ -137,13 +131,11 @@
       transform: translate(-50%, var(--icon-hit-ty, -50%));
     }
 
-    .sm:not(.icon),
-    .xs:not(.icon) {
+    .sm:not(.icon) {
       position: relative;
     }
 
-    .sm:not(.icon)::before,
-    .xs:not(.icon)::before {
+    .sm:not(.icon)::before {
       content: "";
       position: absolute;
       top: 50%;
@@ -246,8 +238,8 @@
     color: var(--accent);
   }
 
-  .toneAccent.bordered,
-  .toneAccent.bordered:focus-visible {
+  .secondary.toneAccent,
+  .secondary.toneAccent:focus-visible {
     border: 1px solid var(--accent-border);
   }
 
@@ -256,7 +248,7 @@
     color: var(--accent);
   }
 
-  .toneAccent.bordered[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+  .secondary.toneAccent[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
     border-color: var(--accent-border);
   }
 
@@ -266,8 +258,8 @@
     color: var(--warn);
   }
 
-  .toneWarn.bordered,
-  .toneWarn.bordered:focus-visible {
+  .secondary.toneWarn,
+  .secondary.toneWarn:focus-visible {
     border: 1px solid var(--warn-border);
   }
 
@@ -276,7 +268,7 @@
     color: var(--warn);
   }
 
-  .toneWarn.bordered[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+  .secondary.toneWarn[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
     border-color: var(--warn-border);
   }
 
@@ -286,7 +278,7 @@
       color: var(--accent);
     }
 
-    .toneAccent.bordered:hover:not(:disabled, [aria-disabled="true"]) {
+    .secondary.toneAccent:hover:not(:disabled, [aria-disabled="true"]) {
       border-color: var(--accent-border);
     }
 
@@ -295,7 +287,7 @@
       color: var(--warn);
     }
 
-    .toneWarn.bordered:hover:not(:disabled, [aria-disabled="true"]) {
+    .secondary.toneWarn:hover:not(:disabled, [aria-disabled="true"]) {
       border-color: var(--warn-border);
     }
   }
@@ -305,7 +297,7 @@
     color: var(--accent);
   }
 
-  .toneAccent.bordered:active:not(:disabled, [aria-disabled="true"]) {
+  .secondary.toneAccent:active:not(:disabled, [aria-disabled="true"]) {
     border-color: var(--accent-border);
   }
 
@@ -314,7 +306,7 @@
     color: var(--warn);
   }
 
-  .toneWarn.bordered:active:not(:disabled, [aria-disabled="true"]) {
+  .secondary.toneWarn:active:not(:disabled, [aria-disabled="true"]) {
     border-color: var(--warn-border);
   }
 }

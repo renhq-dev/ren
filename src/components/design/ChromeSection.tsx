@@ -264,7 +264,6 @@ function ComposerDictationSpecimen() {
           <Caption>dictation</Caption>
           <Tabs
             variant="rail"
-            size="sm"
             aria-label="Dictation"
             items={DICTATION_PHASES}
             value={phase()}
@@ -278,7 +277,6 @@ function ComposerDictationSpecimen() {
           <Caption>draft</Caption>
           <Tabs
             variant="rail"
-            size="sm"
             aria-label="Draft"
             items={DICTATION_DRAFTS}
             value={draft()}
@@ -549,7 +547,6 @@ function ThreadHeaderSpecimen() {
       <div class={s.row}>
         <Tabs
           variant="rail"
-          size="sm"
           aria-label="Panes"
           items={PANE_STATES}
           value={panes()}
@@ -557,7 +554,6 @@ function ThreadHeaderSpecimen() {
         />
         <Tabs
           variant="rail"
-          size="sm"
           aria-label="Terminals badge"
           items={TERMINAL_BADGES}
           value={badge()}
@@ -746,7 +742,6 @@ function LeftSidebarFooterSpecimen() {
       <div class={s.row}>
         <Tabs
           variant="rail"
-          size="sm"
           aria-label="Pinned usage"
           items={USAGE_PIN_COUNTS}
           value={pinCount()}
@@ -758,7 +753,6 @@ function LeftSidebarFooterSpecimen() {
         />
         <Tabs
           variant="rail"
-          size="sm"
           aria-label="Antigravity API key"
           items={API_KEY_STATES}
           value={apiKey()}
@@ -766,7 +760,6 @@ function LeftSidebarFooterSpecimen() {
         />
         <Tabs
           variant="rail"
-          size="sm"
           aria-label="Claude API key"
           items={API_KEY_STATES}
           value={claudeKey()}
@@ -937,7 +930,6 @@ function RightSidebarSpecimen() {
           value={mode()}
           onChange={setMode}
           variant="rail"
-          size="sm"
           aria-label="Details state"
         />
       </div>
@@ -1065,7 +1057,6 @@ function ComposerToolbarSpecimen() {
           <Caption>options</Caption>
           <Tabs
             variant="rail"
-            size="sm"
             aria-label="Number of options"
             items={OPTION_COUNTS}
             value={optionCount()}
@@ -1076,7 +1067,6 @@ function ComposerToolbarSpecimen() {
           <Caption>turn</Caption>
           <Tabs
             variant="rail"
-            size="sm"
             aria-label="Turn"
             items={RUN_STATES}
             value={runState()}
@@ -1087,7 +1077,6 @@ function ComposerToolbarSpecimen() {
           <Caption>state</Caption>
           <Tabs
             variant="rail"
-            size="sm"
             aria-label="Toolbar state"
             items={COMPOSER_STATES}
             value={composerState()}
@@ -1098,7 +1087,6 @@ function ComposerToolbarSpecimen() {
           <Caption>wakes</Caption>
           <Tabs
             variant="rail"
-            size="sm"
             aria-label="Wakes"
             items={WAKE_STATES}
             value={wakeState()}
@@ -1109,7 +1097,6 @@ function ComposerToolbarSpecimen() {
           <Caption>context</Caption>
           <Tabs
             variant="rail"
-            size="sm"
             aria-label="Context usage"
             items={CONTEXT_STATES}
             value={contextState()}

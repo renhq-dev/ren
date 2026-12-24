@@ -68,7 +68,6 @@ function StepSwaps() {
       <div class={styles.liveControls}>
         <Tabs
           variant="rail"
-          size="sm"
           aria-label="Step phase"
           items={STEP_SWAP_PHASES}
           value={phase()}
@@ -681,7 +680,6 @@ export function TimelineSection() {
               <Caption>queued</Caption>
               <Tabs
                 variant="rail"
-                size="sm"
                 aria-label="Queued messages"
                 items={QUEUE_COUNTS}
                 value={String(Math.min(4, queued().length))}

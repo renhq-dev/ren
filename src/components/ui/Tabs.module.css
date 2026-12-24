@@ -91,7 +91,7 @@
   }
 
   .underline {
-    --tab-h: 38px;
+    --tab-h: var(--tabs-h, 32px);
     --tab-pad-x: 10px;
     --tab-ink: var(--text-muted);
     --tab-hover-ink: var(--text-secondary);
@@ -120,6 +120,10 @@
   }
 
   .rail {
+    --tab-h: 26px;
+    --tab-pad-x: 9px;
+    --rail-r: var(--radius-sm);
+    --tab-r: calc(var(--rail-r) - var(--rail-frame) - 1px);
     --tab-ink: var(--text-muted);
     --tab-hover-ink: var(--text-secondary);
     gap: var(--gap-list);
@@ -128,24 +132,6 @@
     border-radius: var(--rail-r);
     corner-shape: var(--corner-shape, round);
     background: var(--bg-surface);
-  }
-
-  .md {
-    --tab-h: 30px;
-    --tab-pad-x: 10px;
-    --rail-r: var(--radius-md);
-    --tab-r: calc(var(--rail-r) - var(--rail-frame) - 1px);
-  }
-
-  .sm {
-    --tab-h: 26px;
-    --tab-pad-x: 9px;
-    --rail-r: var(--radius-sm);
-    --tab-r: calc(var(--rail-r) - var(--rail-frame) - 1px);
-  }
-
-  .underlineSm {
-    --tab-h: 32px;
   }
 
   .rail > .tab:focus-visible {
@@ -172,6 +158,7 @@
   }
 
   .railShell {
+    --rail-r: var(--radius-sm);
     border: 1px solid var(--border-subtle);
     border-radius: var(--rail-r);
     corner-shape: var(--corner-shape, round);
@@ -207,8 +194,8 @@
     }
 
     .scroller,
-    .underlineSm {
-      --tab-h: 38px;
+    .underline {
+      --tab-h: var(--tabs-h, 38px);
     }
 
     .scroller .tab::before {

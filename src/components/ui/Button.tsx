@@ -6,16 +6,21 @@ import styles from "./Button.module.css";
 
 export type ButtonVariant = "ghost" | "secondary" | "primary" | "danger";
 export type ButtonTone = "accent" | "warn";
-export type ButtonSize = "xs" | "sm" | "md" | "lg";
+export type ButtonSize = "sm" | "md" | "lg";
+export type IconButtonSize = "xs" | ButtonSize;
 
 export interface ButtonProps extends BaseButtonProps {
   variant?: ButtonVariant;
   tone?: ButtonTone;
-  bordered?: boolean;
   size?: ButtonSize;
   icon?: boolean;
   pending?: boolean;
   done?: boolean;
+}
+
+export interface IconButtonProps extends Omit<ButtonProps, "size" | "icon"> {
+  icon: true;
+  size?: IconButtonSize;
 }
 
 const TONE_CLASSES: Record<ButtonTone, string> = {
@@ -23,11 +28,10 @@ const TONE_CLASSES: Record<ButtonTone, string> = {
   warn: styles.toneWarn,
 };
 
-export function Button(props: ButtonProps) {
+export function Button(props: ButtonProps | IconButtonProps) {
   const [local, rest] = splitProps(props, [
     "variant",
     "tone",
-    "bordered",
     "size",
     "icon",
     "class",
@@ -45,7 +49,6 @@ export function Button(props: ButtonProps) {
       styles.button,
       styles[variant()],
       local.tone ? TONE_CLASSES[local.tone] : "",
-      local.bordered ? styles.bordered : "",
       styles[size()],
       local.icon ? styles.icon : "",
       status() ? styles.covered : "",

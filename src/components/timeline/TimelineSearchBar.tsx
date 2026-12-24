@@ -158,7 +158,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
               }
             >
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
                 class={styles.retryBtn}
                 onClick={() => search.retry()}

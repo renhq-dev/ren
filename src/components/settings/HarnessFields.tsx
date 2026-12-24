@@ -79,7 +79,6 @@ export function HarnessFields(props: HarnessFieldsProps) {
           </span>
           <Tabs
             variant="rail"
-            size="md"
             stretch
             scrollable
             aria-labelledby={id("harness-label")}
@@ -104,7 +103,6 @@ export function HarnessFields(props: HarnessFieldsProps) {
           </span>
           <Tabs
             variant="rail"
-            size="sm"
             stretch
             scrollable
             aria-labelledby={id("account")}

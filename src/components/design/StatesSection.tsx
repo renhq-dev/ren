@@ -990,7 +990,7 @@ export function StatesSection() {
               <Show
                 when={removableChip()}
                 fallback={
-                  <Button variant="ghost" size="xs" onClick={() => setRemovableChip(true)}>
+                  <Button variant="ghost" size="sm" onClick={() => setRemovableChip(true)}>
                     Restore chip
                   </Button>
                 }
