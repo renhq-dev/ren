@@ -62,7 +62,7 @@ function buildProviderLockdownConfig(
       return {
         modeId: "read-only",
         providerOptions: {
-          approval_policy: "untrusted",
+          approval_policy: "on-request",
           sandbox_mode: "read-only",
           web_search: "disabled",
         },

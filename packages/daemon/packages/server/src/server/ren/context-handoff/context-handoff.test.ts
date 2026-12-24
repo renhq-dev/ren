@@ -389,7 +389,7 @@ describe("compactHandoffWithTargetModel", () => {
     expect(seenConfig?.thinkingOptionId).toBe("low");
     expect(seenConfig?.modeId).toBe("read-only");
     expect(seenConfig?.providerOptions).toEqual({
-      approval_policy: "untrusted",
+      approval_policy: "on-request",
       sandbox_mode: "read-only",
       web_search: "disabled",
     });
