@@ -3,6 +3,7 @@ import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { LocationDiffFile } from "./locationDiff";
 import { orderDiffFiles, type DiffOrderMode, type OrderDiffOptions } from "./diffOrder";
+import { orderFilesForLayout, type DiffLayoutMode } from "./fileTree";
 import { errorText } from "../errorText";
 
 export type GitHistoryClient = Pick<
@@ -248,13 +249,15 @@ export function resolveCommitSelection(
   view: { sha: string | null; path: string | null },
   isMobile: boolean,
   order: DiffOrderMode | OrderDiffOptions = "smart",
+  layout: DiffLayoutMode = "list",
 ): CommitSelection {
   let commit: GitCommit | null = null;
   if (view.sha) commit = commits?.find((entry) => entry.sha === view.sha) ?? null;
   else if (!isMobile && commits)
     commit = commits.find((entry) => entry.isOnBase === false) ?? commits[0] ?? null;
   const orderOptions = typeof order === "string" ? { mode: order } : order;
-  const files = commit ? orderDiffFiles(commit.files, orderOptions).files : [];
+  const ordered = commit ? orderDiffFiles(commit.files, orderOptions) : null;
+  const files = ordered ? orderFilesForLayout(ordered, layout) : [];
   const single = files.length === 1;
   const picked = files.find((file) => file.path === view.path)?.path ?? null;
   const path = picked ?? (single && !isMobile ? files[0].path : null);

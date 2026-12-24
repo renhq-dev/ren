@@ -11,6 +11,11 @@ import {
 import CloudUpload from "lucide-solid/icons/cloud-upload";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
+import {
+  ancestorKeysForOrdered,
+  createTreeCollapseState,
+  diffLayoutMode,
+} from "../../lib/git/fileTree";
 import { formatFileCount, gitBack, gitDepth, summarizeDiffFiles } from "../../lib/git/locationDiff";
 import {
   baseName,
@@ -33,11 +38,12 @@ import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import { FileDiff } from "./FileDiff";
+import { FileTree, type FileTreeFileDisplay, type FileTreeSection } from "./FileTree";
 import type { GitViewProps } from "./GitView";
 import {
   createListFocusPreserve,
   createRailReturn,
-  DiffOrderButton,
+  DiffViewButton,
   FileRow,
   FileTitle,
   RailRow,
@@ -65,13 +71,28 @@ export function createCommitsState(props: GitViewProps) {
   const active = () => props.view.tab === "commits";
   const groups = createMemo(() => groupCommits(props.history.commits() ?? []));
   const selection = createMemo(() =>
-    resolveCommitSelection(props.history.commits(), props.view, props.isMobile, diffOrderMode()),
+    resolveCommitSelection(
+      props.history.commits(),
+      props.view,
+      props.isMobile,
+      diffOrderMode(),
+      diffLayoutMode(),
+    ),
   );
   const commit = createMemo(() => selection().commit);
   const ordered = createMemo(() =>
     orderDiffFiles(commit()?.files ?? [], { mode: diffOrderMode() }),
   );
+  const collapse = createTreeCollapseState(() => commit()?.sha ?? "");
   const path = createMemo(() => selection().path);
+  createEffect(
+    on([path, diffLayoutMode, diffOrderMode], ([nextPath, layout, order], prev) => {
+      if (!nextPath || layout !== "tree") return;
+      if (prev && prev[0] === nextPath && prev[1] === layout && prev[2] === order) return;
+      const ancestors = ancestorKeysForOrdered(untrack(ordered), nextPath);
+      if (ancestors.length > 0) collapse.expandMany(ancestors);
+    }),
+  );
   const files = () => selection().files;
   const single = createMemo(() => selection().single);
   const depth = createMemo(() => gitDepth(props.view, props.isMobile, single()));
@@ -124,7 +145,7 @@ export function createCommitsState(props: GitViewProps) {
       const stage = stageEl();
       const target =
         stage?.querySelector<HTMLElement>(
-          '[role="listbox"]:not([hidden] *) [role="option"][tabindex="0"]',
+          '[role="listbox"]:not([hidden] *) [role="option"][tabindex="0"], [role="tree"]:not([hidden] *) [role="treeitem"][tabindex="0"]',
         ) ?? stage?.querySelector<HTMLElement>('[role="region"]:not([hidden] *)');
       target?.focus({ preventScroll: true });
     });
@@ -159,6 +180,7 @@ export function createCommitsState(props: GitViewProps) {
     selection,
     commit,
     ordered,
+    collapse,
     path,
     files,
     single,
@@ -249,11 +271,7 @@ function CommitSummary(props: { commit: GitCommit; resetKey: string }) {
         <span>{`${formatFileCount(props.commit.files.length)} changed`}</span>
         <DiffCounts added={totals().additions} removed={totals().deletions} hideZero />
         <Show when={props.commit.files.length > 1}>
-          <DiffOrderButton
-            variant="section"
-            class={styles.summaryOrder}
-            resetKey={props.resetKey}
-          />
+          <DiffViewButton variant="section" class={styles.summaryOrder} resetKey={props.resetKey} />
         </Show>
       </div>
     </div>
@@ -483,12 +501,33 @@ export function CommitsRail(props: CommitsPaneProps) {
 function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
   let filesEl: HTMLDivElement | undefined;
   const [opened, setOpened] = createSignal<string | null>(null);
+  const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
+  const isMobile = createMemo(() => props.isMobile);
+  const isTree = createMemo(() => diffLayoutMode() === "tree");
   const grouped = createMemo(() => props.state.ordered().grouped);
-  createListFocusPreserve(() => filesEl, grouped);
+  const focusPreserveKey = createMemo(() => `${grouped()}:${diffLayoutMode()}:${diffOrderMode()}`);
+  createListFocusPreserve(() => filesEl, focusPreserveKey);
   const rovingKey = createMemo(() => {
     const files = props.state.files();
     const last = opened();
     return files.some((file) => file.path === last) ? last : (files[0]?.path ?? null);
+  });
+  const toDisplay = (file: CommitFile): FileTreeFileDisplay => ({
+    path: file.path,
+    additions: file.additions,
+    deletions: file.deletions,
+    tag: commitFileTag(file),
+  });
+  const treeSections = createMemo<readonly FileTreeSection<FileTreeFileDisplay>[]>(() => {
+    const ordered = props.state.ordered();
+    if (ordered.grouped) {
+      return ordered.groups.map((group) => ({
+        id: group.id,
+        label: group.label,
+        files: group.files.map(toDisplay),
+      }));
+    }
+    return [{ id: "", files: ordered.files.map(toDisplay) }];
   });
 
   createEffect(
@@ -496,6 +535,7 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
       () => props.commit.sha,
       () => {
         setOpened(null);
+        setFocusedKey(null);
         if (filesEl) filesEl.scrollTop = 0;
       },
       { defer: true },
@@ -505,7 +545,10 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
     on(
       () => props.state.path(),
       (next) => {
-        if (next !== null) setOpened(next);
+        if (next !== null) {
+          setOpened(next);
+          setFocusedKey(next);
+        }
       },
     ),
   );
@@ -517,8 +560,8 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
       deletions={file().deletions}
       tag={commitFileTag(file())}
       selected={false}
-      tabbable={props.isMobile || file().path === rovingKey()}
-      drill={props.isMobile}
+      tabbable={isMobile() || file().path === rovingKey()}
+      drill={isMobile()}
       onSelect={() => props.state.pickFile(file().path)}
     />
   );
@@ -529,45 +572,73 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
         filesEl = el;
         props.state.filesReturn.ref(el);
         attachScrollFade(el);
-        attachHoverGlide(el, { rows: `.${styles.row}` });
+        attachHoverGlide(el, { rows: "[data-git-row]" });
       }}
-      class={`${styles.list} ${props.isMobile ? "" : styles.overviewList}`}
-      role="listbox"
-      tabIndex={-1}
-      aria-label={`Files in commit ${props.commit.shortSha}`}
-      aria-orientation="vertical"
-      onKeyDown={(e) =>
-        railKeyDown(e, e.currentTarget, {
-          follow: false,
-          drill: true,
-          back: props.isMobile ? () => props.state.back() : undefined,
-        })
-      }
+      class={`${styles.list} ${isMobile() ? "" : styles.overviewList}`}
     >
       <Show
-        when={props.state.ordered().grouped}
+        when={isTree()}
         fallback={
-          <Keyed each={props.state.files()} by={(file) => file.path}>
-            {renderFile}
-          </Keyed>
+          <div
+            class={styles.listItems}
+            role="listbox"
+            tabIndex={-1}
+            aria-label={`Files in commit ${props.commit.shortSha}`}
+            aria-orientation="vertical"
+            onKeyDown={(e) => {
+              if (!filesEl) return;
+              railKeyDown(e, filesEl, {
+                follow: false,
+                drill: true,
+                back: isMobile() ? () => props.state.back() : undefined,
+              });
+            }}
+          >
+            <Show
+              when={props.state.ordered().grouped}
+              fallback={
+                <Keyed each={props.state.ordered().files} by={(file) => file.path}>
+                  {renderFile}
+                </Keyed>
+              }
+            >
+              <Keyed each={props.state.ordered().groups} by={(group) => group.id}>
+                {(group) => (
+                  <div class={styles.groupList} role="group" aria-label={group().label}>
+                    <SectionHeader
+                      class={`${styles.group} ${styles.fileGroup}`}
+                      aria-hidden="true"
+                      meta={String(group().files.length)}
+                    >
+                      {group().label}
+                    </SectionHeader>
+                    <Keyed each={group().files} by={(file) => file.path}>
+                      {renderFile}
+                    </Keyed>
+                  </div>
+                )}
+              </Keyed>
+            </Show>
+          </div>
         }
       >
-        <Keyed each={props.state.ordered().groups} by={(group) => group.id}>
-          {(group) => (
-            <div class={styles.groupList} role="group" aria-label={group().label}>
-              <SectionHeader
-                class={`${styles.group} ${styles.fileGroup}`}
-                aria-hidden="true"
-                meta={String(group().files.length)}
-              >
-                {group().label}
-              </SectionHeader>
-              <Keyed each={group().files} by={(file) => file.path}>
-                {renderFile}
-              </Keyed>
-            </div>
-          )}
-        </Keyed>
+        <FileTree
+          sections={treeSections()}
+          collapsed={props.state.collapse.collapsed()}
+          onToggleFolder={props.state.collapse.toggle}
+          onExpandFolder={props.state.collapse.expand}
+          onCollapseFolder={props.state.collapse.collapse}
+          selectedPath={null}
+          focusedKey={focusedKey() ?? rovingKey()}
+          onFocusKey={setFocusedKey}
+          onSelectFile={(next) => props.state.pickFile(next)}
+          isMobile={isMobile()}
+          follow={false}
+          drill={true}
+          back={isMobile() ? () => props.state.back() : undefined}
+          ariaLabel={`Files in commit ${props.commit.shortSha}`}
+          scrollContainer={() => filesEl}
+        />
       </Show>
     </div>
   );

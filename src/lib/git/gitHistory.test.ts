@@ -130,6 +130,22 @@ describe("commit selection & labels", () => {
       ["AGENTS.md", "pnpm-lock.yaml", "src/core.test.ts", "src/core.ts"],
       "src/core.test.ts",
     ]);
+    const treeSel = resolveCommitSelection(
+      [mixed],
+      { sha: "mixed", path: "src/core.ts" },
+      false,
+      "smart",
+      "tree",
+    );
+    expect([
+      treeSel.index,
+      treeSel.files.map((f) => f.path),
+      stepCommitFile(treeSel.files, treeSel.index, 1),
+    ]).toEqual([
+      0,
+      ["src/core.ts", "src/core.test.ts", "AGENTS.md", "pnpm-lock.yaml"],
+      "src/core.test.ts",
+    ]);
     expect([
       shortRefName("refs/remotes/origin/feat/x"),
       baseName("refs/remotes/upstream/feat/x"),

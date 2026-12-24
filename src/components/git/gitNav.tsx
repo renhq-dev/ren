@@ -11,69 +11,138 @@ import {
   Show,
   type JSX,
 } from "solid-js";
-import ArrowUpDown from "lucide-solid/icons/arrow-up-down";
+import Check from "lucide-solid/icons/check";
 import ChevronRight from "lucide-solid/icons/chevron-right";
+import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { diffOrderMode, setDiffOrderMode, type DiffOrderMode } from "../../lib/git/diffOrder";
+import { diffLayoutMode, setDiffLayoutMode, type DiffLayoutMode } from "../../lib/git/fileTree";
 import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";
 import { splitFilePath } from "../../lib/git/locationDiff";
 import { placeClippedMenu } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
+import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { haptic } from "../../lib/platform/platform";
 import { Button } from "../ui/Button";
 import { DiffCounts } from "../ui/DiffCounts";
 import { FileName } from "../ui/FileName";
-import { PickerList, PickerOption, PickerOptionText } from "../ui/PickerList";
+import rows from "../ui/MenuRows.module.css";
+import { attachMenuGlide } from "../ui/menuGlide";
+import { PickerOptionText } from "../ui/PickerList";
 import picker from "../ui/PickerList.module.css";
 import { Popover } from "../ui/Popover";
 import { SectionAction } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./GitView.module.css";
 
-const DIFF_ORDER_OPTIONS: readonly { id: DiffOrderMode; label: string; description: string }[] = [
-  { id: "smart", label: "Smart", description: "Core files first, tests and generated below" },
-  { id: "path", label: "Path", description: "Alphabetical by file path" },
+const DIFF_LAYOUT_OPTIONS: readonly { id: DiffLayoutMode; label: string; description: string }[] = [
+  { id: "tree", label: "Tree", description: "Grouped by folder" },
+  { id: "list", label: "List", description: "Flat file rows" },
 ];
+
+const DIFF_ORDER_OPTIONS: readonly { id: DiffOrderMode; label: string; description: string }[] = [
+  { id: "smart", label: "Smart", description: "Core first, supporting below" },
+  { id: "path", label: "Path", description: "Alphabetical by path" },
+];
+
+function diffLayoutLabel(mode: DiffLayoutMode): string {
+  return DIFF_LAYOUT_OPTIONS.find((opt) => opt.id === mode)?.label ?? "Tree";
+}
 
 function diffOrderLabel(mode: DiffOrderMode): string {
   return DIFF_ORDER_OPTIONS.find((opt) => opt.id === mode)?.label ?? "Smart";
 }
 
-function DiffOrderPicker(props: { onSelect: (mode: DiffOrderMode) => void }) {
+function ViewRadioOption(props: {
+  label: string;
+  description: string;
+  selected: boolean;
+  onPick: () => void;
+}) {
+  const selected = createMemo(() => props.selected);
+  const onPick = createMemo(() => props.onPick);
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={selected()}
+      class={`${rows.row} ${picker.optionTop} ${selected() ? rows.rowActive : ""}`}
+      onClick={() => {
+        if (!selected()) haptic("select");
+        onPick()();
+      }}
+    >
+      <PickerOptionText label={props.label} description={props.description} />
+      <Show when={selected()}>
+        <Check size={16} strokeWidth={2} class={rows.rowCheck} aria-hidden="true" />
+      </Show>
+    </button>
+  );
+}
+
+function DiffViewPicker(props: {
+  onSelectLayout: (mode: DiffLayoutMode) => void;
+  onSelectOrder: (mode: DiffOrderMode) => void;
+}) {
   let listEl: HTMLDivElement | undefined;
+  const moveInList = createRovingFocus({ items: MENU_ITEMS, reveal: true });
+  const onSelectLayout = createMemo(() => props.onSelectLayout);
+  const onSelectOrder = createMemo(() => props.onSelectOrder);
 
   onMount(() => {
     const raf = requestAnimationFrame(() =>
-      listEl?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }),
+      listEl?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true }),
     );
     onCleanup(() => cancelAnimationFrame(raf));
   });
 
   return (
-    <>
-      <div class={picker.heading}>Order files</div>
-      <PickerList
-        ref={(el) => {
-          listEl = el;
-        }}
-        label="Order files"
-      >
-        <For each={DIFF_ORDER_OPTIONS}>
+    <div
+      ref={(el) => {
+        listEl = el;
+        attachScrollFade(el);
+        attachMenuGlide(el);
+      }}
+      class={`${picker.scroll} ${styles.viewMenu}`}
+      onKeyDown={moveInList}
+    >
+      <div class={styles.viewHeading} aria-hidden="true">
+        Layout
+      </div>
+      <div class={styles.viewGroup} role="group" aria-label="Layout">
+        <For each={DIFF_LAYOUT_OPTIONS}>
           {(opt) => (
-            <PickerOption
-              class={picker.optionTop}
-              selected={opt.id === diffOrderMode()}
-              onPick={() => props.onSelect(opt.id)}
-            >
-              <PickerOptionText label={opt.label} description={opt.description} />
-            </PickerOption>
+            <ViewRadioOption
+              label={opt.label}
+              description={opt.description}
+              selected={opt.id === diffLayoutMode()}
+              onPick={() => onSelectLayout()(opt.id)}
+            />
           )}
         </For>
-      </PickerList>
-    </>
+      </div>
+      <div class={rows.divider} role="separator" />
+      <div class={styles.viewHeading} aria-hidden="true">
+        Order
+      </div>
+      <div class={styles.viewGroup} role="group" aria-label="Order">
+        <For each={DIFF_ORDER_OPTIONS}>
+          {(opt) => (
+            <ViewRadioOption
+              label={opt.label}
+              description={opt.description}
+              selected={opt.id === diffOrderMode()}
+              onPick={() => onSelectOrder()(opt.id)}
+            />
+          )}
+        </For>
+      </div>
+    </div>
   );
 }
 
-export function DiffOrderButton(props: {
+export function DiffViewButton(props: {
   variant: "section" | "header";
   class?: string;
   resetKey?: unknown;
@@ -106,8 +175,10 @@ export function DiffOrderButton(props: {
   });
 
   const isSection = createMemo(() => props.variant === "section");
-  const label = createMemo(() => diffOrderLabel(diffOrderMode()));
-  const ariaLabel = createMemo(() => `Order files: ${label()}`);
+  const detail = createMemo(
+    () => `${diffLayoutLabel(diffLayoutMode())} · ${diffOrderLabel(diffOrderMode())}`,
+  );
+  const ariaLabel = createMemo(() => `View files: ${detail()}`);
   const toggle = (e: MouseEvent) => {
     if (trigger.closes(e)) {
       setOpen(false);
@@ -121,7 +192,12 @@ export function DiffOrderButton(props: {
       return next;
     });
   };
-  const pick = (mode: DiffOrderMode) => {
+  const pickLayout = (mode: DiffLayoutMode) => {
+    setOpen(false);
+    triggerEl?.focus({ preventScroll: true });
+    setDiffLayoutMode(mode);
+  };
+  const pickOrder = (mode: DiffOrderMode) => {
     setOpen(false);
     triggerEl?.focus({ preventScroll: true });
     setDiffOrderMode(mode);
@@ -141,30 +217,30 @@ export function DiffOrderButton(props: {
             size="xs"
             variant="ghost"
             class={props.class}
-            aria-haspopup="listbox"
+            aria-haspopup="menu"
             aria-expanded={open()}
             aria-label={ariaLabel()}
-            data-tooltip="Order files"
-            data-tooltip-detail={label()}
+            data-tooltip="View files"
+            data-tooltip-detail={detail()}
             onPointerDown={trigger.press}
             onClick={toggle}
           >
-            <ArrowUpDown size={15} strokeWidth={1.85} aria-hidden="true" />
+            <SlidersHorizontal size={15} strokeWidth={1.85} aria-hidden="true" />
           </Button>
         }
       >
         <SectionAction
           ref={bindTrigger}
           class={props.class}
-          aria-haspopup="listbox"
+          aria-haspopup="menu"
           aria-expanded={open()}
           aria-label={ariaLabel()}
-          data-tooltip="Order files"
-          data-tooltip-detail={label()}
+          data-tooltip="View files"
+          data-tooltip-detail={detail()}
           onPointerDown={trigger.press}
           onClick={toggle}
         >
-          <ArrowUpDown size={15} strokeWidth={1.85} aria-hidden="true" />
+          <SlidersHorizontal size={15} strokeWidth={1.85} aria-hidden="true" />
         </SectionAction>
       </Show>
       <Popover
@@ -172,12 +248,14 @@ export function DiffOrderButton(props: {
         anchor={() => triggerEl}
         place={placeClippedMenu}
         portal="dialog"
+        role="menu"
+        aria-label="View files"
         motion={popoverMotion()}
         instantOpen
         onClose={() => setOpen(false)}
-        class={styles.orderPopover}
+        class={styles.viewPopover}
       >
-        {() => <DiffOrderPicker onSelect={pick} />}
+        {() => <DiffViewPicker onSelectLayout={pickLayout} onSelectOrder={pickOrder} />}
       </Popover>
     </>
   );
@@ -223,6 +301,8 @@ export function createListFocusPreserve(
   trigger: () => unknown,
 ) {
   let focusedKey: string | null = null;
+  const rowSelector = '[role="option"][data-key], [role="treeitem"][data-key]';
+  const tabbableSelector = '[role="option"][tabindex="0"], [role="treeitem"][tabindex="0"]';
 
   createComputed(
     on(
@@ -232,7 +312,7 @@ export function createListFocusPreserve(
         const active = document.activeElement;
         const row =
           container && active instanceof HTMLElement && container.contains(active)
-            ? active.closest<HTMLElement>('[role="option"][data-key]')
+            ? active.closest<HTMLElement>(rowSelector)
             : null;
         focusedKey = row?.dataset.key ?? null;
       },
@@ -251,9 +331,11 @@ export function createListFocusPreserve(
         if (!container) return;
         const active = document.activeElement;
         if (active && active !== document.body && container.contains(active)) return;
+        const escaped = CSS.escape(key);
         const target =
-          container.querySelector<HTMLElement>(`[role="option"][data-key="${CSS.escape(key)}"]`) ??
-          container.querySelector<HTMLElement>('[role="option"][tabindex="0"]');
+          container.querySelector<HTMLElement>(
+            `[role="option"][data-key="${escaped}"], [role="treeitem"][data-key="${escaped}"]`,
+          ) ?? container.querySelector<HTMLElement>(tabbableSelector);
         target?.focus({ preventScroll: true });
       },
       { defer: true },
@@ -344,6 +426,7 @@ export function RailRow(props: {
       aria-selected={props.selected}
       tabIndex={props.tabbable ? 0 : -1}
       data-key={props.itemKey}
+      data-git-row=""
       class={`${split.railRow} ${split.railRowTall} ${props.selected ? split.railRowActive : ""} ${styles.row}`}
       data-tooltip={props.tooltip}
       data-tooltip-overflow={props.tooltipOverflow ? "true" : undefined}

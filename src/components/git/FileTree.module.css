@@ -1,0 +1,137 @@
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+  outline: none;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+}
+
+.sectionHeader {
+  margin-top: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.section:first-child > .sectionHeader {
+  margin-top: 0;
+}
+
+.section + .section > .sectionHeader {
+  margin-top: var(--space-2);
+}
+
+.folderGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+}
+
+.branch {
+  margin-left: 12px;
+  padding-left: 5px;
+  border-left: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
+}
+
+.folderRow {
+  scroll-margin-block: 20px;
+  gap: var(--gap-inline);
+  padding: 0 var(--pad-row-x) 0 6px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.chevron {
+  color: var(--row-muted, var(--text-muted));
+}
+
+.folderLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folderPrefix {
+  font-weight: 400;
+  color: var(--row-muted, var(--text-muted));
+}
+
+.folderCount {
+  flex-shrink: 0;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--row-muted, var(--text-muted));
+}
+
+.fileRow {
+  scroll-margin-block: 20px;
+  gap: var(--gap-inline);
+  padding: 0 var(--pad-row-x) 0 8px;
+  color: var(--text-primary);
+  font-weight: 400;
+}
+
+.rootFileRow {
+  padding-inline: var(--pad-row-x);
+}
+
+.fileRowActive {
+  font-weight: 500;
+}
+
+.fileName {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowEnd {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tag {
+  flex-shrink: 0;
+  color: var(--row-muted, var(--text-muted));
+}
+
+.drillChevron {
+  flex-shrink: 0;
+  margin-right: -4px;
+  color: var(--text-muted);
+}
+
+@media (min-width: 768px) {
+  .folderRow {
+    height: 28px;
+    min-height: 28px;
+  }
+
+  .fileRow {
+    height: 30px;
+    min-height: 30px;
+  }
+}
+
+@media (max-width: 767px) {
+  .folderRow,
+  .fileRow {
+    height: auto;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folderRow,
+  .fileRow {
+    transition: none;
+  }
+}

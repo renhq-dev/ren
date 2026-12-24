@@ -45,11 +45,31 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.orderPopover {
+.viewPopover {
   z-index: var(--z-menu);
-  width: 232px;
+  width: 244px;
   max-width: calc(100vw - 24px);
   max-height: calc(var(--vv-height, 100dvh) - var(--safe-top) - 24px);
+}
+
+.viewMenu {
+  padding-top: var(--pad-popover-frame);
+}
+
+.viewHeading {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--text-muted);
+  padding: 4px var(--pad-row-x);
+  flex-shrink: 0;
+}
+
+.viewGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-list);
 }
 
 .navLabel {

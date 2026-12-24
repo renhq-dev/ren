@@ -1,0 +1,377 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, describe, expect, it } from "vitest";
+import { orderDiffFiles } from "./diffOrder";
+import {
+  ancestorFolderKeys,
+  ancestorKeysForOrdered,
+  buildFileTree,
+  collectTreeFiles,
+  createTreeCollapseState,
+  DIFF_LAYOUT_STORAGE_KEY,
+  diffLayoutMode,
+  flattenVisibleNavItems,
+  orderFilesForLayout,
+  readDiffLayoutMode,
+  resolveTreeTabbableKey,
+  setDiffLayoutMode,
+  syncDiffLayoutMode,
+  treeKeyIntent,
+  writeDiffLayoutMode,
+  type FileTreeFolderNode,
+  type FileTreeNode,
+  type TreeNavItem,
+} from "./fileTree";
+
+function makeMemoryStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear: () => map.clear(),
+    getItem: (key: string) => map.get(key) ?? null,
+    key: (index: number) => [...map.keys()][index] ?? null,
+    removeItem: (key: string) => {
+      map.delete(key);
+    },
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    },
+  };
+}
+
+const k = (key: string, mods = {}) => ({
+  key,
+  altKey: false,
+  ctrlKey: false,
+  metaKey: false,
+  shiftKey: false,
+  ...mods,
+});
+
+afterEach(() => {
+  setDiffLayoutMode("tree", null);
+});
+
+describe("buildFileTree", () => {
+  it("compacts single-child directory chains and splits only where paths diverge", () => {
+    const files = [
+      { path: "src/components/git/GitView.tsx" },
+      { path: "src/components/git/gitNav.tsx" },
+      { path: "src/components/git/tree/FileTree.tsx" },
+      { path: "src/components/ui/SectionHeader.tsx" },
+      { path: "src/lib/git/diffOrder.ts" },
+      { path: "src/lib/git/fileTree.ts" },
+    ];
+    const tree = buildFileTree(files);
+    expect(tree).toHaveLength(1);
+    const src = tree[0] as FileTreeFolderNode<(typeof files)[number]>;
+    expect(src).toMatchObject({
+      kind: "folder",
+      key: "folder:src",
+      path: "src",
+      prefix: "",
+      name: "src",
+      depth: 0,
+      parentKey: null,
+      fileCount: 6,
+    });
+    expect(
+      src.children.map((child) =>
+        child.kind === "folder" ? child.prefix + child.name : child.name,
+      ),
+    ).toEqual(["components", "lib/git"]);
+
+    const components = src.children[0] as FileTreeFolderNode<(typeof files)[number]>;
+    expect(components).toMatchObject({
+      path: "src/components",
+      prefix: "",
+      name: "components",
+      depth: 1,
+      parentKey: "folder:src",
+      fileCount: 4,
+    });
+    const git = components.children[0] as FileTreeFolderNode<(typeof files)[number]>;
+    expect(git).toMatchObject({
+      path: "src/components/git",
+      depth: 2,
+      fileCount: 3,
+    });
+    expect(
+      git.children.map((c) => (c.kind === "folder" ? `dir:${c.name}` : `file:${c.name}`)),
+    ).toEqual(["dir:tree", "file:GitView.tsx", "file:gitNav.tsx"]);
+
+    const libGit = src.children[1] as FileTreeFolderNode<(typeof files)[number]>;
+    expect(libGit).toMatchObject({
+      path: "src/lib/git",
+      prefix: "lib/",
+      name: "git",
+      depth: 1,
+      fileCount: 2,
+    });
+  });
+
+  it("places root-level files at depth 0 after top-level folders without a synthetic root", () => {
+    const files = [
+      { path: "README.md" },
+      { path: "AGENTS.md" },
+      { path: "src/lib/git/fileTree.ts" },
+    ];
+    const tree = buildFileTree(files);
+    expect(tree.map((n) => (n.kind === "folder" ? `${n.prefix}${n.name}` : n.name))).toEqual([
+      "src/lib/git",
+      "README.md",
+      "AGENTS.md",
+    ]);
+    expect(tree[0]).toMatchObject({
+      kind: "folder",
+      depth: 0,
+      fileCount: 1,
+      prefix: "src/lib/",
+      name: "git",
+    });
+    expect(tree[1]).toMatchObject({ kind: "file", depth: 0, parentKey: null, path: "README.md" });
+    expect(tree[2]).toMatchObject({ kind: "file", depth: 0, parentKey: null, path: "AGENTS.md" });
+  });
+
+  it("keeps similar-prefix sibling directories separate and handles backslashes, leading ./, and renames", () => {
+    const files = [
+      { path: "src/git-utils/b.ts", oldPath: "src/git-utils/old-b.ts" },
+      { path: "./src/git/a.ts" },
+      { path: "docs\\guide\\intro.md" },
+    ];
+    const tree = buildFileTree(files);
+    expect(tree.map((n) => (n.kind === "folder" ? `${n.prefix}${n.name}` : n.name))).toEqual([
+      "docs/guide",
+      "src",
+    ]);
+    const src = tree[1] as FileTreeFolderNode<(typeof files)[number]>;
+    expect(src.children.map((n) => n.name)).toEqual(["git", "git-utils"]);
+    const gitUtils = src.children[1] as FileTreeFolderNode<(typeof files)[number]>;
+    expect(gitUtils.children[0]).toMatchObject({
+      kind: "file",
+      key: "src/git-utils/b.ts",
+      file: { path: "src/git-utils/b.ts", oldPath: "src/git-utils/old-b.ts" },
+    });
+    const git = src.children[0] as FileTreeFolderNode<(typeof files)[number]>;
+    expect(git.children[0]).toMatchObject({
+      kind: "file",
+      key: "./src/git/a.ts",
+      name: "a.ts",
+    });
+  });
+
+  it("scopes folder keys per Smart bucket and orders files consistently for Tree vs List", () => {
+    const sample = [
+      { path: "AGENTS.md" },
+      { path: "src/lib/git/diffOrder.ts" },
+      { path: "src/lib/git/diffOrder.test.ts" },
+      { path: "docs/DESIGN_SYSTEM.md" },
+    ];
+    const smart = orderDiffFiles(sample, { mode: "smart" });
+    const coreTree = buildFileTree(smart.groups[0].files, smart.groups[0].id);
+    const supportingTree = buildFileTree(smart.groups[1].files, smart.groups[1].id);
+    expect(coreTree[0].key).toBe("folder:core:src/lib/git");
+    expect(supportingTree[1].key).toBe("folder:supporting:src/lib/git");
+    expect(coreTree[0].key).not.toBe(supportingTree[1].key);
+
+    expect(orderFilesForLayout(smart, "tree").map((f) => f.path)).toEqual([
+      "src/lib/git/diffOrder.ts",
+      "docs/DESIGN_SYSTEM.md",
+      "src/lib/git/diffOrder.test.ts",
+      "AGENTS.md",
+    ]);
+    expect(orderFilesForLayout(smart, "list").map((f) => f.path)).toEqual([
+      "src/lib/git/diffOrder.ts",
+      "AGENTS.md",
+      "docs/DESIGN_SYSTEM.md",
+      "src/lib/git/diffOrder.test.ts",
+    ]);
+    expect(collectTreeFiles(supportingTree).map((f) => f.path)).toEqual([
+      "docs/DESIGN_SYSTEM.md",
+      "src/lib/git/diffOrder.test.ts",
+      "AGENTS.md",
+    ]);
+  });
+
+  it("returns empty array for empty input", () => {
+    expect(buildFileTree([])).toEqual([]);
+  });
+});
+
+describe("tree visibility, ancestors, and tabbable resolution", () => {
+  const sample = [
+    { path: "src/components/git/GitView.tsx" },
+    { path: "src/components/ui/Button.tsx" },
+    { path: "README.md" },
+  ];
+  const tree: readonly FileTreeNode<(typeof sample)[number]>[] = buildFileTree(sample);
+
+  it("hides descendants of collapsed folders and resolves ancestor keys", () => {
+    const allVisible = flattenVisibleNavItems([tree], new Set());
+    expect(allVisible.map((item) => item.key)).toEqual([
+      "folder:src/components",
+      "folder:src/components/git",
+      "src/components/git/GitView.tsx",
+      "folder:src/components/ui",
+      "src/components/ui/Button.tsx",
+      "README.md",
+    ]);
+
+    const collapsed = new Set(["folder:src/components/git"]);
+    const partial = flattenVisibleNavItems([tree], collapsed);
+    expect(partial.map((item) => item.key)).toEqual([
+      "folder:src/components",
+      "folder:src/components/git",
+      "folder:src/components/ui",
+      "src/components/ui/Button.tsx",
+      "README.md",
+    ]);
+
+    const ancestors = ancestorFolderKeys([tree], "src/components/git/GitView.tsx");
+    expect(ancestors).toEqual(["folder:src/components", "folder:src/components/git"]);
+
+    expect(resolveTreeTabbableKey(partial, null, "src/components/git/GitView.tsx", ancestors)).toBe(
+      "folder:src/components/git",
+    );
+    expect(
+      resolveTreeTabbableKey(
+        flattenVisibleNavItems([tree], new Set(["folder:src/components"])),
+        null,
+        "src/components/git/GitView.tsx",
+        ancestors,
+      ),
+    ).toBe("folder:src/components");
+    expect(
+      resolveTreeTabbableKey(allVisible, "README.md", "src/components/ui/Button.tsx", []),
+    ).toBe("README.md");
+  });
+
+  it("finds ancestors across grouped Smart ordered files", () => {
+    const ordered = orderDiffFiles(sample, { mode: "smart" });
+    expect(ancestorKeysForOrdered(ordered, "src/components/git/GitView.tsx")).toEqual([
+      "folder:core:src/components",
+      "folder:core:src/components/git",
+    ]);
+    expect(ancestorKeysForOrdered(ordered, "README.md")).toEqual([]);
+  });
+});
+
+describe("treeKeyIntent", () => {
+  const items: TreeNavItem[] = [
+    {
+      kind: "folder",
+      key: "folder:src",
+      parentKey: null,
+      collapsed: false,
+      firstChildKey: "folder:src/git",
+    },
+    {
+      kind: "folder",
+      key: "folder:src/git",
+      parentKey: "folder:src",
+      collapsed: true,
+      firstChildKey: "src/git/a.ts",
+    },
+    { kind: "file", key: "src/git/a.ts", parentKey: "folder:src/git" },
+    { kind: "file", key: "README.md", parentKey: null },
+  ];
+
+  it("handles vertical movement, folder toggle/expand/collapse, parent jump, drill, and back", () => {
+    const desktop = { drill: false, back: false };
+    const mobileCommit = { drill: true, back: true };
+
+    expect(treeKeyIntent(k("ArrowDown"), items, 0, desktop)).toEqual({ kind: "move", index: 1 });
+    expect(treeKeyIntent(k("ArrowUp"), items, 1, desktop)).toEqual({ kind: "move", index: 0 });
+    expect(treeKeyIntent(k("End"), items, 0, desktop)).toEqual({ kind: "move", index: 3 });
+    expect(treeKeyIntent(k("Home"), items, 3, desktop)).toEqual({ kind: "move", index: 0 });
+
+    expect(treeKeyIntent(k("Enter"), items, 0, desktop)).toEqual({
+      kind: "toggle",
+      key: "folder:src",
+    });
+    expect(treeKeyIntent(k(" "), items, 1, desktop)).toEqual({
+      kind: "toggle",
+      key: "folder:src/git",
+    });
+
+    expect(treeKeyIntent(k("ArrowLeft"), items, 0, desktop)).toEqual({
+      kind: "collapse",
+      key: "folder:src",
+    });
+    expect(treeKeyIntent(k("ArrowLeft"), items, 1, desktop)).toEqual({
+      kind: "focus",
+      key: "folder:src",
+    });
+    expect(treeKeyIntent(k("ArrowRight"), items, 0, desktop)).toEqual({
+      kind: "focus",
+      key: "folder:src/git",
+    });
+    expect(treeKeyIntent(k("ArrowRight"), items, 1, desktop)).toEqual({
+      kind: "expand",
+      key: "folder:src/git",
+    });
+
+    expect(treeKeyIntent(k("ArrowLeft"), items, 2, desktop)).toEqual({
+      kind: "focus",
+      key: "folder:src/git",
+    });
+    expect(treeKeyIntent(k("ArrowLeft"), items, 3, desktop)).toBeNull();
+    expect(treeKeyIntent(k("ArrowLeft"), items, 3, mobileCommit)).toEqual({ kind: "back" });
+    expect(treeKeyIntent(k("Backspace"), items, 2, mobileCommit)).toEqual({ kind: "back" });
+    expect(treeKeyIntent(k("ArrowRight"), items, 2, desktop)).toBeNull();
+    expect(treeKeyIntent(k("ArrowRight"), items, 2, mobileCommit)).toEqual({
+      kind: "drill",
+      key: "src/git/a.ts",
+    });
+
+    expect(treeKeyIntent(k("ArrowDown", { metaKey: true }), items, 0, mobileCommit)).toBeNull();
+  });
+});
+
+describe("diffLayoutMode persistence and createTreeCollapseState", () => {
+  it("defaults to tree, persists list/tree, ignores invalid values, and syncs", () => {
+    const storage = makeMemoryStorage();
+    expect(readDiffLayoutMode(storage)).toBe("tree");
+
+    writeDiffLayoutMode("list", storage);
+    expect(storage.getItem(DIFF_LAYOUT_STORAGE_KEY)).toBe("list");
+    expect(readDiffLayoutMode(storage)).toBe("list");
+
+    storage.setItem(DIFF_LAYOUT_STORAGE_KEY, "bogus");
+    expect(readDiffLayoutMode(storage)).toBe("tree");
+
+    setDiffLayoutMode("list", storage);
+    expect(diffLayoutMode()).toBe("list");
+    expect(storage.getItem(DIFF_LAYOUT_STORAGE_KEY)).toBe("list");
+
+    storage.setItem(DIFF_LAYOUT_STORAGE_KEY, "tree");
+    expect(syncDiffLayoutMode(storage)).toBe("tree");
+    expect(diffLayoutMode()).toBe("tree");
+  });
+
+  it("tracks collapsed folders and resets when scopeKey changes", () => {
+    createRoot((dispose) => {
+      const [scope, setScope] = createSignal("uncommitted");
+      const state = createTreeCollapseState(scope);
+      expect(state.collapsed().size).toBe(0);
+
+      state.toggle("folder:src");
+      expect(state.collapsed().has("folder:src")).toBe(true);
+      state.collapse("folder:docs");
+      expect([...state.collapsed()]).toEqual(["folder:src", "folder:docs"]);
+
+      state.expand("folder:src");
+      expect([...state.collapsed()]).toEqual(["folder:docs"]);
+
+      state.collapse("folder:src");
+      state.expandMany(["folder:src", "folder:docs"]);
+      expect(state.collapsed().size).toBe(0);
+
+      state.collapse("folder:src");
+      setScope("branch");
+      expect(state.collapsed().size).toBe(0);
+      dispose();
+    });
+  });
+});

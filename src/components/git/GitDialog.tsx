@@ -9,6 +9,7 @@ import {
   Show,
 } from "solid-js";
 import { diffOrderMode } from "../../lib/git/diffOrder";
+import { diffLayoutMode } from "../../lib/git/fileTree";
 import {
   resolveCommitSelection,
   stepCommitFile,
@@ -34,7 +35,7 @@ import { LazyBoundary } from "../ui/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
 import type { TabItem } from "../ui/Tabs";
 import { BranchPill, GitRailHeader } from "./BranchPill";
-import { DiffOrderButton } from "./gitNav";
+import { DiffViewButton } from "./gitNav";
 import { GitStepper } from "./GitStepper";
 import styles from "./GitDialog.module.css";
 
@@ -64,7 +65,13 @@ function createGitSelection(props: {
   const selection = createMemo(() => {
     const view = props.view;
     return view?.tab === "commits"
-      ? resolveCommitSelection(props.history.commits(), view, props.isMobile, diffOrderMode())
+      ? resolveCommitSelection(
+          props.history.commits(),
+          view,
+          props.isMobile,
+          diffOrderMode(),
+          diffLayoutMode(),
+        )
       : null;
   });
   const single = createMemo(() => selection()?.single ?? false);
@@ -191,7 +198,7 @@ function GitPhoneHeader(props: GitWindowProps) {
           when={stepper()}
           fallback={
             <Show when={showOrder()}>
-              <DiffOrderButton variant="header" resetKey={orderResetKey()} />
+              <DiffViewButton variant="header" resetKey={orderResetKey()} />
             </Show>
           }
         >

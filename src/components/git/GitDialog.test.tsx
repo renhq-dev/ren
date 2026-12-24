@@ -6,6 +6,11 @@ import {
   setDiffOrderMode,
   syncDiffOrderMode,
 } from "../../lib/git/diffOrder";
+import {
+  DIFF_LAYOUT_STORAGE_KEY,
+  setDiffLayoutMode,
+  syncDiffLayoutMode,
+} from "../../lib/git/fileTree";
 import type { ChangesView, LocationDiffStore } from "../../lib/git/locationDiff";
 import { fixtureCommit, fixtureDiff, fixtureFile, fixtureHistory } from "./git.fixtures";
 import { GitDialog } from "./GitDialog";
@@ -28,7 +33,9 @@ beforeEach(() => {
   stubMatchMedia();
   vi.stubGlobal("CSS", { escape: (value: string) => value, supports: () => false });
   localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
+  localStorage.removeItem(DIFF_LAYOUT_STORAGE_KEY);
   syncDiffOrderMode();
+  syncDiffLayoutMode();
   Element.prototype.animate = slide;
   slide.mockClear();
   host = document.createElement("div");
@@ -40,7 +47,9 @@ afterEach(() => {
   dispose = null;
   host.remove();
   localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
+  localStorage.removeItem(DIFF_LAYOUT_STORAGE_KEY);
   setDiffOrderMode("smart");
+  setDiffLayoutMode("tree");
   vi.unstubAllGlobals();
   Reflect.deleteProperty(Element.prototype, "animate");
 });
@@ -97,6 +106,10 @@ const escape = () =>
   document.dispatchEvent(
     new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
   );
+const menuOption = (label: string) =>
+  all('[role="menu"][aria-label="View files"] [role="menuitemradio"]').find((el) =>
+    el.textContent?.startsWith(label),
+  )!;
 
 describe("GitDialog on desktop", () => {
   it.each([false, true])(
@@ -143,17 +156,17 @@ describe("GitDialog on desktop", () => {
     const pointerClick = (selector: string) =>
       control(selector).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     await open(false, { start: { tab: "commits", sha: OWN.sha, path: null } });
-    pointerClick('[role="listbox"][aria-label^="Files in commit"] [role="option"]');
+    pointerClick('[aria-label^="Files in commit"] [data-key="src/a.ts"]');
     expect(slide).toHaveBeenCalledOnce();
     expect((slide.mock.contexts[0] as unknown as HTMLElement).hasAttribute("data-git-pane")).toBe(
       true,
     );
     pointerClick(`[aria-label="Commits"] [data-key="${BASE.sha}"]`);
     expect(slide).toHaveBeenCalledOnce();
-    pointerClick('[role="listbox"][aria-label^="Files in commit"] [role="option"]');
+    pointerClick('[aria-label^="Files in commit"] [data-key="src/c.ts"]');
     pointerClick(`[aria-label="Commits"] [data-key="${BASE.sha}"]`);
     expect(slide).toHaveBeenCalledTimes(3);
-    control('[role="listbox"][aria-label^="Files in commit"] [role="option"]').click();
+    control('[aria-label^="Files in commit"] [data-key="src/c.ts"]').click();
     expect(slide).toHaveBeenCalledTimes(3);
   });
 
@@ -192,15 +205,20 @@ describe("GitDialog on a phone", () => {
     expect(view()?.tab).toBe("changes");
   });
 
-  it("returns focus to the file a phone stepped to when it steps back", async () => {
-    const { view } = await open(true, { start: { tab: "commits", sha: OWN.sha, path: null } });
-    control('[role="listbox"][aria-label^="Files in commit"] [data-key="src/a.ts"]').click();
+  it("returns focus to the file a phone stepped to when it steps back, auto-expanding collapsed folders", async () => {
+    const { view } = await open(true, { start: { tab: "commits", sha: MIXED.sha, path: null } });
+    const supportingSrc = control('[data-key="folder:supporting:src"]');
+    supportingSrc.click();
+    expect(supportingSrc.getAttribute("aria-expanded")).toBe("false");
+
+    control('[aria-label^="Files in commit"] [data-key="src/core.ts"]').click();
     control('[aria-label="Next file"]').click();
-    expect(view()?.path).toBe("src/b.ts");
+    expect(view()?.path).toBe("src/core.test.ts");
     escape();
-    expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: null });
+    expect(view()).toEqual({ tab: "commits", sha: MIXED.sha, path: null });
+    expect(supportingSrc.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(
-      control('[role="listbox"][aria-label^="Files in commit"] [data-key="src/b.ts"]'),
+      control('[aria-label^="Files in commit"] [data-key="src/core.test.ts"]'),
     );
   });
 
@@ -216,81 +234,88 @@ describe("GitDialog on a phone", () => {
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: null });
   });
 
-  it("steps mobile commit GitStepper in Smart order and switches cleanly to Path order", async () => {
+  it("steps mobile commit GitStepper in Tree + Smart order and switches cleanly to Path and List", async () => {
     const { view } = await open(true, {
       start: { tab: "commits", sha: MIXED.sha, path: null },
     });
-    const orderRows = () =>
-      all('[role="listbox"][aria-label^="Files in commit"] [role="option"]').map(
-        (el) => el.dataset.key,
-      );
-    expect(orderRows()).toEqual(["src/core.ts", "AGENTS.md", "src/core.test.ts"]);
+    const rowKeys = () =>
+      all(
+        '[aria-label^="Files in commit"] [role="treeitem"], [aria-label^="Files in commit"] [role="option"]',
+      ).map((el) => el.dataset.key);
+    expect(rowKeys()).toEqual([
+      "folder:core:src",
+      "src/core.ts",
+      "folder:supporting:src",
+      "src/core.test.ts",
+      "AGENTS.md",
+    ]);
 
-    control('[role="listbox"][aria-label^="Files in commit"] [data-key="src/core.ts"]').click();
+    control('[aria-label^="Files in commit"] [data-key="src/core.ts"]').click();
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
-    control('[aria-label="Next file"]').click();
-    expect(view()?.path).toBe("AGENTS.md");
     control('[aria-label="Next file"]').click();
     expect(view()?.path).toBe("src/core.test.ts");
+    control('[aria-label="Next file"]').click();
+    expect(view()?.path).toBe("AGENTS.md");
 
     escape();
-    const orderButton = control('[aria-label="Order files: Smart"]');
-    orderButton.click();
-    const pathOption = all('[role="listbox"][aria-label="Order files"] [role="option"]').find(
-      (el) => el.textContent?.startsWith("Path"),
-    )!;
-    pathOption.click();
-    expect(orderRows()).toEqual(["AGENTS.md", "src/core.test.ts", "src/core.ts"]);
+    const viewButton = control('[aria-label="View files: Tree · Smart"]');
+    viewButton.click();
+    menuOption("Path").click();
+    expect(rowKeys()).toEqual(["folder:src", "src/core.test.ts", "src/core.ts", "AGENTS.md"]);
 
-    control('[role="listbox"][aria-label^="Files in commit"] [data-key="AGENTS.md"]').click();
+    control('[aria-label="View files: Tree · Path"]').click();
+    menuOption("List").click();
+    expect(rowKeys()).toEqual(["AGENTS.md", "src/core.test.ts", "src/core.ts"]);
+
+    control('[aria-label^="Files in commit"] [data-key="AGENTS.md"]').click();
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
-    expect(document.querySelector('[role="dialog"] [aria-haspopup="listbox"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"] [aria-haspopup="menu"]')).toBeNull();
     control('[aria-label="Next file"]').click();
     expect(view()?.path).toBe("src/core.test.ts");
     control('[aria-label="Next file"]').click();
     expect(view()?.path).toBe("src/core.ts");
   });
 
-  it("shows the order button in the phone header on multi-file Changes and Commits overview, and hides it for <= 1 file", async () => {
+  it("shows the view button in the phone header on multi-file Changes and Commits overview, and hides it for <= 1 file", async () => {
     await open(true);
-    expect(control('[aria-label="Order files: Smart"]')).not.toBeNull();
-    expect(all('[aria-haspopup="listbox"]')).toHaveLength(1);
+    expect(control('[aria-label="View files: Tree · Smart"]')).not.toBeNull();
+    expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
 
     control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
-    expect(all('[aria-haspopup="listbox"]')).toHaveLength(0);
+    expect(all('[aria-haspopup="menu"]')).toHaveLength(0);
 
     escape();
-    expect(all('[aria-haspopup="listbox"]')).toHaveLength(1);
+    expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
 
     all('[role="tab"]')[2].click();
-    expect(all('[aria-haspopup="listbox"]')).toHaveLength(0);
+    expect(all('[aria-haspopup="menu"]')).toHaveLength(0);
 
     control(`[aria-label="Commits"] [data-key="${SOLO.sha}"]`).click();
-    expect(all('[aria-haspopup="listbox"]')).toHaveLength(0);
+    expect(all('[aria-haspopup="menu"]')).toHaveLength(0);
 
     escape();
     control(`[aria-label="Commits"] [data-key="${MIXED.sha}"]`).click();
-    expect(all('[aria-haspopup="listbox"]')).toHaveLength(1);
+    expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
 
     dispose?.();
     dispose = null;
     host.replaceChildren();
     await open(true, { uncommitted: [fixtureFile("src/only.ts")] });
-    expect(all('[aria-haspopup="listbox"]')).toHaveLength(0);
+    expect(all('[aria-haspopup="menu"]')).toHaveLength(0);
   });
 
-  it("closes only the open order popover on Escape without backing out or closing GitDialog", async () => {
+  it("closes only the open view popover on Escape without backing out or closing GitDialog", async () => {
     const { view, onClose } = await open(true, {
       start: { tab: "commits", sha: MIXED.sha, path: null },
     });
-    const orderButton = control('[aria-label="Order files: Smart"]');
-    orderButton.click();
-    expect(orderButton.getAttribute("aria-expanded")).toBe("true");
-    expect(control('[role="listbox"][aria-label="Order files"]')).not.toBeNull();
+    const viewButton = control('[aria-label="View files: Tree · Smart"]');
+    viewButton.click();
+    expect(viewButton.getAttribute("aria-expanded")).toBe("true");
+    expect(control('[role="menu"][aria-label="View files"]')).not.toBeNull();
 
     escape();
-    expect(orderButton.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(orderButton);
+    expect(viewButton.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(viewButton);
     expect(view()).toEqual({ tab: "commits", sha: MIXED.sha, path: null });
     expect(onClose).not.toHaveBeenCalled();
 
@@ -299,65 +324,63 @@ describe("GitDialog on a phone", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("closes an open order popover on Escape on desktop without closing GitDialog", async () => {
+  it("closes an open view popover on Escape on desktop without closing GitDialog", async () => {
     const { onClose } = await open(false);
-    const orderButton = control('[aria-label="Order files: Smart"]');
-    orderButton.click();
-    expect(orderButton.getAttribute("aria-expanded")).toBe("true");
+    const viewButton = control('[aria-label="View files: Tree · Smart"]');
+    viewButton.click();
+    expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
     escape();
-    expect(orderButton.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(orderButton);
+    expect(viewButton.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(viewButton);
     expect(onClose).not.toHaveBeenCalled();
 
     escape();
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("closes an open order popover when switching tabs or crossing the mobile breakpoint", async () => {
+  it("closes an open view popover when switching tabs or crossing the mobile breakpoint", async () => {
     const { setMobile } = await open(true);
-    const orderButton = control('[aria-label="Order files: Smart"]');
-    orderButton.click();
-    expect(orderButton.getAttribute("aria-expanded")).toBe("true");
+    const viewButton = control('[aria-label="View files: Tree · Smart"]');
+    viewButton.click();
+    expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
     all('[role="tab"]')[1].click();
-    expect(orderButton.getAttribute("aria-expanded")).toBe("false");
+    expect(viewButton.getAttribute("aria-expanded")).toBe("false");
 
-    orderButton.click();
-    expect(orderButton.getAttribute("aria-expanded")).toBe("true");
+    viewButton.click();
+    expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
     setMobile(false);
-    expect(control('[aria-label="Order files: Smart"]').getAttribute("aria-expanded")).toBe(
+    expect(control('[aria-label="View files: Tree · Smart"]').getAttribute("aria-expanded")).toBe(
       "false",
     );
   });
 
   it.each([false, true])(
-    "closes the open order popover when its trigger is pressed again after option focus (phone: %s)",
+    "closes the open view popover when its trigger is pressed again after option focus (phone: %s)",
     async (mobile) => {
       await open(mobile);
-      const orderButton = control('[aria-label="Order files: Smart"]');
-      orderButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-      orderButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-      expect(orderButton.getAttribute("aria-expanded")).toBe("true");
+      const viewButton = control('[aria-label="View files: Tree · Smart"]');
+      viewButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      viewButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
-      const selectedOption = control(
-        '[role="listbox"][aria-label="Order files"] [aria-selected="true"]',
+      const checkedOption = control('[role="menu"][aria-label="View files"] [aria-checked="true"]');
+      checkedOption.focus();
+
+      viewButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      checkedOption.dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: viewButton }),
       );
-      selectedOption.focus();
+      viewButton.focus();
+      viewButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
 
-      orderButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-      selectedOption.dispatchEvent(
-        new FocusEvent("focusout", { bubbles: true, relatedTarget: orderButton }),
-      );
-      orderButton.focus();
-      orderButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      expect(viewButton.getAttribute("aria-expanded")).toBe("false");
 
-      expect(orderButton.getAttribute("aria-expanded")).toBe("false");
-
-      orderButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-      orderButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-      expect(orderButton.getAttribute("aria-expanded")).toBe("true");
+      viewButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      viewButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      expect(viewButton.getAttribute("aria-expanded")).toBe("true");
     },
   );
 });

@@ -6,6 +6,11 @@ import {
   setDiffOrderMode,
   syncDiffOrderMode,
 } from "../../lib/git/diffOrder";
+import {
+  DIFF_LAYOUT_STORAGE_KEY,
+  setDiffLayoutMode,
+  syncDiffLayoutMode,
+} from "../../lib/git/fileTree";
 import type { ChangesView, LocationDiffFile } from "../../lib/git/locationDiff";
 import { fixtureDiff, fixtureFile, fixtureHistory } from "./git.fixtures";
 import GitView from "./GitView";
@@ -18,7 +23,9 @@ beforeEach(() => {
   stubMatchMedia();
   vi.stubGlobal("CSS", { escape: (value: string) => value, supports: () => false });
   localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
+  localStorage.removeItem(DIFF_LAYOUT_STORAGE_KEY);
   syncDiffOrderMode();
+  syncDiffLayoutMode();
   host = document.createElement("div");
   document.body.append(host);
 });
@@ -28,7 +35,9 @@ afterEach(() => {
   dispose = null;
   host.remove();
   localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
+  localStorage.removeItem(DIFF_LAYOUT_STORAGE_KEY);
   setDiffOrderMode("smart");
+  setDiffLayoutMode("tree");
   vi.unstubAllGlobals();
 });
 
@@ -58,10 +67,14 @@ function mount(uncommitted: readonly LocationDiffFile[], baseRef: string | null,
     ),
     host,
   );
-  return { view, diff };
+  return { view, setView, diff };
 }
 
 const stageTitle = () => [...host.querySelectorAll("h2")].at(-1)!;
+const menuOption = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitemradio"]')].find((el) =>
+    el.textContent?.startsWith(label),
+  )!;
 
 describe("GitView changes pane", () => {
   it("titles a clean comparison by its view", () => {
@@ -97,7 +110,7 @@ describe("GitView changes pane", () => {
     expect(host.querySelector("h3[data-tooltip]")?.textContent).toBe("src/");
   });
 
-  it("opens in Smart order with Core above Supporting, auto-selects first Core file, and preserves selection when toggling to Path", () => {
+  it("opens in Tree + Smart by default, toggles Layout and Order independently via View popover, and preserves selection", () => {
     const files = [
       fixtureFile("AGENTS.md"),
       fixtureFile("pnpm-lock.yaml"),
@@ -106,64 +119,90 @@ describe("GitView changes pane", () => {
     ];
     mount(files, null);
 
-    const list = host.querySelector<HTMLElement>('[aria-label="Changed files"]')!;
-    const topHeader = list.previousElementSibling as HTMLElement;
+    const tree = host.querySelector<HTMLElement>('[role="tree"][aria-label="Changed files"]')!;
+    const topHeader = tree.previousElementSibling as HTMLElement;
     expect(topHeader.textContent).toBe("Core1");
-    expect(list.querySelector('[aria-haspopup="listbox"]')).toBeNull();
+    expect(tree.querySelector('[aria-haspopup="menu"]')).toBeNull();
 
-    const groups = [...list.querySelectorAll('[role="group"]')];
+    const groups = [...tree.querySelectorAll(':scope > [role="group"]')];
     expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["Core", "Supporting"]);
     expect(groups[1].firstElementChild?.textContent).toBe("Supporting3");
     expect(
-      [...list.querySelectorAll<HTMLElement>('[role="option"]')].map((el) => el.dataset.key),
+      [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')].map((el) => el.dataset.key),
     ).toEqual([
+      "folder:core:src/lib/git",
       "src/lib/git/locationDiff.ts",
+      "folder:supporting:src/lib/git",
+      "src/lib/git/locationDiff.test.ts",
       "AGENTS.md",
       "pnpm-lock.yaml",
-      "src/lib/git/locationDiff.test.ts",
     ]);
     expect(stageTitle().textContent).toBe("src/lib/git/locationDiff.ts+2−1");
 
-    const trigger = topHeader.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')!;
-    expect(trigger.getAttribute("aria-label")).toBe("Order files: Smart");
-    expect(trigger.getAttribute("data-tooltip")).toBe("Order files");
-    expect(trigger.getAttribute("data-tooltip-detail")).toBe("Smart");
+    const trigger = topHeader.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    expect(trigger.getAttribute("aria-label")).toBe("View files: Tree · Smart");
+    expect(trigger.getAttribute("data-tooltip")).toBe("View files");
+    expect(trigger.getAttribute("data-tooltip-detail")).toBe("Tree · Smart");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-    let orderPop = document.querySelector<HTMLElement>("[data-popover]")!;
-    expect(orderPop.hasAttribute("data-instant-open")).toBe(true);
-    expect(orderPop.hasAttribute("data-motion")).toBe(false);
+    let pop = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(pop.hasAttribute("data-instant-open")).toBe(true);
+    expect(pop.hasAttribute("data-motion")).toBe(false);
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
 
     trigger.click();
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    orderPop = document.querySelector<HTMLElement>("[data-popover]")!;
-    expect(orderPop.getAttribute("data-motion")).toBe("none");
-    expect(orderPop.hasAttribute("data-instant-open")).toBe(true);
+    pop = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(pop.getAttribute("data-motion")).toBe("none");
+    expect(pop.hasAttribute("data-instant-open")).toBe(true);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    expect(document.querySelector('[role="listbox"][aria-label="Order files"]')).toBeNull();
+    expect(document.querySelector('[role="menu"][aria-label="View files"]')).toBeNull();
 
     trigger.click();
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    const picker = document.querySelector<HTMLElement>(
-      '[role="listbox"][aria-label="Order files"]',
-    )!;
-    const options = [...picker.querySelectorAll<HTMLElement>('[role="option"]')];
-    expect(options.map((opt) => [opt.textContent, opt.getAttribute("aria-selected")])).toEqual([
-      ["SmartCore files first, tests and generated below", "true"],
-      ["PathAlphabetical by file path", "false"],
+    const options = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[role="menu"][aria-label="View files"] [role="menuitemradio"]',
+      ),
+    ];
+    expect(options.map((opt) => [opt.textContent, opt.getAttribute("aria-checked")])).toEqual([
+      ["TreeGrouped by folder", "true"],
+      ["ListFlat file rows", "false"],
+      ["SmartCore first, supporting below", "true"],
+      ["PathAlphabetical by path", "false"],
     ]);
 
-    options[1].click();
+    menuOption("Path").click();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(trigger.getAttribute("aria-label")).toBe("Order files: Path");
-    expect(trigger.getAttribute("data-tooltip-detail")).toBe("Path");
+    expect(trigger.getAttribute("aria-label")).toBe("View files: Tree · Path");
+    expect(trigger.getAttribute("data-tooltip-detail")).toBe("Tree · Path");
     expect(topHeader.textContent).toBe("Files4");
     expect(localStorage.getItem(DIFF_ORDER_STORAGE_KEY)).toBe("path");
-    expect(host.querySelectorAll('[aria-label="Changed files"] [role="group"]')).toHaveLength(0);
     expect(
-      [...host.querySelectorAll<HTMLElement>('[aria-label="Changed files"] [role="option"]')].map(
+      host.querySelectorAll('[role="tree"][aria-label="Changed files"] > [role="group"]'),
+    ).toHaveLength(0);
+    expect(
+      [
+        ...host.querySelectorAll<HTMLElement>(
+          '[role="tree"][aria-label="Changed files"] [role="treeitem"]',
+        ),
+      ].map((el) => el.dataset.key),
+    ).toEqual([
+      "folder:src/lib/git",
+      "src/lib/git/locationDiff.test.ts",
+      "src/lib/git/locationDiff.ts",
+      "AGENTS.md",
+      "pnpm-lock.yaml",
+    ]);
+    expect(stageTitle().textContent).toBe("src/lib/git/locationDiff.ts+2−1");
+
+    trigger.click();
+    menuOption("List").click();
+    expect(trigger.getAttribute("aria-label")).toBe("View files: List · Path");
+    expect(localStorage.getItem(DIFF_LAYOUT_STORAGE_KEY)).toBe("list");
+    expect(host.querySelector('[role="listbox"][aria-label="Changed files"]')).not.toBeNull();
+    expect(
+      [...host.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].map(
         (el) => el.dataset.key,
       ),
     ).toEqual([
@@ -180,50 +219,125 @@ describe("GitView changes pane", () => {
     ).toBe("true");
   });
 
-  it("shows Files header when flat on desktop, hides order trigger for <= 1 file, and keeps mobile list free of order controls", () => {
+  it("collapses folders with hidden counts, keeps open diff on desktop, and auto-expands on external selection", () => {
+    const files = [
+      fixtureFile("src/lib/git/a.ts"),
+      fixtureFile("src/lib/git/b.ts"),
+      fixtureFile("README.md"),
+    ];
+    const { setView } = mount(files, null);
+    const folder = () => host.querySelector<HTMLElement>('[data-key="folder:core:src/lib/git"]')!;
+
+    expect(folder().getAttribute("aria-expanded")).toBe("true");
+    expect(folder().textContent).toBe("src/lib/git");
+
+    folder().click();
+    expect(folder().getAttribute("aria-expanded")).toBe("false");
+    expect(folder().textContent).toBe("src/lib/git2");
+    expect(host.querySelector('[data-key="src/lib/git/a.ts"]')).toBeNull();
+    expect(stageTitle().textContent).toBe("src/lib/git/a.ts+2−1");
+
+    setView({ tab: "changes", path: "src/lib/git/b.ts", sha: null });
+    expect(folder().getAttribute("aria-expanded")).toBe("true");
+    expect(folder().textContent).toBe("src/lib/git");
+    expect(host.querySelector('[data-key="src/lib/git/b.ts"]')).not.toBeNull();
+  });
+
+  it("preserves collapsed folders across mobile drill-in and back", () => {
+    const files = [
+      fixtureFile("src/lib/git/a.ts"),
+      fixtureFile("src/lib/git/b.ts"),
+      fixtureFile("README.md"),
+    ];
+    const { setView } = mount(files, null, true);
+    const folder = () => host.querySelector<HTMLElement>('[data-key="folder:core:src/lib/git"]')!;
+    folder().click();
+    expect(folder().getAttribute("aria-expanded")).toBe("false");
+    expect(folder().textContent).toBe("src/lib/git2");
+
+    host.querySelector<HTMLElement>('[data-key="README.md"]')!.click();
+    setView({ tab: "changes", path: null, sha: null });
+    expect(folder().getAttribute("aria-expanded")).toBe("false");
+    expect(folder().textContent).toBe("src/lib/git2");
+  });
+
+  it("shows Files header when flat on desktop, hides view trigger for <= 1 file, and keeps mobile list free of view controls", () => {
     mount([fixtureFile("src/a.ts"), fixtureFile("src/b.ts")], null);
-    const list = host.querySelector<HTMLElement>('[aria-label="Changed files"]')!;
-    expect(list.previousElementSibling?.textContent).toBe("Files2");
-    expect(host.querySelector('[aria-haspopup="listbox"]')).not.toBeNull();
-    expect(host.querySelectorAll('[aria-label="Changed files"] [role="group"]')).toHaveLength(0);
+    const tree = host.querySelector<HTMLElement>('[role="tree"][aria-label="Changed files"]')!;
+    expect(tree.previousElementSibling?.textContent).toBe("Files2");
+    expect(host.querySelector('[aria-haspopup="menu"]')).not.toBeNull();
+    expect(
+      host.querySelectorAll('[role="tree"][aria-label="Changed files"] > [role="group"]'),
+    ).toHaveLength(0);
 
     unmount();
     mount([fixtureFile("src/only.ts")], null);
-    expect(host.querySelector('[aria-haspopup="listbox"]')).toBeNull();
+    expect(host.querySelector('[aria-haspopup="menu"]')).toBeNull();
     expect(host.querySelector('[aria-label="Changed files"]')!.previousElementSibling).toBeNull();
 
     unmount();
     mount([fixtureFile("AGENTS.md"), fixtureFile("src/a.ts")], null, true);
-    expect(host.querySelector('[aria-haspopup="listbox"]')).toBeNull();
-    const mobileGroups = [...host.querySelectorAll('[aria-label="Changed files"] [role="group"]')];
+    expect(host.querySelector('[aria-haspopup="menu"]')).toBeNull();
+    const mobileGroups = [
+      ...host.querySelectorAll('[role="tree"][aria-label="Changed files"] > [role="group"]'),
+    ];
     expect(mobileGroups.map((g) => g.firstElementChild?.textContent)).toEqual([
       "Core1",
       "Supporting1",
     ]);
   });
 
-  it("navigates continuously across Core and Supporting with keyboard arrows, Home, and End", () => {
+  it("navigates Tree folders and files with keyboard without changing diff on folder focus", () => {
     mount([fixtureFile("AGENTS.md"), fixtureFile("src/a.ts"), fixtureFile("src/a.test.ts")], null);
-    const list = host.querySelector<HTMLElement>('[aria-label="Changed files"]')!;
-    const rows = () => [...list.querySelectorAll<HTMLElement>('[role="option"]')];
-    rows()[0].focus();
-    expect(rows()[0].dataset.key).toBe("src/a.ts");
+    const tree = host.querySelector<HTMLElement>('[role="tree"][aria-label="Changed files"]')!;
+    const rows = () => [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+    expect(rows().map((r) => r.dataset.key)).toEqual([
+      "folder:core:src",
+      "src/a.ts",
+      "folder:supporting:src",
+      "src/a.test.ts",
+      "AGENTS.md",
+    ]);
 
-    rows()[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-    expect(document.activeElement).toBe(rows()[1]);
-    expect(rows()[1].dataset.key).toBe("AGENTS.md");
+    const fileRow = rows()[1];
+    fileRow.focus();
+    expect(stageTitle().textContent).toBe("src/a.ts+2−1");
+
+    fileRow.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(document.activeElement).toBe(rows()[2]);
+    expect(stageTitle().textContent).toBe("src/a.ts+2−1");
+
+    rows()[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(rows()[2].getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector('[data-key="src/a.test.ts"]')).toBeNull();
+
+    rows()[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(rows()[2].getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelector('[data-key="src/a.test.ts"]')).not.toBeNull();
+
+    rows()[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(document.activeElement).toBe(host.querySelector('[data-key="src/a.test.ts"]'));
+    expect(stageTitle().textContent).toBe("src/a.test.ts+2−1");
+
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+    );
+    expect(document.activeElement).toBe(rows()[2]);
+
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "End", bubbles: true }),
+    );
+    expect(document.activeElement).toBe(host.querySelector('[data-key="AGENTS.md"]'));
     expect(stageTitle().textContent).toBe("AGENTS.md+2−1");
 
-    rows()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
-    expect(document.activeElement).toBe(rows()[2]);
-    expect(rows()[2].dataset.key).toBe("src/a.test.ts");
-
-    rows()[2].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Home", bubbles: true }),
+    );
     expect(document.activeElement).toBe(rows()[0]);
-    expect(rows()[0].dataset.key).toBe("src/a.ts");
+    expect(stageTitle().textContent).toBe("AGENTS.md+2−1");
   });
 
-  it("preserves keyboard focus when live diff updates flip between flat and grouped, without stealing focus from Order", () => {
+  it("preserves keyboard focus when live diff updates flip between flat and grouped, without stealing focus from View", () => {
     const [uncommitted, setUncommitted] = createSignal<readonly LocationDiffFile[]>([
       fixtureFile("src/a.ts"),
       fixtureFile("src/b.ts"),
@@ -267,7 +381,7 @@ describe("GitView changes pane", () => {
       fixtureFile("src/c.ts"),
       fixtureFile("README.md"),
     ]);
-    expect(host.querySelectorAll('[aria-label="Changed files"] [role="group"]')).toHaveLength(2);
+    expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(2);
     expect(document.activeElement).toBe(row("src/b.ts"));
 
     row("src/b.ts").dispatchEvent(
@@ -277,7 +391,7 @@ describe("GitView changes pane", () => {
     expect(stageTitle().textContent).toBe("src/c.ts+2−1");
 
     setUncommitted([fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("src/c.ts")]);
-    expect(host.querySelectorAll('[aria-label="Changed files"] [role="group"]')).toHaveLength(0);
+    expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(0);
     expect(document.activeElement).toBe(row("src/c.ts"));
 
     setUncommitted([
@@ -286,15 +400,16 @@ describe("GitView changes pane", () => {
       fixtureFile("src/c.ts"),
       fixtureFile("README.md"),
     ]);
-    const orderTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')!;
-    orderTrigger.focus();
-    orderTrigger.click();
-    const pathOption = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[role="listbox"][aria-label="Order files"] [role="option"]',
-      ),
-    ].find((el) => el.textContent?.startsWith("Path"))!;
-    pathOption.click();
-    expect(document.activeElement).toBe(orderTrigger);
+    const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    viewTrigger.focus();
+    viewTrigger.click();
+    menuOption("Path").click();
+    expect(document.activeElement).toBe(viewTrigger);
+
+    row("src/b.ts").focus();
+    setDiffLayoutMode("list");
+    expect(document.activeElement).toBe(row("src/b.ts"));
+    setDiffLayoutMode("tree");
+    expect(document.activeElement).toBe(row("src/b.ts"));
   });
 });

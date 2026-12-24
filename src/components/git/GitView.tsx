@@ -1,7 +1,13 @@
-import { createEffect, createMemo, on, Show, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, on, Show, untrack, type Accessor } from "solid-js";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
+import {
+  ancestorKeysForOrdered,
+  createTreeCollapseState,
+  diffLayoutMode,
+  orderFilesForLayout,
+} from "../../lib/git/fileTree";
 import {
   emptyChangesLabel,
   fileChangeTag,
@@ -23,12 +29,13 @@ import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import { createCommitsState, CommitsHeader, CommitsRail, CommitsStage } from "./CommitsPane";
 import { FileDiff } from "./FileDiff";
+import { FileTree, type FileTreeFileDisplay, type FileTreeSection } from "./FileTree";
 import type { GitDialogProps } from "./GitDialog";
 import { GitFrame } from "./GitFrame";
 import {
   createListFocusPreserve,
   createRailReturn,
-  DiffOrderButton,
+  DiffViewButton,
   FileRow,
   FileTitle,
   railKeyDown,
@@ -59,7 +66,7 @@ function createChangesState(props: GitViewProps) {
     { source: { hostId: null, cwd: null, baseRef: null }, files: [] },
   );
   const ordered = createMemo(() => orderDiffFiles(shown().files, { mode: diffOrderMode() }));
-  const files = () => ordered().files;
+  const files = createMemo(() => orderFilesForLayout(ordered(), diffLayoutMode()));
   let shownMode: DiffMode | null = null;
   const path = createMemo<string | null>((prev) => {
     if (!active()) {
@@ -78,6 +85,17 @@ function createChangesState(props: GitViewProps) {
       scopeChanged,
     });
   }, null);
+  const collapse = createTreeCollapseState(
+    () => `${shown().source.hostId ?? ""}\0${shown().source.cwd ?? ""}\0${props.diff.mode()}`,
+  );
+  createEffect(
+    on([path, diffLayoutMode, diffOrderMode], ([nextPath, layout, order], prev) => {
+      if (!nextPath || layout !== "tree") return;
+      if (prev && prev[0] === nextPath && prev[1] === layout && prev[2] === order) return;
+      const ancestors = ancestorKeysForOrdered(untrack(ordered), nextPath);
+      if (ancestors.length > 0) collapse.expandMany(ancestors);
+    }),
+  );
   const file = createMemo(() => files().find((entry) => entry.path === path()) ?? null);
   const diffPath = createMemo(() => (files().length > 0 || depth() === 1 ? path() : null));
   const isBranch = () => props.diff.mode() === "branch";
@@ -96,6 +114,7 @@ function createChangesState(props: GitViewProps) {
     loadSlow,
     ordered,
     files,
+    collapse,
     path,
     file,
     diffPath,
@@ -137,7 +156,9 @@ function ChangesHeader(props: GitViewProps & { state: ChangesState }) {
 
 function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   let listEl: HTMLDivElement | undefined;
+  const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
   const isMobile = createMemo(() => props.isMobile);
+  const isTree = createMemo(() => diffLayoutMode() === "tree");
   const railReturn = createRailReturn(() => props.state.depth());
   const grouped = createMemo(() => props.state.ordered().grouped);
   const showDesktopHeader = createMemo(() => !isMobile() && props.state.files().length > 1);
@@ -150,11 +171,32 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
     return { label: "Files", count: String(ordered.files.length) };
   });
   const orderResetKey = createMemo(() => props.diff.mode());
-  createListFocusPreserve(() => listEl, grouped);
+  const focusPreserveKey = createMemo(() => `${grouped()}:${diffLayoutMode()}:${diffOrderMode()}`);
+  const revealKey = createMemo(() => `${diffOrderMode()}:${diffLayoutMode()}`);
+  const toDisplay = (entry: LocationDiffFile): FileTreeFileDisplay => ({
+    path: entry.path,
+    oldPath: entry.oldPath,
+    additions: entry.additions,
+    deletions: entry.deletions,
+    tag: fileChangeTag(entry),
+  });
+  const treeSections = createMemo<readonly FileTreeSection<FileTreeFileDisplay>[]>(() => {
+    const ordered = props.state.ordered();
+    if (ordered.grouped) {
+      return ordered.groups.map((group) => ({
+        id: group.id,
+        label: group.label,
+        hideHeader: showDesktopHeader() && group.id === "core",
+        files: group.files.map(toDisplay),
+      }));
+    }
+    return [{ id: "", files: ordered.files.map(toDisplay) }];
+  });
+  createListFocusPreserve(() => listEl, focusPreserveKey);
   revealSelected(
     () => listEl,
     () => (isMobile() ? null : props.state.path()),
-    diffOrderMode,
+    revealKey,
   );
 
   const pick = (next: string) => {
@@ -184,7 +226,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
           listEl = el;
           railReturn.ref(el);
           attachScrollFade(el);
-          attachHoverGlide(el, { rows: `.${styles.row}` });
+          attachHoverGlide(el, { rows: "[data-git-row]" });
         }}
         class={styles.list}
       >
@@ -192,49 +234,71 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
           <SectionHeader
             class={styles.fileGroup}
             meta={topHeader().count}
-            action={<DiffOrderButton variant="section" resetKey={orderResetKey()} />}
+            action={<DiffViewButton variant="section" resetKey={orderResetKey()} />}
           >
             {topHeader().label}
           </SectionHeader>
         </Show>
-        <div
-          class={styles.listItems}
-          role="listbox"
-          aria-label="Changed files"
-          aria-orientation="vertical"
-          onKeyDown={(e) => {
-            if (!listEl) return;
-            railKeyDown(e, listEl, { follow: !isMobile(), drill: isMobile() });
-          }}
-        >
-          <Show
-            when={props.state.ordered().grouped}
-            fallback={
-              <Keyed each={props.state.files()} by={(entry) => entry.path}>
-                {renderFile}
-              </Keyed>
-            }
-          >
-            <Keyed each={props.state.ordered().groups} by={(group) => group.id}>
-              {(group) => (
-                <div class={styles.groupList} role="group" aria-label={group().label}>
-                  <Show when={!showDesktopHeader() || group().id !== "core"}>
-                    <SectionHeader
-                      class={`${styles.group} ${styles.fileGroup}`}
-                      aria-hidden="true"
-                      meta={String(group().files.length)}
-                    >
-                      {group().label}
-                    </SectionHeader>
-                  </Show>
-                  <Keyed each={group().files} by={(entry) => entry.path}>
+        <Show
+          when={isTree()}
+          fallback={
+            <div
+              class={styles.listItems}
+              role="listbox"
+              aria-label="Changed files"
+              aria-orientation="vertical"
+              onKeyDown={(e) => {
+                if (!listEl) return;
+                railKeyDown(e, listEl, { follow: !isMobile(), drill: isMobile() });
+              }}
+            >
+              <Show
+                when={props.state.ordered().grouped}
+                fallback={
+                  <Keyed each={props.state.ordered().files} by={(entry) => entry.path}>
                     {renderFile}
                   </Keyed>
-                </div>
-              )}
-            </Keyed>
-          </Show>
-        </div>
+                }
+              >
+                <Keyed each={props.state.ordered().groups} by={(group) => group.id}>
+                  {(group) => (
+                    <div class={styles.groupList} role="group" aria-label={group().label}>
+                      <Show when={!showDesktopHeader() || group().id !== "core"}>
+                        <SectionHeader
+                          class={`${styles.group} ${styles.fileGroup}`}
+                          aria-hidden="true"
+                          meta={String(group().files.length)}
+                        >
+                          {group().label}
+                        </SectionHeader>
+                      </Show>
+                      <Keyed each={group().files} by={(entry) => entry.path}>
+                        {renderFile}
+                      </Keyed>
+                    </div>
+                  )}
+                </Keyed>
+              </Show>
+            </div>
+          }
+        >
+          <FileTree
+            sections={treeSections()}
+            collapsed={props.state.collapse.collapsed()}
+            onToggleFolder={props.state.collapse.toggle}
+            onExpandFolder={props.state.collapse.expand}
+            onCollapseFolder={props.state.collapse.collapse}
+            selectedPath={isMobile() ? null : props.state.path()}
+            focusedKey={focusedKey()}
+            onFocusKey={setFocusedKey}
+            onSelectFile={pick}
+            isMobile={isMobile()}
+            follow={!isMobile()}
+            drill={isMobile()}
+            ariaLabel="Changed files"
+            scrollContainer={() => listEl}
+          />
+        </Show>
       </div>
     </Show>
   );

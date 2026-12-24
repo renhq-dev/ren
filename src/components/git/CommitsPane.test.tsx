@@ -6,6 +6,11 @@ import {
   setDiffOrderMode,
   syncDiffOrderMode,
 } from "../../lib/git/diffOrder";
+import {
+  DIFF_LAYOUT_STORAGE_KEY,
+  setDiffLayoutMode,
+  syncDiffLayoutMode,
+} from "../../lib/git/fileTree";
 import { isDisabled } from "../../lib/interaction/disabled";
 import type { GitCommit } from "../../lib/git/gitHistory";
 import type { ChangesView } from "../../lib/git/locationDiff";
@@ -24,7 +29,9 @@ beforeEach(() => {
   stubMatchMedia();
   vi.stubGlobal("CSS", { escape: (value: string) => value, supports: () => false });
   localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
+  localStorage.removeItem(DIFF_LAYOUT_STORAGE_KEY);
   syncDiffOrderMode();
+  syncDiffLayoutMode();
   host = document.createElement("div");
   document.body.append(host);
 });
@@ -34,7 +41,9 @@ afterEach(() => {
   dispose = null;
   host.remove();
   localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
+  localStorage.removeItem(DIFF_LAYOUT_STORAGE_KEY);
   setDiffOrderMode("smart");
+  setDiffLayoutMode("tree");
   vi.unstubAllGlobals();
 });
 
@@ -70,8 +79,12 @@ const commitRow = (commit: GitCommit) =>
   host.querySelector<HTMLElement>(`[aria-label="Commits"] [data-key="${commit.sha}"]`)!;
 const stage = () => host.querySelector<HTMLElement>("[data-git-pane]")!;
 const shown = (el: Element | null) => !!el && !el.closest("[hidden]");
-const overview = () => host.querySelector('[role="listbox"][aria-label^="Files in commit"]');
+const overview = () => host.querySelector('[aria-label^="Files in commit"]');
 const stageTitle = () => [...host.querySelectorAll("h2")].at(-1)!;
+const menuOption = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitemradio"]')].find((el) =>
+    el.textContent?.startsWith(label),
+  )!;
 
 describe("CommitsPane", () => {
   it.each([true, false])(
@@ -105,28 +118,28 @@ describe("CommitsPane", () => {
     expect(shown(host.querySelector('[aria-label="Commits"]'))).toBe(true);
   });
 
-  it("opens a multi-file commit on its overview, then a file under one stage header with steppers", () => {
+  it("opens a multi-file commit on its tree overview, then a file under one stage header with steppers", () => {
     const { view } = open([OWN, BASE], false, { tab: "commits", sha: OWN.sha, path: null });
     expect(shown(overview())).toBe(true);
     expect(stage().textContent).toContain("3 files changed");
     expect(stageTitle().textContent).toContain(OWN.shortSha);
     expect(stageTitle().textContent).toContain("Not pushed");
 
-    overview()!.querySelectorAll<HTMLElement>('[role="option"]')[1].click();
-    expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "README.md" });
+    overview()!.querySelector<HTMLElement>('[data-key="docs/guide.md"]')!.click();
+    expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "docs/guide.md" });
     expect(shown(overview())).toBe(false);
     expect(host.querySelector(`[aria-label="Back to ${OWN.shortSha}"]`)).not.toBeNull();
-    expect(stageTitle().textContent).toBe("README.md+2−1");
+    expect(stageTitle().textContent).toBe("docs/guide.md+3−1");
     expect(stage().querySelector("h3")).toBeNull();
     expect(host.textContent).toContain("2 / 3");
 
     host.querySelector<HTMLElement>('[aria-label="Next file"]')!.focus();
     host.querySelector<HTMLElement>('[aria-label="Next file"]')!.click();
-    expect(view().path).toBe("docs/guide.md");
+    expect(view().path).toBe("README.md");
     expect(isDisabled(host.querySelector('[aria-label="Next file"]')!)).toBe(true);
     expect(document.activeElement).toBe(host.querySelector('[aria-label="Previous file"]'));
     host.querySelector<HTMLElement>('[aria-label="Previous file"]')!.click();
-    expect(view().path).toBe("README.md");
+    expect(view().path).toBe("docs/guide.md");
 
     host.querySelector<HTMLElement>(`[aria-label="Back to ${OWN.shortSha}"]`)!.click();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: null });
@@ -135,7 +148,7 @@ describe("CommitsPane", () => {
 
   it("focuses the back crumb on the first file opened after mounting", async () => {
     open([OWN, BASE], false, { tab: "commits", sha: OWN.sha, path: null });
-    overview()!.querySelector<HTMLElement>('[role="option"]')!.click();
+    overview()!.querySelector<HTMLElement>('[data-key="src/lib/one.ts"]')!.click();
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(
         host.querySelector(`[aria-label="Back to ${OWN.shortSha}"]`),
@@ -168,7 +181,7 @@ describe("CommitsPane", () => {
     expect(host.querySelector("[data-crumb-back]")).toBeNull();
   });
 
-  it("drills a phone from the list to the commit's files to one file", () => {
+  it("drills a phone from the list to the commit's tree to one file and preserves collapsed folders", () => {
     const { view } = open([OWN, BASE], true);
     expect(shown(host.querySelector('[aria-label="Commits"]'))).toBe(true);
 
@@ -178,72 +191,93 @@ describe("CommitsPane", () => {
     expect(shown(overview())).toBe(true);
     expect(host.querySelector(`[aria-label="Copy commit SHA ${OWN.shortSha}"]`)).not.toBeNull();
 
-    overview()!.querySelector<HTMLElement>('[role="option"]')!.click();
+    const docsFolder = () =>
+      overview()!.querySelector<HTMLElement>('[data-key="folder:supporting:docs"]')!;
+    docsFolder().click();
+    expect(docsFolder().getAttribute("aria-expanded")).toBe("false");
+    expect(docsFolder().textContent).toBe("docs1");
+
+    overview()!.querySelector<HTMLElement>('[data-key="src/lib/one.ts"]')!.click();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "src/lib/one.ts" });
     expect(shown(overview())).toBe(false);
     expect(host.querySelector("h3[data-tooltip]")?.textContent).toBe("src/lib/");
   });
 
-  it("orders commit files and GitStepper by Smart/Path mode and crosses groups with keyboard arrows", () => {
+  it("renders Tree + Smart by default, switches Order and Layout via View popover, and aligns GitStepper", () => {
     const { view } = open([OWN, BASE], false, { tab: "commits", sha: OWN.sha, path: null });
-    const fileGroups = () => [...overview()!.querySelectorAll('[role="group"]')];
-    const fileKeys = () =>
-      [...overview()!.querySelectorAll<HTMLElement>('[role="option"]')].map((el) => el.dataset.key);
+    const fileGroups = () => [...overview()!.querySelectorAll(':scope > [role="group"]')];
+    const rowKeys = () =>
+      [...overview()!.querySelectorAll<HTMLElement>('[role="treeitem"], [role="option"]')].map(
+        (el) => el.dataset.key,
+      );
 
     expect(fileGroups().map((g) => g.getAttribute("aria-label"))).toEqual(["Core", "Supporting"]);
-    expect(fileKeys()).toEqual(["src/lib/one.ts", "README.md", "docs/guide.md"]);
+    expect(rowKeys()).toEqual([
+      "folder:core:src/lib",
+      "src/lib/one.ts",
+      "folder:supporting:docs",
+      "docs/guide.md",
+      "README.md",
+    ]);
 
-    const rows = [...overview()!.querySelectorAll<HTMLElement>('[role="option"]')];
+    const rows = [...overview()!.querySelectorAll<HTMLElement>('[role="treeitem"]')];
     rows[0].focus();
     rows[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(document.activeElement).toBe(rows[1]);
 
-    const orderTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')!;
-    expect(orderTrigger.getAttribute("aria-label")).toBe("Order files: Smart");
-    orderTrigger.click();
-    const pathOption = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[role="listbox"][aria-label="Order files"] [role="option"]',
-      ),
-    ].find((el) => el.textContent?.startsWith("Path"))!;
-    pathOption.click();
-    expect(orderTrigger.getAttribute("aria-label")).toBe("Order files: Path");
+    const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    expect(viewTrigger.getAttribute("aria-label")).toBe("View files: Tree · Smart");
+    viewTrigger.click();
+    menuOption("Path").click();
+    expect(viewTrigger.getAttribute("aria-label")).toBe("View files: Tree · Path");
     expect(fileGroups()).toHaveLength(0);
-    expect(fileKeys()).toEqual(["README.md", "docs/guide.md", "src/lib/one.ts"]);
+    expect(rowKeys()).toEqual([
+      "folder:docs",
+      "docs/guide.md",
+      "folder:src/lib",
+      "src/lib/one.ts",
+      "README.md",
+    ]);
 
-    overview()!.querySelectorAll<HTMLElement>('[role="option"]')[0].click();
-    expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "README.md" });
+    overview()!.querySelector<HTMLElement>('[data-key="docs/guide.md"]')!.click();
+    expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "docs/guide.md" });
     expect(host.textContent).toContain("1 / 3");
     host.querySelector<HTMLElement>('[aria-label="Next file"]')!.click();
-    expect(view().path).toBe("docs/guide.md");
-    host.querySelector<HTMLElement>('[aria-label="Next file"]')!.click();
     expect(view().path).toBe("src/lib/one.ts");
+    host.querySelector<HTMLElement>('[aria-label="Next file"]')!.click();
+    expect(view().path).toBe("README.md");
+
+    host.querySelector<HTMLElement>(`[aria-label="Back to ${OWN.shortSha}"]`)!.click();
+    viewTrigger.click();
+    menuOption("List").click();
+    expect(viewTrigger.getAttribute("aria-label")).toBe("View files: List · Path");
+    expect(rowKeys()).toEqual(["README.md", "docs/guide.md", "src/lib/one.ts"]);
   });
 
-  it("closes an open commit order popover when switching commits or drilling into a file", () => {
+  it("closes an open commit View popover when switching commits or drilling into a file", () => {
     open([OWN, BASE], false, { tab: "commits", sha: OWN.sha, path: null });
-    const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')!;
+    const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     trigger.click();
-    expect(document.querySelector('[role="listbox"][aria-label="Order files"]')).not.toBeNull();
+    expect(document.querySelector('[role="menu"][aria-label="View files"]')).not.toBeNull();
 
     commitRow(BASE).click();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
     trigger.click();
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    overview()!.querySelector<HTMLElement>('[role="option"]')!.click();
+    overview()!.querySelector<HTMLElement>('[data-key="src/base.ts"]')!.click();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("hides the order trigger on a single-file commit and omits it inside mobile commit overview", () => {
+  it("hides the view trigger on a single-file commit and omits it inside mobile commit overview", () => {
     open([SOLO], false, { tab: "commits", sha: SOLO.sha, path: null });
-    expect(host.querySelector('[aria-haspopup="listbox"]')).toBeNull();
+    expect(host.querySelector('[aria-haspopup="menu"]')).toBeNull();
 
     dispose?.();
     dispose = null;
     host.replaceChildren();
     open([OWN], true, { tab: "commits", sha: OWN.sha, path: null });
     expect(shown(overview())).toBe(true);
-    expect(host.querySelector('[aria-haspopup="listbox"]')).toBeNull();
+    expect(host.querySelector('[aria-haspopup="menu"]')).toBeNull();
   });
 });
