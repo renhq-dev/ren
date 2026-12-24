@@ -1075,6 +1075,7 @@ export function OverlaysSection() {
           when={menuAnchor()}
           anchor={() => menuAnchor() ?? undefined}
           place={placeMenu}
+          instantOpen
           onClose={() => setMenuAnchor(null)}
           class={styles.menu}
           role="menu"

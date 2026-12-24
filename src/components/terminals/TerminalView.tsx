@@ -416,6 +416,10 @@ export default function TerminalView(props: TerminalViewProps) {
     if (!store.isOpen() || isSplitMode() || tabs().length === 0) setSwitcher(null);
   });
   const switcherFocus = createMemo(() => (switcher()?.byKeyboard ? SWITCHER_FIRST : undefined));
+  const switcherMotion = createMemo<"none" | undefined>((prev) => {
+    const cur = switcher();
+    return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
+  });
   const activeTitle = createMemo(() => {
     const active = store.active();
     return active ? terminalShortLabel(active) : "Terminals";
@@ -632,7 +636,8 @@ export default function TerminalView(props: TerminalViewProps) {
                       onPointerDown={switcherPress.press}
                       onClick={(e) => {
                         const trigger = e.currentTarget;
-                        const byKeyboard = e.detail === 0;
+                        const byKeyboard =
+                          e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
                         const wasOpen = switcherPress.closes(e) || switcher() !== null;
                         actions.rowStopConfirm.disarm();
                         setSwitcher(wasOpen ? null : { trigger, byKeyboard });
@@ -803,18 +808,24 @@ export default function TerminalView(props: TerminalViewProps) {
         when={actions.menuTerminal()}
         anchor={() => actions.contextMenu()?.anchor}
         place={placeClippedMenu}
-        onClose={() => actions.setContextMenu(null)}
+        instantOpen
+        onClose={() => actions.closeContextMenu()}
         class={styles.tabActions}
+        data-blinking={actions.menuBlink.isBlinking() ? "true" : undefined}
         role="menu"
         aria-label="Terminal actions"
         onKeyDown={moveInMenu}
       >
         {(terminal) => {
           const stopping = () => store.isStopping(terminal().id);
-          const confirming = () => actions.menuStopConfirm.isArmed() || stopping();
+          const confirming = () =>
+            actions.menuStopConfirm.isArmed() ||
+            actions.menuBlink.blinkingKey() === "stop" ||
+            stopping();
           return (
             <div
               ref={(el) => {
+                actions.setContextMenuEl(el);
                 const frame = requestAnimationFrame(() =>
                   el.querySelector<HTMLElement>(FIRST_MENU_ITEM)?.focus({ preventScroll: true }),
                 );
@@ -840,9 +851,14 @@ export default function TerminalView(props: TerminalViewProps) {
                 type="button"
                 role="menuitem"
                 data-arm={terminal().id}
+                data-selected-blink={
+                  actions.menuBlink.blinkingKey() === "stop" ? "true" : undefined
+                }
                 class={`${rows.row} ${confirming() ? rows.rowDanger : ""}`}
                 disabled={!store.connected() || stopping()}
-                onClick={() => actions.menuStopConfirm.press()}
+                onClick={() => {
+                  if (!actions.menuBlink.isBlinking()) actions.menuStopConfirm.press();
+                }}
                 onBlur={actions.menuStopConfirm.blur}
               >
                 <span class={rows.rowLeft}>
@@ -869,6 +885,8 @@ export default function TerminalView(props: TerminalViewProps) {
         when={switcher()}
         anchor={() => switcher()?.trigger}
         place={placeLocationMenu}
+        motion={switcherMotion()}
+        instantOpen
         onClose={() => {
           actions.rowStopConfirm.disarm();
           setSwitcher(null);
@@ -903,6 +921,7 @@ export default function TerminalView(props: TerminalViewProps) {
         when={actions.picker()}
         anchor={() => actions.picker() ?? undefined}
         place={placeLocationMenu}
+        instantOpen
         onClose={() => actions.setPicker(null)}
         onKeyDown={moveInPicker}
         class={styles.locationMenu}

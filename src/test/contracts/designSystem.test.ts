@@ -101,6 +101,36 @@ function stringLiteral(attr: AstNode | undefined): string | null {
   return null;
 }
 
+function isStaticallyDisabledBoolAttr(attr: AstNode | undefined): boolean {
+  if (!attr) return true;
+  const value = attr.value;
+  if (value === null || value === undefined) return false;
+  if (isNode(value) && value.type === "Literal") return !value.value;
+  if (isNode(value) && value.type === "JSXExpressionContainer" && isNode(value.expression)) {
+    const expr = value.expression;
+    if (expr.type === "Literal") return !expr.value;
+    if (expr.type === "Identifier" && expr.name === "undefined") return true;
+  }
+  return false;
+}
+
+function findMenuPopoverMotionOffenders(file: string, code: string): string[] {
+  const offenders: string[] = [];
+  const { program } = parseTsx(file, code);
+  walk(program, (node) => {
+    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+    if (node.name.type !== "JSXIdentifier" || node.name.name !== "Popover") return;
+    const attrs = jsxAttributes(node);
+    if (stringLiteral(attrs.get("role")) !== "menu") return;
+    if (isStaticallyDisabledBoolAttr(attrs.get("instantOpen"))) {
+      offenders.push(
+        `${file}:${lineAt(code, node.start)} <Popover role="menu"> missing instantOpen`,
+      );
+    }
+  });
+  return offenders;
+}
+
 function findHtmlTitleOffenders(file: string, code: string): string[] {
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
@@ -684,5 +714,36 @@ describe("design system TSX contracts", () => {
       ],
       stale: ["src/components/feature/Stale.tsx"],
     });
+  });
+
+  it('requires instantOpen on every <Popover role="menu">', () => {
+    const offenders = tsxFiles.flatMap((file) =>
+      findMenuPopoverMotionOffenders(file, sources.get(file)!),
+    );
+    expect(offenders).toEqual([]);
+
+    expect(
+      findMenuPopoverMotionOffenders(
+        "src/components/feature/BadMenu.tsx",
+        `
+          export function BadMenu() {
+            return (
+              <>
+                <Popover role="menu" when={true} />
+                <Popover role="menu" instantOpen={false} when={true} />
+                <Popover role="menu" instantOpen={undefined} when={true} />
+                <Popover role="menu" instantOpen when={true} />
+                <Popover role="menu" instantOpen={true} when={true} />
+                <Popover role="dialog" when={true} />
+              </>
+            );
+          }
+        `,
+      ),
+    ).toEqual([
+      'src/components/feature/BadMenu.tsx:5 <Popover role="menu"> missing instantOpen',
+      'src/components/feature/BadMenu.tsx:6 <Popover role="menu"> missing instantOpen',
+      'src/components/feature/BadMenu.tsx:7 <Popover role="menu"> missing instantOpen',
+    ]);
   });
 });

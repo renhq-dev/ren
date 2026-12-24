@@ -50,6 +50,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       triggerFocusKey={STAGE_TITLE_FOCUS_KEY}
       escapeStep={() => escapeStep}
       initialFocus={TITLE_MENU_FOCUS}
+      instantOpen
       trigger={
         <>
           <span class={styles.titleSlot}>

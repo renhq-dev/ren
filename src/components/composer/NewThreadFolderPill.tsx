@@ -31,6 +31,10 @@ export function NewThreadFolderPill(props: NewThreadFolderPillProps) {
   const label = () => folder()?.name ?? "Inbox";
 
   const menuFocus = createMemo(() => (open()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
+  const menuMotion = createMemo<"none" | undefined>((prev) => {
+    const cur = open();
+    return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
+  });
 
   const pick = (folderId: string | null) => {
     setOpen(null);
@@ -59,7 +63,13 @@ export function NewThreadFolderPill(props: NewThreadFolderPillProps) {
         data-tooltip={folder()?.name ?? "Folder"}
         data-tooltip-detail={folder() ? undefined : label()}
         data-tooltip-overflow={folder() ? "true" : undefined}
-        onClick={(e) => setOpen((cur) => (cur ? null : { byKeyboard: e.detail === 0 }))}
+        onClick={(e) =>
+          setOpen((cur) =>
+            cur
+              ? null
+              : { byKeyboard: e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType)) },
+          )
+        }
       >
         <Show
           when={folder()}
@@ -79,6 +89,8 @@ export function NewThreadFolderPill(props: NewThreadFolderPillProps) {
         anchor={() => triggerEl}
         place={placeMenu}
         portal
+        motion={menuMotion()}
+        instantOpen
         initialFocus={menuFocus()}
         onClose={() => setOpen(null)}
         class={styles.popover}

@@ -29,6 +29,7 @@ import {
 } from "../../lib/threads/threads";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { createFlipController } from "../../lib/motion/flip";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
@@ -50,7 +51,7 @@ import {
   type SidebarDragController,
   type SidebarDragSnapshot,
 } from "../../lib/sidebar/threadDrag";
-import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
+import type { SidebarFolder, SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { CollapsedSections } from "../../lib/sidebar/sidebarStore";
 import { AccountTag } from "../ui/AccountTag";
 import { ArmedButton } from "../ui/ArmedButton";
@@ -216,17 +217,35 @@ export function ThreadList(props: ThreadListProps) {
 
   const sections = () => props.sections;
 
+  const folderBlink = createMenuSelectionBlink();
+  let folderMenuEl: HTMLDivElement | undefined;
+
+  const closeMenu = () => {
+    folderBlink.clear();
+    setOpenMenu(null);
+  };
+
+  const isKeyboardClick = (e: MouseEvent) =>
+    e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
+
   const openMenuAt = (
     target: MenuTarget,
     element: HTMLElement,
     rect = element.getBoundingClientRect(),
     byKeyboard = false,
-  ) => setOpenMenu({ ...target, anchor: { element, rect: () => rect }, byKeyboard });
+  ) => {
+    folderBlink.clear();
+    setOpenMenu({ ...target, anchor: { element, rect: () => rect }, byKeyboard });
+  };
 
   let threadMenuEscape: (() => boolean) | null = null;
   let peekingThread = false;
   const moveInFolderMenu = createRovingFocus({ items: MENU_ITEMS });
   const menuFocus = createMemo(() => (openMenu()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
+  const menuMotion = createMemo<"none" | undefined>((prev) => {
+    const cur = openMenu();
+    return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
+  });
 
   const adoptMenuTrigger = (element: HTMLElement) => {
     const menu = openMenu();
@@ -239,18 +258,23 @@ export function ThreadList(props: ThreadListProps) {
     return menu && node ? { menu, thread: node.thread } : null;
   });
 
-  const folderMenu = createMemo(() => {
+  const folderMenu = createMemo<SidebarFolder | undefined>((prev) => {
     const menu = openMenu();
-    return menu?.kind === "folder"
-      ? props.sidebarState.folders.find((f) => f.id === menu.folderId)
-      : undefined;
+    if (menu?.kind !== "folder") return undefined;
+    const found = props.sidebarState.folders.find((f) => f.id === menu.folderId);
+    if (found) return found;
+    return folderBlink.isBlinking() && prev?.id === menu.folderId ? prev : undefined;
   });
 
   const deleteConfirm = createArmConfirm({
     targetKey: () => folderMenu()?.id ?? null,
     onConfirm: (folderId) => {
-      props.onDeleteFolder(folderId);
-      setOpenMenu(null);
+      folderBlink.trigger(
+        "delete",
+        () => props.onDeleteFolder(folderId),
+        () => closeMenu(),
+        folderMenuEl,
+      );
     },
   });
 
@@ -509,7 +533,7 @@ export function ThreadList(props: ThreadListProps) {
                   { kind: "agent", threadId: id },
                   e.currentTarget,
                   undefined,
-                  e.detail === 0,
+                  isKeyboardClick(e),
                 );
             }}
           >
@@ -674,7 +698,7 @@ export function ThreadList(props: ThreadListProps) {
                   { kind: "folder", folderId: fid },
                   e.currentTarget,
                   undefined,
-                  e.detail === 0,
+                  isKeyboardClick(e),
                 );
             }}
           >
@@ -737,7 +761,7 @@ export function ThreadList(props: ThreadListProps) {
           data-tooltip-detail={sortModeLabel(props.sidebarState.sortMode)}
           onClick={(e) => {
             if (sortMenu()) setOpenMenu(null);
-            else openMenuAt({ kind: "sort" }, e.currentTarget);
+            else openMenuAt({ kind: "sort" }, e.currentTarget, undefined, isKeyboardClick(e));
           }}
         >
           <ArrowUpDown size={15} strokeWidth={1.85} />
@@ -1027,10 +1051,12 @@ export function ThreadList(props: ThreadListProps) {
         anchor={() => openMenu()?.anchor}
         place={placeMenu}
         portal
+        motion={menuMotion()}
+        instantOpen
         initialFocus={menuFocus()}
         onClose={(reason) => {
           if (reason === "dismiss" && peekingThread) return;
-          if (!escapeStepsBack(reason, threadMenuEscape)) setOpenMenu(null);
+          if (!escapeStepsBack(reason, threadMenuEscape)) closeMenu();
         }}
         class={styles.menu}
         data-sidebar-menu="true"
@@ -1077,16 +1103,20 @@ export function ThreadList(props: ThreadListProps) {
         anchor={() => openMenu()?.anchor}
         place={placeMenu}
         portal
+        motion={menuMotion()}
+        instantOpen
         initialFocus={menuFocus()}
-        onClose={() => setOpenMenu(null)}
+        onClose={closeMenu}
         class={`${styles.menu} ${styles.menuFolder}`}
         data-sidebar-menu="true"
+        data-blinking={folderBlink.isBlinking() ? "true" : undefined}
         role="menu"
         onKeyDown={moveInFolderMenu}
       >
         {(folder) => (
           <div
             ref={(el) => {
+              folderMenuEl = el;
               attachScrollFade(el);
               attachMenuGlide(el);
             }}
@@ -1143,17 +1173,28 @@ export function ThreadList(props: ThreadListProps) {
               type="button"
               role="menuitem"
               data-arm={folder().id}
-              class={`${rows.row} ${deleteConfirm.isArmed() ? rows.rowDanger : ""}`}
-              onClick={() => deleteConfirm.press()}
+              data-selected-blink={folderBlink.blinkingKey() === "delete" ? "true" : undefined}
+              class={`${rows.row} ${deleteConfirm.isArmed() || folderBlink.blinkingKey() === "delete" ? rows.rowDanger : ""}`}
+              onClick={() => {
+                if (!folderBlink.isBlinking()) deleteConfirm.press();
+              }}
               onBlur={deleteConfirm.blur}
             >
               <span class={rows.rowLeft}>
                 <Trash
                   size={15}
                   strokeWidth={1.85}
-                  class={deleteConfirm.isArmed() ? undefined : rows.rowIcon}
+                  class={
+                    deleteConfirm.isArmed() || folderBlink.blinkingKey() === "delete"
+                      ? undefined
+                      : rows.rowIcon
+                  }
                 />
-                <span>{deleteConfirm.isArmed() ? "Confirm delete" : "Delete folder"}</span>
+                <span>
+                  {deleteConfirm.isArmed() || folderBlink.blinkingKey() === "delete"
+                    ? "Confirm delete"
+                    : "Delete folder"}
+                </span>
               </span>
             </button>
           </div>
@@ -1165,6 +1206,8 @@ export function ThreadList(props: ThreadListProps) {
         anchor={() => openMenu()?.anchor}
         place={placeMenu}
         portal
+        motion={menuMotion()}
+        instantOpen
         onClose={() => setOpenMenu(null)}
         class={`${styles.menu} ${styles.menuSort}`}
         data-sidebar-menu="true"

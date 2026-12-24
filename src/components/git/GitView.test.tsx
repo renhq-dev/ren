@@ -130,6 +130,20 @@ describe("GitView changes pane", () => {
     expect(trigger.getAttribute("data-tooltip-detail")).toBe("Smart");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    let orderPop = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(orderPop.hasAttribute("data-instant-open")).toBe(true);
+    expect(orderPop.hasAttribute("data-motion")).toBe(false);
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    trigger.click();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    orderPop = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(orderPop.getAttribute("data-motion")).toBe("none");
+    expect(orderPop.hasAttribute("data-instant-open")).toBe(true);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.querySelector('[role="listbox"][aria-label="Order files"]')).toBeNull();
+
     trigger.click();
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     const picker = document.querySelector<HTMLElement>(

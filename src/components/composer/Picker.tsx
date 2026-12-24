@@ -37,6 +37,7 @@ export interface ComposerPopoverProps extends Pick<
   "data-tooltip-tone"?: string;
   trigger: JSX.Element;
   place?: Place;
+  instantOpen?: boolean;
   initialFocus?: readonly string[];
   popoverClass?: string;
   popoverRole?: "dialog";
@@ -55,6 +56,7 @@ export function ComposerPopover(props: ComposerPopoverProps) {
     "triggerRef",
     "trigger",
     "place",
+    "instantOpen",
     "initialFocus",
     "popoverClass",
     "popoverRole",
@@ -90,6 +92,7 @@ export function ComposerPopover(props: ComposerPopoverProps) {
         anchor={() => triggerEl}
         returnFocus={returnFocus ? () => returnFocus() ?? triggerEl : undefined}
         place={local.place ?? placePicker}
+        instantOpen={local.instantOpen}
         onClose={() => local.onOpenChange(false)}
         initialFocus={local.initialFocus}
         class={local.popoverClass}
@@ -162,6 +165,7 @@ export function Picker(props: PickerProps) {
       data-tooltip-detail={local.applying ? undefined : local["data-tooltip-detail"]}
       data-tooltip-tone={local.applying ? undefined : local["data-tooltip-tone"]}
       place={local.place}
+      instantOpen
       initialFocus={SELECTED_OPTION_FIRST}
       popoverClass={local.popoverClass}
       trigger={

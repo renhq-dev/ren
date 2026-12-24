@@ -79,7 +79,11 @@ export function DiffOrderButton(props: {
   resetKey?: unknown;
 }) {
   const [open, setOpen] = createSignal(false);
+  const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const trigger = createPressToggle(open);
+  const popoverMotion = createMemo<"none" | undefined>(() =>
+    openedByKeyboard() ? "none" : undefined,
+  );
   let triggerEl: HTMLButtonElement | undefined;
 
   createEffect(
@@ -109,7 +113,13 @@ export function DiffOrderButton(props: {
       setOpen(false);
       return;
     }
-    setOpen((current) => !current);
+    setOpen((current) => {
+      const next = !current;
+      if (next) {
+        setOpenedByKeyboard(e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType)));
+      }
+      return next;
+    });
   };
   const pick = (mode: DiffOrderMode) => {
     setOpen(false);
@@ -162,6 +172,8 @@ export function DiffOrderButton(props: {
         anchor={() => triggerEl}
         place={placeClippedMenu}
         portal="dialog"
+        motion={popoverMotion()}
+        instantOpen
         onClose={() => setOpen(false)}
         class={styles.orderPopover}
       >

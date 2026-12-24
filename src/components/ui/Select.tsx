@@ -284,6 +284,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         place={placeSelect}
         portal="dialog"
         motion={popoverMotion()}
+        instantOpen
         class={styles.menu}
         onClose={() => setOpen(false)}
       >

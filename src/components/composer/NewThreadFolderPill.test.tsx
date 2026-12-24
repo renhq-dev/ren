@@ -100,6 +100,10 @@ describe("NewThreadFolderPill", () => {
       ),
     ).toEqual(["Work"]);
 
+    [...menu.querySelectorAll("button")].find((b) => b.textContent === "Personal")!.click();
+    expect(onPick).toHaveBeenCalledWith("f2");
+    expect(root.querySelector("button")!.getAttribute("aria-expanded")).toBe("false");
+
     const sidebarState: SidebarState = {
       ...DEFAULT_SIDEBAR_STATE,
       folders,
@@ -124,10 +128,6 @@ describe("NewThreadFolderPill", () => {
     await flush();
     const moveRows = rowLabels(actionsRoot).filter((label) => label !== "Move to");
     expect(moveRows).toEqual(pillRows);
-
-    [...menu.querySelectorAll("button")].find((b) => b.textContent === "Personal")!.click();
-    expect(onPick).toHaveBeenCalledWith("f2");
-    expect(root.querySelector("button")!.getAttribute("aria-expanded")).toBe("false");
   });
 
   it.each([

@@ -1,8 +1,9 @@
-import { createMemo, createSignal, onCleanup, Show, splitProps } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show, splitProps, untrack } from "solid-js";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import ExternalLink from "lucide-solid/icons/external-link";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { placeClippedMenu, type Place } from "../../lib/interaction/placement";
 import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { formatHomePath, openLocalPath } from "../../lib/links";
@@ -47,7 +48,9 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
   const [button] = splitProps(props, ["size", "variant", "style"]);
   const [open, setOpen] = createSignal(false);
   const path = createMemo(() => props.path);
+  const onError = createMemo(() => props.onError);
   const feedback = createCopyFeedback();
+  const blink = createMenuSelectionBlink();
   let triggerEl: HTMLButtonElement | undefined;
   let menuEl: HTMLDivElement | undefined;
   let disposed = false;
@@ -55,16 +58,26 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
     disposed = true;
   });
 
-  const openPath = async (reveal: boolean) => {
-    const target = path();
+  const closeMenu = () => {
+    blink.clear();
     setOpen(false);
-    props.onError(null);
-    try {
-      await openLocalPath(target, reveal);
-    } catch (err) {
-      if (disposed || path() !== target) return;
-      props.onError(err instanceof Error ? err.message : "Couldn't open the file.");
-    }
+  };
+
+  const triggerOpenPath = (reveal: boolean) => {
+    const target = path();
+    const reportError = onError();
+    blink.trigger(
+      reveal ? "reveal" : "open",
+      () => {
+        reportError(null);
+        void openLocalPath(target, reveal).catch((err) => {
+          if (disposed || untrack(path) !== target) return;
+          reportError(err instanceof Error ? err.message : "Couldn't open the file.");
+        });
+      },
+      closeMenu,
+      menuEl,
+    );
   };
 
   const enterMenu = (e: KeyboardEvent) => {
@@ -90,6 +103,11 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         aria-expanded={open()}
         onClick={() => {
           feedback.reset();
+          if (blink.isBlinking()) {
+            blink.clear();
+            setOpen(true);
+            return;
+          }
           setOpen((current) => !current);
         }}
         onKeyDown={enterMenu}
@@ -100,9 +118,11 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         when={open()}
         anchor={() => triggerEl}
         place={props.place ?? placeClippedMenu}
-        onClose={() => setOpen(false)}
+        instantOpen
+        onClose={closeMenu}
         onKeyDown={moveInMenu}
         class={styles.menu}
+        data-blinking={blink.isBlinking() ? "true" : undefined}
         role="menu"
         aria-label="File actions"
       >
@@ -133,8 +153,9 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
             <button
               type="button"
               role="menuitem"
+              data-selected-blink={blink.blinkingKey() === "reveal" ? "true" : undefined}
               class={rows.row}
-              onClick={() => void openPath(true)}
+              onClick={() => triggerOpenPath(true)}
             >
               <span class={rows.rowLeft}>
                 <FolderOpen size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
@@ -145,8 +166,9 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
               <button
                 type="button"
                 role="menuitem"
+                data-selected-blink={blink.blinkingKey() === "open" ? "true" : undefined}
                 class={rows.row}
-                onClick={() => void openPath(false)}
+                onClick={() => triggerOpenPath(false)}
               >
                 <span class={rows.rowLeft}>
                   <ExternalLink

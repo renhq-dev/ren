@@ -13,6 +13,7 @@ interface TopBarPopoverProps {
   expanded?: boolean;
   escapeStep?: () => (() => boolean) | null;
   initialFocus?: readonly string[];
+  instantOpen?: boolean;
   align: "center" | "right";
   label: string;
   triggerLabel: string;
@@ -73,6 +74,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         anchor={() => triggerEl}
         place={placeBarPopover}
         motion={popoverMotion()}
+        instantOpen={props.instantOpen}
         initialFocus={props.initialFocus}
         onClose={(reason) => {
           if (!escapeStepsBack(reason, props.escapeStep?.() ?? null)) props.onOpenChange(false);

@@ -13,6 +13,7 @@ import { StatusDot } from "./StatusDot";
 interface FolderMenuRowsProps {
   folders: readonly SidebarFolder[];
   currentId: string | null | undefined;
+  blinkingKey?: string | null;
   onPick: (folderId: string | null) => void;
   onNewFolder: () => void;
 }
@@ -20,11 +21,13 @@ interface FolderMenuRowsProps {
 export function FolderMenuRows(props: FolderMenuRowsProps) {
   const pickRow = (id: string | null, label: () => string, icon: () => JSX.Element) => {
     const chosen = () => props.currentId === id;
+    const blinkKey = `folder:${id ?? "inbox"}`;
     return (
       <button
         type="button"
         role="menuitemradio"
         aria-checked={chosen()}
+        data-selected-blink={props.blinkingKey === blinkKey ? "true" : undefined}
         class={`${rows.row} ${chosen() ? rows.rowActive : ""}`}
         onClick={() => {
           if (!chosen()) haptic("select");

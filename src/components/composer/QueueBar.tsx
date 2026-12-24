@@ -23,6 +23,7 @@ import {
   type RegisteredAlternateAccount,
 } from "../../lib/harnesses/accountRegistry";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { isRemoteHostKey, PrimaryHostContext, hostIdFromKey } from "../../lib/daemon/hostRef";
@@ -67,7 +68,7 @@ import { attachMenuGlide } from "../ui/menuGlide";
 import rows from "../ui/MenuRows.module.css";
 import { ModelIcon } from "../ui/ModelIcon";
 import { Pill } from "../ui/Pill";
-import { Popover } from "../ui/Popover";
+import { Popover, type VirtualAnchor } from "../ui/Popover";
 import { ThreadLink } from "../ui/ThreadLink";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import styles from "./QueueBar.module.css";
@@ -185,96 +186,10 @@ function QueuedThreadMessage(props: {
   );
 }
 
-function QueueRowMenu(props: {
-  armKey: string;
-  disabled: boolean;
-  pending: boolean;
-  removeArmed: boolean;
-  onEdit: () => void;
-  onRemove: () => void;
-  onRemoveBlur: (e: FocusEvent) => void;
-}) {
-  const [open, setOpen] = createSignal<{ byKeyboard: boolean } | null>(null);
-  const menuFocus = createMemo(() => (open()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
-  const moveInMenu = createRovingFocus({ items: MENU_ITEMS });
-  let triggerEl: HTMLButtonElement | undefined;
-  return (
-    <>
-      <Button
-        ref={(el) => {
-          triggerEl = el;
-        }}
-        icon
-        size="xs"
-        class={`${styles.action} ${styles.narrowOnly}`}
-        disabled={props.disabled}
-        pending={props.pending}
-        aria-haspopup="menu"
-        aria-expanded={Boolean(open())}
-        aria-label="Queued message actions"
-        data-tooltip="Message actions"
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((cur) => (cur ? null : { byKeyboard: e.detail === 0 }));
-        }}
-      >
-        <Ellipsis size={14} strokeWidth={1.85} />
-      </Button>
-      <Popover
-        when={open()}
-        anchor={() => triggerEl}
-        place={placeMenu}
-        portal
-        initialFocus={menuFocus()}
-        onClose={() => setOpen(null)}
-        class={styles.menu}
-        role="menu"
-        aria-label="Queued message actions"
-        onKeyDown={moveInMenu}
-      >
-        {() => (
-          <div ref={attachMenuGlide} class={rows.scroll}>
-            <button
-              type="button"
-              role="menuitem"
-              class={rows.row}
-              onClick={() => {
-                setOpen(null);
-                props.onEdit();
-              }}
-            >
-              <span class={rows.rowLeft}>
-                <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
-                <span class={rows.rowLabel}>Edit</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              data-arm={props.armKey}
-              class={`${rows.row} ${props.removeArmed ? rows.rowDanger : ""}`}
-              onClick={() => {
-                const confirming = props.removeArmed;
-                props.onRemove();
-                if (confirming) setOpen(null);
-              }}
-              onBlur={(e) => props.onRemoveBlur(e)}
-            >
-              <span class={rows.rowLeft}>
-                <X
-                  size={15}
-                  strokeWidth={1.85}
-                  class={props.removeArmed ? undefined : rows.rowIcon}
-                  aria-hidden="true"
-                />
-                <span class={rows.rowLabel}>{props.removeArmed ? "Confirm remove" : "Remove"}</span>
-              </span>
-            </button>
-          </div>
-        )}
-      </Popover>
-    </>
-  );
+interface QueueRowMenuState {
+  id: string;
+  anchor: VirtualAnchor;
+  byKeyboard: boolean;
 }
 
 interface PendingCommit {
@@ -477,352 +392,491 @@ export function QueueBar(props: QueueBarProps) {
   };
 
   const mounted = createMemo(() => props.queue.items().length > 0 || hasGhosts());
+  const [rowMenu, setRowMenu] = createSignal<QueueRowMenuState | null>(null);
+  const rowMenuBlink = createMenuSelectionBlink();
+  const moveInRowMenu = createRovingFocus({ items: MENU_ITEMS });
+  let rowMenuEl: HTMLDivElement | undefined;
+  const closeRowMenu = () => {
+    rowMenuBlink.clear();
+    setRowMenu(null);
+  };
+  const rowMenuItem = createMemo<RenAgentQueueItem | null>((prev) => {
+    const id = rowMenu()?.id;
+    if (!id) return null;
+    const found = props.queue.items().find((entry) => entry.id === id);
+    if (found) return found;
+    return rowMenuBlink.isBlinking() && prev?.id === id ? prev : null;
+  }, null);
+  const rowMenuFocus = createMemo(() => (rowMenu()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
+  const rowMenuMotion = createMemo<"none" | undefined>((prev) => {
+    const cur = rowMenu();
+    return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
+  });
+  createEffect(() => {
+    if (rowMenu() && !rowMenuItem()) setRowMenu(null);
+  });
 
   return (
-    <Show when={mounted()}>
-      <div
-        ref={(el) => {
-          zoneEl = el;
-          onCleanup(() => {
-            if (zoneEl === el) zoneEl = undefined;
-          });
-        }}
-        class={`${styles.zone} ${props.queue.items().length === 0 ? styles.zoneEmpty : ""}`}
-        style={{
-          height: deck().expanded && lockedHeight() !== null ? `${lockedHeight()}px` : undefined,
-        }}
-        data-peek-count={deck().peekCount > 0 ? String(deck().peekCount) : undefined}
-        data-expanded={deck().expanded ? "true" : undefined}
-        data-locked={locked() ? "true" : undefined}
-        onKeyDown={onZoneKeyDown}
-      >
+    <>
+      <Show when={mounted()}>
         <div
           ref={(el) => {
-            barEl = el;
+            zoneEl = el;
             onCleanup(() => {
-              if (barEl === el) barEl = undefined;
+              if (zoneEl === el) zoneEl = undefined;
             });
           }}
-          class={styles.surface}
+          class={`${styles.zone} ${props.queue.items().length === 0 ? styles.zoneEmpty : ""}`}
+          style={{
+            height: deck().expanded && lockedHeight() !== null ? `${lockedHeight()}px` : undefined,
+          }}
+          data-peek-count={deck().peekCount > 0 ? String(deck().peekCount) : undefined}
+          data-expanded={deck().expanded ? "true" : undefined}
+          data-locked={locked() ? "true" : undefined}
+          onKeyDown={onZoneKeyDown}
         >
           <div
             ref={(el) => {
-              ghostLayerEl = el;
+              barEl = el;
               onCleanup(() => {
-                if (ghostLayerEl === el) ghostLayerEl = undefined;
+                if (barEl === el) barEl = undefined;
               });
             }}
-            class={styles.ghostLayer}
-            aria-hidden="true"
-          />
-          <Show when={deck().expanded}>
-            <div class={styles.deckBar}>
-              <Button
-                ref={(el) => {
-                  collapseBtnEl = el;
-                  glassSheen(el);
-                  onCleanup(() => {
-                    if (collapseBtnEl === el) collapseBtnEl = undefined;
-                  });
-                }}
-                size="sm"
-                variant="ghost"
-                class={styles.deckToggle}
-                aria-expanded="true"
-                onClick={() => collapseDeck(false)}
-              >
-                {`Collapse stack (${deck().total})`}
-              </Button>
-            </div>
-          </Show>
-          <div
-            ref={(el) => {
-              listEl = el;
-              setListNode(el);
-              const onScroll = () => deckMotion.cancelLive();
-              el.addEventListener("scroll", onScroll, { passive: true });
-              onCleanup(() => {
-                el.removeEventListener("scroll", onScroll);
-                if (listEl === el) listEl = undefined;
-                setListNode((current) => (current === el ? undefined : current));
-                deckMotion.cancelLive();
-              });
-            }}
-            class={`${styles.list} ${deck().expanded ? styles.listExpanded : ""}`}
+            class={styles.surface}
           >
-            <Keyed each={deck().cards} by={(entry) => entry.item.id}>
-              {(entry) => {
-                const item = () => entry().item;
-                const depth = () => entry().depth;
-                const isPeek = () => entry().isPeek;
-                const isFront = () => entry().isFront;
-                const isInteractiveFront = () => deck().collapsed && isFront();
-                const displayText = () => stripMentionIdsForDisplay(item().text, props.threads);
-                const busy = () =>
-                  isOffline() ||
-                  rowAction() !== null ||
-                  isDispatching(item()) ||
-                  props.queue.isPending(item().id);
-                const threadMessage = createMemo(() =>
-                  queuedThreadMessage(item(), hostIdFromKey(props.threadId), primaryHostId()),
-                );
-                const removeArmed = () => removal.isArmed(item().id);
-                const rowAction = () => props.queue.actionFor(item().id);
-                const rowSlow = createDelayedPending(() => rowAction() !== null);
-                const prWake = createMemo(() => parseWakeMessageId(item().id) !== null);
-                const switchTarget = createMemo(() => {
-                  const sw = item().providerSwitch;
-                  if (!sw) return null;
-                  const catalog = props.harnessCatalog ?? [];
-                  const accounts = props.alternateAccounts;
-                  return resolveTargetDisplay({
-                    harnessId: sw.provider,
-                    modelId: sw.model,
-                    catalog,
-                    alternateAccounts: accounts,
-                    disabledBaseHarnesses:
-                      accounts && props.harnessCatalog
-                        ? catalogDisabledBaseHarnesses(catalog, accounts)
-                        : undefined,
-                  });
+            <div
+              ref={(el) => {
+                ghostLayerEl = el;
+                onCleanup(() => {
+                  if (ghostLayerEl === el) ghostLayerEl = undefined;
                 });
-                const editable = () => !threadMessage() && !prWake() && canRoundTripEdit(item());
-                const canSendNow = () => item().id === leadId() && !isDispatching(item());
-                const hasText = () => item().text.trim().length > 0;
-                const attachments = createMemo(() => keyQueueAttachments(item().attachments));
-                return (
-                  <div
-                    class={`${styles.card} ${isInteractiveFront() ? styles.cardInteractive : ""}`}
-                    data-flip-key={item().id}
-                    data-front={deck().collapsed && isFront() ? "true" : undefined}
-                    data-peek={isPeek() ? String(depth()) : undefined}
-                    aria-hidden={isPeek() ? "true" : undefined}
-                    inert={isPeek()}
-                    onClick={(e) => onCardClick(e, isInteractiveFront())}
-                  >
-                    <span class={styles.glass} aria-hidden="true" />
-                    <span ref={(el) => glassSheen(el)} class={styles.cardRim} aria-hidden="true" />
-                    <Show when={isInteractiveFront() && !locked()}>
-                      <button
-                        ref={(el) => {
-                          deckHitEl = el;
-                          onCleanup(() => {
-                            if (deckHitEl === el) deckHitEl = undefined;
-                          });
-                        }}
-                        type="button"
-                        class={styles.deckHit}
-                        aria-expanded="false"
-                        aria-label={`Show all ${deck().total} queued messages`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          expandDeck(e.detail === 0);
-                        }}
-                      />
-                    </Show>
-                    <div class={`${styles.row} ${threadMessage() ? styles.rowThreadMessage : ""}`}>
-                      <Clock
-                        size={13}
-                        strokeWidth={1.85}
-                        class={styles.cueIcon}
+              }}
+              class={styles.ghostLayer}
+              aria-hidden="true"
+            />
+            <Show when={deck().expanded}>
+              <div class={styles.deckBar}>
+                <Button
+                  ref={(el) => {
+                    collapseBtnEl = el;
+                    glassSheen(el);
+                    onCleanup(() => {
+                      if (collapseBtnEl === el) collapseBtnEl = undefined;
+                    });
+                  }}
+                  size="sm"
+                  variant="ghost"
+                  class={styles.deckToggle}
+                  aria-expanded="true"
+                  onClick={() => collapseDeck(false)}
+                >
+                  {`Collapse stack (${deck().total})`}
+                </Button>
+              </div>
+            </Show>
+            <div
+              ref={(el) => {
+                listEl = el;
+                setListNode(el);
+                const onScroll = () => deckMotion.cancelLive();
+                el.addEventListener("scroll", onScroll, { passive: true });
+                onCleanup(() => {
+                  el.removeEventListener("scroll", onScroll);
+                  if (listEl === el) listEl = undefined;
+                  setListNode((current) => (current === el ? undefined : current));
+                  deckMotion.cancelLive();
+                });
+              }}
+              class={`${styles.list} ${deck().expanded ? styles.listExpanded : ""}`}
+            >
+              <Keyed each={deck().cards} by={(entry) => entry.item.id}>
+                {(entry) => {
+                  const item = () => entry().item;
+                  const depth = () => entry().depth;
+                  const isPeek = () => entry().isPeek;
+                  const isFront = () => entry().isFront;
+                  const isInteractiveFront = () => deck().collapsed && isFront();
+                  const displayText = () => stripMentionIdsForDisplay(item().text, props.threads);
+                  const busy = () =>
+                    isOffline() ||
+                    rowAction() !== null ||
+                    isDispatching(item()) ||
+                    props.queue.isPending(item().id);
+                  const threadMessage = createMemo(() =>
+                    queuedThreadMessage(item(), hostIdFromKey(props.threadId), primaryHostId()),
+                  );
+                  const removeArmed = () => removal.isArmed(item().id);
+                  const rowAction = () => props.queue.actionFor(item().id);
+                  const rowSlow = createDelayedPending(() => rowAction() !== null);
+                  const prWake = createMemo(() => parseWakeMessageId(item().id) !== null);
+                  const switchTarget = createMemo(() => {
+                    const sw = item().providerSwitch;
+                    if (!sw) return null;
+                    const catalog = props.harnessCatalog ?? [];
+                    const accounts = props.alternateAccounts;
+                    return resolveTargetDisplay({
+                      harnessId: sw.provider,
+                      modelId: sw.model,
+                      catalog,
+                      alternateAccounts: accounts,
+                      disabledBaseHarnesses:
+                        accounts && props.harnessCatalog
+                          ? catalogDisabledBaseHarnesses(catalog, accounts)
+                          : undefined,
+                    });
+                  });
+                  const editable = () => !threadMessage() && !prWake() && canRoundTripEdit(item());
+                  const canSendNow = () => item().id === leadId() && !isDispatching(item());
+                  const hasText = () => item().text.trim().length > 0;
+                  const attachments = createMemo(() => keyQueueAttachments(item().attachments));
+                  return (
+                    <div
+                      class={`${styles.card} ${isInteractiveFront() ? styles.cardInteractive : ""}`}
+                      data-flip-key={item().id}
+                      data-front={deck().collapsed && isFront() ? "true" : undefined}
+                      data-peek={isPeek() ? String(depth()) : undefined}
+                      aria-hidden={isPeek() ? "true" : undefined}
+                      inert={isPeek()}
+                      onClick={(e) => onCardClick(e, isInteractiveFront())}
+                    >
+                      <span class={styles.glass} aria-hidden="true" />
+                      <span
+                        ref={(el) => glassSheen(el)}
+                        class={styles.cardRim}
                         aria-hidden="true"
                       />
-                      <span class={styles.cue}>{queueCue(item())}</span>
-                      <div class={styles.content}>
-                        <Show when={isInteractiveFront()}>
-                          <Pill size="sm" tone="accent" aria-hidden="true">
-                            {deck().total}
-                          </Pill>
-                        </Show>
-                        <Show when={threadMessage()}>
-                          {(message) => (
-                            <QueuedThreadMessage
-                              message={message()}
-                              client={props.client}
-                              threads={props.threads}
-                              catalog={props.harnessCatalog ?? []}
-                            />
-                          )}
-                        </Show>
-                        <Show when={prWake()}>
-                          <ErrorBoundary fallback={null}>
-                            <Suspense>
-                              <QueuedPrWake
-                                messageId={item().id}
-                                hostId={hostIdFromKey(props.threadId)}
-                              />
-                            </Suspense>
-                          </ErrorBoundary>
-                        </Show>
-                        <Show when={!threadMessage() && switchTarget()}>
-                          {(target) => (
-                            <Pill
-                              size="sm"
-                              tone="neutral"
-                              class={styles.switchTag}
-                              data-queued-switch=""
-                            >
-                              <HarnessIcon
-                                brand={target().harnessBrand}
-                                label={target().harnessLabel}
-                                size={12}
-                                class={styles.switchIcon}
-                              />
-                              <span class={styles.switchLabel}>
-                                {formatTargetDisplayText(
-                                  { ...target(), accountTag: null },
-                                  { harness: "always" },
-                                )}
-                              </span>
-                              <AccountTag label={target().accountTag} />
+                      <Show when={isInteractiveFront() && !locked()}>
+                        <button
+                          ref={(el) => {
+                            deckHitEl = el;
+                            onCleanup(() => {
+                              if (deckHitEl === el) deckHitEl = undefined;
+                            });
+                          }}
+                          type="button"
+                          class={styles.deckHit}
+                          aria-expanded="false"
+                          aria-label={`Show all ${deck().total} queued messages`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            expandDeck(e.detail === 0);
+                          }}
+                        />
+                      </Show>
+                      <div
+                        class={`${styles.row} ${threadMessage() ? styles.rowThreadMessage : ""}`}
+                      >
+                        <Clock
+                          size={13}
+                          strokeWidth={1.85}
+                          class={styles.cueIcon}
+                          aria-hidden="true"
+                        />
+                        <span class={styles.cue}>{queueCue(item())}</span>
+                        <div class={styles.content}>
+                          <Show when={isInteractiveFront()}>
+                            <Pill size="sm" tone="accent" aria-hidden="true">
+                              {deck().total}
                             </Pill>
-                          )}
-                        </Show>
-                        <Show when={attachments().length > 0}>
-                          <div class={styles.attachments} data-lightbox-gallery="true">
-                            <Keyed each={attachments()} by={(att) => att.key}>
-                              {(att) => {
-                                const meta = createMemo(() =>
-                                  describeQueueAttachment(
-                                    att().attachment,
-                                    isRemoteHostKey(props.threadId),
-                                  ),
-                                );
-                                const brokenKey = () => `${item().id}:${att().key}`;
-                                const showThumb = createMemo(
-                                  () =>
-                                    meta().kind === "image" &&
-                                    Boolean(meta().imageSrc) &&
-                                    !brokenImages()[brokenKey()],
-                                );
-                                const thumb = createMemo(() =>
-                                  showThumb() ? (
-                                    <img
-                                      src={meta().imageSrc}
-                                      alt={meta().label}
-                                      data-zoomable="true"
-                                      decoding="async"
-                                      onError={() =>
-                                        setBrokenImages((prev) => ({
-                                          ...prev,
-                                          [brokenKey()]: true,
-                                        }))
+                          </Show>
+                          <Show when={threadMessage()}>
+                            {(message) => (
+                              <QueuedThreadMessage
+                                message={message()}
+                                client={props.client}
+                                threads={props.threads}
+                                catalog={props.harnessCatalog ?? []}
+                              />
+                            )}
+                          </Show>
+                          <Show when={prWake()}>
+                            <ErrorBoundary fallback={null}>
+                              <Suspense>
+                                <QueuedPrWake
+                                  messageId={item().id}
+                                  hostId={hostIdFromKey(props.threadId)}
+                                />
+                              </Suspense>
+                            </ErrorBoundary>
+                          </Show>
+                          <Show when={!threadMessage() && switchTarget()}>
+                            {(target) => (
+                              <Pill
+                                size="sm"
+                                tone="neutral"
+                                class={styles.switchTag}
+                                data-queued-switch=""
+                              >
+                                <HarnessIcon
+                                  brand={target().harnessBrand}
+                                  label={target().harnessLabel}
+                                  size={12}
+                                  class={styles.switchIcon}
+                                />
+                                <span class={styles.switchLabel}>
+                                  {formatTargetDisplayText(
+                                    { ...target(), accountTag: null },
+                                    { harness: "always" },
+                                  )}
+                                </span>
+                                <AccountTag label={target().accountTag} />
+                              </Pill>
+                            )}
+                          </Show>
+                          <Show when={attachments().length > 0}>
+                            <div class={styles.attachments} data-lightbox-gallery="true">
+                              <Keyed each={attachments()} by={(att) => att.key}>
+                                {(att) => {
+                                  const meta = createMemo(() =>
+                                    describeQueueAttachment(
+                                      att().attachment,
+                                      isRemoteHostKey(props.threadId),
+                                    ),
+                                  );
+                                  const brokenKey = () => `${item().id}:${att().key}`;
+                                  const showThumb = createMemo(
+                                    () =>
+                                      meta().kind === "image" &&
+                                      Boolean(meta().imageSrc) &&
+                                      !brokenImages()[brokenKey()],
+                                  );
+                                  const thumb = createMemo(() =>
+                                    showThumb() ? (
+                                      <img
+                                        src={meta().imageSrc}
+                                        alt={meta().label}
+                                        data-zoomable="true"
+                                        decoding="async"
+                                        onError={() =>
+                                          setBrokenImages((prev) => ({
+                                            ...prev,
+                                            [brokenKey()]: true,
+                                          }))
+                                        }
+                                      />
+                                    ) : undefined,
+                                  );
+                                  const tooltipOverflow = createMemo(() =>
+                                    meta().title === meta().label ? "true" : undefined,
+                                  );
+                                  return (
+                                    <Show
+                                      when={showThumb()}
+                                      fallback={
+                                        <FileChip
+                                          size="sm"
+                                          class={styles.attachmentChip}
+                                          kind={meta().kind}
+                                          label={meta().label}
+                                          data-tooltip={meta().title}
+                                          data-tooltip-overflow={tooltipOverflow()}
+                                        />
                                       }
-                                    />
-                                  ) : undefined,
-                                );
-                                const tooltipOverflow = createMemo(() =>
-                                  meta().title === meta().label ? "true" : undefined,
-                                );
-                                return (
-                                  <Show
-                                    when={showThumb()}
-                                    fallback={
+                                    >
                                       <FileChip
+                                        interactive
                                         size="sm"
                                         class={styles.attachmentChip}
                                         kind={meta().kind}
                                         label={meta().label}
+                                        thumb={thumb()}
+                                        aria-label={imageZoomLabel(meta().label)}
+                                        data-zoom-trigger="true"
                                         data-tooltip={meta().title}
                                         data-tooltip-overflow={tooltipOverflow()}
                                       />
-                                    }
-                                  >
-                                    <FileChip
-                                      interactive
-                                      size="sm"
-                                      class={styles.attachmentChip}
-                                      kind={meta().kind}
-                                      label={meta().label}
-                                      thumb={thumb()}
-                                      aria-label={imageZoomLabel(meta().label)}
-                                      data-zoom-trigger="true"
-                                      data-tooltip={meta().title}
-                                      data-tooltip-overflow={tooltipOverflow()}
-                                    />
-                                  </Show>
-                                );
+                                    </Show>
+                                  );
+                                }}
+                              </Keyed>
+                            </div>
+                          </Show>
+                          <Show when={!threadMessage() && !prWake() && hasText()}>
+                            <span
+                              class={styles.text}
+                              data-tooltip={displayText()}
+                              data-tooltip-overflow="true"
+                            >
+                              {displayText()}
+                            </span>
+                          </Show>
+                        </div>
+                        <div class={styles.actions} onClick={(e) => e.stopPropagation()}>
+                          <Show when={editable()}>
+                            <Button
+                              icon
+                              size="xs"
+                              class={`${styles.action} ${styles.wideOnly}`}
+                              disabled={busy()}
+                              pending={rowSlow() && rowAction() === "edit"}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void props.queue.editItem(item());
                               }}
-                            </Keyed>
-                          </div>
-                        </Show>
-                        <Show when={!threadMessage() && !prWake() && hasText()}>
-                          <span
-                            class={styles.text}
-                            data-tooltip={displayText()}
-                            data-tooltip-overflow="true"
-                          >
-                            {displayText()}
-                          </span>
-                        </Show>
-                      </div>
-                      <div class={styles.actions} onClick={(e) => e.stopPropagation()}>
-                        <Show when={editable()}>
-                          <Button
-                            icon
-                            size="xs"
-                            class={`${styles.action} ${styles.wideOnly}`}
-                            disabled={busy()}
-                            pending={rowSlow() && rowAction() === "edit"}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void props.queue.editItem(item());
-                            }}
-                            aria-label="Edit queued message"
-                            data-tooltip="Edit"
-                          >
-                            <Pencil size={13} strokeWidth={1.85} />
-                          </Button>
-                        </Show>
-                        <Show when={canSendNow()}>
-                          <Button
-                            icon
-                            size="xs"
-                            class={styles.action}
-                            disabled={busy()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void props.queue.sendNow(item());
-                            }}
-                            aria-label="Send now"
-                            data-tooltip="Send now"
-                          >
-                            <ArrowUp size={14} strokeWidth={1.85} />
-                          </Button>
-                        </Show>
-                        <ArmedButton
-                          confirm={removal}
-                          armKey={item().id}
-                          icon={<X size={14} strokeWidth={1.85} />}
-                          label="Remove"
-                          confirmLabel="Confirm remove"
-                          aria-label="Remove from queue"
-                          disabled={busy()}
-                          acting={rowAction() === "remove"}
-                          pending={rowSlow() && rowAction() === "remove"}
-                          class={`${styles.removeBtn} ${removeArmed() || rowAction() === "remove" ? "" : styles.action} ${editable() ? styles.wideOnly : ""}`}
-                        />
-                        <Show when={editable()}>
-                          <QueueRowMenu
+                              aria-label="Edit queued message"
+                              data-tooltip="Edit"
+                            >
+                              <Pencil size={13} strokeWidth={1.85} />
+                            </Button>
+                          </Show>
+                          <Show when={canSendNow()}>
+                            <Button
+                              icon
+                              size="xs"
+                              class={styles.action}
+                              disabled={busy()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void props.queue.sendNow(item());
+                              }}
+                              aria-label="Send now"
+                              data-tooltip="Send now"
+                            >
+                              <ArrowUp size={14} strokeWidth={1.85} />
+                            </Button>
+                          </Show>
+                          <ArmedButton
+                            confirm={removal}
                             armKey={item().id}
+                            icon={<X size={14} strokeWidth={1.85} />}
+                            label="Remove"
+                            confirmLabel="Confirm remove"
+                            aria-label="Remove from queue"
                             disabled={busy()}
-                            pending={rowSlow() && rowAction() !== "sendNow"}
-                            removeArmed={removeArmed()}
-                            onEdit={() => void props.queue.editItem(item())}
-                            onRemove={() => removal.press(item().id)}
-                            onRemoveBlur={removal.blur}
+                            acting={rowAction() === "remove"}
+                            pending={rowSlow() && rowAction() === "remove"}
+                            class={`${styles.removeBtn} ${removeArmed() || rowAction() === "remove" ? "" : styles.action} ${editable() ? styles.wideOnly : ""}`}
                           />
-                        </Show>
+                          <Show when={editable()}>
+                            <Button
+                              icon
+                              size="xs"
+                              class={`${styles.action} ${styles.narrowOnly}`}
+                              disabled={busy()}
+                              pending={rowSlow() && rowAction() !== "sendNow"}
+                              aria-haspopup="menu"
+                              aria-expanded={rowMenu()?.id === item().id}
+                              aria-label="Queued message actions"
+                              data-tooltip="Message actions"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const id = item().id;
+                                const trigger = e.currentTarget;
+                                let lastRect = trigger.getBoundingClientRect();
+                                const next: QueueRowMenuState = {
+                                  id,
+                                  anchor: {
+                                    element: trigger,
+                                    rect: () => {
+                                      if (trigger.isConnected) {
+                                        lastRect = trigger.getBoundingClientRect();
+                                      }
+                                      return lastRect;
+                                    },
+                                  },
+                                  byKeyboard:
+                                    e.detail === 0 &&
+                                    !("pointerType" in e && Boolean(e.pointerType)),
+                                };
+                                if (rowMenuBlink.isBlinking()) {
+                                  rowMenuBlink.clear();
+                                  setRowMenu(next);
+                                  return;
+                                }
+                                setRowMenu((cur) => (cur?.id === id ? null : next));
+                              }}
+                            >
+                              <Ellipsis size={14} strokeWidth={1.85} />
+                            </Button>
+                          </Show>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              }}
-            </Keyed>
+                  );
+                }}
+              </Keyed>
+            </div>
           </div>
+          <LinkPreview root={() => barEl} />
         </div>
-        <LinkPreview root={() => barEl} />
-      </div>
-    </Show>
+      </Show>
+      <Popover
+        when={rowMenuItem()}
+        anchor={() => rowMenu()?.anchor}
+        place={placeMenu}
+        portal
+        motion={rowMenuMotion()}
+        instantOpen
+        initialFocus={rowMenuFocus()}
+        onClose={closeRowMenu}
+        class={styles.menu}
+        data-blinking={rowMenuBlink.isBlinking() ? "true" : undefined}
+        role="menu"
+        aria-label="Queued message actions"
+        onKeyDown={moveInRowMenu}
+      >
+        {(target) => {
+          const confirming = () =>
+            removal.isArmed(target().id) || rowMenuBlink.blinkingKey() === "remove";
+          return (
+            <div
+              ref={(el) => {
+                rowMenuEl = el;
+                attachMenuGlide(el);
+              }}
+              class={rows.scroll}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                class={rows.row}
+                onClick={() => {
+                  const chosen = target();
+                  closeRowMenu();
+                  void props.queue.editItem(chosen);
+                }}
+              >
+                <span class={rows.rowLeft}>
+                  <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
+                  <span class={rows.rowLabel}>Edit</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                data-arm={target().id}
+                data-selected-blink={rowMenuBlink.blinkingKey() === "remove" ? "true" : undefined}
+                class={`${rows.row} ${confirming() ? rows.rowDanger : ""}`}
+                onClick={() => {
+                  if (rowMenuBlink.isBlinking()) return;
+                  const id = target().id;
+                  if (removal.isArmed(id)) {
+                    rowMenuBlink.trigger(
+                      "remove",
+                      () => removal.press(id),
+                      closeRowMenu,
+                      rowMenuEl,
+                    );
+                    return;
+                  }
+                  removal.press(id);
+                }}
+                onBlur={removal.blur}
+              >
+                <span class={rows.rowLeft}>
+                  <X
+                    size={15}
+                    strokeWidth={1.85}
+                    class={confirming() ? undefined : rows.rowIcon}
+                    aria-hidden="true"
+                  />
+                  <span class={rows.rowLabel}>{confirming() ? "Confirm remove" : "Remove"}</span>
+                </span>
+              </button>
+            </div>
+          );
+        }}
+      </Popover>
+    </>
   );
 }

@@ -105,6 +105,13 @@
     transition: transform var(--dur-popover) var(--ease-out);
   }
 
+  .popover[data-blinking="true"] {
+    pointer-events: none;
+  }
+
+  .popover[data-instant-open] {
+    transform: none;
+  }
   .popover[data-state="open"] > .popoverGlass,
   .popover[data-state="open"] > .popoverBody,
   .popover[data-state="open"]::before,
@@ -118,6 +125,18 @@
     transition:
       --go var(--dur-morph) ease,
       opacity var(--dur-popover) var(--ease-out);
+  }
+
+  .popover[data-instant-open][data-state="open"],
+  .popover[data-instant-open][data-state="open"] > .popoverGlass,
+  .popover[data-instant-open][data-state="open"] > .popoverBody,
+  .popover[data-instant-open][data-state="open"]::before,
+  .popover[data-instant-open][data-state="open"]::after {
+    transition: none;
+  }
+
+  .popover[data-instant-open]:not([data-motion="none"])[data-state="open"] > .popoverRim {
+    transition: --go var(--dur-morph) ease;
   }
 
   .host {

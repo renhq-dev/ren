@@ -30,18 +30,27 @@ const place: Place = () => ({ left: 0, top: 0 });
 const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 const exit = () => new Promise((r) => setTimeout(r, 200));
 
-type FakeAnim = { finish: () => void; cancel: () => void; duration?: number };
+type FakeAnim = {
+  finish: () => void;
+  cancel: () => void;
+  duration?: number;
+  keyframes: Keyframe[];
+};
 
 function mockAnimate() {
   const anims: FakeAnim[] = [];
   const original = HTMLElement.prototype.animate;
   HTMLElement.prototype.animate = vi.fn(
-    (_kf: Keyframe[], opts?: KeyframeAnimationOptions | number) => {
+    (kf: Keyframe[], opts?: KeyframeAnimationOptions | number) => {
       let onfinish: (() => void) | null = null;
       const anim = {
         currentTime: 0,
         duration: typeof opts === "number" ? opts : (opts?.duration as number | undefined),
-        cancel: vi.fn(),
+        keyframes: kf,
+        cancel: vi.fn(() => {
+          const index = anims.indexOf(anim);
+          if (index >= 0) anims.splice(index, 1);
+        }),
         finish() {
           onfinish?.();
         },
@@ -804,6 +813,98 @@ describe("Popover contract", () => {
       expect(exitDur).toBeLessThan(170);
       expect(exitDur).toBeLessThan(enterDur);
       waapi.settle();
+    } finally {
+      waapi.restore();
+    }
+  });
+
+  it("opens instantly and fades opacity-only on close when instantOpen is set without motion=none", () => {
+    const waapi = mockAnimate();
+    try {
+      const [open, setOpen] = createSignal(false);
+      let trigger!: HTMLButtonElement;
+      dispose = render(
+        () => (
+          <>
+            <button type="button" ref={(el) => (trigger = el)}>
+              Trigger
+            </button>
+            <Popover
+              when={open()}
+              anchor={() => trigger}
+              place={place}
+              instantOpen
+              onClose={() => setOpen(false)}
+            >
+              {() => <div>Menu</div>}
+            </Popover>
+          </>
+        ),
+        document.body,
+      );
+
+      setOpen(true);
+      const pop = document.querySelector<HTMLElement>("[data-popover]")!;
+      expect(pop.hasAttribute("data-instant-open")).toBe(true);
+      expect(pop.getAttribute("data-state")).toBe("open");
+      expect(waapi.anims).toHaveLength(0);
+
+      setOpen(false);
+      expect(document.querySelector("[data-popover]")).toBe(pop);
+      expect(waapi.anims.length).toBeGreaterThan(0);
+      const hasTransform = waapi.anims.some((anim) =>
+        anim.keyframes.some((frame) => "transform" in frame),
+      );
+      expect(hasTransform).toBe(false);
+
+      setOpen(true);
+      expect(waapi.anims).toHaveLength(0);
+      expect(pop.getAttribute("data-state")).toBe("open");
+
+      setOpen(false);
+      expect(waapi.anims.length).toBeGreaterThan(0);
+      waapi.settle();
+      expect(document.querySelector("[data-popover]")).toBeNull();
+    } finally {
+      waapi.restore();
+    }
+  });
+
+  it("keeps motion=none dominant over instantOpen for 0ms open and 0ms close", () => {
+    const waapi = mockAnimate();
+    try {
+      const [open, setOpen] = createSignal(false);
+      let trigger!: HTMLButtonElement;
+      dispose = render(
+        () => (
+          <>
+            <button type="button" ref={(el) => (trigger = el)}>
+              Trigger
+            </button>
+            <Popover
+              when={open()}
+              anchor={() => trigger}
+              place={place}
+              motion="none"
+              instantOpen
+              onClose={() => setOpen(false)}
+            >
+              {() => <div>Menu</div>}
+            </Popover>
+          </>
+        ),
+        document.body,
+      );
+
+      setOpen(true);
+      const pop = document.querySelector<HTMLElement>("[data-popover]")!;
+      expect(pop.getAttribute("data-motion")).toBe("none");
+      expect(pop.hasAttribute("data-instant-open")).toBe(true);
+      expect(waapi.anims).toHaveLength(0);
+
+      setOpen(false);
+      expect(document.querySelector("[data-popover]")).toBeNull();
+      expect(waapi.anims).toHaveLength(0);
     } finally {
       waapi.restore();
     }

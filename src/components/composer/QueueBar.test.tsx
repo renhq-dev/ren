@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import type { RenAgentQueueItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { createQueueIntents } from "../../lib/composer/queueRows";
 import { QueueBar, type QueueBarProps } from "./QueueBar";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -225,6 +226,96 @@ describe("QueueBar Remove", () => {
     await settle();
     expect(withdraw).toHaveBeenCalledTimes(1);
     expect(withdraw).toHaveBeenCalledWith("q1");
+  });
+
+  it("opens queued message menu with instantOpen and retains the danger blink on immediate withdrawal", () => {
+    vi.useFakeTimers();
+    try {
+      const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("q1")]);
+      const withdraw = vi.fn(async (id: string) => {
+        setItems((prev) => prev.filter((entry) => entry.id !== id));
+      });
+      dispose = render(
+        () => (
+          <QueueBar
+            client={null}
+            clientEpoch={1}
+            threadId="t1"
+            threads={[]}
+            connState="connected"
+            queue={queueOf(items, { withdraw })}
+          />
+        ),
+        document.body,
+      );
+
+      const menuTrigger = document.body.querySelector<HTMLButtonElement>(
+        'button[aria-label="Queued message actions"]',
+      )!;
+      menuTrigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      const kbPop = document.body.querySelector<HTMLElement>(
+        '[data-popover][aria-label="Queued message actions"]',
+      )!;
+      expect(kbPop.getAttribute("data-motion")).toBe("none");
+      expect(kbPop.hasAttribute("data-instant-open")).toBe(true);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(
+        document.body.querySelector('[data-popover][aria-label="Queued message actions"]'),
+      ).toBeNull();
+
+      menuTrigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      const pop = document.body.querySelector<HTMLElement>(
+        '[data-popover][aria-label="Queued message actions"]',
+      )!;
+      expect(pop.hasAttribute("data-instant-open")).toBe(true);
+      expect(pop.hasAttribute("data-motion")).toBe(false);
+
+      const removeBtn = [...pop.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+        (el) => el.textContent?.includes("Remove"),
+      )!;
+      removeBtn.click();
+      expect(removeBtn.textContent).toBe("Confirm remove");
+      removeBtn.click();
+      expect(withdraw).toHaveBeenCalledExactlyOnceWith("q1");
+      expect(document.body.querySelector('button[aria-label="Queued message actions"]')).toBeNull();
+      expect(removeBtn.dataset.selectedBlink).toBe("true");
+      expect(pop.dataset.blinking).toBe("true");
+      expect(pop.dataset.state).toBe("open");
+      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
+      expect(pop.dataset.state).toBe("closed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("confirms queued message removal with keyboard focus under reduced motion", () => {
+    stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
+    const withdraw = vi.fn(async () => {});
+    dispose = render(
+      () => (
+        <QueueBar
+          client={null}
+          clientEpoch={1}
+          threadId="t1"
+          threads={[]}
+          connState="connected"
+          queue={queueOf(() => [item("q1")], { withdraw })}
+        />
+      ),
+      document.body,
+    );
+
+    document.body
+      .querySelector<HTMLButtonElement>('button[aria-label="Queued message actions"]')!
+      .click();
+    const removeBtn = [
+      ...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ].find((el) => el.textContent?.includes("Remove"))!;
+    removeBtn.focus();
+    removeBtn.click();
+    expect(removeBtn.textContent).toBe("Confirm remove");
+    removeBtn.click();
+    expect(withdraw).toHaveBeenCalledExactlyOnceWith("q1");
   });
 });
 

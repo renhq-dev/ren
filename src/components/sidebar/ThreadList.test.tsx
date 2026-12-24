@@ -3,6 +3,7 @@ import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { buildSidebarSections } from "../../lib/sidebar/sidebar";
+import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import type { CollapsedSections } from "../../lib/sidebar/sidebarStore";
 import { FakeAnimatable } from "../../test/waapi";
@@ -75,8 +76,10 @@ function mountList(
     } | null;
     onNewThreadIn?: (fid: string) => void;
     onRenameFolder?: (fid: string, name: string) => void;
+    onDeleteFolder?: (fid: string) => void;
     onReorderFolder?: (fid: string, toIndex: number) => void;
     onCreateFolder?: (name: string) => void;
+    onTogglePin?: (threadId: string) => void;
     onMoveToFolder?: (threadId: string, folderId: string | null) => void;
     onPinThread?: (threadId: string) => void;
     onMoveDraftToFolder?: (folderId: string | null) => void;
@@ -113,6 +116,7 @@ function mountList(
     );
   const threadActions: ThreadActionHandlers = {
     ...noopActions,
+    togglePin: o.onTogglePin ?? noopActions.togglePin,
     createFolder: o.onCreateFolder ?? noopActions.createFolder,
     moveToFolder: o.onMoveToFolder ?? noopActions.moveToFolder,
   };
@@ -144,7 +148,7 @@ function mountList(
           onPinThread={o.onPinThread}
           onRenameFolder={o.onRenameFolder ?? (() => {})}
           onReorderFolder={o.onReorderFolder}
-          onDeleteFolder={() => {}}
+          onDeleteFolder={o.onDeleteFolder ?? (() => {})}
           onToggleFolderCollapsed={(fid) => setCollapsed((p) => ({ ...p, [fid]: !p[fid] }))}
           onNewThreadIn={o.onNewThreadIn}
           hostLabelFor={o.hostLabelFor}
@@ -798,5 +802,89 @@ describe("ThreadList contract", () => {
     flushFrame();
     expect(snappedKeys()).toEqual([]);
     expect(rafSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it("opens sidebar thread, folder, and sort menus with instantOpen from both right-click and buttons and blinks immediate actions", () => {
+    vi.useFakeTimers();
+    try {
+      const onTogglePin = vi.fn((tid: string) => {
+        setState((prev) => ({ ...prev, pinnedIds: [...prev.pinnedIds, tid] }));
+      });
+      const deleted: string[] = [];
+      const { setState } = mountList({
+        initialState: {
+          ...DEFAULT_SIDEBAR_STATE,
+          folders: [{ id: "f1", name: "Work" }],
+        },
+        threads: [makeThread("t1", "Inbox task")],
+        onTogglePin,
+        onDeleteFolder: (fid) => {
+          deleted.push(fid);
+          setState((prev) => ({
+            ...prev,
+            folders: prev.folders.filter((f) => f.id !== fid),
+          }));
+        },
+      });
+
+      const actionsBtn = listEl().querySelector<HTMLButtonElement>(
+        'button[aria-label="Actions for Inbox task"]',
+      )!;
+      actionsBtn.click();
+      const btnPop = document.querySelector<HTMLElement>('[data-sidebar-menu="true"]')!;
+      expect(btnPop.hasAttribute("data-instant-open")).toBe(true);
+      actionsBtn.click();
+      vi.advanceTimersByTime(250);
+
+      const threadRow = listEl().querySelector<HTMLElement>('[data-drag-key="thread:t1"]')!;
+      threadRow.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 20,
+          clientY: 20,
+        }),
+      );
+      const threadPop = document.querySelector<HTMLElement>('[data-sidebar-menu="true"]')!;
+      expect(threadPop.hasAttribute("data-instant-open")).toBe(true);
+
+      const pinBtn = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+        (el) => el.textContent?.includes("Pin"),
+      )!;
+      pinBtn.click();
+      expect(onTogglePin).toHaveBeenCalledExactlyOnceWith("t1");
+      expect(pinBtn.dataset.selectedBlink).toBe("true");
+      expect(pinBtn.textContent).toBe("Pin");
+      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
+      expect(threadPop.dataset.state).toBe("closed");
+
+      vi.advanceTimersByTime(250);
+      const folderRow = listEl().querySelector<HTMLElement>('[data-drag-key="folder:f1"]')!;
+      folderRow.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 20,
+          clientY: 60,
+        }),
+      );
+      const folderPop = document.querySelector<HTMLElement>('[data-sidebar-menu="true"]')!;
+      expect(folderPop.hasAttribute("data-instant-open")).toBe(true);
+
+      const delBtn = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+        (el) => el.textContent?.includes("Delete folder"),
+      )!;
+      delBtn.click();
+      expect(delBtn.textContent).toContain("Confirm delete");
+      delBtn.click();
+      expect(deleted).toEqual(["f1"]);
+      expect(delBtn.dataset.selectedBlink).toBe("true");
+      expect(folderPop.dataset.blinking).toBe("true");
+      expect(folderPop.dataset.state).toBe("open");
+      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
+      expect(folderPop.dataset.state).toBe("closed");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

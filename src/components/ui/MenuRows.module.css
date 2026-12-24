@@ -108,6 +108,21 @@
     transition-duration: var(--dur-press-in);
   }
 
+  .row[data-selected-blink="true"] {
+    background: var(--accent-soft-active);
+    color: var(--text-primary);
+    transition: none;
+  }
+
+  .row[data-selected-blink="true"] .rowIcon {
+    color: var(--accent);
+  }
+
+  .rowDanger[data-selected-blink="true"] {
+    background: var(--danger-soft-active);
+    color: var(--danger-text);
+  }
+
   .rowLeft {
     display: inline-flex;
     align-items: center;

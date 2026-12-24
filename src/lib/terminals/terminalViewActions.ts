@@ -3,6 +3,7 @@ import { requestName } from "../../components/ui/NameDialog";
 import { isCoarsePointer } from "../composer/composerKeys";
 import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
 import { createArmConfirm } from "../interaction/confirm";
+import { createMenuSelectionBlink } from "../interaction/menuBlink";
 import { SHADOW_FOCUS_HOST } from "../interaction/overlay";
 import { resolveTabKey } from "../interaction/tabs";
 import type { TerminalLocation } from "./terminalLocations";
@@ -39,16 +40,21 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   const [keepRailFocus, setKeepRailFocus] = createSignal(false);
   const [keyboardPick, setKeyboardPick] = createSignal<string | null>(null);
   const [contextMenu, setContextMenu] = createSignal<TerminalContextTarget | null>(null);
+  const menuBlink = createMenuSelectionBlink();
+  let contextMenuEl: HTMLDivElement | undefined;
   const [picker, setPicker] = createSignal<HTMLElement | null>(null);
   const [pickerHost, setPickerHost] = createSignal<string>(PRIMARY_HOST_VALUE);
 
   const paneAutofocus = (terminalId: string) =>
     (!isCoarsePointer() || keyboardPick() === terminalId) && !keepRailFocus();
 
-  const menuTerminal = createMemo(() => {
+  const menuTerminal = createMemo<TerminalInfo | null>((prev) => {
     const id = contextMenu()?.id;
-    return id ? (options.tabs().find((t) => t.id === id) ?? null) : null;
-  });
+    if (!id) return null;
+    const found = options.tabs().find((t) => t.id === id);
+    if (found) return found;
+    return menuBlink.isBlinking() && prev?.id === id ? prev : null;
+  }, null);
 
   const findTerminalTextarea = (): HTMLTextAreaElement | null => {
     const hosts = options.getBodyEl()?.querySelectorAll<HTMLElement>(`[${SHADOW_FOCUS_HOST}]`);
@@ -78,19 +84,28 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     }
   };
 
+  const closeContextMenu = () => {
+    menuBlink.clear();
+    setContextMenu(null);
+  };
+
   const rowStopConfirm = createArmConfirm({
     onConfirm: (id) => void stop(id),
   });
   const menuStopConfirm = createArmConfirm({
     targetKey: () => (store.isOpen() ? (menuTerminal()?.id ?? null) : null),
     onConfirm: (id) => {
-      setContextMenu(null);
-      void stop(id);
+      menuBlink.trigger(
+        "stop",
+        () => void stop(id),
+        () => closeContextMenu(),
+        contextMenuEl,
+      );
     },
   });
 
   const resetMenus = (disarmMenu: boolean) => {
-    setContextMenu(null);
+    closeContextMenu();
     setPicker(null);
     setKeepRailFocus(false);
     rowStopConfirm.disarm();
@@ -163,6 +178,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   const openContextMenu = (terminal: TerminalInfo, e: MouseEvent) => {
     if (!store.connected()) return;
     e.preventDefault();
+    menuBlink.clear();
     rowStopConfirm.disarm();
     const row = e.currentTarget as HTMLElement;
     const element = row.querySelector<HTMLElement>("button[aria-keyshortcuts]") ?? row;
@@ -218,7 +234,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
         }
       },
     });
-    setContextMenu(null);
+    closeContextMenu();
   };
 
   const selectAndFocusPane = (terminalId: string, byKeyboard = false) => {
@@ -257,7 +273,11 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   return {
     paneAutofocus,
     contextMenu,
-    setContextMenu,
+    closeContextMenu,
+    menuBlink,
+    setContextMenuEl: (el: HTMLDivElement | undefined) => {
+      contextMenuEl = el;
+    },
     menuTerminal,
     picker,
     setPicker,

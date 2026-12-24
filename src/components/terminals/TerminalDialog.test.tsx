@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildHostOptions, type HostOption } from "../../lib/daemon/hostOptions";
+import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import type {
   TerminalLocation,
   TerminalLocationSections,
@@ -398,6 +399,42 @@ describe("TerminalDialog behavior", () => {
       expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull(),
     );
     expect(rename).toHaveBeenCalledExactlyOnceWith("t1", "server");
+  });
+
+  it("opens terminal context menus with instantOpen and retains the menu through the stop blink even on immediate removal", () => {
+    vi.useFakeTimers();
+    try {
+      const { dialog } = openDialog(false, "t1", {
+        local: [term("t1", { title: "one" }), term("t2", { title: "two" })],
+      });
+      const row = dialog.querySelector<HTMLElement>('[data-terminal-row="t1"]')!;
+      row.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 40,
+          clientY: 40,
+        }),
+      );
+      const pop = document.querySelector<HTMLElement>(
+        '[data-popover][aria-label="Terminal actions"]',
+      )!;
+      expect(pop.hasAttribute("data-instant-open")).toBe(true);
+
+      const stopBtn = [...pop.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((el) =>
+        el.textContent?.includes("Stop terminal"),
+      )!;
+      stopBtn.click();
+      expect(stopBtn.textContent).toContain("Confirm stop");
+      stopBtn.click();
+      expect(stopBtn.dataset.selectedBlink).toBe("true");
+      expect(pop.dataset.blinking).toBe("true");
+      expect(pop.dataset.state).toBe("open");
+      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
+      expect(pop.dataset.state).toBe("closed");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps NameDialog open and surfaces store.rename errors inside the dialog banner", async () => {

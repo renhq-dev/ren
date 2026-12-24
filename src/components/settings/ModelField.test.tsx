@@ -158,7 +158,7 @@ describe("ModelField", () => {
     expect(popover.textContent).not.toContain("Work");
   });
 
-  it("uses zero-motion on keyboard open and preserves pointer motion on pointer click", () => {
+  it("uses zero-motion on keyboard open and instantOpen on pointer click", () => {
     dispose = render(
       () => (
         <div role="dialog">
@@ -179,7 +179,8 @@ describe("ModelField", () => {
     const trigger = document.querySelector<HTMLButtonElement>("#mf-motion")!;
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     let popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
-    expect(popover.getAttribute("data-motion")).toBeNull();
+    expect(popover.hasAttribute("data-instant-open")).toBe(true);
+    expect(popover.hasAttribute("data-motion")).toBe(false);
 
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     trigger.dispatchEvent(
@@ -187,5 +188,6 @@ describe("ModelField", () => {
     );
     popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     expect(popover.getAttribute("data-motion")).toBe("none");
+    expect(popover.hasAttribute("data-instant-open")).toBe(true);
   });
 });

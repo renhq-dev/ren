@@ -262,6 +262,7 @@ function SelectButton(props: {
       data-tooltip={props.option.label}
       data-tooltip-detail={current()}
       initialFocus={CHECKED_CHOICE_FIRST}
+      instantOpen
       popoverClass={`${picker.popover} ${styles.singlePopover}`}
       popoverRole="dialog"
       popoverLabel={props.option.label}
@@ -370,6 +371,7 @@ export function OptionsPicker(props: OptionsPickerProps) {
         data-tooltip="Options"
         data-tooltip-detail={summary()}
         initialFocus={MENU_ITEM_FIRST}
+        instantOpen
         popoverClass={picker.popover}
         popoverRole="dialog"
         popoverLabel="Options"

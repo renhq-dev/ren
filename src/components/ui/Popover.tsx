@@ -73,6 +73,7 @@ interface PopoverProps<T> extends Omit<
   initialFocus?: readonly string[];
   portal?: boolean | "dialog";
   motion?: "none";
+  instantOpen?: boolean;
   children: (value: Accessor<T>) => JSX.Element;
 }
 
@@ -204,6 +205,7 @@ export function Popover<T>(props: PopoverProps<T>) {
     "initialFocus",
     "portal",
     "motion",
+    "instantOpen",
     "children",
     "class",
   ]);
@@ -504,23 +506,30 @@ export function Popover<T>(props: PopoverProps<T>) {
       if (untrack(presence.exiting)) presence.finishExit();
       return;
     }
+    const instantOpen = Boolean(untrack(() => local.instantOpen));
+    if (open && instantOpen) {
+      stopPopoverMotion();
+      return;
+    }
     const preset = open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT;
     const opacity = ([p]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
     const els: (HTMLElement | undefined)[] = [panelEl, glassEl, bodyEl, rimEl];
-    const rawShift = Number.parseFloat(panelEl.style.getPropertyValue("--popover-shift"));
-    const shift = Number.isFinite(rawShift) ? rawShift : 4;
     const animLayers: SpringLayer[] = [
-      {
+      { el: panelEl, pseudoElement: "::before", pose: opacity },
+      { el: panelEl, pseudoElement: "::after", pose: opacity },
+    ];
+    if (!instantOpen) {
+      const rawShift = Number.parseFloat(panelEl.style.getPropertyValue("--popover-shift"));
+      const shift = Number.isFinite(rawShift) ? rawShift : 4;
+      animLayers.unshift({
         el: panelEl,
         pose: ([p]) => {
           const ty = (1 - p) * shift;
           const scale = 0.97 + p * 0.03;
           return { transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})` };
         },
-      },
-      { el: panelEl, pseudoElement: "::before", pose: opacity },
-      { el: panelEl, pseudoElement: "::after", pose: opacity },
-    ];
+      });
+    }
     for (const el of [glassEl, bodyEl, rimEl]) {
       if (el) animLayers.push({ el, pose: opacity });
     }
@@ -626,6 +635,7 @@ export function Popover<T>(props: PopoverProps<T>) {
       class={`${styles.popover} ${host() === document.body ? styles.popoverFixed : ""} ${local.class ?? ""}`}
       data-popover=""
       data-motion={local.motion}
+      data-instant-open={local.instantOpen ? "" : undefined}
       data-popover-exiting={presence.exiting() ? "true" : undefined}
       data-state={presence.visible() && placed() ? "open" : "closed"}
       aria-hidden={presence.exiting() ? "true" : undefined}

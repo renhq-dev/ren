@@ -983,6 +983,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         }}
         place={placeLocationList}
         portal
+        instantOpen
         initialFocus={hostMenuFocus()}
         onClose={() => setHostOpen(false)}
         class={styles.hostPopover}
@@ -1046,6 +1047,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         }}
         place={placeTargetPicker}
         portal
+        instantOpen
         onClose={close}
         class={styles.popover}
         role="dialog"

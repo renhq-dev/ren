@@ -1,7 +1,9 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
+import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { ContextMenuHost, provideContextMenu } from "./ContextMenu";
+import { stubMatchMedia } from "../../test/domStubs";
 
 let cleanup: (() => void)[] = [];
 
@@ -241,5 +243,85 @@ describe("Native macOS context menu inside shadow DOM", () => {
     });
     shadowCell.dispatchEvent(shadowEvent);
     expect(shadowEvent.defaultPrevented).toBe(false);
+  });
+});
+
+describe("ContextMenu instant open and selection blink", () => {
+  it("opens with instantOpen, blinks on immediate action while executing right away, and skips blink under reduced motion or surface-opening actions", () => {
+    vi.useFakeTimers();
+    stubMatchMedia();
+    try {
+      cleanup.push(render(() => <ContextMenuHost />, document.body));
+      cleanup.push(bindContextMenus(window, document));
+      const copyRun = vi.fn();
+      const rewindRun = vi.fn();
+      const scope = document.createElement("div");
+      scope.setAttribute("data-context-scope", "");
+      const row = document.createElement("div");
+      provideContextMenu(row, () => [
+        { action: "copy-message", run: copyRun },
+        { action: "rewind", run: rewindRun },
+      ]);
+      scope.append(row);
+      document.body.append(scope);
+
+      row.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 10,
+          clientY: 10,
+        }),
+      );
+      const menuEl = document.querySelector<HTMLElement>("[data-context-menu]")!;
+      expect(menuEl.hasAttribute("data-instant-open")).toBe(true);
+
+      const copyItem = document.querySelectorAll<HTMLElement>('[role="menuitem"]')[0];
+      copyItem.click();
+      expect(copyRun).toHaveBeenCalledTimes(1);
+      expect(menuEl.dataset.blinking).toBe("true");
+      expect(copyItem.dataset.selectedBlink).toBe("true");
+      copyItem.click();
+      expect(copyRun).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
+      expect(menuEl.dataset.state).toBe("closed");
+
+      vi.advanceTimersByTime(250);
+      row.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 10,
+          clientY: 10,
+        }),
+      );
+      const rewindItem = document.querySelectorAll<HTMLElement>('[role="menuitem"]')[1];
+      rewindItem.click();
+      expect(rewindRun).toHaveBeenCalledTimes(1);
+      expect(document.querySelector<HTMLElement>("[data-context-menu]")?.dataset.blinking).toBe(
+        undefined,
+      );
+
+      vi.advanceTimersByTime(250);
+      stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
+      row.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 10,
+          clientY: 10,
+        }),
+      );
+      const reducedMenu = document.querySelector<HTMLElement>("[data-context-menu]")!;
+      const reducedCopy = document.querySelectorAll<HTMLElement>('[role="menuitem"]')[0];
+      reducedCopy.click();
+      expect(copyRun).toHaveBeenCalledTimes(2);
+      expect(reducedMenu.dataset.blinking).toBeUndefined();
+      expect(document.querySelector("[data-context-menu]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });

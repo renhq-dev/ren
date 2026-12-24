@@ -137,30 +137,30 @@ describe("Select keyboard", () => {
     expect(onChange).toHaveBeenCalledWith("Europe/Rome", zones[4]);
   });
 
-  it("opens with zero-motion from keyboard activation, slides on pointer clicks, and turns DisclosureChevron", () => {
+  it("opens with zero-motion from keyboard activation, instantOpen on pointer clicks, and turns DisclosureChevron", () => {
     const { trigger, press } = setup();
     const chevron = () => trigger.querySelector("[data-disclosure-chevron]");
     expect(chevron()?.hasAttribute("data-open")).toBe(false);
 
     trigger.focus();
     press("ArrowDown");
-    expect(document.querySelector<HTMLElement>("[data-popover]")?.getAttribute("data-motion")).toBe(
-      "none",
-    );
+    let popover = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(popover.getAttribute("data-motion")).toBe("none");
+    expect(popover.hasAttribute("data-instant-open")).toBe(true);
     expect(chevron()?.getAttribute("data-open")).toBe("true");
     press("Enter");
     expect(chevron()?.hasAttribute("data-open")).toBe(false);
 
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-    expect(document.querySelector<HTMLElement>("[data-popover]")?.hasAttribute("data-motion")).toBe(
-      false,
-    );
+    popover = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(popover.hasAttribute("data-instant-open")).toBe(true);
+    expect(popover.hasAttribute("data-motion")).toBe(false);
     expect(chevron()?.getAttribute("data-open")).toBe("true");
 
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
-    expect(document.querySelector<HTMLElement>("[data-popover]")?.getAttribute("data-motion")).toBe(
-      "none",
-    );
+    popover = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(popover.getAttribute("data-motion")).toBe("none");
+    expect(popover.hasAttribute("data-instant-open")).toBe(true);
   });
 });

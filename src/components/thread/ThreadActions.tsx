@@ -1,4 +1,13 @@
-import { createEffect, createSignal, Match, onCleanup, Show, Switch, type JSX } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  type JSX,
+} from "solid-js";
 import type { RenAgent } from "@ren/client";
 import Archive from "lucide-solid/icons/archive";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
@@ -14,6 +23,7 @@ import Search from "lucide-solid/icons/search";
 import Split from "lucide-solid/icons/split";
 import LinkBroken from "lucide-solid/icons/link-broken";
 import { createDeferredClose } from "../../lib/interaction/dialog";
+import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MAX_THREAD_TITLE_LENGTH, normalizeThreadTitle } from "../../lib/threads/threads";
 import { createDelayedPending } from "../../lib/pending";
 import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
@@ -79,6 +89,7 @@ export function ThreadActions(props: ThreadActionsProps) {
   const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const [interrupting, setInterrupting] = createSignal(false);
   const peekClose = createDeferredClose();
+  const blink = createMenuSelectionBlink();
   const threadId = props.thread.id;
   let disposed = false;
   let moveToEl: HTMLButtonElement | undefined;
@@ -93,9 +104,15 @@ export function ThreadActions(props: ThreadActionsProps) {
   });
 
   const isPinned = () => props.sidebarState.pinnedIds.includes(props.thread.id);
+  const shownPinned = createMemo<boolean>((prev) =>
+    blink.blinkingKey() === "pin" && prev !== undefined ? prev : isPinned(),
+  );
   const isUnread = () =>
     props.sidebarState.unreadIds.includes(props.thread.id) ||
     Boolean(props.thread.requiresAttention);
+  const shownUnread = createMemo<boolean>((prev) =>
+    blink.blinkingKey() === "unread" && prev !== undefined ? prev : isUnread(),
+  );
   const isRunning = () => isTurnActive(props.thread.status);
   const powerState = () => props.actions.powerState(props.thread.id);
   const powerSlow = createDelayedPending(() => Boolean(powerState()?.pending));
@@ -144,8 +161,13 @@ export function ThreadActions(props: ThreadActionsProps) {
   };
 
   const moveTo = (folderId: string | null) => {
-    props.actions.moveToFolder(props.thread.id, folderId);
-    props.onClose();
+    const key = `folder:${folderId ?? "inbox"}`;
+    blink.trigger(
+      key,
+      () => props.actions.moveToFolder(props.thread.id, folderId),
+      () => props.onClose(),
+      bodyEl,
+    );
   };
 
   createEffect(() => {
@@ -211,6 +233,7 @@ export function ThreadActions(props: ThreadActionsProps) {
         bodyEl = el;
       }}
       class={styles.body}
+      data-blinking={blink.isBlinking() ? "true" : undefined}
     >
       <Switch>
         <Match when={view() === "folders"}>
@@ -242,6 +265,7 @@ export function ThreadActions(props: ThreadActionsProps) {
               <FolderMenuRows
                 folders={props.sidebarState.folders}
                 currentId={isPinned() ? undefined : (currentFolder()?.id ?? null)}
+                blinkingKey={blink.blinkingKey()}
                 onPick={moveTo}
                 onNewFolder={newFolder}
               />
@@ -317,19 +341,24 @@ export function ThreadActions(props: ThreadActionsProps) {
                 role="menuitem"
                 type="button"
                 class={rows.row}
+                data-selected-blink={blink.blinkingKey() === "pin" ? "true" : undefined}
                 onClick={() => {
-                  props.actions.togglePin(props.thread.id);
-                  props.onClose();
+                  blink.trigger(
+                    "pin",
+                    () => props.actions.togglePin(props.thread.id),
+                    () => props.onClose(),
+                    bodyEl,
+                  );
                 }}
               >
                 <span class={rows.rowLeft}>
                   <Show
-                    when={isPinned()}
+                    when={shownPinned()}
                     fallback={<Pin size={15} strokeWidth={1.85} class={rows.rowIcon} />}
                   >
                     <PinOff size={15} strokeWidth={1.85} class={rows.rowIcon} />
                   </Show>
-                  <span class={rows.rowLabel}>{isPinned() ? "Unpin" : "Pin"}</span>
+                  <span class={rows.rowLabel}>{shownPinned() ? "Unpin" : "Pin"}</span>
                 </span>
               </button>
             </Show>
@@ -338,14 +367,21 @@ export function ThreadActions(props: ThreadActionsProps) {
               role="menuitem"
               type="button"
               class={rows.row}
+              data-selected-blink={blink.blinkingKey() === "unread" ? "true" : undefined}
               onClick={() => {
-                props.actions.setUnread(props.thread.id, !isUnread());
-                props.onClose();
+                blink.trigger(
+                  "unread",
+                  () => props.actions.setUnread(props.thread.id, !isUnread()),
+                  () => props.onClose(),
+                  bodyEl,
+                );
               }}
             >
               <span class={rows.rowLeft}>
                 <CircleDot size={15} strokeWidth={1.85} class={rows.rowIcon} />
-                <span class={rows.rowLabel}>{isUnread() ? "Mark as read" : "Mark as unread"}</span>
+                <span class={rows.rowLabel}>
+                  {shownUnread() ? "Mark as read" : "Mark as unread"}
+                </span>
               </span>
             </button>
 

@@ -208,6 +208,38 @@
   right: var(--chrome-end-out);
 }
 
+@media (min-width: 768px) {
+  .rightSidebarToggle > * > button::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--stage-top) * -1 - 2px);
+    right: calc(var(--chrome-end-in) * -1 - 2px);
+    bottom: 0;
+    left: 0;
+  }
+
+  .rightSidebarToggle[data-collapsed] > * > button::before {
+    right: calc(var(--chrome-end-out) * -1 - 2px);
+  }
+
+  :root:not([data-shell="macos"]) .leftSidebarToggle > button::before,
+  :root[data-shell="macos"][data-fullscreen="true"] .leftSidebarToggle > button::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--stage-top) * -1 - 2px);
+    left: calc(var(--chrome-start-in) * -1 - 2px);
+    bottom: 0;
+    right: 0;
+  }
+
+  :root:not([data-shell="macos"]) .leftSidebarToggle[data-collapsed] > button::before,
+  :root[data-shell="macos"][data-fullscreen="true"]
+    .leftSidebarToggle[data-collapsed]
+    > button::before {
+    left: calc(var(--chrome-start-out) * -1 - 2px);
+  }
+}
+
 :root[data-window-active="false"] :is(.glass > button, .glass > * > button) {
   color: var(--text-muted);
 }

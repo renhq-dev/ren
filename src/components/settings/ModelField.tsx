@@ -334,6 +334,7 @@ export function ModelField(props: ModelFieldProps) {
         place={(metrics) => place()(metrics)}
         portal="dialog"
         motion={popoverMotion()}
+        instantOpen
         initialFocus={SELECTED_OPTION_FIRST}
         class={selectStyles.menu}
         onClose={() => setOpen(false)}
