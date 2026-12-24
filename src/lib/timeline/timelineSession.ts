@@ -617,7 +617,6 @@ export function createTimelineSession(options: TimelineSessionOptions) {
           shouldContinue: () =>
             isWanted() && session.isCurrent() && sameTimelineCursor(olderCursor, cursor),
         });
-        await view.measure(page.items, threadId);
         if (
           page.aborted ||
           !isWanted() ||
@@ -626,25 +625,34 @@ export function createTimelineSession(options: TimelineSessionOptions) {
         ) {
           return;
         }
+        const peeled = page.items.length > 0 ? peelBufferedOlder(page.items, untilSeq) : null;
+        if (peeled) {
+          await view.measure(peeled.chunk, threadId);
+          if (!isWanted() || !session.isCurrent() || !sameTimelineCursor(olderCursor, cursor)) {
+            return;
+          }
+        }
         if ((page.staleCursor || page.reset) && page.items.length === 0) {
           void activeRefetch?.();
           return;
         }
         olderCursor = page.startCursor;
         hasNetworkOlder = Boolean(page.hasOlder && olderCursor);
-        const nextHasOlder = hasAnyOlder();
-        if (page.items.length > 0) {
+        if (peeled) {
           view.holdOffset(() =>
             batch(() => {
               expandedOlder = true;
-              setHasOlder(nextHasOlder);
-              commitItems(session, (prev) =>
-                reconcileTimelineItems(prev, [...page.items, ...prev]),
-              );
+              commitItems(session, (prev) => {
+                const safeChunk = stripReplacedTimelineKeys(peeled.chunk, prev);
+                const next = reconcileTimelineItems(prev, [...safeChunk, ...prev]);
+                bufferedOlder = stripReplacedTimelineKeys(peeled.remaining, next);
+                setHasOlder(hasAnyOlder());
+                return next;
+              });
             }),
           );
         } else {
-          setHasOlder(nextHasOlder);
+          setHasOlder(hasAnyOlder());
           cacheTimeline(
             threadId,
             fullCachedItems(untrack(items)),

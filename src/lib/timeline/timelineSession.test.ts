@@ -2620,4 +2620,165 @@ describe("bounded cached timeline return", () => {
     t.subs[0].emit({ type: "replacement" });
     expect(t.session.turnFloor()).toBeNull();
   });
+
+  it("bounds large network history prepends via peelBufferedOlder and drains the remainder from memory", async () => {
+    const t = mount(nextThread());
+    await loadInitial(t, turnEntries(31, 40), {
+      hasOlder: true,
+      startCursor: { epoch: EPOCH, seq: 121 },
+    });
+    const tailBefore = t.session.items();
+    t.measured.length = 0;
+    t.holdOffset.mockClear();
+    const reqsBefore = t.requests.length;
+
+    const first = t.session.loadOlder();
+    expect(t.requests).toHaveLength(reqsBefore + 1);
+    t.requests.at(-1)!.respond(page(turnEntries(1, 30), { hasOlder: false, startCursor: null }));
+    await first;
+
+    expect([
+      t.measured.map((b) => [b[0].seqStart, b.length]),
+      t.holdOffset.mock.calls.length,
+      t.session.items()[0].seqStart,
+      t.session.items().length,
+      t.session.hasOlder(),
+    ]).toEqual([[[81, 40]], 1, 81, 80, true]);
+    t.session
+      .items()
+      .slice(40)
+      .forEach((item, i) => expect(item).toBe(tailBefore[i]));
+
+    await t.session.loadOlder();
+    expect([
+      t.requests.length,
+      t.measured.map((b) => [b[0].seqStart, b.length]),
+      t.session.items()[0].seqStart,
+      t.session.items().length,
+      t.session.hasOlder(),
+    ]).toEqual([
+      reqsBefore + 1,
+      [
+        [81, 40],
+        [41, 40],
+      ],
+      41,
+      120,
+      true,
+    ]);
+
+    await t.session.loadOlder();
+    expect([
+      t.requests.length,
+      t.measured.map((b) => [b[0].seqStart, b.length]),
+      t.session.items()[0].seqStart,
+      t.session.items().length,
+      t.session.hasOlder(),
+    ]).toEqual([
+      reqsBefore + 1,
+      [
+        [81, 40],
+        [41, 40],
+        [1, 40],
+      ],
+      1,
+      160,
+      false,
+    ]);
+  });
+
+  it("peels across chunks to reach untilSeq in one anchored commit and buffers still-older items", async () => {
+    const t = mount(nextThread());
+    await loadInitial(t, turnEntries(31, 40), {
+      hasOlder: true,
+      startCursor: { epoch: EPOCH, seq: 121 },
+    });
+    t.measured.length = 0;
+    t.holdOffset.mockClear();
+    const reqsBefore = t.requests.length;
+
+    const found = t.session.ensureLoaded({ seq: 49, role: "user", count: 1 }, EPOCH, () => true);
+    await settle();
+    expect(t.requests).toHaveLength(reqsBefore + 1);
+    t.requests.at(-1)!.respond(page(turnEntries(1, 30), { hasOlder: false, startCursor: null }));
+    await expect(found).resolves.toBe(true);
+
+    expect([
+      t.measured.map((b) => [b[0].seqStart, b.length]),
+      t.holdOffset.mock.calls.length,
+      t.session.items()[0].seqStart,
+      t.session.items().length,
+      t.session.hasOlder(),
+    ]).toEqual([[[41, 80]], 1, 41, 120, true]);
+
+    await t.session.loadOlder();
+    expect([
+      t.requests.length,
+      t.session.items()[0].seqStart,
+      t.session.items().length,
+      t.session.hasOlder(),
+    ]).toEqual([reqsBefore + 1, 1, 160, false]);
+  });
+
+  it("preserves buffered remainder, cursor, and replaced-key dedup across a cache round-trip after partial network peel", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const t = mount(a);
+    await loadInitial(t, turnEntries(31, 40), {
+      hasOlder: true,
+      startCursor: { epoch: EPOCH, seq: 121 },
+    });
+    t.live(161, { type: "tool_call", callId: "call-25", name: "retry", status: "running" });
+    t.live(162, { type: "tool_call", callId: "call-5", name: "retry", status: "running" });
+    t.flushFrames();
+
+    const older = t.session.loadOlder();
+    t.requests
+      .at(-1)!
+      .respond(page(turnEntries(1, 30), { hasOlder: true, startCursor: { epoch: EPOCH, seq: 1 } }));
+    await older;
+
+    const cached = readCachedTimeline(a);
+    expect([
+      cached?.items.length,
+      cached?.hasOlder,
+      cached?.olderCursor,
+      cached?.expandedOlder,
+    ]).toEqual([160, true, { epoch: EPOCH, seq: 1 }, true]);
+    expect(t.session.items().filter((it) => it.callId === "call-25")).toHaveLength(1);
+
+    t.setThreadId(b);
+    await loadInitial(t, [user(1, "other")]);
+    t.setThreadId(a);
+    expect([t.session.items().length, t.session.hasOlder()]).toEqual([42, true]);
+    await loadInitial(
+      t,
+      [
+        ...turnEntries(31, 40),
+        makeTimelineEntry(161, makeToolCall("call-25", { name: "retry", status: "running" })),
+        makeTimelineEntry(162, makeToolCall("call-5", { name: "retry", status: "running" })),
+      ],
+      { hasOlder: true, startCursor: { epoch: EPOCH, seq: 121 } },
+    );
+
+    const reqsBefore = t.requests.length;
+    await t.session.loadOlder();
+    await t.session.loadOlder();
+    await t.session.loadOlder();
+    expect([
+      t.requests.length,
+      t.session.items()[0].seqStart,
+      t.session.items().length,
+      t.session.hasOlder(),
+      t.session.items().filter((it) => it.callId === "call-25").length,
+      t.session.items().filter((it) => it.callId === "call-5").length,
+    ]).toEqual([reqsBefore, 1, 160, true, 1, 1]);
+
+    const nextNet = t.session.loadOlder();
+    expect(t.requests).toHaveLength(reqsBefore + 1);
+    expect(t.requests.at(-1)!.opts.cursor).toEqual({ epoch: EPOCH, seq: 1 });
+    t.requests.at(-1)!.respond(page([], { hasOlder: false, startCursor: null }));
+    await nextNet;
+    expect(t.session.hasOlder()).toBe(false);
+  });
 });
