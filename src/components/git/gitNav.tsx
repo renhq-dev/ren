@@ -2,43 +2,172 @@ import {
   children,
   createComputed,
   createEffect,
-  createUniqueId,
+  createMemo,
+  createSignal,
+  For,
   on,
   onCleanup,
+  onMount,
   Show,
   type JSX,
 } from "solid-js";
+import ArrowUpDown from "lucide-solid/icons/arrow-up-down";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { diffOrderMode, setDiffOrderMode, type DiffOrderMode } from "../../lib/git/diffOrder";
 import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";
 import { splitFilePath } from "../../lib/git/locationDiff";
+import { placeClippedMenu } from "../../lib/interaction/placement";
+import { createPressToggle } from "../../lib/interaction/pressToggle";
+import { Button } from "../ui/Button";
 import { DiffCounts } from "../ui/DiffCounts";
 import { FileName } from "../ui/FileName";
+import { PickerList, PickerOption, PickerOptionText } from "../ui/PickerList";
+import picker from "../ui/PickerList.module.css";
+import { Popover } from "../ui/Popover";
+import { SectionAction } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
-import { Tabs, type TabItem } from "../ui/Tabs";
 import styles from "./GitView.module.css";
 
-const DIFF_ORDER_ITEMS: readonly TabItem<DiffOrderMode>[] = [
-  { id: "smart", label: "Smart" },
-  { id: "path", label: "Path" },
+const DIFF_ORDER_OPTIONS: readonly { id: DiffOrderMode; label: string; description: string }[] = [
+  { id: "smart", label: "Smart", description: "Core files first, tests and generated below" },
+  { id: "path", label: "Path", description: "Alphabetical by file path" },
 ];
 
-export function DiffOrderBar(props: { overview?: boolean }) {
-  const labelId = createUniqueId();
+function diffOrderLabel(mode: DiffOrderMode): string {
+  return DIFF_ORDER_OPTIONS.find((opt) => opt.id === mode)?.label ?? "Smart";
+}
+
+function DiffOrderPicker(props: { onSelect: (mode: DiffOrderMode) => void }) {
+  let listEl: HTMLDivElement | undefined;
+
+  onMount(() => {
+    const raf = requestAnimationFrame(() =>
+      listEl?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }),
+    );
+    onCleanup(() => cancelAnimationFrame(raf));
+  });
+
   return (
-    <div class={`${styles.orderBar} ${props.overview ? styles.orderBarOverview : ""}`}>
-      <span id={labelId} class={styles.orderLabel}>
-        Order
-      </span>
-      <Tabs
-        variant="rail"
-        items={DIFF_ORDER_ITEMS}
-        value={diffOrderMode()}
-        aria-labelledby={labelId}
-        onChange={(mode) => setDiffOrderMode(mode)}
-      />
-    </div>
+    <>
+      <div class={picker.heading}>Order files</div>
+      <PickerList
+        ref={(el) => {
+          listEl = el;
+        }}
+        label="Order files"
+      >
+        <For each={DIFF_ORDER_OPTIONS}>
+          {(opt) => (
+            <PickerOption
+              class={picker.optionTop}
+              selected={opt.id === diffOrderMode()}
+              onPick={() => props.onSelect(opt.id)}
+            >
+              <PickerOptionText label={opt.label} description={opt.description} />
+            </PickerOption>
+          )}
+        </For>
+      </PickerList>
+    </>
+  );
+}
+
+export function DiffOrderButton(props: {
+  variant: "section" | "header";
+  class?: string;
+  resetKey?: unknown;
+}) {
+  const [open, setOpen] = createSignal(false);
+  const trigger = createPressToggle(open);
+  let triggerEl: HTMLButtonElement | undefined;
+
+  createEffect(
+    on(
+      () => props.resetKey,
+      () => setOpen(false),
+      { defer: true },
+    ),
+  );
+
+  createEffect(() => {
+    if (!open()) return;
+    const trigger = triggerEl;
+    if (!trigger) return;
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && e.target.contains(trigger)) setOpen(false);
+    };
+    document.addEventListener("scroll", onScroll, true);
+    onCleanup(() => document.removeEventListener("scroll", onScroll, true));
+  });
+
+  const isSection = createMemo(() => props.variant === "section");
+  const label = createMemo(() => diffOrderLabel(diffOrderMode()));
+  const ariaLabel = createMemo(() => `Order files: ${label()}`);
+  const toggle = (e: MouseEvent) => {
+    if (trigger.closes(e)) {
+      setOpen(false);
+      return;
+    }
+    setOpen((current) => !current);
+  };
+  const pick = (mode: DiffOrderMode) => {
+    setOpen(false);
+    triggerEl?.focus({ preventScroll: true });
+    setDiffOrderMode(mode);
+  };
+  const bindTrigger = (el: HTMLButtonElement) => {
+    triggerEl = el;
+  };
+
+  return (
+    <>
+      <Show
+        when={isSection()}
+        fallback={
+          <Button
+            ref={bindTrigger}
+            icon
+            size="xs"
+            variant="ghost"
+            class={props.class}
+            aria-haspopup="listbox"
+            aria-expanded={open()}
+            aria-label={ariaLabel()}
+            data-tooltip="Order files"
+            data-tooltip-detail={label()}
+            onPointerDown={trigger.press}
+            onClick={toggle}
+          >
+            <ArrowUpDown size={15} strokeWidth={1.85} aria-hidden="true" />
+          </Button>
+        }
+      >
+        <SectionAction
+          ref={bindTrigger}
+          class={props.class}
+          aria-haspopup="listbox"
+          aria-expanded={open()}
+          aria-label={ariaLabel()}
+          data-tooltip="Order files"
+          data-tooltip-detail={label()}
+          onPointerDown={trigger.press}
+          onClick={toggle}
+        >
+          <ArrowUpDown size={15} strokeWidth={1.85} aria-hidden="true" />
+        </SectionAction>
+      </Show>
+      <Popover
+        when={open()}
+        anchor={() => triggerEl}
+        place={placeClippedMenu}
+        portal="dialog"
+        onClose={() => setOpen(false)}
+        class={styles.orderPopover}
+      >
+        {() => <DiffOrderPicker onSelect={pick} />}
+      </Popover>
+    </>
   );
 }
 

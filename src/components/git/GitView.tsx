@@ -28,7 +28,7 @@ import { GitFrame } from "./GitFrame";
 import {
   createListFocusPreserve,
   createRailReturn,
-  DiffOrderBar,
+  DiffOrderButton,
   FileRow,
   FileTitle,
   railKeyDown,
@@ -137,17 +137,28 @@ function ChangesHeader(props: GitViewProps & { state: ChangesState }) {
 
 function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   let listEl: HTMLDivElement | undefined;
+  const isMobile = createMemo(() => props.isMobile);
   const railReturn = createRailReturn(() => props.state.depth());
   const grouped = createMemo(() => props.state.ordered().grouped);
+  const showDesktopHeader = createMemo(() => !isMobile() && props.state.files().length > 1);
+  const topHeader = createMemo(() => {
+    const ordered = props.state.ordered();
+    if (ordered.grouped) {
+      const first = ordered.groups[0];
+      return { label: first.label, count: String(first.files.length) };
+    }
+    return { label: "Files", count: String(ordered.files.length) };
+  });
+  const orderResetKey = createMemo(() => props.diff.mode());
   createListFocusPreserve(() => listEl, grouped);
   revealSelected(
     () => listEl,
-    () => (props.isMobile ? null : props.state.path()),
+    () => (isMobile() ? null : props.state.path()),
     diffOrderMode,
   );
 
   const pick = (next: string) => {
-    if (props.isMobile) railReturn.remember(next);
+    if (isMobile()) railReturn.remember(next);
     props.onViewChange({ tab: "changes", path: next, sha: null });
   };
 
@@ -159,18 +170,15 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
       additions={entry().additions}
       deletions={entry().deletions}
       tag={fileChangeTag(entry())}
-      selected={!props.isMobile && entry().path === props.state.path()}
-      tabbable={props.isMobile || entry().path === props.state.path()}
-      drill={props.isMobile}
+      selected={!isMobile() && entry().path === props.state.path()}
+      tabbable={isMobile() || entry().path === props.state.path()}
+      drill={isMobile()}
       onSelect={() => pick(entry().path)}
     />
   );
 
   return (
     <Show when={props.state.files().length > 0}>
-      <Show when={props.state.files().length > 1}>
-        <DiffOrderBar />
-      </Show>
       <div
         ref={(el) => {
           listEl = el;
@@ -179,38 +187,54 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
           attachHoverGlide(el, { rows: `.${styles.row}` });
         }}
         class={styles.list}
-        role="listbox"
-        aria-label="Changed files"
-        aria-orientation="vertical"
-        onKeyDown={(e) =>
-          railKeyDown(e, e.currentTarget, { follow: !props.isMobile, drill: props.isMobile })
-        }
       >
-        <Show
-          when={props.state.ordered().grouped}
-          fallback={
-            <Keyed each={props.state.files()} by={(entry) => entry.path}>
-              {renderFile}
-            </Keyed>
-          }
-        >
-          <Keyed each={props.state.ordered().groups} by={(group) => group.id}>
-            {(group) => (
-              <div class={styles.groupList} role="group" aria-label={group().label}>
-                <SectionHeader
-                  class={`${styles.group} ${styles.fileGroup}`}
-                  aria-hidden="true"
-                  meta={String(group().files.length)}
-                >
-                  {group().label}
-                </SectionHeader>
-                <Keyed each={group().files} by={(entry) => entry.path}>
-                  {renderFile}
-                </Keyed>
-              </div>
-            )}
-          </Keyed>
+        <Show when={showDesktopHeader()}>
+          <SectionHeader
+            class={styles.fileGroup}
+            meta={topHeader().count}
+            action={<DiffOrderButton variant="section" resetKey={orderResetKey()} />}
+          >
+            {topHeader().label}
+          </SectionHeader>
         </Show>
+        <div
+          class={styles.listItems}
+          role="listbox"
+          aria-label="Changed files"
+          aria-orientation="vertical"
+          onKeyDown={(e) => {
+            if (!listEl) return;
+            railKeyDown(e, listEl, { follow: !isMobile(), drill: isMobile() });
+          }}
+        >
+          <Show
+            when={props.state.ordered().grouped}
+            fallback={
+              <Keyed each={props.state.files()} by={(entry) => entry.path}>
+                {renderFile}
+              </Keyed>
+            }
+          >
+            <Keyed each={props.state.ordered().groups} by={(group) => group.id}>
+              {(group) => (
+                <div class={styles.groupList} role="group" aria-label={group().label}>
+                  <Show when={!showDesktopHeader() || group().id !== "core"}>
+                    <SectionHeader
+                      class={`${styles.group} ${styles.fileGroup}`}
+                      aria-hidden="true"
+                      meta={String(group().files.length)}
+                    >
+                      {group().label}
+                    </SectionHeader>
+                  </Show>
+                  <Keyed each={group().files} by={(entry) => entry.path}>
+                    {renderFile}
+                  </Keyed>
+                </div>
+              )}
+            </Keyed>
+          </Show>
+        </div>
       </div>
     </Show>
   );

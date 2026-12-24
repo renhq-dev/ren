@@ -47,7 +47,12 @@ afterEach(() => {
 
 async function open(
   startMobile: boolean,
-  options: { start?: ChangesView; baseRef?: string | null; behind?: number } = {},
+  options: {
+    start?: ChangesView;
+    baseRef?: string | null;
+    behind?: number;
+    uncommitted?: readonly ReturnType<typeof fixtureFile>[];
+  } = {},
 ) {
   const baseRef = options.baseRef === undefined ? BASE_REF : options.baseRef;
   const [isMobile, setMobile] = createSignal(startMobile);
@@ -55,7 +60,7 @@ async function open(
     options.start ?? { tab: "changes", path: null, sha: null },
   );
   const diff: LocationDiffStore = fixtureDiff({
-    uncommitted: [fixtureFile("src/a.ts"), fixtureFile("src/b.ts")],
+    uncommitted: options.uncommitted ?? [fixtureFile("src/a.ts"), fixtureFile("src/b.ts")],
     branch: [fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("src/c.ts")],
     baseRef,
   });
@@ -229,17 +234,132 @@ describe("GitDialog on a phone", () => {
     expect(view()?.path).toBe("src/core.test.ts");
 
     escape();
-    const pathRadio = all('[role="radio"]').find((el) => el.textContent === "Path")!;
-    pathRadio.click();
+    const orderButton = control('[aria-label="Order files: Smart"]');
+    orderButton.click();
+    const pathOption = all('[role="listbox"][aria-label="Order files"] [role="option"]').find(
+      (el) => el.textContent?.startsWith("Path"),
+    )!;
+    pathOption.click();
     expect(orderRows()).toEqual(["AGENTS.md", "src/core.test.ts", "src/core.ts"]);
 
     control('[role="listbox"][aria-label^="Files in commit"] [data-key="AGENTS.md"]').click();
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
+    expect(document.querySelector('[role="dialog"] [aria-haspopup="listbox"]')).toBeNull();
     control('[aria-label="Next file"]').click();
     expect(view()?.path).toBe("src/core.test.ts");
     control('[aria-label="Next file"]').click();
     expect(view()?.path).toBe("src/core.ts");
   });
+
+  it("shows the order button in the phone header on multi-file Changes and Commits overview, and hides it for <= 1 file", async () => {
+    await open(true);
+    expect(control('[aria-label="Order files: Smart"]')).not.toBeNull();
+    expect(all('[aria-haspopup="listbox"]')).toHaveLength(1);
+
+    control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
+    expect(all('[aria-haspopup="listbox"]')).toHaveLength(0);
+
+    escape();
+    expect(all('[aria-haspopup="listbox"]')).toHaveLength(1);
+
+    all('[role="tab"]')[2].click();
+    expect(all('[aria-haspopup="listbox"]')).toHaveLength(0);
+
+    control(`[aria-label="Commits"] [data-key="${SOLO.sha}"]`).click();
+    expect(all('[aria-haspopup="listbox"]')).toHaveLength(0);
+
+    escape();
+    control(`[aria-label="Commits"] [data-key="${MIXED.sha}"]`).click();
+    expect(all('[aria-haspopup="listbox"]')).toHaveLength(1);
+
+    dispose?.();
+    dispose = null;
+    host.replaceChildren();
+    await open(true, { uncommitted: [fixtureFile("src/only.ts")] });
+    expect(all('[aria-haspopup="listbox"]')).toHaveLength(0);
+  });
+
+  it("closes only the open order popover on Escape without backing out or closing GitDialog", async () => {
+    const { view, onClose } = await open(true, {
+      start: { tab: "commits", sha: MIXED.sha, path: null },
+    });
+    const orderButton = control('[aria-label="Order files: Smart"]');
+    orderButton.click();
+    expect(orderButton.getAttribute("aria-expanded")).toBe("true");
+    expect(control('[role="listbox"][aria-label="Order files"]')).not.toBeNull();
+
+    escape();
+    expect(orderButton.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(orderButton);
+    expect(view()).toEqual({ tab: "commits", sha: MIXED.sha, path: null });
+    expect(onClose).not.toHaveBeenCalled();
+
+    escape();
+    expect(view()).toEqual({ tab: "commits", sha: null, path: null });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes an open order popover on Escape on desktop without closing GitDialog", async () => {
+    const { onClose } = await open(false);
+    const orderButton = control('[aria-label="Order files: Smart"]');
+    orderButton.click();
+    expect(orderButton.getAttribute("aria-expanded")).toBe("true");
+
+    escape();
+    expect(orderButton.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(orderButton);
+    expect(onClose).not.toHaveBeenCalled();
+
+    escape();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("closes an open order popover when switching tabs or crossing the mobile breakpoint", async () => {
+    const { setMobile } = await open(true);
+    const orderButton = control('[aria-label="Order files: Smart"]');
+    orderButton.click();
+    expect(orderButton.getAttribute("aria-expanded")).toBe("true");
+
+    all('[role="tab"]')[1].click();
+    expect(orderButton.getAttribute("aria-expanded")).toBe("false");
+
+    orderButton.click();
+    expect(orderButton.getAttribute("aria-expanded")).toBe("true");
+
+    setMobile(false);
+    expect(control('[aria-label="Order files: Smart"]').getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+  });
+
+  it.each([false, true])(
+    "closes the open order popover when its trigger is pressed again after option focus (phone: %s)",
+    async (mobile) => {
+      await open(mobile);
+      const orderButton = control('[aria-label="Order files: Smart"]');
+      orderButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      orderButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      expect(orderButton.getAttribute("aria-expanded")).toBe("true");
+
+      const selectedOption = control(
+        '[role="listbox"][aria-label="Order files"] [aria-selected="true"]',
+      );
+      selectedOption.focus();
+
+      orderButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      selectedOption.dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: orderButton }),
+      );
+      orderButton.focus();
+      orderButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+      expect(orderButton.getAttribute("aria-expanded")).toBe("false");
+
+      orderButton.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      orderButton.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      expect(orderButton.getAttribute("aria-expanded")).toBe("true");
+    },
+  );
 });
 
 describe("GitDialog across the phone breakpoint", () => {

@@ -37,7 +37,7 @@ import type { GitViewProps } from "./GitView";
 import {
   createListFocusPreserve,
   createRailReturn,
-  DiffOrderBar,
+  DiffOrderButton,
   FileRow,
   FileTitle,
   RailRow,
@@ -238,7 +238,7 @@ function CommitBanner(props: { commit: GitCommit }) {
   );
 }
 
-function CommitSummary(props: { commit: GitCommit }) {
+function CommitSummary(props: { commit: GitCommit; resetKey: string }) {
   const totals = createMemo(() => summarizeDiffFiles(props.commit.files));
   return (
     <div class={styles.summary}>
@@ -248,6 +248,13 @@ function CommitSummary(props: { commit: GitCommit }) {
       <div class={styles.summaryMeta}>
         <span>{`${formatFileCount(props.commit.files.length)} changed`}</span>
         <DiffCounts added={totals().additions} removed={totals().deletions} hideZero />
+        <Show when={props.commit.files.length > 1}>
+          <DiffOrderButton
+            variant="section"
+            class={styles.summaryOrder}
+            resetKey={props.resetKey}
+          />
+        </Show>
       </div>
     </div>
   );
@@ -567,6 +574,9 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
 }
 
 export function CommitsStage(props: CommitsPaneProps) {
+  const summaryResetKey = createMemo(
+    () => `${props.state.commit()?.sha ?? ""}:${props.state.overviewShown()}`,
+  );
   const fileDiff = () => (
     <FileDiff
       path={props.state.path()}
@@ -614,16 +624,16 @@ export function CommitsStage(props: CommitsPaneProps) {
               class={styles.stagePages}
             >
               <div class={styles.stagePage} hidden={!props.state.overviewShown()}>
-                <Show when={props.isMobile} fallback={<CommitSummary commit={commit()} />}>
+                <Show
+                  when={props.isMobile}
+                  fallback={<CommitSummary commit={commit()} resetKey={summaryResetKey()} />}
+                >
                   <CommitBanner commit={commit()} />
                 </Show>
                 <Show
                   when={commit().files.length > 0}
                   fallback={<MessagePane title="No files changed" />}
                 >
-                  <Show when={commit().files.length > 1}>
-                    <DiffOrderBar overview={!props.isMobile} />
-                  </Show>
                   <CommitFiles {...props} commit={commit()} />
                 </Show>
               </div>

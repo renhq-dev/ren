@@ -34,6 +34,7 @@ import { LazyBoundary } from "../ui/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
 import type { TabItem } from "../ui/Tabs";
 import { BranchPill, GitRailHeader } from "./BranchPill";
+import { DiffOrderButton } from "./gitNav";
 import { GitStepper } from "./GitStepper";
 import styles from "./GitDialog.module.css";
 
@@ -149,6 +150,13 @@ function GitPhoneHeader(props: GitWindowProps) {
       sha: selection.commit.sha,
     };
   });
+  const showOrder = createMemo(() => {
+    if (props.view.tab === "changes") return depth() === 0 && props.diff.files().length > 1;
+    return depth() === 1 && (git.selection()?.commit?.files.length ?? 0) > 1;
+  });
+  const orderResetKey = createMemo(
+    () => `${value()}:${depth()}:${git.selection()?.commit?.sha ?? ""}`,
+  );
   let headerEl: HTMLDivElement | undefined;
 
   createEffect(
@@ -179,7 +187,14 @@ function GitPhoneHeader(props: GitWindowProps) {
       closeLabel="Close Git"
       class={styles.header}
       action={
-        <Show when={stepper()}>
+        <Show
+          when={stepper()}
+          fallback={
+            <Show when={showOrder()}>
+              <DiffOrderButton variant="header" resetKey={orderResetKey()} />
+            </Show>
+          }
+        >
           {(step) => (
             <GitStepper
               index={step().index}

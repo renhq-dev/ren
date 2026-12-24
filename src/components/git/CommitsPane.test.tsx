@@ -198,10 +198,16 @@ describe("CommitsPane", () => {
     rows[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(document.activeElement).toBe(rows[1]);
 
-    const pathRadio = [...host.querySelectorAll<HTMLElement>('[role="radio"]')].find(
-      (el) => el.textContent === "Path",
-    )!;
-    pathRadio.click();
+    const orderTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')!;
+    expect(orderTrigger.getAttribute("aria-label")).toBe("Order files: Smart");
+    orderTrigger.click();
+    const pathOption = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[role="listbox"][aria-label="Order files"] [role="option"]',
+      ),
+    ].find((el) => el.textContent?.startsWith("Path"))!;
+    pathOption.click();
+    expect(orderTrigger.getAttribute("aria-label")).toBe("Order files: Path");
     expect(fileGroups()).toHaveLength(0);
     expect(fileKeys()).toEqual(["README.md", "docs/guide.md", "src/lib/one.ts"]);
 
@@ -214,9 +220,30 @@ describe("CommitsPane", () => {
     expect(view().path).toBe("src/lib/one.ts");
   });
 
-  it("hides the Order strip on a single-file commit overview on mobile", () => {
-    open([SOLO], true, { tab: "commits", sha: SOLO.sha, path: null });
+  it("closes an open commit order popover when switching commits or drilling into a file", () => {
+    open([OWN, BASE], false, { tab: "commits", sha: OWN.sha, path: null });
+    const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="listbox"]')!;
+    trigger.click();
+    expect(document.querySelector('[role="listbox"][aria-label="Order files"]')).not.toBeNull();
+
+    commitRow(BASE).click();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    trigger.click();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    overview()!.querySelector<HTMLElement>('[role="option"]')!.click();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("hides the order trigger on a single-file commit and omits it inside mobile commit overview", () => {
+    open([SOLO], false, { tab: "commits", sha: SOLO.sha, path: null });
+    expect(host.querySelector('[aria-haspopup="listbox"]')).toBeNull();
+
+    dispose?.();
+    dispose = null;
+    host.replaceChildren();
+    open([OWN], true, { tab: "commits", sha: OWN.sha, path: null });
     expect(shown(overview())).toBe(true);
-    expect(host.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(host.querySelector('[aria-haspopup="listbox"]')).toBeNull();
   });
 });
