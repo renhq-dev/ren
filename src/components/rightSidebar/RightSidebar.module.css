@@ -21,6 +21,7 @@
 }
 
 .metaRow {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--gap-row);
@@ -80,6 +81,7 @@
   color: var(--warn);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  transition: opacity var(--dur-press) ease;
 }
 
 .hostState {
@@ -93,25 +95,18 @@
   composes: srOnly from "../../styles/layout.module.css";
 }
 
-.pathTrail {
-  display: grid;
-  align-items: center;
-  justify-items: end;
-  flex-shrink: 0;
-}
-
-.pathTrail > * {
-  grid-area: 1 / 1;
-}
-
 .pathActions {
   display: flex;
   align-items: center;
   gap: var(--gap-inline);
+  flex-shrink: 0;
+  margin-left: calc(var(--gap-inline) - var(--gap-row));
+  margin-right: -7px;
 }
 
 .kindTag {
   display: none;
+  flex-shrink: 0;
   color: var(--text-muted);
   white-space: nowrap;
   pointer-events: none;
@@ -122,13 +117,28 @@
   .kindTag {
     display: block;
   }
-}
 
-@media (any-hover: hover) {
   .metaRow:hover .kindTag,
   .metaRow:focus-within .kindTag,
-  .metaRow:has([data-copied="true"]) .kindTag {
+  .metaRow:has([data-copied="true"]) .kindTag,
+  .metaRow:hover .behind,
+  .metaRow:focus-within .behind,
+  .metaRow:has([data-copied="true"]) .behind {
     opacity: 0;
+    pointer-events: none;
+  }
+
+  .metaRow:has(.copyBtn):hover .metaValWrap,
+  .metaRow:has(.copyBtn):focus-within .metaValWrap,
+  .metaRow:has([data-copied="true"]) .metaValWrap {
+    -webkit-mask-image: linear-gradient(to left, transparent 22px, #000 50px);
+    mask-image: linear-gradient(to left, transparent 22px, #000 50px);
+  }
+
+  .metaRow:has(.revealBtn):hover .metaValWrap,
+  .metaRow:has(.revealBtn):focus-within .metaValWrap {
+    -webkit-mask-image: linear-gradient(to left, transparent 52px, #000 78px);
+    mask-image: linear-gradient(to left, transparent 52px, #000 78px);
   }
 }
 
@@ -199,7 +209,6 @@
 .copyBtn {
   width: 26px;
   height: 26px;
-  margin-right: -7px;
   border-radius: var(--radius-full);
   color: var(--text-muted);
   display: inline-flex;
@@ -209,6 +218,11 @@
   transition:
     background var(--dur-press) ease,
     color var(--dur-press) ease;
+}
+
+.metaRow > .copyBtn {
+  margin-left: calc(var(--gap-inline) - var(--gap-row));
+  margin-right: -7px;
 }
 
 @media (max-width: 767px) {
@@ -227,17 +241,32 @@
   }
 }
 
-@media (any-hover: hover) {
+@media (any-hover: hover) and (min-width: 768px) {
+  .metaRow > .copyBtn,
+  .pathActions {
+    position: absolute;
+    top: 0;
+    right: calc(var(--pad-row-x) - 7px);
+    bottom: 0;
+    z-index: 1;
+    margin: auto 0;
+    pointer-events: none;
+  }
+
   .copyBtn {
     color: transparent;
+    pointer-events: none;
   }
 
   .metaRow:hover .copyBtn,
   .metaRow:focus-within .copyBtn,
   .copyBtn[data-copied="true"] {
     color: var(--text-muted);
+    pointer-events: auto;
   }
+}
 
+@media (any-hover: hover) {
   .metaRow .copyBtn:hover {
     background: var(--bg-control);
     color: var(--text-primary);

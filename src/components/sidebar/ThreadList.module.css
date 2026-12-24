@@ -175,7 +175,8 @@
 }
 
 @media (any-hover: hover) {
-  .item {
+  .item,
+  .folderBtn {
     padding-right: var(--pad-row-x);
   }
 }
@@ -262,9 +263,13 @@
 }
 
 @media (any-hover: hover) {
-  .rowWrap:not(:has(.rowActionArmed)):hover .item:not(:last-child) .titleWrap,
-  .rowWrap:not(:has(.rowActionArmed)):has(:focus-visible) .item:not(:last-child) .titleWrap,
-  .rowWrapMenuOpen:not(:has(.rowActionArmed)) .item:not(:last-child) .titleWrap {
+  .rowWrap:not(:has(.rowActionArmed)):hover .item:not(:last-child):not(:has(.hostTag)) .titleWrap,
+  .rowWrap:not(:has(.rowActionArmed)):has(:focus-visible)
+    .item:not(:last-child):not(:has(.hostTag))
+    .titleWrap,
+  .rowWrapMenuOpen:not(:has(.rowActionArmed))
+    .item:not(:last-child):not(:has(.hostTag))
+    .titleWrap {
     -webkit-mask-image: linear-gradient(to left, transparent 18px, #000 50px);
     mask-image: linear-gradient(to left, transparent 18px, #000 50px);
   }
@@ -272,7 +277,8 @@
   .rowWrap:not(:has(.rowActionArmed)):hover .item:not(:last-child) .hostTag,
   .rowWrap:not(:has(.rowActionArmed)):has(:focus-visible) .item:not(:last-child) .hostTag,
   .rowWrapMenuOpen:not(:has(.rowActionArmed)) .item:not(:last-child) .hostTag {
-    margin-right: 22px;
+    opacity: 0;
+    pointer-events: none;
   }
 
   .rowWrap:hover .hostTag,
@@ -287,6 +293,7 @@
   background: none;
   color: var(--text-muted);
   font-weight: 400;
+  transition: opacity var(--dur-press) ease;
 }
 
 .rowWrapActive .hostTag,
@@ -326,6 +333,7 @@
 @media (any-hover: hover) {
   .rowAction {
     color: transparent;
+    pointer-events: none;
   }
 
   .rowWrap .rowAction {
@@ -334,7 +342,6 @@
     right: 0;
     bottom: 0;
     margin-block: auto;
-    pointer-events: none;
   }
 
   .folderWrap .rowAction {
@@ -343,7 +350,6 @@
     right: 0;
     bottom: 0;
     margin-block: auto;
-    pointer-events: none;
   }
 
   .folderWrap .folderAdd {
@@ -361,8 +367,16 @@
 
   .folderWrap:hover .folderLabel,
   .folderWrap:has(:focus-visible) .folderLabel,
-  .rowWrapMenuOpen .folderLabel {
-    padding-right: 52px;
+  .folderWrap.rowWrapMenuOpen .folderLabel {
+    -webkit-mask-image: linear-gradient(to left, transparent 18px, #000 50px);
+    mask-image: linear-gradient(to left, transparent 18px, #000 50px);
+  }
+
+  .folderWrap:has(.folderAdd):hover .folderLabel,
+  .folderWrap:has(.folderAdd):has(:focus-visible) .folderLabel,
+  .folderWrap.rowWrapMenuOpen:has(.folderAdd) .folderLabel {
+    -webkit-mask-image: linear-gradient(to left, transparent 48px, #000 76px);
+    mask-image: linear-gradient(to left, transparent 48px, #000 76px);
   }
 
   .rowWrap:hover .rowAction,

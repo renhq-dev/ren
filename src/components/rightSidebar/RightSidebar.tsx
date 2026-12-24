@@ -105,6 +105,7 @@ type MetaIcon = (props: {
 interface MetaRowProps {
   label: string;
   icon: JSX.Element;
+  actions?: JSX.Element;
   children: JSX.Element;
 }
 
@@ -121,6 +122,7 @@ function MetaRow(props: MetaRowProps) {
         {props.icon}
       </span>
       <span class={styles.metaValWrap}>{props.children}</span>
+      {props.actions}
     </div>
   );
 }
@@ -325,6 +327,15 @@ export function RightSidebar(props: RightSidebarProps) {
   const updateBlocked = createMemo(
     () => location()?.kind === "main" && !baseRef() && location()?.isDirty === true,
   );
+  const branchCopyDetail = createMemo(() => {
+    if (copy.isCopied("branch") || behindCount() <= 0) return undefined;
+    return updateBlocked()
+      ? "Uncommitted changes block auto-update"
+      : behindTooltip(behindCount(), baseRef());
+  });
+  const branchCopyTone = createMemo(() =>
+    !copy.isCopied("branch") && behindCount() > 0 && updateBlocked() ? "warn" : undefined,
+  );
   const hasSubagents = createMemo(() => subagents().length > 0 || harnessSubagents().length > 0);
   const hasSubscribedTo = createMemo(() => threadId() !== null && subscriptions().peers.length > 0);
   const hasBackground = createMemo(
@@ -354,38 +365,29 @@ export function RightSidebar(props: RightSidebarProps) {
     }
   };
 
-  const pathActions = (target: () => string, tag?: () => string | null) => (
-    <span class={styles.pathTrail}>
-      <Show when={tag?.()}>
-        {(text) => (
-          <span class={styles.kindTag} aria-hidden="true">
-            {text()}
-          </span>
-        )}
-      </Show>
-      <span class={styles.pathActions}>
-        <Show when={canReveal()}>
-          <button
-            type="button"
-            class={`${styles.copyBtn} ${styles.revealBtn}`}
-            onClick={() => void reveal(target())}
-            aria-label="Reveal in Finder"
-            data-tooltip="Reveal in Finder"
-          >
-            <FolderOpen size={13} strokeWidth={1.85} aria-hidden="true" />
-          </button>
-        </Show>
+  const pathActions = (target: () => string) => (
+    <span class={styles.pathActions}>
+      <Show when={canReveal()}>
         <button
           type="button"
-          class={styles.copyBtn}
-          data-copied={copy.isCopied("path") ? "true" : undefined}
-          onClick={() => void copy.copy(target(), "path")}
-          aria-label={copy.isCopied("path") ? "Copied path" : "Copy path"}
-          data-tooltip={copy.isCopied("path") ? "Copied" : "Copy path"}
+          class={`${styles.copyBtn} ${styles.revealBtn}`}
+          onClick={() => void reveal(target())}
+          aria-label="Reveal in Finder"
+          data-tooltip="Reveal in Finder"
         >
-          <CopyIcon copied={copy.isCopied("path")} size={13} checkClass={styles.copyDone} />
+          <FolderOpen size={13} strokeWidth={1.85} aria-hidden="true" />
         </button>
-      </span>
+      </Show>
+      <button
+        type="button"
+        class={styles.copyBtn}
+        data-copied={copy.isCopied("path") ? "true" : undefined}
+        onClick={() => void copy.copy(target(), "path")}
+        aria-label={copy.isCopied("path") ? "Copied path" : "Copy path"}
+        data-tooltip={copy.isCopied("path") ? "Copied" : "Copy path"}
+      >
+        <CopyIcon copied={copy.isCopied("path")} size={13} checkClass={styles.copyDone} />
+      </button>
     </span>
   );
 
@@ -445,6 +447,9 @@ export function RightSidebar(props: RightSidebarProps) {
                             aria-hidden="true"
                           />
                         }
+                        actions={
+                          <Show when={rows().project.path}>{(path) => pathActions(path)}</Show>
+                        }
                       >
                         <span
                           class={styles.metaVal}
@@ -453,7 +458,6 @@ export function RightSidebar(props: RightSidebarProps) {
                         >
                           {repo().label}
                         </span>
-                        <Show when={rows().project.path}>{(path) => pathActions(path)}</Show>
                       </MetaRow>
                     }
                   >
@@ -494,6 +498,9 @@ export function RightSidebar(props: RightSidebarProps) {
                   <MetaRow
                     label={LOCATION_KIND_LABELS[location().kind]}
                     icon={<LocationKindIcon kind={location().kind} />}
+                    actions={
+                      <Show when={location().path}>{pathActions(() => location().path)}</Show>
+                    }
                   >
                     <span
                       class={styles.metaVal}
@@ -505,10 +512,11 @@ export function RightSidebar(props: RightSidebarProps) {
                     >
                       {location().label}
                     </span>
-                    <Show when={location().path}>
-                      {pathActions(
-                        () => location().path,
-                        () => location().tag,
+                    <Show when={location().tag}>
+                      {(text) => (
+                        <span class={styles.kindTag} aria-hidden="true">
+                          {text()}
+                        </span>
                       )}
                     </Show>
                   </MetaRow>
@@ -577,6 +585,24 @@ export function RightSidebar(props: RightSidebarProps) {
                     <MetaRow
                       label="Branch"
                       icon={<GitBranch size={14} strokeWidth={1.85} aria-hidden="true" />}
+                      actions={
+                        <button
+                          type="button"
+                          class={styles.copyBtn}
+                          data-copied={copy.isCopied("branch") ? "true" : undefined}
+                          onClick={() => void copy.copy(br(), "branch")}
+                          aria-label={copy.isCopied("branch") ? "Copied branch" : "Copy branch"}
+                          data-tooltip={copy.isCopied("branch") ? "Copied" : "Copy branch"}
+                          data-tooltip-detail={branchCopyDetail()}
+                          data-tooltip-tone={branchCopyTone()}
+                        >
+                          <CopyIcon
+                            copied={copy.isCopied("branch")}
+                            size={13}
+                            checkClass={styles.copyDone}
+                          />
+                        </button>
+                      }
                     >
                       <TailVal value={br()} />
                       <Show when={behindCount() > 0}>
@@ -591,20 +617,6 @@ export function RightSidebar(props: RightSidebarProps) {
                           {formatAheadBehind({ behind: behindCount() })}
                         </span>
                       </Show>
-                      <button
-                        type="button"
-                        class={styles.copyBtn}
-                        data-copied={copy.isCopied("branch") ? "true" : undefined}
-                        onClick={() => void copy.copy(br(), "branch")}
-                        aria-label={copy.isCopied("branch") ? "Copied branch" : "Copy branch"}
-                        data-tooltip={copy.isCopied("branch") ? "Copied" : "Copy branch"}
-                      >
-                        <CopyIcon
-                          copied={copy.isCopied("branch")}
-                          size={13}
-                          checkClass={styles.copyDone}
-                        />
-                      </button>
                     </MetaRow>
                   )}
                 </Show>

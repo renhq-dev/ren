@@ -642,7 +642,16 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     if (column === "projects") projectsEl = el;
     else locationsEl = el;
     attachScrollFade(el);
-    attachMenuGlide(el);
+    if (column === "places") {
+      attachMenuGlide(el, {
+        rows: `.${styles.rowWrap}, .${rows.row}:not(:disabled, [aria-disabled="true"]):not(.${styles.rowWrap} > *)`,
+        isSelected: (row) =>
+          row.classList.contains(rows.rowActive) ||
+          Boolean(row.querySelector(`.${rows.rowActive}`)),
+      });
+    } else {
+      attachMenuGlide(el);
+    }
     onCleanup(() => {
       if (column === "projects" && projectsEl === el) projectsEl = undefined;
       if (column === "places" && locationsEl === el) locationsEl = undefined;

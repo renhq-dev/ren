@@ -1613,6 +1613,53 @@ function findPillCornerShapeOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
+const HOVER_LAYOUT_SHIFT_RE =
+  /^(?:margin(?:-(?:left|right|inline(?:-start|-end)?))?|padding(?:-(?:left|right|inline(?:-start|-end)?))?|(?:min-|max-)?width)$/;
+
+function findHoverLayoutShiftOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (!r.selector.includes(":hover")) continue;
+    for (const [property, value] of r.entries) {
+      if (HOVER_LAYOUT_SHIFT_RE.test(property)) {
+        offenders.push(`${label(r)} ${property}: ${value}`);
+      }
+    }
+  }
+  return offenders;
+}
+
+function findInFlowHoverHiddenOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (r.decls.get("color") !== "transparent") continue;
+    if (r.decls.get("-webkit-text-fill-color") === "transparent") continue;
+    if (r.selector.includes(".inputLayered")) continue;
+    const contextKey = r.context.join(" | ");
+    const classes = new Set(
+      splitTopLevel(r.selector, true).flatMap((part) => subjectClasses(selectorSubject(part))),
+    );
+    const hasAbsolute =
+      r.decls.get("position") === "absolute" ||
+      rules.some(
+        (other) =>
+          other.file === r.file &&
+          other.context.join(" | ") === contextKey &&
+          other.decls.get("position") === "absolute" &&
+          splitTopLevel(other.selector, true).some((part) =>
+            subjectClasses(selectorSubject(part)).some((cls) => classes.has(cls)),
+          ),
+      );
+    if (r.decls.get("pointer-events") !== "none") {
+      offenders.push(`${label(r)} missing pointer-events: none`);
+    }
+    if (!hasAbsolute) {
+      offenders.push(`${label(r)} missing position: absolute overlay`);
+    }
+  }
+  return offenders;
+}
+
 function findBackdropAncestorWillChangeOpacityOffenders(
   rules: readonly Rule[],
   ancestorsByFile: Readonly<Record<string, ReadonlySet<string>>> = BACKDROP_ANCESTOR_CLASSES,
@@ -1894,6 +1941,54 @@ describe("design system CSS guardrails", () => {
       "synthetic/pill.module.css .badFull border-radius: var(--radius-full); corner-shape: var(--corner-shape, round)",
       "synthetic/pill.module.css .badXl border-radius: var(--radius-xl); corner-shape: superellipse(1.55)",
       "synthetic/pill.module.css .badXlMin border-radius: var(--radius-xl); corner-shape: var(--corner-shape, round)",
+    ]);
+  });
+
+  it("keeps hover-only transparent actions out of flow and bans horizontal layout shifts on :hover", () => {
+    expect(findHoverLayoutShiftOffenders(RULES)).toEqual([]);
+    expect(
+      findHoverLayoutShiftOffenders(
+        parseRules(
+          "synthetic/hoverShift.module.css",
+          `
+            @media (any-hover: hover) {
+              .row:hover .tag { margin-right: 22px; }
+              .row:hover .label { padding-right: 52px; }
+              .row:hover .main { width: 120px; }
+              .row:hover .tagOk { opacity: 0; pointer-events: none; }
+            }
+          `,
+        ),
+      ),
+    ).toEqual([
+      "synthetic/hoverShift.module.css .row:hover .tag margin-right: 22px",
+      "synthetic/hoverShift.module.css .row:hover .label padding-right: 52px",
+      "synthetic/hoverShift.module.css .row:hover .main width: 120px",
+    ]);
+
+    expect(findInFlowHoverHiddenOffenders(RULES)).toEqual([]);
+    expect(
+      findInFlowHoverHiddenOffenders(
+        parseRules(
+          "synthetic/hoverHidden.module.css",
+          `
+            @media (any-hover: hover) {
+              .inFlowBtn { color: transparent; }
+            }
+            @media (any-hover: hover) and (min-width: 768px) {
+              .noAbsBtn { color: transparent; pointer-events: none; }
+            }
+            @media (any-hover: hover) {
+              .okBtn { position: absolute; right: 3px; color: transparent; pointer-events: none; }
+            }
+            .gradientText { color: transparent; -webkit-text-fill-color: transparent; }
+          `,
+        ),
+      ),
+    ).toEqual([
+      "synthetic/hoverHidden.module.css .inFlowBtn missing pointer-events: none",
+      "synthetic/hoverHidden.module.css .inFlowBtn missing position: absolute overlay",
+      "synthetic/hoverHidden.module.css .noAbsBtn missing position: absolute overlay",
     ]);
   });
 

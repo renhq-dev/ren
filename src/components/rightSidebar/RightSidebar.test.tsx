@@ -179,11 +179,15 @@ describe("RightSidebar", () => {
     ).toBe("51 uncommitted, 57 vs main");
   });
 
-  it("splits ahead and behind between Commits and Branch, and says when changes block the update", () => {
+  it("splits ahead and behind between Commits and Branch, mirrors behind status onto Copy branch, and clears detail while copied", async () => {
     const behind = () =>
       [...section("Git")!.querySelectorAll<HTMLElement>("[data-tooltip]")].find((el) =>
         el.textContent?.endsWith("behind"),
       );
+    const copyBranch = () =>
+      section("Git")!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Copy branch"], button[aria-label="Copied branch"]',
+      )!;
     const commits = () =>
       [...section("Git")!.querySelectorAll("button")].find((el) =>
         el.textContent?.startsWith("Commits"),
@@ -198,14 +202,45 @@ describe("RightSidebar", () => {
       behind()!.dataset.tooltip,
       behind()!.dataset.tooltipDetail,
     ]).toEqual(["5 behind", "5 commits behind main", undefined]);
+    expect([
+      copyBranch().dataset.tooltip,
+      copyBranch().dataset.tooltipDetail,
+      copyBranch().dataset.tooltipTone,
+    ]).toEqual(["Copy branch", "5 commits behind main", undefined]);
+
     mount({ loc: { kind: "main", aheadCount: 0, behindCount: 1, isDirty: true }, baseRef: null });
     expect(commits().textContent).toBe("Commits");
     expect([behind()!.dataset.tooltip, behind()!.dataset.tooltipDetail]).toEqual([
       "1 commit behind",
       "Uncommitted changes block auto-update",
     ]);
+    expect([
+      copyBranch().dataset.tooltip,
+      copyBranch().dataset.tooltipDetail,
+      copyBranch().dataset.tooltipTone,
+    ]).toEqual(["Copy branch", "Uncommitted changes block auto-update", "warn"]);
+
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    try {
+      copyBranch().click();
+      await vi.waitFor(() => expect(copyBranch().dataset.copied).toBe("true"));
+      expect([
+        copyBranch().dataset.tooltip,
+        copyBranch().dataset.tooltipDetail,
+        copyBranch().dataset.tooltipTone,
+      ]).toEqual(["Copied", undefined, undefined]);
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+
     mount({ loc: { behindCount: 0 } });
     expect(behind()).toBeUndefined();
+    expect([
+      copyBranch().dataset.tooltip,
+      copyBranch().dataset.tooltipDetail,
+      copyBranch().dataset.tooltipTone,
+    ]).toEqual(["Copy branch", undefined, undefined]);
   });
 
   it("leaves context usage to the composer", () => {

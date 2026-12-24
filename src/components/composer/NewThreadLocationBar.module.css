@@ -332,9 +332,12 @@
 }
 
 .rowWrap {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
 }
 
 .rowWrap .row {
@@ -350,16 +353,43 @@
   color: var(--text-muted);
 }
 
-@media (any-hover: hover) {
+@media (any-hover: hover) and (min-width: 768px) {
   .rowWrap .rowActionQuiet {
+    position: absolute;
+    top: 0;
+    right: calc(var(--pad-row-x) - 7px);
+    bottom: 0;
+    margin-block: auto;
     color: transparent;
+    pointer-events: none;
+  }
+
+  .rowWrap:hover:where(:not([data-hover-glide] *)) > .row:not([aria-current="true"]) {
+    background: var(--bg-hover);
   }
 
   .rowWrap:hover .rowActionQuiet,
-  .rowWrap .rowActionQuiet:focus-visible {
+  .rowWrap:focus-within .rowActionQuiet {
     color: var(--text-muted);
+    pointer-events: auto;
   }
 
+  .rowWrap:has(.rowActionQuiet):hover .rowAside,
+  .rowWrap:has(.rowActionQuiet):focus-within .rowAside,
+  .rowWrap:has(.rowActionQuiet):hover .check,
+  .rowWrap:has(.rowActionQuiet):focus-within .check {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .rowWrap:has(.rowActionQuiet):not(:has(.check)):hover .rowLeft,
+  .rowWrap:has(.rowActionQuiet):not(:has(.check)):focus-within .rowLeft {
+    -webkit-mask-image: linear-gradient(to left, transparent 22px, #000 50px);
+    mask-image: linear-gradient(to left, transparent 22px, #000 50px);
+  }
+}
+
+@media (any-hover: hover) {
   .rowWrap .rowAction:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
     background: var(--bg-surface-3);
@@ -403,6 +433,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: opacity var(--dur-press) ease;
 }
 
 .rowBehind {
@@ -426,6 +457,7 @@
 .check {
   color: var(--accent);
   flex-shrink: 0;
+  transition: opacity var(--dur-press) ease;
 }
 
 @media (max-width: 767px) {

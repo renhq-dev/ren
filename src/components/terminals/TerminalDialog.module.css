@@ -105,6 +105,7 @@ button.railRowMain::after {
 
 .hostTag {
   max-width: 72px;
+  transition: opacity var(--dur-press) ease;
 }
 
 .paneHostTag {
@@ -112,14 +113,46 @@ button.railRowMain::after {
   align-self: center;
 }
 
-.railRowActive:has(.railClose:not(.railCloseArmed)) .railRowMain,
-.railRowWrap:has(:focus-visible):has(.railClose:not(.railCloseArmed)) .railRowMain {
+.switcherRow.railRowActive:has(.railClose:not(.railCloseArmed)) .railRowMain {
   padding-right: calc(28px + var(--gap-inline));
 }
 
+.railRowWrap:not(.switcherRow).railRowActive:has(.railClose:not(.railCloseArmed))
+  .railRowMain:not(:has(.hostTag))
+  .railRowText,
+.railRowWrap:not(.switcherRow):focus-within:has(.railClose:not(.railCloseArmed))
+  .railRowMain:not(:has(.hostTag))
+  .railRowText,
+.railRowWrap:not(.switcherRow):has(
+    .railClose:not(.railCloseArmed):is(:disabled, [aria-disabled="true"])
+  )
+  .railRowMain:not(:has(.hostTag))
+  .railRowText {
+  -webkit-mask-image: linear-gradient(to left, transparent 24px, #000 52px);
+  mask-image: linear-gradient(to left, transparent 24px, #000 52px);
+}
+
+.railRowWrap:not(.switcherRow).railRowActive:has(.railClose:not(.railCloseArmed)) .hostTag,
+.railRowWrap:not(.switcherRow):focus-within:has(.railClose:not(.railCloseArmed)) .hostTag,
+.railRowWrap:not(.switcherRow):has(
+    .railClose:not(.railCloseArmed):is(:disabled, [aria-disabled="true"])
+  )
+  .hostTag {
+  opacity: 0;
+  pointer-events: none;
+}
+
 @media (any-hover: hover) {
-  .railRowWrap:hover:has(.railClose:not(.railCloseArmed)) .railRowMain {
-    padding-right: calc(28px + var(--gap-inline));
+  .railRowWrap:not(.switcherRow):hover:has(.railClose:not(.railCloseArmed))
+    .railRowMain:not(:has(.hostTag))
+    .railRowText {
+    -webkit-mask-image: linear-gradient(to left, transparent 24px, #000 52px);
+    mask-image: linear-gradient(to left, transparent 24px, #000 52px);
+  }
+
+  .railRowWrap:not(.switcherRow):hover:has(.railClose:not(.railCloseArmed)) .hostTag {
+    opacity: 0;
+    pointer-events: none;
   }
 }
 
@@ -144,7 +177,7 @@ button.railRowMain::after {
 }
 
 .railRowActive .railClose:not(.railCloseArmed),
-.railRowWrap:has(:focus-visible) .railClose:not(.railCloseArmed),
+.railRowWrap:focus-within .railClose:not(.railCloseArmed),
 .railRowWrap .railClose:not(.railCloseArmed):focus-visible,
 .railRowWrap .railClose:not(.railCloseArmed):is(:disabled, [aria-disabled="true"]) {
   color: var(--text-muted);
