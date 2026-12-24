@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal } from "solid-js";
+import { batch, createEffect, createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
   baseName,
@@ -314,6 +314,70 @@ describe("createCheckoutStatusStore & scrollRowIntoView", () => {
       expect([store.resolved(), store.status()]).toEqual([false, null]);
       await flush();
       expect([store.resolved(), store.status()]).toEqual([true, null]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("reuses cached status across null -> currentBranch without refetching, but refetches on branch switch or epoch bump", async () => {
+    let branchName = "one";
+    const getCheckoutStatus = vi.fn(async (cwd: string) => {
+      return { cwd, isGit: true, currentBranch: branchName } as Awaited<
+        ReturnType<GitHistoryClient["getCheckoutStatus"]>
+      >;
+    });
+    const { store, setBranch, setEpoch, dispose } = createRoot((dispose) => {
+      const [branch, setBranch] = createSignal<string | null>(null);
+      const [epoch, setEpoch] = createSignal(1);
+      return {
+        store: createCheckoutStatusStore({
+          client: () => ({ getCheckoutStatus }),
+          clientEpoch: epoch,
+          connState: () => "connected",
+          cwd: () => "/repo/a",
+          branch,
+          enabled: () => true,
+        }),
+        setBranch,
+        setEpoch,
+        dispose,
+      };
+    });
+    try {
+      await flush();
+      expect([
+        store.resolved(),
+        store.status()?.currentBranch,
+        getCheckoutStatus.mock.calls.length,
+      ]).toEqual([true, "one", 1]);
+
+      setBranch("one");
+      expect([
+        store.resolved(),
+        store.status()?.currentBranch,
+        getCheckoutStatus.mock.calls.length,
+      ]).toEqual([true, "one", 1]);
+
+      branchName = "two";
+      setBranch("two");
+      expect(store.resolved()).toBe(false);
+      await flush();
+      expect([
+        store.resolved(),
+        store.status()?.currentBranch,
+        getCheckoutStatus.mock.calls.length,
+      ]).toEqual([true, "two", 2]);
+
+      setBranch(null);
+      await flush();
+      expect(getCheckoutStatus.mock.calls.length).toBe(3);
+
+      batch(() => {
+        setEpoch(2);
+        setBranch("two");
+      });
+      await flush();
+      expect(getCheckoutStatus.mock.calls.length).toBe(4);
     } finally {
       dispose();
     }

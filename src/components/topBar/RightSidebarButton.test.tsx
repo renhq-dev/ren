@@ -97,7 +97,14 @@ const mount = (
       <RightSidebarButton
         layout={{ barPopover: () => ((extra.open ?? true) ? "rightSidebar" : null) } as ShellLayout}
         thread={null}
-        details={{ host: () => null, remote: () => remote, draft: () => draft, view, activity }}
+        details={{
+          host: () => null,
+          remote: () => remote,
+          draft: () => draft,
+          draftTarget: () => null,
+          view,
+          activity,
+        }}
         held={false}
         sameWorktreeThreads={[]}
         docked={extra.docked}

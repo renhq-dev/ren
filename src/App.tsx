@@ -674,8 +674,14 @@ export default function App() {
   });
   const sameWorktreeThreads = createMemo<SidebarNode[]>(() => {
     const thread = presentedThread();
-    if (!thread) return [];
     const map = navigation.sidebarNodeMap();
+    if (!thread) {
+      return selectSameWorktreeThreads(
+        new Set(),
+        details.draft()?.locationRecord ?? null,
+        map.values(),
+      );
+    }
     const excluded = new Set<string>([thread.id, ...getSidebarAncestorIds(map, thread.id)]);
     return selectSameWorktreeThreads(excluded, presentedLocation(), map.values());
   });

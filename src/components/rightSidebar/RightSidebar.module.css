@@ -77,7 +77,7 @@
 
 .behind {
   flex-shrink: 0;
-  color: var(--warn);
+  color: var(--text-muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   transition: opacity var(--dur-press) var(--ease-out);
@@ -298,57 +298,6 @@
   z-index: -1;
 }
 
-.changesRow {
-  display: grid;
-  grid-template-columns: var(--sidebar-icon-slot) minmax(0, 1fr);
-  column-gap: var(--gap-row);
-  row-gap: var(--gap-list);
-  align-content: center;
-  align-items: start;
-}
-
-.changesIcon {
-  composes: firstLineIcon from "../../styles/layout.module.css";
-  grid-column: 1;
-  grid-row: 1;
-  color: var(--text-muted);
-}
-
-.changesTop {
-  grid-column: 2;
-  grid-row: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.changesLabel {
-  flex-shrink: 0;
-}
-
-.changesSubline {
-  grid-column: 2;
-  grid-row: 2;
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.changesSecondary {
-  margin-left: auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: right;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .bgCard {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -481,8 +430,7 @@
     color: var(--text-primary);
   }
 
-  .navRow:hover:not(:disabled, [aria-disabled="true"]) .gitMeta,
-  .navRow:hover:not(:disabled, [aria-disabled="true"]) .changesSecondary {
+  .navRow:hover:not(:disabled, [aria-disabled="true"]) .gitMeta {
     color: var(--text-muted-raised);
   }
 
@@ -499,8 +447,7 @@
   transition-duration: var(--dur-press-in);
 }
 
-.navRow:active:not(:disabled, [aria-disabled="true"]) .gitMeta,
-.navRow:active:not(:disabled, [aria-disabled="true"]) .changesSecondary {
+.navRow:active:not(:disabled, [aria-disabled="true"]) .gitMeta {
   color: var(--text-secondary);
 }
 
@@ -521,10 +468,6 @@
   .metaRow,
   .navRow {
     min-height: 44px;
-  }
-
-  .changesRow {
-    padding-block: var(--space-2);
   }
 
   .revealBtn {

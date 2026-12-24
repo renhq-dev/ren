@@ -147,34 +147,66 @@ export function createCheckoutStatusStore(options: {
   enabled: Accessor<boolean>;
 }) {
   const [results, setResults] = createSignal<ReadonlyMap<string, CheckoutStatus | null>>(new Map());
+  let resolvedNullBranch: {
+    epoch: number;
+    hostId: string | null;
+    cwd: string;
+    branch: string;
+  } | null = null;
   const keyOf = (hostId: string | null, cwd: string, branch: string | null) =>
     `${hostId ?? ""}\0${cwd}\0${branch ?? ""}`;
-  const record = (key: string, status: CheckoutStatus | null) =>
+  const record = (keys: readonly string[], status: CheckoutStatus | null) =>
     setResults((prev) => {
       const next = new Map(prev);
-      next.delete(key);
-      next.set(key, status);
-      if (next.size > MAX_CACHED_STATUSES) next.delete(next.keys().next().value!);
+      for (const key of keys) {
+        next.delete(key);
+        next.set(key, status);
+      }
+      while (next.size > MAX_CACHED_STATUSES) next.delete(next.keys().next().value!);
       return next;
     });
 
   createEffect(() => {
-    void options.clientEpoch();
+    const epoch = options.clientEpoch();
     const client = options.client();
     const cwd = options.cwd();
     const hostId = options.hostId?.() ?? null;
-    if (!client || !cwd || !options.enabled() || options.connState() !== "connected") return;
-    const key = keyOf(hostId, cwd, options.branch());
+    if (!client || !cwd || !options.enabled() || options.connState() !== "connected") {
+      resolvedNullBranch = null;
+      return;
+    }
+    const branch = options.branch();
+    const key = keyOf(hostId, cwd, branch);
+    if (
+      branch !== null &&
+      resolvedNullBranch &&
+      resolvedNullBranch.epoch === epoch &&
+      resolvedNullBranch.hostId === hostId &&
+      resolvedNullBranch.cwd === cwd &&
+      resolvedNullBranch.branch === branch &&
+      untrack(results).has(key)
+    ) {
+      resolvedNullBranch = null;
+      return;
+    }
+    resolvedNullBranch = null;
     let active = true;
     onCleanup(() => {
       active = false;
     });
     client.getCheckoutStatus(cwd).then(
       (status) => {
-        if (active) record(key, status);
+        if (!active) return;
+        const currentBranch = branch === null && status.currentBranch ? status.currentBranch : null;
+        if (currentBranch) {
+          resolvedNullBranch = { epoch, hostId, cwd, branch: currentBranch };
+          record([key, keyOf(hostId, cwd, currentBranch)], status);
+        } else {
+          record([key], status);
+        }
       },
       () => {
-        if (active && !untrack(results).has(key)) record(key, null);
+        if (active && !untrack(results).has(key)) record([key], null);
       },
     );
   });

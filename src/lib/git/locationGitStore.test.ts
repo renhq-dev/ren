@@ -250,8 +250,16 @@ describe("locationGitStore & detailsView contract", () => {
 
   function setupGit({ dirty, ...opts }: { baseBranch?: string; dirty?: boolean } = {}) {
     const [newThreadOpen, setDraftOpen] = createSignal(false);
+    const [composerDraft, setComposerDraft] = createSignal<{
+      provider: string | null;
+      modelId: string | null;
+    } | null>({ provider: "claude", modelId: "claude-opus-4-1" });
     const [pendings, setPendings] = createSignal<
-      { threadId: string; phase: "worktree" | "failed"; input: { details: unknown } }[]
+      {
+        threadId: string;
+        phase: "worktree" | "failed";
+        input: { details: unknown; harnessId?: string; modelId?: string };
+      }[]
     >([]);
     const [selected, setSelected] = createSignal<string | null>(null);
     const [ready, setReady] = createSignal<RenAgent | null>(null);
@@ -299,6 +307,7 @@ describe("locationGitStore & detailsView contract", () => {
         location: () => (newThreadOpen() ? ({ path: "/repo" } as never) : null),
         catalog: () => ({}) as never,
         worktreeOptions: () => null,
+        composerDraft: (() => (newThreadOpen() ? composerDraft() : null)) as never,
       },
       readyThread: ready,
       readyThreadId: () => ready()?.id,
@@ -326,6 +335,7 @@ describe("locationGitStore & detailsView contract", () => {
       statuses,
       diffs,
       setDraftOpen,
+      setComposerDraft,
       setPendings,
       setSelected,
       setReady,
@@ -342,15 +352,13 @@ describe("locationGitStore & detailsView contract", () => {
         setupGit();
       setDraftOpen(true);
       const sent = git.draft();
-      expect([git.remote(), git.host()?.hostId, git.location()?.rawCwd]).toEqual([
-        true,
-        "srv_gpu",
-        "/repo",
-      ]);
+      expect([git.remote(), git.host()?.hostId, git.location()?.rawCwd, git.draftTarget()]).toEqual(
+        [true, "srv_gpu", "/repo", { provider: "claude", model: "claude-opus-4-1" }],
+      );
       const pending = {
         threadId: "srv_gpu:a",
         phase: "worktree" as const,
-        input: { details: sent },
+        input: { details: sent, harnessId: "codex", modelId: "gpt-5" },
       };
       const showPending = () =>
         batch(() => {
@@ -360,14 +368,19 @@ describe("locationGitStore & detailsView contract", () => {
           setReady(null);
         });
       showPending();
-      expect([git.draft() === sent, git.location()?.rawCwd, git.remote()]).toEqual([
-        true,
-        "/repo",
-        true,
-      ]);
+      expect([
+        git.draft() === sent,
+        git.location()?.rawCwd,
+        git.remote(),
+        git.draftTarget(),
+      ]).toEqual([true, "/repo", true, { provider: "codex", model: "gpt-5" }]);
 
       open("other", "/other");
-      expect([git.draft(), git.location()?.rawCwd]).toEqual([null, "/other"]);
+      expect([git.draft(), git.draftTarget(), git.location()?.rawCwd]).toEqual([
+        null,
+        null,
+        "/other",
+      ]);
       showPending();
       expect([git.draft() === sent, git.location()?.rawCwd, git.host()?.hostId]).toEqual([
         true,
@@ -378,7 +391,7 @@ describe("locationGitStore & detailsView contract", () => {
       setMultiHost(false);
       expect([git.host(), git.remote()]).toEqual([null, true]);
       setPendings([{ ...pending, phase: "failed" }]);
-      expect(git.draft()).toBeNull();
+      expect([git.draft(), git.draftTarget()]).toEqual([null, null]);
     }));
 
   it("holds the settled changes line while a new branch's base resolves, and never across worktrees", async () => {

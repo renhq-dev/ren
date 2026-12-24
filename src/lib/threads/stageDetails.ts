@@ -17,7 +17,10 @@ interface StageDetailsOptions {
   stage: Pick<StageSwitch, "createHeld">;
   thread: Accessor<RenAgent | null>;
   shown: Accessor<boolean>;
-  locationGit: Pick<LocationGitStore, "location" | "locationDiff" | "draft" | "host" | "remote">;
+  locationGit: Pick<
+    LocationGitStore,
+    "location" | "locationDiff" | "draft" | "draftTarget" | "host" | "remote"
+  >;
   activity: ThreadActivityStore;
   relations: ThreadRelations;
   instructions: Pick<InstructionsStore, "status" | "file" | "applied" | "loadApplied">;
@@ -87,6 +90,7 @@ export function createStageDetails(options: StageDetailsOptions) {
       host: createHeld(locationGit.host),
       remote: createHeld(locationGit.remote),
       draft: createHeld(locationGit.draft),
+      draftTarget: createHeld(locationGit.draftTarget),
     },
   };
 }

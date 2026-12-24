@@ -29,6 +29,7 @@ import {
   formatGitCount,
   resolveRepoRow,
   type ChangesLine,
+  type DraftTarget,
   type RightSidebarView,
 } from "../../lib/git/locationGitStore";
 import type { DraftWorktreeBase } from "../../lib/threads/newThreadSidebar";
@@ -67,7 +68,6 @@ import { LocationKindIcon } from "../ui/LocationKindIcon";
 import { GitHubMark, GitLabMark } from "./RepoHostMark";
 import { SectionHeader } from "../ui/SectionHeader";
 import { ErrorBanner } from "../ui/States";
-import { Spinner } from "../ui/Spinner";
 import {
   ACTIVITY_ROW_SELECTOR,
   BackgroundRows,
@@ -86,8 +86,7 @@ interface RightSidebarProps {
   activity: ThreadActivityStore;
   sameWorktreeThreads: readonly SidebarNode[];
   worktreeBase?: DraftWorktreeBase | null;
-  pendingBranch?: string | null;
-  creating?: boolean;
+  draftTarget?: DraftTarget | null;
   docked?: boolean;
   held?: boolean;
   class: string;
@@ -156,6 +155,8 @@ interface NavRowProps {
 
 function NavRow(props: NavRowProps) {
   const onClick = createMemo(() => props.onClick);
+  const metaText = createMemo(() => props.metaText || undefined);
+  const metaOverflow = createMemo(() => (props.metaText ? "true" : undefined));
   return (
     <BaseButton
       class={styles.navRow}
@@ -180,8 +181,8 @@ function NavRow(props: NavRowProps) {
           <span class={styles.gitMeta}>
             <span
               class={styles.gitMetaText}
-              data-tooltip={props.metaText || undefined}
-              data-tooltip-overflow="true"
+              data-tooltip={metaText()}
+              data-tooltip-overflow={metaOverflow()}
             >
               {props.meta}
             </span>
@@ -194,40 +195,21 @@ function NavRow(props: NavRowProps) {
   );
 }
 
-interface ChangesRowDisplay {
-  primary: string;
-  secondary?: string;
-  additions: number;
-  deletions: number;
-  hasSubline: boolean;
-}
-
-function resolveChangesDisplay(line: ChangesLine): ChangesRowDisplay | null {
-  if (line.kind === "files") {
-    return {
-      primary: formatFileCount(line.files),
-      additions: line.additions,
-      deletions: line.deletions,
-      hasSubline: line.additions > 0 || line.deletions > 0,
-    };
-  }
-  if (line.kind === "summary") {
-    return {
-      primary: line.text,
-      secondary: line.secondary,
-      additions: line.additions,
-      deletions: line.deletions,
-      hasSubline: line.additions > 0 || line.deletions > 0 || Boolean(line.secondary),
-    };
-  }
-  return null;
-}
-
-function changesTooltip(line: ChangesLine, baseRef: string | null): string {
-  if (line.kind === "summary" && line.secondary) return `${line.text}, ${line.secondary}`;
+function changesTooltip(baseRef: string | null): string {
   return baseRef
     ? `Uncommitted and branch changes vs ${baseName(baseRef)}`
     : "Changes since the last commit";
+}
+
+function changesTooltipDetail(line: ChangesLine): string | undefined {
+  if (line.kind === "files") {
+    return line.additions > 0 || line.deletions > 0 ? formatFileCount(line.files) : undefined;
+  }
+  if (line.kind === "summary") {
+    if (line.secondary) return `${line.text}, ${line.secondary}`;
+    return line.additions > 0 || line.deletions > 0 ? line.text : undefined;
+  }
+  return undefined;
 }
 
 function behindTooltip(count: number, baseRef: string | null): string {
@@ -241,83 +223,6 @@ function firstLine(text: string | undefined): string | undefined {
     .find((entry) => entry.trim())
     ?.trim();
   return line ? truncateText(line, 120) : undefined;
-}
-
-interface ChangesRowProps {
-  line: ChangesLine;
-  tooltip: string;
-  disabled?: boolean;
-  onClick: () => void;
-}
-
-function ChangesRow(props: ChangesRowProps) {
-  const onClick = createMemo(() => props.onClick);
-  const display = createMemo(() => resolveChangesDisplay(props.line));
-  const subline = createMemo(() => {
-    const shown = display();
-    return shown?.hasSubline ? shown : null;
-  });
-  const isLoading = createMemo(() => props.line.kind === "loading");
-  const secondaryText = createMemo(() => subline()?.secondary ?? null);
-  return (
-    <BaseButton
-      class={`${styles.navRow} ${styles.changesRow}`}
-      disabled={props.disabled}
-      data-tooltip={props.tooltip}
-      onClick={() => onClick()()}
-    >
-      <span class={styles.changesIcon} aria-hidden="true">
-        <GitCompareArrows size={14} strokeWidth={1.85} />
-      </span>
-      <span class={styles.changesTop}>
-        <span class={styles.changesLabel}>Changes</span>
-        <span class={styles.gitMeta}>
-          <Show
-            when={display()}
-            fallback={
-              <Show when={isLoading()}>
-                <Spinner fade size={12} label="Loading changes" />
-              </Show>
-            }
-          >
-            {(shown) => (
-              <span
-                class={styles.gitMetaText}
-                data-tooltip={shown().primary}
-                data-tooltip-overflow="true"
-              >
-                {shown().primary}
-              </span>
-            )}
-          </Show>
-        </span>
-      </span>
-      <Show when={subline()}>
-        {(shown) => (
-          <span class={styles.changesSubline}>
-            <DiffCounts
-              added={shown().additions}
-              removed={shown().deletions}
-              hideZero
-              format={formatGitCount}
-              class={styles.diffGroup}
-            />
-            <Show when={secondaryText()}>
-              {(secondary) => (
-                <span
-                  class={styles.changesSecondary}
-                  data-tooltip={secondary()}
-                  data-tooltip-overflow="true"
-                >
-                  {secondary()}
-                </span>
-              )}
-            </Show>
-          </span>
-        )}
-      </Show>
-    </BaseButton>
-  );
 }
 
 export function RightSidebar(props: RightSidebarProps) {
@@ -344,8 +249,29 @@ export function RightSidebar(props: RightSidebarProps) {
   const hasCwd = createMemo(() => Boolean(location()?.rawCwd.trim()));
   const gitDisabled = createMemo(() => !hasCwd());
   const changesLine = createMemo<ChangesLine>(() => (hasCwd() ? changes() : { kind: "clean" }));
-  const changesRowTooltip = createMemo(() => changesTooltip(changesLine(), baseRef()));
-  const siblings = createMemo(() => (props.thread ? props.sameWorktreeThreads : []));
+  const changesCounts = createMemo(() => {
+    const line = changesLine();
+    if (
+      (line.kind === "files" || line.kind === "summary") &&
+      (line.additions > 0 || line.deletions > 0)
+    ) {
+      return { additions: line.additions, deletions: line.deletions };
+    }
+    return null;
+  });
+  const changesMetaText = createMemo(() => {
+    const line = changesLine();
+    if (line.kind === "files" && line.additions === 0 && line.deletions === 0) {
+      return formatFileCount(line.files);
+    }
+    if (line.kind === "summary" && line.additions === 0 && line.deletions === 0) {
+      return line.text;
+    }
+    return undefined;
+  });
+  const changesRowTooltip = createMemo(() => changesTooltip(baseRef()));
+  const changesRowTooltipDetail = createMemo(() => changesTooltipDetail(changesLine()));
+  const siblings = createMemo(() => props.sameWorktreeThreads);
   const subagents = createMemo(() => (props.thread ? props.activity.subagents() : []));
   const harnessSubagents = createMemo(() =>
     props.thread ? props.activity.runningHarnessSubagents() : [],
@@ -353,14 +279,22 @@ export function RightSidebar(props: RightSidebarProps) {
   const subscriptions = createMemo(() => props.activity.subscriptions());
   const instructionRows = createMemo(() => {
     const thread = props.thread;
-    if (!thread || !instructions || instructions.status() !== "ready") return [];
-    if (props.remote || (props.host && !props.host.isPrimary) || isRemoteHostKey(thread.id))
+    const target = thread
+      ? { provider: thread.provider, model: thread.model ?? null }
+      : (props.draftTarget ?? null);
+    if (!target || !instructions || instructions.status() !== "ready") return [];
+    if (
+      props.remote ||
+      (props.host && !props.host.isPrimary) ||
+      (thread && isRemoteHostKey(thread.id))
+    ) {
       return [];
+    }
     const file = instructions.file();
-    const applied = instructions.applied(thread.id);
+    const applied = thread ? instructions.applied(thread.id) : undefined;
     const layers = instructionsLayerStates(
       file,
-      { provider: thread.provider, model: thread.model ?? null },
+      target,
       applied ?? null,
       primaryHarnessCatalog.getCached(),
     );
@@ -395,7 +329,7 @@ export function RightSidebar(props: RightSidebarProps) {
     return props.remote ? undefined : "";
   });
   const hostNowMs = createOfflineRetryClock(hostInfo);
-  const branch = () => location()?.branch ?? null;
+  const branch = createMemo(() => location()?.branch ?? null);
   const aheadText = createMemo(
     () => formatAheadBehind({ ahead: location()?.aheadCount }) || undefined,
   );
@@ -403,6 +337,10 @@ export function RightSidebar(props: RightSidebarProps) {
   const updateBlocked = createMemo(
     () => location()?.kind === "main" && !baseRef() && location()?.isDirty === true,
   );
+  const behindDetail = createMemo(() =>
+    updateBlocked() ? "Uncommitted changes block auto-update" : undefined,
+  );
+  const behindTone = createMemo(() => (updateBlocked() ? "warn" : undefined));
   const branchCopyDetail = createMemo(() => {
     if (copy.isCopied("branch") || behindCount() <= 0) return undefined;
     return updateBlocked()
@@ -418,6 +356,9 @@ export function RightSidebar(props: RightSidebarProps) {
     () => bgItems().length > 0 || Boolean(stopError()) || prRows().length > 0,
   );
   const onOpenSubagent = createMemo(() => props.onOpenSubagent);
+  const onOpenGit = createMemo(() => props.onOpenGit);
+  const onOpenFiles = createMemo(() => props.onOpenFiles);
+  const view = createMemo(() => props.view);
 
   createEffect(
     on(
@@ -485,6 +426,8 @@ export function RightSidebar(props: RightSidebarProps) {
       <Show when={location()}>
         {(info) => {
           const rows = createMemo(() => describeLocationRows(info()));
+          const showFiles = createMemo(() => Boolean(info().rawCwd.trim() || props.worktreeBase));
+          const filesDisabled = createMemo(() => !info().rawCwd.trim());
           return (
             <section class={styles.section} aria-label="Location">
               <SectionHeader>Location</SectionHeader>
@@ -598,11 +541,11 @@ export function RightSidebar(props: RightSidebarProps) {
                   </MetaRow>
                 )}
               </Show>
-              <Show when={!props.worktreeBase && (info().rawCwd.trim() || props.creating)}>
+              <Show when={showFiles()}>
                 <NavRow
                   icon={Folder}
                   label="Files"
-                  disabled={!info().rawCwd.trim()}
+                  disabled={filesDisabled()}
                   trailing={
                     <ChevronRight
                       size={13}
@@ -613,7 +556,7 @@ export function RightSidebar(props: RightSidebarProps) {
                   }
                   onClick={() => {
                     const path = info().rawCwd.trim();
-                    if (path) props.onOpenFiles(path);
+                    if (path) onOpenFiles()(path);
                   }}
                 />
               </Show>
@@ -631,98 +574,101 @@ export function RightSidebar(props: RightSidebarProps) {
         <section class={styles.section} aria-label="Git">
           <SectionHeader>Git</SectionHeader>
           <Show
-            when={props.worktreeBase}
+            when={branch()}
             fallback={
-              <>
-                <Show
-                  when={branch()}
-                  fallback={
-                    <Show when={props.pendingBranch}>
-                      {(pending) => (
-                        <MetaRow
-                          label="Branch"
-                          icon={<GitBranch size={14} strokeWidth={1.85} aria-hidden="true" />}
-                        >
-                          <TailVal value={pending()} />
-                        </MetaRow>
-                      )}
-                    </Show>
-                  }
-                >
-                  {(br) => (
+              <Show when={props.worktreeBase}>
+                {(base) => {
+                  const baseIcon = createMemo(() =>
+                    base().label === "Pull request" ? GitPullRequest : GitBranch,
+                  );
+                  return (
                     <MetaRow
-                      label="Branch"
-                      icon={<GitBranch size={14} strokeWidth={1.85} aria-hidden="true" />}
-                      actions={
-                        <CopyButton
-                          text={br()}
-                          label="Copy branch"
-                          copiedLabel="Copied branch"
-                          reveal="hover"
-                          feedback={copy}
-                          copyKey="branch"
-                          class={styles.copyBtn}
-                          data-tooltip-detail={branchCopyDetail()}
-                          data-tooltip-tone={branchCopyTone()}
+                      label={base().label}
+                      icon={
+                        <Dynamic
+                          component={baseIcon()}
+                          size={14}
+                          strokeWidth={1.85}
+                          aria-hidden="true"
                         />
                       }
                     >
-                      <TailVal value={br()} />
-                      <Show when={behindCount() > 0}>
-                        <span
-                          class={styles.behind}
-                          data-tooltip={behindTooltip(behindCount(), baseRef())}
-                          data-tooltip-detail={
-                            updateBlocked() ? "Uncommitted changes block auto-update" : undefined
-                          }
-                          data-tooltip-tone={updateBlocked() ? "warn" : undefined}
-                        >
-                          {formatAheadBehind({ behind: behindCount() })}
-                        </span>
-                      </Show>
+                      <TailVal value={base().value} />
                     </MetaRow>
-                  )}
-                </Show>
-                <ChangesRow
-                  line={changesLine()}
-                  tooltip={changesRowTooltip()}
-                  disabled={gitDisabled()}
-                  onClick={() => props.onOpenGit("changes")}
-                />
-                <NavRow
-                  icon={GitCommitHorizontal}
-                  label="Commits"
-                  tooltip="Commits on this branch"
-                  meta={aheadText()}
-                  metaText={aheadText()}
-                  disabled={gitDisabled()}
-                  onClick={() => props.onOpenGit("commits")}
-                />
-                <ErrorBanner
-                  class={styles.notice}
-                  message={props.view.error()}
-                  action="Retry"
-                  onAction={() => props.view.retry()}
-                />
-              </>
+                  );
+                }}
+              </Show>
             }
           >
-            {(base) => (
+            {(br) => (
               <MetaRow
-                label={base().label}
-                icon={
-                  <Dynamic
-                    component={base().label === "Pull request" ? GitPullRequest : GitBranch}
-                    size={14}
-                    strokeWidth={1.85}
-                    aria-hidden="true"
+                label="Branch"
+                icon={<GitBranch size={14} strokeWidth={1.85} aria-hidden="true" />}
+                actions={
+                  <CopyButton
+                    text={br()}
+                    label="Copy branch"
+                    copiedLabel="Copied branch"
+                    reveal="hover"
+                    feedback={copy}
+                    copyKey="branch"
+                    class={styles.copyBtn}
+                    data-tooltip-detail={branchCopyDetail()}
+                    data-tooltip-tone={branchCopyTone()}
                   />
                 }
               >
-                <TailVal value={base().value} />
+                <TailVal value={br()} />
+                <Show when={behindCount() > 0}>
+                  <span
+                    class={styles.behind}
+                    data-tooltip={behindTooltip(behindCount(), baseRef())}
+                    data-tooltip-detail={behindDetail()}
+                    data-tooltip-tone={behindTone()}
+                  >
+                    {formatAheadBehind({ behind: behindCount() })}
+                  </span>
+                </Show>
               </MetaRow>
             )}
           </Show>
+          <NavRow
+            icon={GitCompareArrows}
+            label="Changes"
+            tooltip={changesRowTooltip()}
+            tooltipDetail={changesRowTooltipDetail()}
+            meta={
+              <Show when={changesCounts()} fallback={changesMetaText()}>
+                {(counts) => (
+                  <DiffCounts
+                    added={counts().additions}
+                    removed={counts().deletions}
+                    hideZero
+                    format={formatGitCount}
+                    class={styles.diffGroup}
+                  />
+                )}
+              </Show>
+            }
+            metaText={changesMetaText()}
+            disabled={gitDisabled()}
+            onClick={() => onOpenGit()("changes")}
+          />
+          <NavRow
+            icon={GitCommitHorizontal}
+            label="Commits"
+            tooltip="Commits on this branch"
+            meta={aheadText()}
+            metaText={aheadText()}
+            disabled={gitDisabled()}
+            onClick={() => onOpenGit()("commits")}
+          />
+          <ErrorBanner
+            class={styles.notice}
+            message={view().error()}
+            action="Retry"
+            onAction={() => view().retry()}
+          />
         </section>
       </Show>
 

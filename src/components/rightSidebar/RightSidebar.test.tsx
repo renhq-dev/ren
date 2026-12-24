@@ -5,7 +5,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostInfo } from "../../lib/daemon/hostRef";
 import { readTooltipContent } from "../../lib/interaction/tooltip";
-import type { ChangesLine, RightSidebarView } from "../../lib/git/locationGitStore";
+import type { ChangesLine, DraftTarget, RightSidebarView } from "../../lib/git/locationGitStore";
 import {
   createInstructionsStore,
   InstructionsContext,
@@ -13,11 +13,13 @@ import {
 } from "../../lib/settings/instructionsStore";
 import type { ThreadLocationInfo } from "../../lib/locations/location";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import type { DraftWorktreeBase } from "../../lib/threads/newThreadSidebar";
+import type { DraftDetails, DraftWorktreeBase } from "../../lib/threads/newThreadSidebar";
+import type { StageDetails } from "../../lib/threads/stageDetails";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { isDisabled } from "../../lib/interaction/disabled";
 import { ACTIVITY_ROW_SELECTOR } from "./ActivityRows";
 import { RightSidebar } from "./RightSidebar";
+import { RightSidebarContent } from "./RightSidebarPanel";
 
 const thread = {
   id: "t1",
@@ -84,7 +86,7 @@ afterEach(() => {
 
 function mount(
   opts: {
-    thread?: () => RenAgent;
+    thread?: () => RenAgent | null;
     loc?: Partial<ThreadLocationInfo> | (() => Partial<ThreadLocationInfo>);
     changes?: () => ChangesLine;
     baseRef?: string | null;
@@ -93,9 +95,9 @@ function mount(
     activity?: Partial<ThreadActivityStore>;
     instructions?: InstructionsStore;
     error?: () => string | null;
-    worktreeBase?: DraftWorktreeBase;
-    pendingBranch?: string | null;
-    creating?: boolean;
+    sameWorktreeThreads?: readonly SidebarNode[];
+    worktreeBase?: DraftWorktreeBase | null;
+    draftTarget?: DraftTarget | null;
     onAct?: (action: string) => void;
   } = {},
 ) {
@@ -110,39 +112,30 @@ function mount(
   } as unknown as RightSidebarView;
   const activity = { ...baseActivity, ...opts.activity };
   const current = opts.thread ?? (() => thread);
+  const sidebar = () => (
+    <RightSidebar
+      class=""
+      thread={current()}
+      remote={opts.remote}
+      host={opts.hostInfo}
+      view={view}
+      activity={activity}
+      sameWorktreeThreads={opts.sameWorktreeThreads ?? []}
+      worktreeBase={opts.worktreeBase}
+      draftTarget={opts.draftTarget}
+      onOpenSubagent={(id) => opts.onAct?.(id)}
+      onOpenGit={(tab) => opts.onAct?.(tab)}
+      onOpenFiles={(path) => opts.onAct?.(path)}
+    />
+  );
   dispose = render(
     () =>
       opts.instructions ? (
         <InstructionsContext.Provider value={opts.instructions}>
-          <RightSidebar
-            class=""
-            thread={current()}
-            remote={opts.remote}
-            host={opts.hostInfo}
-            view={view}
-            activity={activity}
-            sameWorktreeThreads={[]}
-            onOpenSubagent={(id) => opts.onAct?.(id)}
-            onOpenGit={(tab) => opts.onAct?.(tab)}
-            onOpenFiles={(path) => opts.onAct?.(path)}
-          />
+          {sidebar()}
         </InstructionsContext.Provider>
       ) : (
-        <RightSidebar
-          class=""
-          thread={current()}
-          remote={opts.remote}
-          host={opts.hostInfo}
-          view={view}
-          activity={activity}
-          sameWorktreeThreads={[]}
-          worktreeBase={opts.worktreeBase}
-          pendingBranch={opts.pendingBranch}
-          creating={opts.creating}
-          onOpenSubagent={(id) => opts.onAct?.(id)}
-          onOpenGit={(tab) => opts.onAct?.(tab)}
-          onOpenFiles={(path) => opts.onAct?.(path)}
-        />
+        sidebar()
       ),
     host,
   );
@@ -152,7 +145,7 @@ function mount(
 const section = (label: string) => host.querySelector(`section[aria-label="${label}"]`);
 
 describe("RightSidebar", () => {
-  it("renders single-line Changes when clean, loading, or zero-line, and two-line stats and dual-scope summaries when dirty", () => {
+  it("keeps Changes single-line with no spinner, shows diff counts or zero-line text, and preserves scope/file detail in tooltips", () => {
     const [line, setLine] = createSignal<ChangesLine>({ kind: "clean" });
     mount({ changes: line });
     const changesRow = () =>
@@ -169,41 +162,56 @@ describe("RightSidebar", () => {
     expect(changesRow().getAttribute("data-tooltip")).toBe(
       "Uncommitted and branch changes vs origin/main",
     );
+    expect(changesRow().getAttribute("data-tooltip-detail")).toBeNull();
     expect(overflowTooltips()).toEqual([]);
 
-    setLine({ kind: "loading" });
-    expect(changesRow().children).toHaveLength(2);
-    expect(changesRow().querySelector('[aria-label="Loading changes"]')).not.toBeNull();
+    for (const quiet of [{ kind: "loading" }, { kind: "pending" }, { kind: "error" }] as const) {
+      setLine(quiet);
+      expect(changesRow().children).toHaveLength(2);
+      expect(changesRow().textContent).toBe("Changes");
+      expect(changesRow().querySelector('[aria-label="Loading changes"]')).toBeNull();
+      expect(changesRow().getAttribute("data-tooltip-detail")).toBeNull();
+    }
 
     setLine({ kind: "files", files: 1, additions: 0, deletions: 0 });
     expect(changesRow().children).toHaveLength(2);
     expect(changesRow().textContent).toBe("Changes1 file");
+    expect(changesRow().getAttribute("data-tooltip-detail")).toBeNull();
     expect(overflowTooltips()).toEqual(["1 file"]);
 
     setLine({ kind: "files", files: 1_024, additions: 12_480, deletions: 3_910 });
-    expect(changesRow().children).toHaveLength(3);
-    expect(changesRow().textContent).toBe("Changes1,024 files+12,480−3,910");
-    expect(overflowTooltips()).toEqual(["1,024 files"]);
-
-    setLine({ kind: "files", files: 2, additions: 5, deletions: 0 });
-    expect(changesRow().children).toHaveLength(3);
-    expect(changesRow().textContent).toBe("Changes2 files+5");
-
-    setLine({ kind: "files", files: 2, additions: 0, deletions: 4 });
-    expect(changesRow().children).toHaveLength(3);
-    expect(changesRow().textContent).toBe("Changes2 files−4");
-
-    setLine({ kind: "summary", text: "18 vs main", additions: 312, deletions: 48 });
-    expect(changesRow().children).toHaveLength(3);
-    expect(changesRow().textContent).toBe("Changes18 vs main+312−48");
+    expect(changesRow().children).toHaveLength(2);
+    expect(changesRow().textContent).toBe("Changes+12,480−3,910");
     expect(changesRow().getAttribute("data-tooltip")).toBe(
       "Uncommitted and branch changes vs origin/main",
     );
-    expect(overflowTooltips()).toEqual(["18 vs main"]);
+    expect(changesRow().getAttribute("data-tooltip-detail")).toBe("1,024 files");
+    expect(overflowTooltips()).toEqual([]);
+
+    setLine({ kind: "files", files: 2, additions: 5, deletions: 0 });
+    expect(changesRow().children).toHaveLength(2);
+    expect(changesRow().textContent).toBe("Changes+5");
+    expect(changesRow().getAttribute("data-tooltip-detail")).toBe("2 files");
+
+    setLine({ kind: "files", files: 2, additions: 0, deletions: 4 });
+    expect(changesRow().children).toHaveLength(2);
+    expect(changesRow().textContent).toBe("Changes−4");
+    expect(changesRow().getAttribute("data-tooltip-detail")).toBe("2 files");
+
+    setLine({ kind: "summary", text: "18 vs main", additions: 312, deletions: 48 });
+    expect(changesRow().children).toHaveLength(2);
+    expect(changesRow().textContent).toBe("Changes+312−48");
+    expect(changesRow().getAttribute("data-tooltip")).toBe(
+      "Uncommitted and branch changes vs origin/main",
+    );
+    expect(changesRow().getAttribute("data-tooltip-detail")).toBe("18 vs main");
+    expect(overflowTooltips()).toEqual([]);
 
     setLine({ kind: "summary", text: "2 uncommitted", additions: 0, deletions: 0 });
     expect(changesRow().children).toHaveLength(2);
     expect(changesRow().textContent).toBe("Changes2 uncommitted");
+    expect(changesRow().getAttribute("data-tooltip-detail")).toBeNull();
+    expect(overflowTooltips()).toEqual(["2 uncommitted"]);
 
     setLine({
       kind: "summary",
@@ -212,10 +220,13 @@ describe("RightSidebar", () => {
       additions: 312,
       deletions: 48,
     });
-    expect(changesRow().children).toHaveLength(3);
-    expect(changesRow().textContent).toBe("Changes5 uncommitted+312−4818 vs main");
-    expect(changesRow().getAttribute("data-tooltip")).toBe("5 uncommitted, 18 vs main");
-    expect(overflowTooltips()).toEqual(["5 uncommitted", "18 vs main"]);
+    expect(changesRow().children).toHaveLength(2);
+    expect(changesRow().textContent).toBe("Changes+312−48");
+    expect(changesRow().getAttribute("data-tooltip")).toBe(
+      "Uncommitted and branch changes vs origin/main",
+    );
+    expect(changesRow().getAttribute("data-tooltip-detail")).toBe("5 uncommitted, 18 vs main");
+    expect(overflowTooltips()).toEqual([]);
 
     setLine({
       kind: "summary",
@@ -224,17 +235,21 @@ describe("RightSidebar", () => {
       additions: 0,
       deletions: 0,
     });
-    expect(changesRow().children).toHaveLength(3);
-    expect(changesRow().textContent).toBe("Changes2 uncommitted18 vs main");
-    expect(changesRow().getAttribute("data-tooltip")).toBe("2 uncommitted, 18 vs main");
-    expect(overflowTooltips()).toEqual(["2 uncommitted", "18 vs main"]);
+    expect(changesRow().children).toHaveLength(2);
+    expect(changesRow().textContent).toBe("Changes2 uncommitted");
+    expect(changesRow().getAttribute("data-tooltip")).toBe(
+      "Uncommitted and branch changes vs origin/main",
+    );
+    expect(changesRow().getAttribute("data-tooltip-detail")).toBe("2 uncommitted, 18 vs main");
+    expect(overflowTooltips()).toEqual(["2 uncommitted"]);
 
     mount({
       baseRef: null,
       changes: () => ({ kind: "files", files: 18, additions: 2_603, deletions: 412 }),
     });
     expect(changesRow().getAttribute("data-tooltip")).toBe("Changes since the last commit");
-    expect(changesRow().textContent).toBe("Changes18 files+2,603−412");
+    expect(changesRow().getAttribute("data-tooltip-detail")).toBe("18 files");
+    expect(changesRow().textContent).toBe("Changes+2,603−412");
   });
 
   it("splits ahead and behind between Commits and Branch, mirrors behind status onto Copy branch, and clears detail while copied", async () => {
@@ -426,7 +441,7 @@ describe("RightSidebar", () => {
     }
   });
 
-  it("opens Files at the location's directory for repos and plain directories, but not before a worktree exists", () => {
+  it("opens Files at the location's directory and keeps disabled Files/Changes/Commits with worktreeBase until a real branch lands", () => {
     const acts: string[] = [];
     const onAct = (action: string) => acts.push(action);
     const files = () =>
@@ -448,32 +463,122 @@ describe("RightSidebar", () => {
     files()!.click();
     expect(acts).toEqual([baseLoc.rawCwd, "/srv/data", "/home/ml/ren"]);
 
-    mount({ worktreeBase: { label: "Base branch", value: "main" } });
-    expect(files()).toBeUndefined();
     mount({ loc: { rawCwd: "" } });
     expect(files()).toBeUndefined();
 
-    const creatingActs: string[] = [];
+    const draftActs: string[] = [];
+    const [loc, setLoc] = createSignal<Partial<ThreadLocationInfo>>({ rawCwd: "", branch: null });
     mount({
-      creating: true,
-      pendingBranch: "Default branch",
-      loc: { rawCwd: "", branch: null },
-      onAct: (action) => creatingActs.push(action),
+      thread: () => null,
+      worktreeBase: { label: "Pull request", value: "#42" },
+      loc,
+      onAct: (action) => draftActs.push(action),
     });
     expect(isDisabled(files()!)).toBe(true);
     expect(files()!.matches(ACTIVITY_ROW_SELECTOR)).toBe(false);
-    expect(section("Git")!.textContent).toContain("Default branch");
+    expect(section("Git")!.querySelector('[role="img"][aria-label="Pull request"]')).not.toBeNull();
+    expect(section("Git")!.textContent).toContain("#42");
     expect(section("Git")!.textContent).toContain("Changes");
     expect(section("Git")!.textContent).toContain("Commits");
     for (const btn of section("Git")!.querySelectorAll("button")) {
+      expect(isDisabled(btn)).toBe(true);
       expect(btn.matches(ACTIVITY_ROW_SELECTOR)).toBe(false);
     }
     files()!.click();
     for (const btn of section("Git")!.querySelectorAll("button")) btn.click();
-    expect(creatingActs).toEqual([]);
+    expect(draftActs).toEqual([]);
+
+    setLoc({ rawCwd: "/Users/dev/wt/pr-42", branch: "feat/pr-42" });
+    expect(isDisabled(files()!)).toBe(false);
+    expect(section("Git")!.querySelector('[role="img"][aria-label="Branch"]')).not.toBeNull();
+    expect(section("Git")!.textContent).toContain("feat/pr-42");
+    files()!.click();
+    expect(draftActs).toEqual(["/Users/dev/wt/pr-42"]);
   });
 
-  it("keeps instruction apply state scoped per thread and skips remote threads", async () => {
+  it("preserves the PR worktreeBase icon and disabled rows across RightSidebarContent Draft -> Creating -> Ready", () => {
+    const [currentThread, setCurrentThread] = createSignal<RenAgent | null>(null);
+    const [newThreadOpen, setNewThreadOpen] = createSignal(true);
+    const draftLoc: ThreadLocationInfo = {
+      ...baseLoc,
+      rawCwd: "",
+      branch: null,
+      pathLabel: "New worktree",
+    };
+    const [loc, setLoc] = createSignal<ThreadLocationInfo>(draftLoc);
+    const draft: DraftDetails = {
+      location: draftLoc,
+      locationRecord: null,
+      projectId: "p1",
+      projectLabel: "ren",
+      worktreeBase: { label: "Pull request", value: "#42" },
+    };
+    const details: StageDetails = {
+      host: () => null,
+      remote: () => false,
+      draft: () => (currentThread() ? null : draft),
+      draftTarget: () =>
+        currentThread() ? null : { provider: "claude", model: "claude-fable-5-2" },
+      view: {
+        location: loc,
+        isGit: () => true,
+        baseRef: () => "origin/main",
+        changes: () => ({ kind: "clean" }),
+        error: () => null,
+        retry: () => {},
+      },
+      activity: baseActivity,
+    };
+    dispose = render(
+      () => (
+        <RightSidebarContent
+          class=""
+          thread={currentThread()}
+          details={details}
+          held={false}
+          newThreadOpen={newThreadOpen()}
+          sameWorktreeThreads={[]}
+          onOpenSubagent={() => {}}
+          onOpenGit={() => {}}
+          onOpenFiles={() => {}}
+        />
+      ),
+      host,
+    );
+
+    const gitIcon = () => section("Git")!.querySelector<HTMLElement>('[role="img"]')!;
+    const draftSvg = gitIcon().querySelector("svg")!.innerHTML;
+    expect(gitIcon().getAttribute("aria-label")).toBe("Pull request");
+    expect(section("Git")!.textContent).toContain("#42");
+
+    setNewThreadOpen(false);
+    expect(gitIcon().getAttribute("aria-label")).toBe("Pull request");
+    expect(gitIcon().querySelector("svg")!.innerHTML).toBe(draftSvg);
+    expect(section("Git")!.textContent).toContain("#42");
+
+    setLoc({ ...baseLoc, rawCwd: "/Users/dev/wt/pr-42", branch: "feat/pr-42" });
+    setCurrentThread(thread);
+    expect(gitIcon().getAttribute("aria-label")).toBe("Branch");
+    expect(gitIcon().querySelector("svg")!.innerHTML).not.toBe(draftSvg);
+    expect(section("Git")!.textContent).toContain("feat/pr-42");
+  });
+
+  it("shows Same worktree siblings when thread is null during draft and creating", () => {
+    const sibling: SidebarNode = {
+      thread: { ...thread, id: "t2", title: "Sibling thread" },
+      location: null,
+      parentId: null,
+      contextLabel: null,
+      ownStatus: "idle",
+      effectiveStatus: "idle",
+      latestActivityAt: "2026-12-14T04:00:00.000Z",
+      children: [],
+    };
+    mount({ thread: () => null, sameWorktreeThreads: [sibling] });
+    expect(section("Same worktree")!.textContent).toContain("Sibling thread");
+  });
+
+  it("keeps instruction apply state scoped per thread, pre-shows draftTarget, and skips remote threads and drafts", async () => {
     const stamp = "2026-12-19T10:00:00.000Z";
     const file = {
       ...emptyInstructions(),
@@ -494,13 +599,24 @@ describe("RightSidebar", () => {
       open,
     });
     await store.reload();
-    const [current, setCurrent] = createSignal({ ...thread, id: "a" });
-    mount({ thread: current, instructions: store });
-    void store.loadApplied("a");
+    const [current, setCurrent] = createSignal<RenAgent | null>(null);
+    mount({
+      thread: current,
+      draftTarget: { provider: "claude", model: "claude-fable-5-2" },
+      instructions: store,
+    });
     const rows = () => [...(section("Instructions")?.querySelectorAll("button") ?? [])];
     const hasReloadNote = () =>
       rows().some((r) => r.getAttribute("data-tooltip")?.includes("next time"));
 
+    expect(rows()).toHaveLength(2);
+    expect(hasReloadNote()).toBe(false);
+    expect(section("Instructions")!.textContent).not.toContain("Applies after reload");
+    rows()[0].click();
+    expect(open).toHaveBeenCalledWith({ scope: "harness", key: "claude", edit: true }, undefined);
+
+    setCurrent({ ...thread, id: "a" });
+    void store.loadApplied("a");
     expect(rows()).toHaveLength(2);
     expect(hasReloadNote()).toBe(false);
     pending.get("a")!({ provider: "claude", at: "2026-01-01T00:00:00.000Z" });
@@ -519,6 +635,14 @@ describe("RightSidebar", () => {
 
     mount({ remote: true, instructions: store });
     await Promise.resolve();
+    expect(section("Instructions")).toBeNull();
+
+    mount({
+      thread: () => null,
+      draftTarget: { provider: "claude", model: "claude-fable-5-2" },
+      remote: true,
+      instructions: store,
+    });
     expect(section("Instructions")).toBeNull();
   });
 });

@@ -71,6 +71,7 @@ function scene() {
         location: () => null,
         locationDiff,
         draft: () => ({ projectLabel: `draft-${selectedId()}` }) as unknown as DraftDetails,
+        draftTarget: () => ({ provider: "claude", model: `model-${selectedId()}` }),
         host: host as never,
         remote: () => host() !== null,
       },
@@ -103,6 +104,7 @@ function scene() {
     const shownIds = () => [
       stage.presented().threadId,
       details.draft()?.projectLabel,
+      details.draftTarget()?.model,
       details.activity.bgItems()[0]?.id,
       details.activity.subagentHostLabel("x"),
       details.host(),
@@ -133,19 +135,20 @@ describe("createStageDetails", () => {
     s.go("b", { known: false });
     expect(s.loadApplied.mock.lastCall).toEqual(["b"]);
     s.land();
-    expect(s.shownIds()).toEqual(["a", "draft-a", "loop-a", "host-a", null]);
+    expect(s.shownIds()).toEqual(["a", "draft-a", "model-a", "loop-a", "host-a", null]);
     s.setBgKnown(true);
     expect([s.stageDetails.settled(), s.stage.presented().threadId]).toEqual([false, "a"]);
     s.setApplied({ a: null, b: null });
-    expect(s.shownIds()).toEqual(["b", "draft-b", "loop-b", "host-b", null]);
+    expect(s.shownIds()).toEqual(["b", "draft-b", "model-b", "loop-b", "host-b", null]);
 
     s.go("srv_gpu:c", { known: false, host: "GPU Box" });
     s.land();
-    expect(s.shownIds()).toEqual(["b", "draft-b", "loop-b", "host-b", null]);
+    expect(s.shownIds()).toEqual(["b", "draft-b", "model-b", "loop-b", "host-b", null]);
     vi.advanceTimersByTime(STAGE_SETTLE_MS);
     expect(s.shownIds()).toEqual([
       "srv_gpu:c",
       "draft-srv_gpu:c",
+      "model-srv_gpu:c",
       undefined,
       "host-srv_gpu:c",
       "GPU Box",

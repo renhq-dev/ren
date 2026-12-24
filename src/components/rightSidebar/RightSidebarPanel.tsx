@@ -1,4 +1,4 @@
-import { Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { DRAFT_DETAILS_EMPTY } from "../../lib/threads/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
@@ -25,14 +25,20 @@ export interface RightSidebarContentProps {
 
 export function RightSidebarContent(props: RightSidebarContentProps) {
   const { details } = props;
-  const isDraft = () => Boolean(props.newThreadOpen) && !props.thread;
-  const creating = () => !isDraft() && !props.thread && Boolean(details.draft());
+  const hasContent = createMemo(() => Boolean(props.thread || details.draft()));
+  const showEmpty = createMemo(() => props.showEmpty ?? true);
+  const worktreeBase = createMemo(() =>
+    props.thread ? null : (details.draft()?.worktreeBase ?? null),
+  );
+  const draftTarget = createMemo(() => (props.thread ? null : details.draftTarget()));
+  const onOpenGit = createMemo(() => props.onOpenGit);
+  const onOpenFiles = createMemo(() => props.onOpenFiles);
 
   return (
     <Show
-      when={props.thread || details.draft()}
+      when={hasContent()}
       fallback={
-        <Show when={props.showEmpty ?? true}>
+        <Show when={showEmpty()}>
           <InlineEmpty class={styles.empty}>{DRAFT_DETAILS_EMPTY}</InlineEmpty>
         </Show>
       }
@@ -46,13 +52,12 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
         activity={details.activity}
         held={props.held}
         sameWorktreeThreads={props.sameWorktreeThreads}
-        worktreeBase={isDraft() ? (details.draft()?.worktreeBase ?? null) : null}
-        pendingBranch={creating() ? (details.draft()?.worktreeBase?.value ?? null) : null}
-        creating={creating()}
+        worktreeBase={worktreeBase()}
+        draftTarget={draftTarget()}
         docked={props.docked}
         onOpenSubagent={props.onOpenSubagent}
-        onOpenGit={(git) => props.onOpenGit(git)}
-        onOpenFiles={(path) => props.onOpenFiles(path)}
+        onOpenGit={(git) => onOpenGit()(git)}
+        onOpenFiles={(path) => onOpenFiles()(path)}
       />
     </Show>
   );

@@ -222,12 +222,18 @@ interface LocationGitStoreOptions {
     | "location"
     | "catalog"
     | "worktreeOptions"
+    | "composerDraft"
   >;
   readyThread: () => RenAgent | null;
   readyThreadId: () => string | undefined;
   currentLocation: () => RenWorkspace | null;
   rightSidebarVisible: () => boolean;
   rightSidebarSlot: () => boolean;
+}
+
+export interface DraftTarget {
+  provider: string;
+  model: string | null;
 }
 
 interface DraftView {
@@ -285,6 +291,23 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   });
   const draft = createMemo(() => draftView().details);
   const newThreadHostId = createMemo(() => draftView().hostId);
+  const draftTarget = createMemo<DraftTarget | null>(
+    () => {
+      const { newThread } = options;
+      if (newThread.newThreadOpen()) {
+        const composer = newThread.composerDraft();
+        return composer?.provider ? { provider: composer.provider, model: composer.modelId } : null;
+      }
+      const pending = newThread.selectedPending();
+      if (!pending || pending.phase === "failed" || options.readyThread()) return null;
+      return { provider: pending.input.harnessId, model: pending.input.modelId };
+    },
+    null,
+    {
+      equals: (a, b) =>
+        a === b || (a !== null && b !== null && a.provider === b.provider && a.model === b.model),
+    },
+  );
   const threadLocation = createMemo(() =>
     resolveThreadLocation(options.readyThread(), options.currentLocation()),
   );
@@ -435,6 +458,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
 
   return {
     draft,
+    draftTarget,
     host,
     hostId: threadHostId,
     remote,
