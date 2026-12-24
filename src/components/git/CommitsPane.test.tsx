@@ -1,6 +1,11 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  DIFF_ORDER_STORAGE_KEY,
+  setDiffOrderMode,
+  syncDiffOrderMode,
+} from "../../lib/git/diffOrder";
 import { isDisabled } from "../../lib/interaction/disabled";
 import type { GitCommit } from "../../lib/git/gitHistory";
 import type { ChangesView } from "../../lib/git/locationDiff";
@@ -18,6 +23,8 @@ let dispose: (() => void) | null = null;
 beforeEach(() => {
   stubMatchMedia();
   vi.stubGlobal("CSS", { escape: (value: string) => value, supports: () => false });
+  localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
+  syncDiffOrderMode();
   host = document.createElement("div");
   document.body.append(host);
 });
@@ -26,6 +33,8 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   host.remove();
+  localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
+  setDiffOrderMode("smart");
   vi.unstubAllGlobals();
 });
 
@@ -54,7 +63,9 @@ function open(commits: GitCommit[], isMobile: boolean, start: ChangesView = LIST
 
 const LIST: ChangesView = { tab: "commits", sha: null, path: null };
 const headings = () =>
-  [...host.querySelectorAll('[role="group"]')].map((group) => group.firstElementChild?.textContent);
+  [...host.querySelectorAll('[aria-label="Commits"] [role="group"]')].map(
+    (group) => group.firstElementChild?.textContent,
+  );
 const commitRow = (commit: GitCommit) =>
   host.querySelector<HTMLElement>(`[aria-label="Commits"] [data-key="${commit.sha}"]`)!;
 const stage = () => host.querySelector<HTMLElement>("[data-git-pane]")!;
@@ -171,5 +182,41 @@ describe("CommitsPane", () => {
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "src/lib/one.ts" });
     expect(shown(overview())).toBe(false);
     expect(host.querySelector("h3[data-tooltip]")?.textContent).toBe("src/lib/");
+  });
+
+  it("orders commit files and GitStepper by Smart/Path mode and crosses groups with keyboard arrows", () => {
+    const { view } = open([OWN, BASE], false, { tab: "commits", sha: OWN.sha, path: null });
+    const fileGroups = () => [...overview()!.querySelectorAll('[role="group"]')];
+    const fileKeys = () =>
+      [...overview()!.querySelectorAll<HTMLElement>('[role="option"]')].map((el) => el.dataset.key);
+
+    expect(fileGroups().map((g) => g.getAttribute("aria-label"))).toEqual(["Core", "Supporting"]);
+    expect(fileKeys()).toEqual(["src/lib/one.ts", "README.md", "docs/guide.md"]);
+
+    const rows = [...overview()!.querySelectorAll<HTMLElement>('[role="option"]')];
+    rows[0].focus();
+    rows[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(document.activeElement).toBe(rows[1]);
+
+    const pathRadio = [...host.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+      (el) => el.textContent === "Path",
+    )!;
+    pathRadio.click();
+    expect(fileGroups()).toHaveLength(0);
+    expect(fileKeys()).toEqual(["README.md", "docs/guide.md", "src/lib/one.ts"]);
+
+    overview()!.querySelectorAll<HTMLElement>('[role="option"]')[0].click();
+    expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "README.md" });
+    expect(host.textContent).toContain("1 / 3");
+    host.querySelector<HTMLElement>('[aria-label="Next file"]')!.click();
+    expect(view().path).toBe("docs/guide.md");
+    host.querySelector<HTMLElement>('[aria-label="Next file"]')!.click();
+    expect(view().path).toBe("src/lib/one.ts");
+  });
+
+  it("hides the Order strip on a single-file commit overview on mobile", () => {
+    open([SOLO], true, { tab: "commits", sha: SOLO.sha, path: null });
+    expect(shown(overview())).toBe(true);
+    expect(host.querySelector('[role="radiogroup"]')).toBeNull();
   });
 });

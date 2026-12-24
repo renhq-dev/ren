@@ -45,6 +45,29 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.orderBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 6px var(--space-2) 6px var(--pad-dialog-x);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.orderBarOverview {
+  padding-inline: calc(10px + var(--pad-row-x)) 10px;
+}
+
+.orderLabel {
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
 .navLabel {
   flex: 1;
   min-width: 0;
@@ -227,6 +250,19 @@
   margin-top: var(--space-1);
 }
 
+.groupList:first-child > .fileGroup {
+  margin-top: 0;
+}
+
+.groupList + .groupList > .fileGroup {
+  margin-top: var(--space-2);
+}
+
+.fileGroup {
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
 .note {
   padding: 2px var(--pad-row-x) 6px;
   font-size: var(--text-sm);
@@ -382,6 +418,11 @@
     content: "";
     position: absolute;
     inset: -11px -4px;
+  }
+
+  .orderBar {
+    min-height: 44px;
+    padding: 6px 10px 6px calc(6px + var(--pad-row-x));
   }
 
   .list {

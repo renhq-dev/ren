@@ -90,6 +90,46 @@ describe("commit selection & labels", () => {
       stepCommitFile(many.files, picked.index, 1),
       stepCommitFile(many.files, 2, 1),
     ]).toEqual(["a.ts", "c.ts", null]);
+
+    const mixed = {
+      ...commit("mixed", false),
+      files: [
+        file("AGENTS.md"),
+        file("pnpm-lock.yaml"),
+        file("src/core.ts"),
+        file("src/core.test.ts"),
+      ],
+    };
+    const smartSel = resolveCommitSelection(
+      [mixed],
+      { sha: "mixed", path: "src/core.ts" },
+      false,
+      "smart",
+    );
+    expect([
+      smartSel.index,
+      smartSel.files.map((f) => f.path),
+      stepCommitFile(smartSel.files, smartSel.index, 1),
+    ]).toEqual([
+      0,
+      ["src/core.ts", "AGENTS.md", "pnpm-lock.yaml", "src/core.test.ts"],
+      "AGENTS.md",
+    ]);
+    const pathSel = resolveCommitSelection(
+      [mixed],
+      { sha: "mixed", path: "src/core.ts" },
+      false,
+      "path",
+    );
+    expect([
+      pathSel.index,
+      pathSel.files.map((f) => f.path),
+      stepCommitFile(pathSel.files, pathSel.index, -1),
+    ]).toEqual([
+      3,
+      ["AGENTS.md", "pnpm-lock.yaml", "src/core.test.ts", "src/core.ts"],
+      "src/core.test.ts",
+    ]);
     expect([
       shortRefName("refs/remotes/origin/feat/x"),
       baseName("refs/remotes/upstream/feat/x"),

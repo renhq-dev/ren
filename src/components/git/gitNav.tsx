@@ -1,12 +1,46 @@
-import { children, createEffect, on, onCleanup, Show, type JSX } from "solid-js";
+import {
+  children,
+  createComputed,
+  createEffect,
+  createUniqueId,
+  on,
+  onCleanup,
+  Show,
+  type JSX,
+} from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
+import { diffOrderMode, setDiffOrderMode, type DiffOrderMode } from "../../lib/git/diffOrder";
 import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";
 import { splitFilePath } from "../../lib/git/locationDiff";
 import { DiffCounts } from "../ui/DiffCounts";
 import { FileName } from "../ui/FileName";
 import split from "../ui/SplitDialog.module.css";
+import { Tabs, type TabItem } from "../ui/Tabs";
 import styles from "./GitView.module.css";
+
+const DIFF_ORDER_ITEMS: readonly TabItem<DiffOrderMode>[] = [
+  { id: "smart", label: "Smart" },
+  { id: "path", label: "Path" },
+];
+
+export function DiffOrderBar(props: { overview?: boolean }) {
+  const labelId = createUniqueId();
+  return (
+    <div class={`${styles.orderBar} ${props.overview ? styles.orderBarOverview : ""}`}>
+      <span id={labelId} class={styles.orderLabel}>
+        Order
+      </span>
+      <Tabs
+        variant="rail"
+        items={DIFF_ORDER_ITEMS}
+        value={diffOrderMode()}
+        aria-labelledby={labelId}
+        onChange={(mode) => setDiffOrderMode(mode)}
+      />
+    </div>
+  );
+}
 
 interface RailKeys {
   follow: boolean;
@@ -43,25 +77,76 @@ export function railKeyDown(e: KeyboardEvent, container: HTMLElement, keys: Rail
   else target.click();
 }
 
-export function revealSelected(list: () => HTMLElement | undefined, key: () => string | null) {
-  createEffect(
-    on(key, (next, prev) => {
-      if (next === null) return;
-      const frame = requestAnimationFrame(() => {
+export function createListFocusPreserve(
+  list: () => HTMLElement | undefined,
+  trigger: () => unknown,
+) {
+  let focusedKey: string | null = null;
+
+  createComputed(
+    on(
+      trigger,
+      () => {
         const container = list();
-        const row = container?.querySelector<HTMLElement>('[aria-selected="true"]');
-        if (!container || !row) return;
-        if (
-          (prev === null || prev === undefined) &&
-          container.scrollTop === 0 &&
-          isRowVisibleInList(container, row)
-        ) {
-          return;
-        }
-        scrollRowIntoView(container, row, prefersReducedMotion() ? "auto" : "smooth");
-      });
-      onCleanup(() => cancelAnimationFrame(frame));
-    }),
+        const active = document.activeElement;
+        const row =
+          container && active instanceof HTMLElement && container.contains(active)
+            ? active.closest<HTMLElement>('[role="option"][data-key]')
+            : null;
+        focusedKey = row?.dataset.key ?? null;
+      },
+      { defer: true },
+    ),
+  );
+
+  createEffect(
+    on(
+      trigger,
+      () => {
+        const key = focusedKey;
+        focusedKey = null;
+        if (!key) return;
+        const container = list();
+        if (!container) return;
+        const active = document.activeElement;
+        if (active && active !== document.body && container.contains(active)) return;
+        const target =
+          container.querySelector<HTMLElement>(`[role="option"][data-key="${CSS.escape(key)}"]`) ??
+          container.querySelector<HTMLElement>('[role="option"][tabindex="0"]');
+        target?.focus({ preventScroll: true });
+      },
+      { defer: true },
+    ),
+  );
+}
+
+export function revealSelected(
+  list: () => HTMLElement | undefined,
+  key: () => string | null,
+  retrigger?: () => unknown,
+) {
+  createEffect(
+    on(
+      () => [key(), retrigger?.()] as const,
+      ([next], prev) => {
+        if (next === null) return;
+        const prevKey = prev?.[0];
+        const frame = requestAnimationFrame(() => {
+          const container = list();
+          const row = container?.querySelector<HTMLElement>('[aria-selected="true"]');
+          if (!container || !row) return;
+          if (
+            (prevKey === null || prevKey === undefined) &&
+            container.scrollTop === 0 &&
+            isRowVisibleInList(container, row)
+          ) {
+            return;
+          }
+          scrollRowIntoView(container, row, prefersReducedMotion() ? "auto" : "smooth");
+        });
+        onCleanup(() => cancelAnimationFrame(frame));
+      },
+    ),
   );
 }
 

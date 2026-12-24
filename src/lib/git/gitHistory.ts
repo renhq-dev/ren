@@ -2,6 +2,7 @@ import { batch, createEffect, createSignal, on, onCleanup, untrack, type Accesso
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { LocationDiffFile } from "./locationDiff";
+import { orderDiffFiles, type DiffOrderMode, type OrderDiffOptions } from "./diffOrder";
 import { errorText } from "../errorText";
 
 export type GitHistoryClient = Pick<
@@ -203,6 +204,7 @@ export function findCommitFile(
 
 interface CommitSelection {
   commit: GitCommit | null;
+  files: readonly GitCommit["files"][number][];
   path: string | null;
   single: boolean;
   index: number;
@@ -213,17 +215,19 @@ export function resolveCommitSelection(
   commits: readonly GitCommit[] | null,
   view: { sha: string | null; path: string | null },
   isMobile: boolean,
+  order: DiffOrderMode | OrderDiffOptions = "smart",
 ): CommitSelection {
   let commit: GitCommit | null = null;
   if (view.sha) commit = commits?.find((entry) => entry.sha === view.sha) ?? null;
   else if (!isMobile && commits)
     commit = commits.find((entry) => entry.isOnBase === false) ?? commits[0] ?? null;
-  const files = commit?.files ?? [];
+  const orderOptions = typeof order === "string" ? { mode: order } : order;
+  const files = commit ? orderDiffFiles(commit.files, orderOptions).files : [];
   const single = files.length === 1;
   const picked = files.find((file) => file.path === view.path)?.path ?? null;
   const path = picked ?? (single && !isMobile ? files[0].path : null);
   const index = path === null ? -1 : files.findIndex((file) => file.path === path);
-  return { commit, path, single, index, total: files.length };
+  return { commit, files, path, single, index, total: files.length };
 }
 
 export function stepCommitFile(

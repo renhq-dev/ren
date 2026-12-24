@@ -8,6 +8,7 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
+import { diffOrderMode } from "../../lib/git/diffOrder";
 import {
   resolveCommitSelection,
   stepCommitFile,
@@ -61,7 +62,7 @@ function createGitSelection(props: {
   const selection = createMemo(() => {
     const view = props.view;
     return view?.tab === "commits"
-      ? resolveCommitSelection(props.history.commits(), view, props.isMobile)
+      ? resolveCommitSelection(props.history.commits(), view, props.isMobile, diffOrderMode())
       : null;
   });
   const single = createMemo(() => selection()?.single ?? false);
@@ -143,7 +144,7 @@ function GitPhoneHeader(props: GitWindowProps) {
     return {
       index: selection.index,
       total: selection.total,
-      files: selection.commit.files,
+      files: selection.files,
       sha: selection.commit.sha,
     };
   });

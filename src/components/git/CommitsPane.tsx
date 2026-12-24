@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import CloudUpload from "lucide-solid/icons/cloud-upload";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
 import { formatFileCount, gitBack, gitDepth, summarizeDiffFiles } from "../../lib/git/locationDiff";
 import {
   baseName,
@@ -34,7 +35,9 @@ import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States"
 import { FileDiff } from "./FileDiff";
 import type { GitViewProps } from "./GitView";
 import {
+  createListFocusPreserve,
   createRailReturn,
+  DiffOrderBar,
   FileRow,
   FileTitle,
   RailRow,
@@ -62,11 +65,14 @@ export function createCommitsState(props: GitViewProps) {
   const active = () => props.view.tab === "commits";
   const groups = createMemo(() => groupCommits(props.history.commits() ?? []));
   const selection = createMemo(() =>
-    resolveCommitSelection(props.history.commits(), props.view, props.isMobile),
+    resolveCommitSelection(props.history.commits(), props.view, props.isMobile, diffOrderMode()),
   );
   const commit = createMemo(() => selection().commit);
+  const ordered = createMemo(() =>
+    orderDiffFiles(commit()?.files ?? [], { mode: diffOrderMode() }),
+  );
   const path = createMemo(() => selection().path);
-  const files = createMemo(() => commit()?.files ?? []);
+  const files = () => selection().files;
   const single = createMemo(() => selection().single);
   const depth = createMemo(() => gitDepth(props.view, props.isMobile, single()));
   const overviewDepth = createMemo(() => (props.isMobile ? depth() - 1 : depth()));
@@ -152,6 +158,7 @@ export function createCommitsState(props: GitViewProps) {
     groups,
     selection,
     commit,
+    ordered,
     path,
     files,
     single,
@@ -469,8 +476,10 @@ export function CommitsRail(props: CommitsPaneProps) {
 function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
   let filesEl: HTMLDivElement | undefined;
   const [opened, setOpened] = createSignal<string | null>(null);
+  const grouped = createMemo(() => props.state.ordered().grouped);
+  createListFocusPreserve(() => filesEl, grouped);
   const rovingKey = createMemo(() => {
-    const files = props.commit.files;
+    const files = props.state.files();
     const last = opened();
     return files.some((file) => file.path === last) ? last : (files[0]?.path ?? null);
   });
@@ -494,6 +503,19 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
     ),
   );
 
+  const renderFile = (file: Accessor<CommitFile>) => (
+    <FileRow
+      path={file().path}
+      additions={file().additions}
+      deletions={file().deletions}
+      tag={commitFileTag(file())}
+      selected={false}
+      tabbable={props.isMobile || file().path === rovingKey()}
+      drill={props.isMobile}
+      onSelect={() => props.state.pickFile(file().path)}
+    />
+  );
+
   return (
     <div
       ref={(el) => {
@@ -515,20 +537,31 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
         })
       }
     >
-      <Keyed each={props.commit.files} by={(file) => file.path}>
-        {(file) => (
-          <FileRow
-            path={file().path}
-            additions={file().additions}
-            deletions={file().deletions}
-            tag={commitFileTag(file())}
-            selected={false}
-            tabbable={props.isMobile || file().path === rovingKey()}
-            drill={props.isMobile}
-            onSelect={() => props.state.pickFile(file().path)}
-          />
-        )}
-      </Keyed>
+      <Show
+        when={props.state.ordered().grouped}
+        fallback={
+          <Keyed each={props.state.files()} by={(file) => file.path}>
+            {renderFile}
+          </Keyed>
+        }
+      >
+        <Keyed each={props.state.ordered().groups} by={(group) => group.id}>
+          {(group) => (
+            <div class={styles.groupList} role="group" aria-label={group().label}>
+              <SectionHeader
+                class={`${styles.group} ${styles.fileGroup}`}
+                aria-hidden="true"
+                meta={String(group().files.length)}
+              >
+                {group().label}
+              </SectionHeader>
+              <Keyed each={group().files} by={(file) => file.path}>
+                {renderFile}
+              </Keyed>
+            </div>
+          )}
+        </Keyed>
+      </Show>
     </div>
   );
 }
@@ -588,6 +621,9 @@ export function CommitsStage(props: CommitsPaneProps) {
                   when={commit().files.length > 0}
                   fallback={<MessagePane title="No files changed" />}
                 >
+                  <Show when={commit().files.length > 1}>
+                    <DiffOrderBar overview={!props.isMobile} />
+                  </Show>
                   <CommitFiles {...props} commit={commit()} />
                 </Show>
               </div>

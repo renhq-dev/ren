@@ -1,6 +1,7 @@
-import { createEffect, createMemo, on, Show } from "solid-js";
+import { createEffect, createMemo, on, Show, type Accessor } from "solid-js";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
+import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
 import {
   emptyChangesLabel,
   fileChangeTag,
@@ -18,12 +19,21 @@ import {
 import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { DialogHeader } from "../ui/DialogHeader";
+import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import { createCommitsState, CommitsHeader, CommitsRail, CommitsStage } from "./CommitsPane";
 import { FileDiff } from "./FileDiff";
 import type { GitDialogProps } from "./GitDialog";
 import { GitFrame } from "./GitFrame";
-import { createRailReturn, FileRow, FileTitle, railKeyDown, revealSelected } from "./gitNav";
+import {
+  createListFocusPreserve,
+  createRailReturn,
+  DiffOrderBar,
+  FileRow,
+  FileTitle,
+  railKeyDown,
+  revealSelected,
+} from "./gitNav";
 import styles from "./GitView.module.css";
 
 export type GitViewProps = Omit<GitDialogProps, "view"> & {
@@ -48,7 +58,8 @@ function createChangesState(props: GitViewProps) {
     },
     { source: { hostId: null, cwd: null, baseRef: null }, files: [] },
   );
-  const files = () => shown().files;
+  const ordered = createMemo(() => orderDiffFiles(shown().files, { mode: diffOrderMode() }));
+  const files = () => ordered().files;
   let shownMode: DiffMode | null = null;
   const path = createMemo<string | null>((prev) => {
     if (!active()) {
@@ -80,7 +91,18 @@ function createChangesState(props: GitViewProps) {
   };
   const railHidden = createMemo(() => depth() === 1 || files().length === 0);
   const stageHidden = createMemo(() => depth() === 0 && files().length > 0);
-  return { depth, loadSlow, files, path, file, diffPath, fallback, railHidden, stageHidden };
+  return {
+    depth,
+    loadSlow,
+    ordered,
+    files,
+    path,
+    file,
+    diffPath,
+    fallback,
+    railHidden,
+    stageHidden,
+  };
 }
 
 type ChangesState = ReturnType<typeof createChangesState>;
@@ -116,9 +138,12 @@ function ChangesHeader(props: GitViewProps & { state: ChangesState }) {
 function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   let listEl: HTMLDivElement | undefined;
   const railReturn = createRailReturn(props.state.depth);
+  const grouped = createMemo(() => props.state.ordered().grouped);
+  createListFocusPreserve(() => listEl, grouped);
   revealSelected(
     () => listEl,
     () => (props.isMobile ? null : props.state.path()),
+    diffOrderMode,
   );
 
   const pick = (next: string) => {
@@ -126,8 +151,26 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
     props.onViewChange({ tab: "changes", path: next, sha: null });
   };
 
+  const renderFile = (entry: Accessor<LocationDiffFile>) => (
+    <FileRow
+      path={entry().path}
+      tooltip={entry().oldPath ? `${entry().oldPath} → ${entry().path}` : entry().path}
+      tooltipOverflow={!entry().oldPath}
+      additions={entry().additions}
+      deletions={entry().deletions}
+      tag={fileChangeTag(entry())}
+      selected={!props.isMobile && entry().path === props.state.path()}
+      tabbable={props.isMobile || entry().path === props.state.path()}
+      drill={props.isMobile}
+      onSelect={() => pick(entry().path)}
+    />
+  );
+
   return (
     <Show when={props.state.files().length > 0}>
+      <Show when={props.state.files().length > 1}>
+        <DiffOrderBar />
+      </Show>
       <div
         ref={(el) => {
           listEl = el;
@@ -143,22 +186,31 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
           railKeyDown(e, e.currentTarget, { follow: !props.isMobile, drill: props.isMobile })
         }
       >
-        <Keyed each={props.state.files()} by={(entry) => entry.path}>
-          {(entry) => (
-            <FileRow
-              path={entry().path}
-              tooltip={entry().oldPath ? `${entry().oldPath} → ${entry().path}` : entry().path}
-              tooltipOverflow={!entry().oldPath}
-              additions={entry().additions}
-              deletions={entry().deletions}
-              tag={fileChangeTag(entry())}
-              selected={!props.isMobile && entry().path === props.state.path()}
-              tabbable={props.isMobile || entry().path === props.state.path()}
-              drill={props.isMobile}
-              onSelect={() => pick(entry().path)}
-            />
-          )}
-        </Keyed>
+        <Show
+          when={props.state.ordered().grouped}
+          fallback={
+            <Keyed each={props.state.files()} by={(entry) => entry.path}>
+              {renderFile}
+            </Keyed>
+          }
+        >
+          <Keyed each={props.state.ordered().groups} by={(group) => group.id}>
+            {(group) => (
+              <div class={styles.groupList} role="group" aria-label={group().label}>
+                <SectionHeader
+                  class={`${styles.group} ${styles.fileGroup}`}
+                  aria-hidden="true"
+                  meta={String(group().files.length)}
+                >
+                  {group().label}
+                </SectionHeader>
+                <Keyed each={group().files} by={(entry) => entry.path}>
+                  {renderFile}
+                </Keyed>
+              </div>
+            )}
+          </Keyed>
+        </Show>
       </div>
     </Show>
   );

@@ -1,6 +1,11 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  DIFF_ORDER_STORAGE_KEY,
+  setDiffOrderMode,
+  syncDiffOrderMode,
+} from "../../lib/git/diffOrder";
 import type { ChangesView, LocationDiffStore } from "../../lib/git/locationDiff";
 import { fixtureCommit, fixtureDiff, fixtureFile, fixtureHistory } from "./git.fixtures";
 import { GitDialog } from "./GitDialog";
@@ -8,6 +13,7 @@ import { stubMatchMedia } from "../../test/domStubs";
 
 const BASE_REF = "refs/remotes/origin/main";
 const OWN = fixtureCommit("aaa1111ffff", false, ["src/a.ts", "src/b.ts"]);
+const MIXED = fixtureCommit("ddd4444ffff", false, ["AGENTS.md", "src/core.ts", "src/core.test.ts"]);
 const BASE = fixtureCommit("bbb2222ffff", true, ["src/c.ts", "src/d.ts"]);
 const SOLO = fixtureCommit("ccc3333ffff", true, ["src/solo.ts"]);
 
@@ -21,6 +27,8 @@ let dispose: (() => void) | null = null;
 beforeEach(() => {
   stubMatchMedia();
   vi.stubGlobal("CSS", { escape: (value: string) => value, supports: () => false });
+  localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
+  syncDiffOrderMode();
   Element.prototype.animate = slide;
   slide.mockClear();
   host = document.createElement("div");
@@ -31,6 +39,8 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   host.remove();
+  localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
+  setDiffOrderMode("smart");
   vi.unstubAllGlobals();
   Reflect.deleteProperty(Element.prototype, "animate");
 });
@@ -55,7 +65,7 @@ async function open(
       <GitDialog
         view={view()}
         diff={diff}
-        history={fixtureHistory([OWN, BASE, SOLO], baseRef)}
+        history={fixtureHistory([OWN, MIXED, BASE, SOLO], baseRef)}
         branch="feature/split"
         ahead={baseRef ? 1 : 0}
         behind={options.behind ?? 0}
@@ -194,6 +204,36 @@ describe("GitDialog on a phone", () => {
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "src/b.ts" });
     escape();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: null });
+  });
+
+  it("steps mobile commit GitStepper in Smart order and switches cleanly to Path order", async () => {
+    const { view } = await open(true, {
+      start: { tab: "commits", sha: MIXED.sha, path: null },
+    });
+    const orderRows = () =>
+      all('[role="listbox"][aria-label^="Files in commit"] [role="option"]').map(
+        (el) => el.dataset.key,
+      );
+    expect(orderRows()).toEqual(["src/core.ts", "AGENTS.md", "src/core.test.ts"]);
+
+    control('[role="listbox"][aria-label^="Files in commit"] [data-key="src/core.ts"]').click();
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
+    control('[aria-label="Next file"]').click();
+    expect(view()?.path).toBe("AGENTS.md");
+    control('[aria-label="Next file"]').click();
+    expect(view()?.path).toBe("src/core.test.ts");
+
+    escape();
+    const pathRadio = all('[role="radio"]').find((el) => el.textContent === "Path")!;
+    pathRadio.click();
+    expect(orderRows()).toEqual(["AGENTS.md", "src/core.test.ts", "src/core.ts"]);
+
+    control('[role="listbox"][aria-label^="Files in commit"] [data-key="AGENTS.md"]').click();
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
+    control('[aria-label="Next file"]').click();
+    expect(view()?.path).toBe("src/core.test.ts");
+    control('[aria-label="Next file"]').click();
+    expect(view()?.path).toBe("src/core.ts");
   });
 });
 
