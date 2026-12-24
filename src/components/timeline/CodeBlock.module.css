@@ -26,7 +26,12 @@
   gap: var(--space-2);
   padding: 5px 9px 5px var(--pad-surface-x);
   background: var(--code-card-header-bg);
-  border-bottom: 1px solid var(--border-subtle);
+}
+
+@media (prefers-contrast: more) {
+  .header {
+    border-bottom: 1px solid var(--border-subtle);
+  }
 }
 
 .lang {

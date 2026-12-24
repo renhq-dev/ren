@@ -7,7 +7,6 @@
 
 .docked {
   --right-sidebar-row-radius: var(--radius-md);
-  --bg-card-soft: var(--bg-surface);
 }
 
 .section {
@@ -17,7 +16,7 @@
 }
 
 .section + .section {
-  margin-top: var(--gap-section);
+  margin-top: var(--space-5);
 }
 
 .metaRow {
@@ -356,13 +355,19 @@
   gap: var(--gap-list) var(--space-2);
   margin: 0 var(--bg-card-inset, var(--pad-row-x)) var(--space-1);
   padding: 9px 10px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid transparent;
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);
   background: var(--bg-card-soft);
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
+}
+
+@media (prefers-contrast: more) {
+  .bgCard {
+    border-color: var(--border-subtle);
+  }
 }
 
 .bgTop {

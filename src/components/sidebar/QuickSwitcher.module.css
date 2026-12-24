@@ -166,7 +166,13 @@
   color: var(--text-muted);
 }
 
-.rowActive :is(.detail, .shortId, .historyMeta, .historyReason) {
+.rowActive :is(.title, .historyTitle) {
+  font-weight: 500;
+}
+
+.rowActive :is(.detail, .shortId, .historyMeta, .historyReason),
+.row:focus-visible:not(:disabled, [aria-disabled="true"])
+  :is(.detail, .shortId, .historyMeta, .historyReason) {
   color: var(--text-muted-raised);
 }
 
