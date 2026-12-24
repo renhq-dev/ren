@@ -75,47 +75,59 @@ function parseDimensionAttr(value: string | undefined): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-function authoredReserveStyle(
-  width: string | undefined,
-  height: string | undefined,
-): Record<string, string> | undefined {
-  const w = parseDimensionAttr(width);
-  const h = parseDimensionAttr(height);
-  if (w && h) return { width: `${w}px`, "aspect-ratio": `${w} / ${h}` };
-  if (w) return { width: `${w}px` };
-  if (h) return { height: `${h}px` };
-  return undefined;
+function inlineErrorLayout(dims: ImageDims | null): "full" | "compact" | "bar" {
+  if (!dims) return "full";
+  if (dims.h < 140 || dims.w / dims.h > 2.4) return "bar";
+  if (dims.w < 220) return "compact";
+  return "full";
 }
 
 function InlineMarkdownImage(props: {
   src: string;
   remotePath: string | null;
   alt: string;
+  blocked?: boolean;
   width?: string;
   height?: string;
   hostId: () => string | null | undefined;
   readFile: () => RenDaemonClient["readFile"] | null | undefined;
   connected: () => boolean;
 }) {
+  const isBlocked = createMemo(() => Boolean(props.blocked));
   const image = createImageLoad({
-    src: () => props.src,
-    remotePath: () => props.remotePath,
+    src: () => (props.blocked ? "" : props.src),
+    remotePath: () => (props.blocked ? null : props.remotePath),
     hostId: () => props.hostId(),
     readFile: () => props.readFile(),
     connected: () => props.connected(),
   });
+  const authoredWidth = createMemo(() => parseDimensionAttr(props.width));
+  const authoredHeight = createMemo(() => parseDimensionAttr(props.height));
   const hasAuthoredSize = createMemo(() => Boolean(props.width || props.height));
-  const authoredReserve = createMemo(() => authoredReserveStyle(props.width, props.height));
+  const authoredDims = createMemo<ImageDims | null>(() => {
+    const w = authoredWidth();
+    const h = authoredHeight();
+    return w && h ? { w, h } : null;
+  });
   const cachedDims = createMemo(() =>
-    hasAuthoredSize() ? null : getCachedImageDims(image.canonicalSrc()),
+    hasAuthoredSize() || isBlocked() ? null : getCachedImageDims(image.canonicalSrc()),
   );
-  const hasExactReserve = createMemo(() =>
-    Boolean(cachedDims() || (parseDimensionAttr(props.width) && parseDimensionAttr(props.height))),
-  );
+  const exactDims = createMemo(() => authoredDims() ?? cachedDims());
+  const canReserveErrorBox = createMemo(() => {
+    const d = exactDims();
+    if (!d) return false;
+    return d.w >= 140 && d.h >= 44;
+  });
   const frameReserve = createMemo(() => {
-    if (image.isLoaded()) return undefined;
-    if (hasAuthoredSize()) return authoredReserve();
-    return inlineReserveStyle(cachedDims());
+    if (isBlocked() || image.isLoaded()) return undefined;
+    const exact = exactDims();
+    if (image.isError()) {
+      return canReserveErrorBox() ? inlineReserveStyle(exact) : undefined;
+    }
+    if (exact) return inlineReserveStyle(exact);
+    const w = authoredWidth();
+    if (w && w >= 64) return { width: `${w}px` };
+    return undefined;
   });
   const imgReserve = createMemo(() =>
     !hasAuthoredSize() && image.isLoaded() ? inlineReserveStyle(cachedDims()) : undefined,
@@ -123,9 +135,14 @@ function InlineMarkdownImage(props: {
   const errorDetail = createMemo(() =>
     imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
   );
-  const isLoaded = createMemo(() => image.isLoaded());
-  const isLoading = createMemo(() => image.isLoading());
-  const isError = createMemo(() => image.isError());
+  const errorLayout = createMemo(() =>
+    inlineErrorLayout(canReserveErrorBox() ? exactDims() : null),
+  );
+  const showErrorDetail = createMemo(() => errorLayout() === "full" && Boolean(errorDetail()));
+  const isLoaded = createMemo(() => !isBlocked() && image.isLoaded());
+  const isLoading = createMemo(() => !isBlocked() && image.isLoading());
+  const isError = createMemo(() => isBlocked() || image.isError());
+  const statusAttr = createMemo(() => (isBlocked() ? "error" : image.status()));
   const isManualRetrying = createMemo(() => image.isManualRetrying());
   const imgClass = createMemo(() =>
     [styles.inlineImg, !isLoaded() ? styles.inlineImgHidden : ""].filter(Boolean).join(" "),
@@ -133,6 +150,7 @@ function InlineMarkdownImage(props: {
 
   let imgEl: HTMLImageElement | undefined;
   createEffect(() => {
+    if (isBlocked()) return;
     const key = image.imgMountKey();
     const src = image.displaySrc();
     if (!key || !src || !imgEl) return;
@@ -147,8 +165,12 @@ function InlineMarkdownImage(props: {
   return (
     <span
       class={styles.inlineImageFrame}
-      data-image-state={image.status()}
-      data-sized={hasExactReserve() ? "true" : undefined}
+      data-image-state={statusAttr()}
+      data-sized={
+        !isBlocked() && (image.isError() ? canReserveErrorBox() : Boolean(exactDims()))
+          ? "true"
+          : undefined
+      }
       style={frameReserve()}
       on:click={(e) => {
         if (isLoaded()) return;
@@ -158,7 +180,7 @@ function InlineMarkdownImage(props: {
         e.stopPropagation();
       }}
     >
-      <Show when={image.imgMountKey()} keyed>
+      <Show when={!isBlocked() ? image.imgMountKey() : null} keyed>
         {(mountKey) => (
           <img
             ref={(el) => {
@@ -194,12 +216,15 @@ function InlineMarkdownImage(props: {
         </span>
       </Show>
       <Show when={isError()}>
-        <span class={styles.inlineImageError} role="status">
+        <span
+          class={`${styles.inlineImageError} ${errorLayout() === "compact" ? styles.inlineImageErrorCompact : ""} ${errorLayout() === "bar" ? styles.inlineImageErrorBar : ""}`}
+          role="status"
+        >
           <span class={styles.inlineImageErrorIcon} aria-hidden="true">
-            <ImageOff size={18} strokeWidth={1.85} />
+            <ImageOff size={errorLayout() === "full" ? 18 : 16} strokeWidth={1.85} />
           </span>
           <span class={styles.inlineImageErrorTitle}>Couldn't load image</span>
-          <Show when={errorDetail()}>
+          <Show when={showErrorDetail() ? errorDetail() : null}>
             {(detail) => (
               <span
                 class={styles.inlineImageErrorDetail}
@@ -210,19 +235,21 @@ function InlineMarkdownImage(props: {
               </span>
             )}
           </Show>
-          <Button
-            variant="secondary"
-            size="xs"
-            disabled={isManualRetrying()}
-            pending={isManualRetrying()}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              image.retry();
-            }}
-          >
-            Retry
-          </Button>
+          <Show when={!isBlocked()}>
+            <Button
+              variant="secondary"
+              size="xs"
+              disabled={isManualRetrying()}
+              pending={isManualRetrying()}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                image.retry();
+              }}
+            >
+              Retry
+            </Button>
+          </Show>
         </span>
       </Show>
     </span>
@@ -264,11 +291,12 @@ function createMarkdownImages(
     for (const img of rawImgs) {
       const srcAttr = img.getAttribute("src") ?? "";
       const remotePath = img.dataset.remoteImagePath || null;
-      if (!srcAttr && !remotePath) continue;
+      const blocked = img.dataset.imageBlocked === "true";
+      if (!srcAttr && !remotePath && !blocked) continue;
       const alt = img.getAttribute("alt") ?? "";
       const widthAttr = img.getAttribute("width") ?? "";
       const heightAttr = img.getAttribute("height") ?? "";
-      const sig = `${srcAttr}\0${remotePath ?? ""}\0${alt}\0${widthAttr}\0${heightAttr}`;
+      const sig = `${srcAttr}\0${remotePath ?? ""}\0${blocked ? "1" : "0"}\0${alt}\0${widthAttr}\0${heightAttr}`;
       const reused = detachedBySig.get(sig)?.shift();
       if (reused) {
         img.replaceWith(reused.host);
@@ -284,6 +312,7 @@ function createMarkdownImages(
             src={srcAttr}
             remotePath={remotePath}
             alt={alt}
+            blocked={blocked}
             width={widthAttr || undefined}
             height={heightAttr || undefined}
             hostId={hostId}

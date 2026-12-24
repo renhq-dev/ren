@@ -434,8 +434,13 @@ describe("Markdown inline images", () => {
         <>
           <Markdown text="![Blocked](local-image?path=%2Ftmp%2Fsecret.png)" hostId="srv_gpu" />
           <Markdown
+            text={'Streamed <img src="./local-image?path=blockedHtml" alt="Blocked html">'}
+            hostId="srv_gpu"
+          />
+          <Markdown
             blocks={[
               '<p><img src="/local-image?path=%2Ftmp%2Fauthored.png" alt="Sized" width="120" height="80" decoding="async" /></p>',
+              '<p><img src="/local-image?path=%2Ftmp%2Fshort.png" alt="Short" height="32" decoding="async" /></p>',
               '<p><button type="button" class="ren-file-link" data-file-path="/tmp/linked.png"><img src="/local-image?path=%2Ftmp%2Flinked.png" alt="Linked" decoding="async" /></button></p>',
             ]}
           />
@@ -445,6 +450,22 @@ describe("Markdown inline images", () => {
     );
 
     expect(host.innerHTML).not.toContain("secret.png");
+    expect(host.innerHTML).not.toContain("blockedHtml");
+    expect(
+      host.querySelectorAll(
+        '[data-image-state="error"][role="status"], [data-image-state="error"] [role="status"]',
+      ).length,
+    ).toBe(2);
+
+    const shortImg = host.querySelector<HTMLImageElement>('img[alt="Short"]')!;
+    const shortFrame = shortImg.parentElement!;
+    shortImg.dispatchEvent(new Event("error"));
+    for (const delay of IMAGE_RETRY_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+      host.querySelector<HTMLImageElement>('img[alt="Short"]')?.dispatchEvent(new Event("error"));
+    }
+    expect(shortFrame.dataset.imageState).toBe("error");
+    expect(shortFrame.style.height).toBe("");
 
     const sizedImg = host.querySelector<HTMLImageElement>('img[alt="Sized"]')!;
     expect(sizedImg.getAttribute("width")).toBe("120");

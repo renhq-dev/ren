@@ -31,7 +31,7 @@ renderer.image = ({ href, title, text }) => {
   }
   const src = resolveImageSrc(href, renderRemoteImages);
   if (!src) {
-    return `<img alt="${altAttr}"${titleAttr} decoding="async" />`;
+    return `<img alt="${altAttr}"${titleAttr} data-image-blocked="true" decoding="async" />`;
   }
   return `<img src="${escapeAttr(src)}" alt="${altAttr}"${titleAttr} decoding="async" />`;
 };
@@ -191,6 +191,17 @@ interface MarkdownPurify {
 
 let markdownPurify: MarkdownPurify | null = null;
 
+function stripRemoteBlockedImage(node: Element): void {
+  if (!renderRemoteImages || node.tagName !== "IMG") return;
+  if (node.hasAttribute("srcset")) node.removeAttribute("srcset");
+  const src = node.getAttribute("src");
+  if (!src) return;
+  if (!resolveImageSrc(src, true)) {
+    node.removeAttribute("src");
+    node.setAttribute("data-image-blocked", "true");
+  }
+}
+
 function getMarkdownPurify(): MarkdownPurify | null {
   if (typeof window === "undefined") {
     return null;
@@ -203,7 +214,10 @@ function getMarkdownPurify(): MarkdownPurify | null {
     return null;
   }
   single.setConfig(SANITIZE_CONFIG);
-  markdownPurify = { window, single, batch: DOMPurify(window) };
+  single.addHook("afterSanitizeAttributes", stripRemoteBlockedImage);
+  const batch = DOMPurify(window);
+  batch.addHook("afterSanitizeAttributes", stripRemoteBlockedImage);
+  markdownPurify = { window, single, batch };
   return markdownPurify;
 }
 

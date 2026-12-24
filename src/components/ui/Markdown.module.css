@@ -384,6 +384,26 @@
     opacity var(--dur-press) ease;
 }
 
+.prose :global(.ren-file-link):has([data-md-image-host]),
+.prose a:has([data-md-image-host]) {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--md-block) auto;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.prose :global(.ren-file-link):has([data-md-image-host])::before {
+  display: none;
+}
+
+.prose :global(.ren-file-link):has([data-md-image-host]) .inlineImageHost,
+.prose a:has([data-md-image-host]) .inlineImageHost {
+  margin: 0;
+}
+
 .inlineImageHost {
   display: block;
   margin: var(--md-block) auto;
@@ -424,8 +444,7 @@
 
 .inlineImageFrame[data-image-state="error"][data-sized="true"] {
   display: flex;
-  min-width: min(220px, 100%);
-  min-height: 140px;
+  overflow: hidden;
 }
 
 .inlineImageFrame[data-image-state="error"][data-sized="true"] .inlineImageError {
@@ -480,6 +499,30 @@
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   text-align: center;
+}
+
+.inlineImageErrorCompact {
+  height: 100%;
+  min-height: 0;
+  padding: var(--space-3);
+  gap: var(--gap-inline);
+}
+
+.inlineImageErrorBar {
+  flex-direction: row;
+  flex-wrap: wrap;
+  height: 100%;
+  min-height: 0;
+  padding: var(--space-2) var(--space-3);
+  gap: var(--space-2);
+  text-align: left;
+}
+
+.inlineImageErrorBar .inlineImageErrorTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .inlineImageErrorIcon {

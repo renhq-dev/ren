@@ -35,6 +35,14 @@ export function userFileKey(file: UserFileRef): string {
   return `${file.kind ?? "file"}:${file.id ?? file.path ?? file.fileName}`;
 }
 
+function errorLayoutForDims(dims: ImageDims | null, contain: boolean): "full" | "compact" | "bar" {
+  if (contain) return "compact";
+  if (!dims) return "full";
+  if (dims.h < 140 || dims.w / dims.h > 2.4) return "bar";
+  if (dims.w < 220) return "compact";
+  return "full";
+}
+
 export function StandaloneImage(props: {
   src: string;
   alt: string;
@@ -62,6 +70,8 @@ export function StandaloneImage(props: {
   const errorDetail = createMemo(() =>
     imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
   );
+  const errorLayout = createMemo(() => errorLayoutForDims(cachedDims(), contain()));
+  const showErrorDetail = createMemo(() => errorLayout() === "full" && Boolean(errorDetail()));
   const isManualRetrying = createMemo(() => image.isManualRetrying());
   const isLoaded = createMemo(() => image.isLoaded());
   const isLoading = createMemo(() => image.isLoading());
@@ -130,14 +140,14 @@ export function StandaloneImage(props: {
       </Show>
       <Show when={isError()}>
         <div
-          class={`${styles.imageError} ${contain() ? styles.imageErrorCompact : ""}`}
+          class={`${styles.imageError} ${errorLayout() === "compact" ? styles.imageErrorCompact : ""} ${errorLayout() === "bar" ? styles.imageErrorBar : ""}`}
           role="status"
         >
           <span class={styles.imageErrorIcon} aria-hidden="true">
-            <ImageOff size={contain() ? 16 : 18} strokeWidth={1.85} />
+            <ImageOff size={errorLayout() === "full" ? 18 : 16} strokeWidth={1.85} />
           </span>
           <span class={styles.imageErrorTitle}>Couldn't load image</span>
-          <Show when={errorDetail()}>
+          <Show when={showErrorDetail() ? errorDetail() : null}>
             {(detail) => (
               <span
                 class={styles.imageErrorDetail}
