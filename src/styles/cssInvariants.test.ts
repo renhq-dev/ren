@@ -164,9 +164,10 @@ function listSrcFiles(ext: RegExp): string[] {
 }
 
 const CSS_FILES = listSrcFiles(/\.css$/);
-const RULES = CSS_FILES.flatMap((file) =>
-  parseRules(file, readFileSync(path.join(ROOT, file), "utf8")),
+const CSS_SOURCES: Record<string, string> = Object.fromEntries(
+  CSS_FILES.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
 );
+const RULES = CSS_FILES.flatMap((file) => parseRules(file, CSS_SOURCES[file]));
 const NON_TEST_SOURCES: Record<string, string> = Object.fromEntries(
   listSrcFiles(/\.(?:ts|tsx)$/)
     .filter((file) => !/\.test\.tsx?$/.test(file))
@@ -1287,12 +1288,48 @@ const UNLAYERED_UI_FILES_ALLOWLIST = new Set([
 
 const UNLAYERED_UI_RULE_ALLOWLIST = new Set<string>();
 
-const DISABLED_PARITY_EXTRA_FILES = new Set([
+const BACKDROP_FILTER_OWNER_ALLOWLIST = new Set([
+  "src/App.module.css",
+  "src/components/composer/Composer.module.css",
+  "src/components/composer/QueueBar.module.css",
   "src/components/topBar/TopChrome.module.css",
-  "src/components/sidebar/UsageMenu.module.css",
+  "src/components/ui/FloatingGlass.module.css",
+  "src/components/ui/GlassPillButton.module.css",
+  "src/components/ui/ImageLightbox.module.css",
+  "src/components/ui/MicroGlass.module.css",
+  "src/components/ui/Overlay.module.css",
+  "src/components/ui/SplitDialog.module.css",
+]);
+
+const RAW_CUBIC_BEZIER_ALLOWLIST = new Set([
+  "src/components/ui/Overlay.module.css .panel --promote-ease",
+]);
+
+const NON_TOKEN_FONT_SIZE_ALLOWLIST = new Set([
+  "src/App.module.css .brand",
+  "src/components/ui/BrandFrame.module.css .lettermark::after",
+  "src/components/ui/Markdown.module.css .prose :not(pre) > code, .prose :global(.ren-file-link)",
+  "src/components/ui/Pill.module.css .xs",
+  "src/components/whatsNew/WhatsNewDialog.module.css .code",
 ]);
 
 const UNPAIRED_DISABLED_ALLOWLIST = new Set([
+  "src/components/composer/Composer.module.css .input:disabled",
+  "src/components/settings/SettingsNav.module.css .footerButton:hover:not(:disabled)",
+  "src/components/settings/SettingsNav.module.css .footerButton:active:not(:disabled)",
+  "src/components/thread/ThreadActions.module.css .powerRow:disabled",
+  "src/components/timeline/StatusRow.module.css .pillButton:active:not(:disabled)",
+  "src/components/timeline/StatusRow.module.css .pillButton:active:not(:disabled) .body",
+  "src/components/timeline/StepsGroup.module.css .groupHeader:active:not(:disabled)",
+  "src/components/timeline/StepsGroup.module.css .groupHeader:active:not(:disabled) .groupRunningShimmer",
+  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled)",
+  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled) .verb",
+  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled) .statusSlot:not(.statusSlotFailed, .statusSlotCanceled)",
+  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled) .statusSlotCanceled",
+  "src/components/timeline/StepsGroup.module.css .stepBtnRunning:active:not(:disabled) .stepContent",
+  "src/components/timeline/TimelineRow.module.css button.rule:active:not(:disabled) .ruleLabel",
+  "src/components/timeline/TimelineRow.module.css .threadMessageCard:has(.threadMessageToggle:active:not(:disabled))",
+  "src/components/timeline/VisualFrame.module.css .envelope:active:not(:disabled)",
   "src/components/ui/ChoiceRow.module.css .row:hover:not(:has(:disabled)):where(:not([data-hover-glide] *))",
   "src/components/ui/ChoiceRow.module.css .row:hover:not(:has(:disabled)) .description",
   "src/components/ui/ChoiceRow.module.css .row:active:not(:has(:disabled))",
@@ -1585,16 +1622,58 @@ function findUngatedHoverOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
+function compoundSliceAround(part: string, start: number, end: number): string {
+  let left = start;
+  let pDepth = 0;
+  let bDepth = 0;
+  for (let i = start - 1; i >= 0; i--) {
+    const ch = part[i];
+    if (ch === ")") pDepth++;
+    else if (ch === "(") {
+      if (pDepth === 0) break;
+      pDepth--;
+    } else if (ch === "]") bDepth++;
+    else if (ch === "[") {
+      if (bDepth === 0) break;
+      bDepth--;
+    } else if (pDepth === 0 && bDepth === 0 && /[\s>+~,]/.test(ch)) {
+      break;
+    }
+    left = i;
+  }
+  let right = end;
+  pDepth = 0;
+  bDepth = 0;
+  for (let i = end; i < part.length; i++) {
+    const ch = part[i];
+    if (ch === "(") pDepth++;
+    else if (ch === ")") {
+      if (pDepth === 0) break;
+      pDepth--;
+    } else if (ch === "[") bDepth++;
+    else if (ch === "]") {
+      if (bDepth === 0) break;
+      bDepth--;
+    } else if (pDepth === 0 && bDepth === 0 && /[\s>+~,]/.test(ch)) {
+      break;
+    }
+    right = i + 1;
+  }
+  return part.slice(left, right);
+}
+
 function hasUnpairedDisabled(part: string): boolean {
   const disabledPattern = /:disabled(?![\w-])/g;
   for (const match of part.matchAll(disabledPattern)) {
     const idx = match.index;
-    const stack: { fn: string; open: number }[] = [];
+    const stack: { fn: string; fnStart: number; open: number }[] = [];
     let paired = false;
     for (let i = 0; i < part.length; i++) {
       if (part[i] === "(") {
         const fnMatch = part.slice(0, i).match(/:([a-z-]+)$/i);
-        stack.push({ fn: fnMatch?.[1]?.toLowerCase() ?? "", open: i });
+        const fn = fnMatch?.[1]?.toLowerCase() ?? "";
+        const fnStart = fnMatch ? i - fnMatch[0].length : i;
+        stack.push({ fn, fnStart, open: i });
       } else if (part[i] === ")") {
         const frame = stack.pop();
         if (
@@ -1607,6 +1686,13 @@ function hasUnpairedDisabled(part: string): boolean {
           if (inner.includes('[aria-disabled="true"]')) {
             paired = true;
             break;
+          }
+          if (frame.fn === "not" && inner.trim() === ":disabled") {
+            const compound = compoundSliceAround(part, frame.fnStart, i + 1);
+            if (/:not\(\s*\[aria-disabled="true"\]\s*\)/.test(compound)) {
+              paired = true;
+              break;
+            }
           }
         }
       }
@@ -1623,10 +1709,7 @@ function findUnpairedDisabledOffenders(
   const offenders: string[] = [];
   const used = new Set<string>();
   for (const r of rules) {
-    const inScope =
-      /^src\/components\/ui\/[^/]+\.module\.css$/.test(r.file) ||
-      DISABLED_PARITY_EXTRA_FILES.has(r.file);
-    if (!inScope) continue;
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
     for (const part of splitTopLevel(r.selector, true)) {
       if (!/:disabled(?![\w-])/.test(part)) continue;
       if (!hasUnpairedDisabled(part)) continue;
@@ -1639,6 +1722,155 @@ function findUnpairedDisabledOffenders(
     offenders,
     stale: [...allowlist].filter((entry) => !used.has(entry)),
   };
+}
+
+function findBackdropFilterOwnerOffenders(
+  rules: readonly Rule[],
+  allowlist: ReadonlySet<string>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const used = new Set<string>();
+  for (const r of rules) {
+    if (r.file === TOKENS || r.file.startsWith("src/components/design/")) continue;
+    const hasNonNoneBlur = r.entries.some(
+      ([property, value]) =>
+        (property === "backdrop-filter" || property === "-webkit-backdrop-filter") &&
+        value.toLowerCase() !== "none",
+    );
+    if (!hasNonNoneBlur) continue;
+    if (allowlist.has(r.file)) used.add(r.file);
+    else offenders.push(label(r));
+  }
+  return {
+    offenders,
+    stale: [...allowlist].filter((entry) => !used.has(entry)),
+  };
+}
+
+function findDuplicateOpacityKeyframesOffenders(rules: readonly Rule[]): string[] {
+  const groups = new Map<string, { file: string; kf: string; rules: Rule[] }>();
+  for (const r of rules) {
+    if (r.file === "src/styles/base.css" || r.file.startsWith("src/components/design/")) continue;
+    const kf = r.context.find((c) => /^@keyframes\s+/i.test(c));
+    if (!kf) continue;
+    const key = `${r.file}::${r.context.join(" | ")}`;
+    const group = groups.get(key) ?? { file: r.file, kf, rules: [] };
+    group.rules.push(r);
+    groups.set(key, group);
+  }
+  const offenders: string[] = [];
+  for (const { file, kf, rules: kfRules } of groups.values()) {
+    let opacityOnly = true;
+    const stops = new Map<string, number>();
+    for (const r of kfRules) {
+      if (r.entries.length === 0 || r.entries.some(([prop]) => prop !== "opacity")) {
+        opacityOnly = false;
+        break;
+      }
+      const value = Number(r.entries[r.entries.length - 1][1]);
+      if (!Number.isFinite(value)) {
+        opacityOnly = false;
+        break;
+      }
+      for (const rawStop of splitTopLevel(r.selector)) {
+        const stop = rawStop.toLowerCase();
+        const normalized = stop === "0%" ? "from" : stop === "100%" ? "to" : stop;
+        if (normalized !== "from" && normalized !== "to") {
+          opacityOnly = false;
+          break;
+        }
+        stops.set(normalized, value);
+      }
+      if (!opacityOnly) break;
+    }
+    if (!opacityOnly) continue;
+    const isFadeIn =
+      (stops.size === 1 && stops.get("from") === 0) ||
+      (stops.size === 2 && stops.get("from") === 0 && stops.get("to") === 1);
+    const isFadeOut = stops.size === 2 && stops.get("from") === 1 && stops.get("to") === 0;
+    if (isFadeIn || isFadeOut) offenders.push(`${file} ${kf}`);
+  }
+  return offenders;
+}
+
+function findDurPressEaseOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (r.file.startsWith("src/components/design/")) continue;
+    for (const [property, value] of r.entries) {
+      if (!/var\(\s*--dur-press\s*\)/.test(value)) continue;
+      for (const layer of splitTopLevel(value)) {
+        if (/var\(\s*--dur-press\s*\)/.test(layer) && /(?<![\w-])ease(?![\w-])/.test(layer)) {
+          offenders.push(`${label(r)} ${property}: ${layer}`);
+        }
+      }
+    }
+  }
+  return offenders;
+}
+
+function findRawCubicBezierOffenders(
+  rules: readonly Rule[],
+  allowlist: ReadonlySet<string>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const used = new Set<string>();
+  for (const r of rules) {
+    if (r.file === TOKENS || r.file.startsWith("src/components/design/")) continue;
+    for (const [property, value] of r.entries) {
+      if (!/cubic-bezier\(/i.test(value)) continue;
+      const key = `${label(r)} ${property}`;
+      if (allowlist.has(key)) used.add(key);
+      else offenders.push(`${key}: ${value}`);
+    }
+  }
+  return {
+    offenders,
+    stale: [...allowlist].filter((entry) => !used.has(entry)),
+  };
+}
+
+function findNonTokenFontSizeOffenders(
+  rules: readonly Rule[],
+  allowlist: ReadonlySet<string>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const used = new Set<string>();
+  for (const r of rules) {
+    if (r.file === TOKENS || r.file.startsWith("src/components/design/")) continue;
+    for (const [property, value] of r.entries) {
+      if (property !== "font-size") continue;
+      if (value === "inherit" || /^var\(\s*--text-[\w-]+\s*\)$/.test(value)) continue;
+      const key = label(r);
+      if (allowlist.has(key)) used.add(key);
+      else offenders.push(`${key} font-size: ${value}`);
+    }
+  }
+  return {
+    offenders,
+    stale: [...allowlist].filter((entry) => !used.has(entry)),
+  };
+}
+
+function findUnusedRootTokenOffenders(
+  rules: readonly Rule[],
+  sourcesByFile: Readonly<Record<string, string>>,
+): string[] {
+  const rootTokens = new Set<string>();
+  for (const r of rules) {
+    if (r.file !== TOKENS || r.selector !== ":root") continue;
+    for (const [property] of r.entries) {
+      if (property.startsWith("--")) rootTokens.add(property);
+    }
+  }
+  const referenced = new Set<string>();
+  for (const [file, raw] of Object.entries(sourcesByFile)) {
+    const content = file.endsWith(".css") ? raw.replace(/\/\*[\s\S]*?\*\//g, "") : raw;
+    for (const match of content.matchAll(/var\(\s*(--[\w-]+)(?=[\s,)])|["'`](--[\w-]+)["'`]/g)) {
+      referenced.add(match[1] ?? match[2]);
+    }
+  }
+  return [...rootTokens].filter((token) => !referenced.has(token)).sort();
 }
 
 function findMissingSmTrackingOffenders(rules: readonly Rule[]): string[] {
@@ -2210,30 +2442,49 @@ describe("design system CSS guardrails", () => {
     ]);
   });
 
-  it('pairs :disabled with [aria-disabled="true"] in UI primitives and tooltipped control stylesheets', () => {
+  it('pairs :disabled with [aria-disabled="true"] across all non-design CSS modules', () => {
     const disabled = findUnpairedDisabledOffenders(RULES, UNPAIRED_DISABLED_ALLOWLIST);
     expect(disabled).toEqual({ offenders: [], stale: [] });
     expect(
       findUnpairedDisabledOffenders(
-        parseRules(
-          "src/components/ui/Button.module.css",
-          `
-            @layer primitives {
-              .bad:disabled { opacity: 0.45; }
-              .badActive:active:not(:disabled) { background: var(--bg-active); }
-              .mixed:is(:disabled, [aria-disabled="true"]), .sneaky:disabled { opacity: 0.45; }
-              .ok:is(:disabled, [aria-disabled="true"]) { opacity: 0.45; }
-              .okActive:active:not(:disabled, [aria-disabled="true"]) { background: var(--bg-active); }
-            }
-          `,
-        ),
-        new Set(),
-      ).offenders,
-    ).toEqual([
-      "src/components/ui/Button.module.css .bad:disabled",
-      "src/components/ui/Button.module.css .badActive:active:not(:disabled)",
-      "src/components/ui/Button.module.css .sneaky:disabled",
-    ]);
+        [
+          ...parseRules(
+            "src/components/ui/Button.module.css",
+            `
+              @layer primitives {
+                .bad:disabled { opacity: 0.45; }
+                .badActive:active:not(:disabled) { background: var(--bg-active); }
+                .mixed:is(:disabled, [aria-disabled="true"]), .sneaky:disabled { opacity: 0.45; }
+                .ok:is(:disabled, [aria-disabled="true"]) { opacity: 0.45; }
+                .okActive:active:not(:disabled, [aria-disabled="true"]) { background: var(--bg-active); }
+              }
+            `,
+          ),
+          ...parseRules(
+            "src/components/feature/Panel.module.css",
+            `
+              .featureBtn:disabled { opacity: 0.45; }
+              .splitCompound:not(:disabled) .child:not([aria-disabled="true"]) { opacity: 1; }
+              .pairedNot:active:not(:disabled):not([aria-disabled="true"]) { background: var(--bg-active); }
+            `,
+          ),
+          ...parseRules(
+            "src/components/design/Demo.module.css",
+            `.demo:disabled { opacity: 0.5; }`,
+          ),
+        ],
+        new Set(["src/components/feature/Stale.module.css .gone:disabled"]),
+      ),
+    ).toEqual({
+      offenders: [
+        "src/components/ui/Button.module.css .bad:disabled",
+        "src/components/ui/Button.module.css .badActive:active:not(:disabled)",
+        "src/components/ui/Button.module.css .sneaky:disabled",
+        "src/components/feature/Panel.module.css .featureBtn:disabled",
+        'src/components/feature/Panel.module.css .splitCompound:not(:disabled) .child:not([aria-disabled="true"])',
+      ],
+      stale: ["src/components/feature/Stale.module.css .gone:disabled"],
+    });
   });
 
   it("enforces --text-sm-tracking on non-mono --text-sm rules and bans off-spec or 600-on-small/button font weights", () => {
@@ -2580,5 +2831,192 @@ describe("design system CSS guardrails", () => {
       offenders: ["synthetic/focus.module.css .card:focus-visible"],
       stale: [],
     });
+  });
+
+  it("restricts non-none backdrop-filter rules to owned glass and edge-fade modules", () => {
+    expect(findBackdropFilterOwnerOffenders(RULES, BACKDROP_FILTER_OWNER_ALLOWLIST)).toEqual({
+      offenders: [],
+      stale: [],
+    });
+    expect(
+      findBackdropFilterOwnerOffenders(
+        [
+          ...parseRules(
+            "src/components/feature/AdHocGlass.module.css",
+            `
+              .shell { -webkit-backdrop-filter: var(--glass-smoked-blur); backdrop-filter: var(--glass-smoked-blur); }
+              .clear { -webkit-backdrop-filter: none; backdrop-filter: none; }
+            `,
+          ),
+          ...parseRules(
+            "src/components/design/Specimen.module.css",
+            `.preview { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }`,
+          ),
+          ...parseRules(
+            "src/components/ui/FloatingGlass.module.css",
+            `@layer primitives { .backdrop { backdrop-filter: var(--glass-smoked-blur); } }`,
+          ),
+        ],
+        new Set([
+          "src/components/ui/FloatingGlass.module.css",
+          "src/components/ui/StaleGlass.module.css",
+        ]),
+      ),
+    ).toEqual({
+      offenders: ["src/components/feature/AdHocGlass.module.css .shell"],
+      stale: ["src/components/ui/StaleGlass.module.css"],
+    });
+  });
+
+  it("bans duplicate opacity-only fade @keyframes outside src/styles/base.css", () => {
+    expect(findDuplicateOpacityKeyframesOffenders(RULES)).toEqual([]);
+    expect(
+      findDuplicateOpacityKeyframesOffenders([
+        ...parseRules(
+          "synthetic/fade.module.css",
+          `
+            @keyframes localFadeIn { from { opacity: 0; } }
+            @keyframes localFadeInFull { from { opacity: 0; } to { opacity: 1; } }
+            @keyframes localFadeOut { 0% { opacity: 1; } 100% { opacity: 0; } }
+            @keyframes ghostFade { to { opacity: 0; } }
+            @keyframes slideIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+            @keyframes pulse { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+          `,
+        ),
+        ...parseRules("src/styles/base.css", `@keyframes ren-fade-in { from { opacity: 0; } }`),
+        ...parseRules(
+          "src/components/design/MotionSection.module.css",
+          `@keyframes demoFade { from { opacity: 0; } to { opacity: 1; } }`,
+        ),
+      ]),
+    ).toEqual([
+      "synthetic/fade.module.css @keyframes localFadeIn",
+      "synthetic/fade.module.css @keyframes localFadeInFull",
+      "synthetic/fade.module.css @keyframes localFadeOut",
+    ]);
+  });
+
+  it("bans --dur-press ease and raw cubic-bezier(...) outside tokens.css", () => {
+    expect(findDurPressEaseOffenders(RULES)).toEqual([]);
+    expect(
+      findDurPressEaseOffenders([
+        ...parseRules(
+          "synthetic/motion.module.css",
+          `
+            .bad { transition: color var(--dur-press) ease; }
+            .badOrder { transition: background ease var(--dur-press), opacity var(--dur-press) var(--ease-out); }
+            .ok { transition: color var(--dur-press) var(--ease-out), opacity var(--dur-tooltip-out) var(--ease-exit); }
+            .okSplit { transition: color var(--dur-press) var(--ease-out), opacity 100ms ease; }
+          `,
+        ),
+        ...parseRules(
+          "src/components/design/MotionSection.module.css",
+          `.demo { transition: color var(--dur-press) ease; }`,
+        ),
+      ]),
+    ).toEqual([
+      "synthetic/motion.module.css .bad transition: color var(--dur-press) ease",
+      "synthetic/motion.module.css .badOrder transition: background ease var(--dur-press)",
+    ]);
+
+    expect(findRawCubicBezierOffenders(RULES, RAW_CUBIC_BEZIER_ALLOWLIST)).toEqual({
+      offenders: [],
+      stale: [],
+    });
+    expect(
+      findRawCubicBezierOffenders(
+        [
+          ...parseRules(
+            "synthetic/curve.module.css",
+            `
+              .bad { transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+              .ok { transition: transform var(--dur-popover) var(--ease-out); }
+            `,
+          ),
+          ...parseRules(TOKENS, `:root { --ease-custom: cubic-bezier(0.2, 0.8, 0.2, 1); }`),
+          ...parseRules(
+            "src/components/design/MotionSection.module.css",
+            `.demo { transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }`,
+          ),
+          ...parseRules(
+            "src/components/ui/Overlay.module.css",
+            `.panel { --promote-ease: cubic-bezier(0.22, 1, 0.36, 1); }`,
+          ),
+        ],
+        new Set([
+          "src/components/ui/Overlay.module.css .panel --promote-ease",
+          "src/components/ui/Stale.module.css .gone transition",
+        ]),
+      ),
+    ).toEqual({
+      offenders: [
+        "synthetic/curve.module.css .bad transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1)",
+      ],
+      stale: ["src/components/ui/Stale.module.css .gone transition"],
+    });
+  });
+
+  it("enforces token-only font-size scale outside tokens.css and design specimens", () => {
+    expect(findNonTokenFontSizeOffenders(RULES, NON_TOKEN_FONT_SIZE_ALLOWLIST)).toEqual({
+      offenders: [],
+      stale: [],
+    });
+    expect(
+      findNonTokenFontSizeOffenders(
+        [
+          ...parseRules(
+            "synthetic/typeScale.module.css",
+            `
+              .badPx { font-size: 14px; }
+              .badRem { font-size: 0.875rem; }
+              .badVar { font-size: var(--custom-size); }
+              .okSm { font-size: var(--text-sm); }
+              .okInherit { font-size: inherit; }
+            `,
+          ),
+          ...parseRules("src/components/ui/Pill.module.css", `.xs { font-size: 11px; }`),
+          ...parseRules(
+            "src/components/design/FoundationsSection.module.css",
+            `.sample { font-size: 12px; }`,
+          ),
+        ],
+        new Set(["src/components/ui/Pill.module.css .xs", "src/components/ui/Stale.module.css .x"]),
+      ),
+    ).toEqual({
+      offenders: [
+        "synthetic/typeScale.module.css .badPx font-size: 14px",
+        "synthetic/typeScale.module.css .badRem font-size: 0.875rem",
+        "synthetic/typeScale.module.css .badVar font-size: var(--custom-size)",
+      ],
+      stale: ["src/components/ui/Stale.module.css .x"],
+    });
+  });
+
+  it("flags unused :root custom properties in src/styles/tokens.css", () => {
+    expect(findUnusedRootTokenOffenders(RULES, { ...CSS_SOURCES, ...NON_TEST_SOURCES })).toEqual(
+      [],
+    );
+    const syntheticTokens = `
+      :root {
+        --used-css: 4px;
+        --used-internal: 8px;
+        --used-by-internal: var(--used-internal);
+        --used-js: 12px;
+        --dead-token: 16px;
+        --dead-override: 20px;
+      }
+      @media (prefers-contrast: more) {
+        :root {
+          --dead-override: 24px;
+        }
+      }
+    `;
+    expect(
+      findUnusedRootTokenOffenders(parseRules(TOKENS, syntheticTokens), {
+        [TOKENS]: syntheticTokens,
+        "synthetic/use.module.css": `.a { padding: var(--used-css); gap: var(--used-by-internal); /* var(--dead-token) */ }`,
+        "synthetic/use.ts": `export const v = style.getPropertyValue("--used-js");`,
+      }),
+    ).toEqual(["--dead-override", "--dead-token"]);
   });
 });

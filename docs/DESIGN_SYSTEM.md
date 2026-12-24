@@ -2,7 +2,7 @@
 
 Design decisions for `ren`'s UI, and the reasons behind them. Read exact values in `src/styles/tokens.css`, and see every component at `/?design` on a dev server, which needs no daemon.
 
-- **Automated guardrails:** `.stylelintrc.json`, `src/styles/cssInvariants.test.ts`, and `src/test/contracts/designSystem.test.ts` enforce the static CSS and JSX design-system invariants, so rules they check live there instead of being repeated here.
+- **Automated guardrails:** `.stylelintrc.json`, `src/styles/cssInvariants.test.ts`, and `src/test/contracts/designSystem.test.ts` enforce the static CSS and JSX design-system invariants, so rules they check live there instead of being repeated here. Run `pnpm run audit:design` for a read-only drift report of variant callers, raw buttons, and allowlist sizes.
 
 Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](ARCHITECTURE.md) for how scrolling, layers, and springs work, [UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) for WebKit gaps, and [TESTING.md](TESTING.md) for visual QA.
 
@@ -110,6 +110,20 @@ Each icon has one meaning:
 A step shows an icon or a dot, never both. New brand logos go through `BrandFrame`. `ReasoningIcon` is the only hand-drawn gauge.
 
 The position of a `DisclosureChevron` carries meaning: after the text for rows and list toggles, at the right edge pointing down for cards, and before the text for logs that people scan. Top-level timeline step headers, standalone step rows, interactive `StatusRow` controls, and collapsed sidebar sections always show it at rest because nothing else on the row marks that details can open. Quiet inner rows (such as expanded steps) show it only on hover or focus. Touch layouts always show it.
+
+## Primitives Catalog
+
+Check this index before building a new UI primitive (shared primitives live in `src/components/ui/`, with `FactList` in `src/components/settings/SettingsParts.tsx`):
+
+- **Buttons and actions:** `Button`, `BaseButton`, `ArmedButton`, `StopButton`, `CopyButton`, `CopyIcon`, `GlassPillButton`
+- **Glass and overlays:** `FloatingGlass`, `MicroGlass`, `Dialog`, `ReadingDialog`, `SplitDialog`, `Popover`, `ContextMenu`
+- **Status, badges, and callouts:** `Pill`, `AccountTag`, `StatusDot`, `LiveDot`, `Spinner`, `Shimmer`, `DiffCounts`, `Callout`, `DiagnosticBlock`, `ErrorBanner`, `FloatingNotice`, `MessagePane`, `LoadingPane`, `InlineEmpty`, `InlineLoading`
+- **Lists, forms, and chrome:** `SettingsList`, `SplitRow`, `FactList`, `ChoiceRow`, `Switch`, `Tabs`, `Select`, `SearchField`, `SectionHeader`, `CollapseToggle`, `DisclosureChevron`, `DragIndicator`, `ReorderControls`, `TitleReveal`, `Kbd`, `ShortcutHint`, `FileChip`, `InlineExternalLink`, `ImageErrorTile`, `ImageZoomTrigger`, `BrandFrame`
+
+Authoring rules for shared primitives:
+
+- **Extend, don't fork:** if a shared primitive is missing a capability, add it to the primitive instead of building a one-off copy in a feature folder.
+- **≥2-caller bar for new variants:** don't add a new `size`, `tone`, or `variant` prop to `src/components/ui/` for a single caller — use a local CSS custom property override (like `--tabs-h`) until a second surface needs it, and never add an entry to a `cssInvariants.test.ts` allowlist just to silence a failing check.
 
 ## Controls and Dialogs
 

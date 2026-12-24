@@ -131,6 +131,74 @@ function findDisabledRawButtonTooltipOffenders(file: string, code: string): stri
 
 const RAW_KBD_ALLOWED_FILES = new Set(["src/components/ui/Kbd.tsx"]);
 
+const COPY_ICON_IMPORT_ALLOWLIST = new Set([
+  "src/components/ui/CopyIcon.tsx",
+  "src/components/ui/ContextMenu.tsx",
+  "src/components/settings/HarnessesSettings.tsx",
+]);
+
+const ARMED_BUTTON_ALLOWLIST = new Set([
+  "src/components/ui/ArmedButton.tsx",
+  "src/components/settings/SkillsSettings.tsx",
+]);
+
+function findCopyIconImportOffenders(
+  files: readonly string[],
+  sources: ReadonlyMap<string, string>,
+  allowlist: ReadonlySet<string>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const used = new Set<string>();
+  for (const file of files) {
+    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
+    const code = sources.get(file);
+    if (!code || !code.includes("lucide-solid/icons/copy")) continue;
+    const { module } = parseTsx(file, code);
+    const hasRuntimeImport = module.staticImports.some(
+      (imp) =>
+        imp.moduleRequest.value === "lucide-solid/icons/copy" &&
+        (imp.entries.length === 0 || imp.entries.some((entry) => !entry.isType)),
+    );
+    if (!hasRuntimeImport) continue;
+    if (allowlist.has(file)) used.add(file);
+    else offenders.push(file);
+  }
+  return {
+    offenders,
+    stale: [...allowlist].filter((entry) => !used.has(entry)),
+  };
+}
+
+function findArmedButtonOffenders(
+  files: readonly string[],
+  sources: ReadonlyMap<string, string>,
+  allowlist: ReadonlySet<string>,
+): { offenders: string[]; stale: string[] } {
+  const offenders: string[] = [];
+  const used = new Set<string>();
+  for (const file of files) {
+    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
+    const code = sources.get(file);
+    if (!code || !code.includes("data-arm")) continue;
+    const { program } = parseTsx(file, code);
+    walk(program, (node) => {
+      if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+      if (node.name.type !== "JSXIdentifier") return;
+      const tag = node.name.name;
+      if (tag !== "Button" && tag !== "BaseButton") return;
+      const attrs = jsxAttributes(node);
+      if (!attrs.has("data-arm")) return;
+      if (stringLiteral(attrs.get("role")) === "menuitem") return;
+      if (allowlist.has(file)) used.add(file);
+      else offenders.push(`${file}:${lineAt(code, node.start)} <${tag} data-arm>`);
+    });
+  }
+  return {
+    offenders,
+    stale: [...allowlist].filter((entry) => !used.has(entry)),
+  };
+}
+
 function findRawKbdOffenders(file: string, code: string): string[] {
   if (RAW_KBD_ALLOWED_FILES.has(file)) return [];
   const offenders: string[] = [];
@@ -533,5 +601,88 @@ describe("design system TSX contracts", () => {
         `,
       ),
     ).toEqual([]);
+  });
+
+  it("restricts lucide-solid/icons/copy imports in src/components to CopyIcon and its exact allowlist", () => {
+    expect(findCopyIconImportOffenders(tsxFiles, sources, COPY_ICON_IMPORT_ALLOWLIST)).toEqual({
+      offenders: [],
+      stale: [],
+    });
+
+    const synthetic = new Map<string, string>([
+      [
+        "src/components/feature/BadCopy.tsx",
+        `import Copy from "lucide-solid/icons/copy"; export const X = () => <Copy size={14} />;`,
+      ],
+      [
+        "src/components/feature/TypeOnly.tsx",
+        `import type Copy from "lucide-solid/icons/copy"; export type T = typeof Copy;`,
+      ],
+      [
+        "src/components/design/Demo.tsx",
+        `import Copy from "lucide-solid/icons/copy"; export const D = () => <Copy size={14} />;`,
+      ],
+      [
+        "src/components/ui/CopyIcon.tsx",
+        `import Copy from "lucide-solid/icons/copy"; export const CopyIcon = () => <Copy size={14} />;`,
+      ],
+    ]);
+    expect(
+      findCopyIconImportOffenders(
+        [...synthetic.keys()],
+        synthetic,
+        new Set(["src/components/ui/CopyIcon.tsx", "src/components/feature/Stale.tsx"]),
+      ),
+    ).toEqual({
+      offenders: ["src/components/feature/BadCopy.tsx"],
+      stale: ["src/components/feature/Stale.tsx"],
+    });
+  });
+
+  it("restricts data-arm on <Button> and <BaseButton> to ArmedButton and its exact allowlist", () => {
+    expect(findArmedButtonOffenders(tsxFiles, sources, ARMED_BUTTON_ALLOWLIST)).toEqual({
+      offenders: [],
+      stale: [],
+    });
+
+    const synthetic = new Map<string, string>([
+      [
+        "src/components/feature/BadArm.tsx",
+        `
+          export function Sample() {
+            return (
+              <>
+                <Button data-arm="del">Delete</Button>
+                <BaseButton data-arm="rm">Remove</BaseButton>
+                <Button role="menuitem" data-arm="menu">Menu delete</Button>
+                <button role="menuitem" data-arm="raw">Raw menu</button>
+                <StopButton data-arm="stop" />
+              </>
+            );
+          }
+        `,
+      ],
+      [
+        "src/components/design/Demo.tsx",
+        `export function Demo() { return <Button data-arm="demo">Delete</Button>; }`,
+      ],
+      [
+        "src/components/ui/ArmedButton.tsx",
+        `export function ArmedButton() { return <Button data-arm="ok">Delete</Button>; }`,
+      ],
+    ]);
+    expect(
+      findArmedButtonOffenders(
+        [...synthetic.keys()],
+        synthetic,
+        new Set(["src/components/ui/ArmedButton.tsx", "src/components/feature/Stale.tsx"]),
+      ),
+    ).toEqual({
+      offenders: [
+        "src/components/feature/BadArm.tsx:5 <Button data-arm>",
+        "src/components/feature/BadArm.tsx:6 <BaseButton data-arm>",
+      ],
+      stale: ["src/components/feature/Stale.tsx"],
+    });
   });
 });
