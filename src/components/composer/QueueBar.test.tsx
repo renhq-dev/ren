@@ -146,6 +146,47 @@ describe("QueueBar Remove", () => {
     expect(withdraw).toHaveBeenCalledWith("q1");
   });
 
+  it("arms Remove on a collapsed stack without expanding it and stays armed while removal is in flight", async () => {
+    const items = [item("a"), item("b")];
+    const [action, setAction] = createSignal<"remove" | null>(null);
+    const withdraw = vi.fn(async () => {
+      setAction("remove");
+    });
+    dispose = render(
+      () => (
+        <QueueBar
+          client={null}
+          clientEpoch={1}
+          threadId="t1"
+          threads={[]}
+          connState="connected"
+          queue={queueOf(() => items, {
+            withdraw,
+            actionFor: (id) => (id === "a" ? action() : null),
+          })}
+        />
+      ),
+      document.body,
+    );
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await settle();
+
+    const removeButton = document.body.querySelector<HTMLButtonElement>(
+      '[aria-label="Remove from queue"]',
+    )!;
+    const svg = removeButton.querySelector("svg")!;
+    svg.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle();
+    expect(document.body.querySelector('[data-expanded="true"]')).toBeNull();
+    expect(removeButton.textContent).toBe("Confirm remove");
+
+    removeButton.click();
+    await settle();
+    expect(withdraw).toHaveBeenCalledWith("a");
+    expect(removeButton.textContent).toBe("Confirm remove");
+    expect(removeButton.getAttribute("data-armed")).toBe("true");
+  });
+
   it("removes through the row menu when Confirm remove keeps keyboard focus", async () => {
     const queued = item("q1");
     const withdraw = vi.fn(async () => {});

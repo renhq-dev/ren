@@ -735,7 +735,7 @@ export function QueueBar(props: QueueBarProps) {
                           </span>
                         </Show>
                       </div>
-                      <div class={styles.actions}>
+                      <div class={styles.actions} onClick={(e) => e.stopPropagation()}>
                         <Show when={editable()}>
                           <Button
                             icon
@@ -777,8 +777,9 @@ export function QueueBar(props: QueueBarProps) {
                           confirmLabel="Confirm remove"
                           aria-label="Remove from queue"
                           disabled={busy()}
+                          acting={rowAction() === "remove"}
                           pending={rowSlow() && rowAction() === "remove"}
-                          class={`${styles.removeBtn} ${removeArmed() ? "" : styles.action} ${editable() ? styles.wideOnly : ""}`}
+                          class={`${styles.removeBtn} ${removeArmed() || rowAction() === "remove" ? "" : styles.action} ${editable() ? styles.wideOnly : ""}`}
                         />
                         <Show when={editable()}>
                           <QueueRowMenu

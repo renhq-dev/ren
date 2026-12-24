@@ -23,7 +23,6 @@
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
-  color: var(--text-primary);
 }
 
 .parent {
@@ -73,7 +72,6 @@
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
-  color: var(--text-primary);
   pointer-events: none;
   animation: titleFadeOut var(--dur-press) var(--ease-exit) both;
 }
