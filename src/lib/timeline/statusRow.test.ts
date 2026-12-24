@@ -261,4 +261,81 @@ describe("statusRow", () => {
     ctx.dispose();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("preserves the visible outgoing layer on early swap interrupts and keeps full layout width and live opacity on later interrupts", () => {
+    const widths: Record<string, number> = {
+      "": 64,
+      "Edited StepsGroup.tsx": 237,
+      "Edited StepsGroup.tsx, ran tests": 225,
+      "Edited 2 files": 260,
+      "Edited 2 files, ran tests": 180,
+    };
+    let readWidth = () => 64;
+    const track = fakeTarget(() => readWidth());
+    const current = fakeTarget(() => readWidth());
+    const exitingTarget = {
+      ...fakeTarget(() => readWidth()),
+      style: { width: "", maxWidth: "" },
+    };
+
+    const ctx = createRoot((dispose) => {
+      const [header, setHeader] = createSignal<StepsGroupHeader>({
+        label: "",
+        runningCount: 2,
+      });
+      let exitingEl: StatusAnimTarget | undefined;
+      const swap = createStatusLabelState<StepsGroupHeader>({
+        label: header,
+        equals: sameStepsGroupHeader,
+        reducedMotion: () => false,
+        elements: () => ({
+          trackEl: track,
+          currentEl: current,
+          exitingEl,
+        }),
+      });
+      createRenderEffect(() => {
+        exitingEl = swap.exiting() !== null ? exitingTarget : undefined;
+      });
+      readWidth = () => widths[swap.displayed()?.label ?? ""] ?? 64;
+      return { setHeader, swap, dispose };
+    });
+
+    ctx.setHeader({ label: "Edited StepsGroup.tsx", runningCount: 1 });
+    expect([ctx.swap.displayed()?.label, ctx.swap.exiting()?.runningCount]).toEqual([
+      "Edited StepsGroup.tsx",
+      2,
+    ]);
+    expect(exitingTarget.style.maxWidth).toBe("64px");
+    const firstOut = exitingTarget.calls[0].anim;
+    current.calls[0].anim.currentTime = 16;
+    track.calls[0].anim.currentTime = 16;
+
+    ctx.setHeader({ label: "Edited StepsGroup.tsx, ran tests", runningCount: 0 });
+    expect([ctx.swap.displayed()?.label, ctx.swap.exiting()?.runningCount]).toEqual([
+      "Edited StepsGroup.tsx, ran tests",
+      2,
+    ]);
+    expect(firstOut.cancelled).toBe(false);
+    expect(exitingTarget.calls).toHaveLength(1);
+    expect(exitingTarget.style.maxWidth).toBe("64px");
+    expect(track.calls).toHaveLength(2);
+
+    firstOut.finish();
+    expect(ctx.swap.exiting()).toBeNull();
+    expect(exitingTarget.style.maxWidth).toBe("");
+
+    ctx.setHeader({ label: "Edited 2 files", runningCount: 1 });
+    current.calls.at(-1)!.anim.currentTime = 80;
+    track.calls.at(-1)!.anim.currentTime = 80;
+
+    ctx.setHeader({ label: "Edited 2 files, ran tests", runningCount: 0 });
+    expect(ctx.swap.exiting()?.label).toBe("Edited 2 files");
+    expect(exitingTarget.style.maxWidth).toBe("260px");
+    const startOpacity = Number(exitingTarget.calls.at(-1)!.frames[0].opacity);
+    expect(startOpacity).toBeGreaterThan(0.35);
+    expect(startOpacity).toBeLessThan(1);
+
+    ctx.dispose();
+  });
 });

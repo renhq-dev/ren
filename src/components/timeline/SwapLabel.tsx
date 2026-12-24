@@ -82,7 +82,6 @@ export function SwapLabel(props: SwapLabelProps) {
 interface SwapContentProps<T> {
   value: T;
   equals?: (a: T, b: T) => boolean;
-  resetKey?: unknown;
   class: string;
   currentClass: string;
   outClass: string;
@@ -97,7 +96,6 @@ export function SwapContent<T>(props: SwapContentProps<T>) {
   const state = createStatusLabelState<T>({
     label: () => props.value,
     equals: untrack(() => props.equals),
-    resetKey: () => props.resetKey,
     reducedMotion: prefersReducedMotion,
     elements: () => ({ trackEl, currentEl, exitingEl }),
   });

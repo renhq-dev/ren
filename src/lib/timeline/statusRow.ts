@@ -19,6 +19,7 @@ export const STATUS_TIMER_EXIT_MS = 150;
 export const REPLY_HANDOFF_MS = 320;
 export const REPLY_SETTLE_MS = 2500;
 const STATUS_LABEL_OUT_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
+const EARLY_INTERRUPT_OPACITY = 0.35;
 
 export const SHIMMER_PERIOD_MS = 1600;
 
@@ -71,11 +72,21 @@ interface StatusLabelPlayInput {
   fromWidth: number;
   toWidth: number;
   fromWidthVelocity?: number;
+  exitingMaxWidth?: number;
+  exitingStartOpacity?: number;
+  keepExiting?: boolean;
 }
 
 interface StatusWidthState {
   width: number;
   velocity: number;
+}
+
+interface StatusTransitionSnapshot {
+  width: StatusWidthState | null;
+  layoutWidth: number;
+  inProgress: number;
+  hasOutAnim: boolean;
 }
 
 export function createStatusLabelTransition(onClearExiting: () => void) {
@@ -85,6 +96,7 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
   const widthMotion = createSpringSlot();
   let lockedEls: StatusAnimTarget[] = [];
   let lockedOutEls: StatusAnimTarget[] = [];
+  let layoutWidth = 0;
 
   const unlockWidth = () => {
     for (const el of lockedEls) {
@@ -108,54 +120,82 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
     return live ? { width: live.value[0], velocity: live.velocity[0] } : null;
   };
 
-  const cancel = (): StatusWidthState | null => {
+  const capture = (): StatusTransitionSnapshot => {
+    const liveIn = inMotion.current()?.state();
+    return {
+      width: captureWidth(),
+      layoutWidth,
+      inProgress: liveIn ? Math.max(0, Math.min(1, liveIn.value[0])) : 1,
+      hasOutAnim: outAnims.length > 0,
+    };
+  };
+
+  const cancel = (options?: { keepExiting?: boolean }): StatusWidthState | null => {
     const live = captureWidth();
-    gen += 1;
-    const prevOut = outAnims;
-    outAnims = [];
-    for (const anim of prevOut) anim.cancel();
+    if (!options?.keepExiting) {
+      gen += 1;
+      const prevOut = outAnims;
+      outAnims = [];
+      for (const anim of prevOut) anim.cancel();
+      unlockOut();
+    }
     inMotion.stop();
     widthMotion.stop();
     unlockWidth();
-    unlockOut();
+    layoutWidth = 0;
     return live;
   };
 
   const play = (input: StatusLabelPlayInput) => {
-    const live = cancel();
+    const live = cancel({ keepExiting: input.keepExiting });
     const myGen = gen;
     const { trackEl, currentEl, exitingEl, mirror, toWidth } = input;
     const fromWidth = live ? live.width : input.fromWidth;
     const fromWidthVelocity = live ? live.velocity : (input.fromWidthVelocity ?? 0);
+    const outMaxWidth = input.exitingMaxWidth ?? fromWidth;
+    const outStartOpacity = input.exitingStartOpacity ?? 1;
 
-    if (exitingEl && typeof exitingEl.animate === "function") {
-      if (fromWidth > 0) {
-        for (const el of [exitingEl, mirror?.exitingEl]) {
-          if (!el?.style || !("maxWidth" in el.style)) continue;
-          el.style.maxWidth = `${fromWidth}px`;
-          lockedOutEls.push(el);
+    if (!input.keepExiting) {
+      if (exitingEl && typeof exitingEl.animate === "function") {
+        if (outMaxWidth > 0) {
+          for (const el of [exitingEl, mirror?.exitingEl]) {
+            if (!el?.style || !("maxWidth" in el.style)) continue;
+            el.style.maxWidth = `${outMaxWidth}px`;
+            lockedOutEls.push(el);
+          }
         }
-      }
-      const fadeOut = (el: StatusAnimTarget) =>
-        el.animate!(STATUS_LABEL_OUT_FRAMES, {
-          duration: STATUS_LABEL_OUT_MS,
-          easing: STATUS_LABEL_OUT_EASE,
-          fill: "forwards",
-        });
-      const anim = fadeOut(exitingEl);
-      outAnims = [anim];
-      if (typeof mirror?.exitingEl?.animate === "function")
-        outAnims.push(fadeOut(mirror.exitingEl));
-      const done = () => {
-        if (gen !== myGen) return;
-        outAnims = [];
-        unlockOut();
+        const frames: Keyframe[] =
+          outStartOpacity < 1
+            ? [
+                {
+                  opacity: outStartOpacity,
+                  transform: `translate3d(0, ${((1 - outStartOpacity) * 4).toFixed(2)}px, 0)`,
+                  filter: `blur(${((1 - outStartOpacity) * 1.6).toFixed(2)}px)`,
+                },
+                STATUS_LABEL_OUT_FRAMES[1],
+              ]
+            : STATUS_LABEL_OUT_FRAMES;
+        const fadeOut = (el: StatusAnimTarget) =>
+          el.animate!(frames, {
+            duration: STATUS_LABEL_OUT_MS,
+            easing: STATUS_LABEL_OUT_EASE,
+            fill: "forwards",
+          });
+        const anim = fadeOut(exitingEl);
+        outAnims = [anim];
+        if (typeof mirror?.exitingEl?.animate === "function")
+          outAnims.push(fadeOut(mirror.exitingEl));
+        const done = () => {
+          if (gen !== myGen) return;
+          outAnims = [];
+          unlockOut();
+          onClearExiting();
+        };
+        anim.addEventListener("finish", done, { once: true });
+        anim.addEventListener("cancel", done, { once: true });
+      } else {
         onClearExiting();
-      };
-      anim.addEventListener("finish", done, { once: true });
-      anim.addEventListener("cancel", done, { once: true });
-    } else {
-      onClearExiting();
+      }
     }
 
     if (typeof currentEl.animate === "function") {
@@ -187,6 +227,7 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
       toWidth > 0 &&
       (Math.abs(toWidth - fromWidth) >= 0.5 || Math.abs(fromWidthVelocity) >= 2)
     ) {
+      layoutWidth = toWidth;
       if (toWidth > fromWidth) {
         for (const el of [currentEl, mirror?.currentEl]) {
           if (!el?.style) continue;
@@ -206,12 +247,17 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
         ],
         preset: SPRING_UI,
         reducedMotion: () => false,
-        onRest: unlockWidth,
+        onRest: () => {
+          unlockWidth();
+          layoutWidth = 0;
+        },
       });
+    } else {
+      layoutWidth = 0;
     }
   };
 
-  return { play, cancel, captureWidth };
+  return { play, cancel, captureWidth, capture };
 }
 
 interface StatusLabelStateOptions<T = string> {
@@ -237,7 +283,15 @@ export function createStatusLabelState<T = string>(options: StatusLabelStateOpti
   let mounted = false;
   let prevLabel = initialLabel;
   let prevResetKey = untrack(() => options.resetKey?.());
-  let pendingPlay: { fromWidth: number; fromWidthVelocity: number; gen: number } | null = null;
+  let pendingPlay: {
+    fromWidth: number;
+    fromWidthVelocity: number;
+    exitingMaxWidth: number;
+    exitingStartOpacity: number;
+    keepExiting: boolean;
+    skipExiting: boolean;
+    gen: number;
+  } | null = null;
   let playSeq = 0;
 
   const transition = createStatusLabelTransition(() => setExiting(null));
@@ -287,14 +341,32 @@ export function createStatusLabelState<T = string>(options: StatusLabelStateOpti
       return;
     }
 
-    const live = transition.cancel();
+    const snap = transition.capture();
+    const currentExiting = untrack(exiting);
+    const keepExiting =
+      snap.hasOutAnim &&
+      currentExiting !== null &&
+      snap.inProgress < EARLY_INTERRUPT_OPACITY &&
+      !same(next, currentExiting);
+    const skipExiting = !keepExiting && snap.inProgress < EARLY_INTERRUPT_OPACITY;
+    const live = transition.cancel({ keepExiting });
     const fromWidth = live ? live.width : (trackEl.getBoundingClientRect?.().width ?? 0);
     const fromWidthVelocity = live ? live.velocity : 0;
+    const exitingMaxWidth = snap.layoutWidth > 0 ? snap.layoutWidth : fromWidth;
     playSeq += 1;
-    pendingPlay = { fromWidth, fromWidthVelocity, gen: playSeq };
+    pendingPlay = {
+      fromWidth,
+      fromWidthVelocity,
+      exitingMaxWidth,
+      exitingStartOpacity: snap.inProgress,
+      keepExiting,
+      skipExiting,
+      gen: playSeq,
+    };
     batch(() => {
       setDisplayed(() => next);
-      setExiting(() => prev);
+      if (skipExiting) setExiting(null);
+      else if (!keepExiting) setExiting(() => prev);
     });
   });
 
@@ -305,19 +377,27 @@ export function createStatusLabelState<T = string>(options: StatusLabelStateOpti
     if (!pending || pending.gen !== playSeq) return;
     pendingPlay = null;
     const { trackEl, currentEl, exitingEl, mirror } = options.elements();
-    if (current === null || out === null || !trackEl || !currentEl || !exitingEl) {
-      setExiting(null);
+    if (
+      current === null ||
+      !trackEl ||
+      !currentEl ||
+      (!pending.skipExiting && (out === null || !exitingEl))
+    ) {
+      if (!pending.keepExiting) setExiting(null);
       return;
     }
     const toWidth = trackEl.getBoundingClientRect?.().width ?? 0;
     transition.play({
       trackEl,
       currentEl,
-      exitingEl,
+      exitingEl: pending.skipExiting ? null : exitingEl,
       mirror,
       fromWidth: pending.fromWidth,
       fromWidthVelocity: pending.fromWidthVelocity,
       toWidth,
+      exitingMaxWidth: pending.exitingMaxWidth,
+      exitingStartOpacity: pending.exitingStartOpacity,
+      keepExiting: pending.keepExiting,
     });
   });
 
@@ -327,11 +407,10 @@ export function createStatusLabelState<T = string>(options: StatusLabelStateOpti
 export function createWorkingStatusHold(options: {
   status: () => string | null;
   resetKey?: () => unknown;
-  minHoldMs?: number;
 }): () => string | null {
   const initial = untrack(options.status);
   const [held, setHeld] = createSignal<string | null>(initial);
-  const hold = createStatusHold(setHeld, options.minHoldMs);
+  const hold = createStatusHold(setHeld);
   let prevResetKey = untrack(() => options.resetKey?.());
   if (initial !== null) hold.update(initial);
   createEffect(() => {
@@ -352,9 +431,7 @@ export function createWorkingStatusHold(options: {
 export function createStepsHeaderHold(options: {
   header: () => StepsGroupHeader;
   active: () => boolean;
-  minHoldMs?: number;
 }): () => StepsGroupHeader {
-  const holdDuration = options.minHoldMs ?? ACTION_SWITCH_HOLD_MS;
   const initial = untrack(options.header);
   const [paced, setPaced] = createSignal<StepsGroupHeader>(initial, {
     equals: sameStepsGroupHeader,
@@ -363,7 +440,7 @@ export function createStepsHeaderHold(options: {
     onChange: (next) => {
       if (next !== null) setPaced(next);
     },
-    holdMs: () => (untrack(options.active) ? holdDuration : 0),
+    holdMs: () => (untrack(options.active) ? ACTION_SWITCH_HOLD_MS : 0),
     equals: sameStepsGroupHeader,
   });
   hold.update(initial);
