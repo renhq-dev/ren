@@ -1,7 +1,13 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cachePreview, forgetPreview, previewCacheKey } from "../../lib/media/filePreview";
+import {
+  cachePreview,
+  forgetPreview,
+  MAX_HIGHLIGHT_BYTES,
+  previewCacheKey,
+} from "../../lib/media/filePreview";
+import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
 import type { DirectoryEntry } from "../../lib/media/directoryPreview";
 import { FilePreviewDialog } from "./FilePreviewDialog";
 import "./FilePreviewView";
@@ -414,7 +420,9 @@ describe("FilePreviewDialog directories", () => {
     expect(menu()).toEqual(["Copy path", "Reveal in Finder"]);
     document.querySelector<HTMLButtonElement>('button[aria-label="File actions"]')!.click();
     row("notes.md").click();
-    await vi.waitFor(() => expect(document.querySelector('[data-line="1"]')).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="notes.md preview"]')).not.toBeNull(),
+    );
     await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
     expect(menu()).toEqual(["Copy path", "Reveal in Finder", "Open in default app"]);
     forgetPreview(previewCacheKey("/Users/me/evidence/notes.md", null));
@@ -447,5 +455,322 @@ describe("FilePreviewDialog directories", () => {
     setRoot(target("/Users/me/evidence/raw/deep", { kind: "directory" }));
     await vi.waitFor(() => expect(document.body.textContent).toContain("Empty directory"));
     expect([title(), crumbs().length]).toEqual(["deep", 0]);
+  });
+});
+
+describe("FilePreviewDialog markdown preview", () => {
+  type DialogProps = Parameters<typeof FilePreviewDialog>[0];
+  const SAMPLE_MD = [
+    "---",
+    "scope: [client, daemon]",
+    "status: active",
+    "---",
+    "",
+    "# Architecture",
+    "",
+    "See [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) or jump to [Processes](#processes).",
+    "",
+    "Wrapped line one",
+    "continues here with ~~old~~ text.",
+    "",
+    "## Processes",
+    "",
+    "```ts",
+    "export const ok = true;",
+    "```",
+    "",
+    "![Diagram](./diagram.png)",
+    "",
+    '<script>window.__xss = true;</script><img src="x" onerror="window.__xss = true">',
+  ].join("\n");
+
+  const SIBLING_MD = "# Design System\n\nTokens only.\n";
+
+  const mountMarkdown = (
+    props: Partial<DialogProps> & Pick<DialogProps, "target">,
+    files: Record<string, string> = {
+      "/Users/me/ren/docs/ARCHITECTURE.md": SAMPLE_MD,
+      "/Users/me/ren/docs/DESIGN_SYSTEM.md": SIBLING_MD,
+    },
+  ) => {
+    const readFile = vi.fn(async (cwd: string, name: string) => {
+      const fullPath = cwd === "/" ? `/${name}` : `${cwd}/${name}`;
+      const content = files[fullPath];
+      if (content === undefined) throw new Error("ENOENT: no such file");
+      return {
+        kind: "text" as const,
+        bytes: new TextEncoder().encode(content),
+        mime: "text/markdown",
+        size: content.length,
+      };
+    });
+    const onOpenLightbox = vi.fn();
+    const onClose = vi.fn();
+    dispose = render(
+      () => (
+        <FilePreviewDialog
+          isMobile={false}
+          readFile={readFile as unknown as DialogProps["readFile"]}
+          listDirectory={null}
+          connected
+          onOpenLightbox={onOpenLightbox}
+          onClose={onClose}
+          {...props}
+        />
+      ),
+      host,
+    );
+    return { readFile, onOpenLightbox, onClose };
+  };
+
+  afterEach(() => {
+    for (const key of [
+      previewCacheKey("/Users/me/ren/docs/ARCHITECTURE.md", null),
+      previewCacheKey("/Users/me/ren/docs/DESIGN_SYSTEM.md", null),
+      previewCacheKey("/Users/me/ren/docs/HUGE.md", null),
+      previewCacheKey("/home/dev/docs/REMOTE.md", "srv_gpu"),
+    ]) {
+      forgetPreview(key);
+    }
+    clearRemoteImageCache();
+  });
+
+  it("defaults plain .md files to Preview, strips XSS, and switches between Preview and Source via the header rail", async () => {
+    mountMarkdown({
+      target: {
+        path: "/Users/me/ren/docs/ARCHITECTURE.md",
+        line: null,
+        endLine: null,
+        hostId: null,
+        local: true,
+      },
+    });
+
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="ARCHITECTURE.md preview"]')).not.toBeNull(),
+    );
+    const preview = document.querySelector<HTMLElement>('[aria-label="ARCHITECTURE.md preview"]')!;
+    expect(preview.querySelector("h1")?.textContent).toBe("Architecture");
+    expect(preview.querySelector("del")?.textContent).toBe("old");
+    expect(preview.querySelector('[aria-label="Document metadata"]')?.textContent).toContain(
+      "client · daemon",
+    );
+    expect(preview.querySelector("pre code")?.textContent).toContain("export const ok = true;");
+    expect(preview.querySelector("script")).toBeNull();
+    expect(preview.innerHTML).not.toContain("onerror");
+
+    const previewTab = document.querySelector<HTMLButtonElement>(
+      '[role="radiogroup"][aria-label="Document view"] [role="radio"]:first-of-type',
+    )!;
+    const sourceTab = document.querySelector<HTMLButtonElement>(
+      '[role="radiogroup"][aria-label="Document view"] [role="radio"]:last-of-type',
+    )!;
+    expect(previewTab.getAttribute("aria-checked")).toBe("true");
+    expect(sourceTab.getAttribute("aria-checked")).toBe("false");
+
+    sourceTab.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-line="1"]')).not.toBeNull());
+    expect(document.querySelector('[aria-label="ARCHITECTURE.md preview"]')).toBeNull();
+    expect(document.querySelector('[data-line="1"]')?.textContent).toContain("---");
+
+    previewTab.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="ARCHITECTURE.md preview"]')).not.toBeNull(),
+    );
+  });
+
+  it("defaults line-range .md citations to Source with highlighted lines and switches to Preview", async () => {
+    mountMarkdown({
+      target: {
+        path: "/Users/me/ren/docs/ARCHITECTURE.md",
+        line: 6,
+        endLine: 8,
+        hostId: null,
+        local: true,
+      },
+    });
+
+    await vi.waitFor(() => expect(document.querySelector('[data-line="6"]')).not.toBeNull());
+    expect(document.querySelector('[data-line="6"]')?.getAttribute("data-highlighted")).toBe(
+      "true",
+    );
+    expect(document.querySelector('[aria-label="ARCHITECTURE.md preview"]')).toBeNull();
+
+    const previewTab = document.querySelector<HTMLButtonElement>(
+      '[role="radiogroup"][aria-label="Document view"] [role="radio"]:first-of-type',
+    )!;
+    previewTab.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="ARCHITECTURE.md preview"]')).not.toBeNull(),
+    );
+  });
+
+  it("renders a compact icon toggle on mobile instead of the wide rail", async () => {
+    mountMarkdown({
+      isMobile: true,
+      target: {
+        path: "/Users/me/ren/docs/ARCHITECTURE.md",
+        line: null,
+        endLine: null,
+        hostId: null,
+        local: true,
+      },
+    });
+
+    await vi.waitFor(() =>
+      expect(document.querySelector('button[aria-label="Show source"]')).not.toBeNull(),
+    );
+    expect(document.querySelector('[role="radiogroup"][aria-label="Document view"]')).toBeNull();
+    const toSource = document.querySelector<HTMLButtonElement>('button[aria-label="Show source"]')!;
+    expect(toSource.getAttribute("data-tooltip")).toBe("Source");
+
+    toSource.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-line="1"]')).not.toBeNull());
+    const toPreview = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Show preview"]',
+    )!;
+    expect(toPreview.getAttribute("data-tooltip")).toBe("Preview");
+
+    toPreview.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="ARCHITECTURE.md preview"]')).not.toBeNull(),
+    );
+  });
+
+  it("keeps oversized .md files in CodeView and hides the mode toggle", async () => {
+    const huge = `# Big\n${"a".repeat(MAX_HIGHLIGHT_BYTES + 128)}`;
+    mountMarkdown(
+      {
+        target: {
+          path: "/Users/me/ren/docs/HUGE.md",
+          line: null,
+          endLine: null,
+          hostId: null,
+          local: true,
+        },
+      },
+      { "/Users/me/ren/docs/HUGE.md": huge },
+    );
+
+    await vi.waitFor(() => expect(document.querySelector('[data-line="1"]')).not.toBeNull());
+    expect(document.querySelector('[aria-label="HUGE.md preview"]')).toBeNull();
+    expect(document.querySelector('[role="radiogroup"][aria-label="Document view"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="Show source"]')).toBeNull();
+  });
+
+  it("drills into relative .md links on the breadcrumb stack, returns on Escape, scrolls #anchors without mutating hash, and opens images in the lightbox", async () => {
+    const initialHash = window.location.hash;
+    const { onOpenLightbox, onClose } = mountMarkdown({
+      target: {
+        path: "/Users/me/ren/docs/ARCHITECTURE.md",
+        line: null,
+        endLine: null,
+        hostId: null,
+        local: true,
+      },
+    });
+
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="ARCHITECTURE.md preview"]')).not.toBeNull(),
+    );
+    const preview = document.querySelector<HTMLElement>('[aria-label="ARCHITECTURE.md preview"]')!;
+    const processesHeading = preview.querySelector<HTMLElement>('[data-md-heading="processes"]')!;
+    Object.defineProperty(processesHeading, "offsetTop", { value: 420, configurable: true });
+    Object.defineProperty(processesHeading, "offsetParent", { value: preview, configurable: true });
+
+    const anchorLink = preview.querySelector<HTMLAnchorElement>('a[href="#processes"]')!;
+    anchorLink.click();
+    expect(window.location.hash).toBe(initialHash);
+    expect(preview.scrollTop).toBe(404);
+
+    const img = preview.querySelector<HTMLImageElement>('img[alt="Diagram"]')!;
+    expect(img.getAttribute("src")).toBe(
+      "/local-image?path=%2FUsers%2Fme%2Fren%2Fdocs%2Fdiagram.png",
+    );
+    img.click();
+    expect(onOpenLightbox).toHaveBeenCalledTimes(1);
+
+    const fileLink = preview.querySelector<HTMLButtonElement>(
+      'button.ren-file-link[data-file-path="/Users/me/ren/docs/DESIGN_SYSTEM.md"]',
+    )!;
+    fileLink.click();
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="DESIGN_SYSTEM.md preview"]')).not.toBeNull(),
+    );
+    const crumbs = [
+      ...document.querySelectorAll<HTMLButtonElement>('nav[aria-label="Breadcrumb"] button'),
+    ];
+    expect(crumbs.map((el) => el.textContent)).toEqual(["ARCHITECTURE.md"]);
+
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="ARCHITECTURE.md preview"]')).not.toBeNull(),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("hydrates remote relative images via readFile and never emits /local-image on remote hosts", async () => {
+    const createObjectURL = vi.fn(() => "blob:remote-diagram");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
+    const readFile = vi.fn(async (cwd: string, name: string) => {
+      if (name === "REMOTE.md") {
+        const text = "# Remote\n\n![Shot](./shot.png)\n";
+        return {
+          kind: "text" as const,
+          bytes: new TextEncoder().encode(text),
+          mime: "text/markdown",
+          size: text.length,
+        };
+      }
+      if (cwd === "/home/dev/docs" && name === "shot.png") {
+        return {
+          kind: "image" as const,
+          bytes: new Uint8Array([137, 80, 78, 71]),
+          mime: "image/png",
+          size: 4,
+        };
+      }
+      throw new Error("ENOENT");
+    });
+
+    dispose = render(
+      () => (
+        <FilePreviewDialog
+          target={{
+            path: "/home/dev/docs/REMOTE.md",
+            line: null,
+            endLine: null,
+            hostId: "srv_gpu",
+            local: false,
+          }}
+          isMobile={false}
+          readFile={readFile as unknown as DialogProps["readFile"]}
+          listDirectory={null}
+          connected
+          onOpenLightbox={() => {}}
+          onClose={() => {}}
+        />
+      ),
+      host,
+    );
+
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="REMOTE.md preview"]')).not.toBeNull(),
+    );
+    const preview = document.querySelector<HTMLElement>('[aria-label="REMOTE.md preview"]')!;
+    expect(preview.innerHTML).not.toContain("/local-image");
+    const img = preview.querySelector<HTMLImageElement>('img[alt="Shot"]')!;
+    expect(img.getAttribute("data-remote-image-path")).toBe("/home/dev/docs/shot.png");
+    await vi.waitFor(() => expect(img.getAttribute("src")).toBe("blob:remote-diagram"));
+    expect(readFile).toHaveBeenCalledWith(
+      "/home/dev/docs",
+      "shot.png",
+      undefined,
+      expect.any(Number),
+      expect.any(Number),
+    );
   });
 });

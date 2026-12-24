@@ -58,14 +58,30 @@ function fileLinkLabel(link: FileLink, rawLabel: string, labelHtml: string): str
   return `${labelHtml}:${range}`;
 }
 
-function renderFileLink(link: FileLink, labelHtml: string, rawLabel: string): string {
+export interface DocumentFileLink extends FileLink {
+  fragment?: string | null;
+}
+
+export function renderFileLink(
+  link: DocumentFileLink,
+  labelHtml: string,
+  rawLabel: string,
+): string {
+  const range = formatLineRange(link);
+  const fragment = !link.line && link.fragment ? link.fragment : null;
+  const description = range
+    ? `${link.path}:${range}`
+    : fragment
+      ? `${link.path}#${fragment}`
+      : link.path;
   const attrs = [
     `type="button"`,
     `class="ren-file-link"`,
     `data-file-path="${escapeAttr(link.path)}"`,
     link.line ? `data-file-line="${link.line}"` : "",
     link.endLine ? `data-file-line-end="${link.endLine}"` : "",
-    `aria-description="${escapeAttr(link.line ? `${link.path}:${formatLineRange(link)}` : link.path)}"`,
+    fragment ? `data-file-fragment="${escapeAttr(fragment)}"` : "",
+    `aria-description="${escapeAttr(description)}"`,
   ].filter(Boolean);
   return `<button ${attrs.join(" ")}>${fileLinkLabel(link, rawLabel, labelHtml)}</button>`;
 }
@@ -103,7 +119,7 @@ const BLOCK_FIRST_ITEM_CLASS = "ren-block-first";
 const ITEM_TEXT_TOKENS = new Set(["text", "paragraph", "checkbox"]);
 const RESERVED_MARKER_DIGITS = 2;
 
-function renderListItem(
+export function renderListItem(
   item: Tokens.ListItem,
   number: number | null,
   parse: (tokens: Token[]) => string,
@@ -142,7 +158,7 @@ renderer.list = function ({ ordered, start, items }) {
   return `<ol${first === 1 ? "" : ` start="${first}"`}>\n${body.join("")}</ol>\n`;
 };
 
-function escapeAttr(value: string): string {
+export function escapeAttr(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
@@ -188,7 +204,7 @@ function getMarkdownPurify(): MarkdownPurify | null {
   return markdownPurify;
 }
 
-function sanitizeHtml(rawHtml: string): string {
+export function sanitizeHtml(rawHtml: string): string {
   const purify = getMarkdownPurify();
   if (!purify) {
     return rawHtml;
@@ -196,7 +212,7 @@ function sanitizeHtml(rawHtml: string): string {
   return purify.single.sanitize(rawHtml);
 }
 
-function sanitizeHtmlBlocks(rawBlocks: readonly string[]): string[] {
+export function sanitizeHtmlBlocks(rawBlocks: readonly string[]): string[] {
   const purify = rawBlocks.length > 1 ? getMarkdownPurify() : null;
   if (purify) {
     const wrapped = rawBlocks.map((html) => `<div>${html}</div>`).join("");
@@ -301,7 +317,7 @@ export function renderMarkdown(markdown: string, options?: RenderMarkdownOptions
   return html;
 }
 
-function hasHtmlToken(tokens: readonly unknown[]): boolean {
+export function hasHtmlToken(tokens: readonly unknown[]): boolean {
   for (const raw of tokens) {
     if (!raw || typeof raw !== "object") continue;
     const tok = raw as {

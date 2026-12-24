@@ -1,20 +1,32 @@
 import { createEffect, createMemo, createSignal, lazy, on, onCleanup, Show } from "solid-js";
+import CodeXml from "lucide-solid/icons/code-xml";
+import FileText from "lucide-solid/icons/file-text";
 import {
   previewCacheKey,
   previewHostAttr,
+  type FilePreviewMode,
   type FilePreviewTarget,
 } from "../../lib/media/filePreview";
+import { defaultFilePreviewMode } from "../../lib/media/markdownDocument";
 import type { LightboxGallery } from "../../lib/media/lightboxGallery";
 import { createPreviewNavigation, type PreviewNavigation } from "../../lib/media/previewNavigation";
 import { preloadSoon } from "../../lib/idle";
 import { fileBaseName, formatLineRange, isMacDesktop } from "../../lib/links";
+import { haptic } from "../../lib/platform/platform";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { CopyPathButton, FileActionsMenu } from "../ui/FileActions";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import { ReadingDialog, ReadingError, ReadingHeader } from "../ui/ReadingDialog";
+import { Tabs, type TabItem } from "../ui/Tabs";
 import styles from "./FilePreviewDialog.module.css";
 import type { DirectoryListing } from "./FilePreviewView";
+
+const PREVIEW_MODE_TABS: readonly TabItem<FilePreviewMode>[] = [
+  { id: "preview", label: "Preview" },
+  { id: "source", label: "Source" },
+];
 
 const FilePreviewView = lazy(() => import("./FilePreviewView"));
 
@@ -32,6 +44,10 @@ interface FilePreviewDialogProps {
 interface FilePreviewHeaderProps {
   navigation: PreviewNavigation;
   listing: DirectoryListing | null;
+  isMobile: boolean;
+  showModeToggle: boolean;
+  mode: FilePreviewMode;
+  onModeChange: (mode: FilePreviewMode) => void;
   onClose: () => void;
 }
 
@@ -40,6 +56,9 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
   const path = createMemo(() => target().path);
   const depth = createMemo(() => props.navigation.depth());
   const canOpenLocal = () => isMacDesktop() && target().local;
+  const isPreview = createMemo(() => props.mode === "preview");
+  const toggleLabel = createMemo(() => (isPreview() ? "Show source" : "Show preview"));
+  const toggleTooltip = createMemo(() => (isPreview() ? "Source" : "Preview"));
   const [error, setError] = createSignal<string | null>(null);
   const detail = () => {
     const range = formatLineRange(target());
@@ -89,15 +108,52 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
           </div>
         }
         action={
-          <Show when={canOpenLocal()}>
-            <FileActionsMenu
-              path={path()}
-              directory={target().kind === "directory"}
-              size="xs"
-              variant="ghost"
-              onError={setError}
-            />
-          </Show>
+          <>
+            <Show when={props.showModeToggle}>
+              <Show
+                when={props.isMobile}
+                fallback={
+                  <Tabs
+                    variant="rail"
+                    role="radiogroup"
+                    size="sm"
+                    items={PREVIEW_MODE_TABS}
+                    value={props.mode}
+                    aria-label="Document view"
+                    onChange={(next) => props.onModeChange(next)}
+                  />
+                }
+              >
+                <Button
+                  icon
+                  size="xs"
+                  variant="secondary"
+                  aria-label={toggleLabel()}
+                  data-tooltip={toggleTooltip()}
+                  onClick={() => {
+                    haptic("select");
+                    props.onModeChange(isPreview() ? "source" : "preview");
+                  }}
+                >
+                  <Show
+                    when={isPreview()}
+                    fallback={<FileText size={14} strokeWidth={1.85} aria-hidden="true" />}
+                  >
+                    <CodeXml size={14} strokeWidth={1.85} aria-hidden="true" />
+                  </Show>
+                </Button>
+              </Show>
+            </Show>
+            <Show when={canOpenLocal()}>
+              <FileActionsMenu
+                path={path()}
+                directory={target().kind === "directory"}
+                size="xs"
+                variant="ghost"
+                onError={setError}
+              />
+            </Show>
+          </>
         }
         closeLabel="Close preview"
         onClose={() => props.onClose()}
@@ -114,7 +170,16 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
     null,
   );
   const [listing, setListing] = createSignal<DirectoryListing | null>(null);
+  const [markdownAvailable, setMarkdownAvailable] = createSignal(false);
+  const [modeOverride, setModeOverride] = createSignal<FilePreviewMode | null>(null);
   const [panel, setPanel] = createSignal<HTMLDivElement>();
+  const activeTarget = createMemo(() => (props.target ? (navigation()?.current() ?? null) : null));
+  const activeMode = createMemo<FilePreviewMode>(() => {
+    const target = activeTarget();
+    if (!target || !markdownAvailable()) return "source";
+    return modeOverride() ?? defaultFilePreviewMode(target);
+  });
+  createEffect(on(activeTarget, () => setModeOverride(null)));
   let bodyEl: HTMLDivElement | undefined;
   bindTrailSlide({
     host: panel,
@@ -155,6 +220,10 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
           <FilePreviewHeader
             navigation={nav()}
             listing={listing()}
+            isMobile={props.isMobile}
+            showModeToggle={markdownAvailable()}
+            mode={activeMode()}
+            onModeChange={setModeOverride}
             onClose={() => props.onClose()}
           />
           <div
@@ -169,6 +238,7 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
             <LazyBoundary title="Couldn't load the preview" label="Loading file">
               <FilePreviewView
                 target={nav().current()}
+                mode={activeMode()}
                 readFile={props.readFile}
                 listDirectory={props.listDirectory}
                 connected={props.connected}
@@ -178,6 +248,7 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
                   setListing(next);
                   if (next) nav().markDirectory(next.path);
                 }}
+                onMarkdownAvailable={setMarkdownAvailable}
               />
             </LazyBoundary>
           </div>

@@ -12,10 +12,13 @@ export interface FilePreviewTarget {
   path: string;
   line: number | null;
   endLine: number | null;
+  fragment?: string | null;
   hostId?: string | null;
   local: boolean;
   kind?: "file" | "directory";
 }
+
+export type FilePreviewMode = "preview" | "source";
 
 export const previewHostAttr = (
   target: Pick<FilePreviewTarget, "hostId" | "local"> | null | undefined,

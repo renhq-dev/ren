@@ -1,0 +1,338 @@
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+interface Jsdom {
+  window: Window & typeof globalThis;
+}
+
+const { JSDOM } = (await import("jsdom")) as {
+  JSDOM: new (html: string) => Jsdom;
+};
+
+const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>");
+vi.stubGlobal("window", dom.window);
+
+const { MAX_HIGHLIGHT_BYTES } = await import("./filePreview");
+const {
+  canPreviewMarkdown,
+  defaultFilePreviewMode,
+  extractFrontmatter,
+  isMarkdownFilePath,
+  nextHeadingSlug,
+  renderMarkdownDocument,
+  resolveDocumentImage,
+  resolveDocumentLink,
+  resolveRelativePath,
+  slugifyHeading,
+} = await import("./markdownDocument");
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+  dom.window.close();
+});
+
+describe("markdownDocument detection and defaults", () => {
+  it("matches .md and .markdown paths case-insensitively and excludes other extensions", () => {
+    for (const path of [
+      "README.md",
+      "/Users/me/docs/GUIDE.MD",
+      "/Users/me/notes.markdown",
+      "docs/SPEC.Markdown",
+      ".hidden.md",
+    ]) {
+      expect(isMarkdownFilePath(path), path).toBe(true);
+    }
+    for (const path of [
+      "component.mdx",
+      "notes.txt",
+      "README.md.bak",
+      ".md",
+      "/.markdown",
+      "",
+      "/",
+    ]) {
+      expect(isMarkdownFilePath(path), path).toBe(false);
+    }
+    expect(canPreviewMarkdown("README.md", MAX_HIGHLIGHT_BYTES)).toBe(true);
+    expect(canPreviewMarkdown("README.md", MAX_HIGHLIGHT_BYTES + 1)).toBe(false);
+    expect(canPreviewMarkdown("app.ts", 100)).toBe(false);
+    expect(defaultFilePreviewMode({ line: null })).toBe("preview");
+    expect(defaultFilePreviewMode({ line: 42 })).toBe("source");
+  });
+});
+
+describe("extractFrontmatter", () => {
+  it("extracts simple scalar and inline array YAML frontmatter and strips the delimiter block", () => {
+    const src = [
+      "\uFEFF---",
+      "id: file-viewer-markdown-preview",
+      'title: "Markdown Preview"',
+      "scope: [client, daemon]",
+      "status: active # inline comment",
+      "empty: ''",
+      "touches:",
+      "  - src/a.ts",
+      "  - src/b.ts",
+      "---",
+      "",
+      "# Heading",
+    ].join("\r\n");
+
+    const extracted = extractFrontmatter(src);
+    expect(extracted.hasFrontmatter).toBe(true);
+    expect(extracted.entries).toEqual([
+      { key: "id", value: "file-viewer-markdown-preview" },
+      { key: "title", value: "Markdown Preview" },
+      { key: "scope", value: "client · daemon" },
+      { key: "status", value: "active" },
+    ]);
+    expect(extracted.body).toBe("# Heading");
+  });
+
+  it("strips empty and complex-only YAML frontmatter without emitting metadata entries", () => {
+    expect(extractFrontmatter("---\n---\nBody")).toEqual({
+      entries: [],
+      hasFrontmatter: true,
+      body: "Body",
+    });
+    expect(extractFrontmatter("---\n\n---\n\nBody")).toEqual({
+      entries: [],
+      hasFrontmatter: true,
+      body: "Body",
+    });
+    const complex = [
+      "---",
+      "touches:",
+      "  - src/a.ts",
+      "nested:",
+      "  a: 1",
+      "notes: |",
+      "  multiline",
+      "inlineObj: { a: 1 }",
+      "---",
+      "# Body",
+    ].join("\n");
+    expect(extractFrontmatter(complex)).toEqual({
+      entries: [],
+      hasFrontmatter: true,
+      body: "# Body",
+    });
+  });
+
+  it("leaves non-frontmatter horizontal rules untouched", () => {
+    const hrWithProse = "---\n\n# Heading\n\nA regular paragraph.\n\n---\n\nMore text.";
+    expect(extractFrontmatter(hrWithProse)).toEqual({
+      entries: [],
+      hasFrontmatter: false,
+      body: hrWithProse,
+    });
+    const hrUnclosed = "---\n\nHello world";
+    expect(extractFrontmatter(hrUnclosed)).toEqual({
+      entries: [],
+      hasFrontmatter: false,
+      body: hrUnclosed,
+    });
+    const hrHeadingOnly = "---\n\n# Only a heading\n\n---";
+    expect(extractFrontmatter(hrHeadingOnly)).toEqual({
+      entries: [],
+      hasFrontmatter: false,
+      body: hrHeadingOnly,
+    });
+  });
+});
+
+describe("path, link, and image resolution", () => {
+  it("normalizes relative paths against baseDir and clamps at filesystem root", () => {
+    expect(resolveRelativePath("/Users/me/ren/docs", "DESIGN_SYSTEM.md")).toBe(
+      "/Users/me/ren/docs/DESIGN_SYSTEM.md",
+    );
+    expect(resolveRelativePath("/Users/me/ren/docs", "./sub/notes.md")).toBe(
+      "/Users/me/ren/docs/sub/notes.md",
+    );
+    expect(resolveRelativePath("/Users/me/ren/docs", "../AGENTS.md")).toBe(
+      "/Users/me/ren/AGENTS.md",
+    );
+    expect(resolveRelativePath("/Users/me/ren", "my%20notes.md")).toBe("/Users/me/ren/my notes.md");
+    expect(resolveRelativePath("/a", "../../../../etc/passwd")).toBe("/etc/passwd");
+  });
+
+  it("resolves relative links, line ranges, cross-doc fragments, and blocks unsafe schemes", () => {
+    const base = "/Users/me/ren/docs";
+    expect(resolveDocumentLink("DESIGN_SYSTEM.md", base)).toEqual({
+      kind: "file",
+      link: {
+        path: "/Users/me/ren/docs/DESIGN_SYSTEM.md",
+        line: null,
+        endLine: null,
+        fragment: null,
+      },
+    });
+    expect(resolveDocumentLink("./notes.md#L10-L20", base)).toEqual({
+      kind: "file",
+      link: {
+        path: "/Users/me/ren/docs/notes.md",
+        line: 10,
+        endLine: 20,
+        fragment: null,
+      },
+    });
+    expect(resolveDocumentLink("../AGENTS.md:42-44", base)).toEqual({
+      kind: "file",
+      link: {
+        path: "/Users/me/ren/AGENTS.md",
+        line: 42,
+        endLine: 44,
+        fragment: null,
+      },
+    });
+    expect(resolveDocumentLink("ARCHITECTURE.md#processes", base)).toEqual({
+      kind: "file",
+      link: {
+        path: "/Users/me/ren/docs/ARCHITECTURE.md",
+        line: null,
+        endLine: null,
+        fragment: "processes",
+      },
+    });
+    expect(resolveDocumentLink("#local-section", base)).toEqual({
+      kind: "anchor",
+      href: "#local-section",
+    });
+    expect(resolveDocumentLink("https://example.com/docs", base)).toEqual({
+      kind: "external",
+      href: "https://example.com/docs",
+    });
+    for (const blocked of [
+      "javascript:alert(1)",
+      "javascript:123",
+      "vbscript:msgbox(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "/local-visual?path=/a.html",
+      "//evil.example/x.md",
+    ]) {
+      expect(resolveDocumentLink(blocked, base), blocked).toBeNull();
+    }
+  });
+
+  it("resolves images host-safely across local, remote, and unresolved hosts", () => {
+    const base = "/Users/me/ren/docs";
+    expect(resolveDocumentImage("./diagram.png", base, "local")).toEqual({
+      kind: "local",
+      src: "/local-image?path=%2FUsers%2Fme%2Fren%2Fdocs%2Fdiagram.png",
+    });
+    expect(resolveDocumentImage("./diagram.png", base, "remote")).toEqual({
+      kind: "remote",
+      path: "/Users/me/ren/docs/diagram.png",
+    });
+    expect(resolveDocumentImage("./diagram.png", base, "unresolved")).toEqual({
+      kind: "blocked",
+    });
+    expect(resolveDocumentImage("https://cdn.example.com/a.png", base, "unresolved")).toEqual({
+      kind: "external",
+      src: "https://cdn.example.com/a.png",
+    });
+    expect(resolveDocumentImage("/local-image?path=%2Fetc%2Fpasswd", base, "remote")).toEqual({
+      kind: "blocked",
+    });
+    expect(resolveDocumentImage("./demo.mp4", base, "remote")).toEqual({
+      kind: "video",
+      link: { path: "/Users/me/ren/docs/demo.mp4", line: null, endLine: null },
+    });
+    expect(resolveDocumentImage("javascript:alert(1)", base, "local")).toEqual({
+      kind: "blocked",
+    });
+  });
+});
+
+describe("renderMarkdownDocument", () => {
+  it("reflows wrapped paragraphs (breaks: false), enables strikethrough, and deduplicates heading slugs across code blocks", () => {
+    const doc = renderMarkdownDocument(
+      [
+        "# Root",
+        "",
+        "Line one wrapped",
+        "onto line two.",
+        "",
+        "Explicit break  ",
+        "next line with ~~removed~~ text.",
+        "",
+        "## Usage",
+        "",
+        "```ts",
+        "const x = 1;",
+        "```",
+        "",
+        "## Usage",
+        "",
+        "## Usage 1",
+        "",
+        "## Usage",
+      ].join("\n"),
+      { filePath: "/Users/me/ren/README.md", local: true, hostId: null },
+    );
+
+    expect(doc.segments.map((s) => s.kind)).toEqual(["markdown", "code", "markdown"]);
+    const firstHtml = doc.segments[0].kind === "markdown" ? doc.segments[0].blocks.join("\n") : "";
+    const secondHtml = doc.segments[2].kind === "markdown" ? doc.segments[2].blocks.join("\n") : "";
+
+    expect(firstHtml).toContain('<h1 data-md-heading="root">Root</h1>');
+    expect(firstHtml).not.toContain('id="root"');
+    expect(firstHtml).toContain("<p>Line one wrapped\nonto line two.</p>");
+    expect(firstHtml).not.toContain("Line one wrapped<br>");
+    expect(firstHtml).toContain("Explicit break<br>\nnext line with <del>removed</del> text.");
+    expect(firstHtml).toContain('<h2 data-md-heading="usage">Usage</h2>');
+    expect(secondHtml).toContain('<h2 data-md-heading="usage-1">Usage</h2>');
+    expect(secondHtml).toContain('<h2 data-md-heading="usage-1-1">Usage 1</h2>');
+    expect(secondHtml).toContain('<h2 data-md-heading="usage-2">Usage</h2>');
+  });
+
+  it("handles slugifyHeading and nextHeadingSlug collisions deterministically", () => {
+    const counts = new Map<string, number>();
+    expect(slugifyHeading("Hosts and `data-host-id`")).toBe("hosts-and-data-host-id");
+    expect(nextHeadingSlug("Foo", counts)).toBe("foo");
+    expect(nextHeadingSlug("Foo 1", counts)).toBe("foo-1");
+    expect(nextHeadingSlug("Foo", counts)).toBe("foo-2");
+  });
+
+  it("renders standalone and inline images host-safely and strips XSS payloads via DOMPurify", () => {
+    const md = [
+      "![Diagram](./diagram.png)",
+      "",
+      'Safe text <script>alert(1)</script><img src=x onerror="alert(2)"><span data-word="0">ok</span> [bad](javascript:alert(3))',
+    ].join("\n");
+
+    const localDoc = renderMarkdownDocument(md, {
+      filePath: "/Users/me/ren/docs/README.md",
+      local: true,
+      hostId: null,
+    });
+    const localHtml =
+      localDoc.segments[0]?.kind === "markdown" ? localDoc.segments[0].blocks.join("\n") : "";
+    expect(localHtml).toContain('src="/local-image?path=%2FUsers%2Fme%2Fren%2Fdocs%2Fdiagram.png"');
+    expect(localHtml).not.toContain("<script");
+    expect(localHtml).not.toContain("onerror");
+    expect(localHtml).not.toContain("javascript:");
+    expect(localHtml).not.toContain("data-word");
+
+    const remoteDoc = renderMarkdownDocument("![Diagram](./diagram.png)", {
+      filePath: "/home/dev/docs/README.md",
+      local: false,
+      hostId: "srv_gpu",
+    });
+    const remoteHtml =
+      remoteDoc.segments[0]?.kind === "markdown" ? remoteDoc.segments[0].blocks.join("\n") : "";
+    expect(remoteHtml).not.toContain("/local-image");
+    expect(remoteHtml).toContain('data-remote-image-path="/home/dev/docs/diagram.png"');
+
+    const unresolvedDoc = renderMarkdownDocument("![Diagram](./diagram.png)", {
+      filePath: "/home/dev/docs/README.md",
+      local: false,
+      hostId: null,
+    });
+    const unresolvedHtml =
+      unresolvedDoc.segments[0]?.kind === "markdown"
+        ? unresolvedDoc.segments[0].blocks.join("\n")
+        : "";
+    expect(unresolvedHtml).not.toContain("/local-image");
+    expect(unresolvedHtml).not.toContain("data-remote-image-path");
+  });
+});

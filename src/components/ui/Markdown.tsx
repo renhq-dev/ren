@@ -32,7 +32,8 @@ import styles from "./Markdown.module.css";
 type ListCode = Component<{ lang: string; code: string }>;
 
 interface MarkdownProps {
-  text: string;
+  text?: string;
+  blocks?: readonly string[];
   streaming?: boolean;
   liveArrival?: boolean;
   hydrating?: boolean;
@@ -117,19 +118,20 @@ function createListCode(root: HTMLElement, Code: ListCode) {
 export function Markdown(props: MarkdownProps) {
   let streamState: StreamingMarkdownState | null = null;
   const blocks = createMemo(() => {
+    if (props.blocks) {
+      streamState = null;
+      return props.blocks;
+    }
+    const text = props.text ?? "";
     const remote = Boolean(props.hostId);
     if (props.streaming) {
-      streamState = renderStreamingMarkdownBlocks(
-        streamState,
-        completeStreamingMarkdown(props.text),
-        {
-          remote,
-        },
-      );
+      streamState = renderStreamingMarkdownBlocks(streamState, completeStreamingMarkdown(text), {
+        remote,
+      });
       return streamState.blocks;
     }
     streamState = null;
-    return renderMarkdownBlocks(props.text, { remote });
+    return renderMarkdownBlocks(text, { remote });
   });
   let streamed = false;
 

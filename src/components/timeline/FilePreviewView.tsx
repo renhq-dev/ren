@@ -29,9 +29,11 @@ import {
   sameLineRange,
   splitTokenLines,
   windowLineNumber,
+  type FilePreviewMode,
   type FilePreviewTarget,
   type PreviewFailure,
 } from "../../lib/media/filePreview";
+import { canPreviewMarkdown, defaultFilePreviewMode } from "../../lib/media/markdownDocument";
 import {
   childNameWithin,
   childTarget,
@@ -65,6 +67,7 @@ import {
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import code from "./CodeBlock.module.css";
 import { DirectoryView } from "./DirectoryView";
+import { FilePreviewMarkdown } from "./FilePreviewMarkdown";
 import styles from "./FilePreviewView.module.css";
 import { errorText } from "../../lib/errorText";
 
@@ -88,12 +91,14 @@ export interface DirectoryListing {
 
 interface FilePreviewViewProps {
   target: FilePreviewTarget;
+  mode?: FilePreviewMode;
   readFile: RenDaemonClient["readFile"] | null;
   listDirectory: RenDaemonClient["listDirectory"] | null;
   connected: boolean;
   onOpen: (target: FilePreviewTarget) => void;
   onOpenLightbox: (gallery: LightboxGallery) => void;
   onListing: (listing: DirectoryListing | null) => void;
+  onMarkdownAvailable?: (available: boolean) => void;
 }
 
 type FailureCopy = Record<PreviewFailure, { title: string; detail: string | null }>;
@@ -433,7 +438,14 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
         setState({ status: "ready", file: result });
         return;
       }
-      if (result.kind === "text" && highlightLanguage(path, result.size)) {
+      const waitForGrammar =
+        result.kind === "text" &&
+        highlightLanguage(path, result.size) !== null &&
+        !(
+          canPreviewMarkdown(path, result.size) &&
+          (props.mode ?? defaultFilePreviewMode(props.target)) === "preview"
+        );
+      if (waitForGrammar) {
         await grammar;
         if (current !== token) return;
       }
@@ -504,9 +516,22 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
     const file = ready();
     return file?.kind === "directory" ? file : null;
   });
+  const markdownAvailable = createMemo(() => {
+    const file = ready();
+    return file?.kind === "text" && canPreviewMarkdown(props.target.path, file.size);
+  });
+  const showMarkdown = createMemo(
+    () => markdownAvailable() && (props.mode ?? defaultFilePreviewMode(props.target)) === "preview",
+  );
   createEffect(() => {
     const shown = listing();
     props.onListing(shown && { path: shown.path, count: shown.entries.length });
+  });
+  createEffect(() => {
+    props.onMarkdownAvailable?.(markdownAvailable());
+  });
+  onCleanup(() => {
+    props.onMarkdownAvailable?.(false);
   });
   const rememberScroll = (scrollTop: number) => {
     const cached = listings.get(previewCacheKey(props.target.path, props.target.hostId));
@@ -572,7 +597,20 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
                   when={file().kind === "text" && (file() as Extract<Loaded, { kind: "text" }>)}
                 >
                   {(text) => (
-                    <CodeView text={text().text} size={text().size} target={props.target} />
+                    <Show
+                      when={showMarkdown()}
+                      fallback={
+                        <CodeView text={text().text} size={text().size} target={props.target} />
+                      }
+                    >
+                      <FilePreviewMarkdown
+                        text={text().text}
+                        target={props.target}
+                        readFile={props.readFile}
+                        onOpen={props.onOpen}
+                        onOpenLightbox={props.onOpenLightbox}
+                      />
+                    </Show>
                   )}
                 </Match>
                 <Match
