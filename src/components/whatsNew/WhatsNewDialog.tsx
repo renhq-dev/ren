@@ -121,11 +121,27 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
                     </h3>
                     <ul class={styles.items}>
                       <For each={group.items}>
-                        {(item) => (
-                          <li class={styles.item}>
-                            <InlineNodes nodes={tokenizeInlineMarkdown(item)} />
-                          </li>
-                        )}
+                        {(item) => {
+                          const paragraphs = item.split(/\n\n+/).filter(Boolean);
+                          return (
+                            <li class={styles.item}>
+                              <Show
+                                when={paragraphs.length > 1}
+                                fallback={<InlineNodes nodes={tokenizeInlineMarkdown(item)} />}
+                              >
+                                <div class={styles.itemParagraphs}>
+                                  <For each={paragraphs}>
+                                    {(paragraph) => (
+                                      <p class={styles.itemParagraph}>
+                                        <InlineNodes nodes={tokenizeInlineMarkdown(paragraph)} />
+                                      </p>
+                                    )}
+                                  </For>
+                                </div>
+                              </Show>
+                            </li>
+                          );
+                        }}
                       </For>
                     </ul>
                   </section>

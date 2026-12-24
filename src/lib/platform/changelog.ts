@@ -26,8 +26,18 @@ export interface CurrentReleaseNotes {
 const SECTION_HEADING_RE = /^## \[([^\]]+)\](?:[ \t]+-[ \t]+([^\n]+?))?[ \t]*$/gm;
 const SECTION_END_RE = /\n(?:## \[|\[[^\]]+\]:[ \t]+\S)/;
 const SUBHEADING_RE = /^###[ \t]+(.+?)[ \t]*$/;
-const LIST_ITEM_RE = /^[ \t]*[-*][ \t]+(.*)$/;
+const LIST_ITEM_RE = /^([ \t]*[-*][ \t]+)(.*)$/;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function leadingIndent(line: string): number {
+  let width = 0;
+  for (const ch of line) {
+    if (ch === " ") width += 1;
+    else if (ch === "\t") width += 4 - (width % 4);
+    else break;
+  }
+  return width;
+}
 
 function normalizeVersion(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -69,6 +79,8 @@ function parseSectionBody(body: string): { intro: string | null; groups: Changel
   const groups: ChangelogGroup[] = [];
   let currentGroup: ChangelogGroup | null = null;
   let inListItem = false;
+  let sawBlankInItem = false;
+  let itemIndent = 2;
 
   const flushParagraph = () => {
     if (currentParagraph.length > 0) {
@@ -81,7 +93,7 @@ function parseSectionBody(body: string): { intro: string | null; groups: Changel
     const trimmed = rawLine.trim();
     if (!trimmed) {
       flushParagraph();
-      inListItem = false;
+      if (inListItem) sawBlankInItem = true;
       continue;
     }
 
@@ -89,6 +101,7 @@ function parseSectionBody(body: string): { intro: string | null; groups: Changel
     if (sub) {
       flushParagraph();
       inListItem = false;
+      sawBlankInItem = false;
       currentGroup = { heading: sub[1].trim(), items: [] };
       groups.push(currentGroup);
       continue;
@@ -99,16 +112,29 @@ function parseSectionBody(body: string): { intro: string | null; groups: Changel
       continue;
     }
 
+    const indent = leadingIndent(rawLine);
     const item = LIST_ITEM_RE.exec(rawLine);
-    if (item) {
-      currentGroup.items.push(item[1].trim());
+    if (item && (!inListItem || indent < itemIndent)) {
+      currentGroup.items.push(item[2].trim());
       inListItem = true;
+      sawBlankInItem = false;
+      itemIndent = Math.max(2, leadingIndent(item[1].replace(/\S/g, " ")));
       continue;
     }
 
     if (inListItem && currentGroup.items.length > 0) {
       const last = currentGroup.items.length - 1;
-      currentGroup.items[last] = `${currentGroup.items[last]} ${trimmed}`;
+      if (sawBlankInItem) {
+        if (indent >= itemIndent) {
+          currentGroup.items[last] = `${currentGroup.items[last]}\n\n${trimmed}`;
+          sawBlankInItem = false;
+        } else {
+          inListItem = false;
+          sawBlankInItem = false;
+        }
+      } else {
+        currentGroup.items[last] = `${currentGroup.items[last]} ${trimmed}`;
+      }
     }
   }
 
@@ -143,11 +169,13 @@ export function parseCurrentReleaseNotes(
 
   if (sections.length === 0) return null;
   const target = normalizeVersion(currentVersion);
-  if (target) {
-    const exact = sections.find((section) => section.version === target);
-    if (exact) return exact;
-  }
-  return sections[0];
+  if (!target) return sections[0];
+  const exact = sections.find((section) => section.version === target);
+  if (exact) return exact;
+  const latest = sections.reduce((best, section) =>
+    isNewerVersion(section.version, best.version) ? section : best,
+  );
+  return isNewerVersion(target, latest.version) ? latest : null;
 }
 
 function safeExternalHref(raw: string): string | null {
@@ -367,9 +395,11 @@ export function resolvePostUpdateRelease(
 
 export function markWhatsNewSeen(
   version: string,
-  storage: Pick<Storage, "setItem" | "removeItem"> | null = browserStorage(),
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = browserStorage(),
 ): void {
   const clean = normalizeVersion(version);
   if (!clean) return;
+  const existing = normalizeVersion(readStoredItem(WHATS_NEW_SEEN_VERSION_KEY, storage));
+  if (existing && !isNewerVersion(clean, existing)) return;
   writeStoredItem(WHATS_NEW_SEEN_VERSION_KEY, clean, storage);
 }

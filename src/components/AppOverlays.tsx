@@ -71,6 +71,7 @@ interface AppOverlaysProps {
   onCheckForUpdates: () => void;
   onShowUpdateInSidebar: () => void;
   onOpenWhatsNew: (returnFocusEl: HTMLElement | null) => void;
+  getWhatsNewReturnFocus: () => HTMLElement | null;
   readyThread: Accessor<RenAgent | null>;
   selectedThread: Accessor<RenAgent | null>;
   overlays: AppOverlayStore;
@@ -231,7 +232,7 @@ export function AppOverlays(props: AppOverlaysProps) {
         open={overlays.whatsNewOpen()}
         notes={props.whatsNew}
         isMobile={layout.isMobile()}
-        getReturnFocusEl={overlays.whatsNewReturnFocus}
+        getReturnFocusEl={props.getWhatsNewReturnFocus}
         onClick={props.onDialogClick}
         onClose={overlays.closeWhatsNew}
       />

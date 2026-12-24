@@ -111,6 +111,39 @@ describe("changelog parser and URLs", () => {
     const ahead = parseCurrentReleaseNotes(SAMPLE_CHANGELOG, "0.3.0");
     expect(ahead?.version).toBe("0.2.0");
 
+    expect(parseCurrentReleaseNotes(SAMPLE_CHANGELOG, "0.1.1")).toBeNull();
+    expect(parseCurrentReleaseNotes(SAMPLE_CHANGELOG, "0.0.9")).toBeNull();
+
+    const loose = `# Changelog
+
+## [0.2.0] - 2026-12-24
+
+### Fixed
+
+- **Migration:** Back up your data.
+
+  Restart the server before reconnecting
+  and refresh the app.
+
+Unrelated unindented trailing note.
+
+- Next item.
+`;
+    expect(parseCurrentReleaseNotes(loose, "0.2.0")).toEqual({
+      version: "0.2.0",
+      date: "2026-12-24",
+      intro: null,
+      groups: [
+        {
+          heading: "Fixed",
+          items: [
+            "**Migration:** Back up your data.\n\nRestart the server before reconnecting and refresh the app.",
+            "Next item.",
+          ],
+        },
+      ],
+    });
+
     expect(parseCurrentReleaseNotes("# Changelog\n\n## [Unreleased]\n", "0.2.0")).toBeNull();
   });
 
@@ -204,6 +237,7 @@ describe("changelog parser and URLs", () => {
 
     const downgraded = memoryStorage({ [WHATS_NEW_SEEN_VERSION_KEY]: "0.3.0" });
     expect(resolvePostUpdateRelease("0.2.0", notes, downgraded)).toBeNull();
+    markWhatsNewSeen("0.2.0", downgraded);
     expect(downgraded.getItem(WHATS_NEW_SEEN_VERSION_KEY)).toBe("0.3.0");
 
     const aheadStorage = memoryStorage({ [WHATS_NEW_SEEN_VERSION_KEY]: "0.1.0" });

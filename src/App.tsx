@@ -722,12 +722,22 @@ export default function App() {
     markWhatsNewSeen(__REN_VERSION__);
     setPostUpdateNotes(null);
   };
+  const resolveWhatsNewReturnFocus = (returnFocusEl: HTMLElement | null): HTMLElement | null => {
+    if (layout.isMobile() && (!returnFocusEl || returnFocusEl.closest("aside"))) {
+      return (
+        layout.main()?.querySelector<HTMLElement>('[data-focus-key="left-sidebar"]') ??
+        returnFocusEl
+      );
+    }
+    return returnFocusEl;
+  };
   const openWhatsNew = (returnFocusEl: HTMLElement | null = null) => {
     if (!__REN_WHATS_NEW__) return;
-    dismissPostUpdate();
+    if (postUpdateNotes()) dismissPostUpdate();
     layout.closeMobileLeftSidebar();
-    overlays.openWhatsNew(returnFocusEl);
+    overlays.openWhatsNew(resolveWhatsNewReturnFocus(returnFocusEl));
   };
+  const whatsNewReturnFocus = () => resolveWhatsNewReturnFocus(overlays.whatsNewReturnFocus());
   const manualUpdateCheck = createManualUpdateCheck(() => appUpdates);
   const collapsedUpdateDot = createMemo(() => updateDotTone(appUpdates.notice()));
   const checkForUpdates = (openSidebar = false) => {
@@ -1518,6 +1528,7 @@ export default function App() {
               onCheckForUpdates={() => checkForUpdates(true)}
               onShowUpdateInSidebar={showUpdateInSidebar}
               onOpenWhatsNew={openWhatsNew}
+              getWhatsNewReturnFocus={whatsNewReturnFocus}
               readyThread={readyThread}
               selectedThread={selectedThread}
               overlays={overlays}
