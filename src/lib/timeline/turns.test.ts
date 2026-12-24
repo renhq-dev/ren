@@ -420,6 +420,12 @@ describe("working status and holds", () => {
       }).map((c) => c.command),
     ).toEqual(["sleep 2"]);
     expect(
+      runningTurnCommands(multiTurn, {
+        floor: { epoch: "e1", seq: 1 },
+        startedAtMs: Date.parse("2026-12-24T10:02:00.000Z"),
+      }).map((c) => c.command),
+    ).toEqual(["sleep 2"]);
+    expect(
       deriveWorkingStatus(multiTurn.slice(0, 5), {
         boundary: { floor: { epoch: "e1", seq: 4 } },
       }),

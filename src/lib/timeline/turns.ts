@@ -403,11 +403,17 @@ function isBeforeTurnBoundary(item: TimelineItem, boundary?: TurnBoundary): bool
   const { floor, startedAtMs } = boundary;
   if (floor && item.epoch && item.epoch === floor.epoch) {
     const seq = item.seqEnd ?? item.seqStart;
-    if (typeof seq === "number") return seq <= floor.seq;
+    if (typeof seq === "number" && seq <= floor.seq) return true;
   }
-  if (startedAtMs != null) {
+  if (
+    startedAtMs != null &&
+    (item.type !== "user_message" ||
+      item.epoch !== undefined ||
+      item.seqStart !== undefined ||
+      item.seqEnd !== undefined)
+  ) {
     const ts = item.type === "tool_call" ? stepStartMs(item) : parseTimestampMs(item.timestamp);
-    if (ts !== null) return ts < startedAtMs;
+    if (ts !== null && ts < startedAtMs) return true;
   }
   return false;
 }

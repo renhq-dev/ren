@@ -421,8 +421,11 @@ describe("createTimelineActivity", () => {
     t.setTurnFloor({ epoch: "e1", seq: 4 });
     expect(t.activity.tailWaiting()?.targets.commands?.map((c) => c.command)).toEqual(["sleep 2"]);
 
-    t.setTurnFloor(null);
+    t.setTurnFloor({ epoch: "e1", seq: 1 });
     t.setTurnStartedAt("2026-12-24T10:02:00.000Z");
+    expect(t.activity.tailWaiting()?.targets.commands?.map((c) => c.command)).toEqual(["sleep 2"]);
+
+    t.setTurnFloor(null);
     expect(t.activity.tailWaiting()?.targets.commands?.map((c) => c.command)).toEqual(["sleep 2"]);
   });
 });
