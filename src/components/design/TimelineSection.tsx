@@ -632,7 +632,7 @@ export function TimelineSection() {
       <Specimen
         title="Notices"
         source="notification"
-        note="Info and warning notices sit flush on the x = 0 inline rail matching tool steps, while errors keep the compact --danger-soft card in --danger-text."
+        note="All three notice levels render as compact --text-sm Callout banners: neutral --bg-surface for info, quiet --warn-tint for warnings, and --danger-soft in --danger-text for errors."
         wide
       >
         <WidthFrame>

@@ -582,23 +582,20 @@ button.rule:focus-visible .ruleLabel {
 }
 
 .notice {
-  display: grid;
-  grid-template-columns: 15px minmax(0, 1fr);
-  column-gap: var(--gap-inline);
   margin-bottom: var(--space-4);
-  color: var(--text-muted);
-  font-size: var(--text-base);
-  line-height: var(--text-base-leading);
-  letter-spacing: var(--text-base-tracking);
   contain: layout style;
 }
 
-.noticeIcon {
-  composes: firstLineIcon from "../../styles/layout.module.css";
-  grid-column: 1;
-  grid-row: 1;
-  width: 15px;
-  color: var(--text-muted);
+.noticeInfo {
+  --callout-bg: var(--bg-surface);
+  --callout-border: var(--border-subtle);
+  --callout-icon: var(--text-muted);
+  --callout-banner-ink: var(--text-secondary);
+}
+
+.noticeWarn {
+  --callout-bg: var(--warn-tint);
+  --callout-banner-ink: var(--text-primary);
 }
 
 .noticeGlyph {
@@ -625,6 +622,11 @@ button.rule:focus-visible .ruleLabel {
   overflow-wrap: anywhere;
 }
 
+.noticeWarn .noticeText,
+.noticeError .noticeText {
+  font-weight: 500;
+}
+
 .noticeCoded .noticeText,
 .noticeCode {
   align-self: baseline;
@@ -633,7 +635,7 @@ button.rule:focus-visible .ruleLabel {
 .noticeCode {
   grid-column: 2;
   grid-row: 1;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   letter-spacing: 0;
@@ -645,26 +647,6 @@ button.rule:focus-visible .ruleLabel {
   color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.noticeWarn {
-  color: var(--text-secondary);
-}
-
-.noticeWarn .noticeIcon {
-  color: var(--warn);
-}
-
-.noticeError {
-  margin-bottom: var(--space-4);
-  font-size: var(--text-base);
-  line-height: var(--text-base-leading);
-  letter-spacing: var(--text-base-tracking);
-  contain: layout style;
-}
-
-.noticeError .noticeCode {
-  color: var(--text-secondary);
 }
 
 .videoFigure {
@@ -1017,8 +999,7 @@ button.rule:focus-visible .ruleLabel {
 
 .threadMessageCard[data-arrive="settle"],
 .chapter[data-arrive="settle"],
-.notice[data-arrive="settle"],
-.noticeError[data-arrive="settle"] {
+.notice[data-arrive="settle"] {
   animation: arriveSettle var(--dur-popover) var(--ease-out) backwards;
 }
 
@@ -1055,8 +1036,7 @@ button.rule:focus-visible .ruleLabel {
   .userRow[data-arrive],
   .threadMessageCard[data-arrive],
   .chapter[data-arrive],
-  .notice[data-arrive],
-  .noticeError[data-arrive] {
+  .notice[data-arrive] {
     animation-name: global(ren-fade-in);
   }
 
