@@ -2,12 +2,12 @@
   .spinner {
     display: block;
     flex-shrink: 0;
-    animation: uiSpin 1.05s linear infinite;
+    animation: uiSpin 0.7s linear infinite;
   }
 
   .fade {
     animation:
-      uiSpin 1.05s linear infinite,
+      uiSpin 0.7s linear infinite,
       global(ren-fade-in) var(--dur-popover) var(--ease-out) backwards;
   }
 

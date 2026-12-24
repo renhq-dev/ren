@@ -105,10 +105,6 @@
     transition: transform var(--dur-popover) var(--ease-out);
   }
 
-  .popover[data-motion="fade"] {
-    transform: none;
-  }
-
   .popover[data-state="open"] > .popoverGlass,
   .popover[data-state="open"] > .popoverBody,
   .popover[data-state="open"]::before,
@@ -149,11 +145,6 @@
     --scrim-exit: var(--dur-drawer) var(--ease-drawer);
     align-items: flex-end;
     padding: 0;
-  }
-
-  .hostSheet[data-motion="fade"] {
-    --scrim-enter: var(--dur-popover) var(--ease-out);
-    --scrim-exit: var(--dur-press) var(--ease-exit);
   }
 
   .host[data-exit="promote"] {
@@ -291,10 +282,6 @@
 
   .modal:not(.panelLayered)[data-state="open"] {
     opacity: 1;
-  }
-
-  .modal[data-motion="fade"] {
-    transform: none;
   }
 
   .modal[data-exit="promote"] {
@@ -466,24 +453,6 @@
       opacity var(--dur-popover) var(--ease-out);
   }
 
-  .sheet[data-motion="fade"] {
-    opacity: 0;
-    transform: none;
-    transition: opacity var(--dur-press) var(--ease-exit);
-  }
-
-  .sheet[data-motion="fade"][data-state="open"] {
-    opacity: 1;
-    transform: none;
-    transition: opacity var(--dur-popover) var(--ease-out);
-  }
-
-  .sheet[data-motion="fade"][data-gliding="true"],
-  .sheet[data-motion="fade"][data-swiping="true"] {
-    opacity: 1;
-    transition: none;
-  }
-
   .sheet[data-exit="promote"] {
     opacity: 0;
     transform: translate3d(0, 0, 0) scale(1.025);
@@ -578,6 +547,36 @@
       transform: none;
       transition: none;
     }
+  }
+
+  .host[data-motion="none"] {
+    --scrim-enter: 0ms;
+    --scrim-exit: 0ms;
+  }
+
+  .popover[data-motion="none"],
+  .popover[data-motion="none"][data-state="open"],
+  .modal[data-motion="none"],
+  .modal[data-motion="none"][data-state="open"],
+  .sheet[data-motion="none"],
+  .sheet[data-motion="none"][data-state="open"] {
+    transform: none;
+    transition: none;
+  }
+
+  .host[data-motion="none"] > .scrim,
+  .popover[data-motion="none"] > .popoverGlass,
+  .popover[data-motion="none"] > .popoverBody,
+  .popover[data-motion="none"] > .popoverRim,
+  .popover[data-motion="none"]::before,
+  .popover[data-motion="none"]::after,
+  .panelLayered[data-motion="none"],
+  .panelGlass[data-motion="none"] > .dialogGlass,
+  .panelLayered[data-motion="none"] > .contentLayered,
+  .panelGlass[data-motion="none"] > .dialogRim,
+  .panelGlass[data-motion="none"]::before,
+  .panelGlass[data-motion="none"]::after {
+    transition: none;
   }
 
   .scrim[data-swiping="true"],

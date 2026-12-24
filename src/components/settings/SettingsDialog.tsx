@@ -97,7 +97,7 @@ export interface AdminSettingsProps {
 interface SettingsDialogProps extends AdminSettingsProps {
   open: boolean;
   isMobile: boolean;
-  motion?: "fade";
+  motion?: "none";
   tab: SettingsView;
   onTabChange: (tab: SettingsView) => void;
   onClose: () => void;

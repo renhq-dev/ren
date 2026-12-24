@@ -15,19 +15,19 @@ interface SpringOptions extends Partial<SpringRest> {
 
 export const SPRING_UI: SpringPreset = { stiffness: 360, damping: 2 * Math.sqrt(360), mass: 1 };
 export const SPRING_FLICK: SpringPreset = { stiffness: 310, damping: 29, mass: 1 };
+export const SPRING_CONTROL: SpringPreset = {
+  stiffness: 1100,
+  damping: 2 * Math.sqrt(1100),
+  mass: 1,
+};
 export const SPRING_OVERLAY_IN: SpringPreset = {
-  stiffness: 600,
-  damping: 2 * Math.sqrt(600),
+  stiffness: 1400,
+  damping: 2 * Math.sqrt(1400),
   mass: 1,
 };
 export const SPRING_OVERLAY_OUT: SpringPreset = {
-  stiffness: 900,
-  damping: 2 * Math.sqrt(900),
-  mass: 1,
-};
-export const SPRING_OVERLAY_FADE: SpringPreset = {
-  stiffness: 1200,
-  damping: 2 * Math.sqrt(1200),
+  stiffness: 1600,
+  damping: 2 * Math.sqrt(1600),
   mass: 1,
 };
 

@@ -40,7 +40,8 @@ import { createPresenceController } from "../../lib/motion/presence";
 import {
   createSpringSlot,
   playOverlaySpring,
-  SPRING_OVERLAY_FADE,
+  SPRING_OVERLAY_IN,
+  SPRING_OVERLAY_OUT,
   SPRING_UI,
   type SpringLayer,
 } from "../../lib/motion/spring";
@@ -72,7 +73,7 @@ export interface DialogProps<T> extends Omit<
   exitMs?: number;
   exitVariant?: DialogExitVariant;
   grabber?: boolean;
-  motion?: "fade";
+  motion?: "none";
   expandForKeyboard?: boolean;
   dragHandle?: () => HTMLElement | null | undefined;
   canDismiss?: () => boolean;
@@ -141,12 +142,10 @@ export function Dialog<T>(props: DialogProps<T>) {
     canAnimate(untrack(panel)) &&
     !prefersReducedMotion() &&
     local.exitMs !== 0 &&
+    untrack(() => local.motion) !== "none" &&
     !dismissal.hasLeft() &&
     hasEntered &&
-    !(
-      local.sheet &&
-      (untrack(() => local.exitVariant) === "promote" || untrack(() => local.motion) === "fade")
-    );
+    !(local.sheet && untrack(() => local.exitVariant) === "promote");
 
   createEffect(() => {
     const open = session.isOpen();
@@ -192,7 +191,7 @@ export function Dialog<T>(props: DialogProps<T>) {
   const entered = createEnterPhase({
     mounted: presence.mounted,
     visible: presence.visible,
-    immediate: () => local.motion === "fade" && !local.sheet && !prefersReducedMotion(),
+    immediate: () => local.motion === "none",
   });
 
   createEffect(
@@ -292,7 +291,7 @@ export function Dialog<T>(props: DialogProps<T>) {
       stopModalMotion();
       return;
     }
-    if (prefersReducedMotion() || local.exitMs === 0) {
+    if (prefersReducedMotion() || local.exitMs === 0 || local.motion === "none") {
       stopModalMotion();
       if (!open && !untrack(session.isOpen)) {
         presence.finishExit();
@@ -314,13 +313,13 @@ export function Dialog<T>(props: DialogProps<T>) {
       }
       return;
     }
-    const fade = untrack(() => local.motion) === "fade";
-    const preset = fade ? SPRING_OVERLAY_FADE : SPRING_UI;
+    const promote = exitKind === "promote";
+    const preset = promote ? SPRING_UI : open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT;
     const opacity = ([p]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
     const els: (HTMLElement | undefined)[] = [scrimEl, panelEl];
     const animLayers: SpringLayer[] = [{ el: scrimEl, pose: opacity }];
     const panelPose = ([p]: readonly number[]): Keyframe => {
-      if (exitKind === "promote") {
+      if (promote) {
         const scale = 1 + (1 - p) * 0.045;
         return { transform: `translate3d(0, 0, 0) scale(${scale.toFixed(4)})` };
       }
@@ -331,10 +330,10 @@ export function Dialog<T>(props: DialogProps<T>) {
     if (isOpaqueModal()) {
       animLayers.push({
         el: panelEl,
-        pose: fade ? opacity : ([p]) => ({ ...panelPose([p]), opacity: p.toFixed(4) }),
+        pose: ([p]) => ({ ...panelPose([p]), opacity: p.toFixed(4) }),
       });
     } else {
-      if (!fade) animLayers.push({ el: panelEl, pose: panelPose });
+      animLayers.push({ el: panelEl, pose: panelPose });
       const opacityEls = isGlass()
         ? [dialogGlassEl, contentEl, dialogRimEl]
         : [railGlassEl, contentEl, windowRimEl];
@@ -354,7 +353,7 @@ export function Dialog<T>(props: DialogProps<T>) {
       slot: modalMotion,
       open,
       preset,
-      launch: fade,
+      launch: !promote,
       layers: animLayers,
       reducedMotion: prefersReducedMotion,
       onStart: () => {
@@ -400,7 +399,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     (local.sheet &&
       presence.exiting() &&
       activeExit() !== "promote" &&
-      local.motion !== "fade" &&
+      local.motion !== "none" &&
       !prefersReducedMotion());
 
   return (

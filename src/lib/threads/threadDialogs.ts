@@ -45,8 +45,8 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
   const [subagentRestoreFocus, setSubagentRestoreFocus] = createSignal(true);
   const [pendingSignIn, setPendingSignIn] = createSignal<TerminalSignInSession | null>(null);
   const [terminalOpenedByKeyboard, setTerminalOpenedByKeyboard] = createSignal(false);
-  const terminalMotion = createMemo<"fade" | undefined>(() =>
-    terminalOpenedByKeyboard() ? "fade" : undefined,
+  const terminalMotion = createMemo<"none" | undefined>(() =>
+    terminalOpenedByKeyboard() ? "none" : undefined,
   );
   let lastSignInAttempt: { request: SignInAccountRequest; targetHostId: string | null } | null =
     null;

@@ -382,7 +382,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(0);
   });
 
-  it("uses fade motion when opened from keyboard and preserves pointer motion on pointer click", () => {
+  it("uses zero-motion when opened from keyboard and preserves pointer motion on pointer click", () => {
     const desktop = mount(null);
     desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     let popover = document.querySelector<HTMLElement>("[data-popover]")!;
@@ -391,13 +391,13 @@ describe("UsageMenu API key, pin/hide & captions", () => {
 
     desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     popover = document.querySelector<HTMLElement>("[data-popover]")!;
-    expect(popover.getAttribute("data-motion")).toBe("fade");
+    expect(popover.getAttribute("data-motion")).toBe("none");
     desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-    expect(popover.getAttribute("data-motion")).toBe("fade");
+    expect(document.querySelector<HTMLElement>("[data-popover]")).toBeNull();
 
     const mobile = mount(null, undefined, REPORTS, { isMobile: true });
     mobile.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(sheet.getAttribute("data-motion")).toBe("fade");
+    expect(sheet.getAttribute("data-motion")).toBe("none");
   });
 });

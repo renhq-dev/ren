@@ -135,8 +135,10 @@ const HostSetupCard = lazy(() => import("./components/firstRun/HostSetupCard"));
 
 export default function App() {
   const [searchOpen, setSearchOpen] = createSignal(false);
-  const [searchMotion, setSearchMotion] = createSignal<"fade" | undefined>(undefined);
-  const searchPresence = createPresence(searchOpen, PRESENCE_EXIT_MS);
+  const [searchMotion, setSearchMotion] = createSignal<"none" | undefined>(undefined);
+  const searchPresence = createPresence(searchOpen, () =>
+    searchMotion() === "none" ? 0 : PRESENCE_EXIT_MS,
+  );
   const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
   const [composerHeight, setComposerHeight] = createSignal(108);
   const [canvasAnchor, setCanvasAnchor] = createSignal<ComposerStageAnchor | null>(null, {
@@ -635,7 +637,7 @@ export default function App() {
     if (searchOpen()) {
       timeline()?.focusSearch();
     } else {
-      setSearchMotion(byKeyboard ? "fade" : undefined);
+      setSearchMotion(byKeyboard ? "none" : undefined);
       setSearchOpen(true);
     }
   };

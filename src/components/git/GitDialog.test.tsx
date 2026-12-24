@@ -134,26 +134,31 @@ describe("GitDialog on desktop", () => {
     expect(all("[data-git-pane] h3")).toHaveLength(0);
   });
 
-  it("slides only the stage from a commit's overview into a file", async () => {
+  it("slides only the stage from a commit's overview into a file on pointer click and snaps on keyboard", async () => {
+    const pointerClick = (selector: string) =>
+      control(selector).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     await open(false, { start: { tab: "commits", sha: OWN.sha, path: null } });
-    control('[role="listbox"][aria-label^="Files in commit"] [role="option"]').click();
+    pointerClick('[role="listbox"][aria-label^="Files in commit"] [role="option"]');
     expect(slide).toHaveBeenCalledOnce();
     expect((slide.mock.contexts[0] as unknown as HTMLElement).hasAttribute("data-git-pane")).toBe(
       true,
     );
-    control(`[aria-label="Commits"] [data-key="${BASE.sha}"]`).click();
+    pointerClick(`[aria-label="Commits"] [data-key="${BASE.sha}"]`);
     expect(slide).toHaveBeenCalledOnce();
+    pointerClick('[role="listbox"][aria-label^="Files in commit"] [role="option"]');
+    pointerClick(`[aria-label="Commits"] [data-key="${BASE.sha}"]`);
+    expect(slide).toHaveBeenCalledTimes(3);
     control('[role="listbox"][aria-label^="Files in commit"] [role="option"]').click();
-    control(`[aria-label="Commits"] [data-key="${BASE.sha}"]`).click();
     expect(slide).toHaveBeenCalledTimes(3);
   });
 
-  it("steps Escape from a commit's file back to its overview, then closes", async () => {
+  it("steps Escape from a commit's file back to its overview without sliding, then closes", async () => {
     const { view, onClose } = await open(false, {
       start: { tab: "commits", sha: OWN.sha, path: "src/b.ts" },
     });
     escape();
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: null });
+    expect(slide).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     escape();
     expect(onClose).toHaveBeenCalledOnce();

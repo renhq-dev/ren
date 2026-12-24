@@ -477,12 +477,13 @@ export type TimelineSearch = ReturnType<typeof createTimelineSearch>;
 export function createSearchBarPresence(
   open: Accessor<boolean>,
   search: Pick<TimelineSearch, "query" | "state">,
+  instant?: Accessor<boolean>,
 ) {
-  const presence = createPresence(open, PRESENCE_EXIT_MS);
+  const presence = createPresence(open, () => (instant?.() ? 0 : PRESENCE_EXIT_MS));
   const entered = createEnterPhase({
     mounted: presence.mounted,
     visible: presence.visible,
-    immediate: () => !presence.animated(),
+    immediate: () => !presence.animated() || Boolean(instant?.()),
   });
   const query = createMemo<string>(
     (prev) => (open() ? search.query() : prev),

@@ -577,8 +577,14 @@ export function createShellLayout(options: ShellLayoutOptions) {
   const holdsFocus = (el: HTMLElement | undefined) =>
     Boolean(document.activeElement && el?.contains(document.activeElement));
 
+  const isPointerGlideIntent = (intent?: GlideIntent): boolean => {
+    if (!intent || intent === "shortcut") return false;
+    const event = intent as Partial<Pick<MouseEvent, "detail">> & { pointerType?: string };
+    return (event.detail ?? 0) > 0 || Boolean(event.pointerType);
+  };
+
   const canGlide = (intent?: GlideIntent) =>
-    intent !== undefined &&
+    isPointerGlideIntent(intent) &&
     !isMobile() &&
     !draggingPane() &&
     !prefersReducedMotion() &&

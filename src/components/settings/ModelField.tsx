@@ -67,8 +67,8 @@ export function ModelField(props: ModelFieldProps) {
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [width, setWidth] = createSignal(0);
-  const popoverMotion = createMemo<"fade" | undefined>(() =>
-    openedByKeyboard() ? "fade" : undefined,
+  const popoverMotion = createMemo<"none" | undefined>(() =>
+    openedByKeyboard() ? "none" : undefined,
   );
 
   let triggerEl: HTMLButtonElement | undefined;

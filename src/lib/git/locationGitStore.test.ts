@@ -499,4 +499,18 @@ describe("locationGitStore & detailsView contract", () => {
     open("srv_gpu:a", "/a");
     expect([view.changes().kind, view.error()]).toEqual(["error", "Not connected"]);
   });
+
+  it("tracks zero-motion Git opens from keyboard and preserves pointer motion on pointer opens", () => {
+    clearLocationDiffCache();
+    const { git } = createRoot((d) => {
+      dispose = d;
+      return setupGit();
+    });
+    git.openGit("changes", null, true);
+    expect(git.changesMotion()).toBe("none");
+    git.closeChanges();
+    expect(git.changesMotion()).toBe("none");
+    git.openGit("changes", null, false);
+    expect(git.changesMotion()).toBeUndefined();
+  });
 });

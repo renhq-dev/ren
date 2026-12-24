@@ -257,9 +257,18 @@ export type LocationGitStore = ReturnType<typeof createLocationGitStore>;
 export function createLocationGitStore(options: LocationGitStoreOptions) {
   const { daemon } = options;
   const [changesView, setChangesView] = createSignal<ChangesView | null>(null);
+  const [changesOpenedByKeyboard, setChangesOpenedByKeyboard] = createSignal(false);
+  const changesMotion = createMemo<"none" | undefined>(() =>
+    changesOpenedByKeyboard() ? "none" : undefined,
+  );
   let changesReturnFocusEl: HTMLElement | null = null;
 
-  const openChanges = (view: ChangesView, returnFocusEl?: HTMLElement | null) => {
+  const openChanges = (
+    view: ChangesView,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard = false,
+  ) => {
+    if (changesView() === null) setChangesOpenedByKeyboard(byKeyboard);
     changesReturnFocusEl = returnFocusEl === undefined ? focusedElement() : returnFocusEl;
     setChangesView(view);
   };
@@ -434,11 +443,11 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
       branchFiles: locationDiff.branch.files().length,
     });
   let scopePending = false;
-  const openGit = (tab: GitTab, returnFocusEl?: HTMLElement | null) =>
+  const openGit = (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard = false) =>
     batch(() => {
       scopePending = tab === "changes";
       if (tab === "changes") locationDiff.setMode(pickScope());
-      openChanges({ tab, path: null, sha: null }, returnFocusEl);
+      openChanges({ tab, path: null, sha: null }, returnFocusEl, byKeyboard);
     });
   createEffect(() => {
     const view = changesView();
@@ -465,6 +474,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     location: selectedLocation,
     threadLocation,
     changesView,
+    changesMotion,
     setChangesView,
     openGit,
     hasGit,

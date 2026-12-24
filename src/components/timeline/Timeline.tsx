@@ -120,7 +120,7 @@ interface TimelineProps {
   onAtBottomChange?: (atBottom: boolean) => void;
   onLatestReplyChange?: (reply: LatestReply | null) => void;
   searchOpen: boolean;
-  searchMotion?: "fade";
+  searchMotion?: "none";
   onCloseSearch: () => void;
   handleRef?: (handle: TimelineHandle | null) => void;
   scrollRef?: (scrollEl: HTMLDivElement, contentEl: HTMLDivElement) => void;

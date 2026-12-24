@@ -448,4 +448,26 @@ describe("createSearchBarPresence", () => {
       "",
     ]);
   });
+
+  it("mounts entered immediately and exits in 0ms when instant is true", () => {
+    const [open, setOpen] = createSignal(false);
+    const search = createTimelineSearch({
+      threadId: () => "a",
+      search: async () => page([]),
+      view: {
+        anchorSeq: () => null,
+        ensureLoaded: () => true,
+        measure: () => ({ count: 0, scrollTo: () => {} }),
+        stopScroll: () => {},
+      },
+    });
+    const bar = createRoot((d) => {
+      dispose = d;
+      return createSearchBarPresence(open, search, () => true);
+    });
+    setOpen(true);
+    expect([bar.mounted(), bar.entered(), bar.exiting()]).toEqual([true, true, false]);
+    setOpen(false);
+    expect([bar.mounted(), bar.entered(), bar.exiting()]).toEqual([false, false, false]);
+  });
 });

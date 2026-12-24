@@ -61,6 +61,7 @@ describe("createTabIndicator", () => {
       transform: "translate3d(140px, 0, 0) scaleX(0.9)",
     });
     const first = el.last()!;
+    expect(Number(first.options.duration)).toBeLessThanOrEqual(310);
     expect(first.ends()).toEqual([
       { transform: "translate3d(0px, 0, 0) scaleX(0.6)" },
       { transform: "translate3d(140px, 0, 0) scaleX(0.9)" },

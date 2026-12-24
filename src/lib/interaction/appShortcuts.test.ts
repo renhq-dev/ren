@@ -189,14 +189,14 @@ describe("createAppShortcuts", () => {
     expect(ctx.closeDraft).toHaveBeenCalledTimes(1);
 
     press(CMD_COMMA);
-    expect(ctx.settings.motion()).toBe("fade");
+    expect(ctx.settings.motion()).toBe("none");
     overlays.modal = true;
     ctx.settings.registerCloseGuard(() => true);
     press(CMD_COMMA);
     expect(ctx.settings.open()).toBe(true);
     ctx.settings.completeDiscard();
     expect(ctx.settings.open()).toBe(false);
-    expect(ctx.settings.motion()).toBe("fade");
+    expect(ctx.settings.motion()).toBe("none");
     ctx.settings.openSettings();
     expect(ctx.settings.motion()).toBeUndefined();
     ctx.settings.close();

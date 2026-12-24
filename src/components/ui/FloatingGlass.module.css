@@ -99,6 +99,21 @@
     transition: none;
   }
 
+  .frame[data-motion="none"],
+  .frame[data-motion="none"][data-state="open"] {
+    transform: none;
+    transition: none;
+  }
+
+  .frame[data-motion="none"] > *,
+  .frame[data-motion="none"]::before,
+  .frame[data-motion="none"]::after,
+  .frame[data-motion="none"][data-state="open"] > *,
+  .frame[data-motion="none"][data-state="open"]::before,
+  .frame[data-motion="none"][data-state="open"]::after {
+    transition: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .frame,
     .frame[data-state="open"] {

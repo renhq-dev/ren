@@ -158,7 +158,7 @@ describe("ModelField", () => {
     expect(popover.textContent).not.toContain("Work");
   });
 
-  it("uses fade-only motion on keyboard open and preserves pointer motion on pointer click", () => {
+  it("uses zero-motion on keyboard open and preserves pointer motion on pointer click", () => {
     dispose = render(
       () => (
         <div role="dialog">
@@ -186,6 +186,6 @@ describe("ModelField", () => {
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
     popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
-    expect(popover.getAttribute("data-motion")).toBe("fade");
+    expect(popover.getAttribute("data-motion")).toBe("none");
   });
 });

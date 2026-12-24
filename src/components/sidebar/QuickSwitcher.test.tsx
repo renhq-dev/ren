@@ -142,7 +142,7 @@ describe("QuickSwitcher keys", () => {
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
-  it("freezes the rendered list during exit even when items clears on close", () => {
+  it("opens with motion=none and unmounts immediately on close", () => {
     vi.useFakeTimers();
     Element.prototype.scrollIntoView = vi.fn();
     const [open, setOpen] = createSignal(true);
@@ -168,9 +168,10 @@ describe("QuickSwitcher keys", () => {
       ),
       document.body,
     );
+    expect(document.querySelector('[role="dialog"]')?.getAttribute("data-motion")).toBe("none");
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(2);
     setOpen(false);
-    expect(document.querySelectorAll('[role="option"]')).toHaveLength(2);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 });
@@ -406,9 +407,10 @@ describe("QuickSwitcher search", () => {
     expect(onClose).not.toHaveBeenCalled();
     vi.advanceTimersToNextFrame();
     expect(onClose).not.toHaveBeenCalled();
+    expect(options()[0]?.getAttribute("aria-busy")).toBe("true");
     vi.advanceTimersToNextFrame();
     expect(onClose).toHaveBeenCalledWith(true);
-    expect(options()[0]?.getAttribute("aria-busy")).toBe("true");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     vi.useRealTimers();
 
     setOpen(true);

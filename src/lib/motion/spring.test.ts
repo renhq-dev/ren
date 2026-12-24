@@ -13,8 +13,8 @@ import {
   REST_UNIT,
   settleMs,
   Spring,
+  SPRING_CONTROL,
   SPRING_FLICK,
-  SPRING_OVERLAY_FADE,
   SPRING_OVERLAY_IN,
   SPRING_OVERLAY_OUT,
   SPRING_UI,
@@ -111,21 +111,30 @@ describe("spring math", () => {
     };
     const launchIn = launchVelocity(SPRING_OVERLAY_IN, 0, 1);
     const launchOut = launchVelocity(SPRING_OVERLAY_OUT, 1, 0);
-    const launchFade = launchVelocity(SPRING_OVERLAY_FADE, 0, 1);
+    const enterSettle = settleMs(SPRING_OVERLAY_IN, -1, launchIn, REST_UNIT);
+    const exitSettle = settleMs(SPRING_OVERLAY_OUT, 1, launchOut, REST_OVERLAY);
 
-    expect(msTo(SPRING_OVERLAY_IN, 0, 1, launchIn, 0.95)).toBeLessThanOrEqual(130);
-    expect(msTo(SPRING_OVERLAY_OUT, 1, 0, launchOut, 0.05)).toBeLessThanOrEqual(105);
-    expect(msTo(SPRING_OVERLAY_FADE, 0, 1, launchFade, 0.95)).toBeLessThanOrEqual(95);
-    expect(at(SPRING_OVERLAY_IN, 0, 1, launchIn, 16)).toBeGreaterThan(0.3);
+    expect(Math.abs(dampingRatio(SPRING_OVERLAY_IN) - 1)).toBeLessThan(1e-6);
+    expect(Math.abs(dampingRatio(SPRING_OVERLAY_OUT) - 1)).toBeLessThan(1e-6);
+    expect(Math.abs(dampingRatio(SPRING_CONTROL) - 1)).toBeLessThan(1e-6);
+
+    expect(enterSettle).toBeGreaterThanOrEqual(210);
+    expect(enterSettle).toBeLessThanOrEqual(245);
+    expect(exitSettle).toBeGreaterThanOrEqual(145);
+    expect(exitSettle).toBeLessThanOrEqual(165);
+    expect(exitSettle).toBeLessThan(enterSettle);
+
+    expect(msTo(SPRING_OVERLAY_IN, 0, 1, launchIn, 0.95)).toBeLessThanOrEqual(95);
+    expect(msTo(SPRING_OVERLAY_OUT, 1, 0, launchOut, 0.05)).toBeLessThanOrEqual(85);
+    expect(at(SPRING_OVERLAY_IN, 0, 1, launchIn, 16)).toBeGreaterThan(0.4);
     expect(at(SPRING_UI, 0, 1, 0, 16)).toBeLessThan(0.05);
-    expect(settleMs(SPRING_OVERLAY_OUT, 1, launchOut, REST_OVERLAY)).toBeLessThanOrEqual(200);
-    expect(
-      settleMs(SPRING_OVERLAY_FADE, 1, launchVelocity(SPRING_OVERLAY_FADE, 1, 0), REST_OVERLAY),
-    ).toBeLessThanOrEqual(170);
+
+    expect(settleMs(SPRING_CONTROL, 18, 0)).toBeLessThanOrEqual(280);
+    expect(settleMs(SPRING_CONTROL, -1, 0, REST_OVERLAY)).toBeLessThanOrEqual(280);
 
     for (const [preset, velocity] of [
       [SPRING_OVERLAY_IN, launchIn],
-      [SPRING_OVERLAY_FADE, launchFade],
+      [SPRING_CONTROL, 0],
     ] as const) {
       let last = 0;
       for (let ms = 1; ms <= 600; ms++) {

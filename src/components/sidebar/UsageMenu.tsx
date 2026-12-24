@@ -82,8 +82,8 @@ export function UsageMenu(props: UsageMenuProps) {
   preloadSoon(loadPanel);
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
-  const overlayMotion = createMemo<"fade" | undefined>(() =>
-    openedByKeyboard() ? "fade" : undefined,
+  const overlayMotion = createMemo<"none" | undefined>(() =>
+    openedByKeyboard() ? "none" : undefined,
   );
   const popoverId = createUniqueId();
   let sheetEl: HTMLDivElement | undefined;

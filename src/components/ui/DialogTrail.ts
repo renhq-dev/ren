@@ -11,7 +11,13 @@ import {
   type JSX,
 } from "solid-js";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
-import { animateSpring, REST_PX, REST_UNIT, type WaapiSpringHandle } from "../../lib/motion/spring";
+import {
+  animateSpring,
+  REST_OVERLAY,
+  REST_PX,
+  SPRING_CONTROL,
+  type WaapiSpringHandle,
+} from "../../lib/motion/spring";
 
 export interface TrailStep {
   label: () => string;
@@ -93,8 +99,9 @@ function createTrailSlide() {
     const motion = animateSpring({
       channels: [
         { from: start.value[0], to: 0, velocity: start.velocity[0], rest: REST_PX },
-        { from: start.value[1], to: 1, velocity: start.velocity[1], rest: REST_UNIT },
+        { from: start.value[1], to: 1, velocity: start.velocity[1], rest: REST_OVERLAY },
       ],
+      preset: SPRING_CONTROL,
       layers: [
         {
           el,
@@ -127,6 +134,9 @@ function createTrailIntent() {
         if (mark === marks) marks = 0;
       });
     },
+    clear: () => {
+      marks = 0;
+    },
     active: () => marks > 0,
   };
 }
@@ -149,11 +159,16 @@ export function bindTrailSlide(binding: TrailSlideBinding) {
   createEffect(() => {
     const host = binding.host();
     if (!host) return;
-    host.addEventListener("click", intent.mark, true);
-    host.addEventListener("keydown", intent.mark, true);
+    const onClick = (e: MouseEvent) => {
+      const pointerType = "pointerType" in e ? (e as PointerEvent).pointerType : "";
+      if (e.detail > 0 || Boolean(pointerType)) intent.mark();
+      else intent.clear();
+    };
+    host.addEventListener("click", onClick, true);
+    host.addEventListener("keydown", intent.clear, true);
     onCleanup(() => {
-      host.removeEventListener("click", intent.mark, true);
-      host.removeEventListener("keydown", intent.mark, true);
+      host.removeEventListener("click", onClick, true);
+      host.removeEventListener("keydown", intent.clear, true);
     });
   });
 

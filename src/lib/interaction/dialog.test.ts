@@ -521,9 +521,11 @@ describe("lifecycle helpers", () => {
     expect([
       resolveDialogExitMs({ sheet: false }),
       resolveDialogExitMs({ sheet: true }),
-      resolveDialogExitMs({ sheet: true, motion: "fade" }),
+      resolveDialogExitMs({ sheet: false, motion: "none" }),
+      resolveDialogExitMs({ sheet: true, motion: "none" }),
+      resolveDialogExitMs({ sheet: false, exitVariant: "promote", motion: "none" }),
       resolveDialogExitMs({ sheet: false, exitVariant: "promote" }),
-    ]).toEqual([MODAL_EXIT_MS, SHEET_EXIT_MS, PRESENCE_EXIT_MS, PROMOTE_EXIT_MS]);
+    ]).toEqual([MODAL_EXIT_MS, SHEET_EXIT_MS, 0, 0, 0, PROMOTE_EXIT_MS]);
     reducedMotion = true;
     expect([
       resolveDialogExitMs({ sheet: false }),

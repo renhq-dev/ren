@@ -20,7 +20,7 @@ import styles from "./TimelineSearchBar.module.css";
 
 interface TimelineSearchBarProps {
   open: boolean;
-  motion?: "fade";
+  motion?: "none";
   search: TimelineSearch;
   onClose: () => void;
   barRef: (el: HTMLDivElement) => void;
@@ -29,7 +29,11 @@ interface TimelineSearchBarProps {
 
 export function TimelineSearchBar(props: TimelineSearchBarProps) {
   const search = untrack(() => props.search);
-  const bar = createSearchBarPresence(() => props.open, search);
+  const bar = createSearchBarPresence(
+    () => props.open,
+    search,
+    () => props.motion === "none",
+  );
   const status = createMemo(() => formatMatchStatus(bar.state()));
   const busy = () => ["searching", "loading"].includes(bar.state().phase);
   const canStep = () => bar.state().active !== null && bar.state().phase !== "searching";

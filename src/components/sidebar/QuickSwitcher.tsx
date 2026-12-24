@@ -567,7 +567,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       when={props.open}
       sheet={props.isMobile}
       surface={props.isMobile ? "opaque" : "glass"}
-      motion="fade"
+      motion="none"
       restoreFocus={restoreFocus()}
       initialFocus={() => (props.isMobile && isCoarsePointer() ? undefined : inputEl)}
       expandForKeyboard

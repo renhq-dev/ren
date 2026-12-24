@@ -77,7 +77,7 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
       anchor={props.anchor}
       place={placeMentions}
       onClose={props.onClose}
-      motion="fade"
+      motion="none"
       class={styles.popover}
       data-suggestion-popover="true"
       id={listId()}

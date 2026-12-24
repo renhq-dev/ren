@@ -104,6 +104,13 @@
       opacity var(--dur-popover) var(--ease-out);
   }
 
+  .window[data-motion="none"]::before,
+  .window[data-motion="none"]::after,
+  .window[data-motion="none"] .railGlass,
+  .window[data-motion="none"] > .windowRim {
+    transition: none;
+  }
+
   .window[data-gliding="true"] .railGlass,
   .window[data-gliding="true"] > .windowRim {
     transition: none;

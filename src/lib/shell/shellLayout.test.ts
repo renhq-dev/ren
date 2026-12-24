@@ -252,7 +252,7 @@ describe("createShellLayout", () => {
     mainCard.last()!.seek(64);
     const mid = livePaneWidth("left", 0);
     expect(mid).toBeLessThan(260);
-    layout.toggleLeftSidebar("shortcut");
+    layout.toggleLeftSidebar(click);
     expect(livePaneWidth("left", 0)).toBeCloseTo(mid, 2);
     mainCard.last()!.finish();
     expect([
@@ -261,6 +261,21 @@ describe("createShellLayout", () => {
       layout.mainGliding(),
       chromeVars.get("--chrome-morph-left"),
     ]).toEqual([false, false, false, "0ms"]);
+
+    layout.toggleLeftSidebar("shortcut");
+    expect([
+      layout.leftSidebarOpen(),
+      layout.leftSidebarGliding(),
+      isPaneGliding("left"),
+      chromeVars.get("--chrome-morph-left"),
+    ]).toEqual([false, false, false, "0ms"]);
+
+    layout.toggleLeftSidebar({ detail: 0 } as unknown as MouseEvent);
+    expect([layout.leftSidebarOpen(), layout.leftSidebarGliding(), isPaneGliding("left")]).toEqual([
+      true,
+      false,
+      false,
+    ]);
 
     reduced = true;
     layout.toggleLeftSidebar(click);

@@ -166,7 +166,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     else if (item.action === "newThread") navigation.openNewThread();
     else if (item.action === "toggleLeftSidebar") layout.toggleLeftSidebar();
     else if (item.action === "toggleRightSidebar") layout.toggleRightSidebar();
-    else if (item.action === "openGitChanges") locationGit.openGit("changes", null);
+    else if (item.action === "openGitChanges") locationGit.openGit("changes", null, byKeyboard);
     else if (item.action === "openSchedules")
       settings.openSettings("schedules", null, undefined, byKeyboard);
     else if (item.action === "openShortcuts")
@@ -261,6 +261,7 @@ export function AppOverlays(props: AppOverlaysProps) {
         ahead={aheadCount()}
         behind={behindCount()}
         isMobile={layout.isMobile()}
+        motion={locationGit.changesMotion()}
         getReturnFocusEl={locationGit.changesReturnFocus}
         onViewChange={locationGit.setChangesView}
         onClose={locationGit.closeChanges}

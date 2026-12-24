@@ -40,7 +40,6 @@ import { createPresenceController, PRESENCE_EXIT_MS } from "../../lib/motion/pre
 import {
   createSpringSlot,
   playOverlaySpring,
-  SPRING_OVERLAY_FADE,
   SPRING_OVERLAY_IN,
   SPRING_OVERLAY_OUT,
   type SpringLayer,
@@ -73,7 +72,7 @@ interface PopoverProps<T> extends Omit<
   returnFocus?: () => HTMLElement | null | undefined;
   initialFocus?: readonly string[];
   portal?: boolean | "dialog";
-  motion?: "fade";
+  motion?: "none";
   children: (value: Accessor<T>) => JSX.Element;
 }
 
@@ -235,7 +234,11 @@ export function Popover<T>(props: PopoverProps<T>) {
     releaseGliding();
   };
 
-  const usesWaapiExit = () => canAnimate(untrack(panel)) && !prefersReducedMotion() && hasEntered;
+  const usesWaapiExit = () =>
+    canAnimate(untrack(panel)) &&
+    !prefersReducedMotion() &&
+    untrack(() => local.motion) !== "none" &&
+    hasEntered;
 
   const cancelRestore = () => {
     restoreToken++;
@@ -396,7 +399,7 @@ export function Popover<T>(props: PopoverProps<T>) {
       blurInside();
     }
     const budget =
-      !hasEntered || prefersReducedMotion()
+      !hasEntered || prefersReducedMotion() || untrack(() => local.motion) === "none"
         ? 0
         : usesWaapiExit()
           ? WAAPI_SAFETY_EXIT_MS
@@ -473,7 +476,7 @@ export function Popover<T>(props: PopoverProps<T>) {
     if (!el || !session.isOpen()) return;
     const anchor = toVirtualAnchor(local.anchor());
     if (anchor) bindPlacement(el, anchor, local.place);
-    if (!canAnimate(panel())) void el.offsetHeight;
+    if (!canAnimate(panel()) && untrack(() => local.motion) !== "none") void el.offsetHeight;
     setPlaced(true);
   });
 
@@ -485,7 +488,7 @@ export function Popover<T>(props: PopoverProps<T>) {
       stopPopoverMotion();
       return;
     }
-    if (prefersReducedMotion()) {
+    if (prefersReducedMotion() || local.motion === "none") {
       stopPopoverMotion();
       if (!open && !untrack(session.isOpen)) presence.finishExit();
       return;
@@ -501,26 +504,23 @@ export function Popover<T>(props: PopoverProps<T>) {
       if (untrack(presence.exiting)) presence.finishExit();
       return;
     }
-    const fade = untrack(() => local.motion) === "fade";
-    const preset = fade ? SPRING_OVERLAY_FADE : open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT;
+    const preset = open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT;
     const opacity = ([p]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
     const els: (HTMLElement | undefined)[] = [panelEl, glassEl, bodyEl, rimEl];
+    const rawShift = Number.parseFloat(panelEl.style.getPropertyValue("--popover-shift"));
+    const shift = Number.isFinite(rawShift) ? rawShift : 4;
     const animLayers: SpringLayer[] = [
-      { el: panelEl, pseudoElement: "::before", pose: opacity },
-      { el: panelEl, pseudoElement: "::after", pose: opacity },
-    ];
-    if (!fade) {
-      const rawShift = Number.parseFloat(panelEl.style.getPropertyValue("--popover-shift"));
-      const shift = Number.isFinite(rawShift) ? rawShift : 4;
-      animLayers.unshift({
+      {
         el: panelEl,
         pose: ([p]) => {
           const ty = (1 - p) * shift;
           const scale = 0.97 + p * 0.03;
           return { transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})` };
         },
-      });
-    }
+      },
+      { el: panelEl, pseudoElement: "::before", pose: opacity },
+      { el: panelEl, pseudoElement: "::after", pose: opacity },
+    ];
     for (const el of [glassEl, bodyEl, rimEl]) {
       if (el) animLayers.push({ el, pose: opacity });
     }

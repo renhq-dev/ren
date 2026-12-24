@@ -315,23 +315,76 @@ describe("Dialog contract", () => {
     run(true);
   });
 
-  it("preserves data-motion=fade on phone sheets, skips slide-catch, and unmounts on PRESENCE_EXIT_MS even with WAAPI", () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const orig = Element.prototype.animate;
-    Element.prototype.animate = (() => ({
+  it("mounts immediately and exits in 0ms without WAAPI when motion=none on modals and sheets, restoring focus cleanly", () => {
+    const animateSpy = vi.fn(() => ({
       currentTime: 0,
       onfinish: null,
       cancel() {},
-    })) as unknown as typeof Element.prototype.animate;
+    }));
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = animateSpy as unknown as typeof Element.prototype.animate;
+    try {
+      const opener = document.createElement("button");
+      Object.defineProperty(opener, "offsetParent", { get: () => document.body });
+      document.body.append(opener);
+
+      for (const sheet of [false, true]) {
+        opener.focus();
+        animateSpy.mockClear();
+        const [open, setOpen] = createSignal(true);
+        dispose = render(
+          () => (
+            <Dialog
+              when={open()}
+              sheet={sheet}
+              motion="none"
+              aria-label={sheet ? "Instant sheet" : "Instant modal"}
+              onClose={() => setOpen(false)}
+            >
+              {() => <button type="button">OK</button>}
+            </Dialog>
+          ),
+          container,
+        );
+        const host = document.querySelector<HTMLElement>("[data-dialog-host]")!;
+        const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
+        expect(host.getAttribute("data-motion")).toBe("none");
+        expect(panel.getAttribute("data-motion")).toBe("none");
+        expect(panel.getAttribute("data-state")).toBe("open");
+        expect(animateSpy).not.toHaveBeenCalled();
+
+        setOpen(false);
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        expect(animateSpy).not.toHaveBeenCalled();
+        frames.flush();
+        expect(document.activeElement).toBe(opener);
+
+        dispose();
+        dispose = null;
+      }
+    } finally {
+      Element.prototype.animate = orig;
+    }
+  });
+
+  it("uses fast launched overlay springs (<250ms open, <170ms exit) on pointer desktop dialogs and stays interruptible", () => {
+    const anims = new FakeAnimatable();
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = function (
+      kf: Keyframe[],
+      opts?: KeyframeAnimationOptions | number,
+    ) {
+      const options = typeof opts === "number" ? { duration: opts } : (opts ?? {});
+      return anims.animate(kf, options) as unknown as Animation;
+    };
     try {
       const [open, setOpen] = createSignal(true);
       dispose = render(
         () => (
           <Dialog
             when={open()}
-            sheet
-            motion="fade"
-            aria-label="Fade sheet"
+            sheet={false}
+            aria-label="Pointer modal"
             onClose={() => setOpen(false)}
           >
             {() => <button type="button">OK</button>}
@@ -341,20 +394,24 @@ describe("Dialog contract", () => {
       );
       frames.flush();
       frames.flush();
-      const host = document.querySelector<HTMLElement>("[data-dialog-host]")!;
-      const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
-      expect(host.getAttribute("data-motion")).toBe("fade");
-      expect(panel.getAttribute("data-motion")).toBe("fade");
+      const enterDur = Number(anims.last()!.options.duration);
+      expect(enterDur).toBeGreaterThanOrEqual(210);
+      expect(enterDur).toBeLessThan(250);
+      for (const a of Array.from(anims.running)) a.finish();
+
+      anims.animations.length = 0;
       setOpen(false);
-      expect(panel.getAttribute("data-exiting")).toBe("true");
-      expect(panel.hasAttribute("data-catchable")).toBe(false);
-      vi.advanceTimersByTime(PRESENCE_EXIT_MS - 1);
+      const exitDur = Number(anims.last()!.options.duration);
+      expect(exitDur).toBeGreaterThanOrEqual(145);
+      expect(exitDur).toBeLessThan(170);
+      expect(exitDur).toBeLessThan(enterDur);
+
+      anims.last()!.seek(40);
+      setOpen(true);
       expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-      vi.advanceTimersByTime(1);
-      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(anims.running.size).toBeGreaterThan(0);
     } finally {
       Element.prototype.animate = orig;
-      vi.useRealTimers();
     }
   });
 
@@ -463,6 +520,60 @@ describe("Dialog contract", () => {
       expect(document.querySelector('[role="dialog"]')).toBeNull();
     } finally {
       Element.prototype.animate = orig;
+    }
+  });
+
+  it("keeps touch swipe-to-dismiss working on phone sheets with motion=none", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const anims = new FakeAnimatable();
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = function (
+      kf: Keyframe[],
+      opts?: KeyframeAnimationOptions | number,
+    ) {
+      const options = typeof opts === "number" ? { duration: opts } : (opts ?? {});
+      return anims.animate(kf, options) as unknown as Animation;
+    };
+    const pointer = (target: EventTarget, type: string, x: number, y: number, pointerId = 1) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+      Object.defineProperty(e, "pointerId", { value: pointerId });
+      Object.defineProperty(e, "isPrimary", { value: true });
+      Object.defineProperty(e, "pointerType", { value: "touch" });
+      target.dispatchEvent(e);
+    };
+    try {
+      const [open, setOpen] = createSignal(true);
+      const onClose = vi.fn(() => setOpen(false));
+      dispose = render(
+        () => (
+          <Dialog
+            when={open()}
+            sheet
+            motion="none"
+            aria-label="Instant swipe sheet"
+            onClose={onClose}
+          >
+            {() => <button type="button">Done</button>}
+          </Dialog>
+        ),
+        container,
+      );
+      const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      Object.defineProperty(panel, "offsetHeight", { value: 400, configurable: true });
+      expect(panel.getAttribute("data-state")).toBe("open");
+      expect(anims.animations).toHaveLength(0);
+
+      pointer(panel, "pointerdown", 60, 100, 1);
+      pointer(window, "pointermove", 60, 240, 1);
+      pointer(window, "pointermove", 60, 380, 1);
+      pointer(window, "pointerup", 60, 380, 1);
+      expect(panel.getAttribute("data-catchable")).toBe("true");
+      vi.runAllTimers();
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      Element.prototype.animate = orig;
+      vi.useRealTimers();
     }
   });
 });

@@ -176,8 +176,8 @@ Rules for all of them:
 
 ## Motion
 
-- **What moves:** tooltips, popovers, dialogs, sheets, panes, drill-ins the user starts, and new timeline items. Cached switches, drafts, tab bodies, filters, keyboard moves in the lightbox, disclosure height, list edits, and inline errors change at once.
-- **Speed:** overlays start fast with no slow onset, and exits are shorter than entrances. Overlays opened from the keyboard only fade.
+- **What moves:** tooltips, pointer-opened popovers, dialogs, sheets, panes, pointer drill-ins, and new timeline items. High-frequency command surfaces (`QuickSwitcher`, `SuggestionPopover`), keyboard-opened overlays, keyboard pane toggles, keyboard drill-ins, cached switches, drafts, tab bodies, filters, keyboard moves in the lightbox, disclosure height, list edits, and inline errors change at once.
+- **Speed:** pointer overlays start fast with no slow onset, settle under 250ms on open, and exit shorter than they enter.
 - **Interruptible:** every animation can be reversed midway and keeps its velocity.
 - **Focus:** a closing popover returns focus right away, not after its exit animation.
 - **Entering:** `createEnterPhase` mounts closed and then opens. `@starting-style` is used only in `Disclosure.module.css`.

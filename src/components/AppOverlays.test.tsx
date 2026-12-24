@@ -72,6 +72,7 @@ describe("AppOverlays", () => {
               hasGit,
               location: () => null,
               changesView: () => null,
+              changesMotion: () => undefined,
               locationDiff: {
                 mode: () => "working",
                 files: () => [],

@@ -95,8 +95,8 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
     const option = selected();
     return option && props.icon ? props.icon(option) : null;
   });
-  const popoverMotion = createMemo<"fade" | undefined>(() =>
-    openedByKeyboard() ? "fade" : undefined,
+  const popoverMotion = createMemo<"none" | undefined>(() =>
+    openedByKeyboard() ? "none" : undefined,
   );
   const activeId = () => (open() && active() >= 0 ? optionId(active()) : undefined);
 

@@ -2,7 +2,7 @@ import { moveListIndex, type ListMove } from "./listNav";
 import {
   createSpringSlot,
   springChannels,
-  SPRING_UI,
+  SPRING_CONTROL,
   prefersReducedMotion,
   type SpringAnimatable,
   type SpringState,
@@ -172,7 +172,7 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
       motion.play({
         channels,
         layers: [{ el: options.target?.(), pose: keyframe }],
-        preset: SPRING_UI,
+        preset: SPRING_CONTROL,
         reducedMotion: reduced,
         onRest: options.onRest,
       });

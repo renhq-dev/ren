@@ -137,7 +137,7 @@ describe("Select keyboard", () => {
     expect(onChange).toHaveBeenCalledWith("Europe/Rome", zones[4]);
   });
 
-  it("opens fade-only from keyboard activation, slides on pointer clicks, and turns DisclosureChevron", () => {
+  it("opens with zero-motion from keyboard activation, slides on pointer clicks, and turns DisclosureChevron", () => {
     const { trigger, press } = setup();
     const chevron = () => trigger.querySelector("[data-disclosure-chevron]");
     expect(chevron()?.hasAttribute("data-open")).toBe(false);
@@ -145,7 +145,7 @@ describe("Select keyboard", () => {
     trigger.focus();
     press("ArrowDown");
     expect(document.querySelector<HTMLElement>("[data-popover]")?.getAttribute("data-motion")).toBe(
-      "fade",
+      "none",
     );
     expect(chevron()?.getAttribute("data-open")).toBe("true");
     press("Enter");
@@ -160,7 +160,7 @@ describe("Select keyboard", () => {
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     expect(document.querySelector<HTMLElement>("[data-popover]")?.getAttribute("data-motion")).toBe(
-      "fade",
+      "none",
     );
   });
 });

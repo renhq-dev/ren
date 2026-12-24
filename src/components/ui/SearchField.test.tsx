@@ -23,12 +23,13 @@ describe("SearchField", () => {
     expect(document.querySelector('button[aria-label="Clear search"]')).toBeNull();
   });
 
-  it("sets data-motion=fade on floating bar variant when requested", () => {
+  it("sets data-motion=none and omits data-enter on floating bar variant when requested", () => {
     dispose = render(
       () => (
         <SearchField
           variant="bar"
-          motion="fade"
+          animated
+          motion="none"
           query=""
           onQuery={() => {}}
           aria-label="Find in thread"
@@ -36,8 +37,9 @@ describe("SearchField", () => {
       ),
       document.body,
     );
-    const bar = document.querySelector<HTMLElement>('[data-motion="fade"]');
+    const bar = document.querySelector<HTMLElement>('[data-motion="none"]');
     expect(bar).not.toBeNull();
+    expect(bar?.hasAttribute("data-enter")).toBe(false);
     expect(bar?.querySelector('input[aria-label="Find in thread"]')).not.toBeNull();
   });
 });

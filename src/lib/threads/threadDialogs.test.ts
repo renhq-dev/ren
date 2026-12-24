@@ -114,7 +114,7 @@ describe("createThreadDialogs", () => {
     ctx.dispose();
   });
 
-  it("tracks fade-only terminal motion on keyboard open and preserves it across close", () => {
+  it("tracks zero-motion terminal opens on keyboard shortcut and preserves it across close", () => {
     const ctx = createRoot((dispose) => {
       const threadDialogs = createThreadDialogs({
         daemon: fakeDaemon({ connState: () => "connecting" }),
@@ -132,9 +132,9 @@ describe("createThreadDialogs", () => {
     });
 
     ctx.threadDialogs.openTerminal(null, null, true);
-    expect(ctx.threadDialogs.terminalMotion()).toBe("fade");
+    expect(ctx.threadDialogs.terminalMotion()).toBe("none");
     ctx.threadDialogs.closeTerminal();
-    expect(ctx.threadDialogs.terminalMotion()).toBe("fade");
+    expect(ctx.threadDialogs.terminalMotion()).toBe("none");
 
     ctx.threadDialogs.openTerminal(null, null, false);
     expect(ctx.threadDialogs.terminalMotion()).toBeUndefined();

@@ -363,7 +363,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
     },
   };
 
-  const motion = createMemo<"fade" | undefined>(() => (openedByKeyboard() ? "fade" : undefined));
+  const motion = createMemo<"none" | undefined>(() => (openedByKeyboard() ? "none" : undefined));
 
   return {
     open,

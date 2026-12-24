@@ -25,7 +25,7 @@ export interface TerminalSignInSession {
 export interface TerminalDialogProps {
   store: TerminalsStore;
   isMobile: boolean;
-  motion?: "fade";
+  motion?: "none";
   signInSession?: TerminalSignInSession | null;
   onRetrySignIn?: () => void;
   getReturnFocusEl?: () => HTMLElement | null;

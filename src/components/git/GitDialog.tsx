@@ -47,6 +47,7 @@ export interface GitDialogProps {
   ahead: number;
   behind: number;
   isMobile: boolean;
+  motion?: "none";
   getReturnFocusEl?: () => HTMLElement | null;
   onViewChange: (view: ChangesView) => void;
   onClose: () => void;
@@ -288,6 +289,7 @@ export function GitDialog(props: GitDialogProps) {
       sheet={props.isMobile}
       surface={props.isMobile ? "opaque" : "split"}
       tone="canvas"
+      motion={props.motion}
       ref={(el) => {
         setPanel(el);
         onCleanup(() => setPanel(undefined));

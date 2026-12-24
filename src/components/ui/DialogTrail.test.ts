@@ -152,11 +152,12 @@ describe("bindTrailSlide", () => {
         return animation;
       },
     } as unknown as HTMLElement;
-    const listeners = new Map<string, Set<() => void>>();
+    const listeners = new Map<string, Set<(e: unknown) => void>>();
     const host = {
-      addEventListener: (type: string, fn: () => void) =>
+      addEventListener: (type: string, fn: (e: unknown) => void) =>
         (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(fn),
-      removeEventListener: (type: string, fn: () => void) => listeners.get(type)?.delete(fn),
+      removeEventListener: (type: string, fn: (e: unknown) => void) =>
+        listeners.get(type)?.delete(fn),
     } as unknown as HTMLElement;
     const [place, setPlace] = createSignal({ tab: "general", depth: 0 });
     const [open, setOpen] = createSignal(true);
@@ -164,26 +165,42 @@ describe("bindTrailSlide", () => {
       dispose = d;
       bindTrailSlide({ host: () => host, content: () => content, place, open });
     });
-    const go = (depth: number, type: "click" | "keydown" | null = "click") => {
-      if (type) for (const fn of listeners.get(type) ?? []) fn();
+    const go = (
+      depth: number,
+      kind: "pointer" | "keyboardClick" | "keydown" | null = "pointer",
+    ) => {
+      if (kind === "pointer") {
+        for (const fn of listeners.get("click") ?? []) fn({ detail: 1, pointerType: "mouse" });
+      } else if (kind === "keyboardClick") {
+        for (const fn of listeners.get("click") ?? []) fn({ detail: 0, pointerType: "" });
+      } else if (kind === "keydown") {
+        for (const fn of listeners.get("keydown") ?? []) fn({ key: "Escape" });
+      }
       setPlace({ tab: "general", depth });
       vi.runAllTimers();
     };
     return { animations, go, setOpen, listeners };
   }
 
-  it("slides only user-initiated depth moves while open and tears down cleanly", () => {
+  it("slides only pointer-initiated depth moves while open, snaps keyboard moves, and tears down cleanly", () => {
     const { animations, go, setOpen, listeners } = setup();
     go(1, null);
     expect(animations).toHaveLength(0);
-    go(2);
+    go(2, "pointer");
     expect(animations[0].frames[0]).toEqual({ opacity: "0", transform: "translate3d(18px, 0, 0)" });
-    setOpen(false);
-    expect(animations[0].playState).toBe("idle");
-    go(1, "keydown");
+    expect(Number(animations[0].options.duration)).toBeLessThanOrEqual(280);
+    go(1, "keyboardClick");
     expect(animations).toHaveLength(1);
+    go(0, "keydown");
+    expect(animations).toHaveLength(1);
+    go(1, "pointer");
+    expect(animations).toHaveLength(2);
+    setOpen(false);
+    expect(animations[1].playState).toBe("idle");
     dispose();
-    expect([listeners.get("click")?.size, listeners.get("keydown")?.size]).toEqual([0, 0]);
+    expect([listeners.get("click")?.size ?? 0, listeners.get("keydown")?.size ?? 0]).toEqual([
+      0, 0,
+    ]);
   });
 
   it("reverses a slide from where it is", () => {

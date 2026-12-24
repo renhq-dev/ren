@@ -729,4 +729,83 @@ describe("Popover contract", () => {
     runCase(true);
     runCase(false);
   });
+
+  it("skips WAAPI, unmounts in 0ms, and restores focus cleanly when motion=none", async () => {
+    const waapi = mockAnimate();
+    try {
+      const [open, setOpen] = createSignal(false);
+      let trigger!: HTMLButtonElement;
+      dispose = render(
+        () => (
+          <>
+            <button type="button" ref={(el) => (trigger = el)}>
+              Trigger
+            </button>
+            <Popover
+              when={open()}
+              anchor={() => trigger}
+              place={place}
+              motion="none"
+              onClose={() => setOpen(false)}
+            >
+              {() => (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected="false"
+                  onClick={() => setOpen(false)}
+                >
+                  One
+                </button>
+              )}
+            </Popover>
+          </>
+        ),
+        document.body,
+      );
+      trigger.focus();
+      setOpen(true);
+      const pop = document.querySelector<HTMLElement>("[data-popover]")!;
+      expect(pop.getAttribute("data-motion")).toBe("none");
+      expect(pop.getAttribute("data-state")).toBe("open");
+      expect(waapi.anims).toHaveLength(0);
+
+      const opt = pop.querySelector<HTMLButtonElement>('[role="option"]')!;
+      opt.focus();
+      opt.click();
+      expect(document.querySelector("[data-popover]")).toBeNull();
+      expect(waapi.anims).toHaveLength(0);
+      expect(document.activeElement).toBe(trigger);
+
+      setOpen(true);
+      document.querySelector<HTMLButtonElement>('[role="option"]')!.focus();
+      document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      expect(document.querySelector("[data-popover]")).toBeNull();
+      await frame();
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      waapi.restore();
+    }
+  });
+
+  it("uses fast launched overlay springs (<250ms open, <170ms exit) on pointer popovers", () => {
+    const waapi = mockAnimate();
+    try {
+      const m = mount();
+      m.setOpen(true);
+      const enterDur = waapi.anims[0]?.duration ?? 0;
+      expect(enterDur).toBeGreaterThanOrEqual(210);
+      expect(enterDur).toBeLessThan(250);
+      waapi.settle();
+
+      m.setOpen(false);
+      const exitDur = waapi.anims[0]?.duration ?? 0;
+      expect(exitDur).toBeGreaterThanOrEqual(145);
+      expect(exitDur).toBeLessThan(170);
+      expect(exitDur).toBeLessThan(enterDur);
+      waapi.settle();
+    } finally {
+      waapi.restore();
+    }
+  });
 });
