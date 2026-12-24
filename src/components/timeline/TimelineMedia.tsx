@@ -1,16 +1,15 @@
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import Download from "lucide-solid/icons/download";
-import ImageOff from "lucide-solid/icons/image-off";
 import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { formatBytes } from "../../lib/composer/queue";
 import { createImageLoad, imageAltDetail } from "../../lib/media/imageLoad";
 import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
+import { imageErrorLayout } from "../../lib/timeline/imageErrorLayout";
 import { userVideoSrc, type UserFileRef } from "../../lib/timeline/timeline";
-import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
-import { Spinner } from "../ui/Spinner";
+import { ImageErrorTile } from "../ui/ImageErrorTile";
 import { DelayedSpinner } from "../ui/States";
 import styles from "./TimelineRow.module.css";
 
@@ -33,39 +32,6 @@ function syncLoadedImageStyle(img: HTMLImageElement, src: string) {
 
 export function userFileKey(file: UserFileRef): string {
   return `${file.kind ?? "file"}:${file.id ?? file.path ?? file.fileName}`;
-}
-
-function errorLayoutForDims(
-  dims: ImageDims | null,
-  contain: boolean,
-): "full" | "compact" | "bar" | "tile" {
-  if (contain) return "compact";
-  if (!dims) return "full";
-  if (dims.h < 44 || (dims.w < 220 && dims.h < 120)) return "tile";
-  if (dims.h < 140 || dims.w / dims.h > 2.4) return dims.w < 220 ? "tile" : "bar";
-  if (dims.w < 220) return dims.w < 140 ? "tile" : "compact";
-  return "full";
-}
-
-function ImageRetryTile(props: { retrying: boolean; bordered?: boolean; onRetry: () => void }) {
-  return (
-    <BaseButton
-      class={`${styles.imageRetryTile} ${props.bordered ? styles.imageRetryTileBordered : ""}`}
-      disabled={props.retrying}
-      aria-busy={props.retrying || undefined}
-      aria-label="Retry loading image"
-      data-tooltip="Couldn't load image"
-      data-tooltip-detail="Click to retry"
-      onClick={() => props.onRetry()}
-    >
-      <Show
-        when={props.retrying}
-        fallback={<ImageOff size={16} strokeWidth={1.85} aria-hidden="true" />}
-      >
-        <Spinner size={14} inheritColor />
-      </Show>
-    </BaseButton>
-  );
 }
 
 export function StandaloneImage(props: {
@@ -95,8 +61,8 @@ export function StandaloneImage(props: {
   const errorDetail = createMemo(() =>
     imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
   );
-  const errorLayout = createMemo(() => errorLayoutForDims(cachedDims(), contain()));
-  const showErrorDetail = createMemo(() => errorLayout() === "full" && Boolean(errorDetail()));
+  const errorLayout = createMemo(() => imageErrorLayout(cachedDims(), contain()));
+  const fillErrorBox = createMemo(() => Boolean(cachedDims()) && !contain());
   const isManualRetrying = createMemo(() => image.isManualRetrying());
   const isLoaded = createMemo(() => image.isLoaded());
   const isLoading = createMemo(() => image.isLoading());
@@ -164,43 +130,14 @@ export function StandaloneImage(props: {
         </div>
       </Show>
       <Show when={isError()}>
-        <Show
-          when={errorLayout() === "tile"}
-          fallback={
-            <div
-              class={`${styles.imageError} ${errorLayout() === "compact" ? styles.imageErrorCompact : ""} ${errorLayout() === "bar" ? styles.imageErrorBar : ""}`}
-              role="status"
-            >
-              <span class={styles.imageErrorIcon} aria-hidden="true">
-                <ImageOff size={errorLayout() === "full" ? 18 : 16} strokeWidth={1.85} />
-              </span>
-              <span class={styles.imageErrorTitle}>Couldn't load image</span>
-              <Show when={showErrorDetail() ? errorDetail() : null}>
-                {(detail) => (
-                  <span
-                    class={styles.imageErrorDetail}
-                    data-tooltip={detail()}
-                    data-tooltip-overflow="true"
-                  >
-                    {detail()}
-                  </span>
-                )}
-              </Show>
-              <Button
-                variant="secondary"
-                size="xs"
-                class={styles.imageErrorAction}
-                disabled={isManualRetrying()}
-                pending={isManualRetrying()}
-                onClick={() => image.retry()}
-              >
-                Retry
-              </Button>
-            </div>
-          }
-        >
-          <ImageRetryTile retrying={isManualRetrying()} bordered onRetry={() => image.retry()} />
-        </Show>
+        <ImageErrorTile
+          layout={errorLayout()}
+          detail={errorDetail()}
+          retrying={isManualRetrying()}
+          bordered
+          fill={fillErrorBox()}
+          onRetry={() => image.retry()}
+        />
       </Show>
     </div>
   );
@@ -262,7 +199,7 @@ export function UserImage(props: {
         </div>
       </Show>
       <Show when={isError()}>
-        <ImageRetryTile retrying={isManualRetrying()} onRetry={() => image.retry()} />
+        <ImageErrorTile layout="tile" retrying={isManualRetrying()} onRetry={() => image.retry()} />
       </Show>
     </div>
   );

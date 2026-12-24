@@ -1,0 +1,133 @@
+@layer primitives {
+  .card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    width: 100%;
+    min-width: 0;
+    padding: var(--space-5) var(--space-4);
+    border-radius: var(--radius-lg);
+    corner-shape: var(--corner-shape, round);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    text-align: center;
+  }
+
+  .fill {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .compact {
+    height: 100%;
+    min-height: 0;
+    padding: var(--space-3);
+    gap: var(--gap-inline);
+  }
+
+  .bar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    height: 100%;
+    min-height: 0;
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-2);
+    text-align: left;
+  }
+
+  .bar .icon,
+  .bar .action {
+    flex-shrink: 0;
+  }
+
+  .bar .title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted-raised);
+  }
+
+  .title {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    color: var(--text-primary);
+  }
+
+  .detail {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    color: var(--text-secondary);
+  }
+
+  .tile {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color var(--dur-press) var(--ease-out),
+      color var(--dur-press) var(--ease-out);
+  }
+
+  .tileBordered {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    corner-shape: var(--corner-shape, round);
+  }
+
+  .tile:is(:disabled, [aria-disabled="true"]) {
+    cursor: default;
+  }
+
+  @media (any-hover: hover) {
+    .tile:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+  }
+
+  .tile:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-active);
+    color: var(--text-primary);
+    transition-duration: var(--dur-press-in);
+  }
+
+  .tile:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+
+  @media (max-width: 767px) {
+    .tile::before {
+      content: "";
+      position: absolute;
+      inset: min(0px, calc(50% - 22px));
+    }
+  }
+}

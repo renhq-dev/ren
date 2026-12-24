@@ -1,0 +1,43 @@
+@layer primitives {
+  .dropLine {
+    position: absolute;
+    top: var(--drop-line-top, 0);
+    left: var(--drop-line-x, 0);
+    right: var(--drop-line-x, 0);
+    height: 2px;
+    margin: 0;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    pointer-events: none;
+    z-index: var(--z-raised);
+  }
+
+  .dropLine::before {
+    content: "";
+    position: absolute;
+    left: -3px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    transform: translateY(-50%);
+  }
+
+  .dragGhost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: var(--z-menu);
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-md);
+    corner-shape: var(--corner-shape, round);
+    background: var(--bg-raised);
+    border: 1px solid var(--border-default);
+    box-shadow: var(--shadow-floating);
+    color: var(--text-primary);
+    will-change: transform;
+  }
+}

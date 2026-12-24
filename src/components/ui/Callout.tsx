@@ -3,7 +3,6 @@ import X from "lucide-solid/icons/x";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import styles from "./Callout.module.css";
 
-type CalloutVariant = "filled" | "banner";
 export type CalloutTone = "danger" | "warn";
 type DiagnosticTone = "neutral" | "danger";
 
@@ -21,16 +20,27 @@ export function NoticeDismiss(props: Omit<BaseButtonProps, "children"> & { "aria
   );
 }
 
-interface CalloutProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title" | "role"> {
-  variant?: CalloutVariant;
+interface CalloutBaseProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title" | "role"> {
   tone?: CalloutTone;
   icon?: JSX.Element;
-  action?: JSX.Element;
-  onDismiss?: () => void;
   role?: "alert" | "status" | "note";
   class?: string;
   children: JSX.Element;
 }
+
+interface FilledCalloutProps extends CalloutBaseProps {
+  variant?: "filled";
+  action?: never;
+  onDismiss?: never;
+}
+
+interface BannerCalloutProps extends CalloutBaseProps {
+  variant: "banner";
+  action?: JSX.Element;
+  onDismiss?: () => void;
+}
+
+type CalloutProps = FilledCalloutProps | BannerCalloutProps;
 
 export function Callout(props: CalloutProps) {
   const [local, rest] = splitProps(props, [
@@ -43,15 +53,17 @@ export function Callout(props: CalloutProps) {
     "class",
     "children",
   ]);
+  const variant = createMemo(() => local.variant ?? "filled");
+  const isBanner = createMemo(() => variant() === "banner");
   const icon = createMemo(() => local.icon);
-  const action = createMemo(() => local.action);
-  const onDismiss = createMemo(() => local.onDismiss);
+  const action = createMemo(() => (isBanner() ? local.action : undefined));
+  const onDismiss = createMemo(() => (isBanner() ? local.onDismiss : undefined));
   const hasDismiss = createMemo(() => Boolean(onDismiss()));
   const hasControls = createMemo(() => Boolean(action() || hasDismiss()));
   const classes = createMemo(() =>
     [
       styles.callout,
-      styles[local.variant ?? "filled"],
+      styles[variant()],
       styles[local.tone ?? "danger"],
       icon() ? styles.withIcon : "",
       hasControls() ? styles.withControls : "",

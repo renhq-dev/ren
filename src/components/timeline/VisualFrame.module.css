@@ -10,11 +10,6 @@
   transition: border-color var(--dur-press) ease;
 }
 
-.card:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .shadowHost {
   display: block;
 }
@@ -38,11 +33,6 @@
   transition:
     background-color var(--dur-press) ease,
     border-color var(--dur-press) ease;
-}
-
-.envelope:focus-visible {
-  outline: 1.5px solid var(--ring);
-  outline-offset: -1px;
 }
 
 .badge {

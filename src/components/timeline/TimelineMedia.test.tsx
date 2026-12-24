@@ -607,4 +607,54 @@ describe("Markdown inline images", () => {
       "/local-image?path=%2Ftmp%2Flogo.png&_r=4",
     );
   });
+
+  it("renders span-valid small-frame retry tiles in Markdown without leaking link clicks", async () => {
+    vi.useFakeTimers();
+    const linkClick = vi.fn();
+    host.addEventListener("click", linkClick);
+
+    dispose = render(
+      () => (
+        <>
+          <Markdown
+            blocks={[
+              '<p><a href="https://example.com"><img src="/local-image?path=%2Ftmp%2Fbadge.png" alt="Badge" width="64" height="32" decoding="async" /></a></p>',
+            ]}
+          />
+          <Markdown
+            text={'<img src="./local-image?path=secret" alt="Blocked tiny" width="64" height="32">'}
+            hostId="srv_gpu"
+          />
+        </>
+      ),
+      host,
+    );
+
+    const badgeImg = host.querySelector<HTMLImageElement>('img[alt="Badge"]')!;
+    const badgeFrame = badgeImg.parentElement!;
+    badgeImg.dispatchEvent(new Event("error"));
+    for (const delay of IMAGE_RETRY_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+      host.querySelector<HTMLImageElement>('img[alt="Badge"]')?.dispatchEvent(new Event("error"));
+    }
+
+    expect(badgeFrame.dataset.imageState).toBe("error");
+    expect(badgeFrame.dataset.sized).toBe("true");
+    expect(badgeFrame.querySelector("div")).toBeNull();
+
+    const retryTile = badgeFrame.querySelector<HTMLButtonElement>("button[data-image-error-tile]")!;
+    expect(retryTile).not.toBeNull();
+    expect(retryTile.getAttribute("aria-label")).toBe("Retry loading image");
+    retryTile.click();
+    expect(linkClick).not.toHaveBeenCalled();
+    expect(retryTile.getAttribute("aria-busy")).toBe("true");
+    expect(host.querySelector<HTMLImageElement>('img[alt="Badge"]')?.getAttribute("src")).toBe(
+      "/local-image?path=%2Ftmp%2Fbadge.png&_r=4",
+    );
+
+    const blockedStatus = host.querySelector<HTMLElement>('[role="status"]')!;
+    expect(blockedStatus.tagName).toBe("SPAN");
+    expect(blockedStatus.textContent).toContain("Blocked tiny");
+    expect(blockedStatus.querySelector("button")).toBeNull();
+  });
 });

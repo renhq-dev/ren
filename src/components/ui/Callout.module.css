@@ -1,9 +1,5 @@
 @layer primitives {
   .callout {
-    --callout-bg: var(--danger-soft);
-    --callout-border: var(--danger-border);
-    --callout-icon: var(--danger);
-    --callout-banner-ink: var(--danger-text);
     border-radius: var(--radius-md);
     corner-shape: var(--corner-shape, round);
     font-size: var(--text-sm);
@@ -39,10 +35,6 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     column-gap: var(--space-2);
-  }
-
-  .filled.withIcon.withControls {
-    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
   .banner {

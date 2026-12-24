@@ -78,51 +78,19 @@
 }
 
 .dropLine {
-  position: absolute;
-  top: -1px;
-  left: calc(var(--space-2) + var(--pad-row-x));
-  right: calc(var(--space-2) + var(--pad-row-x));
-  height: 2px;
-  margin: 0;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  pointer-events: none;
-  z-index: var(--z-raised);
-}
-
-.dropLine::before {
-  content: "";
-  position: absolute;
-  left: -3px;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  transform: translateY(-50%);
+  composes: dropLine from "../ui/DragIndicator.module.css";
+  --drop-line-top: -1px;
+  --drop-line-x: calc(var(--space-2) + var(--pad-row-x));
 }
 
 .dragGhost {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: var(--z-menu);
-  pointer-events: none;
-  display: flex;
-  align-items: center;
+  composes: dragGhost from "../ui/DragIndicator.module.css";
   gap: var(--gap-row);
   padding: var(--pad-row-x) var(--space-3);
-  border-radius: var(--radius-md);
-  corner-shape: var(--corner-shape, round);
-  background: var(--bg-raised);
-  border: 1px solid var(--border-default);
-  box-shadow: var(--shadow-floating);
-  color: var(--text-primary);
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
   overflow: hidden;
-  will-change: transform;
 }
 
 .ghostGrip {

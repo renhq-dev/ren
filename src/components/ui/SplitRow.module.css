@@ -27,6 +27,8 @@
   }
 
   .row:has(> .open:focus-visible) {
+    outline: var(--focus-region-outline);
+    outline-offset: -2px;
     box-shadow: inset 0 0 0 2px var(--ring);
   }
 
@@ -38,10 +40,10 @@
   .divider {
     position: absolute;
     top: 0;
-    left: var(--space-3);
-    right: var(--space-3);
+    left: var(--row-divider-inset, var(--space-3));
+    right: var(--row-divider-inset, var(--space-3));
     height: 1px;
-    background: color-mix(in srgb, var(--border-subtle) 78%, transparent);
+    background: var(--row-divider-bg);
     pointer-events: none;
   }
 
@@ -65,12 +67,5 @@
   .row:has(> .open:active:not(:disabled, [aria-disabled="true"])) {
     background: var(--bg-active);
     transition-duration: var(--dur-press-in);
-  }
-
-  @media (forced-colors: active) {
-    .row:has(> .open:focus-visible) {
-      outline: 2px solid Highlight;
-      outline-offset: -2px;
-    }
   }
 }
