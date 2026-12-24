@@ -374,9 +374,14 @@ describe("working status and holds", () => {
       },
     ]);
     const steer = user("steer-1", "also check mobile");
+    const interim2 = reply("a2", "Checking mobile too.");
+    const steer2 = user("steer-2", "and narrow");
     expect(runningTurnCommands([u, runningCmd, a, steer])).toHaveLength(1);
     expect(deriveWorkingStatus([u, runningCmd, a, steer])).toBe("Working…");
     expect(trailingAssistantProse([u, runningCmd, a, steer])).toBeNull();
+    expect(runningTurnCommands([u, runningCmd, steer, interim2, steer2])).toHaveLength(1);
+    expect(deriveWorkingStatus([u, runningCmd, steer, interim2, steer2])).toBe("Working…");
+    expect(deriveWorkingStatus([u, doneTool, a, steer])).toBe("Starting…");
   });
 
   it("uses asymmetric createStatusHold dwell (0ms from generic, 900ms action switch, 4000ms to generic) without delaying null clear", () => {

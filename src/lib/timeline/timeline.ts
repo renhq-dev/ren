@@ -246,6 +246,22 @@ function sameTimelineEpoch(a: string | undefined, b: string | undefined): boolea
   return !a || !b || a === b;
 }
 
+function sameToolCallLifecycle(existing: TimelineItem, incoming: TimelineItem): boolean {
+  if (existing.type !== "tool_call" || incoming.type !== "tool_call") return false;
+  if (!sameTimelineEpoch(existing.epoch, incoming.epoch)) return false;
+  if (isToolRunning(existing.status)) return true;
+  if (isToolRunning(incoming.status) || !existing.startTimestamp) return false;
+  if (
+    existing.seqStart !== undefined &&
+    incoming.seqStart !== undefined &&
+    existing.seqStart !== incoming.seqStart &&
+    existing.seqEnd !== incoming.seqEnd
+  ) {
+    return false;
+  }
+  return existing.name === incoming.name;
+}
+
 interface TimelineItemMeta {
   epoch?: string;
   seqStart?: number;
@@ -662,13 +678,8 @@ export function mergeTimelineItem(
       ) {
         replacement = { ...incoming, detail: existing.detail };
       }
-      if (existing.type === "tool_call") {
-        const sameLifecycle =
-          isToolRunning(existing.status) ||
-          (!isToolRunning(incoming.status) && Boolean(existing.startTimestamp));
-        const startTimestamp = sameLifecycle
-          ? (existing.startTimestamp ?? existing.timestamp)
-          : undefined;
+      if (existing.type === "tool_call" && sameToolCallLifecycle(existing, incoming)) {
+        const startTimestamp = existing.startTimestamp ?? existing.timestamp;
         if (startTimestamp && startTimestamp !== replacement.startTimestamp) {
           replacement = { ...replacement, startTimestamp };
         }
@@ -809,7 +820,7 @@ export function reconcileTimelineItems(
       usedItems.add(byKey);
       const carriedStart =
         item.startTimestamp ??
-        (byKey.type === "tool_call" && sameTimelineEpoch(byKey.epoch, item.epoch)
+        (sameToolCallLifecycle(byKey, item)
           ? (byKey.startTimestamp ??
             (isToolRunning(byKey.status) &&
             (!isToolRunning(item.status) || item.timestamp !== byKey.timestamp)

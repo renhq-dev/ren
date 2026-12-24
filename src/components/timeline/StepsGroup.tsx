@@ -201,6 +201,7 @@ interface StepRowProps {
   paused: boolean;
   open: boolean;
   standalone?: boolean;
+  onFocusChange?: (focused: boolean) => void;
   onToggle: (rowEl: HTMLDivElement, btnEl: HTMLButtonElement) => void;
 }
 
@@ -263,7 +264,10 @@ function StepRow(props: StepRowProps) {
         type="button"
         class={`${styles.stepBtn} ${standalone ? styles.singleStepBtn : ""} ${running() ? styles.stepBtnRunning : ""}`}
         data-disclosure=""
+        data-step-key={props.item().key}
         aria-expanded={props.open}
+        onFocus={() => props.onFocusChange?.(true)}
+        onBlur={() => props.onFocusChange?.(false)}
         onClick={() => props.onToggle(rowEl, btnEl)}
       >
         <span
@@ -489,6 +493,8 @@ interface StepsGroupProps {
 }
 
 export function StepsGroup(props: StepsGroupProps) {
+  let groupEl: HTMLDivElement | undefined;
+  let focusedSingle = false;
   const [expandedKeys, setExpandedKeys] = createSignal<Record<string, boolean>>({});
   const [arriving, setArriving] = createSignal(untrack(() => props.arrival ?? null));
   const settle = (e: AnimationEvent) => {
@@ -518,9 +524,24 @@ export function StepsGroup(props: StepsGroupProps) {
   createEffect(() => {
     const count = props.items.length;
     const firstKey = props.items[0]?.key ?? null;
-    if (prevCount === 1 && count > 1 && prevFirstKey && untrack(open)) {
+    if (prevCount === 1 && count > 1 && prevFirstKey) {
       const keepKey = prevFirstKey;
-      setExpandedKeys((prev) => (prev[keepKey] ? prev : { ...prev, [keepKey]: true }));
+      const wasOpen = untrack(open);
+      if (wasOpen) {
+        setExpandedKeys((prev) => (prev[keepKey] ? prev : { ...prev, [keepKey]: true }));
+      }
+      if (focusedSingle) {
+        focusedSingle = false;
+        const active = document.activeElement;
+        if (!active || active === document.body || groupEl?.contains(active)) {
+          const target = wasOpen
+            ? [
+                ...(groupEl?.querySelectorAll<HTMLButtonElement>("button[data-step-key]") ?? []),
+              ].find((el) => el.dataset.stepKey === keepKey)
+            : groupEl?.querySelector<HTMLButtonElement>("button");
+          target?.focus({ preventScroll: true });
+        }
+      }
     }
     prevCount = count;
     prevFirstKey = firstKey;
@@ -535,6 +556,9 @@ export function StepsGroup(props: StepsGroupProps) {
   return (
     <Show when={props.items.length > 0}>
       <div
+        ref={(el) => {
+          groupEl = el;
+        }}
         class={styles.group}
         data-steps-group=""
         data-single-step={isSingle() ? "" : undefined}
@@ -614,6 +638,9 @@ export function StepsGroup(props: StepsGroupProps) {
             paused={Boolean(props.paused)}
             open={open()}
             standalone
+            onFocusChange={(focused) => {
+              focusedSingle = focused;
+            }}
             onToggle={() => props.onToggle()}
           />
         </Show>

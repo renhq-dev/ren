@@ -382,10 +382,8 @@ export function extractReasoningHeading(text: string | undefined): string | null
 const COMPACTING_STATUS_LABEL = "Compacting context…";
 
 function hasRunningToolBefore(items: readonly TimelineItem[], beforeIndex: number): boolean {
-  let j = beforeIndex - 1;
-  while (j >= 0 && items[j].type === "user_message") j--;
-  for (; j >= 0; j--) {
-    if (isTurnTriggerItem(items[j])) return false;
+  for (let j = beforeIndex - 1; j >= 0; j--) {
+    if (isThreadMessageItem(items[j])) return false;
     if (items[j].type === "tool_call" && isToolRunning(items[j].status)) return true;
   }
   return false;
