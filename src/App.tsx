@@ -979,7 +979,7 @@ export default function App() {
     focusDraftComposer: newThread.focusComposer,
     terminalOpen: threadDialogs.terminals.isOpen,
     closeTerminal: threadDialogs.closeTerminal,
-    openTerminal: () => threadDialogs.openTerminal(null),
+    openTerminal: (byKeyboard) => threadDialogs.openTerminal(null, null, byKeyboard),
     newThread: () => navigation.openNewThread(),
     toggleRightSidebar: () => layout.toggleRightSidebar("shortcut"),
     toggleLeftSidebar: () => layout.toggleLeftSidebar("shortcut"),

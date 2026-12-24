@@ -44,6 +44,10 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
   const [subagentOwnerThreadId, setSubagentOwnerThreadId] = createSignal<string | null>(null);
   const [subagentRestoreFocus, setSubagentRestoreFocus] = createSignal(true);
   const [pendingSignIn, setPendingSignIn] = createSignal<TerminalSignInSession | null>(null);
+  const [terminalOpenedByKeyboard, setTerminalOpenedByKeyboard] = createSignal(false);
+  const terminalMotion = createMemo<"fade" | undefined>(() =>
+    terminalOpenedByKeyboard() ? "fade" : undefined,
+  );
   let lastSignInAttempt: { request: SignInAccountRequest; targetHostId: string | null } | null =
     null;
   const subagentClose = createDeferredClose();
@@ -163,9 +167,14 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     }
   });
 
-  const openTerminal = (terminalId: string | null, returnFocusEl?: HTMLElement | null) => {
+  const openTerminal = (
+    terminalId: string | null,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard = false,
+  ) => {
     lastSignInAttempt = null;
     setPendingSignIn(null);
+    if (!terminals.isOpen()) setTerminalOpenedByKeyboard(byKeyboard);
     terminalReturnFocusEl = returnFocusEl ?? null;
     terminals.open(terminalId);
   };
@@ -194,6 +203,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
   const startSignIn = (request: SignInAccountRequest, targetHostId: string | null) => {
     lastSignInAttempt = { request, targetHostId };
     batch(() => {
+      if (!terminals.isOpen()) setTerminalOpenedByKeyboard(false);
       setPendingSignIn({
         parentHarnessId: request.parentHarnessId,
         accountId: request.accountId,
@@ -238,6 +248,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     closeSubagent,
     subagentReturnFocus: () => subagentReturnFocusEl,
     terminals,
+    terminalMotion,
     pendingSignIn,
     openTerminal,
     closeTerminal,

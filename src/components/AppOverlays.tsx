@@ -263,6 +263,7 @@ export function AppOverlays(props: AppOverlaysProps) {
       <TerminalDialog
         store={threadDialogs.terminals}
         isMobile={layout.isMobile()}
+        motion={threadDialogs.terminalMotion()}
         signInSession={threadDialogs.pendingSignIn()}
         onRetrySignIn={threadDialogs.retrySignIn}
         getReturnFocusEl={threadDialogs.terminalReturnFocus}
@@ -313,6 +314,7 @@ export function AppOverlays(props: AppOverlaysProps) {
       <SettingsDialog
         open={settings.open()}
         isMobile={layout.isMobile()}
+        motion={settings.motion()}
         tab={settings.tab()}
         onTabChange={settings.setTab}
         onClose={settings.close}

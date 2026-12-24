@@ -2,11 +2,21 @@ import type { ImageDims } from "../media/mediaCache";
 
 export type ImageErrorLayout = "full" | "compact" | "bar" | "tile";
 
-export function imageErrorLayout(dims: ImageDims | null, contain = false): ImageErrorLayout {
+const IMAGE_ERROR_BAR_MIN_H = 44;
+
+export function imageErrorLayout(
+  dims: ImageDims | null,
+  contain = false,
+  maxWidth?: number | null,
+): ImageErrorLayout {
   if (contain) return "compact";
   if (!dims) return "full";
-  if (dims.h < 44 || (dims.w < 220 && dims.h < 120)) return "tile";
-  if (dims.h < 140 || dims.w / dims.h > 2.4) return dims.w < 220 ? "tile" : "bar";
-  if (dims.w < 220) return dims.w < 140 ? "tile" : "compact";
+  const scale = maxWidth && maxWidth > 0 && dims.w > maxWidth ? maxWidth / dims.w : 1;
+  const w = dims.w * scale;
+  const h = dims.h * scale;
+  if (w < 220 && h < 120) return "tile";
+  if (h < IMAGE_ERROR_BAR_MIN_H) return scale < 1 && w >= 220 ? "bar" : "tile";
+  if (h < 140 || w / h > 2.4) return w < 220 ? "tile" : "bar";
+  if (w < 220) return w < 140 ? "tile" : "compact";
   return "full";
 }

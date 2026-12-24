@@ -22,6 +22,7 @@ interface FileChipSharedProps {
   "data-tooltip-overflow"?: string;
   "data-file-path"?: string;
   "data-instructions-chip"?: string | boolean;
+  "data-zoom-trigger"?: string;
 }
 
 type FileChipInteractiveProps = FileChipSharedProps &

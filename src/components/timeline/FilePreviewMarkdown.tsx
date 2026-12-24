@@ -16,7 +16,7 @@ import { previewCacheKey, type FilePreviewTarget } from "../../lib/media/filePre
 import {
   collectLightboxGallery,
   imageFileGallery,
-  isZoomableImage,
+  resolveZoomableImage,
   type LightboxGallery,
 } from "../../lib/media/lightboxGallery";
 import {
@@ -109,8 +109,8 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
     if (!target) return;
     if (target.closest('[data-image-state]:not([data-image-state="loaded"])')) return;
 
-    const img = target.closest<HTMLImageElement>("img");
-    if (isZoomableImage(img)) {
+    const img = resolveZoomableImage(target);
+    if (img) {
       e.preventDefault();
       e.stopPropagation();
       props.onOpenLightbox(collectLightboxGallery(img));

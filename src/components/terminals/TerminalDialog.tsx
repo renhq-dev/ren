@@ -25,6 +25,7 @@ export interface TerminalSignInSession {
 export interface TerminalDialogProps {
   store: TerminalsStore;
   isMobile: boolean;
+  motion?: "fade";
   signInSession?: TerminalSignInSession | null;
   onRetrySignIn?: () => void;
   getReturnFocusEl?: () => HTMLElement | null;
@@ -217,6 +218,7 @@ export function TerminalDialog(props: TerminalDialogProps) {
       sheet={props.isMobile}
       surface={isSplit() ? "split" : "opaque"}
       tone="surface"
+      motion={props.motion}
       data-rail-collapsed={isSplit() && railCollapsed() ? "true" : undefined}
       data-rail-gliding={isSplit() && railGliding() ? "true" : undefined}
       expandForKeyboard

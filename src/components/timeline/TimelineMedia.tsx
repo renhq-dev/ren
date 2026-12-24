@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import Download from "lucide-solid/icons/download";
 import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -10,6 +10,7 @@ import { userVideoSrc, type UserFileRef } from "../../lib/timeline/timeline";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
 import { ImageErrorTile } from "../ui/ImageErrorTile";
+import { ImageZoomTrigger } from "../ui/ImageZoomTrigger";
 import { DelayedSpinner } from "../ui/States";
 import styles from "./TimelineRow.module.css";
 
@@ -61,7 +62,8 @@ export function StandaloneImage(props: {
   const errorDetail = createMemo(() =>
     imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
   );
-  const errorLayout = createMemo(() => imageErrorLayout(cachedDims(), contain()));
+  const [frameWidth, setFrameWidth] = createSignal(0);
+  const errorLayout = createMemo(() => imageErrorLayout(cachedDims(), contain(), frameWidth()));
   const fillErrorBox = createMemo(() => Boolean(cachedDims()) && !contain());
   const isManualRetrying = createMemo(() => image.isManualRetrying());
   const isLoaded = createMemo(() => image.isLoaded());
@@ -76,8 +78,25 @@ export function StandaloneImage(props: {
       .filter(Boolean)
       .join(" "),
   );
+  const triggerClass = createMemo(() =>
+    [styles.standaloneTrigger, contain() ? styles.containTrigger : ""].filter(Boolean).join(" "),
+  );
 
+  let frameEl: HTMLDivElement | undefined;
   let imgEl: HTMLImageElement | undefined;
+  createEffect(() => {
+    if (!isError() || !cachedDims() || contain() || !frameEl) {
+      setFrameWidth(0);
+      return;
+    }
+    const el = frameEl;
+    const update = () => setFrameWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
+  });
   createEffect(() => {
     const key = image.imgMountKey();
     const src = image.displaySrc();
@@ -92,6 +111,9 @@ export function StandaloneImage(props: {
 
   return (
     <div
+      ref={(el) => {
+        frameEl = el;
+      }}
       class={`${styles.standaloneFrame} ${contain() ? styles.containFrame : ""}`}
       data-image-state={image.status()}
       data-sized={cachedDims() ? "true" : undefined}
@@ -99,29 +121,31 @@ export function StandaloneImage(props: {
     >
       <Show when={image.imgMountKey()} keyed>
         {(mountKey) => (
-          <img
-            ref={(el) => {
-              imgEl = el;
-            }}
-            src={image.displaySrc() || undefined}
-            alt={props.alt}
-            class={imgClass()}
-            style={imgReserve()}
-            data-image-state={image.status()}
-            data-zoomable={isLoaded() ? "true" : undefined}
-            data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
-            aria-hidden={!isLoaded() ? "true" : undefined}
-            decoding="async"
-            onLoad={(e) => {
-              const target = e.currentTarget;
-              const isContain = contain();
-              const canonical = image.canonicalSrc();
-              image.handleLoad(mountKey, () => {
-                if (!isContain) syncLoadedImageStyle(target, canonical);
-              });
-            }}
-            onError={() => image.handleError(mountKey)}
-          />
+          <ImageZoomTrigger active={isLoaded()} alt={props.alt} class={triggerClass()}>
+            <img
+              ref={(el) => {
+                imgEl = el;
+              }}
+              src={image.displaySrc() || undefined}
+              alt={props.alt}
+              class={imgClass()}
+              style={imgReserve()}
+              data-image-state={image.status()}
+              data-zoomable={isLoaded() ? "true" : undefined}
+              data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
+              aria-hidden={!isLoaded() ? "true" : undefined}
+              decoding="async"
+              onLoad={(e) => {
+                const target = e.currentTarget;
+                const isContain = contain();
+                const canonical = image.canonicalSrc();
+                image.handleLoad(mountKey, () => {
+                  if (!isContain) syncLoadedImageStyle(target, canonical);
+                });
+              }}
+              onError={() => image.handleError(mountKey)}
+            />
+          </ImageZoomTrigger>
         )}
       </Show>
       <Show when={isLoading()}>
@@ -176,21 +200,23 @@ export function UserImage(props: {
     <div class={styles.userImgFrame} data-image-state={image.status()}>
       <Show when={image.imgMountKey()} keyed>
         {(mountKey) => (
-          <img
-            ref={(el) => {
-              imgEl = el;
-            }}
-            src={image.displaySrc() || undefined}
-            alt={props.alt}
-            class={imgClass()}
-            data-image-state={image.status()}
-            data-zoomable={isLoaded() ? "true" : undefined}
-            data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
-            aria-hidden={!isLoaded() ? "true" : undefined}
-            decoding="async"
-            onLoad={() => image.handleLoad(mountKey)}
-            onError={() => image.handleError(mountKey)}
-          />
+          <ImageZoomTrigger active={isLoaded()} alt={props.alt} class={styles.userImgTrigger}>
+            <img
+              ref={(el) => {
+                imgEl = el;
+              }}
+              src={image.displaySrc() || undefined}
+              alt={props.alt}
+              class={imgClass()}
+              data-image-state={image.status()}
+              data-zoomable={isLoaded() ? "true" : undefined}
+              data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
+              aria-hidden={!isLoaded() ? "true" : undefined}
+              decoding="async"
+              onLoad={() => image.handleLoad(mountKey)}
+              onError={() => image.handleError(mountKey)}
+            />
+          </ImageZoomTrigger>
         )}
       </Show>
       <Show when={isLoading()}>

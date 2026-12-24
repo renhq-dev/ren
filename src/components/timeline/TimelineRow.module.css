@@ -127,6 +127,22 @@
   }
 }
 
+.userImgTrigger {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  corner-shape: inherit;
+  cursor: zoom-in;
+}
+
+.userImgTrigger:not([data-zoom-trigger="true"]) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.userImgTrigger:focus-visible,
 .userImg:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
@@ -250,6 +266,37 @@
   overflow: hidden;
 }
 
+.standaloneFrame[data-image-state="error"][data-sized="true"]:not(.containFrame):has(
+    [data-image-error-layout="bar"]
+  ) {
+  min-height: 44px;
+}
+
+.standaloneFrame[data-image-state="error"][data-sized="true"]:not(.containFrame):has(
+    [data-image-error-tile]
+  ) {
+  min-height: 32px;
+}
+
+.standaloneTrigger {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  cursor: zoom-in;
+}
+
+.standaloneTrigger:not([data-zoom-trigger="true"]) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.containTrigger {
+  height: 100%;
+}
+
 .standaloneImg {
   display: block;
   max-width: 100%;
@@ -311,6 +358,7 @@
   }
 }
 
+.standaloneTrigger:focus-visible,
 .standaloneImg:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;

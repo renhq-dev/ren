@@ -16,6 +16,7 @@ import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { AttachmentKindIcon } from "../ui/AttachmentKindIcon";
 import { BaseButton } from "../ui/BaseButton";
 import { FileChip } from "../ui/FileChip";
+import { ImageZoomTrigger } from "../ui/ImageZoomTrigger";
 import { Spinner } from "../ui/Spinner";
 import styles from "./Composer.module.css";
 
@@ -54,12 +55,14 @@ function ImageThumb(props: {
       aria-busy={props.image.uploaded === null ? "true" : undefined}
       data-tooltip={slow() ? "Uploading…" : undefined}
     >
-      <img
-        src={props.image.previewUrl}
-        alt={props.image.name}
-        class={styles.thumb}
-        data-zoomable="true"
-      />
+      <ImageZoomTrigger alt={props.image.name} class={styles.thumbTrigger}>
+        <img
+          src={props.image.previewUrl}
+          alt={props.image.name}
+          class={styles.thumb}
+          data-zoomable="true"
+        />
+      </ImageZoomTrigger>
       <Show when={slow()}>
         <div class={styles.thumbUploading}>
           <Spinner fade size={16} inheritColor />
@@ -169,13 +172,15 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                         </div>
                       }
                     >
-                      <img
-                        src={meta.imageSrc}
-                        alt={meta.label}
-                        class={styles.thumb}
-                        data-zoomable="true"
-                        onError={() => setBroken(true)}
-                      />
+                      <ImageZoomTrigger alt={meta.label} class={styles.thumbTrigger}>
+                        <img
+                          src={meta.imageSrc}
+                          alt={meta.label}
+                          class={styles.thumb}
+                          data-zoomable="true"
+                          onError={() => setBroken(true)}
+                        />
+                      </ImageZoomTrigger>
                     </Show>
                     <RemoveButton
                       class={styles.thumbRemove}

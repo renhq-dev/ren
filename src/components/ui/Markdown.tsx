@@ -32,6 +32,7 @@ import {
 } from "../../lib/timeline/streamFade";
 import { completeStreamingMarkdown } from "../../lib/timeline/streamingMarkdown";
 import { ImageErrorTile } from "./ImageErrorTile";
+import { ImageZoomTrigger } from "./ImageZoomTrigger";
 import { DelayedSpinner } from "./States";
 import styles from "./Markdown.module.css";
 
@@ -80,6 +81,7 @@ function InlineMarkdownImage(props: {
   remotePath: string | null;
   alt: string;
   blocked?: boolean;
+  linked?: boolean;
   width?: string;
   height?: string;
   hostId: () => string | null | undefined;
@@ -128,8 +130,13 @@ function InlineMarkdownImage(props: {
   const errorDetail = createMemo(() =>
     imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
   );
+  const [frameWidth, setFrameWidth] = createSignal(0);
   const errorLayout = createMemo(() =>
-    imageErrorLayout(isBlocked() || !canReserveErrorBox() ? null : exactDims()),
+    imageErrorLayout(
+      isBlocked() || !canReserveErrorBox() ? null : exactDims(),
+      false,
+      frameWidth(),
+    ),
   );
   const fillErrorBox = createMemo(() => !isBlocked() && canReserveErrorBox());
   const isLoaded = createMemo(() => !isBlocked() && image.isLoaded());
@@ -147,7 +154,21 @@ function InlineMarkdownImage(props: {
     [styles.inlineImg, !isLoaded() ? styles.inlineImgHidden : ""].filter(Boolean).join(" "),
   );
 
+  let frameEl: HTMLSpanElement | undefined;
   let imgEl: HTMLImageElement | undefined;
+  createEffect(() => {
+    if (!isError() || !canReserveErrorBox() || isBlocked() || !frameEl) {
+      setFrameWidth(0);
+      return;
+    }
+    const el = frameEl;
+    const update = () => setFrameWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
+  });
   createEffect(() => {
     if (isBlocked()) return;
     const key = image.imgMountKey();
@@ -161,8 +182,40 @@ function InlineMarkdownImage(props: {
     });
   });
 
+  const renderImg = (mountKey: string) => (
+    <img
+      ref={(el) => {
+        imgEl = el;
+      }}
+      src={image.displaySrc() || undefined}
+      alt={props.alt}
+      width={props.width}
+      height={props.height}
+      class={imgClass()}
+      style={imgReserve()}
+      data-remote-image-path={props.remotePath ?? undefined}
+      data-image-state={image.status()}
+      data-zoomable={isLoaded() ? "true" : undefined}
+      data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
+      aria-hidden={!isLoaded() ? "true" : undefined}
+      decoding="async"
+      onLoad={(e) => {
+        const target = e.currentTarget;
+        const authored = hasAuthoredSize();
+        const canonical = image.canonicalSrc();
+        image.handleLoad(mountKey, () => {
+          if (!authored) syncInlineLoadedStyle(target, canonical);
+        });
+      }}
+      onError={() => image.handleError(mountKey)}
+    />
+  );
+
   return (
     <span
+      ref={(el) => {
+        frameEl = el;
+      }}
       class={styles.inlineImageFrame}
       data-image-state={statusAttr()}
       data-sized={
@@ -181,32 +234,11 @@ function InlineMarkdownImage(props: {
     >
       <Show when={!isBlocked() ? image.imgMountKey() : null} keyed>
         {(mountKey) => (
-          <img
-            ref={(el) => {
-              imgEl = el;
-            }}
-            src={image.displaySrc() || undefined}
-            alt={props.alt}
-            width={props.width}
-            height={props.height}
-            class={imgClass()}
-            style={imgReserve()}
-            data-remote-image-path={props.remotePath ?? undefined}
-            data-image-state={image.status()}
-            data-zoomable={isLoaded() ? "true" : undefined}
-            data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
-            aria-hidden={!isLoaded() ? "true" : undefined}
-            decoding="async"
-            onLoad={(e) => {
-              const target = e.currentTarget;
-              const authored = hasAuthoredSize();
-              const canonical = image.canonicalSrc();
-              image.handleLoad(mountKey, () => {
-                if (!authored) syncInlineLoadedStyle(target, canonical);
-              });
-            }}
-            onError={() => image.handleError(mountKey)}
-          />
+          <Show when={!props.linked} fallback={renderImg(mountKey)}>
+            <ImageZoomTrigger active={isLoaded()} alt={props.alt} class={styles.inlineImgTrigger}>
+              {renderImg(mountKey)}
+            </ImageZoomTrigger>
+          </Show>
         )}
       </Show>
       <Show when={isLoading()}>
@@ -265,10 +297,11 @@ function createMarkdownImages(
       const remotePath = img.dataset.remoteImagePath || null;
       const blocked = img.dataset.imageBlocked === "true";
       if (!srcAttr && !remotePath && !blocked) continue;
+      const linked = Boolean(img.closest("a, button, [data-file-path]"));
       const alt = img.getAttribute("alt") ?? "";
       const widthAttr = img.getAttribute("width") ?? "";
       const heightAttr = img.getAttribute("height") ?? "";
-      const sig = `${srcAttr}\0${remotePath ?? ""}\0${blocked ? "1" : "0"}\0${alt}\0${widthAttr}\0${heightAttr}`;
+      const sig = `${srcAttr}\0${remotePath ?? ""}\0${blocked ? "1" : "0"}\0${linked ? "1" : "0"}\0${alt}\0${widthAttr}\0${heightAttr}`;
       const reused = detachedBySig.get(sig)?.shift();
       if (reused) {
         img.replaceWith(reused.host);
@@ -285,6 +318,7 @@ function createMarkdownImages(
             remotePath={remotePath}
             alt={alt}
             blocked={blocked}
+            linked={linked}
             width={widthAttr || undefined}
             height={heightAttr || undefined}
             hostId={hostId}

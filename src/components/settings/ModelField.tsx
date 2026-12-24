@@ -65,7 +65,11 @@ type ModelFieldProps = CombinedModelFieldProps | SingleModelFieldProps;
 
 export function ModelField(props: ModelFieldProps) {
   const [open, setOpen] = createSignal(false);
+  const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [width, setWidth] = createSignal(0);
+  const popoverMotion = createMemo<"fade" | undefined>(() =>
+    openedByKeyboard() ? "fade" : undefined,
+  );
 
   let triggerEl: HTMLButtonElement | undefined;
   let bodyEl: HTMLDivElement | undefined;
@@ -148,9 +152,10 @@ export function ModelField(props: ModelFieldProps) {
     }),
   );
 
-  const show = () => {
+  const show = (byKeyboard: boolean) => {
     if (props.disabled || !triggerEl) return;
     setWidth(triggerEl.offsetWidth);
+    setOpenedByKeyboard(byKeyboard);
     setOpen(true);
   };
 
@@ -163,7 +168,7 @@ export function ModelField(props: ModelFieldProps) {
     if (e.isComposing || e.defaultPrevented) return;
     if (!open() && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
-      show();
+      show(true);
     }
   };
 
@@ -252,7 +257,14 @@ export function ModelField(props: ModelFieldProps) {
         aria-haspopup="listbox"
         aria-expanded={open()}
         aria-describedby={props["aria-describedby"]}
-        onClick={() => (open() ? hide(false) : show())}
+        onClick={(e) => {
+          if (open()) {
+            hide(false);
+            return;
+          }
+          const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
+          show(byKeyboard);
+        }}
         onKeyDown={onTriggerKeyDown}
       >
         <Show
@@ -321,6 +333,7 @@ export function ModelField(props: ModelFieldProps) {
         anchor={() => triggerEl}
         place={(metrics) => place()(metrics)}
         portal="dialog"
+        motion={popoverMotion()}
         initialFocus={SELECTED_OPTION_FIRST}
         class={selectStyles.menu}
         onClose={() => setOpen(false)}

@@ -381,4 +381,23 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     edit();
     expect(document.querySelectorAll("[data-reorder-handle]")).toHaveLength(0);
   });
+
+  it("uses fade motion when opened from keyboard and preserves pointer motion on pointer click", () => {
+    const desktop = mount(null);
+    desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    let popover = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(popover.getAttribute("data-motion")).toBeNull();
+    desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    popover = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(popover.getAttribute("data-motion")).toBe("fade");
+    desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(popover.getAttribute("data-motion")).toBe("fade");
+
+    const mobile = mount(null, undefined, REPORTS, { isMobile: true });
+    mobile.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(sheet.getAttribute("data-motion")).toBe("fade");
+  });
 });

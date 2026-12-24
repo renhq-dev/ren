@@ -111,7 +111,10 @@ describe("ComposerAttachments uploads", () => {
       document.body,
     );
     const img = document.body.querySelector("img")!;
-    const wrapper = img.parentElement!;
+    const trigger = img.closest<HTMLButtonElement>('button[data-zoom-trigger="true"]')!;
+    expect(trigger).not.toBeNull();
+    expect(trigger.getAttribute("aria-label")).toBe("View shot.png");
+    const wrapper = trigger.parentElement!;
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
     expect(wrapper.getAttribute("data-tooltip")).toBeNull();
     vi.advanceTimersByTime(1);

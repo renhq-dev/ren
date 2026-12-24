@@ -96,6 +96,7 @@ export interface AdminSettingsProps {
 interface SettingsDialogProps extends AdminSettingsProps {
   open: boolean;
   isMobile: boolean;
+  motion?: "fade";
   tab: SettingsView;
   onTabChange: (tab: SettingsView) => void;
   onClose: () => void;
@@ -406,6 +407,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
       when={props.open}
       sheet={props.isMobile}
       surface={props.isMobile ? "opaque" : "split"}
+      motion={props.motion}
       expandForKeyboard
       returnFocus={props.getReturnFocusEl}
       restoreFocus={props.restoreFocus}

@@ -106,6 +106,13 @@
   color: var(--text-primary);
 }
 
+@media (forced-colors: active) {
+  .rowActive {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 @media (any-hover: hover) {
   .row:hover:where(:not([data-hover-glide] *)) {
     background: var(--bg-hover);

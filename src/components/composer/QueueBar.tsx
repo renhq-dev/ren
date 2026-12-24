@@ -46,6 +46,7 @@ import { placeMenu } from "../../lib/interaction/placement";
 import { createQueueDeckMotion } from "../../lib/composer/queueDeckMotion";
 import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { diffQueueItems, resolveQueueDeck, type QueueItemExit } from "../../lib/composer/queueRows";
+import { imageZoomLabel } from "../../lib/media/lightboxGallery";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { createSenderModel } from "../../lib/threads/senderLookup";
 import { keyQueueAttachments, type ThreadQueue } from "../../lib/composer/threadQueue";
@@ -711,15 +712,32 @@ export function QueueBar(props: QueueBarProps) {
                                   meta().title === meta().label ? "true" : undefined,
                                 );
                                 return (
-                                  <FileChip
-                                    size="sm"
-                                    class={styles.attachmentChip}
-                                    kind={meta().kind}
-                                    label={meta().label}
-                                    thumb={thumb()}
-                                    data-tooltip={meta().title}
-                                    data-tooltip-overflow={tooltipOverflow()}
-                                  />
+                                  <Show
+                                    when={showThumb()}
+                                    fallback={
+                                      <FileChip
+                                        size="sm"
+                                        class={styles.attachmentChip}
+                                        kind={meta().kind}
+                                        label={meta().label}
+                                        data-tooltip={meta().title}
+                                        data-tooltip-overflow={tooltipOverflow()}
+                                      />
+                                    }
+                                  >
+                                    <FileChip
+                                      interactive
+                                      size="sm"
+                                      class={styles.attachmentChip}
+                                      kind={meta().kind}
+                                      label={meta().label}
+                                      thumb={thumb()}
+                                      aria-label={imageZoomLabel(meta().label)}
+                                      data-zoom-trigger="true"
+                                      data-tooltip={meta().title}
+                                      data-tooltip-overflow={tooltipOverflow()}
+                                    />
+                                  </Show>
                                 );
                               }}
                             </Keyed>

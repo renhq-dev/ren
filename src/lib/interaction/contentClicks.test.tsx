@@ -97,5 +97,13 @@ describe("createContentClicks", () => {
       press(`<a href="https://example.com">${zoomable}</a>`, "img").openLightbox,
     ).not.toHaveBeenCalled();
     expect(press(zoomable, "img", "onDialogClick").openLightbox).not.toHaveBeenCalled();
+    const trigger = press(
+      `<button type="button" data-zoom-trigger="true">${zoomable}</button>`,
+      "button",
+    );
+    expect(trigger.openLightbox).toHaveBeenCalledTimes(1);
+    expect(trigger.openLightbox.mock.calls[0][0].items[0].sourceEl).toBeInstanceOf(
+      HTMLImageElement,
+    );
   });
 });

@@ -10,6 +10,7 @@ import {
 } from "../../lib/media/mediaCache";
 import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
 import { collectLightboxGallery, isZoomableImage } from "../../lib/media/lightboxGallery";
+import { createContentClicks } from "../../lib/interaction/contentClicks";
 import { resolveContextTarget } from "../../lib/interaction/contextMenu";
 import { StandaloneImage, UserImage } from "./TimelineMedia";
 import { Markdown } from "../ui/Markdown";
@@ -188,7 +189,7 @@ describe("StandaloneImage", () => {
 
     window.dispatchEvent(new Event("online"));
     const autoImg = host.querySelector("img")!;
-    const retryBtn = host.querySelector<HTMLButtonElement>("button")!;
+    const retryBtn = host.querySelector<HTMLButtonElement>('[role="status"] button')!;
     retryBtn.click();
     expect(retryBtn.getAttribute("aria-busy")).toBe("true");
     expect(host.querySelector("img")).toBe(autoImg);
@@ -458,7 +459,7 @@ describe("Markdown inline images", () => {
     ).toBe(2);
 
     const shortImg = host.querySelector<HTMLImageElement>('img[alt="Short"]')!;
-    const shortFrame = shortImg.parentElement!;
+    const shortFrame = shortImg.closest<HTMLElement>("span[data-image-state]")!;
     shortImg.dispatchEvent(new Event("error"));
     for (const delay of IMAGE_RETRY_DELAYS_MS) {
       await vi.advanceTimersByTimeAsync(delay);
@@ -656,5 +657,83 @@ describe("Markdown inline images", () => {
     expect(blockedStatus.tagName).toBe("SPAN");
     expect(blockedStatus.textContent).toContain("Blocked tiny");
     expect(blockedStatus.querySelector("button")).toBeNull();
+  });
+
+  it("activates unlinked zoomable images via keyboard button while keeping linked Markdown images as links", () => {
+    const openLightbox = vi.fn();
+    const openFilePreview = vi.fn();
+    const clicks = createContentClicks({
+      stageHostId: () => null,
+      openFilePreview,
+      openLightbox,
+    });
+    host.addEventListener("click", (e) => {
+      clicks.onMainClick(e);
+      e.preventDefault();
+    });
+
+    dispose = render(
+      () => (
+        <>
+          <StandaloneImage src="/local-image?path=%2Ftmp%2Fsolo.png" alt="Solo shot" />
+          <Markdown
+            blocks={[
+              '<p><img src="/local-image?path=%2Ftmp%2Funlinked.png" alt="Unlinked" decoding="async" /></p>',
+              '<p><a href="https://example.com"><img src="/local-image?path=%2Ftmp%2Fext.png" alt="Linked ext" decoding="async" /></a></p>',
+            ]}
+          />
+        </>
+      ),
+      host,
+    );
+
+    const soloImg = host.querySelector<HTMLImageElement>('img[alt="Solo shot"]')!;
+    const soloTrigger = soloImg.closest<HTMLButtonElement>("button")!;
+    expect(soloTrigger.tabIndex).toBe(-1);
+    expect(soloTrigger.disabled).toBe(true);
+    soloImg.dispatchEvent(new Event("load"));
+    expect(soloTrigger.tabIndex).toBe(0);
+    expect(soloTrigger.disabled).toBe(false);
+    expect(soloTrigger.getAttribute("data-zoom-trigger")).toBe("true");
+    expect(soloTrigger.getAttribute("aria-label")).toBe("View Solo shot");
+    soloTrigger.click();
+    expect(openLightbox).toHaveBeenCalledTimes(1);
+    expect(openLightbox.mock.calls[0][0].items[0].sourceEl).toBe(soloImg);
+
+    const unlinkedImg = host.querySelector<HTMLImageElement>('img[alt="Unlinked"]')!;
+    unlinkedImg.dispatchEvent(new Event("load"));
+    const unlinkedTrigger = unlinkedImg.closest<HTMLButtonElement>(
+      'button[data-zoom-trigger="true"]',
+    )!;
+    expect(unlinkedTrigger).not.toBeNull();
+    unlinkedTrigger.click();
+    expect(openLightbox).toHaveBeenCalledTimes(2);
+    const secondGallery = openLightbox.mock.calls[1][0];
+    expect(secondGallery.items[secondGallery.index].sourceEl).toBe(unlinkedImg);
+    expect(secondGallery.items).toHaveLength(2);
+
+    const linkedAnchor = host.querySelector<HTMLAnchorElement>('a[href="https://example.com"]')!;
+    const linkedImg = linkedAnchor.querySelector<HTMLImageElement>('img[alt="Linked ext"]')!;
+    linkedImg.dispatchEvent(new Event("load"));
+    expect(linkedAnchor.querySelector("button")).toBeNull();
+    linkedAnchor.click();
+    expect(openLightbox).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders a bar error layout with Retry for downscaled panoramic images", async () => {
+    vi.useFakeTimers();
+    const baseSrc = "/local-image?path=%2Ftmp%2Fpanoramic.png";
+    setCachedImageDims(baseSrc, 1200, 60);
+    dispose = render(() => <StandaloneImage src={baseSrc} alt="Panoramic" />, host);
+
+    host.querySelector("img")!.dispatchEvent(new Event("error"));
+    for (const delay of IMAGE_RETRY_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay);
+      host.querySelector("img")!.dispatchEvent(new Event("error"));
+    }
+
+    const bar = host.querySelector<HTMLElement>('[data-image-error-layout="bar"]')!;
+    expect(bar).not.toBeNull();
+    expect(bar.querySelector<HTMLButtonElement>("button")?.textContent).toBe("Retry");
   });
 });

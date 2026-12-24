@@ -219,4 +219,19 @@
       padding-block: var(--rail-frame);
     }
   }
+
+  @media (forced-colors: active) {
+    .underline > .indicator {
+      border-bottom: 2px solid Highlight;
+      border-radius: 0;
+    }
+
+    .rail > .indicator {
+      border: 1px solid Highlight;
+    }
+
+    .tabs[aria-disabled="true"] > .indicator {
+      border-color: GrayText;
+    }
+  }
 }

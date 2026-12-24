@@ -1,6 +1,7 @@
 import {
   createEffect,
   createMemo,
+  createUniqueId,
   Index,
   on,
   onCleanup,
@@ -55,6 +56,7 @@ import { createComposerSizing } from "./composerSizing";
 import { Button } from "../ui/Button";
 import { Shimmer } from "../ui/Shimmer";
 import { MentionPopover } from "./MentionPopover";
+import { suggestionOptionId } from "./SuggestionPopover";
 import slash from "../ui/SlashToken.module.css";
 import styles from "./Composer.module.css";
 
@@ -109,6 +111,9 @@ interface ComposerInputProps {
 export function ComposerInput(props: ComposerInputProps) {
   const skills = props.skills;
   const primaryHostId = useContext(PrimaryHostContext);
+  const suggestionUid = createUniqueId();
+  const mentionListId = `composer-mentions-${suggestionUid}`;
+  const skillListId = `composer-skills-${suggestionUid}`;
   let inputWrapEl: HTMLDivElement | undefined;
   let textareaEl: HTMLTextAreaElement | undefined;
   let mentionLayerEl: HTMLDivElement | undefined;
@@ -153,6 +158,26 @@ export function ComposerInput(props: ComposerInputProps) {
       return null;
     }
     return prediction();
+  });
+  const activeSuggestion = createMemo(() => {
+    if (mentionList.open()) {
+      const items = mentionList.items();
+      const idx = mentionList.selectedIndex();
+      return {
+        listId: mentionListId,
+        optionId:
+          idx >= 0 && idx < items.length ? suggestionOptionId(mentionListId, idx) : undefined,
+      };
+    }
+    if (skills.open()) {
+      const items = skills.items();
+      const idx = skills.selectedIndex();
+      return {
+        listId: skillListId,
+        optionId: idx >= 0 && idx < items.length ? suggestionOptionId(skillListId, idx) : undefined,
+      };
+    }
+    return null;
   });
 
   const closeSuggestions = () => {
@@ -395,6 +420,7 @@ export function ComposerInput(props: ComposerInputProps) {
   return (
     <>
       <MentionPopover
+        listId={mentionListId}
         open={mentionList.open()}
         anchor={suggestionAnchor}
         onClose={(reason) => mentionList.close({ dismiss: reason === "escape" })}
@@ -407,6 +433,7 @@ export function ComposerInput(props: ComposerInputProps) {
         onSelect={selectMentionCandidate}
       />
       <SkillPopover
+        listId={skillListId}
         open={skills.open()}
         anchor={suggestionAnchor}
         onClose={(reason) => skills.close({ dismiss: reason === "escape" })}
@@ -511,6 +538,9 @@ export function ComposerInput(props: ComposerInputProps) {
             rows={1}
             placeholder={activePrediction() ? "" : props.placeholder}
             aria-label="Message"
+            aria-controls={activeSuggestion()?.listId}
+            aria-autocomplete={activeSuggestion() ? "list" : undefined}
+            aria-activedescendant={activeSuggestion()?.optionId}
             enterkeyhint="enter"
             disabled={creating()}
             readOnly={recording() || held()}

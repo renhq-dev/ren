@@ -30,6 +30,21 @@ export function isZoomableImage(img: HTMLImageElement | null | undefined): img i
   return img.dataset.imageState === undefined && Boolean(img.closest("[data-selectable='true']"));
 }
 
+export function imageZoomLabel(alt?: string | null): string {
+  const label = alt?.trim();
+  return label ? `View ${label}` : "View image";
+}
+
+export function resolveZoomableImage(target: Element | null): HTMLImageElement | null {
+  if (!target) return null;
+  const direct = target.closest<HTMLImageElement>("img");
+  if (isZoomableImage(direct)) return direct;
+  const trigger = target.closest<HTMLElement>('[data-zoom-trigger="true"]');
+  if (!trigger) return null;
+  const img = trigger.querySelector<HTMLImageElement>("img");
+  return isZoomableImage(img) ? img : null;
+}
+
 function galleryItem(img: HTMLImageElement): LightboxImage {
   return {
     src: stripImageRetryParam(img.src),

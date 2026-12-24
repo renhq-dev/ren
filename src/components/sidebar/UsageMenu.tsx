@@ -82,6 +82,9 @@ export function UsageMenu(props: UsageMenuProps) {
   preloadSoon(loadPanel);
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
+  const overlayMotion = createMemo<"fade" | undefined>(() =>
+    openedByKeyboard() ? "fade" : undefined,
+  );
   const popoverId = createUniqueId();
   let sheetEl: HTMLDivElement | undefined;
   const [editing, setEditing] = createSignal(false);
@@ -269,8 +272,12 @@ export function UsageMenu(props: UsageMenuProps) {
         type="button"
         class={`${styles.trigger} ${open() ? styles.triggerOpen : ""} ${isInitialLoading() && !open() ? styles.triggerPending : ""}`}
         onClick={(e) => {
-          setOpenedByKeyboard(!open() && e.detail === 0);
-          setOpenWithNotify(!open());
+          const next = !open();
+          if (next) {
+            const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
+            setOpenedByKeyboard(byKeyboard);
+          }
+          setOpenWithNotify(next);
         }}
         onFocus={() => props.onSyncClock?.()}
         aria-expanded={open()}
@@ -346,6 +353,7 @@ export function UsageMenu(props: UsageMenuProps) {
         anchor={() => triggerEl}
         place={placeUsage}
         portal
+        motion={overlayMotion()}
         onClose={(reason) => {
           if (dragging() || (reason === "dismiss" && suppressPopoverDismiss)) return;
           close();
@@ -361,6 +369,7 @@ export function UsageMenu(props: UsageMenuProps) {
       <Dialog
         when={open() && props.isMobile}
         sheet
+        motion={overlayMotion()}
         ref={(el) => {
           sheetEl = el;
         }}

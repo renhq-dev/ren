@@ -157,4 +157,35 @@ describe("ModelField", () => {
     expect(popover.querySelector('[role="radiogroup"]')).toBeNull();
     expect(popover.textContent).not.toContain("Work");
   });
+
+  it("uses fade-only motion on keyboard open and preserves pointer motion on pointer click", () => {
+    dispose = render(
+      () => (
+        <div role="dialog">
+          <ModelField
+            mode="single"
+            id="mf-motion"
+            harnessId="claude"
+            entry={catalog[0]}
+            catalog={catalog}
+            value=""
+            onSelect={() => {}}
+          />
+        </div>
+      ),
+      document.body,
+    );
+
+    const trigger = document.querySelector<HTMLButtonElement>("#mf-motion")!;
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    let popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
+    expect(popover.getAttribute("data-motion")).toBeNull();
+
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
+    expect(popover.getAttribute("data-motion")).toBe("fade");
+  });
 });

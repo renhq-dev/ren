@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, Show, type Accessor, type JSX } from "solid-js";
+import { createEffect, createUniqueId, onCleanup, Show, type Accessor, type JSX } from "solid-js";
 import { Keyed } from "../../lib/keyed";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { placeMentions } from "../../lib/interaction/placement";
@@ -13,7 +13,12 @@ import styles from "./SuggestionPopover.module.css";
 
 const MIN_LIST_HEIGHT = 32;
 
+export function suggestionOptionId(listId: string, index: number): string {
+  return `${listId}-option-${index}`;
+}
+
 export interface SuggestionListProps<T> {
+  listId?: string;
   open: boolean;
   anchor: () => VirtualAnchor | undefined;
   onClose: (reason: OverlayCloseReason) => void;
@@ -34,6 +39,8 @@ interface SuggestionPopoverProps<T> extends SuggestionListProps<T> {
 }
 
 export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
+  const fallbackListId = createUniqueId();
+  const listId = () => props.listId ?? fallbackListId;
   let listEl: HTMLDivElement | undefined;
   let lastPointerPos: { x: number; y: number } | null = null;
 
@@ -73,6 +80,7 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
       motion="fade"
       class={styles.popover}
       data-suggestion-popover="true"
+      id={listId()}
       role="listbox"
       aria-label={props.label}
     >
@@ -103,6 +111,8 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
                   return (
                     <button
                       type="button"
+                      id={suggestionOptionId(listId(), index())}
+                      tabIndex={-1}
                       role="option"
                       aria-selected={selected()}
                       data-index={index()}

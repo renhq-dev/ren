@@ -18,6 +18,13 @@
   --row-muted: var(--text-muted-raised);
 }
 
+@media (forced-colors: active) {
+  .rowCursor {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .empty {
   justify-content: flex-start;
   min-height: 0;

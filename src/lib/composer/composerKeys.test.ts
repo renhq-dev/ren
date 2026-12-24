@@ -59,13 +59,16 @@ describe("suggestionActionForKey", () => {
     expect(press({ key: "Tab" })).toBe("accept");
   });
 
-  it("leaves typing, modified Enter, and IME composition alone", () => {
+  it("leaves typing, modified Enter or Tab, and IME composition alone", () => {
     expect(press({ key: "n" })).toBeNull();
     expect(press({ key: "Escape" })).toBeNull();
     for (const modifier of ["shiftKey", "metaKey", "ctrlKey", "altKey"]) {
       expect(press({ key: "Enter", [modifier]: true })).toBeNull();
+      expect(press({ key: "Tab", [modifier]: true })).toBeNull();
     }
     expect(press({ key: "ArrowDown", isComposing: true })).toBeNull();
     expect(press({ key: "Enter", keyCode: 229 })).toBeNull();
+    expect(press({ key: "Tab", keyCode: 229 })).toBeNull();
+    expect(press({ key: "Tab", isComposing: true })).toBeNull();
   });
 });

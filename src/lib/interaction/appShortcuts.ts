@@ -29,11 +29,11 @@ interface AppShortcutsOptions {
   focusDraftComposer: () => void;
   terminalOpen: () => boolean;
   closeTerminal: () => void;
-  openTerminal: () => void;
+  openTerminal: (byKeyboard?: boolean) => void;
   newThread: () => void;
   toggleRightSidebar: () => void;
   toggleLeftSidebar: () => void;
-  toggleSettings: () => void;
+  toggleSettings: (byKeyboard?: boolean) => void;
   nextAttentionThreadId: () => string | null;
   adjacentThreadId: (direction: "next" | "previous") => string | null;
   selectThread: (threadId: string) => void;
@@ -71,12 +71,12 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     if (action === "newThread") options.newThread();
     else if (action === "toggleRightSidebar") options.toggleRightSidebar();
     else if (action === "toggleLeftSidebar") options.toggleLeftSidebar();
-    else if (action === "toggleSettings") options.toggleSettings();
+    else if (action === "toggleSettings") options.toggleSettings(true);
     else if (action === "toggleTerminals") {
       if (options.terminalOpen()) options.closeTerminal();
       else {
         options.closeMobileLeftSidebar();
-        options.openTerminal();
+        options.openTerminal(true);
       }
     } else if (action === "focusComposer") focusComposer();
     else if (action === "historyBack") window.history.back();

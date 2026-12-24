@@ -184,12 +184,17 @@ describe("createAppShortcuts", () => {
     expect(ctx.closeDraft).toHaveBeenCalledTimes(1);
 
     press(CMD_COMMA);
+    expect(ctx.settings.motion()).toBe("fade");
     overlays.modal = true;
     ctx.settings.registerCloseGuard(() => true);
     press(CMD_COMMA);
     expect(ctx.settings.open()).toBe(true);
     ctx.settings.completeDiscard();
     expect(ctx.settings.open()).toBe(false);
+    expect(ctx.settings.motion()).toBe("fade");
+    ctx.settings.openSettings();
+    expect(ctx.settings.motion()).toBeUndefined();
+    ctx.settings.close();
     ctx.dispose();
     press(CMD_N);
     expect(ctx.newThread).toHaveBeenCalledTimes(1);
@@ -237,6 +242,7 @@ describe("createAppShortcuts", () => {
     press(CTRL_BACKQUOTE);
     frames.flush();
     expect([ctx.switcherOpen(), ctx.openTerminal.mock.calls.length]).toEqual([false, 1]);
+    expect(ctx.openTerminal).toHaveBeenCalledWith(true);
 
     ctx.setReady(thread("idle"));
     expect(press(CMD_PERIOD).defaultPrevented).toBe(false);

@@ -32,4 +32,10 @@ describe("imageErrorLayout", () => {
     expect(imageErrorLayout({ w: 140, h: 140 })).toBe("compact");
     expect(imageErrorLayout({ w: 219, h: 200 })).toBe("compact");
   });
+
+  it("handles downscaled panoramic images in narrow containers without clipping Retry", () => {
+    expect(imageErrorLayout({ w: 1200, h: 60 }, false, 320)).toBe("bar");
+    expect(imageErrorLayout({ w: 1200, h: 60 }, false, 180)).toBe("tile");
+    expect(imageErrorLayout({ w: 1200, h: 500 }, false, 320)).toBe("bar");
+  });
 });

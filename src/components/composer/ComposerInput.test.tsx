@@ -250,6 +250,74 @@ describe("ComposerInput mention keys", () => {
     press("p", { ctrlKey: true });
     expect(highlighted()).toBe(order[0]);
   });
+
+  it("wires aria-controls, aria-autocomplete, aria-activedescendant, tabIndex=-1, and leaves Shift+Tab alone", async () => {
+    const ws = {
+      id: "ws-1",
+      name: "ren",
+      projectDisplayName: "ren",
+      branch: "main",
+    } as RenWorkspace;
+    const agent = (id: string, title: string) =>
+      ({
+        id,
+        title,
+        provider: "codex",
+        status: "idle",
+        workspaceId: "ws-1",
+        cwd: "/ren",
+      }) as unknown as RenAgent;
+    const view = mount(
+      [],
+      "",
+      [
+        agent("aaaa1111-0000-4000-8000-000000000001", "Alpha"),
+        agent("bbbb2222-0000-4000-8000-000000000002", "Beta"),
+      ],
+      [ws],
+    );
+    expect(view.textarea.getAttribute("aria-controls")).toBeNull();
+    expect(view.textarea.getAttribute("aria-autocomplete")).toBeNull();
+    expect(view.textarea.getAttribute("aria-activedescendant")).toBeNull();
+
+    view.textarea.focus();
+    view.textarea.value = "@";
+    view.textarea.setSelectionRange(1, 1);
+    view.textarea.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+    );
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(2));
+
+    const listbox = document.querySelector<HTMLElement>('[role="listbox"]')!;
+    const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(listbox.id).toBeTruthy();
+    expect(options.every((opt) => opt.tabIndex === -1 && Boolean(opt.id))).toBe(true);
+    expect(view.textarea.getAttribute("aria-controls")).toBe(listbox.id);
+    expect(view.textarea.getAttribute("aria-autocomplete")).toBe("list");
+    expect(view.textarea.getAttribute("aria-activedescendant")).toBe(options[0].id);
+
+    view.textarea.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(view.textarea.getAttribute("aria-activedescendant")).toBe(options[1].id);
+
+    const shiftTab = new KeyboardEvent("keydown", {
+      key: "Tab",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    view.textarea.dispatchEvent(shiftTab);
+    expect(shiftTab.defaultPrevented).toBe(false);
+    expect(view.text()).toBe("@");
+
+    view.textarea.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await vi.waitFor(() => expect(view.textarea.getAttribute("aria-controls")).toBeNull());
+    expect(view.textarea.getAttribute("aria-autocomplete")).toBeNull();
+    expect(view.textarea.getAttribute("aria-activedescendant")).toBeNull();
+  });
 });
 
 describe("ComposerInput mention highlight", () => {

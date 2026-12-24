@@ -17,8 +17,7 @@ export function suggestionActionForKey(
   if (event.isComposing || event.keyCode === 229) return null;
   if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) return "next";
   if (event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) return "previous";
-  if (event.key === "Tab") return "accept";
-  if (event.key !== "Enter") return null;
+  if (event.key !== "Tab" && event.key !== "Enter") return null;
   return event.shiftKey || event.metaKey || event.ctrlKey || event.altKey ? null : "accept";
 }
 

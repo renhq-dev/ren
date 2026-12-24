@@ -50,7 +50,7 @@ export function ImageErrorTile(props: ImageErrorTileProps) {
     <Show
       when={isTile()}
       fallback={
-        <span class={cardClass()} role="status">
+        <span class={cardClass()} data-image-error-layout={layout()} role="status">
           <span class={styles.icon} aria-hidden="true">
             <ImageOff size={iconSize()} strokeWidth={1.85} />
           </span>

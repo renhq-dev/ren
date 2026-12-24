@@ -447,6 +447,31 @@
   overflow: hidden;
 }
 
+.inlineImageFrame[data-image-state="error"][data-sized="true"]:has(
+    [data-image-error-layout="bar"]
+  ) {
+  min-height: 44px;
+}
+
+.inlineImageFrame[data-image-state="error"][data-sized="true"]:has([data-image-error-tile]) {
+  min-height: 32px;
+}
+
+.inlineImgTrigger {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  cursor: zoom-in;
+}
+
+.inlineImgTrigger:not([data-zoom-trigger="true"]) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 @media (max-width: 767px) {
   .inlineImageFrame[data-image-state="error"][data-sized="true"]:has([data-image-error-tile]) {
     overflow: visible;
@@ -493,6 +518,7 @@
   }
 }
 
+.inlineImgTrigger:focus-visible,
 .prose img:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;

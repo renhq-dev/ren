@@ -111,4 +111,31 @@ describe("createThreadDialogs", () => {
     );
     ctx.dispose();
   });
+
+  it("tracks fade-only terminal motion on keyboard open and preserves it across close", () => {
+    const ctx = createRoot((dispose) => {
+      const threadDialogs = createThreadDialogs({
+        daemon: fakeDaemon({ connState: () => "connecting" }),
+        newThread: {
+          newThreadOpen: () => false,
+          location: () => null,
+          catalog: () => ({}) as never,
+        },
+        readyThread: () => null,
+        readyThreadId: () => undefined,
+        threadLocation: () => null,
+        harnessSubagents: () => [],
+      });
+      return { threadDialogs, dispose };
+    });
+
+    ctx.threadDialogs.openTerminal(null, null, true);
+    expect(ctx.threadDialogs.terminalMotion()).toBe("fade");
+    ctx.threadDialogs.closeTerminal();
+    expect(ctx.threadDialogs.terminalMotion()).toBe("fade");
+
+    ctx.threadDialogs.openTerminal(null, null, false);
+    expect(ctx.threadDialogs.terminalMotion()).toBeUndefined();
+    ctx.dispose();
+  });
 });

@@ -109,6 +109,7 @@ export type SettingsController = ReturnType<typeof createSettingsController>;
 export function createSettingsController(options: SettingsControllerOptions) {
   const { daemon, sidebar } = options;
   const [open, setOpen] = createSignal(false);
+  const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [tab, setTab] = createSignal<SettingsView>("general");
   const [selectedHostId, setSelectedHostId] = createSignal<string | null>(null);
   const [entryPage, setEntryPage] = createSignal<SettingsEntryPage | null>(null);
@@ -204,11 +205,13 @@ export function createSettingsController(options: SettingsControllerOptions) {
     target: SettingsPage | SettingsEntryPage | null = null,
     opener: HTMLElement | null = null,
     hostId?: string | null,
+    byKeyboard = false,
   ) => {
     const entry = typeof target === "string" ? null : target;
     const next = typeof target === "string" ? target : (target?.tab ?? null);
     deferredClose.cancel();
     setRestoreFocus(true);
+    if (!open()) setOpenedByKeyboard(byKeyboard);
     if (opener || !open()) returnFocusEl = opener;
     options.beforeOpen();
     options.refreshCatalog();
@@ -358,8 +361,11 @@ export function createSettingsController(options: SettingsControllerOptions) {
     },
   };
 
+  const motion = createMemo<"fade" | undefined>(() => (openedByKeyboard() ? "fade" : undefined));
+
   return {
     open,
+    motion,
     tab,
     selectedHostId,
     setSelectedHostId,
@@ -370,7 +376,8 @@ export function createSettingsController(options: SettingsControllerOptions) {
     returnFocus: () => returnFocusEl,
     restoreFocus,
     requestClose,
-    toggle: () => (open() ? requestClose() : openSettings()),
+    toggle: (byKeyboard = false) =>
+      open() ? requestClose() : openSettings(null, null, undefined, byKeyboard),
     client: activeClient,
     connected: activeConnected,
     primaryClient,
