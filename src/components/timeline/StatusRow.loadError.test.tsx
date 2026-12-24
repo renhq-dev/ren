@@ -1,0 +1,90 @@
+import { createSignal, ErrorBoundary } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WaitingActivity } from "../../lib/threads/activeWork";
+import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
+import { stubMatchMedia } from "../../test/domStubs";
+import { TurnStatusRow } from "./StatusRow";
+
+vi.mock("./WaitingMenu", () => {
+  throw new Error("chunk failed");
+});
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  stubMatchMedia();
+  host = document.createElement("div");
+  document.body.append(host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+describe("TurnStatusRow lazy WaitingMenu failure", () => {
+  it("contains a rejected WaitingMenu chunk, resets expanded state, and lets single-thread clicks peek", async () => {
+    const activity = {
+      subagents: () => [],
+      waitingPeers: () => [],
+      harnessSubagents: () => [],
+      bgItems: () => [],
+      stopError: () => null,
+    } as unknown as ThreadActivityStore;
+
+    const [waiting, setWaiting] = createSignal<WaitingActivity>({
+      label: "Waiting on 2 items",
+      startedAtMs: null,
+      target: { kind: "menu" },
+      targets: { threadIds: ["t1", "t2"], harnessSubagentIds: [], bgItemIds: [] },
+    });
+    const peek = vi.fn();
+
+    dispose = render(
+      () => (
+        <ErrorBoundary fallback={<div data-outer-crash="" />}>
+          <div data-status-shell="">
+            <TurnStatusRow
+              label="Working"
+              startedAtMs={Date.now() - 5_000}
+              waiting={waiting()}
+              waitingActions={{
+                activity,
+                threadId: "p",
+                peek,
+                openSubagent: () => {},
+              }}
+            />
+          </div>
+        </ErrorBoundary>
+      ),
+      host,
+    );
+
+    const trigger = host.querySelector<HTMLElement>('[role="button"]')!;
+    expect(trigger).not.toBeNull();
+    trigger.click();
+
+    await vi.waitFor(() => {
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    expect(host.querySelector("[data-outer-crash]")).toBeNull();
+    expect(host.querySelector("[data-working-status]")).not.toBeNull();
+    expect(host.textContent).toContain("Waiting on 2 items");
+
+    setWaiting({
+      label: "Waiting on worker",
+      startedAtMs: null,
+      target: { kind: "thread", threadId: "t1", name: "worker" },
+      targets: { threadIds: ["t1"], harnessSubagentIds: [], bgItemIds: [] },
+    });
+
+    trigger.click();
+    expect(peek).toHaveBeenCalledWith("t1");
+  });
+});

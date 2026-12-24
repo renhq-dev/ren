@@ -204,13 +204,22 @@ export default function App() {
   const primaryHostId = createMemo(() => daemon.hostPool.primaryHost()?.serverId ?? null);
   const [prWatch, setPrWatch] = createSignal<PrWatchStore | null>(null);
   const prWatchOwner = getOwner();
+  let prWatchDisposed = false;
+  onCleanup(() => {
+    prWatchDisposed = true;
+  });
   onMount(() => {
     void Promise.all([
       import("./lib/prWatch/prWatchStore"),
       import("./components/rightSidebar/PrWatchBackgroundRows"),
-    ]).then(([{ createAppPrWatchStore }]) =>
-      runWithOwner(prWatchOwner, () => setPrWatch(createAppPrWatchStore(daemon, primaryHostId))),
-    );
+    ])
+      .then(([{ createAppPrWatchStore }]) => {
+        if (!prWatchDisposed)
+          runWithOwner(prWatchOwner, () =>
+            setPrWatch(createAppPrWatchStore(daemon, primaryHostId)),
+          );
+      })
+      .catch(() => {});
   });
   let stageSwitch: StageSwitch | null = null;
   const newThread = createNewThreadStore({

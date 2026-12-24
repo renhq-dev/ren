@@ -2,6 +2,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  ErrorBoundary,
   lazy,
   on,
   Show,
@@ -182,7 +183,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
     ),
   );
   createEffect(() => {
-    if (waitingTarget()?.kind === "menu") void loadWaitingMenu();
+    if (waitingTarget()?.kind === "menu") void loadWaitingMenu().catch(() => {});
   });
 
   const openWaiting = (e?: MouseEvent) => {
@@ -236,17 +237,25 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
 
       <Show when={menuUsed() && actions() && waitingTargets()}>
         {(menuTargets) => (
-          <Suspense>
-            <WaitingMenu
-              open={menuOpen()}
-              anchor={() => triggerEl}
-              targets={menuTargets()}
-              activity={actions()!.activity}
-              threadId={actions()!.threadId}
-              onOpenSubagent={(id, el) => actions()?.openSubagent(id, el)}
-              onClose={() => setMenuOpen(false)}
-            />
-          </Suspense>
+          <ErrorBoundary
+            fallback={() => {
+              setMenuOpen(false);
+              setMenuUsed(false);
+              return null;
+            }}
+          >
+            <Suspense>
+              <WaitingMenu
+                open={menuOpen()}
+                anchor={() => triggerEl}
+                targets={menuTargets()}
+                activity={actions()!.activity}
+                threadId={actions()!.threadId}
+                onOpenSubagent={(id, el) => actions()?.openSubagent(id, el)}
+                onClose={() => setMenuOpen(false)}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
       </Show>
     </div>

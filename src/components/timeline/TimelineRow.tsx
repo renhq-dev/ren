@@ -2,6 +2,7 @@ import {
   createComputed,
   createEffect,
   createMemo,
+  ErrorBoundary,
   For,
   lazy,
   Match,
@@ -110,6 +111,8 @@ type MessageMenuBuilder = (
   rewind?: () => void,
 ) => readonly ContextMenuItem[];
 
+const userImageKey = (entry: { key: string }) => entry.key;
+
 function UserMessageRow(props: {
   row: TimelineRowProps;
   fork: ReturnType<typeof createForkRun>;
@@ -117,7 +120,18 @@ function UserMessageRow(props: {
   messageMenu: MessageMenuBuilder;
 }) {
   const item = () => props.row.item;
-  const hasImages = () => (item().images?.length ?? 0) > 0;
+  const images = createMemo(() => {
+    const list = item().images;
+    if (!list?.length) return [];
+    const seen = new Map<string, number>();
+    return list.map((img) => {
+      const base = img.path || img.id;
+      const count = seen.get(base) ?? 0;
+      seen.set(base, count + 1);
+      return { key: count === 0 ? base : `${base}\0${count}`, img };
+    });
+  });
+  const hasImages = () => images().length > 0;
   const videos = createMemo(() =>
     (item().files ?? []).filter((file) => {
       const src = userVideoSrc(file);
@@ -169,17 +183,21 @@ function UserMessageRow(props: {
         >
           <Show when={hasImages()}>
             <div class={styles.userImages}>
-              <For each={item().images ?? []}>
-                {(img) => (
-                  <UserImage
-                    path={img.path}
-                    alt={img.fileName || "Attached image"}
-                    hostId={props.row.hostId}
-                    readFile={props.row.client?.readFile ?? null}
-                    connected={props.row.connected}
-                  />
-                )}
-              </For>
+              <Keyed each={images()} by={userImageKey}>
+                {(entry) => {
+                  const img = () => entry().img;
+                  const alt = () => img().fileName || "Attached image";
+                  return (
+                    <UserImage
+                      path={img().path}
+                      alt={alt()}
+                      hostId={props.row.hostId}
+                      readFile={props.row.client?.readFile ?? null}
+                      connected={props.row.connected}
+                    />
+                  );
+                }}
+              </Keyed>
             </div>
           </Show>
           <Keyed each={videos()} by={userFileKey}>
@@ -444,16 +462,18 @@ export function TimelineRow(props: TimelineRowProps) {
   return (
     <Switch fallback={<ErrorBox text={item().text} />}>
       <Match when={isPrWakeMessage(item())}>
-        <Suspense>
-          <PrTimelineRow
-            item={item()}
-            hostId={props.hostId}
-            isTurnStart={props.isTurnStart}
-            searchActive={props.searchActive}
-            arrival={props.arrival}
-            holdPosition={props.holdPosition}
-          />
-        </Suspense>
+        <ErrorBoundary fallback={null}>
+          <Suspense>
+            <PrTimelineRow
+              item={item()}
+              hostId={props.hostId}
+              isTurnStart={props.isTurnStart}
+              searchActive={props.searchActive}
+              arrival={props.arrival}
+              holdPosition={props.holdPosition}
+            />
+          </Suspense>
+        </ErrorBoundary>
       </Match>
       <Match when={item().type === "user_message"}>
         <UserMessageRow row={props} fork={fork} forkAction={forkAction} messageMenu={messageMenu} />

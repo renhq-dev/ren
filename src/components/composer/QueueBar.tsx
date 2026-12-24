@@ -3,6 +3,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  ErrorBoundary,
   lazy,
   on,
   onCleanup,
@@ -644,12 +645,14 @@ export function QueueBar(props: QueueBarProps) {
                           )}
                         </Show>
                         <Show when={prWake()}>
-                          <Suspense>
-                            <QueuedPrWake
-                              messageId={item().id}
-                              hostId={hostIdFromKey(props.threadId)}
-                            />
-                          </Suspense>
+                          <ErrorBoundary fallback={null}>
+                            <Suspense>
+                              <QueuedPrWake
+                                messageId={item().id}
+                                hostId={hostIdFromKey(props.threadId)}
+                              />
+                            </Suspense>
+                          </ErrorBoundary>
                         </Show>
                         <Show when={!threadMessage() && switchTarget()}>
                           {(target) => (

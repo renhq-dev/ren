@@ -1,0 +1,61 @@
+import { ErrorBoundary } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toTimelineItem } from "../../lib/timeline/timeline";
+import { TimelineRow } from "./TimelineRow";
+
+vi.mock("./PrWatchRows", () => {
+  throw new Error("chunk failed");
+});
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  host?.remove();
+});
+
+describe("TimelineRow lazy PrTimelineRow failure", () => {
+  it("contains a rejected lazy import without crashing surrounding timeline rows", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+
+    const wakeItem = toTimelineItem(
+      {
+        type: "user_message",
+        text: "PR watch pw_a:\n- acme/app#12: check lint failed",
+        messageId: "pr-watch:pw_a:1",
+      },
+      "wake-1",
+    );
+    const siblingItem = toTimelineItem(
+      {
+        type: "user_message",
+        text: "Still intact",
+        messageId: "u1",
+      },
+      "user-1",
+    );
+
+    dispose = render(
+      () => (
+        <ErrorBoundary fallback={<div data-outer-crash="" />}>
+          <div data-timeline-root="">
+            <TimelineRow item={wakeItem} />
+            <TimelineRow item={siblingItem} />
+          </div>
+        </ErrorBoundary>
+      ),
+      host,
+    );
+
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(host.querySelector("[data-outer-crash]")).toBeNull();
+    expect(host.querySelector("[data-timeline-root]")?.textContent).toContain("Still intact");
+    expect(host.querySelector('[data-timeline-key="wake-1"]')).toBeNull();
+  });
+});
