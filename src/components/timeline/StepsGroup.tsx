@@ -669,7 +669,7 @@ export function StepsGroup(props: StepsGroupProps) {
                 onToggle={() => props.onToggle()}
               />
 
-              <Disclosure open={open()}>
+              <Disclosure open={open()} class={styles.listDisclosure}>
                 <StepsList
                   items={props.items}
                   imagesByCall={imagesByCall}

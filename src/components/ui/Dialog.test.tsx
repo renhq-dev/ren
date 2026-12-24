@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHEEN_PROXIMITY_PX, SHEEN_QUERIES } from "../../lib/motion/glassSheen";
+import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { onTooltipDismiss } from "../../lib/interaction/tooltip";
 import { Dialog } from "./Dialog";
 import overlay from "./Overlay.module.css";
@@ -210,6 +211,64 @@ describe("Dialog contract", () => {
     } finally {
       stopTip();
       Element.prototype.animate = orig;
+    }
+  });
+
+  it("drops data-catchable and unmounts on the short fade budget for reduced-motion sheet dismissal while keeping normal-motion sheets catchable", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      stubMatchMedia((q) => q.includes("prefers-reduced-motion"));
+      const [reducedOpen, setReducedOpen] = createSignal(true);
+      dispose = render(
+        () => (
+          <Dialog
+            when={reducedOpen()}
+            sheet
+            aria-label="Reduced sheet"
+            onClose={() => setReducedOpen(false)}
+          >
+            {() => <button type="button">Done</button>}
+          </Dialog>
+        ),
+        container,
+      );
+      frames.flush();
+      frames.flush();
+      const reducedPanel = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(reducedPanel.getAttribute("data-state")).toBe("open");
+      setReducedOpen(false);
+      expect(reducedPanel.getAttribute("data-exiting")).toBe("true");
+      expect(reducedPanel.hasAttribute("data-catchable")).toBe(false);
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS - 1);
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+      vi.advanceTimersByTime(1);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      dispose();
+      dispose = null;
+
+      stubMatchMedia((q) => q === SHEEN_QUERIES.hover);
+      const [normalOpen, setNormalOpen] = createSignal(true);
+      dispose = render(
+        () => (
+          <Dialog
+            when={normalOpen()}
+            sheet
+            aria-label="Normal sheet"
+            onClose={() => setNormalOpen(false)}
+          >
+            {() => <button type="button">Done</button>}
+          </Dialog>
+        ),
+        container,
+      );
+      frames.flush();
+      frames.flush();
+      const normalPanel = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      setNormalOpen(false);
+      expect(normalPanel.getAttribute("data-exiting")).toBe("true");
+      expect(normalPanel.getAttribute("data-catchable")).toBe("true");
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

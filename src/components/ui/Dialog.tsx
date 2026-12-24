@@ -393,6 +393,9 @@ export function Dialog<T>(props: DialogProps<T>) {
   };
   const sheetClass = () =>
     `${styles.sheet} ${local.expandForKeyboard ? styles.expandForKeyboard : ""}`;
+  const sheetCatchable = () =>
+    dismissal.isActive() ||
+    (local.sheet && presence.exiting() && activeExit() !== "promote" && !prefersReducedMotion());
 
   return (
     <Show when={presence.mounted()}>
@@ -438,10 +441,9 @@ export function Dialog<T>(props: DialogProps<T>) {
             class={`${styles.panel} ${local.sheet ? sheetClass() : styles.modal} ${surfaceClass()} ${local.class ?? ""}`}
             data-state={state()}
             data-exit={exitAttr()}
+            data-exiting={presence.exiting() ? "true" : undefined}
             data-motion={local.sheet ? undefined : local.motion}
-            data-catchable={
-              dismissal.isActive() || (local.sheet && presence.exiting()) ? "true" : undefined
-            }
+            data-catchable={sheetCatchable() ? "true" : undefined}
             tabIndex={-1}
             role="dialog"
             aria-modal="true"

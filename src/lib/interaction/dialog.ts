@@ -12,7 +12,12 @@ import {
 } from "solid-js";
 import { isCoarsePointer } from "../composer/composerKeys";
 import { bindOverlay, canTakeFocus, popoverOpener, type OverlayCloseReason } from "./overlay";
-import { MODAL_EXIT_MS, PROMOTE_EXIT_MS, SHEET_EXIT_MS } from "../motion/presence";
+import {
+  MODAL_EXIT_MS,
+  PRESENCE_EXIT_MS,
+  PROMOTE_EXIT_MS,
+  SHEET_EXIT_MS,
+} from "../motion/presence";
 import { prefersReducedMotion } from "../motion/spring";
 import { isEditableElement } from "../platform/viewport";
 
@@ -28,7 +33,12 @@ export function resolveDialogExitMs(options: {
   if (options.exitVariant === "promote") {
     return prefersReducedMotion() ? 0 : (options.exitMs ?? PROMOTE_EXIT_MS);
   }
-  return options.exitMs ?? (options.sheet ? SHEET_EXIT_MS : MODAL_EXIT_MS);
+  const defaultExitMs = options.sheet
+    ? prefersReducedMotion()
+      ? PRESENCE_EXIT_MS
+      : SHEET_EXIT_MS
+    : MODAL_EXIT_MS;
+  return options.exitMs ?? defaultExitMs;
 }
 
 export function createExitVariant(

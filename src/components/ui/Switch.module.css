@@ -80,4 +80,39 @@
       transition: background var(--dur-press) var(--ease-out);
     }
   }
+
+  @media (forced-colors: active) {
+    .switch {
+      border: 1px solid ButtonText;
+    }
+
+    .thumb {
+      forced-color-adjust: none;
+      background: Canvas;
+      border: 2px solid ButtonText;
+    }
+
+    .switch[aria-checked="true"] {
+      border-color: Highlight;
+    }
+
+    .switch[aria-checked="true"] .thumb {
+      background: Highlight;
+      border-color: Highlight;
+    }
+
+    .switch:is(:disabled, [aria-disabled="true"]) {
+      border-color: GrayText;
+    }
+
+    .switch:is(:disabled, [aria-disabled="true"]) .thumb {
+      background: Canvas;
+      border-color: GrayText;
+    }
+
+    .switch[aria-checked="true"]:is(:disabled, [aria-disabled="true"]) .thumb {
+      background: GrayText;
+      border-color: GrayText;
+    }
+  }
 }

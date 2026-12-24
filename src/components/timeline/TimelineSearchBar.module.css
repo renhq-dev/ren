@@ -26,7 +26,6 @@
 }
 
 .actions {
-  --icon-hit-w: 30px;
   display: flex;
   align-items: center;
   flex-shrink: 0;
@@ -34,7 +33,25 @@
 }
 
 @media (max-width: 767px) {
+  .bar {
+    gap: var(--gap-inline);
+    padding-left: var(--space-3);
+  }
+
+  .status {
+    min-width: 0;
+  }
+
   .actions {
-    gap: var(--space-1);
+    gap: var(--space-3);
+  }
+
+  .iconBtn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .retryBtn {
+    height: 32px;
   }
 }

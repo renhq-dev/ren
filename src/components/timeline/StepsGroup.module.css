@@ -427,6 +427,10 @@
     inset: -12px -4px;
   }
 
+  .listDisclosure {
+    margin-top: var(--space-3);
+  }
+
   .list {
     position: relative;
     padding-bottom: 0;

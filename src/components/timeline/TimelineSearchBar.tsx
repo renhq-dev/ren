@@ -96,6 +96,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
       >
         <SearchField
           variant="bar"
+          class={styles.bar}
           state={bar.entered() ? "open" : "closed"}
           animated={bar.animated()}
           inputRef={(el) => {
@@ -130,6 +131,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                     icon
                     size="xs"
                     variant="ghost"
+                    class={styles.iconBtn}
                     disabled={!canStep()}
                     onClick={() => search.step(-1)}
                     aria-label="Previous match"
@@ -141,6 +143,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                     icon
                     size="xs"
                     variant="ghost"
+                    class={styles.iconBtn}
                     disabled={!canStep()}
                     onClick={() => search.step(1)}
                     aria-label="Next match"
@@ -151,7 +154,12 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                 </>
               }
             >
-              <Button size="xs" variant="ghost" onClick={() => search.retry()}>
+              <Button
+                size="xs"
+                variant="ghost"
+                class={styles.retryBtn}
+                onClick={() => search.retry()}
+              >
                 Retry
               </Button>
             </Show>
@@ -159,6 +167,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
               icon
               size="xs"
               variant="ghost"
+              class={styles.iconBtn}
               onClick={() => close("escape")}
               aria-label="Close search"
               data-tooltip="Close"

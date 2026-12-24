@@ -22,7 +22,13 @@ import {
 import { stubFrames } from "../../test/domStubs";
 import { pickLocationSurface } from "../locations/locationSurface";
 import { bindOverlay, isModalOpen, wrapFocus } from "./overlay";
-import { createPresence, MODAL_EXIT_MS, PROMOTE_EXIT_MS, SHEET_EXIT_MS } from "../motion/presence";
+import {
+  createPresence,
+  MODAL_EXIT_MS,
+  PRESENCE_EXIT_MS,
+  PROMOTE_EXIT_MS,
+  SHEET_EXIT_MS,
+} from "../motion/presence";
 
 let active: FakeElement;
 class FakeElement {
@@ -518,7 +524,11 @@ describe("lifecycle helpers", () => {
       resolveDialogExitMs({ sheet: false, exitVariant: "promote" }),
     ]).toEqual([MODAL_EXIT_MS, SHEET_EXIT_MS, PROMOTE_EXIT_MS]);
     reducedMotion = true;
-    expect(resolveDialogExitMs({ sheet: true, exitVariant: "promote" })).toBe(0);
+    expect([
+      resolveDialogExitMs({ sheet: true }),
+      resolveDialogExitMs({ sheet: true, exitVariant: "promote" }),
+      resolveDialogExitMs({ sheet: true, exitMs: 0 }),
+    ]).toEqual([PRESENCE_EXIT_MS, 0, 0]);
     reducedMotion = false;
 
     const [open, setOpen] = createSignal(true);

@@ -137,6 +137,11 @@
   box-shadow: var(--glass-bevel-bar-focus);
 }
 
+.card:not(.cardDisabled):has(.inputField:focus-visible) {
+  outline: var(--focus-region-outline);
+  outline-offset: -2px;
+}
+
 .card[data-dictation],
 .card[data-dictation]:focus-within {
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border-default));

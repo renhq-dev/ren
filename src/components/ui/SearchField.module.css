@@ -127,6 +127,13 @@
     border-color: var(--glass-border-focus);
   }
 
+  .inline:has(> .input:focus-visible),
+  .strip:has(> .input:focus-visible),
+  .bar[data-state="open"]:has(> .barContent > .input:focus-visible) {
+    outline: var(--focus-region-outline);
+    outline-offset: -2px;
+  }
+
   .icon {
     flex-shrink: 0;
     color: var(--text-muted);
