@@ -10,6 +10,8 @@ export function createAppOverlayStore() {
   const [filePreview, setFilePreview] = createSignal<FilePreviewTarget | null>(null);
   let filePreviewReturnFocusEl: HTMLElement | null = null;
   const [visualDialog, setVisualDialog] = createSignal<VisualDialogTarget | null>(null);
+  const [whatsNewOpen, setWhatsNewOpen] = createSignal(false);
+  let whatsNewReturnFocusEl: HTMLElement | null = null;
   const [quickSwitcherOpen, setQuickSwitcherOpen] = createSignal(false);
   const [splashMounted, setSplashMounted] = createSignal(true);
 
@@ -29,6 +31,13 @@ export function createAppOverlayStore() {
     visualDialog,
     openVisualDialog: (target: VisualDialogTarget) => setVisualDialog(target),
     closeVisualDialog: () => setVisualDialog(null),
+    whatsNewOpen,
+    openWhatsNew: (returnFocusEl: HTMLElement | null = null) => {
+      whatsNewReturnFocusEl = returnFocusEl;
+      setWhatsNewOpen(true);
+    },
+    whatsNewReturnFocus: () => whatsNewReturnFocusEl,
+    closeWhatsNew: () => setWhatsNewOpen(false),
     quickSwitcherOpen,
     setQuickSwitcherOpen,
     splashMounted,

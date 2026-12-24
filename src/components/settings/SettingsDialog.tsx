@@ -125,6 +125,7 @@ interface SettingsDialogProps extends AdminSettingsProps {
   primaryConnected: boolean;
   appUpdates: AppUpdatesStore;
   onShowUpdateInSidebar: () => void;
+  onOpenWhatsNew?: () => void;
   onClick?: (e: MouseEvent) => void;
 }
 
@@ -313,17 +314,23 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
   const dialogOpen = createMemo(() => props.open);
   const onShowUpdateInSidebar = createMemo(() => props.onShowUpdateInSidebar);
-  const showUpdateInSidebar = () => {
+  const onOpenWhatsNew = createMemo(() => props.onOpenWhatsNew);
+  const isDialogInteractive = () => {
     const panelEl = panel();
-    if (
-      !dialogOpen() ||
-      !panelEl ||
-      panelEl.dataset.catchable === "true" ||
-      contentEl?.closest("[inert]")
-    ) {
-      return;
-    }
+    return Boolean(
+      dialogOpen() &&
+      panelEl &&
+      panelEl.dataset.catchable !== "true" &&
+      !contentEl?.closest("[inert]"),
+    );
+  };
+  const showUpdateInSidebar = () => {
+    if (!isDialogInteractive()) return;
     onShowUpdateInSidebar()();
+  };
+  const openWhatsNew = () => {
+    if (!isDialogInteractive()) return;
+    onOpenWhatsNew()?.();
   };
 
   const navRow = (tab: SettingsView) =>
@@ -579,6 +586,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                             <AboutView
                               appUpdates={props.appUpdates}
                               onShowUpdateInSidebar={showUpdateInSidebar}
+                              onOpenWhatsNew={openWhatsNew}
                             />
                           </Match>
                         </Switch>

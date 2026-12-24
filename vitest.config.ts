@@ -1,10 +1,20 @@
+import fs from "node:fs";
 import path from "node:path";
 import type { Plugin } from "vite";
 import solid from "vite-plugin-solid";
 import { defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
+import { parseCurrentReleaseNotes } from "./src/lib/platform/changelog.ts";
 
 const SRC = path.join(import.meta.dirname, "src") + path.sep;
+const WHATS_NEW = (() => {
+  try {
+    const markdown = fs.readFileSync(path.join(import.meta.dirname, "CHANGELOG.md"), "utf8");
+    return parseCurrentReleaseNotes(markdown, pkg.version);
+  } catch {
+    return null;
+  }
+})();
 
 function registerLazyImports(): Plugin {
   return {
@@ -35,6 +45,7 @@ export default defineConfig({
       minNativeApi: 1,
       appVersion: pkg.version,
     }),
+    __REN_WHATS_NEW__: JSON.stringify(WHATS_NEW),
   },
   test: {
     execArgv: ["--no-experimental-webstorage"],

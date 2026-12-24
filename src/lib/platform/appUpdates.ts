@@ -110,7 +110,12 @@ export type SidebarUpdateActionKind =
   | "open-testflight"
   | "relaunch-app"
   | "install-native-update"
-  | "open-releases";
+  | "open-releases"
+  | "open-changelog";
+
+type SidebarUpdateSecondaryAction =
+  | { kind: "open-releases"; label: string }
+  | { kind: "open-changelog"; label: string; version: string | null };
 
 export interface SidebarUpdateSpec {
   tone: "accent" | "warn";
@@ -122,7 +127,7 @@ export interface SidebarUpdateSpec {
     label: string;
     variant: "primary" | "secondary";
   };
-  secondaryAction: { kind: "open-releases"; label: string } | null;
+  secondaryAction: SidebarUpdateSecondaryAction | null;
 }
 
 export function sidebarUpdateSpec(
@@ -153,7 +158,7 @@ export function sidebarUpdateSpec(
         : "ren client downloaded. Threads keep running.",
       command: null,
       action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
-      secondaryAction: null,
+      secondaryAction: { kind: "open-changelog", label: "What's new", version },
     };
   }
   if (notice === "update-ready") {
@@ -165,7 +170,7 @@ export function sidebarUpdateSpec(
         : "Reload to finish.",
       command: null,
       action: { kind: "reload", label: "Reload", variant: "primary" },
-      secondaryAction: null,
+      secondaryAction: { kind: "open-changelog", label: "What's new", version: hostVersion },
     };
   }
   if (notice === "native-update-required") {
@@ -219,7 +224,7 @@ export function sidebarUpdateSpec(
         detail: "Update in TestFlight to match ren server.",
         command: null,
         action: { kind: "open-testflight", label: "Open TestFlight", variant: "primary" },
-        secondaryAction: null,
+        secondaryAction: { kind: "open-changelog", label: "What's new", version: available },
       };
     }
     return {
@@ -230,7 +235,7 @@ export function sidebarUpdateSpec(
         : "Quit and reopen ren to update.",
       command: null,
       action: { kind: "open-releases", label: "Releases ↗", variant: "primary" },
-      secondaryAction: null,
+      secondaryAction: { kind: "open-changelog", label: "What's new", version: available },
     };
   }
   const latest = options.latestVersion?.trim() || null;
@@ -241,7 +246,7 @@ export function sidebarUpdateSpec(
       detail: `Run ${UPDATE_COMMAND} on ${hostName ?? "your host"}, then check again.`,
       command: null,
       action: { kind: "check-again", label: "Check again", variant: "secondary" },
-      secondaryAction: null,
+      secondaryAction: { kind: "open-changelog", label: "What's new", version: latest },
     };
   }
   return {
@@ -250,7 +255,7 @@ export function sidebarUpdateSpec(
     detail: null,
     command: UPDATE_COMMAND,
     action: { kind: "copy-command", label: "Copy command", variant: "primary" },
-    secondaryAction: null,
+    secondaryAction: { kind: "open-changelog", label: "What's new", version: latest },
   };
 }
 

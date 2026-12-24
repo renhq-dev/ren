@@ -1,0 +1,375 @@
+import { dateFormat } from "../dateFormat.ts";
+import { browserStorage, readStoredItem, writeStoredItem } from "./browserStorage.ts";
+import { isNewerVersion, readReleaseVersion } from "./releaseCheck.ts";
+
+export const CHANGELOG_URL = "https://renhq.dev/changelog";
+export const WHATS_NEW_SEEN_VERSION_KEY = "ren.whatsNewSeenVersion.v1";
+
+export type ChangelogInlineNode =
+  | { kind: "text"; text: string }
+  | { kind: "code"; text: string }
+  | { kind: "strong"; children: ChangelogInlineNode[] }
+  | { kind: "link"; href: string; children: ChangelogInlineNode[] };
+
+interface ChangelogGroup {
+  heading: string;
+  items: string[];
+}
+
+export interface CurrentReleaseNotes {
+  version: string;
+  date: string | null;
+  intro: string | null;
+  groups: ChangelogGroup[];
+}
+
+const SECTION_HEADING_RE = /^## \[([^\]]+)\](?:[ \t]+-[ \t]+([^\n]+?))?[ \t]*$/gm;
+const SECTION_END_RE = /\n(?:## \[|\[[^\]]+\]:[ \t]+\S)/;
+const SUBHEADING_RE = /^###[ \t]+(.+?)[ \t]*$/;
+const LIST_ITEM_RE = /^[ \t]*[-*][ \t]+(.*)$/;
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function normalizeVersion(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  return readReleaseVersion(raw.trim().replace(/^v/i, ""));
+}
+
+export function changelogUrlForVersion(version: string | null | undefined): string {
+  const clean = normalizeVersion(version);
+  return clean ? `${CHANGELOG_URL}#v${clean}` : CHANGELOG_URL;
+}
+
+export function formatReleaseDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const match = ISO_DATE_RE.exec(iso.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return dateFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+function parseSectionBody(body: string): { intro: string | null; groups: ChangelogGroup[] } {
+  const lines = body.split("\n");
+  const introParagraphs: string[] = [];
+  let currentParagraph: string[] = [];
+  const groups: ChangelogGroup[] = [];
+  let currentGroup: ChangelogGroup | null = null;
+  let inListItem = false;
+
+  const flushParagraph = () => {
+    if (currentParagraph.length > 0) {
+      introParagraphs.push(currentParagraph.join(" "));
+      currentParagraph = [];
+    }
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushParagraph();
+      inListItem = false;
+      continue;
+    }
+
+    const sub = SUBHEADING_RE.exec(trimmed);
+    if (sub) {
+      flushParagraph();
+      inListItem = false;
+      currentGroup = { heading: sub[1].trim(), items: [] };
+      groups.push(currentGroup);
+      continue;
+    }
+
+    if (!currentGroup) {
+      currentParagraph.push(trimmed);
+      continue;
+    }
+
+    const item = LIST_ITEM_RE.exec(rawLine);
+    if (item) {
+      currentGroup.items.push(item[1].trim());
+      inListItem = true;
+      continue;
+    }
+
+    if (inListItem && currentGroup.items.length > 0) {
+      const last = currentGroup.items.length - 1;
+      currentGroup.items[last] = `${currentGroup.items[last]} ${trimmed}`;
+    }
+  }
+
+  flushParagraph();
+  const nonEmptyGroups = groups.filter((group) => group.items.length > 0);
+  const intro = introParagraphs.length > 0 ? introParagraphs.join("\n\n") : null;
+  return { intro, groups: nonEmptyGroups };
+}
+
+export function parseCurrentReleaseNotes(
+  markdown: string,
+  currentVersion: string,
+): CurrentReleaseNotes | null {
+  const normalized = markdown.replace(/\r\n?/g, "\n");
+  const sections: CurrentReleaseNotes[] = [];
+  SECTION_HEADING_RE.lastIndex = 0;
+
+  let match: RegExpExecArray | null;
+  while ((match = SECTION_HEADING_RE.exec(normalized)) !== null) {
+    const version = normalizeVersion(match[1]);
+    if (!version) continue;
+    const date = match[2]?.trim() || null;
+    const start = match.index + match[0].length;
+    const rest = normalized.slice(start);
+    const nextEnd = rest.search(SECTION_END_RE);
+    const body = (nextEnd === -1 ? rest : rest.slice(0, nextEnd)).trim();
+    if (!body) continue;
+    const { intro, groups } = parseSectionBody(body);
+    if (!intro && groups.length === 0) continue;
+    sections.push({ version, date, intro, groups });
+  }
+
+  if (sections.length === 0) return null;
+  const target = normalizeVersion(currentVersion);
+  if (target) {
+    const exact = sections.find((section) => section.version === target);
+    if (exact) return exact;
+  }
+  return sections[0];
+}
+
+function safeExternalHref(raw: string): string | null {
+  const trimmed = raw
+    .trim()
+    .replace(/^<(.+)>$/, "$1")
+    .trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+function findClosingTicks(input: string, from: number, count: number): number {
+  let i = from;
+  while (i < input.length) {
+    if (input[i] === "`") {
+      let run = 0;
+      while (i + run < input.length && input[i + run] === "`") run++;
+      if (run === count) return i;
+      i += run;
+    } else {
+      i++;
+    }
+  }
+  return -1;
+}
+
+function findClosingStrong(input: string, from: number): number {
+  let i = from;
+  while (i < input.length) {
+    if (input[i] === "`") {
+      let run = 0;
+      while (i + run < input.length && input[i + run] === "`") run++;
+      const close = findClosingTicks(input, i + run, run);
+      i = close === -1 ? i + run : close + run;
+      continue;
+    }
+    if (input[i] === "*" && input[i + 1] === "*") {
+      return i;
+    }
+    i++;
+  }
+  return -1;
+}
+
+function findLinkEnd(input: string, from: number): { labelEnd: number; urlEnd: number } | null {
+  let i = from;
+  let brackets = 1;
+  while (i < input.length && brackets > 0) {
+    if (input[i] === "`") {
+      let run = 0;
+      while (i + run < input.length && input[i + run] === "`") run++;
+      const close = findClosingTicks(input, i + run, run);
+      i = close === -1 ? i + run : close + run;
+      continue;
+    }
+    if (input[i] === "[") brackets++;
+    else if (input[i] === "]") brackets--;
+    i++;
+  }
+  if (brackets !== 0 || input[i] !== "(") return null;
+  const labelEnd = i - 1;
+  let j = i + 1;
+  let parens = 1;
+  while (j < input.length && parens > 0) {
+    if (input[j] === "(") parens++;
+    else if (input[j] === ")") parens--;
+    j++;
+  }
+  if (parens !== 0) return null;
+  return { labelEnd, urlEnd: j - 1 };
+}
+
+function pushText(nodes: ChangelogInlineNode[], text: string): void {
+  if (!text) return;
+  const last = nodes[nodes.length - 1];
+  if (last?.kind === "text") {
+    last.text += text;
+  } else {
+    nodes.push({ kind: "text", text });
+  }
+}
+
+export function tokenizeInlineMarkdown(input: string, allowLinks = true): ChangelogInlineNode[] {
+  const nodes: ChangelogInlineNode[] = [];
+  let i = 0;
+
+  while (i < input.length) {
+    if (input[i] === "`") {
+      let run = 0;
+      while (i + run < input.length && input[i + run] === "`") run++;
+      const close = findClosingTicks(input, i + run, run);
+      if (close !== -1) {
+        let content = input.slice(i + run, close);
+        if (
+          content.length >= 2 &&
+          content.startsWith(" ") &&
+          content.endsWith(" ") &&
+          content.trim().length > 0
+        ) {
+          content = content.slice(1, -1);
+        }
+        nodes.push({ kind: "code", text: content });
+        i = close + run;
+        continue;
+      }
+      pushText(nodes, input.slice(i, i + run));
+      i += run;
+      continue;
+    }
+
+    if (input[i] === "*" && input[i + 1] === "*") {
+      const close = findClosingStrong(input, i + 2);
+      if (close > i + 2) {
+        nodes.push({
+          kind: "strong",
+          children: tokenizeInlineMarkdown(input.slice(i + 2, close), allowLinks),
+        });
+        i = close + 2;
+        continue;
+      }
+      pushText(nodes, "**");
+      i += 2;
+      continue;
+    }
+
+    if (input[i] === "[") {
+      const link = findLinkEnd(input, i + 1);
+      if (link) {
+        const label = input.slice(i + 1, link.labelEnd);
+        const rawHref = input.slice(link.labelEnd + 2, link.urlEnd);
+        const href = allowLinks ? safeExternalHref(rawHref) : null;
+        const children = tokenizeInlineMarkdown(label, false);
+        if (href) {
+          nodes.push({ kind: "link", href, children });
+        } else {
+          for (const child of children) {
+            if (child.kind === "text") pushText(nodes, child.text);
+            else nodes.push(child);
+          }
+        }
+        i = link.urlEnd + 1;
+        continue;
+      }
+    }
+
+    pushText(nodes, input[i]);
+    i++;
+  }
+
+  return nodes;
+}
+
+function inlineNodesToPlainText(nodes: readonly ChangelogInlineNode[]): string {
+  let out = "";
+  for (const node of nodes) {
+    if (node.kind === "text" || node.kind === "code") out += node.text;
+    else out += inlineNodesToPlainText(node.children);
+  }
+  return out;
+}
+
+function clipSummary(text: string, maxLength = 100): string {
+  const compact = text.replace(/\s+/g, " ").trim();
+  if (compact.length <= maxLength) return compact;
+  const cut = compact.slice(0, maxLength - 1);
+  const space = cut.lastIndexOf(" ");
+  const base = (space > maxLength * 0.6 ? cut.slice(0, space) : cut).replace(/[,;:\s]+$/, "");
+  return `${base}…`;
+}
+
+export function summarizeReleaseNotes(notes: CurrentReleaseNotes): string {
+  const allItems = notes.groups.flatMap((group) => group.items);
+  if (allItems.length > 0) {
+    const firstNodes = tokenizeInlineMarkdown(allItems[0]);
+    const leadNode = firstNodes[0];
+    if (allItems.length > 1 && leadNode?.kind === "strong") {
+      const lead = inlineNodesToPlainText(leadNode.children)
+        .replace(/[:.]+$/, "")
+        .trim();
+      if (lead) {
+        const rest = allItems.length - 1;
+        return `${lead}, plus ${rest} more ${rest === 1 ? "change" : "changes"}.`;
+      }
+    }
+    const plain = inlineNodesToPlainText(firstNodes).trim();
+    if (plain) return clipSummary(plain);
+  }
+  if (notes.intro) {
+    const plain = inlineNodesToPlainText(tokenizeInlineMarkdown(notes.intro)).trim();
+    if (plain) return clipSummary(plain);
+  }
+  return "See what changed in this release.";
+}
+
+export function resolvePostUpdateRelease(
+  currentVersion: string,
+  notes: CurrentReleaseNotes | null,
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = browserStorage(),
+): CurrentReleaseNotes | null {
+  const cleanCurrent = normalizeVersion(currentVersion);
+  if (!cleanCurrent) return null;
+  const seen = normalizeVersion(readStoredItem(WHATS_NEW_SEEN_VERSION_KEY, storage));
+  if (!seen) {
+    writeStoredItem(WHATS_NEW_SEEN_VERSION_KEY, cleanCurrent, storage);
+    return null;
+  }
+  if (!isNewerVersion(cleanCurrent, seen)) return null;
+  if (!notes || notes.version !== cleanCurrent) return null;
+  return notes;
+}
+
+export function markWhatsNewSeen(
+  version: string,
+  storage: Pick<Storage, "setItem" | "removeItem"> | null = browserStorage(),
+): void {
+  const clean = normalizeVersion(version);
+  if (!clean) return;
+  writeStoredItem(WHATS_NEW_SEEN_VERSION_KEY, clean, storage);
+}

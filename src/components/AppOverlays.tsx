@@ -4,6 +4,7 @@ import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { ApiKeyStore } from "../lib/usage/apiKeyStore";
 import type { AppOverlayStore } from "../lib/interaction/appOverlays";
 import type { AppUpdatesStore } from "../lib/platform/appUpdates";
+import type { CurrentReleaseNotes } from "../lib/platform/changelog";
 import type { BootPhase } from "../lib/boot";
 import type { HarnessSubagentStore } from "../lib/threads/harnessSubagents";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
@@ -39,6 +40,7 @@ import { ContextMenuHost } from "./ui/ContextMenu";
 import { ImageLightbox } from "./ui/ImageLightbox";
 import { SplashScreen } from "./ui/SplashScreen";
 import { TooltipHost } from "./ui/TooltipHost";
+import { WhatsNewDialog } from "./whatsNew/WhatsNewDialog";
 
 type ThreadAttention = ReturnType<typeof createThreadAttention>;
 type DaemonStore = ReturnType<typeof createDaemonStore>;
@@ -65,8 +67,10 @@ interface AppOverlaysProps {
   apiKeys: Record<ApiKeyHarness, ApiKeyStore>;
   skillCache: SkillCache;
   appUpdates: AppUpdatesStore;
+  whatsNew: CurrentReleaseNotes | null;
   onCheckForUpdates: () => void;
   onShowUpdateInSidebar: () => void;
+  onOpenWhatsNew: (returnFocusEl: HTMLElement | null) => void;
   readyThread: Accessor<RenAgent | null>;
   selectedThread: Accessor<RenAgent | null>;
   overlays: AppOverlayStore;
@@ -223,6 +227,14 @@ export function AppOverlays(props: AppOverlaysProps) {
         isMobile={layout.isMobile()}
         onClose={overlays.closeVisualDialog}
       />
+      <WhatsNewDialog
+        open={overlays.whatsNewOpen()}
+        notes={props.whatsNew}
+        isMobile={layout.isMobile()}
+        getReturnFocusEl={overlays.whatsNewReturnFocus}
+        onClick={props.onDialogClick}
+        onClose={overlays.closeWhatsNew}
+      />
       <QuickSwitcher
         open={overlays.quickSwitcherOpen()}
         isMobile={layout.isMobile()}
@@ -336,6 +348,13 @@ export function AppOverlays(props: AppOverlaysProps) {
         onRegisterCloseGuard={settings.registerCloseGuard}
         appUpdates={props.appUpdates}
         onShowUpdateInSidebar={props.onShowUpdateInSidebar}
+        onOpenWhatsNew={() => {
+          const opener = settings.returnFocus();
+          batch(() => {
+            settings.close();
+            props.onOpenWhatsNew(opener);
+          });
+        }}
         onClick={props.onDialogClick}
         schedulesForHost={settings.schedulesForHost}
         profiles={settings.profiles}

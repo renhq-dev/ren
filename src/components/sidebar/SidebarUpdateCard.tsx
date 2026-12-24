@@ -11,6 +11,11 @@ import {
   type ManualCheckFeedback,
   type SidebarUpdateActionKind,
 } from "../../lib/platform/appUpdates";
+import {
+  changelogUrlForVersion,
+  summarizeReleaseNotes,
+  type CurrentReleaseNotes,
+} from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { Button, type ButtonVariant } from "../ui/Button";
@@ -25,6 +30,7 @@ export interface SidebarUpdateCardProps {
   notice: AppUpdateNotice | null;
   shell: NativeShell | null;
   feedback?: ManualCheckFeedback;
+  whatsNew?: CurrentReleaseNotes | null;
   latestVersion?: string | null;
   hostVersion?: string | null;
   hostLabel?: string | null;
@@ -43,6 +49,8 @@ export interface SidebarUpdateCardProps {
   onInstallNative?: () => void;
   onDismiss?: () => void;
   onDismissError?: () => void;
+  onOpenWhatsNew?: (returnFocusEl: HTMLElement | null) => void;
+  onDismissWhatsNew?: () => void;
 }
 
 interface UpdateCardModel {
@@ -61,7 +69,7 @@ interface UpdateCardModel {
     disabled?: boolean;
     pending?: boolean;
     done?: boolean;
-    onClick: () => void;
+    onClick: (el: HTMLElement | null) => void;
   };
   secondaryAction?: {
     label: string;
@@ -78,6 +86,8 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   const onInstallNative = createMemo(() => props.onInstallNative);
   const onDismiss = createMemo(() => props.onDismiss);
   const onDismissError = createMemo(() => props.onDismissError);
+  const onOpenWhatsNew = createMemo(() => props.onOpenWhatsNew);
+  const onDismissWhatsNew = createMemo(() => props.onDismissWhatsNew);
   const feedback = createMemo(() => props.feedback ?? IDLE_FEEDBACK);
 
   const view = createMemo(() => {
@@ -85,6 +95,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     if (current.kind === "checking" || current.kind === "error") return current;
     if (props.notice) return { kind: "notice" as const, notice: props.notice };
     if (current.kind === "up-to-date") return current;
+    if (props.whatsNew) return { kind: "whats-new" as const, notes: props.whatsNew };
     return null;
   });
 
@@ -135,7 +146,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     () => spec()?.action.kind === "copy-command" && copy.isCopied("command"),
   );
 
-  const runAction = (kind: SidebarUpdateActionKind) => {
+  const runAction = (kind: SidebarUpdateActionKind, version?: string | null) => {
     if (kind === "reload") onReload()?.();
     else if (kind === "copy-command") void copy.copy(UPDATE_COMMAND, "command");
     else if (kind === "check-again") onCheckAgain()?.();
@@ -143,6 +154,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     else if (kind === "relaunch-app") onRelaunch()?.();
     else if (kind === "install-native-update") onInstallNative()?.();
     else if (kind === "open-releases") openExternalUrl(RELEASES_URL);
+    else if (kind === "open-changelog") openExternalUrl(changelogUrlForVersion(version));
   };
 
   const cardModel = createMemo<UpdateCardModel | null>(() => {
@@ -163,10 +175,24 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
         },
       };
     }
+    if (current.kind === "whats-new") {
+      return {
+        tone: "success",
+        title: `Updated to v${current.notes.version}`,
+        detail: summarizeReleaseNotes(current.notes),
+        dismissLabel: "Dismiss what's new",
+        onDismiss: () => onDismissWhatsNew()?.(),
+        primaryAction: {
+          label: "What's new",
+          variant: "secondary",
+          onClick: (el) => onOpenWhatsNew()?.(el),
+        },
+      };
+    }
     const card = spec();
     if (!card) return null;
     const primaryKind = card.action.kind;
-    const secondaryKind = card.secondaryAction?.kind;
+    const secondary = card.secondaryAction;
     return {
       tone: card.tone,
       title: card.title,
@@ -184,13 +210,16 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
         done: primaryDone(),
         onClick: () => runAction(primaryKind),
       },
-      secondaryAction:
-        card.secondaryAction && secondaryKind
-          ? {
-              label: card.secondaryAction.label,
-              onClick: () => runAction(secondaryKind),
-            }
-          : undefined,
+      secondaryAction: secondary
+        ? {
+            label: secondary.label,
+            onClick: () =>
+              runAction(
+                secondary.kind,
+                secondary.kind === "open-changelog" ? secondary.version : null,
+              ),
+          }
+        : undefined,
     };
   });
 
@@ -275,7 +304,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                       disabled={card().primaryAction.disabled}
                       pending={card().primaryAction.pending}
                       done={card().primaryAction.done}
-                      onClick={() => card().primaryAction.onClick()}
+                      onClick={(e) => card().primaryAction.onClick(e.currentTarget)}
                     >
                       {card().primaryAction.label}
                     </Button>

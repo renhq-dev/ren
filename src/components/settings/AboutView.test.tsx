@@ -8,6 +8,7 @@ import {
   type AppUpdatesStore,
 } from "../../lib/platform/appUpdates";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
+import { CHANGELOG_URL, type CurrentReleaseNotes } from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import type { ReleaseCheck } from "../../lib/platform/releaseCheck";
 import AboutView from "./AboutView";
@@ -69,6 +70,7 @@ function mountAbout(
     release?: (force: boolean) => Promise<ReleaseCheck>;
     checkNativeUpdate?: () => Promise<NativeUpdateStatus | null>;
     store?: AppUpdatesStore;
+    whatsNew?: CurrentReleaseNotes | null;
   } = {},
 ) {
   const current = opts.current ?? CURRENT;
@@ -83,9 +85,17 @@ function mountAbout(
       checkNativeUpdate: opts.checkNativeUpdate,
     });
   const onShowUpdateInSidebar = vi.fn();
+  const onOpenWhatsNew = vi.fn();
   dispose?.();
   dispose = render(
-    () => <AboutView appUpdates={store} onShowUpdateInSidebar={onShowUpdateInSidebar} />,
+    () => (
+      <AboutView
+        appUpdates={store}
+        whatsNew={opts.whatsNew}
+        onShowUpdateInSidebar={onShowUpdateInSidebar}
+        onOpenWhatsNew={onOpenWhatsNew}
+      />
+    ),
     host,
   );
   const button = (label: string) =>
@@ -93,7 +103,7 @@ function mountAbout(
       (el) => el.textContent?.trim() === label,
     )!;
   const status = () => host.querySelector<HTMLElement>('[role="status"]');
-  return { store, onShowUpdateInSidebar, button, status };
+  return { store, onShowUpdateInSidebar, onOpenWhatsNew, button, status };
 }
 
 describe("AboutView", () => {
@@ -290,5 +300,40 @@ describe("AboutView", () => {
     await vi.waitFor(() => expect(store.manualChecking()).toBe(false));
     expect(store.notice()).toBe("update-ready");
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
+  });
+
+  it("renders What's new row when notes exist, hides it when null, and links to Full changelog", () => {
+    const notes: CurrentReleaseNotes = {
+      version: "0.2.0",
+      date: "2026-12-24",
+      intro: null,
+      groups: [{ heading: "Added", items: ["**Feature:** details"] }],
+    };
+    const { onOpenWhatsNew } = mountAbout({ whatsNew: notes });
+    const whatsNewRow = [...host.querySelectorAll<HTMLButtonElement>("button")].find((el) =>
+      el.textContent?.includes("What's new"),
+    );
+    expect(whatsNewRow).toBeDefined();
+    expect(whatsNewRow!.textContent).toContain("Release notes for v0.2.0");
+    expect(whatsNewRow!.textContent).toContain("v0.2.0");
+    whatsNewRow!.click();
+    expect(onOpenWhatsNew).toHaveBeenCalledOnce();
+
+    const changelogLink = host.querySelector<HTMLAnchorElement>(
+      'a[href="https://renhq.dev/changelog"]',
+    );
+    expect(changelogLink).not.toBeNull();
+    expect(changelogLink!.textContent).toContain("Full changelog");
+    expect(changelogLink!.href).toBe(CHANGELOG_URL);
+    expect(changelogLink!.target).toBe("_blank");
+
+    mountAbout({ whatsNew: null });
+    const missingRow = [...host.querySelectorAll<HTMLButtonElement>("button")].find((el) =>
+      el.textContent?.includes("What's new"),
+    );
+    expect(missingRow).toBeUndefined();
+    expect(
+      host.querySelector<HTMLAnchorElement>('a[href="https://renhq.dev/changelog"]'),
+    ).not.toBeNull();
   });
 });

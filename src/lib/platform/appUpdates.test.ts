@@ -284,11 +284,12 @@ describe("npm releases", () => {
       detail: "ren server is on v0.2.0. Reload to finish.",
       command: null,
       action: { kind: "reload", label: "Reload", variant: "primary" },
-      secondaryAction: null,
+      secondaryAction: { kind: "open-changelog", label: "What's new", version: "0.2.0" },
     });
     expect(sidebarUpdateSpec("update-ready", null)).toMatchObject({
       title: "Update ready",
       detail: "Reload to finish.",
+      secondaryAction: { kind: "open-changelog", label: "What's new", version: null },
     });
     expect(
       sidebarUpdateSpec("native-update-ready", MAC_UPDATER, {
@@ -301,7 +302,7 @@ describe("npm releases", () => {
       detail: "ren client v0.29.0 downloaded. Threads keep running.",
       command: null,
       action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
-      secondaryAction: null,
+      secondaryAction: { kind: "open-changelog", label: "What's new", version: "0.29.0" },
     });
     expect(
       sidebarUpdateSpec("release-available", null, {
@@ -314,7 +315,7 @@ describe("npm releases", () => {
       detail: null,
       command: "ren update",
       action: { kind: "copy-command", label: "Copy command", variant: "primary" },
-      secondaryAction: null,
+      secondaryAction: { kind: "open-changelog", label: "What's new", version: "0.2.0" },
     });
     expect(
       sidebarUpdateSpec("release-available", IOS, {
@@ -327,7 +328,7 @@ describe("npm releases", () => {
       detail: "Run ren update on studio, then check again.",
       command: null,
       action: { kind: "check-again", label: "Check again", variant: "secondary" },
-      secondaryAction: null,
+      secondaryAction: { kind: "open-changelog", label: "What's new", version: "0.2.0" },
     });
     expect(sidebarUpdateSpec("native-update-required", IOS, { hostVersion: "0.3.0" })).toEqual({
       tone: "warn",
@@ -379,7 +380,7 @@ describe("npm releases", () => {
       detail: "Update in TestFlight to match ren server.",
       command: null,
       action: { kind: "open-testflight", label: "Open TestFlight", variant: "primary" },
-      secondaryAction: null,
+      secondaryAction: { kind: "open-changelog", label: "What's new", version: "0.2.0" },
     });
     expect(
       sidebarUpdateSpec("native-update-available", MAC, { nativeAvailableVersion: "0.2.0" }),
@@ -389,7 +390,7 @@ describe("npm releases", () => {
       detail: "Quit and reopen ren to update, or download v0.2.0.",
       command: null,
       action: { kind: "open-releases", label: "Releases ↗", variant: "primary" },
-      secondaryAction: null,
+      secondaryAction: { kind: "open-changelog", label: "What's new", version: "0.2.0" },
     });
     expect(formatAboutVersion("0.2.0", null)).toBe("ren server v0.2.0");
     expect(formatAboutVersion("0.2.0", { ...IOS, appVersion: "0.2.0" })).toBe("ren server v0.2.0");

@@ -46,6 +46,7 @@ import {
   createManualUpdateCheck,
   updateDotTone,
 } from "./lib/platform/appUpdates";
+import { markWhatsNewSeen, resolvePostUpdateRelease } from "./lib/platform/changelog";
 import { createUsageStore } from "./lib/usage/usageStore";
 import {
   createAntigravityKeyStore,
@@ -714,6 +715,19 @@ export default function App() {
     shell: nativeShell(),
     autoCheck: !import.meta.env.DEV,
   });
+  const [postUpdateNotes, setPostUpdateNotes] = createSignal(
+    resolvePostUpdateRelease(__REN_VERSION__, __REN_WHATS_NEW__),
+  );
+  const dismissPostUpdate = () => {
+    markWhatsNewSeen(__REN_VERSION__);
+    setPostUpdateNotes(null);
+  };
+  const openWhatsNew = (returnFocusEl: HTMLElement | null = null) => {
+    if (!__REN_WHATS_NEW__) return;
+    dismissPostUpdate();
+    layout.closeMobileLeftSidebar();
+    overlays.openWhatsNew(returnFocusEl);
+  };
   const manualUpdateCheck = createManualUpdateCheck(() => appUpdates);
   const collapsedUpdateDot = createMemo(() => updateDotTone(appUpdates.notice()));
   const checkForUpdates = (openSidebar = false) => {
@@ -792,6 +806,7 @@ export default function App() {
     () =>
       layout.leftSidebarVisible() &&
       !settings.open() &&
+      !overlays.whatsNewOpen() &&
       locationGit.changesView() === null &&
       !threadDialogs.terminals.isOpen(),
   );
@@ -1086,8 +1101,11 @@ export default function App() {
                 usage={usage}
                 appUpdates={appUpdates}
                 updateFeedback={manualUpdateCheck.feedback()}
+                postUpdateNotes={postUpdateNotes()}
                 onCheckForUpdates={() => checkForUpdates(false)}
                 onDismissUpdateError={manualUpdateCheck.dismissError}
+                onOpenWhatsNew={openWhatsNew}
+                onDismissWhatsNew={dismissPostUpdate}
                 antigravityKeyView={apiKeys.antigravity.view()}
                 claudeKeyView={apiKeys.claude.view()}
                 reconnecting={hasBooted() && notices.reconnecting()}
@@ -1496,8 +1514,10 @@ export default function App() {
               apiKeys={apiKeys}
               skillCache={skillCache}
               appUpdates={appUpdates}
+              whatsNew={__REN_WHATS_NEW__}
               onCheckForUpdates={() => checkForUpdates(true)}
               onShowUpdateInSidebar={showUpdateInSidebar}
+              onOpenWhatsNew={openWhatsNew}
               readyThread={readyThread}
               selectedThread={selectedThread}
               overlays={overlays}

@@ -7,6 +7,7 @@ import type { createDaemonStore } from "../../lib/daemon/daemon";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { createDelayedPending } from "../../lib/pending";
 import type { AppUpdatesStore, ManualCheckFeedback } from "../../lib/platform/appUpdates";
+import type { CurrentReleaseNotes } from "../../lib/platform/changelog";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import {
   deleteSidebarFolder,
@@ -67,8 +68,11 @@ interface LeftSidebarProps {
   usage: ReturnType<typeof createUsageStore>;
   appUpdates: AppUpdatesStore;
   updateFeedback: ManualCheckFeedback;
+  postUpdateNotes?: CurrentReleaseNotes | null;
   onCheckForUpdates: () => void;
   onDismissUpdateError: () => void;
+  onOpenWhatsNew?: (returnFocusEl: HTMLElement | null) => void;
+  onDismissWhatsNew?: () => void;
   antigravityKeyView: HarnessKeyView | null;
   claudeKeyView?: HarnessKeyView | null;
   reconnecting: boolean;
@@ -88,6 +92,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
   const { layout, navigation, daemon, sidebar, newThread, usage, appUpdates } = props;
   let scrollEl: HTMLDivElement | undefined;
+  let settingsBtnEl: HTMLButtonElement | undefined;
   const loaded = createMemo(() => daemon.initialLoaded() && sidebar.initialSettled());
   const checkSlow = createDelayedPending(() => appUpdates.manualChecking());
   const nativeBusy = createMemo(() => appUpdates.nativeBusy());
@@ -95,6 +100,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const hostLabel = createMemo(() => daemon.hostPool.primaryHost()?.label?.trim() || null);
   const onCheckForUpdates = createMemo(() => props.onCheckForUpdates);
   const onDismissUpdateError = createMemo(() => props.onDismissUpdateError);
+  const onOpenWhatsNew = createMemo(() => props.onOpenWhatsNew);
+  const onDismissWhatsNew = createMemo(() => props.onDismissWhatsNew);
   const draft = createMemo(() => {
     if (!newThread.newThreadOpen() && !newThread.hasContent()) return null;
     const forkSource = newThread.forkSourceTitle();
@@ -210,6 +217,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
         notice={appUpdates.notice()}
         shell={appUpdates.shell}
         feedback={props.updateFeedback}
+        whatsNew={props.postUpdateNotes}
         latestVersion={appUpdates.latestVersion()}
         hostVersion={appUpdates.hostManifest()?.appVersion ?? null}
         hostLabel={hostLabel()}
@@ -228,6 +236,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
         onInstallNative={() => void appUpdates.installNativeUpdate()}
         onDismiss={() => appUpdates.dismiss()}
         onDismissError={() => onDismissUpdateError()()}
+        onOpenWhatsNew={(el) => onOpenWhatsNew()?.(settingsBtnEl ?? el)}
+        onDismissWhatsNew={() => onDismissWhatsNew()?.()}
       />
 
       <div class={styles.paneFooter}>
@@ -264,6 +274,9 @@ export function LeftSidebar(props: LeftSidebarProps) {
           />
         </div>
         <Button
+          ref={(el) => {
+            settingsBtnEl = el;
+          }}
           icon
           size="md"
           class={styles.footerSettings}

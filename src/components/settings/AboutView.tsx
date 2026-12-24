@@ -1,5 +1,6 @@
-import { createMemo, Match, Switch } from "solid-js";
+import { createMemo, Match, Show, Switch } from "solid-js";
 import Check from "lucide-solid/icons/check";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import { openExternalUrl } from "../../lib/links";
 import { createDelayedPending } from "../../lib/pending";
 import {
@@ -10,7 +11,10 @@ import {
   type AppUpdatesStore,
   type ManualCheckFeedback,
 } from "../../lib/platform/appUpdates";
+import { CHANGELOG_URL, type CurrentReleaseNotes } from "../../lib/platform/changelog";
 import { Button } from "../ui/Button";
+import { InlineExternalLink } from "../ui/InlineLink";
+import { Pill } from "../ui/Pill";
 import list from "../ui/SettingsList.module.css";
 import styles from "./AboutView.module.css";
 import { SettingsScroll } from "./SettingsParts";
@@ -20,12 +24,18 @@ const PASEO_SOURCE_URL = "https://github.com/getpaseo/paseo";
 
 export interface AboutViewProps {
   appUpdates: AppUpdatesStore;
+  whatsNew?: CurrentReleaseNotes | null;
   onShowUpdateInSidebar: () => void;
+  onOpenWhatsNew?: () => void;
 }
 
 export default function AboutView(props: AboutViewProps) {
   const appUpdates = createMemo(() => props.appUpdates);
+  const whatsNew = createMemo(() =>
+    props.whatsNew !== undefined ? props.whatsNew : __REN_WHATS_NEW__,
+  );
   const onShowUpdateInSidebar = createMemo(() => props.onShowUpdateInSidebar);
+  const onOpenWhatsNew = createMemo(() => props.onOpenWhatsNew);
   const check = createManualUpdateCheck(appUpdates);
   const checking = createMemo(
     () => check.feedback().kind === "checking" || appUpdates().manualChecking(),
@@ -101,6 +111,25 @@ export default function AboutView(props: AboutViewProps) {
                 Check for updates
               </Button>
             </div>
+            <Show when={whatsNew()}>
+              {(notes) => (
+                <button type="button" class={list.row} onClick={() => onOpenWhatsNew()?.()}>
+                  <span class={list.body}>
+                    <span class={list.title}>What's new</span>
+                    <span class={list.subtitle}>Release notes for v{notes().version}</span>
+                  </span>
+                  <Pill size="xs" tone="accent">
+                    v{notes().version}
+                  </Pill>
+                  <ChevronRight
+                    size={15}
+                    strokeWidth={1.85}
+                    class={list.chevron}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+            </Show>
             <div class={list.row}>
               <div class={list.body}>
                 <span class={list.title}>About</span>
@@ -118,6 +147,10 @@ export default function AboutView(props: AboutViewProps) {
               </Button>
             </div>
           </div>
+          <p class={parts.crossLink}>
+            Looking for earlier releases?{" "}
+            <InlineExternalLink href={CHANGELOG_URL}>Full changelog</InlineExternalLink>
+          </p>
         </div>
       </SettingsScroll>
     </div>

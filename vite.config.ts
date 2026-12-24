@@ -8,6 +8,7 @@ import path from "node:path";
 import { hasAllowedOrigin } from "./server/httpUtils.ts";
 import { createLocalRoutes } from "./server/localRoutes.ts";
 import { BUNDLE_MANIFEST_FILE, createBundleManifest } from "./src/lib/platform/bundleManifest.ts";
+import { parseCurrentReleaseNotes } from "./src/lib/platform/changelog.ts";
 import {
   buildAllowedDevHosts,
   isOptimizedDepModuleId,
@@ -36,6 +37,17 @@ function gitRevision(): string | null {
   }
 }
 
+function loadWhatsNew(version: string) {
+  try {
+    const markdown = fs.readFileSync(path.join(import.meta.dirname, "CHANGELOG.md"), "utf8");
+    return parseCurrentReleaseNotes(markdown, version);
+  } catch {
+    return null;
+  }
+}
+
+const WHATS_NEW = loadWhatsNew(REN_VERSION);
+
 const BUNDLE_MANIFEST = createBundleManifest({
   revision: gitRevision(),
   appVersion: REN_VERSION,
@@ -47,6 +59,7 @@ export default defineConfig({
   define: {
     __REN_VERSION__: JSON.stringify(REN_VERSION),
     __REN_BUNDLE_MANIFEST__: JSON.stringify(BUNDLE_MANIFEST),
+    __REN_WHATS_NEW__: JSON.stringify(WHATS_NEW),
   },
   plugins: [
     solid(),

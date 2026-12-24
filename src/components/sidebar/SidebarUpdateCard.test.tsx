@@ -7,6 +7,7 @@ import {
   type AppUpdateNotice,
   type ManualCheckFeedback,
 } from "../../lib/platform/appUpdates";
+import { CHANGELOG_URL, type CurrentReleaseNotes } from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import { SidebarUpdateCard, type SidebarUpdateCardProps } from "./SidebarUpdateCard";
 
@@ -275,5 +276,98 @@ describe("SidebarUpdateCard", () => {
     button("Releases ↗")!.click();
     expect(open).toHaveBeenLastCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
     open.mockRestore();
+  });
+
+  it("opens the public changelog from pre-update What's new secondary actions", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+
+    mount({
+      notice: "release-available",
+      shell: null,
+      latestVersion: "0.2.0",
+    });
+    button("What's new")!.click();
+    expect(open).toHaveBeenLastCalledWith(
+      `${CHANGELOG_URL}#v0.2.0`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+
+    mount({
+      notice: "update-ready",
+      shell: null,
+      hostVersion: null,
+    });
+    button("What's new")!.click();
+    expect(open).toHaveBeenLastCalledWith(CHANGELOG_URL, "_blank", "noopener,noreferrer");
+
+    mount({
+      notice: "native-update-required",
+      shell: MAC_SHELL,
+      nativeStatus: { status: "ready", version: "0.29.0" },
+    });
+    expect(button("What's new")).toBeUndefined();
+    expect(button("Releases ↗")).toBeDefined();
+    open.mockRestore();
+  });
+
+  it("shows the post-update What's new card when idle and yields to active notices and check feedback", () => {
+    const notes: CurrentReleaseNotes = {
+      version: "0.2.0",
+      date: "2026-12-24",
+      intro: null,
+      groups: [
+        {
+          heading: "Added",
+          items: [
+            "**Markdown file preview:** render Markdown files.",
+            "**Drag-and-drop:** reorder threads.",
+          ],
+        },
+      ],
+    };
+    const [notice, setNotice] = createSignal<AppUpdateNotice | null>(null);
+    const [feedback, setFeedback] = createSignal<ManualCheckFeedback>({ kind: "idle" });
+    const onOpenWhatsNew = vi.fn();
+    const onDismissWhatsNew = vi.fn();
+
+    dispose?.();
+    dispose = render(
+      () => (
+        <SidebarUpdateCard
+          notice={notice()}
+          shell={null}
+          feedback={feedback()}
+          whatsNew={notes}
+          hostVersion="0.3.0"
+          onOpenWhatsNew={onOpenWhatsNew}
+          onDismissWhatsNew={onDismissWhatsNew}
+        />
+      ),
+      host,
+    );
+
+    expect(host.textContent).toContain("Updated to v0.2.0");
+    expect(host.textContent).toContain("Markdown file preview, plus 1 more change.");
+    button("What's new")!.click();
+    expect(onOpenWhatsNew).toHaveBeenCalledOnce();
+    button("Dismiss what's new")!.click();
+    expect(onDismissWhatsNew).toHaveBeenCalledOnce();
+
+    setFeedback({ kind: "checking" });
+    expect(host.textContent).toContain("Checking for updates…");
+    expect(host.textContent).not.toContain("Updated to v0.2.0");
+
+    setFeedback({ kind: "up-to-date" });
+    expect(host.textContent).toContain("Up to date");
+    expect(host.textContent).not.toContain("Updated to v0.2.0");
+
+    setFeedback({ kind: "idle" });
+    setNotice("update-ready");
+    expect(host.textContent).toContain("Update ready");
+    expect(host.textContent).not.toContain("Updated to v0.2.0");
+
+    setNotice(null);
+    expect(host.textContent).toContain("Updated to v0.2.0");
   });
 });
