@@ -495,11 +495,23 @@
 :global(#root[data-keyboard-open="true"]) .cardContent {
   --composer-bar-h: 0px;
   --composer-att-pad: 0px;
+  --composer-input-ratio: 0.24;
   --composer-kb-top: max(
     calc(var(--safe-top) + var(--space-1)),
     calc(var(--bar-inset, var(--safe-top)) - 23px)
   );
-  --composer-input-max: min(180px, max(44px, calc(var(--vv-height, 100dvh) * 0.24)));
+  --composer-input-max: min(
+    180px,
+    max(44px, calc(var(--vv-height, 100dvh) * var(--composer-input-ratio)))
+  );
+}
+
+:global(#root[data-keyboard-open="true"]) .outer[data-prompt-pending="true"] .cardContent {
+  --composer-input-ratio: 0.14;
+  --composer-input-max: min(
+    180px,
+    max(48px, calc(var(--vv-height, 100dvh) * var(--composer-input-ratio)))
+  );
 }
 
 :global(#root[data-keyboard-open="true"]) .cardContent[data-transfer-bar="true"] {
@@ -522,7 +534,7 @@
     max(
       30px,
       min(
-        calc(var(--vv-height, 100dvh) * 0.24),
+        calc(var(--vv-height, 100dvh) * var(--composer-input-ratio)),
         calc(var(--vv-height, 100dvh) - var(--composer-kb-top) - var(--composer-bar-h) - 126px)
       )
     )
@@ -561,8 +573,7 @@
   padding-top: var(--space-2);
 }
 
-.outer[data-prompt-pending="true"] .input,
-:global(#root[data-keyboard-open="true"]) .outer[data-prompt-pending="true"] .input {
+.outer[data-prompt-pending="true"] .input {
   max-height: min(180px, max(48px, calc(var(--vv-height, 100dvh) * 0.14)));
 }
 
