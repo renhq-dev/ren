@@ -175,8 +175,7 @@
 }
 
 @media (any-hover: hover) {
-  .item,
-  .folderBtn {
+  .item {
     padding-right: var(--pad-row-x);
   }
 }
@@ -549,6 +548,12 @@
   gap: var(--gap-row);
   text-align: left;
   color: inherit;
+}
+
+@media (any-hover: hover) {
+  .folderBtn {
+    padding-right: var(--pad-row-x);
+  }
 }
 
 .folderLabel {

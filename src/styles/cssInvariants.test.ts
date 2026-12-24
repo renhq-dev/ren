@@ -1616,6 +1616,39 @@ function findPillCornerShapeOffenders(rules: readonly Rule[]): string[] {
 const HOVER_LAYOUT_SHIFT_RE =
   /^(?:margin(?:-(?:left|right|inline(?:-start|-end)?))?|padding(?:-(?:left|right|inline(?:-start|-end)?))?|(?:min-|max-)?width)$/;
 
+const RIGHT_RAIL_OVERLAY_TARGETS = [
+  {
+    file: "src/components/rightSidebar/RightSidebar.module.css",
+    selector: ".metaRow > .copyBtn",
+    context: "@media (any-hover: hover) and (min-width: 768px)",
+  },
+  {
+    file: "src/components/rightSidebar/RightSidebar.module.css",
+    selector: ".pathActions",
+    context: "@media (any-hover: hover) and (min-width: 768px)",
+  },
+  {
+    file: "src/components/composer/NewThreadLocationBar.module.css",
+    selector: ".rowWrap .rowActionQuiet",
+    context: "@media (any-hover: hover) and (min-width: 768px)",
+  },
+  {
+    file: "src/components/sidebar/ThreadList.module.css",
+    selector: ".rowWrap .rowAction",
+    context: "@media (any-hover: hover)",
+  },
+  {
+    file: "src/components/sidebar/ThreadList.module.css",
+    selector: ".folderWrap .rowAction",
+    context: "@media (any-hover: hover)",
+  },
+  {
+    file: "src/components/terminals/TerminalDialog.module.css",
+    selector: ".railRowWrap .railClose:not(.railCloseArmed)",
+    context: "",
+  },
+] as const;
+
 function findHoverLayoutShiftOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   for (const r of rules) {
@@ -1631,6 +1664,23 @@ function findHoverLayoutShiftOffenders(rules: readonly Rule[]): string[] {
 
 function findInFlowHoverHiddenOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
+  const filesPresent = new Set(rules.map((r) => r.file));
+  for (const target of RIGHT_RAIL_OVERLAY_TARGETS) {
+    if (!filesPresent.has(target.file)) continue;
+    const position = rules
+      .filter(
+        (r) =>
+          r.file === target.file &&
+          r.context.join(" | ") === target.context &&
+          splitTopLevel(r.selector, true).includes(target.selector),
+      )
+      .map((r) => r.decls.get("position"))
+      .filter((value): value is string => value !== undefined)
+      .at(-1);
+    if (position !== "absolute") {
+      offenders.push(`${target.file} ${target.selector} position=${position ?? "missing"}`);
+    }
+  }
   for (const r of rules) {
     if (r.decls.get("color") !== "transparent") continue;
     if (r.decls.get("-webkit-text-fill-color") === "transparent") continue;
@@ -1639,22 +1689,32 @@ function findInFlowHoverHiddenOffenders(rules: readonly Rule[]): string[] {
     const classes = new Set(
       splitTopLevel(r.selector, true).flatMap((part) => subjectClasses(selectorSubject(part))),
     );
-    const hasAbsolute =
-      r.decls.get("position") === "absolute" ||
-      rules.some(
-        (other) =>
-          other.file === r.file &&
-          other.context.join(" | ") === contextKey &&
-          other.decls.get("position") === "absolute" &&
-          splitTopLevel(other.selector, true).some((part) =>
-            subjectClasses(selectorSubject(part)).some((cls) => classes.has(cls)),
-          ),
-      );
+    const sameContextMatches = rules.filter(
+      (other) =>
+        other.file === r.file &&
+        other.context.join(" | ") === contextKey &&
+        other.decls.has("position") &&
+        splitTopLevel(other.selector, true).some((part) =>
+          subjectClasses(selectorSubject(part)).some((cls) => classes.has(cls)),
+        ),
+    );
+    const hasAbsolute = sameContextMatches.some(
+      (other) => other.decls.get("position") === "absolute",
+    );
+    const nonAbsolute = sameContextMatches.filter(
+      (other) =>
+        other.decls.get("position") !== "absolute" && !other.selector.includes(".rowActionArmed"),
+    );
     if (r.decls.get("pointer-events") !== "none") {
       offenders.push(`${label(r)} missing pointer-events: none`);
     }
     if (!hasAbsolute) {
       offenders.push(`${label(r)} missing position: absolute overlay`);
+    }
+    for (const bad of nonAbsolute) {
+      offenders.push(
+        `${label(bad)} non-absolute hover-hidden action (${bad.decls.get("position")})`,
+      );
     }
   }
   return offenders;
@@ -1968,8 +2028,8 @@ describe("design system CSS guardrails", () => {
 
     expect(findInFlowHoverHiddenOffenders(RULES)).toEqual([]);
     expect(
-      findInFlowHoverHiddenOffenders(
-        parseRules(
+      findInFlowHoverHiddenOffenders([
+        ...parseRules(
           "synthetic/hoverHidden.module.css",
           `
             @media (any-hover: hover) {
@@ -1984,11 +2044,33 @@ describe("design system CSS guardrails", () => {
             .gradientText { color: transparent; -webkit-text-fill-color: transparent; }
           `,
         ),
-      ),
+        ...parseRules(
+          "src/components/sidebar/ThreadList.module.css",
+          `
+            @media (any-hover: hover) {
+              .rowAction { color: transparent; pointer-events: none; }
+              .rowWrap .rowAction { position: absolute; right: 0; }
+              .folderWrap .rowAction { position: relative; }
+            }
+          `,
+        ),
+        ...parseRules(
+          "src/components/rightSidebar/RightSidebar.module.css",
+          `
+            @media (any-hover: hover) and (min-width: 768px) {
+              .metaRow > .copyBtn { position: absolute; right: 3px; }
+              .copyBtn { color: transparent; pointer-events: none; }
+            }
+          `,
+        ),
+      ]),
     ).toEqual([
+      "src/components/rightSidebar/RightSidebar.module.css .pathActions position=missing",
+      "src/components/sidebar/ThreadList.module.css .folderWrap .rowAction position=relative",
       "synthetic/hoverHidden.module.css .inFlowBtn missing pointer-events: none",
       "synthetic/hoverHidden.module.css .inFlowBtn missing position: absolute overlay",
       "synthetic/hoverHidden.module.css .noAbsBtn missing position: absolute overlay",
+      "src/components/sidebar/ThreadList.module.css .folderWrap .rowAction non-absolute hover-hidden action (relative)",
     ]);
   });
 
