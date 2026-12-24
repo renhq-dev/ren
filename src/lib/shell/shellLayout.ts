@@ -13,7 +13,13 @@ import {
   MOBILE_BREAKPOINT,
   saveLayoutPrefs,
 } from "./layout";
-import { isModalOpen, isOverlayOpen, tabbableIn } from "../interaction/overlay";
+import {
+  hasPopover,
+  isModalOpen,
+  isOverlayOpen,
+  reachesPage,
+  tabbableIn,
+} from "../interaction/overlay";
 import { isMacShell } from "../platform/platform";
 import {
   type ChromeSide,
@@ -79,6 +85,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
   let activeDragCleanup: (() => void) | null = null;
   let activeRightGlideWidth: number | null = null;
   let mobileLeftSidebarSettleTimer: ReturnType<typeof setTimeout> | undefined;
+  let inertMain: HTMLElement | null = null;
   let pendingMainFocus: (() => void) | null = null;
   let lastMobileLeftSidebarOpen = mobileLeftSidebarOpen();
   let lastIsMobile = isMobile();
@@ -119,6 +126,18 @@ export function createShellLayout(options: ShellLayoutOptions) {
   const settleMobileLeftSidebar = () => {
     clearMobileLeftSidebarSettleTimer();
     setMobileLeftSidebarSettled(true);
+  };
+
+  const engageMainInert = () => {
+    if (!mainEl || inertMain === mainEl) return;
+    mainEl.inert = true;
+    inertMain = mainEl;
+  };
+
+  const clearMainInert = () => {
+    if (!inertMain) return;
+    inertMain.inert = false;
+    inertMain = null;
   };
 
   const blurLeftSidebarFocus = () => {
@@ -214,7 +233,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     const settled = mobileLeftSidebarSettled();
     const overlayLeft = mobile && open;
     const hideAside = mobile && !open;
-    const toggledOnMobile = mobile && lastIsMobile && open !== lastMobileLeftSidebarOpen;
+    const closingOnMobile = mobile && lastIsMobile && !open && lastMobileLeftSidebarOpen;
     lastIsMobile = mobile;
     lastMobileLeftSidebarOpen = open;
 
@@ -222,38 +241,48 @@ export function createShellLayout(options: ShellLayoutOptions) {
     setAriaHidden(mainEl, overlayLeft);
     setAriaHidden(asideEl, hideAside);
 
-    if (!mobile || prefersReducedMotion()) {
+    if (!overlayLeft) clearMainInert();
+
+    if (!mobile) {
       settleMobileLeftSidebar();
-      if (asideEl) asideEl.inert = hideAside;
-      if (mainEl) mainEl.inert = overlayLeft;
-      if (!overlayLeft) flushPendingMainFocus();
+      if (asideEl) asideEl.inert = false;
+      flushPendingMainFocus();
       return;
     }
 
-    if (toggledOnMobile) {
-      if (overlayLeft) {
-        blurMainFocus();
-        if (asideEl) asideEl.inert = false;
-      } else {
-        blurLeftSidebarFocus();
-      }
+    if (overlayLeft) {
+      blurMainFocus();
+      if (asideEl) asideEl.inert = false;
+      settleMobileLeftSidebar();
+      if (!settled) return;
+    } else if (prefersReducedMotion()) {
+      blurLeftSidebarFocus();
+      settleMobileLeftSidebar();
+      if (asideEl) asideEl.inert = true;
+      flushPendingMainFocus();
+      return;
+    } else if (closingOnMobile) {
+      blurLeftSidebarFocus();
       clearMobileLeftSidebarSettleTimer();
-      setMobileLeftSidebarSettled(false);
       mobileLeftSidebarSettleTimer = setTimeout(settleMobileLeftSidebar, 900);
+      flushPendingMainFocus();
+      if (settled) {
+        setMobileLeftSidebarSettled(false);
+        return;
+      }
+    } else if (settled) {
+      if (asideEl) asideEl.inert = true;
+      flushPendingMainFocus();
       return;
-    }
-
-    if (settled) {
-      if (asideEl) asideEl.inert = hideAside;
-      if (mainEl) mainEl.inert = overlayLeft;
-      if (!overlayLeft) flushPendingMainFocus();
-      return;
+    } else {
+      flushPendingMainFocus();
     }
 
     if (typeof document.addEventListener !== "function") return;
     const allowed = () => (open ? asideEl : mainEl);
     const blocked = () => (open ? mainEl : asideEl);
     const onFocusIn = (e: FocusEvent) => {
+      if (isModalOpen()) return;
       const target = e.target as Node | null;
       const blockedEl = blocked();
       if (!target || !blockedEl?.contains(target)) return;
@@ -265,12 +294,20 @@ export function createShellLayout(options: ShellLayoutOptions) {
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Tab" || e.defaultPrevented || e.isComposing || isModalOpen()) return;
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+      if (overlayLeft && reachesPage(e)) {
+        engageMainInert();
+        return;
+      }
+      if (e.key !== "Tab" || isModalOpen()) return;
       const allowedEl = allowed();
       if (!allowedEl || allowedEl.inert) return;
       const stops = tabbableIn(allowedEl);
       if (stops.length === 0) return;
       const active = document.activeElement as HTMLElement | null;
+      if (hasPopover() && active && !allowedEl.contains(active) && !blocked()?.contains(active)) {
+        return;
+      }
       const first = stops[0];
       const last = stops.at(-1)!;
       if (!active || !allowedEl.contains(active) || active === (e.shiftKey ? first : last)) {
@@ -369,6 +406,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
 
     onCleanup(() => {
       clearMobileLeftSidebarSettleTimer();
+      clearMainInert();
       activeDragCleanup?.();
       unbindViewport();
       unbindDrawerDrag?.();

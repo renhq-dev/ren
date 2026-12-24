@@ -9,6 +9,7 @@ vi.mock("../platform/viewport", () => ({
 }));
 
 const { createShellLayout } = await import("./shellLayout");
+const { bindOverlay } = await import("../interaction/overlay");
 const { isPaneGliding, livePaneWidth, PANE_GLIDE_MS, stopChromeGlide, stopPaneGlide } =
   await import("./paneGlide");
 
@@ -341,16 +342,63 @@ describe("createShellLayout", () => {
     expect(chromeVars.has("--right-w")).toBe(false);
   });
 
-  it("defers mobile drawer close and Details popover close by two frames, supersedes rapid re-triggers, and sets aria-hidden without Frame-0 inert", () => {
+  it("keeps mobile drawer main lock on aria-hidden + focus guard with on-demand inert for reachesPage, defers aside inert on close, and respects reduced motion", () => {
     vi.useFakeTimers();
-    vi.stubGlobal("HTMLElement", class {});
+    class FakeElement {
+      offsetParent: object | null = {};
+      tabIndex = 0;
+      tagName = "BUTTON";
+      isContentEditable = false;
+      blur = vi.fn();
+      focus = vi.fn();
+      matches = () => false;
+      hasAttribute = () => false;
+      closest = () => null;
+    }
+    vi.stubGlobal("HTMLElement", FakeElement);
     const frames = stubFrames();
+    const docListeners = new Map<string, Set<(e: unknown) => void>>();
+    const mqListeners = new Set<() => void>();
+    let mobileMatches = true;
+    let activeElement: unknown = null;
     vi.stubGlobal("window", {
       ...listeners,
       innerWidth: 390,
-      matchMedia: (q: string) => ({ matches: q.includes("max-width"), ...listeners }),
+      matchMedia: (q: string) => ({
+        get matches() {
+          if (q.includes("reduce")) return reduced;
+          if (q.includes("max-width")) return mobileMatches;
+          return false;
+        },
+        addEventListener: (_type: string, fn: () => void) => {
+          if (q.includes("max-width")) mqListeners.add(fn);
+        },
+        removeEventListener: (_type: string, fn: () => void) => {
+          if (q.includes("max-width")) mqListeners.delete(fn);
+        },
+      }),
     });
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    vi.stubGlobal("document", {
+      ...listeners,
+      documentElement: { dataset: {}, style: { setProperty: () => {} } },
+      getElementById: () => null,
+      querySelector: () => null,
+      get activeElement() {
+        return activeElement;
+      },
+      addEventListener: (type: string, fn: (e: unknown) => void) => {
+        const set = docListeners.get(type) ?? new Set();
+        set.add(fn);
+        docListeners.set(type, set);
+      },
+      removeEventListener: (type: string, fn: (e: unknown) => void) => {
+        docListeners.get(type)?.delete(fn);
+      },
+    });
+    const emit = (type: string, event: Record<string, unknown>) => {
+      for (const fn of Array.from(docListeners.get(type) ?? [])) fn(event);
+    };
 
     const { layout, setReadyThreadId } = createRoot((d) => {
       dispose = d;
@@ -365,7 +413,15 @@ describe("createShellLayout", () => {
         setReadyThreadId,
       };
     });
-    const mkEl = () => {
+    const mainChild = new FakeElement();
+    const asideChild = new FakeElement();
+    asideChild.focus.mockImplementation(() => {
+      activeElement = asideChild;
+    });
+    mainChild.blur.mockImplementation(() => {
+      if (activeElement === mainChild) activeElement = null;
+    });
+    const mkEl = (children: FakeElement[]) => {
       const attrs = new Map<string, string>();
       let inert = false;
       const inertWrites: boolean[] = [];
@@ -380,32 +436,132 @@ describe("createShellLayout", () => {
         setAttribute: (k: string, v: string) => attrs.set(k, v),
         removeAttribute: (k: string) => attrs.delete(k),
         getAttribute: (k: string) => attrs.get(k) ?? null,
-        contains: () => false,
+        contains: (node: unknown) => children.includes(node as FakeElement),
+        querySelectorAll: () => children,
         inertWrites,
       };
     };
-    const mainEl = mkEl();
-    const asideEl = mkEl();
+    const mainEl = mkEl([mainChild]);
+    const asideEl = mkEl([asideChild]);
     layout.refs.main(mainEl as unknown as HTMLElement);
     layout.refs.aside(asideEl as unknown as HTMLElement);
 
+    activeElement = mainChild;
     layout.setMobileLeftSidebarOpen(true);
-    expect(mainEl.getAttribute("aria-hidden")).toBe("true");
-    expect(mainEl.inertWrites).toEqual([]);
-    vi.advanceTimersByTime(900);
-    expect(mainEl.inert).toBe(true);
+    expect([
+      mainEl.getAttribute("aria-hidden"),
+      mainEl.inert,
+      mainEl.inertWrites,
+      mainChild.blur.mock.calls.length,
+    ]).toEqual(["true", false, [], 1]);
+    emit("focusin", { target: mainChild });
+    expect([mainChild.blur.mock.calls.length, asideChild.focus.mock.calls.length]).toEqual([2, 1]);
 
-    mainEl.inertWrites.length = 0;
+    vi.advanceTimersByTime(900);
+    expect([mainEl.getAttribute("aria-hidden"), mainEl.inert, mainEl.inertWrites]).toEqual([
+      "true",
+      false,
+      [],
+    ]);
+    emit("focusin", { target: mainChild });
+    expect([mainChild.blur.mock.calls.length, asideChild.focus.mock.calls.length]).toEqual([3, 2]);
+
     const focusComposer = vi.fn();
-    layout.setMobileLeftSidebarOpen(false);
     layout.runWhenMainInteractive(focusComposer);
+    expect(focusComposer).not.toHaveBeenCalled();
+
+    layout.setMobileLeftSidebarOpen(false);
     expect([
       focusComposer.mock.calls.length,
       mainEl.getAttribute("aria-hidden"),
       mainEl.inertWrites,
-    ]).toEqual([0, null, []]);
+      asideEl.getAttribute("aria-hidden"),
+      asideEl.inert,
+    ]).toEqual([1, null, [], "true", false]);
     vi.advanceTimersByTime(900);
-    expect([mainEl.inert, focusComposer.mock.calls.length]).toEqual([false, 1]);
+    expect([asideEl.inert, mainEl.inert, mainEl.inertWrites]).toEqual([true, false, []]);
+
+    layout.setMobileLeftSidebarOpen(true);
+    expect([asideEl.inert, mainEl.inert]).toEqual([false, false]);
+    emit("keydown", {
+      key: "a",
+      metaKey: true,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      defaultPrevented: false,
+      isComposing: false,
+      keyCode: 65,
+      target: { tagName: "INPUT" },
+    });
+    expect([mainEl.inert, mainEl.inertWrites]).toEqual([false, []]);
+    emit("keydown", {
+      key: "a",
+      metaKey: true,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      defaultPrevented: false,
+      isComposing: false,
+      keyCode: 65,
+      target: { tagName: "DIV" },
+    });
+    expect([mainEl.inert, mainEl.inertWrites]).toEqual([true, [true]]);
+    layout.setMobileLeftSidebarOpen(false);
+    expect([mainEl.inert, mainEl.inertWrites, asideEl.inert]).toEqual([
+      false,
+      [true, false],
+      false,
+    ]);
+    vi.advanceTimersByTime(900);
+    expect([asideEl.inert, mainEl.inertWrites]).toEqual([true, [true, false]]);
+
+    mainEl.inertWrites.length = 0;
+    layout.setMobileLeftSidebarOpen(true);
+    let disposeModal: (() => void) | undefined;
+    createRoot((d) => {
+      disposeModal = d;
+      bindOverlay({ modal: true, onClose: () => {} });
+    });
+    emit("keydown", {
+      key: "f",
+      metaKey: true,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      defaultPrevented: false,
+      isComposing: false,
+      keyCode: 70,
+      target: { tagName: "DIV" },
+    });
+    disposeModal?.();
+    expect([mainEl.inert, mainEl.inertWrites]).toEqual([true, [true]]);
+    mobileMatches = false;
+    for (const fn of mqListeners) fn();
+    expect([layout.isMobile(), mainEl.inert, mainEl.inertWrites, asideEl.inert]).toEqual([
+      false,
+      false,
+      [true, false],
+      false,
+    ]);
+
+    mobileMatches = true;
+    reduced = true;
+    mainEl.inertWrites.length = 0;
+    for (const fn of mqListeners) fn();
+    expect(asideEl.inert).toBe(true);
+    layout.setMobileLeftSidebarOpen(true);
+    expect([
+      mainEl.getAttribute("aria-hidden"),
+      mainEl.inert,
+      mainEl.inertWrites,
+      asideEl.inert,
+    ]).toEqual(["true", false, [], false]);
+    emit("focusin", { target: mainChild });
+    expect(asideChild.focus.mock.calls.length).toBe(3);
+    layout.setMobileLeftSidebarOpen(false);
+    expect([asideEl.inert, mainEl.inert, mainEl.inertWrites]).toEqual([true, false, []]);
+    reduced = false;
 
     layout.setMobileLeftSidebarOpen(true);
     const first = vi.fn();

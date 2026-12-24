@@ -102,7 +102,7 @@ export function firstFocusable(
   return candidates.find((el): el is HTMLElement => el != null && canTakeFocus(el));
 }
 
-function reachesPage(e: KeyboardEvent): boolean {
+export function reachesPage(e: KeyboardEvent): boolean {
   if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return false;
   const key = e.key.toLowerCase();
   return key === "f" || (key === "a" && !isEditableTarget(e.composedPath?.()[0] ?? e.target));
