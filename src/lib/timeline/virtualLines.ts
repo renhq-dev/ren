@@ -1,4 +1,5 @@
 import {
+  batch,
   createEffect,
   createMemo,
   createRenderEffect,
@@ -449,8 +450,10 @@ export function createVirtualLineScroller<T>(options: {
     el.addEventListener("scroll", onScroll, { passive: true });
     const ro = new ResizeObserver(() => {
       syncVerticalPadding(el);
-      setViewportHeight(el.clientHeight);
-      setScrollTop(el.scrollTop);
+      batch(() => {
+        setViewportHeight(el.clientHeight);
+        setScrollTop(el.scrollTop);
+      });
       fadeHandle?.refresh();
     });
     ro.observe(el);

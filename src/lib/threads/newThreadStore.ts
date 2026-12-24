@@ -656,11 +656,13 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   };
 
   const resetDraft = () => {
-    setSessionId((id) => id + 1);
-    setDraft(createEmptyNewThreadDraft());
-    setFiles(NO_FILES);
-    setForkSource(null);
-    setError(null);
+    batch(() => {
+      setSessionId((id) => id + 1);
+      setDraft(createEmptyNewThreadDraft());
+      setFiles(NO_FILES);
+      setForkSource(null);
+      setError(null);
+    });
   };
 
   createEffect(() => {
@@ -741,8 +743,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       }
       setDraftOpen(true);
       focusComposer();
+      if (folderId !== undefined) setDraftFolder(folderId);
     });
-    if (folderId !== undefined) setDraftFolder(folderId);
   };
 
   const dropBlankFolder = () => {
@@ -766,8 +768,10 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     });
 
   const closeDraft = () => {
-    if (newThreadOpen()) dropBlankFolder();
-    setDraftOpen(false);
+    batch(() => {
+      if (newThreadOpen()) dropBlankFolder();
+      setDraftOpen(false);
+    });
   };
 
   const createDraftFolder = (name: string) => {
@@ -807,14 +811,16 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         createdWorkspaceId: null,
       });
       setDraftOpen(true);
+      focusComposer();
     });
-    focusComposer();
   };
 
   const discardDraft = () => {
     clearNewThreadDraft();
-    resetDraft();
-    setDraftOpen(false);
+    batch(() => {
+      resetDraft();
+      setDraftOpen(false);
+    });
   };
 
   const handleStorageEvent = (e: Pick<StorageEvent, "key" | "newValue">) => {

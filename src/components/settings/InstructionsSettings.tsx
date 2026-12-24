@@ -195,8 +195,11 @@ interface EditorProps {
 }
 
 function InstructionsEditor(props: EditorProps) {
-  const [baseline, setBaseline] = createSignal(untrack(() => props.initial ?? ""));
   const [draft, setDraft] = createSignal<string | null>(null);
+  const baseline = createMemo<string>(
+    (prev) => (props.initial !== null && draft() === null ? props.initial : prev),
+    untrack(() => props.initial ?? ""),
+  );
   const text = () => draft() ?? baseline();
   const [saving, setSaving] = createSignal(false);
   const [removing, setRemoving] = createSignal(false);
@@ -206,11 +209,6 @@ function InstructionsEditor(props: EditorProps) {
   const slowRemove = createDelayedPending(removing);
   const dirty = () => text() !== baseline();
   let fieldEl: HTMLTextAreaElement | undefined;
-
-  createEffect(() => {
-    const next = props.initial;
-    if (next !== null && draft() === null) setBaseline(next);
-  });
 
   const leaving = createDirtyGuard({
     saving: busy,

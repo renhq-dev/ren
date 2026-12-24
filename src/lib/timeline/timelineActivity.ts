@@ -109,10 +109,6 @@ export function resolveTurnStartMs(input: {
 
 export function createTimelineActivity(options: TimelineActivityOptions) {
   const { isActiveView } = options;
-  const [startupOrigin, setStartupOrigin] = createSignal<StartupOrigin | null>(null);
-  const [staleServerStartedAt, setStaleServerStartedAt] = createSignal<string | null>(null);
-  let prevServerStartedAt: string | null = untrack(options.turnStartedAt) ?? null;
-  let prevTurnCompletions = untrack(() => options.turnCompletions?.() ?? 0);
 
   const isOptimisticStarting = () => {
     const id = options.renderedThreadId();
@@ -126,45 +122,73 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     options.streamBusy() ||
     isOptimisticStarting();
 
-  const held = <T>(read: () => T, initial: T) =>
-    createMemo<T>((prev) => (isActiveView() ? read() : prev), initial);
+  const held = <T>(read: () => T, initial: T, equals?: false | ((prev: T, next: T) => boolean)) =>
+    createMemo<T>(
+      (prev) => (isActiveView() ? read() : prev),
+      initial,
+      equals === undefined ? undefined : { equals },
+    );
   const working = held(isWorking, false);
   const streamingKey = held(options.streamingItemKey, null);
   const waiting = held(() => options.waitingActivity() ?? null, null);
 
-  createEffect(on(options.renderedThreadId, () => setStartupOrigin(null), { defer: true }));
-  createEffect(
-    on(
-      [options.renderedThreadId, options.clockResets],
-      () => {
-        prevServerStartedAt = untrack(options.turnStartedAt) ?? null;
-        prevTurnCompletions = untrack(() => options.turnCompletions?.() ?? 0);
-        setStaleServerStartedAt(null);
-      },
-      { defer: true },
-    ),
-  );
-  createEffect(() => {
+  const staleServerState = createMemo<{
+    threadId: string | null;
+    clockResets: number;
+    server: string | null;
+    completions: number;
+    stale: string | null;
+  } | null>((prev) => {
+    const threadId = options.renderedThreadId();
+    const clockResets = options.clockResets();
     const server = options.turnStartedAt() ?? null;
     const completions = options.turnCompletions?.() ?? 0;
-    const serverChanged = server !== prevServerStartedAt;
-    const turnCompleted = completions !== prevTurnCompletions;
-    prevServerStartedAt = server;
-    prevTurnCompletions = completions;
-    if (serverChanged) setStaleServerStartedAt(null);
-    else if (turnCompleted && server !== null) setStaleServerStartedAt(server);
-  });
-  createEffect(() => {
-    if (!isActiveView()) return;
-    const creating = Boolean(options.creating() && !options.creatingError());
-    const status = options.threadStatus();
-    const sendMs = creating ? lastUserTimestamp(options.displayedItems()) : null;
-    const turnMs = options.liveTurnStartMs();
-    const turnEnd = options.turnCompletions?.() ?? 0;
-    setStartupOrigin((prev) =>
-      nextStartupOrigin(prev, { creating, status, sendMs, nowMs: Date.now(), turnMs, turnEnd }),
-    );
-  });
+    if (!prev || prev.threadId !== threadId || prev.clockResets !== clockResets) {
+      return { threadId, clockResets, server, completions, stale: null };
+    }
+    const stale =
+      server !== prev.server
+        ? null
+        : completions !== prev.completions && server !== null
+          ? server
+          : prev.stale;
+    if (prev.server === server && prev.completions === completions && prev.stale === stale) {
+      return prev;
+    }
+    return { threadId, clockResets, server, completions, stale };
+  }, null);
+  const staleServerStartedAt = createMemo(() => staleServerState()?.stale ?? null);
+
+  const startupOriginState = createMemo<{
+    threadId: string | null;
+    origin: StartupOrigin | null;
+  }>(
+    (prev) => {
+      const threadId = options.renderedThreadId();
+      const base = prev.threadId === threadId ? prev.origin : null;
+      if (!isActiveView()) {
+        return prev.threadId === threadId && prev.origin === base
+          ? prev
+          : { threadId, origin: base };
+      }
+      const creating = Boolean(options.creating() && !options.creatingError());
+      const status = options.threadStatus();
+      const sendMs = creating ? lastUserTimestamp(options.displayedItems()) : null;
+      const turnMs = options.liveTurnStartMs();
+      const turnEnd = options.turnCompletions?.() ?? 0;
+      const origin = nextStartupOrigin(base, {
+        creating,
+        status,
+        sendMs,
+        nowMs: Date.now(),
+        turnMs,
+        turnEnd,
+      });
+      return prev.threadId === threadId && prev.origin === origin ? prev : { threadId, origin };
+    },
+    { threadId: untrack(options.renderedThreadId), origin: null },
+  );
+  const startupOrigin = createMemo(() => startupOriginState().origin);
 
   const serverTurnStartMs = () => {
     const raw = options.turnStartedAt();
@@ -179,6 +203,7 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
       startedAtMs: serverTurnStartMs(),
     }),
     {},
+    (a, b) => a.floor === b.floor && a.startedAtMs === b.startedAtMs,
   );
 
   const turnStartMs = held(
@@ -256,25 +281,32 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
       streamingProse() ? prev : options.columnVisible() && (working() || Boolean(waiting())),
     false,
   );
-  let handedKey: string | null = null;
-  const handoffHold = createMemo<{ id: string | null; streaming: boolean; hold: string | null }>(
+  const handoffHold = createMemo<{
+    id: string | null;
+    streaming: boolean;
+    hold: string | null;
+    handedKey: string | null;
+  }>(
     (prev) => {
       const streaming = streamingProse();
       const id = options.renderedThreadId();
-      if (!streaming) return { id, streaming, hold: null };
+      if (!streaming) {
+        return !prev.streaming && prev.id === id && prev.hold === null
+          ? prev
+          : { id, streaming, hold: null, handedKey: prev.handedKey };
+      }
       if (prev.streaming && prev.id === id) return prev;
       const list = untrack(options.displayedItems);
       const key = list[list.length - 1]?.key ?? null;
-      const seen = key === handedKey;
-      handedKey = key;
+      const seen = key === prev.handedKey;
       const rising = prev.id === id && !prev.streaming;
       const hold =
         rising && !seen && untrack(rowBeforeProse) && !prefersReducedMotion()
           ? `${id}:${key}`
           : null;
-      return { id, streaming, hold };
+      return { id, streaming, hold, handedKey: key };
     },
-    { id: null, streaming: false, hold: null },
+    { id: null, streaming: false, hold: null, handedKey: null },
   );
   const [releasedHold, setReleasedHold] = createSignal<string | null>(null);
   createEffect(

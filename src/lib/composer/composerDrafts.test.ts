@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createComposerDelivery } from "./composerDelivery";
 import {
@@ -260,6 +260,86 @@ describe("composerDrafts contract", () => {
     t.drafts.commitText("nowhere", []);
     t.drafts.addFiles([png()]);
     expect([t.drafts.text(), t.drafts.reading(), t.reads.length]).toEqual(["", false, 1]);
+  });
+
+  it("does not subscribe draft hydration to unrelated thread updates and batches commitText and stopThread writes", async () => {
+    let draftTextReads = 0;
+    const cancel = Promise.withResolvers<void>();
+    const client = {
+      sendAgentMessage: vi.fn(),
+      switchAgentProvider: vi.fn(),
+      respondToPermission: vi.fn(),
+      cancelAgent: vi.fn(() => cancel.promise),
+    };
+    let stop = () => {};
+    const result = createRoot((d) => {
+      stop = d;
+      const [threadId] = createSignal<string | null>("a");
+      const [threads, setThreads] = createSignal<readonly never[]>([]);
+      const [draftText, setDraftText] = createSignal("initial");
+      const [draftError, setDraftError] = createSignal<string | null>("stale error");
+      const [draft, setDraft] = createSignal<NewThreadDraftSource | null>({
+        ...EMPTY_DRAFT,
+        get text() {
+          draftTextReads++;
+          return draftText();
+        },
+        get error() {
+          return draftError();
+        },
+        sessionId: 1,
+        onTextChange: setDraftText,
+        onError: setDraftError,
+        onUpdateFiles: vi.fn(),
+        isUploadPending: () => false,
+      });
+      const drafts = createComposerDrafts({
+        threadId,
+        draft,
+        threads,
+        client: () => client as never,
+        creating: () => false,
+      });
+
+      const draftSnapshots: Array<[string, string, string | null]> = [];
+      createRenderEffect(() => {
+        draftSnapshots.push([drafts.text(), draftText(), draftError()]);
+      });
+      const stopSnapshots: Array<[boolean, string | null]> = [];
+      createRenderEffect(() => {
+        stopSnapshots.push([drafts.isStopping("a"), drafts.snapshot("a").error]);
+      });
+
+      return { drafts, setThreads, setDraft, draftSnapshots, stopSnapshots };
+    });
+
+    try {
+      await tick();
+      const readsAfterHydrate = draftTextReads;
+      expect(readsAfterHydrate).toBeGreaterThan(0);
+      result.setThreads([] as never);
+      result.setThreads([] as never);
+      await tick();
+      expect(draftTextReads).toBe(readsAfterHydrate);
+
+      result.draftSnapshots.length = 0;
+      result.drafts.commitText("updated", []);
+      expect(result.draftSnapshots).toEqual([["updated", "updated", null]]);
+
+      result.setDraft(null);
+      result.drafts.setError("a", "previous error");
+      result.stopSnapshots.length = 0;
+
+      const stopping = result.drafts.stopThread("a");
+      expect(result.stopSnapshots).toEqual([[true, null]]);
+
+      result.stopSnapshots.length = 0;
+      cancel.reject(new Error("stop failed"));
+      await stopping;
+      expect(result.stopSnapshots).toEqual([[false, "stop failed"]]);
+    } finally {
+      stop();
+    }
   });
 });
 

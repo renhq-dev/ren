@@ -428,4 +428,102 @@ describe("createTimelineActivity", () => {
     t.setTurnFloor(null);
     expect(t.activity.tailWaiting()?.targets.commands?.map((c) => c.command)).toEqual(["sleep 2"]);
   });
+
+  it("resets startup origin and stale server timestamp synchronously on same-batch thread switch + turn completion and skips redundant turnBoundary scans", () => {
+    vi.useFakeTimers();
+    const t = mount();
+    const seenStarts: Array<number | null> = [];
+    let itemReads = 0;
+    const [itemsSignal, setItemsSignal] = createSignal<readonly TimelineItem[]>([]);
+    const [renderedId, setRenderedId] = createSignal<string | null>("a");
+    const [clockResets, setClockResets] = createSignal(0);
+    const [threadStatus, setThreadStatus] = createSignal<RenAgent["status"] | null>(null);
+    const [turnStartedAt, setTurnStartedAt] = createSignal<string | null>(null);
+    const [creating, setCreating] = createSignal(false);
+    const [liveStart, setLiveStart] = createSignal<number | null>(null);
+    const [turnFloor, setTurnFloor] = createSignal<TimelineTurnFloor | null>(null);
+    const [turnCompletions, setTurnCompletions] = createSignal(0);
+    let activity!: ReturnType<typeof createTimelineActivity>;
+
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      activity = createTimelineActivity({
+        isActiveView: () => true,
+        renderedThreadId: renderedId,
+        clockResets,
+        creating,
+        creatingError: () => null,
+        creatingStatus: () => null,
+        threadStatus,
+        turnStartedAt,
+        promptStatus: () => null,
+        waitingActivity: () => null,
+        streamBusy: () => false,
+        streamingItemKey: () => null,
+        liveTurnStartMs: liveStart,
+        turnFloor,
+        turnCompletions,
+        isStarting: () => false,
+        displayedItems: () => {
+          itemReads++;
+          return itemsSignal();
+        },
+        columnVisible: () => true,
+      });
+      createRenderEffect(() => seenStarts.push(activity.turnStartMs()));
+      createRenderEffect(() => {
+        activity.rowLabel();
+      });
+    });
+
+    const sendTs = "2026-12-24T10:00:00.000Z";
+    const serverTs = "2026-12-24T10:00:01.000Z";
+    setItemsSignal([userAt("u1", sendTs)]);
+    setCreating(true);
+    setCreating(false);
+    setThreadStatus("running");
+    setTurnStartedAt(serverTs);
+    expect(activity.turnStartMs()).toBe(Date.parse(sendTs));
+
+    seenStarts.length = 0;
+    const turn2Live = Date.parse("2026-12-24T10:00:05.000Z");
+    batch(() => {
+      setTurnCompletions(1);
+      setLiveStart(turn2Live);
+    });
+    expect(seenStarts).toEqual([turn2Live]);
+
+    seenStarts.length = 0;
+    batch(() => {
+      setRenderedId("b");
+      setTurnCompletions(2);
+      setLiveStart(null);
+      setTurnStartedAt(serverTs);
+    });
+    expect(seenStarts).toEqual([Date.parse(serverTs)]);
+
+    setTurnStartedAt(null);
+    const readsBefore = itemReads;
+    setTurnStartedAt("not-a-date");
+    setClockResets(1);
+    setTurnCompletions(3);
+    expect(itemReads).toBe(readsBefore);
+    setTurnFloor({ epoch: "e1", seq: 2 });
+    expect(itemReads).toBeGreaterThan(readsBefore);
+
+    const user = userAt("u1", "2026-12-24T10:00:00.000Z");
+    const prose = toTimelineItem({ type: "assistant_message", text: "Hi" }, "a1");
+    t.setItems([user]);
+    t.setThreadStatus("running");
+    batch(() => {
+      t.setItems([user, prose]);
+      t.setStreamingKey("a1");
+    });
+    expect(t.activity.replyHandoff()).toBe(true);
+    vi.advanceTimersByTime(REPLY_HANDOFF_MS);
+    expect(t.activity.replyHandoff()).toBe(false);
+    t.setStreamingKey(null);
+    t.setStreamingKey("a1");
+    expect(t.activity.replyHandoff()).toBe(false);
+  });
 });

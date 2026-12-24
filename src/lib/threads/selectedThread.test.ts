@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal } from "solid-js";
+import { batch, createRenderEffect, createRoot, createSignal } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
@@ -119,5 +119,37 @@ describe("createSelectedThread", () => {
     expect(selected.hostOffline()).toBe(true);
     setNewThreadOpen(true);
     expect([selected.hostOffline(), selected.remoteHostId()]).toEqual([false, null]);
+  });
+
+  it("retains remote state synchronously without intermediate nulls or redundant emissions on unrelated thread updates", () => {
+    const { selected, dropHost, setSelectedId, setThreads } = setup();
+    const threadIds: Array<string | null> = [];
+    const locationIds: Array<string | null> = [];
+    let stopObserver = () => {};
+    createRoot((d) => {
+      stopObserver = d;
+      createRenderEffect(() => threadIds.push(selected.thread()?.id ?? null));
+      createRenderEffect(() => locationIds.push(selected.location()?.id ?? null));
+    });
+    try {
+      threadIds.length = 0;
+      locationIds.length = 0;
+
+      const currentRemote = selected.thread()!;
+      setThreads([thread("other", "wa"), currentRemote, thread("srv_gpu:t2")]);
+      expect(threadIds).toEqual([]);
+      expect(locationIds).toEqual([]);
+
+      dropHost();
+      expect(threadIds).toEqual([]);
+      expect(locationIds).toEqual([]);
+      expect([selected.thread()?.id, selected.location()?.id]).toEqual([REMOTE, "srv_gpu:w1"]);
+
+      setSelectedId("srv_gpu:t2");
+      expect(threadIds).toEqual([null]);
+      expect(locationIds).toEqual([null]);
+    } finally {
+      stopObserver();
+    }
   });
 });

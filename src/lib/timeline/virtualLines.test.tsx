@@ -1,4 +1,4 @@
-import { createSignal, onCleanup } from "solid-js";
+import { createRenderEffect, createSignal, onCleanup } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createVirtualLineScroller, LINE_HEIGHT_PX, VirtualRows } from "./virtualLines";
@@ -345,5 +345,75 @@ describe("createVirtualLineScroller scrollFade metrics", () => {
     flush();
     expect(scrollerEl.style.getPropertyValue("mask-image")).toContain("transparent 0");
     expect(scrollerEl.style.getPropertyValue("mask-image")).toContain("transparent 100%");
+  });
+
+  it("batches viewportHeight and scrollTop updates inside ResizeObserver so visibleItems diffs once", () => {
+    const { flush } = stubFrames();
+    const roCallbacks: Array<() => void> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        private cb: () => void;
+        constructor(cb: () => void) {
+          this.cb = cb;
+        }
+        observe() {
+          roCallbacks.push(this.cb);
+        }
+        disconnect() {}
+      },
+    );
+
+    const items = makeRows(1200);
+    let clientHeight = 600;
+    let actualScrollTop = 10_000;
+    let windowUpdates = 0;
+    let virtual!: ReturnType<typeof createVirtualLineScroller<RowItem>>;
+
+    dispose = render(() => {
+      virtual = createVirtualLineScroller({
+        items: () => items,
+        paddingTop: 8,
+        paddingBottom: 12,
+      });
+      createRenderEffect(() => {
+        virtual.visibleItems();
+        windowUpdates++;
+      });
+      return (
+        <div
+          ref={(el) => {
+            Object.defineProperties(el, {
+              scrollTop: {
+                get: () => actualScrollTop,
+                set: (v: number) => {
+                  actualScrollTop = v;
+                },
+                configurable: true,
+              },
+              scrollHeight: {
+                get: () => items.length * LINE_HEIGHT_PX + 20,
+                configurable: true,
+              },
+              clientHeight: {
+                get: () => clientHeight,
+                configurable: true,
+              },
+            });
+            virtual.ref(el);
+          }}
+        >
+          <VirtualRows items={virtual.visibleItems()} render={(item) => <div>{item.label}</div>} />
+        </div>
+      );
+    }, host);
+
+    flush();
+    windowUpdates = 0;
+    clientHeight = 400;
+    actualScrollTop = 8_000;
+    for (const cb of roCallbacks) cb();
+    expect(windowUpdates).toBe(1);
+    expect(virtual.viewportHeight()).toBe(400);
   });
 });

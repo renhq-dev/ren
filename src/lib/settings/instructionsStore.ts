@@ -1,4 +1,4 @@
-import { createContext, createSignal, untrack, useContext } from "solid-js";
+import { batch, createContext, createSignal, untrack, useContext } from "solid-js";
 import type {
   AppliedOpen,
   InstructionsChange,
@@ -53,13 +53,17 @@ export function createInstructionsStore(options: {
     try {
       const next = await api.load();
       if (mine !== generation) return;
-      setFile(next);
-      setError(null);
-      setStatus("ready");
+      batch(() => {
+        setFile(next);
+        setError(null);
+        setStatus("ready");
+      });
     } catch (err) {
       if (mine !== generation) return;
-      setError(errorText(err));
-      if (!file()) setStatus("error");
+      batch(() => {
+        setError(errorText(err));
+        if (!file()) setStatus("error");
+      });
     }
   };
 
@@ -67,16 +71,20 @@ export function createInstructionsStore(options: {
     if (client !== threadPromptClient) {
       threadPromptClient = client;
       threadPromptGeneration++;
-      setThreadPromptSignal(null);
-      setThreadPromptError(null);
+      batch(() => {
+        setThreadPromptSignal(null);
+        setThreadPromptError(null);
+      });
     }
     if (!client) return;
     const mine = ++threadPromptGeneration;
     try {
       const { config } = await client.config.get();
       if (mine !== threadPromptGeneration) return;
-      setThreadPromptSignal(config.appendSystemPrompt ?? "");
-      setThreadPromptError(null);
+      batch(() => {
+        setThreadPromptSignal(config.appendSystemPrompt ?? "");
+        setThreadPromptError(null);
+      });
     } catch (err) {
       if (mine !== threadPromptGeneration) return;
       setThreadPromptError(`Couldn't load the instructions for every thread. ${errorText(err)}`);
@@ -85,16 +93,20 @@ export function createInstructionsStore(options: {
 
   const setThreadPrompt = (text: string) => {
     threadPromptGeneration++;
-    setThreadPromptSignal(text);
-    setThreadPromptError(null);
+    batch(() => {
+      setThreadPromptSignal(text);
+      setThreadPromptError(null);
+    });
   };
 
   const save = async (change: InstructionsChange) => {
     const next = await api.save(change);
     generation++;
-    setFile(next);
-    setError(null);
-    setStatus("ready");
+    batch(() => {
+      setFile(next);
+      setError(null);
+      setStatus("ready");
+    });
     return next;
   };
 

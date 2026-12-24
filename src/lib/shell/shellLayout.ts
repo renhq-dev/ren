@@ -368,9 +368,11 @@ export function createShellLayout(options: ShellLayoutOptions) {
     const mq = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
     const syncMobile = () => {
       const mobile = mq.matches;
-      if (mobile) stopGlides();
-      setIsMobile(mobile);
-      if (!mobile) changeMobileLeftSidebarOpen(false);
+      batch(() => {
+        if (mobile) stopGlides();
+        setIsMobile(mobile);
+        if (!mobile) changeMobileLeftSidebarOpen(false);
+      });
     };
     syncMobile();
     mq.addEventListener("change", syncMobile);

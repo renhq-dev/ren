@@ -272,15 +272,14 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   };
 
   createEffect(() => {
+    if (!initialLoaded()) return;
+    const current = selectedId();
+    if (!current || !isRemoteHostKey(current)) return;
     hostPool.loaded();
     hostPool.peerEpoch();
     for (const peer of hostPool.connectedChannels()) peer.threadsLoaded();
     threads();
-    if (!initialLoaded()) return;
-    const current = selectedId();
-    if (current && isRemoteHostKey(current)) {
-      reconcileSelection();
-    }
+    reconcileSelection();
   });
 
   const maybeCommitBoot = () => {
@@ -351,8 +350,10 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const commitHarnessConfigs = (harnessConfigs: Record<string, unknown> | undefined) => {
     const next = parseAlternateAccounts(harnessConfigs);
     const disabledBases = parseDisabledBaseHarnesses(harnessConfigs);
-    setRegisteredAlternateAccounts(next, { disabledBaseHarnesses: disabledBases });
-    setAlternateAccounts(next);
+    batch(() => {
+      setRegisteredAlternateAccounts(next, { disabledBaseHarnesses: disabledBases });
+      setAlternateAccounts(next);
+    });
   };
 
   const profileStore = createProfilesStore(activeConn, commitHarnessConfigs);
@@ -676,8 +677,10 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const handleBootSubError = (err: unknown) => {
     if (!bootCommitted && err instanceof DaemonRpcError) {
-      setError(errorText(err, { fallback: "Couldn't connect" }));
-      setConnState("error");
+      batch(() => {
+        setError(errorText(err, { fallback: "Couldn't connect" }));
+        setConnState("error");
+      });
     }
   };
 
@@ -816,21 +819,27 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   };
 
   const failConnection = (err: unknown) => {
-    setConnState("error");
-    setError(errorText(err, { fallback: "" }));
+    batch(() => {
+      setConnState("error");
+      setError(errorText(err, { fallback: "" }));
+    });
   };
 
   const connect = async () => {
     const mySeq = ++connectSeq;
-    setConnState("connecting");
-    setError(null);
+    batch(() => {
+      setConnState("connecting");
+      setError(null);
+    });
 
     let conn: DaemonConnection;
     try {
       conn = openConnection();
     } catch (err) {
-      dispose();
-      failConnection(err);
+      batch(() => {
+        dispose();
+        failConnection(err);
+      });
       return;
     }
 
@@ -847,8 +856,10 @@ export function createDaemonStore(options: DaemonStoreOptions) {
         if (!isCurrent(mySeq, conn)) return;
         if (state.status === "connected") {
           sawConnected = true;
-          setConnState("connected");
-          setError(null);
+          batch(() => {
+            setConnState("connected");
+            setError(null);
+          });
           if (sawDisconnect) {
             sawDisconnect = false;
             senderLookup.reconnected(conn.client);
@@ -863,11 +874,13 @@ export function createDaemonStore(options: DaemonStoreOptions) {
             pendingThreads = null;
             pendingLocations = null;
           }
-          profileStore.markStale();
-          setConnState(state.nextRetryAt ? "reconnecting" : "error");
-          if (!state.nextRetryAt && state.reason) {
-            setError(state.reason);
-          }
+          batch(() => {
+            profileStore.markStale();
+            setConnState(state.nextRetryAt ? "reconnecting" : "error");
+            if (!state.nextRetryAt && state.reason) {
+              setError(state.reason);
+            }
+          });
         }
       });
 
@@ -887,40 +900,42 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const verifyConnection = () => activeConn()?.daemon.ensureConnected({ verify: true });
 
   const dispose = () => {
-    bootCommitted = false;
-    auxSettled = false;
-    pendingThreads = null;
-    pendingLocations = null;
-    if (unsubStatus) {
-      unsubStatus();
-      unsubStatus = null;
-    }
-    if (threadsSub) {
-      threadsSub.release();
-      threadsSub = null;
-    }
-    if (locationsSub) {
-      locationsSub.release();
-      locationsSub = null;
-    }
-    projectsSub?.release();
-    projectsSub = null;
-    releasePluginNotices?.();
-    releasePluginNotices = null;
-    profileStore.release();
-    hostPool.detach();
-    const conn = activeConn();
-    if (conn) {
-      setConnection(null);
-      void conn.api
-        .dispose()
-        .catch(() => {})
-        .finally(() => {
-          void conn.daemon.close().catch(() => {});
-        });
-    }
-    profileStore.reset();
-    commitHarnessConfigs(undefined);
+    batch(() => {
+      bootCommitted = false;
+      auxSettled = false;
+      pendingThreads = null;
+      pendingLocations = null;
+      if (unsubStatus) {
+        unsubStatus();
+        unsubStatus = null;
+      }
+      if (threadsSub) {
+        threadsSub.release();
+        threadsSub = null;
+      }
+      if (locationsSub) {
+        locationsSub.release();
+        locationsSub = null;
+      }
+      projectsSub?.release();
+      projectsSub = null;
+      releasePluginNotices?.();
+      releasePluginNotices = null;
+      profileStore.release();
+      hostPool.detach();
+      const conn = activeConn();
+      if (conn) {
+        setConnection(null);
+        void conn.api
+          .dispose()
+          .catch(() => {})
+          .finally(() => {
+            void conn.daemon.close().catch(() => {});
+          });
+      }
+      profileStore.reset();
+      commitHarnessConfigs(undefined);
+    });
   };
 
   const getClient = () => connection()?.client ?? null;

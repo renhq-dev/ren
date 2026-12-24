@@ -210,18 +210,20 @@ export function createSettingsController(options: SettingsControllerOptions) {
     const entry = typeof target === "string" ? null : target;
     const next = typeof target === "string" ? target : (target?.tab ?? null);
     deferredClose.cancel();
-    setRestoreFocus(true);
-    if (!open()) setOpenedByKeyboard(byKeyboard);
-    if (opener || !open()) returnFocusEl = opener;
-    options.beforeOpen();
-    options.refreshCatalog();
-    if (daemon.getClient() && !daemon.profiles.loaded()) {
-      void daemon.profiles.refresh().catch(() => {});
-    }
-    if (hostId !== undefined) setSelectedHostId(hostId);
-    setEntryPage(entry);
-    setTab(next ?? (options.isMobile() ? "index" : "general"));
-    setOpen(true);
+    batch(() => {
+      setRestoreFocus(true);
+      if (!open()) setOpenedByKeyboard(byKeyboard);
+      if (opener || !open()) returnFocusEl = opener;
+      options.beforeOpen();
+      options.refreshCatalog();
+      if (daemon.getClient() && !daemon.profiles.loaded()) {
+        void daemon.profiles.refresh().catch(() => {});
+      }
+      if (hostId !== undefined) setSelectedHostId(hostId);
+      setEntryPage(entry);
+      setTab(next ?? (options.isMobile() ? "index" : "general"));
+      setOpen(true);
+    });
   };
 
   const close = () => {
@@ -316,13 +318,13 @@ export function createSettingsController(options: SettingsControllerOptions) {
           : options.harnessCatalog();
       },
       get alternateAccounts() {
-        return daemon.getHostContext(hostId).alternateAccounts;
+        return context().alternateAccounts;
       },
       get profiles() {
-        return daemon.getHostContext(hostId).profiles.list();
+        return context().profiles.list();
       },
       get projects() {
-        return daemon.getHostContext(hostId).projects;
+        return context().projects;
       },
       canOpenThread: (threadId) => options.canOpenThread(scopeRunThreadId(threadId)),
       onReconnect: () => void daemon.connect(),

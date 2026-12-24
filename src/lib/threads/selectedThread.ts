@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createMemo } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import type { createDaemonStore } from "../daemon/daemon";
 import { hostIdFromKey, isRemoteHostKey } from "../daemon/hostRef";
@@ -14,10 +14,6 @@ interface SelectedThreadOptions {
 
 export function createSelectedThread(options: SelectedThreadOptions) {
   const { daemon, newThread } = options;
-  const [retainedRemote, setRetainedRemote] = createSignal<{
-    thread: RenAgent;
-    location: RenWorkspace | null;
-  } | null>(null);
   const liveThread = createMemo(
     () => newThread.visibleThreads().find((a) => a.id === daemon.selectedId()) ?? null,
   );
@@ -33,22 +29,22 @@ export function createSelectedThread(options: SelectedThreadOptions) {
     const hostId = remoteHostId();
     return hostId !== null && daemon.hostPool.isPeerPending(hostId);
   });
-  createEffect(() => {
+  const retainedRemote = createMemo<{
+    thread: RenAgent;
+    location: RenWorkspace | null;
+  } | null>((prev) => {
     const id = daemon.selectedId();
+    if (!id || !isRemoteHostKey(id)) return null;
     const live = liveThread();
-    if (!id || !isRemoteHostKey(id)) {
-      setRetainedRemote(null);
-      return;
-    }
     if (live) {
       const location = live.workspaceId
         ? (newThread.visibleLocations().find((w) => w.id === live.workspaceId) ?? null)
         : null;
-      setRetainedRemote({ thread: live, location });
-    } else if (retainedRemote()?.thread.id !== id) {
-      setRetainedRemote(null);
+      if (prev && prev.thread === live && prev.location === location) return prev;
+      return { thread: live, location };
     }
-  });
+    return prev && prev.thread.id === id ? prev : null;
+  }, null);
   const thread = createMemo(() => {
     const live = liveThread();
     if (live) return live;

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { errorText } from "../errorText";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
@@ -267,7 +267,7 @@ export function createComposerDrafts(input: {
       if (prev.sessionId === sid && serializeMentionsForWire(prev.text, prev.mentions) === wire) {
         return prev;
       }
-      const hydrated = hydrateDraftFromWireText(wire, input.threads());
+      const hydrated = hydrateDraftFromWireText(wire, untrack(input.threads));
       return { sessionId: sid, text: hydrated.text, mentions: hydrated.bindings };
     });
   });
@@ -280,9 +280,11 @@ export function createComposerDrafts(input: {
     files: () => d,
     failedSend: () => null,
     commit: (text, mentions) => {
-      setNewDraftState({ sessionId: d.sessionId, text, mentions });
-      d.onTextChange(serializeMentionsForWire(text, mentions));
-      d.onError(null);
+      batch(() => {
+        setNewDraftState({ sessionId: d.sessionId, text, mentions });
+        d.onTextChange(serializeMentionsForWire(text, mentions));
+        d.onError(null);
+      });
     },
     setError: (message) => d.onError(message),
     dismissError: () => d.onError(null),
@@ -357,14 +359,20 @@ export function createComposerDrafts(input: {
   const stopThread = async (id: string) => {
     const client = input.client();
     if (!client || isStopping(id)) return;
-    setStopping(id, true);
-    setError(id, null);
+    batch(() => {
+      setStopping(id, true);
+      setError(id, null);
+    });
+    let stopError: string | null = null;
     try {
       await client.cancelAgent(id);
     } catch (err) {
-      setError(id, errorText(err, { fallback: "Couldn't stop this thread." }));
+      stopError = errorText(err, { fallback: "Couldn't stop this thread." });
     } finally {
-      setStopping(id, false);
+      batch(() => {
+        if (stopError !== null) setError(id, stopError);
+        setStopping(id, false);
+      });
     }
   };
 
