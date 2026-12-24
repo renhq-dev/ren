@@ -1051,6 +1051,23 @@ test("discoverWithStatus distinguishes missing login, unreadable auth, and API k
     expect(JSON.stringify(apiKey)).not.toContain("sk-secret");
 
     await mkdir(join(home, ".codex"), { recursive: true });
+    await writeFile(
+      join(home, ".codex", "auth.json"),
+      JSON.stringify({ auth_mode: "apikey", OPENAI_API_KEY: "sk-persisted-secret" }),
+    );
+    const persistedKey = await discoverWithStatus(
+      { kind: "global" },
+      { home, env: {}, platform: "linux" },
+    );
+    expect(persistedKey.unresolved).toEqual([
+      expect.objectContaining({
+        provider: "codex",
+        tier: "not_reporting",
+        reason: "api_key",
+      }),
+    ]);
+    expect(JSON.stringify(persistedKey)).not.toContain("sk-persisted-secret");
+
     await writeFile(join(home, ".codex", "auth.json"), "{broken");
     const unreadable = await discoverWithStatus(
       { kind: "global" },

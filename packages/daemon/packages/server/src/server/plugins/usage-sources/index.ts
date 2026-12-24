@@ -70,7 +70,10 @@ export interface AgentUsageLookup {
     provider: string,
   ): Promise<import("@ren/plugin/server/provider").ProviderLaunch | undefined>;
   /** Whether the provider (or a custom provider derived from it) is installed and enabled. */
-  isProviderActive?(provider: string, options?: { forceRefresh?: boolean }): Promise<boolean>;
+  isProviderActive?(
+    provider: string,
+    options?: { forceRefresh?: boolean; exact?: boolean },
+  ): Promise<boolean>;
 }
 
 const DiscoveredAccountSchema = z.object({
@@ -548,8 +551,10 @@ export class UsageSourceRegistry {
       const knownIds: string[] = [];
       for (const id of requestedIds) {
         const unresolved = this.unresolvedById.get(id);
-        if (unresolved && this.sources.get(unresolved.source.id) === unresolved.source) {
-          unresolvedSources.add(unresolved.source);
+        const sourceId = unresolved?.source.id ?? unresolvedSourceId(id);
+        const source = sourceId ? this.sources.get(sourceId) : undefined;
+        if (source && (unresolved ? unresolved.source === source : true)) {
+          unresolvedSources.add(source);
         } else {
           knownIds.push(id);
         }
@@ -590,7 +595,7 @@ export class UsageSourceRegistry {
     ids: readonly string[],
     reports: ReadonlyMap<string, KnownReport>,
     options: ListUsageReportsOptions,
-    checkProvider: ((provider: string) => Promise<boolean>) | undefined,
+    checkProvider: ((provider: string, exact?: boolean) => Promise<boolean>) | undefined,
     discoveredReports?: ReadonlyMap<string, UsageReport>,
   ): Promise<UsageReportEntry[]> {
     return Promise.all(
@@ -603,8 +608,34 @@ export class UsageSourceRegistry {
           Promise.all([
             this.fetchId(id, known, options.forceRefresh, discoveredReports),
             this.resolveDefaultEnabled(known, checkProvider),
-          ]).then(([entry, defaultEnabled]) => {
+          ]).then(async ([entry, defaultEnabled]) => {
             const presented = this.present(entry, known);
+            if (
+              checkProvider &&
+              defaultEnabled !== false &&
+              presented.sourceId === "opencode-go" &&
+              presented.report.status === "unavailable" &&
+              presented.report.problem.kind === "no_quota"
+            ) {
+              const targetProviderId = presented.providerId ?? known.source.provider;
+              if (targetProviderId && (await checkProvider(targetProviderId, true))) {
+                const classified: UsageReportEntry = {
+                  ...presented,
+                  providerId: targetProviderId,
+                  defaultEnabled: false,
+                  unresolved: {
+                    tier: "not_reporting",
+                    reason: "no_go_login",
+                    harnessId: known.source.provider ?? "opencode",
+                    title: "No OpenCode Go login",
+                    shortReason: "No OpenCode Go login",
+                    detail: "OpenCode reports quota only for an OpenCode Go login.",
+                  },
+                };
+                options.onReport?.(classified);
+                return classified;
+              }
+            }
             const stamped =
               defaultEnabled === false ? { ...presented, defaultEnabled: false } : presented;
             options.onReport?.(stamped);
@@ -669,7 +700,7 @@ export class UsageSourceRegistry {
 
   private async listHostReports(
     options: ListUsageReportsOptions,
-    checkProvider: ((provider: string) => Promise<boolean>) | undefined,
+    checkProvider: ((provider: string, exact?: boolean) => Promise<boolean>) | undefined,
   ): Promise<UsageReportEntry[]> {
     return this.listHostReportsForSources([...this.sources.values()], options, checkProvider, true);
   }
@@ -677,7 +708,7 @@ export class UsageSourceRegistry {
   private async listHostReportsForSources(
     sources: readonly UsageSource[],
     options: ListUsageReportsOptions,
-    checkProvider: ((provider: string) => Promise<boolean>) | undefined,
+    checkProvider: ((provider: string, exact?: boolean) => Promise<boolean>) | undefined,
     pruneAllScopes: boolean,
   ): Promise<UsageReportEntry[]> {
     const { activeScopeKeys, scopesBySource } = await this.resolveHostScopes(sources);
@@ -832,7 +863,7 @@ export class UsageSourceRegistry {
     sourceKnown: ReadonlyMap<string, KnownReport>,
     unresolvedMap: ReadonlyMap<string, ResolvedUnresolved>,
     options: ListUsageReportsOptions,
-    checkProvider: ((provider: string) => Promise<boolean>) | undefined,
+    checkProvider: ((provider: string, exact?: boolean) => Promise<boolean>) | undefined,
   ): Promise<UsageReportEntry[]> {
     deletePrefixed(this.unresolvedById, `${source.id}:`);
     if (!checkProvider || unresolvedMap.size === 0) return [];
@@ -849,7 +880,7 @@ export class UsageSourceRegistry {
     if (candidates.length === 0) return [];
     const emitted = await Promise.all(
       candidates.map(async (item): Promise<UsageReportEntry | null> => {
-        const active = await checkProvider(item.providerId);
+        const active = await checkProvider(item.providerId, true);
         if (!active || this.sources.get(source.id) !== source) return null;
         this.unresolvedById.set(item.id, item);
         const entry: UsageReportEntry = {
@@ -865,7 +896,10 @@ export class UsageSourceRegistry {
             status: "unavailable",
             problem: { kind: "no_quota", detail: item.unresolved.detail },
           },
-          unresolved: item.unresolved,
+          unresolved: {
+            ...item.unresolved,
+            harnessId: item.baseProvider,
+          },
         };
         options.onReport?.(entry);
         return entry;
@@ -1154,30 +1188,34 @@ export class UsageSourceRegistry {
 
   private createProviderActivityChecker(
     forceRefresh?: boolean,
-  ): ((provider: string) => Promise<boolean>) | undefined {
+  ): ((provider: string, exact?: boolean) => Promise<boolean>) | undefined {
     const isProviderActive = this.agents.isProviderActive;
     if (!isProviderActive) return undefined;
     const checks = new Map<string, Promise<boolean>>();
-    return (provider: string) => {
-      const existing = checks.get(provider);
+    return (provider: string, exact = false) => {
+      const key = `${provider}\0${exact ? "1" : "0"}`;
+      const existing = checks.get(key);
       if (existing) return existing;
-      const check = isProviderActive(provider, { forceRefresh }).catch((error) => {
+      const check = isProviderActive(provider, {
+        forceRefresh,
+        ...(exact ? { exact: true } : {}),
+      }).catch((error) => {
         this.logger.warn({ provider, err: error }, "Usage provider availability hint failed");
         return true;
       });
-      checks.set(provider, check);
+      checks.set(key, check);
       return check;
     };
   }
 
   private async resolveDefaultEnabled(
     known: KnownReport,
-    checkProvider: ((provider: string) => Promise<boolean>) | undefined,
+    checkProvider: ((provider: string, exact?: boolean) => Promise<boolean>) | undefined,
   ): Promise<boolean | undefined> {
     if (!checkProvider) return undefined;
     const hinted = this.hintedProviders(known);
     if (hinted.length === 0) return undefined;
-    return (await anyTrue(hinted.map(checkProvider))) ? undefined : false;
+    return (await anyTrue(hinted.map((provider) => checkProvider(provider)))) ? undefined : false;
   }
 
   private pruneAgents(): void {
@@ -1848,6 +1886,15 @@ function mergeReports({ into, reports }: MergeReportsOptions): void {
       existing.providerId ??= login.providerId;
     }
   }
+}
+
+function unresolvedSourceId(reportId: string): string | null {
+  const marker = ":__unresolved__";
+  const index = reportId.indexOf(marker);
+  if (index <= 0) return null;
+  const tail = reportId.slice(index + marker.length);
+  if (tail !== "" && !tail.startsWith(":")) return null;
+  return reportId.slice(0, index);
 }
 
 function deletePrefixed(map: Map<string, unknown>, prefix: string): void {

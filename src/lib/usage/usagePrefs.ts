@@ -240,9 +240,11 @@ export function selectUnresolvedUsageReports(
 }
 
 export function resolveUsageHarnessId(
-  entry: Pick<UsageReportEntry, "providerId" | "sourceId">,
+  entry: Pick<UsageReportEntry, "providerId" | "sourceId" | "unresolved">,
   parentHarnessByAccountId?: ReadonlyMap<string, string>,
 ): string {
+  const explicit = entry.unresolved?.harnessId?.trim();
+  if (explicit) return explicit;
   const raw = (entry.providerId ?? entry.sourceId).trim();
   const parent = resolveParentHarness(raw, parentHarnessByAccountId);
   return parent ?? raw;
@@ -529,6 +531,14 @@ function isLocalReportIdOf(reportId: string, source: string): boolean {
   return !clean.includes("@") && clean.split(":")[0] === source;
 }
 
+function isUnresolvedReportId(reportId: string): boolean {
+  const marker = ":__unresolved__";
+  const index = reportId.indexOf(marker);
+  if (index <= 0) return false;
+  const tail = reportId.slice(index + marker.length);
+  return tail === "" || tail.startsWith(":");
+}
+
 function allowsUnreportedSourceApiKey(
   hidden: ReadonlySet<string>,
   unpinned: ReadonlySet<string> | undefined,
@@ -536,6 +546,7 @@ function allowsUnreportedSourceApiKey(
 ): boolean {
   const matches = (key: string, allowSection: boolean) => {
     const reportId = key.split("/")[0];
+    if (isUnresolvedReportId(reportId)) return false;
     if (key !== usageApiKeyKey(reportId) && (!allowSection || key !== reportId)) return false;
     return isLocalReportIdOf(reportId, source);
   };

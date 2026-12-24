@@ -789,6 +789,7 @@ test("usage entries accept older failures and additive successful snapshots", ()
     unresolved: {
       tier: "attention" as const,
       reason: "keychain_error",
+      harnessId: "claude",
       title: "Couldn't read Keychain login",
       detail: "Needs a Claude subscription login with Keychain access.",
       shortReason: "Couldn't read Keychain",

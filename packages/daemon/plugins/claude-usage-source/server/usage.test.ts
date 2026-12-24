@@ -1590,7 +1590,7 @@ it("session Keychain input retains the selected config-directory locator through
     ...lookup,
     env: { CLAUDE_CONFIG_DIR: "/somewhere-else" },
   });
-  expect(reads).toEqual(Array(3).fill(`${service}:fixture-user`));
+  expect(reads).toEqual(Array(2).fill(`${service}:fixture-user`));
 });
 
 it("CLAUDE_SECURESTORAGE_CONFIG_DIR overrides CLAUDE_CONFIG_DIR for macOS Keychain lookup", async () => {
@@ -2396,6 +2396,34 @@ describe("claude planLabel resolution", () => {
           reason: "auth_read_error",
         }),
       ]);
+
+      let keychainReads = 0;
+      const singleRead = await discoverWithStatus(
+        { kind: "global" },
+        {
+          platform: "darwin",
+          home: emptyDir,
+          claudeHome: emptyDir,
+          env: {},
+          inspectKeychain: async () => {
+            keychainReads += 1;
+            if (keychainReads > 1) return { status: "error" };
+            return {
+              status: "ok",
+              data: {
+                claudeAiOauth: {
+                  accessToken: "at_single_read",
+                  accountUuid: "acct-1",
+                  organizationUuid: "org-1",
+                },
+              },
+            };
+          },
+        },
+      );
+      expect(keychainReads).toBe(1);
+      expect(singleRead.accounts).toHaveLength(1);
+      expect(singleRead.unresolved).toBeUndefined();
     } finally {
       rmSync(emptyDir, { recursive: true, force: true });
     }

@@ -154,22 +154,28 @@ export async function discoverWithStatus(
           join(codexHome, ".codex", "auth.json"),
         ]
       : [join(codexEnv.CODEX_HOME || join(codexHome, ".codex"), "auth.json")];
+  let sawUnreadable = false;
   for (const authPath of new Set(paths)) {
-    if (await hasUnreadableAuthFile(authPath)) {
-      return {
-        accounts,
-        unresolved: [
-          {
-            provider: "codex",
-            tier: "attention",
-            reason: "auth_read_error",
-            title: "Couldn't read Codex login",
-            shortReason: "Couldn't read login",
-            detail: "Codex credentials couldn't be read. Sign in again to restore quota.",
-          },
-        ],
-      };
+    const fileStatus = await inspectCodexAuthFile(authPath);
+    if (fileStatus === "api_key") {
+      return { accounts, unresolved: [codexSuppressionUnresolved("api_key")] };
     }
+    if (fileStatus === "unreadable") sawUnreadable = true;
+  }
+  if (sawUnreadable) {
+    return {
+      accounts,
+      unresolved: [
+        {
+          provider: "codex",
+          tier: "attention",
+          reason: "auth_read_error",
+          title: "Couldn't read Codex login",
+          shortReason: "Couldn't read login",
+          detail: "Codex credentials couldn't be read. Sign in again to restore quota.",
+        },
+      ],
+    };
   }
   return {
     accounts,
@@ -219,13 +225,31 @@ function codexSuppressionUnresolved(
   };
 }
 
-async function hasUnreadableAuthFile(authPath: string): Promise<boolean> {
-  if (!existsSync(authPath)) return false;
+const persistedApiKeyAuthSchema = z.object({
+  auth_mode: z.string().optional(),
+  OPENAI_API_KEY: z.string().nullish(),
+});
+
+async function inspectCodexAuthFile(
+  authPath: string,
+): Promise<"missing" | "api_key" | "unreadable" | "other"> {
+  if (!existsSync(authPath)) return "missing";
   try {
-    JSON.parse(await fs.readFile(authPath, "utf8"));
-    return false;
+    const parsed: unknown = JSON.parse(await fs.readFile(authPath, "utf8"));
+    const auth = persistedApiKeyAuthSchema.safeParse(parsed);
+    if (auth.success) {
+      const mode = auth.data.auth_mode?.trim().toLowerCase();
+      if (
+        mode === "apikey" ||
+        mode === "api_key" ||
+        hasNonEmpty(auth.data.OPENAI_API_KEY ?? undefined)
+      ) {
+        return "api_key";
+      }
+    }
+    return "other";
   } catch {
-    return true;
+    return "unreadable";
   }
 }
 

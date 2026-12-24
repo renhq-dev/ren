@@ -673,10 +673,42 @@ describe("usage multi-account and multi-host identity", () => {
     ]);
 
     const replaced = reconcileTargetedUsageRefresh(
-      [unresolvedClaude, nonGoOpenCode],
+      [
+        unresolvedClaude,
+        {
+          ...unresolvedClaude,
+          id: "claude:__unresolved__:claude-work",
+          providerId: "claude-work",
+        },
+        nonGoOpenCode,
+      ],
       "claude:__unresolved__",
       [personal],
+      "claude",
     );
     expect(replaced.map((r) => r.id)).toEqual([PERSONAL_ID, "opencode-go:__unresolved__"]);
+
+    expect(
+      resolveUsageHarnessId(
+        {
+          sourceId: "claude",
+          providerId: "claude-remote-only",
+          unresolved: {
+            ...unresolvedClaude.unresolved!,
+            harnessId: "claude",
+          },
+        },
+        new Map(),
+      ),
+    ).toBe("claude");
+
+    expect(
+      selectSidebarApiKeyEntries(
+        [unresolvedClaude],
+        new Set(),
+        new Set(["claude:__unresolved__"]),
+        { antigravity: false, claude: true },
+      ).map((entry) => entry.harness),
+    ).toEqual(["claude"]);
   });
 });

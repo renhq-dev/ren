@@ -172,10 +172,13 @@ export function reconcileTargetedUsageRefresh(
   current: readonly UsageReportEntry[],
   reportId: string,
   returned: readonly UsageReportEntry[],
+  replaceSourceId?: string,
 ): UsageReportEntry[] {
-  const base = returned.some((entry) => entry.id === reportId)
-    ? current
-    : current.filter((entry) => entry.id !== reportId);
+  const base = replaceSourceId
+    ? current.filter((entry) => entry.sourceId !== replaceSourceId && entry.id !== reportId)
+    : returned.some((entry) => entry.id === reportId)
+      ? current
+      : current.filter((entry) => entry.id !== reportId);
   return sortUsageReports(returned.reduce(upsertUsageReport, base));
 }
 

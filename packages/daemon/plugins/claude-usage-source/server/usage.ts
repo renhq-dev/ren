@@ -572,8 +572,9 @@ export async function discoverWithStatus(
       ? await globalRoutesWithStatus(scope, lookup)
       : await sessionRoutesWithStatus(scope, lookup);
   const accounts: UsageAccount[] = [];
-  for (const input of candidates) {
-    const credentials = await resolveClaudeCredentials(input, lookup);
+  for (const candidate of candidates) {
+    const { input } = candidate;
+    const credentials = candidate.credentials ?? (await resolveClaudeCredentials(input, lookup));
     if (!credentials) continue;
     const harness = { pi: "Pi", claude: "Claude", keychain: "Claude" }[input.route.store];
     const provider = input.route.store === "keychain" ? "claude" : input.route.store;
@@ -710,22 +711,28 @@ function suppressionUnresolved(
   };
 }
 
+interface CandidateRoute {
+  input: UsageInput;
+  credentials?: ClaudeCredentialRecord;
+}
+
 async function resolveClaudeRouteWithStatus(
   lookup: ClaudeCredentialLookup,
-): Promise<{ input: UsageInput; unresolved?: UsageDiscoveryUnresolved }> {
+): Promise<{ candidate?: CandidateRoute; unresolved?: UsageDiscoveryUnresolved }> {
   const route = claudeKeychainRoute(lookup);
   const keychain = await inspectKeychainCredentialRecord(lookup, route);
   if (keychain.status === "ok") {
-    return { input: { route } };
+    return { candidate: { input: { route }, credentials: keychain.record } };
   }
   const filePath = claudeCredentialPath(lookup);
   const file = await inspectCredentialFile(filePath);
   if (file.status === "ok") {
-    return { input: { route: { store: "claude", path: filePath } } };
+    return {
+      candidate: { input: { route: { store: "claude", path: filePath } }, credentials: file.record },
+    };
   }
   if (keychain.status === "error") {
     return {
-      input: { route: { store: "claude", path: filePath } },
       unresolved: {
         provider: "claude",
         tier: "attention",
@@ -738,7 +745,6 @@ async function resolveClaudeRouteWithStatus(
   }
   if (file.status === "error") {
     return {
-      input: { route: { store: "claude", path: filePath } },
       unresolved: {
         provider: "claude",
         tier: "attention",
@@ -750,7 +756,6 @@ async function resolveClaudeRouteWithStatus(
     };
   }
   return {
-    input: { route: { store: "claude", path: filePath } },
     unresolved: {
       provider: "claude",
       tier: "attention",
@@ -765,7 +770,7 @@ async function resolveClaudeRouteWithStatus(
 async function globalRoutesWithStatus(
   scope: Extract<UsageScope, { kind: "global" }>,
   lookup: ClaudeCredentialLookup,
-): Promise<{ candidates: UsageInput[]; unresolved?: UsageDiscoveryUnresolved }> {
+): Promise<{ candidates: CandidateRoute[]; unresolved?: UsageDiscoveryUnresolved }> {
   const claudeEnv = scope.launch
     ? { ...lookup.env, ...scope.launch.env }
     : (lookup.env ?? process.env);
@@ -776,24 +781,24 @@ async function globalRoutesWithStatus(
         home: claudeEnv.HOME || claudeEnv.USERPROFILE || lookup.home,
       }
     : lookup;
-  const candidates: UsageInput[] = [];
+  const candidates: CandidateRoute[] = [];
   let unresolved: UsageDiscoveryUnresolved | undefined;
   const suppression = classifyLocalClaudeSuppression(claudeEnv, scope.launch);
   if (suppression) {
     unresolved = suppressionUnresolved(suppression);
   } else {
     const resolved = await resolveClaudeRouteWithStatus(claudeLookup);
-    candidates.push(resolved.input);
+    if (resolved.candidate) candidates.push(resolved.candidate);
     unresolved = resolved.unresolved;
   }
-  candidates.push({ route: { store: "pi", path: piAuthPath(lookup) } });
+  candidates.push({ input: { route: { store: "pi", path: piAuthPath(lookup) } } });
   return { candidates, unresolved };
 }
 
 async function sessionRoutesWithStatus(
   scope: Extract<UsageScope, { kind: "session" }>,
   lookup: ClaudeCredentialLookup,
-): Promise<{ candidates: UsageInput[]; unresolved?: UsageDiscoveryUnresolved }> {
+): Promise<{ candidates: CandidateRoute[]; unresolved?: UsageDiscoveryUnresolved }> {
   if (scope.provider === "claude") {
     const claudeEnv = scope.launch ? { ...scope.env, ...scope.launch.env } : scope.env;
     const suppression = classifyLocalClaudeSuppression(claudeEnv, scope.launch);
@@ -812,13 +817,13 @@ async function sessionRoutesWithStatus(
       : lookup;
     const resolved = await resolveClaudeRouteWithStatus(claudeLookup);
     return {
-      candidates: [resolved.input],
+      candidates: resolved.candidate ? [resolved.candidate] : [],
       ...(scope.offline ? {} : { unresolved: resolved.unresolved }),
     };
   }
   if (scope.model && !scope.model.startsWith("anthropic/")) return { candidates: [] };
   if (scope.provider === "pi")
-    return { candidates: [{ route: { store: "pi", path: piAuthPath(lookup) } }] };
+    return { candidates: [{ input: { route: { store: "pi", path: piAuthPath(lookup) } } }] };
   return { candidates: [] };
 }
 

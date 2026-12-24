@@ -207,10 +207,15 @@ export function createUsageStore(options: UsageStoreOptions) {
       );
       if (disposed) return;
       batch(() => {
+        const replaceSourceId = entry?.unresolved ? entry.sourceId : undefined;
         if (peer) {
-          setPeerList(peer, (prev) => reconcileTargetedUsageRefresh(prev, targetId, res.reports));
+          setPeerList(peer, (prev) =>
+            reconcileTargetedUsageRefresh(prev, targetId, res.reports, replaceSourceId),
+          );
         } else {
-          setPrimaryReports((prev) => reconcileTargetedUsageRefresh(prev, reportId, res.reports));
+          setPrimaryReports((prev) =>
+            reconcileTargetedUsageRefresh(prev, reportId, res.reports, replaceSourceId),
+          );
         }
         setNowMs(Date.now());
       });

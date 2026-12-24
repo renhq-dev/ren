@@ -4118,3 +4118,93 @@ test("preserves prior accounts on preservePrevious discovery errors and emits cl
   const transient = await registry.listReports({ forceRefresh: true });
   expect(transient.map((entry) => entry.id)).toEqual(["opencode-go:go-1"]);
 });
+
+test("gates unresolved diagnostics on exact provider activity, recovers stale-client Retry IDs, stamps harnessId, and classifies OpenCode Console no_quota", async () => {
+  const exactActive = new Set(["claude-work", "opencode"]);
+  let workRecovered = false;
+  const registry = new UsageSourceRegistry(Date.now, 300_000, undefined, {
+    hasAgent: () => false,
+    usageSession: () => null,
+    providerEnvironments: async () => [
+      {
+        providerId: "claude-work",
+        provider: "claude",
+        label: "Work",
+        env: { HOME: "/home/alice", CLAUDE_CONFIG_DIR: "/home/alice/.claude-work" },
+        configuredEnvKeys: ["CLAUDE_CONFIG_DIR"],
+      },
+    ],
+    isProviderActive: async (provider, options) => {
+      if (options?.exact) return exactActive.has(provider);
+      return exactActive.has(provider) || (provider === "claude" && exactActive.has("claude-work"));
+    },
+  });
+
+  registry.register({
+    id: "claude",
+    label: "Claude",
+    provider: "claude",
+    providers: ["claude"],
+    locatorEnvKeys: ["CLAUDE_CONFIG_DIR"],
+    discover: async (scope) => {
+      if (scope.kind === "session" && workRecovered) {
+        return { accounts: [{ key: "work-1", provider: "claude", input: "work" }] };
+      }
+      return {
+        accounts: [],
+        unresolved: [
+          {
+            provider: "claude",
+            tier: "attention",
+            reason: "no_login",
+            title: "No subscription login found",
+            detail: "Needs a Claude subscription login.",
+          },
+        ],
+      };
+    },
+    fetch: async () => ({
+      status: "available" as const,
+      windows: [{ id: "weekly", label: "Weekly", usedPct: 10 }],
+    }),
+  });
+
+  registry.register({
+    id: "opencode-go",
+    label: "OpenCode Go",
+    provider: "opencode",
+    providers: ["opencode"],
+    discover: async () => [{ key: "console-1", provider: "opencode", input: "console" }],
+    fetch: async () => ({
+      status: "unavailable" as const,
+      problem: { kind: "no_quota" as const, detail: "No active OpenCode Go subscription" },
+    }),
+  });
+
+  const initial = await registry.listReports();
+  expect(
+    initial.map((entry) => [
+      entry.id,
+      entry.providerId,
+      entry.unresolved?.tier,
+      entry.unresolved?.harnessId,
+      entry.unresolved?.reason,
+    ]),
+  ).toEqual([
+    ["claude:__unresolved__:claude-work", "claude-work", "attention", "claude", "no_login"],
+    ["opencode-go:console-1", "opencode", "not_reporting", "opencode", "no_go_login"],
+  ]);
+
+  workRecovered = true;
+  const firstClientRetry = await registry.listReports({
+    forceRefresh: true,
+    reportIds: ["claude:__unresolved__:claude-work"],
+  });
+  expect(firstClientRetry.map((entry) => entry.id)).toEqual(["claude:work-1"]);
+
+  const secondClientRetry = await registry.listReports({
+    forceRefresh: true,
+    reportIds: ["claude:__unresolved__:claude-work"],
+  });
+  expect(secondClientRetry.map((entry) => entry.id)).toEqual(["claude:work-1"]);
+});

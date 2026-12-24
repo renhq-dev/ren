@@ -5094,6 +5094,7 @@ export const UsageUnresolvedTierSchema = z.enum(["attention", "not_reporting"]);
 export const UsageUnresolvedSchema = z.object({
   tier: UsageUnresolvedTierSchema,
   reason: z.string().min(1),
+  harnessId: z.string().min(1).optional(),
   title: z.string().min(1),
   detail: z.string().min(1),
   shortReason: z.string().min(1).optional(),

@@ -707,15 +707,17 @@ export class ProviderSnapshotManager {
    */
   async isProviderActiveForUsage(
     provider: string,
-    options: { forceRefresh?: boolean; timeoutMs?: number; ttlMs?: number } = {},
+    options: { forceRefresh?: boolean; timeoutMs?: number; ttlMs?: number; exact?: boolean } = {},
   ): Promise<boolean> {
+    const exact = options.exact === true;
     const matching = this.generation.order
       .map((id) => ({ id, definition: this.generation.definitions[id] }))
       .filter(
         (candidate): candidate is { id: AgentProvider; definition: ProviderDefinition } =>
           candidate.definition !== undefined &&
           candidate.definition.enabled &&
-          (candidate.id === provider || candidate.definition.derivedFromProviderId === provider),
+          (candidate.id === provider ||
+            (!exact && candidate.definition.derivedFromProviderId === provider)),
       );
     if (matching.length === 0) return false;
 
