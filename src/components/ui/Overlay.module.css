@@ -510,7 +510,7 @@
   .grabber {
     flex-shrink: 0;
     padding: 8px 0 2px;
-    background: var(--bg-raised);
+    background: var(--grabber-bg, var(--bg-raised));
   }
 
   .grabber::before {

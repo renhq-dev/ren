@@ -314,10 +314,19 @@ describe("AboutView", () => {
       el.textContent?.includes("What's new"),
     );
     expect(whatsNewRow).toBeDefined();
-    expect(whatsNewRow!.textContent).toContain("Release notes for v0.2.0");
+    expect(whatsNewRow!.textContent).toContain("Dec 24, 2026");
+    expect(whatsNewRow!.textContent).not.toContain("Release notes for v0.2.0");
     expect(whatsNewRow!.textContent).toContain("v0.2.0");
     whatsNewRow!.click();
     expect(onOpenWhatsNew).toHaveBeenCalledOnce();
+
+    mountAbout({ whatsNew: { ...notes, date: null } });
+    const undatedRow = [...host.querySelectorAll<HTMLButtonElement>("button")].find((el) =>
+      el.textContent?.includes("What's new"),
+    );
+    expect(undatedRow).toBeDefined();
+    expect(undatedRow!.textContent).toContain("Latest release notes");
+    expect(undatedRow!.textContent).toContain("v0.2.0");
 
     const changelogLink = host.querySelector<HTMLAnchorElement>(
       'a[href="https://renhq.dev/changelog"]',

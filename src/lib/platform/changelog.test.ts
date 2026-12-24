@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   CHANGELOG_URL,
   changelogUrlForVersion,
+  countReleaseNoteItems,
   formatReleaseDate,
   markWhatsNewSeen,
   parseCurrentReleaseNotes,
+  parseReleaseNoteEntry,
   resolvePostUpdateRelease,
-  summarizeReleaseNotes,
   tokenizeInlineMarkdown,
   WHATS_NEW_SEEN_VERSION_KEY,
   type CurrentReleaseNotes,
@@ -193,25 +194,9 @@ Unrelated unindented trailing note.
     ]);
   });
 
-  it("extracts concise summaries for multi-item, single-item, intro-only, and empty notes", () => {
+  it("counts total items across groups and returns zero for intro-only notes", () => {
     const multi = parseCurrentReleaseNotes(SAMPLE_CHANGELOG, "0.2.0")!;
-    expect(summarizeReleaseNotes(multi)).toBe("Markdown file preview, plus 2 more changes.");
-
-    const twoItems: CurrentReleaseNotes = {
-      version: "0.2.0",
-      date: null,
-      intro: null,
-      groups: [{ heading: "Added", items: ["**Feature A:** desc", "**Feature B:** desc"] }],
-    };
-    expect(summarizeReleaseNotes(twoItems)).toBe("Feature A, plus 1 more change.");
-
-    const singlePlain: CurrentReleaseNotes = {
-      version: "0.2.0",
-      date: null,
-      intro: null,
-      groups: [{ heading: "Fixed", items: ["Fix scroll jump in `Timeline`."] }],
-    };
-    expect(summarizeReleaseNotes(singlePlain)).toBe("Fix scroll jump in Timeline.");
+    expect(countReleaseNoteItems(multi)).toBe(3);
 
     const introOnly: CurrentReleaseNotes = {
       version: "0.1.0",
@@ -219,7 +204,91 @@ Unrelated unindented trailing note.
       intro: "Initial release of `ren`.",
       groups: [],
     };
-    expect(summarizeReleaseNotes(introOnly)).toBe("Initial release of ren.");
+    expect(countReleaseNoteItems(introOnly)).toBe(0);
+  });
+
+  it("splits structured **Lead:** entries while preserving inline markdown, technical casing, multi-paragraph items, and plain fallbacks", () => {
+    expect(
+      parseReleaseNoteEntry("**Markdown file preview:** render Markdown files with `ren`."),
+    ).toEqual({
+      title: [{ kind: "text", text: "Markdown file preview" }],
+      paragraphs: [
+        [
+          { kind: "text", text: "Render Markdown files with " },
+          { kind: "code", text: "ren" },
+          { kind: "text", text: "." },
+        ],
+      ],
+    });
+
+    expect(
+      parseReleaseNoteEntry("**Local daemon (`@renhq/daemon`):** runs on `127.0.0.1:6768`."),
+    ).toEqual({
+      title: [
+        { kind: "text", text: "Local daemon (" },
+        { kind: "code", text: "@renhq/daemon" },
+        { kind: "text", text: ")" },
+      ],
+      paragraphs: [
+        [
+          { kind: "text", text: "Runs on " },
+          { kind: "code", text: "127.0.0.1:6768" },
+          { kind: "text", text: "." },
+        ],
+      ],
+    });
+
+    expect(parseReleaseNoteEntry("**Lead**: `ren restart` reloads the service.")).toEqual({
+      title: [{ kind: "text", text: "Lead" }],
+      paragraphs: [
+        [
+          { kind: "code", text: "ren restart" },
+          { kind: "text", text: " reloads the service." },
+        ],
+      ],
+    });
+
+    expect(parseReleaseNoteEntry("**Mobile:** iOS keyboard stays clear.")).toEqual({
+      title: [{ kind: "text", text: "Mobile" }],
+      paragraphs: [[{ kind: "text", text: "iOS keyboard stays clear." }]],
+    });
+
+    expect(parseReleaseNoteEntry("**Desktop:** macOS chrome aligns.")).toEqual({
+      title: [{ kind: "text", text: "Desktop" }],
+      paragraphs: [[{ kind: "text", text: "macOS chrome aligns." }]],
+    });
+
+    expect(
+      parseReleaseNoteEntry(
+        "**Migration:** Back up your data.\n\nRestart the server before reconnecting.",
+      ),
+    ).toEqual({
+      title: [{ kind: "text", text: "Migration" }],
+      paragraphs: [
+        [{ kind: "text", text: "Back up your data." }],
+        [{ kind: "text", text: "Restart the server before reconnecting." }],
+      ],
+    });
+
+    expect(parseReleaseNoteEntry("Fixed scroll anchor.")).toEqual({
+      title: null,
+      paragraphs: [[{ kind: "text", text: "Fixed scroll anchor." }]],
+    });
+
+    expect(parseReleaseNoteEntry("**ren** now starts faster.")).toEqual({
+      title: null,
+      paragraphs: [
+        [
+          { kind: "strong", children: [{ kind: "text", text: "ren" }] },
+          { kind: "text", text: " now starts faster." },
+        ],
+      ],
+    });
+
+    expect(parseReleaseNoteEntry("**Heading only:**")).toEqual({
+      title: null,
+      paragraphs: [[{ kind: "strong", children: [{ kind: "text", text: "Heading only:" }] }]],
+    });
   });
 
   it("handles seenVersion transitions for fresh install, upgrade, downgrade, mismatch, and dismiss", () => {

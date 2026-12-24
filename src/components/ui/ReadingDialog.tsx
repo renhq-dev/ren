@@ -4,13 +4,12 @@ import { DialogHeader, type DialogHeaderProps } from "./DialogHeader";
 import { ErrorBanner } from "./States";
 import styles from "./ReadingDialog.module.css";
 
-type ReadingKind = "transcript" | "visual" | "file" | "whatsNew";
+type ReadingKind = "transcript" | "visual" | "file";
 
 const WIDTH_CLASS: Record<ReadingKind, string> = {
   transcript: styles.transcriptWidth,
   visual: styles.visualWidth,
   file: styles.fileWidth,
-  whatsNew: styles.whatsNewWidth,
 };
 
 interface ReadingDialogProps<T> extends Omit<

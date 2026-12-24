@@ -13,7 +13,7 @@ import {
 } from "../../lib/platform/appUpdates";
 import {
   changelogUrlForVersion,
-  summarizeReleaseNotes,
+  countReleaseNoteItems,
   type CurrentReleaseNotes,
 } from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
@@ -69,7 +69,7 @@ interface UpdateCardModel {
     disabled?: boolean;
     pending?: boolean;
     done?: boolean;
-    onClick: (el: HTMLElement | null) => void;
+    onClick: () => void;
   };
   secondaryAction?: {
     label: string;
@@ -157,6 +157,19 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     else if (kind === "open-changelog") openExternalUrl(changelogUrlForVersion(version));
   };
 
+  const whatsNewModel = createMemo(() => {
+    const current = view();
+    if (!current || current.kind !== "whats-new") return null;
+    const totalCount = countReleaseNoteItems(current.notes);
+    return {
+      version: current.notes.version,
+      subtitle:
+        totalCount === 0
+          ? "Release notes"
+          : `${totalCount} ${totalCount === 1 ? "change" : "changes"}`,
+    };
+  });
+
   const cardModel = createMemo<UpdateCardModel | null>(() => {
     const current = view();
     if (!current) return null;
@@ -172,20 +185,6 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
           label: "Retry",
           variant: "secondary",
           onClick: () => onRetryCheck()?.(),
-        },
-      };
-    }
-    if (current.kind === "whats-new") {
-      return {
-        tone: "success",
-        title: `Updated to v${current.notes.version}`,
-        detail: summarizeReleaseNotes(current.notes),
-        dismissLabel: "Dismiss what's new",
-        onDismiss: () => onDismissWhatsNew()?.(),
-        primaryAction: {
-          label: "What's new",
-          variant: "secondary",
-          onClick: (el) => onOpenWhatsNew()?.(el),
         },
       };
     }
@@ -242,6 +241,40 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                 <Check size={12} strokeWidth={2} class={styles.statusOk} aria-hidden="true" />
                 <span>Up to date</span>
               </div>
+            </Match>
+            <Match when={whatsNewModel()}>
+              {(entry) => (
+                <div class={`${styles.card} ${styles.whatsNewCard}`} data-tone="success">
+                  <div class={styles.whatsNewMain}>
+                    <StatusDot tone="success" class={styles.dot} />
+                    <div class={styles.whatsNewText}>
+                      <span class={styles.whatsNewTitle}>Updated to v{entry().version}</span>
+                      <span class={styles.whatsNewSub}>{entry().subtitle}</span>
+                    </div>
+                  </div>
+                  <div class={styles.whatsNewActions}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class={styles.whatsNewView}
+                      onClick={(e) => onOpenWhatsNew()?.(e.currentTarget)}
+                    >
+                      View
+                    </Button>
+                    <Button
+                      icon
+                      size="xs"
+                      variant="ghost"
+                      class={styles.whatsNewDismiss}
+                      aria-label="Dismiss what's new"
+                      data-tooltip="Dismiss"
+                      onClick={() => onDismissWhatsNew()?.()}
+                    >
+                      <X size={13} strokeWidth={1.85} />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </Match>
             <Match when={cardModel()}>
               {(card) => (
@@ -303,7 +336,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                       disabled={card().primaryAction.disabled}
                       pending={card().primaryAction.pending}
                       done={card().primaryAction.done}
-                      onClick={(e) => card().primaryAction.onClick(e.currentTarget)}
+                      onClick={() => card().primaryAction.onClick()}
                     >
                       {card().primaryAction.label}
                     </Button>

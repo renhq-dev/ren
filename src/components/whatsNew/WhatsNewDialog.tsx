@@ -3,13 +3,17 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import {
   changelogUrlForVersion,
   formatReleaseDate,
+  parseReleaseNoteEntry,
   tokenizeInlineMarkdown,
   type ChangelogInlineNode,
   type CurrentReleaseNotes,
 } from "../../lib/platform/changelog";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+import { DialogFooter } from "../ui/DialogFooter";
+import { DialogHeader } from "../ui/DialogHeader";
 import { InlineExternalLink } from "../ui/InlineLink";
-import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
-import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
+import { Pill } from "../ui/Pill";
 import styles from "./WhatsNewDialog.module.css";
 
 export interface WhatsNewDialogProps {
@@ -19,14 +23,6 @@ export interface WhatsNewDialogProps {
   getReturnFocusEl?: () => HTMLElement | null;
   onClick?: (e: MouseEvent) => void;
   onClose: () => void;
-}
-
-function groupTone(heading: string): StatusDotTone {
-  const key = heading.trim().toLowerCase();
-  if (key === "added" || key === "highlights") return "success";
-  if (key === "changed") return "accent";
-  if (key === "removed") return "danger";
-  return "neutral";
 }
 
 function InlineNodes(props: { nodes: readonly ChangelogInlineNode[] }) {
@@ -64,21 +60,18 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
   const onClick = createMemo(() => props.onClick);
 
   return (
-    <ReadingDialog
-      kind="whatsNew"
+    <Dialog
       when={activeNotes()}
       sheet={props.isMobile}
+      tone="canvas"
+      class={`${styles.panel} ${props.isMobile ? styles.sheet : ""}`}
       aria-label="What's new"
       returnFocus={props.getReturnFocusEl}
       onClick={(e) => onClick()?.(e)}
       onClose={() => onClose()()}
     >
       {(notes) => {
-        const subtitle = createMemo(() => {
-          const current = notes();
-          const date = formatReleaseDate(current.date);
-          return date ? `v${current.version}, ${date}` : `v${current.version}`;
-        });
+        const releaseDate = createMemo(() => formatReleaseDate(notes().date));
         const introParagraphs = createMemo(() => {
           const intro = notes().intro;
           return intro ? intro.split(/\n\n+/).filter(Boolean) : [];
@@ -87,9 +80,14 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
 
         return (
           <>
-            <ReadingHeader
+            <DialogHeader
               title="What's new"
-              subtitle={subtitle()}
+              meta={
+                <Pill size="xs" tone="neutral">
+                  v{notes().version}
+                </Pill>
+              }
+              subtitle={releaseDate() ?? undefined}
               closeLabel="Close what's new"
               onClose={() => onClose()()}
             />
@@ -116,29 +114,29 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
                 {(group) => (
                   <section class={styles.group}>
                     <h3 class={styles.groupHeading}>
-                      <StatusDot tone={groupTone(group.heading)} />
                       <span>{group.heading}</span>
+                      <span class={styles.groupCount}>{group.items.length}</span>
                     </h3>
                     <ul class={styles.items}>
                       <For each={group.items}>
                         {(item) => {
-                          const paragraphs = item.split(/\n\n+/).filter(Boolean);
+                          const entry = parseReleaseNoteEntry(item);
                           return (
-                            <li class={styles.item}>
-                              <Show
-                                when={paragraphs.length > 1}
-                                fallback={<InlineNodes nodes={tokenizeInlineMarkdown(item)} />}
-                              >
-                                <div class={styles.itemParagraphs}>
-                                  <For each={paragraphs}>
-                                    {(paragraph) => (
-                                      <p class={styles.itemParagraph}>
-                                        <InlineNodes nodes={tokenizeInlineMarkdown(paragraph)} />
-                                      </p>
-                                    )}
-                                  </For>
-                                </div>
+                            <li class={styles.entry}>
+                              <Show when={entry.title}>
+                                {(title) => (
+                                  <p class={styles.entryTitle}>
+                                    <InlineNodes nodes={title()} />
+                                  </p>
+                                )}
                               </Show>
+                              <For each={entry.paragraphs}>
+                                {(paragraph) => (
+                                  <p class={styles.entryDesc}>
+                                    <InlineNodes nodes={paragraph} />
+                                  </p>
+                                )}
+                              </For>
                             </li>
                           );
                         }}
@@ -148,14 +146,21 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
                 )}
               </For>
             </div>
-            <footer class={styles.footer}>
-              <InlineExternalLink href={changelogHref()} tone="muted">
-                Full changelog
-              </InlineExternalLink>
-            </footer>
+            <DialogFooter
+              class={styles.footer}
+              start={
+                <InlineExternalLink href={changelogHref()} tone="muted" class={styles.footerLink}>
+                  Full changelog
+                </InlineExternalLink>
+              }
+            >
+              <Button variant="secondary" size="sm" onClick={() => onClose()()}>
+                Done
+              </Button>
+            </DialogFooter>
           </>
         );
       }}
-    </ReadingDialog>
+    </Dialog>
   );
 }

@@ -334,46 +334,102 @@ export function tokenizeInlineMarkdown(input: string, allowLinks = true): Change
   return nodes;
 }
 
-function inlineNodesToPlainText(nodes: readonly ChangelogInlineNode[]): string {
-  let out = "";
-  for (const node of nodes) {
-    if (node.kind === "text" || node.kind === "code") out += node.text;
-    else out += inlineNodesToPlainText(node.children);
+export interface ReleaseNoteEntry {
+  title: ChangelogInlineNode[] | null;
+  paragraphs: ChangelogInlineNode[][];
+}
+
+export function countReleaseNoteItems(notes: CurrentReleaseNotes): number {
+  return notes.groups.reduce((total, group) => total + group.items.length, 0);
+}
+
+function stripTrailingColon(nodes: readonly ChangelogInlineNode[]): {
+  nodes: ChangelogInlineNode[];
+  stripped: boolean;
+} {
+  const copy = nodes.map((node) => ({ ...node }));
+  for (let i = copy.length - 1; i >= 0; i--) {
+    const node = copy[i];
+    if (node.kind !== "text") return { nodes: copy, stripped: false };
+    if (/:\s*$/.test(node.text)) {
+      const trimmed = node.text.replace(/:\s*$/, "").trimEnd();
+      if (trimmed) {
+        copy[i] = { kind: "text", text: trimmed };
+      } else {
+        copy.splice(i, 1);
+      }
+      return { nodes: copy, stripped: true };
+    }
+    if (node.text.trim().length > 0) return { nodes: copy, stripped: false };
+    copy.splice(i, 1);
   }
-  return out;
+  return { nodes: copy, stripped: false };
 }
 
-function clipSummary(text: string, maxLength = 100): string {
-  const compact = text.replace(/\s+/g, " ").trim();
-  if (compact.length <= maxLength) return compact;
-  const cut = compact.slice(0, maxLength - 1);
-  const space = cut.lastIndexOf(" ");
-  const base = (space > maxLength * 0.6 ? cut.slice(0, space) : cut).replace(/[,;:\s]+$/, "");
-  return `${base}…`;
+function trimLeadingNodes(
+  nodes: readonly ChangelogInlineNode[],
+  stripColon: boolean,
+): { nodes: ChangelogInlineNode[]; strippedColon: boolean } {
+  const copy = nodes.map((node) => ({ ...node }));
+  let strippedColon = false;
+  while (copy.length > 0) {
+    const first = copy[0];
+    if (first.kind !== "text") break;
+    let text = first.text;
+    if (stripColon && !strippedColon) {
+      const match = /^\s*:\s*/.exec(text);
+      if (match) {
+        text = text.slice(match[0].length);
+        strippedColon = true;
+      } else if (text.trim().length > 0) {
+        break;
+      } else {
+        copy.shift();
+        continue;
+      }
+    } else {
+      text = text.trimStart();
+    }
+    if (text) {
+      copy[0] = { kind: "text", text };
+      break;
+    }
+    copy.shift();
+  }
+  return { nodes: copy, strippedColon };
 }
 
-export function summarizeReleaseNotes(notes: CurrentReleaseNotes): string {
-  const allItems = notes.groups.flatMap((group) => group.items);
-  if (allItems.length > 0) {
-    const firstNodes = tokenizeInlineMarkdown(allItems[0]);
-    const leadNode = firstNodes[0];
-    if (allItems.length > 1 && leadNode?.kind === "strong") {
-      const lead = inlineNodesToPlainText(leadNode.children)
-        .replace(/[:.]+$/, "")
-        .trim();
-      if (lead) {
-        const rest = allItems.length - 1;
-        return `${lead}, plus ${rest} more ${rest === 1 ? "change" : "changes"}.`;
+function capitalizeLeadingProse(nodes: ChangelogInlineNode[]): ChangelogInlineNode[] {
+  const first = nodes[0];
+  if (!first || first.kind !== "text") return nodes;
+  if (!/^[a-z]+(?:$|\s|[,.;:!?])/.test(first.text)) return nodes;
+  return [
+    { kind: "text", text: first.text[0].toUpperCase() + first.text.slice(1) },
+    ...nodes.slice(1),
+  ];
+}
+
+export function parseReleaseNoteEntry(item: string): ReleaseNoteEntry {
+  const rawParagraphs = item.split(/\n\n+/).filter(Boolean);
+  if (rawParagraphs.length === 0) return { title: null, paragraphs: [] };
+  const firstNodes = tokenizeInlineMarkdown(rawParagraphs[0]);
+  const extraParagraphs = rawParagraphs
+    .slice(1)
+    .map((paragraph) => tokenizeInlineMarkdown(paragraph));
+  const lead = firstNodes[0];
+  if (lead?.kind === "strong") {
+    const strippedTitle = stripTrailingColon(lead.children);
+    const rest = trimLeadingNodes(firstNodes.slice(1), !strippedTitle.stripped);
+    const hasColon = strippedTitle.stripped || rest.strippedColon;
+    if (hasColon && strippedTitle.nodes.length > 0) {
+      const body = rest.nodes.length > 0 ? capitalizeLeadingProse(rest.nodes) : [];
+      const paragraphs = body.length > 0 ? [body, ...extraParagraphs] : extraParagraphs;
+      if (paragraphs.length > 0) {
+        return { title: strippedTitle.nodes, paragraphs };
       }
     }
-    const plain = inlineNodesToPlainText(firstNodes).trim();
-    if (plain) return clipSummary(plain);
   }
-  if (notes.intro) {
-    const plain = inlineNodesToPlainText(tokenizeInlineMarkdown(notes.intro)).trim();
-    if (plain) return clipSummary(plain);
-  }
-  return "See what changed in this release.";
+  return { title: null, paragraphs: [firstNodes, ...extraParagraphs] };
 }
 
 export function resolvePostUpdateRelease(

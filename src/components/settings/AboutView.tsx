@@ -11,7 +11,11 @@ import {
   type AppUpdatesStore,
   type ManualCheckFeedback,
 } from "../../lib/platform/appUpdates";
-import { CHANGELOG_URL, type CurrentReleaseNotes } from "../../lib/platform/changelog";
+import {
+  CHANGELOG_URL,
+  formatReleaseDate,
+  type CurrentReleaseNotes,
+} from "../../lib/platform/changelog";
 import { Button } from "../ui/Button";
 import { InlineExternalLink } from "../ui/InlineLink";
 import { Pill } from "../ui/Pill";
@@ -116,9 +120,11 @@ export default function AboutView(props: AboutViewProps) {
                 <button type="button" class={list.row} onClick={() => onOpenWhatsNew()?.()}>
                   <span class={list.body}>
                     <span class={list.title}>What's new</span>
-                    <span class={list.subtitle}>Release notes for v{notes().version}</span>
+                    <span class={list.subtitle}>
+                      {formatReleaseDate(notes().date) ?? "Latest release notes"}
+                    </span>
                   </span>
-                  <Pill size="xs" tone="accent">
+                  <Pill size="xs" tone="neutral">
                     v{notes().version}
                   </Pill>
                   <ChevronRight

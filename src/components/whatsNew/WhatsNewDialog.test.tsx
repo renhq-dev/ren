@@ -19,7 +19,7 @@ const NOTES: CurrentReleaseNotes = {
     },
     {
       heading: "Changed",
-      items: ["**Settings:** calm layout."],
+      items: ["**Settings:** calm layout.\n\nSecond paragraph detail."],
     },
     {
       heading: "Fixed",
@@ -52,7 +52,7 @@ afterEach(() => {
 });
 
 describe("WhatsNewDialog", () => {
-  it("renders current version groups and inline markdown without a version picker and links to Full changelog", () => {
+  it("renders 16px header with version pill and date, group counts, two-line entries, and footer controls", () => {
     const onClose = vi.fn();
     dispose = render(
       () => <WhatsNewDialog open notes={NOTES} isMobile={false} onClose={onClose} />,
@@ -62,14 +62,34 @@ describe("WhatsNewDialog", () => {
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(dialog).not.toBeNull();
     expect(dialog.getAttribute("aria-label")).toBe("What's new");
-    expect(dialog.textContent).toContain("What's new");
-    expect(dialog.textContent).toContain("v0.2.0, Dec 24, 2026");
+    expect(dialog.querySelector("h2")?.textContent).toBe("What's new");
+    expect(dialog.textContent).toContain("v0.2.0");
+    expect(dialog.textContent).toContain("Dec 24, 2026");
+    expect(dialog.textContent).not.toContain("v0.2.0, Dec 24, 2026");
     expect(dialog.textContent).not.toContain("·");
     expect(dialog.querySelector("select, [role='tablist'], [role='combobox']")).toBeNull();
 
-    const headings = [...dialog.querySelectorAll("h3")].map((el) => el.textContent?.trim());
-    expect(headings).toEqual(["Added", "Changed", "Fixed", "Removed"]);
-    expect(dialog.querySelector("strong")?.textContent).toBe("Markdown preview:");
+    const headings = [...dialog.querySelectorAll("h3")].map((el) =>
+      [...el.querySelectorAll("span")].map((span) => span.textContent?.trim()),
+    );
+    expect(headings).toEqual([
+      ["Added", "2"],
+      ["Changed", "1"],
+      ["Fixed", "1"],
+      ["Removed", "1"],
+    ]);
+
+    const items = [...dialog.querySelectorAll("li")];
+    const firstParagraphs = [...items[0].querySelectorAll("p")].map((el) => el.textContent);
+    expect(firstParagraphs).toEqual(["Markdown preview", "Open docs with ren."]);
+    expect(items[0].textContent).not.toContain("Markdown preview:");
+
+    const plainParagraphs = [...items[1].querySelectorAll("p")].map((el) => el.textContent);
+    expect(plainParagraphs).toEqual(["Ignore bad links."]);
+
+    const multiParagraphs = [...items[2].querySelectorAll("p")].map((el) => el.textContent);
+    expect(multiParagraphs).toEqual(["Settings", "Calm layout.", "Second paragraph detail."]);
+
     expect([...dialog.querySelectorAll("code")].map((el) => el.textContent)).toEqual([
       "ren",
       "ren",
@@ -78,18 +98,24 @@ describe("WhatsNewDialog", () => {
     const docsLink = dialog.querySelector<HTMLAnchorElement>('a[href="https://renhq.dev/docs"]');
     expect(docsLink).not.toBeNull();
     expect(docsLink!.textContent).toBe("docs");
+    expect(docsLink!.target).toBe("_blank");
+    expect(docsLink!.rel).toBe("noopener noreferrer");
     expect(dialog.querySelector('a[href^="javascript:"]')).toBeNull();
-    expect(dialog.textContent).toContain("Ignore bad links.");
 
-    const footerLink = dialog.querySelector<HTMLAnchorElement>(
-      `footer a[href="${CHANGELOG_URL}#v0.2.0"]`,
-    );
+    const footerLink = dialog.querySelector<HTMLAnchorElement>(`a[href="${CHANGELOG_URL}#v0.2.0"]`);
     expect(footerLink).not.toBeNull();
     expect(footerLink!.textContent).toContain("Full changelog");
     expect(footerLink!.target).toBe("_blank");
+
+    const doneButton = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
+      (el) => el.textContent?.trim() === "Done",
+    );
+    expect(doneButton).toBeDefined();
+    doneButton!.click();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("closes on Escape and restores focus to the trigger element", () => {
+  it("closes on Done and Escape and restores focus to the trigger element", () => {
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.textContent = "Open what's new";
@@ -98,16 +124,16 @@ describe("WhatsNewDialog", () => {
     trigger.focus();
 
     const [open, setOpen] = createSignal(true);
-    let closed = false;
+    let closeCount = 0;
     dispose = render(
       () => (
         <WhatsNewDialog
           open={open()}
-          notes={NOTES}
+          notes={{ ...NOTES, date: null }}
           isMobile={false}
           getReturnFocusEl={() => trigger}
           onClose={() => {
-            closed = true;
+            closeCount++;
             setOpen(false);
           }}
         />
@@ -117,12 +143,24 @@ describe("WhatsNewDialog", () => {
     frames.flush();
 
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.textContent).not.toContain("Dec 24, 2026");
     expect(document.activeElement).toBe(dialog);
 
     dialog.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
-    expect(closed).toBe(true);
+    expect(closeCount).toBe(1);
+    frames.flush();
+    expect(document.activeElement).toBe(trigger);
+
+    setOpen(true);
+    frames.flush();
+    const reopened = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const doneButton = [...reopened.querySelectorAll<HTMLButtonElement>("button")].find(
+      (el) => el.textContent?.trim() === "Done",
+    )!;
+    doneButton.click();
+    expect(closeCount).toBe(2);
     frames.flush();
     expect(document.activeElement).toBe(trigger);
   });

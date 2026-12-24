@@ -348,9 +348,12 @@ describe("SidebarUpdateCard", () => {
     );
 
     expect(host.textContent).toContain("Updated to v0.2.0");
-    expect(host.textContent).toContain("Markdown file preview, plus 1 more change.");
-    button("What's new")!.click();
+    expect(host.textContent).toContain("2 changes");
+    const viewButton = button("View")!;
+    expect(viewButton).toBeDefined();
+    viewButton.click();
     expect(onOpenWhatsNew).toHaveBeenCalledOnce();
+    expect(onOpenWhatsNew).toHaveBeenCalledWith(viewButton);
     button("Dismiss what's new")!.click();
     expect(onDismissWhatsNew).toHaveBeenCalledOnce();
 
@@ -369,5 +372,32 @@ describe("SidebarUpdateCard", () => {
 
     setNotice(null);
     expect(host.textContent).toContain("Updated to v0.2.0");
+
+    mount({
+      notice: null,
+      shell: null,
+      whatsNew: {
+        version: "0.2.1",
+        date: null,
+        intro: null,
+        groups: [{ heading: "Fixed", items: ["Fix scroll anchor."] }],
+      },
+    });
+    expect(host.textContent).toContain("Updated to v0.2.1");
+    expect(host.textContent).toContain("1 change");
+    expect(host.textContent).not.toContain("1 changes");
+
+    mount({
+      notice: null,
+      shell: null,
+      whatsNew: {
+        version: "0.2.2",
+        date: null,
+        intro: "Overview only.",
+        groups: [],
+      },
+    });
+    expect(host.textContent).toContain("Updated to v0.2.2");
+    expect(host.textContent).toContain("Release notes");
   });
 });
