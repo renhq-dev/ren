@@ -467,8 +467,22 @@ describe("GitView changes pane", () => {
       fixtureFile("src/c.ts"),
     ]);
     expect(row("d:core:src").getAttribute("aria-expanded")).toBe("false");
-    row("d:core:src").click();
+
+    setUncommitted([fixtureFile("src/lib/a.ts"), fixtureFile("src/lib/b.ts")]);
+    row("src/lib/b.ts").click();
+    row("src/lib/b.ts").focus();
+    expect(document.activeElement).toBe(row("src/lib/b.ts"));
+    setUncommitted([
+      fixtureFile("src/lib/a.ts"),
+      fixtureFile("src/lib/b.ts"),
+      fixtureFile("src/c.ts"),
+    ]);
     expect(row("d:core:src").getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(row("src/lib/b.ts"));
+    row("src/lib/b.ts").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+    );
+    expect(document.activeElement).toBe(row("src/c.ts"));
 
     row("src/lib/a.ts").click();
     const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;

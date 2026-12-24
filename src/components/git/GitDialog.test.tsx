@@ -222,6 +222,39 @@ describe("GitDialog on a phone", () => {
     );
   });
 
+  it("keeps the focused file as the sole mobile roving tab stop across repeated Back and Escape returns", async () => {
+    await open(true);
+    const tabbableKeys = () =>
+      all('[role="tree"][aria-label="Changed files"] [role="treeitem"]')
+        .filter((el) => el.tabIndex === 0)
+        .map((el) => el.dataset.key);
+
+    const bRow = control('[aria-label="Changed files"] [data-key="src/b.ts"]');
+    bRow.focus();
+    bRow.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    control("[data-crumb-back]").click();
+    expect(document.activeElement).toBe(
+      control('[aria-label="Changed files"] [data-key="src/b.ts"]'),
+    );
+    expect(tabbableKeys()).toEqual(["src/b.ts"]);
+
+    const aRow = control('[aria-label="Changed files"] [data-key="src/a.ts"]');
+    aRow.focus();
+    aRow.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    escape();
+    expect(document.activeElement).toBe(
+      control('[aria-label="Changed files"] [data-key="src/a.ts"]'),
+    );
+    expect(tabbableKeys()).toEqual(["src/a.ts"]);
+
+    control('[aria-label="Changed files"] [data-key="src/b.ts"]').click();
+    control("[data-crumb-back]").click();
+    expect(document.activeElement).toBe(
+      control('[aria-label="Changed files"] [data-key="src/b.ts"]'),
+    );
+    expect(tabbableKeys()).toEqual(["src/b.ts"]);
+  });
+
   it("names the commit and steps between its files at the deepest level", async () => {
     const { view } = await open(true, {
       start: { tab: "commits", sha: OWN.sha, path: "src/a.ts" },

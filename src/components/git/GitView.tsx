@@ -1,4 +1,12 @@
-import { createEffect, createMemo, createSignal, on, Show, type Accessor } from "solid-js";
+import {
+  createComputed,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  Show,
+  type Accessor,
+} from "solid-js";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
@@ -96,7 +104,7 @@ function createChangesState(props: GitViewProps) {
     if (!nextPath || diffLayoutMode() !== "tree") return "";
     return ancestorKeysForOrdered(ordered(), nextPath, diffOrderMode()).join("\0");
   });
-  createEffect(
+  createComputed(
     on([path, diffLayoutMode, activeAncestors], ([nextPath, layout, ancestorsStr], prev) => {
       if (!nextPath || layout !== "tree" || !ancestorsStr) return;
       if (prev && prev[0] === nextPath && prev[1] === layout && prev[2] === ancestorsStr) return;
@@ -187,7 +195,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   const revealKey = createMemo(() => `${diffOrderMode()}:${diffLayoutMode()}`);
   createEffect(
     on([() => props.state.path(), diffLayoutMode], ([next, layout]) => {
-      if (layout === "tree") setFocusedKey(next ? fileNodeKey(next) : null);
+      if (layout === "tree" && next) setFocusedKey(fileNodeKey(next));
     }),
   );
   const toDisplay = (entry: LocationDiffFile): FileTreeFileDisplay => ({
