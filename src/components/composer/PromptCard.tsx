@@ -1,4 +1,5 @@
 import {
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
@@ -10,6 +11,12 @@ import {
 } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import { createEnterPhase } from "../../lib/interaction/dialog";
+import {
+  findComposerInput,
+  focusablesInScope,
+  focusFirstAvailable,
+  isFocusLost,
+} from "../../lib/interaction/focusHandoff";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
@@ -337,6 +344,42 @@ export function PromptCard(props: PromptCardProps) {
     mounted: () => presence.value() !== null,
     visible: presence.visible,
     immediate: () => !presence.animated(),
+  });
+
+  let prevPromptId: string | null = null;
+  let prevExiting = false;
+  let handoffFrame = 0;
+  onCleanup(() => cancelAnimationFrame(handoffFrame));
+
+  createComputed(() => {
+    const nextId = requestId();
+    const nextExiting = presence.exiting();
+    untrack(() => {
+      const replaced = prevPromptId !== null && nextId !== prevPromptId;
+      const startedExit = nextExiting && !prevExiting;
+      prevPromptId = nextId;
+      prevExiting = nextExiting;
+      if (!replaced && !startedExit) return;
+      const card = cardEl;
+      if (!card || !card.contains(document.activeElement)) return;
+      const scope =
+        card.closest<HTMLElement>('[role="dialog"]') ?? card.closest<HTMLElement>("main");
+      cancelAnimationFrame(handoffFrame);
+      handoffFrame = requestAnimationFrame(() => {
+        handoffFrame = 0;
+        if (!isFocusLost(card)) return;
+        const nextCard = cardEl;
+        const hasLivePrompt = Boolean(
+          nextCard?.isConnected && requestId() !== null && !presence.exiting(),
+        );
+        if (hasLivePrompt && nextCard) {
+          if (focusFirstAvailable(focusablesInScope(nextCard), { reveal: true })) return;
+        }
+        const composer = findComposerInput(scope);
+        const scrollRegion = scope?.querySelector<HTMLElement>("[data-timeline-scroll]") ?? null;
+        focusFirstAvailable([composer, scrollRegion, scope]);
+      });
+    });
   });
 
   createEffect(() => {

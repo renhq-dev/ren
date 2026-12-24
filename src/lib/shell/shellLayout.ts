@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import { createDeferredClose } from "../interaction/dialog";
 import { isImeComposing } from "../interaction/ime";
+import { focusFirstAvailable, isFocusLost } from "../interaction/focusHandoff";
 import { bindMobileDrawerDrag, prefersReducedMotion } from "../motion/gestures";
 import {
   canDockRightSidebar,
@@ -42,7 +43,11 @@ import {
   stopPaneGlide,
   type PaneGlideRequest,
 } from "./paneGlide";
-import { bindVisualViewport, onVisualViewportResize } from "../platform/viewport";
+import {
+  bindVisualViewport,
+  isEditableElement,
+  onVisualViewportResize,
+} from "../platform/viewport";
 
 const DOUBLE_CLICK_SLOP_PX = 4;
 
@@ -68,6 +73,8 @@ export function createShellLayout(options: ShellLayoutOptions) {
   const [rightSidebarWidth, setRightSidebarWidth] = createSignal(initial.detailsWidth);
   const [barPopover, setBarPopover] = createSignal<BarPopover | null>(null);
   const [barPopoverMotion, setBarPopoverMotion] = createSignal<"none" | undefined>(undefined);
+  const [barPopoverByKeyboard, setBarPopoverByKeyboard] = createSignal(false);
+  const [barPopoverReturnFocus, setBarPopoverReturnFocus] = createSignal<HTMLElement | null>(null);
   const [viewportWidth, setViewportWidth] = createSignal(window.innerWidth);
   const [isMobile, setIsMobile] = createSignal(
     typeof window !== "undefined" ? window.innerWidth < MOBILE_BREAKPOINT : false,
@@ -101,6 +108,11 @@ export function createShellLayout(options: ShellLayoutOptions) {
   let mobileLeftSidebarSettleTimer: ReturnType<typeof setTimeout> | undefined;
   let inertMain: HTMLElement | null = null;
   let pendingMainFocus: (() => void) | null = null;
+  let mobileDrawerOpener: HTMLElement | null = null;
+  let mobileDrawerOpenedByKeyboard = false;
+  let mobileDrawerCloseByKeyboard = false;
+  let mobileDrawerRestoreOnClose = true;
+  let mobileDrawerFocusFrame = 0;
   let lastMobileLeftSidebarOpen = untrack(mobileLeftSidebarOpen);
   let lastIsMobile = untrack(isMobile);
   let dragTravel = 0;
@@ -152,6 +164,74 @@ export function createShellLayout(options: ShellLayoutOptions) {
     if (!inertMain) return;
     inertMain.inert = false;
     inertMain = null;
+  };
+
+  const cancelMobileDrawerFocus = () => {
+    if (!mobileDrawerFocusFrame) return;
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(mobileDrawerFocusFrame);
+    mobileDrawerFocusFrame = 0;
+  };
+
+  const focusMobileDrawerEntry = () => {
+    cancelMobileDrawerFocus();
+    if (typeof requestAnimationFrame !== "function") return;
+    mobileDrawerFocusFrame = requestAnimationFrame(() => {
+      mobileDrawerFocusFrame = 0;
+      if (!isMobile() || !mobileLeftSidebarOpen() || isModalOpen() || !asideEl || asideEl.inert) {
+        return;
+      }
+      const active = document.activeElement;
+      if (active && asideEl.contains(active)) return;
+      const activeThread = asideEl.querySelector?.<HTMLElement>(
+        '[data-thread-row-active="true"] button:not(:disabled)',
+      );
+      const first = tabbableIn(asideEl)[0];
+      focusFirstAvailable([activeThread, first], { reveal: true });
+    });
+  };
+
+  const restoreMobileDrawerOpener = (opener: HTMLElement | null, byKeyboard: boolean) => {
+    cancelMobileDrawerFocus();
+    if (typeof requestAnimationFrame !== "function") return;
+    mobileDrawerFocusFrame = requestAnimationFrame(() => {
+      mobileDrawerFocusFrame = 0;
+      if ((isMobile() && mobileLeftSidebarOpen()) || isModalOpen() || pendingMainFocus) return;
+      if (!isFocusLost(asideEl)) return;
+      const toggle =
+        chromeEl?.querySelector?.<HTMLElement>('[data-focus-key="left-sidebar"]') ??
+        mainEl?.querySelector?.<HTMLElement>('[data-focus-key="left-sidebar"]') ??
+        null;
+      const coarse =
+        typeof window !== "undefined" && Boolean(window.matchMedia?.("(pointer: coarse)").matches);
+      const allowOpener =
+        Boolean(opener) &&
+        !asideEl?.contains(opener) &&
+        (!coarse || byKeyboard || !isEditableElement(opener));
+      focusFirstAvailable([allowOpener ? opener : null, toggle], { reveal: true });
+    });
+  };
+
+  const asFocusableEl = (node: unknown): HTMLElement | null => {
+    if (!node || typeof node !== "object") return null;
+    if (typeof HTMLElement !== "undefined") {
+      return node instanceof HTMLElement ? node : null;
+    }
+    return "focus" in node && typeof (node as HTMLElement).focus === "function"
+      ? (node as HTMLElement)
+      : null;
+  };
+
+  const captureMobileDrawerOpener = (intent?: GlideIntent) => {
+    const activeEl = asFocusableEl(document.activeElement);
+    const active = activeEl && activeEl !== document.body ? activeEl : null;
+    const eventTarget =
+      intent && intent !== "shortcut" && "currentTarget" in intent
+        ? asFocusableEl(intent.currentTarget)
+        : null;
+    mobileDrawerOpener = active && mainEl?.contains(active) ? active : (eventTarget ?? active);
+    mobileDrawerOpenedByKeyboard = !isPointerGlideIntent(intent);
+    mobileDrawerCloseByKeyboard = false;
+    mobileDrawerRestoreOnClose = true;
   };
 
   const blurLeftSidebarFocus = () => {
@@ -247,6 +327,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     const settled = mobileLeftSidebarSettled();
     const overlayLeft = mobile && open;
     const hideAside = mobile && !open;
+    const openingOnMobile = mobile && open && (!lastMobileLeftSidebarOpen || !lastIsMobile);
     const closingOnMobile = mobile && lastIsMobile && !open && lastMobileLeftSidebarOpen;
     lastIsMobile = mobile;
     lastMobileLeftSidebarOpen = open;
@@ -257,7 +338,21 @@ export function createShellLayout(options: ShellLayoutOptions) {
 
     if (!overlayLeft) clearMainInert();
 
+    const maybeRestoreMobileFocus = () => {
+      const shouldRestore = closingOnMobile && mobileDrawerRestoreOnClose && !pendingMainFocus;
+      const opener = mobileDrawerOpener;
+      const byKeyboard = mobileDrawerCloseByKeyboard || mobileDrawerOpenedByKeyboard;
+      if (closingOnMobile) {
+        mobileDrawerOpener = null;
+        mobileDrawerOpenedByKeyboard = false;
+        mobileDrawerCloseByKeyboard = false;
+        mobileDrawerRestoreOnClose = true;
+      }
+      if (shouldRestore) restoreMobileDrawerOpener(opener, byKeyboard);
+    };
+
     if (!mobile) {
+      cancelMobileDrawerFocus();
       settleMobileLeftSidebar();
       if (asideEl) asideEl.inert = false;
       flushPendingMainFocus();
@@ -267,6 +362,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     if (overlayLeft) {
       blurMainFocus();
       if (asideEl) asideEl.inert = false;
+      if (openingOnMobile) focusMobileDrawerEntry();
       settleMobileLeftSidebar();
       if (!settled) return;
     } else if (prefersReducedMotion() || mobileLeftSidebarMotion() === "none") {
@@ -274,12 +370,14 @@ export function createShellLayout(options: ShellLayoutOptions) {
       settleMobileLeftSidebar();
       if (asideEl) asideEl.inert = true;
       flushPendingMainFocus();
+      maybeRestoreMobileFocus();
       return;
     } else if (closingOnMobile) {
       blurLeftSidebarFocus();
       clearMobileLeftSidebarSettleTimer();
       mobileLeftSidebarSettleTimer = setTimeout(settleMobileLeftSidebar, 900);
       flushPendingMainFocus();
+      maybeRestoreMobileFocus();
       if (settled) {
         setMobileLeftSidebarSettled(false);
         return;
@@ -305,6 +403,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
       if (allowedEl && !allowedEl.inert) {
         const first = tabbableIn(allowedEl)[0];
         first?.focus({ preventScroll: true });
+        first?.scrollIntoView?.({ block: "nearest" });
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -326,7 +425,9 @@ export function createShellLayout(options: ShellLayoutOptions) {
       const last = stops.at(-1)!;
       if (!active || !allowedEl.contains(active) || active === (e.shiftKey ? first : last)) {
         e.preventDefault();
-        (e.shiftKey ? last : first).focus({ preventScroll: true });
+        const next = e.shiftKey ? last : first;
+        next.focus({ preventScroll: true });
+        next.scrollIntoView?.({ block: "nearest" });
       }
     };
     document.addEventListener("focusin", onFocusIn, true);
@@ -350,9 +451,12 @@ export function createShellLayout(options: ShellLayoutOptions) {
   const changeMobileLeftSidebarOpen = ((next: boolean | ((prev: boolean) => boolean)) =>
     applyMobileLeftSidebarOpen(next, undefined)) as typeof setMobileLeftSidebarOpen;
 
-  const closeMobileLeftSidebar = () => {
+  const closeMobileLeftSidebar = (opts?: { restoreFocus?: boolean; byKeyboard?: boolean }) => {
     mobileLeftSidebarClose.cancel();
-    if (isMobile()) setMobileLeftSidebarOpen(false);
+    if (!isMobile()) return;
+    mobileDrawerRestoreOnClose = Boolean(opts?.restoreFocus);
+    mobileDrawerCloseByKeyboard = Boolean(opts?.byKeyboard);
+    setMobileLeftSidebarOpen(false);
   };
 
   const deferCloseMobileLeftSidebar = (onClosed?: () => void) => {
@@ -362,6 +466,8 @@ export function createShellLayout(options: ShellLayoutOptions) {
     }
     mobileLeftSidebarClose.schedule(() => {
       if (!isMobile()) return;
+      mobileDrawerRestoreOnClose = false;
+      mobileDrawerCloseByKeyboard = false;
       setMobileLeftSidebarOpen(false);
       onClosed?.();
     });
@@ -432,6 +538,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
         : null;
 
     onCleanup(() => {
+      cancelMobileDrawerFocus();
       clearMobileLeftSidebarSettleTimer();
       clearMainInert();
       activeDragCleanup?.();
@@ -711,6 +818,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
   const openLeftSidebar = (intent?: GlideIntent) => {
     if (isMobile()) {
       if (mobileLeftSidebarOpen()) return;
+      captureMobileDrawerOpener(intent);
       blurMainFocus();
       applyMobileLeftSidebarOpen(true, isPointerGlideIntent(intent) ? undefined : "none");
       return;
@@ -721,23 +829,34 @@ export function createShellLayout(options: ShellLayoutOptions) {
 
   const toggleLeftSidebar = (intent?: GlideIntent) => {
     if (isMobile()) {
-      applyMobileLeftSidebarOpen(
-        (v) => {
-          const next = !v;
-          if (next) blurMainFocus();
-          return next;
-        },
-        isPointerGlideIntent(intent) ? undefined : "none",
-      );
+      const opening = !mobileLeftSidebarOpen();
+      if (opening) {
+        captureMobileDrawerOpener(intent);
+        blurMainFocus();
+      } else {
+        mobileDrawerRestoreOnClose = true;
+        mobileDrawerCloseByKeyboard = !isPointerGlideIntent(intent);
+      }
+      applyMobileLeftSidebarOpen(opening, isPointerGlideIntent(intent) ? undefined : "none");
       return;
     }
     commitPanes({ left: !leftSidebarOpen() }, intent);
   };
 
-  const setBarPopoverOpen = (name: BarPopover, open: boolean, motion?: "none") => {
+  const setBarPopoverOpen = (
+    name: BarPopover,
+    open: boolean,
+    motion?: "none",
+    byKeyboard?: boolean,
+    returnFocus?: HTMLElement | null,
+  ) => {
     barPopoverClose.cancel();
     batch(() => {
       if (open || motion !== undefined) setBarPopoverMotion(motion);
+      if (open) {
+        setBarPopoverByKeyboard(Boolean(byKeyboard ?? motion === "none"));
+        setBarPopoverReturnFocus(returnFocus ?? null);
+      }
       setBarPopover((current) => (open ? name : current === name ? null : current));
     });
   };
@@ -748,10 +867,17 @@ export function createShellLayout(options: ShellLayoutOptions) {
   const toggleRightSidebar = (intent?: GlideIntent) => {
     if (rightSidebarDockable()) commitRightSidebarOpen(!rightSidebarOpen(), intent);
     else if (hasRightSidebarContent() && !isModalOpen()) {
+      const nextOpen = barPopover() !== "rightSidebar";
+      const byKeyboard = !isPointerGlideIntent(intent);
+      const activeEl = asFocusableEl(document.activeElement);
+      const origin =
+        nextOpen && byKeyboard && activeEl && activeEl !== document.body ? activeEl : null;
       setBarPopoverOpen(
         "rightSidebar",
-        barPopover() !== "rightSidebar",
-        isPointerGlideIntent(intent) ? undefined : "none",
+        nextOpen,
+        byKeyboard ? "none" : undefined,
+        byKeyboard,
+        origin,
       );
     }
   };
@@ -781,6 +907,8 @@ export function createShellLayout(options: ShellLayoutOptions) {
     draggingPane,
     barPopover,
     barPopoverMotion,
+    barPopoverByKeyboard,
+    barPopoverReturnFocus,
     leftSidebarVisible,
     leftSidebarPresent,
     leftSidebarResizer,

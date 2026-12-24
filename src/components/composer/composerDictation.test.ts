@@ -226,4 +226,48 @@ describe("createComposerDictation", () => {
     fake.setPhase("recording");
     expect(t.dictation.listening()).toBe(false);
   });
+
+  it("focuses Finish when dictation starts via keyboard from the toolbar mic button", () => {
+    const micBtn = {};
+    const toolbar = { contains: (node: unknown) => node === micBtn };
+    vi.stubGlobal("document", { body: {}, activeElement: micBtn });
+    try {
+      const dictation = createRoot((disposeRoot) => {
+        dispose = disposeRoot;
+        const [sessionKey] = createSignal<string | null>("a");
+        const [locked] = createSignal(false);
+        const [held] = createSignal(false);
+        return createComposerDictation({
+          client: () => ({}) as never,
+          sessionKey,
+          locked,
+          held,
+          offline: () => false,
+          draft: () => ({ text: "", mentions: [] }),
+          skills: () => null,
+          field: () => ({
+            element: () => undefined,
+            selection: () => ({ start: 0, end: 0 }),
+            replace: vi.fn(),
+            focus: vi.fn(),
+            focusRange: vi.fn(),
+            refocus: vi.fn(),
+            resize: vi.fn(),
+            settle: vi.fn(),
+            collapse: vi.fn(),
+            closeSuggestions: vi.fn(),
+            reset: vi.fn(),
+          }),
+          toolbar: () => toolbar as unknown as HTMLElement,
+          onStart: vi.fn(),
+          onError: vi.fn(),
+        });
+      });
+      dictation.toggle(true);
+      expect(dictation.shouldFocusFinish()).toBe(true);
+      dictation.toggle(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

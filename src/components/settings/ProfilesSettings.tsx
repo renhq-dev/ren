@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { focusFirstAvailable, pickNeighbor } from "../../lib/interaction/focusHandoff";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { DaemonConnState, HostProfiles, RenDaemonClient } from "../../lib/daemon/daemon";
 import { createDelayedPending } from "../../lib/pending";
@@ -41,19 +42,27 @@ interface ProfilesSettingsProps extends ProfilesSettingsData {
 
 export default function ProfilesSettings(props: ProfilesSettingsProps) {
   let containerEl: HTMLDivElement | undefined;
+  let listScrollEl: HTMLDivElement | undefined;
+  let listScrollTop = 0;
+  let deleteNeighborId: string | null = null;
   let newBtnEl: HTMLButtonElement | undefined;
 
   const isOffline = () => props.connState !== "connected" || !props.client;
 
+  const saveListScroll = () => {
+    listScrollTop = listScrollEl?.scrollTop ?? 0;
+  };
+
   const focusListTarget = (profileId: string | null) => {
     requestAnimationFrame(() => {
-      const row =
-        profileId &&
-        containerEl?.querySelector<HTMLButtonElement>(
-          `[data-profile-row="${CSS.escape(profileId)}"]`,
-        );
-      if (row) row.focus({ preventScroll: true });
-      else newBtnEl?.focus({ preventScroll: true });
+      if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
+      const row = (id: string | null) =>
+        id
+          ? containerEl?.querySelector<HTMLButtonElement>(`[data-profile-row="${CSS.escape(id)}"]`)
+          : null;
+      const fallback = deleteNeighborId;
+      deleteNeighborId = null;
+      focusFirstAvailable([row(profileId), row(fallback), newBtnEl], { reveal: true });
     });
   };
 
@@ -62,7 +71,11 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
     holdsSave: () => harnessOptions.holdsSave(session.editor()?.options ?? {}),
     resetOptions: () => harnessOptions.reset(),
     upsert: (input, base) => props.profiles.save(input, base),
-    remove: (id) => props.profiles.remove(id),
+    remove: (id) => {
+      const ids = props.profiles.list().map((p) => p.id);
+      deleteNeighborId = pickNeighbor(ids, ids.indexOf(id));
+      return props.profiles.remove(id);
+    },
     move: (id, delta) => props.profiles.move(id, delta),
     moveTo: (id, toIndex) => props.profiles.moveTo(id, toIndex),
     onRequestDialogClose: () => props.onRequestDialogClose(),
@@ -103,7 +116,11 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
 
   useCloseGuard((guard) => props.onRegisterCloseGuard(guard), session.guard);
 
-  const openNew = () => session.open(blankProfileDraft(props.harnessCatalog));
+  const openNew = () => {
+    saveListScroll();
+    deleteNeighborId = null;
+    session.open(blankProfileDraft(props.harnessCatalog));
+  };
   const setNewButton = (el: HTMLButtonElement) => {
     newBtnEl = el;
   };
@@ -177,9 +194,17 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
             offline={isOffline()}
             canMutate={canMutate()}
             reordering={reordering()}
+            scrollRef={(el) => {
+              listScrollEl = el;
+            }}
             newButtonRef={setNewButton}
             onNew={openNew}
-            onEdit={(profile) => session.open(profileDraft(profile))}
+            onEdit={(profile) => {
+              saveListScroll();
+              const ids = props.profiles.list().map((p) => p.id);
+              deleteNeighborId = pickNeighbor(ids, ids.indexOf(profile.id));
+              session.open(profileDraft(profile));
+            }}
             onRetry={retryLoad}
             onMove={session.move}
             onMoveTo={session.moveTo}

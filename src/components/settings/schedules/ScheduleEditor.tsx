@@ -8,6 +8,7 @@ import {
   untrack,
 } from "solid-js";
 import { isCoarsePointer } from "../../../lib/composer/composerKeys";
+import { isKeyboardActivation } from "../../../lib/interaction/keyGuards";
 import {
   permissionsFieldOptions,
   reasoningFieldOptions,
@@ -75,7 +76,7 @@ import {
 } from "../../../lib/settings/settingsDirtyGuard";
 
 export interface ScheduleEditorStep {
-  back: () => void;
+  back: (byKeyboard?: boolean) => void;
   confirming: () => boolean;
 }
 
@@ -86,9 +87,10 @@ interface ScheduleEditorProps {
   projects: readonly ScheduleProject[];
   harnessCatalog: readonly HarnessCatalogEntry[];
   timeZone: string;
+  openedByKeyboard?: boolean;
   onRegisterCloseGuard: RegisterCloseGuard;
   onRegisterStep: (step: ScheduleEditorStep | null) => void;
-  onExit: (savedId: string | null) => void;
+  onExit: (savedId: string | null, byKeyboard?: boolean) => void;
   onCloseDialog: () => void;
 }
 
@@ -204,6 +206,8 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
   let nameEl: HTMLInputElement | undefined;
   let expressionEl: HTMLInputElement | undefined;
   let promptFade: ScrollFadeHandle | undefined;
+  let exitByKeyboard = false;
+  let submitByKeyboard = false;
   let alive = true;
   onCleanup(() => {
     alive = false;
@@ -212,16 +216,18 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
   const leaving = createDirtyGuard({
     saving: store.saving,
     dirty,
-    back: () => props.onExit(null),
+    back: () => props.onExit(null, exitByKeyboard),
     close: () => props.onCloseDialog(),
   });
   const guard: SettingsCloseGuard = (reason, departing) => {
     trail?.cancel();
+    if (reason === "escape") exitByKeyboard = true;
     const held = leaving.guard(reason);
-    if (!held && !departing) props.onExit(null);
+    if (!held && !departing) props.onExit(null, exitByKeyboard);
     return held;
   };
-  const back = () => {
+  const back = (byKeyboard = false) => {
+    exitByKeyboard = byKeyboard;
     trail?.cancel();
     leaving.back();
   };
@@ -234,7 +240,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
   });
 
   onMount(() => {
-    if (isCoarsePointer()) return;
+    if (!props.openedByKeyboard && isCoarsePointer()) return;
     const before = document.activeElement;
     const frame = requestAnimationFrame(() => {
       if (document.activeElement === before) nameEl?.focus({ preventScroll: true });
@@ -272,12 +278,14 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
     }
     setError(null);
     leaving.keep();
+    const viaKeyboard = submitByKeyboard;
+    submitByKeyboard = false;
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     let result;
     if (schedule) {
       const input = buildScheduleUpdate(schedule.id, initial, draft());
       if (!input) {
-        props.onExit(schedule.id);
+        props.onExit(schedule.id, viaKeyboard);
         return;
       }
       result = await store.update(input);
@@ -286,7 +294,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
     }
     if (!alive) return;
     if (result.error === null) {
-      props.onExit(result.id);
+      props.onExit(result.id, viaKeyboard);
       return;
     }
     setError(result.error);
@@ -314,6 +322,9 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
       }}
       class={parts.view}
       novalidate
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.shiftKey) submitByKeyboard = true;
+      }}
       onSubmit={(e) => void submit(e)}
     >
       <ErrorBanner
@@ -564,7 +575,12 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
         </fieldset>
       </SettingsScroll>
       <DialogFooter confirm={leaving.confirm()}>
-        <Button variant="ghost" size="sm" disabled={store.saving()} onClick={back}>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={store.saving()}
+          onClick={(e) => back(isKeyboardActivation(e))}
+        >
           Cancel
         </Button>
         <Button
@@ -574,6 +590,12 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
           disabled={!store.connected() || store.saving() || (schedule !== null && !dirty())}
           pending={saveSlow()}
           aria-busy={store.saving() || undefined}
+          onPointerDown={() => {
+            submitByKeyboard = false;
+          }}
+          onClick={(e) => {
+            submitByKeyboard = isKeyboardActivation(e);
+          }}
         >
           {schedule ? "Save" : "Create"}
         </Button>

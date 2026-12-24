@@ -499,4 +499,64 @@ describe("PromptCard responses", () => {
       Boolean(planRegion.compareDocumentPosition(implementBtn) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
   });
+
+  it("hands focus to the next prompt or composer when a focused prompt unmounts without stealing external focus", async () => {
+    const first: PromptRequest = {
+      id: "perm-handoff-1",
+      provider: "claude",
+      name: "Bash",
+      kind: "tool",
+      title: "Run first",
+      input: { command: "echo 1" },
+    };
+    const second: PromptRequest = {
+      id: "perm-handoff-2",
+      provider: "claude",
+      name: "Bash",
+      kind: "tool",
+      title: "Run second",
+      input: { command: "echo 2" },
+    };
+    const [requests, setRequests] = createSignal<readonly PromptRequest[]>([first, second]);
+    const main = document.createElement("main");
+    const slot = document.createElement("div");
+    const composer = document.createElement("textarea");
+    const outside = document.createElement("button");
+    main.append(slot, composer, outside);
+    document.body.append(main);
+
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={requests()}
+          disabled={false}
+          onRespond={async () => {}}
+        />
+      ),
+      slot,
+    );
+
+    const firstAllow = [...slot.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === "Allow",
+    )!;
+    firstAllow.focus();
+    setRequests([second]);
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(slot.contains(document.activeElement)).toBe(true);
+
+    setRequests([]);
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.activeElement).toBe(composer);
+
+    setRequests([first]);
+    outside.focus();
+    setRequests([]);
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.activeElement).toBe(outside);
+  });
 });

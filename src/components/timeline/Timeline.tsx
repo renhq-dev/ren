@@ -22,6 +22,7 @@ import {
 import type { SentMessage } from "../../lib/composer/composerDrafts";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { createEnterPhase } from "../../lib/interaction/dialog";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
@@ -650,34 +651,6 @@ export function Timeline(props: TimelineProps) {
           barRef={searchView.barRef}
           focusRef={(focus) => (focusSearch = focus)}
         />
-
-        <Show when={jumpBtnPresence.mounted()}>
-          <Button
-            variant="secondary"
-            ref={(el) => {
-              jumpEl = el;
-              glassSheen(el);
-            }}
-            class={styles.jumpBtn}
-            data-state={jumpEntered() ? "open" : "closed"}
-            tabIndex={jumpBtnPresence.exiting() ? -1 : 0}
-            style={{
-              bottom: embedded
-                ? props.bottomInset > 0
-                  ? `calc(${props.bottomInset}px + var(--space-4) + var(--peek-safe-bottom, 0px))`
-                  : "calc(var(--space-4) + var(--peek-safe-bottom, 0px))"
-                : `max(96px, calc(${props.bottomInset}px + var(--space-4) - var(--composer-drop, 0px)))`,
-            }}
-            onClick={() => {
-              if (jumpBtnPresence.exiting()) return;
-              viewport.glide(!prefersReducedMotion());
-            }}
-            aria-label="Scroll to latest"
-            data-tooltip="Scroll to latest"
-          >
-            <ArrowDown size={16} strokeWidth={1.85} />
-          </Button>
-        </Show>
       </div>
 
       <div
@@ -784,6 +757,36 @@ export function Timeline(props: TimelineProps) {
           aria-hidden="true"
         />
       </div>
+
+      <Show when={jumpBtnPresence.mounted()}>
+        <Button
+          variant="secondary"
+          ref={(el) => {
+            jumpEl = el;
+            glassSheen(el);
+          }}
+          class={styles.jumpBtn}
+          data-state={jumpEntered() ? "open" : "closed"}
+          tabIndex={jumpBtnPresence.exiting() ? -1 : 0}
+          style={{
+            bottom: embedded
+              ? props.bottomInset > 0
+                ? `calc(${props.bottomInset}px + var(--space-4) + var(--peek-safe-bottom, 0px))`
+                : "calc(var(--space-4) + var(--peek-safe-bottom, 0px))"
+              : `max(96px, calc(${props.bottomInset}px + var(--space-4) - var(--composer-drop, 0px)))`,
+          }}
+          onClick={(e) => {
+            if (jumpBtnPresence.exiting()) return;
+            const byKeyboard = isKeyboardActivation(e);
+            viewport.glide(!prefersReducedMotion());
+            if (byKeyboard) scrollEl?.focus({ preventScroll: true });
+          }}
+          aria-label="Scroll to latest"
+          data-tooltip="Scroll to latest"
+        >
+          <ArrowDown size={16} strokeWidth={1.85} />
+        </Button>
+      </Show>
 
       <LinkPreview root={() => scrollEl} />
 

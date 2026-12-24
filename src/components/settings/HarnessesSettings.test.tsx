@@ -213,6 +213,7 @@ describe("HarnessesSettings", () => {
       .querySelector<HTMLFormElement>("[data-add-account-form]")!
       .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(n2.getAttribute("aria-invalid")).toBe("true"));
+    expect(document.activeElement).toBe(n2);
     const nameErrId = n2.getAttribute("aria-describedby")!;
     expect(s.container.querySelector(`#${CSS.escape(nameErrId)}`)?.textContent).toBe(
       "Enter a name for this account.",
@@ -232,6 +233,7 @@ describe("HarnessesSettings", () => {
       .querySelector<HTMLFormElement>("[data-add-account-form]")!
       .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(d2.getAttribute("aria-invalid")).toBe("true"));
+    expect(document.activeElement).toBe(d2);
     const dirErrId = d2.getAttribute("aria-describedby")!;
     expect(s.container.querySelector(`#${CSS.escape(dirErrId)}`)?.textContent).toBe(
       "Choose a subdirectory for this account.",

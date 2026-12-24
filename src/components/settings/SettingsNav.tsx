@@ -190,8 +190,15 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
     ) {
       return;
     }
-    if (!(e.target instanceof Element) || !e.target.closest("[data-settings-tab]")) return;
-    const current = SETTINGS_TABS.findIndex((tab) => tab.id === props.view);
+    if (!(e.target instanceof Element)) return;
+    const activeTab =
+      document.activeElement instanceof Element
+        ? document.activeElement.closest<HTMLElement>("[data-settings-tab]")
+        : null;
+    const focusedTab = activeTab ?? e.target.closest<HTMLElement>("[data-settings-tab]");
+    if (!focusedTab) return;
+    const focusedId = focusedTab.dataset.settingsTab;
+    const current = SETTINGS_TABS.findIndex((tab) => tab.id === (focusedId ?? props.view));
     const next = resolveTabKey(
       e.key,
       SETTINGS_TABS.map(() => true),

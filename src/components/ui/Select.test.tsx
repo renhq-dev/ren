@@ -190,4 +190,53 @@ describe("Select keyboard", () => {
     expect(imeCommit.defaultPrevented).toBe(false);
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("focuses search input on coarse-pointer keyboard open while skipping it on touch click", async () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+      matches: query === "(pointer: coarse)",
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    try {
+      const [value, setValue] = createSignal("opus");
+      dispose = render(
+        () => (
+          <Select
+            aria-label="Model"
+            searchable
+            value={value()}
+            options={OPTIONS}
+            onChange={(next) => setValue(next)}
+          />
+        ),
+        document.body,
+      );
+      const trigger = document.body.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+      trigger.focus();
+      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      const searchAfterPointer = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Search"]',
+      );
+      expect(searchAfterPointer).not.toBeNull();
+      expect(document.activeElement).not.toBe(searchAfterPointer);
+
+      trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      trigger.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      const searchAfterKeyboard = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Search"]',
+      );
+      expect(document.activeElement).toBe(searchAfterKeyboard);
+    } finally {
+      matchMedia.mockRestore();
+    }
+  });
 });

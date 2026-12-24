@@ -31,6 +31,7 @@ import {
   createComposerSettings,
   type NewThreadSettingsSource,
 } from "../../lib/composer/composerSettings";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { dictationAvailable } from "../../lib/voice/hostDictation";
 import { errorText } from "../../lib/errorText";
 import { createFileDrop } from "../../lib/composer/fileDrop";
@@ -174,6 +175,7 @@ export function Composer(props: ComposerProps) {
   const [columnEl, setColumnEl] = createSignal<HTMLDivElement | null>(null);
   const [columnWidth, setColumnWidth] = createSignal<number | null>(null);
   let cardEl: HTMLFormElement | undefined;
+  let toolbarEl: HTMLDivElement | undefined;
   let fileInputEl: HTMLInputElement | undefined;
   let field: ComposerInputHandle | undefined;
   let returnFocusToInput = false;
@@ -360,6 +362,7 @@ export function Composer(props: ComposerProps) {
     draft: () => ({ text: drafts.text(), mentions: drafts.mentions() }),
     skills: skills.skills,
     field: () => field,
+    toolbar: () => toolbarEl,
     onStart: () => {
       setOpenMenu(null);
       field?.closeSuggestions();
@@ -929,7 +932,13 @@ export function Composer(props: ComposerProps) {
                     },
                   }}
                 >
-                  <div class={styles.toolbar} inert={dictation.active()}>
+                  <div
+                    ref={(el) => {
+                      toolbarEl = el;
+                    }}
+                    class={styles.toolbar}
+                    inert={dictation.active()}
+                  >
                     <div class={styles.leftActions}>
                       <input
                         ref={(el) => {
@@ -1075,7 +1084,7 @@ export function Composer(props: ComposerProps) {
                           icon
                           class={styles.micBtn}
                           disabled={!dictation.ready()}
-                          onClick={(e) => dictation.toggle(e.detail === 0)}
+                          onClick={(e) => dictation.toggle(isKeyboardActivation(e))}
                           aria-label="Dictate"
                           data-tooltip="Dictate"
                         >

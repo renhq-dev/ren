@@ -16,6 +16,7 @@ import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { focusFirstMenuItem } from "../../lib/interaction/menuKeys";
 import { createOpenSession } from "../../lib/threads/openSession";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import {
   bindOverlay,
   tabbableIn,
@@ -73,6 +74,7 @@ interface PopoverProps<T> extends Omit<
   initialFocus?: readonly string[];
   portal?: boolean | "dialog";
   motion?: "none";
+  byKeyboard?: boolean;
   instantOpen?: boolean;
   children: (value: Accessor<T>) => JSX.Element;
 }
@@ -205,6 +207,7 @@ export function Popover<T>(props: PopoverProps<T>) {
     "initialFocus",
     "portal",
     "motion",
+    "byKeyboard",
     "instantOpen",
     "children",
     "class",
@@ -288,14 +291,14 @@ export function Popover<T>(props: PopoverProps<T>) {
     origin && "rect" in origin ? origin.element : origin;
   const returnTarget = () => originElement(returnOrigin());
 
-  const restoreFocus = (target: HTMLElement | undefined) => {
+  const restoreFocus = (target: HTMLElement | undefined, byKeyboard: boolean) => {
     const active = document.activeElement;
     const modal = topModalPanel();
     const resting = !active || active === document.body || active === modal;
     if (!resting && !untrack(panel)?.contains(active)) return;
     if (!target?.isConnected) return;
     if (modal && !modal.contains(target)) return;
-    if (isCoarsePointer() && isEditableElement(target)) return;
+    if (isCoarsePointer() && !byKeyboard && isEditableElement(target)) return;
     target.focus({ preventScroll: true });
   };
 
@@ -303,19 +306,26 @@ export function Popover<T>(props: PopoverProps<T>) {
   let pressingInside = false;
   let lostFocusDuringPress = false;
   let pressedControl: HTMLElement | null = null;
+  let keyboardAction = false;
+  let closeByKeyboard = false;
+  let pointerDismiss = false;
   let reconcileFrame = 0;
 
   const close = (reason: OverlayCloseReason, pressed?: Element) => {
     if (!untrack(session.isOpen)) return;
     const target = returnTarget();
+    closeByKeyboard = reason === "escape";
+    pointerDismiss = Boolean(pressed);
     if (reason === "escape") restoreMode = "now";
     else if (pressed) restoreMode = pressed.closest(PRESSABLE) ? "none" : "press";
     local.onClose(reason);
     if (reason === "escape" && !untrack(session.isOpen)) {
       cancelRestore();
-      restoreFocus(target);
+      restoreFocus(target, true);
     }
     restoreMode = "frame";
+    closeByKeyboard = false;
+    pointerDismiss = false;
   };
 
   const movePastExiting = (
@@ -417,6 +427,8 @@ export function Popover<T>(props: PopoverProps<T>) {
   createEffect(() => {
     if (!session.isOpen()) return;
     focusedInside = false;
+    keyboardAction = false;
+    const openedByKbd = Boolean(untrack(() => local.byKeyboard));
     const origin = returnOrigin();
     const anchor = anchorElement();
     const initialFocus = untrack(() => local.initialFocus);
@@ -429,15 +441,18 @@ export function Popover<T>(props: PopoverProps<T>) {
     onCleanup(() => {
       anchor?.removeEventListener("focusout", leaveByFocus);
       const shouldRestore = focusedInside;
+      const restoreByKeyboard =
+        closeByKeyboard || keyboardAction || (openedByKbd && !pointerDismiss && !pressingInside);
       focusedInside = false;
+      keyboardAction = false;
       const target = originElement(origin);
       blurInside();
       if (!shouldRestore || restoreMode === "none") return;
       cancelRestore();
       if (restoreMode === "now") {
-        restoreFocus(target);
+        restoreFocus(target, restoreByKeyboard);
       } else {
-        pendingRestore = () => restoreFocus(target);
+        pendingRestore = () => restoreFocus(target, restoreByKeyboard);
         restoreAfterPress = restoreMode === "press";
         if (!restoreAfterPress) {
           const token = restoreToken;
@@ -565,10 +580,17 @@ export function Popover<T>(props: PopoverProps<T>) {
         const startPress = (e: MouseEvent) => {
           cancelReconcile();
           pressingInside = true;
+          keyboardAction = false;
           lostFocusDuringPress = false;
           const target = e.target instanceof Element ? e.target : null;
           pressedControl =
             target?.closest<HTMLElement>("button, [role='menuitem'], [tabindex]") ?? null;
+        };
+        const onPanelKeyDown = (e: KeyboardEvent) => {
+          if (e.key === "Enter" || e.key === " ") keyboardAction = true;
+        };
+        const onPanelClick = (e: MouseEvent) => {
+          keyboardAction = isKeyboardActivation(e);
         };
         const finishPress = (e: MouseEvent, cancelled: boolean) => {
           if (!pressingInside) return;
@@ -609,6 +631,8 @@ export function Popover<T>(props: PopoverProps<T>) {
         };
         el.addEventListener("pointerdown", startPress, true);
         el.addEventListener("mousedown", startPress, true);
+        el.addEventListener("keydown", onPanelKeyDown, true);
+        el.addEventListener("click", onPanelClick, true);
         el.addEventListener("keydown", leaveByTab);
         el.addEventListener("focusout", leaveByFocus);
         el.addEventListener("focusin", onFocusIn);
@@ -622,6 +646,8 @@ export function Popover<T>(props: PopoverProps<T>) {
           pressedControl = null;
           el.removeEventListener("pointerdown", startPress, true);
           el.removeEventListener("mousedown", startPress, true);
+          el.removeEventListener("keydown", onPanelKeyDown, true);
+          el.removeEventListener("click", onPanelClick, true);
           el.removeEventListener("keydown", leaveByTab);
           el.removeEventListener("focusout", leaveByFocus);
           el.removeEventListener("focusin", onFocusIn);

@@ -1,5 +1,6 @@
 import {
   createEffect,
+  createMemo,
   createSignal,
   createUniqueId,
   For,
@@ -33,7 +34,8 @@ import {
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { contentHostId } from "../../lib/daemon/hostRef";
-import { canTakeFocus, nearestFocusable } from "../../lib/interaction/overlay";
+import { isFocusableTarget } from "../../lib/interaction/focusHandoff";
+import { nearestFocusable } from "../../lib/interaction/overlay";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
 import { stripImageRetryParam } from "../../lib/media/imageLoad";
 import { followThreadLink, threadLinkId } from "../../lib/threads/threadLinks";
@@ -51,6 +53,7 @@ interface OpenContextMenu {
   items: readonly ContextMenuItem[];
   source: Element;
   returnTo: HTMLElement | undefined;
+  byKeyboard: boolean;
 }
 
 interface ActionInfo {
@@ -86,7 +89,7 @@ const copy = (text: string) =>
   });
 
 function returnTarget(focused: HTMLElement | null, source: Element): HTMLElement | undefined {
-  if (focused?.isConnected && canTakeFocus(focused)) return focused;
+  if (isFocusableTarget(focused)) return focused;
   return (
     nearestFocusable(source, CONTEXT_SCOPE) ??
     source.closest<HTMLElement>('[role="dialog"]') ??
@@ -174,7 +177,7 @@ export function ContextMenuHost() {
 
   onMount(() =>
     onCleanup(
-      setContextMenuOpener(({ target, x, y, restoreFocus }) => {
+      setContextMenuOpener(({ target, x, y, restoreFocus, byKeyboard }) => {
         const found = itemsFor(target);
         if (!found) return false;
         blink.clear();
@@ -186,6 +189,7 @@ export function ContextMenuHost() {
           items: found.items,
           source: found.el,
           returnTo: returnTarget(restoreFocus, found.el),
+          byKeyboard,
         });
         return true;
       }),
@@ -210,6 +214,10 @@ export function ContextMenuHost() {
   };
 
   const move = createRovingFocus({ items: MENU_ITEMS });
+  const menuMotion = createMemo<"none" | undefined>((prev) => {
+    const cur = menu();
+    return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
+  });
 
   return (
     <>
@@ -221,6 +229,8 @@ export function ContextMenuHost() {
         anchor={() => menu()?.anchor}
         place={placeMenu}
         portal
+        motion={menuMotion()}
+        byKeyboard={Boolean(menu()?.byKeyboard)}
         instantOpen
         returnFocus={() => menu()?.returnTo}
         onClose={(reason) => {

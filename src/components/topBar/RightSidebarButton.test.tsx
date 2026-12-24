@@ -7,21 +7,38 @@ import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import { RightSidebarButton } from "./RightSidebarButton";
 
+const lastPopover: {
+  props: {
+    byKeyboard?: boolean;
+    initialFocus?: readonly string[];
+    returnFocus?: () => HTMLElement | null | undefined;
+    triggerRef?: (el: HTMLButtonElement) => void;
+  } | null;
+} = { props: null };
+
 vi.mock("./TopBarPopover", () => ({
   TopBarPopover: (props: {
     open: boolean;
     expanded?: boolean;
+    byKeyboard?: boolean;
+    initialFocus?: readonly string[];
+    returnFocus?: () => HTMLElement | null | undefined;
+    triggerRef?: (el: HTMLButtonElement) => void;
     triggerLabel: string;
     children: unknown;
-  }) => (
-    <div
-      data-popover
-      data-trigger-label={props.triggerLabel}
-      aria-expanded={props.expanded ?? props.open}
-    >
-      {props.children as never}
-    </div>
-  ),
+  }) => {
+    lastPopover.props = props;
+    return (
+      <div
+        data-popover
+        data-trigger-label={props.triggerLabel}
+        aria-expanded={props.expanded ?? props.open}
+      >
+        <button type="button" ref={(el) => props.triggerRef?.(el)} data-mock-trigger="" />
+        {props.children as never}
+      </div>
+    );
+  },
 }));
 
 const location: ThreadLocationInfo = {
@@ -156,5 +173,47 @@ describe("RightSidebarButton", () => {
       popover().getAttribute("aria-expanded"),
       popover().getAttribute("data-trigger-label"),
     ]).toEqual(["true", "Close right sidebar"]);
+  });
+
+  it("wires keyboard open origin, initialFocus, and returnFocus with trigger fallback for the compact popover", () => {
+    const origin = document.createElement("textarea");
+    document.body.append(origin);
+    dispose?.();
+    const layoutStub = {
+      barPopover: () => "rightSidebar",
+      barPopoverMotion: () => "none",
+      barPopoverByKeyboard: () => true,
+      barPopoverReturnFocus: () => origin,
+      setBarPopoverOpen: vi.fn(),
+    } as unknown as ShellLayout;
+    dispose = render(
+      () => (
+        <RightSidebarButton
+          layout={layoutStub}
+          thread={null}
+          details={{
+            host: () => null,
+            remote: () => false,
+            draft: () => draft,
+            draftTarget: () => null,
+            view,
+            activity,
+          }}
+          held={false}
+          sameWorktreeThreads={[]}
+          onOpenSubagent={() => {}}
+          onOpenGit={() => {}}
+          onOpenFiles={() => {}}
+        />
+      ),
+      host,
+    );
+    expect(lastPopover.props?.byKeyboard).toBe(true);
+    expect(lastPopover.props?.initialFocus?.length).toBeGreaterThan(0);
+    expect(lastPopover.props?.returnFocus?.()).toBe(origin);
+    origin.remove();
+    expect(lastPopover.props?.returnFocus?.()).toBe(
+      host.querySelector<HTMLButtonElement>("[data-mock-trigger]"),
+    );
   });
 });

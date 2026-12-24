@@ -4,6 +4,13 @@ import X from "lucide-solid/icons/x";
 import { createAttachmentArrival } from "../../lib/composer/attachmentArrival";
 import type { PendingFileUpload } from "../../lib/composer/fileAttachments";
 import type { ImageAttachment } from "../../lib/composer/images";
+import {
+  findComposerInput,
+  focusablesInScope,
+  focusFirstAvailable,
+  isFocusLost,
+  pickNeighbor,
+} from "../../lib/interaction/focusHandoff";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import { truncateText } from "../../lib/timeline/turns";
@@ -32,6 +39,7 @@ function RemoveButton(props: {
   return (
     <BaseButton
       class={props.class}
+      data-remove-chip=""
       onClick={() => onRemove()()}
       aria-label={props.label}
       data-tooltip={props.tooltip ?? "Remove"}
@@ -71,7 +79,11 @@ function ImageThumb(props: {
       <Show when={props.removable}>
         <RemoveButton
           class={styles.thumbRemove}
-          label={props.image.uploaded === null ? "Cancel image upload" : "Remove image"}
+          label={
+            props.image.uploaded === null
+              ? `Cancel upload of ${props.image.name}`
+              : `Remove ${props.image.name}`
+          }
           tooltip={props.image.uploaded === null ? "Cancel upload" : "Remove"}
           onRemove={() => props.onRemove()}
         />
@@ -119,7 +131,12 @@ interface ComposerAttachmentsProps {
 }
 
 export function ComposerAttachments(props: ComposerAttachmentsProps) {
+  let containerEl: HTMLDivElement | undefined;
   const arrival = createAttachmentArrival(() => props.sessionKey);
+  const onRemoveImage = createMemo(() => props.onRemoveImage);
+  const onRemoveAttachment = createMemo(() => props.onRemoveAttachment);
+  const onCancelUpload = createMemo(() => props.onCancelUpload);
+  const onClearSystemPrompt = createMemo(() => props.onClearSystemPrompt);
   const hasImages = createMemo(() => props.images.length > 0 || props.imageAttachments.length > 0);
   const hasChips = createMemo(() =>
     Boolean(
@@ -130,10 +147,46 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
     ),
   );
   const hasAttachments = createMemo(() => hasImages() || hasChips());
+
+  const removeWithFocus = (mutate: () => void) => {
+    const scope = containerEl;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const owned = Boolean(scope && active && scope.contains(active));
+    let neighbor: HTMLElement | null = null;
+    if (owned && scope && active) {
+      const removeButtons = Array.from(scope.querySelectorAll<HTMLElement>("[data-remove-chip]"));
+      const currentRemove = active.closest<HTMLElement>("[data-remove-chip]");
+      if (currentRemove) {
+        neighbor = pickNeighbor(removeButtons, removeButtons.indexOf(currentRemove));
+      }
+      if (!neighbor) {
+        const stops = focusablesInScope(scope);
+        neighbor = pickNeighbor(stops, stops.indexOf(active));
+      }
+    }
+    const composer = scope ? findComposerInput(scope) : null;
+    mutate();
+    if (!owned) return;
+    queueMicrotask(() => {
+      if (!isFocusLost()) return;
+      const remaining = containerEl
+        ? [
+            neighbor,
+            containerEl.querySelector<HTMLElement>("[data-remove-chip]"),
+            focusablesInScope(containerEl)[0],
+          ]
+        : [];
+      focusFirstAvailable([...remaining, composer ?? findComposerInput(containerEl)], {
+        reveal: true,
+      });
+    });
+  };
+
   return (
     <Show when={hasAttachments()}>
       <div
         ref={(el) => {
+          containerEl = el;
           attachScrollFade(el, { size: SCROLL_FADE_SM });
         }}
         class={styles.attachments}
@@ -148,7 +201,11 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                     image={img()}
                     enter={enter}
                     removable={props.removable}
-                    onRemove={() => props.onRemoveImage(img().id)}
+                    onRemove={() => {
+                      const id = img().id;
+                      const drop = onRemoveImage();
+                      removeWithFocus(() => drop(id));
+                    }}
                   />
                 );
               }}
@@ -186,7 +243,10 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                     <RemoveButton
                       class={styles.thumbRemove}
                       label={`Remove ${meta().label}`}
-                      onRemove={() => props.onRemoveAttachment(att)}
+                      onRemove={() => {
+                        const drop = onRemoveAttachment();
+                        removeWithFocus(() => drop(att));
+                      }}
                     />
                   </div>
                 );
@@ -210,7 +270,10 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                     }
                     enter={enter}
                     data-tooltip={truncateText(prompt(), PROMPT_TOOLTIP_MAX)}
-                    onRemove={() => props.onClearSystemPrompt()}
+                    onRemove={() => {
+                      const clear = onClearSystemPrompt();
+                      removeWithFocus(() => clear());
+                    }}
                     removeLabel="Remove instructions"
                   />
                 );
@@ -238,7 +301,10 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                     enter={enter}
                     data-tooltip={meta().title}
                     data-tooltip-overflow={meta().title === meta().label ? "true" : undefined}
-                    onRemove={() => props.onRemoveAttachment(att)}
+                    onRemove={() => {
+                      const drop = onRemoveAttachment();
+                      removeWithFocus(() => drop(att));
+                    }}
                     removeLabel={`Remove ${meta().label}`}
                   />
                 );
@@ -251,7 +317,10 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                   <UploadChip
                     upload={upload}
                     enter={enter}
-                    onCancel={() => props.onCancelUpload(upload.id)}
+                    onCancel={() => {
+                      const cancel = onCancelUpload();
+                      removeWithFocus(() => cancel(upload.id));
+                    }}
                   />
                 );
               }}

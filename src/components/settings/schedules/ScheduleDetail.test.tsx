@@ -11,6 +11,7 @@ import { clearRemoteImageCache } from "../../../lib/media/remoteMedia";
 import type { Schedule } from "../../../lib/settings/schedules";
 import type { SchedulesStore } from "../../../lib/settings/schedulesStore";
 import { ScheduleDetail } from "./ScheduleDetail";
+import { ScheduleEditor } from "./ScheduleEditor";
 import { stubMatchMedia } from "../../../test/domStubs";
 
 const schedule = {
@@ -314,5 +315,57 @@ describe("ScheduleDetail Model fact", () => {
       host,
     );
     expect(host.querySelector('[role="status"]')?.textContent).toBe("No runs yet");
+  });
+});
+
+describe("ScheduleEditor keyboard focus and exit forwarding", () => {
+  it("focuses the name field on coarse-pointer keyboard open and forwards keyboard intent through Cancel and Back", async () => {
+    stubMatchMedia((query) => query === "(pointer: coarse)");
+    const exits: [string | null, boolean | undefined][] = [];
+    const stepRef: {
+      current: { back: (byKeyboard?: boolean) => void; confirming: () => boolean } | null;
+    } = { current: null };
+    const editorStore = {
+      ...store,
+      saving: () => false,
+      create: async () => ({ id: "s-new", error: null }),
+      update: async () => ({ id: "s1", error: null }),
+    } as unknown as SchedulesStore;
+
+    dispose = render(
+      () => (
+        <ScheduleEditor
+          schedule={schedule}
+          store={editorStore}
+          profiles={[]}
+          projects={[{ path: "/repo", label: "repo", isGit: true }]}
+          harnessCatalog={[]}
+          timeZone="UTC"
+          openedByKeyboard
+          onRegisterCloseGuard={() => {}}
+          onRegisterStep={(step) => {
+            stepRef.current = step;
+          }}
+          onExit={(id, byKeyboard) => exits.push([id, byKeyboard])}
+          onCloseDialog={() => {}}
+        />
+      ),
+      host,
+    );
+
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.activeElement).toBe(host.querySelector("#schedule-name"));
+
+    const cancelBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === "Cancel",
+    )!;
+    cancelBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    cancelBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    stepRef.current?.back(true);
+    expect(exits).toEqual([
+      [null, true],
+      [null, false],
+      [null, true],
+    ]);
   });
 });

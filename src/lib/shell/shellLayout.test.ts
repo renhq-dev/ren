@@ -631,6 +631,31 @@ describe("createShellLayout", () => {
     frames.flush();
     frames.flush();
     expect(layout.barPopover()).toBeNull();
+
+    const originEl = new FakeElement();
+    activeElement = originEl;
+    mobileMatches = false;
+    for (const fn of mqListeners) fn();
+    layout.toggleRightSidebar("shortcut");
+    if (layout.barPopover() === "rightSidebar") {
+      expect(layout.barPopoverByKeyboard()).toBe(true);
+      expect(layout.barPopoverReturnFocus()).toBe(originEl);
+    }
+
+    mobileMatches = true;
+    for (const fn of mqListeners) fn();
+    const drawerToggle = new FakeElement();
+    drawerToggle.focus.mockImplementation(() => {
+      activeElement = drawerToggle;
+    });
+    activeElement = drawerToggle;
+    layout.toggleLeftSidebar("shortcut");
+    frames.flush();
+    expect(asideChild.focus).toHaveBeenCalled();
+    activeElement = asideChild;
+    layout.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
+    frames.flush();
+    expect(drawerToggle.focus).toHaveBeenCalled();
     vi.useRealTimers();
   });
 });

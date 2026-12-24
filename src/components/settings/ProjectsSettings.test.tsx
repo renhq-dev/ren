@@ -369,4 +369,115 @@ describe("ProjectsSettings", () => {
     expect(arePromptPredictionsEnabled()).toBe(true);
     setPromptPredictionsEnabled(false);
   });
+
+  it("restores scroll and reveals focused row on drill-back, prefers neighbor on delete, and focuses invalid field on failed save", async () => {
+    const scrollIntoView = vi.fn();
+    const prevScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const [list, setList] = createSignal<RenProject[]>([
+        ren(),
+        {
+          ...ren(),
+          projectId: "p2",
+          projectDisplayName: "api",
+          projectRootPath: "/Users/me/api",
+        },
+      ]);
+      const client = {
+        projects: {
+          projects: list,
+          locations: () => [],
+          threads: () => [],
+          refreshProjects: () => {},
+          renameProject: async () => {
+            throw new Error("Name rejected");
+          },
+          setDefaultBaseBranch: async () => {},
+          removeProject: async (id: string) => {
+            setList((prev) => prev.filter((p) => p.projectId !== id));
+            return { deleted: true, warnings: [] };
+          },
+          readProjectConfig: async () => ({
+            ok: true,
+            config: {},
+            revision: { mtimeMs: 1, size: 1 },
+          }),
+          writeProjectConfig: async () => ({
+            ok: true,
+            config: {},
+            revision: { mtimeMs: 2, size: 1 },
+          }),
+        },
+        providers: {},
+        config: {
+          get: async () => ({
+            config: {
+              ren: {
+                mainCheckoutAutoUpdate: { enabled: true },
+                promptPredictions: { enabled: false },
+                threadTitles: { enabled: false },
+                visuals: { enabled: true },
+              },
+            },
+          }),
+          patch: async () => ({ config: { ren: {} } }),
+        },
+        admin: {
+          getLastServerInfoMessage: () => null,
+          listLocalSpeechModels: async () => [],
+          getDaemonStatus: async () => ({}),
+          listConnectedClients: async () => ({ sessions: [] }),
+        },
+      } as unknown as RenDaemonClient;
+      const root = document.createElement("div");
+      document.body.append(root);
+      dispose = render(
+        () => (
+          <ProjectsSettings
+            client={client}
+            connected
+            defaults={{ harnesses: {}, setHarness: () => {} }}
+            harnessCatalog={[]}
+            profiles={[]}
+            alternateAccounts={[]}
+            isMobile={false}
+            onRegisterCloseGuard={() => {}}
+            onRequestDialogClose={() => {}}
+          />
+        ),
+        root,
+      );
+      await wait(30);
+
+      const scroller = root.querySelector<HTMLDivElement>("[class*='scroll']")!;
+      scroller.scrollTop = 90;
+      root.querySelector<HTMLButtonElement>('[data-project-row="p1"]')!.click();
+      await wait(30);
+
+      const nameInput = root.querySelector<HTMLInputElement>("#project-name-p1")!;
+      nameInput.value = "BadName";
+      nameInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      root
+        .querySelector<HTMLFormElement>("form")!
+        .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+      await wait(30);
+      expect(document.activeElement).toBe(nameInput);
+
+      const cancelBtn = [...root.querySelectorAll("button")].find(
+        (b) => b.textContent === "Cancel",
+      )!;
+      cancelBtn.click();
+      const discardBtn = [...root.querySelectorAll("button")].find(
+        (b) => b.textContent === "Discard",
+      )!;
+      discardBtn.click();
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      expect(root.querySelector<HTMLDivElement>("[class*='scroll']")!.scrollTop).toBe(90);
+      expect(document.activeElement).toBe(root.querySelector('[data-project-row="p1"]'));
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    } finally {
+      Element.prototype.scrollIntoView = prevScrollIntoView;
+    }
+  });
 });

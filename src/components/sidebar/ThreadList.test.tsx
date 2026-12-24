@@ -85,6 +85,7 @@ function mountList(
     onMoveDraftToFolder?: (folderId: string | null) => void;
     onSelect?: (threadId: string) => void;
     onPeek?: (threadId: string) => void;
+    runPower?: ThreadActionHandlers["runPower"];
     hostLabelFor?: (id: string) => string | null;
     onRegisterFlip?: (run: (<T>(fn: () => T) => T) | null) => void;
     draftFolderId?: string | null;
@@ -104,8 +105,10 @@ function mountList(
       ? null
       : { active: true, label: "New thread", hasContent: false, folderId: draftFolderId() };
   };
-  const threads = o.threads ?? [makeThread("t1", "Inbox task")];
-  const sections = () => buildSidebarSections(threads, [workspace], state());
+  const [threads, setThreads] = createSignal<RenAgent[]>(
+    o.threads ?? [makeThread("t1", "Inbox task")],
+  );
+  const sections = () => buildSidebarSections(threads(), [workspace], state());
   const nodeById = () =>
     new Map(
       [
@@ -119,6 +122,7 @@ function mountList(
     togglePin: o.onTogglePin ?? noopActions.togglePin,
     createFolder: o.onCreateFolder ?? noopActions.createFolder,
     moveToFolder: o.onMoveToFolder ?? noopActions.moveToFolder,
+    runPower: o.runPower ?? noopActions.runPower,
   };
   dispose = render(
     () => (
@@ -162,6 +166,7 @@ function mountList(
   );
   return {
     setState,
+    setThreads,
     setSelectedId,
     setDraftActive,
     setDraft,
@@ -884,6 +889,118 @@ describe("ThreadList contract", () => {
       expect(folderPop.dataset.state).toBe("closed");
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("reorders folders from the folder menu with bounds, live announcements, keyboard contextmenu, and focus handoff on deletion", async () => {
+    const scrollIntoView = vi.fn();
+    const prevScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
+    try {
+      const reordered: [string, number][] = [];
+      const { setState, setThreads } = mountList({
+        initialState: {
+          ...DEFAULT_SIDEBAR_STATE,
+          folders: [
+            { id: "f1", name: "Alpha" },
+            { id: "f2", name: "Beta" },
+          ],
+        },
+        threads: [makeThread("t1", "First thread"), makeThread("t2", "Second thread")],
+        onReorderFolder: (folderId, toIndex) => {
+          reordered.push([folderId, toIndex]);
+          setState((prev) => {
+            const folders = [...prev.folders];
+            const from = folders.findIndex((f) => f.id === folderId);
+            const [moved] = folders.splice(from, 1);
+            folders.splice(toIndex, 0, moved);
+            return { ...prev, folders };
+          });
+        },
+        onDeleteFolder: (fid) => {
+          setState((prev) => ({
+            ...prev,
+            folders: prev.folders.filter((f) => f.id !== fid),
+          }));
+        },
+        runPower: async (tid, action) => {
+          if (action === "archive") {
+            setThreads((prev) => prev.filter((t) => t.id !== tid));
+            return true;
+          }
+          return false;
+        },
+      });
+
+      const firstFolderBtn = listEl().querySelector<HTMLButtonElement>(
+        'button[aria-label="Folder actions for Alpha"]',
+      )!;
+      firstFolderBtn.focus();
+      firstFolderBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      const moveUp = () =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+          (el) => el.textContent?.trim() === "Move up",
+        )!;
+      const moveDown = () =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+          (el) => el.textContent?.trim() === "Move down",
+        )!;
+      expect(moveUp().disabled).toBe(true);
+      expect(moveDown().disabled).toBe(false);
+
+      moveDown().click();
+      expect(reordered).toEqual([["f1", 1]]);
+      expect(document.querySelector("[data-live-announce]")?.textContent).toBe(
+        "Alpha moved to position 2 of 2",
+      );
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+
+      const movedTrigger = listEl().querySelector<HTMLButtonElement>(
+        'button[aria-label="Folder actions for Alpha"]',
+      )!;
+      movedTrigger.focus();
+      movedTrigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      expect(moveUp().disabled).toBe(false);
+      expect(moveDown().disabled).toBe(true);
+      const delBtn = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+        (el) => el.textContent?.includes("Delete folder"),
+      )!;
+      delBtn.focus();
+      delBtn.click();
+      delBtn.click();
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      expect(document.activeElement).not.toBe(document.body);
+      expect(listEl().contains(document.activeElement)).toBe(true);
+
+      const t1Button = listEl().querySelector<HTMLButtonElement>(
+        '[data-drag-key="thread:t1"] > button:first-of-type',
+      )!;
+      t1Button.focus();
+      t1Button.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 0,
+          clientY: 0,
+        }),
+      );
+      const kbdPop = document.querySelector<HTMLElement>('[data-sidebar-menu="true"]')!;
+      expect(kbdPop.getAttribute("data-motion")).toBe("none");
+      const archiveItem = [
+        ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+      ].find((el) => el.textContent?.includes("Archive"))!;
+      archiveItem.focus();
+      archiveItem.click();
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      const t2Button = listEl().querySelector<HTMLButtonElement>(
+        '[data-drag-key="thread:t2"] > button:first-of-type',
+      )!;
+      expect(document.activeElement).toBe(t2Button);
+    } finally {
+      Element.prototype.scrollIntoView = prevScrollIntoView;
     }
   });
 });

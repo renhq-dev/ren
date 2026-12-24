@@ -9,7 +9,7 @@ interface AppShortcutsOptions {
   hasBooted: () => boolean;
   isMobile: () => boolean;
   mobileLeftSidebarOpen: () => boolean;
-  closeMobileLeftSidebar: () => void;
+  closeMobileLeftSidebar: (options?: { restoreFocus?: boolean; byKeyboard?: boolean }) => void;
   quickSwitcherOpen: () => boolean;
   setQuickSwitcherOpen: (open: boolean | ((open: boolean) => boolean)) => void;
   newThreadOpen: () => boolean;
@@ -107,8 +107,9 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     });
     if (!action) return;
     if (action === "escape") {
-      if (options.isMobile() && options.mobileLeftSidebarOpen()) options.closeMobileLeftSidebar();
-      else if (options.newThreadOpen() && !options.draftHasContent() && options.hasThreads()) {
+      if (options.isMobile() && options.mobileLeftSidebarOpen()) {
+        options.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
+      } else if (options.newThreadOpen() && !options.draftHasContent() && options.hasThreads()) {
         options.closeDraft();
       }
       return;

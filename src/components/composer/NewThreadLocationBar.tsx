@@ -18,7 +18,8 @@ import Plus from "lucide-solid/icons/plus";
 import Server from "lucide-solid/icons/server";
 import type { HostOption } from "../../lib/daemon/hostOptions";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { isFocusableTarget } from "../../lib/interaction/focusHandoff";
+import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { preloadSoon } from "../../lib/idle";
 import { Keyed } from "../../lib/keyed";
 import {
@@ -184,6 +185,7 @@ const kindIcon = (kind: LocationKind) => (
 
 export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const [open, setOpen] = createSignal(false);
+  const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [hostOpen, setHostOpen] = createSignal(false);
   const [hostByKeyboard, setHostByKeyboard] = createSignal(false);
   const hostMenuFocus = createMemo(() => (hostByKeyboard() ? MENU_ITEM_FIRST : undefined));
@@ -202,6 +204,8 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const moveInColumn = createRovingFocus({ items: COLUMN_ROWS, reveal: true });
   let projectsEl: HTMLDivElement | undefined;
   let locationsEl: HTMLDivElement | undefined;
+  let lastProjectEl: HTMLElement | null = null;
+  let lastLocationEl: HTMLElement | null = null;
   let searchEl: HTMLInputElement | undefined;
   let formEl: HTMLFormElement | undefined;
   let wasTyping = false;
@@ -310,9 +314,21 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const changeQuery = (next: string) => {
     setQuery(next);
+    lastProjectEl = null;
+    lastLocationEl = null;
     if (projectsEl) projectsEl.scrollTop = 0;
     if (locationsEl) locationsEl.scrollTop = 0;
   };
+
+  createEffect(
+    on(
+      browseId,
+      () => {
+        lastLocationEl = null;
+      },
+      { defer: true },
+    ),
+  );
 
   const finishPicker = () => {
     setOpen(false);
@@ -389,23 +405,31 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     setFormOpen(false);
   };
 
+  const shouldAutoFocus = () => openedByKeyboard() || !isCoarsePointer();
+
   const focusFormField = () => {
-    if (isCoarsePointer()) return;
+    if (!shouldAutoFocus()) return;
     requestAnimationFrame(() =>
       formEl
         ?.querySelector<HTMLInputElement>(`[data-field="${flow.field()}"]`)
         ?.focus({ preventScroll: true }),
     );
   };
-  const columnFocus = (el: HTMLElement | undefined) =>
-    el?.querySelector<HTMLElement>('[aria-current="true"]') ??
-    el?.querySelector<HTMLElement>('[data-browsed="true"]') ??
-    el?.querySelector<HTMLElement>(COLUMN_ROWS) ??
-    undefined;
+  const columnFocus = (el: HTMLElement | undefined, remembered?: HTMLElement | null) => {
+    if (remembered && el?.contains(remembered) && isFocusableTarget(remembered)) {
+      return remembered;
+    }
+    return (
+      el?.querySelector<HTMLElement>('[aria-current="true"]') ??
+      el?.querySelector<HTMLElement>('[data-browsed="true"]') ??
+      el?.querySelector<HTMLElement>(COLUMN_ROWS) ??
+      undefined
+    );
+  };
   const listFocus = () =>
     (searchEl?.isConnected ? searchEl : undefined) ??
-    columnFocus(locationsEl) ??
-    columnFocus(projectsEl);
+    columnFocus(locationsEl, lastLocationEl) ??
+    columnFocus(projectsEl, lastProjectEl);
   const activeInput = () =>
     inList()
       ? listFocus()
@@ -428,7 +452,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       (isList) => {
         if (!open()) return;
         const raf = requestAnimationFrame(() => {
-          if (!isCoarsePointer()) activeInput()?.focus({ preventScroll: true });
+          if (shouldAutoFocus()) activeInput()?.focus({ preventScroll: true });
           else if (!isList)
             sheetBodyEl
               ?.querySelector<HTMLElement>("[data-crumb-back]")
@@ -449,7 +473,13 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         const raf = requestAnimationFrame(() => {
           const back =
             depth === 1 ? sheetBodyEl?.querySelector<HTMLElement>("[data-crumb-back]") : null;
-          (back ?? columnFocus(depth === 1 ? locationsEl : projectsEl))?.focus({
+          (
+            back ??
+            columnFocus(
+              depth === 1 ? locationsEl : projectsEl,
+              depth === 1 ? lastLocationEl : lastProjectEl,
+            )
+          )?.focus({
             preventScroll: true,
           });
         });
@@ -463,8 +493,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     on(
       createMemo(() => `${flow.form().mode}:${flow.form().source}`),
       () => {
-        if (open() && !inList() && !isCoarsePointer())
-          activeInput()?.focus({ preventScroll: true });
+        if (open() && !inList() && shouldAutoFocus()) activeInput()?.focus({ preventScroll: true });
       },
       { defer: true },
     ),
@@ -478,14 +507,17 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     listFocus()?.focus({ preventScroll: true });
   };
 
-  const openPicker = () => {
+  const openPicker = (byKeyboard = false) => {
     setHostOpen(false);
     if (open()) {
       setOpen(false);
       return;
     }
     void preloadForm().catch(() => {});
+    lastProjectEl = null;
+    lastLocationEl = null;
     batch(() => {
+      setOpenedByKeyboard(byKeyboard);
       setQuery("");
       setBrowsePick(null);
       setSheetStep(projectPill().isGit ? "locations" : "projects");
@@ -498,21 +530,22 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       return;
     }
     const active = document.activeElement;
-    if (isCoarsePointer() && isEditableElement(active)) (active as HTMLElement).blur();
+    if (!byKeyboard && isCoarsePointer() && isEditableElement(active))
+      (active as HTMLElement).blur();
     setOpen(true);
   };
 
   const trigger = createPressToggle(open);
   const clickTrigger = (e: MouseEvent) => {
     if (trigger.closes(e)) setOpen(false);
-    else openPicker();
+    else openPicker(isKeyboardActivation(e));
   };
 
   createEffect(
     on(
       () => props.openRequest,
       () => {
-        if (!props.hostOnly && !open() && !formOpen()) openPicker();
+        if (!props.hostOnly && !open() && !formOpen()) openPicker(true);
       },
       { defer: true },
     ),
@@ -634,13 +667,24 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         placeholder={SEARCH_PLACEHOLDER}
         aria-label="Search projects or worktrees"
         onKeyDown={(e) => {
-          if (e.key !== "ArrowDown" || isImeKeyEvent(e)) return;
+          if (
+            e.key !== "ArrowDown" ||
+            e.altKey ||
+            e.ctrlKey ||
+            e.metaKey ||
+            e.shiftKey ||
+            isImeKeyEvent(e)
+          )
+            return;
           const target =
-            columnFocus(mode === "sheet" && sheetDepth() === 0 ? projectsEl : locationsEl) ??
-            columnFocus(projectsEl);
+            columnFocus(
+              mode === "sheet" && sheetDepth() === 0 ? projectsEl : locationsEl,
+              mode === "sheet" && sheetDepth() === 0 ? lastProjectEl : lastLocationEl,
+            ) ?? columnFocus(projectsEl, lastProjectEl);
           if (!target) return;
           e.preventDefault();
           target.focus({ preventScroll: true });
+          target.scrollIntoView?.({ block: "nearest" });
         }}
       />
     </div>
@@ -667,12 +711,16 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   };
 
   const crossColumn = (e: KeyboardEvent) => {
-    if (e.defaultPrevented) return;
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    const target = e.key === "ArrowRight" ? columnFocus(locationsEl) : columnFocus(projectsEl);
+    const target =
+      e.key === "ArrowRight"
+        ? columnFocus(locationsEl, lastLocationEl)
+        : columnFocus(projectsEl, lastProjectEl);
     if (!target || target.contains(e.target as Node)) return;
     e.preventDefault();
     target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "nearest" });
   };
 
   const projectsColumn = (mode: LocationSurface) => (
@@ -680,6 +728,10 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       ref={columnRef("projects")}
       class={`${styles.scroll} ${styles.column}`}
       onKeyDown={moveInColumn}
+      onFocusIn={(e) => {
+        const row = e.target instanceof Element ? e.target.closest<HTMLElement>(COLUMN_ROWS) : null;
+        if (row) lastProjectEl = row;
+      }}
     >
       <Show when={mode === "popover"}>
         <SectionHeader class={styles.groupHeader}>{PROJECTS_TITLE}</SectionHeader>
@@ -809,6 +861,10 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       class={`${styles.scroll} ${styles.column}`}
       data-column="places"
       onKeyDown={moveInColumn}
+      onFocusIn={(e) => {
+        const row = e.target instanceof Element ? e.target.closest<HTMLElement>(COLUMN_ROWS) : null;
+        if (row) lastLocationEl = row;
+      }}
     >
       <Show when={mode === "popover" && browseProject()}>
         <SectionHeader class={styles.groupHeader}>{locationsTitle()}</SectionHeader>
@@ -861,7 +917,8 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       const keyboardClosed = keyboardWasOpen && !isKeyboardOpen();
       const keepTyping = wasTyping && (isSheet || !keyboardClosed);
       if (keepTyping) activeInput()?.focus({ preventScroll: true });
-      const focusSearch = keepTyping || (!isCoarsePointer() && !(isSheet && props.isMobile));
+      const focusSearch =
+        keepTyping || openedByKeyboard() || (!isCoarsePointer() && !(isSheet && props.isMobile));
       const raf = requestAnimationFrame(() => {
         if (inList()) {
           revealSelected(projectsEl);
@@ -916,7 +973,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             data-tooltip-overflow="true"
             onClick={(e) => {
               setOpen(false);
-              setHostByKeyboard(e.detail === 0);
+              setHostByKeyboard(isKeyboardActivation(e));
               setHostOpen((v) => !v);
             }}
           >
@@ -990,6 +1047,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         }}
         place={placeLocationList}
         portal
+        byKeyboard={hostByKeyboard()}
         instantOpen
         initialFocus={hostMenuFocus()}
         onClose={() => setHostOpen(false)}
@@ -1054,6 +1112,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         }}
         place={placeTargetPicker}
         portal
+        byKeyboard={openedByKeyboard()}
         instantOpen
         onClose={close}
         class={styles.popover}
@@ -1066,6 +1125,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       <Dialog
         when={formDialogOpen()}
         sheet={props.isMobile}
+        byKeyboard={openedByKeyboard()}
         class={styles.formDialog}
         aria-label={formTitle()}
         returnFocus={() => triggerEl}
@@ -1086,6 +1146,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       <Dialog
         when={sheetOpen()}
         sheet
+        byKeyboard={openedByKeyboard()}
         exitMs={open() ? 0 : undefined}
         grabber={!sheetIsShort()}
         expandForKeyboard

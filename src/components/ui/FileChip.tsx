@@ -164,6 +164,7 @@ export function FileChip(props: FileChipProps) {
           <Show when={isRemovable()}>
             <BaseButton
               class={styles.remove}
+              data-remove-chip=""
               onClick={() => onRemove()?.()}
               aria-label={removeLabel()}
               data-tooltip={removeTooltip()}

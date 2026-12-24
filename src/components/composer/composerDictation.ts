@@ -26,6 +26,7 @@ export function createComposerDictation(input: {
   draft: () => DraftContent;
   skills: () => readonly SkillEntry[] | null;
   field: () => ComposerInputHandle | undefined;
+  toolbar?: () => HTMLElement | undefined;
   onStart: () => void;
   onError: (message: string | null) => void;
 }) {
@@ -82,10 +83,16 @@ export function createComposerDictation(input: {
     };
   };
 
-  const shouldFocusFinish = () =>
-    byKeyboard &&
-    (document.activeElement === document.body ||
-      document.activeElement === input.field()?.element());
+  const shouldFocusFinish = () => {
+    const activeEl = document.activeElement;
+    return (
+      byKeyboard &&
+      (!activeEl ||
+        activeEl === document.body ||
+        activeEl === input.field()?.element() ||
+        Boolean(input.toolbar?.()?.contains(activeEl)))
+    );
+  };
 
   const toggle = (viaKeyboard = true) => {
     if (active()) {

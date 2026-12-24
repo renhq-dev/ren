@@ -51,6 +51,7 @@ interface ProfileListProps {
   offline: boolean;
   canMutate: boolean;
   reordering: boolean;
+  scrollRef?: (el: HTMLDivElement | undefined) => void;
   newButtonRef: (el: HTMLButtonElement) => void;
   onNew: () => void;
   onEdit: (profile: Profile) => void;
@@ -238,11 +239,15 @@ export function ProfileList(props: ProfileListProps) {
     <SettingsScroll
       ref={(el) => {
         listEl = el;
+        props.scrollRef?.(el);
         const onScroll = () => cancelFlip();
         el.addEventListener("scroll", onScroll, { passive: true });
         onCleanup(() => {
           el.removeEventListener("scroll", onScroll);
-          if (listEl === el) listEl = undefined;
+          if (listEl === el) {
+            listEl = undefined;
+            props.scrollRef?.(undefined);
+          }
           cancelFlip();
         });
       }}

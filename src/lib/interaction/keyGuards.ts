@@ -8,6 +8,12 @@ export function isModKey(e: Pick<KeyboardEvent, "metaKey" | "ctrlKey">, mac = is
   return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
 }
 
+export function isKeyboardActivation(
+  e: Pick<MouseEvent, "detail"> & { pointerType?: string },
+): boolean {
+  return e.detail === 0 && !e.pointerType;
+}
+
 export function blockRepeatedEnter(e: KeyboardEvent): boolean {
   if (e.key !== "Enter" || !e.repeat) return false;
   e.preventDefault();

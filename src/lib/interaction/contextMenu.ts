@@ -1,4 +1,5 @@
 import { stripImageRetryParam } from "../media/imageLoad";
+import { isImeKeyEvent } from "./keyGuards";
 
 export type ContextMenuAction =
   | "copy-message"
@@ -199,6 +200,7 @@ interface ContextMenuRequest {
   x: number;
   y: number;
   restoreFocus: HTMLElement | null;
+  byKeyboard: boolean;
 }
 
 type ContextMenuOpener = (request: ContextMenuRequest) => boolean;
@@ -212,34 +214,116 @@ export function setContextMenuOpener(open: ContextMenuOpener): () => void {
   };
 }
 
+function isKeyboardContextMenuTrigger(e: KeyboardEvent): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  return e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey);
+}
+
+function anchorPointForElement(el: Element): { x: number; y: number } {
+  const rect = el.getBoundingClientRect();
+  return {
+    x: Math.round(rect.left + Math.min(rect.width / 2, 24)),
+    y: Math.round(rect.bottom),
+  };
+}
+
 export function bindContextMenus(win: Window, doc: Document): () => void {
   const selection = createPressSelection();
   let pressFocus: HTMLElement | null = null;
+  let suppressNextNative = false;
+  let suppressTimer: ReturnType<typeof setTimeout> | undefined;
+  let dispatchingSynthetic = false;
   const currentSelection = () => win.getSelection()?.toString() ?? "";
   const focused = () => {
     const active = doc.activeElement;
     return active instanceof HTMLElement && active !== doc.body ? active : null;
   };
 
+  const armNativeSuppression = () => {
+    suppressNextNative = true;
+    clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(() => {
+      suppressNextNative = false;
+      suppressTimer = undefined;
+    }, 0);
+  };
+
   const onPress = () => {
     selection.press(currentSelection());
     pressFocus = focused();
   };
-  const onKey = () => {
+  const onKey = (e: KeyboardEvent) => {
     selection.clear();
     pressFocus = null;
+    if (
+      !isKeyboardContextMenuTrigger(e) ||
+      e.defaultPrevented ||
+      isImeKeyEvent(e) ||
+      e.repeat ||
+      hasSelectedText(currentSelection())
+    ) {
+      return;
+    }
+    const target = focused() ?? (e.target instanceof Element ? e.target : null);
+    if (!target || keepsNativeMenu(target, e.composedPath?.())) return;
+    if (opener) {
+      const { x, y } = anchorPointForElement(target);
+      if (opener({ target, x, y, restoreFocus: focused(), byKeyboard: true })) {
+        e.preventDefault();
+        e.stopPropagation();
+        armNativeSuppression();
+        return;
+      }
+    }
+    const synthetic = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 0,
+      clientY: 0,
+      button: 0,
+    });
+    dispatchingSynthetic = true;
+    let handled = false;
+    try {
+      handled = !target.dispatchEvent(synthetic);
+    } finally {
+      dispatchingSynthetic = false;
+    }
+    if (handled) {
+      e.preventDefault();
+      e.stopPropagation();
+      armNativeSuppression();
+    }
   };
   const onContextMenu = (e: MouseEvent) => {
+    if (suppressNextNative && !dispatchingSynthetic) {
+      suppressNextNative = false;
+      clearTimeout(suppressTimer);
+      suppressTimer = undefined;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (dispatchingSynthetic) return;
     const selected = hasSelectedText(selection.take(currentSelection()));
-    const restoreFocus = pressFocus ?? focused();
+    const byKeyboard = e.clientX === 0 && e.clientY === 0;
+    const restoreFocus = byKeyboard ? focused() : (pressFocus ?? focused());
     pressFocus = null;
-    if (selected || !(e.target instanceof Element) || !opener) return;
-    if (!opener({ target: e.target, x: e.clientX, y: e.clientY, restoreFocus })) return;
+    if (selected || !opener) return;
+    const target = byKeyboard
+      ? (focused() ?? (e.target instanceof Element ? e.target : null))
+      : e.target instanceof Element
+        ? e.target
+        : null;
+    if (!target) return;
+    const point = byKeyboard ? anchorPointForElement(target) : { x: e.clientX, y: e.clientY };
+    if (!opener({ target, x: point.x, y: point.y, restoreFocus, byKeyboard })) return;
     e.preventDefault();
     const live = win.getSelection();
     if (live && hasSelectedText(live.toString())) live.removeAllRanges();
   };
   const onNativeMenu = (e: MouseEvent) => {
+    if (dispatchingSynthetic) return;
     const path = e.composedPath?.();
     const first = path?.[0];
     const target = first instanceof Element ? first : e.target instanceof Element ? e.target : null;
@@ -258,6 +342,7 @@ export function bindContextMenus(win: Window, doc: Document): () => void {
   win.addEventListener("contextmenu", onContextMenu, true);
   win.addEventListener("contextmenu", onNativeMenu);
   return () => {
+    clearTimeout(suppressTimer);
     win.removeEventListener("pointerdown", onPress, true);
     win.removeEventListener("keydown", onKey, true);
     win.removeEventListener("contextmenu", onContextMenu, true);

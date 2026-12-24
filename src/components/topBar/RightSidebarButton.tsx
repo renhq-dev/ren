@@ -1,6 +1,7 @@
-import { batch } from "solid-js";
+import { batch, createMemo } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import PanelRight from "lucide-solid/icons/panel-right";
+import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { StageDetails } from "../../lib/threads/stageDetails";
@@ -24,17 +25,36 @@ interface RightSidebarButtonProps {
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null) => void;
 }
 
+const POPOVER_INITIAL_FOCUS = [FIRST_MENU_ITEM, '[role="dialog"][tabindex="-1"]'] as const;
+
 export function RightSidebarButton(props: RightSidebarButtonProps) {
   let triggerEl: HTMLButtonElement | undefined;
   const open = () => props.layout.barPopover() === "rightSidebar";
   const expanded = () => (props.onToggle ? Boolean(props.docked) : open());
   const closePopover = () => props.layout.setBarPopoverOpen("rightSidebar", false);
+  const openedByKeyboard = createMemo(() => Boolean(props.layout.barPopoverByKeyboard?.()));
+  const initialFocus = createMemo(() => (openedByKeyboard() ? POPOVER_INITIAL_FOCUS : undefined));
+  const returnFocus = () => {
+    const origin = props.layout.barPopoverReturnFocus?.();
+    return origin?.isConnected ? origin : triggerEl;
+  };
 
   return (
     <TopBarPopover
       open={open()}
       motion={props.layout.barPopoverMotion?.()}
-      onOpenChange={(next) => props.layout.setBarPopoverOpen("rightSidebar", next)}
+      byKeyboard={openedByKeyboard()}
+      initialFocus={initialFocus()}
+      returnFocus={returnFocus}
+      onOpenChange={(next, byKeyboard) =>
+        props.layout.setBarPopoverOpen(
+          "rightSidebar",
+          next,
+          byKeyboard ? "none" : undefined,
+          byKeyboard,
+          next && byKeyboard ? (triggerEl ?? null) : null,
+        )
+      }
       onTriggerClick={props.onToggle}
       expanded={props.onToggle ? Boolean(props.docked) : undefined}
       align="right"

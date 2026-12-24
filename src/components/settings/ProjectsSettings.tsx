@@ -16,6 +16,7 @@ import Plus from "lucide-solid/icons/plus";
 import { requestArchiveConfirm } from "../../lib/threads/archiveConfirm";
 import { removeProjectSafely, worktreeDisplayName } from "../../lib/threads/archiveWarnings";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { focusFirstAvailable, pickNeighbor } from "../../lib/interaction/focusHandoff";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity, type AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { Keyed } from "../../lib/keyed";
@@ -144,6 +145,9 @@ function ProjectEditor(props: ProjectEditorProps) {
     () => props.row.isGit && snapshot() === null && configError() === null,
   );
   const slow = createDelayedPending(() => pending() !== null);
+  let nameInputEl: HTMLInputElement | undefined;
+  let baseInputEl: HTMLInputElement | undefined;
+  let setupInputEl: HTMLTextAreaElement | undefined;
   let setupFade: ScrollFadeHandle | undefined;
   let disposed = false;
   onCleanup(() => {
@@ -266,7 +270,13 @@ function ProjectEditor(props: ProjectEditorProps) {
       setBaseError(baseProblem);
       setSetupError(setupProblem);
     });
-    if (!renameProblem && !baseProblem && !setupProblem) props.onDone();
+    if (!renameProblem && !baseProblem && !setupProblem) {
+      props.onDone();
+      return;
+    }
+    if (renameProblem) nameInputEl?.focus();
+    else if (baseProblem) baseInputEl?.focus();
+    else if (setupProblem) setupInputEl?.focus();
   };
 
   const remove = async () => {
@@ -342,6 +352,9 @@ function ProjectEditor(props: ProjectEditorProps) {
               Display name
             </label>
             <input
+              ref={(el) => {
+                nameInputEl = el;
+              }}
               id={`project-name-${props.row.projectId}`}
               class={formControls.input}
               value={name()}
@@ -376,6 +389,9 @@ function ProjectEditor(props: ProjectEditorProps) {
                 Default base branch
               </label>
               <input
+                ref={(el) => {
+                  baseInputEl = el;
+                }}
                 id={`project-base-${props.row.projectId}`}
                 class={`${formControls.input} ${parts.mono}`}
                 value={baseBranch()}
@@ -477,6 +493,7 @@ function ProjectEditor(props: ProjectEditorProps) {
                 <div class={formControls.textareaFrame}>
                   <textarea
                     ref={(el) => {
+                      setupInputEl = el;
                       setupFade = attachScrollFade(el, {
                         size: SCROLL_FADE_SM,
                         observeMutations: false,
@@ -597,20 +614,29 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
     buildNewThreadCatalog(host.projects(), host.locations(), host.threads()),
   );
   let listEl: HTMLDivElement | undefined;
+  let listScrollEl: HTMLDivElement | undefined;
+  let listScrollTop = 0;
+  let editNeighborId: string | null = null;
 
-  const focusRow = (projectId: string | null) =>
+  const saveListScroll = () => {
+    listScrollTop = listScrollEl?.scrollTop ?? 0;
+  };
+
+  const focusRow = (projectId: string | null, fallbackId: string | null = null) =>
     requestAnimationFrame(() => {
-      const target = projectId
-        ? listEl?.querySelector<HTMLElement>(`[data-project-row="${CSS.escape(projectId)}"]`)
-        : (listEl?.closest<HTMLElement>('[role="dialog"]') ?? listEl)?.querySelector<HTMLElement>(
-            "[data-add-project]",
-          );
-      target?.focus({ preventScroll: true });
+      if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
+      const row = (id: string | null) =>
+        id ? listEl?.querySelector<HTMLElement>(`[data-project-row="${CSS.escape(id)}"]`) : null;
+      const addBtn =
+        (listEl?.closest<HTMLElement>('[role="dialog"]') ?? listEl)?.querySelector<HTMLElement>(
+          "[data-add-project]",
+        ) ?? null;
+      focusFirstAvailable([row(projectId), row(fallbackId), addBtn], { reveal: true });
     });
 
-  const showList = (focusId: string | null = null) => {
+  const showList = (focusId: string | null = null, fallbackId: string | null = null) => {
     setView({ kind: "list" });
-    focusRow(focusId);
+    focusRow(focusId, fallbackId);
   };
 
   const flow = createLocationFlow({
@@ -637,6 +663,8 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
   );
 
   const openAdd = () => {
+    saveListScroll();
+    editNeighborId = null;
     flow.openAdd();
     setView({ kind: "add" });
   };
@@ -648,7 +676,11 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
   });
 
   createEffect(() => {
-    if (view().kind === "edit" && !editingId()) showList();
+    if (view().kind === "edit" && !editingId()) {
+      const neighbor = editNeighborId;
+      editNeighborId = null;
+      showList(neighbor);
+    }
   });
 
   let childGuard: SettingsCloseGuard | null = null;
@@ -691,7 +723,11 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
               alternateAccounts={props.alternateAccounts}
               row={rowById(projectId) ?? initial}
               connected={props.connected}
-              onDone={() => showList(projectId)}
+              onDone={() => {
+                const neighbor = editNeighborId;
+                editNeighborId = null;
+                showList(projectId, neighbor);
+              }}
               onDiscardClose={props.onRequestDialogClose}
               onRegisterCloseGuard={(guard) => {
                 childGuard = guard;
@@ -713,7 +749,11 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
             sources={["config"]}
             onRetry={() => void system()?.loadConfig()}
           />
-          <SettingsScroll>
+          <SettingsScroll
+            ref={(el) => {
+              listScrollEl = el;
+            }}
+          >
             <Show
               when={rows().length > 0}
               fallback={
@@ -746,7 +786,12 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                           data-project-row={row().projectId}
                           data-tooltip={row().rootPath}
                           data-tooltip-overflow={row().rootPath === row().path ? "true" : undefined}
-                          onClick={() => setView({ kind: "edit", projectId: row().projectId })}
+                          onClick={() => {
+                            saveListScroll();
+                            const ids = rows().map((entry) => entry.projectId);
+                            editNeighborId = pickNeighbor(ids, ids.indexOf(row().projectId));
+                            setView({ kind: "edit", projectId: row().projectId });
+                          }}
                         >
                           <LocationKindIcon
                             kind={projectLocationKind(row().isGit)}

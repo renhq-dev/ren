@@ -10,7 +10,7 @@ import {
 } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";
@@ -257,8 +257,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
             hide(false);
             return;
           }
-          const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
-          show(byKeyboard);
+          show(isKeyboardActivation(e));
         }}
         onKeyDown={(e) => onKeyDown(e, false)}
       >
@@ -285,6 +284,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         place={placeSelect}
         portal="dialog"
         motion={popoverMotion()}
+        byKeyboard={openedByKeyboard()}
         instantOpen
         class={styles.menu}
         onClose={() => setOpen(false)}
@@ -312,7 +312,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                   aria-activedescendant={activeId()}
                   inputRef={(el) => {
                     searchEl = el;
-                    if (!isCoarsePointer()) {
+                    if (openedByKeyboard() || !isCoarsePointer()) {
                       requestAnimationFrame(() => {
                         if (!searchEl) return;
                         searchEl.focus({ preventScroll: true });

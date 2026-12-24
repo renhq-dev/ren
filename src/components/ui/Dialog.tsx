@@ -69,6 +69,7 @@ export interface DialogProps<T> extends Omit<
   onClose: (reason: OverlayCloseReason) => void;
   returnFocus?: () => HTMLElement | null | undefined;
   restoreFocus?: boolean;
+  byKeyboard?: boolean;
   initialFocus?: () => HTMLElement | null | undefined;
   exitMs?: number;
   exitVariant?: DialogExitVariant;
@@ -92,6 +93,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     "onClose",
     "returnFocus",
     "restoreFocus",
+    "byKeyboard",
     "initialFocus",
     "exitMs",
     "exitVariant",
@@ -176,6 +178,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     panel,
     returnFocus: () => local.returnFocus?.(),
     restoreFocus: () => local.restoreFocus !== false,
+    openedByKeyboard: () => Boolean(local.byKeyboard),
     initialFocus: () => local.initialFocus?.(),
     passKey: (e) => local.passKey?.(e) ?? false,
     deferRestoreMs: () => (usesWaapiExit() ? WAAPI_SAFETY_EXIT_MS : 0),

@@ -1,4 +1,5 @@
 import { createMemo, createSignal, type JSX } from "solid-js";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
 import { placeBarPopover } from "../../lib/interaction/placement";
 import { Button } from "../ui/Button";
@@ -8,7 +9,9 @@ import styles from "./TopBarPopover.module.css";
 interface TopBarPopoverProps {
   open: boolean;
   motion?: "none";
-  onOpenChange: (open: boolean) => void;
+  byKeyboard?: boolean;
+  returnFocus?: () => HTMLElement | null | undefined;
+  onOpenChange: (open: boolean, byKeyboard?: boolean) => void;
   onTriggerClick?: (e: MouseEvent) => void;
   expanded?: boolean;
   escapeStep?: () => (() => boolean) | null;
@@ -35,8 +38,9 @@ const ALIGN = {
 export function TopBarPopover(props: TopBarPopoverProps) {
   let triggerEl: HTMLButtonElement | undefined;
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
+  const effectiveByKeyboard = createMemo(() => Boolean(props.byKeyboard || openedByKeyboard()));
   const popoverMotion = createMemo<"none" | undefined>(() =>
-    props.motion === "none" || openedByKeyboard() ? "none" : undefined,
+    props.motion === "none" || effectiveByKeyboard() ? "none" : undefined,
   );
 
   return (
@@ -54,11 +58,9 @@ export function TopBarPopover(props: TopBarPopoverProps) {
           if (props.onTriggerClick) props.onTriggerClick(e);
           else {
             const next = !props.open;
-            if (next) {
-              const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
-              setOpenedByKeyboard(byKeyboard);
-            }
-            props.onOpenChange(next);
+            const byKeyboard = isKeyboardActivation(e);
+            if (next) setOpenedByKeyboard(byKeyboard);
+            props.onOpenChange(next, byKeyboard);
           }
         }}
         aria-haspopup={props.onTriggerClick ? undefined : "dialog"}
@@ -74,8 +76,11 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         anchor={() => triggerEl}
         place={placeBarPopover}
         motion={popoverMotion()}
+        byKeyboard={effectiveByKeyboard()}
+        returnFocus={props.returnFocus}
         instantOpen={props.instantOpen}
         initialFocus={props.initialFocus}
+        tabIndex={-1}
         onClose={(reason) => {
           if (!escapeStepsBack(reason, props.escapeStep?.() ?? null)) props.onOpenChange(false);
         }}

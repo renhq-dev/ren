@@ -985,4 +985,15 @@ describe("SettingsDialog", () => {
       vi.useRealTimers();
     }
   });
+
+  it("navigates from the first SettingsRail tab even when the shortcuts utility view is active", async () => {
+    const { settings } = await open(false, "shortcuts");
+    expect(settings.tab()).toBe("shortcuts");
+    const generalRow = row("general");
+    expect(generalRow.tabIndex).toBe(0);
+    generalRow.focus();
+    key("ArrowDown");
+    expect(settings.tab()).toBe("instructions");
+    expect(document.activeElement).toBe(row("instructions"));
+  });
 });

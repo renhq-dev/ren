@@ -325,3 +325,68 @@ describe("ContextMenu instant open and selection blink", () => {
     }
   });
 });
+
+describe("ContextMenu keyboard Shift+F10 and Copy thread ID", () => {
+  it("opens on Shift+F10 anchored to a focused thread reference with motion=none, deduplicates native contextmenu, preserves inputs, and restores focus on Escape", async () => {
+    stubMatchMedia();
+    cleanup.push(render(() => <ContextMenuHost />, document.body));
+    cleanup.push(bindContextMenus(window, document));
+
+    const scope = document.createElement("div");
+    scope.setAttribute("data-context-scope", "");
+    scope.setAttribute("data-host-id", "");
+    const linkBtn = document.createElement("button");
+    linkBtn.type = "button";
+    linkBtn.setAttribute("data-thread-id", "th-copy-1");
+    linkBtn.textContent = "@Worker";
+    vi.spyOn(linkBtn, "getBoundingClientRect").mockReturnValue(new DOMRect(80, 120, 90, 24));
+    const input = document.createElement("input");
+    scope.append(linkBtn, input);
+    document.body.append(scope);
+
+    input.focus();
+    const inputKey = new KeyboardEvent("keydown", {
+      key: "F10",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(inputKey);
+    expect(inputKey.defaultPrevented).toBe(false);
+    expect(document.querySelector("[data-context-menu]")).toBeNull();
+
+    linkBtn.focus();
+    const kbdEvent = new KeyboardEvent("keydown", {
+      key: "F10",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    linkBtn.dispatchEvent(kbdEvent);
+    expect(kbdEvent.defaultPrevented).toBe(true);
+
+    const nativeDup = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 0,
+      clientY: 0,
+    });
+    linkBtn.dispatchEvent(nativeDup);
+    expect(nativeDup.defaultPrevented).toBe(true);
+
+    const menuEl = document.querySelector<HTMLElement>("[data-context-menu]")!;
+    expect(menuEl).not.toBeNull();
+    expect(menuEl.getAttribute("data-motion")).toBe("none");
+    const labels = [...menuEl.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
+      (el) => el.textContent?.trim() ?? "",
+    );
+    expect(labels).toEqual(["Peek thread", "Open thread", "Copy thread ID"]);
+
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.activeElement).toBe(menuEl.querySelector('[role="menuitem"]'));
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.querySelector("[data-context-menu]")).toBeNull();
+    expect(document.activeElement).toBe(linkBtn);
+  });
+});

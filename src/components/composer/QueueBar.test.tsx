@@ -417,4 +417,67 @@ describe("QueueBar floating expanded deck", () => {
       .click();
     expect(zone.style.height).toBe("52px");
   });
+
+  it("restores focus on keyboard Collapse stack and hands focus to the next row or composer on removal without stealing external focus", async () => {
+    const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("a"), item("b")]);
+    const main = document.createElement("main");
+    const composer = document.createElement("textarea");
+    const other = document.createElement("button");
+    const slot = document.createElement("div");
+    main.append(slot, composer, other);
+    document.body.append(main);
+    dispose = render(
+      () => (
+        <QueueBar
+          client={null}
+          clientEpoch={1}
+          threadId="t1"
+          threads={[]}
+          connState="connected"
+          queue={queueOf(items, {
+            withdraw: async (id) => {
+              setItems((prev) => prev.filter((entry) => entry.id !== id));
+            },
+          })}
+        />
+      ),
+      slot,
+    );
+
+    const expandBtn = () =>
+      slot.querySelector<HTMLButtonElement>('button[aria-label^="Show all"]')!;
+    expandBtn().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await Promise.resolve();
+    const collapseBtn = slot.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')!;
+    expect(document.activeElement).toBe(collapseBtn);
+
+    collapseBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await Promise.resolve();
+    expect(document.activeElement).toBe(expandBtn());
+
+    expandBtn().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await Promise.resolve();
+    const firstRemove = slot.querySelector<HTMLButtonElement>(
+      '[data-flip-key="a"] [data-queue-action="remove"]',
+    )!;
+    firstRemove.focus();
+    firstRemove.click();
+    firstRemove.click();
+    await Promise.resolve();
+    const secondRemove = slot.querySelector<HTMLButtonElement>(
+      '[data-flip-key="b"] [data-queue-action="remove"]',
+    )!;
+    expect(document.activeElement).toBe(secondRemove);
+
+    secondRemove.click();
+    secondRemove.click();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(composer);
+
+    setItems([item("c")]);
+    other.focus();
+    setItems([]);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(other);
+  });
 });

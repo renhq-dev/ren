@@ -1,6 +1,7 @@
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronUp from "lucide-solid/icons/chevron-up";
 import { isDisabled } from "../../lib/interaction/disabled";
+import { announcePolite, formatMoveAnnouncement } from "../../lib/interaction/liveAnnouncement";
 import { haptic } from "../../lib/platform/platform";
 import { BaseButton } from "./BaseButton";
 import { Button } from "./Button";
@@ -18,7 +19,10 @@ interface ReorderControlsProps {
 
 export function ReorderControls(props: ReorderControlsProps) {
   const move = (delta: -1 | 1) => {
+    const nextIndex = props.index + delta;
+    if (nextIndex < 0 || nextIndex >= props.count) return;
     haptic("select");
+    announcePolite(formatMoveAnnouncement(props.label, nextIndex, props.count));
     props.onMove(delta);
   };
   return (

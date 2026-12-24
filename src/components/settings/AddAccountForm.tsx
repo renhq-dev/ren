@@ -41,6 +41,8 @@ export function AddAccountForm(props: AddAccountFormProps) {
   const [dirError, setDirError] = createSignal<string | null>(null);
   const [saving, setSaving] = createSignal(false);
   const slowSave = createDelayedPending(saving);
+  let nameInputEl: HTMLInputElement | undefined;
+  let dirInputEl: HTMLInputElement | undefined;
   const configDir = () =>
     editedDir() ?? suggestAccountConfigDir(props.harnessId, name(), props.takenDirs);
 
@@ -68,17 +70,22 @@ export function AddAccountForm(props: AddAccountFormProps) {
     setError(null);
     setNameError(null);
     setDirError(null);
+    let invalidField: "name" | "configDir" | null = null;
     try {
       const result = await props.onAdd({ name: name(), configDir: configDir() });
       if (result.ok) props.onDone();
-      else if (result.field === "name" || (!result.field && !name().trim()))
+      else if (result.field === "name" || (!result.field && !name().trim())) {
+        invalidField = "name";
         setNameError(result.error);
-      else if (result.field === "configDir" || (!result.field && !configDir().trim()))
+      } else if (result.field === "configDir" || (!result.field && !configDir().trim())) {
+        invalidField = "configDir";
         setDirError(result.error);
-      else setError(result.error);
+      } else setError(result.error);
     } finally {
       setSaving(false);
     }
+    if (invalidField === "name") nameInputEl?.focus();
+    else if (invalidField === "configDir") dirInputEl?.focus();
   };
 
   return (
@@ -90,6 +97,9 @@ export function AddAccountForm(props: AddAccountFormProps) {
             Name
           </label>
           <input
+            ref={(el) => {
+              nameInputEl = el;
+            }}
             id={nameId}
             class={formControls.input}
             value={name()}
@@ -120,6 +130,9 @@ export function AddAccountForm(props: AddAccountFormProps) {
             Config directory
           </label>
           <input
+            ref={(el) => {
+              dirInputEl = el;
+            }}
             id={dirId}
             class={`${formControls.input} ${parts.mono}`}
             value={configDir()}

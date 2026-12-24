@@ -461,4 +461,48 @@ describe("HostsSettings contract", () => {
     expect(termFetch.mock.calls.some(([url]) => url === "/api/restart")).toBe(false);
     expect(primary4.admin.restartServer).toHaveBeenCalledOnce();
   });
+
+  it("focuses invalid connection field on submit and restores scroll and focus on drill-back", async () => {
+    const scrollIntoView = vi.fn();
+    const prevScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const { view: hosts } = mountHosts();
+      await settle();
+
+      hosts.click("[data-add-host]");
+      await settle();
+      const connInput = container.querySelector<HTMLInputElement>("#ren-host-connection")!;
+      connInput.value = "not valid";
+      connInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      container
+        .querySelector<HTMLFormElement>("form")!
+        .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+      await settle();
+      expect(document.activeElement).toBe(connInput);
+
+      hosts.escape();
+      await settle();
+      const discardBtn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent === "Discard",
+      )!;
+      discardBtn.click();
+      await settle();
+      expect(document.activeElement).toBe(container.querySelector("[data-add-host]"));
+
+      const scroller = container.querySelector<HTMLDivElement>("[class*='scroll']")!;
+      scroller.scrollTop = 120;
+      hosts.click('[data-host-row="reg_gpu"] button:not([role=switch])');
+      await settle();
+      hosts.escape();
+      await settle();
+      expect(container.querySelector<HTMLDivElement>("[class*='scroll']")!.scrollTop).toBe(120);
+      expect(document.activeElement).toBe(
+        container.querySelector('[data-host-row="reg_gpu"] button:not([role="switch"])'),
+      );
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    } finally {
+      Element.prototype.scrollIntoView = prevScrollIntoView;
+    }
+  });
 });

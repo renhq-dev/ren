@@ -153,8 +153,29 @@ describe("ProfilesSettings Edit mode and reorder handles", () => {
 
     document.querySelector<HTMLButtonElement>('[data-move="p3:up"]')!.click();
     await vi.waitFor(() => expect(profiles().map((p) => p.id)).toEqual(["p1", "p3", "p2"]));
+    expect(document.querySelector("[data-live-announce]")?.textContent).toBe(
+      "Gamma moved to position 2 of 3",
+    );
 
-    document.querySelector<HTMLButtonElement>('[data-profile-row="p1"]')!.click();
-    expect(document.querySelector<HTMLInputElement>("input")?.value).toBe("Alpha");
+    const scrollIntoView = vi.fn();
+    const prevScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const scroller = document.querySelector<HTMLDivElement>("[class*='scroll']")!;
+      scroller.scrollTop = 75;
+      document.querySelector<HTMLButtonElement>('[data-profile-row="p1"]')!.click();
+      expect(document.querySelector<HTMLInputElement>("input")?.value).toBe("Alpha");
+
+      const cancelBtn = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent === "Cancel",
+      )!;
+      cancelBtn.click();
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      expect(document.querySelector<HTMLDivElement>("[class*='scroll']")!.scrollTop).toBe(75);
+      expect(document.activeElement).toBe(document.querySelector('[data-profile-row="p1"]'));
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    } finally {
+      Element.prototype.scrollIntoView = prevScrollIntoView;
+    }
   });
 });

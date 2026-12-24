@@ -23,7 +23,13 @@ import {
   type RegisteredAlternateAccount,
 } from "../../lib/harnesses/accountRegistry";
 import { createArmConfirm } from "../../lib/interaction/confirm";
-import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
+import {
+  findComposerInput,
+  focusablesInScope,
+  focusFirstAvailable,
+  pickNeighbor,
+} from "../../lib/interaction/focusHandoff";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { glassSheen } from "../../lib/motion/glassSheen";
@@ -239,6 +245,34 @@ export function QueueBar(props: QueueBarProps) {
   const leadId = createMemo(() => props.queue.items()[0]?.id ?? null);
   const deck = createMemo(() => resolveQueueDeck(props.queue.items(), expanded()));
 
+  const handOffQueueFocus = (targetId: string | null, actionKind: string | null) => {
+    const scope = zoneEl;
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      const stillValid =
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        active.isConnected &&
+        !active.closest("[inert]");
+      if (stillValid) return;
+      const targetCard = targetId
+        ? listEl?.querySelector<HTMLElement>(
+            `[data-flip-key="${CSS.escape(targetId)}"]:not([inert])`,
+          )
+        : null;
+      const matchingAction =
+        targetCard && actionKind
+          ? targetCard.querySelector<HTMLElement>(`[data-queue-action="${actionKind}"]`)
+          : null;
+      const firstRowControl = targetCard ? focusablesInScope(targetCard)[0] : null;
+      const firstAnyControl = listEl ? focusablesInScope(listEl)[0] : null;
+      focusFirstAvailable(
+        [matchingAction, firstRowControl, deckHitEl, firstAnyControl, findComposerInput(scope)],
+        { reveal: true },
+      );
+    });
+  };
+
   let prevScope: string | symbol = Symbol();
   let prevItems: readonly RenAgentQueueItem[] = [];
   let hadVisibleItems = false;
@@ -280,6 +314,29 @@ export function QueueBar(props: QueueBarProps) {
       }
 
       const { enteredIds, exited } = diffQueueItems(prevItems, nextItems, props.queue.intents.map);
+      const activeEl =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const exitedIds = new Set(exited.map((entry) => entry.id));
+      const activeCard = activeEl?.closest<HTMLElement>("[data-flip-key]") ?? null;
+      const activeCardId = activeCard?.dataset.flipKey ?? null;
+      const menuForExited = Boolean(
+        rowMenu() && exitedIds.has(rowMenu()!.id) && rowMenuEl?.contains(activeEl),
+      );
+      const collapseOwned =
+        nextItems.length <= 1 &&
+        prevExpanded &&
+        Boolean(collapseBtnEl && activeEl === collapseBtnEl);
+      if ((activeCardId && exitedIds.has(activeCardId)) || menuForExited || collapseOwned) {
+        const lostId = menuForExited ? rowMenu()!.id : activeCardId;
+        const prevIds = prevItems.map((entry) => entry.id);
+        const targetId = lostId
+          ? pickNeighbor(prevIds, prevIds.indexOf(lostId))
+          : (nextItems[0]?.id ?? null);
+        const actionKind = menuForExited
+          ? "menu"
+          : (activeEl?.closest<HTMLElement>("[data-queue-action]")?.dataset.queueAction ?? null);
+        handOffQueueFocus(targetId, actionKind);
+      }
       const reduced = prefersReducedMotion();
       const canAnimate = !reduced && (hadVisibleItems || animateIn);
       const fanOutFromDeck = !prevExpanded && effectiveExpanded && prevItems.length > 1;
@@ -469,7 +526,7 @@ export function QueueBar(props: QueueBarProps) {
                   variant="ghost"
                   class={styles.deckToggle}
                   aria-expanded="true"
-                  onClick={() => collapseDeck(false)}
+                  onClick={(e) => collapseDeck(isKeyboardActivation(e))}
                 >
                   {`Collapse stack (${deck().total})`}
                 </Button>
@@ -560,7 +617,7 @@ export function QueueBar(props: QueueBarProps) {
                           aria-label={`Show all ${deck().total} queued messages`}
                           onClick={(e) => {
                             e.stopPropagation();
-                            expandDeck(e.detail === 0);
+                            expandDeck(isKeyboardActivation(e));
                           }}
                         />
                       </Show>
@@ -707,6 +764,7 @@ export function QueueBar(props: QueueBarProps) {
                             <Button
                               icon
                               size="xs"
+                              data-queue-action="edit"
                               class={`${styles.action} ${styles.wideOnly}`}
                               disabled={busy()}
                               pending={rowSlow() && rowAction() === "edit"}
@@ -724,6 +782,7 @@ export function QueueBar(props: QueueBarProps) {
                             <Button
                               icon
                               size="xs"
+                              data-queue-action="send-now"
                               class={styles.action}
                               disabled={busy()}
                               onClick={(e) => {
@@ -739,6 +798,7 @@ export function QueueBar(props: QueueBarProps) {
                           <ArmedButton
                             confirm={removal}
                             armKey={item().id}
+                            data-queue-action="remove"
                             icon={<X size={14} strokeWidth={1.85} />}
                             label="Remove"
                             confirmLabel="Confirm remove"
@@ -752,6 +812,7 @@ export function QueueBar(props: QueueBarProps) {
                             <Button
                               icon
                               size="xs"
+                              data-queue-action="menu"
                               class={`${styles.action} ${styles.narrowOnly}`}
                               disabled={busy()}
                               pending={rowSlow() && rowAction() !== "sendNow"}
@@ -775,9 +836,7 @@ export function QueueBar(props: QueueBarProps) {
                                       return lastRect;
                                     },
                                   },
-                                  byKeyboard:
-                                    e.detail === 0 &&
-                                    !("pointerType" in e && Boolean(e.pointerType)),
+                                  byKeyboard: isKeyboardActivation(e),
                                 };
                                 if (rowMenuBlink.isBlinking()) {
                                   rowMenuBlink.clear();
@@ -807,6 +866,7 @@ export function QueueBar(props: QueueBarProps) {
         place={placeMenu}
         portal
         motion={rowMenuMotion()}
+        byKeyboard={Boolean(rowMenu()?.byKeyboard)}
         instantOpen
         initialFocus={rowMenuFocus()}
         onClose={closeRowMenu}

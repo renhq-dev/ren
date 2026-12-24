@@ -266,6 +266,11 @@ describe("bindDialog focus and stacking", () => {
     frames.flush();
     expect(active).toBe(body);
 
+    field.focus();
+    dialog.open();
+    dialog.escape();
+    expect(active).toBe(field);
+
     coarse = false;
     field.focus();
     for (let i = 0; i < 3; i++) {

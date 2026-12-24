@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import type { HostAdd, HostDirectory, HostSummary, HostUpdate } from "@ren/client";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { focusFirstAvailable, pickNeighbor } from "../../lib/interaction/focusHandoff";
 import { reportActionFailure } from "../../lib/actionFailure";
 import { errorText } from "../../lib/errorText";
 import { PRIMARY_HOST_LABEL } from "../../lib/daemon/hostOptions";
@@ -94,7 +95,7 @@ type HostsPage =
 function AddHostForm(props: {
   connected: boolean;
   onAddHost: (input: HostAdd) => Promise<HostSummary>;
-  onDone: () => void;
+  onDone: (focusId?: string | null) => void;
   onDiscardClose: () => void;
   onRegisterCloseGuard: RegisterCloseGuard;
 }) {
@@ -104,6 +105,7 @@ function AddHostForm(props: {
   const [error, setError] = createSignal<string | null>(null);
   const [submitting, setSubmitting] = createSignal(false);
   const slowSubmit = createDelayedPending(submitting);
+  let connectionInputEl: HTMLInputElement | undefined;
 
   const dirty = () => connection().trim().length > 0 || label().trim().length > 0;
   const leaving = createDirtyGuard({
@@ -128,23 +130,27 @@ function AddHostForm(props: {
     if (validation) {
       setConnectionError(validation);
       setError(null);
+      connectionInputEl?.focus();
       return;
     }
     setSubmitting(true);
     setConnectionError(null);
     setError(null);
+    let failed = false;
     try {
       const trimmedLabel = label().trim();
-      await props.onAddHost({
+      const added = await props.onAddHost({
         connection: normalizeHostConnection(connection()),
         ...(trimmedLabel ? { label: trimmedLabel } : {}),
       });
-      props.onDone();
+      props.onDone(added?.registrationId ?? null);
     } catch (err) {
+      failed = true;
       setError(errorText(err, { fallback: "Couldn't add this host." }));
     } finally {
       setSubmitting(false);
     }
+    if (failed) connectionInputEl?.focus();
   };
 
   return (
@@ -156,6 +162,9 @@ function AddHostForm(props: {
             Connection
           </label>
           <input
+            ref={(el) => {
+              connectionInputEl = el;
+            }}
             id="ren-host-connection"
             type="text"
             class={formControls.input}
@@ -243,7 +252,7 @@ function EditHostView(props: {
   connected: boolean;
   onUpdateHost: (registrationId: string, patch: HostUpdate) => Promise<HostSummary>;
   onRemoveHost: (registrationId: string) => Promise<void>;
-  onDone: () => void;
+  onDone: (removed?: boolean) => void;
   onDiscardClose: () => void;
   onRegisterCloseGuard: RegisterCloseGuard;
 }) {
@@ -255,6 +264,7 @@ function EditHostView(props: {
   const [error, setError] = createSignal<string | null>(null);
   const [diagnostics, setDiagnostics] = createSignal<string | null>(null);
   let viewEl: HTMLDivElement | undefined;
+  let connectionInputEl: HTMLInputElement | undefined;
 
   const system = createMemo(() =>
     props.host.enabled && props.host.status === "online" && props.client
@@ -315,7 +325,7 @@ function EditHostView(props: {
       setError(null);
       try {
         await props.onRemoveHost(props.host.registrationId);
-        props.onDone();
+        props.onDone(true);
       } catch (err) {
         setError(errorText(err, { fallback: "Couldn't remove this host." }));
       } finally {
@@ -337,12 +347,14 @@ function EditHostView(props: {
       if (validation) {
         setConnectionError(validation);
         setError(null);
+        connectionInputEl?.focus();
         return;
       }
     }
     setSaving(true);
     setConnectionError(null);
     setError(null);
+    let failed = false;
     try {
       const patch: HostUpdate = {};
       const nextLabel = label().trim();
@@ -355,10 +367,12 @@ function EditHostView(props: {
       await props.onUpdateHost(props.host.registrationId, patch);
       props.onDone();
     } catch (err) {
+      failed = true;
       setError(errorText(err, { fallback: "Couldn't update this host." }));
     } finally {
       setSaving(false);
     }
+    if (failed && nextConn) connectionInputEl?.focus();
   };
 
   return (
@@ -397,6 +411,9 @@ function EditHostView(props: {
                   Connection
                 </label>
                 <input
+                  ref={(el) => {
+                    connectionInputEl = el;
+                  }}
                   id="ren-edit-host-connection"
                   type="text"
                   class={formControls.input}
@@ -539,9 +556,40 @@ export default function HostsSettings(props: HostsSettingsProps) {
       : null;
   });
 
+  let disposed = false;
+  let viewEl: HTMLDivElement | undefined;
+  let listScrollEl: HTMLDivElement | undefined;
+  let addHostBtnEl: HTMLButtonElement | undefined;
+  let listScrollTop = 0;
+  let editNeighborId: string | null = null;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  const saveListScroll = () => {
+    listScrollTop = listScrollEl?.scrollTop ?? 0;
+  };
+
+  const showList = (focusId: string | null = null, fallbackId: string | null = null) => {
+    setPage({ kind: "list" });
+    requestAnimationFrame(() => {
+      if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
+      const dialog = viewEl?.closest<HTMLElement>('[role="dialog"]') ?? viewEl;
+      const row = (id: string | null) =>
+        id
+          ? (viewEl?.querySelector<HTMLElement>(
+              `[data-host-row="${CSS.escape(id)}"] button:not([role="switch"])`,
+            ) ?? viewEl?.querySelector<HTMLElement>(`[data-host-row="${CSS.escape(id)}"]`))
+          : null;
+      const addBtn = addHostBtnEl ?? dialog?.querySelector<HTMLElement>("[data-add-host]") ?? null;
+      focusFirstAvailable([row(focusId), row(fallbackId), addBtn], { reveal: true });
+    });
+  };
+
   createEffect(() => {
     if (page().kind === "edit" && !editingHostId()) {
-      setPage({ kind: "list" });
+      showList(editNeighborId);
+      editNeighborId = null;
     }
   });
 
@@ -551,22 +599,21 @@ export default function HostsSettings(props: HostsSettingsProps) {
     action: () => (
       <Show when={showAddHost()}>
         <HeaderAddButton
+          ref={(el) => {
+            addHostBtnEl = el;
+          }}
           label="Add host"
+          data-add-host=""
           isMobile={props.isMobile}
           disabled={!props.connected}
           onClick={() => {
+            saveListScroll();
             setActionError(null);
             setPage({ kind: "add" });
           }}
         />
       </Show>
     ),
-  });
-
-  let disposed = false;
-  let viewEl: HTMLDivElement | undefined;
-  onCleanup(() => {
-    disposed = true;
   });
   const listHidden = () =>
     disposed ||
@@ -600,7 +647,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
           <AddHostForm
             connected={props.connected}
             onAddHost={props.data.onAddHost}
-            onDone={() => setPage({ kind: "list" })}
+            onDone={(createdId) => showList(createdId ?? null)}
             onDiscardClose={props.onRequestDialogClose}
             onRegisterCloseGuard={props.onRegisterCloseGuard}
           />
@@ -615,8 +662,16 @@ export default function HostsSettings(props: HostsSettingsProps) {
                 nowMs={nowMs()}
                 connected={props.connected}
                 onUpdateHost={props.data.onUpdateHost}
-                onRemoveHost={props.data.onRemoveHost}
-                onDone={() => setPage({ kind: "list" })}
+                onRemoveHost={(id) => {
+                  const ids = props.data.hosts.map((h) => h.registrationId);
+                  editNeighborId = pickNeighbor(ids, ids.indexOf(id));
+                  return props.data.onRemoveHost(id);
+                }}
+                onDone={(removed) => {
+                  const neighbor = editNeighborId;
+                  editNeighborId = null;
+                  showList(removed ? neighbor : registrationId, neighbor);
+                }}
                 onDiscardClose={props.onRequestDialogClose}
                 onRegisterCloseGuard={props.onRegisterCloseGuard}
               />
@@ -628,7 +683,11 @@ export default function HostsSettings(props: HostsSettingsProps) {
             text={diagnosticsText() ?? ""}
             onBack={() => {
               setPage({ kind: "list" });
-              focusDiagnostics(viewEl);
+              requestAnimationFrame(() => {
+                if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
+                const target = viewEl?.querySelector<HTMLElement>("[data-diagnostics]");
+                focusFirstAvailable([target], { reveal: true });
+              });
             }}
             onRegisterCloseGuard={props.onRegisterCloseGuard}
           />
@@ -638,11 +697,11 @@ export default function HostsSettings(props: HostsSettingsProps) {
             store={remoteAccess}
             onBack={() => {
               setPage({ kind: "list" });
-              requestAnimationFrame(() =>
-                viewEl
-                  ?.querySelector<HTMLElement>("[data-remote-access]")
-                  ?.focus({ preventScroll: true }),
-              );
+              requestAnimationFrame(() => {
+                if (listScrollEl) listScrollEl.scrollTop = listScrollTop;
+                const target = viewEl?.querySelector<HTMLElement>("[data-remote-access]");
+                focusFirstAvailable([target], { reveal: true });
+              });
             }}
             onRegisterCloseGuard={props.onRegisterCloseGuard}
           />
@@ -658,7 +717,11 @@ export default function HostsSettings(props: HostsSettingsProps) {
             message={actionError()}
             onDismiss={() => setActionError(null)}
           />
-          <SettingsScroll>
+          <SettingsScroll
+            ref={(el) => {
+              listScrollEl = el;
+            }}
+          >
             <div class={list.list}>
               <p class={parts.lead}>
                 Computers running ren. Connect another Mac or server to run threads and projects
@@ -674,8 +737,14 @@ export default function HostsSettings(props: HostsSettingsProps) {
                   current={props.current}
                   shell={props.shell}
                   remoteAccessStatus={remoteAccess.status()}
-                  onOpenRemoteAccess={() => setPage({ kind: "remote-access" })}
-                  onDiagnostics={(text) => setPage({ kind: "diagnostics", text })}
+                  onOpenRemoteAccess={() => {
+                    saveListScroll();
+                    setPage({ kind: "remote-access" });
+                  }}
+                  onDiagnostics={(text) => {
+                    saveListScroll();
+                    setPage({ kind: "diagnostics", text });
+                  }}
                 />
               </section>
 
@@ -720,9 +789,15 @@ export default function HostsSettings(props: HostsSettingsProps) {
                               <SplitRow
                                 off={!enabled()}
                                 rowData={{ "data-host-row": host().registrationId }}
-                                onClick={() =>
-                                  setPage({ kind: "edit", registrationId: host().registrationId })
-                                }
+                                onClick={() => {
+                                  saveListScroll();
+                                  const ids = props.data.hosts.map((h) => h.registrationId);
+                                  editNeighborId = pickNeighbor(
+                                    ids,
+                                    ids.indexOf(host().registrationId),
+                                  );
+                                  setPage({ kind: "edit", registrationId: host().registrationId });
+                                }}
                                 control={
                                   <Toggle
                                     class={split.control}

@@ -14,6 +14,7 @@ import Pencil from "lucide-solid/icons/pencil";
 import Plus from "lucide-solid/icons/plus";
 import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
+import { isKeyboardActivation } from "../../../lib/interaction/keyGuards";
 import { Keyed } from "../../../lib/keyed";
 import { resolveModelBrand, resolveModelIconLabel } from "../../../lib/harnesses/models";
 import {
@@ -74,8 +75,6 @@ interface SchedulesSettingsProps extends SchedulesSettingsData {
   onRegisterCloseGuard: RegisterCloseGuard;
   onRequestDialogClose: () => void;
 }
-
-const isKeyboardClick = (e: MouseEvent) => e.detail === 0;
 
 function ScheduleRow(props: {
   schedule: Schedule;
@@ -173,7 +172,9 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
   });
   const trail = useDialogTrail();
   const [openId, setOpenId] = createSignal<string | null>(null);
-  const [editing, setEditing] = createSignal<{ id: string | null } | null>(null);
+  const [editing, setEditing] = createSignal<{ id: string | null; byKeyboard: boolean } | null>(
+    null,
+  );
   const projects = createMemo(() => listScheduleProjects(props.projects));
   const selected = createMemo(
     () => store.schedules()?.find((schedule) => schedule.id === openId()) ?? null,
@@ -222,10 +223,10 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
     showList(byKeyboard);
   };
 
-  const openEditor = (id: string | null) => {
+  const openEditor = (id: string | null, byKeyboard = false) => {
     if (!id) listScrollTop = listEl?.scrollTop ?? 0;
     store.clearActionError();
-    setEditing({ id });
+    setEditing({ id, byKeyboard });
   };
 
   const closeEditor = (savedId: string | null, byKeyboard: boolean) => {
@@ -252,7 +253,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
           label="New schedule"
           isMobile={props.isMobile}
           disabled={!store.connected()}
-          onClick={() => openEditor(null)}
+          onClick={(e) => openEditor(null, isKeyboardActivation(e))}
         />
       </Show>
     ),
@@ -272,7 +273,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
           disabled={!store.connected() || store.pending() !== null || store.startingId() !== null}
           aria-label="Edit schedule"
           data-tooltip="Edit schedule"
-          onClick={() => openEditor(selected()!.id)}
+          onClick={(e) => openEditor(selected()!.id, isKeyboardActivation(e))}
         >
           <Pencil size={15} strokeWidth={1.85} />
         </Button>
@@ -287,7 +288,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
     confirming: () => editorStep?.confirming() ?? false,
     back: (byKeyboard) => {
       exitByKeyboard = byKeyboard;
-      editorStep?.back();
+      editorStep?.back(byKeyboard);
     },
   });
 
@@ -319,7 +320,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
       time={time()}
       catalog={props.harnessCatalog}
       alternateAccounts={props.alternateAccounts}
-      onOpen={(e) => openSchedule(schedule().id, isKeyboardClick(e))}
+      onOpen={(e) => openSchedule(schedule().id, isKeyboardActivation(e))}
     />
   );
 
@@ -345,7 +346,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
           newEl = el;
         }}
         disabled={!store.connected()}
-        onClick={() => openEditor(null)}
+        onClick={(e) => openEditor(null, isKeyboardActivation(e))}
       >
         <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
         New schedule
@@ -412,14 +413,15 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
             projects={projects()}
             harnessCatalog={props.harnessCatalog}
             timeZone={DEVICE_TIME_ZONE}
+            openedByKeyboard={edit.byKeyboard}
             onRegisterCloseGuard={(guard) => {
               editorGuard = guard;
             }}
             onRegisterStep={(step) => {
               editorStep = step;
             }}
-            onExit={(savedId) => {
-              closeEditor(savedId, exitByKeyboard);
+            onExit={(savedId, byKeyboard) => {
+              closeEditor(savedId, byKeyboard ?? exitByKeyboard);
               exitByKeyboard = false;
             }}
             onCloseDialog={() => {

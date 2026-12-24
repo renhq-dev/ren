@@ -501,4 +501,33 @@ describe("Timeline bottom space and node stability", () => {
       ).toBeGreaterThanOrEqual(2);
     });
   });
+
+  it("places Scroll to latest after the timeline scroll region and focuses the scroll region on keyboard activation", async () => {
+    const client = makeClient(() => [
+      { type: "user_message", text: "First", messageId: "u1" },
+      { type: "assistant_message", text: "Reply", messageId: "a1" },
+    ]);
+    mount({ client });
+    await vi.waitFor(() => expect(host.textContent).toContain("Reply"));
+
+    const scroll = host.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
+    Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 2000 });
+    Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 500 });
+    scroll.scrollTop = 0;
+    scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
+    scroll.dispatchEvent(new Event("scroll"));
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+    const jumpBtn = await vi.waitFor(() =>
+      host.querySelector<HTMLButtonElement>('button[aria-label="Scroll to latest"]')!,
+    );
+    expect(jumpBtn).not.toBeNull();
+    expect(
+      Boolean(scroll.compareDocumentPosition(jumpBtn) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    jumpBtn.focus();
+    jumpBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(document.activeElement).toBe(scroll);
+  });
 });

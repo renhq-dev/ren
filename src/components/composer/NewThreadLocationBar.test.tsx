@@ -682,6 +682,68 @@ describe("NewThreadLocationBar", () => {
     vi.useRealTimers();
   });
 
+  it("focuses search on coarse-pointer keyboard open, remembers browsed column focus, reveals target, and ignores modified arrows", async () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+      matches: query === "(pointer: coarse)",
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    const scrollIntoView = vi.fn();
+    const prevScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      mount({ kind: "workspace", workspaceId: "root", projectId: "ren" }, { isMobile: false });
+      const pill = document.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
+      pill.focus();
+      pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      const searchEl = () =>
+        document.querySelector<HTMLInputElement>(
+          'input[aria-label="Search projects or worktrees"]',
+        );
+      expect(document.activeElement).not.toBe(searchEl());
+
+      pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      expect(document.activeElement).toBe(searchEl());
+
+      const mainRow = row("Main checkout");
+      mainRow.focus();
+      const modified = new KeyboardEvent("keydown", {
+        key: "ArrowLeft",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      mainRow.dispatchEvent(modified);
+      expect(modified.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(mainRow);
+
+      scrollIntoView.mockClear();
+      mainRow.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
+      );
+      expect(document.activeElement).not.toBe(mainRow);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+
+      const focusedProject = document.activeElement as HTMLElement;
+      focusedProject.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+      );
+      expect(document.activeElement).toBe(mainRow);
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    } finally {
+      Element.prototype.scrollIntoView = prevScrollIntoView;
+      matchMedia.mockRestore();
+    }
+  });
+
   it("memoizes host rail tab items across Tabs reads and host selection changes", () => {
     stubAnimate();
     const hostOptions = buildHostOptions({

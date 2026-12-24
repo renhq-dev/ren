@@ -178,3 +178,76 @@ describe("ComposerAttachments remote reactivity", () => {
     expect(thumbWrap.querySelector("img")?.getAttribute("src")).toContain("/local-image?path=");
   });
 });
+
+describe("ComposerAttachments keyboard removal and labels", () => {
+  it("names image remove buttons by filename and moves focus across remaining chips to the composer", async () => {
+    const [images, setImages] = createSignal([
+      {
+        id: "img1",
+        name: "chart.png",
+        mimeType: "image/png",
+        size: 1024,
+        previewUrl: "blob:chart",
+        uploaded: {
+          type: "uploaded_file" as const,
+          id: "u1",
+          fileName: "chart.png",
+          mimeType: "image/png",
+          size: 1024,
+          path: "/tmp/chart.png",
+        },
+      },
+      {
+        id: "img2",
+        name: "photo.jpg",
+        mimeType: "image/jpeg",
+        size: 2048,
+        previewUrl: "blob:photo",
+        uploaded: null,
+      },
+    ]);
+    const main = document.createElement("main");
+    const slot = document.createElement("div");
+    const composer = document.createElement("textarea");
+    main.append(slot, composer);
+    document.body.append(main);
+
+    dispose = render(
+      () => (
+        <ComposerAttachments
+          images={images()}
+          imageAttachments={[]}
+          fileAttachments={[]}
+          uploads={[]}
+          systemPrompt={null}
+          systemPromptSource={null}
+          instructions={null}
+          removable
+          onRemoveImage={(id) => setImages((prev) => prev.filter((img) => img.id !== id))}
+          onRemoveAttachment={() => {}}
+          onCancelUpload={() => {}}
+          onClearSystemPrompt={() => {}}
+        />
+      ),
+      slot,
+    );
+
+    const removeFirst = slot.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove chart.png"]',
+    )!;
+    const cancelSecond = slot.querySelector<HTMLButtonElement>(
+      'button[aria-label="Cancel upload of photo.jpg"]',
+    )!;
+    expect(removeFirst).not.toBeNull();
+    expect(cancelSecond).not.toBeNull();
+
+    removeFirst.focus();
+    removeFirst.click();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(cancelSecond);
+
+    cancelSecond.click();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(composer);
+  });
+});
