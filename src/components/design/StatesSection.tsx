@@ -659,7 +659,7 @@ export function StatesSection() {
       <Specimen
         title="Pills"
         source="Pill.tsx AccountTag.tsx ApiKeyTag.tsx"
-        note="Two static inline sizes (xs 18px/11px and sm 22px/13px) across six borderless filled tones plus hairline-outlined muted. Inside .onGlass, neutral and muted pills shift to translucent tokens automatically."
+        note="Two static inline sizes (xs 18px/11px and sm 22px/13px) across five borderless filled tones plus hairline-outlined muted. Inside .onGlass, neutral and muted pills shift to translucent tokens automatically."
         wide
       >
         <Caption>Opaque surface</Caption>
@@ -699,24 +699,38 @@ export function StatesSection() {
         </div>
         <Caption>On glass (.onGlass)</Caption>
         <div class={styles.pillGlassSurface}>
-          <div class={styles.pillRow}>
-            <span class={styles.pillTone}>auto</span>
-            <div class={styles.pillGroup}>
-              <AccountTag label="buildbox" />
-              <Pill size="xs" tone="neutral">
-                current
-              </Pill>
-              <Pill size="sm" tone="neutral">
-                Opus 5.5
-              </Pill>
-              <ApiKeyTag />
-              <Pill size="sm" tone="accent">
-                3
-              </Pill>
-              <ApiKeyTag active={false} />
-              <AccountTag label="Hidden" tone="muted" />
-            </div>
-          </div>
+          <For each={PILL_TONES}>
+            {(row) => (
+              <div class={styles.pillRow}>
+                <span class={styles.pillTone}>{row.tone}</span>
+                <div class={styles.pillGroup}>
+                  <Show when={row.tone === "neutral"}>
+                    <AccountTag label="buildbox" />
+                  </Show>
+                  <Show when={row.tone === "accent"}>
+                    <ApiKeyTag />
+                  </Show>
+                  <Show when={row.tone === "muted"}>
+                    <ApiKeyTag active={false} />
+                    <AccountTag label="Hidden" tone="muted" />
+                  </Show>
+                  <Pill size="xs" tone={row.tone}>
+                    {row.xs}
+                  </Pill>
+                  <Pill size="sm" tone={row.tone}>
+                    {row.sm}
+                  </Pill>
+                  <Show when={row.extra}>
+                    {(extra) => (
+                      <Pill size="sm" tone={row.tone}>
+                        {extra()}
+                      </Pill>
+                    )}
+                  </Show>
+                </div>
+              </div>
+            )}
+          </For>
         </div>
       </Specimen>
 
