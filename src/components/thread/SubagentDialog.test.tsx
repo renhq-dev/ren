@@ -331,4 +331,148 @@ describe("SubagentDialog", () => {
     expect(fallbackMeta.querySelector(`.${styles.metaModel}`)).toBeNull();
     expect(fallbackMeta.textContent).toContain("Explore");
   });
+
+  it("paces TurnStatusRow working status and active StepsGroup headers in SubagentView and flushes when the subagent completes", async () => {
+    vi.useFakeTimers();
+    const handlers = new Set<(ref: { parentAgentId: string; subagentId: string }) => void>();
+    const snapshots = [
+      page([
+        { seq: 1, item: { type: "user_message", text: "Audit", messageId: "u1" } },
+        {
+          seq: 2,
+          item: {
+            type: "tool_call",
+            callId: "c1",
+            name: "Read",
+            status: "completed",
+            detail: { type: "read", filePath: "/tmp/repo/a.ts" },
+          },
+        },
+        {
+          seq: 3,
+          item: {
+            type: "tool_call",
+            callId: "c2",
+            name: "shell",
+            status: "running",
+            detail: { type: "shell", command: "pnpm test" },
+          },
+        },
+      ]),
+      page([
+        { seq: 1, item: { type: "user_message", text: "Audit", messageId: "u1" } },
+        {
+          seq: 2,
+          item: {
+            type: "tool_call",
+            callId: "c1",
+            name: "Read",
+            status: "completed",
+            detail: { type: "read", filePath: "/tmp/repo/a.ts" },
+          },
+        },
+        {
+          seq: 3,
+          item: {
+            type: "tool_call",
+            callId: "c2",
+            name: "shell",
+            status: "completed",
+            detail: { type: "shell", command: "pnpm test", exitCode: 0 },
+          },
+        },
+        { seq: 4, item: { type: "reasoning", text: "**Comparing headers**" } },
+      ]),
+      page([
+        { seq: 1, item: { type: "user_message", text: "Audit", messageId: "u1" } },
+        {
+          seq: 2,
+          item: {
+            type: "tool_call",
+            callId: "c1",
+            name: "Read",
+            status: "completed",
+            detail: { type: "read", filePath: "/tmp/repo/a.ts" },
+          },
+        },
+        {
+          seq: 3,
+          item: {
+            type: "tool_call",
+            callId: "c2",
+            name: "shell",
+            status: "completed",
+            detail: { type: "shell", command: "pnpm test", exitCode: 0 },
+          },
+        },
+        {
+          seq: 4,
+          item: {
+            type: "tool_call",
+            callId: "c3",
+            name: "Read",
+            status: "completed",
+            detail: { type: "read", filePath: "/tmp/repo/b.ts" },
+          },
+        },
+      ]),
+    ];
+    let step = 0;
+    const client = {
+      fetchProviderSubagentTimeline: vi.fn().mockImplementation(async () => ({
+        ...snapshots[step],
+        reset: step > 0,
+      })),
+    } as unknown as RenDaemonClient;
+    const [status, setStatus] = createSignal("running");
+    mountDialog({
+      client,
+      get subagent() {
+        return { ...SUBAGENT, status: status() };
+      },
+      onTimeline: (handler) => {
+        handlers.add(handler);
+        return () => handlers.delete(handler);
+      },
+    });
+    const emit = async (nextStep: number) => {
+      step = nextStep;
+      for (const handler of handlers)
+        handler({ parentAgentId: "parent-1", subagentId: SUBAGENT.id });
+      await vi.advanceTimersByTimeAsync(400);
+    };
+
+    await vi.advanceTimersByTimeAsync(0);
+    const region = document.querySelector<HTMLElement>('[role="region"]')!;
+    const groupBtn = () => region.querySelector<HTMLElement>("[data-steps-group] button")!;
+    const statusRow = () => region.querySelector<HTMLElement>("[data-working-status]")!;
+    expect(statusRow().textContent).toContain("Working…");
+    expect(groupBtn().textContent).toContain("Read a.ts");
+    expect(groupBtn().textContent).toContain(", 1 running");
+
+    await emit(1);
+    expect(statusRow().textContent).toContain("Working…");
+    expect(groupBtn().textContent).toContain(", 1 running");
+
+    await vi.advanceTimersByTimeAsync(499);
+    expect(statusRow().textContent).toContain("Working…");
+    expect(groupBtn().textContent).toContain(", 1 running");
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(statusRow().textContent).toContain("Comparing headers…");
+    expect(groupBtn().textContent).toContain("Ran tests, read a.ts");
+    expect(groupBtn().textContent).not.toContain("running");
+
+    await emit(2);
+    expect(statusRow().textContent).toContain("Comparing headers…");
+    expect(groupBtn().textContent).toContain("Ran tests, read a.ts");
+
+    setStatus("completed");
+    expect(region.querySelector("[data-working-status]")).toBeNull();
+    expect(groupBtn().textContent).toContain("Ran tests, read 2 files");
+
+    dispose?.();
+    dispose = null;
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

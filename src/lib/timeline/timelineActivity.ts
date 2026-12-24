@@ -2,11 +2,10 @@ import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "
 import type { RenAgent } from "@ren/client";
 import { hasWaitingWork, withRunningCommands, type WaitingActivity } from "../threads/activeWork";
 import { prefersReducedMotion } from "../motion/gestures";
-import { REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
+import { createWorkingStatusHold, REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
 import { isTurnActive } from "../threads/threadActions";
 import type { TimelineItem } from "./timeline";
 import {
-  createStatusHold,
   deriveWorkingStatus,
   hasLoadingCompactionInTurn,
   isStreamingAssistantProse,
@@ -245,20 +244,12 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     });
   }, null);
 
-  const [heldWorkingStatus, setHeldWorkingStatus] = createSignal<string | null>(null);
-  const statusHold = createStatusHold(setHeldWorkingStatus);
-  let prevHoldThreadId: string | null = null;
-  createEffect(() => {
-    const id = options.renderedThreadId();
-    if (id !== prevHoldThreadId) {
-      prevHoldThreadId = id;
-      statusHold.reset();
-    }
-    statusHold.update(workingStatus());
+  const heldWorkingStatus = createWorkingStatusHold({
+    status: workingStatus,
+    resetKey: options.renderedThreadId,
   });
-  onCleanup(() => statusHold.reset());
 
-  const statusLabel = () => promptStatus() ?? heldWorkingStatus() ?? workingStatus();
+  const statusLabel = () => promptStatus() ?? heldWorkingStatus();
 
   const rowBeforeProse = createMemo<boolean>(
     (prev) =>

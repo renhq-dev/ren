@@ -17,6 +17,7 @@ import { buildThreadNameMap, sameThreadNames } from "../../lib/threads/threads";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { createDelayedPending } from "../../lib/pending";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
+import { createWorkingStatusHold } from "../../lib/timeline/statusRow";
 import {
   createTurnFooterHold,
   deriveWorkingStatus,
@@ -67,7 +68,12 @@ function Transcript(props: TranscriptProps) {
   const blocks = createMemo<TimelineBlock[]>((prev) => groupSubagentBlocks(prev, items()), []);
   const showWorking = () =>
     loaded() && props.subagent.status === "running" && streamingKey() === null;
-  const workingLabel = createMemo(() => deriveWorkingStatus(items()));
+  const rawWorkingStatus = createMemo(() => (showWorking() ? deriveWorkingStatus(items()) : null));
+  const heldWorkingStatus = createWorkingStatusHold({
+    status: rawWorkingStatus,
+    resetKey: () => props.subagent.id,
+  });
+  const workingLabel = () => heldWorkingStatus() ?? "Working…";
   const footerHold = createTurnFooterHold();
   const turnFooter = createMemo(
     () =>
@@ -179,6 +185,8 @@ function Transcript(props: TranscriptProps) {
         </Show>
         <Keyed each={blocks()} by={(block) => block.key}>
           {(block, index) => {
+            const isLast = createMemo(() => index() === blocks().length - 1);
+            const activeSteps = createMemo(() => props.subagent.status === "running" && isLast());
             const steps = () => {
               const b = block();
               return b.kind === "steps" ? b : null;
@@ -216,15 +224,16 @@ function Transcript(props: TranscriptProps) {
                       cwd={props.cwd}
                       threadNames={threadNames()}
                       open={stepsGroupOpen.isOpen(groupKey(b().key))}
+                      active={activeSteps()}
                       onToggle={() => {
                         const key = groupKey(b().key);
                         anchor.holdToggle(() => stepsGroupOpen.toggle(key), {
-                          isLast: index() === blocks().length - 1 && !showWorking(),
+                          isLast: isLast() && !showWorking(),
                         });
                       }}
                       holdPosition={(apply) =>
                         anchor.holdToggle(apply, {
-                          isLast: index() === blocks().length - 1 && !showWorking(),
+                          isLast: isLast() && !showWorking(),
                         })
                       }
                     />

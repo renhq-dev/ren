@@ -806,25 +806,26 @@ export function stepsGroupHeader(items: readonly TimelineItem[]): StepsGroupHead
 }
 
 const GENERIC_WORKING_LABELS = new Set(["Starting…", "Thinking…"]);
-const ACTION_SWITCH_HOLD_MS = 900;
+export const ACTION_SWITCH_HOLD_MS = 900;
 const ACTION_TO_GENERIC_HOLD_MS = 4000;
 
-function holdDurationFor(shown: string, next: string, minHoldMs: number): number {
-  if (GENERIC_WORKING_LABELS.has(shown)) return 0;
-  if (GENERIC_WORKING_LABELS.has(next)) return ACTION_TO_GENERIC_HOLD_MS;
-  return minHoldMs;
+export interface DwellHoldOptions<T> {
+  onChange: (value: T | null) => void;
+  holdMs: (shown: T, next: T) => number;
+  equals?: (a: T, b: T) => boolean;
 }
 
-export function createStatusHold(
-  onChange: (status: string | null) => void,
-  minHoldMs = ACTION_SWITCH_HOLD_MS,
-): {
-  update: (next: string | null) => void;
+export interface DwellHold<T> {
+  update: (next: T | null) => void;
+  flush: () => void;
   reset: () => void;
-} {
-  let shown: string | null = null;
+}
+
+export function createDwellHold<T>(options: DwellHoldOptions<T>): DwellHold<T> {
+  const equals = options.equals ?? Object.is;
+  let shown: T | null = null;
   let shownAt = 0;
-  let pending: string | null = null;
+  let pending: T | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let timerDueAt = 0;
 
@@ -836,12 +837,12 @@ export function createStatusHold(
     timerDueAt = 0;
   };
 
-  const commit = (status: string | null) => {
+  const commit = (value: T | null) => {
     cancel();
     pending = null;
-    shown = status;
-    shownAt = status === null ? 0 : Date.now();
-    onChange(status);
+    shown = value;
+    shownAt = value === null ? 0 : Date.now();
+    options.onChange(value);
   };
 
   return {
@@ -854,12 +855,12 @@ export function createStatusHold(
         commit(next);
         return;
       }
-      if (next === shown) {
+      if (equals(shown, next)) {
         pending = null;
         cancel();
         return;
       }
-      const holdMs = holdDurationFor(shown, next, minHoldMs);
+      const holdMs = Math.max(0, options.holdMs(shown, next));
       const elapsed = Date.now() - shownAt;
       if (elapsed >= holdMs) {
         commit(next);
@@ -873,17 +874,41 @@ export function createStatusHold(
         timer = setTimeout(() => {
           timer = null;
           timerDueAt = 0;
-          if (pending !== null && pending !== shown) {
+          if (pending !== null && (shown === null || !equals(shown, pending))) {
             commit(pending);
           }
         }, holdMs - elapsed);
       }
+    },
+    flush() {
+      if (pending !== null && (shown === null || !equals(shown, pending))) {
+        commit(pending);
+        return;
+      }
+      pending = null;
+      cancel();
     },
     reset() {
       pending = null;
       commit(null);
     },
   };
+}
+
+function holdDurationFor(shown: string, next: string, minHoldMs: number): number {
+  if (GENERIC_WORKING_LABELS.has(shown)) return 0;
+  if (GENERIC_WORKING_LABELS.has(next)) return ACTION_TO_GENERIC_HOLD_MS;
+  return minHoldMs;
+}
+
+export function createStatusHold(
+  onChange: (status: string | null) => void,
+  minHoldMs = ACTION_SWITCH_HOLD_MS,
+): DwellHold<string> {
+  return createDwellHold({
+    onChange,
+    holdMs: (shown, next) => holdDurationFor(shown, next, minHoldMs),
+  });
 }
 
 export const THREAD_MESSAGE_VERBS: Record<ThreadMessageEvent, string> = {

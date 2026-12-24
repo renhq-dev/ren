@@ -43,12 +43,35 @@
   transition: color var(--dur-press) ease;
 }
 
+.groupHeaderTrack {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
 .groupHeaderBody {
   display: inline-flex;
   align-items: center;
   min-width: 0;
   flex: 0 1 auto;
   max-width: 100%;
+}
+
+.groupHeaderOut {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .groupLabel {

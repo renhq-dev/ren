@@ -61,9 +61,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mountGroup(initial: TimelineItem[], initialOpen = false) {
+function mountGroup(initial: TimelineItem[], initialOpen = false, initialActive = false) {
   const [items, setItems] = createSignal<readonly TimelineItem[]>(initial);
   const [paused, setPaused] = createSignal(false);
+  const [active, setActive] = createSignal(initialActive);
   const groups = createStepsGroupOpenState();
   if (initialOpen) groups.toggle("g");
   dispose = render(
@@ -73,12 +74,13 @@ function mountGroup(initial: TimelineItem[], initialOpen = false) {
         cwd="/w"
         open={groups.isOpen("g")}
         paused={paused()}
+        active={active()}
         onToggle={() => groups.toggle("g")}
       />
     ),
     host,
   );
-  return { setItems, setPaused };
+  return { setItems, setPaused, setActive };
 }
 
 const groupHeader = () => host.querySelector<HTMLButtonElement>("[data-steps-group] button")!;
@@ -466,5 +468,115 @@ describe("StepsGroup", () => {
     expect(stepRows[1].textContent).not.toContain("Haiku 4.5");
     expect(stepRows[2].textContent).toContain("linear");
     expect(stepRows[2].textContent).not.toContain("Should not override");
+  });
+
+  it("paces active group header updates at 900ms, coalesces bursts, flushes immediately when active ends, and commits 1->2 immediately", () => {
+    vi.useFakeTimers();
+    const edit = (key: string, filePath: string, unifiedDiff: string) =>
+      toTimelineItem(
+        makeToolCall(key, {
+          name: "Edit",
+          status: "completed",
+          detail: { type: "edit", filePath, unifiedDiff },
+        }),
+        key,
+      );
+    const diff = "@@ -1 +1,2 @@\n-old\n+new\n+more\n";
+
+    const view = mountGroup([shell("s1", "pnpm test", "running", "")], false, true);
+    vi.advanceTimersByTime(400);
+    view.setItems([read("r1"), shell("s1", "pnpm test", "running", "")]);
+    expect(groupHeader().textContent).toContain("Read App.tsx");
+    expect(groupHeader().textContent).toContain(", 1 running");
+
+    vi.advanceTimersByTime(100);
+    view.setItems([
+      read("r1"),
+      edit("e1", "/w/src/a.ts", diff),
+      shell("s1", "pnpm test", "running", ""),
+    ]);
+    vi.advanceTimersByTime(200);
+    view.setItems([
+      read("r1"),
+      edit("e1", "/w/src/a.ts", diff),
+      edit("e2", "/w/src/b.ts", diff),
+      shell("s1", "pnpm test", "running", ""),
+    ]);
+    expect(groupHeader().textContent).toContain("Read App.tsx");
+
+    vi.advanceTimersByTime(599);
+    expect(groupHeader().textContent).toContain("Read App.tsx");
+    vi.advanceTimersByTime(1);
+    expect(groupHeader().textContent).toContain("Edited 2 files");
+    expect(groupHeader().textContent).toContain("+4");
+    expect(groupHeader().textContent).toContain("−2");
+    expect(groupHeader().textContent).toContain(", 1 running");
+
+    vi.advanceTimersByTime(100);
+    view.setItems([
+      read("r1"),
+      edit("e1", "/w/src/a.ts", diff),
+      edit("e2", "/w/src/b.ts", diff),
+      shell("s1", "pnpm test", "completed", "ok", 0),
+    ]);
+    expect(groupHeader().textContent).toContain(", 1 running");
+
+    view.setActive(false);
+    expect(groupHeader().textContent).not.toContain("running");
+    expect(groupHeader().textContent).toContain("Edited 2 files");
+    expect(groupHeader().textContent).toContain(", ran tests");
+  });
+
+  it("animates committed group header swaps via SwapContent without duplicating shimmer or tooltips on exiting copy and skips under reduced motion", () => {
+    const animate = vi.fn(() => {
+      const listeners = new Map<string, Array<() => void>>();
+      return {
+        currentTime: 0,
+        onfinish: null as (() => void) | null,
+        cancel() {
+          for (const fn of listeners.get("cancel") ?? []) fn();
+        },
+        finish() {
+          this.onfinish?.();
+          for (const fn of listeners.get("finish") ?? []) fn();
+        },
+        addEventListener(type: string, fn: () => void) {
+          listeners.set(type, [...(listeners.get(type) ?? []), fn]);
+        },
+      };
+    });
+    Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
+    let width = 120;
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(() => ({ width }) as DOMRect);
+    try {
+      const view = mountGroup([read("r1"), shell("s1", "pnpm test", "running", "")]);
+      expect(animate).not.toHaveBeenCalled();
+
+      width = 210;
+      view.setItems([read("r1"), shell("s1", "pnpm test", "completed", "ok", 0)]);
+      expect(animate).toHaveBeenCalled();
+      const exiting = groupHeader().querySelector<HTMLElement>("[aria-hidden='true']");
+      expect(exiting).not.toBeNull();
+      expect(exiting!.textContent).toContain("Read App.tsx");
+      expect(exiting!.textContent).toContain("1 running");
+      expect(exiting!.querySelector("[data-shimmer]")).toBeNull();
+      expect(exiting!.querySelector("[data-tooltip]")).toBeNull();
+      expect(groupHeader().querySelector("[data-shimmer]")).toBeNull();
+
+      animate.mockClear();
+      dispose?.();
+      dispose = null;
+      host.innerHTML = "";
+      stubMatchMedia((query) => query.includes("reduced-motion"));
+      const reduced = mountGroup([read("r1"), shell("s1", "pnpm test", "running", "")]);
+      width = 220;
+      reduced.setItems([read("r1"), shell("s1", "pnpm test", "completed", "ok", 0)]);
+      expect(animate).not.toHaveBeenCalled();
+    } finally {
+      rectSpy.mockRestore();
+      Reflect.deleteProperty(Element.prototype, "animate");
+    }
   });
 });

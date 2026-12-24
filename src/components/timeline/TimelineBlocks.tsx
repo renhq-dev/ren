@@ -141,6 +141,8 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
           const streaming = createMemo(
             () => props.working && message()?.item.key === props.streamingKey,
           );
+          const activeSteps = createMemo(() => props.working && isLast());
+          const pausedSteps = createMemo(() => Boolean(props.working && props.promptStatus));
           const footerHeld = createMemo(() => props.footerHeldKey === block().key);
           const footerReserved = createMemo(() => props.footerReservedKey === block().key);
           const holdPosition = (apply: () => void) =>
@@ -197,8 +199,9 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
                     subagentOpener={subagentOpener()}
                     subagentModel={subagentModel()}
                     open={stepsGroupOpen.isOpen(key)}
+                    active={activeSteps()}
                     arrival={arrival}
-                    paused={Boolean(props.working && props.promptStatus)}
+                    paused={pausedSteps()}
                     onToggle={toggle}
                     holdPosition={holdPosition}
                   />

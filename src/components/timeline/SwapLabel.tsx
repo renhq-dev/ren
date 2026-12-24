@@ -1,4 +1,4 @@
-import { onCleanup, Show, untrack, type Accessor } from "solid-js";
+import { createMemo, onCleanup, Show, untrack, type Accessor, type JSX } from "solid-js";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { createStatusLabelState, type StatusLabelMirror } from "../../lib/timeline/statusRow";
 
@@ -74,6 +74,69 @@ export function SwapLabel(props: SwapLabelProps) {
         >
           {state.exiting()}
         </span>
+      </Show>
+    </span>
+  );
+}
+
+interface SwapContentProps<T> {
+  value: T;
+  equals?: (a: T, b: T) => boolean;
+  resetKey?: unknown;
+  class: string;
+  currentClass: string;
+  outClass: string;
+  children: (value: Accessor<T>, exiting: boolean) => JSX.Element;
+}
+
+export function SwapContent<T>(props: SwapContentProps<T>) {
+  let trackEl: HTMLSpanElement | undefined;
+  let currentEl: HTMLSpanElement | undefined;
+  let exitingEl: HTMLSpanElement | undefined;
+
+  const state = createStatusLabelState<T>({
+    label: () => props.value,
+    equals: untrack(() => props.equals),
+    resetKey: () => props.resetKey,
+    reducedMotion: prefersReducedMotion,
+    elements: () => ({ trackEl, currentEl, exitingEl }),
+  });
+
+  const displayed = () => state.displayed() as T;
+  const exitingBox = createMemo(() => {
+    const out = state.exiting();
+    return out === null ? null : { value: out };
+  });
+  const render = (value: Accessor<T>, exiting: boolean) =>
+    untrack(() => props.children(value, exiting));
+
+  return (
+    <span
+      ref={(el) => {
+        trackEl = el;
+      }}
+      class={props.class}
+    >
+      <span
+        ref={(el) => {
+          currentEl = el;
+        }}
+        class={props.currentClass}
+      >
+        {render(displayed, false)}
+      </span>
+      <Show when={exitingBox()}>
+        {(box) => (
+          <span
+            ref={(el) => {
+              exitingEl = el;
+            }}
+            class={props.outClass}
+            aria-hidden="true"
+          >
+            {render(() => box().value, true)}
+          </span>
+        )}
       </Show>
     </span>
   );

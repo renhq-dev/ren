@@ -1,14 +1,19 @@
 import { batch, createEffect, createRenderEffect, createRoot, createSignal } from "solid-js";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createShimmerDelay,
   createStatusLabelState,
   createStatusLabelTransition,
+  createStepsHeaderHold,
+  createWorkingStatusHold,
   shimmerPhaseDelay,
   SHIMMER_PERIOD_MS,
   syncShimmerPhase,
   type StatusAnimTarget,
 } from "./statusRow";
+import { sameStepsGroupHeader, type StepsGroupHeader } from "./turns";
+
+afterEach(() => vi.useRealTimers());
 
 function fakeAnim() {
   const listeners = new Map<string, Array<() => void>>();
@@ -182,5 +187,78 @@ describe("statusRow", () => {
     ctx.setLabel("Editing…");
     expect([ctx.reused.displayed(), ctx.reused.exiting()]).toEqual(["Editing…", "Reading B…"]);
     ctx.dispose();
+  });
+
+  it("supports custom equality in generic createStatusLabelState and paces createWorkingStatusHold and createStepsHeaderHold", () => {
+    vi.useFakeTimers();
+    const ctx = createRoot((dispose) => {
+      const [header, setHeader] = createSignal<StepsGroupHeader>({
+        label: "Read a.ts",
+        runningCount: 1,
+      });
+      const [active, setActive] = createSignal(true);
+      const paced = createStepsHeaderHold({ header, active });
+
+      const track = fakeTarget(() => 140);
+      let exitingEl: ReturnType<typeof fakeTarget> | undefined;
+      const swap = createStatusLabelState<StepsGroupHeader>({
+        label: paced,
+        equals: sameStepsGroupHeader,
+        reducedMotion: () => false,
+        elements: () => ({ trackEl: track, currentEl: fakeTarget(), exitingEl }),
+      });
+      createRenderEffect(() => {
+        exitingEl = swap.exiting() !== null ? (exitingEl ?? fakeTarget()) : undefined;
+      });
+
+      const [status, setStatus] = createSignal<string | null>("Starting…");
+      const [scope, setScope] = createSignal("s1");
+      const held = createWorkingStatusHold({ status, resetKey: scope });
+      return { setHeader, setActive, paced, swap, setStatus, setScope, held, dispose };
+    });
+
+    expect(ctx.paced()).toEqual({ label: "Read a.ts", runningCount: 1 });
+
+    vi.advanceTimersByTime(200);
+    ctx.setHeader({ label: "Read 2 files", runningCount: 1 });
+    ctx.setHeader({ label: "Read 3 files", runningCount: 2 });
+    expect(ctx.paced()).toEqual({ label: "Read a.ts", runningCount: 1 });
+
+    vi.advanceTimersByTime(699);
+    expect(ctx.paced()).toEqual({ label: "Read a.ts", runningCount: 1 });
+    vi.advanceTimersByTime(1);
+    expect(ctx.paced()).toEqual({ label: "Read 3 files", runningCount: 2 });
+    expect([ctx.swap.displayed()?.label, ctx.swap.exiting()?.label]).toEqual([
+      "Read 3 files",
+      "Read a.ts",
+    ]);
+
+    vi.advanceTimersByTime(100);
+    ctx.setHeader({ label: "Read 3 files", runningCount: 0 });
+    expect(ctx.paced()).toEqual({ label: "Read 3 files", runningCount: 2 });
+    ctx.setActive(false);
+    expect(ctx.paced()).toEqual({ label: "Read 3 files", runningCount: 0 });
+
+    ctx.setHeader({ label: "Edited a.ts", runningCount: 0 });
+    expect(ctx.paced()).toEqual({ label: "Edited a.ts", runningCount: 0 });
+
+    expect(ctx.held()).toBe("Starting…");
+    ctx.setStatus("Working…");
+    expect(ctx.held()).toBe("Working…");
+    vi.advanceTimersByTime(200);
+    ctx.setStatus("Checking…");
+    expect(ctx.held()).toBe("Working…");
+    vi.advanceTimersByTime(700);
+    expect(ctx.held()).toBe("Checking…");
+    batch(() => {
+      ctx.setScope("s2");
+      ctx.setStatus("Reading…");
+    });
+    expect(ctx.held()).toBe("Reading…");
+    ctx.setStatus(null);
+    expect(ctx.held()).toBeNull();
+
+    ctx.dispose();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

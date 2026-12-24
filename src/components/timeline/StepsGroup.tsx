@@ -57,6 +57,7 @@ import {
 } from "../../lib/timeline/toolCalls";
 import type { StepIconKind } from "../../lib/timeline/toolDescription";
 import type { StepsDiffSummary } from "../../lib/timeline/stepsSummary";
+import { createStepsHeaderHold } from "../../lib/timeline/statusRow";
 import {
   computeStepRevealDelta,
   formatElapsedSeconds,
@@ -64,13 +65,14 @@ import {
   readToolImage,
   sameStepsGroupHeader,
   stepsGroupHeader,
+  type StepsGroupHeader,
   type ToolImage,
 } from "../../lib/timeline/turns";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { Shimmer } from "../ui/Shimmer";
 import { createElapsedClock } from "./ElapsedTimer";
-import { SwapLabel } from "./SwapLabel";
+import { SwapContent, SwapLabel } from "./SwapLabel";
 import { StandaloneImage } from "./TimelineMedia";
 import { ToolDetail } from "./ToolDetail";
 import { AccountTag } from "../ui/AccountTag";
@@ -171,20 +173,112 @@ function DiffCounts(props: { added: number; removed: number }) {
   );
 }
 
-function HeaderDiff(props: { diff: StepsDiffSummary; arriving: boolean }) {
-  const arriving = untrack(() => props.arriving);
+function HeaderDiff(props: { diff: StepsDiffSummary; exiting?: boolean }) {
   const suffix = () => props.diff.suffix.replace(/^, /, "");
+  const tooltip = createMemo(() => (props.exiting ? undefined : suffix()));
+  const overflow = createMemo(() => (props.exiting ? undefined : "true"));
   return (
-    <span class={`${styles.headerDiff} ${arriving ? styles.arriving : ""}`}>
+    <span class={styles.headerDiff}>
       <span class={styles.result}>
         <DiffCounts added={props.diff.added} removed={props.diff.removed} />
       </span>
       <Show when={props.diff.suffix}>
-        <span class={styles.headerSuffix} data-tooltip={suffix()} data-tooltip-overflow="true">
+        <span
+          class={styles.headerSuffix}
+          data-tooltip={tooltip()}
+          data-tooltip-overflow={overflow()}
+        >
           {props.diff.suffix}
         </span>
       </Show>
     </span>
+  );
+}
+
+function StepsGroupHeaderContent(props: {
+  header: StepsGroupHeader;
+  open: boolean;
+  paused: boolean;
+  exiting?: boolean;
+}) {
+  const labelTooltip = createMemo(() =>
+    !props.exiting && !props.open ? props.header.label : undefined,
+  );
+  const labelOverflow = createMemo(() => (!props.exiting && !props.open ? "true" : undefined));
+  const shimmerActive = createMemo(() => !props.paused);
+  return (
+    <>
+      <Show when={props.header.label}>
+        <span
+          class={styles.groupLabel}
+          data-tooltip={labelTooltip()}
+          data-tooltip-overflow={labelOverflow()}
+        >
+          {props.header.label}
+        </span>
+      </Show>
+      <Show when={props.header.diff}>
+        {(diff) => <HeaderDiff diff={diff()} exiting={props.exiting} />}
+      </Show>
+      <Show when={props.header.runningCount > 0}>
+        <span class={styles.groupRunning}>
+          <Show when={props.header.label}>
+            <span class={styles.groupComma}>, </span>
+          </Show>
+          <Show when={!props.exiting} fallback={<span>{props.header.runningCount} running</span>}>
+            <Shimmer active={shimmerActive()} primed class={styles.groupRunningShimmer}>
+              {() => <span>{props.header.runningCount} running</span>}
+            </Shimmer>
+          </Show>
+        </span>
+      </Show>
+    </>
+  );
+}
+
+function StepsGroupHeaderRow(props: {
+  items: readonly TimelineItem[];
+  open: boolean;
+  paused: boolean;
+  active: boolean;
+  onToggle: () => void;
+}) {
+  const rawHeader = createMemo(() => stepsGroupHeader(props.items), undefined, {
+    equals: sameStepsGroupHeader,
+  });
+  const header = createStepsHeaderHold({
+    header: rawHeader,
+    active: () => props.active,
+  });
+
+  return (
+    <div class={styles.groupHeaderRow}>
+      <button
+        type="button"
+        class={styles.groupHeader}
+        data-disclosure=""
+        aria-expanded={props.open}
+        onClick={() => props.onToggle()}
+      >
+        <SwapContent
+          value={header()}
+          equals={sameStepsGroupHeader}
+          class={styles.groupHeaderTrack}
+          currentClass={styles.groupHeaderBody}
+          outClass={styles.groupHeaderOut}
+        >
+          {(value, exiting) => (
+            <StepsGroupHeaderContent
+              header={value()}
+              open={props.open}
+              paused={props.paused}
+              exiting={exiting}
+            />
+          )}
+        </SwapContent>
+        <DisclosureChevron open={props.open} />
+      </button>
+    </div>
   );
 }
 
@@ -495,6 +589,7 @@ interface StepsGroupProps {
   subagentModel?: StepSubagentModel;
   open?: boolean;
   paused?: boolean;
+  active?: boolean;
   onToggle: () => void;
   holdPosition?: (apply: () => void) => void;
   arrival?: ArrivalMotion | null;
@@ -510,9 +605,8 @@ export function StepsGroup(props: StepsGroupProps) {
   };
   const isSingle = () => props.items.length === 1;
   const open = createMemo(() => isStepsGroupOpen(props.items.length, Boolean(props.open)));
-  const header = createMemo(() => stepsGroupHeader(props.items), undefined, {
-    equals: sameStepsGroupHeader,
-  });
+  const paused = createMemo(() => Boolean(props.paused));
+  const active = createMemo(() => Boolean(props.active));
   const imagesByCall = createMemo(() => {
     const byCall = new Map<string, ToolImage[]>();
     for (const item of props.toolImages ?? []) {
@@ -520,11 +614,6 @@ export function StepsGroup(props: StepsGroupProps) {
       if (image) byCall.set(image.callId, [...(byCall.get(image.callId) ?? []), image]);
     }
     return byCall;
-  });
-
-  let mounted = false;
-  onMount(() => {
-    mounted = true;
   });
 
   let prevCount = untrack(() => props.items.length);
@@ -580,41 +669,13 @@ export function StepsGroup(props: StepsGroupProps) {
           when={isSingle()}
           fallback={
             <>
-              <div class={styles.groupHeaderRow}>
-                <button
-                  type="button"
-                  class={styles.groupHeader}
-                  data-disclosure=""
-                  aria-expanded={open()}
-                  onClick={() => props.onToggle()}
-                >
-                  <span class={styles.groupHeaderBody}>
-                    <Show when={header().label}>
-                      <span
-                        class={styles.groupLabel}
-                        data-tooltip={!open() ? header().label : undefined}
-                        data-tooltip-overflow={!open() ? "true" : undefined}
-                      >
-                        {header().label}
-                      </span>
-                    </Show>
-                    <Show when={header().diff}>
-                      {(diff) => <HeaderDiff diff={diff()} arriving={mounted} />}
-                    </Show>
-                    <Show when={header().runningCount > 0}>
-                      <span class={styles.groupRunning}>
-                        <Show when={header().label}>
-                          <span class={styles.groupComma}>, </span>
-                        </Show>
-                        <Shimmer active={!props.paused} primed class={styles.groupRunningShimmer}>
-                          {() => <span>{header().runningCount} running</span>}
-                        </Shimmer>
-                      </span>
-                    </Show>
-                  </span>
-                  <DisclosureChevron open={open()} />
-                </button>
-              </div>
+              <StepsGroupHeaderRow
+                items={props.items}
+                open={open()}
+                paused={paused()}
+                active={active()}
+                onToggle={() => props.onToggle()}
+              />
 
               <Disclosure open={open()}>
                 <StepsList
@@ -628,7 +689,7 @@ export function StepsGroup(props: StepsGroupProps) {
                   prWatches={props.prWatches}
                   subagentOpener={props.subagentOpener}
                   subagentModel={props.subagentModel}
-                  paused={Boolean(props.paused)}
+                  paused={paused()}
                   expandedKeys={expandedKeys()}
                   onToggleItem={toggleItem}
                 />
@@ -647,7 +708,7 @@ export function StepsGroup(props: StepsGroupProps) {
             prWatches={props.prWatches}
             subagentOpener={props.subagentOpener}
             subagentModel={props.subagentModel}
-            paused={Boolean(props.paused)}
+            paused={paused()}
             open={open()}
             standalone
             onCleanupFocused={() => {

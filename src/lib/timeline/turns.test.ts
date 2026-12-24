@@ -3,6 +3,7 @@ import { toTimelineItem, type TimelineItem } from "./timeline";
 import { makeToolCall } from "../../test/builders";
 import {
   computeStepRevealDelta,
+  createDwellHold,
   createEmptyStatusSlotHold,
   createStatusHold,
   createTurnFooterHold,
@@ -472,6 +473,65 @@ describe("working status and holds", () => {
 
     hold.update(null);
     expect(seen.at(-1)).toBeNull();
+  });
+
+  it("coalesces bursts, honors custom equality and holdMs, flushes pending values immediately, and cancels timers on reset in createDwellHold", () => {
+    vi.useFakeTimers();
+    const seen: Array<{ id: number; tag: string } | null> = [];
+    const hold = createDwellHold<{ id: number; tag: string }>({
+      onChange: (v) => seen.push(v),
+      equals: (a, b) => a.id === b.id,
+      holdMs: (shown, next) => (next.id > shown.id ? 900 : 200),
+    });
+
+    hold.update({ id: 1, tag: "a" });
+    expect(seen).toEqual([{ id: 1, tag: "a" }]);
+
+    hold.update({ id: 1, tag: "same-id" });
+    expect(seen).toHaveLength(1);
+
+    vi.advanceTimersByTime(100);
+    hold.update({ id: 2, tag: "b" });
+    vi.advanceTimersByTime(200);
+    hold.update({ id: 3, tag: "c" });
+    expect(seen).toEqual([{ id: 1, tag: "a" }]);
+
+    vi.advanceTimersByTime(599);
+    expect(seen).toEqual([{ id: 1, tag: "a" }]);
+    vi.advanceTimersByTime(1);
+    expect(seen).toEqual([
+      { id: 1, tag: "a" },
+      { id: 3, tag: "c" },
+    ]);
+
+    vi.advanceTimersByTime(50);
+    hold.update({ id: 2, tag: "back" });
+    vi.advanceTimersByTime(149);
+    expect(seen).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(seen.at(-1)).toEqual({ id: 2, tag: "back" });
+
+    vi.advanceTimersByTime(100);
+    hold.update({ id: 4, tag: "flushed" });
+    expect(seen).toHaveLength(3);
+    hold.flush();
+    expect(seen.at(-1)).toEqual({ id: 4, tag: "flushed" });
+    hold.flush();
+    expect(seen).toHaveLength(4);
+
+    vi.advanceTimersByTime(100);
+    hold.update({ id: 5, tag: "reverted" });
+    hold.update({ id: 4, tag: "still-4" });
+    vi.advanceTimersByTime(1_000);
+    expect(seen).toHaveLength(4);
+
+    hold.update({ id: 6, tag: "committed" });
+    expect(seen).toHaveLength(5);
+    hold.update({ id: 7, tag: "dropped" });
+    hold.reset();
+    expect(seen.at(-1)).toBeNull();
+    vi.advanceTimersByTime(2_000);
+    expect(seen).toHaveLength(6);
   });
 
   it("keeps StepsGroup active while a reply has no visible text", () => {
