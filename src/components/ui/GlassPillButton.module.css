@@ -16,6 +16,11 @@
     color: var(--on-glass-text-pill);
   }
 
+  button.pillButton[aria-expanded="true"]:not([aria-haspopup], :disabled, [aria-disabled="true"]) {
+    background: var(--glass-pill-bg);
+    color: var(--on-glass-text-pill);
+  }
+
   @media (any-hover: hover) {
     button.pillButton:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--glass-hover);
