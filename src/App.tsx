@@ -719,7 +719,6 @@ export default function App() {
     void manualUpdateCheck.run();
   };
   const showUpdateInSidebar = () => {
-    manualUpdateCheck.dismissError();
     if (!settings.open()) return;
     batch(() => {
       settings.close();

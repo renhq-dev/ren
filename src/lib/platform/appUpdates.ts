@@ -253,6 +253,7 @@ export interface AppUpdatesStore {
   shell: NativeShell | null;
   state: Accessor<AppUpdateState>;
   manualChecking: Accessor<boolean>;
+  manualCheckSeq: Accessor<number>;
   hostManifest: Accessor<BundleManifest | null>;
   error: Accessor<string | null>;
   latestVersion: Accessor<string | null>;
@@ -302,6 +303,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   const now = options.now ?? Date.now;
   const [bundleState, setBundleState] = createSignal<BundleState>("idle");
   const [manualChecking, setManualChecking] = createSignal(false);
+  const [manualCheckSeq, setManualCheckSeq] = createSignal(0);
   const [hostManifest, setHostManifest] = createSignal<BundleManifest | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [dismissedBundleId, setDismissedBundleId] = createSignal<string | null>(null);
@@ -432,7 +434,10 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   };
 
   const checkNow = async () => {
-    setManualChecking(true);
+    batch(() => {
+      setManualCheckSeq((n) => n + 1);
+      setManualChecking(true);
+    });
     const startDismissSeq = dismissSeq;
     const shouldCheckNative = Boolean(triggerNativeCheck) && !nativeInstalling();
     const nativeSeq = shouldCheckNative ? ++nativeActionSeq : 0;
@@ -566,6 +571,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     shell: options.shell,
     state,
     manualChecking,
+    manualCheckSeq,
     hostManifest,
     error,
     latestVersion,
@@ -604,6 +610,7 @@ export function createManualUpdateCheck(
   const [rawFeedback, setRawFeedback] = createSignal<ManualCheckFeedback>({ kind: "idle" });
   let seq = 0;
   let errorOfferKey: string | null = null;
+  let feedbackCheckSeq = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const offerKey = (): string | null => {
@@ -615,16 +622,20 @@ export function createManualUpdateCheck(
     return `${current}:${store.hostManifest()?.bundleId ?? ""}`;
   };
 
-  const setErrorFeedback = (title: string, detail: string | null) => {
+  const setErrorFeedback = (checkSeq: number, title: string, detail: string | null) => {
+    feedbackCheckSeq = checkSeq;
     errorOfferKey = offerKey();
     setRawFeedback({ kind: "error", title, detail });
   };
 
   const feedback = (): ManualCheckFeedback => {
     const current = rawFeedback();
-    if (current.kind === "error") {
-      const activeKey = offerKey();
-      if (activeKey !== null && activeKey !== errorOfferKey) return { kind: "idle" };
+    if (current.kind === "error" || current.kind === "up-to-date") {
+      if (updates().manualCheckSeq() !== feedbackCheckSeq) return { kind: "idle" };
+      if (current.kind === "error") {
+        const activeKey = offerKey();
+        if (activeKey !== null && activeKey !== errorOfferKey) return { kind: "idle" };
+      }
     }
     return current;
   };
@@ -650,11 +661,13 @@ export function createManualUpdateCheck(
     const runSeq = ++seq;
     errorOfferKey = null;
     setRawFeedback({ kind: "checking" });
-    const nextState = await store.checkNow();
+    const checkPromise = store.checkNow();
+    const checkSeq = store.manualCheckSeq();
+    const nextState = await checkPromise;
     if (runSeq !== seq) return null;
     const hostError = store.error();
     if (hostError !== null) {
-      setErrorFeedback("Couldn't check for updates", hostError);
+      setErrorFeedback(checkSeq, "Couldn't check for updates", hostError);
       return "error";
     }
     if (
@@ -666,21 +679,22 @@ export function createManualUpdateCheck(
       return "offered";
     }
     if (store.releaseFailed() && store.nativeFailed()) {
-      setErrorFeedback("Couldn't check for updates", store.nativeError());
+      setErrorFeedback(checkSeq, "Couldn't check for updates", store.nativeError());
       return "error";
     }
     if (store.nativeFailed()) {
-      setErrorFeedback("Couldn't check for app updates", store.nativeError());
+      setErrorFeedback(checkSeq, "Couldn't check for app updates", store.nativeError());
       return "error";
     }
     if (store.releaseFailed()) {
-      setErrorFeedback("Couldn't reach npm", null);
+      setErrorFeedback(checkSeq, "Couldn't reach npm", null);
       return "error";
     }
     if (isUpdateOffered(nextState)) {
       setRawFeedback({ kind: "idle" });
       return "offered";
     }
+    feedbackCheckSeq = checkSeq;
     setRawFeedback({ kind: "up-to-date" });
     timer = setTimeout(() => {
       timer = undefined;

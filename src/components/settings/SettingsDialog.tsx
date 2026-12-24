@@ -311,9 +311,19 @@ export function SettingsDialog(props: SettingsDialogProps) {
     props.onTabChange(tab);
   };
 
+  const dialogOpen = createMemo(() => props.open);
+  const onShowUpdateInSidebar = createMemo(() => props.onShowUpdateInSidebar);
   const showUpdateInSidebar = () => {
-    if (!props.open) return;
-    props.onShowUpdateInSidebar();
+    const panelEl = panel();
+    if (
+      !dialogOpen() ||
+      !panelEl ||
+      panelEl.dataset.catchable === "true" ||
+      contentEl?.closest("[inert]")
+    ) {
+      return;
+    }
+    onShowUpdateInSidebar()();
   };
 
   const navRow = (tab: SettingsView) =>

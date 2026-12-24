@@ -581,6 +581,60 @@ describe("npm releases", () => {
       { kind: "idle" },
     ]);
     disposeRecovered();
+
+    let sharedRelease: () => Promise<ReleaseCheck> = async () =>
+      published(null, { error: "offline" });
+    const shared = setup({ release: () => sharedRelease() });
+    let sidebarCheck!: ReturnType<typeof createManualUpdateCheck>;
+    let aboutCheck!: ReturnType<typeof createManualUpdateCheck>;
+    const disposeSidebar = createRoot((d) => {
+      sidebarCheck = createManualUpdateCheck(() => shared.store);
+      return d;
+    });
+    const disposeAbout = createRoot((d) => {
+      aboutCheck = createManualUpdateCheck(() => shared.store);
+      return d;
+    });
+
+    await expect(sidebarCheck.run()).resolves.toBe("error");
+    expect(sidebarCheck.feedback()).toEqual({
+      kind: "error",
+      title: "Couldn't reach npm",
+      detail: null,
+    });
+
+    sharedRelease = async () => published("0.0.1");
+    await expect(aboutCheck.run()).resolves.toBe("up-to-date");
+    expect(sidebarCheck.feedback()).toEqual({ kind: "idle" });
+    expect(aboutCheck.feedback()).toEqual({ kind: "up-to-date" });
+    disposeAbout();
+
+    sharedRelease = async () => published("0.2.0");
+    await shared.store.checkNow();
+    sharedRelease = async () => published(null, { error: "offline" });
+    await expect(sidebarCheck.run()).resolves.toBe("error");
+    expect(sidebarCheck.feedback()).toEqual({
+      kind: "error",
+      title: "Couldn't reach npm",
+      detail: null,
+    });
+
+    const pendingConfirm = Promise.withResolvers<ReleaseCheck>();
+    sharedRelease = () => pendingConfirm.promise;
+    let aboutCheck2!: ReturnType<typeof createManualUpdateCheck>;
+    const disposeAbout2 = createRoot((d) => {
+      aboutCheck2 = createManualUpdateCheck(() => shared.store);
+      return d;
+    });
+    const confirming = aboutCheck2.run();
+    disposeAbout2();
+    pendingConfirm.resolve(published("0.2.0"));
+    await expect(confirming).resolves.toBeNull();
+    expect([shared.store.notice(), sidebarCheck.feedback()]).toEqual([
+      "release-available",
+      { kind: "idle" },
+    ]);
+    disposeSidebar();
   });
 });
 

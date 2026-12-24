@@ -918,6 +918,27 @@ describe("SettingsDialog", () => {
     expect(appUpdates.latestVersion()).toBe("0.3.0");
     expect(appUpdates.notice()).toBe("release-available");
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
+
+    onShowUpdateInSidebar.mockClear();
+    const pendingSwipe = Promise.withResolvers<{
+      latestVersion: string | null;
+      checkedAt: number;
+    }>();
+    releaseAnswer = () => pendingSwipe.promise;
+    await step(() => settings.openSettings("about"));
+    button("Check for updates").click();
+    expect(appUpdates.manualChecking()).toBe(true);
+    dialog().dataset.catchable = "true";
+    pendingSwipe.resolve({ latestVersion: "0.4.0", checkedAt: 3 });
+    await vi.waitFor(() => expect(appUpdates.manualChecking()).toBe(false));
+    expect(appUpdates.latestVersion()).toBe("0.4.0");
+    expect(appUpdates.notice()).toBe("release-available");
+    expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
+
+    delete dialog().dataset.catchable;
+    releaseAnswer = async () => ({ latestVersion: "0.4.0", checkedAt: 4 });
+    await step(() => button("Check for updates").click());
+    expect(onShowUpdateInSidebar).toHaveBeenCalledOnce();
     expect(errors).toEqual([]);
   });
 });
