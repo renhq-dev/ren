@@ -5,6 +5,10 @@ import type { RenProject } from "@ren/client";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { observeProjects } from "../../lib/daemon/projects";
+import {
+  arePromptPredictionsEnabled,
+  setPromptPredictionsEnabled,
+} from "../../lib/settings/promptPredictionsStore";
 import { createSettingsController } from "../../lib/settings/settingsController";
 import ProjectsSettings from "./ProjectsSettings";
 import { fakeDaemon } from "../../test/fakeDaemon";
@@ -264,5 +268,102 @@ describe("ProjectsSettings", () => {
     sw.click();
     await wait(30);
     expect(toggle).toHaveBeenCalledWith({ ren: { mainCheckoutAutoUpdate: { enabled: false } } });
+  });
+
+  it("isolates remote Git preference reads/writes from primary predictions and refreshes on reopen", async () => {
+    setPromptPredictionsEnabled(true);
+    let remoteAutoUpdate = true;
+    let configGets = 0;
+    const projectsHost = {
+      projects: () => [ren()],
+      locations: () => [],
+      threads: () => [],
+      refreshProjects: () => {},
+    };
+    const peerClient = {
+      projects: projectsHost,
+      providers: {},
+      config: {
+        get: async () => {
+          configGets++;
+          return {
+            config: {
+              ren: {
+                mainCheckoutAutoUpdate: { enabled: remoteAutoUpdate },
+                promptPredictions: { enabled: false },
+                threadTitles: { enabled: false },
+                visuals: { enabled: true },
+              },
+            },
+          };
+        },
+        patch: async (patch: { ren?: { mainCheckoutAutoUpdate?: { enabled: boolean } } }) => {
+          remoteAutoUpdate = patch.ren?.mainCheckoutAutoUpdate?.enabled ?? remoteAutoUpdate;
+          return {
+            config: {
+              ren: {
+                mainCheckoutAutoUpdate: { enabled: remoteAutoUpdate },
+                promptPredictions: { enabled: false },
+                threadTitles: { enabled: false },
+                visuals: { enabled: true },
+              },
+            },
+          };
+        },
+      },
+      admin: {
+        getLastServerInfoMessage: () => null,
+        listLocalSpeechModels: async () => [],
+        getDaemonStatus: async () => ({}),
+        listConnectedClients: async () => ({ sessions: [] }),
+      },
+    } as unknown as RenDaemonClient;
+    const mountRemote = () => {
+      const root = document.createElement("div");
+      document.body.append(root);
+      const stop = render(
+        () => (
+          <ProjectsSettings
+            client={peerClient}
+            connected
+            isRemote
+            defaults={{ harnesses: {}, setHarness: () => {} }}
+            harnessCatalog={[]}
+            profiles={[]}
+            alternateAccounts={[]}
+            isMobile={false}
+            onRegisterCloseGuard={() => {}}
+            onRequestDialogClose={() => {}}
+          />
+        ),
+        root,
+      );
+      return { root, stop };
+    };
+    const first = mountRemote();
+    await wait(30);
+    expect(arePromptPredictionsEnabled()).toBe(true);
+    const sw1 = first.root.querySelector<HTMLButtonElement>(
+      '[role="switch"][aria-label="Keep main checkout up to date"]',
+    )!;
+    expect(sw1.getAttribute("aria-checked")).toBe("true");
+    sw1.click();
+    await wait(30);
+    expect(arePromptPredictionsEnabled()).toBe(true);
+    expect(remoteAutoUpdate).toBe(false);
+    first.stop();
+    first.root.remove();
+
+    remoteAutoUpdate = true;
+    const second = mountRemote();
+    dispose = () => second.stop();
+    await wait(30);
+    expect(configGets).toBe(2);
+    const sw2 = second.root.querySelector<HTMLButtonElement>(
+      '[role="switch"][aria-label="Keep main checkout up to date"]',
+    )!;
+    expect(sw2.getAttribute("aria-checked")).toBe("true");
+    expect(arePromptPredictionsEnabled()).toBe(true);
+    setPromptPredictionsEnabled(false);
   });
 });

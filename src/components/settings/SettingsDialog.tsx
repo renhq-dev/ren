@@ -472,6 +472,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                               profiles={props.profiles.profiles.list()}
                               alternateAccounts={props.alternateAccounts}
                               allowBrowse={!props.hostScope?.isRemote}
+                              isRemote={Boolean(props.hostScope?.isRemote)}
                               isMobile={props.isMobile}
                               onRequestDialogClose={props.onRequestDialogClose}
                               onRegisterCloseGuard={props.onRegisterCloseGuard}

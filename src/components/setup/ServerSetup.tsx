@@ -38,7 +38,7 @@ import { BusyLabel } from "../ui/States";
 import styles from "./ServerSetup.module.css";
 
 const BEFORE_YOU_CONNECT = [
-  { title: "On your host", detail: "Open Settings › Remote access and copy the address." },
+  { title: "On your host", detail: "Open Settings › Hosts › Remote access and copy the address." },
   {
     title: "On this device",
     detail: "Sign in to the same Tailscale network, then paste the address here.",

@@ -90,6 +90,7 @@ interface ProjectsSettingsProps extends AdminSettingsProps {
   profiles: readonly Profile[];
   alternateAccounts: readonly AlternateAccount[];
   allowBrowse?: boolean;
+  isRemote?: boolean;
   isMobile: boolean;
   onRequestDialogClose: () => void;
 }
@@ -512,16 +513,19 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
   const { host } = props;
   const [view, setView] = createSignal<ProjectsPage>({ kind: "list" });
   const connected = createMemo(() => props.connected);
-  const system = createMemo(() => (props.client ? getSystemStore(props.client) : null));
+  const system = createMemo(() =>
+    props.client ? getSystemStore(props.client, { syncGlobalPredictions: !props.isRemote }) : null,
+  );
   createEffect(
     on(connected, (isConnected) => {
       if (isConnected) host.refreshProjects();
     }),
   );
-  createEffect(() => {
-    const store = system();
-    if (props.connected && store && !store.mainCheckoutAutoUpdate()) void store.loadConfig();
-  });
+  createEffect(
+    on([connected, system], ([isConnected, store]) => {
+      if (isConnected && store) void store.loadConfig();
+    }),
+  );
   const rows = createMemo(() => toProjectRows(host.projects()));
   const catalog = createMemo(() =>
     buildNewThreadCatalog(host.projects(), host.locations(), host.threads()),
@@ -634,7 +638,12 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
           }}
           class={parts.view}
         >
-          <HostBanner store={system()} connected={props.connected} sources={["config"]} />
+          <HostBanner
+            store={system()}
+            connected={props.connected}
+            sources={["config"]}
+            onRetry={() => void system()?.loadConfig()}
+          />
           <SettingsScroll>
             <Show
               when={rows().length > 0}

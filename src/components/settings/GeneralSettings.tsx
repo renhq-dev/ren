@@ -104,8 +104,15 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
     );
   };
 
+  const savingPredictions = () => Boolean(store()?.savingPredictions());
+  const openSubpage = (next: Exclude<GeneralPage, "list">) => {
+    if (savingPredictions()) return;
+    setPage(next);
+  };
+
   useCloseGuard(props.onRegisterCloseGuard, (reason, departing) => {
-    if (page() === "list") return predictionsGuard?.(reason, departing) ?? false;
+    if (savingPredictions() || predictionsGuard?.(reason, departing)) return true;
+    if (page() === "list") return false;
     if (childGuard?.(reason, departing)) return true;
     if (reason !== "escape") return false;
     goBack();
@@ -166,7 +173,8 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                     type="button"
                     class={list.row}
                     data-dictation=""
-                    onClick={() => setPage("dictation")}
+                    disabled={savingPredictions()}
+                    onClick={() => openSubpage("dictation")}
                   >
                     <span class={list.body}>
                       <span class={list.title}>Voice dictation</span>
@@ -191,7 +199,8 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                         return (
                           <SplitRow
                             rowData={{ "data-titles": "" }}
-                            onClick={() => setPage("titles")}
+                            disabled={savingPredictions()}
+                            onClick={() => openSubpage("titles")}
                             control={
                               <Toggle
                                 class={split.control}

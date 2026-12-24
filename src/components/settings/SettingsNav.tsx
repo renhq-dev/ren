@@ -123,10 +123,61 @@ interface SettingsNavProps {
   onSelect: (tab: SettingsPage) => void;
 }
 
+function RailGroups(props: {
+  groups: readonly SettingsGroup[];
+  idPrefix: string;
+  view: SettingsView;
+  isMainTab: boolean;
+  hideHeading: boolean;
+  badges: SettingsBadges;
+  disabled?: boolean;
+  onSelect: (tab: SettingsPage) => void;
+}) {
+  return (
+    <For each={props.groups}>
+      {(group) => (
+        <div
+          class={styles.group}
+          role="group"
+          aria-labelledby={props.hideHeading ? undefined : `${props.idPrefix}-${group.id}`}
+          aria-label={props.hideHeading ? group.label : undefined}
+        >
+          <Show when={!props.hideHeading}>
+            <SectionHeader id={`${props.idPrefix}-${group.id}`}>{group.label}</SectionHeader>
+          </Show>
+          <For each={group.tabs}>
+            {(tab) => (
+              <button
+                type="button"
+                class={split.railRow}
+                classList={{ [split.railRowActive]: props.view === tab.id }}
+                data-settings-tab={tab.id}
+                aria-current={props.view === tab.id ? "page" : undefined}
+                tabIndex={
+                  props.view === tab.id || (!props.isMainTab && tab.id === SETTINGS_TABS[0].id)
+                    ? 0
+                    : -1
+                }
+                disabled={props.disabled}
+                onClick={() => props.onSelect(tab.id)}
+              >
+                <TabIcon tab={tab.id} size={14} />
+                <span class={styles.label}>{tab.label}</span>
+                <Badge badge={props.badges[tab.id]} />
+              </button>
+            )}
+          </For>
+        </div>
+      )}
+    </For>
+  );
+}
+
 export function SettingsRail(props: SettingsNavProps & { view: SettingsView; disabled?: boolean }) {
   const id = createUniqueId();
   let navEl: HTMLElement | undefined;
   const isMainTab = createMemo(() => SETTINGS_TABS.some((tab) => tab.id === props.view));
+  const hasHostScope = createMemo(() => Boolean(props.hostScope));
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (
@@ -157,43 +208,6 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
     row?.scrollIntoView?.({ block: "nearest" });
   };
 
-  const renderGroups = (groups: readonly SettingsGroup[], hideHeading = false) => (
-    <For each={groups}>
-      {(group) => (
-        <div
-          class={styles.group}
-          role="group"
-          aria-labelledby={hideHeading ? undefined : `${id}-${group.id}`}
-          aria-label={hideHeading ? group.label : undefined}
-        >
-          <Show when={!hideHeading}>
-            <SectionHeader id={`${id}-${group.id}`}>{group.label}</SectionHeader>
-          </Show>
-          <For each={group.tabs}>
-            {(tab) => (
-              <button
-                type="button"
-                class={split.railRow}
-                classList={{ [split.railRowActive]: props.view === tab.id }}
-                data-settings-tab={tab.id}
-                aria-current={props.view === tab.id ? "page" : undefined}
-                tabIndex={
-                  props.view === tab.id || (!isMainTab() && tab.id === SETTINGS_TABS[0].id) ? 0 : -1
-                }
-                disabled={props.disabled}
-                onClick={() => props.onSelect(tab.id)}
-              >
-                <TabIcon tab={tab.id} size={14} />
-                <span class={styles.label}>{tab.label}</span>
-                <Badge badge={props.badges[tab.id]} />
-              </button>
-            )}
-          </For>
-        </div>
-      )}
-    </For>
-  );
-
   return (
     <div class={split.rail}>
       <div class={split.railHeader}>
@@ -209,7 +223,16 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
         aria-label="Settings sections"
         onKeyDown={onKeyDown}
       >
-        {renderGroups(APP_GROUPS)}
+        <RailGroups
+          groups={APP_GROUPS}
+          idPrefix={id}
+          view={props.view}
+          isMainTab={isMainTab()}
+          hideHeading={false}
+          badges={props.badges}
+          disabled={props.disabled}
+          onSelect={props.onSelect}
+        />
         <Show when={props.hostScope}>
           {(scope) => (
             <div class={styles.scopeDivider}>
@@ -217,7 +240,16 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
             </div>
           )}
         </Show>
-        {renderGroups(HOST_GROUPS, Boolean(props.hostScope))}
+        <RailGroups
+          groups={HOST_GROUPS}
+          idPrefix={id}
+          view={props.view}
+          isMainTab={isMainTab()}
+          hideHeading={hasHostScope()}
+          badges={props.badges}
+          disabled={props.disabled}
+          onSelect={props.onSelect}
+        />
       </nav>
       <div class={split.railFooter}>
         <button
@@ -250,15 +282,19 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
   );
 }
 
-export function SettingsIndex(props: SettingsNavProps) {
-  const id = createUniqueId();
-
-  const renderGroups = (groups: readonly SettingsGroup[], hideHeading = false) => (
-    <For each={groups}>
+function IndexGroups(props: {
+  groups: readonly SettingsGroup[];
+  idPrefix: string;
+  hideHeading: boolean;
+  badges: SettingsBadges;
+  onSelect: (tab: SettingsPage) => void;
+}) {
+  return (
+    <For each={props.groups}>
       {(group) => (
         <>
-          <Show when={!hideHeading}>
-            <SectionHeader as="h3" id={`${id}-${group.id}`}>
+          <Show when={!props.hideHeading}>
+            <SectionHeader as="h3" id={`${props.idPrefix}-${group.id}`}>
               {group.label}
             </SectionHeader>
           </Show>
@@ -266,8 +302,8 @@ export function SettingsIndex(props: SettingsNavProps) {
             ref={glideSettingsRows}
             class={list.groupCard}
             role="group"
-            aria-labelledby={hideHeading ? undefined : `${id}-${group.id}`}
-            aria-label={hideHeading ? group.label : undefined}
+            aria-labelledby={props.hideHeading ? undefined : `${props.idPrefix}-${group.id}`}
+            aria-label={props.hideHeading ? group.label : undefined}
           >
             <For each={group.tabs}>
               {(tab) => (
@@ -298,13 +334,30 @@ export function SettingsIndex(props: SettingsNavProps) {
       )}
     </For>
   );
+}
+
+export function SettingsIndex(props: SettingsNavProps) {
+  const id = createUniqueId();
+  const hasHostScope = createMemo(() => Boolean(props.hostScope));
 
   return (
     <nav ref={attachScrollFade} class={styles.index} aria-label="Settings sections">
       <div class={list.list}>
-        {renderGroups(APP_GROUPS)}
+        <IndexGroups
+          groups={APP_GROUPS}
+          idPrefix={id}
+          hideHeading={false}
+          badges={props.badges}
+          onSelect={props.onSelect}
+        />
         <Show when={props.hostScope}>{(scope) => <HostScopePicker scope={scope()} />}</Show>
-        {renderGroups(HOST_GROUPS, Boolean(props.hostScope))}
+        <IndexGroups
+          groups={HOST_GROUPS}
+          idPrefix={id}
+          hideHeading={hasHostScope()}
+          badges={props.badges}
+          onSelect={props.onSelect}
+        />
         <div ref={glideSettingsRows} class={list.groupCard} role="group" aria-label="More">
           <button
             type="button"

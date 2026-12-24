@@ -83,7 +83,8 @@ const ADD_ROW = "add:entry";
 const targetId = (target: { scope: string; key: string }) => `${target.scope}:${target.key}`;
 
 function instructionsNote(target: EditTarget): string {
-  if (target.scope === "thread") return "Applies to every thread when it starts or reloads.";
+  if (target.scope === "thread")
+    return "Applies to every thread on the primary host when it starts or reloads.";
   const where =
     target.scope === "harness"
       ? `in ${target.label} threads`

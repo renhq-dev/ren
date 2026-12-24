@@ -60,7 +60,7 @@ See [docs/SETUP.md](docs/SETUP.md) for running in the background (`LaunchAgent` 
 </p>
 
 - **Native macOS app (`ren.app`):** install with `brew install --cask renhq-dev/tap/ren` (or build from source with `pnpm run deploy:app`). You can also open `http://127.0.0.1:5173` in Chrome (`Install ren...`) or Safari (`File > Add to Dock...`).
-- **iPad and iPhone:** join the [TestFlight public beta](https://testflight.apple.com/join/aHVaThwA) or add the PWA from Safari. On your Mac, turn on HTTPS over [Tailscale](https://tailscale.com) in `Settings > Remote access` and scan the QR code. See [docs/RELEASING.md](docs/RELEASING.md) if you want to build the iOS app from source.
+- **iPad and iPhone:** join the [TestFlight public beta](https://testflight.apple.com/join/aHVaThwA) or add the PWA from Safari. On your Mac, turn on HTTPS over [Tailscale](https://tailscale.com) in `Settings > Hosts > Remote access` and scan the QR code. See [docs/RELEASING.md](docs/RELEASING.md) if you want to build the iOS app from source.
 
 ## Philosophy
 

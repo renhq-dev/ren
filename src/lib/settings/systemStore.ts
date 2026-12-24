@@ -30,7 +30,11 @@ const isModelInUse = (err: unknown) => MODEL_IN_USE.test(errorText(err, { fallba
 
 type RenFeatures = DaemonConfig["ren"];
 
-export function createSystemStore(client: RenDaemonClient) {
+export function createSystemStore(
+  client: RenDaemonClient,
+  options?: { syncGlobalPredictions?: boolean },
+) {
+  const syncGlobalPredictions = options?.syncGlobalPredictions ?? true;
   const [loaded, setLoaded] = createSignal(false);
   const [dictation, setDictation] = createSignal<Dictation | null>(null);
   const [pendingDictation, setPendingDictation] = createSignal<boolean | null>(null);
@@ -84,7 +88,7 @@ export function createSystemStore(client: RenDaemonClient) {
   };
   const applyConfig = (config: DaemonConfig) => {
     setHostConfig(config);
-    setPromptPredictionsEnabled(arePromptPredictionsOn(config));
+    if (syncGlobalPredictions) setPromptPredictionsEnabled(arePromptPredictionsOn(config));
   };
 
   const startModels = () => {
@@ -278,7 +282,7 @@ export function createSystemStore(client: RenDaemonClient) {
     }
   };
 
-  return {
+  const store = {
     loaded,
     dictation,
     pendingDictation,
@@ -418,16 +422,31 @@ export function createSystemStore(client: RenDaemonClient) {
           }),
       ),
   };
+
+  return store;
 }
 
 export type SystemStore = ReturnType<typeof createSystemStore>;
 
-const stores = new WeakMap<RenDaemonClient, SystemStore>();
+const stores = new WeakMap<
+  RenDaemonClient,
+  { store: SystemStore; syncGlobalPredictions: boolean }
+>();
 
-export function getSystemStore(client: RenDaemonClient): SystemStore {
+export function getSystemStore(
+  client: RenDaemonClient,
+  options?: { syncGlobalPredictions?: boolean },
+): SystemStore {
   const existing = stores.get(client);
-  if (existing) return existing;
-  const store = createSystemStore(client);
-  stores.set(client, store);
+  if (
+    existing &&
+    (options?.syncGlobalPredictions ?? existing.syncGlobalPredictions) ===
+      existing.syncGlobalPredictions
+  ) {
+    return existing.store;
+  }
+  const syncGlobalPredictions = options?.syncGlobalPredictions ?? true;
+  const store = createSystemStore(client, { syncGlobalPredictions });
+  stores.set(client, { store, syncGlobalPredictions });
   return store;
 }

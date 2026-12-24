@@ -831,4 +831,25 @@ describe("SettingsDialog", () => {
     expect(dialog().querySelector("[data-titles]")?.textContent).toContain("Opus 5.5");
     expect(errors).toEqual([]);
   });
+
+  it("keeps Host rail rows mounted and preserves focus when a peer host status changes", async () => {
+    const [peerOnline, setPeerOnline] = createSignal(true);
+    const peerClient = {
+      projects: client.projects,
+      schedules: client.schedules,
+      providers: { subscribe: () => () => {} },
+    } as unknown as RenDaemonClient;
+    await open(false, "projects", {
+      daemon: {
+        hostPool: makePool(peerClient, peerOnline),
+      },
+    });
+    const projectsRow = row("projects");
+    projectsRow.focus();
+    expect(document.activeElement).toBe(projectsRow);
+    await step(() => setPeerOnline(false));
+    expect(row("projects")).toBe(projectsRow);
+    expect(document.activeElement).toBe(projectsRow);
+    expect(errors).toEqual([]);
+  });
 });

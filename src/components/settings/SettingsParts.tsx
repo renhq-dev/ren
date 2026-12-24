@@ -69,6 +69,7 @@ export function HostBanner(props: {
   store: SystemStore | null;
   connected: boolean;
   sources?: readonly SystemLoadSource[];
+  onRetry?: () => void;
 }) {
   const actionError = () => props.store?.actionError();
   const problem = () => {
@@ -82,7 +83,7 @@ export function HostBanner(props: {
       action={actionError() ? undefined : "Retry"}
       disabled={!props.connected}
       dismissible
-      onAction={() => void props.store?.load()}
+      onAction={() => (props.onRetry ? props.onRetry() : void props.store?.load())}
       onDismiss={() => actionError() && props.store?.dismissError()}
     />
   );

@@ -198,4 +198,18 @@ describe("GeneralSettings contract", () => {
     expect(s.container.querySelector("#prompt-predictions-model")).not.toBeNull();
     expect(s.errors).toEqual([]);
   });
+
+  it("blocks subpage drill-ins and close while a prediction model save is in flight", () => {
+    const [saving, setSaving] = createSignal(true);
+    const s = mountWith({}, { savingPredictions: saving });
+    s.click("[data-dictation]");
+    expect(s.title()).toBe("Settings");
+    s.click('[data-titles] button:not([role="switch"])');
+    expect(s.title()).toBe("Settings");
+    expect([s.escape(), s.requestClose()]).toEqual([true, true]);
+    setSaving(false);
+    s.click('[data-titles] button:not([role="switch"])');
+    expect(s.title()).toBe("Thread titles");
+    expect(s.errors).toEqual([]);
+  });
 });
