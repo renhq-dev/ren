@@ -18,5 +18,14 @@ export const SETTINGS_PAGES = {
   about: lazy(() => import("./AboutView")),
 } satisfies Record<SettingsPage, { preload: () => Promise<unknown> }>;
 
+const SETTINGS_PRELOAD_PRIORITY: readonly SettingsPage[] = ["general", "harnesses"];
+
+export const SETTINGS_PRELOADERS: readonly (() => Promise<unknown>)[] = [
+  ...SETTINGS_PRELOAD_PRIORITY,
+  ...(Object.keys(SETTINGS_PAGES) as SettingsPage[]).filter(
+    (page) => !SETTINGS_PRELOAD_PRIORITY.includes(page),
+  ),
+].map((page) => () => SETTINGS_PAGES[page].preload());
+
 export const preloadSettings = () =>
   Promise.all(Object.values(SETTINGS_PAGES).map((page) => page.preload()));

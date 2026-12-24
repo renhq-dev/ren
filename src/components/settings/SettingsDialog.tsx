@@ -53,6 +53,7 @@ import {
   loadSchedules,
   preloadSettings,
   SETTINGS_PAGES,
+  SETTINGS_PRELOADERS,
 } from "./settingsTabs";
 
 export { type SettingsPage, type SettingsTab, type SettingsView };
@@ -261,7 +262,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
     };
   });
 
-  preloadSoon(preloadSettings);
+  for (const preload of SETTINGS_PRELOADERS) preloadSoon(preload);
 
   createEffect(() => {
     if (props.open) void preloadSettings().catch(() => {});

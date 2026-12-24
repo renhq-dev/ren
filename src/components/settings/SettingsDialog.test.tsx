@@ -18,7 +18,7 @@ import {
   type SettingsPage,
   type SettingsTab,
 } from "./SettingsDialog";
-import { preloadSettings } from "./settingsTabs";
+import { preloadSettings, SETTINGS_PAGES } from "./settingsTabs";
 import { fakeStore } from "./settingsTrail.fixtures";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -216,6 +216,7 @@ async function open(
     selectedHostId?: string | null;
     appUpdates?: AppUpdatesStore;
     onShowUpdateInSidebar?: () => void;
+    closed?: boolean;
   },
 ) {
   const [isMobile, setMobile] = createSignal(mobile);
@@ -299,8 +300,10 @@ async function open(
     );
   }, host);
   if (extra?.selectedHostId !== undefined) settings.setSelectedHostId(extra.selectedHostId);
-  settings.openSettings(target);
-  await settle();
+  if (!extra?.closed) {
+    settings.openSettings(target);
+    await settle();
+  }
   return { settings, setMobile };
 }
 
@@ -940,5 +943,46 @@ describe("SettingsDialog", () => {
     await step(() => button("Check for updates").click());
     expect(onShowUpdateInSidebar).toHaveBeenCalledOnce();
     expect(errors).toEqual([]);
+  });
+
+  it("staggers background Settings tab preloads with general and harnesses first while preloading all tabs immediately on open", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const idleCallbacks: IdleRequestCallback[] = [];
+    vi.stubGlobal("requestIdleCallback", (cb: IdleRequestCallback) => {
+      idleCallbacks.push(cb);
+      return idleCallbacks.length;
+    });
+    vi.stubGlobal("cancelIdleCallback", () => {});
+
+    const loaded: string[] = [];
+    const spies = Object.entries(SETTINGS_PAGES).map(([page, mod]) =>
+      vi
+        .spyOn(mod as { preload: () => Promise<unknown> }, "preload")
+        .mockImplementation(async () => {
+          loaded.push(page);
+        }),
+    );
+
+    try {
+      const { settings } = await open(false, undefined, { closed: true });
+      expect(loaded).toEqual([]);
+
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(loaded).toEqual(["general"]);
+      expect(idleCallbacks).toHaveLength(1);
+
+      idleCallbacks.shift()!({ didTimeout: false, timeRemaining: () => 50 });
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+      expect(loaded).toEqual(["general", "harnesses"]);
+      expect(idleCallbacks).toHaveLength(1);
+
+      loaded.length = 0;
+      settings.openSettings();
+      await Promise.resolve();
+      expect(new Set(loaded)).toEqual(new Set(Object.keys(SETTINGS_PAGES)));
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

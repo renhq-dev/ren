@@ -92,8 +92,7 @@ function toVirtualAnchor(anchor: HTMLElement | VirtualAnchor | undefined): Virtu
   };
 }
 
-function containingFrame(panel: HTMLElement): DOMRect {
-  const container = panel.offsetParent;
+function containingFrame(container: Element | null): DOMRect {
   if (!container) return new DOMRect(0, 0, window.innerWidth, window.innerHeight);
   const rect = container.getBoundingClientRect();
   return new DOMRect(
@@ -117,8 +116,12 @@ function clippingTop(panel: HTMLElement): number {
   return top;
 }
 
-function measure(panel: HTMLElement, anchor: VirtualAnchor): PlacementMetrics {
-  const frame = containingFrame(panel);
+function measure(
+  panel: HTMLElement,
+  anchor: VirtualAnchor,
+  container: Element | null,
+): PlacementMetrics {
+  const frame = containingFrame(container);
   const relative = ({ left, top, width, height }: Box): Box => ({
     left: left - frame.left,
     top: top - frame.top,
@@ -137,7 +140,10 @@ function measure(panel: HTMLElement, anchor: VirtualAnchor): PlacementMetrics {
 
 function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place): void {
   const apply = () => {
-    const { left, top, bottom, height, maxHeight, shift, origin } = place(measure(panel, anchor));
+    const container = panel.offsetParent;
+    const { left, top, bottom, height, maxHeight, shift, origin } = place(
+      measure(panel, anchor, container),
+    );
     const px = (value: number | undefined) => (value === undefined ? "" : `${value}px`);
     panel.style.left = px(left);
     panel.style.top = px(top);
@@ -146,6 +152,7 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
     panel.style.maxHeight = px(maxHeight);
     panel.style.setProperty("--popover-shift", px(shift));
     panel.style.setProperty("--popover-origin", origin ?? "");
+    return container;
   };
 
   let raf = 0;
@@ -159,11 +166,11 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
     if ((e.target as Node).contains(anchor.element)) schedule();
   };
 
-  apply();
+  const container = apply();
 
   const resizes = new ResizeObserver(apply);
   resizes.observe(panel);
-  if (panel.offsetParent) resizes.observe(panel.offsetParent);
+  if (container) resizes.observe(container);
   const row = anchor.element.parentElement;
   const observeRow = () => {
     for (const el of row?.children ?? []) resizes.observe(el);
@@ -466,7 +473,7 @@ export function Popover<T>(props: PopoverProps<T>) {
     if (!el || !session.isOpen()) return;
     const anchor = toVirtualAnchor(local.anchor());
     if (anchor) bindPlacement(el, anchor, local.place);
-    void el.offsetHeight;
+    if (!canAnimate(panel())) void el.offsetHeight;
     setPlaced(true);
   });
 

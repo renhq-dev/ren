@@ -670,4 +670,63 @@ describe("Popover contract", () => {
     );
     expect([cm.open(), document.activeElement === cm.nextBtn]).toEqual([false, true]);
   });
+
+  it("reads offsetParent before writing placement styles, observes it, and skips post-placement offsetHeight reflow when WAAPI is available", () => {
+    const offsetHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    const observed: Element[] = [];
+    class SpyResizeObserver {
+      observe(target: Element) {
+        observed.push(target);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", SpyResizeObserver);
+
+    const runCase = (withWaapi: boolean) => {
+      observed.length = 0;
+      const offsetParentReads: boolean[] = [];
+      const offsetHeightReads: boolean[] = [];
+      Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+        configurable: true,
+        get(this: HTMLElement) {
+          if (this.hasAttribute("data-popover")) {
+            offsetParentReads.push(this.style.left !== "");
+          }
+          return this.isConnected ? this.parentElement : null;
+        },
+      });
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+        configurable: true,
+        get(this: HTMLElement) {
+          if (this.hasAttribute("data-popover")) {
+            offsetHeightReads.push(this.style.left !== "");
+          }
+          return 40;
+        },
+      });
+
+      const waapi = withWaapi ? mockAnimate() : null;
+      try {
+        const m = mount();
+        m.setOpen(true);
+        const pop = document.querySelector<HTMLElement>("[data-popover]")!;
+        expect(offsetParentReads).toEqual([false]);
+        expect(observed).toContain(pop);
+        expect(observed).toContain(document.body);
+        expect(offsetHeightReads).toEqual(withWaapi ? [false] : [false, true]);
+      } finally {
+        waapi?.restore();
+        dispose?.();
+        dispose = null;
+        document.body.replaceChildren();
+        if (offsetHeightDesc) {
+          Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeightDesc);
+        }
+      }
+    };
+
+    runCase(true);
+    runCase(false);
+  });
 });

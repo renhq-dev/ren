@@ -171,14 +171,11 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   let closeEl: HTMLButtonElement | undefined;
   let tabsEl: HTMLDivElement | undefined;
   let scrollEl: HTMLDivElement | undefined;
-  let scrolled = false;
   let hoverGlide: HoverGlideHandle | undefined;
   let lastPointerPos: { x: number; y: number } | null = null;
 
   const resetScrollTop = () => {
-    if (!scrollEl || !scrolled) return;
-    scrolled = false;
-    scrollEl.scrollTop = 0;
+    if (scrollEl) scrollEl.scrollTop = 0;
   };
 
   createEffect(() => {
@@ -230,10 +227,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     if (next < 0) return;
     setActiveKey(list[next].key);
     if (next === 0) resetScrollTop();
-    else {
-      scrolled = true;
-      document.getElementById(optionId(list[next].key))?.scrollIntoView({ block: "nearest" });
-    }
+    else document.getElementById(optionId(list[next].key))?.scrollIntoView({ block: "nearest" });
   };
 
   const closeManual = () => {
@@ -284,7 +278,8 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
           lastPointerPos = null;
           setTab("active");
           setHistoryVisited(false);
-          search("");
+          setQuery("");
+          setActiveKey(results()[0]?.key ?? null);
         });
       },
     ),
@@ -296,7 +291,8 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     batch(() => {
       setTab(next);
       if (next !== "active") setHistoryVisited(true);
-      search("");
+      setQuery("");
+      setActiveKey(results()[0]?.key ?? null);
     });
     if (!tabsEl?.contains(document.activeElement) && !(props.isMobile && isCoarsePointer())) {
       inputEl?.focus({ preventScroll: true });
@@ -332,13 +328,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
       const delta = e.key === "ArrowDown" ? 1 : -1;
       if (tab() === "active") moveActive(delta);
-      else {
-        const nav = historyNav();
-        if (nav) {
-          scrolled = true;
-          nav.move(delta);
-        }
-      }
+      else historyNav()?.move(delta);
     } else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       if (!isActionLocked()) activateOnEnter(e, activate);
@@ -513,17 +503,8 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       <div
         ref={(el) => {
           scrollEl = el;
-          scrolled = false;
-          const onScroll = () => {
-            scrolled = el.scrollTop > 0;
-          };
-          el.addEventListener("scroll", onScroll, { passive: true });
           onCleanup(() => {
-            el.removeEventListener("scroll", onScroll);
-            if (scrollEl === el) {
-              scrollEl = undefined;
-              scrolled = false;
-            }
+            if (scrollEl === el) scrollEl = undefined;
           });
           attachScrollFade(el);
           hoverGlide = attachHoverGlide(el, {

@@ -145,7 +145,6 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
       if (step?.invalidate) for (const list of listsFor(nextTab)) list.invalidate();
     });
     if (!step) return;
-    props.scrollToTop();
     setActiveKey(null);
     window.clearTimeout(searchTimer);
     if (step.search === "now") runSearch();

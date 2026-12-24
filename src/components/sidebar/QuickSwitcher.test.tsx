@@ -409,7 +409,7 @@ describe("QuickSwitcher search", () => {
     expect(option()!.getAttribute("aria-busy")).toBeNull();
   });
 
-  it("resets scrollTop to 0 before DOM mutation when filtering from a scrolled position and skips scrollTop writes when already at top", async () => {
+  it("resets scrollTop to 0 before DOM mutation when filtering across Active and Archived tabs", async () => {
     Element.prototype.scrollIntoView = vi.fn();
     const client = {
       fetchAgentHistory: async () => ({
@@ -474,8 +474,7 @@ describe("QuickSwitcher search", () => {
       },
     });
 
-    scrollEl.scrollTop = 180;
-    scrollEl.dispatchEvent(new Event("scroll"));
+    scrollPos = 180;
     writes.length = 0;
 
     type("gamma");
@@ -483,13 +482,6 @@ describe("QuickSwitcher search", () => {
     expect(optionCount()).toBe(1);
     expect(activeText()).toContain("Gamma");
     expect(writes).toEqual([{ value: 0, optionsAtWrite: 4, clearShownAtWrite: false }]);
-
-    writes.length = 0;
-    type("gamm");
-    type("gam");
-    type("ga");
-    expect(writes).toEqual([]);
-    expect(activeText()).toContain("Gamma");
 
     type("");
     expect(optionCount()).toBe(4);
@@ -511,8 +503,7 @@ describe("QuickSwitcher search", () => {
     archivedTab.click();
     await vi.waitFor(() => expect(document.body.textContent).toContain("No archived threads"));
 
-    scrollEl.scrollTop = 140;
-    scrollEl.dispatchEvent(new Event("scroll"));
+    scrollPos = 140;
     writes.length = 0;
 
     type("old");
