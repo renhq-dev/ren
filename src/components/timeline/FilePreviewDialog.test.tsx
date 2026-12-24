@@ -675,8 +675,10 @@ describe("FilePreviewDialog markdown preview", () => {
     );
     const preview = document.querySelector<HTMLElement>('[aria-label="ARCHITECTURE.md preview"]')!;
     const processesHeading = preview.querySelector<HTMLElement>('[data-md-heading="processes"]')!;
-    Object.defineProperty(processesHeading, "offsetTop", { value: 420, configurable: true });
-    Object.defineProperty(processesHeading, "offsetParent", { value: preview, configurable: true });
+    vi.spyOn(preview, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 800, 600));
+    vi.spyOn(processesHeading, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 520, 640, 28),
+    );
 
     const anchorLink = preview.querySelector<HTMLAnchorElement>('a[href="#processes"]')!;
     anchorLink.click();
@@ -772,5 +774,89 @@ describe("FilePreviewDialog markdown preview", () => {
       expect.any(Number),
       expect.any(Number),
     );
+  });
+
+  it("opens lightbox for linked images and never reads stale images under the destination directory on drill-in", async () => {
+    const createObjectURL = vi.fn(() => "blob:linked-one");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
+    const readFile = vi.fn(async (cwd: string, name: string) => {
+      if (cwd === "/home/dev/a" && name === "README.md") {
+        const text = "# Root\n\n[![one](one.png)](sub/other.md)\n\n[more](sub/other.md)\n";
+        return {
+          kind: "text" as const,
+          bytes: new TextEncoder().encode(text),
+          mime: "text/markdown",
+          size: text.length,
+        };
+      }
+      if (cwd === "/home/dev/a" && name === "one.png") {
+        return {
+          kind: "image" as const,
+          bytes: new Uint8Array([137, 80, 78, 71]),
+          mime: "image/png",
+          size: 4,
+        };
+      }
+      if (cwd === "/home/dev/a/sub" && name === "other.md") {
+        const text = "# Other\n\nPlain body.\n";
+        return {
+          kind: "text" as const,
+          bytes: new TextEncoder().encode(text),
+          mime: "text/markdown",
+          size: text.length,
+        };
+      }
+      throw new Error(`Unexpected read: ${cwd}/${name}`);
+    });
+    const onOpenLightbox = vi.fn();
+
+    dispose = render(
+      () => (
+        <FilePreviewDialog
+          target={{
+            path: "/home/dev/a/README.md",
+            line: null,
+            endLine: null,
+            hostId: "srv_gpu",
+            local: false,
+          }}
+          isMobile={false}
+          readFile={readFile as unknown as DialogProps["readFile"]}
+          listDirectory={null}
+          connected
+          onOpenLightbox={onOpenLightbox}
+          onClose={() => {}}
+        />
+      ),
+      host,
+    );
+
+    try {
+      await vi.waitFor(() =>
+        expect(
+          document.querySelector('[aria-label="README.md preview"] img[src="blob:linked-one"]'),
+        ).not.toBeNull(),
+      );
+      const linkedImg = document.querySelector<HTMLImageElement>(
+        '[aria-label="README.md preview"] img[src="blob:linked-one"]',
+      )!;
+      linkedImg.click();
+      expect(onOpenLightbox).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('[aria-label="README.md preview"]')).not.toBeNull();
+
+      const moreLink = document.querySelector<HTMLButtonElement>(
+        'button.ren-file-link[data-file-path="/home/dev/a/sub/other.md"]',
+      )!;
+      moreLink.click();
+      await vi.waitFor(() =>
+        expect(document.querySelector('[aria-label="other.md preview"]')).not.toBeNull(),
+      );
+      const requested = readFile.mock.calls.map(([cwd, name]) => `${cwd}/${name}`);
+      expect(requested).not.toContain("/home/dev/a/sub/one.png");
+    } finally {
+      forgetPreview(previewCacheKey("/home/dev/a/README.md", "srv_gpu"));
+      forgetPreview(previewCacheKey("/home/dev/a/sub/other.md", "srv_gpu"));
+    }
   });
 });

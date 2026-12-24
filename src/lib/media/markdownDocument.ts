@@ -1,12 +1,18 @@
-import { Marked, Renderer, type Token, type Tokens, type TokensList } from "marked";
-import { fileBaseName, fileDirName, isAbsoluteFsPath, isVideoPath, parseFileHref } from "../links";
+import DOMPurify, { type DOMPurify as DOMPurifyInstance } from "dompurify";
+import { Lexer, Marked, Renderer, type Token, type Tokens, type TokensList } from "marked";
+import {
+  fileBaseName,
+  fileDirName,
+  formatLineRange,
+  isAbsoluteFsPath,
+  isVideoPath,
+  parseFileHref,
+} from "../links";
 import {
   escapeAttr,
   hasHtmlToken,
   renderFileLink,
   renderListItem,
-  sanitizeHtml,
-  sanitizeHtmlBlocks,
   type DocumentFileLink,
 } from "../timeline/markdown";
 import { parseMessageSegments } from "../timeline/segments";
@@ -53,7 +59,8 @@ export interface RenderMarkdownDocumentOptions {
 }
 
 const MARKDOWN_FILE_RE = /[^/]\.(?:md|markdown)$/i;
-const FRONTMATTER_KEY_RE = /^([A-Za-z0-9_.-]+)[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/;
+const FRONTMATTER_KEY_RE =
+  /^(?:([A-Za-z0-9_.-]+)|"([^"\n]+)"|'([^'\n]+)')[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/;
 const BLOCK_SCALAR_RE = /^[|>][+-]?\d*$/;
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 const EXTERNAL_HREF_RE = /^(?:https?:\/\/|mailto:)/i;
@@ -62,6 +69,45 @@ const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Z
 const FILE_LINE_SUFFIX_RE = /^([^/:]+\.[^/:]+):(\d+)(?:-(\d+)|:\d+)?$/;
 const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+)|:\d+)?$/;
 const LINE_FRAGMENT_RE = /^L(\d+)(?:-L?(\d+))?$/i;
+const HTML_ENTITY_RE = /&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi;
+
+const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+const DOCUMENT_SANITIZE_CONFIG = {
+  ADD_ATTR: ["target", "rel", "decoding"],
+  FORBID_TAGS: [
+    "video",
+    "audio",
+    "source",
+    "picture",
+    "iframe",
+    "object",
+    "embed",
+    "form",
+    "svg",
+    "math",
+  ],
+  FORBID_ATTR: ["data-word", "srcset", "poster", "id"],
+  RETURN_DOM_FRAGMENT: true as const,
+};
+
+let documentPurify: { window: unknown; instance: DOMPurifyInstance } | null = null;
+
+function getDocumentPurify(): DOMPurifyInstance | null {
+  if (typeof window === "undefined") return null;
+  if (documentPurify?.window === window) return documentPurify.instance;
+  const instance = DOMPurify(window);
+  if (!instance.isSupported) return null;
+  documentPurify = { window, instance };
+  return instance;
+}
 
 function safeDecode(value: string): string {
   try {
@@ -69,6 +115,31 @@ function safeDecode(value: string): string {
   } catch {
     return value;
   }
+}
+
+function decodeHtmlEntities(value: string): string {
+  return value.replace(
+    HTML_ENTITY_RE,
+    (match, hex: string | undefined, dec: string | undefined, named: string | undefined) => {
+      if (hex) {
+        const code = Number.parseInt(hex, 16);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : match;
+      }
+      if (dec) {
+        const code = Number.parseInt(dec, 10);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : match;
+      }
+      if (named) {
+        const mapped = NAMED_HTML_ENTITIES[named.toLowerCase()];
+        if (mapped !== undefined) return mapped;
+      }
+      return match;
+    },
+  );
 }
 
 export function isMarkdownFilePath(filePath: string): boolean {
@@ -88,6 +159,31 @@ function documentHostMode(target: Pick<FilePreviewTarget, "local" | "hostId">): 
   if (target.local) return "local";
   if (target.hostId) return "remote";
   return "unresolved";
+}
+
+function updateYamlFlowDepth(line: string, depth: number): number {
+  let next = depth;
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (quote === '"' && ch === "\\" && i + 1 < line.length) {
+        i++;
+        continue;
+      }
+      if (quote === "'" && ch === "'" && line[i + 1] === "'") {
+        i++;
+        continue;
+      }
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "#" && (i === 0 || line[i - 1] === " " || line[i - 1] === "\t")) break;
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "[" || ch === "{") next++;
+    else if (ch === "]" || ch === "}") next = Math.max(0, next - 1);
+  }
+  return next;
 }
 
 function unquoteYamlScalar(raw: string): string {
@@ -199,7 +295,7 @@ export function extractFrontmatter(source: string): ExtractedMarkdown {
   );
   const lines = normalized.split("\n");
   if (!/^---[ \t]*$/.test(lines[0] ?? "")) {
-    return { entries: [], hasFrontmatter: false, body: source };
+    return { entries: [], hasFrontmatter: false, body: normalized };
   }
   let closeIndex = -1;
   for (let i = 1; i < lines.length; i++) {
@@ -209,7 +305,7 @@ export function extractFrontmatter(source: string): ExtractedMarkdown {
     }
   }
   if (closeIndex === -1) {
-    return { entries: [], hasFrontmatter: false, body: source };
+    return { entries: [], hasFrontmatter: false, body: normalized };
   }
 
   const blockLines = lines.slice(1, closeIndex);
@@ -218,25 +314,34 @@ export function extractFrontmatter(source: string): ExtractedMarkdown {
 
   if (hasNonBlank) {
     let seenKey = false;
+    let flowDepth = 0;
     for (const line of blockLines) {
+      if (flowDepth > 0) {
+        flowDepth = updateYamlFlowDepth(line, flowDepth);
+        continue;
+      }
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
       if (/^[ \t]+/.test(line) || /^-[ \t]+/.test(line)) {
-        if (!seenKey) return { entries: [], hasFrontmatter: false, body: source };
+        if (!seenKey) return { entries: [], hasFrontmatter: false, body: normalized };
+        flowDepth = updateYamlFlowDepth(line, flowDepth);
         continue;
       }
       const match = FRONTMATTER_KEY_RE.exec(line);
       if (!match) {
-        return { entries: [], hasFrontmatter: false, body: source };
+        return { entries: [], hasFrontmatter: false, body: normalized };
       }
       seenKey = true;
-      const key = match[1];
-      const rawValue = match[2] ?? "";
-      const value = parseFrontmatterValue(rawValue);
-      if (value) entries.push({ key, value });
+      const key = match[1] ?? match[2] ?? match[3];
+      const rawValue = match[4] ?? "";
+      flowDepth = updateYamlFlowDepth(rawValue, 0);
+      if (flowDepth === 0) {
+        const value = parseFrontmatterValue(rawValue);
+        if (value) entries.push({ key, value });
+      }
     }
-    if (!seenKey) {
-      return { entries: [], hasFrontmatter: false, body: source };
+    if (!seenKey || flowDepth !== 0) {
+      return { entries: [], hasFrontmatter: false, body: normalized };
     }
   }
 
@@ -418,9 +523,11 @@ function plainTokenText(tokens: readonly Token[]): string {
     if ("tokens" in token && Array.isArray(token.tokens)) {
       out += plainTokenText(token.tokens);
     } else if (token.type === "image") {
-      out += (token as Tokens.Image).text ?? "";
+      out += decodeHtmlEntities((token as Tokens.Image).text ?? "");
+    } else if (token.type === "codespan") {
+      out += (token as Tokens.Codespan).text;
     } else if (token.type !== "html" && "text" in token && typeof token.text === "string") {
-      out += token.text;
+      out += decodeHtmlEntities(token.text);
     }
   }
   return out;
@@ -520,18 +627,136 @@ function encodeFilePathUri(filePath: string): string {
     .join("/");
 }
 
-function renderDocumentMarkdownBlocks(markdown: string, ctx: ActiveDocumentContext): string[] {
+function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext): void {
+  const doc = root.ownerDocument ?? document;
+
+  for (const img of Array.from(root.querySelectorAll("img"))) {
+    img.removeAttribute("srcset");
+    if (img.hasAttribute("data-remote-image-path")) {
+      const rawRemote = img.getAttribute("data-remote-image-path") ?? "";
+      if (ctx.hostMode !== "remote") {
+        img.removeAttribute("data-remote-image-path");
+      } else {
+        const resolvedRemote = resolveDocumentImage(rawRemote, ctx.baseDir, "remote");
+        if (resolvedRemote.kind === "remote") {
+          img.setAttribute("data-remote-image-path", resolvedRemote.path);
+          img.removeAttribute("src");
+        } else {
+          img.removeAttribute("data-remote-image-path");
+        }
+      }
+    }
+    if (img.hasAttribute("src")) {
+      const resolved = resolveDocumentImage(
+        img.getAttribute("src") ?? "",
+        ctx.baseDir,
+        ctx.hostMode,
+      );
+      if (resolved.kind === "local" || resolved.kind === "external") {
+        img.setAttribute("src", resolved.src);
+        img.removeAttribute("data-remote-image-path");
+      } else if (resolved.kind === "remote") {
+        img.removeAttribute("src");
+        img.setAttribute("data-remote-image-path", resolved.path);
+      } else {
+        img.removeAttribute("src");
+        img.removeAttribute("data-remote-image-path");
+      }
+    }
+    img.setAttribute("decoding", "async");
+  }
+
+  for (const anchor of Array.from(root.querySelectorAll("a[href]"))) {
+    const resolved = resolveDocumentLink(anchor.getAttribute("href") ?? "", ctx.baseDir);
+    if (!resolved) {
+      anchor.removeAttribute("href");
+      anchor.removeAttribute("target");
+      anchor.removeAttribute("rel");
+      continue;
+    }
+    if (resolved.kind === "anchor") {
+      anchor.setAttribute("href", resolved.href);
+      anchor.removeAttribute("target");
+      anchor.removeAttribute("rel");
+      continue;
+    }
+    if (resolved.kind === "external") {
+      anchor.setAttribute("href", resolved.href);
+      if (/^https?:\/\//i.test(resolved.href)) {
+        anchor.setAttribute("target", "_blank");
+        anchor.setAttribute("rel", "noopener noreferrer");
+      }
+      continue;
+    }
+    const { link } = resolved;
+    const button = doc.createElement("button");
+    button.setAttribute("type", "button");
+    button.setAttribute("class", "ren-file-link");
+    button.setAttribute("data-file-path", link.path);
+    if (link.line) button.setAttribute("data-file-line", String(link.line));
+    if (link.endLine) button.setAttribute("data-file-line-end", String(link.endLine));
+    const fragment = !link.line && link.fragment ? link.fragment : null;
+    if (fragment) button.setAttribute("data-file-fragment", fragment);
+    const range = formatLineRange(link);
+    const description = range
+      ? `${link.path}:${range}`
+      : fragment
+        ? `${link.path}#${fragment}`
+        : link.path;
+    button.setAttribute("aria-description", description);
+    while (anchor.firstChild) button.append(anchor.firstChild);
+    anchor.replaceWith(button);
+  }
+}
+
+function sanitizeDocumentHtml(rawHtml: string, ctx: ActiveDocumentContext): string {
+  const purify = getDocumentPurify();
+  if (!purify) return rawHtml;
+  const fragment = purify.sanitize(rawHtml, DOCUMENT_SANITIZE_CONFIG);
+  if (!fragment) return "";
+  enforceDocumentHostPolicy(fragment, ctx);
+  const host = fragment.ownerDocument.createElement("div");
+  host.append(fragment);
+  return host.innerHTML;
+}
+
+function sanitizeDocumentBlocks(
+  rawBlocks: readonly string[],
+  ctx: ActiveDocumentContext,
+): string[] {
+  const purify = rawBlocks.length > 1 ? getDocumentPurify() : null;
+  if (purify) {
+    const wrapped = rawBlocks.map((html) => `<div>${html}</div>`).join("");
+    const fragment = purify.sanitize(wrapped, DOCUMENT_SANITIZE_CONFIG);
+    if (fragment && fragment.children.length === rawBlocks.length) {
+      enforceDocumentHostPolicy(fragment, ctx);
+      return Array.from(fragment.children, (el) => el.innerHTML);
+    }
+  }
+  return rawBlocks.map((html) => sanitizeDocumentHtml(html, ctx));
+}
+
+function lexWithLinks(markdown: string, docLinks: TokensList["links"]): TokensList {
+  const lexer = new Lexer(documentMarked.defaults);
+  lexer.tokens.links = { ...docLinks };
+  return lexer.lex(markdown);
+}
+
+function renderDocumentMarkdownBlocks(
+  markdown: string,
+  docLinks: TokensList["links"],
+  ctx: ActiveDocumentContext,
+): string[] {
   return withDocumentContext(ctx, () => {
-    const tokens: TokensList = documentMarked.lexer(markdown);
+    const tokens = lexWithLinks(markdown, docLinks);
     const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
     if (meaningful.length === 0) return [];
-    if (meaningful.length === 1) {
-      return [sanitizeHtml(documentMarked.parse(markdown, { async: false }))];
-    }
     const raw = meaningful.map((tok) =>
       documentMarked.parser(Object.assign([tok], { links: tokens.links })),
     );
-    return hasHtmlToken(meaningful) ? raw.map(sanitizeHtml) : sanitizeHtmlBlocks(raw);
+    return hasHtmlToken(meaningful)
+      ? raw.map((html) => sanitizeDocumentHtml(html, ctx))
+      : sanitizeDocumentBlocks(raw, ctx);
   });
 }
 
@@ -590,14 +815,17 @@ export function renderMarkdownDocument(
     hostMode: documentHostMode(options),
     slugCounts: new Map(),
   };
-  const segments: DocumentSegment[] = segmentMarkdownDocument(extracted.body).map((seg) =>
-    seg.kind === "code"
-      ? seg
-      : {
-          kind: "markdown",
-          key: seg.key,
-          blocks: renderDocumentMarkdownBlocks(seg.text, ctx),
-        },
-  );
+  const docLinks = documentMarked.lexer(extracted.body).links;
+  const segments: DocumentSegment[] = [];
+  for (const seg of segmentMarkdownDocument(extracted.body)) {
+    if (seg.kind === "code") {
+      segments.push(seg);
+      continue;
+    }
+    const blocks = renderDocumentMarkdownBlocks(seg.text, docLinks, ctx);
+    if (blocks.length > 0) {
+      segments.push({ kind: "markdown", key: seg.key, blocks });
+    }
+  }
   return { frontmatter: extracted.entries, segments };
 }

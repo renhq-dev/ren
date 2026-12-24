@@ -107,6 +107,14 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
     const target = e.target as HTMLElement | null;
     if (!target) return;
 
+    const img = target.closest<HTMLImageElement>("img");
+    if (img?.src) {
+      e.preventDefault();
+      e.stopPropagation();
+      props.onOpenLightbox(collectLightboxGallery(img));
+      return;
+    }
+
     const chip = target.closest<HTMLElement>("[data-file-path]");
     const filePath = chip?.dataset.filePath;
     if (filePath) {
@@ -145,14 +153,6 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
         e.stopPropagation();
         openExternalUrl(href);
       }
-      return;
-    }
-
-    const img = target.closest<HTMLImageElement>("img");
-    if (img?.src) {
-      e.preventDefault();
-      e.stopPropagation();
-      props.onOpenLightbox(collectLightboxGallery(img));
     }
   };
 

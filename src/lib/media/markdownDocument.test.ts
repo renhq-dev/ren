@@ -116,6 +116,26 @@ describe("extractFrontmatter", () => {
       hasFrontmatter: true,
       body: "# Body",
     });
+
+    const quotedAndMultiline = [
+      "---",
+      "title: Hello",
+      '"authors": [one, two]',
+      "tags: [",
+      "  alpha,",
+      "  beta",
+      "]",
+      "---",
+      "# Body",
+    ].join("\n");
+    expect(extractFrontmatter(quotedAndMultiline)).toEqual({
+      entries: [
+        { key: "title", value: "Hello" },
+        { key: "authors", value: "one · two" },
+      ],
+      hasFrontmatter: true,
+      body: "# Body",
+    });
   });
 
   it("leaves non-frontmatter horizontal rules untouched", () => {
@@ -285,12 +305,91 @@ describe("renderMarkdownDocument", () => {
     expect(secondHtml).toContain('<h2 data-md-heading="usage-2">Usage</h2>');
   });
 
-  it("handles slugifyHeading and nextHeadingSlug collisions deterministically", () => {
+  it("handles slugifyHeading, heading entities, and nextHeadingSlug collisions deterministically", () => {
     const counts = new Map<string, number>();
     expect(slugifyHeading("Hosts and `data-host-id`")).toBe("hosts-and-data-host-id");
     expect(nextHeadingSlug("Foo", counts)).toBe("foo");
     expect(nextHeadingSlug("Foo 1", counts)).toBe("foo-1");
     expect(nextHeadingSlug("Foo", counts)).toBe("foo-2");
+
+    const entityDoc = renderMarkdownDocument("# Rock &amp; Roll and `&amp;`", {
+      filePath: "/Users/me/ren/README.md",
+      local: true,
+      hostId: null,
+    });
+    const entityHtml =
+      entityDoc.segments[0]?.kind === "markdown" ? entityDoc.segments[0].blocks.join("\n") : "";
+    expect(entityHtml).toContain('data-md-heading="rock--roll-and-amp"');
+  });
+
+  it("splits CRLF code fences without frontmatter and resolves reference links across code fences", () => {
+    const crlfDoc = renderMarkdownDocument("# Demo\r\n\r\n```ts\r\nconst x = 1;\r\n```\r\n", {
+      filePath: "/Users/me/ren/README.md",
+      local: true,
+      hostId: null,
+    });
+    expect(crlfDoc.segments.map((s) => s.kind)).toEqual(["markdown", "code"]);
+
+    const refDoc = renderMarkdownDocument(
+      [
+        "[Read this][guide] and ![Shot][img]",
+        "",
+        "```ts",
+        "const x = 1;",
+        "```",
+        "",
+        "[guide]: ./guide.md",
+        "[img]: ./shot.png",
+      ].join("\n"),
+      { filePath: "/Users/me/ren/docs/README.md", local: true, hostId: null },
+    );
+    expect(refDoc.segments.map((s) => s.kind)).toEqual(["markdown", "code"]);
+    const firstHtml =
+      refDoc.segments[0]?.kind === "markdown" ? refDoc.segments[0].blocks.join("\n") : "";
+    expect(firstHtml).toContain('data-file-path="/Users/me/ren/docs/guide.md"');
+    expect(firstHtml).toContain('src="/local-image?path=%2FUsers%2Fme%2Fren%2Fdocs%2Fshot.png"');
+  });
+
+  it("enforces host policy on raw HTML images, srcset, media tags, links, and ids", () => {
+    const rawHtml = [
+      '<img src="/local-image?path=%2Ftmp%2Fsecret.png" srcset="/local-image?path=%2Ftmp%2Fa.png 2x">',
+      "",
+      '<img src="./diagram.png" width="120">',
+      "",
+      '<picture><source srcset="/local-image?path=%2Ftmp%2Fb.png"><img src="./pic.png"></picture>',
+      "",
+      '<video src="/local-video?path=%2Ftmp%2Fclip.mp4" poster="/local-image?path=%2Ftmp%2Fp.png"></video>',
+      "",
+      '<a href="/local-visual?path=%2Ftmp%2Fv.html">route</a> <a href="./sibling.md">sibling</a> <div id="root">safe</div>',
+    ].join("\n");
+
+    const remoteDoc = renderMarkdownDocument(rawHtml, {
+      filePath: "/home/dev/docs/README.md",
+      local: false,
+      hostId: "srv_gpu",
+    });
+    const remoteHtml =
+      remoteDoc.segments[0]?.kind === "markdown" ? remoteDoc.segments[0].blocks.join("\n") : "";
+    expect(remoteHtml).not.toContain("/local-image");
+    expect(remoteHtml).not.toContain("/local-video");
+    expect(remoteHtml).not.toContain("/local-visual");
+    expect(remoteHtml).not.toContain("srcset");
+    expect(remoteHtml).not.toContain("<video");
+    expect(remoteHtml).not.toContain("<source");
+    expect(remoteHtml).not.toContain('id="root"');
+    expect(remoteHtml).toContain('data-remote-image-path="/home/dev/docs/diagram.png"');
+    expect(remoteHtml).toContain('width="120"');
+    expect(remoteHtml).toContain('data-file-path="/home/dev/docs/sibling.md"');
+
+    const localDoc = renderMarkdownDocument('<img src="./diagram.png" width="120">', {
+      filePath: "/Users/me/docs/README.md",
+      local: true,
+      hostId: null,
+    });
+    const localHtml =
+      localDoc.segments[0]?.kind === "markdown" ? localDoc.segments[0].blocks.join("\n") : "";
+    expect(localHtml).toContain('src="/local-image?path=%2FUsers%2Fme%2Fdocs%2Fdiagram.png"');
+    expect(localHtml).toContain('width="120"');
   });
 
   it("renders standalone and inline images host-safely and strips XSS payloads via DOMPurify", () => {

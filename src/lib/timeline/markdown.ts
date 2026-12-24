@@ -204,7 +204,7 @@ function getMarkdownPurify(): MarkdownPurify | null {
   return markdownPurify;
 }
 
-export function sanitizeHtml(rawHtml: string): string {
+function sanitizeHtml(rawHtml: string): string {
   const purify = getMarkdownPurify();
   if (!purify) {
     return rawHtml;
@@ -212,7 +212,7 @@ export function sanitizeHtml(rawHtml: string): string {
   return purify.single.sanitize(rawHtml);
 }
 
-export function sanitizeHtmlBlocks(rawBlocks: readonly string[]): string[] {
+function sanitizeHtmlBlocks(rawBlocks: readonly string[]): string[] {
   const purify = rawBlocks.length > 1 ? getMarkdownPurify() : null;
   if (purify) {
     const wrapped = rawBlocks.map((html) => `<div>${html}</div>`).join("");

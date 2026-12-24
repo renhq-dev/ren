@@ -72,14 +72,14 @@ import styles from "./FilePreviewView.module.css";
 import { errorText } from "../../lib/errorText";
 
 type Loaded =
-  | { kind: "text"; text: string; size: number }
-  | { kind: "binary"; mime: string; size: number }
-  | { kind: "directory"; path: string; entries: readonly DirectoryEntry[] };
+  | { kind: "text"; cacheKey: string; text: string; size: number }
+  | { kind: "binary"; cacheKey: string; mime: string; size: number }
+  | { kind: "directory"; cacheKey: string; path: string; entries: readonly DirectoryEntry[] };
 
 type LoadState =
   | { status: "loading" }
-  | { status: "ready"; file: Loaded }
-  | { status: "failed"; reason: PreviewFailure; message: string };
+  | { status: "ready"; cacheKey: string; file: Loaded }
+  | { status: "failed"; cacheKey: string; reason: PreviewFailure; message: string };
 
 const CODE_PADDING_TOP_PX = 10;
 const LINE_NUMBER_FORMAT = new Intl.NumberFormat("en-US");
@@ -360,19 +360,33 @@ function VideoView(props: { path: string }) {
 export default function FilePreviewView(props: FilePreviewViewProps) {
   const listings = new Map<string, { entries: readonly DirectoryEntry[]; scrollTop: number }>();
   const listsDirectory = () => props.target.kind === "directory";
+  const currentCacheKey = createMemo(() => previewCacheKey(props.target.path, props.target.hostId));
   const cachedState = (): LoadState | null => {
     const { path, hostId } = props.target;
     const key = previewCacheKey(path, hostId);
     if (listsDirectory()) {
       const listing = listings.get(key);
       return listing
-        ? { status: "ready", file: { kind: "directory", path, entries: listing.entries } }
+        ? {
+            status: "ready",
+            cacheKey: key,
+            file: { kind: "directory", cacheKey: key, path, entries: listing.entries },
+          }
         : null;
     }
     const hit = readCachedPreview(key);
-    return hit ? { status: "ready", file: { kind: "text", ...hit } } : null;
+    return hit
+      ? { status: "ready", cacheKey: key, file: { kind: "text", cacheKey: key, ...hit } }
+      : null;
   };
   const [state, setState] = createSignal<LoadState>(untrack(cachedState) ?? { status: "loading" });
+  const effectiveState = createMemo<LoadState>(() => {
+    const current = state();
+    if (current.status !== "loading" && current.cacheKey !== currentCacheKey()) {
+      return cachedState() ?? { status: "loading" };
+    }
+    return current;
+  });
   const [cameFrom, setCameFrom] = createSignal<string | null>(null);
   const [reveal, setReveal] = createSignal(false);
   let token = 0;
@@ -384,7 +398,11 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
 
   const shownText = () => {
     const current = state();
-    return current.status === "ready" && current.file.kind === "text" ? current.file : null;
+    return current.status === "ready" &&
+      current.file.kind === "text" &&
+      current.file.cacheKey === currentCacheKey()
+      ? current.file
+      : null;
   };
 
   const load = async (refresh = false) => {
@@ -400,6 +418,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
       else
         setState({
           status: "failed",
+          cacheKey,
           reason: "error",
           message: props.target.hostId ? "Host is offline." : "Not connected.",
         });
@@ -435,7 +454,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
           scrollTop: listings.get(cacheKey)?.scrollTop ?? 0,
         });
         setReveal(state().status === "loading");
-        setState({ status: "ready", file: result });
+        setState({ status: "ready", cacheKey, file: { ...result, cacheKey } });
         return;
       }
       const waitForGrammar =
@@ -455,11 +474,19 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
         cachePreview(cacheKey, { text, size: result.size });
         const shown = shownText();
         if (shown?.text === text && shown.size === result.size) return;
-        setState({ status: "ready", file: { kind: "text", text, size: result.size } });
+        setState({
+          status: "ready",
+          cacheKey,
+          file: { kind: "text", cacheKey, text, size: result.size },
+        });
         return;
       }
       forgetPreview(cacheKey);
-      setState({ status: "ready", file: { kind: "binary", mime: result.mime, size: result.size } });
+      setState({
+        status: "ready",
+        cacheKey,
+        file: { kind: "binary", cacheKey, mime: result.mime, size: result.size },
+      });
     } catch (err) {
       if (current !== token) return;
       const reason = classifyReadError(err);
@@ -471,7 +498,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
         refreshPending = true;
         return;
       }
-      setState({ status: "failed", reason, message: errorText(err) });
+      setState({ status: "failed", cacheKey, reason, message: errorText(err) });
     }
   };
 
@@ -508,10 +535,10 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
     ),
   );
 
-  const ready = () => {
-    const current = state();
+  const ready = createMemo(() => {
+    const current = effectiveState();
     return current.status === "ready" ? current.file : null;
-  };
+  });
   const listing = createMemo(() => {
     const file = ready();
     return file?.kind === "directory" ? file : null;
@@ -546,7 +573,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
   };
   const failureCopy = () => (listsDirectory() ? DIRECTORY_FAILURE_COPY : FAILURE_COPY);
   const failure = () => {
-    const current = state();
+    const current = effectiveState();
     return current.status === "failed" ? current : null;
   };
 
@@ -630,7 +657,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
             </div>
           )}
         </Match>
-        <Match when={state().status === "loading"}>
+        <Match when={effectiveState().status === "loading"}>
           <LoadingPane label={listsDirectory() ? "Loading directory" : "Loading file"} />
         </Match>
       </Switch>
