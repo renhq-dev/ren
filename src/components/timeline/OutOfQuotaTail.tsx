@@ -141,8 +141,9 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
             onSaveKey={(apiKey) => activeStore()?.saveKey(apiKey) ?? Promise.resolve()}
             onContinue={continueOnKey}
             onWait={() => {
+              const turnKey = shown().turnKey;
               activeStore()?.dismissContinuation(threadId);
-              setWaited((prev) => new Set(prev).add(shown().turnKey));
+              setWaited((prev) => new Set(prev).add(turnKey));
             }}
           />
         )}

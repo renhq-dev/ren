@@ -1,4 +1,4 @@
-import { createMemo, createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -87,10 +87,10 @@ function mountAgy(
   const [threads, setThreads] = createSignal<readonly RenAgent[]>([options.thread ?? agent()]);
   const [items, setItems] = createSignal<readonly TimelineItem[]>([options.item ?? QUOTA_ERROR]);
   const setItem = (next: TimelineItem | null) => setItems(next ? [next] : []);
-  const timelineItems = createMemo(() => {
+  const timelineItems = () => {
     const current = threads().find((t) => t.id === "a");
     return insertApiKeyDividers(items(), apiKeySwitchItems(parseApiKeySpans(current?.labels)));
-  });
+  };
   const refreshThread = vi.fn(async (id: string) => void order.push(`refresh:${id}`));
   const sendText = vi.fn(async (id: string, text: string) => {
     order.push(`send:${id}:${text}`);
@@ -250,10 +250,10 @@ describe("out-of-quota tail (personal Claude)", () => {
     });
     const [threads, setThreads] = createSignal<readonly RenAgent[]>([thread]);
     const [items, setItems] = createSignal<readonly TimelineItem[]>(options.items ?? [claudeError]);
-    const timelineItems = createMemo(() => {
+    const timelineItems = () => {
       const current = threads().find((t) => t.id === "c1");
       return insertApiKeyDividers(items(), apiKeySwitchItems(parseApiKeySpans(current?.labels)));
-    });
+    };
     const sendText = vi.fn(async (id: string, text: string) => {
       order.push(`send:${id}:${text}`);
       setItems((prev) => [
@@ -481,5 +481,28 @@ describe("out-of-quota tail (personal Claude)", () => {
     await flush();
     expect(rejected.shown()).toBeNull();
     expect(rejected.order.slice(-2)).toEqual(["refresh:c1", "send:c1:continue"]);
+
+    const rejectedWait = mountClaude({
+      hasKey: true,
+      items: [spendLimitError, trailingCall1],
+    });
+    await flush();
+    rejectedWait.sendText.mockRejectedValueOnce(new Error("Send failed"));
+    rejectedWait.btn("Continue on API key")!.click();
+    await flush();
+    expect(rejectedWait.shown()).not.toBeNull();
+    const waitErrors: unknown[] = [];
+    const onWindowError = (event: ErrorEvent) => {
+      event.preventDefault();
+      waitErrors.push(event.error);
+    };
+    window.addEventListener("error", onWindowError);
+    try {
+      rejectedWait.btn("Wait")!.click();
+    } finally {
+      window.removeEventListener("error", onWindowError);
+    }
+    expect(waitErrors).toEqual([]);
+    expect(rejectedWait.shown()).toBeNull();
   });
 });
