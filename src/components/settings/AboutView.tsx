@@ -1,6 +1,7 @@
 import { createMemo, Match, Show, Switch } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import ChevronRight from "lucide-solid/icons/chevron-right";
+import ExternalLink from "lucide-solid/icons/external-link";
 import { openExternalUrl } from "../../lib/links";
 import {
   ACTION_PENDING_DELAY_MS,
@@ -153,12 +154,13 @@ export default function AboutView(props: AboutViewProps) {
                 </span>
               </div>
               <Button
-                variant="secondary"
+                variant="ghost"
                 size="sm"
-                class={parts.action}
+                class={`${parts.action} ${parts.toolButton}`}
                 onClick={() => openExternalUrl(PASEO_SOURCE_URL)}
               >
                 View source
+                <ExternalLink size={14} strokeWidth={1.85} aria-hidden="true" />
               </Button>
             </div>
           </div>

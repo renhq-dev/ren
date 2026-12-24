@@ -409,20 +409,20 @@ function HarnessDetail(props: HarnessDetailProps) {
                     </button>
                   )}
                 </Show>
-              </div>
-              <div class={styles.diagnostic}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  class={`${parts.toolButton} ${styles.diagnosticButton}`}
-                  disabled={copy.busy() || !props.connected}
-                  pending={copy.slow()}
-                  done={copy.done()}
-                  onClick={() => void copy.start()}
-                >
-                  <Copy size={14} strokeWidth={1.85} aria-hidden="true" />
-                  Copy diagnostic
-                </Button>
+                <div class={styles.diagnostic}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    class={`${parts.toolButton} ${styles.diagnosticButton}`}
+                    disabled={copy.busy() || !props.connected}
+                    pending={copy.slow()}
+                    done={copy.done()}
+                    onClick={() => void copy.start()}
+                  >
+                    <Copy size={14} strokeWidth={1.85} aria-hidden="true" />
+                    Copy diagnostic
+                  </Button>
+                </div>
               </div>
               <HarnessAccountsSection
                 harnessId={harnessId()}

@@ -350,7 +350,7 @@ export function ProfileList(props: ProfileListProps) {
                           <span class={`${list.title} ${styles.name}`}>{p().name}</span>
                           <AccountTag label={identity().accountTag} />
                           <Show when={p().systemPrompt}>
-                            <Pill size="sm" tone="accent">
+                            <Pill size="xs" tone="neutral">
                               Instructions
                             </Pill>
                           </Show>
@@ -435,7 +435,7 @@ export function ProfileList(props: ProfileListProps) {
                       <span class={`${list.title} ${styles.name}`}>{ghost().profile.name}</span>
                       <AccountTag label={ghost().identity.accountTag} />
                       <Show when={ghost().profile.systemPrompt}>
-                        <Pill size="sm" tone="accent">
+                        <Pill size="xs" tone="neutral">
                           Instructions
                         </Pill>
                       </Show>

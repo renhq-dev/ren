@@ -69,7 +69,7 @@ import { ErrorBanner, MessagePane, PaneAction } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
 import type { AdminSettingsProps, ProjectDefaults } from "./SettingsDialog";
-import { FactList, FactRow, HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
+import { HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import styles from "./ProjectsSettings.module.css";
 import { errorText } from "../../lib/errorText";
@@ -332,13 +332,9 @@ function ProjectEditor(props: ProjectEditorProps) {
     >
       <ErrorBanner class={parts.banner} message={error()} onDismiss={() => setError(null)} />
       <SettingsScroll class={parts.form}>
-        <div class={`${list.groupCard} ${parts.formCard}`} data-project-path>
-          <FactList>
-            <FactRow label="Path" mono>
-              {props.row.path}
-            </FactRow>
-          </FactList>
-        </div>
+        <p class={`${styles.editorPath} ${parts.mono}`} data-project-path data-selectable="true">
+          {props.row.path}
+        </p>
         <div class={props.row.isGit ? formControls.gridTwo : undefined}>
           <div class={formControls.field}>
             <label class={formControls.label} for={`project-name-${props.row.projectId}`}>

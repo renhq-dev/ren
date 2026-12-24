@@ -46,8 +46,8 @@ function PredictionsForm(props: PredictionsFormProps) {
 
   return (
     <SettingsScroll>
-      <div class={list.list}>
-        <div class={list.groupCard}>
+      <div class={parts.form}>
+        <div class={`${list.groupCard} ${parts.formCard}`}>
           <div class={list.row}>
             <div class={list.body}>
               <span class={list.title}>Suggest likely next replies</span>
@@ -67,8 +67,6 @@ function PredictionsForm(props: PredictionsFormProps) {
             />
           </div>
         </div>
-      </div>
-      <div class={parts.form}>
         <div class={form.field}>
           <label class={form.label} for="prompt-predictions-model">
             Model

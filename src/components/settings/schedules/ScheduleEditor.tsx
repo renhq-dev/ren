@@ -400,52 +400,53 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
               value={preset()}
               onChange={pickPreset}
             />
-            <div class={form.gridTwo}>
-              <div class={form.field}>
-                <label class={form.label} for={FIELD_IDS.expression}>
-                  Expression
-                </label>
-                <input
-                  ref={(el) => {
-                    expressionEl = el;
-                  }}
-                  id={FIELD_IDS.expression}
-                  class={`${form.input} ${parts.mono}`}
-                  type="text"
-                  inputmode="text"
-                  autocomplete="off"
-                  autocapitalize="off"
-                  spellcheck={false}
-                  placeholder="minute hour day month weekday"
-                  value={draft().expression}
-                  aria-invalid={invalid("expression")}
-                  aria-describedby={describedBy("expression")}
-                  onInput={(e) => {
-                    setCustomCadence(false);
-                    patch({ expression: e.currentTarget.value });
-                  }}
-                  onBlur={() => setExpressionTouched(true)}
-                />
-                {fieldError("expression")}
-              </div>
-              <div class={form.field}>
-                <label class={form.label} for={FIELD_IDS.timeZone}>
-                  Time zone
-                </label>
-                <Select
-                  id={FIELD_IDS.timeZone}
-                  value={draft().timeZone}
-                  options={timeZoneOptions()}
-                  searchable
-                  searchLabel="Search time zones"
-                  emptyLabel="No matching time zones"
-                  menuLabel="Time zone"
-                  invalid={invalid("timeZone") === "true"}
-                  aria-describedby={describedBy("timeZone")}
-                  onChange={(timeZone) => patch({ timeZone })}
-                />
-                {fieldError("timeZone")}
-              </div>
+          </div>
+
+          <div class={form.gridTwo}>
+            <div class={form.field}>
+              <label class={form.label} for={FIELD_IDS.expression}>
+                Expression
+              </label>
+              <input
+                ref={(el) => {
+                  expressionEl = el;
+                }}
+                id={FIELD_IDS.expression}
+                class={`${form.input} ${parts.mono}`}
+                type="text"
+                inputmode="text"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck={false}
+                placeholder="minute hour day month weekday"
+                value={draft().expression}
+                aria-invalid={invalid("expression")}
+                aria-describedby={describedBy("expression")}
+                onInput={(e) => {
+                  setCustomCadence(false);
+                  patch({ expression: e.currentTarget.value });
+                }}
+                onBlur={() => setExpressionTouched(true)}
+              />
+              {fieldError("expression")}
+            </div>
+            <div class={form.field}>
+              <label class={form.label} for={FIELD_IDS.timeZone}>
+                Time zone
+              </label>
+              <Select
+                id={FIELD_IDS.timeZone}
+                value={draft().timeZone}
+                options={timeZoneOptions()}
+                searchable
+                searchLabel="Search time zones"
+                emptyLabel="No matching time zones"
+                menuLabel="Time zone"
+                invalid={invalid("timeZone") === "true"}
+                aria-describedby={describedBy("timeZone")}
+                onChange={(timeZone) => patch({ timeZone })}
+              />
+              {fieldError("timeZone")}
             </div>
           </div>
 

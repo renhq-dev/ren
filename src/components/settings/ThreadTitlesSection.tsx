@@ -121,8 +121,8 @@ function TitlesForm(props: TitlesFormProps) {
 
   return (
     <SettingsScroll>
-      <div class={list.list}>
-        <div class={list.groupCard}>
+      <div class={parts.form}>
+        <div class={`${list.groupCard} ${parts.formCard}`}>
           <div class={list.row}>
             <div class={list.body}>
               <span class={list.title}>Auto-name new threads</span>
@@ -140,8 +140,6 @@ function TitlesForm(props: TitlesFormProps) {
             />
           </div>
         </div>
-      </div>
-      <div class={parts.form}>
         <div class={form.gridTwo}>
           <div class={form.field}>
             <label class={form.label} for="thread-titles-primary">

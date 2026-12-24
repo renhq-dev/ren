@@ -59,6 +59,8 @@
   display: inline-flex;
   align-items: baseline;
   gap: var(--gap-inline);
+  color: var(--accent);
+  font-weight: 500;
 }
 
 .rowRunning > span {
@@ -66,7 +68,7 @@
 }
 
 .rowCadence {
-  color: var(--text-secondary);
+  color: var(--text-muted-raised);
   font-variant-numeric: tabular-nums;
 }
 
@@ -135,6 +137,13 @@
   flex-shrink: 1;
 }
 
+.promptBlock {
+  padding: var(--space-3);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
 .promptClamped {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -186,7 +195,7 @@
   grid-column: 2;
   grid-row: 1;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: 160px minmax(0, 1fr) 56px;
   align-items: center;
   gap: var(--gap-row);
   min-width: 0;
@@ -215,6 +224,7 @@
 .runTime {
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .runSnippet {
@@ -229,6 +239,8 @@
 .runDuration {
   color: var(--text-muted-raised);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .run[aria-expanded="true"] .runSnippet {

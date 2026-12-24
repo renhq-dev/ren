@@ -1,3 +1,8 @@
+.editorPath {
+  color: var(--text-muted-raised);
+  overflow-wrap: anywhere;
+}
+
 .rowPath {
   display: flex;
   white-space: nowrap;

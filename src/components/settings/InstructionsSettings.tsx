@@ -513,6 +513,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                   </Show>
                 }
               >
+                <SectionHeader as="h3">Global</SectionHeader>
                 <div ref={glideSettingsRows} class={list.groupCard}>
                   <SavedRow
                     target={THREAD_TARGET}

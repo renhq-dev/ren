@@ -286,10 +286,10 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
       >
         <div class={list.list}>
           <div class={list.groupCard}>
+            <div class={styles.promptBlock}>
+              <Prompt text={props.schedule.prompt} />
+            </div>
             <FactList>
-              <FactRow label="Prompt">
-                <Prompt text={props.schedule.prompt} />
-              </FactRow>
               <FactRow label="Next run">
                 <span class={`${styles.factLine} ${styles.factLineWrap}`}>
                   <span>{nextRun().text}</span>
@@ -351,7 +351,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                   </span>
                 </span>
               </FactRow>
-              <FactRow label="Location">
+              <FactRow label="Location" full>
                 <span class={styles.factLine}>
                   <span
                     class={`${styles.value} ${styles.path}`}

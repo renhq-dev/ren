@@ -201,7 +201,7 @@ describe("ProjectsSettings", () => {
     const row = [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("ren"));
     row!.click();
     await wait(60);
-    expect(root.querySelector("[data-project-path]")?.textContent).toBe("Path/ren");
+    expect(root.querySelector("[data-project-path]")?.textContent).toBe("/ren");
   });
 
   it("switches Keep main checkout up to date under the Git section", async () => {

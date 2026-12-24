@@ -160,7 +160,7 @@ export default function AddHarnessList(props: AddHarnessListProps) {
                             </span>
                           </span>
                           <Button
-                            variant="ghost"
+                            variant="secondary"
                             size="sm"
                             class={styles.action}
                             data-add-focus

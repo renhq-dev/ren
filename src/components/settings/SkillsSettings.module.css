@@ -23,8 +23,6 @@
 
 .document {
   margin-inline: var(--pad-row-x);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  corner-shape: var(--corner-shape, round);
+  padding: var(--space-3) 0 var(--space-2);
+  border-top: 1px solid var(--border-subtle);
 }

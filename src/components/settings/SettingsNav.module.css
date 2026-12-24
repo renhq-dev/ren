@@ -46,7 +46,7 @@
 .hostScope {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--gap-list);
   flex-shrink: 0;
 }
 
@@ -65,7 +65,26 @@
 }
 
 .hostSelect {
+  height: 30px;
   padding-inline: var(--pad-row-x);
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  color: var(--text-secondary);
+}
+
+@media (any-hover: hover) {
+  .hostSelect:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+}
+
+.hostSelect[aria-expanded="true"] {
+  background: var(--bg-active);
+  border-color: transparent;
+  color: var(--text-primary);
 }
 
 .hostOffline {

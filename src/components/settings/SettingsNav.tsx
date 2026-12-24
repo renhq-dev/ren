@@ -94,7 +94,7 @@ function HostScopePicker(props: {
   const labelId = createUniqueId();
   return (
     <div class={props.compact ? styles.hostScope : styles.hostScopeIndex} data-host-scope="">
-      <SectionHeader id={labelId} class={props.compact ? undefined : styles.hostScopeLabel}>
+      <SectionHeader id={labelId} class={props.compact ? styles.srOnly : styles.hostScopeLabel}>
         Configuring host
       </SectionHeader>
       <Select

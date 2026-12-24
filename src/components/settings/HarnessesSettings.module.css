@@ -14,15 +14,12 @@
 
 .diagnostic {
   display: flex;
-  margin: var(--space-2) var(--pad-row-x) 0;
-}
-
-.diagnostic + * {
-  margin-top: var(--space-6);
+  padding: var(--space-2) var(--space-3) var(--space-2)
+    calc(var(--space-3) - var(--button-pad-x, 12px));
 }
 
 .diagnosticButton {
-  margin-inline-start: calc(-1 * var(--button-pad-x, 12px));
+  justify-content: flex-start;
 }
 
 .meta {

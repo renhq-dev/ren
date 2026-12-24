@@ -26,7 +26,7 @@ export default function ShortcutsView() {
                 <ul class={`${list.groupCard} ${styles.rows}`}>
                   <For each={group.rows}>
                     {(row) => (
-                      <li class={list.row}>
+                      <li class={`${list.row} ${styles.row}`}>
                         <span class={list.body}>
                           <span class={`${list.title} ${styles.action}`}>{row.action}</span>
                           <Show when={row.subtitle}>

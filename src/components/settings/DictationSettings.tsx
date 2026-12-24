@@ -143,7 +143,7 @@ function DaemonDictation(props: { store: SystemStore; connected: boolean }) {
   const empty = () => !store.dictation() && models().length === 0;
   const [othersOpen, setOthersOpen] = createSignal(false);
   const rows = (models: () => readonly SpeechModel[]) => (
-    <div class={`${list.groupCard} ${parts.formCard}`}>
+    <div class={`${list.groupCard} ${parts.formCard} ${styles.modelsCard}`}>
       <Keyed each={models()} by={(model) => model.id}>
         {(model) => (
           <SpeechModelRow

@@ -1,3 +1,7 @@
+.card {
+  --host-actions-start: calc(var(--space-3) + 18px + var(--gap-row));
+}
+
 .header {
   align-items: flex-start;
   padding-block: var(--space-3);

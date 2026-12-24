@@ -233,7 +233,7 @@ function SkillDetail(props: {
                   <FactRow label="Runs">{describeSkillRuns(props.skill)}</FactRow>
                 </Show>
                 <Show when={props.skill.paths.length > 0}>
-                  <FactRow label="Path" mono>
+                  <FactRow label="Path" mono full>
                     {props.skill.paths.join("\n")}
                   </FactRow>
                 </Show>

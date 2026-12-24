@@ -10,10 +10,11 @@
 
 .statusSlot {
   width: 18px;
-  height: 18px;
+  height: calc(var(--text-sm) * var(--text-sm-leading));
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  align-self: flex-start;
   flex-shrink: 0;
 }
 

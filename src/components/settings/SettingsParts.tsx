@@ -95,9 +95,9 @@ export function HeaderAddButton(props: HeaderAddButtonProps) {
   );
 }
 
-export function FactRow(props: ParentProps<Omit<Fact, "value">>) {
+export function FactRow(props: ParentProps<Omit<Fact, "value"> & { full?: boolean }>) {
   return (
-    <div class={styles.fact}>
+    <div class={`${styles.fact} ${props.full ? styles.factFull : ""}`}>
       <dt class={styles.factLabel}>{props.label}</dt>
       <dd
         class={`${styles.factValue} ${props.mono ? styles.mono : ""} ${props.danger ? styles.danger : ""}`}

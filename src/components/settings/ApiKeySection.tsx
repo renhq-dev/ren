@@ -302,13 +302,11 @@ export function ApiKeySection(props: {
                   </div>
                   <div class={list.row}>
                     <span class={list.body}>
-                      <span class={list.title}>
-                        API key
-                        <Show when={current().hint}>
-                          {(hint) => <span class={`${styles.hint} ${parts.mono}`}> {hint()}</span>}
-                        </Show>
-                      </span>
+                      <span class={list.title}>API key</span>
                       <span class={`${list.subtitle} ${styles.spend}`}>
+                        <Show when={current().hint}>
+                          {(hint) => <span class={`${styles.hint} ${parts.mono}`}>{hint()}</span>}
+                        </Show>
                         Billed per token
                         <InlineExternalLink
                           href={HARNESS_KEY_SPECS[props.harness].spendUrl}

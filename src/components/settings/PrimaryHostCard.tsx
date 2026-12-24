@@ -146,7 +146,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const onRestart = createMemo(() => (localServiceRestart() ? restartLocalService : undefined));
 
   return (
-    <div ref={glideSettingsRows} class={list.groupCard} data-self-host="">
+    <div ref={glideSettingsRows} class={`${list.groupCard} ${styles.card}`} data-self-host="">
       <div class={`${list.row} ${styles.header}`}>
         <span class={`${styles.lineSlot} ${styles.glyph}`}>
           <HostGlyph tone={props.connected ? "online" : "offline"} size={15} />

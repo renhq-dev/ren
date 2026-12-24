@@ -3,6 +3,12 @@
   flex-direction: column;
 }
 
+.modelsCard {
+  background: color-mix(in srgb, var(--bg-control) 34%, transparent);
+  border-color: transparent;
+  box-shadow: none;
+}
+
 .modelsHeader {
   padding-inline: 0;
 }
