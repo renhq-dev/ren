@@ -30,23 +30,18 @@
     }
 
     :where(*:hover, *:focus-within) > button.hoverReveal,
-    :where(*:hover, *:focus-within) > * > button.hoverReveal,
     button.hoverReveal[data-copied="true"] {
       color: var(--text-muted);
       pointer-events: auto;
     }
 
     :where(*:hover, *:focus-within)
-      > button.hoverReveal:hover:not(:disabled, [aria-disabled="true"], .copied),
-    :where(*:hover, *:focus-within)
-      > *
       > button.hoverReveal:hover:not(:disabled, [aria-disabled="true"], .copied) {
       color: var(--copy-hover-ink, var(--text-primary));
     }
 
     button.hoverReveal.copied,
-    :where(*:hover, *:focus-within) > button.hoverReveal.copied,
-    :where(*:hover, *:focus-within) > * > button.hoverReveal.copied {
+    :where(*:hover, *:focus-within) > button.hoverReveal.copied {
       color: var(--success);
       pointer-events: auto;
     }

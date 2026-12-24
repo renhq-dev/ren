@@ -147,6 +147,13 @@ export function ButtonsSection() {
   const [rowOpen, setRowOpen] = createSignal(false);
   const [open, setOpen] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
+  const copyCommand = () =>
+    copy("pnpm run verify", "pnpm run verify --filter @ren/design-system-specimen");
+  const copyBranch = () =>
+    copy(
+      "feat/ds-button-tones-armed-and-copy",
+      "feat/ds-button-tones-armed-and-copy-very-long-branch-name",
+    );
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(copyTimer));
 
@@ -472,20 +479,13 @@ export function ButtonsSection() {
       >
         <div class={styles.copyList}>
           <div class={styles.copyRow}>
-            <span class={styles.copySample}>
-              {copy("pnpm run verify", "pnpm run verify --filter @ren/design-system-specimen")}
-            </span>
-            <CopyButton text="pnpm run verify" label="Copy command" />
+            <span class={styles.copySample}>{copyCommand()}</span>
+            <CopyButton text={copyCommand()} label="Copy command" />
           </div>
           <div class={`${styles.copyRow} ${styles.copyRowHover}`}>
-            <span class={styles.copySample}>
-              {copy(
-                "feat/ds-button-tones-armed-and-copy",
-                "feat/ds-button-tones-armed-and-copy-very-long-branch-name",
-              )}
-            </span>
+            <span class={styles.copySample}>{copyBranch()}</span>
             <CopyButton
-              text="feat/ds-button-tones-armed-and-copy"
+              text={copyBranch()}
               label="Copy branch"
               copiedLabel="Copied branch"
               iconSize={13}

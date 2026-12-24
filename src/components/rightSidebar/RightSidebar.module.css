@@ -251,6 +251,21 @@
   .metaRow:focus-within .revealBtn {
     pointer-events: auto;
   }
+
+  .metaRow:hover .pathActions > .copyBtn:not([data-copied="true"]),
+  .metaRow:focus-within .pathActions > .copyBtn:not([data-copied="true"]) {
+    color: var(--text-muted);
+    pointer-events: auto;
+  }
+
+  .metaRow:hover
+    .pathActions
+    > .copyBtn:hover:not(:disabled, [aria-disabled="true"], [data-copied="true"]),
+  .metaRow:focus-within
+    .pathActions
+    > .copyBtn:hover:not(:disabled, [aria-disabled="true"], [data-copied="true"]) {
+    color: var(--copy-hover-ink, var(--text-primary));
+  }
 }
 
 @media (any-hover: hover) {
