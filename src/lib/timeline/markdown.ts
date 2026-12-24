@@ -47,7 +47,12 @@ function hasLineAnnotation(label: string, line: number): boolean {
   return new RegExp(`(?:[:#]L?|\\bL|\\blines?\\s+)${line}(?!\\d)`, "i").test(label);
 }
 
-function fileLinkLabel(link: FileLink, rawLabel: string, labelHtml: string): string {
+function fileLinkLabel(
+  link: FileLink,
+  rawLabel: string,
+  labelHtml: string,
+  markRange = false,
+): string {
   const range = formatLineRange(link);
   const plain = rawLabel.trim();
   const generic = !plain || /^(?:file:\/\/|sandbox:\/)/i.test(plain) || plain === link.path;
@@ -55,7 +60,9 @@ function fileLinkLabel(link: FileLink, rawLabel: string, labelHtml: string): str
     return escapeAttr(range ? `${fileBaseName(link.path)}:${range}` : fileBaseName(link.path));
   }
   if (!range || hasLineAnnotation(plain, link.line!)) return labelHtml;
-  return `${labelHtml}:${range}`;
+  return markRange
+    ? `${labelHtml}<span class="ren-file-range">:${range}</span>`
+    : `${labelHtml}:${range}`;
 }
 
 export interface DocumentFileLink extends FileLink {
@@ -66,6 +73,7 @@ export function renderFileLink(
   link: DocumentFileLink,
   labelHtml: string,
   rawLabel: string,
+  markRange = false,
 ): string {
   const range = formatLineRange(link);
   const fragment = !link.line && link.fragment ? link.fragment : null;
@@ -83,7 +91,7 @@ export function renderFileLink(
     fragment ? `data-file-fragment="${escapeAttr(fragment)}"` : "",
     `aria-description="${escapeAttr(description)}"`,
   ].filter(Boolean);
-  return `<button ${attrs.join(" ")}>${fileLinkLabel(link, rawLabel, labelHtml)}</button>`;
+  return `<button ${attrs.join(" ")}>${fileLinkLabel(link, rawLabel, labelHtml, markRange)}</button>`;
 }
 
 function renderThreadLink(threadRef: string, labelHtml: string): string {

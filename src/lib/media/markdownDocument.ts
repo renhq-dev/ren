@@ -66,7 +66,7 @@ const FLOW_CLOSE_LINE_RE = /^[ \t]*[\]}][ \t]*(?:#.*)?$/;
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 const EXTERNAL_HREF_RE = /^(?:https?:\/\/|mailto:)/i;
 const EXTERNAL_IMAGE_RE = /^https?:\/\//i;
-const LOCAL_ROUTE_PATH_RE = /^\/(?:local-image|local-video|local-visual|api\/)/i;
+const LOCAL_ROUTE_PATH_RE = /^\/(?:(?:local-image|local-video|local-visual)$|api\/)/i;
 const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
 const FILE_LINE_SUFFIX_RE = /^([^/:]+\.[^/:]+):(\d+)(?:-(\d+)|:\d+)?$/;
 const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+)|:\d+)?$/;
@@ -555,19 +555,27 @@ interface ActiveDocumentContext {
   baseDir: string;
   hostMode: DocumentHostMode;
   slugCounts: Map<string, number>;
+  inHeading: boolean;
 }
 
 let activeContext: ActiveDocumentContext = {
   baseDir: "/",
   hostMode: "unresolved",
   slugCounts: new Map(),
+  inHeading: false,
 };
 
 const documentRenderer = new Renderer();
 
 documentRenderer.heading = function ({ tokens, depth }) {
-  const body = this.parser.parseInline(tokens);
-  return `<h${depth}>${body}</h${depth}>\n`;
+  const prev = activeContext.inHeading;
+  activeContext.inHeading = true;
+  try {
+    const body = this.parser.parseInline(tokens);
+    return `<h${depth}>${body}</h${depth}>\n`;
+  } finally {
+    activeContext.inHeading = prev;
+  }
 };
 
 documentRenderer.link = function ({ href, title, tokens }) {
@@ -575,7 +583,12 @@ documentRenderer.link = function ({ href, title, tokens }) {
   const resolved = href ? resolveDocumentLink(href, activeContext.baseDir) : null;
   if (!resolved) return `<a>${label}</a>`;
   if (resolved.kind === "file") {
-    return renderFileLink(resolved.link, label, tokens.map((token) => token.raw).join(""));
+    return renderFileLink(
+      resolved.link,
+      label,
+      tokens.map((token) => token.raw).join(""),
+      activeContext.inHeading,
+    );
   }
   const titleAttr = title ? ` title="${escapeAttr(title)}"` : "";
   if (resolved.kind === "anchor") {
@@ -643,11 +656,22 @@ function encodeFilePathUri(filePath: string): string {
     .join("/");
 }
 
+function headingSlugText(node: Node): string {
+  if (node.nodeType === 3) return node.textContent ?? "";
+  if (node.nodeType !== 1) return "";
+  const el = node as Element;
+  if (el.tagName === "IMG") return el.getAttribute("alt") ?? "";
+  if (el.classList.contains("ren-file-range")) return "";
+  let out = "";
+  for (const child of Array.from(el.childNodes)) out += headingSlugText(child);
+  return out;
+}
+
 function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext): void {
   const doc = root.ownerDocument ?? document;
 
   for (const heading of Array.from(root.querySelectorAll("h1, h2, h3, h4, h5, h6"))) {
-    const slug = nextHeadingSlug(heading.textContent ?? "", ctx.slugCounts);
+    const slug = nextHeadingSlug(headingSlugText(heading), ctx.slugCounts);
     if (slug) heading.setAttribute("data-md-heading", slug);
     else heading.removeAttribute("data-md-heading");
   }
@@ -845,6 +869,7 @@ export function renderMarkdownDocument(
     baseDir: fileDirName(options.filePath),
     hostMode: documentHostMode(options),
     slugCounts: new Map(),
+    inHeading: false,
   };
   const docLinks = documentMarked.lexer(extracted.body).links;
   const segments: DocumentSegment[] = [];

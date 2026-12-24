@@ -286,6 +286,16 @@ describe("path, link, and image resolution", () => {
     ).toEqual({
       kind: "blocked",
     });
+    expect(
+      resolveDocumentImage("https://other.test/local-images/logo.png", base, "remote"),
+    ).toEqual({
+      kind: "external",
+      src: "https://other.test/local-images/logo.png",
+    });
+    expect(resolveDocumentImage("https://other.test/local-image.png", base, "unresolved")).toEqual({
+      kind: "external",
+      src: "https://other.test/local-image.png",
+    });
     expect(resolveDocumentImage("./demo.mp4", base, "remote")).toEqual({
       kind: "video",
       link: { path: "/Users/me/ren/docs/demo.mp4", line: null, endLine: null },
@@ -346,7 +356,19 @@ describe("renderMarkdownDocument", () => {
     expect(nextHeadingSlug("Foo", counts)).toBe("foo-2");
 
     const entityDoc = renderMarkdownDocument(
-      "# Rock &amp; Roll and `&amp;`\n\n## Caf&eacute; &mdash; Setup\n\n### Search ?country=CA&region=QC",
+      [
+        "# Rock &amp; Roll and `&amp;`",
+        "",
+        "## Caf&eacute; &mdash; Setup",
+        "",
+        "### Search ?country=CA&region=QC",
+        "",
+        "# ![App](./app.png) Guide",
+        "",
+        "# Guide",
+        "",
+        "# [Parser](./parser.ts#L42)",
+      ].join("\n"),
       {
         filePath: "/Users/me/ren/README.md",
         local: true,
@@ -358,6 +380,9 @@ describe("renderMarkdownDocument", () => {
     expect(entityHtml).toContain('data-md-heading="rock--roll-and-amp"');
     expect(entityHtml).toContain('data-md-heading="café--setup"');
     expect(entityHtml).toContain('data-md-heading="search-countrycaregionqc"');
+    expect(entityHtml).toContain('data-md-heading="app-guide"');
+    expect(entityHtml).toContain('<h1 data-md-heading="guide">Guide</h1>');
+    expect(entityHtml).toContain('data-md-heading="parser"');
   });
 
   it("preserves encoded remote filenames without double-decoding and ignores prototype keys on undefined references", () => {
