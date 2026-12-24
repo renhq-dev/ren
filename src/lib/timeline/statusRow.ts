@@ -74,6 +74,7 @@ interface StatusLabelPlayInput {
   fromWidthVelocity?: number;
   exitingMaxWidth?: number;
   exitingStartOpacity?: number;
+  inStartProgress?: number;
   keepExiting?: boolean;
 }
 
@@ -87,6 +88,7 @@ interface StatusTransitionSnapshot {
   layoutWidth: number;
   inProgress: number;
   hasOutAnim: boolean;
+  outOpacity: number;
 }
 
 export function createStatusLabelTransition(onClearExiting: () => void) {
@@ -122,11 +124,19 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
 
   const capture = (): StatusTransitionSnapshot => {
     const liveIn = inMotion.current()?.state();
+    const hasOutAnim = outAnims.length > 0;
+    const rawOutTime = outAnims[0]?.currentTime;
+    const outOpacity = hasOutAnim
+      ? typeof rawOutTime === "number"
+        ? Math.max(0, Math.min(1, 1 - rawOutTime / STATUS_LABEL_OUT_MS))
+        : 1
+      : 0;
     return {
       width: captureWidth(),
       layoutWidth,
       inProgress: liveIn ? Math.max(0, Math.min(1, liveIn.value[0])) : 1,
-      hasOutAnim: outAnims.length > 0,
+      hasOutAnim,
+      outOpacity,
     };
   };
 
@@ -198,7 +208,8 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
       }
     }
 
-    if (typeof currentEl.animate === "function") {
+    const inStart = Math.max(0, Math.min(1, input.inStartProgress ?? 0));
+    if (typeof currentEl.animate === "function" && inStart < 0.98) {
       const pose = ([p]: readonly number[]) => {
         const q = Math.max(0, Math.min(1, p));
         const y = (1 - p) * 4;
@@ -214,7 +225,7 @@ export function createStatusLabelTransition(onClearExiting: () => void) {
           ? [currentEl, mirror.currentEl]
           : [currentEl];
       inMotion.play({
-        channels: [{ from: 0, to: 1, velocity: 0, rest: REST_UNIT }],
+        channels: [{ from: inStart, to: 1, velocity: 0, rest: REST_UNIT }],
         layers: inEls.map((el) => ({ el: el as unknown as SpringAnimatable, pose })),
         preset: SPRING_UI,
         reducedMotion: () => false,
@@ -288,6 +299,7 @@ export function createStatusLabelState<T = string>(options: StatusLabelStateOpti
     fromWidthVelocity: number;
     exitingMaxWidth: number;
     exitingStartOpacity: number;
+    inStartProgress: number;
     keepExiting: boolean;
     skipExiting: boolean;
     gen: number;
@@ -343,6 +355,11 @@ export function createStatusLabelState<T = string>(options: StatusLabelStateOpti
 
     const snap = transition.capture();
     const currentExiting = untrack(exiting);
+    const restoringExiting =
+      snap.hasOutAnim &&
+      currentExiting !== null &&
+      snap.inProgress < EARLY_INTERRUPT_OPACITY &&
+      same(next, currentExiting);
     const keepExiting =
       snap.hasOutAnim &&
       currentExiting !== null &&
@@ -359,6 +376,7 @@ export function createStatusLabelState<T = string>(options: StatusLabelStateOpti
       fromWidthVelocity,
       exitingMaxWidth,
       exitingStartOpacity: snap.inProgress,
+      inStartProgress: restoringExiting ? snap.outOpacity : 0,
       keepExiting,
       skipExiting,
       gen: playSeq,
@@ -397,6 +415,7 @@ export function createStatusLabelState<T = string>(options: StatusLabelStateOpti
       toWidth,
       exitingMaxWidth: pending.exitingMaxWidth,
       exitingStartOpacity: pending.exitingStartOpacity,
+      inStartProgress: pending.inStartProgress,
       keepExiting: pending.keepExiting,
     });
   });

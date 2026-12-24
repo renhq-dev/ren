@@ -336,6 +336,22 @@ describe("statusRow", () => {
     expect(startOpacity).toBeGreaterThan(0.35);
     expect(startOpacity).toBeLessThan(1);
 
+    exitingTarget.calls.at(-1)!.anim.finish();
+    current.calls.at(-1)!.anim.finish();
+    track.calls.at(-1)!.anim.finish();
+    const beforeReversal = current.calls.length;
+    ctx.setHeader({ label: "Edited 2 files, ran tests", runningCount: 1 });
+    exitingTarget.calls.at(-1)!.anim.currentTime = 37;
+    current.calls.at(-1)!.anim.currentTime = 37;
+    track.calls.at(-1)!.anim.currentTime = 37;
+
+    ctx.setHeader({ label: "Edited 2 files, ran tests", runningCount: 0 });
+    expect(ctx.swap.exiting()).toBeNull();
+    expect(current.calls.length).toBe(beforeReversal + 2);
+    const restoredStartOpacity = Number(current.calls.at(-1)!.frames[0].opacity);
+    expect(restoredStartOpacity).toBeGreaterThan(0.7);
+    expect(restoredStartOpacity).toBeLessThan(0.8);
+
     ctx.dispose();
   });
 });
