@@ -121,13 +121,17 @@ export function summarizeFinishedSteps(
       }
     } else if (action === "read") {
       read.add(readText(item.detail?.filePath));
-    } else if (
-      action === "command" &&
-      (status === "completed"
-        ? ANY_TEST_COMMAND.test(step.target)
-        : LEADING_TEST_COMMAND.test(step.target))
-    ) {
-      counts.tests += 1;
+    } else if (action === "command") {
+      const commandText = readText(item.detail?.command) || step.target;
+      if (
+        status === "completed"
+          ? ANY_TEST_COMMAND.test(commandText)
+          : LEADING_TEST_COMMAND.test(commandText)
+      ) {
+        counts.tests += 1;
+      } else {
+        counts.command += 1;
+      }
     } else {
       counts[action] += 1;
     }

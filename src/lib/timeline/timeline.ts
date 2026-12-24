@@ -663,7 +663,12 @@ export function mergeTimelineItem(
         replacement = { ...incoming, detail: existing.detail };
       }
       if (existing.type === "tool_call") {
-        const startTimestamp = existing.startTimestamp ?? existing.timestamp;
+        const sameLifecycle =
+          isToolRunning(existing.status) ||
+          (!isToolRunning(incoming.status) && Boolean(existing.startTimestamp));
+        const startTimestamp = sameLifecycle
+          ? (existing.startTimestamp ?? existing.timestamp)
+          : undefined;
         if (startTimestamp && startTimestamp !== replacement.startTimestamp) {
           replacement = { ...replacement, startTimestamp };
         }

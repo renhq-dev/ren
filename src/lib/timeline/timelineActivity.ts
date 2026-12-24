@@ -32,7 +32,6 @@ interface TimelineActivityOptions {
   isStarting: (threadId: string) => boolean;
   displayedItems: () => readonly TimelineItem[];
   columnVisible: () => boolean;
-  threadNames?: () => ReadonlyMap<string, string>;
 }
 
 const SERVER_CLOCK_SKEW_MS = 15_000;
@@ -224,7 +223,6 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     if (options.handoffPending?.() && options.threadStatus() !== "running") return "Starting…";
     return deriveWorkingStatus(options.displayedItems(), {
       threadStatus: options.threadStatus(),
-      threadNames: options.threadNames?.(),
     });
   }, null);
 

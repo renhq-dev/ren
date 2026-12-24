@@ -341,7 +341,6 @@ export function Timeline(props: TimelineProps) {
     isStarting: (threadId) => Boolean(props.optimistic?.isStarting(threadId)),
     displayedItems,
     columnVisible,
-    threadNames,
   });
   const { working, showWorking } = activity;
 

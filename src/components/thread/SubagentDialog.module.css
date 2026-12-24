@@ -85,6 +85,13 @@
   margin-bottom: 0;
 }
 
+.column
+  > :not([data-chapter], [data-user-message]):has(
+    + :is([data-steps-group], [data-working-status])
+  ) {
+  margin-bottom: var(--turn-attach-gap);
+}
+
 .bodyAnchored {
   overflow-anchor: auto;
 }

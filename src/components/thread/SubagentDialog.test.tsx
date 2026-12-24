@@ -181,13 +181,12 @@ describe("SubagentDialog", () => {
 
   it("shows that a running subagent is working before its first reply, and stops once it ends", async () => {
     const client = {
-      fetchProviderSubagentTimeline: vi
-        .fn()
-        .mockResolvedValue(
-          page([
-            { seq: 1, item: { type: "user_message", text: "Audit the repo", messageId: "u1" } },
-          ]),
-        ),
+      fetchProviderSubagentTimeline: vi.fn().mockResolvedValue(
+        page([
+          { seq: 1, item: { type: "user_message", text: "Audit the repo", messageId: "u1" } },
+          { seq: 2, item: { type: "assistant_message", text: "Checking now.", messageId: "a1" } },
+        ]),
+      ),
     } as unknown as RenDaemonClient;
     const [status, setStatus] = createSignal("running");
     mountDialog({
@@ -198,8 +197,10 @@ describe("SubagentDialog", () => {
     });
     const region = await vi.waitUntil(() => document.querySelector<HTMLElement>('[role="region"]'));
     await vi.waitFor(() => expect(region.querySelector("[data-working-status]")).toBeTruthy());
+    expect(region.querySelectorAll('button[aria-label="Copy message"]')).toHaveLength(1);
     setStatus("completed");
     await vi.waitFor(() => expect(region.querySelector("[data-working-status]")).toBeNull());
+    expect(region.querySelectorAll('button[aria-label="Copy message"]')).toHaveLength(2);
     expect(region.textContent).toContain("Audit the repo");
   });
 

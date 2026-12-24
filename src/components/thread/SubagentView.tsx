@@ -17,7 +17,12 @@ import { buildThreadNameMap, sameThreadNames } from "../../lib/threads/threads";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { createDelayedPending } from "../../lib/pending";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
-import { deriveWorkingStatus, type TimelineBlock } from "../../lib/timeline/turns";
+import {
+  createTurnFooterHold,
+  deriveWorkingStatus,
+  sameTurnFooterState,
+  type TimelineBlock,
+} from "../../lib/timeline/turns";
 import { preloadVisuals } from "../../lib/visuals/visualPreload";
 import { TurnStatusRow } from "../timeline/StatusRow";
 import { StepsGroup } from "../timeline/StepsGroup";
@@ -63,6 +68,17 @@ function Transcript(props: TranscriptProps) {
   const showWorking = () =>
     loaded() && props.subagent.status === "running" && streamingKey() === null;
   const workingLabel = createMemo(() => deriveWorkingStatus(items()));
+  const footerHold = createTurnFooterHold();
+  const turnFooter = createMemo(
+    () =>
+      footerHold(blocks(), {
+        working: props.subagent.status === "running",
+        streamingKey: streamingKey(),
+        scope: props.subagent.id,
+      }),
+    undefined,
+    { equals: sameTurnFooterState },
+  );
   const threadNames = createMemo(() => buildThreadNameMap(props.threads), undefined, {
     equals: sameThreadNames,
   });
@@ -182,6 +198,8 @@ function Transcript(props: TranscriptProps) {
                       threads={props.threads}
                       isTurnStart={b().isTurnStart}
                       isTurnEnd={b().isTurnEnd}
+                      footerHeld={turnFooter().held === b().key}
+                      footerReserved={turnFooter().reserved === b().key}
                       turnDurationMs={b().turnDurationMs}
                       streaming={b().item.key === streamingKey()}
                       hydrating

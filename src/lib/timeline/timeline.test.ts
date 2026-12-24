@@ -634,5 +634,29 @@ describe("mergeTimelineItem anchors", () => {
     const reconciled = reconcileTimelineItems(afterDone, refetched);
     expect(reconciled[0]).toBe(afterDone[0]);
     expect(reconciled[0].startTimestamp).toBe(t0);
+
+    const oldDone = toTimelineItem(
+      makeToolCall("c-reuse", {
+        name: "Bash",
+        status: "completed",
+        detail: { type: "shell", command: "ls" },
+      }),
+      "e1:1",
+      "2026-12-24T06:00:00.000Z",
+      { epoch: "e1", seqStart: 1, seqEnd: 1 },
+    );
+    const freshRunning = toTimelineItem(
+      makeToolCall("c-reuse", {
+        name: "Bash",
+        status: "running",
+        detail: { type: "shell", command: "pnpm test" },
+      }),
+      "e2:1",
+      "2026-12-24T10:00:00.000Z",
+      { epoch: "e2", seqStart: 1, seqEnd: 1 },
+    );
+    const reused = mergeTimelineItem([oldDone], freshRunning);
+    expect(reused[0].startTimestamp).toBeUndefined();
+    expect(reused[0].timestamp).toBe("2026-12-24T10:00:00.000Z");
   });
 });

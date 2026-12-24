@@ -373,6 +373,10 @@ describe("working status and holds", () => {
         startedAtMs: Date.parse("2026-12-24T10:00:00.000Z"),
       },
     ]);
+    const steer = user("steer-1", "also check mobile");
+    expect(runningTurnCommands([u, runningCmd, a, steer])).toHaveLength(1);
+    expect(deriveWorkingStatus([u, runningCmd, a, steer])).toBe("Working…");
+    expect(trailingAssistantProse([u, runningCmd, a, steer])).toBeNull();
   });
 
   it("uses asymmetric createStatusHold dwell (0ms from generic, 900ms action switch, 4000ms to generic) without delaying null clear", () => {

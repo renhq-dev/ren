@@ -10,6 +10,11 @@
   --bg-card-inset: 0;
 }
 
+.list [data-waiting-age] {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .commandRow {
   display: flex;
   align-items: center;

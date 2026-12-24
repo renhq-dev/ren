@@ -337,71 +337,83 @@ describe("Timeline waiting row", () => {
     await vi.waitFor(() => expect(btn.getAttribute("aria-expanded")).toBe("false"));
   });
 
-  it("keeps an earlier running step truthful across interim prose and lists both subagent and running command in WaitingMenu", async () => {
-    mount({
-      threadStatus: "running",
-      children: [child("c1", "v0224 review")],
-      entries: [
-        {
-          seqStart: 1,
-          seqEnd: 1,
-          timestamp: "2026-12-19T06:00:00.000Z",
-          item: { type: "user_message", text: "Sync daemon", messageId: "u1" },
-        },
-        {
-          seqStart: 2,
-          seqEnd: 2,
-          timestamp: "2026-12-19T10:00:01.000Z",
-          item: {
-            type: "tool_call",
-            callId: "r1",
-            name: "Read",
-            status: "completed",
-            detail: { type: "read", filePath: "/w/src/App.tsx" },
+  it("keeps an earlier running step truthful across interim prose and lists both subagent and running command with individual ages in WaitingMenu", async () => {
+    vi.useFakeTimers({
+      now: Date.parse("2026-12-19T10:02:16.000Z"),
+      toFake: ["Date", "setInterval", "clearInterval"],
+    });
+    try {
+      const sub = child("c1", "v0224 review");
+      sub.thread.activeTurn = { startedAt: "2026-12-19T10:00:28.000Z" } as RenAgent["activeTurn"];
+      mount({
+        threadStatus: "running",
+        children: [sub],
+        entries: [
+          {
+            seqStart: 1,
+            seqEnd: 1,
+            timestamp: "2026-12-19T06:00:00.000Z",
+            item: { type: "user_message", text: "Sync daemon", messageId: "u1" },
           },
-        },
-        {
-          seqStart: 3,
-          seqEnd: 3,
-          timestamp: "2026-12-19T10:00:02.000Z",
-          item: {
-            type: "tool_call",
-            callId: "cmd1",
-            name: "Bash",
-            status: "running",
-            detail: {
-              type: "shell",
-              command: "cd /w && timeout -k 5s 1500 pnpm run test:daemon --all",
+          {
+            seqStart: 2,
+            seqEnd: 2,
+            timestamp: "2026-12-19T10:00:01.000Z",
+            item: {
+              type: "tool_call",
+              callId: "r1",
+              name: "Read",
+              status: "completed",
+              detail: { type: "read", filePath: "/w/src/App.tsx" },
             },
           },
-        },
-        {
-          seqStart: 4,
-          seqEnd: 4,
-          timestamp: "2026-12-19T10:00:05.000Z",
-          item: {
-            type: "assistant_message",
-            text: "Running both in parallel now.",
-            messageId: "a1",
+          {
+            seqStart: 3,
+            seqEnd: 3,
+            timestamp: "2026-12-19T10:00:02.000Z",
+            item: {
+              type: "tool_call",
+              callId: "cmd1",
+              name: "Bash",
+              status: "running",
+              detail: {
+                type: "shell",
+                command: "cd /w && timeout -k 5s 1500 pnpm run test:daemon --all",
+              },
+            },
           },
-        },
-      ],
-    });
-    const btn = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
-    expect(btn.textContent).toContain("Waiting on v0224 review and 1 command…");
-    expect(btn.textContent).not.toContain("Running pnpm");
-    expect(btn.textContent).not.toContain("4h");
-    const earlierGroup = host.querySelector<HTMLElement>("[data-steps-group]")!;
-    expect(earlierGroup.textContent).toContain("Read App.tsx");
-    expect(earlierGroup.textContent).toContain(", 1 running");
+          {
+            seqStart: 4,
+            seqEnd: 4,
+            timestamp: "2026-12-19T10:00:05.000Z",
+            item: {
+              type: "assistant_message",
+              text: "Running both in parallel now.",
+              messageId: "a1",
+            },
+          },
+        ],
+      });
+      const btn = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
+      expect(btn.textContent).toContain("Waiting on v0224 review and 1 command…");
+      expect(btn.textContent).not.toContain("Running pnpm");
+      expect(btn.querySelector("[class*='timer']")).toBeNull();
+      const earlierGroup = host.querySelector<HTMLElement>("[data-steps-group]")!;
+      expect(earlierGroup.textContent).toContain("Read App.tsx");
+      expect(earlierGroup.textContent).toContain(", 1 running");
 
-    btn.click();
-    await vi.waitFor(() =>
-      expect(menu()?.querySelectorAll("[data-waiting-command]")).toHaveLength(1),
-    );
-    expect(menu()!.textContent).toContain("v0224 review");
-    expect(menu()!.querySelector("[data-waiting-command]")?.textContent).toContain(
-      "pnpm run test:daemon --all",
-    );
+      btn.click();
+      await vi.waitFor(() =>
+        expect(menu()?.querySelectorAll("[data-waiting-command]")).toHaveLength(1),
+      );
+      const subRow = menu()!.querySelector<HTMLElement>("[data-thread-id='c1']")!;
+      expect(subRow.textContent).toContain("v0224 review");
+      expect(subRow.querySelector("[data-waiting-age]")?.textContent).toBe("1m 48s");
+      const cmdRow = menu()!.querySelector<HTMLElement>("[data-waiting-command]")!;
+      expect(cmdRow.textContent).toContain("pnpm run test:daemon --all");
+      expect(cmdRow.textContent).toContain("2m 14s");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -72,7 +72,6 @@ export function resolveBlockHarnessIds(
 
 interface WorkingStatusOptions {
   threadStatus?: string | null;
-  threadNames?: ReadonlyMap<string, string>;
 }
 
 export interface ToolImage {
@@ -382,11 +381,29 @@ export function extractReasoningHeading(text: string | undefined): string | null
 
 const COMPACTING_STATUS_LABEL = "Compacting context…";
 
+function hasRunningToolBefore(items: readonly TimelineItem[], beforeIndex: number): boolean {
+  let j = beforeIndex - 1;
+  while (j >= 0 && items[j].type === "user_message") j--;
+  for (; j >= 0; j--) {
+    if (isTurnTriggerItem(items[j])) return false;
+    if (items[j].type === "tool_call" && isToolRunning(items[j].status)) return true;
+  }
+  return false;
+}
+
 function currentTurnItems(items: readonly TimelineItem[]): TimelineItem[] {
   const turnItems: TimelineItem[] = [];
   for (let i = items.length - 1; i >= 0; i--) {
-    if (isTurnTriggerItem(items[i])) break;
-    turnItems.push(items[i]);
+    const item = items[i];
+    if (isThreadMessageItem(item)) break;
+    if (item.type === "user_message") {
+      if (hasRunningToolBefore(items, i)) {
+        turnItems.push(item);
+        continue;
+      }
+      break;
+    }
+    turnItems.push(item);
   }
   turnItems.reverse();
   return turnItems;

@@ -25,6 +25,8 @@ it.each([
   ["Edited b.ts", call("Write", { type: "write", filePath: "/w/b.ts" })],
   ["Read c.ts", call("Read", { type: "read", filePath: "/w/c.ts" })],
   ["Ran 1 command", call("Bash", { type: "shell", command: "git status" }, "failed")],
+  ["Ran 1 command", call("Bash", { type: "shell", command: "cd /missing && pnpm test" }, "failed")],
+  ["Ran tests", call("Bash", { type: "shell", command: "cd /w && pnpm test" }, "completed")],
   ["Ran tests", call("terminal", { type: "plain_text", label: "pnpm test" })],
   ["Searched codebase", call("Glob", { type: "search", toolName: "glob", query: "*.ts" })],
   ["Searched the web", call("web_search", { type: "search", query: "solid" })],

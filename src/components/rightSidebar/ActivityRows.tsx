@@ -56,6 +56,7 @@ interface ThreadRowProps {
   node: SidebarNode;
   quiet?: boolean;
   hostLabel?: string | null;
+  age?: string | null;
   role?: RowRole;
   onSelect?: (threadId: string) => void;
   onPick?: () => void;
@@ -99,12 +100,23 @@ export function ThreadRow(props: ThreadRowProps) {
         <Show when={props.hostLabel}>
           {(host) => <AccountTag label={host()} class={styles.navHostTag} />}
         </Show>
-        <Show when={activeStatusLabel(props.node.effectiveStatus)}>
-          {(label) => (
-            <span
-              class={`${rows.rowMetaText} ${props.node.effectiveStatus === "needs_input" ? styles.navMetaWarn : ""}`}
-            >
-              {label()}
+        <Show
+          when={props.age && props.node.effectiveStatus !== "needs_input" ? props.age : null}
+          fallback={
+            <Show when={activeStatusLabel(props.node.effectiveStatus)}>
+              {(label) => (
+                <span
+                  class={`${rows.rowMetaText} ${props.node.effectiveStatus === "needs_input" ? styles.navMetaWarn : ""}`}
+                >
+                  {label()}
+                </span>
+              )}
+            </Show>
+          }
+        >
+          {(age) => (
+            <span class={rows.rowMetaText} data-waiting-age="">
+              {age()}
             </span>
           )}
         </Show>
@@ -117,6 +129,7 @@ interface HarnessSubagentRowProps {
   subagent: HarnessSubagentInfo;
   catalog?: readonly HarnessCatalogEntry[];
   parentHarnessByAccountId?: ReadonlyMap<string, string>;
+  age?: string | null;
   role?: RowRole;
   onOpen: (subagentId: string, row: HTMLElement) => void;
 }
@@ -157,6 +170,13 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       </span>
       <span class={rows.rowMeta}>
         <Show when={metaLabel()}>{(label) => <span class={rows.rowMetaText}>{label()}</span>}</Show>
+        <Show when={props.age}>
+          {(age) => (
+            <span class={rows.rowMetaText} data-waiting-age="">
+              {age()}
+            </span>
+          )}
+        </Show>
       </span>
     </button>
   );

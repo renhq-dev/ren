@@ -159,6 +159,51 @@ describe("StepsGroup", () => {
     expect(groupHeader().getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("updates running count reactively inside Shimmer as tools finish or start without passing through zero", () => {
+    const view = mountGroup([
+      shell("s1", "pnpm test", "running", ""),
+      shell("s2", "pnpm lint", "running", ""),
+    ]);
+    const shimmerTexts = () =>
+      [...groupHeader().querySelectorAll("[data-shimmer] span")].map((el) => el.textContent);
+    expect(groupHeader().textContent).toContain("2 running");
+    expect(shimmerTexts().every((t) => t === "2 running")).toBe(true);
+
+    view.setItems([
+      shell("s1", "pnpm test", "completed", "ok", 0),
+      shell("s2", "pnpm lint", "running", ""),
+    ]);
+    expect(groupHeader().textContent).toContain("Ran tests");
+    expect(groupHeader().textContent).toContain("1 running");
+    expect(groupHeader().textContent).not.toContain("2 running");
+    expect(shimmerTexts().every((t) => t === "1 running")).toBe(true);
+
+    view.setItems([
+      shell("s1", "pnpm test", "running", ""),
+      shell("s2", "pnpm lint", "running", ""),
+      shell("s3", "pnpm build", "running", ""),
+    ]);
+    expect(groupHeader().textContent).toContain("3 running");
+    expect(shimmerTexts().every((t) => t === "3 running")).toBe(true);
+  });
+
+  it("preserves an expanded lone step's detailCard when a second step arrives", async () => {
+    const first = shell("s1", "pnpm run verify", "running", "building…");
+    const view = mountGroup([first]);
+    const loneBtn = host.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    loneBtn.click();
+    await vi.waitFor(() => expect(loneBtn.getAttribute("aria-expanded")).toBe("true"));
+
+    view.setItems([first, read("r2")]);
+    expect(groupHeader().getAttribute("aria-expanded")).toBe("true");
+    const stepBtns = [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].filter(
+      (b) => b.querySelector("[data-step-icon]"),
+    );
+    expect(stepBtns).toHaveLength(2);
+    expect(stepBtns[0].getAttribute("aria-expanded")).toBe("true");
+    expect(stepBtns[1].getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("ticks per-step timer once >= 5s on running steps and keeps static duration only on slow finished commands", () => {
     vi.useFakeTimers({
       now: Date.parse("2026-12-24T10:00:00.000Z"),

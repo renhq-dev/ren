@@ -492,5 +492,14 @@ describe("activeWork", () => {
     expect(withRunningCommands(multi, [cmd1, cmd2])?.label).toBe(
       "Waiting on 2 subagents, a background task, and 2 commands…",
     );
+    const withAndInName = {
+      label: "Waiting on Build and test…",
+      startedAtMs: null,
+      targets: { threadIds: [], harnessSubagentIds: ["s1"], bgItemIds: [] },
+      target: { kind: "harness" as const, subagentId: "s1", name: "Build and test" },
+    };
+    expect(withRunningCommands(withAndInName, [cmd1])?.label).toBe(
+      "Waiting on Build and test and 1 command…",
+    );
   });
 });

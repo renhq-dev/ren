@@ -30,7 +30,6 @@ function mount() {
   const [liveStart, setLiveStart] = createSignal<number | null>(null);
   const [turnCompletions, setTurnCompletions] = createSignal(0);
   const [items, setItems] = createSignal<readonly TimelineItem[]>([]);
-  const [threadNames, setThreadNames] = createSignal<ReadonlyMap<string, string>>(new Map());
   let activity!: ReturnType<typeof createTimelineActivity>;
   const shown: boolean[] = [];
   createRoot((dispose) => {
@@ -53,7 +52,6 @@ function mount() {
       isStarting: () => false,
       displayedItems: items,
       columnVisible: () => true,
-      threadNames,
     });
     createRenderEffect(() => shown.push(activity.showWorking()));
   });
@@ -74,7 +72,6 @@ function mount() {
     setLiveStart,
     setTurnCompletions,
     setItems,
-    setThreadNames,
   };
 }
 

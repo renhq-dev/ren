@@ -86,13 +86,21 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   );
   const tasks = createMemo(() => withoutPrWatchWork(waitingWork(), prRows()));
   const commands = createMemo(() => props.targets.commands ?? []);
+  const hasTimedRows = createMemo(
+    () => props.open && (commands().length > 0 || threads().length > 0 || harness().length > 0),
+  );
   const [nowMs, setNowMs] = createSignal(Date.now());
   createEffect(() => {
-    if (commands().length === 0) return;
+    if (!hasTimedRows()) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     onCleanup(() => window.clearInterval(id));
   });
+  const formatAge = (iso: string | null | undefined): string | null => {
+    if (!iso) return null;
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? formatElapsedSeconds(nowMs() - ms) : null;
+  };
   const hasThreads = createMemo(() => threads().length + harness().length > 0);
   const popupRole = createMemo(() =>
     waitingPopupRole({
@@ -162,6 +170,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
             {(n) => (
               <ThreadRow
                 node={n()}
+                age={formatAge(n().thread.activeTurn?.startedAt)}
                 role={asMenu() ? "menuitem" : undefined}
                 onPick={() => close()()}
               />
@@ -173,6 +182,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
                 subagent={s()}
                 catalog={subagentCatalog()}
                 parentHarnessByAccountId={subagentParentHarnesses()}
+                age={formatAge(s().createdAt)}
                 role={asMenu() ? "menuitem" : undefined}
                 onOpen={(id) => {
                   const returnFocusEl = anchor()();

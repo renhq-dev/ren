@@ -1,4 +1,5 @@
 import {
+  createEffect,
   createMemo,
   createSignal,
   onCleanup,
@@ -512,6 +513,19 @@ export function StepsGroup(props: StepsGroupProps) {
     mounted = true;
   });
 
+  let prevCount = untrack(() => props.items.length);
+  let prevFirstKey = untrack(() => props.items[0]?.key ?? null);
+  createEffect(() => {
+    const count = props.items.length;
+    const firstKey = props.items[0]?.key ?? null;
+    if (prevCount === 1 && count > 1 && prevFirstKey && untrack(open)) {
+      const keepKey = prevFirstKey;
+      setExpandedKeys((prev) => (prev[keepKey] ? prev : { ...prev, [keepKey]: true }));
+    }
+    prevCount = count;
+    prevFirstKey = firstKey;
+  });
+
   const toggleItem = (key: string) => {
     const apply = () => setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
     if (props.holdPosition) props.holdPosition(apply);
@@ -559,7 +573,7 @@ export function StepsGroup(props: StepsGroupProps) {
                           <span class={styles.groupComma}>, </span>
                         </Show>
                         <Shimmer active={!props.paused} primed class={styles.groupRunningShimmer}>
-                          {() => `${header().runningCount} running`}
+                          {() => <span>{header().runningCount} running</span>}
                         </Shimmer>
                       </span>
                     </Show>
