@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
-import { ArmedButton } from "./ArmedButton";
+import { ArmedButton, CompactArmedButton } from "./ArmedButton";
 
 let host: HTMLDivElement;
 let dispose: () => void;
@@ -122,5 +122,28 @@ describe("ArmedButton", () => {
     expect(compact.getAttribute("data-armed")).toBe("true");
     expect(compact.querySelector('[data-status="pending"] svg')).not.toBeNull();
     expect(compact.textContent).toBe("Confirm discard");
+  });
+
+  it("does not turn aria-busy='false' into aria-busy='true' in compact mode", () => {
+    const extra = document.createElement("div");
+    document.body.append(extra);
+    const cleanup = render(
+      () => (
+        <CompactArmedButton
+          armed={false}
+          aria-busy="false"
+          icon={<span data-icon="stop" />}
+          confirmLabel="Stop"
+        />
+      ),
+      extra,
+    );
+    try {
+      const btn = extra.querySelector("button")!;
+      expect(btn.getAttribute("aria-busy")).toBe("false");
+    } finally {
+      cleanup();
+      extra.remove();
+    }
   });
 });

@@ -216,7 +216,7 @@
     justify-content: space-between;
     gap: var(--space-2);
     min-width: 0;
-    height: var(--split-header-h);
+    height: var(--split-header-h, calc(var(--dialog-header-h) + 1px));
     padding-inline: var(--space-2);
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -367,7 +367,7 @@
 
   .paneHeader {
     min-width: 0;
-    height: var(--split-header-h);
+    height: var(--split-header-h, calc(var(--dialog-header-h) + 1px));
   }
 
   .paneOnly {

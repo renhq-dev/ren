@@ -26,12 +26,16 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
     "class",
     "aria-busy",
   ]);
-  const busy = () => local.busy || local.pending || local["aria-busy"];
+  const busy = () =>
+    Boolean(local.busy) ||
+    Boolean(local.pending) ||
+    local["aria-busy"] === true ||
+    local["aria-busy"] === "true";
 
   return (
     <BaseButton
       {...rest}
-      aria-busy={busy() ? "true" : undefined}
+      aria-busy={busy() ? "true" : local["aria-busy"]}
       class={`${styles.compact} ${local.armed ? styles.armed : ""} ${local.pending ? buttonStyles.covered : ""} ${local.class ?? ""}`}
     >
       <span class={buttonStyles.label}>
@@ -102,7 +106,7 @@ export function ArmedButton(props: ArmedButtonProps) {
 
   return (
     <Show
-      when={local.icon !== undefined}
+      when={"icon" in local}
       fallback={
         <Button
           {...rest}

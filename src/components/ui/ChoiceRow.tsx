@@ -42,7 +42,7 @@ export function ChoiceRow(props: ChoiceRowProps) {
 
   return (
     <Show
-      when={props.variant === "card" && props.children !== undefined}
+      when={props.variant === "card" && "children" in props}
       fallback={control(
         `${styles.row} ${props.variant === "card" ? styles.card : ""} ${props.class ?? ""}`,
       )}

@@ -149,4 +149,33 @@ describe("haptics in shared controls", () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(played()).toEqual([]);
   });
+
+  it("mounts ChoiceRow card children lazily only once checked", () => {
+    let mounts = 0;
+    const Child = () => {
+      mounts++;
+      return <span data-card-child="">Fields</span>;
+    };
+    const [checked, setChecked] = createSignal(false);
+    dispose = render(
+      () => (
+        <ChoiceRow
+          type="radio"
+          variant="card"
+          checked={checked()}
+          label="Engine"
+          onChange={() => setChecked(true)}
+        >
+          <Child />
+        </ChoiceRow>
+      ),
+      root,
+    );
+
+    expect(mounts).toBe(0);
+    expect(root.querySelector("[data-card-child]")).toBeNull();
+    setChecked(true);
+    expect(mounts).toBe(1);
+    expect(root.querySelectorAll("[data-card-child]")).toHaveLength(1);
+  });
 });
