@@ -55,27 +55,14 @@ pub enum NativeUpdateStatus {
 #[derive(Default)]
 struct UpdateInner {
     status: NativeUpdateStatus,
-    in_flight: bool,
+    in_flight: Option<tokio::sync::watch::Sender<Option<NativeUpdateStatus>>>,
     last_checked_at: Option<SystemTime>,
 }
 
-#[cfg_attr(not(any(desktop, test)), derive(Default))]
+#[derive(Default)]
 pub struct NativeUpdateState {
     #[cfg(any(desktop, test))]
     inner: std::sync::Mutex<UpdateInner>,
-    #[cfg(any(desktop, test))]
-    completed: tokio::sync::watch::Sender<(u64, NativeUpdateStatus)>,
-}
-
-#[cfg(any(desktop, test))]
-impl Default for NativeUpdateState {
-    fn default() -> Self {
-        let (completed, _) = tokio::sync::watch::channel((0, NativeUpdateStatus::Idle));
-        Self {
-            inner: std::sync::Mutex::new(UpdateInner::default()),
-            completed,
-        }
-    }
 }
 
 #[cfg(any(desktop, test))]
@@ -89,7 +76,6 @@ impl Drop for InFlightGuard<'_> {
     fn drop(&mut self) {
         if !self.finished {
             let mut inner = crate::lock_unpoisoned(&self.state.inner);
-            inner.in_flight = false;
             if matches!(
                 inner.status,
                 NativeUpdateStatus::Checking | NativeUpdateStatus::Installing { .. }
@@ -97,10 +83,9 @@ impl Drop for InFlightGuard<'_> {
                 inner.status = NativeUpdateStatus::Idle;
             }
             let status = inner.status.clone();
-            self.state.completed.send_modify(|(seq, last)| {
-                *seq = seq.wrapping_add(1);
-                *last = status;
-            });
+            if let Some(tx) = inner.in_flight.take() {
+                let _ = tx.send(Some(status));
+            }
         }
     }
 }
@@ -119,7 +104,7 @@ impl NativeUpdateState {
     }
 
     fn is_due_inner(inner: &UpdateInner, now: SystemTime) -> bool {
-        if inner.in_flight || matches!(inner.status, NativeUpdateStatus::Ready { .. }) {
+        if inner.in_flight.is_some() || matches!(inner.status, NativeUpdateStatus::Ready { .. }) {
             return false;
         }
         let Some(checked_at) = inner.last_checked_at else {
@@ -153,12 +138,10 @@ impl NativeUpdateState {
     fn finish_at(&self, status: NativeUpdateStatus, now: SystemTime) -> NativeUpdateStatus {
         let mut inner = crate::lock_unpoisoned(&self.inner);
         inner.status = status.clone();
-        inner.in_flight = false;
         inner.last_checked_at = Some(now);
-        self.completed.send_modify(|(seq, last)| {
-            *seq = seq.wrapping_add(1);
-            *last = status.clone();
-        });
+        if let Some(tx) = inner.in_flight.take() {
+            let _ = tx.send(Some(status.clone()));
+        }
         status
     }
 
@@ -178,25 +161,27 @@ impl NativeUpdateState {
             if matches!(inner.status, NativeUpdateStatus::Ready { .. }) {
                 return (inner.status.clone(), false);
             }
-            if inner.in_flight {
+            if let Some(tx) = &inner.in_flight {
                 if !force {
                     return (inner.status.clone(), false);
                 }
-                Some(self.completed.subscribe())
+                Some(tx.subscribe())
             } else if !force && !Self::is_due_inner(&inner, now()) {
                 return (inner.status.clone(), false);
             } else {
-                inner.in_flight = true;
+                let (tx, _) = tokio::sync::watch::channel(None);
+                inner.in_flight = Some(tx);
                 inner.status = NativeUpdateStatus::Checking;
                 None
             }
         };
         if let Some(mut rx) = receiver {
-            let status = if rx.changed().await.is_ok() {
-                rx.borrow_and_update().1.clone()
-            } else {
-                self.snapshot()
-            };
+            let status = rx
+                .wait_for(Option::is_some)
+                .await
+                .ok()
+                .and_then(|value| value.clone())
+                .unwrap_or_else(|| self.snapshot());
             return (status, false);
         }
         let mut guard = InFlightGuard {
@@ -224,7 +209,10 @@ impl NativeUpdateState {
 
     #[cfg(test)]
     fn waiter_count(&self) -> usize {
-        self.completed.receiver_count()
+        crate::lock_unpoisoned(&self.inner)
+            .in_flight
+            .as_ref()
+            .map_or(0, tokio::sync::watch::Sender::receiver_count)
     }
 }
 
@@ -651,13 +639,60 @@ mod tests {
     }
 
     #[test]
+    fn waiter_receives_its_own_flight_result_even_if_a_retry_finishes_before_it_resumes() {
+        let state = Arc::new(NativeUpdateState::default());
+        let (started_tx, mut started_rx) = tauri::async_runtime::channel::<()>(1);
+        let (release_tx, mut release_rx) = tauri::async_runtime::channel::<()>(1);
+
+        let (first, retry, waiter) = tauri::async_runtime::block_on(async {
+            let s1 = state.clone();
+            let leader = tauri::async_runtime::spawn(async move {
+                s1.run_serialized(|| async {
+                    let _ = started_tx.send(()).await;
+                    let _ = release_rx.recv().await;
+                    NativeUpdateStatus::Error {
+                        message: "offline".into(),
+                    }
+                })
+                .await
+            });
+
+            started_rx.recv().await;
+
+            let mut waiter_fut =
+                std::pin::pin!(state.run_serialized(|| async { NativeUpdateStatus::Idle }));
+            let noop_waker = std::task::Waker::noop();
+            let mut cx = std::task::Context::from_waker(noop_waker);
+            assert!(waiter_fut.as_mut().poll(&mut cx).is_pending());
+            assert_eq!(state.waiter_count(), 1);
+
+            let _ = release_tx.send(()).await;
+            let first = leader.await.unwrap();
+
+            let retry = state
+                .run_serialized(|| async { NativeUpdateStatus::Idle })
+                .await;
+
+            let waiter = waiter_fut.await;
+            (first, retry, waiter)
+        });
+
+        let offline = NativeUpdateStatus::Error {
+            message: "offline".into(),
+        };
+        assert_eq!(first, (offline.clone(), true));
+        assert_eq!(retry, (NativeUpdateStatus::Idle, true));
+        assert_eq!(waiter, (offline, false));
+    }
+
+    #[test]
     fn in_flight_guard_recovers_from_a_poisoned_mutex_while_unwinding() {
         let state = Arc::new(NativeUpdateState::default());
-        let mut rx = state.completed.subscribe();
+        let (tx, mut rx) = tokio::sync::watch::channel(None);
         let poisoned = state.clone();
         let _ = std::thread::spawn(move || {
             let mut inner = crate::lock_unpoisoned(&poisoned.inner);
-            inner.in_flight = true;
+            inner.in_flight = Some(tx);
             inner.status = NativeUpdateStatus::Checking;
             std::panic::resume_unwind(Box::new("poison"));
         })
@@ -674,7 +709,10 @@ mod tests {
         .join();
         assert!(result.is_err());
         assert_eq!(state.snapshot(), NativeUpdateStatus::Idle);
-        assert!(tauri::async_runtime::block_on(rx.changed()).is_ok());
-        assert_eq!(rx.borrow_and_update().1, NativeUpdateStatus::Idle);
+        assert_eq!(state.waiter_count(), 0);
+        let completed = tauri::async_runtime::block_on(async {
+            rx.wait_for(Option::is_some).await.unwrap().clone()
+        });
+        assert_eq!(completed, Some(NativeUpdateStatus::Idle));
     }
 }
