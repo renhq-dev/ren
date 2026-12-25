@@ -86,8 +86,12 @@ const findRawErrors = (code: string, file = "planted.ts") =>
     .sort((a, b) => a.index - b.index)
     .map(({ match, index }) => ({ match, line: lineAt(code, index) }));
 
+const isScannedSourceFile = (file: string) =>
+  /(?<!\.test)\.tsx?$/.test(file) && !file.startsWith("test/") && file !== "lib/errorText.ts";
+
 const rawErrors = readdirSync(SRC, { recursive: true, encoding: "utf8" })
-  .filter((file) => /(?<!\.test)\.tsx?$/.test(file) && file !== "lib/errorText.ts")
+  .map((file) => file.replace(/\\/g, "/"))
+  .filter(isScannedSourceFile)
   .flatMap((file) =>
     findRawErrors(readFileSync(path.join(SRC, file), "utf8"), file).map((found) => ({
       ...found,
@@ -190,5 +194,16 @@ describe("daemon error text", () => {
     ["a call to a helper defined elsewhere", "show(errorMessage(err));"],
   ])("allows %s", (_, code) => {
     expect(findRawErrors(code)).toEqual([]);
+  });
+
+  it("scans shipped source files and skips test helpers and errorText", () => {
+    expect(isScannedSourceFile("lib/foo.ts")).toBe(true);
+    expect(isScannedSourceFile("components/App.tsx")).toBe(true);
+    expect(isScannedSourceFile("lib/testHelpers.ts")).toBe(true);
+    expect(isScannedSourceFile("lib/foo.test.ts")).toBe(false);
+    expect(isScannedSourceFile("components/App.test.tsx")).toBe(false);
+    expect(isScannedSourceFile("test/prng.ts")).toBe(false);
+    expect(isScannedSourceFile("test/contracts/copy.test.ts")).toBe(false);
+    expect(isScannedSourceFile("lib/errorText.ts")).toBe(false);
   });
 });
