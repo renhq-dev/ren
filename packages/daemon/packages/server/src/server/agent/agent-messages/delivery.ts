@@ -720,6 +720,7 @@ export function createAgentMessageDelivery(dependencies: Dependencies): AgentMes
   ): Promise<void> {
     if (!messages.length) return;
     const ids = idsOf(messages);
+    for (const message of messages) rememberRemoved(recipientId, message.id, message.fingerprint);
     // The record goes only after the delivery is recorded elsewhere, so a retry finds one of them.
     const removed = write(
       recordDelivered(messages).then(() => store.remove(recipientId, ids)),

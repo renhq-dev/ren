@@ -1046,12 +1046,18 @@ export function findMatchedOptimisticIds(
     .map(({ id }) => id);
 }
 
+function isRejectedUserMessageFollowup(item: TimelineItem | undefined): boolean {
+  if (!item) return false;
+  if (item.type === "error") return true;
+  return item.type === "assistant_message" && Boolean(item.text?.startsWith("[System Error]"));
+}
+
 export function collectConfirmedMessageIds(serverItems: readonly TimelineItem[]): string[] {
   const ids: string[] = [];
   for (let i = 0; i < serverItems.length; i += 1) {
     const item = serverItems[i];
     if (item.type !== "user_message") continue;
-    if (serverItems[i + 1]?.type === "error") continue;
+    if (isRejectedUserMessageFollowup(serverItems[i + 1])) continue;
     if (item.clientMessageId) ids.push(item.clientMessageId);
     if (item.messageId && item.messageId !== item.clientMessageId) ids.push(item.messageId);
   }

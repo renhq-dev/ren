@@ -321,6 +321,12 @@ describe("composerDelivery contract", () => {
         { key: "u1", type: "user_message", clientMessageId: "m-ok", messageId: "m-ok" },
         { key: "a1", type: "assistant_message", text: "done" },
         { key: "u2", type: "user_message", clientMessageId: "m-rej", messageId: "m-rej" },
+        {
+          key: "a2",
+          type: "assistant_message",
+          text: "[System Error] Invalid request: missing field `text`",
+        },
+        { key: "u3", type: "user_message", clientMessageId: "m-err", messageId: "m-err" },
         { key: "e1", type: "error", error: "provider rejected" },
       ]),
     ).toEqual(["m-ok"]);

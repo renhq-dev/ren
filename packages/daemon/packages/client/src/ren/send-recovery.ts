@@ -89,6 +89,7 @@ export async function runWithSendReconnectRecovery<T>(
   const deadline = Date.now() + deps.totalTimeoutMs;
   let recoveryBudgetMs = deps.reconnectTimeoutMs ?? SEND_RECONNECT_RECOVERY_TIMEOUT_MS;
   let retries = 0;
+  let lastConnectionError: DaemonConnectionError | null = null;
 
   for (;;) {
     const remainingMs = deadline - Date.now();
@@ -103,12 +104,23 @@ export async function runWithSendReconnectRecovery<T>(
       return await attempt(remainingMs);
     } catch (error) {
       if (
+        deps.getStatus() === "disposed" &&
+        error instanceof Error &&
+        error.message === "Daemon client closed" &&
+        !(error instanceof DaemonConnectionError)
+      ) {
+        throw new DaemonConnectionError("Daemon client closed", "DAEMON_CONNECTION_LOST", {
+          cause: lastConnectionError ?? error,
+        });
+      }
+      if (
         !isRecoverableConnectionLoss(error) ||
         !deps.canReconnect() ||
         retries >= MAX_SEND_RECONNECT_ATTEMPTS
       ) {
         throw error;
       }
+      lastConnectionError = error;
       const waitBudgetMs = Math.min(recoveryBudgetMs, deadline - Date.now());
       if (waitBudgetMs <= 0) {
         throw error;

@@ -423,6 +423,29 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
       message: "Transport closed (code 1006)",
     });
 
+    const closedInFlightRetry = createReconnectableClient({
+      enabled: true,
+      baseDelayMs: 50,
+      maxDelayMs: 100,
+    });
+    const c3c = closedInFlightRetry.client.connect();
+    closedInFlightRetry.attempts[0].triggerOpen();
+    await c3c;
+    const sendClosedInRetry = closedInFlightRetry.client
+      .sendAgentMessage("agent-1", "hi", { messageId: "m-close-retry" })
+      .catch((err: unknown) => err);
+    closedInFlightRetry.attempts[0].triggerClose({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(50);
+    closedInFlightRetry.attempts[1].triggerOpen();
+    await vi.waitFor(() => expect(closedInFlightRetry.attempts[1].sent).toHaveLength(1));
+    await closedInFlightRetry.client.close();
+    const closedRetryErr = await sendClosedInRetry;
+    expect(closedRetryErr).toBeInstanceOf(DaemonConnectionError);
+    expect(closedRetryErr).toMatchObject({
+      code: "DAEMON_CONNECTION_LOST",
+      message: "Daemon client closed",
+    });
+
     const rpcFail = createReconnectableClient({ enabled: true, baseDelayMs: 50, maxDelayMs: 100 });
     const c4 = rpcFail.client.connect();
     rpcFail.attempts[0].triggerOpen();

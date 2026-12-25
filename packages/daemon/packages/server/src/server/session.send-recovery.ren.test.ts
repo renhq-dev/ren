@@ -906,6 +906,142 @@ describe("send reconnect recovery (daemon server)", () => {
     }
   });
 
+  it("does not double-dispatch when a queued item completes while a retry is paused in prepareAgentMessage", async () => {
+    const receiptDir = makeTempDir("ren-complete-race-");
+    const listeners = new Set<(id: string) => void>();
+    let running = true;
+    const dispatched: string[] = [];
+    const receipts = new MessageReceipts(receiptDir);
+    const retryInPrepare = Promise.withResolvers<void>();
+    const releaseRetryPrepare = Promise.withResolvers<void>();
+    let holdPrepare = false;
+
+    const agentMessages = createAgentMessageDelivery({
+      store: createMemoryAgentMessageQueueStore(),
+      renHome: receiptDir,
+      isRunning: () => running,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      onDelivered: async ({ recipientId, id, fingerprint }) => {
+        if (fingerprint) {
+          await receipts.complete({ agentId: recipientId, messageId: id, fingerprint });
+        }
+      },
+      dispatch: async (batch) => {
+        dispatched.push(...batch.messageIds);
+        return "turn_started";
+      },
+      onError: (error) => {
+        throw error;
+      },
+    });
+    const targeted: Array<{ source: object; message: SessionOutboundMessage }> = [];
+    const github = { invalidate: vi.fn() };
+    const session = new Session({
+      workspaceRuntimeStore: createWorkspaceRuntimeStore(),
+      messageReceipts: receipts,
+      agentMessages,
+      creationService: createTestCreationService(),
+      ...createTestProjectConfigResources(),
+      clientId: "test-complete-race",
+      onMessage: () => {},
+      onMessageToSource: (source, message) => targeted.push({ source, message }),
+      logger: pino({ level: "silent" }),
+      renHome: receiptDir,
+      agentManager: asAgentManager({
+        listAgents: vi.fn(() => []),
+        listProviderAvailability: vi.fn(async () => []),
+        invalidateProviderAvailability: vi.fn(),
+        subscribe: vi.fn(() => () => {}),
+        waitForAgentClose: vi.fn(async () => {
+          if (holdPrepare) {
+            holdPrepare = false;
+            retryInPrepare.resolve();
+            await releaseRetryPrepare.promise;
+          }
+        }),
+        getAgent: (id: string) =>
+          id === "agent-1" ? makeManagedAgent({ status: running ? "running" : "idle" }) : undefined,
+        setTitle: vi.fn(async () => {}),
+      }),
+      agentStorage: asAgentStorage({
+        get: vi.fn(async () => ({ id: "agent-1", title: "Fitness", lastUserMessageAt: null })),
+        list: vi.fn(async () => []),
+      }),
+      projectRegistry: {
+        list: vi.fn(async () => []),
+        get: vi.fn(),
+        getOrCreateActiveByRoot: vi.fn(),
+        upsert: vi.fn(),
+        archive: vi.fn(),
+        remove: vi.fn(),
+        initialize: vi.fn(),
+      },
+      workspaceRegistry: {
+        listActive: async () => [],
+        get: vi.fn(),
+        list: vi.fn(async () => []),
+      },
+      scheduleService: asScheduleService(),
+      checkoutDiffManager: asCheckoutDiffManager({}),
+      github: asGitHubService(github),
+      workspaceGitService: asWorkspaceGitService({
+        getCheckout: vi.fn(),
+        getSnapshot: vi.fn(),
+        suggestBranchesForCwd: vi.fn(),
+        resolveRepoRoot: vi.fn(),
+        getWorkspaceGitMetadata: vi.fn(),
+        resolveForge: vi.fn(async () => ({ forge: "github", service: github })),
+        invalidateForge: vi.fn(),
+      }),
+      daemonConfigStore: asDaemonConfigStore({
+        readServicePorts: async () => undefined,
+        get: vi.fn(() => ({ mcp: { enabled: true }, providers: {} })),
+        onChange: vi.fn(() => () => {}),
+      }),
+      terminalManager: null,
+      providerSnapshotManager: createProviderSnapshotManagerStub().manager,
+      permissions: OWNER_PERMISSIONS,
+    });
+
+    const source = { id: "ws-cr" };
+    session.updateClientCapabilities({ owned_subscriptions: true }, source);
+    const req = {
+      type: "send_agent_message_request" as const,
+      agentId: "agent-1",
+      text: "queued once",
+      messageId: "msg-complete-race",
+      activeTurnBehavior: "queue" as const,
+    };
+
+    try {
+      await session.handleMessage({ ...req, requestId: "req-cr-1" }, source);
+      expect((await agentMessages.list("agent-1")).items).toHaveLength(1);
+
+      holdPrepare = true;
+      const retry = session.handleMessage({ ...req, requestId: "req-cr-2" }, source);
+      await retryInPrepare.promise;
+
+      running = false;
+      for (const listener of listeners) listener("agent-1");
+      await expect.poll(() => dispatched).toEqual(["msg-complete-race"]);
+      await expect.poll(async () => (await agentMessages.list("agent-1")).items).toHaveLength(0);
+
+      releaseRetryPrepare.resolve();
+      await retry;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+
+      expect(dispatched).toEqual(["msg-complete-race"]);
+      expect((await agentMessages.list("agent-1")).items).toHaveLength(0);
+    } finally {
+      releaseRetryPrepare.resolve();
+      await session.cleanup();
+      await agentMessages.close();
+    }
+  });
+
   it(
     "recovers end to end across a real WebSocket 1006 drop mid-send without duplicating the turn",
     { timeout: 20_000 },
