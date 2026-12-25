@@ -2576,6 +2576,10 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
   }
   if (!tsPlatformDatasetProps.has("shell")) {
     problems.push("src/lib/platform/platform.ts: missing dataset.shell reader for data-shell");
+  } else if (tsPlatformShellComparisons.size === 0) {
+    problems.push(
+      "src/lib/platform/platform.ts: missing string comparison on dataset.shell for data-shell",
+    );
   }
   for (const plat of [...tsPlatformShellComparisons].sort()) {
     if (!rustPlatforms.has(plat)) {
@@ -2649,6 +2653,10 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
   }
   if (!surfaceReadsVibrancy) {
     problems.push("src/lib/surface.ts: missing dataset.vibrancy reader for data-vibrancy");
+  } else if (surfaceVibrancyCompareValues.size === 0) {
+    problems.push(
+      "src/lib/surface.ts: missing string comparison on dataset.vibrancy for data-vibrancy",
+    );
   }
   for (const val of [...surfaceVibrancyCompareValues].sort()) {
     if (!rustVibrancyValues.has(val)) {
@@ -2674,6 +2682,10 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
   }
   if (!indexHtmlReadsVibrancy) {
     problems.push("index.html: boot script missing dataset.vibrancy reader for data-vibrancy");
+  } else if (indexHtmlVibrancyCompareValues.size === 0) {
+    problems.push(
+      "index.html: boot script missing string comparison on dataset.vibrancy for data-vibrancy",
+    );
   }
   for (const val of [...indexHtmlVibrancyCompareValues].sort()) {
     if (!rustVibrancyValues.has(val)) {
@@ -2724,12 +2736,18 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
   if (!viewportDataset) {
     problems.push("src/lib/platform/viewport.ts: failed to parse");
   } else {
+    const viewportNativeKeyboardComparisons =
+      viewportDataset.compareValues.get("nativeKeyboard") ?? new Set<string>();
     if (!viewportDataset.all.has("nativeKeyboard")) {
       problems.push(
         "src/lib/platform/viewport.ts: missing dataset.nativeKeyboard reader for keyboard.js",
       );
+    } else if (viewportNativeKeyboardComparisons.size === 0) {
+      problems.push(
+        "src/lib/platform/viewport.ts: missing string comparison on dataset.nativeKeyboard for keyboard.js",
+      );
     }
-    for (const val of [...(viewportDataset.compareValues.get("nativeKeyboard") ?? [])].sort()) {
+    for (const val of [...viewportNativeKeyboardComparisons].sort()) {
       if (!rustNativeKeyboardValues.has(val)) {
         problems.push(
           `src/lib/platform/viewport.ts: dataset.nativeKeyboard comparison "${val}" does not match src-tauri/src/keyboard.js`,
@@ -4535,14 +4553,14 @@ describe("repoContracts", () => {
     const rustWithExtra = new Map(rustFiles);
     rustWithExtra.set(
       "src-tauri/src/navigation.rs",
-      `${rustFiles.get("src-tauri/src/navigation.rs")}\npub fn extra() -> &'static str { "window.dispatchEvent(new Event('ren-native-update:progress'))" }\npub fn extra_underscore() -> &'static str { "window.dispatchEvent(new Event('ren-native-update_progress'))" }`,
+      `${rustFiles.get("src-tauri/src/navigation.rs")}\npub fn extra() -> &'static str { "window.dispatchEvent(new Event('ren-native-synthetic-fixture:colon'))" }\npub fn extra_underscore() -> &'static str { "window.dispatchEvent(new Event('ren-native-synthetic-fixture_underscore'))" }`,
     );
     expect(
       findNativeBridgeEventMismatches(rustWithExtra, shippedSrcMap),
       "Bridge event parity check must fail when Rust emits unlisted ren-native-* events including colon or underscore suffixes",
     ).toEqual([
-      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-update:progress",
-      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-update_progress",
+      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-synthetic-fixture:colon",
+      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-synthetic-fixture_underscore",
     ]);
 
     const rustWithTestOnly = new Map(rustFiles);
@@ -4702,14 +4720,24 @@ describe("repoContracts", () => {
     expect(
       findShellBridgeTokenMismatches({
         ...bridgeFiles,
-        libRs: bridgeFiles.libRs.replace(
-          /const\s+PLATFORM\s*:\s*&str\s*=\s*if\s+cfg!\(target_os\s*=\s*"ios"\)\s*\{\s*"ios"\s*\}/,
-          'const PLATFORM: &str = if cfg!(target_os = "ios") { "macos" }',
-        ),
+        libRs: 'const PLATFORM: &str = if cfg!(target_os = "ios") { "macos" } else { "macos" };',
       }),
       'Shell bridge token check must not count cfg!(target_os = "ios") as an emitted PLATFORM branch value',
     ).toEqual([
       'src-tauri/src/lib.rs PLATFORM: missing platform "ios" accepted by src/lib/platform/platform.ts isPlatform()',
+    ]);
+
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        indexHtml: bridgeFiles.indexHtml.replace(
+          'root.dataset.vibrancy === "true"',
+          "root.dataset.vibrancy === true",
+        ),
+      }),
+      "Shell bridge token check must fail when dataset.vibrancy comparison becomes non-string",
+    ).toEqual([
+      "index.html: boot script missing string comparison on dataset.vibrancy for data-vibrancy",
     ]);
 
     const driftedKeyboardCss = new Map(
