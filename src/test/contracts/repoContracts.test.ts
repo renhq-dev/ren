@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
-import { isNode, walk, type AstNode } from "../ast";
+import { childNodes, isNode, walk, type AstNode } from "../ast";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const SRC = path.join(ROOT, "src");
@@ -169,9 +169,13 @@ const REDUCED_MOTION_ALLOWLIST = new Set([
 
 const RAW_IS_COMPOSING_OWNER = "src/lib/interaction/ime.ts";
 
-const RAW_IS_COMPOSING_ALLOWLIST: Readonly<Record<string, number>> = {
-  "src/components/composer/ComposerInput.tsx": 2,
-  "src/lib/interaction/shortcuts.ts": 1,
+type AllowedIsComposingKind = "input-handler" | "ime-adapter";
+
+const RAW_IS_COMPOSING_ALLOWLIST: Readonly<
+  Record<string, { kind: AllowedIsComposingKind; count: number }>
+> = {
+  "src/components/composer/ComposerInput.tsx": { kind: "input-handler", count: 2 },
+  "src/lib/interaction/shortcuts.ts": { kind: "ime-adapter", count: 1 },
 };
 
 const FOCUSABLE_HELPER_OWNERS = new Set(["src/lib/interaction/overlay.ts"]);
@@ -340,18 +344,68 @@ function findGlobalCalls(files: ReadonlyMap<string, string>, target: string): st
   return offenders;
 }
 
+function walkWithAncestors(
+  node: AstNode,
+  visit: (node: AstNode, ancestors: readonly AstNode[]) => void,
+  ancestors: AstNode[] = [],
+): void {
+  visit(node, ancestors);
+  ancestors.push(node);
+  for (const child of childNodes(node)) walkWithAncestors(child, visit, ancestors);
+  ancestors.pop();
+}
+
+function isAllowedIsComposingSite(
+  kind: AllowedIsComposingKind,
+  ancestors: readonly AstNode[],
+): boolean {
+  if (kind === "input-handler") {
+    for (let i = ancestors.length - 1; i >= 0; i--) {
+      const anc = ancestors[i];
+      if (anc.type !== "JSXAttribute" || !isNode(anc.name) || anc.name.type !== "JSXIdentifier") {
+        continue;
+      }
+      return anc.name.name === "onBeforeInput" || anc.name.name === "onInput";
+    }
+    return false;
+  }
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    const anc = ancestors[i];
+    if (anc.type !== "CallExpression" || !isNode(anc.callee)) continue;
+    if (
+      anc.callee.type !== "Identifier" ||
+      (anc.callee.name !== "isImeKeyEvent" && anc.callee.name !== "isImeComposing")
+    ) {
+      continue;
+    }
+    const firstArg = Array.isArray(anc.arguments) ? anc.arguments[0] : undefined;
+    if (!isNode(firstArg) || firstArg.type !== "ObjectExpression") continue;
+    const props = Array.isArray(firstArg.properties) ? firstArg.properties : [];
+    return props.some(
+      (prop) =>
+        isNode(prop) &&
+        (prop.type === "Property" || prop.type === "ObjectProperty") &&
+        isNode(prop.key) &&
+        prop.key.type === "Identifier" &&
+        prop.key.name === "keyCode",
+    );
+  }
+  return false;
+}
+
 function findRawIsComposingAccesses(
   files: ReadonlyMap<string, string>,
-  allowlist: Readonly<Record<string, number>>,
+  allowlist: Readonly<Record<string, { kind: AllowedIsComposingKind; count: number }>>,
 ): { offenders: string[]; stale: string[] } {
   const offenders: string[] = [];
-  const counts = new Map<string, number>();
+  const validCounts = new Map<string, number>();
   for (const [file, code] of files) {
     if (file === RAW_IS_COMPOSING_OWNER || !code.includes("isComposing")) continue;
     const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
     if (result.errors.length > 0) throw new Error(`${file} does not parse`);
-    const sites: string[] = [];
-    walk(result.program as unknown as AstNode, (node) => {
+    const spec = allowlist[file];
+    let allowedCount = 0;
+    walkWithAncestors(result.program as unknown as AstNode, (node, ancestors) => {
       if (node.type !== "MemberExpression" || !isNode(node.property)) return;
       const matches =
         (!node.computed &&
@@ -360,20 +414,21 @@ function findRawIsComposingAccesses(
         (node.computed &&
           node.property.type === "Literal" &&
           node.property.value === "isComposing");
-      if (matches) sites.push(`${file}:${lineAt(code, node.start)}`);
+      if (!matches) return;
+      if (spec && isAllowedIsComposingSite(spec.kind, ancestors)) {
+        allowedCount++;
+      } else {
+        offenders.push(`${file}:${lineAt(code, node.start)}`);
+      }
     });
-    if (sites.length === 0) continue;
-    counts.set(file, sites.length);
-    const allowed = allowlist[file];
-    if (allowed === undefined) {
-      offenders.push(...sites);
-    } else if (sites.length > allowed) {
-      offenders.push(`${file}: listed ${allowed}, found ${sites.length} (${sites.join(", ")})`);
+    if (allowedCount > 0) validCounts.set(file, allowedCount);
+    if (spec && allowedCount > spec.count) {
+      offenders.push(`${file}: listed ${spec.count}, found ${allowedCount}`);
     }
   }
   const stale = Object.entries(allowlist)
-    .filter(([file, expected]) => (counts.get(file) ?? 0) !== expected)
-    .map(([file, expected]) => `${file}: listed ${expected}, found ${counts.get(file) ?? 0}`);
+    .filter(([file, spec]) => (validCounts.get(file) ?? 0) !== spec.count)
+    .map(([file, spec]) => `${file}: listed ${spec.count}, found ${validCounts.get(file) ?? 0}`);
   return { offenders, stale };
 }
 
@@ -1018,7 +1073,15 @@ describe("repoContracts", () => {
       [RAW_IS_COMPOSING_OWNER, "export const check = (e: KeyboardEvent) => e.isComposing;"],
       [
         "src/components/composer/ComposerInput.tsx",
-        "export const f = (a: InputEvent, b: InputEvent) => a.isComposing || b.isComposing;",
+        `export const Ok = () => <textarea onBeforeInput={(e) => { if (e.isComposing) return; }} onInput={(e) => { if (e.isComposing) return; }} />;`,
+      ],
+      [
+        "src/components/composer/ComposerKeyRegression.tsx",
+        `export const Bad = () => <textarea onBeforeInput={(e) => { if (e.isComposing) return; }} onKeyDown={(e) => { if (e.isComposing) return; }} />;`,
+      ],
+      [
+        "src/lib/interaction/shortcuts.ts",
+        `export const ok = (e: { isComposing?: boolean; keyCode?: number }) => isImeKeyEvent({ isComposing: Boolean(e.isComposing), keyCode: e.keyCode });`,
       ],
       [
         "src/components/feature/BadKey.tsx",
@@ -1031,12 +1094,21 @@ describe("repoContracts", () => {
     ]);
     expect(
       findRawIsComposingAccesses(planted, {
-        "src/components/composer/ComposerInput.tsx": 2,
-        "src/components/feature/Stale.tsx": 1,
+        "src/components/composer/ComposerInput.tsx": { kind: "input-handler", count: 2 },
+        "src/components/composer/ComposerKeyRegression.tsx": { kind: "input-handler", count: 2 },
+        "src/lib/interaction/shortcuts.ts": { kind: "ime-adapter", count: 1 },
+        "src/components/feature/Stale.tsx": { kind: "input-handler", count: 1 },
       }),
     ).toEqual({
-      offenders: ["src/components/feature/BadKey.tsx:1", "src/components/feature/BadKey.tsx:1"],
-      stale: ["src/components/feature/Stale.tsx: listed 1, found 0"],
+      offenders: [
+        "src/components/composer/ComposerKeyRegression.tsx:1",
+        "src/components/feature/BadKey.tsx:1",
+        "src/components/feature/BadKey.tsx:1",
+      ],
+      stale: [
+        "src/components/composer/ComposerKeyRegression.tsx: listed 2, found 1",
+        "src/components/feature/Stale.tsx: listed 1, found 0",
+      ],
     });
   });
 

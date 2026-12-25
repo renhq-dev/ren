@@ -6,6 +6,7 @@ import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import X from "lucide-solid/icons/x";
 import { copyAnnouncement, createCopyFeedback } from "../../lib/copyFeedback";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { focusFirstAvailable } from "../../lib/interaction/focusHandoff";
 import { announcePolite, formatMoveAnnouncement } from "../../lib/interaction/liveAnnouncement";
 import { createDelayedPending } from "../../lib/pending";
 import { ArmedButton } from "../ui/ArmedButton";
@@ -73,6 +74,8 @@ function LiveAnnouncementDemo() {
   const [entries, setEntries] = createSignal<AnnouncementEntry[]>([]);
   const [moveIndex, setMoveIndex] = createSignal(0);
   let nextId = 0;
+  let announceBtnEl: HTMLButtonElement | undefined;
+  let clearBtnEl: HTMLButtonElement | undefined;
 
   const record = (channel: AnnouncementEntry["channel"], message: string) => {
     setEntries((prev) => [{ id: ++nextId, channel, message }, ...prev].slice(0, 6));
@@ -117,6 +120,12 @@ function LiveAnnouncementDemo() {
     record("announcePolite", msg);
   };
 
+  const clearLog = () => {
+    const hadFocus = Boolean(clearBtnEl && document.activeElement === clearBtnEl);
+    setEntries([]);
+    if (hadFocus) focusFirstAvailable([announceBtnEl]);
+  };
+
   return (
     <div class={styles.announceDemo} data-live-announcer-specimen="">
       <div class={s.row}>
@@ -127,7 +136,12 @@ function LiveAnnouncementDemo() {
           feedback={localCopy}
           copyKey="live-specimen"
         />
-        <Button variant="secondary" size="sm" onClick={announceMove}>
+        <Button
+          ref={(el) => (announceBtnEl = el)}
+          variant="secondary"
+          size="sm"
+          onClick={announceMove}
+        >
           Announce move
         </Button>
         <ArmedButton
@@ -137,7 +151,7 @@ function LiveAnnouncementDemo() {
           confirmLabel="Confirm discard"
         />
         <Show when={entries().length > 0}>
-          <Button variant="ghost" size="sm" onClick={() => setEntries([])}>
+          <Button ref={(el) => (clearBtnEl = el)} variant="ghost" size="sm" onClick={clearLog}>
             Clear log
           </Button>
         </Show>

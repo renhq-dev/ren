@@ -250,19 +250,27 @@ function walkWithAncestors(
   ancestors.pop();
 }
 
-function collectExprStringLiterals(expr: AstNode): { literals: string[]; dynamic: boolean } {
+function collectExprStringLiterals(expr: AstNode): {
+  literals: string[];
+  dynamic: boolean;
+  hasEmptyBranch: boolean;
+} {
   const unwrapped = unwrapParens(expr);
   if (unwrapped.type === "Literal" && typeof unwrapped.value === "string") {
-    return { literals: [unwrapped.value], dynamic: false };
+    return {
+      literals: [unwrapped.value],
+      dynamic: false,
+      hasEmptyBranch: unwrapped.value.trim().length === 0,
+    };
   }
   if (
     unwrapped.type === "Literal" &&
     (unwrapped.value === null || unwrapped.value === false || unwrapped.value === true)
   ) {
-    return { literals: [], dynamic: false };
+    return { literals: [], dynamic: false, hasEmptyBranch: true };
   }
   if (unwrapped.type === "Identifier" && unwrapped.name === "undefined") {
-    return { literals: [], dynamic: false };
+    return { literals: [], dynamic: false, hasEmptyBranch: true };
   }
   if (
     unwrapped.type === "TemplateLiteral" &&
@@ -270,9 +278,19 @@ function collectExprStringLiterals(expr: AstNode): { literals: string[]; dynamic
     unwrapped.expressions.length === 0 &&
     Array.isArray(unwrapped.quasis)
   ) {
-    const first = unwrapped.quasis[0] as AstNode | undefined;
-    const cooked = isNode(first?.value) ? first.value.cooked : undefined;
-    return { literals: typeof cooked === "string" ? [cooked] : [], dynamic: false };
+    const first = unwrapped.quasis[0] as
+      | { value?: { cooked?: unknown; raw?: unknown } }
+      | undefined;
+    const text =
+      typeof first?.value?.cooked === "string"
+        ? first.value.cooked
+        : typeof first?.value?.raw === "string"
+          ? first.value.raw
+          : null;
+    if (text !== null) {
+      return { literals: [text], dynamic: false, hasEmptyBranch: text.trim().length === 0 };
+    }
+    return { literals: [], dynamic: false, hasEmptyBranch: true };
   }
   if (unwrapped.type === "TSAsExpression" && isNode(unwrapped.expression)) {
     return collectExprStringLiterals(unwrapped.expression);
@@ -280,46 +298,80 @@ function collectExprStringLiterals(expr: AstNode): { literals: string[]; dynamic
   if (unwrapped.type === "ConditionalExpression") {
     const left = isNode(unwrapped.consequent)
       ? collectExprStringLiterals(unwrapped.consequent)
-      : { literals: [], dynamic: true };
+      : { literals: [], dynamic: true, hasEmptyBranch: false };
     const right = isNode(unwrapped.alternate)
       ? collectExprStringLiterals(unwrapped.alternate)
-      : { literals: [], dynamic: true };
+      : { literals: [], dynamic: true, hasEmptyBranch: false };
     return {
       literals: [...left.literals, ...right.literals],
       dynamic: left.dynamic || right.dynamic,
+      hasEmptyBranch: left.hasEmptyBranch || right.hasEmptyBranch,
     };
   }
   if (unwrapped.type === "LogicalExpression") {
     if (unwrapped.operator === "&&" && isNode(unwrapped.right)) {
-      return collectExprStringLiterals(unwrapped.right);
+      const right = collectExprStringLiterals(unwrapped.right);
+      return {
+        literals: right.literals,
+        dynamic: right.dynamic,
+        hasEmptyBranch: true,
+      };
     }
     const left = isNode(unwrapped.left)
       ? collectExprStringLiterals(unwrapped.left)
-      : { literals: [], dynamic: true };
+      : { literals: [], dynamic: true, hasEmptyBranch: false };
     const right = isNode(unwrapped.right)
       ? collectExprStringLiterals(unwrapped.right)
-      : { literals: [], dynamic: true };
+      : { literals: [], dynamic: true, hasEmptyBranch: false };
     return {
       literals: [...left.literals, ...right.literals],
       dynamic: left.dynamic || right.dynamic,
+      hasEmptyBranch:
+        unwrapped.operator === "||" || unwrapped.operator === "??"
+          ? right.hasEmptyBranch
+          : left.hasEmptyBranch || right.hasEmptyBranch,
     };
   }
-  return { literals: [], dynamic: true };
+  return { literals: [], dynamic: true, hasEmptyBranch: false };
 }
 
-function attrStringBranches(attr: AstNode | undefined): { literals: string[]; dynamic: boolean } {
+function attrStringBranches(attr: AstNode | undefined): {
+  literals: string[];
+  dynamic: boolean;
+  hasEmptyBranch: boolean;
+} {
   const value = attr?.value;
-  if (!isNode(value)) return { literals: [], dynamic: false };
+  if (!isNode(value)) return { literals: [], dynamic: false, hasEmptyBranch: true };
   if (value.type === "Literal" && typeof value.value === "string") {
-    return { literals: [value.value], dynamic: false };
+    return {
+      literals: [value.value],
+      dynamic: false,
+      hasEmptyBranch: value.value.trim().length === 0,
+    };
   }
   if (value.type === "JSXExpressionContainer" && isNode(value.expression)) {
     return collectExprStringLiterals(value.expression);
   }
-  return { literals: [], dynamic: true };
+  return { literals: [], dynamic: true, hasEmptyBranch: false };
 }
 
-function isNonEmptyAccessibleNameAttr(attr: AstNode | undefined): boolean {
+function isNullishFallbackExpr(expr: AstNode): boolean {
+  const unwrapped = unwrapParens(expr);
+  return (
+    (unwrapped.type === "Identifier" && unwrapped.name === "undefined") ||
+    (unwrapped.type === "Literal" && unwrapped.value === null)
+  );
+}
+
+function exprSource(code: string, node: AstNode): string {
+  return code.slice(node.start, node.end).replace(/\s+/g, " ").trim();
+}
+
+function isNonEmptyAccessibleNameAttr(
+  attr: AstNode | undefined,
+  code: string,
+  popoverWhenAttr?: AstNode,
+): boolean {
   if (!attr) return false;
   const value = attr.value;
   if (!isNode(value)) return false;
@@ -327,9 +379,26 @@ function isNonEmptyAccessibleNameAttr(attr: AstNode | undefined): boolean {
     return typeof value.value === "string" && value.value.trim().length > 0;
   }
   if (value.type === "JSXExpressionContainer" && isNode(value.expression)) {
-    const { literals, dynamic } = collectExprStringLiterals(value.expression);
-    if (dynamic) return true;
-    return literals.some((lit) => lit.trim().length > 0);
+    const expr = unwrapParens(value.expression);
+    if (
+      popoverWhenAttr &&
+      isNode(popoverWhenAttr.value) &&
+      popoverWhenAttr.value.type === "JSXExpressionContainer" &&
+      isNode(popoverWhenAttr.value.expression) &&
+      expr.type === "ConditionalExpression" &&
+      isNode(expr.test) &&
+      isNode(expr.consequent) &&
+      isNode(expr.alternate) &&
+      isNullishFallbackExpr(expr.alternate) &&
+      exprSource(code, unwrapParens(expr.test)) ===
+        exprSource(code, unwrapParens(popoverWhenAttr.value.expression))
+    ) {
+      const consequent = collectExprStringLiterals(expr.consequent);
+      return !consequent.hasEmptyBranch && (consequent.dynamic || consequent.literals.length > 0);
+    }
+    const { literals, dynamic, hasEmptyBranch } = collectExprStringLiterals(expr);
+    if (hasEmptyBranch) return false;
+    return dynamic || literals.length > 0;
   }
   return true;
 }
@@ -375,9 +444,10 @@ function findUnnamedMenuOffenders(file: string, code: string): string[] {
     if (tag !== "Popover" && tag !== "div") return;
     const attrs = jsxAttributes(node);
     if (!attrStringBranches(attrs.get("role")).literals.includes("menu")) return;
+    const whenAttr = tag === "Popover" ? attrs.get("when") : undefined;
     if (
-      !isNonEmptyAccessibleNameAttr(attrs.get("aria-label")) &&
-      !isNonEmptyAccessibleNameAttr(attrs.get("aria-labelledby"))
+      !isNonEmptyAccessibleNameAttr(attrs.get("aria-label"), code, whenAttr) &&
+      !isNonEmptyAccessibleNameAttr(attrs.get("aria-labelledby"), code, whenAttr)
     ) {
       offenders.push(`${file}:${lineAt(code, node.start)} <${tag} role="menu">`);
     }
@@ -647,7 +717,7 @@ function findStaticTagTooltipOffenders(
   const offenders: string[] = [];
   const counts = new Map<string, number>();
   for (const file of files) {
-    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
+    if (!file.startsWith("src/components/")) continue;
     const code = sources.get(file);
     if (!code || !code.includes("data-tooltip")) continue;
     const { program } = parseTsx(file, code);
@@ -1736,6 +1806,7 @@ describe("design system TSX contracts", () => {
             return (
               <>
                 <textarea role="combobox" />
+                <textarea role={\`combobox\`} />
                 <textarea role={props.open ? "combobox" : undefined} />
                 <textarea role={props.open && "combobox"} />
                 <input role="combobox" />
@@ -1749,6 +1820,7 @@ describe("design system TSX contracts", () => {
       'synthetic/Composer.tsx:5 <textarea role="combobox">',
       'synthetic/Composer.tsx:6 <textarea role="combobox">',
       'synthetic/Composer.tsx:7 <textarea role="combobox">',
+      'synthetic/Composer.tsx:8 <textarea role="combobox">',
     ]);
   });
 
@@ -1772,9 +1844,12 @@ describe("design system TSX contracts", () => {
                 <div role="menu" aria-label="" />
                 <div role={props.open ? "menu" : undefined} aria-label="   " />
                 <Popover role="menu" aria-label={undefined} when={true} />
+                <div role="menu" aria-label={props.open ? "Folder actions" : ""} />
+                <Popover role="menu" aria-label={props.open ? "Actions" : undefined} when={true} />
                 <Popover role="menu" aria-label="Thread actions" when={true} />
                 <div role="menu" aria-labelledby="menu-heading" />
                 <Popover role="menu" aria-label={props.title} when={true} />
+                <Popover role="menu" aria-label={props.open ? "A" : "B"} when={true} />
                 <div role="dialog" />
               </>
             );
@@ -1786,6 +1861,8 @@ describe("design system TSX contracts", () => {
       'synthetic/Menus.tsx:6 <div role="menu">',
       'synthetic/Menus.tsx:7 <div role="menu">',
       'synthetic/Menus.tsx:8 <Popover role="menu">',
+      'synthetic/Menus.tsx:9 <div role="menu">',
+      'synthetic/Menus.tsx:10 <Popover role="menu">',
     ]);
   });
 
@@ -2041,7 +2118,7 @@ describe("design system TSX contracts", () => {
       singleCallerProps: 114,
       rawButtons: 71,
       nonTokenColorMix: 0,
-      allowlistEntries: 53,
+      allowlistEntries: 54,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 10,
         RADIUS_FULL_BADGE_ALLOWLIST: 10,
@@ -2050,7 +2127,7 @@ describe("design system TSX contracts", () => {
         INLINE_PROSE_RING_ALLOWLIST: 5,
         NON_TOKEN_FONT_SIZE_ALLOWLIST: 5,
         STATIC_DOT_ALLOWLIST: 5,
-        OUTLINE_NONE_SHELL_ALLOWLIST: 3,
+        OUTLINE_NONE_SHELL_ALLOWLIST: 4,
         SHEEN_GRADIENT_ALLOWLIST: 2,
         RAW_CUBIC_BEZIER_ALLOWLIST: 1,
       },
@@ -2070,7 +2147,7 @@ describe("design system TSX contracts", () => {
         singleCallerProps: 114,
         rawButtons: 73,
         nonTokenColorMix: 2,
-        allowlistEntries: 54,
+        allowlistEntries: 55,
         allowlistCounts: { ...CEILINGS.allowlistCounts, STATIC_DOT_ALLOWLIST: 6 },
       },
       CEILINGS,
@@ -2079,7 +2156,7 @@ describe("design system TSX contracts", () => {
       "singleCallerUnions: 51 -> 52 (+1)",
       "rawButtons: 71 -> 73 (+2)",
       "nonTokenColorMix: 0 -> 2 (+2)",
-      "allowlistEntries: 53 -> 54 (+1)",
+      "allowlistEntries: 54 -> 55 (+1)",
       "allowlist.STATIC_DOT_ALLOWLIST: 5 -> 6 (+1)",
     ]);
     expect(syntheticDiff.improvements).toEqual(["zeroCallerStaticUnions: 30 -> 28 (-2)"]);

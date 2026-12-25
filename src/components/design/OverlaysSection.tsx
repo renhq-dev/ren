@@ -19,7 +19,8 @@ import { createCopyFeedback } from "../../lib/copyFeedback";
 import type { DiffOrderMode } from "../../lib/git/diffOrder";
 import type { DiffLayoutMode } from "../../lib/git/fileTree";
 import { resolveHarnessBrand } from "../../lib/harnesses/models";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { placeClippedMenu, placeMenu } from "../../lib/interaction/placement";
 import {
   attachRovingTabIndex,
@@ -159,7 +160,7 @@ const SPECIMEN_TREE_FILES: readonly FileTreeFileDisplay[] = [
 
 function RovingMenuBody(props: {
   items: readonly { label: string; icon: typeof Palette }[];
-  onPick: (label: string) => void;
+  onPick: (label: string, byKeyboard: boolean) => void;
 }) {
   let listEl: HTMLDivElement | undefined;
   const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
@@ -180,7 +181,10 @@ function RovingMenuBody(props: {
         attachRovingTabIndex(el, { items: MENU_ITEMS });
       }}
       class={rows.scroll}
-      onKeyDown={moveInMenu}
+      onKeyDown={(e) => {
+        if (blockRepeatedEnter(e)) return;
+        moveInMenu(e);
+      }}
     >
       <For each={props.items}>
         {(item) => (
@@ -188,7 +192,7 @@ function RovingMenuBody(props: {
             type="button"
             role="menuitem"
             class={rows.row}
-            onClick={() => onPick()(item.label)}
+            onClick={(e) => onPick()(item.label, isKeyboardActivation(e))}
           >
             <span class={rows.rowLeft}>
               <item.icon size={15} strokeWidth={1.85} class={rows.rowIcon} aria-hidden="true" />
@@ -204,8 +208,8 @@ function RovingMenuBody(props: {
 function LocalViewMenu(props: {
   layout: DiffLayoutMode;
   order: DiffOrderMode;
-  onSelectLayout: (mode: DiffLayoutMode) => void;
-  onSelectOrder: (mode: DiffOrderMode) => void;
+  onSelectLayout: (mode: DiffLayoutMode, byKeyboard: boolean) => void;
+  onSelectOrder: (mode: DiffOrderMode, byKeyboard: boolean) => void;
 }) {
   let listEl: HTMLDivElement | undefined;
   const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
@@ -228,7 +232,10 @@ function LocalViewMenu(props: {
         attachRovingTabIndex(el, { items: MENU_ITEMS });
       }}
       class={`${picker.scroll} ${styles.viewMenu}`}
-      onKeyDown={moveInMenu}
+      onKeyDown={(e) => {
+        if (blockRepeatedEnter(e)) return;
+        moveInMenu(e);
+      }}
     >
       <div class={styles.viewHeading} aria-hidden="true">
         Layout
@@ -243,7 +250,7 @@ function LocalViewMenu(props: {
                 role="menuitemradio"
                 aria-checked={selected()}
                 class={`${rows.row} ${picker.optionTop} ${selected() ? rows.rowActive : ""}`}
-                onClick={() => onSelectLayout()(opt.id)}
+                onClick={(e) => onSelectLayout()(opt.id, isKeyboardActivation(e))}
               >
                 <PickerOptionText label={opt.label} description={opt.description} />
                 <Show when={selected()}>
@@ -268,7 +275,7 @@ function LocalViewMenu(props: {
                 role="menuitemradio"
                 aria-checked={selected()}
                 class={`${rows.row} ${picker.optionTop} ${selected() ? rows.rowActive : ""}`}
-                onClick={() => onSelectOrder()(opt.id)}
+                onClick={(e) => onSelectOrder()(opt.id, isKeyboardActivation(e))}
               >
                 <PickerOptionText label={opt.label} description={opt.description} />
                 <Show when={selected()}>
@@ -339,10 +346,15 @@ function FileTreeSpecimen() {
           aria-label={`View files: ${detail()}`}
           data-tooltip="View files"
           data-tooltip-detail={detail()}
+          onKeyDown={(e) => void blockRepeatedEnter(e)}
           onClick={(e) => {
             setViewOpen((cur) => {
               const next = !cur;
-              if (next) setViewByKeyboard(isKeyboardActivation(e));
+              const byKbd = isKeyboardActivation(e);
+              if (next) {
+                setViewByKeyboard(byKbd);
+                if (byKbd) ignoreHeldKey("Enter");
+              }
               return next;
             });
           }}
@@ -429,12 +441,14 @@ function FileTreeSpecimen() {
           <LocalViewMenu
             layout={layout()}
             order={order()}
-            onSelectLayout={(next) => {
+            onSelectLayout={(next, byKbd) => {
+              if (byKbd) ignoreHeldKey("Enter");
               setLayout(next);
               setViewOpen(false);
               viewBtn?.focus({ preventScroll: true });
             }}
-            onSelectOrder={(next) => {
+            onSelectOrder={(next, byKbd) => {
+              if (byKbd) ignoreHeldKey("Enter");
               setOrder(next);
               setViewOpen(false);
               viewBtn?.focus({ preventScroll: true });
@@ -876,6 +890,7 @@ function TooltipDemo() {
           </Button>
           <span
             class={styles.tooltipError}
+            tabIndex={0}
             data-tooltip="Invalid regular expression"
             data-tooltip-detail="Unterminated group"
             data-tooltip-tone="danger"
@@ -1378,10 +1393,13 @@ export function OverlaysSection() {
             size="md"
             aria-haspopup="menu"
             aria-expanded={menuAnchor() !== null}
+            onKeyDown={(e) => void blockRepeatedEnter(e)}
             onClick={(e) => {
               setMenuAnchor((current) => {
                 if (current) return null;
-                setMenuByKeyboard(isKeyboardActivation(e));
+                const byKbd = isKeyboardActivation(e);
+                setMenuByKeyboard(byKbd);
+                if (byKbd) ignoreHeldKey("Enter");
                 return popoverTrigger;
               });
             }}
@@ -1432,7 +1450,8 @@ export function OverlaysSection() {
           {() => (
             <RovingMenuBody
               items={SPECIMEN_MENU_ITEMS}
-              onPick={(picked) => {
+              onPick={(picked, byKbd) => {
+                if (byKbd) ignoreHeldKey("Enter");
                 setLastMenuPick(picked);
                 setMenuAnchor(null);
               }}
@@ -1465,10 +1484,13 @@ export function OverlaysSection() {
                     aria-expanded={dialogMenuAnchor() !== null}
                     aria-label="More dialog actions"
                     data-tooltip="More actions"
+                    onKeyDown={(e) => void blockRepeatedEnter(e)}
                     onClick={(e) => {
                       setDialogMenuAnchor((current) => {
                         if (current) return null;
-                        setDialogMenuByKeyboard(isKeyboardActivation(e));
+                        const byKbd = isKeyboardActivation(e);
+                        setDialogMenuByKeyboard(byKbd);
+                        if (byKbd) ignoreHeldKey("Enter");
                         return dialogMenuTrigger ?? null;
                       });
                     }}
@@ -1513,7 +1535,8 @@ export function OverlaysSection() {
                 {() => (
                   <RovingMenuBody
                     items={DIALOG_MENU_ITEMS}
-                    onPick={(picked) => {
+                    onPick={(picked, byKbd) => {
+                      if (byKbd) ignoreHeldKey("Enter");
                       setLastMenuPick(picked);
                       setDialogMenuAnchor(null);
                     }}
