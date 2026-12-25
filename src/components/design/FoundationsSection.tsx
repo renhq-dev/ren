@@ -556,7 +556,7 @@ export function FoundationsSection() {
           <For each={ELEVATION}>
             {(row) => (
               <div
-                class={styles.tier}
+                class={`${styles.tier} ${row.tier === "E3" ? styles.materialGlass : ""}`}
                 style={{
                   background: row.tier === "E4" ? undefined : `var(${row.surface})`,
                   "box-shadow": row.shadow ? `var(${row.shadow})` : "none",

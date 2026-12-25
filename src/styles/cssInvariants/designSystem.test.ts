@@ -2243,10 +2243,18 @@ describe("design system CSS guardrails", () => {
 
     expect(
       baseRoot.get("--border-control"),
-      "Leave --border-control unset on :root so Slate .onGlass ChoiceRow indicators inherit remapped --border-strong",
-    ).toBeUndefined();
+      `Define --border-control on :root in ${TOKENS} for AA unchecked control contrast`,
+    ).toBeTruthy();
+    expect(
+      contrast.get("--border-control"),
+      `Step --border-control up under ${HIGH_CONTRAST} in ${TOKENS}`,
+    ).toBe("var(--text-muted)");
+    expect(
+      contrast.get("--code-card-border"),
+      `Step --code-card-border up under ${HIGH_CONTRAST} in ${TOKENS}`,
+    ).toBe("var(--border-default)");
     expect(decl("src/components/ui/ChoiceRow.module.css", ".indicator", "border")).toBe(
-      "1.5px solid var(--border-control, var(--border-strong))",
+      "1.5px solid var(--border-control)",
     );
 
     const MD = "src/components/ui/Markdown.module.css";

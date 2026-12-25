@@ -16,7 +16,7 @@ export const NEUTRAL_PALETTE_BASE: Readonly<Record<string, string>> = {
   "--text-secondary": "#b4bbca",
   "--text-muted": "#7b879e",
   "--text-muted-raised": "#8f99ae",
-  "--text-placeholder": "#626a7c",
+  "--text-placeholder": "#6b7688",
 };
 
 export const OKLCH_CHROMA_PRESETS = [
