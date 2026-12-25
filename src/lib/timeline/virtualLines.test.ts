@@ -386,21 +386,26 @@ describe("virtualLines stateful and property fuzz", () => {
           return { scroller, dispose: d };
         });
 
+        const trace: string[] = [];
         try {
           for (let step = 0; step < 30; step++) {
             totalOps++;
-            const ctx = `seed=${seed} step=${step}`;
+            const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
             const roll = rng.int(100);
             if (roll < 35) {
               const target = rng.int(70_000);
+              trace.push(`scrollTo(${target})`);
               scroller.scrollTo(target);
             } else if (roll < 55) {
               clientHeightVal = rng.pick([0, 200, 500, 900]);
+              trace.push(`viewport(${clientHeightVal})`);
               scroller.setViewportHeight(clientHeightVal);
             } else if (roll < 80) {
               const nextCount = rng.pick([0, 120, 2500, 2501, 3200]);
+              trace.push(`items(${nextCount})`);
               setItems(makeItems(nextCount));
             } else {
+              trace.push("resetScroll");
               scroller.resetScroll();
             }
 
@@ -410,27 +415,41 @@ describe("virtualLines stateful and property fuzz", () => {
             const vis = scroller.visibleItems();
             assertVirtualInvariant(
               isVirt === list.length > 2500,
-              ctx,
+              ctx(),
               `virtualized=${isVirt} disagreed with count=${list.length}`,
             );
             if (!isVirt) {
               assertVirtualInvariant(
                 win === null && vis.length === list.length,
-                ctx,
+                ctx(),
                 `non-virtualized state exposed window=${JSON.stringify(win)} or wrong visible count`,
               );
             } else {
-              assertVirtualInvariant(win !== null, ctx, `virtualized=true but window=null`);
+              assertVirtualInvariant(win !== null, ctx(), `virtualized=true but window=null`);
               if (win) {
+                const expectedWin = computeVirtualWindow({
+                  offsets: buildRowOffsets(list.map((item) => item.h)),
+                  scrollTop: Math.max(0, scrollTopVal - 12),
+                  viewportHeight: clientHeightVal,
+                });
+                assertVirtualInvariant(
+                  win.start === expectedWin.start &&
+                    win.end === expectedWin.end &&
+                    win.topSpacerPx === expectedWin.topSpacerPx &&
+                    win.bottomSpacerPx === expectedWin.bottomSpacerPx &&
+                    win.totalHeightPx === expectedWin.totalHeightPx,
+                  ctx(),
+                  `scroller window ${JSON.stringify(win)} drifted from expected ${JSON.stringify(expectedWin)}`,
+                );
                 assertVirtualInvariant(
                   vis.length === win.end - win.start,
-                  ctx,
+                  ctx(),
                   `visibleItems length ${vis.length} != window span ${win.end - win.start}`,
                 );
                 if (vis.length > 0) {
                   assertVirtualInvariant(
                     vis[0]?.idx === win.start && vis[vis.length - 1]?.idx === win.end - 1,
-                    ctx,
+                    ctx(),
                     `visibleItems slice indices [${vis[0]?.idx}..${vis[vis.length - 1]?.idx}] != [${win.start}..${win.end - 1}]`,
                   );
                 }

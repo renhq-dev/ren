@@ -302,19 +302,22 @@ export function createOptimisticStore(): OptimisticStore {
 
   const recordConfirmedIds = (threadId: string, ids: readonly string[]) => {
     if (ids.length === 0) return;
-    setConfirmedByThread((prev) => {
-      const existing = prev[threadId];
-      let hasNew = false;
-      for (const id of ids) {
-        if (!existing?.has(id)) {
-          hasNew = true;
-          break;
+    batch(() => {
+      setConfirmedByThread((prev) => {
+        const existing = prev[threadId];
+        let hasNew = false;
+        for (const id of ids) {
+          if (!existing?.has(id)) {
+            hasNew = true;
+            break;
+          }
         }
-      }
-      if (!hasNew) return prev;
-      const next = new Set(existing);
-      for (const id of ids) next.add(id);
-      return { ...prev, [threadId]: next };
+        if (!hasNew) return prev;
+        const next = new Set(existing);
+        for (const id of ids) next.add(id);
+        return { ...prev, [threadId]: next };
+      });
+      removeQueueIds(threadId, new Set(ids));
     });
   };
 
@@ -448,6 +451,7 @@ export function createOptimisticStore(): OptimisticStore {
     startQueue({ id, threadId, text, images, attachments, providerSwitch }) {
       const allPreviewImages = [...(images ?? []), ...extractUploadedImageRefs(attachments)];
       rememberImages(id, allPreviewImages);
+      if (confirmedByThread()[threadId]?.has(id)) return;
       const optimisticAttachments = buildOptimisticQueueAttachments(images, attachments);
       const item: RenAgentQueueItem = {
         id,
@@ -467,7 +471,7 @@ export function createOptimisticStore(): OptimisticStore {
     },
     imagePreviewsFor: (id) => sentImagesById.get(id),
     ackQueue(threadId, id) {
-      if (observedQueueIds.has(id)) {
+      if (observedQueueIds.has(id) || confirmedByThread()[threadId]?.has(id)) {
         removeQueueIds(threadId, new Set([id]));
         return;
       }

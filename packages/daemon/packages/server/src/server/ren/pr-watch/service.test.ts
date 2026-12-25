@@ -1312,4 +1312,32 @@ describe("watch service", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(gh.sends).toEqual([]);
   });
+
+  it("delivers both closure events when two PRs in a multi-PR watch close concurrently", async () => {
+    const other = "https://github.com/acme/app/pull/8";
+    gh.byNumber[7] = snapshot({ url: URL, number: 7 });
+    gh.byNumber[8] = snapshot({ url: other, number: 8 });
+    const service = await start();
+    await service.create({
+      agentId: "t1",
+      prs: [URL, other],
+      wakeOn: ["merged_or_closed"],
+    });
+
+    gh.byNumber[7] = snapshot({ url: URL, number: 7, state: "closed" });
+    gh.byNumber[8] = snapshot({ url: other, number: 8, state: "closed" });
+    await Promise.all([service.pollNow(URL), service.pollNow(other)]);
+    await vi.advanceTimersByTimeAsync(100);
+
+    const events = service
+      .snapshot("t1")
+      .watches[0]?.wakes.flatMap((wake) => wake.events.map((ev) => [ev.number, ev.kind]));
+    expect(events).toEqual([
+      [7, "merged_or_closed"],
+      [8, "merged_or_closed"],
+    ]);
+    expect(gh.sends).toHaveLength(1);
+    expect(gh.sends[0]?.text).toContain("acme/app#7");
+    expect(gh.sends[0]?.text).toContain("acme/app#8");
+  });
 });

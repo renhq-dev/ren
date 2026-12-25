@@ -88,7 +88,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
         const [sidebarState] = createSignal<SidebarState>(DEFAULT_SIDEBAR_STATE);
         const [draftOpen, setDraftOpen] = createSignal(true);
         const [draftOnline, setDraftOnline] = createSignal(true);
-        let storedDraft: NewThreadDraft | null = null;
+        const storedRef: { current: NewThreadDraft | null } = { current: null };
         let lastError: string | null = null;
         const pendingRpcs: PendingCreateRpc[] = [];
         const inflightSubmits: Promise<void>[] = [];
@@ -108,7 +108,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
             setThreadUnread: () => {},
             optimistic,
             clearDraftIfFor: (tid) => {
-              if (storedDraft?.pendingAgentId === tid) storedDraft = null;
+              if (storedRef.current?.pendingAgentId === tid) storedRef.current = null;
             },
           });
           return { optimistic, pendingThreads, dispose: d };
@@ -140,6 +140,15 @@ describe("submitNewThreadDraft stateful fuzz", () => {
             const pendingMap = pendingThreads.pendingCreations();
             for (const [tid, entry] of Object.entries(pendingMap)) {
               if (!entry) continue;
+              const seenMsgIds = new Set<string>();
+              for (const m of optimistic.messagesFor(tid)) {
+                assertInvariant(
+                  !seenMsgIds.has(m.id),
+                  ctx,
+                  `duplicate optimistic message id=${m.id} on pending thread ${tid}`,
+                );
+                seenMsgIds.add(m.id);
+              }
               if (entry.phase === "failed") {
                 assertInvariant(
                   !optimistic.isStarting(tid),
@@ -160,19 +169,27 @@ describe("submitNewThreadDraft stateful fuzz", () => {
 
         try {
           for (let step = 0; step < 30; step++) {
-            const ctx = `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
+            const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
             const roll = rng.int(100);
 
             if (roll < 30) {
-              const text = `prompt-${seed}-${step}`;
               const dest: NewThreadLocation = rng.bool(0.5)
                 ? { kind: "worktree", projectId: "p1", label: "ren" }
                 : { kind: "workspace", workspaceId: "w1", projectId: "p1", label: "w1" };
+              const saved = storedRef.current;
+              const reusableDraft =
+                rng.bool(0.3) &&
+                saved?.pendingAgentId &&
+                !untrack(threads).some((t) => t.id === saved.pendingAgentId) &&
+                !untrack(pendingThreads.pendingCreations)[saved.pendingAgentId]
+                  ? saved
+                  : null;
+              const text = reusableDraft ? reusableDraft.text : `prompt-${seed}-${step}`;
               const draft = {
-                ...makeDraft(text, rng.bool(0.3) ? storedDraft : null),
+                ...makeDraft(text, reusableDraft),
                 destination: dest,
               };
-              trace.push(`submit(${dest.kind})`);
+              trace.push(`submit(${dest.kind},reuse=${reusableDraft !== null})`);
               totalSubmissions++;
               inflightSubmits.push(
                 submitNewThreadDraft({
@@ -233,14 +250,14 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                   movedFolderId: () => null,
                   canReusePendingIds: (d) => Boolean(d.pendingAgentId),
                   saveDraft: (next) => {
-                    storedDraft = next;
+                    storedRef.current = next;
                   },
                   clearDraftIfFor: (tid) => {
-                    if (storedDraft?.pendingAgentId === tid) storedDraft = null;
+                    if (storedRef.current?.pendingAgentId === tid) storedRef.current = null;
                   },
                   patchStoredDraftFor: (tid, patch) => {
-                    if (storedDraft?.pendingAgentId === tid) {
-                      storedDraft = { ...storedDraft, ...patch };
+                    if (storedRef.current?.pendingAgentId === tid) {
+                      storedRef.current = { ...storedRef.current, ...patch };
                     }
                   },
                   setError: (err) => {
@@ -316,7 +333,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
             }
 
             await drain();
-            checkInvariants(ctx);
+            checkInvariants(ctx());
           }
 
           setConnState("connected");

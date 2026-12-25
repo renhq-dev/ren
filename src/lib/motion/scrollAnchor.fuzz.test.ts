@@ -306,7 +306,8 @@ describe("scrollAnchor stateful fuzz", () => {
         try {
           for (let step = 0; step < 75; step++) {
             totalSteps++;
-            const ctx = `seed=${seed} step=${step} mode=${h.anchor.mode()} trace=${trace.slice(-8).join(",")}`;
+            const ctx = () =>
+              `seed=${seed} step=${step} mode=${h.anchor.mode()} trace=${trace.slice(-8).join(",")}`;
             const roll = rng.int(100);
 
             if (roll < 15) {
@@ -320,12 +321,12 @@ describe("scrollAnchor stateful fuzz", () => {
               if (!wasFollow && !touchActive && !wasHidden) {
                 assertInvariant(
                   h.anchor.mode() === "reading",
-                  ctx,
+                  ctx(),
                   `append in reading mode flipped mode to follow`,
                 );
                 assertInvariant(
                   Math.abs(h.scrollEl.scrollTop - prevTop) <= 0.5,
-                  ctx,
+                  ctx(),
                   `append in reading mode jumped scrollTop from ${prevTop} to ${h.scrollEl.scrollTop}`,
                 );
               }
@@ -349,21 +350,20 @@ describe("scrollAnchor stateful fuzz", () => {
               if (modeBefore === "reading" && anchorBefore) {
                 assertInvariant(
                   h.anchor.mode() === "reading",
-                  ctx,
+                  ctx(),
                   `holdReadingAnchor jumped out of reading mode`,
                 );
                 const survived = h.blocks().find((b) => b.key === anchorBefore.block.key);
                 if (survived) {
-                  const afterTop = h.blockY(survived) - h.scrollEl.scrollTop;
-                  const clampedAtEdge =
-                    h.scrollEl.scrollTop <= 0.5 || h.scrollEl.scrollTop >= h.maxTop() - 0.5;
-                  if (!clampedAtEdge) {
-                    assertInvariant(
-                      Math.abs(afterTop - anchorBefore.top) <= 0.51,
-                      ctx,
-                      `holdReadingAnchor drifted anchor ${survived.key}: beforeTop=${anchorBefore.top} afterTop=${afterTop}`,
-                    );
-                  }
+                  const expectedTop = Math.max(
+                    0,
+                    Math.min(h.maxTop(), h.blockY(survived) - anchorBefore.top),
+                  );
+                  assertInvariant(
+                    Math.abs(h.scrollEl.scrollTop - expectedTop) <= 0.51,
+                    ctx(),
+                    `holdReadingAnchor drifted anchor ${survived.key}: actualTop=${h.scrollEl.scrollTop} expectedTop=${expectedTop}`,
+                  );
                 }
               }
             } else if (roll < 42) {
@@ -401,12 +401,12 @@ describe("scrollAnchor stateful fuzz", () => {
                 if (!h.doc.hidden && dist > 2) {
                   assertInvariant(
                     h.anchor.mode() === "reading",
-                    ctx,
+                    ctx(),
                     `explicit user scroll-up (grace=${useGrace}, dist=${dist}) failed to enter reading mode`,
                   );
                   assertInvariant(
                     h.pendingRafs() === 0,
-                    ctx,
+                    ctx(),
                     `chase rAF stayed active after explicit user scroll-up`,
                   );
                   const pinnedTop = h.scrollEl.scrollTop;
@@ -415,7 +415,7 @@ describe("scrollAnchor stateful fuzz", () => {
                   assertInvariant(
                     h.anchor.mode() === "reading" &&
                       Math.abs(h.scrollEl.scrollTop - pinnedTop) <= 0.5,
-                    ctx,
+                    ctx(),
                     `media-load grace fought explicit user scroll-up: top moved ${pinnedTop} -> ${h.scrollEl.scrollTop}`,
                   );
                 }
@@ -432,7 +432,7 @@ describe("scrollAnchor stateful fuzz", () => {
                         scrollHeight: h.scrollEl.scrollHeight,
                         clientHeight: h.scrollEl.clientHeight,
                       }) <= 0.5,
-                    ctx,
+                    ctx(),
                     `stick() did not pin to bottom in follow mode`,
                   );
                 } else {
@@ -512,7 +512,7 @@ describe("scrollAnchor stateful fuzz", () => {
                 assertInvariant(
                   Math.abs(h.scrollEl.scrollTop - Math.min(h.maxTop(), prevTop + prepended)) <=
                     0.51,
-                  ctx,
+                  ctx(),
                   `holdOffset failed to shift scrollTop by ${prepended}: before=${prevTop} after=${h.scrollEl.scrollTop}`,
                 );
               } else {
@@ -529,13 +529,13 @@ describe("scrollAnchor stateful fuzz", () => {
                   assertInvariant(
                     h.anchor.mode() === "follow" &&
                       Math.abs(h.scrollEl.scrollTop - h.maxTop()) <= 0.5,
-                    ctx,
+                    ctx(),
                     `holdToggle(isLast=true) in follow mode did not stay pinned`,
                   );
                 } else if (!wasFollow && prevTop <= h.maxTop()) {
                   assertInvariant(
                     Math.abs(h.scrollEl.scrollTop - prevTop) <= 0.5,
-                    ctx,
+                    ctx(),
                     `holdToggle in reading mode moved scrollTop`,
                   );
                 }
@@ -568,7 +568,7 @@ describe("scrollAnchor stateful fuzz", () => {
               trace.push("settle");
             }
 
-            checkCoreInvariants(ctx);
+            checkCoreInvariants(ctx());
           }
 
           if (h.doc.hidden) {

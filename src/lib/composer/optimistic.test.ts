@@ -414,4 +414,22 @@ describe("send now", () => {
     optimistic.dispose();
     expect(optimistic.confirmedIdsFor("t1").size).toBe(0);
   });
+
+  it("drops and refuses ghost optimistic queue rows for ids already confirmed on the timeline", () => {
+    const { optimistic } = setup();
+    optimistic.startQueue({ id: "q-live", threadId: "t1", text: "already echoed" });
+    expect(optimistic.queueFor("t1").map((q) => q.id)).toEqual(["q-live"]);
+    optimistic.recordConfirmedIds("t1", ["q-live"]);
+    expect(optimistic.queueFor("t1")).toEqual([]);
+
+    optimistic.recordConfirmedIds("t1", ["m-late"]);
+    optimistic.startQueue({
+      id: "m-late",
+      threadId: "t1",
+      text: "late queued receipt",
+      providerSwitch: { provider: "codex" },
+    });
+    optimistic.ackQueue("t1", "m-late");
+    expect(optimistic.queueFor("t1")).toEqual([]);
+  });
 });

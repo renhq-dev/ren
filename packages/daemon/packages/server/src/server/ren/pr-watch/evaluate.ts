@@ -136,8 +136,9 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     watch: Watch,
     runCache: Map<string, WorkflowRun[]>,
     commitCache: Map<string, CommitTargets | null>,
+    emit: boolean,
     signal?: AbortSignal,
-  ): Promise<{ events: WakeEvent[]; done: PrDone; error: string | null } | null> => {
+  ): Promise<{ done: PrDone; error: string | null } | null> => {
     if (!isActive(watch) || !watch.prs.includes(url) || watch.cursors[url]?.done) return null;
     const options = optionsFor(watch);
     const previous = watch.cursors[url] ?? emptyCursor();
@@ -219,7 +220,27 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
       latestRun,
       new Date(deps.now()).toISOString(),
     );
-    return { events, done, error };
+    if (emit) {
+      if (error) {
+        deps.queue(
+          watch,
+          [
+            {
+              kind: "watch_error",
+              repo: snap.repo,
+              number: snap.number,
+              title: snap.title,
+              message: error,
+            },
+          ],
+          "error",
+          error,
+        );
+      } else {
+        deps.queue(watch, events, endingFor(watch, done));
+      }
+    }
+    return { done, error };
   };
 
   const applySnapshot = async (
@@ -231,26 +252,7 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     const runCache = new Map<string, WorkflowRun[]>();
     const commitCache = new Map<string, CommitTargets | null>();
     for (const watch of targets) {
-      const outcome = await evaluateWatch(url, snap, watch, runCache, commitCache, signal);
-      if (!outcome) continue;
-      if (outcome.error) {
-        deps.queue(
-          watch,
-          [
-            {
-              kind: "watch_error",
-              repo: snap.repo,
-              number: snap.number,
-              title: snap.title,
-              message: outcome.error,
-            },
-          ],
-          "error",
-          outcome.error,
-        );
-        continue;
-      }
-      deps.queue(watch, outcome.events, endingFor(watch, outcome.done));
+      await evaluateWatch(url, snap, watch, runCache, commitCache, true, signal);
     }
   };
 
@@ -266,9 +268,10 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
       watch,
       new Map<string, WorkflowRun[]>(),
       new Map<string, CommitTargets | null>(),
+      false,
       signal,
     );
-    return outcome ? { done: outcome.done, error: outcome.error } : { done: null, error: null };
+    return outcome ?? { done: null, error: null };
   };
 
   const learnBase = async (watch: Watch, snaps: readonly PrSnapshot[], signal?: AbortSignal) => {

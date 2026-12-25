@@ -190,6 +190,7 @@ describe("pr-watch service state-machine fuzz", () => {
           const endedWatchIds = new Set<string>();
           const sentMessageIds = new Set<string>();
           const sentByWatch = new Map<string, string[]>();
+          const sendViolations: string[] = [];
           const seenEventKeysByWatch = new Map<string, Set<string>>();
           const inflightPolls: Promise<void>[] = [];
           let commentSeq = 0;
@@ -260,21 +261,17 @@ describe("pr-watch service state-machine fuzz", () => {
                   throw new Error("thread busy");
                 }
                 const watchId = messageId.split(":")[1] ?? "";
-                assertInvariant(
-                  !sentMessageIds.has(messageId),
-                  `seed=${seed} send`,
-                  `duplicate wake delivery for messageId=${messageId}`,
-                );
-                assertInvariant(
-                  !archivedOrDeleted.has(agentId),
-                  `seed=${seed} send`,
-                  `delivered wake ${messageId} to archived/deleted agent ${agentId}`,
-                );
-                assertInvariant(
-                  !cancelledWatchIds.has(watchId),
-                  `seed=${seed} send`,
-                  `delivered wake ${messageId} for cancelled watch ${watchId}`,
-                );
+                if (sentMessageIds.has(messageId)) {
+                  sendViolations.push(`duplicate wake delivery for messageId=${messageId}`);
+                }
+                if (archivedOrDeleted.has(agentId)) {
+                  sendViolations.push(
+                    `delivered wake ${messageId} to archived/deleted agent ${agentId}`,
+                  );
+                }
+                if (cancelledWatchIds.has(watchId)) {
+                  sendViolations.push(`delivered wake ${messageId} for cancelled watch ${watchId}`);
+                }
                 sentMessageIds.add(messageId);
                 const list = sentByWatch.get(watchId) ?? [];
                 list.push(messageId);
@@ -289,6 +286,11 @@ describe("pr-watch service state-machine fuzz", () => {
           const trace: string[] = [];
 
           const checkStoreAndServiceInvariants = (ctx: string) => {
+            assertInvariant(
+              sendViolations.length === 0,
+              ctx,
+              `wake delivery invariant violations: ${sendViolations.join("; ")}`,
+            );
             const view = service.snapshot();
             const seenIds = new Set<string>();
             for (const w of stored.watches) {
@@ -457,7 +459,7 @@ describe("pr-watch service state-machine fuzz", () => {
           try {
             for (let step = 0; step < 42; step++) {
               totalSteps++;
-              const ctx = `seed=${seed} step=${step} trace=${trace.slice(-10).join(",")}`;
+              const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-10).join(",")}`;
               const roll = rng.int(100);
 
               if (roll < 18) {
@@ -491,7 +493,7 @@ describe("pr-watch service state-machine fuzz", () => {
                   if (created?.status === "ended") {
                     assertInvariant(
                       created.wakes.length === 0,
-                      ctx,
+                      ctx(),
                       `ended-at-create watch ${created.id} recorded ghost wakes`,
                     );
                   }
@@ -563,7 +565,7 @@ describe("pr-watch service state-machine fuzz", () => {
                 const reloaded = await loadState(stateFile);
                 assertInvariant(
                   reloaded.watches.length === stored.watches.length,
-                  ctx,
+                  ctx(),
                   `schema round-trip dropped watches: stored=${stored.watches.length} reloaded=${reloaded.watches.length}`,
                 );
                 await service.dispose();
@@ -591,14 +593,14 @@ describe("pr-watch service state-machine fuzz", () => {
                     .map((w) => [w.id, w.status]);
                   assertInvariant(
                     JSON.stringify(otherWatchesBefore) === JSON.stringify(otherWatchesAfter),
-                    ctx,
+                    ctx(),
                     `teardown of ${target} mutated another agent's watches`,
                   );
                 }
               }
 
               await vi.advanceTimersByTimeAsync(100);
-              checkStoreAndServiceInvariants(ctx);
+              checkStoreAndServiceInvariants(ctx());
             }
 
             await flushAllGates();
@@ -617,6 +619,11 @@ describe("pr-watch service state-machine fuzz", () => {
             await vi.advanceTimersByTimeAsync(15 * 60_000);
 
             const quietCtx = `seed=${seed} post-teardown trace=${trace.slice(-10).join(",")}`;
+            assertInvariant(
+              sendViolations.length === 0,
+              quietCtx,
+              `wake delivery invariant violations: ${sendViolations.join("; ")}`,
+            );
             assertInvariant(
               fetches.length === fetchesBeforeQuiet,
               quietCtx,

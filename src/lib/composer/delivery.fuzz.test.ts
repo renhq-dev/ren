@@ -119,6 +119,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
         const errorsByThread = new Map<string, string[]>(threads.map((t) => [t, []]));
         const editedByThread = new Map<string, string[]>(threads.map((t) => [t, []]));
         const confirmedServerIds = new Map<string, Set<string>>(threads.map((t) => [t, new Set()]));
+        const rolledBackMaskIds = new Map<string, Set<string>>(threads.map((t) => [t, new Set()]));
         const expectedRejectedThreads = new Set<string>();
         let rpcSeq = 0;
         let msgSeq = 0;
@@ -342,16 +343,25 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
 
         const checkInvariants = (ctx: string) => {
           untrack(() => {
+            const activeTid = activeThreadId();
             const visibleRows = queue.items();
+            const activeConfirmed = activeTid
+              ? (confirmedServerIds.get(activeTid) ?? new Set<string>())
+              : new Set<string>();
             const seenRowIds = new Set<string>();
             for (const row of visibleRows) {
               assertInvariant(
                 !seenRowIds.has(row.id),
                 ctx,
-                `duplicate visible queue row id=${row.id} on thread=${activeThreadId()}`,
+                `duplicate visible queue row id=${row.id} on thread=${activeTid}`,
               );
               seenRowIds.add(row.id);
-              const masked = optimistic.sendingNowMaskFor(activeThreadId());
+              assertInvariant(
+                !activeConfirmed.has(row.id),
+                ctx,
+                `confirmed timeline message id=${row.id} reappeared in visible queue.items() on thread=${activeTid}`,
+              );
+              const masked = optimistic.sendingNowMaskFor(activeTid);
               assertInvariant(
                 !masked.has(row.id),
                 ctx,
@@ -360,6 +370,14 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
             }
 
             for (const tid of threads) {
+              const masked = optimistic.sendingNowMaskFor(tid);
+              for (const rolledBackId of rolledBackMaskIds.get(tid) ?? []) {
+                assertInvariant(
+                  !masked.has(rolledBackId),
+                  ctx,
+                  `rolled-back promote id=${rolledBackId} remained stuck in sendingNowMask on ${tid}`,
+                );
+              }
               const msgs = optimistic.messagesFor(tid);
               const confirmed = confirmedServerIds.get(tid) ?? new Set<string>();
               const srvTimeline = serverTimeline.get(tid) ?? [];
@@ -420,7 +438,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
         try {
           for (let step = 0; step < 60; step++) {
             totalSteps++;
-            const ctx = `seed=${seed} step=${step} trace=${trace.slice(-10).join(",")}`;
+            const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-10).join(",")}`;
             const roll = rng.int(100);
 
             if (roll < 16) {
@@ -472,14 +490,17 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
                   rpc.resolve({ messageId: rpc.messageId });
                 } else if (outcome === 1) {
                   trace.push(`sendOk(${rpc.threadId},${rpc.messageId},queued)`);
-                  const qList = serverQueue.get(rpc.threadId) ?? [];
-                  if (!qList.some((it) => it.id === rpc.messageId)) {
-                    qList.push(
-                      makeQueueItem(rpc.messageId, ++msgSeq, {
-                        text: `${rpc.threadId}:${rpc.messageId}`,
-                      }),
-                    );
-                    serverQueue.set(rpc.threadId, qList);
+                  const alreadyConfirmed = confirmedServerIds.get(rpc.threadId)?.has(rpc.messageId);
+                  if (!alreadyConfirmed) {
+                    const qList = serverQueue.get(rpc.threadId) ?? [];
+                    if (!qList.some((it) => it.id === rpc.messageId)) {
+                      qList.push(
+                        makeQueueItem(rpc.messageId, ++msgSeq, {
+                          text: `${rpc.threadId}:${rpc.messageId}`,
+                        }),
+                      );
+                      serverQueue.set(rpc.threadId, qList);
+                    }
                   }
                   rpc.resolve({ deliveryStatus: "queued", messageId: rpc.messageId });
                 } else if (outcome === 2) {
@@ -500,6 +521,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
                   const row = rng.pick(visible);
                   const kind = rng.int(3);
                   if (kind === 0) {
+                    rolledBackMaskIds.get(tid)?.delete(row.id);
                     trace.push(`sendNow(${tid},${row.id})`);
                     activeActions.push(queue.sendNow(row));
                   } else if (kind === 1) {
@@ -520,15 +542,23 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
                   trace.push(`promoteOk(${rpc.threadId},${rpc.messageId})`);
                   rpc.resolve({ promoted: true, dispatchedIds: [rpc.messageId] });
                 } else if (outcome === 1) {
+                  const rowState = serverQueue
+                    .get(rpc.threadId)
+                    ?.find((it) => it.id === rpc.messageId)?.state;
+                  if (rowState === "queued") {
+                    rolledBackMaskIds.get(rpc.threadId)?.add(rpc.messageId);
+                  }
                   trace.push(`promoteStayed(${rpc.threadId},${rpc.messageId})`);
                   rpc.resolve({ promoted: true, dispatchedIds: [] });
                 } else if (outcome === 2) {
                   trace.push(`promoteDispatching(${rpc.threadId},${rpc.messageId})`);
                   rpc.resolve({ promoted: false, reason: "already_dispatching" });
                 } else if (outcome === 3) {
+                  rolledBackMaskIds.get(rpc.threadId)?.add(rpc.messageId);
                   trace.push(`promoteNotFound(${rpc.threadId},${rpc.messageId})`);
                   rpc.resolve({ promoted: false, reason: "not_found" });
                 } else {
+                  rolledBackMaskIds.get(rpc.threadId)?.add(rpc.messageId);
                   trace.push(`promoteErr(${rpc.threadId},${rpc.messageId})`);
                   rpc.reject(new Error("promote offline"));
                 }
@@ -596,10 +626,10 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
               if (candidates.length > 0) {
                 const id = rng.pick(candidates);
                 trace.push(`echo(${tid},${id})`);
+                const qList = (serverQueue.get(tid) ?? []).filter((it) => it.id !== id);
+                serverQueue.set(tid, qList);
                 confirmTimelineEcho(tid, id);
                 if (rng.bool(0.5)) {
-                  const qList = (serverQueue.get(tid) ?? []).filter((it) => it.id !== id);
-                  serverQueue.set(tid, qList);
                   pushQueue(tid);
                 }
               }
@@ -630,7 +660,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
             }
 
             await drain();
-            checkInvariants(ctx);
+            checkInvariants(ctx());
           }
 
           setConnState("connected");
@@ -641,13 +671,21 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
             }
           }
           for (const rpc of promoteRpcs) {
-            if (!rpc.settled) rpc.reject(new Error("final disconnect"));
+            if (!rpc.settled) {
+              rolledBackMaskIds.get(rpc.threadId)?.add(rpc.messageId);
+              rpc.reject(new Error("final disconnect"));
+            }
           }
           for (const rpc of withdrawRpcs) {
             if (!rpc.settled) rpc.reject(new Error("final disconnect"));
           }
           await Promise.all([...activeDeliveries, ...activeActions]);
           await drain();
+
+          for (const tid of threads) {
+            const rollbackCtx = `seed=${seed} pre-flush-rollback=${tid} trace=${trace.slice(-10).join(",")}`;
+            checkInvariants(rollbackCtx);
+          }
 
           for (const tid of threads) {
             batch(() => {
