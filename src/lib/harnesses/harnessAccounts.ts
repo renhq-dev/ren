@@ -243,7 +243,7 @@ export function expandAccountConfigDir(
   const cleanHome = normalizePosixPath(homeDir);
   let expanded: string;
   if (trimmed === "~" || trimmed.startsWith("~/")) {
-    if (!cleanHome.startsWith("/")) {
+    if (!cleanHome.startsWith("/") || cleanHome === "/") {
       return { path: null, error: "Enter a full path starting with /." };
     }
     expanded = trimmed === "~" ? cleanHome : `${cleanHome}/${trimmed.slice(2)}`;
@@ -282,7 +282,7 @@ export function findAccountConfigDirConflict(
       }
     }
     const cleanHome = normalizePosixPath(homeDir);
-    if (cleanHome.startsWith("/")) {
+    if (cleanHome.startsWith("/") && cleanHome !== "/") {
       const defaultAbs = normalizeDirForComparison(`${cleanHome}/${spec.defaultDir.slice(2)}`);
       if (target === defaultAbs) {
         return "That directory is already used by the Default account.";
@@ -331,7 +331,7 @@ export function buildAccountSignInCommand(
   const spec = getAccountHarnessSpec(parentHarnessId);
   if (!spec) return null;
   const dir = normalizePosixPath(expandedConfigDir);
-  if (!dir) return null;
+  if (!dir || dir === "/") return null;
   const quoted = shellSingleQuote(dir);
   return `mkdir -p ${quoted} && ${spec.envKey}=${quoted} ${spec.loginCommand}`;
 }

@@ -145,6 +145,14 @@ Unrelated unindented trailing note.
     });
 
     expect(parseCurrentReleaseNotes("# Changelog\n\n## [Unreleased]\n", "0.2.0")).toBeNull();
+    expect(
+      parseCurrentReleaseNotes("## [Unreleased]\n\n## [1.2.3]\n\n- First\n- Second\n", "1.2.3"),
+    ).toEqual({
+      version: "1.2.3",
+      date: null,
+      intro: "- First - Second",
+      groups: [],
+    });
   });
 
   it("tokenizes bold, inline code, nested code inside bold/links, and strips unsafe link schemes", () => {

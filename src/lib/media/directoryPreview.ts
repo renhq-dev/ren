@@ -1,5 +1,5 @@
 import type { RenDaemonClient } from "../daemon/daemon";
-import { fileBaseName, isImageFilePath, normalizePosixPath } from "../links";
+import { fileBaseName, isImageFilePath } from "../links";
 import type { FilePreviewTarget } from "./filePreview";
 import type { LightboxGallery } from "./lightboxGallery";
 
@@ -23,10 +23,7 @@ export function sortDirectoryEntries(entries: readonly DirectoryEntry[]): Direct
     );
 }
 
-const directoryPrefix = (directory: string) => {
-  const normalized = normalizePosixPath(directory);
-  return normalized === "/" ? "/" : `${normalized}/`;
-};
+const directoryPrefix = (directory: string) => `${directory.replace(/\/+$/, "")}/`;
 
 export function joinChildPath(directory: string, name: string): string {
   return directoryPrefix(directory) + name;

@@ -194,6 +194,12 @@ describe("file links", () => {
     expect(isVideoPath(parseFileHref("file:///tmp/clip.mp4%3Fv=2")!.path)).toBe(false);
   });
 
+  it("preserves whitespace-only file names in fileDirName", () => {
+    expect(fileDirName("/srv/reports/ ")).toBe("/srv/reports");
+    expect(fileDirName("/srv/reports/notes.md")).toBe("/srv/reports");
+    expect(fileDirName("/")).toBe("/");
+  });
+
   it("treats only non-touch Macs as Mac desktops", () => {
     const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
     expect(isMacDesktop("MacIntel", mac, 0)).toBe(true);

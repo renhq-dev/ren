@@ -140,8 +140,9 @@ export function formatHomePath(filePath: string): string {
 }
 
 export function fileDirName(filePath: string): string {
-  const cut = normalizePosixPath(filePath).lastIndexOf("/");
-  return cut <= 0 ? "/" : normalizePosixPath(filePath).slice(0, cut);
+  const trimmed = filePath.replace(/\/+$/, "");
+  const cut = trimmed.lastIndexOf("/");
+  return cut <= 0 ? "/" : trimmed.slice(0, cut);
 }
 
 export function formatLineRange(link: Pick<FileLink, "line" | "endLine">): string {

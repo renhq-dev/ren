@@ -136,10 +136,12 @@ function parseSectionBody(body: string): { intro: string | null; groups: Changel
       continue;
     }
     if (!currentGroup) {
-      if (token.type === "paragraph") {
-        const text = collapseLines((token as Tokens.Paragraph).text);
-        if (text) introParagraphs.push(text);
-      }
+      if (token.type === "space") continue;
+      const text =
+        token.type === "paragraph"
+          ? collapseLines((token as Tokens.Paragraph).text)
+          : collapseLines(token.raw);
+      if (text) introParagraphs.push(text);
       continue;
     }
     if (token.type === "list") {

@@ -4,7 +4,7 @@ import { stubFrames } from "../../test/domStubs";
 import { FakeAnimatable } from "../../test/waapi";
 
 vi.mock("../platform/viewport", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../platform/viewport")>()),
+  ...(await importOriginal<Record<string, unknown>>()),
   bindVisualViewport: () => () => {},
   onVisualViewportResize: () => () => {},
 }));

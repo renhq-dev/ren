@@ -255,6 +255,8 @@ describe("multi-account harnesses", () => {
       "CLAUDE_CONFIG_DIR='/Users/me/dir $(whoami) '\\''q'\\''' claude auth login",
     );
     expect(buildAccountSignInCommand("antigravity", "/Users/me/.ag")).toBeNull();
+    expect(buildAccountSignInCommand("codex", "/")).toBeNull();
+    expect(buildAccountSignInCommand("codex", "///")).toBeNull();
   });
 
   it("groups harnesses and catalogs under account-capable parents only", () => {
