@@ -68,7 +68,9 @@ function GitNav(props: {
               data-tooltip-overflow={item().tooltip ? undefined : "true"}
               onClick={() => props.onSelect(item().id)}
             >
-              <span class={styles.navLabel}>{item().label}</span>
+              <span class={styles.navLabel} translate={item().noTranslate ? "no" : undefined}>
+                {item().label}
+              </span>
               <Show when={item().count}>
                 {(count) => <span class={styles.navCount}>{count()}</span>}
               </Show>

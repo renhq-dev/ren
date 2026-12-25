@@ -127,17 +127,6 @@ export function compactPathTail(displayPath: string): string {
   return `…/${parts[parts.length - 1]}`;
 }
 
-const TAIL_MIN = 12;
-const TAIL_MAX = 20;
-const TAIL_SEPARATORS = new Set(["/", "-", "_", "."]);
-
-export function splitNameTail(name: string): { head: string; tail: string } {
-  for (let i = name.length - TAIL_MIN; i > 0 && name.length - i <= TAIL_MAX; i--) {
-    if (TAIL_SEPARATORS.has(name[i])) return { head: name.slice(0, i), tail: name.slice(i) };
-  }
-  return { head: name, tail: "" };
-}
-
 export type RepoHost = "github" | "gitlab";
 
 const REPO_HOSTS: Record<string, RepoHost> = { "github.com": "github", "gitlab.com": "gitlab" };

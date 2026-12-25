@@ -308,6 +308,20 @@ describe("GitDialog on a phone", () => {
     diff.setBranch([fixtureFile("src/a.ts"), fixtureFile("src/c.ts")]);
     expect(view()).toEqual({ tab: "changes", path: null, sha: null });
     expect(document.activeElement).toBe(control('[aria-label="Changed files"] [tabindex="0"]'));
+
+    control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
+    const branchNext = control('[aria-label="Next file"]');
+    branchNext.focus();
+    expect(document.activeElement).toBe(branchNext);
+
+    diff.setBranch([fixtureFile("src/a.ts")]);
+    expect(view()).toEqual({ tab: "changes", path: "src/a.ts", sha: null });
+    expect(document.activeElement).toBe(control("[data-crumb-back]"));
+
+    diff.setBranch([]);
+    await Promise.resolve();
+    expect(view()).toEqual({ tab: "changes", path: null, sha: null });
+    expect(document.activeElement).toBe(control('[role="tab"][aria-selected="true"]'));
   });
 
   it("names the commit and steps between its files at the deepest level", async () => {

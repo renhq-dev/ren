@@ -192,15 +192,68 @@ function GitPhoneHeader(props: GitWindowProps) {
     () => `${value()}:${depth()}:${git.selection()?.commit?.sha ?? ""}`,
   );
   let headerEl: HTMLDivElement | undefined;
+  let focusWasInStepper = false;
+
+  createComputed(
+    on(
+      stepper,
+      (next, prev) => {
+        if (prev && !next) {
+          const active = document.activeElement;
+          focusWasInStepper = Boolean(
+            active &&
+            headerEl?.contains(active) &&
+            active.closest('[aria-label="Step through files"]'),
+          );
+        } else {
+          focusWasInStepper = false;
+        }
+      },
+      { defer: true },
+    ),
+  );
+
+  createEffect(
+    on(
+      stepper,
+      (next) => {
+        if (next || !focusWasInStepper) return;
+        focusWasInStepper = false;
+        const active = document.activeElement;
+        if (active && active !== document.body && active.isConnected) return;
+        const fallback =
+          headerEl?.querySelector<HTMLElement>("[data-crumb-back]") ??
+          headerEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+          headerEl?.querySelector<HTMLElement>('[aria-label="Close Git"]');
+        fallback?.focus({ preventScroll: true });
+      },
+      { defer: true },
+    ),
+  );
 
   createEffect(
     on(
       depth,
       (next, prev) => {
-        if (next <= (prev ?? 0)) return;
-        requestAnimationFrame(() =>
-          headerEl?.querySelector<HTMLElement>("[data-crumb-back]")?.focus({ preventScroll: true }),
-        );
+        if (next > (prev ?? 0)) {
+          requestAnimationFrame(() =>
+            headerEl
+              ?.querySelector<HTMLElement>("[data-crumb-back]")
+              ?.focus({ preventScroll: true }),
+          );
+          return;
+        }
+        if (next === 0 && (prev ?? 0) > 0) {
+          queueMicrotask(() => {
+            const dialog = headerEl?.closest<HTMLElement>('[role="dialog"]');
+            const active = document.activeElement;
+            if (active && active !== document.body && dialog?.contains(active)) return;
+            const fallback =
+              headerEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+              headerEl?.querySelector<HTMLElement>('[aria-label="Close Git"]');
+            fallback?.focus({ preventScroll: true });
+          });
+        }
       },
       { defer: true },
     ),

@@ -129,6 +129,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     parentGroups().map((group) => ({
       id: group.parentHarnessId,
       label: group.label,
+      noTranslate: true,
       icon: () => (
         <HarnessIcon
           brand={resolveHarnessBrand(group.parentHarnessId, parentHarnessByAccountId())}
@@ -331,7 +332,11 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
             size={16}
             class={styles.brandIcon}
           />
-          <PickerOptionText label={getModel().label} description={getModel().description} />
+          <PickerOptionText
+            label={getModel().label}
+            description={getModel().description}
+            noTranslateLabel
+          />
         </div>
       </PickerOption>
     );

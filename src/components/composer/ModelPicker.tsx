@@ -333,6 +333,7 @@ export function ModelPicker(props: ModelPickerProps) {
                           <AccountTag label={profileAccountTag(p().provider)} />
                           <span
                             class={styles.profileTarget}
+                            translate="no"
                             data-tooltip={targetLabel()}
                             data-tooltip-overflow="true"
                           >

@@ -7,27 +7,57 @@ const PATH_LEAF_MAX = 20;
 const FALLBACK_TAIL = 8;
 const SEPARATORS = new Set(["/", "-", "_", "."]);
 
+const graphemeSegmenter =
+  typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+
+function splitGraphemes(text: string): string[] {
+  if (!graphemeSegmenter) return Array.from(text);
+  const out: string[] = [];
+  for (const { segment } of graphemeSegmenter.segment(text)) out.push(segment);
+  return out;
+}
+
 export function splitMiddleText(text: string): { start: string; end: string } {
-  if (text.length <= 6) return { start: text, end: "" };
+  const graphemes = splitGraphemes(text);
+  const len = graphemes.length;
+  if (len <= 6) return { start: text, end: "" };
 
-  const lastSlash = text.lastIndexOf("/");
+  const half = Math.floor(len / 2);
+  let lastSlash = -1;
+  for (let i = len - 1; i > 0; i--) {
+    if (graphemes[i] === "/") {
+      lastSlash = i;
+      break;
+    }
+  }
   if (lastSlash > 0) {
-    const leafLen = text.length - lastSlash;
-    if (leafLen >= 2 && leafLen <= Math.min(PATH_LEAF_MAX, text.length - 2)) {
-      return { start: text.slice(0, lastSlash), end: text.slice(lastSlash) };
+    const leafLen = len - lastSlash;
+    if (leafLen >= 2 && leafLen <= Math.min(PATH_LEAF_MAX, half)) {
+      return {
+        start: graphemes.slice(0, lastSlash).join(""),
+        end: graphemes.slice(lastSlash).join(""),
+      };
     }
   }
 
-  const maxTail = Math.min(TAIL_MAX, Math.floor(text.length / 2));
+  const maxTail = Math.min(TAIL_MAX, half);
   const minTail = Math.min(TAIL_MIN, maxTail);
-  for (let i = text.length - minTail; i >= Math.max(1, text.length - maxTail); i--) {
-    if (SEPARATORS.has(text[i])) {
-      return { start: text.slice(0, i), end: text.slice(i) };
+  for (let i = len - minTail; i >= Math.max(1, len - maxTail); i--) {
+    if (SEPARATORS.has(graphemes[i])) {
+      return {
+        start: graphemes.slice(0, i).join(""),
+        end: graphemes.slice(i).join(""),
+      };
     }
   }
 
-  const tail = Math.min(FALLBACK_TAIL, Math.floor(text.length / 2));
-  return { start: text.slice(0, text.length - tail), end: text.slice(text.length - tail) };
+  const tail = Math.min(FALLBACK_TAIL, half);
+  return {
+    start: graphemes.slice(0, len - tail).join(""),
+    end: graphemes.slice(len - tail).join(""),
+  };
 }
 
 export interface MiddleTruncateProps extends Omit<

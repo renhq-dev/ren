@@ -45,6 +45,7 @@ export interface GitViewItem {
   count?: string;
   countLabel?: string;
   tooltip?: string;
+  noTranslate?: boolean;
 }
 
 type GitDepth = 0 | 1 | 2;
@@ -195,6 +196,7 @@ export function gitViewItems(input: {
       id: "branch",
       label: `vs ${base}`,
       tooltip: `Everything changed since ${base}`,
+      noTranslate: true,
       ...fileCount(input.branch),
     });
   }

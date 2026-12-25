@@ -15,7 +15,6 @@ import {
   pathBasename,
   projectLocationKind,
   resolveThreadLocation,
-  splitNameTail,
   resolveLocationKind,
 } from "./location";
 import { formatHomePath } from "../links";
@@ -41,22 +40,6 @@ const makeWorkspace = (overrides: Partial<RenWorkspace>): RenWorkspace => ({
 describe("pathBasename", () => {
   it("names a path's last part, and stays empty for a root so labels use their fallback", () => {
     expect(["/a/b", "/a/b/", "b", "/", ""].map(pathBasename)).toEqual(["b", "b", "b", "", ""]);
-  });
-});
-
-describe("splitNameTail", () => {
-  it("keeps the last separator-led segment of a long name whole so truncation spares it", () => {
-    expect(splitNameTail("feat/very-long-branch-name-for-testing-on-360px")).toEqual({
-      head: "feat/very-long-branch-name-for",
-      tail: "-testing-on-360px",
-    });
-    expect(splitNameTail("acme/ui-sidebars")).toEqual({ head: "acme", tail: "/ui-sidebars" });
-    expect(splitNameTail("main")).toEqual({ head: "main", tail: "" });
-    expect(splitNameTail("#4821")).toEqual({ head: "#4821", tail: "" });
-    expect(splitNameTail("feat/abcdefghijklmnopqrstuvwxyz0123456789")).toEqual({
-      head: "feat/abcdefghijklmnopqrstuvwxyz0123456789",
-      tail: "",
-    });
   });
 });
 

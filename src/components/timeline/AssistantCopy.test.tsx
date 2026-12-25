@@ -43,4 +43,21 @@ describe("copying an assistant reply", () => {
       .run();
     expect(copyMock).toHaveBeenCalledExactlyOnceWith(text);
   });
+
+  it("keeps intermediate non-footer assistant messages keyboard-focusable so Shift+F10 reaches copy-message", () => {
+    const text = "Intermediate progress update before tool calls";
+    const item = toTimelineItem({ type: "assistant_message", text, messageId: "m2" }, "e:2");
+    dispose = render(() => <TimelineRow item={item} isTurnEnd={false} />, document.body);
+
+    expect(document.body.querySelector('button[aria-label="Copy message"]')).toBeNull();
+    const row = document.body.querySelector<HTMLElement>('[data-timeline-key="e:2"]')!;
+    expect(row.tabIndex).toBe(0);
+    row.focus();
+    expect(document.activeElement).toBe(row);
+
+    const provider = menus.get(row)!;
+    expect(provider().map((entry) => entry.action)).toEqual(["copy-message"]);
+    provider()[0].run();
+    expect(copyMock).toHaveBeenCalledExactlyOnceWith(text);
+  });
 });

@@ -108,6 +108,7 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
         <DisclosureChevron open={!isCollapsed()} size={12} class={styles.chevron} />
         <span
           class={styles.folderLabel}
+          translate="no"
           data-tooltip={props.node.path}
           data-tooltip-overflow="true"
         >

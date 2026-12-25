@@ -68,10 +68,16 @@ export function PickerOption(props: PickerOptionProps) {
   );
 }
 
-export function PickerOptionText(props: { label: string; description?: string | null }) {
+export function PickerOptionText(props: {
+  label: string;
+  description?: string | null;
+  noTranslateLabel?: boolean;
+}) {
   return (
     <div class={styles.optionText}>
-      <div class={styles.optionLabel}>{props.label}</div>
+      <div class={styles.optionLabel} translate={props.noTranslateLabel ? "no" : undefined}>
+        {props.label}
+      </div>
       <Show when={props.description}>
         <div class={styles.optionDesc}>{props.description}</div>
       </Show>

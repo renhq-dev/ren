@@ -327,11 +327,28 @@ interface FloatingNoticeProps {
 
 export function FloatingNotice(props: FloatingNoticeProps) {
   const [noticeEl, setNoticeEl] = createSignal<HTMLDivElement>();
+  const [textEl, setTextEl] = createSignal<HTMLSpanElement>();
+  const [textScrollable, setTextScrollable] = createSignal(false);
   const swipeable = createMemo(() => !props.inline && Boolean(props.onDismiss));
   const entered = createEnterPhase({
     mounted: () => true,
     visible: () => (props.state ?? "open") === "open",
     immediate: () => !(props.animated ?? true),
+  });
+
+  createEffect(() => {
+    const el = textEl();
+    void props.children;
+    if (!el || !swipeable()) {
+      setTextScrollable(false);
+      return;
+    }
+    const sync = () => setTextScrollable(el.scrollHeight > el.clientHeight + 1);
+    sync();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
   });
 
   createEffect(() => {
@@ -366,7 +383,15 @@ export function FloatingNotice(props: FloatingNoticeProps) {
         <Show when={props.busy}>
           <Spinner size={14} />
         </Show>
-        <span class={styles.noticeText} data-selectable="true">
+        <span
+          ref={(el) => {
+            setTextEl(el);
+            onCleanup(() => setTextEl(undefined));
+          }}
+          class={styles.noticeText}
+          data-selectable="true"
+          data-scrollable={textScrollable() ? "true" : undefined}
+        >
           {props.children}
         </span>
         {props.action}

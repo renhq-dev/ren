@@ -489,7 +489,9 @@ export function FileRow(props: {
       tooltip={props.tooltip ?? props.path}
       tooltipOverflow={props.tooltipOverflow ?? !props.tooltip}
       primary={<FileName name={parts().name} />}
-      secondary={parts().dir ? parts().dir.replace(/\/$/, "") : undefined}
+      secondary={
+        parts().dir ? <span translate="no">{parts().dir.replace(/\/$/, "")}</span> : undefined
+      }
       end={
         props.additions > 0 || props.deletions > 0 ? (
           <DiffCounts added={props.additions} removed={props.deletions} hideZero />
@@ -517,7 +519,13 @@ export function FileTitle(props: {
         data-tooltip={props.oldPath ? `${props.oldPath} → ${props.path}` : props.path}
         data-tooltip-overflow={!props.oldPath ? "true" : undefined}
       >
-        <Show when={parts().dir}>{(dir) => <span class={styles.fileDir}>{dir()}</span>}</Show>
+        <Show when={parts().dir}>
+          {(dir) => (
+            <span class={styles.fileDir} translate="no">
+              {dir()}
+            </span>
+          )}
+        </Show>
         <FileName class={styles.fileName} name={parts().name} />
       </span>
       <span class={styles.fileMeta}>

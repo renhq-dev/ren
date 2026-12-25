@@ -19,7 +19,11 @@ const SIGNS: Record<Exclude<DiffLine["kind"], "gap">, string> = {
 
 export function DiffRow(props: { line: DiffLine }) {
   return (
-    <div class={styles.line} data-kind={props.line.kind}>
+    <div
+      class={styles.line}
+      data-kind={props.line.kind}
+      translate={props.line.kind === "gap" ? undefined : "no"}
+    >
       {props.line.kind === "gap"
         ? `${props.line.count} unchanged ${props.line.count === 1 ? "line" : "lines"}`
         : `${SIGNS[props.line.kind]}${props.line.text}`}
@@ -106,7 +110,7 @@ export function ToolDetail(props: ToolDetailProps) {
                 <AppendingText text={text()} />
               );
             return (
-              <div class={styles.section} data-kind={kind}>
+              <div class={styles.section} data-kind={kind} translate="no">
                 {body}
               </div>
             );

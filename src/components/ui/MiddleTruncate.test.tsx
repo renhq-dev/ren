@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CopyPathButton } from "./FileActions";
 import { FileChip } from "./FileChip";
 import { MiddleTruncate, splitMiddleText } from "./MiddleTruncate";
+import { FloatingNotice } from "./States";
 
 let dispose: (() => void) | null = null;
 
@@ -19,6 +20,9 @@ describe("splitMiddleText", () => {
       "main",
       "report.pdf",
       "feat/split",
+      "feature/continuity-mobile-v",
+      "release🚀1234567",
+      "team-👩‍👩‍👧‍👦-preview-v2",
       "~/Developer/ren/src/components/ui/MiddleTruncate.tsx",
       "feat/very-long-branch-name-for-testing-on-360px",
       "very-long-attachment-filename-with-hyphens-2026-12-24-final-v2.pdf",
@@ -29,10 +33,20 @@ describe("splitMiddleText", () => {
       expect(parts.start + parts.end).toBe(sample);
       expect(parts.start).not.toContain("...");
       expect(parts.end).not.toContain("...");
+      expect(parts.start.isWellFormed()).toBe(true);
+      expect(parts.end.isWellFormed()).toBe(true);
     }
     expect(splitMiddleText("~/Developer/ren/src/components/ui/MiddleTruncate.tsx")).toEqual({
       start: "~/Developer/ren/src/components/ui",
       end: "/MiddleTruncate.tsx",
+    });
+    expect(splitMiddleText("feature/continuity-mobile-v")).toEqual({
+      start: "feature/continuity",
+      end: "-mobile-v",
+    });
+    expect(splitMiddleText("release🚀1234567")).toEqual({
+      start: "release🚀",
+      end: "1234567",
     });
     expect(splitMiddleText("feat/very-long-branch-name-for-testing-on-360px").end).toBe("-360px");
     expect(splitMiddleText("feat/ds-continuity-mobile-stepper").end).toBe("-stepper");
@@ -81,5 +95,39 @@ describe("MiddleTruncate", () => {
     expect(chipTruncate).not.toBeNull();
     expect(chipTruncate.getAttribute("translate")).toBe("no");
     expect(chipTruncate.textContent).toBe("very-long-attachment-filename-final-v2.pdf");
+  });
+
+  it("marks overflowing swipeable FloatingNotice text scrollable so touch panning still reads long errors", () => {
+    const callbacks: Array<() => void> = [];
+    class StubRO {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(() => cb([], this as unknown as ResizeObserver));
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", StubRO);
+
+    dispose = render(
+      () => (
+        <FloatingNotice danger animated={false} onDismiss={() => {}}>
+          {"Long error line ".repeat(40)}
+        </FloatingNotice>
+      ),
+      document.body,
+    );
+    const notice = document.body.querySelector<HTMLElement>("[data-floating-notice]")!;
+    const text = notice.querySelector<HTMLElement>('[data-selectable="true"]')!;
+    expect(notice.getAttribute("data-swipeable")).toBe("true");
+    expect(text.getAttribute("data-scrollable")).toBeNull();
+
+    Object.defineProperty(text, "clientHeight", { configurable: true, value: 96 });
+    Object.defineProperty(text, "scrollHeight", { configurable: true, value: 188 });
+    for (const notify of callbacks) notify();
+    expect(text.getAttribute("data-scrollable")).toBe("true");
+
+    Object.defineProperty(text, "scrollHeight", { configurable: true, value: 40 });
+    for (const notify of callbacks) notify();
+    expect(text.getAttribute("data-scrollable")).toBeNull();
   });
 });

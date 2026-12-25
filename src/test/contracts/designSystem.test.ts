@@ -1194,5 +1194,28 @@ describe("design system TSX contracts", () => {
       onContextMenuFiles.filter((file) => !auditedOnContextMenuFiles.has(file)),
       "Every component adding onContextMenu must expose a visible trigger or keyboard path and be audited here",
     ).toEqual([]);
+
+    const auditedProvideContextMenuFiles = new Set(["src/components/timeline/TimelineRow.tsx"]);
+    const provideContextMenuFiles: string[] = [];
+    for (const file of tsxFiles) {
+      if (
+        !file.startsWith("src/components/") ||
+        file.startsWith("src/components/design/") ||
+        file === "src/components/ui/ContextMenu.tsx"
+      ) {
+        continue;
+      }
+      const code = sources.get(file)!;
+      if (!code.includes("provideContextMenu")) continue;
+      provideContextMenuFiles.push(file);
+    }
+    expect(
+      provideContextMenuFiles.filter((file) => !auditedProvideContextMenuFiles.has(file)),
+      "Every component registering provideContextMenu must expose a visible trigger or keyboard focus path and be audited here",
+    ).toEqual([]);
+    expect(
+      sources.get("src/components/timeline/TimelineRow.tsx"),
+      "Intermediate non-footer assistant rows registering provideContextMenu must remain keyboard-focusable",
+    ).toContain("tabIndex={!showFooter() && assistantText().trim() ? 0 : undefined}");
   });
 });

@@ -298,6 +298,7 @@ function AssistantMessageRow(props: {
       <div
         ref={(el) => provideContextMenu(el, () => props.messageMenu(assistantText(), showFooter()))}
         class={styles.row}
+        tabIndex={!showFooter() && assistantText().trim() ? 0 : undefined}
         data-timeline-key={item().key}
         data-search-match={props.row.searchActive ? "active" : undefined}
       >

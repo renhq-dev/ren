@@ -34,6 +34,7 @@ export interface TabItem<T extends string> {
   disabled?: boolean;
   tooltip?: string;
   ariaLabel?: string;
+  noTranslate?: boolean;
 }
 
 interface TabsProps<T extends string> {
@@ -243,7 +244,9 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
               onClick={(e) => onClick(item().id, e.currentTarget, e)}
             >
               <Show when={item().icon}>{(icon) => icon()()}</Show>
-              <span class={styles.label}>{item().label}</span>
+              <span class={styles.label} translate={item().noTranslate ? "no" : undefined}>
+                {item().label}
+              </span>
               <Show when={item().count}>
                 {(count) => (
                   <span class={styles.count} aria-label={item().countLabel}>

@@ -91,7 +91,9 @@ export function FileDiff(props: FileDiffProps) {
                   data-tooltip={props.file?.oldPath ? `${props.file.oldPath} → ${path()}` : path()}
                   data-tooltip-overflow={props.file?.oldPath ? undefined : "true"}
                 >
-                  <span class={styles.dir}>{shown()}</span>
+                  <span class={styles.dir} translate="no">
+                    {shown()}
+                  </span>
                 </h3>
               )}
             </Show>
