@@ -4,7 +4,7 @@ import { DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
 import type { PluginRpcClient } from "../daemon/pluginSubscription";
-import { DEFAULT_SIDEBAR_STATE, setThreadPinned, type SidebarState } from "./sidebar";
+import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "./sidebar";
 import { createSidebarStore } from "./sidebarStore";
 import type { UsageReportEntry } from "../usage/usageReconcile";
 import { moveUsageReport, toggleUsageHidden, toggleUsagePin } from "../usage/usagePrefs";
@@ -92,7 +92,7 @@ describe("createSidebarStore", () => {
     host.before = async () => {
       throw new Error("Not connected");
     };
-    store.mutate((s) => setThreadPinned(s, "a1", true));
+    store.setThreadPinned("a1", true);
     await settle();
     expect([host.saves.length, store.state().pinnedIds, actionFailure()]).toEqual([
       1,
@@ -115,9 +115,9 @@ describe("createSidebarStore", () => {
       new Promise((_, r) => {
         reject = r;
       });
-    store.mutate((s) => setThreadPinned(s, "a1", true));
+    store.setThreadPinned("a1", true);
     await settle();
-    store.mutate((s) => setThreadPinned(s, "b1", true));
+    store.setThreadPinned("b1", true);
     host.before = async () => {};
     reject(rejection());
     await settle();
@@ -272,6 +272,206 @@ describe("createSidebarStore", () => {
     moveUsageReport(store, "r2", -1, reports);
     await settle();
     expect(host.state.usageOrder).toEqual(["r2", "r1", "r4", "r3"]);
+    dispose();
+  });
+
+  it("preserves anchored folder reorders across concurrent folder deletions and insertions", async () => {
+    const folders = [
+      { id: "f1", name: "Alpha" },
+      { id: "f2", name: "Beta" },
+      { id: "f3", name: "Gamma" },
+      { id: "f4", name: "Delta" },
+    ];
+    const host = fakeHost({ folders });
+    const { store, dispose } = mount(host.plugin.client);
+    host.sync();
+
+    host.state = { ...host.state, rev: 4, folders: folders.filter((f) => f.id !== "f1") };
+    store.moveFolder("f3", 1);
+    await settle();
+    expect(host.saves.map((s) => s.rev)).toEqual([3, 4]);
+    expect(host.state.folders.map((f) => f.id)).toEqual(["f3", "f2", "f4"]);
+
+    host.state = {
+      ...host.state,
+      rev: 6,
+      folders: [
+        { id: "f1", name: "Alpha" },
+        { id: "f2", name: "Beta" },
+        { id: "f3", name: "Gamma" },
+        { id: "f4", name: "Delta" },
+      ],
+    };
+    host.sync();
+
+    host.state = { ...host.state, rev: 7, folders: folders.filter((f) => f.id !== "f1") };
+    store.moveFolder("f2", 2);
+    await settle();
+    expect(host.state.folders.map((f) => f.id)).toEqual(["f3", "f2", "f4"]);
+
+    host.state = {
+      ...host.state,
+      rev: 9,
+      folders: [...host.state.folders, { id: "f5", name: "Epsilon" }],
+    };
+    store.moveFolder("f4", 0);
+    await settle();
+    expect(host.state.folders.map((f) => f.id)).toEqual(["f4", "f3", "f2", "f5"]);
+    dispose();
+  });
+
+  it("handles deleted anchors, deleted targets, and duplicate replays deterministically", async () => {
+    const folders = [
+      { id: "f1", name: "Alpha" },
+      { id: "f2", name: "Beta" },
+      { id: "f3", name: "Gamma" },
+      { id: "f4", name: "Delta" },
+    ];
+    const host = fakeHost({ folders });
+    const { store, dispose } = mount(host.plugin.client);
+    host.sync();
+
+    host.state = {
+      ...host.state,
+      rev: host.state.rev + 1,
+      folders: folders.filter((f) => f.id !== "f2"),
+    };
+    store.moveFolder("f4", 1);
+    await settle();
+    expect(host.state.folders.map((f) => f.id)).toEqual(["f1", "f4", "f3"]);
+
+    host.state = { ...host.state, rev: host.state.rev + 1, folders };
+    host.sync();
+    host.state = {
+      ...host.state,
+      rev: host.state.rev + 1,
+      folders: folders.filter((f) => f.id !== "f1" && f.id !== "f2"),
+    };
+    store.moveFolder("f4", 1);
+    await settle();
+    expect(host.state.folders.map((f) => f.id)).toEqual(["f3", "f4"]);
+
+    host.state = { ...host.state, rev: host.state.rev + 1, folders };
+    host.sync();
+    host.state = {
+      ...host.state,
+      rev: host.state.rev + 1,
+      folders: folders.filter((f) => f.id !== "f3"),
+    };
+    store.moveFolder("f3", 0);
+    await settle();
+    expect(host.state.folders.map((f) => f.id)).toEqual(["f1", "f2", "f4"]);
+
+    host.state = { ...host.state, rev: host.state.rev + 1, folders };
+    host.sync();
+    host.state = {
+      ...host.state,
+      rev: host.state.rev + 1,
+      folders: [folders[0], folders[2], folders[1], folders[3]],
+    };
+    store.moveFolder("f3", 1);
+    await settle();
+    expect(host.state.folders.map((f) => f.id)).toEqual(["f1", "f3", "f2", "f4"]);
+
+    host.state = {
+      ...host.state,
+      rev: host.state.rev + 1,
+      folders: [{ id: "f1", name: "Alpha" }],
+    };
+    store.renameFolder("f2", "Ghost");
+    store.moveThreadToFolder("t1", "f2");
+    await settle();
+    expect(host.state.folders.map((f) => f.id)).toEqual(["f1"]);
+    expect(host.state.agentFolders["t1"]).toBeUndefined();
+
+    host.state = {
+      ...host.state,
+      rev: host.state.rev + 1,
+      folders: [
+        { id: "f1", name: "Alpha" },
+        { id: "f-new", name: "Created" },
+      ],
+      pinnedIds: ["t2"],
+    };
+    const createdId = store.createFolder("Created", { id: "f-new", moveThreadId: "t2" });
+    await settle();
+    expect(createdId).toBe("f-new");
+    expect(host.state.folders.map((f) => f.id)).toEqual(["f1", "f-new"]);
+    expect([host.state.agentFolders["t2"], host.state.pinnedIds]).toEqual(["f-new", []]);
+    dispose();
+  });
+
+  it("exhausts conflict retries, rolls back optimistic state with an error notice, and recovers on the next edit", async () => {
+    const host = fakeHost({
+      folders: [
+        { id: "f1", name: "Alpha" },
+        { id: "f2", name: "Beta" },
+      ],
+    });
+    const { store, dispose } = mount(host.plugin.client);
+    host.sync();
+
+    let forceConflict = true;
+    host.before = async () => {
+      if (forceConflict) host.state = { ...host.state, rev: host.state.rev + 1 };
+    };
+    store.moveFolder("f2", 0);
+    await settle();
+    expect(host.saves.map((s) => s.rev)).toEqual([3, 4, 5, 6, 7]);
+    expect(store.state().folders.map((f) => f.id)).toEqual(["f1", "f2"]);
+    expect(actionFailure()).toBe("Couldn't save the sidebar change");
+
+    dismissActionFailure();
+    forceConflict = false;
+    store.moveFolder("f2", 0);
+    await settle();
+    expect(host.state.folders.map((f) => f.id)).toEqual(["f2", "f1"]);
+    expect(actionFailure()).toBeNull();
+    dispose();
+  });
+
+  it("exposes typed intent methods without a public mutate escape hatch", async () => {
+    const host = fakeHost({
+      folders: [{ id: "f1", name: "Work" }],
+      pinnedIds: ["t1"],
+      agentFolders: { t1: "f1" },
+    });
+    const { store, dispose } = mount(host.plugin.client);
+    host.sync();
+
+    expect("mutate" in store).toBe(false);
+    store.setSortMode("name");
+    store.setThreadUnread("t1", true);
+    store.landDetachedThread("t1");
+    store.setProjectDefault("p1", { kind: "harness", provider: "claude" });
+    store.recordHarnessPref("claude", {
+      modelId: "opus",
+      thinkingOptionId: "high",
+      modeId: "auto",
+    });
+    store.recordNewThreadChoice({
+      location: { kind: "workspace", workspaceId: "w1", projectId: "p1", label: "ren" },
+      threadId: "t2",
+      folderId: "f1",
+      harness: "codex",
+    });
+    store.moveAndUnpinThread("t2", null);
+    store.deleteFolder("f1");
+    await settle();
+
+    expect(host.state).toMatchObject({
+      sortMode: "name",
+      unreadIds: ["t1"],
+      pinnedIds: [],
+      agentFolders: {},
+      folders: [],
+      projectDefaults: { p1: { kind: "harness", provider: "claude" } },
+      lastProvider: "codex",
+      providerPrefs: {
+        claude: { modelId: "opus", thinkingOptionId: "high", modeId: "auto" },
+      },
+      recentDestinations: [{ kind: "workspace", workspaceId: "w1", projectId: "p1", label: "ren" }],
+    });
     dispose();
   });
 });

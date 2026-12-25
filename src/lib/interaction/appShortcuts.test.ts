@@ -116,7 +116,7 @@ describe("createAppShortcuts", () => {
       };
       const settings = createSettingsController({
         daemon: fakeDaemon(),
-        sidebar: { state: () => DEFAULT_SIDEBAR_STATE, mutate: () => {} },
+        sidebar: { state: () => DEFAULT_SIDEBAR_STATE, setProjectDefault: () => {} },
         harnessCatalog: () => [],
         refreshCatalog: () => {},
         currentLocation: () => null,

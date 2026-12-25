@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "../sidebar/sidebar";
+import { DEFAULT_SIDEBAR_STATE, setUsageHidden, type SidebarState } from "../sidebar/sidebar";
 import {
   applyPushedUsageReport,
   filterVisibleUsageReports,
@@ -16,6 +16,8 @@ import {
   resolveUsageSectionIdentity,
 } from "./usageIdentity";
 import {
+  applyUsagePin,
+  applyUsageReorder,
   defaultUsagePins,
   filterActiveUsageReports,
   findDefaultClaudeUsageReport,
@@ -272,9 +274,17 @@ describe("usage pins, hide, and order", () => {
     let mutations = 0;
     const sidebar = {
       state: () => state,
-      mutate: (updater: (cur: SidebarState) => SidebarState) => {
+      setUsagePinned: (input: Parameters<typeof applyUsagePin>[1]) => {
         mutations++;
-        state = updater(state);
+        state = applyUsagePin(state, input);
+      },
+      reorderUsage: (input: Parameters<typeof applyUsageReorder>[1]) => {
+        mutations++;
+        state = applyUsageReorder(state, input);
+      },
+      setUsageHidden: (key: string, hidden: boolean) => {
+        mutations++;
+        state = setUsageHidden(state, key, hidden);
       },
     };
     reorderUsageReport(sidebar, "antigravity:1", 0, filterVisibleUsageReports(REPORTS));

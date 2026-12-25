@@ -9,7 +9,7 @@ import {
   type NewThreadCatalog,
 } from "../locations/locationCatalog";
 import type { OptimisticStore } from "../composer/optimistic";
-import { moveThreadToFolder, type SidebarState } from "../sidebar/sidebar";
+import type { SidebarState } from "../sidebar/sidebar";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { DraftDetails } from "./newThreadSidebar";
 
@@ -164,7 +164,7 @@ interface PendingThreadsOverlayOptions {
   selectedId: Accessor<string | null>;
   setSelectedId: (id: string | null) => void;
   sidebarState: Accessor<SidebarState>;
-  mutateSidebar: (updater: (cur: SidebarState) => SidebarState) => void;
+  moveThreadToFolder: (threadId: string, folderId: string | null) => void;
   optimistic: OptimisticStore;
   fallbackThreadId: Accessor<string | null>;
   clearDraftIfFor: (threadId: string) => void;
@@ -301,7 +301,7 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
       options.clearDraftIfFor(p.threadId);
       if (p.phase === "failed") {
         options.optimistic.ackSend(p.threadId, p.clientMessageId);
-        options.mutateSidebar((s) => moveThreadToFolder(s, p.threadId, p.folderId));
+        options.moveThreadToFolder(p.threadId, p.folderId);
         clearPending(p.threadId);
       }
     }

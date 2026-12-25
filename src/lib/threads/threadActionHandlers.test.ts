@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
+import {
+  addSidebarFolder,
+  moveAndUnpinThread,
+  setThreadPinned,
+  setThreadUnread,
+} from "../sidebar/sidebar";
 import { createThreadActionHandlers } from "./threadActionHandlers";
-import { createThreadActionState } from "./threadActions";
+import { createThreadActionState, landDetachedThread } from "./threadActions";
 
 function setup(
   pending: string[] = [],
@@ -26,8 +32,32 @@ function setup(
     daemon: { ...spies, renameThread: async () => {}, connState: () => "connected" },
     sidebar: {
       state: () => state,
-      mutate: (run) => {
-        state = run(state);
+      createFolder: (name, options) => {
+        const trimmed = name.trim().slice(0, 48);
+        if (!trimmed) return null;
+        const id = options?.id ?? crypto.randomUUID().slice(0, 8);
+        const { state: next, folder } = addSidebarFolder(state, trimmed, id);
+        state =
+          folder && options?.moveThreadId
+            ? moveAndUnpinThread(next, options.moveThreadId, folder.id)
+            : next;
+        events.push("mutate");
+        return id;
+      },
+      moveAndUnpinThread: (threadId, folderId) => {
+        state = moveAndUnpinThread(state, threadId, folderId);
+        events.push("mutate");
+      },
+      landDetachedThread: (threadId) => {
+        state = landDetachedThread(state, threadId);
+        events.push("mutate");
+      },
+      setThreadPinned: (threadId, pinned) => {
+        state = setThreadPinned(state, threadId, pinned);
+        events.push("mutate");
+      },
+      setThreadUnread: (threadId, unread) => {
+        state = setThreadUnread(state, threadId, unread);
         events.push("mutate");
       },
       expandFolder: spies.expandFolder,

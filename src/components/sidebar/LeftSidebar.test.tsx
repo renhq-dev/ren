@@ -72,7 +72,6 @@ describe("LeftSidebar", () => {
               initialSettled: () => true,
               collapsedFolders: () => new Set(),
               collapsedSections: () => new Set(),
-              mutate: () => {},
               toggleFolderCollapsed: () => {},
               toggleSectionCollapsed: () => {},
               expandFolder: () => {},

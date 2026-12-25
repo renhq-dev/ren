@@ -29,9 +29,9 @@ import type { SkillCache } from "../lib/composer/skills";
 import type { OptimisticStore } from "../lib/composer/optimistic";
 import type { ComposerStageAnchor } from "../lib/composer/composerStage";
 import { createPresence, PRESENCE_EXIT_MS } from "../lib/motion/presence";
-import { recordHarnessPref, type SidebarNode } from "../lib/sidebar/sidebar";
+import type { SidebarNode } from "../lib/sidebar/sidebar";
 import { dismissActionFailure } from "../lib/actionFailure";
-import type { createSidebarStore } from "../lib/sidebar/sidebarStore";
+import type { SidebarStore } from "../lib/sidebar/sidebarStore";
 import type { StageDetails } from "../lib/threads/stageDetails";
 import type { StageSwitch } from "../lib/threads/stageSwitch";
 import type { ThreadActivityStore } from "../lib/threads/threadActivity";
@@ -71,7 +71,6 @@ import { FloatingNotice, NoticeAction } from "./ui/States";
 import styles from "../App.module.css";
 
 type DaemonStore = ReturnType<typeof createDaemonStore>;
-type SidebarStore = ReturnType<typeof createSidebarStore>;
 type NewThreadStore = ReturnType<typeof createNewThreadStore>;
 type HarnessCatalogSync = ReturnType<typeof createHarnessCatalogSync>;
 type ThreadAttention = ReturnType<typeof createThreadAttention>;
@@ -615,7 +614,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 profiles={props.composerScope().profiles()}
                 harnessPrefs={props.sidebar.state().providerPrefs}
                 onHarnessSwitched={(harnessId, pref) =>
-                  props.sidebar.mutate((s) => recordHarnessPref(s, harnessId, pref))
+                  props.sidebar.recordHarnessPref(harnessId, pref)
                 }
                 noHarnesses={composerNoHarnesses()}
                 onHeightChange={setComposerHeight}

@@ -11,6 +11,7 @@ import {
   type HarnessBrand,
 } from "../harnesses/models";
 import { setUsageHidden, type SidebarState } from "../sidebar/sidebar";
+import type { SidebarStore } from "../sidebar/sidebarStore";
 import {
   filterVisibleUsageDetails,
   filterVisibleUsageWindows,
@@ -38,10 +39,25 @@ import {
   type UsageReportWindow,
 } from "./usageReconcile";
 
-interface UsagePrefsSidebar {
-  state: () => SidebarState;
-  mutate: (updater: (cur: SidebarState) => SidebarState) => void;
+export interface UsagePinIntent {
+  key: string;
+  defaults: readonly string[];
+  pinned: boolean;
+  unhideKey?: string | null;
 }
+
+export interface UsageReorderIntent {
+  reportId: string;
+  anchorId: string;
+  placement: "before" | "after";
+  fallbackIndex: number;
+  reports: readonly UsageReportEntry[];
+}
+
+type UsagePrefsSidebar = Pick<
+  SidebarStore,
+  "state" | "setUsagePinned" | "reorderUsage" | "setUsageHidden"
+>;
 
 interface UsageMetaRow {
   id: string;
@@ -780,6 +796,37 @@ function isUsageKeyPinned(state: SidebarState, key: string, defaults: readonly s
   return isUsageApiKeyPin(key) && defaults.includes(key);
 }
 
+export function applyUsagePin(state: SidebarState, input: UsagePinIntent): SidebarState {
+  const base = input.unhideKey ? setUsageHidden(state, input.unhideKey, false) : state;
+  const usagePins = setUsagePin(base.usagePins, input.defaults, input.key, input.pinned);
+  const usageUnpinned = setUsageUnpinned(base.usageUnpinned, input.key, input.pinned);
+  if (usageUnpinned) return { ...base, usagePins, usageUnpinned };
+  const { usageUnpinned: _, ...rest } = base;
+  return { ...rest, usagePins };
+}
+
+export function applyUsageReorder(state: SidebarState, input: UsageReorderIntent): SidebarState {
+  const ids = orderUsageReports(input.reports, state.usageOrder).map((entry) => entry.id);
+  if (!ids.includes(input.reportId)) return state;
+  const next = [...new Set([...(state.usageOrder ?? []), ...ids])].filter(
+    (id) => id !== input.reportId,
+  );
+  const anchorIndex = next.indexOf(input.anchorId);
+  if (anchorIndex === -1) {
+    return {
+      ...state,
+      usageOrder: reorderUsageSource(
+        state.usageOrder,
+        input.reports,
+        input.reportId,
+        input.fallbackIndex,
+      ),
+    };
+  }
+  next.splice(anchorIndex + (input.placement === "after" ? 1 : 0), 0, input.reportId);
+  return { ...state, usageOrder: next };
+}
+
 export function toggleUsagePin(
   sidebar: UsagePrefsSidebar,
   key: string,
@@ -789,14 +836,7 @@ export function toggleUsagePin(
 ): void {
   const pinned = nextPinned ?? !isUsageKeyPinned(sidebar.state(), key, defaults);
   const cleanHideKey = pinned ? hideKey?.trim() || null : null;
-  sidebar.mutate((s) => {
-    const base = cleanHideKey ? setUsageHidden(s, cleanHideKey, false) : s;
-    const usagePins = setUsagePin(base.usagePins, defaults, key, pinned);
-    const usageUnpinned = setUsageUnpinned(base.usageUnpinned, key, pinned);
-    if (usageUnpinned) return { ...base, usagePins, usageUnpinned };
-    const { usageUnpinned: _, ...rest } = base;
-    return { ...rest, usagePins };
-  });
+  sidebar.setUsagePinned({ key, defaults, pinned, unhideKey: cleanHideKey });
 }
 
 export function reorderUsageReport(
@@ -812,16 +852,13 @@ export function reorderUsageReport(
   if (from === -1 || initialIds.length < 2) return;
   const target = Math.max(0, Math.min(initialIds.length - 1, Math.trunc(toIndex)));
   if (target === from) return;
-  const anchor = initialIds[target];
-  sidebar.mutate((s) => {
-    const ids = orderUsageReports(reports, s.usageOrder).map((entry) => entry.id);
-    if (!ids.includes(reportId)) return s;
-    const next = [...new Set([...(s.usageOrder ?? []), ...ids])].filter((id) => id !== reportId);
-    const anchorIndex = next.indexOf(anchor);
-    if (anchorIndex === -1)
-      return { ...s, usageOrder: reorderUsageSource(s.usageOrder, reports, reportId, target) };
-    next.splice(anchorIndex + (target > from ? 1 : 0), 0, reportId);
-    return { ...s, usageOrder: next };
+  const anchorId = initialIds[target];
+  sidebar.reorderUsage({
+    reportId,
+    anchorId,
+    placement: target > from ? "after" : "before",
+    fallbackIndex: target,
+    reports,
   });
 }
 
@@ -844,5 +881,5 @@ export function toggleUsageHidden(sidebar: UsagePrefsSidebar, key: string): void
   const clean = key.trim();
   if (!clean) return;
   const hidden = !(sidebar.state().usageHidden ?? []).includes(clean);
-  sidebar.mutate((s) => setUsageHidden(s, clean, hidden));
+  sidebar.setUsageHidden(clean, hidden);
 }

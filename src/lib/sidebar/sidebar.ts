@@ -54,7 +54,7 @@ export function renameSidebarFolder(
   name: string,
 ): SidebarState {
   const trimmed = name.trim().slice(0, 48);
-  if (!trimmed) return state;
+  if (!trimmed || !state.folders.some((f) => f.id === folderId)) return state;
   return {
     ...state,
     folders: state.folders.map((f) => (f.id === folderId ? { ...f, name: trimmed } : f)),
@@ -73,20 +73,56 @@ export function deleteSidebarFolder(state: SidebarState, folderId: string): Side
   };
 }
 
-export function reorderSidebarFolder(
-  state: SidebarState,
+export interface FolderMovePlacement {
+  beforeFolderId: string | null;
+  afterFolderId: string | null;
+  prefer: "before" | "after";
+}
+
+export function resolveFolderMovePlacement(
+  folders: readonly SidebarFolder[],
   folderId: string,
   toIndex: number,
+): FolderMovePlacement | null {
+  if (!Number.isFinite(toIndex) || folders.length < 2) return null;
+  const fromIndex = folders.findIndex((f) => f.id === folderId);
+  if (fromIndex === -1) return null;
+  const clamped = Math.max(0, Math.min(folders.length - 1, Math.trunc(toIndex)));
+  if (clamped === fromIndex) return null;
+  const rest = folders.filter((f) => f.id !== folderId);
+  return {
+    beforeFolderId: rest[clamped]?.id ?? null,
+    afterFolderId: rest[clamped - 1]?.id ?? null,
+    prefer: clamped < fromIndex ? "before" : "after",
+  };
+}
+
+export function moveSidebarFolder(
+  state: SidebarState,
+  folderId: string,
+  placement: FolderMovePlacement,
 ): SidebarState {
-  if (!Number.isFinite(toIndex) || state.folders.length < 2) return state;
+  if (state.folders.length < 2) return state;
   const fromIndex = state.folders.findIndex((f) => f.id === folderId);
   if (fromIndex === -1) return state;
-  const clamped = Math.max(0, Math.min(state.folders.length - 1, Math.trunc(toIndex)));
-  if (clamped === fromIndex) return state;
-  const folders = [...state.folders];
-  const [moved] = folders.splice(fromIndex, 1);
-  folders.splice(clamped, 0, moved);
-  return { ...state, folders };
+  const rest = state.folders.filter((f) => f.id !== folderId);
+  const resolveBefore = (): number | null => {
+    if (placement.beforeFolderId === null) return rest.length;
+    const idx = rest.findIndex((f) => f.id === placement.beforeFolderId);
+    return idx !== -1 ? idx : null;
+  };
+  const resolveAfter = (): number | null => {
+    if (placement.afterFolderId === null) return 0;
+    const idx = rest.findIndex((f) => f.id === placement.afterFolderId);
+    return idx !== -1 ? idx + 1 : null;
+  };
+  const targetIndex =
+    placement.prefer === "before"
+      ? (resolveBefore() ?? resolveAfter())
+      : (resolveAfter() ?? resolveBefore());
+  if (targetIndex === null || targetIndex === fromIndex) return state;
+  rest.splice(targetIndex, 0, state.folders[fromIndex]);
+  return { ...state, folders: rest };
 }
 
 export function moveThreadToFolder(
@@ -193,15 +229,17 @@ export function setProjectDefault(
   return rest;
 }
 
+export interface NewThreadChoiceInput {
+  location: NewThreadLocation | null;
+  threadId?: string | null;
+  folderId?: string | null;
+  harness?: string | null;
+  pref?: HarnessDraftPref | null;
+}
+
 export function recordNewThreadChoice(
   state: SidebarState,
-  input: {
-    location: NewThreadLocation | null;
-    threadId?: string | null;
-    folderId?: string | null;
-    harness?: string | null;
-    pref?: HarnessDraftPref | null;
-  },
+  input: NewThreadChoiceInput,
 ): SidebarState {
   let next = state;
   const validFolder =

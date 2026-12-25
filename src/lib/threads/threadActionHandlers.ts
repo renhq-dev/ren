@@ -1,18 +1,8 @@
 import type { ThreadActionHandlers } from "../../components/thread/ThreadActions";
 import type { createDaemonStore } from "../daemon/daemon";
 import type { createNewThreadStore } from "./newThreadStore";
-import {
-  addSidebarFolder,
-  moveAndUnpinThread,
-  setThreadPinned,
-  setThreadUnread,
-} from "../sidebar/sidebar";
-import type { createSidebarStore } from "../sidebar/sidebarStore";
-import {
-  landDetachedThread,
-  type createThreadActionState,
-  type ThreadAction,
-} from "./threadActions";
+import type { SidebarStore } from "../sidebar/sidebarStore";
+import type { createThreadActionState, ThreadAction } from "./threadActions";
 
 type SidebarFlip = <T>(mutate: () => T) => T;
 
@@ -22,8 +12,15 @@ interface ThreadActionHandlersOptions {
     "renameThread" | "clearThreadAttention" | "connState" | "detachThread" | "archiveThread"
   >;
   sidebar: Pick<
-    ReturnType<typeof createSidebarStore>,
-    "state" | "mutate" | "expandFolder" | "expandSection"
+    SidebarStore,
+    | "state"
+    | "createFolder"
+    | "moveAndUnpinThread"
+    | "landDetachedThread"
+    | "setThreadPinned"
+    | "setThreadUnread"
+    | "expandFolder"
+    | "expandSection"
   >;
   newThread: Pick<
     ReturnType<typeof createNewThreadStore>,
@@ -44,7 +41,7 @@ export function createThreadActionHandlers(options: ThreadActionHandlersOptions)
     reload: options.reloadThread,
     detach: async (threadId) => {
       await daemon.detachThread(threadId);
-      sidebar.mutate((s) => landDetachedThread(s, threadId));
+      sidebar.landDetachedThread(threadId);
       sidebar.expandSection("inbox");
     },
     archive: async (threadId) => {
@@ -58,10 +55,10 @@ export function createThreadActionHandlers(options: ThreadActionHandlersOptions)
       if (newThread.pendingThreadIds().has(threadId)) {
         newThread.movePendingToFolder(threadId, folderId);
         if (sidebar.state().pinnedIds.includes(threadId)) {
-          sidebar.mutate((s) => setThreadPinned(s, threadId, false));
+          sidebar.setThreadPinned(threadId, false);
         }
       } else {
-        sidebar.mutate((s) => moveAndUnpinThread(s, threadId, folderId));
+        sidebar.moveAndUnpinThread(threadId, folderId);
       }
       if (folderId) sidebar.expandFolder(folderId);
       else sidebar.expandSection("inbox");
@@ -74,28 +71,25 @@ export function createThreadActionHandlers(options: ThreadActionHandlersOptions)
         const { pinnedIds, agentFolders } = newThread.effectiveSidebarState();
         const pinned = !pinnedIds.includes(threadId);
         const folderId = agentFolders[threadId];
-        sidebar.mutate((s) => setThreadPinned(s, threadId, pinned));
+        sidebar.setThreadPinned(threadId, pinned);
         if (pinned) sidebar.expandSection("pinned");
         else if (folderId) sidebar.expandFolder(folderId);
         else sidebar.expandSection("inbox");
       }),
     setUnread: (threadId, unread) => {
-      sidebar.mutate((s) => setThreadUnread(s, threadId, unread));
+      sidebar.setThreadUnread(threadId, unread);
       if (!unread) void daemon.clearThreadAttention(threadId);
     },
     moveToFolder,
     createFolder: (name, moveThreadId) => {
       const run = () => {
-        const folderId = crypto.randomUUID().slice(0, 8);
         const movingPending = Boolean(
           moveThreadId && newThread.pendingThreadIds().has(moveThreadId),
         );
-        sidebar.mutate((s) => {
-          const { state } = addSidebarFolder(s, name, folderId);
-          return moveThreadId && !movingPending
-            ? moveAndUnpinThread(state, moveThreadId, folderId)
-            : state;
+        const folderId = sidebar.createFolder(name, {
+          moveThreadId: moveThreadId && !movingPending ? moveThreadId : null,
         });
+        if (!folderId) return;
         if (moveThreadId && movingPending) moveToFolder(moveThreadId, folderId);
         else sidebar.expandFolder(folderId);
       };

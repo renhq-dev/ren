@@ -26,7 +26,7 @@ import type { CreateThreadOptions, DaemonConnState, RenDaemonClient } from "../d
 import { toHostKey } from "../daemon/hostRef";
 import type { Profile } from "../harnesses/profiles";
 import type { QueueAttachment } from "../composer/queue";
-import { setProjectDefault } from "../sidebar/sidebar";
+import { moveThreadToFolder, recordNewThreadChoice, setProjectDefault } from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 
@@ -193,7 +193,10 @@ function setup(
       }),
       sidebar: {
         state: sidebarState,
-        mutate: (updater) => void setSidebarState(updater),
+        moveThreadToFolder: (threadId, folderId) =>
+          void setSidebarState((cur) => moveThreadToFolder(cur, threadId, folderId)),
+        recordNewThreadChoice: (input) =>
+          void setSidebarState((cur) => recordNewThreadChoice(cur, input)),
         expandFolder,
         expandSection,
         initialSettled: sidebarSettled,

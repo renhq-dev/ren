@@ -3,7 +3,7 @@ import type { RenAgent } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PeekPresence } from "./autoRead";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
-import type { SidebarState } from "../sidebar/sidebar";
+import { setThreadUnread, type SidebarState } from "../sidebar/sidebar";
 import { createThreadAttention } from "./threadAttention";
 
 const overlays = vi.hoisted(() => ({ modal: false, closed: new Set<() => void>() }));
@@ -68,7 +68,10 @@ describe("createThreadAttention", () => {
         newThreadOpen,
         readyTimelineThreadId: readyTimelineId,
         clearThreadAttention,
-        sidebar: { state, mutate: (fn) => setState(fn(state())) },
+        sidebar: {
+          state,
+          setThreadUnread: (id, unread) => setState(setThreadUnread(state(), id, unread)),
+        },
         peek,
         peekThread,
       });

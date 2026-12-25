@@ -23,6 +23,7 @@ import {
 } from "./newThreadStore";
 import { createOptimisticStore } from "../composer/optimistic";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { moveThreadToFolder } from "../sidebar/sidebar";
 import { makeThread } from "../../test/builders";
 
 const memoryStorage = () => {
@@ -222,7 +223,8 @@ describe("pendingThreads & draft storage", () => {
         selectedId,
         setSelectedId,
         sidebarState,
-        mutateSidebar: (fn) => setSidebarState(fn(sidebarState())),
+        moveThreadToFolder: (threadId, folderId) =>
+          setSidebarState(moveThreadToFolder(sidebarState(), threadId, folderId)),
         optimistic,
         fallbackThreadId: () => "fallback",
         clearDraftIfFor,

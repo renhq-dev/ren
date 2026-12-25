@@ -14,8 +14,7 @@ import {
 import { verifiedOptions } from "../harnesses/options";
 import { resolveCreateLocation, type NewThreadCatalog } from "../locations/locationCatalog";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
-import { recordNewThreadChoice } from "../sidebar/sidebar";
-import type { createSidebarStore } from "../sidebar/sidebarStore";
+import type { SidebarStore } from "../sidebar/sidebarStore";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { parseUserFiles } from "../timeline/timeline";
 import { resolveDraftDetails } from "./newThreadSidebar";
@@ -32,7 +31,7 @@ export interface NewThreadSubmitDeps {
     ReturnType<typeof createDaemonStore>,
     "threads" | "connState" | "setSelectedId" | "createThread"
   >;
-  sidebar: Pick<ReturnType<typeof createSidebarStore>, "mutate" | "expandFolder" | "expandSection">;
+  sidebar: Pick<SidebarStore, "recordNewThreadChoice" | "expandFolder" | "expandSection">;
   optimistic: OptimisticStore;
   pendingThreads: ReturnType<typeof createPendingThreadsOverlay>;
   primaryHostId: () => string | null;
@@ -168,15 +167,13 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
         (target.kind === "workspace" && isRemoteHostKey(target.workspaceId)) ||
         (target.kind !== "workspace" && Boolean(target.serverId));
       const finalFolderId = pendingThreads.pendingCreations()[threadId].folderId;
-      sidebar.mutate((s) =>
-        recordNewThreadChoice(s, {
-          location: isRemoteTarget ? null : target,
-          threadId,
-          folderId: finalFolderId,
-          harness: harnessId,
-          pref,
-        }),
-      );
+      sidebar.recordNewThreadChoice({
+        location: isRemoteTarget ? null : target,
+        threadId,
+        folderId: finalFolderId,
+        harness: harnessId,
+        pref,
+      });
       if (finalFolderId) sidebar.expandFolder(finalFolderId);
 
       pendingThreads.clearPending(threadId);

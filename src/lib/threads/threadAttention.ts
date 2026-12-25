@@ -7,8 +7,7 @@ import {
   type PresenceTrackerOptions,
 } from "./autoRead";
 import { isModalOpen, onModalClosed } from "../interaction/overlay";
-import { setThreadUnread } from "../sidebar/sidebar";
-import type { createSidebarStore } from "../sidebar/sidebarStore";
+import type { SidebarStore } from "../sidebar/sidebarStore";
 
 interface ThreadAttentionOptions {
   doc: PresenceTrackerOptions["doc"];
@@ -19,7 +18,7 @@ interface ThreadAttentionOptions {
   newThreadOpen: () => boolean;
   readyTimelineThreadId: () => string | null;
   clearThreadAttention: (threadId: string) => Promise<unknown>;
-  sidebar: Pick<ReturnType<typeof createSidebarStore>, "state" | "mutate">;
+  sidebar: Pick<SidebarStore, "state" | "setThreadUnread">;
   peek?: () => PeekPresence | null;
   peekThread?: () => RenAgent | null;
 }
@@ -80,7 +79,7 @@ export function createThreadAttention(options: ThreadAttentionOptions) {
   const markThreadRead = (id: string) => {
     void options.clearThreadAttention(id);
     if (options.sidebar.state().unreadIds.includes(id)) {
-      options.sidebar.mutate((s) => setThreadUnread(s, id, false));
+      options.sidebar.setThreadUnread(id, false);
     }
   };
 

@@ -28,8 +28,7 @@ import type { HarnessCatalogEntry } from "../harnesses/models";
 import { primaryHarnessCatalog } from "../harnesses/harnesses";
 import type { createDaemonStore, RenDaemonClient } from "../daemon/daemon";
 import type { RegisterCloseGuard, SettingsCloseGuard } from "./settingsDirtyGuard";
-import { setProjectDefault } from "../sidebar/sidebar";
-import type { createSidebarStore } from "../sidebar/sidebarStore";
+import type { SidebarStore } from "../sidebar/sidebarStore";
 
 type DaemonStore = ReturnType<typeof createDaemonStore>;
 
@@ -94,7 +93,7 @@ export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient" |
 interface SettingsControllerOptions {
   daemon: Pick<DaemonStore, "getClient" | "getClientForHost" | "connect" | "profiles"> &
     HostScopeDaemon;
-  sidebar: Pick<ReturnType<typeof createSidebarStore>, "state" | "mutate">;
+  sidebar: Pick<SidebarStore, "state" | "setProjectDefault">;
   harnessCatalog: () => readonly HarnessCatalogEntry[];
   refreshCatalog: () => void;
   currentLocation: () => RenWorkspace | null;
@@ -275,7 +274,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
     get harnesses() {
       return sidebar.state().projectDefaults ?? {};
     },
-    setHarness: (projectId, value) => sidebar.mutate((s) => setProjectDefault(s, projectId, value)),
+    setHarness: (projectId, value) => sidebar.setProjectDefault(projectId, value),
   };
 
   const owner = getOwner();

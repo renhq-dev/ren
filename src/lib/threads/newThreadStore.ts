@@ -11,9 +11,8 @@ import type { OptimisticStore } from "../composer/optimistic";
 import type { createDaemonStore } from "../daemon/daemon";
 import type { HostScopeDaemon } from "../daemon/hostScope";
 import type { Profile } from "../harnesses/profiles";
-import { moveThreadToFolder } from "../sidebar/sidebar";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
-import type { createSidebarStore } from "../sidebar/sidebarStore";
+import type { SidebarStore } from "../sidebar/sidebarStore";
 import {
   prepareForkAttachment,
   replaceForkAttachment,
@@ -160,8 +159,8 @@ interface NewThreadStoreOptions {
   > &
     HostScopeDaemon;
   sidebar: Pick<
-    ReturnType<typeof createSidebarStore>,
-    "state" | "mutate" | "expandFolder" | "expandSection"
+    SidebarStore,
+    "state" | "moveThreadToFolder" | "recordNewThreadChoice" | "expandFolder" | "expandSection"
   > & {
     initialSettled?: () => boolean;
   };
@@ -203,7 +202,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     selectedId: daemon.selectedId,
     setSelectedId: daemon.setSelectedId,
     sidebarState: sidebar.state,
-    mutateSidebar: sidebar.mutate,
+    moveThreadToFolder: sidebar.moveThreadToFolder,
     optimistic,
     fallbackThreadId: options.fallbackThreadId,
     clearDraftIfFor: clearNewThreadDraftIfFor,
@@ -330,7 +329,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     if (createdId && hasCreatedPendingThread(curDraft, threads)) {
       const latest = loadNewThreadDraft();
       if (latest.pendingAgentId === createdId && latest.hasExplicitFolder) {
-        sidebar.mutate((s) => moveThreadToFolder(s, createdId, latest.folderId));
+        sidebar.moveThreadToFolder(createdId, latest.folderId);
       }
       clearNewThreadDraftIfFor(createdId);
       batch(() => {

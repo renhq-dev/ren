@@ -7,7 +7,7 @@ import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
 import { createHostScope } from "../daemon/hostScope";
 import { createHarnessCatalogSync, createSettingsController } from "./settingsController";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
-import type { SidebarState } from "../sidebar/sidebar";
+import { setProjectDefault, type SidebarState } from "../sidebar/sidebar";
 import { stubFrames } from "../../test/domStubs";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 
@@ -227,7 +227,11 @@ describe("createSettingsController", () => {
               : {},
           ),
         }),
-        sidebar: { state, mutate: (fn) => setState(fn(state())) },
+        sidebar: {
+          state,
+          setProjectDefault: (projectId, value) =>
+            setState(setProjectDefault(state(), projectId, value)),
+        },
         harnessCatalog: () => [entry("claude")],
         refreshCatalog,
         currentLocation: workspace,
@@ -415,7 +419,11 @@ describe("settings host accessors & remote catalog", () => {
           projects,
           locations: () => [{ workspaceDirectory: "/Users/me/app" }] as unknown as RenWorkspace[],
         }),
-        sidebar: { state, mutate: (fn) => setState(fn(state())) },
+        sidebar: {
+          state,
+          setProjectDefault: (projectId, value) =>
+            setState(setProjectDefault(state(), projectId, value)),
+        },
         harnessCatalog: () => [],
         refreshCatalog: () => {},
         currentLocation: () =>

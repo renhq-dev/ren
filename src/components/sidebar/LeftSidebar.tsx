@@ -9,14 +9,7 @@ import { createDelayedPending } from "../../lib/pending";
 import type { AppUpdatesStore, ManualCheckFeedback } from "../../lib/platform/appUpdates";
 import type { CurrentReleaseNotes } from "../../lib/platform/changelog";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
-import {
-  deleteSidebarFolder,
-  renameSidebarFolder,
-  reorderSidebarFolder,
-  setSidebarSortMode,
-  setThreadPinned,
-} from "../../lib/sidebar/sidebar";
-import type { createSidebarStore } from "../../lib/sidebar/sidebarStore";
+import type { SidebarStore } from "../../lib/sidebar/sidebarStore";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import {
@@ -52,7 +45,7 @@ interface LeftSidebarProps {
     | "alternateAccounts"
     | "hostPool"
   >;
-  sidebar: ReturnType<typeof createSidebarStore>;
+  sidebar: SidebarStore;
   newThread: Pick<
     ReturnType<typeof createNewThreadStore>,
     | "newThreadOpen"
@@ -179,20 +172,16 @@ export function LeftSidebar(props: LeftSidebarProps) {
           collapsedSections={sidebar.collapsedSections()}
           visible={props.listVisible}
           draftActive={newThread.newThreadOpen()}
-          onSortChange={(mode) => sidebar.mutate((s) => setSidebarSortMode(s, mode))}
+          onSortChange={(mode) => sidebar.setSortMode(mode)}
           onSelect={(id) => navigation.selectThread(id, true)}
           onPeek={props.onPeekThread}
           onPinThread={(threadId) => {
-            sidebar.mutate((s) => setThreadPinned(s, threadId, true));
+            sidebar.setThreadPinned(threadId, true);
             sidebar.expandSection("pinned");
           }}
-          onRenameFolder={(folderId, name) =>
-            sidebar.mutate((s) => renameSidebarFolder(s, folderId, name))
-          }
-          onReorderFolder={(folderId, toIndex) =>
-            sidebar.mutate((s) => reorderSidebarFolder(s, folderId, toIndex))
-          }
-          onDeleteFolder={(folderId) => sidebar.mutate((s) => deleteSidebarFolder(s, folderId))}
+          onRenameFolder={(folderId, name) => sidebar.renameFolder(folderId, name)}
+          onReorderFolder={(folderId, toIndex) => sidebar.moveFolder(folderId, toIndex)}
+          onDeleteFolder={(folderId) => sidebar.deleteFolder(folderId)}
           onToggleFolderCollapsed={(folderId) => sidebar.toggleFolderCollapsed(folderId)}
           onToggleSectionCollapsed={(section) => sidebar.toggleSectionCollapsed(section)}
           onExpandFolder={(folderId) => sidebar.expandFolder(folderId)}

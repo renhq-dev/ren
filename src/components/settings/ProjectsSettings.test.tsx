@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenProject } from "@ren/client";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { setProjectDefault } from "../../lib/sidebar/sidebar";
 import { observeProjects } from "../../lib/daemon/projects";
 import {
   arePromptPredictionsEnabled,
@@ -67,7 +68,11 @@ function mount() {
     const [state, setState] = createSignal(DEFAULT_SIDEBAR_STATE);
     const settings = createSettingsController({
       daemon: fakeDaemon({ getClient: () => client, connState, projects }),
-      sidebar: { state, mutate: (fn) => setState(fn(state())) },
+      sidebar: {
+        state,
+        setProjectDefault: (projectId, value) =>
+          setState(setProjectDefault(state(), projectId, value)),
+      },
       harnessCatalog: () => [],
       refreshCatalog: () => {},
       currentLocation: () => null,

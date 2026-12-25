@@ -8,19 +8,24 @@ import {
   deleteSidebarFolder,
   getSidebarAncestorIds,
   indexSidebarNodes,
+  moveSidebarFolder,
   moveThreadToFolder,
   readParentThreadId,
   recordHarnessPref,
   recordNewThreadChoice,
   renameSidebarFolder,
-  reorderSidebarFolder,
+  resolveFolderMovePlacement,
   resolveSidebarVisibility,
   setProjectDefault,
   setSidebarSortMode,
   setThreadPinned,
   setUsageHidden,
 } from "./sidebar";
-import { DEFAULT_SIDEBAR_STATE, normalizeSidebarState } from "@ren/protocol/ren/sidebar";
+import {
+  DEFAULT_SIDEBAR_STATE,
+  normalizeSidebarState,
+  type SidebarState,
+} from "@ren/protocol/ren/sidebar";
 import { makeThread } from "../../test/builders";
 
 const makeWorkspace = (overrides: Partial<RenWorkspace> & { id: string }): RenWorkspace =>
@@ -42,6 +47,7 @@ describe("sidebar state, grouping, and sorting", () => {
     let state = moveThreadToFolder(created.state, "a1", "f-pers");
     state = renameSidebarFolder(state, "f-pers", "Life");
     expect([state.folders[0].name, state.agentFolders["a1"]]).toEqual(["Life", "f-pers"]);
+    expect(renameSidebarFolder(state, "missing", "Ghost")).toBe(state);
     state = deleteSidebarFolder(state, "f-pers");
     expect([state.folders.length, state.agentFolders["a1"]]).toEqual([0, undefined]);
 
@@ -307,24 +313,68 @@ describe("sidebar state, grouping, and sorting", () => {
     }
   });
 
-  it("reorders sidebar folders immutably, clamps targets, and returns identity on no-op", () => {
-    const base = {
+  it("anchors folder moves by folder identity and replays deterministically across concurrent edits", () => {
+    const base: SidebarState = {
       ...DEFAULT_SIDEBAR_STATE,
       folders: [
         { id: "f1", name: "Alpha" },
         { id: "f2", name: "Beta" },
         { id: "f3", name: "Gamma" },
+        { id: "f4", name: "Delta" },
       ],
     };
-    const ids = (s: typeof base) => s.folders.map((f) => f.id);
-    expect(ids(reorderSidebarFolder(base, "f1", 2))).toEqual(["f2", "f3", "f1"]);
-    expect(ids(reorderSidebarFolder(base, "f3", 0))).toEqual(["f3", "f1", "f2"]);
-    expect(ids(reorderSidebarFolder(base, "f2", 99))).toEqual(["f1", "f3", "f2"]);
-    expect(ids(reorderSidebarFolder(base, "f2", -5))).toEqual(["f2", "f1", "f3"]);
-    expect(reorderSidebarFolder(base, "f2", 1)).toBe(base);
-    expect(reorderSidebarFolder(base, "missing", 0)).toBe(base);
-    expect(reorderSidebarFolder(base, "f1", Number.NaN)).toBe(base);
-    const single = { ...DEFAULT_SIDEBAR_STATE, folders: [{ id: "f1", name: "Only" }] };
-    expect(reorderSidebarFolder(single, "f1", 0)).toBe(single);
+    const ids = (s: SidebarState) => s.folders.map((f) => f.id);
+    const move = (s: SidebarState, folderId: string, toIndex: number) => {
+      const placement = resolveFolderMovePlacement(s.folders, folderId, toIndex);
+      return placement ? moveSidebarFolder(s, folderId, placement) : s;
+    };
+
+    expect(ids(move(base, "f1", 3))).toEqual(["f2", "f3", "f4", "f1"]);
+    expect(ids(move(base, "f4", 0))).toEqual(["f4", "f1", "f2", "f3"]);
+    expect(ids(move(base, "f2", 99))).toEqual(["f1", "f3", "f4", "f2"]);
+    expect(ids(move(base, "f2", -5))).toEqual(["f2", "f1", "f3", "f4"]);
+    expect(resolveFolderMovePlacement(base.folders, "f2", 1)).toBeNull();
+    expect(resolveFolderMovePlacement(base.folders, "missing", 0)).toBeNull();
+    expect(resolveFolderMovePlacement(base.folders, "f1", Number.NaN)).toBeNull();
+    expect(resolveFolderMovePlacement([{ id: "f1", name: "Only" }], "f1", 0)).toBeNull();
+
+    const moveUp = resolveFolderMovePlacement(base.folders, "f3", 1)!;
+    const withoutF1 = deleteSidebarFolder(base, "f1");
+    expect(ids(moveSidebarFolder(withoutF1, "f3", moveUp))).toEqual(["f3", "f2", "f4"]);
+
+    const moveDown = resolveFolderMovePlacement(base.folders, "f2", 2)!;
+    expect(ids(moveSidebarFolder(withoutF1, "f2", moveDown))).toEqual(["f3", "f2", "f4"]);
+
+    const withNewFolder: SidebarState = {
+      ...base,
+      folders: [...base.folders, { id: "f5", name: "Epsilon" }],
+    };
+    expect(ids(moveSidebarFolder(withNewFolder, "f3", moveUp))).toEqual([
+      "f1",
+      "f3",
+      "f2",
+      "f4",
+      "f5",
+    ]);
+
+    const moveF4ToMiddle = resolveFolderMovePlacement(base.folders, "f4", 1)!;
+    const withoutAnchor = deleteSidebarFolder(base, "f2");
+    expect(ids(moveSidebarFolder(withoutAnchor, "f4", moveF4ToMiddle))).toEqual(["f1", "f4", "f3"]);
+
+    const withoutBothAnchors = deleteSidebarFolder(withoutAnchor, "f1");
+    expect(moveSidebarFolder(withoutBothAnchors, "f4", moveF4ToMiddle)).toBe(withoutBothAnchors);
+
+    const moveToTop = resolveFolderMovePlacement(base.folders, "f4", 0)!;
+    expect(ids(moveSidebarFolder(withoutF1, "f4", moveToTop))).toEqual(["f4", "f2", "f3"]);
+
+    const moveToBottom = resolveFolderMovePlacement(base.folders, "f1", 3)!;
+    const withoutF4 = deleteSidebarFolder(base, "f4");
+    expect(ids(moveSidebarFolder(withoutF4, "f1", moveToBottom))).toEqual(["f2", "f3", "f1"]);
+
+    const withoutMoved = deleteSidebarFolder(base, "f3");
+    expect(moveSidebarFolder(withoutMoved, "f3", moveUp)).toBe(withoutMoved);
+
+    const appliedOnce = moveSidebarFolder(base, "f3", moveUp);
+    expect(moveSidebarFolder(appliedOnce, "f3", moveUp)).toBe(appliedOnce);
   });
 });

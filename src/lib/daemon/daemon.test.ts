@@ -429,7 +429,8 @@ describe("createDaemonStore", () => {
           daemon: store,
           sidebar: {
             state: sidebarState,
-            mutate: () => {},
+            moveThreadToFolder: () => {},
+            recordNewThreadChoice: () => {},
             expandFolder: () => {},
             expandSection: () => {},
           },

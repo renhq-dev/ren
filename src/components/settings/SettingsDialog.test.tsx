@@ -257,7 +257,7 @@ async function open(
         }),
         ...extra?.daemon,
       }),
-      sidebar: { state: () => DEFAULT_SIDEBAR_STATE, mutate: () => {} },
+      sidebar: { state: () => DEFAULT_SIDEBAR_STATE, setProjectDefault: () => {} },
       harnessCatalog: () => primaryCatalog,
       refreshCatalog: () => {},
       currentLocation: () => null,

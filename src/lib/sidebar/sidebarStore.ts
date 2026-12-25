@@ -8,15 +8,63 @@ import {
   subscribePlugin,
   type PluginRpcClient,
 } from "../daemon/pluginSubscription";
-import { normalizeSidebarState, type SidebarSectionKey, type SidebarState } from "./sidebar";
+import { landDetachedThread } from "../threads/threadActions";
+import {
+  applyUsagePin,
+  applyUsageReorder,
+  type UsagePinIntent,
+  type UsageReorderIntent,
+} from "../usage/usagePrefs";
+import {
+  addSidebarFolder,
+  deleteSidebarFolder,
+  moveAndUnpinThread,
+  moveSidebarFolder,
+  moveThreadToFolder,
+  normalizeSidebarState,
+  recordHarnessPref,
+  recordNewThreadChoice,
+  renameSidebarFolder,
+  resolveFolderMovePlacement,
+  setProjectDefault,
+  setSidebarSortMode,
+  setThreadPinned,
+  setThreadUnread,
+  setUsageHidden,
+  type FolderMovePlacement,
+  type HarnessDraftPref,
+  type NewThreadChoiceInput,
+  type ProjectDefault,
+  type SidebarSectionKey,
+  type SidebarSortMode,
+  type SidebarState,
+} from "./sidebar";
 
 const LOCAL_UI_KEY = "ren.sidebar.ui.v1";
 const STATE_CACHE_KEY = "ren.sidebar.state.v1";
 const MAX_CONFLICT_RETRIES = 4;
 
-type StateUpdater = (cur: SidebarState) => SidebarState;
+type SidebarIntent =
+  | { kind: "setSortMode"; sortMode: SidebarSortMode }
+  | { kind: "setThreadPinned"; threadId: string; pinned: boolean }
+  | { kind: "moveThreadToFolder"; threadId: string; folderId: string | null }
+  | { kind: "moveAndUnpinThread"; threadId: string; folderId: string | null }
+  | { kind: "landDetachedThread"; threadId: string }
+  | { kind: "setThreadUnread"; threadId: string; unread: boolean }
+  | { kind: "createFolder"; id: string; name: string; moveThreadId: string | null }
+  | { kind: "renameFolder"; folderId: string; name: string }
+  | { kind: "moveFolder"; folderId: string; placement: FolderMovePlacement }
+  | { kind: "deleteFolder"; folderId: string }
+  | { kind: "setProjectDefault"; projectId: string; value: ProjectDefault | null }
+  | { kind: "recordNewThreadChoice"; input: NewThreadChoiceInput }
+  | { kind: "recordHarnessPref"; harnessId: string; pref: HarnessDraftPref }
+  | { kind: "setUsagePinned"; input: UsagePinIntent }
+  | { kind: "reorderUsage"; input: UsageReorderIntent }
+  | { kind: "setUsageHidden"; key: string; hidden: boolean };
 
 export type CollapsedSections = Partial<Record<SidebarSectionKey, boolean>>;
+
+export type SidebarStore = ReturnType<typeof createSidebarStore>;
 
 interface LocalUi {
   collapsedFolders: Record<string, boolean>;
@@ -44,10 +92,50 @@ function sameSidebarState(a: SidebarState, b: SidebarState): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
-function replayOps(base: SidebarState, ops: readonly StateUpdater[]): SidebarState {
+function applyIntent(state: SidebarState, intent: SidebarIntent): SidebarState {
+  switch (intent.kind) {
+    case "setSortMode":
+      return setSidebarSortMode(state, intent.sortMode);
+    case "setThreadPinned":
+      return setThreadPinned(state, intent.threadId, intent.pinned);
+    case "moveThreadToFolder":
+      return moveThreadToFolder(state, intent.threadId, intent.folderId);
+    case "moveAndUnpinThread":
+      return moveAndUnpinThread(state, intent.threadId, intent.folderId);
+    case "landDetachedThread":
+      return landDetachedThread(state, intent.threadId);
+    case "setThreadUnread":
+      return setThreadUnread(state, intent.threadId, intent.unread);
+    case "createFolder": {
+      const { state: next, folder } = addSidebarFolder(state, intent.name, intent.id);
+      if (!folder) return state;
+      return intent.moveThreadId ? moveAndUnpinThread(next, intent.moveThreadId, folder.id) : next;
+    }
+    case "renameFolder":
+      return renameSidebarFolder(state, intent.folderId, intent.name);
+    case "moveFolder":
+      return moveSidebarFolder(state, intent.folderId, intent.placement);
+    case "deleteFolder":
+      return deleteSidebarFolder(state, intent.folderId);
+    case "setProjectDefault":
+      return setProjectDefault(state, intent.projectId, intent.value);
+    case "recordNewThreadChoice":
+      return recordNewThreadChoice(state, intent.input);
+    case "recordHarnessPref":
+      return recordHarnessPref(state, intent.harnessId, intent.pref);
+    case "setUsagePinned":
+      return applyUsagePin(state, intent.input);
+    case "reorderUsage":
+      return applyUsageReorder(state, intent.input);
+    case "setUsageHidden":
+      return setUsageHidden(state, intent.key, intent.hidden);
+  }
+}
+
+function replayIntents(base: SidebarState, intents: readonly SidebarIntent[]): SidebarState {
   let acc = base;
-  for (const op of ops) {
-    acc = normalizeSidebarState({ ...op(acc), rev: base.rev });
+  for (const intent of intents) {
+    acc = normalizeSidebarState({ ...applyIntent(acc, intent), rev: base.rev });
   }
   return acc;
 }
@@ -62,15 +150,15 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
 
   let serverBase: SidebarState = initialCached;
   let serverLoaded = false;
-  let pendingOps: StateUpdater[] = [];
+  let pendingIntents: SidebarIntent[] = [];
   let flushInFlight = false;
   let deferredRemote: SidebarState | null = null;
   let connected: PluginRpcClient | null = null;
 
   const recomputeOptimistic = () => {
-    const next = replayOps(serverBase, pendingOps);
+    const next = replayIntents(serverBase, pendingIntents);
     if (!sameSidebarState(untrack(state), next)) setState(next);
-    if (serverLoaded && pendingOps.length === 0) {
+    if (serverLoaded && pendingIntents.length === 0) {
       writeStoredJson(STATE_CACHE_KEY, next);
     }
   };
@@ -94,13 +182,13 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
 
   const flush = async () => {
     const owner = connected;
-    if (!owner || flushInFlight || pendingOps.length === 0) return;
+    if (!owner || flushInFlight || pendingIntents.length === 0) return;
     flushInFlight = true;
     try {
       let conflictRetries = 0;
-      while (pendingOps.length > 0) {
-        const batchCount = pendingOps.length;
-        const candidate = replayOps(serverBase, pendingOps);
+      while (pendingIntents.length > 0) {
+        const batchCount = pendingIntents.length;
+        const candidate = replayIntents(serverBase, pendingIntents);
         let outcome: SidebarSaveResult | null = null;
         try {
           outcome = await invokeRenRpc(owner, SIDEBAR_PLUGIN_ID, "save", candidate);
@@ -115,7 +203,7 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
         if (outcome && !outcome.saved && conflictRetries < MAX_CONFLICT_RETRIES) {
           conflictRetries++;
         } else {
-          pendingOps = pendingOps.slice(batchCount);
+          pendingIntents = pendingIntents.slice(batchCount);
           conflictRetries = 0;
           if (!outcome?.saved) reportActionFailure("Couldn't save the sidebar change");
         }
@@ -129,10 +217,61 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
     }
   };
 
-  const mutate = (updater: StateUpdater) => {
-    pendingOps = [...pendingOps, updater];
+  const dispatch = (intent: SidebarIntent) => {
+    pendingIntents = [...pendingIntents, intent];
     recomputeOptimistic();
     void flush();
+  };
+
+  const setSortMode = (sortMode: SidebarSortMode) => dispatch({ kind: "setSortMode", sortMode });
+  const setThreadPinnedAction = (threadId: string, pinned: boolean) =>
+    dispatch({ kind: "setThreadPinned", threadId, pinned });
+  const moveThreadToFolderAction = (threadId: string, folderId: string | null) =>
+    dispatch({ kind: "moveThreadToFolder", threadId, folderId });
+  const moveAndUnpinThreadAction = (threadId: string, folderId: string | null) =>
+    dispatch({ kind: "moveAndUnpinThread", threadId, folderId });
+  const landDetachedThreadAction = (threadId: string) =>
+    dispatch({ kind: "landDetachedThread", threadId });
+  const setThreadUnreadAction = (threadId: string, unread: boolean) =>
+    dispatch({ kind: "setThreadUnread", threadId, unread });
+  const createFolder = (
+    name: string,
+    options?: { id?: string; moveThreadId?: string | null },
+  ): string | null => {
+    const trimmed = name.trim().slice(0, 48);
+    if (!trimmed) return null;
+    const id = options?.id ?? crypto.randomUUID().slice(0, 8);
+    dispatch({
+      kind: "createFolder",
+      id,
+      name: trimmed,
+      moveThreadId: options?.moveThreadId ?? null,
+    });
+    return id;
+  };
+  const renameFolder = (folderId: string, name: string) => {
+    const trimmed = name.trim().slice(0, 48);
+    if (!trimmed) return;
+    dispatch({ kind: "renameFolder", folderId, name: trimmed });
+  };
+  const moveFolder = (folderId: string, toIndex: number) => {
+    const placement = resolveFolderMovePlacement(untrack(state).folders, folderId, toIndex);
+    if (!placement) return;
+    dispatch({ kind: "moveFolder", folderId, placement });
+  };
+  const deleteFolder = (folderId: string) => dispatch({ kind: "deleteFolder", folderId });
+  const setProjectDefaultAction = (projectId: string, value: ProjectDefault | null) =>
+    dispatch({ kind: "setProjectDefault", projectId, value });
+  const recordNewThreadChoiceAction = (input: NewThreadChoiceInput) =>
+    dispatch({ kind: "recordNewThreadChoice", input });
+  const recordHarnessPrefAction = (harnessId: string, pref: HarnessDraftPref) =>
+    dispatch({ kind: "recordHarnessPref", harnessId, pref });
+  const setUsagePinned = (input: UsagePinIntent) => dispatch({ kind: "setUsagePinned", input });
+  const reorderUsage = (input: UsageReorderIntent) => dispatch({ kind: "reorderUsage", input });
+  const setUsageHiddenAction = (key: string, hidden: boolean) => {
+    const clean = key.trim();
+    if (!clean) return;
+    dispatch({ kind: "setUsageHidden", key: clean, hidden });
   };
 
   createEffect(() => {
@@ -184,7 +323,22 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
     initialSettled,
     collapsedFolders,
     collapsedSections,
-    mutate,
+    setSortMode,
+    setThreadPinned: setThreadPinnedAction,
+    moveThreadToFolder: moveThreadToFolderAction,
+    moveAndUnpinThread: moveAndUnpinThreadAction,
+    landDetachedThread: landDetachedThreadAction,
+    setThreadUnread: setThreadUnreadAction,
+    createFolder,
+    renameFolder,
+    moveFolder,
+    deleteFolder,
+    setProjectDefault: setProjectDefaultAction,
+    recordNewThreadChoice: recordNewThreadChoiceAction,
+    recordHarnessPref: recordHarnessPrefAction,
+    setUsagePinned,
+    reorderUsage,
+    setUsageHidden: setUsageHiddenAction,
     toggleFolderCollapsed,
     toggleSectionCollapsed,
     expandFolder,
