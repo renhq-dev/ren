@@ -582,8 +582,6 @@ export function createTimelineSession(options: TimelineSessionOptions) {
 
   return {
     items,
-    phase,
-    olderPage,
     renderedThreadId,
     activeThreadId: () => state.current?.threadId ?? null,
     clockResets,

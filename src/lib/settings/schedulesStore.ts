@@ -70,14 +70,12 @@ export type ScheduleMutationState =
   | { kind: "idle"; error: ScheduleActionError | null }
   | { kind: "acting"; id: string; action: ScheduleAction }
   | { kind: "saving" }
-  | { kind: "starting"; id: string }
-  | { kind: "loading-runs"; id: string };
+  | { kind: "starting"; id: string };
 
 export type ScheduleMutationEvent =
   | { type: "start-act"; id: string; action: ScheduleAction }
   | { type: "start-save" }
   | { type: "start-run"; id: string }
-  | { type: "start-load-runs"; id: string }
   | { type: "finish" }
   | { type: "fail"; error: ScheduleActionError }
   | { type: "clear-error" };
@@ -93,8 +91,34 @@ export function reduceScheduleMutation(
       return prev.kind === "idle" ? { kind: "saving" } : prev;
     case "start-run":
       return prev.kind === "idle" ? { kind: "starting", id: event.id } : prev;
-    case "start-load-runs":
-      return prev.kind === "idle" ? { kind: "loading-runs", id: event.id } : prev;
+    case "finish":
+      return prev.kind === "idle" ? prev : { kind: "idle", error: null };
+    case "fail":
+      return { kind: "idle", error: event.error };
+    case "clear-error":
+      return prev.kind === "idle" && prev.error !== null ? { kind: "idle", error: null } : prev;
+    default:
+      return prev;
+  }
+}
+
+export type ScheduleRunsLoadState =
+  | { kind: "idle"; error: ScheduleActionError | null }
+  | { kind: "loading"; id: string };
+
+export type ScheduleRunsLoadEvent =
+  | { type: "start"; id: string }
+  | { type: "finish" }
+  | { type: "fail"; error: ScheduleActionError }
+  | { type: "clear-error" };
+
+export function reduceScheduleRunsLoad(
+  prev: ScheduleRunsLoadState,
+  event: ScheduleRunsLoadEvent,
+): ScheduleRunsLoadState {
+  switch (event.type) {
+    case "start":
+      return prev.kind === "idle" ? { kind: "loading", id: event.id } : prev;
     case "finish":
       return prev.kind === "idle" ? prev : { kind: "idle", error: null };
     case "fail":
@@ -132,6 +156,10 @@ export function createSchedulesStore(options: {
     kind: "idle",
     error: null,
   });
+  const [runsLoadState, setRunsLoadState] = createSignal<ScheduleRunsLoadState>({
+    kind: "idle",
+    error: null,
+  });
   const [nowMs, setNowMs] = createSignal(Date.now());
   let token = 0;
   let loadedFromMs = 0;
@@ -140,6 +168,8 @@ export function createSchedulesStore(options: {
     setLoadState((prev) => reduceSchedulesLoad(prev, event));
   const dispatchMutation = (event: ScheduleMutationEvent) =>
     setMutationState((prev) => reduceScheduleMutation(prev, event));
+  const dispatchRunsLoad = (event: ScheduleRunsLoadEvent) =>
+    setRunsLoadState((prev) => reduceScheduleRunsLoad(prev, event));
 
   const loading = () => loadState().kind === "loading";
   const pending = () => {
@@ -152,13 +182,20 @@ export function createSchedulesStore(options: {
     return current.kind === "starting" ? current.id : null;
   };
   const loadingRunsId = () => {
-    const current = mutationState();
-    return current.kind === "loading-runs" ? current.id : null;
+    const current = runsLoadState();
+    return current.kind === "loading" ? current.id : null;
   };
   const actionError = () => {
-    const current = mutationState();
-    return current.kind === "idle" ? current.error : null;
+    const mutation = mutationState();
+    if (mutation.kind === "idle" && mutation.error) return mutation.error;
+    const runs = runsLoadState();
+    return runs.kind === "idle" ? runs.error : null;
   };
+  const clearActionError = () =>
+    batch(() => {
+      dispatchMutation({ type: "clear-error" });
+      dispatchRunsLoad({ type: "clear-error" });
+    });
 
   const connected = createMemo(() => options.connState() === "connected");
 
@@ -208,7 +245,10 @@ export function createSchedulesStore(options: {
   const act = async (id: string, action: ScheduleAction) => {
     if (mutationState().kind !== "idle") return;
     const title = titleOf(id);
-    dispatchMutation({ type: "start-act", id, action });
+    batch(() => {
+      dispatchRunsLoad({ type: "clear-error" });
+      dispatchMutation({ type: "start-act", id, action });
+    });
     try {
       const result = await requireClient()[ACTION_RPCS[action]]({ id });
       if (result.error) throw new Error(result.error);
@@ -242,7 +282,10 @@ export function createSchedulesStore(options: {
   ): Promise<ScheduleSaveResult> => {
     if (saving()) return { id: null, error: "Already saving" };
     if (mutationState().kind !== "idle") return { id: null, error: "Already busy" };
-    dispatchMutation({ type: "start-save" });
+    batch(() => {
+      dispatchRunsLoad({ type: "clear-error" });
+      dispatchMutation({ type: "start-save" });
+    });
     try {
       const { schedule: stored, error } = await send(requireClient());
       if (error) throw new Error(error);
@@ -269,7 +312,10 @@ export function createSchedulesStore(options: {
   const runNow = async (id: string) => {
     if (mutationState().kind !== "idle") return;
     const title = titleOf(id);
-    dispatchMutation({ type: "start-run", id });
+    batch(() => {
+      dispatchRunsLoad({ type: "clear-error" });
+      dispatchMutation({ type: "start-run", id });
+    });
     try {
       const { schedule, error } = await requireClient().scheduleRunOnce({ id });
       if (error) throw new Error(error);
@@ -288,19 +334,22 @@ export function createSchedulesStore(options: {
   };
 
   const loadEarlierRuns = async (id: string): Promise<boolean> => {
-    if (mutationState().kind !== "idle") return false;
+    if (runsLoadState().kind !== "idle") return false;
     const title = titleOf(id);
-    dispatchMutation({ type: "start-load-runs", id });
+    batch(() => {
+      dispatchMutation({ type: "clear-error" });
+      dispatchRunsLoad({ type: "start", id });
+    });
     try {
       const { schedule, error } = await requireClient().scheduleInspect({ id });
       if (error) throw new Error(error);
       const full = schedule && toSchedule(schedule);
       if (!full) throw new Error("Schedule not found");
       setSchedules((prev) => prev?.map((entry) => (entry.id === id ? full : entry)) ?? null);
-      dispatchMutation({ type: "finish" });
+      dispatchRunsLoad({ type: "finish" });
       return true;
     } catch (err) {
-      dispatchMutation({
+      dispatchRunsLoad({
         type: "fail",
         error: { id, title, message: describeHistoryError(err) },
       });
@@ -315,7 +364,7 @@ export function createSchedulesStore(options: {
         dispatchLoad({ type: "cancel" });
         return;
       }
-      if (!previous?.[0]) dispatchMutation({ type: "clear-error" });
+      if (!previous?.[0]) clearActionError();
       setNowMs(Date.now());
       if (isConnected) void refresh();
     }),
@@ -349,8 +398,6 @@ export function createSchedulesStore(options: {
 
   return {
     schedules,
-    loadState,
-    mutationState,
     pending,
     saving,
     startingId,
@@ -363,7 +410,7 @@ export function createSchedulesStore(options: {
       const current = loadState();
       return current.kind === "error" ? current.message : null;
     },
-    clearActionError: () => dispatchMutation({ type: "clear-error" }),
+    clearActionError,
     retry: () => {
       if (options.connState() === "error") {
         options.reconnect();

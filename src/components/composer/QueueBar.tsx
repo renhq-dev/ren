@@ -180,7 +180,7 @@ export function QueueBar(props: QueueBarProps) {
         <div
           ref={(el) => {
             ctrl.setZoneEl(el);
-            onCleanup(() => ctrl.setZoneEl(undefined));
+            onCleanup(() => ctrl.clearZoneEl(el));
           }}
           class={`${styles.zone} ${props.queue.items().length === 0 ? styles.zoneEmpty : ""}`}
           style={{
@@ -197,14 +197,14 @@ export function QueueBar(props: QueueBarProps) {
           <div
             ref={(el) => {
               ctrl.setBarEl(el);
-              onCleanup(() => ctrl.setBarEl(undefined));
+              onCleanup(() => ctrl.clearBarEl(el));
             }}
             class={styles.surface}
           >
             <div
               ref={(el) => {
                 ctrl.setGhostLayerEl(el);
-                onCleanup(() => ctrl.setGhostLayerEl(undefined));
+                onCleanup(() => ctrl.clearGhostLayerEl(el));
               }}
               class={styles.ghostLayer}
               aria-hidden="true"
@@ -215,7 +215,7 @@ export function QueueBar(props: QueueBarProps) {
                   ref={(el) => {
                     ctrl.setCollapseBtnEl(el);
                     glassSheen(el);
-                    onCleanup(() => ctrl.setCollapseBtnEl(undefined));
+                    onCleanup(() => ctrl.clearCollapseBtnEl(el));
                   }}
                   size="sm"
                   variant="ghost"
@@ -292,7 +292,7 @@ export function QueueBar(props: QueueBarProps) {
                         <BaseButton
                           ref={(el) => {
                             ctrl.setDeckHitEl(el);
-                            onCleanup(() => ctrl.setDeckHitEl(undefined));
+                            onCleanup(() => ctrl.clearDeckHitEl(el));
                           }}
                           class={styles.deckHit}
                           aria-expanded="false"

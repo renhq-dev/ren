@@ -206,10 +206,10 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
             to.right,
           )
         : null;
-    const asideEl = options.refs.aside();
-    const rightAsideEl = options.refs.rightAside();
-    const chromeEl = options.refs.chrome();
-    const focusIn = { left: holdsFocus(asideEl), right: holdsFocus(rightAsideEl) };
+    const focusIn = {
+      left: holdsFocus(options.refs.aside()),
+      right: holdsFocus(options.refs.rightAside()),
+    };
     for (const pane of ["left", "right"] as const) {
       if (moved[pane]) armMorph(pane, glide ? PANE_GLIDE_MS : 0);
     }
@@ -222,6 +222,9 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
       if (moved.left) setLeftSidebarGliding(glide);
       if (moved.right) setRightSidebarGliding(glide);
     });
+    const asideEl = options.refs.aside();
+    const rightAsideEl = options.refs.rightAside();
+    const chromeEl = options.refs.chrome();
     if (rightTrackWidth !== null) {
       if (rightAsideEl) rightAsideEl.style.width = `${rightTrackWidth}px`;
       chromeEl?.style.setProperty("--right-w", `${slot ? to.right : rightTrackWidth}px`);

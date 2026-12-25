@@ -502,17 +502,32 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
     setZoneEl: (el: HTMLDivElement | undefined) => {
       zoneEl = el;
     },
+    clearZoneEl: (el: HTMLDivElement) => {
+      if (zoneEl === el) zoneEl = undefined;
+    },
     setBarEl: (el: HTMLDivElement | undefined) => {
       barEl = el;
+    },
+    clearBarEl: (el: HTMLDivElement) => {
+      if (barEl === el) barEl = undefined;
     },
     setGhostLayerEl: (el: HTMLDivElement | undefined) => {
       ghostLayerEl = el;
     },
+    clearGhostLayerEl: (el: HTMLDivElement) => {
+      if (ghostLayerEl === el) ghostLayerEl = undefined;
+    },
     setCollapseBtnEl: (el: HTMLButtonElement | undefined) => {
       collapseBtnEl = el;
     },
+    clearCollapseBtnEl: (el: HTMLButtonElement) => {
+      if (collapseBtnEl === el) collapseBtnEl = undefined;
+    },
     setDeckHitEl: (el: HTMLButtonElement | undefined) => {
       deckHitEl = el;
+    },
+    clearDeckHitEl: (el: HTMLButtonElement) => {
+      if (deckHitEl === el) deckHitEl = undefined;
     },
     setRowMenuEl: (el: HTMLDivElement | undefined) => {
       rowMenuEl = el;

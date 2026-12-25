@@ -1299,4 +1299,42 @@ describe("TerminalDialog phone switcher", () => {
     );
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   });
+
+  it("restores keyboard exit focus to the header New terminal button after a rail collapse glide", async () => {
+    const animations: Array<{
+      cancel: () => void;
+      finish: () => void;
+      onfinish: (() => void) | null;
+    }> = [];
+    const origAnimate = HTMLElement.prototype.animate;
+    HTMLElement.prototype.animate = vi.fn(() => {
+      const anim = {
+        cancel: vi.fn(),
+        finish: vi.fn(() => anim.onfinish?.()),
+        onfinish: null as (() => void) | null,
+      };
+      animations.push(anim);
+      return anim as unknown as Animation;
+    });
+    try {
+      const { dialog } = openDialog(false, "t1", {
+        local: [term("t1", { title: "dev" })],
+      });
+      const toggleBtn = dialog.querySelector<HTMLButtonElement>(
+        'button[aria-label="Hide terminal list"]',
+      )!;
+      toggleBtn.click();
+      expect(dialog.querySelectorAll('button[aria-label="New terminal"]').length).toBe(2);
+      for (const anim of animations) anim.onfinish?.();
+      await Promise.resolve();
+      const remaining = dialog.querySelectorAll<HTMLButtonElement>(
+        'button[aria-label="New terminal"]',
+      );
+      expect(remaining.length).toBe(1);
+      paneProps.at(-1)!.onExitFocus?.();
+      expect(document.activeElement).toBe(remaining[0]);
+    } finally {
+      HTMLElement.prototype.animate = origAnimate;
+    }
+  });
 });

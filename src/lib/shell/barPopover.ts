@@ -147,7 +147,6 @@ export function createBarPopoverController(options: BarPopoverControllerOptions)
   };
 
   return {
-    state,
     barPopover,
     barPopoverMotion,
     barPopoverByKeyboard,

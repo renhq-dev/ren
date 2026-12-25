@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFrames } from "../../test/domStubs";
 import { FakeAnimatable } from "../../test/waapi";
@@ -788,5 +788,63 @@ describe("createShellLayout", () => {
       kind: "closed",
       motion: undefined,
     });
+  });
+
+  it("sizes and glides a right sidebar mounted inside the open batch", () => {
+    const click = { detail: 1 } as unknown as MouseEvent;
+    const stored = JSON.stringify({
+      leftWidth: 260,
+      leftOpen: true,
+      detailsOpen: false,
+      detailsWidth: 280,
+    });
+    vi.stubGlobal("window", {
+      ...listeners,
+      innerWidth: 1440,
+      matchMedia: () => ({ matches: false, ...listeners }),
+    });
+    vi.stubGlobal("localStorage", { getItem: () => stored, setItem: () => {} });
+    let mountedRight: ReturnType<typeof makePane> | undefined;
+    const layout = createRoot((d) => {
+      dispose = d;
+      const created = createShellLayout({
+        hasBooted: () => true,
+        hasThread: () => true,
+        hasDraft: () => false,
+        readyThreadId: () => "t1",
+      });
+      createRenderEffect(() => {
+        if (created.rightSidebarPresent()) {
+          mountedRight = makePane();
+          created.refs.rightAside(mountedRight.el as unknown as HTMLElement);
+        } else {
+          mountedRight = undefined;
+        }
+      });
+      return created;
+    });
+    const aside = makePane();
+    const mainInner = makePane();
+    const mainCard = new FakeAnimatable();
+    const mainRightEdge = new FakeAnimatable();
+    layout.refs.shell({
+      style: { setProperty: () => {} },
+      querySelectorAll: () => [],
+    } as unknown as HTMLDivElement);
+    layout.refs.chrome({
+      style: { setProperty: () => {}, removeProperty: () => {} },
+    } as unknown as HTMLDivElement);
+    layout.refs.aside(aside.el as unknown as HTMLElement);
+    layout.refs.mainLeftEdge(mainCard as unknown as HTMLElement);
+    layout.refs.mainRightEdge(mainRightEdge as unknown as HTMLElement);
+    layout.refs.mainInner(mainInner.el as unknown as HTMLElement);
+
+    layout.openRightSidebar(click);
+    expect(mountedRight).toBeDefined();
+    expect(mountedRight!.el.style.width).toBe("280px");
+    expect(mountedRight!.el.running.size).toBe(1);
+    expect(mainRightEdge.running.size).toBe(1);
+    mainCard.last()!.finish();
+    expect(mountedRight!.el.style.width).toBe("");
   });
 });

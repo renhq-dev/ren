@@ -283,7 +283,7 @@ export default function TerminalView(props: TerminalViewProps) {
       triggerRef={(el) => {
         ctrl.setCreateBtnEl(el);
         ctrl.actions.pickerTriggerRef(el);
-        onCleanup(() => ctrl.setCreateBtnEl(undefined));
+        onCleanup(() => ctrl.clearCreateBtnEl(el));
       }}
       onPress={ctrl.pressCreate}
     />
@@ -423,7 +423,7 @@ export default function TerminalView(props: TerminalViewProps) {
               ref={(el) => {
                 props.chromeRef(el);
                 ctrl.setHeaderEl(el);
-                onCleanup(() => ctrl.setHeaderEl(undefined));
+                onCleanup(() => ctrl.clearHeaderEl(el));
               }}
               class={styles.bar}
               title={signInLabel() ?? (ctrl.tabs().length > 0 ? ctrl.activeTitle() : "Terminals")}
@@ -443,7 +443,7 @@ export default function TerminalView(props: TerminalViewProps) {
                     <BaseButton
                       ref={(el) => {
                         ctrl.setSwitcherBtnEl(el);
-                        onCleanup(() => ctrl.setSwitcherBtnEl(undefined));
+                        onCleanup(() => ctrl.clearSwitcherBtnEl(el));
                       }}
                       class={styles.switcher}
                       aria-haspopup="menu"
@@ -567,7 +567,7 @@ export default function TerminalView(props: TerminalViewProps) {
                       ctrl.setToggleBtnEl(el);
                       props.stageToggleRef?.(el);
                       onCleanup(() => {
-                        ctrl.setToggleBtnEl(undefined);
+                        ctrl.clearToggleBtnEl(el);
                         props.stageToggleRef?.(undefined);
                       });
                     }}

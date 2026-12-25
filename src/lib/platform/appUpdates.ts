@@ -454,9 +454,6 @@ type CheckOutcome = { seq: number; manifest: BundleManifest } | { seq: number; e
 export interface AppUpdatesStore {
   current: BundleManifest;
   shell: NativeShell | null;
-  bundleChannel: Accessor<BundleChannelState>;
-  releaseChannel: Accessor<ReleaseChannelState>;
-  nativeChannel: Accessor<NativeChannelState>;
   state: Accessor<AppUpdateState>;
   manualChecking: Accessor<boolean>;
   manualCheckSeq: Accessor<number>;
@@ -881,9 +878,6 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   return {
     current: options.current,
     shell: options.shell,
-    bundleChannel,
-    releaseChannel,
-    nativeChannel,
     state,
     manualChecking,
     manualCheckSeq,

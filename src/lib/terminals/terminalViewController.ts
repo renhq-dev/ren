@@ -333,6 +333,9 @@ export function createTerminalViewController<TSignIn>(
     setHeaderEl: (el: HTMLDivElement | undefined) => {
       headerEl = el;
     },
+    clearHeaderEl: (el: HTMLDivElement) => {
+      if (headerEl === el) headerEl = undefined;
+    },
     setSplitHeaderEl,
     setSwitcherListEl: (el: HTMLDivElement | undefined) => {
       switcherListEl = el;
@@ -340,11 +343,20 @@ export function createTerminalViewController<TSignIn>(
     setSwitcherBtnEl: (el: HTMLButtonElement | undefined) => {
       switcherBtnEl = el;
     },
+    clearSwitcherBtnEl: (el: HTMLButtonElement) => {
+      if (switcherBtnEl === el) switcherBtnEl = undefined;
+    },
     setToggleBtnEl: (el: HTMLButtonElement | undefined) => {
       toggleBtnEl = el;
     },
+    clearToggleBtnEl: (el: HTMLButtonElement) => {
+      if (toggleBtnEl === el) toggleBtnEl = undefined;
+    },
     setCreateBtnEl: (el: HTMLButtonElement | undefined) => {
       createBtnEl = el;
+    },
+    clearCreateBtnEl: (el: HTMLButtonElement) => {
+      if (createBtnEl === el) createBtnEl = undefined;
     },
     setCreateEl: (el: HTMLButtonElement | undefined) => {
       createEl = el;

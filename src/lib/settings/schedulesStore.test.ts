@@ -5,6 +5,7 @@ import type { SchedulesClient, StoredSchedule } from "./schedules";
 import {
   createSchedulesStore,
   reduceScheduleMutation,
+  reduceScheduleRunsLoad,
   reduceSchedulesLoad,
 } from "./schedulesStore";
 
@@ -386,7 +387,6 @@ describe("createSchedulesStore", () => {
       saving,
     );
     expect(reduceScheduleMutation(saving, { type: "start-run", id: "a" })).toBe(saving);
-    expect(reduceScheduleMutation(saving, { type: "start-load-runs", id: "a" })).toBe(saving);
     const failed = reduceScheduleMutation(saving, {
       type: "fail",
       error: { id: "a", title: "A", message: "nope" },
@@ -395,5 +395,69 @@ describe("createSchedulesStore", () => {
       kind: "idle",
       error: null,
     });
+
+    const idleRuns = { kind: "idle" as const, error: null };
+    const loadingRuns = reduceScheduleRunsLoad(idleRuns, { type: "start", id: "a" });
+    expect(loadingRuns).toEqual({ kind: "loading", id: "a" });
+    expect(reduceScheduleRunsLoad(loadingRuns, { type: "start", id: "b" })).toBe(loadingRuns);
+    const failedRuns = reduceScheduleRunsLoad(loadingRuns, {
+      type: "fail",
+      error: { id: "a", title: "A", message: "timed out" },
+    });
+    expect(reduceScheduleRunsLoad(failedRuns, { type: "clear-error" })).toEqual({
+      kind: "idle",
+      error: null,
+    });
+  });
+
+  it("allows schedule mutations while earlier runs are loading and vice versa", async () => {
+    const { api, store } = setup([stored("a", { hasEarlierRuns: true })]);
+    await settle();
+
+    let finishInspect = () => {};
+    api.scheduleInspect.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishInspect = () =>
+            resolve({
+              requestId: "",
+              schedule: stored("a", { hasEarlierRuns: false }),
+              error: null,
+            });
+        }),
+    );
+
+    const loadingRuns = store.loadEarlierRuns("a");
+    expect(store.loadingRunsId()).toBe("a");
+
+    await store.act("a", "pause");
+    expect(api.schedulePause).toHaveBeenCalledTimes(1);
+    expect(store.schedules()![0].status).toBe("paused");
+    expect(store.loadingRunsId()).toBe("a");
+
+    finishInspect();
+    expect(await loadingRuns).toBe(true);
+    expect(store.loadingRunsId()).toBeNull();
+
+    let finishResume = () => {};
+    api.scheduleResume.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishResume = () =>
+            resolve({
+              requestId: "",
+              schedule: stored("a", { status: "active" }),
+              error: null,
+            });
+        }),
+    );
+
+    const resuming = store.act("a", "resume");
+    expect(store.pending()).toEqual({ id: "a", action: "resume" });
+    expect(await store.loadEarlierRuns("a")).toBe(true);
+    expect(api.scheduleInspect).toHaveBeenCalledTimes(2);
+    finishResume();
+    await resuming;
+    expect(store.pending()).toBeNull();
   });
 });

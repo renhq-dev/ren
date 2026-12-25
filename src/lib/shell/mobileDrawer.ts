@@ -413,7 +413,6 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
   };
 
   return {
-    phase,
     mobileLeftSidebarOpen,
     mobileLeftSidebarMotion,
     setMobileLeftSidebarOpen,
