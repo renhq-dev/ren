@@ -405,6 +405,21 @@ describe("gestures", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
     aside.anim.last()?.finish();
 
+    for (const [idx, holdMs] of [0, 200].entries()) {
+      setOpen(false);
+      onOpen.mockClear();
+      const id = 20 + idx;
+      fire(content, "pointerdown", 60, 300, { pointerId: id });
+      vi.advanceTimersByTime(holdMs + 16);
+      fire(content, "pointermove", 105, 300, { pointerId: id });
+      vi.advanceTimersByTime(16);
+      fire(content, "pointermove", 107, 300, { pointerId: id });
+      vi.advanceTimersByTime(6);
+      fire(content, "pointerup", 107, 300, { pointerId: id });
+      expect(onOpen).toHaveBeenCalledTimes(1);
+      aside.anim.last()?.finish();
+    }
+
     setOpen(false);
     onOpen.mockClear();
     fire(content, "pointerdown", 40, 300, { pointerId: 2 });

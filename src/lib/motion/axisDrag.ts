@@ -441,12 +441,12 @@ export function bindAxisDrag({
   const follow = (following: AxisDrag, e: PointerEvent, nowMs = performance.now()) => {
     position = base + ((following.axis === "x" ? e.clientX : e.clientY) - anchor);
     if (seededSample) {
-      if (nowMs > seededSample.t) {
+      if (nowMs > seededSample.t && (position - seededSample.x) * following.direction < 0) {
         tracker.reset();
         tracker.add(seededSample.x, 0, seededSample.t);
         seededSample = null;
       } else {
-        seededSample.x = position;
+        seededSample = { x: position, t: nowMs };
       }
     }
     tracker.add(position, 0, nowMs);
