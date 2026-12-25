@@ -6,10 +6,6 @@ export const SELECTED_OPTION_FIRST: readonly string[] = [
   '[role="option"][aria-selected="true"]:not(:disabled)',
   LISTBOX_OPTIONS,
 ];
-export const CHECKED_CHOICE_FIRST: readonly string[] = [
-  '[role="radio"][aria-checked="true"]:not(:disabled), input[type="radio"]:checked:not(:disabled)',
-  FIRST_MENU_ITEM,
-];
 
 export interface MenuFocusEnv {
   requestFrame: (callback: () => void) => number;

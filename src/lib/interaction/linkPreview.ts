@@ -106,6 +106,7 @@ export function placeLinkPreview(
 }
 
 export const PREVIEW_HOVER_DELAY_MS = 140;
+export const PREVIEW_LEAVE_DELAY_MS = 120;
 export const SHARED_WARM_MS = 300;
 export const PREVIEW_FOCUS_SETTLE_MS = 48;
 
@@ -155,6 +156,7 @@ interface PreviewIntentOptions<T> {
   clearTimer: (id: number) => void;
   now: () => number;
   hoverDelayMs?: number;
+  leaveDelayMs?: number;
   warmMs?: number;
   focusDelayMs?: number;
   focusInstant?: boolean;
@@ -165,6 +167,8 @@ export interface PreviewIntent<T> {
   hover: (target: T, pointerY: number) => void;
   focus: (target: T) => void;
   leave: (target: T) => void;
+  enterSurface: () => void;
+  leaveSurface: () => void;
   scroll: () => void;
   dismiss: () => boolean;
   shown: () => T | null;
@@ -173,6 +177,7 @@ export interface PreviewIntent<T> {
 
 export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): PreviewIntent<T> {
   const hoverDelayMs = options.hoverDelayMs ?? PREVIEW_HOVER_DELAY_MS;
+  const leaveDelayMs = options.leaveDelayMs ?? PREVIEW_LEAVE_DELAY_MS;
   const warmMs = options.warmMs ?? SHARED_WARM_MS;
   const focusDelayMs = options.focusDelayMs ?? PREVIEW_FOCUS_SETTLE_MS;
   const focusInstant = options.focusInstant ?? true;
@@ -180,27 +185,51 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
   let shown: T | null = null;
   let pending: T | null = null;
   let focusing = false;
+  let surfaceHovered = false;
   let timer = 0;
+  let leaveTimer = 0;
+
+  const cancelLeave = () => {
+    options.clearTimer(leaveTimer);
+    leaveTimer = 0;
+  };
 
   const cancel = () => {
     options.clearTimer(timer);
+    timer = 0;
+    cancelLeave();
     pending = null;
     focusing = false;
   };
 
   const handoff = () => {
+    surfaceHovered = false;
     cancel();
     shown = null;
     options.close(true);
   };
 
   const close = (instant: boolean): boolean => {
+    surfaceHovered = false;
     cancel();
     if (shown === null) return false;
     shown = null;
     channel.deactivate(handoff, instant ? null : options.now());
     options.close(instant);
     return true;
+  };
+
+  const scheduleLeave = () => {
+    if (shown === null) return;
+    cancelLeave();
+    if (leaveDelayMs <= 0) {
+      if (!surfaceHovered && !options.stillFocused(shown)) close(false);
+      return;
+    }
+    leaveTimer = options.setTimer(() => {
+      leaveTimer = 0;
+      if (shown !== null && !surfaceHovered && !options.stillFocused(shown)) close(false);
+    }, leaveDelayMs);
   };
 
   const warm = () => shown !== null || channel.isWarm(options.now(), warmMs);
@@ -226,7 +255,12 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
 
   return {
     hover(target, pointerY) {
-      if (target === shown || (target === pending && !focusing)) return;
+      surfaceHovered = false;
+      if (target === shown) {
+        cancelLeave();
+        return;
+      }
+      if (target === pending && !focusing) return;
       cancel();
       if (warm()) {
         show(target, true, pointerY);
@@ -236,14 +270,30 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
       timer = options.setTimer(() => show(target, false, pointerY), hoverDelayMs);
     },
     focus(target) {
-      if (target === shown) return;
+      if (target === shown) {
+        cancelLeave();
+        return;
+      }
       cancel();
       pending = target;
       focusing = true;
       settleFocus(target);
     },
     leave(target) {
-      if (target === shown || target === pending) close(false);
+      if (target === pending) {
+        cancel();
+        return;
+      }
+      if (target === shown && !surfaceHovered) scheduleLeave();
+    },
+    enterSurface() {
+      if (shown === null) return;
+      surfaceHovered = true;
+      cancelLeave();
+    },
+    leaveSurface() {
+      surfaceHovered = false;
+      if (shown !== null) scheduleLeave();
     },
     scroll() {
       if (focusing && pending !== null) settleFocus(pending);

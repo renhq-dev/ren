@@ -55,7 +55,6 @@ import {
   TERMINAL_LOCATION_MENU_TITLE,
   TerminalLocationMenu,
 } from "../terminals/TerminalLocationMenu";
-import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import {
   LIGHTBOX_PHOTOS,
   LINKED_IMAGE_PATH,
@@ -646,7 +645,6 @@ function HoverGlideDemo() {
 export function OverlaysSection() {
   const copy = useCopy();
   const { phone } = specimenSettings;
-  const moveInLocationMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const [view, setView] = createSignal<"details" | "changes" | "commits">("changes");
   const [diff, setDiff] = createSignal<"uncommitted" | "branch">("uncommitted");
   const [repeat, setRepeat] = createSignal<"hourly" | "daily" | "weekdays" | "custom">("daily");
@@ -970,7 +968,6 @@ export function OverlaysSection() {
           class={`${s.panel} ${styles.locationMenu}`}
           role="group"
           aria-label={TERMINAL_LOCATION_MENU_TITLE}
-          onKeyDown={moveInLocationMenu}
         >
           <TerminalLocationMenu
             sections={terminalLocationSections(copy(false, true))}

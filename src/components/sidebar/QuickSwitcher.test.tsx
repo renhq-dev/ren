@@ -381,7 +381,7 @@ describe("QuickSwitcher search", () => {
     tabNamed("Archived").click();
     const options = () => [
       ...document.querySelectorAll<HTMLButtonElement>(
-        '[role="listbox"][aria-label="Archived threads"] [role="option"]',
+        '[role="listbox"][aria-label="Archived results"] [role="group"][aria-label="Archived threads"] [role="option"]',
       ),
     ];
     await vi.waitFor(() => expect(options()).toHaveLength(2));
@@ -484,7 +484,7 @@ describe("QuickSwitcher search", () => {
     tabNamed("Archived").click();
     const option = () =>
       document.querySelector<HTMLButtonElement>(
-        '[role="listbox"][aria-label="Archived threads"] [role="option"]',
+        '[role="listbox"][aria-label="Archived results"] [role="group"][aria-label="Archived threads"] [role="option"]',
       );
     await vi.waitFor(() => expect(option()).not.toBeNull());
 
@@ -601,5 +601,133 @@ describe("QuickSwitcher search", () => {
     expect(scrollEl.scrollTop).toBe(0);
     expect(hasClearButton()).toBe(true);
     expect(writes).toEqual([{ value: 0, optionsAtWrite: 4, clearShownAtWrite: false }]);
+  });
+
+  it("syncs aria-expanded and single-listbox aria-controls across tabs, pairs tabpanels, and guards modifiers and zero-match arrows", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const client = {
+      fetchAgentHistory: async () => ({
+        entries: [
+          {
+            agent: {
+              id: "t1",
+              title: "Archived one",
+              provider: "claude",
+              model: null,
+              cwd: "/tmp/repo",
+              workspaceId: "ws-1",
+              updatedAt: "2026-12-14T10:00:00.000Z",
+              archivedAt: "2026-12-14T10:00:00.000Z",
+              persistence: { provider: "claude", sessionId: "s1" },
+            },
+            project: null,
+          },
+        ],
+        pageInfo: { hasMore: false, nextCursor: null },
+      }),
+      listArchivedWorkspaces: async () => ({
+        workspaces: [
+          {
+            workspaceId: "ws-2",
+            projectId: "p1",
+            projectName: "ren",
+            name: "feat-x",
+            branch: "feat-x",
+            archivedAt: "2026-12-14T10:00:00.000Z",
+            agents: [],
+          },
+        ],
+        hasMore: false,
+      }),
+      fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
+    };
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open
+          isMobile={false}
+          items={[thread("a", "one", null, "Alpha"), thread("b", "two", null, "Beta")]}
+          currentThreadId={null}
+          history={{
+            client: client as never,
+            onResume: async () => "",
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={() => {}}
+          onSelect={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const tabNamed = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+        (tab) => tab.textContent === name,
+      )!;
+
+    const activeTab = tabNamed("Active");
+    const activePanelId = activeTab.getAttribute("aria-controls")!;
+    expect(activePanelId).toBeTruthy();
+    expect(document.getElementById(activePanelId)?.getAttribute("role")).toBe("tabpanel");
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+    expect(input.getAttribute("aria-controls")).toBeTruthy();
+
+    const firstDesc = input.getAttribute("aria-activedescendant");
+    const shiftDown = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(shiftDown);
+    expect(shiftDown.defaultPrevented).toBe(false);
+    expect(input.getAttribute("aria-activedescendant")).toBe(firstDesc);
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "N",
+        ctrlKey: true,
+        shiftKey: false,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(input.getAttribute("aria-activedescendant")).not.toBe(firstDesc);
+
+    input.value = "zzzz-no-match";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(input.getAttribute("aria-expanded")).toBe("false");
+    expect(input.getAttribute("aria-controls")).toBeNull();
+    const zeroArrow = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(zeroArrow);
+    expect(zeroArrow.defaultPrevented).toBe(false);
+
+    tabNamed("Archived").click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelectorAll('[role="listbox"][aria-label="Archived results"]'),
+      ).toHaveLength(1),
+    );
+    const archivedList = document.querySelector<HTMLElement>(
+      '[role="listbox"][aria-label="Archived results"]',
+    )!;
+    expect(archivedList.querySelectorAll('[role="group"]')).toHaveLength(2);
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+    expect(input.getAttribute("aria-controls")).toBe(archivedList.id);
+    const archivedPanelId = tabNamed("Archived").getAttribute("aria-controls")!;
+    expect(document.getElementById(archivedPanelId)?.getAttribute("role")).toBe("tabpanel");
+
+    tabNamed("Sessions").click();
+    await vi.waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
+    expect(input.getAttribute("aria-controls")).toBeNull();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 });

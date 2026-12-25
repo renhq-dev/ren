@@ -54,7 +54,7 @@ describe("OptionsPicker", () => {
     expect(popover.textContent).toBe("OptionsFast mode");
   });
 
-  it("moves focus from an option's trigger to its checked choice on open", async () => {
+  it("browses SelectButton options with arrows without closing and commits on click", async () => {
     const verbosity = {
       key: "verbosity",
       type: "select",
@@ -65,6 +65,7 @@ describe("OptionsPicker", () => {
         { value: "high", label: "High" },
       ],
     } as HarnessOption;
+    const onChange = vi.fn();
     const [openKey, setOpenKey] = createSignal<string | null>(null);
     dispose = render(
       () => (
@@ -72,7 +73,7 @@ describe("OptionsPicker", () => {
           options={[verbosity]}
           values={{ verbosity: "medium" }}
           defaults={{ verbosity: "low" }}
-          onChange={() => {}}
+          onChange={onChange}
           pending={false}
           applying={[]}
           disabled={false}
@@ -85,10 +86,29 @@ describe("OptionsPicker", () => {
     document.querySelector<HTMLElement>('[aria-haspopup="dialog"]')!.focus();
     setOpenKey("verbosity");
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    const checked = document.querySelector<HTMLElement>(
-      '[data-picker-popover="option"] [aria-checked="true"], [data-picker-popover="option"] input:checked',
+    const options = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[data-picker-popover="option"] [role="option"]',
+      ),
+    ];
+    expect(options).toHaveLength(3);
+    expect(document.activeElement).toBe(options[1]);
+    expect(options.map((el) => el.tabIndex)).toEqual([-1, 0, -1]);
+
+    options[1].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
-    expect(checked).not.toBeNull();
-    expect(document.activeElement).toBe(checked);
+    expect(
+      document.querySelector('[data-picker-popover="option"]')?.getAttribute("data-state"),
+    ).toBe("open");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(options[2]);
+    expect(options.map((el) => el.tabIndex)).toEqual([-1, -1, 0]);
+
+    options[2].click();
+    expect(onChange).toHaveBeenCalledWith({ verbosity: "high" });
+    expect(document.querySelector('[aria-haspopup="dialog"]')?.getAttribute("aria-expanded")).toBe(
+      "false",
+    );
   });
 });

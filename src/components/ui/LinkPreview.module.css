@@ -83,10 +83,4 @@
     flex-shrink: 0;
     max-width: 100%;
   }
-
-  @media (any-hover: none) {
-    .preview {
-      display: none;
-    }
-  }
 }

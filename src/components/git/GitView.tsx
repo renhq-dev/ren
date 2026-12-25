@@ -7,6 +7,7 @@ import {
   Show,
   type Accessor,
 } from "solid-js";
+import { attachRovingTabIndex, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
@@ -234,6 +235,10 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
     props.onViewChange({ tab: "changes", path: next, sha: null });
   };
 
+  const tabbablePath = createMemo(
+    () => (!isMobile() ? props.state.path() : null) ?? props.state.files()[0]?.path ?? null,
+  );
+
   const renderFile = (entry: Accessor<LocationDiffFile>) => (
     <FileRow
       path={entry().path}
@@ -243,7 +248,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
       deletions={entry().deletions}
       tag={fileChangeTag(entry())}
       selected={!isMobile() && entry().path === props.state.path()}
-      tabbable={isMobile() || entry().path === props.state.path()}
+      tabbable={entry().path === tabbablePath()}
       drill={isMobile()}
       onSelect={() => pick(entry().path)}
     />
@@ -273,6 +278,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
           when={isTree()}
           fallback={
             <div
+              ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })}
               class={styles.listItems}
               role="listbox"
               aria-label="Changed files"

@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  attachRovingTabIndex,
   createRovingFocus,
   LISTBOX_OPTIONS,
   MENU_ITEMS,
   rovingFocusIndex,
   rowLabel,
+  TOOLBAR_ITEMS,
 } from "./rovingFocus";
 import { createTypeahead, TYPEAHEAD_RESET_MS } from "./typeahead";
 
@@ -149,5 +151,47 @@ describe("createRovingFocus", () => {
     option.focus();
     press(option, "End");
     expect(document.activeElement).toBe(option);
+  });
+
+  it("manages single roving tabIndex and supports horizontal toolbar navigation without typeahead", async () => {
+    const bar = document.createElement("div");
+    bar.innerHTML = `<button type="button">Esc</button><button type="button" disabled>Tab</button><button type="button">Ctrl</button><button type="button">Paste</button>`;
+    document.body.append(bar);
+    const detach = attachRovingTabIndex(bar, { items: TOOLBAR_ITEMS });
+    bar.addEventListener(
+      "keydown",
+      createRovingFocus({ items: TOOLBAR_ITEMS, axis: "horizontal", typeahead: false }),
+    );
+    await Promise.resolve();
+    const [esc, , ctrl, paste] = [...bar.querySelectorAll<HTMLButtonElement>("button")];
+    expect([esc.tabIndex, ctrl.tabIndex, paste.tabIndex]).toEqual([0, -1, -1]);
+
+    esc.focus();
+    const letter = new KeyboardEvent("keydown", { key: "p", bubbles: true, cancelable: true });
+    esc.dispatchEvent(letter);
+    expect(letter.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(esc);
+
+    const modArrow = new KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    esc.dispatchEvent(modArrow);
+    expect(modArrow.defaultPrevented).toBe(false);
+
+    esc.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(ctrl);
+    expect([esc.tabIndex, ctrl.tabIndex, paste.tabIndex]).toEqual([-1, 0, -1]);
+
+    ctrl.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(paste);
+    expect([esc.tabIndex, ctrl.tabIndex, paste.tabIndex]).toEqual([-1, -1, 0]);
+    detach();
   });
 });

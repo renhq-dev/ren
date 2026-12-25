@@ -83,4 +83,64 @@ describe("TerminalLocationMenu", () => {
     expect(svgsAfter[1]).toBe(svgsBefore[1]);
     expect(svgsAfter.every((svg) => svg.isConnected)).toBe(true);
   });
+
+  it("scopes letter typeahead and roving tabIndex to role=menu so Host radiogroup keys never jump into locations", async () => {
+    const hosts = buildHostOptions({
+      primaryLabel: "Mac Studio",
+      remoteHosts: [{ serverId: "srv_gpu", label: "GPU Box" }],
+    });
+    const sections: TerminalLocationSections = {
+      current: {
+        key: "cur",
+        kind: "main",
+        label: "Alpha repo",
+        detail: "main",
+        path: "/tmp/alpha",
+        scope: { locationId: "loc-1", cwd: "/tmp/alpha" },
+      },
+      worktrees: [
+        {
+          key: "wt",
+          kind: "worktree",
+          label: "Beta branch",
+          detail: "feat",
+          path: "/tmp/beta",
+          scope: { locationId: "loc-2", cwd: "/tmp/beta" },
+        },
+      ],
+      home: emptySections.home,
+    };
+    dispose = render(
+      () => (
+        <TerminalLocationMenu
+          sections={sections}
+          hosts={hosts}
+          selectedHost={PRIMARY_HOST_VALUE}
+          onHostChange={() => {}}
+          disabled={false}
+          autofocus={false}
+          onPick={() => {}}
+        />
+      ),
+      document.body,
+    );
+    await Promise.resolve();
+
+    const radios = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    expect(items.map((el) => el.tabIndex)).toEqual([0, -1, -1]);
+
+    radios[0].focus();
+    radios[0].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "b", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(radios[0]);
+
+    items[0].focus();
+    items[0].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "b", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(items[1]);
+    expect(items.map((el) => el.tabIndex)).toEqual([-1, 0, -1]);
+  });
 });

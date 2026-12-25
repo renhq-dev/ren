@@ -3,9 +3,15 @@ import Ellipsis from "lucide-solid/icons/ellipsis";
 import ExternalLink from "lucide-solid/icons/external-link";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
+import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { placeClippedMenu, type Place } from "../../lib/interaction/placement";
-import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  MENU_ITEMS,
+} from "../../lib/interaction/rovingFocus";
 import { formatHomePath, openLocalPath } from "../../lib/links";
 import { BaseButton } from "./BaseButton";
 import { Button, type IconButtonProps } from "./Button";
@@ -47,6 +53,11 @@ interface FileActionsMenuProps extends Pick<
 export function FileActionsMenu(props: FileActionsMenuProps) {
   const [button] = splitProps(props, ["size", "variant", "style"]);
   const [open, setOpen] = createSignal(false);
+  const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
+  const [openEdge, setOpenEdge] = createSignal<"first" | "last">("first");
+  const popoverMotion = createMemo<"none" | undefined>(() =>
+    openedByKeyboard() ? "none" : undefined,
+  );
   const path = createMemo(() => props.path);
   const onError = createMemo(() => props.onError);
   const feedback = createCopyFeedback();
@@ -80,10 +91,25 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
     );
   };
 
+  const focusMenuEdge = (edge: "first" | "last") => {
+    const items = [...(menuEl?.querySelectorAll<HTMLElement>(MENU_ITEMS) ?? [])];
+    (edge === "last" ? items.at(-1) : items[0])?.focus({ preventScroll: true });
+  };
+
   const enterMenu = (e: KeyboardEvent) => {
-    if (e.key !== "ArrowDown" || !open()) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
-    menuEl?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const edge = e.key === "ArrowUp" ? "last" : "first";
+    if (!open()) {
+      feedback.reset();
+      blink.clear();
+      setOpenedByKeyboard(true);
+      setOpenEdge(edge);
+      setOpen(true);
+      return;
+    }
+    focusMenuEdge(edge);
   };
   const moveInMenu = createRovingFocus({ items: MENU_ITEMS });
 
@@ -101,14 +127,23 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         data-tooltip="File actions"
         aria-haspopup="menu"
         aria-expanded={open()}
-        onClick={() => {
+        onClick={(e) => {
           feedback.reset();
           if (blink.isBlinking()) {
             blink.clear();
+            setOpenedByKeyboard(isKeyboardActivation(e));
+            setOpenEdge("first");
             setOpen(true);
             return;
           }
-          setOpen((current) => !current);
+          setOpen((current) => {
+            const next = !current;
+            if (next) {
+              setOpenedByKeyboard(isKeyboardActivation(e));
+              setOpenEdge("first");
+            }
+            return next;
+          });
         }}
         onKeyDown={enterMenu}
       >
@@ -118,6 +153,9 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         when={open()}
         anchor={() => triggerEl}
         place={props.place ?? placeClippedMenu}
+        motion={popoverMotion()}
+        byKeyboard={openedByKeyboard()}
+        initialFocus={openedByKeyboard() && openEdge() === "first" ? MENU_ITEM_FIRST : undefined}
         instantOpen
         onClose={closeMenu}
         onKeyDown={moveInMenu}
@@ -131,6 +169,11 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
             ref={(el) => {
               menuEl = el;
               attachMenuGlide(el);
+              attachRovingTabIndex(el, { items: MENU_ITEMS });
+              if (untrack(openedByKeyboard) && untrack(openEdge) === "last") {
+                const frame = requestAnimationFrame(() => focusMenuEdge("last"));
+                onCleanup(() => cancelAnimationFrame(frame));
+              }
             }}
             class={rows.scroll}
           >

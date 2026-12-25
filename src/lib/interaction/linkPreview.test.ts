@@ -7,6 +7,7 @@ import {
   placeLinkPreview,
   PREVIEW_FOCUS_SETTLE_MS,
   PREVIEW_HOVER_DELAY_MS,
+  PREVIEW_LEAVE_DELAY_MS,
 } from "./linkPreview";
 
 describe("describeExternalLink", () => {
@@ -172,6 +173,7 @@ describe("createPreviewIntent", () => {
     t.intent.hover("a", 0);
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
     t.intent.leave("a");
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
     expect(t.close).toHaveBeenLastCalledWith(false);
     vi.advanceTimersByTime(100);
     t.intent.hover("b", 0);
@@ -181,6 +183,34 @@ describe("createPreviewIntent", () => {
     expect(t.intent.shown()).toBeNull();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
     expect(t.open).toHaveBeenLastCalledWith("c", false, 0);
+  });
+
+  it("keeps a shown preview open across transit grace when entering its bubble or while focus remains", () => {
+    const t = setup();
+    t.intent.hover("a", 0);
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    t.intent.leave("a");
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS - 1);
+    expect(t.close).not.toHaveBeenCalled();
+    t.intent.enterSurface();
+    vi.advanceTimersByTime(1000);
+    expect(t.close).not.toHaveBeenCalled();
+    expect(t.intent.shown()).toBe("a");
+
+    t.intent.leaveSurface();
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS - 1);
+    expect(t.close).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(t.close).toHaveBeenLastCalledWith(false);
+
+    t.focused.add("a");
+    t.intent.hover("a", 0);
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    t.intent.leave("a");
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + 100);
+    expect(t.intent.shown()).toBe("a");
+    expect(t.intent.dismiss()).toBe(true);
+    expect(t.intent.shown()).toBeNull();
   });
 
   it("cancels a pending hover when the pointer leaves or the page scrolls", () => {

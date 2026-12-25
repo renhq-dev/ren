@@ -190,4 +190,112 @@ describe("ModelField", () => {
     expect(popover.getAttribute("data-motion")).toBe("none");
     expect(popover.hasAttribute("data-instant-open")).toBe(true);
   });
+
+  it("keeps CollapseToggle outside role=listbox, includes specialOption in arrow nav, clears query on Escape or account switch, and marks empty state as status", async () => {
+    setRegisteredAlternateAccounts([
+      { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true },
+    ]);
+    const bigCatalog: HarnessCatalogEntry[] = [
+      {
+        provider: "claude",
+        label: "Claude Code",
+        models: [
+          ...Array.from({ length: 10 }, (_, i) => ({
+            id: `claude-m${i}`,
+            label: `Model ${i}`,
+            thinkingOptions: [],
+          })),
+          { id: "claude-old", label: "Legacy Claude", legacy: true, thinkingOptions: [] },
+        ],
+        modes: [],
+      },
+      {
+        provider: "claude-work",
+        label: "Work",
+        parentProvider: "claude",
+        accountLabel: "Work",
+        models: Array.from({ length: 12 }, (_, i) => ({
+          id: `work-m${i}`,
+          label: `Work Model ${i}`,
+          thinkingOptions: [],
+        })),
+        modes: [],
+      },
+      {
+        provider: "codex",
+        label: "Codex",
+        models: [{ id: "gpt-6", label: "GPT-6", thinkingOptions: [] }],
+        modes: [],
+      },
+    ];
+    dispose = render(
+      () => (
+        <div role="dialog">
+          <ModelField
+            mode="combined"
+            id="mf-apg"
+            catalog={bigCatalog}
+            value={null}
+            emptyLabel="Auto"
+            onSelect={() => {}}
+          />
+        </div>
+      ),
+      document.body,
+    );
+
+    const trigger = document.querySelector<HTMLButtonElement>("#mf-apg")!;
+    trigger.click();
+    const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
+
+    const toggle = [...popover.querySelectorAll("button")].find((el) =>
+      el.textContent?.includes("Earlier models"),
+    )!;
+    expect(toggle.closest('[role="listbox"]')).toBeNull();
+
+    const activeTab = popover.querySelector<HTMLButtonElement>(
+      '[role="tab"][aria-selected="true"]',
+    )!;
+    const panelId = activeTab.getAttribute("aria-controls")!;
+    expect(document.getElementById(panelId)?.getAttribute("role")).toBe("tabpanel");
+
+    const special = popover.querySelector<HTMLButtonElement>(
+      '[role="listbox"][aria-label="Auto"] [role="option"]',
+    )!;
+    special.focus();
+    special.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement?.textContent).toContain("Model 0");
+
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(special);
+
+    const search = popover.querySelector<HTMLInputElement>('input[aria-label="Search models"]')!;
+    search.value = "nomatch";
+    search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(popover.querySelector('[role="status"]')?.textContent).toBe("No matching models");
+
+    const firstEsc = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    search.dispatchEvent(firstEsc);
+    expect(firstEsc.defaultPrevented).toBe(true);
+    expect(search.value).toBe("");
+    expect(document.querySelector('[role="dialog"] [data-popover]')).not.toBeNull();
+
+    search.value = "Model 1";
+    search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    const workRadio = [...popover.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+      (el) => el.textContent?.includes("Work"),
+    )!;
+    workRadio.click();
+    expect(
+      popover.querySelector<HTMLInputElement>('input[aria-label="Search models"]')!.value,
+    ).toBe("");
+  });
 });

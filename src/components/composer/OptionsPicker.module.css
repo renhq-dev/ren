@@ -129,7 +129,3 @@
 .singlePopover {
   width: min(248px, calc(100% - 16px));
 }
-
-.singlePopover .singleScroll {
-  padding-top: var(--pad-popover-frame);
-}

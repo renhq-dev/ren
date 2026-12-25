@@ -1,4 +1,15 @@
-import { createMemo, createSignal, Match, Show, Switch, untrack, type JSX } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  Match,
+  on,
+  Show,
+  Switch,
+  untrack,
+  type JSX,
+} from "solid-js";
 import GitBranch from "lucide-solid/icons/git-branch";
 import Plus from "lucide-solid/icons/plus";
 import { Keyed } from "../../lib/keyed";
@@ -8,6 +19,8 @@ import {
   type LocationFlow,
   type ProjectSource,
 } from "../../lib/locations/locationFlow";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { allEnabled, moveListIndex, VERTICAL_LIST_KEYS } from "../../lib/interaction/listNav";
 import { shortRefName } from "../../lib/git/gitHistory";
 import { shortDisplayPath } from "../../lib/locations/locationCatalog";
 import type { NewWorktreeMode } from "../../lib/locations/worktreeOptions";
@@ -81,6 +94,9 @@ function LocationFormView(props: LocationFormViewProps) {
   const inSettings = () => props.surface === "settings";
   const canBrowse = () => props.allowBrowse !== false && canPickLocalDirectory();
   const [browsing, setBrowsing] = createSignal(false);
+  const [activeSuggestion, setActiveSuggestion] = createSignal(-1);
+  const suggestionsId = createUniqueId();
+  let suggestionsEl: HTMLDivElement | undefined;
 
   useTrailStep({
     when: inSettings,
@@ -112,6 +128,75 @@ function LocationFormView(props: LocationFormViewProps) {
     return items.filter((item) => shortDisplayPath(item.value) !== target);
   });
 
+  const hasSuggestions = createMemo(
+    () => !flow.shownBusy() && (addRow() !== null || listed().length > 0),
+  );
+  const totalSuggestions = createMemo(() => (addRow() ? 1 : 0) + listed().length);
+  const optionIdAt = (index: number) => `${suggestionsId}-opt-${index}`;
+  const activeOptionId = createMemo(() => {
+    const idx = activeSuggestion();
+    if (!hasSuggestions() || idx < 0 || idx >= totalSuggestions()) return undefined;
+    return optionIdAt(idx);
+  });
+
+  createEffect(
+    on(
+      () => [
+        view().kind,
+        flow.shownSuggestionField(),
+        form()[flow.shownSuggestionField()],
+        addRow()?.path ?? null,
+        listed()
+          .map((item) => item.value)
+          .join("\n"),
+      ],
+      () => setActiveSuggestion(-1),
+    ),
+  );
+
+  const pickAt = (index: number): boolean => {
+    if (index < 0) return false;
+    const hasAdd = addRow() !== null;
+    if (hasAdd && index === 0) {
+      setActiveSuggestion(-1);
+      flow.submit();
+      return true;
+    }
+    const item = listed()[hasAdd ? index - 1 : index];
+    if (!item) return false;
+    setActiveSuggestion(-1);
+    flow.pick(item);
+    return true;
+  };
+
+  const onSuggestionKeyDown = (e: KeyboardEvent) => {
+    if (isImeKeyEvent(e) || e.defaultPrevented || !hasSuggestions()) return;
+    const count = totalSuggestions();
+    if (count === 0) return;
+    if (e.key === "Escape" && activeSuggestion() >= 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      setActiveSuggestion(-1);
+      return;
+    }
+    if (e.key === "Enter" && !e.repeat && activeSuggestion() >= 0) {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (pickAt(activeSuggestion())) e.preventDefault();
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const move = VERTICAL_LIST_KEYS[e.key];
+    if (!move) return;
+    if ((move === "first" || move === "last") && activeSuggestion() < 0) return;
+    const next = moveListIndex(allEnabled(count), activeSuggestion(), move, true);
+    if (next < 0) return;
+    e.preventDefault();
+    setActiveSuggestion(next);
+    suggestionsEl
+      ?.querySelector<HTMLElement>(`#${CSS.escape(optionIdAt(next))}`)
+      ?.scrollIntoView?.({ block: "nearest" });
+  };
+
   const suggestionNoun = () => {
     if (view().kind !== "add") return "branches";
     return flow.shownSuggestionField() === "repository" ? "repositories" : "directories";
@@ -139,26 +224,40 @@ function LocationFormView(props: LocationFormViewProps) {
     label: string,
     placeholder: () => string,
     attrs: JSX.InputHTMLAttributes<HTMLInputElement> = {},
-  ) => (
-    <label class={styles.field}>
-      <span class={styles.fieldLabel}>{label}</span>
-      <input
-        {...attrs}
-        name={name}
-        data-field={name}
-        class={formControls.input}
-        placeholder={placeholder()}
-        value={form()[name]}
-        disabled={flow.shownBusy()}
-        autocomplete="off"
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        onFocus={() => flow.setField(name)}
-        onInput={(e) => flow.patch({ [name]: e.currentTarget.value })}
-      />
-    </label>
-  );
+  ) => {
+    const drivesSuggestions = () => flow.shownSuggestionField() === name;
+    return (
+      <label class={styles.field}>
+        <span class={styles.fieldLabel}>{label}</span>
+        <input
+          {...attrs}
+          name={name}
+          data-field={name}
+          class={formControls.input}
+          placeholder={placeholder()}
+          value={form()[name]}
+          disabled={flow.shownBusy()}
+          role={drivesSuggestions() ? "combobox" : undefined}
+          aria-autocomplete={drivesSuggestions() ? "list" : undefined}
+          aria-expanded={drivesSuggestions() ? (hasSuggestions() ? "true" : "false") : undefined}
+          aria-controls={drivesSuggestions() && hasSuggestions() ? suggestionsId : undefined}
+          aria-activedescendant={drivesSuggestions() ? activeOptionId() : undefined}
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          onFocus={() => flow.setField(name)}
+          onBlur={() => {
+            if (drivesSuggestions()) setActiveSuggestion(-1);
+          }}
+          onKeyDown={(e) => {
+            if (drivesSuggestions()) onSuggestionKeyDown(e);
+          }}
+          onInput={(e) => flow.patch({ [name]: e.currentTarget.value })}
+        />
+      </label>
+    );
+  };
 
   const pathField = () => {
     const input = field("path", "Path", () => "~/Developer/project");
@@ -294,52 +393,77 @@ function LocationFormView(props: LocationFormViewProps) {
               </Match>
             </Switch>
           </Show>
-          <Show when={!flow.shownBusy() && (addRow() || listed().length > 0)}>
+          <Show when={hasSuggestions()}>
             <div
-              ref={(el) => void attachMenuGlide(el)}
+              ref={(el) => {
+                suggestionsEl = el;
+                attachMenuGlide(el, { cursor: '[data-active="true"]' });
+              }}
+              id={suggestionsId}
               class={styles.suggestionList}
               role="listbox"
               aria-label="Suggestions"
             >
               <Show when={addRow()}>
-                {(row) => (
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected="true"
-                    class={`${rows.row} ${styles.suggestion} ${rows.rowActive}`}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => flow.submit()}
-                  >
-                    <span class={`${rows.rowLeft} ${styles.suggestionLeft} ${styles.addLeft}`}>
-                      <span class={styles.addIcon}>
-                        <Plus size={14} strokeWidth={1.85} class={rows.rowIcon} />
-                      </span>
-                      <span class={styles.addText}>
-                        <span class={`${rows.rowLabel} ${styles.suggestionLabel}`}>
-                          Add “{row().name}”
+                {(row) => {
+                  const active = () => activeSuggestion() === 0;
+                  return (
+                    <button
+                      type="button"
+                      id={optionIdAt(0)}
+                      tabIndex={-1}
+                      role="option"
+                      aria-selected={activeSuggestion() >= 0 ? active() : true}
+                      data-active={active() ? "true" : undefined}
+                      class={`${rows.row} ${styles.suggestion} ${active() || activeSuggestion() < 0 ? rows.rowActive : ""}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onPointerMove={() => setActiveSuggestion(0)}
+                      onClick={() => {
+                        setActiveSuggestion(-1);
+                        flow.submit();
+                      }}
+                    >
+                      <span class={`${rows.rowLeft} ${styles.suggestionLeft} ${styles.addLeft}`}>
+                        <span class={styles.addIcon}>
+                          <Plus size={14} strokeWidth={1.85} class={rows.rowIcon} />
                         </span>
-                        <span class={styles.addMeta}>{row().meta}</span>
+                        <span class={styles.addText}>
+                          <span class={`${rows.rowLabel} ${styles.suggestionLabel}`}>
+                            Add “{row().name}”
+                          </span>
+                          <span class={styles.addMeta}>{row().meta}</span>
+                        </span>
                       </span>
-                    </span>
-                  </button>
-                )}
+                    </button>
+                  );
+                }}
               </Show>
               <Keyed each={listed()} by={(item) => item.value}>
-                {(item) => {
-                  const isActive = () => {
+                {(item, index) => {
+                  const optionIdx = () => (addRow() ? index() + 1 : index());
+                  const matchesValue = () => {
                     if (addRow()) return false;
                     const value = form()[flow.shownSuggestionField()];
                     return value === item().value || value === item().label;
                   };
+                  const isHighlighted = () => activeSuggestion() === optionIdx();
+                  const isSelected = () =>
+                    activeSuggestion() >= 0 ? isHighlighted() : matchesValue();
                   return (
                     <button
                       type="button"
+                      id={optionIdAt(optionIdx())}
+                      tabIndex={-1}
                       role="option"
-                      aria-selected={isActive()}
-                      class={`${rows.row} ${styles.suggestion} ${isActive() ? rows.rowActive : ""}`}
+                      aria-selected={isSelected()}
+                      data-active={isHighlighted() ? "true" : undefined}
+                      class={`${rows.row} ${styles.suggestion} ${isSelected() ? rows.rowActive : ""}`}
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => flow.pick(item())}
+                      onPointerMove={() => setActiveSuggestion(optionIdx())}
+                      onClick={() => {
+                        setActiveSuggestion(-1);
+                        flow.pick(item());
+                      }}
                     >
                       <span class={`${rows.rowLeft} ${styles.suggestionLeft}`}>
                         <Show

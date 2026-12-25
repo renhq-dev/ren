@@ -293,10 +293,32 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   };
 
   const onRailKeyDown = (e: KeyboardEvent) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !RAIL_NAV_KEYS.has(e.key)) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const rowWrap = active?.closest<HTMLElement>("[data-terminal-row]") ?? null;
+    if (e.key === "ArrowRight" && rowWrap) {
+      const stopBtn = rowWrap.querySelector<HTMLElement>("[data-arm]");
+      if (stopBtn && active !== stopBtn && focusableCandidate(stopBtn)) {
+        e.preventDefault();
+        stopBtn.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (e.key === "ArrowLeft" && rowWrap) {
+      const mainBtn = rowWrap.querySelector<HTMLElement>("button[aria-keyshortcuts]");
+      if (mainBtn && active !== mainBtn && focusableCandidate(mainBtn)) {
+        e.preventDefault();
+        mainBtn.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (!RAIL_NAV_KEYS.has(e.key)) return;
     const items = options.tabs();
     if (items.length === 0) return;
-    const current = items.findIndex((t) => t.id === store.activeId());
+    const focusedId = rowWrap?.dataset.terminalRow ?? null;
+    const focusedIdx = focusedId ? items.findIndex((t) => t.id === focusedId) : -1;
+    const current =
+      focusedIdx >= 0 ? focusedIdx : items.findIndex((t) => t.id === store.activeId());
     const next = resolveTabKey(
       e.key,
       items.map(() => true),

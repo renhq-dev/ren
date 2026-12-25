@@ -99,7 +99,8 @@ interface SwitcherHistoryActions {
 
 export interface SwitcherHistoryNav {
   activeOptionId: () => string | undefined;
-  listIds: () => string[];
+  listId: () => string | undefined;
+  hasOptions: () => boolean;
   move: (delta: 1 | -1) => void;
   activate: () => boolean;
 }
@@ -108,7 +109,7 @@ export interface SwitcherHistoryProps extends SwitcherHistoryActions {
   tab: HistoryTab | null;
   query: string;
   open: boolean;
-  listIds: readonly [string, string];
+  listId: string;
   optionId: (key: string) => string;
   register: (nav: SwitcherHistoryNav | null) => void;
   onBusy: (busy: boolean, shown: boolean) => void;
@@ -161,8 +162,10 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   const deferredClose = createDeferredClose();
   const isActionLocked = () => deferredClose.pending() || historyActionPending();
   const listId = createUniqueId();
-  const historyListIds = [`${listId}-history-a`, `${listId}-history-b`] as const;
+  const historyListId = `${listId}-history`;
   const optionId = (key: string) => `${listId}-${key}`;
+  const tabId = (id: SwitcherTab) => `${listId}-tab-${id}`;
+  const panelId = (id: SwitcherTab) => `${listId}-panel-${id}`;
   const historyTab = () => {
     const current = tab();
     return current === "active" ? null : current;
@@ -318,6 +321,9 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (isImeComposing(e)) return;
+    const plain = !e.shiftKey && !e.metaKey && !e.altKey && !e.ctrlKey;
+    const ctrlOnly = e.ctrlKey && !e.shiftKey && !e.metaKey && !e.altKey;
+    const lower = e.key.toLowerCase();
     if (e.key === "Tab") {
       e.preventDefault();
       const stops = tabStops();
@@ -325,20 +331,30 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       const next =
         index === -1 ? (e.shiftKey ? -1 : 0) : (index + (e.shiftKey ? -1 : 1)) % stops.length;
       stops.at(next)?.focus();
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    } else if (
+      (plain && (e.key === "ArrowDown" || e.key === "ArrowUp")) ||
+      (ctrlOnly && (lower === "n" || lower === "p"))
+    ) {
+      const hasOptions =
+        tab() === "active" ? results().length > 0 : Boolean(historyNav()?.hasOptions());
+      if (!hasOptions) return;
       e.preventDefault();
       if (isActionLocked()) return;
       if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
-      const delta = e.key === "ArrowDown" ? 1 : -1;
+      const delta = e.key === "ArrowDown" || lower === "n" ? 1 : -1;
       if (tab() === "active") moveActive(delta);
       else historyNav()?.move(delta);
-    } else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
+    } else if (plain && e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       if (!isActionLocked()) activateOnEnter(e, activate);
     }
   };
 
+  const controlledListId = () =>
+    tab() === "active" ? (results().length > 0 ? listId : undefined) : historyNav()?.listId();
+
   const activeDescendant = () => {
+    if (!controlledListId()) return undefined;
     if (tab() !== "active") return historyNav()?.activeOptionId();
     const item = activeItem();
     return item ? optionId(item.key) : undefined;
@@ -466,8 +482,8 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         role="combobox"
         placeholder={PLACEHOLDERS[tab()]}
         aria-label={SEARCH_LABELS[tab()]}
-        aria-expanded="true"
-        aria-controls={tab() === "active" ? listId : historyNav()?.listIds().join(" ") || undefined}
+        aria-expanded={controlledListId() ? "true" : "false"}
+        aria-controls={controlledListId()}
         aria-autocomplete="list"
         aria-activedescendant={activeDescendant()}
         enterkeyhint="go"
@@ -499,6 +515,8 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
           variant="underline"
           items={TABS}
           value={tab()}
+          tabId={tabId}
+          panelId={(id) => (id === tab() ? panelId(id) : undefined)}
           aria-label="Search in"
           onChange={changeTab}
         />
@@ -519,36 +537,51 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         }}
         class={styles.results}
       >
-        <div hidden={tab() !== "active"}>
-          <div id={listId} role="listbox" aria-label="Results">
-            <Keyed each={groups()} by={(group) => group.label}>
-              {(group) => (
-                <div role="group" aria-label={group().label} class={styles.group}>
-                  <Show when={!query().trim()}>
-                    <SectionHeader class={styles.groupLabel} aria-hidden="true">
-                      {group().label}
-                    </SectionHeader>
-                  </Show>
-                  <Keyed each={group().items} by={itemKey}>
-                    {renderItem}
-                  </Keyed>
-                </div>
-              )}
-            </Keyed>
-          </div>
-          <Show when={results().length === 0}>
-            <InlineEmpty detail={emptyHint()}>No matches for “{query().trim()}”</InlineEmpty>
+        <div
+          id={panelId("active")}
+          role="tabpanel"
+          aria-labelledby={tabId("active")}
+          hidden={tab() !== "active"}
+        >
+          <Show
+            when={results().length > 0}
+            fallback={
+              <InlineEmpty detail={emptyHint()}>No matches for “{query().trim()}”</InlineEmpty>
+            }
+          >
+            <div id={listId} role="listbox" aria-label="Results">
+              <Keyed each={groups()} by={(group) => group.label}>
+                {(group) => (
+                  <div role="group" aria-label={group().label} class={styles.group}>
+                    <Show when={!query().trim()}>
+                      <SectionHeader class={styles.groupLabel} aria-hidden="true">
+                        {group().label}
+                      </SectionHeader>
+                    </Show>
+                    <Keyed each={group().items} by={itemKey}>
+                      {renderItem}
+                    </Keyed>
+                  </div>
+                )}
+              </Keyed>
+            </div>
           </Show>
         </div>
         <Show when={historyVisited()}>
-          <div class={styles.historyPane} hidden={tab() === "active"}>
+          <div
+            id={historyTab() ? panelId(historyTab()!) : undefined}
+            role={historyTab() ? "tabpanel" : undefined}
+            aria-labelledby={historyTab() ? tabId(historyTab()!) : undefined}
+            class={styles.historyPane}
+            hidden={tab() === "active"}
+          >
             <LazyBoundary title="Couldn't load history" label="Loading history">
               <SwitcherHistory
                 {...props.history}
                 tab={historyTab()}
                 query={query()}
                 open={props.open}
-                listIds={historyListIds}
+                listId={historyListId}
                 optionId={optionId}
                 register={(nav) => setHistoryNav(() => nav)}
                 onBusy={(busy, shown) => setHistoryBusy({ busy, shown })}

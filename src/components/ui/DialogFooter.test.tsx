@@ -33,4 +33,28 @@ describe("DialogFooter", () => {
     await Promise.resolve();
     expect(document.activeElement).toBe(host.querySelector("[data-probe-dialog]"));
   });
+
+  it("wraps the discard confirmation strip in role=group labelled by its prompt", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => (
+        <DialogFooter
+          confirm={{
+            prompt: "Discard unsaved changes?",
+            keepLabel: "Keep editing",
+            confirmLabel: "Discard",
+            onKeep: () => {},
+            onConfirm: () => {},
+          }}
+        />
+      ),
+      host,
+    );
+    const group = host.querySelector<HTMLElement>('[role="group"]')!;
+    expect(group).not.toBeNull();
+    const labelId = group.getAttribute("aria-labelledby");
+    expect(labelId).toBeTruthy();
+    expect(document.getElementById(labelId!)?.textContent).toBe("Discard unsaved changes?");
+  });
 });

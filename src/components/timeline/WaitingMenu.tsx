@@ -25,7 +25,11 @@ import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext
 import { prWatchWorkItemId, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
 import { Keyed } from "../../lib/keyed";
 import { placeStatusMenu } from "../../lib/timeline/statusMenuPlacement";
-import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  MENU_ITEMS,
+} from "../../lib/interaction/rovingFocus";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import {
@@ -161,6 +165,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
             listEl = el;
             attachScrollFade(el);
             attachHoverGlide(el, { rows: ACTIVITY_ROW_SELECTOR });
+            if (asMenu()) attachRovingTabIndex(el, { items: MENU_ITEMS });
           }}
           class={`${rows.scroll} ${styles.list}`}
           role={asMenu() ? "none" : undefined}

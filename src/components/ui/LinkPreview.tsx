@@ -2,6 +2,7 @@ import { createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } fro
 import { Portal } from "solid-js/web";
 import ExternalLink from "lucide-solid/icons/external-link";
 import FileIcon from "lucide-solid/icons/file";
+import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import {
   createPreviewIntent,
   describeExternalLink,
@@ -13,6 +14,7 @@ import {
   SHARED_HOVER_CHANNEL,
   type LinkPreviewText,
 } from "../../lib/interaction/linkPreview";
+import { claimTooltipEscape } from "../../lib/interaction/tooltip";
 import { describeThreadLink, THREAD_LINK_CLASS } from "../../lib/threads/threadLinks";
 import { StateGlyph } from "./StateGlyph";
 import styles from "./LinkPreview.module.css";
@@ -141,7 +143,7 @@ export function LinkPreview(props: LinkPreviewProps) {
   const intent = createPreviewIntent<HTMLElement>({
     open: (link, immediate, pointerY) => {
       if (scrolling && pointerY !== null) return false;
-      if (!window.matchMedia("(any-hover: hover)").matches) return false;
+      if (pointerY !== null && !window.matchMedia("(any-hover: hover)").matches) return false;
       const next = link.isConnected ? previewSource(link) : null;
       if (!next) return false;
       setSource(next);
@@ -168,7 +170,6 @@ export function LinkPreview(props: LinkPreviewProps) {
   onMount(() => {
     const root = props.root();
     if (!root) return;
-    const keyRoot = root.closest<HTMLElement>("[role='dialog']") ?? root.closest("main") ?? root;
     const listeners = new AbortController();
     const passive = { passive: true, signal: listeners.signal };
     const capture = { ...passive, capture: true };
@@ -221,10 +222,27 @@ export function LinkPreview(props: LinkPreviewProps) {
     };
 
     const leave = (link: HTMLElement | null, to: EventTarget | null) => {
-      if (!link || (to instanceof Node && link.contains(to))) return;
+      if (!link || (to instanceof Node && (link.contains(to) || el.contains(to)))) return;
       intent.leave(link);
     };
 
+    el.addEventListener(
+      "pointerover",
+      (e) => {
+        if (e.pointerType === "mouse") intent.enterSurface();
+      },
+      passive,
+    );
+    el.addEventListener(
+      "pointerout",
+      (e) => {
+        if (e.pointerType !== "mouse") return;
+        const to = e.relatedTarget;
+        if (to instanceof Node && (el.contains(to) || intent.shown()?.contains(to))) return;
+        intent.leaveSurface();
+      },
+      passive,
+    );
     root.addEventListener(
       "pointerover",
       (e) => {
@@ -256,16 +274,20 @@ export function LinkPreview(props: LinkPreviewProps) {
     );
     root.addEventListener(
       "focusout",
-      (e) => leave(findLink(e.target, root), e.relatedTarget),
+      (e) => {
+        const link = findLink(e.target, root);
+        if (!link || (e.relatedTarget instanceof Node && link.contains(e.relatedTarget))) return;
+        intent.leave(link);
+      },
       passive,
     );
     root.addEventListener("pointerdown", dismiss, capture);
     root.addEventListener("click", dismiss, capture);
-    keyRoot.addEventListener(
+    document.addEventListener(
       "keydown",
       (e) => {
-        if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
-        if (intent.dismiss()) e.preventDefault();
+        if (e.key !== "Escape" || e.defaultPrevented || isImeKeyEvent(e)) return;
+        if (intent.dismiss()) claimTooltipEscape(e);
       },
       { capture: true, signal: listeners.signal },
     );

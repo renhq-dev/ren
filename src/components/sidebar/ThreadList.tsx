@@ -45,7 +45,11 @@ import { createFlipController } from "../../lib/motion/flip";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
-import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  MENU_ITEMS,
+} from "../../lib/interaction/rovingFocus";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
@@ -1283,6 +1287,7 @@ export function ThreadList(props: ThreadListProps) {
               folderMenuEl = el;
               attachScrollFade(el);
               attachMenuGlide(el);
+              attachRovingTabIndex(el, { items: MENU_ITEMS });
             }}
             class={rows.scroll}
           >

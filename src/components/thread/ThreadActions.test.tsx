@@ -179,4 +179,37 @@ describe("ThreadActions Move to", () => {
     expect(clearPowerError).toHaveBeenLastCalledWith("t2");
     setErrors({});
   });
+
+  it("maintains roving tabIndex and lets ArrowDown from Back enter folders and ArrowLeft step back", async () => {
+    mount([]);
+    await Promise.resolve();
+    const mainItems = [
+      ...root.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]'),
+    ];
+    expect(mainItems.filter((el) => el.tabIndex === 0)).toHaveLength(1);
+
+    button("Move to").click();
+    await new Promise((r) => requestAnimationFrame(r));
+    const backBtn = root.querySelector<HTMLButtonElement>(
+      'button[aria-label="Back to thread menu"]',
+    )!;
+    expect(document.activeElement).toBe(backBtn);
+
+    backBtn.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement?.textContent).toContain("Work");
+    const folderItems = [
+      ...root.querySelectorAll<HTMLButtonElement>(
+        '[role="menu"][aria-label="Move to"] [role="menuitem"], [role="menu"][aria-label="Move to"] [role="menuitemradio"]',
+      ),
+    ];
+    expect(folderItems.filter((el) => el.tabIndex === 0)).toHaveLength(1);
+
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
+    );
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(document.activeElement).toBe(button("Move to"));
+  });
 });

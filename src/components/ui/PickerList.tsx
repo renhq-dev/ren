@@ -1,6 +1,10 @@
 import { Show, type JSX } from "solid-js";
 import Check from "lucide-solid/icons/check";
-import { createRovingFocus, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  LISTBOX_OPTIONS,
+} from "../../lib/interaction/rovingFocus";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";
 import rows from "./MenuRows.module.css";
@@ -22,6 +26,7 @@ export function PickerList(props: PickerListProps) {
         props.ref?.(el);
         attachScrollFade(el);
         attachMenuGlide(el);
+        attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
       }}
       class={`${styles.scroll} ${props.class ?? ""}`}
       role="listbox"

@@ -1,6 +1,7 @@
 import {
   createEffect,
   createMemo,
+  createSignal,
   createUniqueId,
   Index,
   on,
@@ -117,6 +118,7 @@ export function ComposerInput(props: ComposerInputProps) {
   const suggestionUid = createUniqueId();
   const mentionListId = `composer-mentions-${suggestionUid}`;
   const skillListId = `composer-skills-${suggestionUid}`;
+  const predictionHintId = `composer-prediction-${suggestionUid}`;
   let inputWrapEl: HTMLDivElement | undefined;
   let textareaEl: HTMLTextAreaElement | undefined;
   let mentionLayerEl: HTMLDivElement | undefined;
@@ -158,11 +160,28 @@ export function ComposerInput(props: ComposerInputProps) {
       primaryHostId: primaryHostId(),
     }),
   });
+  const [dismissedPrediction, setDismissedPrediction] = createSignal<{
+    session: string | null;
+    text: string;
+  } | null>(null);
+  createEffect(
+    on(
+      [sessionKey, prediction],
+      () => {
+        setDismissedPrediction(null);
+      },
+      { defer: true },
+    ),
+  );
   const activePrediction = createMemo<string | null>(() => {
     if (text().length > 0 || creating() || recording() || mentionList.open() || skills().open()) {
       return null;
     }
-    return prediction();
+    const pred = prediction();
+    if (!pred) return null;
+    const dismissed = dismissedPrediction();
+    if (dismissed && dismissed.session === sessionKey() && dismissed.text === pred) return null;
+    return pred;
   });
   const activeSuggestion = createMemo(() => {
     if (mentionList.open()) {
@@ -549,6 +568,7 @@ export function ComposerInput(props: ComposerInputProps) {
             rows={1}
             placeholder={activePrediction() ? "" : props.placeholder}
             aria-label="Message"
+            aria-describedby={activePrediction() ? predictionHintId : undefined}
             role={activeSuggestion() ? "combobox" : undefined}
             aria-haspopup={activeSuggestion() ? "listbox" : undefined}
             aria-expanded={activeSuggestion() ? "true" : undefined}
@@ -668,39 +688,59 @@ export function ComposerInput(props: ComposerInputProps) {
               if (files.length > 0) props.onFiles(files);
             }}
             onKeyDown={(e) => {
-              if (held()) return;
+              if (held() || e.defaultPrevented) return;
               captureSelection(e.currentTarget);
               const action = suggestionActionForKey(e);
               const mention = mentionList.selected();
-              if (action && mentionList.trigger() && (action !== "accept" || mention)) {
-                e.preventDefault();
-                if (action !== "accept") mentionList.move(action);
-                else if (mention) {
-                  selectMentionCandidate(mention);
-                  ignoreHeldKey(e.key);
+              if (mentionList.open()) {
+                if (action && mentionList.items().length > 0) {
+                  e.preventDefault();
+                  if (action !== "accept") mentionList.move(action);
+                  else if (mention) {
+                    selectMentionCandidate(mention);
+                    ignoreHeldKey(e.key);
+                  }
+                  return;
                 }
-                return;
+                if (action === "accept" && e.key === "Enter") {
+                  e.preventDefault();
+                  return;
+                }
               }
               const skill = skills().selected();
-              if (action && skill) {
-                e.preventDefault();
-                if (action !== "accept") skills().move(action);
-                else {
-                  selectSkill(skill);
-                  ignoreHeldKey(e.key);
+              if (skills().open()) {
+                if (action && skill) {
+                  e.preventDefault();
+                  if (action !== "accept") skills().move(action);
+                  else {
+                    selectSkill(skill);
+                    ignoreHeldKey(e.key);
+                  }
+                  return;
                 }
-                return;
+                if (action === "accept" && e.key === "Enter") {
+                  e.preventDefault();
+                  return;
+                }
               }
               if (e.key === "Escape" && !isImeKeyEvent(e) && skills().dismissPending()) {
                 e.preventDefault();
                 return;
               }
-              if (
-                predictionActionForKey(e, Boolean(activePrediction()) && !menuOpen()) === "accept"
-              ) {
+              const predictionAction = predictionActionForKey(
+                e,
+                Boolean(activePrediction()) && !menuOpen(),
+              );
+              if (predictionAction === "accept") {
                 e.preventDefault();
                 acceptPrediction();
                 ignoreHeldKey(e.key);
+                return;
+              }
+              if (predictionAction === "dismiss") {
+                e.preventDefault();
+                const current = activePrediction();
+                if (current) setDismissedPrediction({ session: sessionKey(), text: current });
                 return;
               }
               if (
@@ -728,22 +768,27 @@ export function ComposerInput(props: ComposerInputProps) {
           />
           <Show when={activePrediction()}>
             {(prediction) => (
-              <div class={styles.ghostLayer} data-prediction-ghost="">
-                <span class={styles.ghostText} aria-hidden="true">
-                  {prediction()}
+              <>
+                <span id={predictionHintId} class={styles.srOnly}>
+                  {`Suggested reply: ${prediction()}. Press Tab to accept, Escape to dismiss.`}
                 </span>
-                <Button
-                  icon
-                  size="sm"
-                  variant="ghost"
-                  class={styles.ghostAccept}
-                  aria-label="Accept suggestion"
-                  onPointerDown={(e) => e.preventDefault()}
-                  onClick={acceptPrediction}
-                >
-                  <ArrowRightToLine size={16} strokeWidth={1.85} />
-                </Button>
-              </div>
+                <div class={styles.ghostLayer} data-prediction-ghost="">
+                  <span class={styles.ghostText} aria-hidden="true">
+                    {prediction()}
+                  </span>
+                  <Button
+                    icon
+                    size="sm"
+                    variant="ghost"
+                    class={styles.ghostAccept}
+                    aria-label="Accept suggestion"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={acceptPrediction}
+                  >
+                    <ArrowRightToLine size={16} strokeWidth={1.85} />
+                  </Button>
+                </div>
+              </>
             )}
           </Show>
         </div>

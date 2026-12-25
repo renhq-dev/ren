@@ -18,21 +18,26 @@ export function suggestionActionForKey(
   event: ComposerKeyEvent,
 ): "next" | "previous" | "accept" | null {
   if (isImeKeyEvent(event)) return null;
-  if (event.key === "ArrowDown" || (event.ctrlKey && event.key === "n")) return "next";
-  if (event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) return "previous";
+  const plain = !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
+  const ctrlOnly = event.ctrlKey && !event.shiftKey && !event.metaKey && !event.altKey;
+  const lower = event.key.toLowerCase();
+  if ((plain && event.key === "ArrowDown") || (ctrlOnly && lower === "n")) return "next";
+  if ((plain && event.key === "ArrowUp") || (ctrlOnly && lower === "p")) return "previous";
   if (event.key !== "Tab" && event.key !== "Enter") return null;
   if (event.repeat) return null;
-  return event.shiftKey || event.metaKey || event.ctrlKey || event.altKey ? null : "accept";
+  return plain ? "accept" : null;
 }
 
 export function predictionActionForKey(
   event: ComposerKeyEvent,
   hasPrediction: boolean,
-): "accept" | null {
+): "accept" | "dismiss" | null {
   if (!hasPrediction || event.repeat) return null;
   if (isImeKeyEvent(event)) return null;
   if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return null;
-  return event.key === "Tab" ? "accept" : null;
+  if (event.key === "Tab") return "accept";
+  if (event.key === "Escape") return "dismiss";
+  return null;
 }
 
 export function submitModeForKey(

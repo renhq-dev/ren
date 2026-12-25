@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { Keyed } from "../../lib/keyed";
 import {
@@ -59,6 +59,9 @@ export interface ModelPickerProps {
 
 export function ModelPicker(props: ModelPickerProps) {
   const [pickerView, setPickerView] = createSignal<"profiles" | "models">("profiles");
+  const viewUid = createUniqueId();
+  const viewTabId = (id: "profiles" | "models") => `${viewUid}-tab-${id}`;
+  const viewPanelId = `${viewUid}-panel`;
 
   const activeHarnessId = () => props.harness;
   const activeModelId = () => props.value;
@@ -254,93 +257,106 @@ export function ModelPicker(props: ModelPickerProps) {
             aria-label="Model picker view"
             items={PICKER_VIEWS}
             value={activeView()}
+            tabId={viewTabId}
+            panelId={(id) => (id === activeView() ? viewPanelId : undefined)}
             onChange={setPickerView}
           />
         </Show>
       </div>
 
-      <Show
-        when={activeView() === "profiles"}
-        fallback={
-          <ModelPickerBody
-            entries={tabEntries()}
-            alternateAccounts={props.alternateAccounts}
-            activeHarnessId={activeHarnessId()}
-            activeModelId={activeModelId()}
-            showHarnessTabs={showHarnessTabs()}
-            listClass={local.fill}
-            onSelectModel={(nextHarnessId, modelId) => {
-              props.onOpenChange(false);
-              props.onSelectModel(nextHarnessId, modelId);
-            }}
-          />
-        }
+      <div
+        id={hasProfiles() ? viewPanelId : undefined}
+        role={hasProfiles() ? "tabpanel" : undefined}
+        aria-labelledby={hasProfiles() ? viewTabId(activeView()) : undefined}
+        class={local.panel}
       >
-        <PickerList label="Select profile" class={local.fill}>
-          <Keyed each={props.profiles} by={(p) => p.id}>
-            {(p) => {
-              const targetLabel = () =>
-                formatProfileTarget(p(), props.harnesses, {
-                  omitAccount: Boolean(profileAccountTag(p().provider)),
-                  parentHarnessByAccountId: parentHarnessByAccountId(),
-                });
-              return (
-                <PickerOption
-                  class={list.optionTop}
-                  selected={props.matchedProfileId === p().id}
-                  onPick={() => {
-                    props.onOpenChange(false);
-                    props.onSelectProfile(p());
-                  }}
-                >
-                  <div class={rows.rowLeft}>
-                    <ModelIcon
-                      brand={resolveModelBrand(p().model, p().provider, parentHarnessByAccountId())}
-                      label={resolveModelIconLabel(
-                        props.harnesses,
-                        p().provider,
-                        p().model ?? null,
-                      )}
-                      size={16}
-                      class={styles.brandIcon}
-                    />
-                    <div class={list.optionText}>
-                      <div class={styles.profileTop}>
-                        <span
-                          class={styles.profileName}
-                          data-tooltip={p().name}
-                          data-tooltip-overflow="true"
-                        >
-                          {p().name}
-                        </span>
-                        <AccountTag label={profileAccountTag(p().provider)} />
-                        <span
-                          class={styles.profileTarget}
-                          data-tooltip={targetLabel()}
-                          data-tooltip-overflow="true"
-                        >
-                          {targetLabel()}
-                        </span>
-                      </div>
-                      <Show when={formatProfileDetail(p(), props.harnesses)}>
-                        {(detail) => (
-                          <div
-                            class={styles.profileDesc}
-                            data-tooltip={detail()}
+        <Show
+          when={activeView() === "profiles"}
+          fallback={
+            <ModelPickerBody
+              entries={tabEntries()}
+              alternateAccounts={props.alternateAccounts}
+              activeHarnessId={activeHarnessId()}
+              activeModelId={activeModelId()}
+              showHarnessTabs={showHarnessTabs()}
+              listClass={local.fill}
+              onSelectModel={(nextHarnessId, modelId) => {
+                props.onOpenChange(false);
+                props.onSelectModel(nextHarnessId, modelId);
+              }}
+            />
+          }
+        >
+          <PickerList label="Select profile" class={local.fill}>
+            <Keyed each={props.profiles} by={(p) => p.id}>
+              {(p) => {
+                const targetLabel = () =>
+                  formatProfileTarget(p(), props.harnesses, {
+                    omitAccount: Boolean(profileAccountTag(p().provider)),
+                    parentHarnessByAccountId: parentHarnessByAccountId(),
+                  });
+                return (
+                  <PickerOption
+                    class={list.optionTop}
+                    selected={props.matchedProfileId === p().id}
+                    onPick={() => {
+                      props.onOpenChange(false);
+                      props.onSelectProfile(p());
+                    }}
+                  >
+                    <div class={rows.rowLeft}>
+                      <ModelIcon
+                        brand={resolveModelBrand(
+                          p().model,
+                          p().provider,
+                          parentHarnessByAccountId(),
+                        )}
+                        label={resolveModelIconLabel(
+                          props.harnesses,
+                          p().provider,
+                          p().model ?? null,
+                        )}
+                        size={16}
+                        class={styles.brandIcon}
+                      />
+                      <div class={list.optionText}>
+                        <div class={styles.profileTop}>
+                          <span
+                            class={styles.profileName}
+                            data-tooltip={p().name}
                             data-tooltip-overflow="true"
                           >
-                            {detail()}
-                          </div>
-                        )}
-                      </Show>
+                            {p().name}
+                          </span>
+                          <AccountTag label={profileAccountTag(p().provider)} />
+                          <span
+                            class={styles.profileTarget}
+                            data-tooltip={targetLabel()}
+                            data-tooltip-overflow="true"
+                          >
+                            {targetLabel()}
+                          </span>
+                        </div>
+                        <Show when={formatProfileDetail(p(), props.harnesses)}>
+                          {(detail) => (
+                            <div
+                              class={styles.profileDesc}
+                              data-tooltip={detail()}
+                              data-tooltip-overflow="true"
+                            >
+                              {detail()}
+                            </div>
+                          )}
+                        </Show>
+                      </div>
                     </div>
-                  </div>
-                </PickerOption>
-              );
-            }}
-          </Keyed>
-        </PickerList>
-      </Show>
+                  </PickerOption>
+                );
+              }}
+            </Keyed>
+          </PickerList>
+        </Show>
+      </div>
     </Picker>
   );
 }

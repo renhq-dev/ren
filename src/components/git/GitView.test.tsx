@@ -512,4 +512,27 @@ describe("GitView changes pane", () => {
     ].filter((el) => el.tabIndex === 0);
     expect(mobileTabbable).toHaveLength(1);
   });
+
+  it("keeps a single roving tab stop in mobile ChangesRail and pairs desktop GitNav tabs with tabpanel", async () => {
+    mount([fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("src/c.ts")], null, true);
+    await Promise.resolve();
+    const mobileRows = [
+      ...host.querySelectorAll<HTMLButtonElement>('[aria-label="Changed files"] [role="option"]'),
+    ];
+    expect(mobileRows.map((el) => el.tabIndex)).toEqual([0, -1, -1]);
+    mobileRows[0].focus();
+    mobileRows[0].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(mobileRows[1]);
+    expect(mobileRows.map((el) => el.tabIndex)).toEqual([-1, 0, -1]);
+
+    unmount();
+    mount([fixtureFile("src/a.ts")], null, false);
+    const activeTab = host.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')!;
+    const panelId = activeTab.getAttribute("aria-controls")!;
+    const panel = document.getElementById(panelId)!;
+    expect(panel.getAttribute("role")).toBe("tabpanel");
+    expect(panel.getAttribute("aria-labelledby")).toBe(activeTab.id);
+  });
 });

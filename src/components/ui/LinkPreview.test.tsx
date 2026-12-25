@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PREVIEW_FOCUS_SETTLE_MS,
   PREVIEW_HOVER_DELAY_MS,
+  PREVIEW_LEAVE_DELAY_MS,
   SHARED_HOVER_CHANNEL,
 } from "../../lib/interaction/linkPreview";
 import { LinkPreview } from "./LinkPreview";
@@ -100,5 +101,39 @@ describe("LinkPreview", () => {
     scrollEl.dispatchEvent(new Event("scroll", { bubbles: false }));
     vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
     expect(preview()?.dataset.state).toBe("open");
+  });
+
+  it("stays open while hovering the preview bubble, dismisses on Escape, and opens on keyboard focus without hover capability", () => {
+    hoverLink();
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    const bubble = preview()!;
+    expect(bubble.dataset.state).toBe("open");
+
+    linkEl.dispatchEvent(
+      new PointerEvent("pointerout", {
+        bubbles: true,
+        relatedTarget: document.body,
+        pointerType: "mouse",
+      }),
+    );
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS - 20);
+    bubble.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    vi.advanceTimersByTime(1000);
+    expect(bubble.dataset.state).toBe("open");
+
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    document.body.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
+    expect(bubble.dataset.state).toBe("closed");
+
+    stubMatchMedia(() => false);
+    const origMatches = linkEl.matches.bind(linkEl);
+    vi.spyOn(linkEl, "matches").mockImplementation((sel) =>
+      sel === ":focus-visible" ? true : origMatches(sel),
+    );
+    linkEl.focus();
+    linkEl.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
+    expect(bubble.dataset.state).toBe("open");
   });
 });

@@ -69,12 +69,14 @@ describe("suggestionActionForKey & predictionActionForKey", () => {
   const press = (patch: Partial<typeof BASE_ENTER>) =>
     suggestionActionForKey({ ...BASE_ENTER, keyCode: 0, ...patch });
 
-  it("moves with arrows or Ctrl+N and Ctrl+P (including repeats), and accepts with non-repeat Enter or Tab", () => {
+  it("moves with unmodified arrows or Ctrl+N and Ctrl+P (including CapsLock and repeats), and accepts with non-repeat Enter or Tab", () => {
     expect(press({ key: "ArrowDown" })).toBe("next");
     expect(press({ key: "ArrowDown", repeat: true })).toBe("next");
     expect(press({ key: "n", ctrlKey: true, repeat: true })).toBe("next");
+    expect(press({ key: "N", ctrlKey: true, shiftKey: false })).toBe("next");
     expect(press({ key: "ArrowUp", repeat: true })).toBe("previous");
     expect(press({ key: "p", ctrlKey: true, repeat: true })).toBe("previous");
+    expect(press({ key: "P", ctrlKey: true, shiftKey: false })).toBe("previous");
     expect(press({ key: "Enter" })).toBe("accept");
     expect(press({ key: "Tab" })).toBe("accept");
     expect(press({ key: "Enter", repeat: true })).toBeNull();
@@ -82,15 +84,29 @@ describe("suggestionActionForKey & predictionActionForKey", () => {
     expect(predictionActionForKey({ ...BASE_ENTER, key: "Tab", repeat: false }, true)).toBe(
       "accept",
     );
+    expect(predictionActionForKey({ ...BASE_ENTER, key: "Escape", repeat: false }, true)).toBe(
+      "dismiss",
+    );
     expect(predictionActionForKey({ ...BASE_ENTER, key: "Tab", repeat: true }, true)).toBeNull();
+    expect(predictionActionForKey({ ...BASE_ENTER, key: "Escape", repeat: true }, true)).toBeNull();
+    expect(predictionActionForKey({ ...BASE_ENTER, key: "Tab", shiftKey: true }, true)).toBeNull();
+    expect(
+      predictionActionForKey({ ...BASE_ENTER, key: "Escape", shiftKey: true }, true),
+    ).toBeNull();
   });
 
-  it("leaves typing, modified Enter or Tab, and IME composition alone", () => {
+  it("leaves typing, modified arrows/Ctrl+N/P/Enter/Tab, and IME composition alone", () => {
     expect(press({ key: "n" })).toBeNull();
     expect(press({ key: "Escape" })).toBeNull();
     for (const modifier of ["shiftKey", "metaKey", "ctrlKey", "altKey"]) {
+      expect(press({ key: "ArrowDown", [modifier]: true })).toBeNull();
+      expect(press({ key: "ArrowUp", [modifier]: true })).toBeNull();
       expect(press({ key: "Enter", [modifier]: true })).toBeNull();
       expect(press({ key: "Tab", [modifier]: true })).toBeNull();
+    }
+    for (const modifier of ["shiftKey", "metaKey", "altKey"]) {
+      expect(press({ key: "n", ctrlKey: true, [modifier]: true })).toBeNull();
+      expect(press({ key: "p", ctrlKey: true, [modifier]: true })).toBeNull();
     }
     expect(press({ key: "ArrowDown", isComposing: true })).toBeNull();
     expect(press({ key: "Enter", keyCode: 229 })).toBeNull();

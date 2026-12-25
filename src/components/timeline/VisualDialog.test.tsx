@@ -4,7 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { stubMatchMedia } from "../../test/domStubs";
 import type { VisualDialogTarget } from "../../lib/visuals/visualInteract";
 import { contentHostId } from "../../lib/daemon/hostRef";
+import { setVisualDialogHandler } from "../../lib/visuals/visualInteract";
+import { visualDocs } from "../../lib/visuals/visualStore";
 import { VisualDialog } from "./VisualDialog";
+import { VisualFrame } from "./VisualFrame";
 
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
@@ -104,4 +107,40 @@ it("keeps an interactive iframe inert and untabbable until verified handshake, a
     expect(iframe.tabIndex).toBe(-1);
     expect(iframe.inert).toBe(true);
   });
+});
+
+it("keeps StaticVisual as a non-button figure with a distinct Open visual button", () => {
+  const onOpen = vi.fn();
+  const clearHandler = setVisualDialogHandler(onOpen);
+  const content = document.createElement("div");
+  content.textContent = "Chart";
+  const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({
+    path: "/v/chart.html",
+    raw: "<div>Chart</div>",
+    interactive: false,
+    visual: {
+      css: "",
+      content,
+    },
+  } as never);
+  try {
+    dispose = render(() => <VisualFrame title="Latency chart" path="/v/chart.html" />, host);
+    const figure = host.querySelector<HTMLElement>('[role="figure"]')!;
+    expect(figure).not.toBeNull();
+    expect(figure.getAttribute("tabindex")).toBeNull();
+    expect(figure.getAttribute("role")).toBe("figure");
+    const openBtn = figure.querySelector<HTMLButtonElement>(
+      'button[aria-label="Open visual Latency chart"]',
+    )!;
+    expect(openBtn).not.toBeNull();
+    expect(openBtn.getAttribute("data-tooltip")).toBe("Open visual");
+    openBtn.click();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    const target = onOpen.mock.calls[0][0] as VisualDialogTarget;
+    expect(target.path).toBe("/v/chart.html");
+    expect(target.returnFocus?.()).toBe(openBtn);
+  } finally {
+    clearHandler();
+    peekSpy.mockRestore();
+  }
 });

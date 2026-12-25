@@ -878,6 +878,10 @@
   }
 }
 
+.srOnly {
+  composes: srOnly from "../../styles/layout.module.css";
+}
+
 .error {
   margin-bottom: var(--space-2);
 }

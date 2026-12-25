@@ -40,7 +40,11 @@ import { isMacDesktop, openLocalPath } from "../../lib/links";
 import { stripImageRetryParam } from "../../lib/media/imageLoad";
 import { followThreadLink, threadLinkId } from "../../lib/threads/threadLinks";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
-import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  MENU_ITEMS,
+} from "../../lib/interaction/rovingFocus";
 import { placeMenu } from "../../lib/interaction/placement";
 import { BaseButton } from "./BaseButton";
 import rows from "./MenuRows.module.css";
@@ -250,6 +254,7 @@ export function ContextMenuHost() {
             ref={(el) => {
               focusFirst(el);
               attachMenuGlide(el);
+              attachRovingTabIndex(el, { items: MENU_ITEMS });
             }}
             class={rows.scroll}
           >

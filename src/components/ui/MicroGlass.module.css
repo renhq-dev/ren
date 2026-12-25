@@ -50,6 +50,7 @@
   }
 
   .shell[data-state="open"] {
+    pointer-events: auto;
     transform: none;
     transition: transform var(--dur-press) var(--ease-out);
   }

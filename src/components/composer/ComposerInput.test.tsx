@@ -153,6 +153,45 @@ describe("ComposerInput prediction accept button", () => {
     expect(view.ghost()).not.toBeNull();
     expect(view.onSubmit).not.toHaveBeenCalled();
   });
+
+  it("announces the active prediction via aria-describedby, dismisses on Escape so Tab traverses normally, and never intercepts Shift+Tab", () => {
+    const view = mount();
+    const descId = view.textarea.getAttribute("aria-describedby");
+    expect(descId).toBeTruthy();
+    expect(document.getElementById(descId!)?.textContent).toBe(
+      `Suggested reply: ${PREDICTION}. Press Tab to accept, Escape to dismiss.`,
+    );
+
+    const shiftTab = new KeyboardEvent("keydown", {
+      key: "Tab",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    view.textarea.dispatchEvent(shiftTab);
+    expect(shiftTab.defaultPrevented).toBe(false);
+    expect(view.text()).toBe("");
+    expect(view.ghost()).not.toBeNull();
+
+    const esc = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    view.textarea.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
+    expect(view.ghost()).toBeNull();
+    expect(view.textarea.getAttribute("aria-describedby")).toBeNull();
+
+    const tab = new KeyboardEvent("keydown", {
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    view.textarea.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+    expect(view.text()).toBe("");
+  });
 });
 
 describe("ComposerInput mention list", () => {
@@ -474,6 +513,50 @@ describe("ComposerInput mention dismissal", () => {
     await vi.waitFor(() => expect(open()).toBe(true));
     press("Enter");
     expect([view.text(), view.onSubmit.mock.calls.length]).toEqual(["@Alpha ", 1]);
+  });
+
+  it("hides acceptance hints, leaves arrows alone, and prevents literal Enter submit on zero matches", async () => {
+    const thread = {
+      id: "aaaa1111-0000-4000-8000-000000000001",
+      title: "Alpha",
+      provider: "codex",
+      status: "idle",
+      workspaceId: "ws-1",
+      cwd: "/ren",
+    } as unknown as RenAgent;
+    const view = mount(
+      [],
+      "",
+      [thread],
+      [{ id: "ws-1", name: "ren", projectDisplayName: "ren" } as RenWorkspace],
+    );
+    view.textarea.focus();
+    view.textarea.value = "@zzz";
+    view.textarea.setSelectionRange(4, 4);
+    view.textarea.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText" }),
+    );
+    await vi.waitFor(() =>
+      expect(document.querySelector('[role="listbox"]')?.textContent).toContain("No matching"),
+    );
+    expect(document.querySelector('[role="listbox"]')?.textContent).not.toContain("↑↓ ↵");
+
+    const arrow = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    view.textarea.dispatchEvent(arrow);
+    expect(arrow.defaultPrevented).toBe(false);
+
+    const enter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    view.textarea.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(view.onSubmit).not.toHaveBeenCalled();
   });
 });
 

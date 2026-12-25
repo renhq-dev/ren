@@ -1,4 +1,9 @@
 import { For, onMount, Show } from "solid-js";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  TOOLBAR_ITEMS,
+} from "../../lib/interaction/rovingFocus";
 import { readClipboardText } from "../../lib/platform/clipboard";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import type { KeybarState } from "../../lib/terminals/terminalKeybar";
@@ -31,6 +36,12 @@ const TRAILING_KEYS: typeof LEADING_KEYS = [
 
 export function TerminalKeybar(props: TerminalKeybarProps) {
   let openedHere = false;
+  const moveInToolbar = createRovingFocus({
+    items: TOOLBAR_ITEMS,
+    axis: "horizontal",
+    typeahead: false,
+    reveal: true,
+  });
 
   const openPaste = () => {
     openedHere = true;
@@ -63,10 +74,12 @@ export function TerminalKeybar(props: TerminalKeybarProps) {
         <div
           ref={(el) => {
             attachScrollFade(el, { axis: "x", size: SCROLL_FADE_SM });
+            attachRovingTabIndex(el, { items: TOOLBAR_ITEMS });
           }}
           class={styles.keybar}
           role="toolbar"
           aria-label="Terminal keys"
+          onKeyDown={moveInToolbar}
           onMouseDown={(e) => e.preventDefault()}
         >
           {keys(LEADING_KEYS)}

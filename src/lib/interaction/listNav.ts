@@ -7,6 +7,13 @@ export const VERTICAL_LIST_KEYS: Readonly<Record<string, ListMove>> = {
   End: "last",
 };
 
+export const HORIZONTAL_LIST_KEYS: Readonly<Record<string, ListMove>> = {
+  ArrowRight: "next",
+  ArrowLeft: "previous",
+  Home: "first",
+  End: "last",
+};
+
 export function allEnabled(count: number): boolean[] {
   return Array.from({ length: count }, () => true);
 }

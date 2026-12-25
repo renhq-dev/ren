@@ -1,4 +1,4 @@
-import { onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createUniqueId, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { firstFocusable, tabbableIn } from "../../lib/interaction/overlay";
 import { haptic } from "../../lib/platform/platform";
 import { Button } from "./Button";
@@ -61,6 +61,7 @@ export function DialogFooter(props: DialogFooterProps) {
       >
         {(confirm) => {
           const previous = document.activeElement as HTMLElement | null;
+          const promptId = createUniqueId();
           let barEl: HTMLDivElement | undefined;
           onCleanup(() => {
             const active = document.activeElement;
@@ -78,8 +79,15 @@ export function DialogFooter(props: DialogFooterProps) {
             });
           });
           return (
-            <div ref={(el) => (barEl = el)} class={styles.confirm}>
-              <span class={styles.prompt}>{confirm().prompt}</span>
+            <div
+              ref={(el) => (barEl = el)}
+              class={styles.confirm}
+              role="group"
+              aria-labelledby={promptId}
+            >
+              <span id={promptId} class={styles.prompt}>
+                {confirm().prompt}
+              </span>
               <div class={styles.end}>
                 <Button
                   ref={(el) => requestAnimationFrame(() => el.focus({ preventScroll: true }))}

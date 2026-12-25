@@ -30,6 +30,7 @@ import {
   type GitCommit,
 } from "../../lib/git/gitHistory";
 import { Keyed } from "../../lib/keyed";
+import { attachRovingTabIndex, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { formatFullTimestamp, formatRelativeTime } from "../../lib/timeline/turns";
@@ -401,8 +402,9 @@ export function CommitsRail(props: CommitsPaneProps) {
     () => (props.isMobile ? null : (props.state.commit()?.sha ?? null)),
   );
 
-  const fallbackSha = createMemo(() => {
-    if (props.state.commit()) return null;
+  const tabbableSha = createMemo(() => {
+    const active = !props.isMobile ? props.state.commit()?.sha : null;
+    if (active) return active;
     const { own, base } = props.state.groups();
     return (own[0] ?? base[0])?.sha ?? null;
   });
@@ -413,7 +415,7 @@ export function CommitsRail(props: CommitsPaneProps) {
       <RailRow
         itemKey={entry().sha}
         selected={selected()}
-        tabbable={props.isMobile || selected() || entry().sha === fallbackSha()}
+        tabbable={entry().sha === tabbableSha()}
         drill={props.isMobile}
         tooltip={entry().subject}
         tooltipOverflow
@@ -459,6 +461,7 @@ export function CommitsRail(props: CommitsPaneProps) {
           props.state.commitsReturn.ref(el);
           attachScrollFade(el);
           attachHoverGlide(el, { rows: `.${styles.row}` });
+          attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
         }}
         class={styles.list}
         role="listbox"
@@ -578,7 +581,7 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
       deletions={file().deletions}
       tag={commitFileTag(file())}
       selected={false}
-      tabbable={isMobile() || file().path === rovingKey()}
+      tabbable={file().path === rovingKey()}
       drill={isMobile()}
       onSelect={() => props.state.pickFile(file().path)}
     />
@@ -598,6 +601,7 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
         when={isTree()}
         fallback={
           <div
+            ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })}
             class={styles.listItems}
             role="listbox"
             tabIndex={-1}

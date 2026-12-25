@@ -1,5 +1,5 @@
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
-import { createMemo, createSignal, Show, untrack, type JSX } from "solid-js";
+import { createMemo, createSignal, createUniqueId, Show, untrack, type JSX } from "solid-js";
 import {
   getAccountHarnessSpec,
   groupCatalogByParent,
@@ -21,14 +21,20 @@ import {
   type ModelOption,
 } from "../../lib/harnesses/models";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
-import { LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  LISTBOX_OPTIONS,
+} from "../../lib/interaction/rovingFocus";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { CollapseToggle } from "./CollapseToggle";
 import { Disclosure } from "./Disclosure";
 import { HarnessIcon } from "./HarnessIcon";
 import { attachMenuGlide } from "./menuGlide";
 import rows from "./MenuRows.module.css";
 import { ModelIcon } from "./ModelIcon";
-import { PickerList, PickerOption, PickerOptionText } from "./PickerList";
+import { PickerOption, PickerOptionText } from "./PickerList";
+import pickerList from "./PickerList.module.css";
 import styles from "./ModelPickerBody.module.css";
 import { SearchField } from "./SearchField";
 import { Tabs, type TabItem } from "./Tabs";
@@ -60,8 +66,10 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   );
   const [showLegacy, setShowLegacy] = createSignal(false);
   const [query, setQuery] = createSignal("");
+  const pickerUid = createUniqueId();
 
   let listEl: HTMLDivElement | undefined;
+  let specialWrapEl: HTMLDivElement | undefined;
 
   const parentHarnessByAccountId = createMemo(() =>
     props.alternateAccounts ? buildParentHarnessByAccountId(props.alternateAccounts) : undefined,
@@ -160,6 +168,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   const handleAccountTabChange = (nextHarnessId: string) => {
     setViewedHarness(nextHarnessId);
     setShowLegacy(false);
+    setQuery("");
   };
 
   const browsedModels = createMemo<readonly ModelOption[]>(
@@ -189,22 +198,85 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     return !searching() || matchesSpecialOption(special.label, special.detail, query());
   });
 
+  const visibleListOptions = () =>
+    [...(listEl?.querySelectorAll<HTMLElement>(LISTBOX_OPTIONS) ?? [])].filter(
+      (el) => !el.closest("[hidden], [inert]"),
+    );
+
+  const focusOption = (el: HTMLElement | undefined) => {
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: "nearest" });
+  };
+
   const onSearchKeyDown = (e: KeyboardEvent) => {
     if (isImeKeyEvent(e) || e.defaultPrevented) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const options = [...(listEl?.querySelectorAll<HTMLElement>(LISTBOX_OPTIONS) ?? [])];
+    if (e.key === "Escape" && query().length > 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      setQuery("");
+      return;
+    }
+    if (
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !e.shiftKey &&
+      (e.key === "ArrowDown" || e.key === "ArrowUp")
+    ) {
+      const options = visibleListOptions();
       const target = e.key === "ArrowDown" ? options[0] : options.at(-1);
       if (!target) return;
       e.preventDefault();
-      target.focus({ preventScroll: true });
-      target.scrollIntoView?.({ block: "nearest" });
+      focusOption(target);
       return;
     }
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !e.repeat) {
       e.preventDefault();
-      const first = listEl?.querySelector<HTMLElement>(LISTBOX_OPTIONS);
+      const first = visibleListOptions()[0];
       if (first) first.click();
     }
+  };
+
+  const moveInModels = createRovingFocus({ items: LISTBOX_OPTIONS, reveal: true });
+
+  const onSpecialKeyDown = (e: KeyboardEvent) => {
+    if (isImeKeyEvent(e) || e.defaultPrevented) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "End") return;
+    const options = visibleListOptions();
+    const target = e.key === "ArrowDown" ? options[0] : options.at(-1);
+    if (!target) return;
+    e.preventDefault();
+    focusOption(target);
+  };
+
+  const onListKeyDown = (e: KeyboardEvent) => {
+    if (
+      !isImeKeyEvent(e) &&
+      !e.defaultPrevented &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !e.shiftKey &&
+      specialWrapEl
+    ) {
+      const specialBtn = specialWrapEl.querySelector<HTMLElement>(LISTBOX_OPTIONS);
+      if (specialBtn) {
+        const options = visibleListOptions();
+        const active = document.activeElement as HTMLElement | null;
+        if (
+          (e.key === "ArrowUp" && active === options[0]) ||
+          (e.key === "ArrowDown" && active === options.at(-1)) ||
+          e.key === "Home"
+        ) {
+          e.preventDefault();
+          focusOption(specialBtn);
+          return;
+        }
+      }
+    }
+    moveInModels(e);
   };
 
   const modelKey = (model: ModelOption) => `${browsedHarness() ?? ""}/${model.id}`;
@@ -262,18 +334,25 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
 
   const hasTabsAboveList = () => props.showHarnessTabs || accountTabs().length > 1;
   const legacyOpen = () => searching() || showLegacy();
-  const hasAnyVisibleRow = () =>
-    inlineSpecialVisible() || filteredPrimary().length > 0 || filteredLegacy().length > 0;
+  const hasPrimaryRows = () => inlineSpecialVisible() || filteredPrimary().length > 0;
+  const hasAnyVisibleRow = () => hasPrimaryRows() || filteredLegacy().length > 0;
+  const tabId = (id: string) => `${pickerUid}-tab-${id}`;
+  const panelId = `${pickerUid}-panel`;
 
   return (
     <div class={styles.body}>
       <Show when={props.showHarnessTabs && props.specialOption}>
         {(special) => (
           <div
-            ref={attachMenuGlide}
+            ref={(el) => {
+              specialWrapEl = el;
+              attachMenuGlide(el);
+              attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
+            }}
             class={styles.specialWrap}
             role="listbox"
             aria-label={special().label}
+            onKeyDown={onSpecialKeyDown}
           >
             {renderSpecialRow(special(), true)}
           </div>
@@ -289,73 +368,97 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
           aria-label="Select harness"
           items={harnessTabs()}
           value={browsedParent() ?? ""}
+          tabId={tabId}
+          panelId={(id) => (id === browsedParent() ? panelId : undefined)}
           onChange={handleParentTabChange}
         />
       </Show>
 
-      <Show when={accountTabs().length > 1}>
-        <Tabs
-          variant="rail"
-          stretch
-          scrollable
-          class={styles.accountTabs}
-          aria-label="Select account"
-          items={accountTabs()}
-          value={browsedHarness() ?? ""}
-          onChange={handleAccountTabChange}
-        />
-      </Show>
-
-      <Show when={showSearch()}>
-        <div class={`${styles.search} ${hasTabsAboveList() ? "" : styles.searchTop}`}>
-          <SearchField
-            variant="inline"
-            query={query()}
-            onQuery={setQuery}
-            placeholder="Search models"
-            aria-label="Search models"
-            onKeyDown={onSearchKeyDown}
-          />
-        </div>
-      </Show>
-
-      <PickerList
-        ref={(el) => {
-          listEl = el;
-        }}
-        class={`${styles.list} ${!hasTabsAboveList() && !showSearch() ? styles.listTop : ""} ${props.listClass ?? ""}`}
-        label={props.listLabel ?? "Select model"}
+      <div
+        id={props.showHarnessTabs ? panelId : undefined}
+        role={props.showHarnessTabs ? "tabpanel" : undefined}
+        aria-labelledby={
+          props.showHarnessTabs && browsedParent() ? tabId(browsedParent()!) : undefined
+        }
+        class={styles.panel}
       >
-        <Show when={inlineSpecialVisible() && props.specialOption}>
-          {(special) => renderSpecialRow(special(), false)}
+        <Show when={accountTabs().length > 1}>
+          <Tabs
+            variant="rail"
+            stretch
+            scrollable
+            class={styles.accountTabs}
+            aria-label="Select account"
+            items={accountTabs()}
+            value={browsedHarness() ?? ""}
+            onChange={handleAccountTabChange}
+          />
         </Show>
 
-        <Keyed each={filteredPrimary()} by={modelKey}>
-          {renderOption}
-        </Keyed>
-
-        <Show when={filteredLegacy().length > 0}>
-          <CollapseToggle
-            open={legacyOpen()}
-            onToggle={() => {
-              if (!searching()) setShowLegacy((v) => !v);
-            }}
-          >
-            Earlier models ({filteredLegacy().length})
-          </CollapseToggle>
-          <Disclosure open={legacyOpen()}>
-            <Keyed each={filteredLegacy()} by={modelKey}>
-              {renderOption}
-            </Keyed>
-          </Disclosure>
-        </Show>
-
-        <Show when={!hasAnyVisibleRow()}>
-          <div class={styles.empty}>
-            {searching() ? "No matching models" : "No models available"}
+        <Show when={showSearch()}>
+          <div class={`${styles.search} ${hasTabsAboveList() ? "" : styles.searchTop}`}>
+            <SearchField
+              variant="inline"
+              query={query()}
+              onQuery={setQuery}
+              placeholder="Search models"
+              aria-label="Search models"
+              onKeyDown={onSearchKeyDown}
+            />
           </div>
         </Show>
-      </PickerList>
+
+        <div
+          ref={(el) => {
+            listEl = el;
+            attachScrollFade(el);
+            attachMenuGlide(el);
+            attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
+          }}
+          class={`${pickerList.scroll} ${styles.list} ${!hasTabsAboveList() && !showSearch() ? styles.listTop : ""} ${props.listClass ?? ""}`}
+          onKeyDown={onListKeyDown}
+        >
+          <Show when={hasPrimaryRows()}>
+            <div
+              role="listbox"
+              aria-label={props.listLabel ?? "Select model"}
+              class={styles.optionGroup}
+            >
+              <Show when={inlineSpecialVisible() && props.specialOption}>
+                {(special) => renderSpecialRow(special(), false)}
+              </Show>
+
+              <Keyed each={filteredPrimary()} by={modelKey}>
+                {renderOption}
+              </Keyed>
+            </div>
+          </Show>
+
+          <Show when={filteredLegacy().length > 0}>
+            <CollapseToggle
+              open={legacyOpen()}
+              onToggle={() => {
+                if (!searching()) setShowLegacy((v) => !v);
+              }}
+            >
+              Earlier models ({filteredLegacy().length})
+            </CollapseToggle>
+            <Disclosure open={legacyOpen()}>
+              <div role="listbox" aria-label="Earlier models" class={styles.optionGroup}>
+                <Keyed each={filteredLegacy()} by={modelKey}>
+                  {renderOption}
+                </Keyed>
+              </div>
+            </Disclosure>
+          </Show>
+
+          <Show when={!hasAnyVisibleRow()}>
+            <div class={styles.empty} role="status">
+              {searching() ? "No matching models" : "No models available"}
+            </div>
+          </Show>
+        </div>
+      </div>
     </div>
   );
 }

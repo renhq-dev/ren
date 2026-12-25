@@ -11,6 +11,8 @@ import type {
 import type { TerminalInfo } from "../../lib/terminals/terminalProtocol";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { NameDialogHost } from "../ui/NameDialog";
+import { createKeybarState } from "../../lib/terminals/terminalKeybar";
+import { TerminalKeybar } from "./TerminalKeybar";
 import { TerminalDialog } from "./TerminalDialog";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -1056,5 +1058,85 @@ describe("TerminalDialog phone switcher", () => {
       document.querySelector<HTMLElement>('[role="menu"][aria-label="Terminal actions"]'),
     ).toBeNull();
     expect(document.activeElement).toBe(rowBtn);
+  });
+
+  it("falls back to first rail row when activeId is null, keeps StopButtons out of Tab order with ArrowRight/ArrowLeft roving, and navigates from activeElement", () => {
+    const { dialog, activeId } = openDialog(false, null, { local: three() });
+    const rows = [
+      ...dialog.querySelectorAll<HTMLButtonElement>(
+        '[data-terminal-row] > button[aria-keyshortcuts="F2"]',
+      ),
+    ];
+    const stops = [...dialog.querySelectorAll<HTMLButtonElement>("[data-terminal-row] [data-arm]")];
+    expect(rows.map((el) => el.tabIndex)).toEqual([0, -1, -1]);
+    expect(stops.every((el) => el.tabIndex === -1)).toBe(true);
+
+    rows[1].focus();
+    rows[1].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(activeId()).toBe("t3");
+    expect(document.activeElement).toBe(rows[2]);
+
+    rows[2].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(stops[2]);
+
+    stops[2].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(rows[2]);
+  });
+
+  it("roves TerminalKeybar horizontally with ArrowRight/ArrowLeft/Home/End while preserving PasteField text-editing keys", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const keybarState = createKeybarState();
+    const unmount = render(
+      () => (
+        <TerminalKeybar
+          state={keybarState}
+          disabled={false}
+          onKey={() => {}}
+          onPaste={() => {}}
+          onDone={() => {}}
+        />
+      ),
+      host,
+    );
+    await Promise.resolve();
+    const toolbar = host.querySelector<HTMLElement>('[role="toolbar"]')!;
+    const buttons = [...toolbar.querySelectorAll<HTMLButtonElement>("button")];
+    expect(buttons.filter((b) => b.tabIndex === 0)).toHaveLength(1);
+    expect(buttons[0].tabIndex).toBe(0);
+
+    buttons[0].focus();
+    buttons[0].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(buttons[1]);
+    expect(buttons.map((b) => b.tabIndex)).toEqual(buttons.map((_, i) => (i === 1 ? 0 : -1)));
+
+    buttons[1].dispatchEvent(
+      new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(buttons.at(-1));
+
+    buttons.at(-1)!.click();
+    const pasteArea = host.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Text to paste"]',
+    )!;
+    expect(pasteArea).not.toBeNull();
+    pasteArea.focus();
+    const arrowLeft = new KeyboardEvent("keydown", {
+      key: "ArrowLeft",
+      bubbles: true,
+      cancelable: true,
+    });
+    pasteArea.dispatchEvent(arrowLeft);
+    expect(arrowLeft.defaultPrevented).toBe(false);
+    unmount();
+    host.remove();
   });
 });

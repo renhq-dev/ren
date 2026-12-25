@@ -319,21 +319,16 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     (!option.isCurrent() && pendingKey() !== option.key) ||
     (pendingKey() !== null && pendingKey() !== option.key);
 
-  const showThreads = () => visibleThreads().length > 0 || hasFooter(threads);
-  const showWorktrees = () => visibleWorktrees().length > 0 || hasFooter(worktrees);
+  const hasFooter = (list: typeof threads | typeof worktrees) =>
+    isEmpty() ? list.canLoadMore() && !isSearching() : list.canLoadMore() || list.error() !== null;
 
   const nav: SwitcherHistoryNav = {
     activeOptionId: () => {
       const option = props.tab === null ? undefined : activeOption();
       return option ? props.optionId(option.key) : undefined;
     },
-    listIds: () => {
-      if (tab() === "sessions") return isEmpty() ? [] : [props.listIds[0]];
-      return [
-        ...(showThreads() ? [props.listIds[0]] : []),
-        ...(showWorktrees() ? [props.listIds[1]] : []),
-      ];
-    },
+    listId: () => (props.tab !== null && options().length > 0 ? props.listId : undefined),
+    hasOptions: () => options().length > 0,
     move: (delta) => {
       if (frozen()) return;
       const next = moveActiveOption(options(), activeOption(), delta, isLive);
@@ -365,10 +360,10 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     for (const list of lists()) if (list.error()) list.retry();
   };
 
-  const hasFooter = (list: typeof threads | typeof worktrees) =>
-    isEmpty() ? list.canLoadMore() && !isSearching() : list.canLoadMore() || list.error() !== null;
-
-  const renderFooter = (list: typeof threads | typeof worktrees | typeof sessions) => (
+  const renderFooter = (
+    list: typeof threads | typeof worktrees | typeof sessions,
+    loadMoreLabel = "Load more",
+  ) => (
     <Switch>
       <Match when={list.error()}>
         {(message) => (
@@ -388,7 +383,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
           onClick={() => list.loadMore()}
         >
           <BusyLabel busy={list.loading() === "more"} label="Loading more">
-            Load more
+            {loadMoreLabel}
           </BusyLabel>
         </Button>
       </Match>
@@ -481,14 +476,12 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     );
   };
 
-  const renderGroup = (
-    id: string,
+  const renderSection = (
     label: string,
     heading: string | null,
     rows: Accessor<HistoryOption[]>,
-    list: typeof threads | typeof worktrees | typeof sessions,
   ) => (
-    <section class={styles.historyGroup}>
+    <div role="group" aria-label={label} class={styles.historyGroup}>
       <Show when={heading}>
         {(text) => (
           <SectionHeader class={styles.groupLabel} aria-hidden="true">
@@ -496,14 +489,13 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
           </SectionHeader>
         )}
       </Show>
-      <div id={id} role="listbox" aria-label={label}>
-        <Keyed each={rows()} by={(option) => option.key}>
-          {(option) => renderOption(option)}
-        </Keyed>
-      </div>
-      {renderFooter(list)}
-    </section>
+      <Keyed each={rows()} by={(option) => option.key}>
+        {(option) => renderOption(option)}
+      </Keyed>
+    </div>
   );
+
+  const bothCanLoadMore = () => threads.canLoadMore() && worktrees.canLoadMore();
 
   return (
     <div class={styles.history}>
@@ -526,28 +518,35 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
               )}
             </Show>
             <Show when={!isEmpty()}>
-              {renderGroup(props.listIds[0], "Recent sessions", null, sessionOptions, sessions)}
+              <div id={props.listId} role="listbox" aria-label="Recent sessions">
+                <Keyed each={sessionOptions()} by={(option) => option.key}>
+                  {renderOption}
+                </Keyed>
+              </div>
+              {renderFooter(sessions)}
             </Show>
           </>
         }
       >
-        <Show when={showThreads()}>
-          {renderGroup(
-            props.listIds[0],
-            "Archived threads",
-            visibleThreads().length > 0 && visibleWorktrees().length > 0 ? "Threads" : null,
-            threadOptions,
-            threads,
-          )}
+        <Show when={!isEmpty()}>
+          <div id={props.listId} role="listbox" aria-label="Archived results">
+            <Show when={visibleThreads().length > 0}>
+              {renderSection(
+                "Archived threads",
+                visibleWorktrees().length > 0 ? "Threads" : null,
+                threadOptions,
+              )}
+            </Show>
+            <Show when={visibleWorktrees().length > 0}>
+              {renderSection("Archived worktrees", "Worktrees", worktreeOptions)}
+            </Show>
+          </div>
         </Show>
-        <Show when={showWorktrees()}>
-          {renderGroup(
-            props.listIds[1],
-            "Archived worktrees",
-            visibleWorktrees().length > 0 ? "Worktrees" : null,
-            worktreeOptions,
-            worktrees,
-          )}
+        <Show when={hasFooter(threads)}>
+          {renderFooter(threads, bothCanLoadMore() ? "Load more threads" : "Load more")}
+        </Show>
+        <Show when={hasFooter(worktrees)}>
+          {renderFooter(worktrees, bothCanLoadMore() ? "Load more worktrees" : "Load more")}
         </Show>
       </Show>
       <Show when={isEmpty()}>

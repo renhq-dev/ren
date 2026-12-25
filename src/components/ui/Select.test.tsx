@@ -125,7 +125,9 @@ describe("Select keyboard", () => {
       ),
       document.body,
     );
-    const trigger = document.body.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    const trigger = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-haspopup="listbox"]',
+    )!;
     const press = (key: string) =>
       trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     trigger.focus();
@@ -135,6 +137,35 @@ describe("Select keyboard", () => {
     );
     press("Enter");
     expect(onChange).toHaveBeenCalledWith("Europe/Rome", zones[4]);
+  });
+
+  it("exposes a single combobox on the search input when searchable and announces empty state with role=status", () => {
+    dispose = render(
+      () => (
+        <Select aria-label="Model" searchable value="opus" options={OPTIONS} onChange={() => {}} />
+      ),
+      document.body,
+    );
+    const trigger = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-haspopup="listbox"]',
+    )!;
+    expect(trigger.getAttribute("role")).toBeNull();
+    expect(trigger.getAttribute("aria-activedescendant")).toBeNull();
+
+    trigger.click();
+    const comboboxes = [...document.querySelectorAll('[role="combobox"]')];
+    expect(comboboxes).toHaveLength(1);
+    const search = comboboxes[0] as HTMLInputElement;
+    expect(search.tagName).toBe("INPUT");
+    expect(search.getAttribute("aria-expanded")).toBe("true");
+    expect(search.getAttribute("aria-controls")).toBeTruthy();
+
+    search.value = "nonexistent";
+    search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(search.getAttribute("aria-expanded")).toBe("false");
+    expect(search.getAttribute("aria-controls")).toBeNull();
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(document.querySelector('[role="status"]')?.textContent).toBe("No matches");
   });
 
   it("opens with zero-motion from keyboard activation, instantOpen on pointer clicks, and turns DisclosureChevron", () => {
@@ -216,7 +247,9 @@ describe("Select keyboard", () => {
         ),
         document.body,
       );
-      const trigger = document.body.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+      const trigger = document.body.querySelector<HTMLButtonElement>(
+        'button[aria-haspopup="listbox"]',
+      )!;
       trigger.focus();
       trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
       await new Promise((r) => requestAnimationFrame(() => r(undefined)));

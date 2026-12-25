@@ -367,7 +367,8 @@ export function TooltipHost() {
     };
 
     const leave = (target: HTMLElement | null, to: EventTarget | null) => {
-      if (!target || (to instanceof Node && target.contains(to))) return;
+      const tipEl = untrack(panel);
+      if (!target || (to instanceof Node && (target.contains(to) || tipEl?.contains(to)))) return;
       intent.leave(target);
     };
 
@@ -375,6 +376,11 @@ export function TooltipHost() {
       "pointerover",
       (e) => {
         if (e.pointerType === "touch" || scrolling) return;
+        const tipEl = untrack(panel);
+        if (tipEl && e.target instanceof Node && tipEl.contains(e.target)) {
+          intent.enterSurface();
+          return;
+        }
         if (isLinkPreviewTrigger(e.target)) {
           const shown = intent.shown();
           if (shown) intent.leave(shown);
@@ -399,6 +405,13 @@ export function TooltipHost() {
       "pointerout",
       (e) => {
         if (e.pointerType === "touch") return;
+        const tipEl = untrack(panel);
+        if (tipEl && e.target instanceof Node && tipEl.contains(e.target)) {
+          const to = e.relatedTarget;
+          if (to instanceof Node && (tipEl.contains(to) || intent.shown()?.contains(to))) return;
+          intent.leaveSurface();
+          return;
+        }
         const from =
           e.target instanceof Element ? e.target.closest<HTMLElement>("[data-tooltip]") : null;
         if (from) leave(from, e.relatedTarget);

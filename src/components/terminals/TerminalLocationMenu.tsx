@@ -2,6 +2,11 @@ import Server from "lucide-solid/icons/server";
 import { createMemo, createUniqueId, onCleanup, onMount, Show, type Accessor } from "solid-js";
 import type { HostOption } from "../../lib/daemon/hostOptions";
 import { Keyed } from "../../lib/keyed";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  MENU_ITEMS,
+} from "../../lib/interaction/rovingFocus";
 import { LOCATION_KIND_LABELS } from "../../lib/locations/location";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type {
@@ -34,6 +39,7 @@ interface TerminalLocationMenuProps {
 export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
   let listEl: HTMLDivElement | undefined;
   let hostsEl: HTMLDivElement | undefined;
+  const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const currentId = createUniqueId();
   const worktreesId = createUniqueId();
   const hasWorktrees = createMemo(() => props.sections.worktrees.length > 0);
@@ -114,10 +120,12 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
             listEl = el;
             attachScrollFade(el);
             attachMenuGlide(el);
+            attachRovingTabIndex(el, { items: MENU_ITEMS });
           }}
           class={rows.scroll}
           role="menu"
           aria-label={TERMINAL_LOCATION_MENU_TITLE}
+          onKeyDown={moveInMenu}
         >
           <Show when={props.sections.current}>
             {(current) => (

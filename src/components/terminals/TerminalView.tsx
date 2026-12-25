@@ -25,7 +25,11 @@ import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { createDelayedPending } from "../../lib/pending";
 import { placeClippedMenu, placeLocationMenu } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
-import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  MENU_ITEMS,
+} from "../../lib/interaction/rovingFocus";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { TerminalLocation } from "../../lib/terminals/terminalLocations";
 import type { TerminalInfo } from "../../lib/terminals/terminalProtocol";
@@ -205,6 +209,7 @@ interface TerminalListItemProps {
   terminal: TerminalInfo;
   hostLabel?: string | null;
   selected: boolean;
+  tabbable: boolean;
   armed: boolean;
   stopping: boolean;
   connected: boolean;
@@ -253,7 +258,7 @@ function TerminalListItem(props: TerminalListItemProps) {
         data-focus-key={`terminal:${props.terminal.id}`}
         aria-current={props.selected ? "true" : undefined}
         aria-keyshortcuts="F2"
-        tabIndex={inMenu() || !props.selected ? -1 : 0}
+        tabIndex={inMenu() || !props.tabbable ? -1 : 0}
         class={styles.railRowMain}
         data-tooltip={inMenu() ? undefined : tip().title}
         data-tooltip-detail={inMenu() ? undefined : tip().detail}
@@ -283,7 +288,7 @@ function TerminalListItem(props: TerminalListItemProps) {
       <Show when={showClose()}>
         <StopButton
           role={inMenu() ? "menuitem" : undefined}
-          tabIndex={inMenu() ? -1 : undefined}
+          tabIndex={-1}
           class={`${styles.railClose} ${props.armed || props.stopping ? styles.railCloseArmed : ""}`}
           data-arm={props.terminal.id}
           disabled={props.stopping || !props.connected}
@@ -358,7 +363,6 @@ const SWITCHER_FIRST: readonly string[] = [
 export default function TerminalView(props: TerminalViewProps) {
   const store = untrack(() => props.store);
   const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
-  const moveInPicker = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const signInSession = createMemo<TerminalSignInSession | null>(
     (shown) => (store.isOpen() ? (props.signInSession ?? null) : shown),
     null,
@@ -487,6 +491,13 @@ export default function TerminalView(props: TerminalViewProps) {
     />
   );
 
+  const tabbableTerminalId = createMemo(() => {
+    const list = tabs();
+    const active = store.activeId();
+    if (active && list.some((t) => t.id === active)) return active;
+    return list[0]?.id ?? null;
+  });
+
   const renderItem = (variant: "rail" | "switcher", t: () => TerminalInfo) => {
     const inMenu = variant === "switcher";
     return (
@@ -495,6 +506,7 @@ export default function TerminalView(props: TerminalViewProps) {
         terminal={t()}
         hostLabel={store.hostLabelFor(t().id)}
         selected={t().id === store.activeId()}
+        tabbable={t().id === tabbableTerminalId()}
         armed={actions.rowStopConfirm.isArmed(t().id)}
         stopping={store.isStopping(t().id)}
         connected={store.connected()}
@@ -864,6 +876,7 @@ export default function TerminalView(props: TerminalViewProps) {
                 );
                 onCleanup(() => cancelAnimationFrame(frame));
                 attachMenuGlide(el);
+                attachRovingTabIndex(el, { items: MENU_ITEMS });
               }}
               class={rows.scroll}
             >
@@ -942,6 +955,7 @@ export default function TerminalView(props: TerminalViewProps) {
                 rows: `.${styles.railRowWrap}`,
                 isSelected: (row) => row.dataset.active === "true",
               });
+              attachRovingTabIndex(el, { items: MENU_ITEMS });
             }}
             class={rows.scroll}
             role="presentation"
@@ -959,7 +973,6 @@ export default function TerminalView(props: TerminalViewProps) {
         place={placeLocationMenu}
         instantOpen
         onClose={() => actions.setPicker(null)}
-        onKeyDown={moveInPicker}
         class={styles.locationMenu}
         role="dialog"
         aria-label={TERMINAL_LOCATION_MENU_TITLE}

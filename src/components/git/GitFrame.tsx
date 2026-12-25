@@ -1,4 +1,4 @@
-import { children, Show, type JSX } from "solid-js";
+import { children, createUniqueId, Show, type JSX } from "solid-js";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import type { GitViewItem, GitViewKey } from "../../lib/git/locationDiff";
@@ -12,6 +12,8 @@ const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Ho
 function GitNav(props: {
   items: readonly GitViewItem[];
   value: GitViewKey;
+  tabId: (key: GitViewKey) => string;
+  panelId: string;
   onSelect: (key: GitViewKey) => void;
 }) {
   let navEl: HTMLDivElement | undefined;
@@ -52,6 +54,8 @@ function GitNav(props: {
             <button
               type="button"
               role="tab"
+              id={props.tabId(item().id)}
+              aria-controls={active() ? props.panelId : undefined}
               class={split.railRow}
               classList={{ [split.railRowActive]: active() }}
               aria-selected={active()}
@@ -91,6 +95,9 @@ interface GitFrameProps {
 }
 
 export function GitFrame(props: GitFrameProps) {
+  const uid = createUniqueId();
+  const tabId = (key: GitViewKey) => `${uid}-tab-${key}`;
+  const panelId = `${uid}-panel`;
   const rail = children(() => props.rail);
   const stage = children(() => props.stage);
   const bindStage = (el: HTMLElement) => props.stageRef(el);
@@ -120,11 +127,24 @@ export function GitFrame(props: GitFrameProps) {
       </div>
       <div class={split.split}>
         <div class={split.rail}>
-          <GitNav items={props.items} value={props.value} onSelect={(key) => props.onSelect(key)} />
+          <GitNav
+            items={props.items}
+            value={props.value}
+            tabId={tabId}
+            panelId={panelId}
+            onSelect={(key) => props.onSelect(key)}
+          />
           {rail()}
         </div>
         <div class={`${split.pane} ${styles.stageClip}`}>
-          <div ref={(el) => bindStage(el)} class={styles.stageInner} data-git-pane="">
+          <div
+            ref={(el) => bindStage(el)}
+            id={panelId}
+            role="tabpanel"
+            aria-labelledby={tabId(props.value)}
+            class={styles.stageInner}
+            data-git-pane=""
+          >
             {stage()}
           </div>
         </div>

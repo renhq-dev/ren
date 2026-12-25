@@ -88,9 +88,11 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
         <>
           <div class={list.headingRow}>
             <span class={list.heading}>{props.heading}</span>
-            <ShortcutHint variant="plain" aria-hidden="true">
-              ↑↓ ↵
-            </ShortcutHint>
+            <Show when={shown().items.length > 0}>
+              <ShortcutHint variant="plain" aria-hidden="true">
+                ↑↓ ↵
+              </ShortcutHint>
+            </Show>
           </div>
           <div
             ref={(el) => {

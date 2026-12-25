@@ -27,7 +27,11 @@ import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MAX_THREAD_TITLE_LENGTH, normalizeThreadTitle } from "../../lib/threads/threads";
 import { createDelayedPending } from "../../lib/pending";
-import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  MENU_ITEMS,
+} from "../../lib/interaction/rovingFocus";
 import { FolderMenuRows, requestNewFolder } from "../ui/FolderMenuRows";
 import { useArmAnnouncement } from "../ui/ArmedButton";
 import { ShortcutHint } from "../ui/Kbd";
@@ -97,6 +101,7 @@ export function ThreadActions(props: ThreadActionsProps) {
   let moveToEl: HTMLButtonElement | undefined;
   let mainEl: HTMLDivElement | undefined;
   let foldersBackEl: HTMLButtonElement | undefined;
+  let foldersMenuEl: HTMLDivElement | undefined;
   let bodyEl: HTMLDivElement | undefined;
   bindTrailSlide({
     host: () => bodyEl,
@@ -257,6 +262,21 @@ export function ThreadActions(props: ThreadActionsProps) {
                 type="button"
                 class={rows.back}
                 onClick={stepBack}
+                onKeyDown={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    const target =
+                      foldersMenuEl?.querySelector<HTMLElement>(
+                        '[role="menuitemradio"][aria-checked="true"]:not(:disabled)',
+                      ) ?? foldersMenuEl?.querySelector<HTMLElement>(MENU_ITEMS);
+                    target?.focus({ preventScroll: true });
+                    target?.scrollIntoView?.({ block: "nearest" });
+                  } else if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    stepBack();
+                  }
+                }}
                 aria-label="Back to thread menu"
               >
                 <ChevronLeft size={15} strokeWidth={1.85} />
@@ -265,13 +285,22 @@ export function ThreadActions(props: ThreadActionsProps) {
             </div>
             <div
               ref={(el) => {
+                foldersMenuEl = el;
                 attachScrollFade(el);
                 attachMenuGlide(el);
+                attachRovingTabIndex(el, { items: MENU_ITEMS });
               }}
               class={rows.scroll}
               role="menu"
               aria-label="Move to"
-              onKeyDown={moveInMenu}
+              onKeyDown={(e) => {
+                if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  stepBack();
+                  return;
+                }
+                moveInMenu(e);
+              }}
             >
               <FolderMenuRows
                 folders={props.sidebarState.folders}
@@ -290,6 +319,7 @@ export function ThreadActions(props: ThreadActionsProps) {
               mainEl = el;
               attachMenuGlide(el);
               attachScrollFade(el);
+              attachRovingTabIndex(el, { items: MENU_ITEMS });
             }}
             class={rows.scroll}
             role="menu"
@@ -405,6 +435,12 @@ export function ThreadActions(props: ThreadActionsProps) {
                 type="button"
                 class={rows.row}
                 onClick={() => switchView("folders", () => foldersBackEl)}
+                onKeyDown={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+                  if (e.key !== "ArrowRight") return;
+                  e.preventDefault();
+                  switchView("folders", () => foldersBackEl);
+                }}
               >
                 <span class={rows.rowLeft}>
                   <FolderInput size={15} strokeWidth={1.85} class={rows.rowIcon} />

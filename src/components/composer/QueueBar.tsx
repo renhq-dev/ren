@@ -53,7 +53,11 @@ import {
 import { createDelayedPending } from "../../lib/pending";
 import { placeMenu } from "../../lib/interaction/placement";
 import { createQueueDeckMotion } from "../../lib/composer/queueDeckMotion";
-import { createRovingFocus, MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import {
+  attachRovingTabIndex,
+  createRovingFocus,
+  MENU_ITEMS,
+} from "../../lib/interaction/rovingFocus";
 import { diffQueueItems, resolveQueueDeck, type QueueItemExit } from "../../lib/composer/queueRows";
 import { imageZoomLabel } from "../../lib/media/lightboxGallery";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
@@ -962,6 +966,7 @@ export function QueueBar(props: QueueBarProps) {
               ref={(el) => {
                 rowMenuEl = el;
                 attachMenuGlide(el);
+                attachRovingTabIndex(el, { items: MENU_ITEMS });
               }}
               class={rows.scroll}
             >

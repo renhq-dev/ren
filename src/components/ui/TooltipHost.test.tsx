@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
-import { SHARED_HOVER_CHANNEL } from "../../lib/interaction/linkPreview";
+import { PREVIEW_LEAVE_DELAY_MS, SHARED_HOVER_CHANNEL } from "../../lib/interaction/linkPreview";
 import { dismissActiveTooltips, TOOLTIP_EXIT_MS } from "../../lib/interaction/tooltip";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import { Button } from "./Button";
@@ -163,9 +163,35 @@ describe("TooltipHost", () => {
     expect(positioner()?.hasAttribute("data-glide")).toBe(false);
 
     pointer("pointerout", b, document.body);
-    vi.advanceTimersByTime(TOOLTIP_EXIT_MS - 1);
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS - 1);
     expect(tip()?.dataset.state).toBe("closed");
     vi.advanceTimersByTime(1);
+    expect(tip()).toBeNull();
+  });
+
+  it("stays open when the pointer crosses onto the tooltip bubble, closes after leaving it, and still dismisses on first Escape", () => {
+    const a = trigger("Long tooltip description", 400);
+    openCold(a);
+    const bubble = tip()!;
+    expect(bubble.tabIndex).toBe(-1);
+
+    pointer("pointerout", a, document.body);
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS - 20);
+    pointer("pointerover", bubble, document.body);
+    vi.advanceTimersByTime(1000);
+    expect(tip()?.dataset.state).toBe("open");
+
+    expect(pressEscape().defaultPrevented).toBe(true);
+    expect(tip()).toBeNull();
+
+    openCold(a);
+    const reopened = tip()!;
+    pointer("pointerout", a, reopened);
+    pointer("pointerover", reopened, a);
+    vi.advanceTimersByTime(500);
+    expect(tip()?.dataset.state).toBe("open");
+    pointer("pointerout", reopened, document.body);
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + TOOLTIP_EXIT_MS);
     expect(tip()).toBeNull();
   });
 

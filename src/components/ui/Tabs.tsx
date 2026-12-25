@@ -47,6 +47,8 @@ interface TabsProps<T extends string> {
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  tabId?: (id: T) => string | undefined;
+  panelId?: (id: T) => string | undefined;
   onChange: (id: T) => void;
 }
 
@@ -229,6 +231,8 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
                 });
               }}
               role={role() === "radiogroup" ? "radio" : "tab"}
+              id={role() === "tablist" ? props.tabId?.(item().id) : undefined}
+              aria-controls={role() === "tablist" ? props.panelId?.(item().id) : undefined}
               aria-selected={role() === "tablist" ? active() : undefined}
               aria-checked={role() === "radiogroup" ? active() : undefined}
               aria-label={item().ariaLabel}

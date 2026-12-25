@@ -10,6 +10,7 @@ import {
   visualPathOpens,
   type SanitizedVisual,
 } from "../../lib/visuals/visualShadow";
+import { Button } from "../ui/Button";
 import { VisualShadow } from "./VisualShadow";
 import styles from "./VisualFrame.module.css";
 
@@ -33,6 +34,9 @@ interface StaticVisualProps {
 function StaticVisual(props: StaticVisualProps) {
   let cardEl: HTMLDivElement | undefined;
   let hostEl: HTMLDivElement | undefined;
+  let openBtnEl: HTMLButtonElement | undefined;
+  const openLabel = () =>
+    props.title && props.title !== "Visual" ? `Open visual ${props.title}` : "Open visual";
 
   return (
     <div
@@ -40,9 +44,10 @@ function StaticVisual(props: StaticVisualProps) {
         cardEl = el;
         props.frameRef(el);
         const unbind = bindVisualInspect(el, {
-          opensFrom: (path) => visualPathOpens(path, el),
+          opensFrom: (path) =>
+            !openBtnEl?.contains(path[0] as Node | null) && visualPathOpens(path, el),
           hasSelection: () => shadowSelectionActive(hostEl),
-          onOpen: () => props.onOpen(el),
+          onOpen: () => props.onOpen(openBtnEl ?? el),
         });
         onCleanup(unbind);
       }}
@@ -50,16 +55,8 @@ function StaticVisual(props: StaticVisualProps) {
       data-arrive={props.arrive ? "materialize" : undefined}
       onAnimationEnd={(e) => props.onSettle?.(e)}
       onAnimationCancel={(e) => props.onSettle?.(e)}
-      tabIndex={0}
       role="figure"
       aria-label={props.title}
-      onKeyDown={(e) => {
-        if (e.target !== cardEl || e.defaultPrevented || e.isComposing || e.repeat) return;
-        if (e.metaKey || e.ctrlKey || e.altKey) return;
-        if (e.key !== "Enter" && e.key !== " ") return;
-        e.preventDefault();
-        props.onOpen(cardEl);
-      }}
     >
       <VisualShadow
         class={styles.shadowHost}
@@ -68,6 +65,20 @@ function StaticVisual(props: StaticVisualProps) {
           hostEl = el;
         }}
       />
+      <Button
+        ref={(el) => {
+          openBtnEl = el;
+        }}
+        icon
+        size="xs"
+        variant="secondary"
+        class={styles.openVisual}
+        aria-label={openLabel()}
+        data-tooltip="Open visual"
+        onClick={() => props.onOpen(openBtnEl ?? cardEl!)}
+      >
+        <Maximize2 size={14} strokeWidth={1.85} />
+      </Button>
     </div>
   );
 }

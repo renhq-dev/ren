@@ -14,7 +14,7 @@ import {
   type ToggleOption,
 } from "../../lib/harnesses/options";
 import { Keyed } from "../../lib/keyed";
-import { CHECKED_CHOICE_FIRST, MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
+import { MENU_ITEM_FIRST, SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import {
   ACTION_PENDING_DELAY_MS,
   createDelayedPending,
@@ -26,6 +26,7 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { Button } from "../ui/Button";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import rows from "../ui/MenuRows.module.css";
+import { PickerList, PickerOption, PickerOptionText } from "../ui/PickerList";
 import list from "../ui/PickerList.module.css";
 import { DelayedSpinner } from "../ui/States";
 import { StatusDot } from "../ui/StatusDot";
@@ -239,10 +240,11 @@ function SelectButton(props: {
   onOpenChange: (open: boolean) => void;
   onPick: (value: string) => void;
 }) {
+  const value = () => resolveOptionValue(props.option, props.values, props.defaults);
   const choice = () => activeChoiceLabel(props.option, props.values, props.defaults);
   const current = () => {
-    const value = resolveOptionValue(props.option, props.values, props.defaults);
-    return props.option.choices.find((c) => c.value === value)?.label ?? "Default";
+    const resolved = value();
+    return props.option.choices.find((c) => c.value === resolved)?.label ?? "Default";
   };
   const label = () => choice() ?? (hasOptionIcon(props.option) ? null : props.option.label);
   return (
@@ -261,7 +263,7 @@ function SelectButton(props: {
       aria-label={`${props.option.label}: ${current()}`}
       data-tooltip={props.option.label}
       data-tooltip-detail={current()}
-      initialFocus={CHECKED_CHOICE_FIRST}
+      initialFocus={SELECTED_OPTION_FIRST}
       instantOpen
       popoverClass={`${picker.popover} ${styles.singlePopover}`}
       popoverRole="dialog"
@@ -273,23 +275,23 @@ function SelectButton(props: {
         </>
       }
     >
-      <div
-        ref={(el) => {
-          attachScrollFade(el);
-          attachHoverGlide(el, { rows: "label:not(:has(:disabled))" });
-        }}
-        class={`${list.scroll} ${styles.singleScroll}`}
-      >
-        <SelectRow
-          option={props.option}
-          value={resolveOptionValue(props.option, props.values, props.defaults)}
-          active={Boolean(choice())}
-          onPick={(value) => {
-            props.onOpenChange(false);
-            props.onPick(value as string);
-          }}
-        />
-      </div>
+      <div class={list.heading}>{props.option.label}</div>
+      <PickerList label={props.option.label}>
+        <Keyed each={props.option.choices} by={(entry) => entry.value}>
+          {(entry) => (
+            <PickerOption
+              class={entry().description ? list.optionTop : undefined}
+              selected={entry().value === value()}
+              onPick={() => {
+                props.onOpenChange(false);
+                if (entry().value !== value()) props.onPick(entry().value);
+              }}
+            >
+              <PickerOptionText label={entry().label} description={entry().description} />
+            </PickerOption>
+          )}
+        </Keyed>
+      </PickerList>
     </ComposerPopover>
   );
 }

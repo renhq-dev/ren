@@ -242,13 +242,13 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
           triggerEl = el;
         }}
         id={props.id}
-        role="combobox"
+        role={props.searchable ? undefined : "combobox"}
         class={`${form.input} ${styles.trigger} ${props.class ?? ""}`}
         aria-disabled={props.disabled || undefined}
         aria-haspopup="listbox"
         aria-expanded={open()}
-        aria-controls={open() ? listId : undefined}
-        aria-activedescendant={activeId()}
+        aria-controls={open() && visible().length > 0 ? listId : undefined}
+        aria-activedescendant={props.searchable ? undefined : activeId()}
         aria-invalid={props.invalid ? "true" : undefined}
         aria-label={props["aria-label"]}
         aria-describedby={props["aria-describedby"]}
@@ -306,8 +306,8 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                   placeholder={props.searchLabel ?? "Search"}
                   aria-label={props.searchLabel ?? "Search"}
                   role="combobox"
-                  aria-expanded="true"
-                  aria-controls={listId}
+                  aria-expanded={visible().length > 0 ? "true" : "false"}
+                  aria-controls={visible().length > 0 ? listId : undefined}
                   aria-autocomplete="list"
                   aria-activedescendant={activeId()}
                   inputRef={(el) => {
@@ -325,27 +325,31 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                 />
               </div>
             </Show>
-            <div
-              ref={(el) => {
-                listEl = el;
-                fadeHandle = attachScrollFade(el);
-                attachMenuGlide(el, {
-                  rows: `.${rows.row}:not([aria-disabled="true"])`,
-                  cursor: '[data-active="true"]',
-                });
-                requestAnimationFrame(() => {
-                  if (active() >= 0) reveal(active(), true);
-                });
-              }}
-              id={listId}
-              class={`${rows.scroll} ${styles.list}`}
-              role="listbox"
-              aria-label={props.menuLabel ?? props["aria-label"]}
-              onMouseDown={(e) => e.preventDefault()}
+            <Show
+              when={visible().length > 0}
+              fallback={
+                <div class={styles.empty} role="status">
+                  {props.emptyLabel ?? "No matches"}
+                </div>
+              }
             >
-              <Show
-                when={visible().length > 0}
-                fallback={<div class={styles.empty}>{props.emptyLabel ?? "No matches"}</div>}
+              <div
+                ref={(el) => {
+                  listEl = el;
+                  fadeHandle = attachScrollFade(el);
+                  attachMenuGlide(el, {
+                    rows: `.${rows.row}:not([aria-disabled="true"])`,
+                    cursor: '[data-active="true"]',
+                  });
+                  requestAnimationFrame(() => {
+                    if (active() >= 0) reveal(active(), true);
+                  });
+                }}
+                id={listId}
+                class={`${rows.scroll} ${styles.list}`}
+                role="listbox"
+                aria-label={props.menuLabel ?? props["aria-label"]}
+                onMouseDown={(e) => e.preventDefault()}
               >
                 <Keyed each={sections()} by={selectSectionKey}>
                   {(section) => {
@@ -407,8 +411,8 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                     );
                   }}
                 </Keyed>
-              </Show>
-            </div>
+              </div>
+            </Show>
           </div>
         )}
       </Popover>
