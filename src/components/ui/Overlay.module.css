@@ -195,6 +195,7 @@
   .panel {
     --dialog-tone: var(--bg-raised);
     --edge-fade-surface: var(--dialog-tone);
+    --surface-muted-ink: var(--text-muted-raised);
     --promote-dur: 240ms;
     --promote-ease: cubic-bezier(0.22, 1, 0.36, 1);
     position: relative;
@@ -211,10 +212,12 @@
 
   .toneCanvas {
     --dialog-tone: var(--bg-canvas);
+    --surface-muted-ink: var(--text-muted);
   }
 
   .toneSurface {
     --dialog-tone: var(--bg-surface);
+    --surface-muted-ink: var(--text-muted);
   }
 
   .panel:not(.panelLayered)::after {

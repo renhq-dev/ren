@@ -15,6 +15,7 @@
     --text-secondary: var(--on-glass-text-secondary);
     --text-muted: var(--on-glass-text-muted);
     --text-muted-raised: var(--on-glass-text-muted-raised);
+    --surface-muted-ink: var(--on-glass-text-muted);
     --text-placeholder: var(--on-glass-text-placeholder);
     --row-edge: var(--shadow-row-edge);
   }

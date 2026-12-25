@@ -346,7 +346,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </span>
                 <ShortcutHint
                   variant="caps"
-                  keys={shortcutKeysFor("Peek a thread")}
+                  keys={shortcutKeysFor("peekThread")}
                   aria-hidden="true"
                 />
               </button>
@@ -370,7 +370,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </span>
                 <ShortcutHint
                   variant="caps"
-                  keys={shortcutKeysFor("Find in thread")}
+                  keys={shortcutKeysFor("findInThread")}
                   aria-hidden="true"
                 />
               </button>
@@ -559,7 +559,7 @@ export function ThreadActions(props: ThreadActionsProps) {
               <Show when={!props.isCreating && !confirmArchive()}>
                 <ShortcutHint
                   variant="caps"
-                  keys={shortcutKeysFor("Archive current thread")}
+                  keys={shortcutKeysFor("archiveThread")}
                   aria-hidden="true"
                 />
               </Show>

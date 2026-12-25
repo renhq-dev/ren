@@ -1,6 +1,23 @@
+export type SingleShortcutAction =
+  | "quickSwitcher"
+  | "newThread"
+  | "archiveThread"
+  | "toggleLeftSidebar"
+  | "toggleRightSidebar"
+  | "toggleSettings"
+  | "toggleTerminals"
+  | "nextAttention"
+  | "focusComposer"
+  | "stopTurn"
+  | "toggleDictation"
+  | "findInThread";
+
+export type ShortcutId = SingleShortcutAction | "peekThread";
+
 type ShortcutPart = readonly string[] | "or" | "/";
 
-interface ShortcutRow {
+export interface ShortcutRow {
+  id?: ShortcutId;
   action: string;
   subtitle?: string;
   keys: readonly ShortcutPart[];
@@ -64,24 +81,23 @@ export function formatShortcutLabel(
   return mac ? first.caps.join("") : first.caps.join("+");
 }
 
-export function shortcutLabelFor(action: string, mac = isMac()): string {
-  const row = SHORTCUT_GROUPS.flatMap((group) => group.rows).find(
-    (entry) => entry.action === action,
-  );
-  return row ? formatShortcutLabel(row, mac) : "";
+export function shortcutDescriptorFor(id: ShortcutId): ShortcutRow {
+  return SHORTCUT_BY_ID[id];
 }
 
-export function shortcutKeysFor(action: string, mac = isMac()): string[] {
-  const row = SHORTCUT_GROUPS.flatMap((group) => group.rows).find(
-    (entry) => entry.action === action,
+export function shortcutLabelFor(id: ShortcutId, mac = isMac()): string {
+  return formatShortcutLabel(SHORTCUT_BY_ID[id], mac);
+}
+
+export function shortcutKeysFor(id: ShortcutId, mac = isMac()): string[] {
+  const first = formatShortcut(SHORTCUT_BY_ID[id], mac).find(
+    (part): part is { caps: string[] } => "caps" in part,
   );
-  if (!row) return [];
-  const first = formatShortcut(row, mac).find((part): part is { caps: string[] } => "caps" in part);
   return first ? first.caps : [];
 }
 
 export function messageSearchHint(mac = isMac()): string {
-  const keys = shortcutLabelFor("Find in thread", mac);
+  const keys = shortcutLabelFor("findInThread", mac);
   return keys ? `Press ${keys} in a thread to search its messages.` : "";
 }
 
@@ -104,21 +120,28 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   {
     label: "Global & layout",
     rows: [
-      { action: "Quick switcher", keys: [["mod", "K"]] },
+      { id: "quickSwitcher", action: "Quick switcher", keys: [["mod", "K"]] },
       {
+        id: "newThread",
         action: "New thread",
         keys: [["mod", "shift", "O"]],
         macKeys: [["mod", "N"], "or", ["mod", "shift", "O"]],
       },
-      { action: "Archive current thread", keys: [["mod", "shift", "E"]] },
-      { action: "Toggle left sidebar", subtitle: "Or the drawer on mobile", keys: [["mod", "B"]] },
-      { action: "Toggle right sidebar", keys: [["alt", "mod", "B"]] },
+      { id: "archiveThread", action: "Archive current thread", keys: [["mod", "shift", "E"]] },
       {
+        id: "toggleLeftSidebar",
+        action: "Toggle left sidebar",
+        subtitle: "Or the drawer on mobile",
+        keys: [["mod", "B"]],
+      },
+      { id: "toggleRightSidebar", action: "Toggle right sidebar", keys: [["alt", "mod", "B"]] },
+      {
+        id: "toggleSettings",
         action: "Open or close Settings",
         subtitle: "Asks before discarding edits",
         keys: [["mod", ","]],
       },
-      { action: "Toggle terminals", keys: [["ctrl", "`"]] },
+      { id: "toggleTerminals", action: "Toggle terminals", keys: [["ctrl", "`"]] },
       {
         action: "Close the drawer or an empty draft",
         subtitle: "When nothing else takes it",
@@ -135,6 +158,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
         keys: [["alt", "↑"], "/", ["alt", "↓"]],
       },
       {
+        id: "nextAttention",
         action: "Next finished or needs input",
         subtitle: "Across every folder, outside text fields",
         keys: [["alt", "shift", "U"]],
@@ -146,6 +170,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
         macKeys: [["mod", "["], "/", ["mod", "]"]],
       },
       {
+        id: "peekThread",
         action: "Peek a thread",
         subtitle: "Click a sidebar row that isn't open",
         keys: [["alt", "Click"]],
@@ -168,8 +193,13 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   {
     label: "Composer, dictation & prompts",
     rows: [
-      { action: "Focus composer", subtitle: "From anywhere in the thread", keys: [["mod", "/"]] },
-      { action: "Stop the running turn", keys: [["mod", "."]] },
+      {
+        id: "focusComposer",
+        action: "Focus composer",
+        subtitle: "From anywhere in the thread",
+        keys: [["mod", "/"]],
+      },
+      { id: "stopTurn", action: "Stop the running turn", keys: [["mod", "."]] },
       {
         action: "Send or queue",
         subtitle: "Hardware keyboard, composer focused",
@@ -185,7 +215,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
         subtitle: "Enter alone does this on a touch keyboard",
         keys: [["shift", "enter"]],
       },
-      { action: "Start or finish dictation", keys: [["alt", "Space"]] },
+      { id: "toggleDictation", action: "Start or finish dictation", keys: [["alt", "Space"]] },
       { action: "Discard dictation", keys: [ESC] },
       {
         action: "Recall a previous or later prompt",
@@ -217,7 +247,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   {
     label: "Timeline & search",
     rows: [
-      { action: "Find in thread", keys: [["mod", "F"]] },
+      { id: "findInThread", action: "Find in thread", keys: [["mod", "F"]] },
       {
         action: "Next or previous match",
         subtitle: "Search field focused",
@@ -281,3 +311,9 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     ],
   },
 ];
+
+export const SHORTCUT_BY_ID: Readonly<Record<ShortcutId, ShortcutRow>> = Object.fromEntries(
+  SHORTCUT_GROUPS.flatMap((group) => group.rows)
+    .filter((entry): entry is ShortcutRow & { id: ShortcutId } => entry.id !== undefined)
+    .map((entry) => [entry.id, entry]),
+) as Record<ShortcutId, ShortcutRow>;

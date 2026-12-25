@@ -6,7 +6,7 @@
   --md-subheading-below: var(--space-1);
   --md-heading-pair: var(--space-3);
   --md-rule: var(--space-6);
-  --md-item: var(--space-2);
+  --md-item: var(--space-3);
   --md-item-block: var(--space-2);
   --md-item-after-blocks: var(--space-4);
   --md-quote-block: var(--space-2);
@@ -557,6 +557,7 @@
   border-collapse: collapse;
   font-size: var(--text-sm);
   letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
 }
 
 .prose :global(.ren-table-wrap) {
@@ -591,9 +592,22 @@
   text-align: left;
 }
 
+.prose :is(th, td)[align="right"] {
+  text-align: right;
+}
+
+.prose :is(th, td)[align="center"] {
+  text-align: center;
+}
+
 .prose th {
   color: var(--text-secondary);
-  font-weight: 600;
+  font-weight: 500;
+  vertical-align: bottom;
+}
+
+.prose td {
+  vertical-align: baseline;
 }
 
 .proseCompact h1 {

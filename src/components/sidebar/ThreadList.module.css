@@ -70,15 +70,17 @@
 }
 
 .rowWrapIdle {
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
 }
 
 .rowWrapMenuOpen {
+  --surface-muted-ink: var(--text-muted-raised);
   background: var(--bg-hover);
   color: var(--text-primary);
 }
 
 .rowWrapActive {
+  --surface-muted-ink: var(--text-secondary);
   background: var(--bg-active);
   box-shadow: var(--row-edge, none);
   color: var(--text-primary);
@@ -86,6 +88,7 @@
 
 @media (any-hover: hover) {
   .rowWrap:hover {
+    --surface-muted-ink: var(--text-muted-raised);
     color: var(--text-primary);
   }
 
@@ -94,17 +97,20 @@
   }
 
   .rowWrapActive:hover {
+    --surface-muted-ink: var(--text-secondary);
     background: var(--bg-active);
   }
 }
 
 :root[data-window-active="false"] .rowWrapActive {
+  --surface-muted-ink: var(--text-muted-raised);
   background: var(--bg-hover);
   box-shadow: none;
 }
 
 .list:not([data-dragging="true"])
   .rowWrap:has(> .item:active:not(:disabled, [aria-disabled="true"])) {
+  --surface-muted-ink: var(--text-secondary);
   background: var(--bg-active);
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
@@ -112,12 +118,13 @@
 
 .list:not([data-dragging="true"])
   .rowWrapActive:has(> .item:active:not(:disabled, [aria-disabled="true"])) {
+  --surface-muted-ink: var(--text-secondary);
   background: var(--bg-surface-3);
   transition-duration: var(--dur-press-in);
 }
 
 .draftIcon {
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
   flex-shrink: 0;
   margin-inline: 2px;
 }
@@ -127,7 +134,7 @@
 }
 
 :root[data-window-active="false"] .rowWrapActive .draftIcon {
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -143,7 +150,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
 }
 
 .item {
@@ -266,7 +273,7 @@
 
 .rowAction:not(.rowActionArmed) {
   --btn-ghost-hover: var(--bg-control);
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
 }
 
 @media (any-hover: hover) {
@@ -325,7 +332,7 @@
   .folderWrap:hover .rowAction,
   .folderWrap:focus-within .rowAction,
   .folderWrap.rowWrapMenuOpen .rowAction {
-    color: var(--text-muted);
+    color: var(--surface-muted-ink);
   }
 
   .rowWrap .rowAction:not(.rowActionArmed):hover:not(:disabled, [aria-disabled="true"]),
@@ -422,6 +429,7 @@
 
 @media (any-hover: hover) {
   .folderWrap:hover {
+    --surface-muted-ink: var(--text-muted-raised);
     color: var(--text-primary);
   }
 
@@ -432,6 +440,7 @@
 
 .list:not([data-dragging="true"])
   .folderWrap:has(> .folderBtn:active:not(:disabled, [aria-disabled="true"])) {
+  --surface-muted-ink: var(--text-secondary);
   background: var(--bg-active);
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
@@ -466,7 +475,7 @@
 }
 
 .folderChevron {
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
 }
 
 .folderName {

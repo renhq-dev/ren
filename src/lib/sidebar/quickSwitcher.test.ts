@@ -7,7 +7,6 @@ import {
   claimsQuickSwitcherFocus,
   defersQuickSwitcherClose,
   searchQuickSwitcher,
-  splitShortcutKeys,
   type QuickSwitcherItem,
   type QuickSwitcherTerminal,
 } from "./quickSwitcher";
@@ -184,17 +183,12 @@ describe("quickSwitcher", () => {
       const it = find(list, key);
       return it?.kind === "action" ? it.shortcut : null;
     };
-    expect(shortcutOf(macItems, "action:newThread")).toBe("⌘N");
-    expect(shortcutOf(linuxItems, "action:newThread")).toBe("Ctrl+Shift+O");
-    expect(shortcutOf(linuxItems, "action:toggleRightSidebar")).toBe("Ctrl+Alt+B");
-    expect(shortcutOf(linuxItems, "action:openTerminals")).toBe("Ctrl+`");
-    expect(shortcutOf(linuxItems, "action:openSettings")).toBe("Ctrl+,");
-    expect(shortcutOf(linuxItems, "action:focusComposer")).toBe("Ctrl+/");
-    expect(splitShortcutKeys(shortcutOf(linuxItems, "action:newThread")!)).toEqual([
-      "Ctrl",
-      "Shift",
-      "O",
-    ]);
+    expect(shortcutOf(macItems, "action:newThread")).toEqual(["⌘", "N"]);
+    expect(shortcutOf(linuxItems, "action:newThread")).toEqual(["Ctrl", "Shift", "O"]);
+    expect(shortcutOf(linuxItems, "action:toggleRightSidebar")).toEqual(["Ctrl", "Alt", "B"]);
+    expect(shortcutOf(linuxItems, "action:openTerminals")).toEqual(["Ctrl", "`"]);
+    expect(shortcutOf(linuxItems, "action:openSettings")).toEqual(["Ctrl", ","]);
+    expect(shortcutOf(linuxItems, "action:focusComposer")).toEqual(["Ctrl", "/"]);
 
     const disabledComposerItems = buildQuickSwitcherItems({
       sections: buildSidebarSections([], [], DEFAULT_SIDEBAR_STATE),
@@ -225,7 +219,59 @@ describe("quickSwitcher", () => {
     expect(titles(items, "auth").sort()).toEqual(["Auth", "Fix login", "Login review"]);
   });
 
-  it("ranks match tiers, requires all words, breaks ties deterministically, caps empty suggestions, and splits shortcut keys", () => {
+  it("adds compact phone tiebreakers only when visible titles collide, preferring branch, parent, or location", () => {
+    const items = build({
+      agents: [
+        makeThread("t-branch-a", { title: "Review", workspaceId: "wa" }),
+        makeThread("t-branch-b", { title: "Review", workspaceId: "wb" }),
+        makeThread("t-unique", { title: "Unique task", workspaceId: "wa" }),
+        makeThread("t-parent", { title: "Deploy", workspaceId: "wa" }),
+        makeThread("t-sub", {
+          title: "Deploy",
+          workspaceId: "wa",
+          labels: { "ren.parent-agent-id": "t-parent" },
+        }),
+        makeThread("t-alpha", { title: "Release", workspaceId: "w-alpha" }),
+        makeThread("t-beta", { title: "Release", workspaceId: "w-beta" }),
+        makeThread("srv_gpu:t-remote", { title: "Unique task", workspaceId: "wa" }),
+      ],
+      workspaces: [
+        makeLocation("wa", { projectDisplayName: "ren", branch: "feat-auth" }),
+        makeLocation("wb", { projectDisplayName: "ren", branch: "feat-billing" }),
+        makeLocation("w-alpha", { projectDisplayName: "alpha", branch: "main" }),
+        makeLocation("w-beta", { projectDisplayName: "beta", branch: "main" }),
+      ],
+      hostLabelFor: (k) => (k.startsWith("srv_gpu:") ? "GPU Box" : null),
+    });
+
+    const compactOf = (query: string) =>
+      Object.fromEntries(
+        searchQuickSwitcher(items, query)
+          .flatMap((g) => g.items)
+          .filter((i) => i.kind === "thread")
+          .map((i) => [i.threadId, i.compactDetail ?? null]),
+      );
+
+    expect(compactOf("review")).toEqual({
+      "t-branch-a": "feat-auth",
+      "t-branch-b": "feat-billing",
+    });
+    expect(compactOf("unique task")).toEqual({
+      "t-unique": null,
+      "srv_gpu:t-remote": null,
+    });
+    expect(compactOf("deploy")).toEqual({
+      "t-parent": "feat-auth",
+      "t-sub": "Deploy",
+    });
+    expect(compactOf("release")).toEqual({
+      "t-alpha": "alpha",
+      "t-beta": "beta",
+    });
+    expect(compactOf("feat-auth")["t-branch-a"]).toBeNull();
+  });
+
+  it("ranks match tiers, requires all words, breaks ties deterministically, and caps empty suggestions", () => {
     const ranked = build({
       agents: ["Unrendered", "Fix ren build", "Rename files", "Ren", "Raw env"].map((title, i) =>
         makeThread(`t${i}`, { title }),
@@ -255,10 +301,5 @@ describe("quickSwitcher", () => {
 
     const many = build({ agents: Array.from({ length: 12 }, (_, i) => makeThread(`t${i}`)) });
     expect(searchQuickSwitcher(many, "")[0].items).toHaveLength(6);
-
-    expect(splitShortcutKeys("⇧⌘D")).toEqual(["⇧", "⌘", "D"]);
-    expect(splitShortcutKeys("Ctrl++")).toEqual(["Ctrl", "+"]);
-    expect(splitShortcutKeys("⇧Tab")).toEqual(["⇧", "Tab"]);
-    expect(splitShortcutKeys("   ")).toEqual([]);
   });
 });

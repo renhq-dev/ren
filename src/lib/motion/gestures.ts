@@ -17,6 +17,7 @@ import {
 export { prefersReducedMotion };
 
 export const DRAG_HYSTERESIS_PX = 10;
+export const SCROLL_TOP_COOLDOWN_MS = 100;
 
 const DISMISS_VELOCITY_PX_MS = 0.11;
 const DISMISS_RATIO = 0.4;
@@ -97,11 +98,19 @@ function translateAlong(axis: "x" | "y", offset: number): string {
   return axis === "x" ? `translate3d(${px}, 0, 0)` : `translate3d(0, ${px}, 0)`;
 }
 
+interface ScrollerTopState {
+  scrollTop: number;
+  scrollLeft: number;
+  reachedTopAt: number;
+}
+
 function scrollerOwnsDrag(
   target: Element,
   boundary: HTMLElement,
   axis: "x" | "y",
   delta: number,
+  startTimeMs: number,
+  scrollerState: WeakMap<HTMLElement, ScrollerTopState>,
 ): boolean {
   for (let cur: Element | null = target; cur && cur !== boundary; cur = cur.parentElement) {
     if (!(cur instanceof HTMLElement)) continue;
@@ -114,6 +123,12 @@ function scrollerOwnsDrag(
     const overflow = axis === "x" ? style.overflowX : style.overflowY;
     if (!["auto", "scroll", "overlay"].includes(overflow)) continue;
     if (axis === "x" && style.touchAction !== "pan-y") return true;
+    if (axis === "y" && delta > 0) {
+      if (position > 1) return true;
+      const state = scrollerState.get(cur);
+      if (state && startTimeMs - state.reachedTopAt < SCROLL_TOP_COOLDOWN_MS) return true;
+      continue;
+    }
     if (delta > 0 ? position > 1 : position + visible < total - 1) return true;
   }
   return false;
@@ -202,6 +217,7 @@ function bindAxisDrag({
 }: AxisDragSurface): AxisDragControl {
   const tracker = new VelocityTracker();
   const listeners = new AbortController();
+  const scrollerState = new WeakMap<HTMLElement, ScrollerTopState>();
 
   let drag: AxisDrag | null = null;
   let committed = false;
@@ -474,6 +490,20 @@ function bindAxisDrag({
     drag.onCatch?.();
   };
 
+  const onScroll = (e: Event) => {
+    const target = e.target;
+    if (!(target instanceof HTMLElement) || target === hostEl) return;
+    const top = target.scrollTop;
+    const left = target.scrollLeft;
+    const prev = scrollerState.get(target);
+    if (prev && prev.scrollTop === top && prev.scrollLeft !== left) {
+      prev.scrollLeft = left;
+      return;
+    }
+    const reachedTopAt = top <= 1 ? performance.now() : Number.NEGATIVE_INFINITY;
+    scrollerState.set(target, { scrollTop: top, scrollLeft: left, reachedTopAt });
+  };
+
   const onPointerMove = (e: PointerEvent) => {
     if (!drag || e.pointerId !== pointerId) return;
     const dx = e.clientX - startX;
@@ -489,7 +519,14 @@ function bindAxisDrag({
         performance.now() - startTimeMs >
           (drag.maxHoldBeforeCommitMs ?? Number.POSITIVE_INFINITY) ||
         hasActiveSelection() ||
-        scrollerOwnsDrag(startTarget, drag.scrollBoundary, drag.axis, along)
+        scrollerOwnsDrag(
+          startTarget,
+          drag.scrollBoundary,
+          drag.axis,
+          along,
+          startTimeMs,
+          scrollerState,
+        )
       ) {
         drag = null;
         return;
@@ -512,6 +549,7 @@ function bindAxisDrag({
   };
 
   const { signal } = listeners;
+  hostEl.addEventListener("scroll", onScroll, { capture: true, passive: true, signal });
   hostEl.addEventListener("pointerdown", onPointerDown, { signal });
   window.addEventListener("pointermove", onPointerMove, { signal });
   window.addEventListener("pointerup", onPointerEnd, { signal });

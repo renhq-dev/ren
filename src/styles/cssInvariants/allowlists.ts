@@ -97,9 +97,7 @@ export const UNPAIRED_DISABLED_ALLOWLIST = new Set([
   "src/components/timeline/TimelineRow.module.css .threadMessageCard:has(.threadMessageToggle:active:not(:disabled))",
   "src/components/timeline/VisualFrame.module.css .envelope:active:not(:disabled)",
   "src/components/ui/ChoiceRow.module.css .row:hover:not(:has(:disabled)):where(:not([data-hover-glide] *))",
-  "src/components/ui/ChoiceRow.module.css .row:hover:not(:has(:disabled)) .description",
   "src/components/ui/ChoiceRow.module.css .row:active:not(:has(:disabled))",
-  "src/components/ui/ChoiceRow.module.css .row:active:not(:has(:disabled)) .description",
   "src/components/ui/ChoiceRow.module.css .row:has(:disabled)",
   "src/components/ui/InlineLink.module.css .action:disabled",
 ]);

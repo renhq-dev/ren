@@ -1,6 +1,7 @@
 @layer primitives {
   .card {
     --tone-ink: var(--text-secondary);
+    --surface-muted-ink: var(--text-muted-raised);
     width: 100%;
     min-width: 0;
     border: 1px solid var(--border-subtle);
@@ -17,7 +18,7 @@
 
   .card[data-tone="accent"],
   .aside[data-tone="accent"] {
-    --tone-ink: var(--accent);
+    --tone-ink: var(--accent-text);
     --tone-soft: var(--accent-soft);
     --tone-border: var(--accent-border);
   }

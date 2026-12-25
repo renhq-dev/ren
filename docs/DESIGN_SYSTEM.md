@@ -17,8 +17,8 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 
 - **One cool neutral hue:** all neutral surfaces and borders share it. No pure white text and no saturated chrome.
 - **Matching boot colors:** `--bg-shell` and `--bg-canvas` have the same values in `index.html`, `public/manifest.webmanifest`, `src/lib/platform/viewport.ts`, `src-tauri/tauri.conf.json`, `SHELL_BG_RGB` and `chrome_bg_rgb` in `src-tauri/src/lib.rs`, and `LaunchScreen.storyboard`. If one differs, the app flashes at launch.
-- **Neutral first:** routine controls and the resolved `Permissions` picker stay neutral. Each signal has one job:
-  - `--accent`: primary action, links, selection, checks, and live activity.
+- **Neutral first:** routine controls and the resolved `Permissions` picker stay neutral. Each signal has one job, and every semantic hue (`--accent`, `--success`, `--warn`, `--danger`) defines the symmetric slot ladder (`-soft`, `-soft-hover`, `-soft-active`, `-border`, `-tint`):
+  - `--accent`: primary action, links, selection, checks, and live activity. Use `--accent-hover` and `--accent-active` for solid hover/press states (never `filter: brightness(...)`), and `--accent-text` for labels on `--accent-soft*` fills.
   - `--danger`: stop, destructive actions, and errors. Use `--danger-text` for labels.
   - `--warn`: attention, unresolved permissions, and trimmed context.
   - `--success`: copy ticks, working dots, and results the user asked to confirm.
@@ -41,8 +41,9 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 - **Three sizes:** `--text-title`, `--text-base` for prose, and `--text-sm` for chrome. The exceptions are wordmarks, inputs, Markdown headings, inline prose tokens, and `xs` `Pill` tags (such as `AccountTag` and `ApiKeyTag`).
 - **Timeline chrome uses `--text-sm`.** Step headers, standalone and expanded step rows, live turn status, turn metadata, chapter rules, thread message cards, and inline `Callout` notice banners step back to `--text-sm` so primary conversation prose stays prominent at `--text-base`.
 - **Three weights:** `600` for titles, headings, and strong text; `500` for buttons, tabs, active rows, and small titles; `400` for the rest. No `600` on buttons or small chrome.
-- **Four inks:** primary, secondary, muted, and placeholder. Muted text needs `--text-muted-raised` on hover fills and group cards, and `--text-secondary` on control fills, to keep 4.5:1 contrast. Don't put `opacity` on muted or placeholder text.
-- **Tracking and numerals:** `--text-sm` always comes with `--text-sm-tracking`. Monospace has no tracking. Times, counts, and metrics use tabular numerals.
+- **Four inks:** primary, secondary, muted, and placeholder. Keep `--text-muted` quiet on `--bg-canvas` and read `--surface-muted-ink` for contextual muted copy: containers remap it to `--text-muted-raised` on raised, group-card, and hover fills, and `--text-secondary` on control and active fills, so nested labels stay at 4.5:1 automatically. Don't put `opacity` on muted or placeholder text.
+- **Tracking and numerals:** `--text-sm` always comes with `--text-sm-tracking`. Monospace has no tracking. Times, counts, metrics, and Markdown tables use tabular numerals.
+- **Markdown tables:** preserve `marked`'s `align="right"` and `align="center"` cell attributes over the default left alignment, keep `th` at weight `500` with `vertical-align: bottom`, align `td` to `baseline`, and keep table width within `--column-max-w`.
 - **Prose links** are marked by `--accent` alone and underline only on hover. The axe rule `link-in-text-block` is off for this reason.
 - **Thread links:** inline ones show a single `@`. Structured navigation shows the plain title.
 - **Truncation:** shorten the value before the title, and put the full value in the tooltip. Breadcrumbs keep the current page whole.
@@ -77,7 +78,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 - **Edges:** four border rules cover every surface:
   1. **Flat hairlines and recessed containers** use `--border-subtle` (and `--border-card` / `--border-divider` on `.groupCard`, which stays quiet at default contrast). `prefers-contrast: more` steps the neutral border ladder up globally. Sidebar dividers carry the only non-glass glint.
   2. **Controls, seated/code cards, and icon wells** use `--border-default`, rising to `--border-strong` on hover/active; neutral icon wells (`EditorialCard`, `MessagePane`) pair `--icon-well-bg` (falling back to `--bg-control`) with `--border-default`. Resting dashed dropzones share `1px dashed var(--border-strong)` and active drop targets switch to `--accent`.
-  3. **Machined glass and dialog rims** give floating glass an even rim (`--glass-rim-*` + `--glass-bevel`), and every dialog and phone sheet shares the smoked rim and bevel over opaque `--window-edge` with a pointer glint on desktop and iPad dialogs.
+  3. **Machined glass and dialog rims** give floating glass an even rim (`--glass-rim-*` + `--glass-bevel`), and every dialog and phone sheet shares the smoked rim and bevel over opaque `--window-edge` with a pointer glint on desktop and iPad dialogs. `prefers-contrast: more` steps `--glass-rim-micro`, `--glass-rim-pill`, `--glass-rim-smoked`, and `--on-glass-border-*` up to crisp high-contrast edges even while transparency remains on, while preserving opaque resets when reduced transparency is also enabled.
   4. **Media, semantic, and focus edges** give media translucent `outline` or `::after` rings (`--media-ring`, `--media-ring-hover`) because inset shadows don't show over an image, use `--accent-border`, `--accent-border-strong`, `--warn-border`, and `--danger-border` for semantic borders, and use `2px solid var(--ring)` for control/card/container focus rings (inheriting `src/styles/reset.css` unless inset) with `1.5px solid var(--ring)` strictly for inline prose links.
 - **Callers never paint the dialog shell.** They pick a body with `tone` and a size with `--dialog-w`, `--dialog-h`, and `--sheet-h`. `--dialog-w` applies only to centered dialogs, because sheets always span the phone.
 - **On glass or vibrancy,** compose `.onGlass` or `.onVibrancy` for fills and inks. Don't paint opaque fills there.

@@ -1,4 +1,5 @@
 .card {
+  --surface-muted-ink: var(--text-muted-raised);
   display: flex;
   flex-direction: column;
   flex-shrink: 1;

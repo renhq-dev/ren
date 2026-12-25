@@ -9,6 +9,7 @@ import {
   parseTranslate,
   releaseCompletes,
   rubberband,
+  SCROLL_TOP_COOLDOWN_MS,
   SHEET_OVERSHOOT_LIMIT_PX,
   snapBackDurationMs,
   visibleExtent,
@@ -37,6 +38,10 @@ class FakeElement extends PhasedTarget {
   offsetWidth = 300;
   clientWidth = 300;
   scrollWidth = 300;
+  clientHeight = 400;
+  scrollHeight = 400;
+  scrollTop = 0;
+  scrollLeft = 0;
   captureFails = false;
   rect = { left: 0, right: 0, top: 0, bottom: 0 };
   animate(keyframes: Keyframe[], options: KeyframeAnimationOptions) {
@@ -370,5 +375,48 @@ describe("gestures", () => {
     fire(row, "pointerdown", 240, 200, { pointerType: "touch" });
     fire(row, "pointermove", 100, 200, { pointerType: "touch" });
     expect(aside.dataset.swiping).toBe("true");
+  });
+
+  it("enforces a 100ms scroll-to-top cooldown before a child scroller hands off into sheet dismiss", () => {
+    const sheet = new FakeElement();
+    const header = new FakeElement();
+    const scroller = Object.assign(new FakeElement(), {
+      clientHeight: 300,
+      scrollHeight: 900,
+      scrollTop: 120,
+      computed: { overflowY: "auto" },
+    });
+    const content = new FakeElement();
+    sheet.append(header, scroller.append(content));
+    const onDismiss = vi.fn();
+    unbind = bindBottomSheetDrag({
+      sheetEl: asEl(sheet),
+      scrimEl: asEl(new FakeElement()),
+      onDismiss,
+    });
+
+    scroller.scrollTop = 0;
+    fire(scroller, "scroll");
+
+    vi.advanceTimersByTime(SCROLL_TOP_COOLDOWN_MS - 20);
+    fire(content, "pointerdown", 100, 100, { pointerId: 1 });
+    fire(content, "pointermove", 100, 260, { pointerId: 1 });
+    fire(content, "pointermove", 100, 420, { pointerId: 1 });
+    fire(content, "pointerup", 100, 420, { pointerId: 1 });
+    expect(sheet.dataset.swiping).toBeUndefined();
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fire(header, "pointerdown", 100, 20, { pointerId: 2 });
+    fire(header, "pointermove", 100, 220, { pointerId: 2 });
+    expect(sheet.dataset.swiping).toBe("true");
+    fire(header, "pointercancel", 100, 220, { pointerId: 2 });
+    delete sheet.dataset.swiping;
+
+    vi.advanceTimersByTime(25);
+    fire(content, "pointerdown", 100, 100, { pointerId: 3 });
+    fire(content, "pointermove", 100, 260, { pointerId: 3 });
+    fire(content, "pointermove", 100, 420, { pointerId: 3 });
+    fire(content, "pointerup", 100, 420, { pointerId: 3 });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });

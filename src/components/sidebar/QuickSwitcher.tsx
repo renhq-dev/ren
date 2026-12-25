@@ -47,7 +47,6 @@ import {
   claimsQuickSwitcherFocus,
   defersQuickSwitcherClose,
   searchQuickSwitcher,
-  splitShortcutKeys,
   type QuickSwitcherAction,
   type QuickSwitcherItem,
 } from "../../lib/sidebar/quickSwitcher";
@@ -498,6 +497,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       const current = item();
       return current.kind === "thread" ? current.shortId : null;
     };
+    const compactDetail = () => item().compactDetail ?? null;
     return (
       <button
         type="button"
@@ -533,15 +533,16 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
             </Show>
           )}
         </Show>
+        <Show when={compactDetail()}>
+          {(tiebreaker) => <span class={styles.phoneDetail}>{tiebreaker()}</span>}
+        </Show>
         <Show when={shortId()}>{(id) => <span class={styles.shortId}>{id()}</span>}</Show>
         <AccountTag
-          class={`${styles.hostTag} ${item().detail || shortId() ? "" : styles.hostTagEnd}`}
+          class={`${styles.hostTag} ${item().detail || compactDetail() || shortId() ? "" : styles.hostTagEnd}`}
           label={hostLabel()}
         />
         <Show when={shortcut()}>
-          {(keys) => (
-            <ShortcutHint variant="caps" keys={splitShortcutKeys(keys())} class={styles.shortcut} />
-          )}
+          {(keys) => <ShortcutHint variant="caps" keys={keys()} class={styles.shortcut} />}
         </Show>
       </button>
     );

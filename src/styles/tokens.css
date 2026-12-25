@@ -25,6 +25,7 @@
   --text-secondary: #b4bbca;
   --text-muted: #7b879e;
   --text-muted-raised: #8f99ae;
+  --surface-muted-ink: var(--text-muted);
   --text-placeholder: #626a7c;
 
   --border-subtle: #232a32;
@@ -34,6 +35,9 @@
   --border-divider: color-mix(in srgb, var(--border-subtle) 78%, transparent);
 
   --accent: #6ca3e8;
+  --accent-hover: #7eb2f2;
+  --accent-active: #5d94dc;
+  --accent-text: #96c1f5;
   --accent-sky: #7ac7ff;
   --accent-tint: color-mix(in srgb, var(--accent) 8%, transparent);
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -58,6 +62,9 @@
 
   --success: #65b89e;
   --success-soft: color-mix(in srgb, var(--success) 14%, transparent);
+  --success-soft-hover: color-mix(in srgb, var(--success) 20%, transparent);
+  --success-soft-active: color-mix(in srgb, var(--success) 26%, transparent);
+  --success-border: color-mix(in srgb, var(--success) 24%, transparent);
   --success-tint: color-mix(in srgb, var(--success) 9%, transparent);
   --warn: #d4ae6a;
   --warn-soft: color-mix(in srgb, var(--warn) 14%, transparent);
@@ -448,6 +455,24 @@
     --border-card: var(--border-strong);
     --border-divider: var(--border-subtle);
     --accent-border-strong: var(--accent);
+    --glass-rim-micro: linear-gradient(
+      180deg,
+      rgba(222, 236, 255, 0.24) 0%,
+      rgba(218, 234, 255, 0.2) 100%
+    );
+    --glass-rim-pill: linear-gradient(
+      180deg,
+      rgba(222, 236, 255, 0.26) 0%,
+      rgba(218, 234, 255, 0.22) 100%
+    );
+    --glass-rim-smoked: linear-gradient(
+      180deg,
+      rgba(222, 236, 255, 0.22) 0%,
+      rgba(218, 234, 255, 0.18) 100%
+    );
+    --on-glass-border-subtle: rgba(215, 232, 255, 0.18);
+    --on-glass-border-default: rgba(215, 232, 255, 0.26);
+    --on-glass-border-strong: rgba(215, 232, 255, 0.34);
     --media-ring: var(--border-strong);
     --media-ring-hover: var(--text-muted);
     --file-link-ring: var(--accent);
@@ -457,6 +482,17 @@
     --diff-del-text: var(--diff-del);
     --diff-add-bg: color-mix(in srgb, var(--diff-add) 16%, transparent);
     --diff-del-bg: color-mix(in srgb, var(--diff-del) 16%, transparent);
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-rim-micro: none;
+    --glass-rim-pill: none;
+    --glass-rim-smoked: none;
+    --on-glass-border-subtle: var(--border-subtle);
+    --on-glass-border-default: var(--border-default);
+    --on-glass-border-strong: var(--border-strong);
   }
 }
 

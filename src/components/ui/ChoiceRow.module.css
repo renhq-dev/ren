@@ -36,13 +36,9 @@
 
   .card:has(> .indicatorSlot > .indicator:checked),
   .card[data-selected] {
+    --surface-muted-ink: var(--text-muted-raised);
     background: var(--bg-hover);
     border-color: var(--border-strong);
-  }
-
-  .card:has(> .indicatorSlot > .indicator:checked) .description,
-  .card[data-selected] .description {
-    color: var(--text-muted-raised);
   }
 
   .card[data-hover-glide-row]:not(:active) {
@@ -81,18 +77,15 @@
       background: var(--bg-hover);
     }
 
-    .row:hover:not(:has(:disabled)) .description {
-      color: var(--text-muted-raised);
+    .row:hover:not(:has(:disabled, [aria-disabled="true"])) {
+      --surface-muted-ink: var(--text-muted-raised);
     }
   }
 
   .row:active:not(:has(:disabled)) {
+    --surface-muted-ink: var(--text-secondary);
     background: var(--bg-active);
     transition-duration: var(--dur-press-in);
-  }
-
-  .row:active:not(:has(:disabled)) .description {
-    color: var(--text-secondary);
   }
 
   .row:has(:focus-visible) {
@@ -183,7 +176,7 @@
   }
 
   .description {
-    color: var(--text-muted);
+    color: var(--surface-muted-ink);
     overflow-wrap: anywhere;
     text-wrap: pretty;
   }

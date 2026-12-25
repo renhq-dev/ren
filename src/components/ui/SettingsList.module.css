@@ -48,7 +48,7 @@
 
   .subtitle {
     min-width: 0;
-    color: var(--text-muted);
+    color: var(--surface-muted-ink);
     overflow-wrap: anywhere;
   }
 
@@ -60,18 +60,18 @@
 
   .state {
     flex-shrink: 0;
-    color: var(--text-muted);
+    color: var(--surface-muted-ink);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
   .chevron {
     flex-shrink: 0;
-    color: var(--text-muted);
+    color: var(--surface-muted-ink);
   }
 
   .off .icon {
-    color: var(--text-muted);
+    color: var(--surface-muted-ink);
   }
 
   .off .title {
@@ -88,6 +88,7 @@
     box-shadow: var(--shadow-row-edge);
     margin-inline: var(--pad-row-x);
     overflow: hidden;
+    --surface-muted-ink: var(--text-muted-raised);
     --btn-ghost-hover: var(--bg-control);
     --hover-glide-bg: var(--bg-control);
     --reorder-bg: var(--bg-surface-3);
@@ -103,11 +104,6 @@
   .groupCard > :where(:not([data-hover-glide-plane])) {
     position: relative;
     border-radius: 0;
-  }
-
-  .groupCard .subtitle,
-  .groupCard .state {
-    color: var(--text-muted-raised);
   }
 
   .groupCard[data-muted="true"] .title {
@@ -167,20 +163,13 @@
     .groupCard > :is(button, a).row:hover:not(:disabled, [aria-disabled="true"]),
     .groupCard > .row:has(> button:first-child:hover:not(:disabled, [aria-disabled="true"])) {
       --row-muted: var(--text-secondary);
-    }
-
-    .groupCard
-      > :is(button, a).row:hover:not(:disabled, [aria-disabled="true"])
-      :is(.subtitle, .state),
-    .groupCard
-      > .row:has(> button:first-child:hover:not(:disabled, [aria-disabled="true"]))
-      :is(.subtitle, .state) {
-      color: var(--text-secondary);
+      --surface-muted-ink: var(--text-secondary);
     }
   }
 
   .groupCard > :is(button, a).row:active:not(:disabled, [aria-disabled="true"]) {
     --row-muted: var(--text-secondary);
+    --surface-muted-ink: var(--text-secondary);
     transform: none;
     background: var(--bg-active);
     transition-duration: var(--dur-press-in);
@@ -188,15 +177,7 @@
 
   .groupCard > .row:has(> button:first-child:active:not(:disabled, [aria-disabled="true"])) {
     --row-muted: var(--text-secondary);
-  }
-
-  .groupCard
-    > :is(button, a).row:active:not(:disabled, [aria-disabled="true"])
-    :is(.subtitle, .state),
-  .groupCard
-    > .row:has(> button:first-child:active:not(:disabled, [aria-disabled="true"]))
-    :is(.subtitle, .state) {
-    color: var(--text-secondary);
+    --surface-muted-ink: var(--text-secondary);
   }
 
   @media (max-width: 767px) {

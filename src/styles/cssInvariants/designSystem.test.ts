@@ -22,6 +22,7 @@ import {
   RULES,
   TOKENS,
   collectMaterialDecls,
+  decl,
   findUngatedHoverOffenders,
   hasPseudoElement,
   label,
@@ -69,9 +70,23 @@ const SHARED_MATERIAL_TOKENS = [
   "--text-secondary",
   "--text-muted",
   "--text-muted-raised",
+  "--surface-muted-ink",
   "--text-placeholder",
   "--row-edge",
 ] as const;
+
+const HUE_SYMMETRY_HUES = ["accent", "success", "warn", "danger"] as const;
+const HUE_SYMMETRY_SLOTS = [
+  "",
+  "-soft",
+  "-soft-hover",
+  "-soft-active",
+  "-border",
+  "-tint",
+] as const;
+const HUE_SYMMETRY_TOKENS = new Set(
+  HUE_SYMMETRY_HUES.flatMap((hue) => HUE_SYMMETRY_SLOTS.map((slot) => `--${hue}${slot}`)),
+);
 
 const ON_GLASS_ONLY_TOKENS = new Set(["--button-radius", "--button-corner"]);
 
@@ -563,6 +578,7 @@ function findNonTokenFontSizeOffenders(
 function findUnusedRootTokenOffenders(
   rules: readonly Rule[],
   sourcesByFile: Readonly<Record<string, string>>,
+  reservedTokens: ReadonlySet<string> = new Set(),
 ): string[] {
   const rootTokens = new Set<string>();
   for (const r of rules) {
@@ -571,7 +587,7 @@ function findUnusedRootTokenOffenders(
       if (property.startsWith("--")) rootTokens.add(property);
     }
   }
-  const referenced = new Set<string>();
+  const referenced = new Set<string>(reservedTokens);
   for (const [file, raw] of Object.entries(sourcesByFile)) {
     const content = file.endsWith(".css") ? stripCssComments(file, raw) : raw;
     for (const match of content.matchAll(/var\(\s*(--[\w-]+)(?=[\s,)])|["'`](--[\w-]+)["'`]/g)) {
@@ -581,6 +597,19 @@ function findUnusedRootTokenOffenders(
   return [...rootTokens]
     .filter((token) => !referenced.has(token))
     .sort((a, b) => a.localeCompare(b));
+}
+
+function findBrightnessFilterOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css")) continue;
+    for (const [property, value] of r.entries) {
+      if (property === "filter" && /\bbrightness\(/i.test(value)) {
+        offenders.push(`${label(r)} ${property}: ${value}`);
+      }
+    }
+  }
+  return offenders;
 }
 
 function findMissingSmTrackingOffenders(rules: readonly Rule[]): string[] {
@@ -1024,6 +1053,7 @@ describe("design system CSS guardrails", () => {
                 --text-secondary: var(--on-glass-text-secondary);
                 --text-muted: var(--on-glass-text-muted);
                 --text-muted-raised: var(--on-glass-text-muted-raised);
+                --surface-muted-ink: var(--on-glass-text-muted);
                 --text-placeholder: var(--on-glass-text-placeholder);
                 --row-edge: var(--shadow-row-edge);
               }
@@ -1042,6 +1072,7 @@ describe("design system CSS guardrails", () => {
                 --text-secondary: var(--on-glass-text-secondary);
                 --text-muted: var(--on-glass-text-muted);
                 --text-muted-raised: var(--on-glass-text-muted-raised);
+                --surface-muted-ink: var(--on-glass-text-muted);
                 --row-edge: var(--shadow-row-edge);
               }
             }
@@ -1071,6 +1102,7 @@ describe("design system CSS guardrails", () => {
                 --text-secondary: var(--on-glass-text-secondary);
                 --text-muted: var(--on-glass-text-muted);
                 --text-muted-raised: var(--on-glass-text-muted-raised);
+                --surface-muted-ink: var(--on-glass-text-muted);
                 --text-placeholder: var(--on-glass-text-placeholder);
                 --row-edge: var(--shadow-row-edge);
               }
@@ -1900,7 +1932,11 @@ describe("design system CSS guardrails", () => {
 
   it("flags unused :root custom properties in src/styles/tokens.css", () => {
     expect(
-      findUnusedRootTokenOffenders(RULES, { ...CSS_SOURCES, ...NON_TEST_SOURCES }),
+      findUnusedRootTokenOffenders(
+        RULES,
+        { ...CSS_SOURCES, ...NON_TEST_SOURCES },
+        HUE_SYMMETRY_TOKENS,
+      ),
       "Remove unused :root custom properties from src/styles/tokens.css or reference them in src/",
     ).toEqual([]);
     const syntheticTokens = `
@@ -1925,5 +1961,91 @@ describe("design system CSS guardrails", () => {
         "synthetic/use.ts": `export const v = style.getPropertyValue("--used-js");`,
       }),
     ).toEqual(["--dead-override", "--dead-token"]);
+  });
+
+  it("bans filter: brightness() on controls, enforces hue-slot symmetry and high-contrast glass rims, and locks Markdown table/list rules", () => {
+    expect(
+      findBrightnessFilterOffenders(RULES),
+      "Use explicit --accent-hover / --accent-active tokens from src/styles/tokens.css instead of filter: brightness(...) on button/control states",
+    ).toEqual([]);
+    expect(
+      findBrightnessFilterOffenders(
+        parseRules(
+          "synthetic/button.module.css",
+          `
+            .primary:hover { filter: brightness(1.08); }
+            .primary:active { filter: brightness(0.92); }
+            .ok:hover { background: var(--accent-hover); }
+          `,
+        ),
+      ),
+    ).toEqual([
+      "synthetic/button.module.css:2 .primary:hover filter: brightness(1.08)",
+      "synthetic/button.module.css:3 .primary:active filter: brightness(0.92)",
+    ]);
+
+    const baseRoot = new Map(
+      RULES.filter(
+        (r) => r.file === TOKENS && r.selector === ":root" && r.context.length === 0,
+      ).flatMap((r) => r.entries),
+    );
+    for (const token of [
+      ...HUE_SYMMETRY_TOKENS,
+      "--accent-hover",
+      "--accent-active",
+      "--accent-text",
+      "--surface-muted-ink",
+    ]) {
+      expect(baseRoot.get(token), `Define ${token} on :root in ${TOKENS}`).toBeTruthy();
+    }
+
+    const contrast = new Map(
+      RULES.filter(
+        (r) => r.file === TOKENS && r.selector === ":root" && r.context.includes(HIGH_CONTRAST),
+      ).flatMap((r) => r.entries),
+    );
+    for (const token of [
+      "--glass-rim-micro",
+      "--glass-rim-pill",
+      "--glass-rim-smoked",
+      "--on-glass-border-subtle",
+      "--on-glass-border-default",
+      "--on-glass-border-strong",
+    ]) {
+      expect(
+        contrast.get(token),
+        `Step ${token} up under ${HIGH_CONTRAST} in ${TOKENS}`,
+      ).toBeTruthy();
+      expect(
+        contrast.get(token),
+        `Keep ${token} under ${HIGH_CONTRAST} distinct from default :root in ${TOKENS}`,
+      ).not.toBe(baseRoot.get(token));
+    }
+
+    const contrastReduced = new Map(
+      RULES.filter(
+        (r) =>
+          r.file === TOKENS &&
+          r.selector === ":root" &&
+          r.context.includes(
+            "@media (prefers-contrast: more) and (prefers-reduced-transparency: reduce)",
+          ),
+      ).flatMap((r) => r.entries),
+    );
+    for (const token of ["--glass-rim-micro", "--glass-rim-pill", "--glass-rim-smoked"]) {
+      expect(contrastReduced.get(token)).toBe("none");
+    }
+    expect(contrastReduced.get("--on-glass-border-subtle")).toBe("var(--border-subtle)");
+    expect(contrastReduced.get("--on-glass-border-default")).toBe("var(--border-default)");
+    expect(contrastReduced.get("--on-glass-border-strong")).toBe("var(--border-strong)");
+
+    const MD = "src/components/ui/Markdown.module.css";
+    expect(decl(MD, ".prose table", "font-variant-numeric")).toBe("tabular-nums");
+    expect(decl(MD, ".prose th", "font-weight")).toBe("500");
+    expect(decl(MD, ".prose th", "vertical-align")).toBe("bottom");
+    expect(decl(MD, ".prose td", "vertical-align")).toBe("baseline");
+    expect(decl(MD, '.prose :is(th, td)[align="right"]', "text-align")).toBe("right");
+    expect(decl(MD, '.prose :is(th, td)[align="center"]', "text-align")).toBe("center");
+    expect(decl(MD, ".prose", "--md-item")).toBe("var(--space-3)");
   });
 });

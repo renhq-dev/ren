@@ -16,8 +16,7 @@
       background var(--dur-press) var(--ease-out),
       border-color var(--dur-press) var(--ease-out),
       color var(--dur-press) var(--ease-out),
-      opacity var(--dur-press) var(--ease-out),
-      filter var(--dur-press) var(--ease-out);
+      opacity var(--dur-press) var(--ease-out);
   }
 
   .button:is(:disabled, [aria-disabled="true"]) {
@@ -168,6 +167,7 @@
   }
 
   .secondary {
+    --surface-muted-ink: var(--text-secondary);
     background: var(--btn-secondary-bg, var(--bg-control));
     border: var(--button-border, 1px solid var(--border-default));
     color: var(--text-primary);
@@ -186,6 +186,7 @@
 
   @media (any-hover: hover) {
     .ghost:hover:not(:disabled, [aria-disabled="true"]) {
+      --surface-muted-ink: var(--text-muted-raised);
       background: var(--btn-ghost-hover, var(--bg-hover));
       color: var(--text-primary);
     }
@@ -196,7 +197,7 @@
     }
 
     .primary:hover:not(:disabled, [aria-disabled="true"]) {
-      filter: brightness(1.08);
+      background: var(--accent-hover);
     }
 
     .danger:hover:not(:disabled, [aria-disabled="true"]) {
@@ -210,12 +211,14 @@
   }
 
   .ghost:active:not(:disabled, [aria-disabled="true"]) {
+    --surface-muted-ink: var(--text-secondary);
     transform: none;
     background: var(--bg-active);
     color: var(--text-primary);
   }
 
   .ghost[aria-haspopup][aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
+    --surface-muted-ink: var(--text-secondary);
     background: var(--bg-active);
     color: var(--text-primary);
   }
@@ -225,7 +228,7 @@
   }
 
   .primary:active:not(:disabled, [aria-disabled="true"]) {
-    filter: brightness(0.92);
+    background: var(--accent-active);
   }
 
   .danger:active:not(:disabled, [aria-disabled="true"]) {
@@ -235,7 +238,7 @@
   .toneAccent,
   .toneAccent:focus-visible {
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .secondary.toneAccent,
@@ -245,7 +248,7 @@
 
   .toneAccent[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
     background: var(--accent-soft-hover);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .secondary.toneAccent[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]) {
@@ -275,7 +278,7 @@
   @media (any-hover: hover) {
     .toneAccent:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--accent-soft-hover);
-      color: var(--accent);
+      color: var(--accent-text);
     }
 
     .secondary.toneAccent:hover:not(:disabled, [aria-disabled="true"]) {
@@ -294,7 +297,7 @@
 
   .toneAccent:active:not(:disabled, [aria-disabled="true"]) {
     background: var(--accent-soft-active);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .secondary.toneAccent:active:not(:disabled, [aria-disabled="true"]) {

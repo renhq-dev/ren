@@ -4,10 +4,13 @@ import {
   formatShortcutLabel,
   isMac,
   messageSearchHint,
+  SHORTCUT_BY_ID,
   SHORTCUT_GROUPS,
+  shortcutDescriptorFor,
   shortcutKeysFor,
   shortcutLabelFor,
   shortcutRuns,
+  type ShortcutId,
 } from "./keyboardShortcuts";
 
 const row = (action: string) =>
@@ -125,11 +128,18 @@ describe("SHORTCUT_GROUPS", () => {
       expect(entry.keys.some((part) => typeof part !== "string")).toBe(true);
       expect(`${entry.action} ${entry.subtitle ?? ""}`).not.toContain("·");
     }
-    expect(shortcutKeysFor("New thread", true)).toEqual(["⌘", "N"]);
-    expect(shortcutKeysFor("New thread", false)).toEqual(["Ctrl", "Shift", "O"]);
-    expect(shortcutKeysFor("Peek a thread", true)).toEqual(["⌥", "Click"]);
-    expect(shortcutKeysFor("Peek a thread", false)).toEqual(["Alt", "Click"]);
-    expect(shortcutKeysFor("Archive current thread", false)).toEqual(["Ctrl", "Shift", "E"]);
+    expect(shortcutKeysFor("newThread", true)).toEqual(["⌘", "N"]);
+    expect(shortcutKeysFor("newThread", false)).toEqual(["Ctrl", "Shift", "O"]);
+    expect(shortcutKeysFor("peekThread", true)).toEqual(["⌥", "Click"]);
+    expect(shortcutKeysFor("peekThread", false)).toEqual(["Alt", "Click"]);
+    expect(shortcutKeysFor("archiveThread", false)).toEqual(["Ctrl", "Shift", "E"]);
+    for (const id of Object.keys(SHORTCUT_BY_ID) as ShortcutId[]) {
+      expect(shortcutDescriptorFor(id).id).toBe(id);
+      expect(shortcutKeysFor(id, true).length).toBeGreaterThan(0);
+      expect(shortcutKeysFor(id, false).length).toBeGreaterThan(0);
+      expect(shortcutLabelFor(id, true)).not.toBe("");
+      expect(shortcutLabelFor(id, false)).not.toBe("");
+    }
     expect(row("Browse Git changes and commits").subtitle).toContain("Esc steps back");
     expect(row("Browse Git changes and commits").subtitle).toContain("Left in mobile commit files");
     expect(row("Resize left or right sidebar").subtitle).toContain("Home or End for min/max");
@@ -142,9 +152,9 @@ describe("SHORTCUT_GROUPS", () => {
 
 describe("messageSearchHint", () => {
   it("names the real Find in thread keys for each platform", () => {
-    expect(shortcutLabelFor("Find in thread", true)).toBe("⌘F");
+    expect(shortcutLabelFor("findInThread", true)).toBe("⌘F");
+    expect(shortcutLabelFor("findInThread", false)).toBe("Ctrl+F");
     expect(messageSearchHint(true)).toContain("⌘F");
     expect(messageSearchHint(false)).toContain("Ctrl+F");
-    expect(shortcutLabelFor("No such action", true)).toBe("");
   });
 });

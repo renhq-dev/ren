@@ -492,8 +492,7 @@ button.railRowMain::after {
 }
 
 .key[aria-pressed="true"]:active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--accent);
-  filter: brightness(0.92);
+  background: var(--accent-active);
   transition-duration: var(--dur-press-in);
 }
 

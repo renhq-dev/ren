@@ -102,8 +102,13 @@
 
 .rowActive {
   --kbd-ink: var(--text-primary);
+  --surface-muted-ink: var(--text-muted-raised);
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+.row:focus-visible {
+  --surface-muted-ink: var(--text-muted-raised);
 }
 
 @media (forced-colors: active) {
@@ -114,6 +119,10 @@
 }
 
 @media (any-hover: hover) {
+  .row:hover {
+    --surface-muted-ink: var(--text-muted-raised);
+  }
+
   .row:hover:where(:not([data-hover-glide] *)) {
     background: var(--bg-hover);
   }
@@ -124,13 +133,14 @@
 }
 
 .row:active:not(:disabled):not([aria-disabled="true"]) {
+  --surface-muted-ink: var(--text-secondary);
   background: var(--bg-active);
   transition-duration: var(--dur-press-in);
 }
 
 .icon {
   width: 18px;
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
   flex-shrink: 0;
 }
 
@@ -140,7 +150,7 @@
   justify-content: center;
   width: 18px;
   flex-shrink: 0;
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
 }
 
 .rowActive .icon,
@@ -163,27 +173,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
+}
+
+.phoneDetail {
+  display: none;
 }
 
 .rowActive :is(.title, .historyTitle) {
   font-weight: 500;
-}
-
-.rowActive :is(.detail, .shortId, .historyMeta, .historyReason),
-.row:focus-visible :is(.detail, .shortId, .historyMeta, .historyReason) {
-  color: var(--text-muted-raised);
-}
-
-@media (any-hover: hover) {
-  .row:hover :is(.detail, .shortId, .historyMeta, .historyReason) {
-    color: var(--text-muted-raised);
-  }
-}
-
-.row:active:not(:disabled, [aria-disabled="true"])
-  :is(.detail, .shortId, .historyMeta, .historyReason) {
-  color: var(--text-secondary);
 }
 
 .location {
@@ -204,7 +202,7 @@
 .shortId {
   flex-shrink: 0;
   margin-left: auto;
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -273,7 +271,7 @@
   justify-content: center;
   width: 18px;
   flex-shrink: 0;
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
 }
 
 .historyText {
@@ -302,7 +300,7 @@
   display: flex;
   gap: var(--gap-row);
   min-width: 0;
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
 }
 
 .historyDetail {
@@ -324,7 +322,7 @@
 }
 
 .historyReason {
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
 }
 
 .historyError {
@@ -355,7 +353,7 @@
 
 .historyNotice {
   padding: 4px var(--pad-row-x);
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
 }
 
 .loadMore {
@@ -383,5 +381,16 @@
 
   .detail {
     display: none;
+  }
+
+  .phoneDetail {
+    display: inline;
+    flex: 0 0 auto;
+    max-width: 42%;
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--surface-muted-ink);
   }
 }

@@ -53,7 +53,8 @@
     }
 
     .switch[aria-checked="true"]:hover:not(:disabled, [aria-disabled="true"]) {
-      filter: brightness(1.08);
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
     }
   }
 

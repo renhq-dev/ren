@@ -10,7 +10,7 @@ import {
   shortDisplayPath,
   type NewThreadCatalog,
 } from "../locations/locationCatalog";
-import { isMac, shortcutLabelFor } from "../interaction/keyboardShortcuts";
+import { isMac, shortcutKeysFor, type ShortcutId } from "../interaction/keyboardShortcuts";
 import { findNextAttentionThreadId } from "../interaction/shortcuts";
 import type { SidebarNode, SidebarSections } from "./sidebar";
 import type { NewThreadLocation, SidebarState } from "@ren/protocol/ren/sidebar";
@@ -38,6 +38,7 @@ interface ItemBase {
   key: string;
   title: string;
   detail: string | null;
+  compactDetail?: string | null;
   keywords: readonly string[];
 }
 
@@ -46,6 +47,8 @@ interface QuickSwitcherThreadItem extends ItemBase {
   threadId: string;
   shortId: string | null;
   parentTitle: string | null;
+  branch?: string | null;
+  locationLabel?: string | null;
   status: ThreadStatusKind;
   model: string | null;
   harness: string;
@@ -76,7 +79,7 @@ interface QuickSwitcherTerminalItem extends ItemBase {
 interface QuickSwitcherActionItem extends ItemBase {
   kind: "action";
   action: QuickSwitcherAction;
-  shortcut: string | null;
+  shortcut: readonly string[] | null;
 }
 
 export type QuickSwitcherItem =
@@ -85,34 +88,6 @@ export type QuickSwitcherItem =
   | QuickSwitcherProjectItem
   | QuickSwitcherTerminalItem
   | QuickSwitcherActionItem;
-
-const SHORTCUT_MODIFIERS = new Set(["⌘", "⌥", "⇧", "⌃"]);
-
-export function splitShortcutKeys(shortcut: string): string[] {
-  const trimmed = shortcut.trim();
-  if (!trimmed) return [];
-  const tokens: string[] = [];
-  let buffer = "";
-  const flush = () => {
-    if (!buffer) return;
-    tokens.push(buffer);
-    buffer = "";
-  };
-  for (const char of trimmed) {
-    if (/\s/.test(char)) {
-      flush();
-    } else if (SHORTCUT_MODIFIERS.has(char)) {
-      flush();
-      tokens.push(char);
-    } else if (char === "+" && buffer.length > 0) {
-      flush();
-    } else {
-      buffer += char;
-    }
-  }
-  flush();
-  return tokens;
-}
 
 export function defersQuickSwitcherClose(item: QuickSwitcherItem): boolean {
   return (
@@ -196,10 +171,12 @@ function describeThread(
   node: SidebarNode,
   folderName: string | null,
   parentTitle: string | null,
-): { detail: string; keywords: string[] } {
+): { detail: string; branch: string | null; locationLabel: string | null; keywords: string[] } {
   const context = formatMentionContext(node.thread, node.location, parentTitle);
   return {
     detail: context.contextLabel,
+    branch: context.branch,
+    locationLabel: context.projectName || context.locationName || null,
     keywords: presentStrings([
       context.contextLabel,
       node.contextLabel,
@@ -232,6 +209,8 @@ function buildThreadItems(
         threadId: thread.id,
         shortId: null,
         parentTitle,
+        branch: described.branch,
+        locationLabel: described.locationLabel,
         status: node.effectiveStatus,
         model: thread.model ?? null,
         harness: thread.provider,
@@ -296,12 +275,12 @@ function buildTerminalItems(
 function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] {
   const mac = input.mac ?? isMac();
   const hasAttention = findNextAttentionThreadId(input.sections, null, new Map()) !== null;
-  const actions: [QuickSwitcherAction, string, string | null, boolean, string[]?][] = [
-    ["newThread", "New thread", shortcutLabelFor("New thread", mac), true],
+  const actions: [QuickSwitcherAction, string, ShortcutId | null, boolean, string[]?][] = [
+    ["newThread", "New thread", "newThread", true],
     [
       "nextAttention",
       "Jump to next finished or needs input",
-      shortcutLabelFor("Next finished or needs input", mac),
+      "nextAttention",
       hasAttention,
       ["Unread"],
     ],
@@ -316,7 +295,7 @@ function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] 
     [
       "focusComposer",
       "Focus message",
-      shortcutLabelFor("Focus composer", mac),
+      "focusComposer",
       input.canFocusComposer ?? true,
       ["Message", "Composer", "Reply", "Input"],
     ],
@@ -327,16 +306,11 @@ function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] 
       input.hasRightSidebarContent,
       ["Details", "Right sidebar", "Inspector"],
     ],
-    [
-      "toggleLeftSidebar",
-      "Toggle left sidebar",
-      shortcutLabelFor("Toggle left sidebar", mac),
-      true,
-    ],
+    ["toggleLeftSidebar", "Toggle left sidebar", "toggleLeftSidebar", true],
     [
       "toggleRightSidebar",
       "Toggle right sidebar",
-      shortcutLabelFor("Toggle right sidebar", mac),
+      "toggleRightSidebar",
       input.hasRightSidebarContent,
     ],
     [
@@ -346,7 +320,7 @@ function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] 
       input.hasGit,
       ["Diff", "Uncommitted", "Branch", "Commits"],
     ],
-    ["openTerminals", "Terminals", shortcutLabelFor("Toggle terminals", mac), true],
+    ["openTerminals", "Terminals", "toggleTerminals", true],
     ["openSchedules", "Schedules", null, true, ["Scheduled threads", "Recurring", "Cron"]],
     ["openShortcuts", "Shortcuts", null, true, ["Keyboard shortcuts", "Keys", "Hotkeys"]],
     [
@@ -356,19 +330,22 @@ function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] 
       true,
       ["Update", "Version", "Upgrade", "Restart"],
     ],
-    ["openSettings", "Settings", shortcutLabelFor("Open or close Settings", mac), true],
+    ["openSettings", "Settings", "toggleSettings", true],
   ];
   return actions
     .filter(([, , , available]) => available)
-    .map(([action, title, shortcut, , keywords = []]) => ({
-      kind: "action",
-      key: `action:${action}`,
-      title,
-      detail: null,
-      keywords,
-      action,
-      shortcut: shortcut || null,
-    }));
+    .map(([action, title, shortcutId, , keywords = []]) => {
+      const keys = shortcutId ? shortcutKeysFor(shortcutId, mac) : [];
+      return {
+        kind: "action",
+        key: `action:${action}`,
+        title,
+        detail: null,
+        keywords,
+        action,
+        shortcut: keys.length > 0 ? keys : null,
+      };
+    });
 }
 
 function disambiguateThreads(items: QuickSwitcherThreadItem[]): QuickSwitcherThreadItem[] {
@@ -508,13 +485,102 @@ function suggestItems(
   return groups.filter((group) => group.items.length > 0);
 }
 
+function hostLabelOf(item: QuickSwitcherItem): string {
+  return item.kind === "thread" || item.kind === "project" || item.kind === "terminal"
+    ? (item.hostLabel ?? "")
+    : "";
+}
+
+function resolveThreadCompactDetails(
+  items: readonly QuickSwitcherThreadItem[],
+): Map<string, string> {
+  const candidates = items.filter((item) => !item.shortId);
+  if (candidates.length === 0) return new Map();
+
+  const preferred = new Map<string, string | null>(
+    candidates.map((item) => [
+      item.key,
+      item.parentTitle || item.branch || item.locationLabel || item.detail || null,
+    ]),
+  );
+
+  const count = (map: Map<string, string | null>) => {
+    const counts = new Map<string, number>();
+    for (const value of map.values()) {
+      if (!value) continue;
+      const norm = value.trim().toLowerCase();
+      counts.set(norm, (counts.get(norm) ?? 0) + 1);
+    }
+    return counts;
+  };
+
+  const refine = (
+    current: Map<string, string | null>,
+    pick: (item: QuickSwitcherThreadItem) => string | null,
+  ) => {
+    const counts = count(current);
+    const next = new Map(current);
+    for (const item of candidates) {
+      const val = current.get(item.key);
+      if (val && (counts.get(val.trim().toLowerCase()) ?? 0) === 1) continue;
+      const alt = pick(item);
+      if (alt) next.set(item.key, alt);
+    }
+    return next;
+  };
+
+  let resolved = refine(preferred, (item) => item.locationLabel || item.detail || null);
+  resolved = refine(resolved, (item) => item.detail || null);
+
+  const finalCounts = count(resolved);
+  const shortIds = computeUniqueShortIds(items.map((item) => item.threadId));
+  const out = new Map<string, string>();
+  for (const item of candidates) {
+    const val = resolved.get(item.key);
+    const unique = val && (finalCounts.get(val.trim().toLowerCase()) ?? 0) === 1;
+    const chosen = unique ? val : (shortIds.get(item.threadId) ?? val);
+    if (chosen) out.set(item.key, chosen);
+  }
+  return out;
+}
+
+function disambiguateVisibleForPhone(groups: QuickSwitcherGroup[]): QuickSwitcherGroup[] {
+  const visible = groups.flatMap((group) => group.items);
+  const byTitle = new Map<string, QuickSwitcherItem[]>();
+  for (const item of visible) {
+    const bucketKey = `${item.kind}\n${item.title.trim().toLowerCase()}\n${hostLabelOf(item).trim().toLowerCase()}`;
+    byTitle.set(bucketKey, [...(byTitle.get(bucketKey) ?? []), item]);
+  }
+  const compactByKey = new Map<string, string>();
+  for (const bucket of byTitle.values()) {
+    if (bucket.length < 2) continue;
+    if (bucket[0].kind === "thread") {
+      for (const [key, value] of resolveThreadCompactDetails(bucket as QuickSwitcherThreadItem[])) {
+        compactByKey.set(key, value);
+      }
+      continue;
+    }
+    for (const item of bucket) {
+      if (item.detail) compactByKey.set(item.key, item.detail);
+    }
+  }
+  if (compactByKey.size === 0) return groups;
+  return groups.map((group) => ({
+    ...group,
+    items: group.items.map((item) => {
+      const compactDetail = compactByKey.get(item.key);
+      return compactDetail ? { ...item, compactDetail } : item;
+    }),
+  }));
+}
+
 export function searchQuickSwitcher(
   items: readonly QuickSwitcherItem[],
   query: string,
   currentThreadId: string | null = null,
 ): QuickSwitcherGroup[] {
   const tokens = tokenize(query);
-  if (tokens.length === 0) return suggestItems(items, currentThreadId);
+  if (tokens.length === 0) return disambiguateVisibleForPhone(suggestItems(items, currentThreadId));
 
   const results = items
     .flatMap((item) => {
@@ -525,5 +591,7 @@ export function searchQuickSwitcher(
     .sort((a, b) => a.score - b.score || compareTied(a.item, b.item))
     .slice(0, MAX_RESULTS)
     .map(({ item }) => item);
-  return results.length > 0 ? [{ label: "Results", items: results }] : [];
+  return results.length > 0
+    ? disambiguateVisibleForPhone([{ label: "Results", items: results }])
+    : [];
 }

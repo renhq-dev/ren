@@ -424,6 +424,7 @@
 @media (any-hover: hover) {
   .navRow:hover:not(:disabled, [aria-disabled="true"]) {
     --row-muted: var(--text-muted-raised);
+    --surface-muted-ink: var(--text-muted-raised);
   }
 
   .navRow:hover:not(:disabled, [aria-disabled="true"]) .navArrow {
@@ -442,6 +443,7 @@
 
 .navRow:active:not(:disabled, [aria-disabled="true"]) {
   --row-muted: var(--text-secondary);
+  --surface-muted-ink: var(--text-secondary);
   background: var(--bg-active);
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);

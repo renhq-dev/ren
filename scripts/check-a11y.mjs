@@ -64,14 +64,81 @@ const OVERLAYS = [
   { trigger: "[data-lightbox-gallery] button", surface: '[role="dialog"]' },
 ];
 
-const HOVERS = [
+const INTERACTIVE_STATES = [
+  {
+    name: 'Resting tone="accent" ghost button',
+    mode: "rest",
+    target:
+      '[data-design-section="buttons"] button[data-tone="accent"][class*="ghost"]:not([class*="icon"])',
+  },
+  {
+    name: 'Hovered tone="accent" ghost button',
+    mode: "hover",
+    target:
+      '[data-design-section="buttons"] button[data-tone="accent"][class*="ghost"]:not([class*="icon"])',
+  },
+  {
+    name: 'Active tone="accent" ghost button',
+    mode: "active",
+    target:
+      '[data-design-section="buttons"] button[data-tone="accent"][class*="ghost"]:not([class*="icon"])',
+  },
+  {
+    name: 'Resting tone="accent" secondary button',
+    mode: "rest",
+    target:
+      '[data-design-section="buttons"] button[data-tone="accent"][class*="secondary"]:not([class*="icon"])',
+  },
+  {
+    name: 'Hovered tone="accent" secondary button',
+    mode: "hover",
+    target:
+      '[data-design-section="buttons"] button[data-tone="accent"][class*="secondary"]:not([class*="icon"])',
+  },
+  {
+    name: 'Active tone="accent" secondary button',
+    mode: "active",
+    target:
+      '[data-design-section="buttons"] button[data-tone="accent"][class*="secondary"]:not([class*="icon"])',
+  },
+  {
+    name: "Hovered primary button",
+    mode: "hover",
+    target:
+      '[data-design-section="buttons"] button[class*="primary"]:not(:disabled):not([aria-disabled="true"])',
+  },
+  {
+    name: "Active primary button",
+    mode: "active",
+    target:
+      '[data-design-section="buttons"] button[class*="primary"]:not(:disabled):not([aria-disabled="true"])',
+  },
+  {
+    name: "Selected choice card",
+    mode: "rest",
+    target:
+      '[data-design-section="inputs"] label:has(input[type="radio"]:checked):has([class*="description"])',
+  },
   {
     name: "Hovered choice card",
+    mode: "hover",
+    target:
+      '[data-design-section="inputs"] label:has(input[type="radio"]:not(:checked):not(:disabled)):has([class*="description"])',
+  },
+  {
+    name: "Active choice card",
+    mode: "active",
     target:
       '[data-design-section="inputs"] label:has(input[type="radio"]:not(:checked):not(:disabled)):has([class*="description"])',
   },
   {
     name: "Hovered settings group row",
+    mode: "hover",
+    target: '[data-design-section="inputs"] [class*="groupCard"] > button:has([class*="subtitle"])',
+  },
+  {
+    name: "Active settings group row",
+    mode: "active",
     target: '[data-design-section="inputs"] [class*="groupCard"] > button:has([class*="subtitle"])',
   },
 ];
@@ -127,6 +194,15 @@ const INK_CHECKS = [
     name: "Text on its own fill",
     selector: "*",
     kind: "filled-text",
+    min: 4.5,
+  },
+];
+
+const STATE_INK_CHECKS = [
+  {
+    name: "Interactive state text",
+    selector: "*",
+    kind: "state-text",
     min: 4.5,
   },
 ];
@@ -267,18 +343,34 @@ window.__a11y = (() => {
       const failures = [];
       let checked = 0;
       for (const check of checks) {
-        for (const el of document.querySelectorAll(scope + " " + check.selector)) {
-          const r = el.getBoundingClientRect();
+        const nodes = [];
+        for (const root of document.querySelectorAll(scope)) {
+          if (check.selector === "*") {
+            nodes.push(root, ...root.querySelectorAll("*"));
+          } else {
+            if (root.matches(check.selector)) nodes.push(root);
+            nodes.push(...root.querySelectorAll(check.selector));
+          }
+        }
+        for (const el of nodes) {
           const cs = getComputedStyle(el);
-          if (!r.width || !r.height || cs.visibility === "hidden") continue;
+          const box =
+            cs.display === "contents"
+              ? el.parentElement?.getBoundingClientRect()
+              : el.getBoundingClientRect();
+          if (!box || !box.width || !box.height || cs.visibility === "hidden") continue;
           const op = opacity(el);
           if (op === 0) continue;
           let min = check.min;
-          if (check.kind === "filled-text") {
-            const own = parse(cs.backgroundColor);
+          if (check.kind === "filled-text" || check.kind === "state-text") {
             const text = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-            if (!text || !own || own[3] === 0 || op < 1) continue;
-            if (el.closest(":disabled, [aria-disabled='true']")) continue;
+            if (!text || op < 1) continue;
+            if (el.closest(":disabled, [aria-disabled='true'], [aria-hidden='true']")) continue;
+            if (check.kind === "state-text" && el.closest("[data-placeholder]")) continue;
+            if (check.kind === "filled-text") {
+              const own = parse(cs.backgroundColor);
+              if (!own || own[3] === 0) continue;
+            }
             const size = parseFloat(cs.fontSize);
             if (size >= 24 || (size >= 18.66 && Number(cs.fontWeight) >= 700)) min = 3;
           }
@@ -344,8 +436,8 @@ async function runViewport(browser, origin, viewport) {
     return counts;
   };
 
-  const runInks = async (state, scope) => {
-    const { failures, checked } = await call("inks", INK_CHECKS, scope);
+  const runInks = async (state, scope, checks = INK_CHECKS) => {
+    const { failures, checked } = await call("inks", checks, scope);
     for (const failure of failures)
       inkFailures.push({ viewport: viewport.name, state, ...failure });
     return checked;
@@ -385,17 +477,36 @@ async function runViewport(browser, origin, viewport) {
     });
     runs.push({ viewport: viewport.name, state, height });
     if (mode !== COPY_MODES[0] || viewport.mobile) continue;
-    for (const hover of HOVERS) {
-      const point = await call("point", hover.target);
+    for (const item of INTERACTIVE_STATES) {
+      const point = await call("point", item.target);
       let counts = { contrastChecked: 0, contrastIncomplete: 0 };
+      let inks = 0;
       if (point) {
-        await page.mouse.move(point.x, point.y);
+        if (item.mode === "hover" || item.mode === "active") {
+          await page.mouse.move(point.x, point.y);
+        }
+        if (item.mode === "active") {
+          await page.mouse.down();
+        }
         await call("settle");
-        counts = await runAxe(hover.name, "hover", { include: [[hover.target]] });
+        counts = await runAxe(item.name, item.mode, { include: [[item.target]] });
+        inks = await runInks(item.name, item.target, STATE_INK_CHECKS);
+        if (item.mode === "active") {
+          await page.mouse.move(0, 0);
+          await page.mouse.up();
+        } else if (item.mode === "hover") {
+          await page.mouse.move(0, 0);
+        }
       }
-      coverage.push({ viewport: viewport.name, state: hover.name, section: "hover", ...counts });
-      runs.push({ viewport: viewport.name, state: hover.name });
-      await page.mouse.move(0, 0);
+      coverage.push({
+        viewport: viewport.name,
+        state: item.name,
+        section: `state:${item.mode}`,
+        ...counts,
+        inks,
+        stateCheck: true,
+      });
+      runs.push({ viewport: viewport.name, state: item.name });
     }
   }
 
@@ -496,7 +607,11 @@ async function main() {
   }
 
   const blind = report.coverage.filter((c) =>
-    c.overlay ? c.contrastChecked + c.contrastIncomplete + c.inks === 0 : c.contrastChecked === 0,
+    c.stateCheck
+      ? c.inks === 0
+      : c.overlay
+        ? c.contrastChecked + c.contrastIncomplete + c.inks === 0
+        : c.contrastChecked === 0,
   );
   if (args.json) writeFileSync(args.json, `${JSON.stringify(report, null, 2)}\n`);
 

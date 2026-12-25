@@ -1,24 +1,13 @@
 import { getSidebarAncestorIds, type SidebarNode, type SidebarSections } from "../sidebar/sidebar";
 import type { CollapsedSections } from "../sidebar/sidebarStore";
 import { isImeKeyEvent, isModKey } from "./keyGuards";
-import { isMac } from "./keyboardShortcuts";
+import { isMac, type SingleShortcutAction } from "./keyboardShortcuts";
 
 export type ShortcutAction =
+  | SingleShortcutAction
   | "escape"
-  | "newThread"
-  | "quickSwitcher"
-  | "findInThread"
-  | "toggleLeftSidebar"
-  | "toggleRightSidebar"
-  | "toggleSettings"
-  | "toggleTerminals"
   | "previousThread"
   | "nextThread"
-  | "nextAttention"
-  | "focusComposer"
-  | "toggleDictation"
-  | "stopTurn"
-  | "archiveThread"
   | "historyBack"
   | "historyForward";
 

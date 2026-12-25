@@ -23,7 +23,7 @@
   }
 
   .trigger:is(:disabled, [aria-disabled="true"]) {
-    color: var(--text-muted);
+    color: var(--surface-muted-ink);
   }
 
   .valueRow {
@@ -53,7 +53,7 @@
 
   .chevron {
     margin-right: -2px;
-    color: var(--text-muted);
+    color: var(--surface-muted-ink);
   }
 
   .menu {
@@ -97,6 +97,7 @@
 
   .option[data-active="true"]:not([aria-selected="true"]):not(:active) {
     --row-muted: var(--text-muted-raised);
+    --surface-muted-ink: var(--text-muted-raised);
     background: var(--bg-hover);
   }
 

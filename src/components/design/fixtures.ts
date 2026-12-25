@@ -314,8 +314,8 @@ ${INLINE_TOKENS_SAMPLE}
 
 The **canvas** stays calm and the *accent* is reserved for links like [the design doc](https://github.com/sam/ren/blob/main/docs/DESIGN_SYSTEM.md), checkmarks, \`--accent\` fills, and threads like [@Token audit](thread://b71e0a44-design-sender).
 
-- Surfaces step by elevation
-- Ink steps by contrast
+- Surfaces step by elevation across canvas, raised panels, buttons, and active rows so nested containers stay legible without heavy borders
+- Ink steps by contrast from primary copy down to contextual muted metadata
   - Nested items keep the same gap
 
 1. Rebuild the tokens:
@@ -329,10 +329,11 @@ The **canvas** stays calm and the *accent* is reserved for links like [the desig
 
 > Never write a hex color in a component.
 
-| Token | Value |
-| --- | --- |
-| \`--bg-canvas\` | \`#151a20\` |
-| \`--accent\` | \`#6ca3e8\` |`;
+| Token | Role | Contrast |
+| :--- | :---: | ---: |
+| \`--bg-canvas\` | Ground | 1.00:1 |
+| \`--text-muted\` | Canvas ink | 4.83:1 |
+| \`--accent-text\` | Soft accent | 7.01:1 |`;
 
 export const STRESS_MARKDOWN = `${MARKDOWN_SAMPLE}
 

@@ -68,13 +68,17 @@ describe("markdown rendering & security", () => {
     }
   });
 
-  it("wraps GFM tables in scroll containers once and isolates raw HTML cache context", () => {
-    const table = "| Name | Size |\n| :--- | ---: |\n| **a** | `src/a.ts` |";
+  it("wraps GFM tables in scroll containers once, preserves column alignment attributes, and isolates raw HTML cache context", () => {
+    const table = "| Name | Role | Size |\n| :--- | :---: | ---: |\n| **a** | core | `src/a.ts` |";
     const blocks = renderMarkdownBlocks(`Intro\n\n${table}\n\nOutro`);
     expect(blocks).toHaveLength(3);
     expect(blocks[1].trim()).toMatch(
       /^<div class="ren-table-wrap"><table>[\s\S]*<\/table><\/div>$/,
     );
+    expect(blocks[1]).toContain('<th align="center">Role</th>');
+    expect(blocks[1]).toContain('<th align="right">Size</th>');
+    expect(blocks[1]).toContain('<td align="center">core</td>');
+    expect(blocks[1]).toContain('<td align="right"><code>src/a.ts</code></td>');
     expect(
       renderMarkdownBlocks(`- item\n\n${table.replace(/^/gm, "  ")}`)
         .join("")

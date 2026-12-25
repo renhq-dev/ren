@@ -46,6 +46,7 @@
   @media (any-hover: hover) {
     .row:hover:where(:not(:disabled, [aria-disabled="true"])) {
       --row-muted: var(--text-muted-raised);
+      --surface-muted-ink: var(--text-muted-raised);
     }
 
     .row:hover:where(:not(:disabled, [aria-disabled="true"]):not([data-hover-glide] *)) {
@@ -55,6 +56,7 @@
 
   .row:active:where(:not(:disabled, [aria-disabled="true"])) {
     --row-muted: var(--text-secondary);
+    --surface-muted-ink: var(--text-secondary);
     background: var(--bg-active);
     transition-duration: var(--dur-press-in);
   }
@@ -70,18 +72,21 @@
 
   .rowActive {
     --row-muted: var(--text-secondary);
+    --surface-muted-ink: var(--text-secondary);
     background: var(--bg-active);
   }
 
   @media (any-hover: hover) {
     .rowActive:hover {
       --row-muted: var(--text-secondary);
+      --surface-muted-ink: var(--text-secondary);
       background: var(--bg-active);
     }
   }
 
   .rowActive:active:where(:not(:disabled, [aria-disabled="true"])) {
     --row-muted: var(--text-secondary);
+    --surface-muted-ink: var(--text-secondary);
     background: var(--bg-surface-3);
     transition-duration: var(--dur-press-in);
   }
@@ -152,7 +157,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    color: var(--row-muted, var(--text-muted));
+    color: var(--row-muted, var(--surface-muted-ink));
     font-size: var(--text-sm);
     letter-spacing: var(--text-sm-tracking);
     max-width: 104px;

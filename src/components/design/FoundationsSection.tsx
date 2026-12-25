@@ -36,6 +36,9 @@ const SWATCHES: readonly { group: string; tokens: readonly string[] }[] = [
     group: "Signal",
     tokens: [
       "--accent",
+      "--accent-hover",
+      "--accent-active",
+      "--accent-text",
       "--ring",
       "--success",
       "--warn",
