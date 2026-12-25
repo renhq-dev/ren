@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bindSurface,
+  isEffectiveVibrancy,
   onSurfaceChange,
   parseSurface,
   resolveSurface,
@@ -151,5 +152,63 @@ describe("surface preference", () => {
     dispose = bindSurface(env.doc, env.win, storage);
     expect(surface()).toBe("slate");
     expect(env.dataset.surface).toBeUndefined();
+  });
+
+  it("computes effective vibrancy only on Slate and reacts to surface switches and native vibrancy mutations", () => {
+    expect(isEffectiveVibrancy("slate", true)).toBe(true);
+    expect(isEffectiveVibrancy("slate", false)).toBe(false);
+    expect(isEffectiveVibrancy("amoled", true)).toBe(false);
+    expect(isEffectiveVibrancy("amoled", false)).toBe(false);
+
+    const observers: Array<() => void> = [];
+    class FakeObserver {
+      private readonly cb: () => void;
+      constructor(cb: () => void) {
+        this.cb = cb;
+      }
+      observe() {
+        observers.push(this.cb);
+      }
+      disconnect() {
+        const idx = observers.indexOf(this.cb);
+        if (idx >= 0) observers.splice(idx, 1);
+      }
+    }
+    vi.stubGlobal("MutationObserver", FakeObserver);
+    try {
+      const env = makeEnv();
+      Object.assign(env.doc.documentElement, { nodeType: 1 });
+      env.dataset.vibrancy = "true";
+      const storage = makeMemoryStorage({ [SURFACE_STORAGE_KEY]: "amoled" });
+      dispose = bindSurface(env.doc, env.win, storage);
+      expect(env.dataset.surface).toBe("amoled");
+      expect(env.dataset.vibrancy).toBe("true");
+      expect(env.dataset.vibrancyActive).toBeUndefined();
+
+      setSurface("slate");
+      expect(env.dataset.surface).toBeUndefined();
+      expect(env.dataset.vibrancyActive).toBe("true");
+
+      delete env.dataset.vibrancy;
+      for (const cb of observers) cb();
+      expect(env.dataset.vibrancyActive).toBeUndefined();
+
+      env.dataset.vibrancy = "true";
+      for (const cb of observers) cb();
+      expect(env.dataset.vibrancyActive).toBe("true");
+
+      setSurface("amoled");
+      expect(env.dataset.vibrancyActive).toBeUndefined();
+      expect(env.dataset.vibrancy).toBe("true");
+
+      for (const cb of observers) cb();
+      expect(env.dataset.vibrancyActive).toBeUndefined();
+
+      dispose();
+      dispose = null;
+      expect(observers).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

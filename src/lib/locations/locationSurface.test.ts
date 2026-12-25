@@ -17,7 +17,17 @@ import {
 } from "./locationSurface";
 import { buildNewThreadCatalog } from "./locationCatalog";
 import { createOverlayRegistry } from "../interaction/overlay";
-import { placeLocation } from "../interaction/placement";
+import { createAnchoredPlacer } from "../interaction/placement";
+
+const placeLocation = createAnchoredPlacer({
+  side: "below-or-bottom",
+  align: "center",
+  bounds: "viewport",
+  inset: 12,
+  maxHeight: 380,
+  minRoom: 180,
+  sizing: "fixed",
+});
 
 describe("locationSurface contract", () => {
   it("picks sheet for narrow or short viewports while reserving 200px below safeTop", () => {

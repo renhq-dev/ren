@@ -1,3 +1,4 @@
+import { isEditableTarget } from "../platform/viewport";
 import { getSidebarAncestorIds, type SidebarNode, type SidebarSections } from "../sidebar/sidebar";
 import type { CollapsedSections } from "../sidebar/sidebarStore";
 import { isImeKeyEvent, isModKey } from "./keyGuards";
@@ -26,13 +27,6 @@ type ShortcutEvent = Pick<
   | "defaultPrevented"
   | "target"
 > & { keyCode?: number; composedPath?: () => EventTarget[] };
-
-const EDITABLE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
-
-export function isEditableTarget(target: EventTarget | null): boolean {
-  const el = target as Partial<HTMLElement> | null;
-  return Boolean(el?.isContentEditable || (el?.tagName && EDITABLE_TAGS.has(el.tagName)));
-}
 
 const PRINTABLE_ASCII = /^[\x20-\x7e]$/;
 

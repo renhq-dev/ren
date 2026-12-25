@@ -4,7 +4,7 @@ import Server from "lucide-solid/icons/server";
 import type { DraftHostPicker } from "../../lib/composer/locationTrigger";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
-import { placeLocationList } from "../../lib/interaction/placement";
+import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import {
   attachRovingTabIndex,
   createRovingFocus,
@@ -28,6 +28,16 @@ interface LocationHostMenuProps {
   onBeforeOpen: () => void;
   onDonePicker?: () => void;
 }
+
+const placeLocationList = createAnchoredPlacer({
+  side: "below-or-bottom",
+  align: "center",
+  bounds: "viewport",
+  inset: 12,
+  maxHeight: 380,
+  minRoom: 180,
+  sizing: "fit-below",
+});
 
 export function LocationHostMenu(props: LocationHostMenuProps) {
   const [hostOpen, setHostOpen] = createSignal(false);

@@ -71,10 +71,10 @@ class FakeElement extends PhasedTarget {
     return false;
   }
   closest(selector?: string): FakeElement | null {
-    if (selector !== "[data-reorder-handle]") return null;
-    if ("reorderHandle" in this.dataset) return this;
+    if (selector !== "[data-gesture-ignore]") return null;
+    if ("gestureIgnore" in this.dataset) return this;
     for (let c = this.parentElement; c; c = c.parentElement) {
-      if ("reorderHandle" in c.dataset) return c;
+      if ("gestureIgnore" in c.dataset) return c;
     }
     return null;
   }
@@ -243,10 +243,10 @@ describe("gestures", () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
-  it("never starts a bottom-sheet dismiss when dragging downward from a reorder grip handle", () => {
+  it("never starts a bottom-sheet dismiss when dragging downward from a gesture-ignored handle or locked sheet", () => {
     const sheet = new FakeElement();
     const handle = new FakeElement();
-    handle.dataset.reorderHandle = "true";
+    handle.dataset.gestureIgnore = "true";
     const gripIcon = new FakeElement();
     handle.append(gripIcon);
     const body = new FakeElement();
@@ -266,13 +266,13 @@ describe("gestures", () => {
     expect(onDismiss).not.toHaveBeenCalled();
 
     fire(body, "pointerdown", 100, 100, { pointerId: 2 });
-    sheet.dataset.listDragging = "true";
+    sheet.dataset.gestureLock = "true";
     fire(body, "pointermove", 100, 320, { pointerId: 2 });
     fire(body, "pointerup", 100, 320, { pointerId: 2 });
     expect(sheet.dataset.swiping).toBeUndefined();
     expect(onDismiss).not.toHaveBeenCalled();
 
-    delete sheet.dataset.listDragging;
+    delete sheet.dataset.gestureLock;
     fire(body, "pointerdown", 100, 100, { pointerId: 3 });
     fire(body, "pointermove", 100, 260, { pointerId: 3 });
     fire(body, "pointermove", 100, 420, { pointerId: 3 });
@@ -353,20 +353,20 @@ describe("gestures", () => {
       onClose: () => calls.push("close"),
     });
 
-    aside.dataset.threadDragging = "true";
+    aside.dataset.gestureLock = "true";
     fire(row, "pointerdown", 240, 200, { pointerType: "touch" });
     fire(row, "pointermove", 120, 200, { pointerType: "touch" });
     fire(row, "pointerup", 120, 200, { pointerType: "touch" });
     expect([aside.dataset.swiping, calls]).toEqual([undefined, []]);
 
-    delete aside.dataset.threadDragging;
+    delete aside.dataset.gestureLock;
     fire(row, "pointerdown", 240, 200, { pointerType: "touch" });
-    aside.dataset.threadDragging = "true";
+    aside.dataset.gestureLock = "true";
     fire(row, "pointermove", 120, 200, { pointerType: "touch" });
     fire(row, "pointerup", 120, 200, { pointerType: "touch" });
     expect([aside.dataset.swiping, calls]).toEqual([undefined, []]);
 
-    delete aside.dataset.threadDragging;
+    delete aside.dataset.gestureLock;
     fire(row, "pointerdown", 240, 200, { pointerType: "touch" });
     fire(row, "pointermove", 100, 200, { pointerType: "touch" });
     expect(aside.dataset.swiping).toBe("true");

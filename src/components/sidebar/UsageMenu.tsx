@@ -18,7 +18,7 @@ import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { preloadSoon } from "../../lib/idle";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
-import { placeAbove } from "../../lib/interaction/placement";
+import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import {
   formatSidebarApiKeyNote,
@@ -77,7 +77,7 @@ export interface UsageMenuProps {
   onToggleHidden: (key: string) => void;
 }
 
-const placeUsage = placeAbove(560);
+const placeUsage = createAnchoredPlacer({ side: "above", maxHeight: 560 });
 
 export function UsageMenu(props: UsageMenuProps) {
   preloadSoon(loadPanel);

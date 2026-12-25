@@ -1,12 +1,14 @@
-import DOMPurify, { type DOMPurify as DOMPurifyInstance } from "dompurify";
-import { Lexer, Marked, Renderer, type TokensList } from "marked";
+import { Lexer, Marked, type TokensList } from "marked";
 import {
   fileBaseName,
   fileDirName,
-  formatLineRange,
   isAbsoluteFsPath,
   isVideoPath,
+  LINE_FRAGMENT_RE,
+  LINE_SUFFIX_RE,
   parseFileHref,
+  resolvePosixPath,
+  safeDecode,
 } from "../links";
 import {
   isEdgeRoutePathname,
@@ -15,10 +17,12 @@ import {
   parseLocalVideoQueryPath,
 } from "../platform/edgeContract";
 import {
+  createBaseMarkdownRenderer,
+  createWindowSanitizer,
   escapeAttr,
+  fileLinkMeta,
   hasHtmlToken,
   renderFileLink,
-  renderListItem,
   type DocumentFileLink,
 } from "../timeline/markdown";
 import { parseMessageSegments } from "../timeline/segments";
@@ -74,8 +78,6 @@ const EXTERNAL_HREF_RE = /^(?:https?:\/\/|mailto:)/i;
 const EXTERNAL_IMAGE_RE = /^https?:\/\//i;
 const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
 const FILE_LINE_SUFFIX_RE = /^([^/:]+\.[^/:]+):(\d+)(?:-(\d+)|:\d+)?$/;
-const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+)|:\d+)?$/;
-const LINE_FRAGMENT_RE = /^L(\d+)(?:-L?(\d+))?$/i;
 
 const DOCUMENT_SANITIZE_CONFIG = {
   ALLOWED_TAGS: [
@@ -163,27 +165,7 @@ const DOCUMENT_SANITIZE_CONFIG = {
     "data-lang",
   ],
   ALLOW_DATA_ATTR: false,
-  RETURN_DOM_FRAGMENT: true as const,
 };
-
-let documentPurify: { window: unknown; instance: DOMPurifyInstance } | null = null;
-
-function getDocumentPurify(): DOMPurifyInstance | null {
-  if (typeof window === "undefined") return null;
-  if (documentPurify?.window === window) return documentPurify.instance;
-  const instance = DOMPurify(window);
-  if (!instance.isSupported) return null;
-  documentPurify = { window, instance };
-  return instance;
-}
-
-function safeDecode(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
 
 export function isMarkdownFilePath(filePath: string): boolean {
   const name = fileBaseName(filePath);
@@ -354,25 +336,8 @@ export function extractFrontmatter(source: string): ExtractedMarkdown {
   return { entries, hasFrontmatter: true, body };
 }
 
-function normalizeFsSegments(baseDir: string, inputPath: string): string {
-  const stack: string[] = [];
-  if (!inputPath.startsWith("/")) {
-    for (const part of (baseDir || "/").split("/")) {
-      if (!part || part === ".") continue;
-      if (part === "..") stack.pop();
-      else stack.push(part);
-    }
-  }
-  for (const part of inputPath.split("/")) {
-    if (!part || part === ".") continue;
-    if (part === "..") stack.pop();
-    else stack.push(part);
-  }
-  return `/${stack.join("/")}`;
-}
-
 export function resolveRelativePath(baseDir: string, relativePath: string): string {
-  return normalizeFsSegments(baseDir, safeDecode(relativePath));
+  return resolvePosixPath(baseDir, safeDecode(relativePath));
 }
 
 function parseFragment(rawFragment: string): {
@@ -489,7 +454,7 @@ export function resolveDocumentImage(
   if (fileLink) {
     resolvedPath = fileLink.path;
   } else if (isAbsoluteFsPath(trimmed)) {
-    resolvedPath = normalizeFsSegments("/", safeDecode(trimmed.split(/[?#]/)[0]));
+    resolvedPath = resolvePosixPath("/", safeDecode(trimmed.split(/[?#]/)[0]));
   } else if (!SCHEME_RE.test(trimmed)) {
     const rawPath = trimmed.split(/[?#]/)[0];
     if (rawPath) resolvedPath = resolveRelativePath(baseDir, rawPath);
@@ -538,7 +503,7 @@ let activeContext: ActiveDocumentContext = {
   inHeading: false,
 };
 
-const documentRenderer = new Renderer();
+const documentRenderer = createBaseMarkdownRenderer();
 
 documentRenderer.heading = function ({ tokens, depth }) {
   const prev = activeContext.inHeading;
@@ -584,26 +549,6 @@ documentRenderer.image = ({ href, text }) => {
     return `<img src="${escapeAttr(resolved.src)}" alt="${altAttr}" decoding="async" />`;
   }
   return `<img alt="${altAttr}" decoding="async" />`;
-};
-
-documentRenderer.br = () => "<br>\n";
-
-const baseDocumentTableRenderer = new Renderer();
-
-documentRenderer.table = function (token) {
-  return `<div class="ren-table-wrap">${baseDocumentTableRenderer.table.call(this, token).trimEnd()}</div>\n`;
-};
-
-documentRenderer.checkbox = ({ checked }) =>
-  `<input type="checkbox" aria-label="Task" disabled=""${checked ? ' checked=""' : ""}>`;
-
-documentRenderer.list = function ({ ordered, start, items }) {
-  const first = Number(start);
-  const body = items.map((item, index) =>
-    renderListItem(item, ordered ? first + index : null, (tokens) => this.parser.parse(tokens)),
-  );
-  if (!ordered) return `<ul>\n${body.join("")}</ul>\n`;
-  return `<ol${first === 1 ? "" : ` start="${first}"`}>\n${body.join("")}</ol>\n`;
 };
 
 const documentMarked = new Marked({
@@ -665,7 +610,7 @@ function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext)
       if (ctx.hostMode !== "remote" || !rawRemote) {
         img.removeAttribute("data-remote-image-path");
       } else {
-        const normalizedRemote = normalizeFsSegments(ctx.baseDir, rawRemote);
+        const normalizedRemote = resolvePosixPath(ctx.baseDir, rawRemote);
         if (normalizedRemote === "/") {
           img.removeAttribute("data-remote-image-path");
         } else {
@@ -717,52 +662,24 @@ function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext)
       continue;
     }
     const { link } = resolved;
+    const { fragment, description } = fileLinkMeta(link);
     const button = doc.createElement("button");
     button.setAttribute("type", "button");
     button.setAttribute("class", "ren-file-link");
     button.setAttribute("data-file-path", link.path);
     if (link.line) button.setAttribute("data-file-line", String(link.line));
     if (link.endLine) button.setAttribute("data-file-line-end", String(link.endLine));
-    const fragment = !link.line && link.fragment ? link.fragment : null;
     if (fragment) button.setAttribute("data-file-fragment", fragment);
-    const range = formatLineRange(link);
-    const description = range
-      ? `${link.path}:${range}`
-      : fragment
-        ? `${link.path}#${fragment}`
-        : link.path;
     button.setAttribute("aria-description", description);
     while (anchor.firstChild) button.append(anchor.firstChild);
     anchor.replaceWith(button);
   }
 }
 
-function sanitizeDocumentHtml(rawHtml: string, ctx: ActiveDocumentContext): string {
-  const purify = getDocumentPurify();
-  if (!purify) return rawHtml;
-  const fragment = purify.sanitize(rawHtml, DOCUMENT_SANITIZE_CONFIG);
-  if (!fragment) return "";
-  enforceDocumentHostPolicy(fragment, ctx);
-  const host = fragment.ownerDocument.createElement("div");
-  host.append(fragment);
-  return host.innerHTML;
-}
-
-function sanitizeDocumentBlocks(
-  rawBlocks: readonly string[],
-  ctx: ActiveDocumentContext,
-): string[] {
-  const purify = rawBlocks.length > 1 ? getDocumentPurify() : null;
-  if (purify) {
-    const wrapped = rawBlocks.map((html) => `<div>${html}</div>`).join("");
-    const fragment = purify.sanitize(wrapped, DOCUMENT_SANITIZE_CONFIG);
-    if (fragment && fragment.children.length === rawBlocks.length) {
-      enforceDocumentHostPolicy(fragment, ctx);
-      return Array.from(fragment.children, (el) => el.innerHTML);
-    }
-  }
-  return rawBlocks.map((html) => sanitizeDocumentHtml(html, ctx));
-}
+const documentSanitizer = createWindowSanitizer<ActiveDocumentContext>({
+  config: DOCUMENT_SANITIZE_CONFIG,
+  postProcessFragment: enforceDocumentHostPolicy,
+});
 
 function lexWithLinks(markdown: string, docLinks: TokensList["links"]): TokensList {
   const lexer = new Lexer(documentMarked.defaults);
@@ -783,8 +700,8 @@ function renderDocumentMarkdownBlocks(
       documentMarked.parser(Object.assign([tok], { links: tokens.links })),
     );
     return hasHtmlToken(meaningful)
-      ? raw.map((html) => sanitizeDocumentHtml(html, ctx))
-      : sanitizeDocumentBlocks(raw, ctx);
+      ? raw.map((html) => documentSanitizer.sanitize(html, ctx))
+      : documentSanitizer.sanitizeBlocks(raw, ctx);
   });
 }
 

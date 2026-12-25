@@ -2,7 +2,7 @@ import { createContext, createSignal, Show, splitProps, useContext, type JSX } f
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
-import { placePicker, type Place } from "../../lib/interaction/placement";
+import { createAnchoredPlacer, type Place } from "../../lib/interaction/placement";
 import { Button, type ButtonProps } from "../ui/Button";
 import { Popover } from "../ui/Popover";
 import { Spinner } from "../ui/Spinner";
@@ -48,6 +48,8 @@ export interface ComposerPopoverProps extends Pick<
   popoverLabel?: string;
   children: JSX.Element;
 }
+
+const placePicker = createAnchoredPlacer({ side: "above", maxHeight: 480 });
 
 export function ComposerPopover(props: ComposerPopoverProps) {
   const [local, button] = splitProps(props, [

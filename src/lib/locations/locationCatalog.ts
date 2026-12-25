@@ -1,6 +1,6 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import type { CreateThreadOptions } from "../daemon/daemon";
-import { formatHomePath } from "../links";
+import { formatHomePath, normalizePosixPath } from "../links";
 import { readParentThreadId } from "../sidebar/sidebar";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { NewWorktreeOptions } from "./worktreeOptions";
@@ -41,10 +41,7 @@ export interface NewThreadCatalog {
 }
 
 export function normalizeFsPath(raw: string | null | undefined): string {
-  if (!raw) return "";
-  const collapsed = raw.trim().replace(/\/+/g, "/");
-  if (collapsed.length <= 1) return collapsed;
-  return collapsed.replace(/\/+$/, "");
+  return normalizePosixPath(raw);
 }
 
 export function isSameOrDescendantPath(candidatePath: string, parentPath: string): boolean {

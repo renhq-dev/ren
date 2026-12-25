@@ -592,7 +592,7 @@ describe("ThreadList contract", () => {
     expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
     setState((s) => ({ ...s, folders: s.folders.filter((f) => f.id !== "f1") }));
     expect(document.querySelector('[data-drag-ghost="true"]')).toBeNull();
-    expect(listEl().dataset.threadDragging).toBeUndefined();
+    expect(listEl().dataset.gestureLock).toBeUndefined();
   });
 
   it("does not re-evaluate non-dragged rows or untouched folders while moving across drop targets", () => {

@@ -375,11 +375,11 @@
   --chrome-lead: var(--space-2);
 }
 
-:root[data-vibrancy="true"] {
+:root[data-vibrancy-active="true"] {
   --bg-shell: rgba(13, 17, 22, 0.52);
 }
 
-:root[data-vibrancy="true"][data-fullscreen="true"] {
+:root[data-vibrancy-active="true"][data-fullscreen="true"] {
   --bg-shell: #0d1116;
 }
 
@@ -461,10 +461,6 @@
   --visual-success-soft: #1b292a;
   --visual-warn-soft: #2b2823;
   --visual-danger-soft: #2b2027;
-}
-
-:root[data-surface="amoled"][data-vibrancy="true"] {
-  --bg-shell: #000;
 }
 
 @media (pointer: coarse) {
@@ -556,7 +552,7 @@
     --meter-tick-halo: var(--bg-shell);
   }
 
-  :root[data-vibrancy="true"] {
+  :root[data-vibrancy-active="true"] {
     --bg-shell: #0d1116;
   }
 

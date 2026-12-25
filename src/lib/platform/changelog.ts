@@ -1,3 +1,4 @@
+import { Lexer, type Token, type Tokens } from "marked";
 import { dateFormat } from "../dateFormat.ts";
 import { browserStorage, readStoredItem, writeStoredItem } from "./browserStorage.ts";
 import { isNewerVersion, readReleaseVersion } from "./releaseCheck.ts";
@@ -10,6 +11,13 @@ export type ChangelogInlineNode =
   | { kind: "code"; text: string }
   | { kind: "strong"; children: ChangelogInlineNode[] }
   | { kind: "link"; href: string; children: ChangelogInlineNode[] };
+
+export interface ChangelogSection {
+  label: string;
+  date: string | null;
+  body: string;
+  compareUrl: string | null;
+}
 
 interface ChangelogGroup {
   heading: string;
@@ -25,19 +33,9 @@ export interface CurrentReleaseNotes {
 
 const SECTION_HEADING_RE = /^## \[([^\]]+)\](?:[ \t]+-[ \t]+([^\n]+?))?[ \t]*$/gm;
 const SECTION_END_RE = /\n(?:## \[|\[[^\]]+\]:[ \t]+\S)/;
-const SUBHEADING_RE = /^###[ \t]+(.+?)[ \t]*$/;
-const LIST_ITEM_RE = /^([ \t]*[-*][ \t]+)(.*)$/;
+const LINK_DEF_RE = /^\[([^\]]+)\]:[ \t]*(\S+)[ \t]*$/gm;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-function leadingIndent(line: string): number {
-  let width = 0;
-  for (const ch of line) {
-    if (ch === " ") width += 1;
-    else if (ch === "\t") width += 4 - (width % 4);
-    else break;
-  }
-  return width;
-}
+const MARKED_OPTS = { gfm: true, breaks: false } as const;
 
 function normalizeVersion(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -72,75 +70,87 @@ export function formatReleaseDate(iso: string | null | undefined): string | null
   }).format(date);
 }
 
+export function parseChangelogSections(markdown: string): ChangelogSection[] {
+  const normalized = markdown.replace(/\r\n?/g, "\n");
+  const links = new Map<string, string>();
+  LINK_DEF_RE.lastIndex = 0;
+  let linkMatch: RegExpExecArray | null;
+  while ((linkMatch = LINK_DEF_RE.exec(normalized)) !== null) {
+    const label = (linkMatch.at(1) ?? "").trim();
+    const url = (linkMatch.at(2) ?? "").trim();
+    if (label && url && !links.has(label)) links.set(label, url);
+  }
+
+  const sections: ChangelogSection[] = [];
+  SECTION_HEADING_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = SECTION_HEADING_RE.exec(normalized)) !== null) {
+    const label = (match.at(1) ?? "").trim();
+    const date = match.at(2)?.trim() || null;
+    const start = match.index + match[0].length;
+    const rest = normalized.slice(start);
+    const nextEnd = rest.search(SECTION_END_RE);
+    const body = (nextEnd === -1 ? rest : rest.slice(0, nextEnd)).trim();
+    sections.push({
+      label,
+      date,
+      body,
+      compareUrl: links.get(label) ?? null,
+    });
+  }
+  return sections;
+}
+
+function collapseLines(text: string): string {
+  return text.replace(/[ \t]*\n[ \t]*/g, " ").trim();
+}
+
+function extractListItemText(item: Tokens.ListItem): string {
+  const paragraphs: string[] = [];
+  for (const token of item.tokens) {
+    if (token.type === "space") continue;
+    if (token.type === "paragraph" || token.type === "text") {
+      const text = collapseLines((token as Tokens.Paragraph | Tokens.Text).text);
+      if (text) paragraphs.push(text);
+    } else {
+      const text = collapseLines(token.raw);
+      if (text) paragraphs.push(text);
+    }
+  }
+  return paragraphs.join("\n\n");
+}
+
 function parseSectionBody(body: string): { intro: string | null; groups: ChangelogGroup[] } {
-  const lines = body.split("\n");
+  const tokens = Lexer.lex(body, MARKED_OPTS);
   const introParagraphs: string[] = [];
-  let currentParagraph: string[] = [];
   const groups: ChangelogGroup[] = [];
   let currentGroup: ChangelogGroup | null = null;
-  let inListItem = false;
-  let sawBlankInItem = false;
-  let itemIndent = 2;
 
-  const flushParagraph = () => {
-    if (currentParagraph.length > 0) {
-      introParagraphs.push(currentParagraph.join(" "));
-      currentParagraph = [];
-    }
-  };
-
-  for (const rawLine of lines) {
-    const trimmed = rawLine.trim();
-    if (!trimmed) {
-      flushParagraph();
-      if (inListItem) sawBlankInItem = true;
+  for (const token of tokens) {
+    if (token.type === "heading") {
+      const heading = token as Tokens.Heading;
+      if (heading.depth === 3) {
+        currentGroup = { heading: heading.text.trim(), items: [] };
+        groups.push(currentGroup);
+      }
       continue;
     }
-
-    const sub = SUBHEADING_RE.exec(trimmed);
-    if (sub?.[1] !== undefined) {
-      flushParagraph();
-      inListItem = false;
-      sawBlankInItem = false;
-      currentGroup = { heading: sub[1].trim(), items: [] };
-      groups.push(currentGroup);
-      continue;
-    }
-
     if (!currentGroup) {
-      currentParagraph.push(trimmed);
+      if (token.type === "paragraph") {
+        const text = collapseLines((token as Tokens.Paragraph).text);
+        if (text) introParagraphs.push(text);
+      }
       continue;
     }
-
-    const indent = leadingIndent(rawLine);
-    const item = LIST_ITEM_RE.exec(rawLine);
-    const marker = item?.at(1);
-    const body = item?.at(2);
-    if (marker !== undefined && body !== undefined && (!inListItem || indent < itemIndent)) {
-      currentGroup.items.push(body.trim());
-      inListItem = true;
-      sawBlankInItem = false;
-      itemIndent = Math.max(2, leadingIndent(marker.replace(/\S/g, " ")));
-      continue;
-    }
-
-    if (inListItem && currentGroup.items.length > 0) {
-      const last = currentGroup.items.length - 1;
-      if (sawBlankInItem) {
-        if (indent >= itemIndent) {
-          currentGroup.items[last] = `${currentGroup.items[last]}\n\n${trimmed}`;
-          sawBlankInItem = false;
-        } else {
-          inListItem = false;
-          sawBlankInItem = false;
-        }
-      } else {
-        currentGroup.items[last] = `${currentGroup.items[last]} ${trimmed}`;
+    if (token.type === "list") {
+      const list = token as Tokens.List;
+      for (const item of list.items) {
+        const text = extractListItemText(item);
+        if (text) currentGroup.items.push(text);
       }
     }
   }
 
-  flushParagraph();
   const nonEmptyGroups = groups.filter((group) => group.items.length > 0);
   const intro = introParagraphs.length > 0 ? introParagraphs.join("\n\n") : null;
   return { intro, groups: nonEmptyGroups };
@@ -150,23 +160,13 @@ export function parseCurrentReleaseNotes(
   markdown: string,
   currentVersion: string,
 ): CurrentReleaseNotes | null {
-  const normalized = markdown.replace(/\r\n?/g, "\n");
   const sections: CurrentReleaseNotes[] = [];
-  SECTION_HEADING_RE.lastIndex = 0;
-
-  let match: RegExpExecArray | null;
-  while ((match = SECTION_HEADING_RE.exec(normalized)) !== null) {
-    const version = normalizeVersion(match[1]);
-    if (!version) continue;
-    const date = match.at(2)?.trim() || null;
-    const start = match.index + match[0].length;
-    const rest = normalized.slice(start);
-    const nextEnd = rest.search(SECTION_END_RE);
-    const body = (nextEnd === -1 ? rest : rest.slice(0, nextEnd)).trim();
-    if (!body) continue;
-    const { intro, groups } = parseSectionBody(body);
+  for (const raw of parseChangelogSections(markdown)) {
+    const version = normalizeVersion(raw.label);
+    if (!version || !raw.body) continue;
+    const { intro, groups } = parseSectionBody(raw.body);
     if (!intro && groups.length === 0) continue;
-    sections.push({ version, date, intro, groups });
+    sections.push({ version, date: raw.date, intro, groups });
   }
 
   const firstSection = sections.at(0);
@@ -196,65 +196,19 @@ function safeExternalHref(raw: string): string | null {
   }
 }
 
-function findClosingTicks(input: string, from: number, count: number): number {
-  let i = from;
-  while (i < input.length) {
-    if (input[i] === "`") {
-      let run = 0;
-      while (i + run < input.length && input[i + run] === "`") run++;
-      if (run === count) return i;
-      i += run;
-    } else {
-      i++;
-    }
+function codespanText(raw: string): string {
+  let ticks = 0;
+  while (ticks < raw.length && raw[ticks] === "`") ticks++;
+  let content = raw.slice(ticks, raw.length - ticks);
+  if (
+    content.length >= 2 &&
+    content.startsWith(" ") &&
+    content.endsWith(" ") &&
+    content.trim().length > 0
+  ) {
+    content = content.slice(1, -1);
   }
-  return -1;
-}
-
-function findClosingStrong(input: string, from: number): number {
-  let i = from;
-  while (i < input.length) {
-    if (input[i] === "`") {
-      let run = 0;
-      while (i + run < input.length && input[i + run] === "`") run++;
-      const close = findClosingTicks(input, i + run, run);
-      i = close === -1 ? i + run : close + run;
-      continue;
-    }
-    if (input[i] === "*" && input[i + 1] === "*") {
-      return i;
-    }
-    i++;
-  }
-  return -1;
-}
-
-function findLinkEnd(input: string, from: number): { labelEnd: number; urlEnd: number } | null {
-  let i = from;
-  let brackets = 1;
-  while (i < input.length && brackets > 0) {
-    if (input[i] === "`") {
-      let run = 0;
-      while (i + run < input.length && input[i + run] === "`") run++;
-      const close = findClosingTicks(input, i + run, run);
-      i = close === -1 ? i + run : close + run;
-      continue;
-    }
-    if (input[i] === "[") brackets++;
-    else if (input[i] === "]") brackets--;
-    i++;
-  }
-  if (brackets !== 0 || input[i] !== "(") return null;
-  const labelEnd = i - 1;
-  let j = i + 1;
-  let parens = 1;
-  while (j < input.length && parens > 0) {
-    if (input[j] === "(") parens++;
-    else if (input[j] === ")") parens--;
-    j++;
-  }
-  if (parens !== 0) return null;
-  return { labelEnd, urlEnd: j - 1 };
+  return content;
 }
 
 function pushText(nodes: ChangelogInlineNode[], text: string): void {
@@ -267,74 +221,53 @@ function pushText(nodes: ChangelogInlineNode[], text: string): void {
   }
 }
 
-export function tokenizeInlineMarkdown(input: string, allowLinks = true): ChangelogInlineNode[] {
+function convertInlineTokens(tokens: readonly Token[], allowLinks: boolean): ChangelogInlineNode[] {
   const nodes: ChangelogInlineNode[] = [];
-  let i = 0;
-
-  while (i < input.length) {
-    if (input[i] === "`") {
-      let run = 0;
-      while (i + run < input.length && input[i + run] === "`") run++;
-      const close = findClosingTicks(input, i + run, run);
-      if (close !== -1) {
-        let content = input.slice(i + run, close);
-        if (
-          content.length >= 2 &&
-          content.startsWith(" ") &&
-          content.endsWith(" ") &&
-          content.trim().length > 0
-        ) {
-          content = content.slice(1, -1);
-        }
-        nodes.push({ kind: "code", text: content });
-        i = close + run;
-        continue;
-      }
-      pushText(nodes, input.slice(i, i + run));
-      i += run;
+  for (const token of tokens) {
+    if (token.type === "codespan") {
+      nodes.push({ kind: "code", text: codespanText(token.raw) });
       continue;
     }
-
-    if (input[i] === "*" && input[i + 1] === "*") {
-      const close = findClosingStrong(input, i + 2);
-      if (close > i + 2) {
-        nodes.push({
-          kind: "strong",
-          children: tokenizeInlineMarkdown(input.slice(i + 2, close), allowLinks),
-        });
-        i = close + 2;
-        continue;
-      }
-      pushText(nodes, "**");
-      i += 2;
+    if (token.type === "strong") {
+      const strong = token as Tokens.Strong;
+      nodes.push({
+        kind: "strong",
+        children: convertInlineTokens(strong.tokens, allowLinks),
+      });
       continue;
     }
-
-    if (input[i] === "[") {
-      const link = findLinkEnd(input, i + 1);
-      if (link) {
-        const label = input.slice(i + 1, link.labelEnd);
-        const rawHref = input.slice(link.labelEnd + 2, link.urlEnd);
-        const href = allowLinks ? safeExternalHref(rawHref) : null;
-        const children = tokenizeInlineMarkdown(label, false);
-        if (href) {
-          nodes.push({ kind: "link", href, children });
-        } else {
-          for (const child of children) {
-            if (child.kind === "text") pushText(nodes, child.text);
-            else nodes.push(child);
-          }
+    if (token.type === "link") {
+      const link = token as Tokens.Link;
+      const href = allowLinks ? safeExternalHref(link.href) : null;
+      const children = convertInlineTokens(link.tokens, false);
+      if (href) {
+        nodes.push({ kind: "link", href, children });
+      } else {
+        for (const child of children) {
+          if (child.kind === "text") pushText(nodes, child.text);
+          else nodes.push(child);
         }
-        i = link.urlEnd + 1;
-        continue;
       }
+      continue;
     }
-
-    pushText(nodes, input.charAt(i));
-    i++;
+    if (token.type === "escape") {
+      pushText(nodes, (token as Tokens.Escape).text);
+      continue;
+    }
+    if ("tokens" in token && Array.isArray(token.tokens) && token.tokens.length > 0) {
+      for (const child of convertInlineTokens(token.tokens, allowLinks)) {
+        if (child.kind === "text") pushText(nodes, child.text);
+        else nodes.push(child);
+      }
+      continue;
+    }
+    pushText(nodes, token.raw);
   }
-
   return nodes;
+}
+
+export function tokenizeInlineMarkdown(input: string, allowLinks = true): ChangelogInlineNode[] {
+  return convertInlineTokens(Lexer.lexInline(input, MARKED_OPTS), allowLinks);
 }
 
 export function countReleaseNoteItems(notes: CurrentReleaseNotes): number {

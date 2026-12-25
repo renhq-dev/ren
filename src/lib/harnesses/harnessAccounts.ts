@@ -1,3 +1,4 @@
+import { normalizePosixPath, resolvePosixPath } from "../links";
 import {
   buildParentHarnessByAccountId,
   hostDisabledBaseHarnesses,
@@ -182,23 +183,15 @@ export function slugifyAccountName(name: string): string {
 }
 
 function normalizeDirForComparison(raw: string): string {
-  const trimmed = raw.trim().replace(/\/+/g, "/");
+  const trimmed = normalizePosixPath(raw);
   if (!trimmed) return "";
-  const isTilde = trimmed === "~" || trimmed.startsWith("~/");
-  const isAbs = trimmed.startsWith("/");
-  const body = isTilde ? trimmed.slice(2) : isAbs ? trimmed.slice(1) : trimmed;
-  const parts: string[] = [];
-  for (const seg of body.split("/")) {
-    if (!seg || seg === ".") continue;
-    if (seg === "..") {
-      if (parts.length > 0) parts.pop();
-      continue;
-    }
-    parts.push(seg);
+  if (trimmed === "~" || trimmed.startsWith("~/")) {
+    const resolved = resolvePosixPath("/", trimmed.slice(2));
+    return resolved === "/" ? "~" : `~${resolved}`;
   }
-  if (isTilde) return parts.length > 0 ? `~/${parts.join("/")}` : "~";
-  if (isAbs) return `/${parts.join("/")}`;
-  return parts.join("/");
+  if (trimmed.startsWith("/")) return resolvePosixPath("/", trimmed);
+  const resolved = resolvePosixPath("/", trimmed);
+  return resolved === "/" ? "" : resolved.slice(1);
 }
 
 function dirMatchesExisting(candidate: string, existing: readonly string[]): boolean {
@@ -247,7 +240,7 @@ export function expandAccountConfigDir(
   if (!trimmed) return { path: null, error: "Enter a config directory." };
   if (/[\0\r\n]/.test(trimmed)) return { path: null, error: "Enter a valid directory path." };
 
-  const cleanHome = (homeDir ?? "").trim().replace(/\/+$/, "");
+  const cleanHome = normalizePosixPath(homeDir);
   let expanded: string;
   if (trimmed === "~" || trimmed.startsWith("~/")) {
     if (!cleanHome.startsWith("/")) {
@@ -264,7 +257,7 @@ export function expandAccountConfigDir(
     return { path: null, error: "Enter a path without . or .. segments." };
   }
 
-  const normalized = expanded.replace(/\/+/g, "/").replace(/\/+$/, "") || "/";
+  const normalized = normalizePosixPath(expanded) || "/";
   if (normalized === "/" || (cleanHome && normalized === cleanHome)) {
     return { path: null, error: "Choose a subdirectory for this account." };
   }
@@ -288,7 +281,7 @@ export function findAccountConfigDirConflict(
         return "That directory is already used by the Default account.";
       }
     }
-    const cleanHome = (homeDir ?? "").trim().replace(/\/+$/, "");
+    const cleanHome = normalizePosixPath(homeDir);
     if (cleanHome.startsWith("/")) {
       const defaultAbs = normalizeDirForComparison(`${cleanHome}/${spec.defaultDir.slice(2)}`);
       if (target === defaultAbs) {
@@ -337,7 +330,7 @@ export function buildAccountSignInCommand(
 ): string | null {
   const spec = getAccountHarnessSpec(parentHarnessId);
   if (!spec) return null;
-  const dir = expandedConfigDir.trim().replace(/\/+$/, "");
+  const dir = normalizePosixPath(expandedConfigDir);
   if (!dir) return null;
   const quoted = shellSingleQuote(dir);
   return `mkdir -p ${quoted} && ${spec.envKey}=${quoted} ${spec.loginCommand}`;

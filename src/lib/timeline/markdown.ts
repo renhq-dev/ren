@@ -1,5 +1,8 @@
 import { marked, Renderer, type Token, type Tokens, type TokensList } from "marked";
-import DOMPurify, { type DOMPurify as DOMPurifyInstance } from "dompurify";
+import DOMPurify, {
+  type Config as DOMPurifyConfig,
+  type DOMPurify as DOMPurifyInstance,
+} from "dompurify";
 import { createByteLru } from "../byteLru";
 import {
   fileBaseName,
@@ -17,7 +20,7 @@ import { formatThreadLinkLabel, parseThreadHref, THREAD_LINK_CLASS } from "../th
 
 let renderRemoteImages = false;
 
-const renderer = new Renderer();
+const renderer = createBaseMarkdownRenderer();
 
 renderer.image = ({ href, text }) => {
   const pathLike = isLocalPath(href) || (renderRemoteImages && isAbsoluteFsPath(href));
@@ -63,12 +66,10 @@ export interface DocumentFileLink extends FileLink {
   fragment?: string | null;
 }
 
-export function renderFileLink(
-  link: DocumentFileLink,
-  labelHtml: string,
-  rawLabel: string,
-  markRange = false,
-): string {
+export function fileLinkMeta(link: DocumentFileLink): {
+  fragment: string | null;
+  description: string;
+} {
   const range = formatLineRange(link);
   const fragment = !link.line && link.fragment ? link.fragment : null;
   const description = range
@@ -76,6 +77,16 @@ export function renderFileLink(
     : fragment
       ? `${link.path}#${fragment}`
       : link.path;
+  return { fragment, description };
+}
+
+export function renderFileLink(
+  link: DocumentFileLink,
+  labelHtml: string,
+  rawLabel: string,
+  markRange = false,
+): string {
+  const { fragment, description } = fileLinkMeta(link);
   const attrs = [
     `type="button"`,
     `class="ren-file-link"`,
@@ -108,13 +119,26 @@ renderer.link = function ({ href, tokens }) {
   return `<a href="${escapeAttr(href)}"${targetAttr}>${label}</a>`;
 };
 
-renderer.br = () => "<br>\n";
-
 const baseTableRenderer = new Renderer();
 
-renderer.table = function (token) {
-  return `<div class="ren-table-wrap">${baseTableRenderer.table.call(this, token).trimEnd()}</div>\n`;
-};
+export function createBaseMarkdownRenderer(): Renderer {
+  const next = new Renderer();
+  next.br = () => "<br>\n";
+  next.table = function (token) {
+    return `<div class="ren-table-wrap">${baseTableRenderer.table.call(this, token).trimEnd()}</div>\n`;
+  };
+  next.checkbox = ({ checked }) =>
+    `<input type="checkbox" aria-label="Task" disabled=""${checked ? ' checked=""' : ""}>`;
+  next.list = function ({ ordered, start, items }) {
+    const first = Number(start);
+    const body = items.map((item, index) =>
+      renderListItem(item, ordered ? first + index : null, (tokens) => this.parser.parse(tokens)),
+    );
+    if (!ordered) return `<ul>\n${body.join("")}</ul>\n`;
+    return `<ol${first === 1 ? "" : ` start="${first}"`}>\n${body.join("")}</ol>\n`;
+  };
+  return next;
+}
 
 const LIST_CODE_CLASS = "ren-list-code";
 const TASK_ITEM_CLASS = "ren-task";
@@ -122,7 +146,7 @@ const BLOCK_FIRST_ITEM_CLASS = "ren-block-first";
 const ITEM_TEXT_TOKENS = new Set(["text", "paragraph", "checkbox"]);
 const RESERVED_MARKER_DIGITS = 2;
 
-export function renderListItem(
+function renderListItem(
   item: Tokens.ListItem,
   number: number | null,
   parse: (tokens: Token[]) => string,
@@ -149,18 +173,6 @@ export function renderListItem(
   ].join("");
   return `<li${attrs}>${body.join("")}</li>\n`;
 }
-
-renderer.checkbox = ({ checked }) =>
-  `<input type="checkbox" aria-label="Task" disabled=""${checked ? ' checked=""' : ""}>`;
-
-renderer.list = function ({ ordered, start, items }) {
-  const first = Number(start);
-  const body = items.map((item, index) =>
-    renderListItem(item, ordered ? first + index : null, (tokens) => this.parser.parse(tokens)),
-  );
-  if (!ordered) return `<ul>\n${body.join("")}</ul>\n`;
-  return `<ol${first === 1 ? "" : ` start="${first}"`}>\n${body.join("")}</ol>\n`;
-};
 
 export function escapeAttr(value: string): string {
   return value
@@ -195,15 +207,69 @@ const SANITIZE_CONFIG = {
   FORBID_ATTR: ["title"],
 };
 
-const SANITIZE_BATCH_CONFIG = { ...SANITIZE_CONFIG, RETURN_DOM_FRAGMENT: true as const };
-
-interface MarkdownPurify {
-  window: unknown;
-  single: DOMPurifyInstance;
-  batch: DOMPurifyInstance;
+export interface WindowSanitizer<Ctx = undefined> {
+  sanitize: (rawHtml: string, ctx: Ctx) => string;
+  sanitizeBlocks: (rawBlocks: readonly string[], ctx: Ctx) => string[];
 }
 
-let markdownPurify: MarkdownPurify | null = null;
+export function createWindowSanitizer<Ctx = undefined>(options: {
+  config: DOMPurifyConfig;
+  afterSanitizeAttributes?: (node: Element) => void;
+  postProcessFragment?: (fragment: DocumentFragment, ctx: Ctx) => void;
+}): WindowSanitizer<Ctx> {
+  const batchConfig = { ...options.config, RETURN_DOM_FRAGMENT: true as const };
+  let cached: {
+    window: unknown;
+    single: DOMPurifyInstance;
+    batch: DOMPurifyInstance;
+  } | null = null;
+
+  const getInstance = () => {
+    if (typeof window === "undefined") return null;
+    if (cached?.window === window) return cached;
+    const single = DOMPurify(window);
+    if (!single.isSupported) return null;
+    if (!options.postProcessFragment) single.setConfig(options.config);
+    if (options.afterSanitizeAttributes) {
+      single.addHook("afterSanitizeAttributes", options.afterSanitizeAttributes);
+    }
+    const batch = options.postProcessFragment ? single : DOMPurify(window);
+    if (batch !== single && options.afterSanitizeAttributes) {
+      batch.addHook("afterSanitizeAttributes", options.afterSanitizeAttributes);
+    }
+    cached = { window, single, batch };
+    return cached;
+  };
+
+  const sanitize = (rawHtml: string, ctx: Ctx): string => {
+    const purify = getInstance();
+    if (!purify) return rawHtml;
+    if (options.postProcessFragment) {
+      const fragment = purify.batch.sanitize(rawHtml, batchConfig);
+      if (!fragment) return "";
+      options.postProcessFragment(fragment, ctx);
+      const host = fragment.ownerDocument.createElement("div");
+      host.append(fragment);
+      return host.innerHTML;
+    }
+    return purify.single.sanitize(rawHtml);
+  };
+
+  const sanitizeBlocks = (rawBlocks: readonly string[], ctx: Ctx): string[] => {
+    const purify = rawBlocks.length > 1 ? getInstance() : null;
+    if (purify) {
+      const wrapped = rawBlocks.map((html) => `<div>${html}</div>`).join("");
+      const fragment = purify.batch.sanitize(wrapped, batchConfig);
+      if (fragment?.children.length === rawBlocks.length) {
+        options.postProcessFragment?.(fragment, ctx);
+        return Array.from(fragment.children, (el) => el.innerHTML);
+      }
+    }
+    return rawBlocks.map((html) => sanitize(html, ctx));
+  };
+
+  return { sanitize, sanitizeBlocks };
+}
 
 function hasBlockedRemoteSrcset(srcset: string): boolean {
   for (const part of srcset.split(",")) {
@@ -247,43 +313,17 @@ function stripRemoteBlockedImage(node: Element): void {
   }
 }
 
-function getMarkdownPurify(): MarkdownPurify | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-  if (markdownPurify?.window === window) {
-    return markdownPurify;
-  }
-  const single = DOMPurify(window);
-  if (!single.isSupported) {
-    return null;
-  }
-  single.setConfig(SANITIZE_CONFIG);
-  single.addHook("afterSanitizeAttributes", stripRemoteBlockedImage);
-  const batch = DOMPurify(window);
-  batch.addHook("afterSanitizeAttributes", stripRemoteBlockedImage);
-  markdownPurify = { window, single, batch };
-  return markdownPurify;
-}
+const markdownSanitizer = createWindowSanitizer({
+  config: SANITIZE_CONFIG,
+  afterSanitizeAttributes: stripRemoteBlockedImage,
+});
 
 function sanitizeHtml(rawHtml: string): string {
-  const purify = getMarkdownPurify();
-  if (!purify) {
-    return rawHtml;
-  }
-  return purify.single.sanitize(rawHtml);
+  return markdownSanitizer.sanitize(rawHtml, undefined);
 }
 
 function sanitizeHtmlBlocks(rawBlocks: readonly string[]): string[] {
-  const purify = rawBlocks.length > 1 ? getMarkdownPurify() : null;
-  if (purify) {
-    const wrapped = rawBlocks.map((html) => `<div>${html}</div>`).join("");
-    const fragment = purify.batch.sanitize(wrapped, SANITIZE_BATCH_CONFIG);
-    if (fragment?.children.length === rawBlocks.length) {
-      return Array.from(fragment.children, (el) => el.innerHTML);
-    }
-  }
-  return rawBlocks.map(sanitizeHtml);
+  return markdownSanitizer.sanitizeBlocks(rawBlocks, undefined);
 }
 
 const BLOCK_CACHE_MAX = 1500;

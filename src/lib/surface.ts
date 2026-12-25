@@ -52,11 +52,20 @@ function targetDocument(doc?: SurfaceDocument | null): SurfaceDocument | null {
   return typeof document !== "undefined" ? document : null;
 }
 
+export function isEffectiveVibrancy(current: Surface, nativeVibrant: boolean): boolean {
+  return current === "slate" && nativeVibrant;
+}
+
 function syncDocument(next: Surface, doc?: SurfaceDocument | null): void {
   const root = targetDocument(doc)?.documentElement;
   if (!root) return;
   if (next === "amoled") root.dataset.surface = "amoled";
   else delete root.dataset.surface;
+  if (isEffectiveVibrancy(next, root.dataset.vibrancy === "true")) {
+    root.dataset.vibrancyActive = "true";
+  } else {
+    delete root.dataset.vibrancyActive;
+  }
 }
 
 function commitSurface(next: Surface, doc?: SurfaceDocument | null): void {
@@ -109,8 +118,26 @@ export function bindSurface(
     commitSurface(next, doc);
   };
 
+  let vibrancyObserver: MutationObserver | null = null;
+  const root = doc.documentElement as unknown;
+  if (
+    typeof MutationObserver === "function" &&
+    root &&
+    typeof root === "object" &&
+    "nodeType" in root
+  ) {
+    vibrancyObserver = new MutationObserver(() => {
+      syncDocument(surfaceSignal(), doc);
+    });
+    vibrancyObserver.observe(root as Node, {
+      attributes: true,
+      attributeFilter: ["data-vibrancy"],
+    });
+  }
+
   win.addEventListener?.("storage", onStorage);
   return () => {
+    vibrancyObserver?.disconnect();
     win.removeEventListener?.("storage", onStorage);
     if (boundDoc === doc) boundDoc = null;
     if (boundStorage === storage) boundStorage = undefined;

@@ -8,6 +8,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
+import { createByteLru } from "../byteLru";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { LocationDiffFile } from "./locationDiff";
@@ -159,7 +160,8 @@ export function createCheckoutStatusStore(options: {
   branch: Accessor<string | null>;
   enabled: Accessor<boolean>;
 }) {
-  const [results, setResults] = createSignal<ReadonlyMap<string, CheckoutStatus | null>>(new Map());
+  const results = createByteLru<CheckoutStatus | null>({ maxEntries: MAX_CACHED_STATUSES });
+  const [revision, setRevision] = createSignal(0);
   const [restoreEpoch, setRestoreEpoch] = createSignal(0);
   const [clientConnected, setClientConnected] = createSignal(true);
   createEffect(() => {
@@ -184,20 +186,10 @@ export function createCheckoutStatusStore(options: {
   } | null = null;
   const keyOf = (hostId: string | null, cwd: string, branch: string | null) =>
     `${hostId ?? ""}\0${cwd}\0${branch ?? ""}`;
-  const record = (keys: readonly string[], status: CheckoutStatus | null) =>
-    setResults((prev) => {
-      const next = new Map(prev);
-      for (const key of keys) {
-        next.delete(key);
-        next.set(key, status);
-      }
-      while (next.size > MAX_CACHED_STATUSES) {
-        const oldest = next.keys().next().value;
-        if (oldest === undefined) break;
-        next.delete(oldest);
-      }
-      return next;
-    });
+  const record = (keys: readonly string[], status: CheckoutStatus | null) => {
+    for (const key of keys) results.set(key, status);
+    setRevision((n) => n + 1);
+  };
 
   createEffect(
     on(
@@ -228,7 +220,7 @@ export function createCheckoutStatusStore(options: {
       resolvedNullBranch.hostId === hostId &&
       resolvedNullBranch.cwd === cwd &&
       resolvedNullBranch.branch === branch &&
-      untrack(results).has(key)
+      results.has(key)
     ) {
       resolvedNullBranch = null;
       return;
@@ -251,20 +243,22 @@ export function createCheckoutStatusStore(options: {
           record([key], status);
         }
       } catch {
-        if (isActive() && untrack(connected) && !untrack(results).has(key)) record([key], null);
+        if (isActive() && untrack(connected) && !results.has(key)) record([key], null);
       }
     })();
   });
 
   const status = () => {
+    revision();
     const cwd = options.cwd();
     return cwd
-      ? (results().get(keyOf(options.hostId?.() ?? null, cwd, options.branch())) ?? null)
+      ? (results.peek(keyOf(options.hostId?.() ?? null, cwd, options.branch())) ?? null)
       : null;
   };
   const resolved = () => {
+    revision();
     const cwd = options.cwd();
-    return cwd !== null && results().has(keyOf(options.hostId?.() ?? null, cwd, options.branch()));
+    return cwd !== null && results.has(keyOf(options.hostId?.() ?? null, cwd, options.branch()));
   };
 
   return { status, resolved };
@@ -334,7 +328,7 @@ export function createGitHistoryStore(options: {
   let listToken = 0;
   let fileToken = 0;
   let listing: Promise<void> | null = null;
-  const fileCache = new Map<string, LocationDiffFile>();
+  const fileCache = createByteLru<LocationDiffFile>({ maxEntries: MAX_CACHED_FILES });
   const fileKey = (ref: CommitFileRef) => `${ref.sha}\0${ref.path}`;
 
   const requireClient = () => {
@@ -403,10 +397,6 @@ export function createGitHistoryStore(options: {
           const result = await requireClient().getCommitFileDiff(cwd, ref.sha, ref.path);
           if (result.file && cwd === options.cwd() && hostId === (options.hostId?.() ?? null)) {
             fileCache.set(fileKey(ref), result.file);
-            if (fileCache.size > MAX_CACHED_FILES) {
-              const oldest = fileCache.keys().next().value;
-              if (oldest !== undefined) fileCache.delete(oldest);
-            }
           }
           if (token !== fileToken) continue;
           batch(() => {

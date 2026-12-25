@@ -9,7 +9,7 @@ import {
 } from "solid-js";
 import { Keyed } from "../../lib/keyed";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
-import { placeMentions } from "../../lib/interaction/placement";
+import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { ShortcutHint } from "../ui/Kbd";
 import rows from "../ui/MenuRows.module.css";
@@ -20,6 +20,12 @@ import { InlineEmpty } from "../ui/States";
 import styles from "./SuggestionPopover.module.css";
 
 const MIN_LIST_HEIGHT = 32;
+const placeMentions = createAnchoredPlacer({
+  side: "above",
+  maxHeight: 280,
+  respectClipTop: true,
+  heightOnly: true,
+});
 
 export interface SuggestionListProps<T> {
   listId?: string;

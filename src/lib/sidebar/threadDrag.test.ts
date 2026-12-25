@@ -3,7 +3,7 @@ import {
   AUTO_SCROLL_EDGE_PX,
   computeAutoScrollVelocity,
   MOUSE_DRAG_THRESHOLD_PX,
-} from "../motion/listDrag";
+} from "../motion/pointerDrag";
 import {
   computeFolderInsertTarget,
   createSidebarDragController,
@@ -344,7 +344,7 @@ describe("createSidebarDragController state machine", () => {
 
     dispatchPointer(win, "pointermove", 100, 196 - MOUSE_DRAG_THRESHOLD_PX);
     expect(h.onDragStart).toHaveBeenCalledTimes(1);
-    expect(h.aside.dataset.threadDragging).toBe("true");
+    expect(h.aside.dataset.gestureLock).toBe("true");
     expect(h.listEl.capturedPointer).toBe(1);
 
     dispatchPointer(win, "pointermove", 100, 96);
@@ -359,7 +359,7 @@ describe("createSidebarDragController state machine", () => {
 
     dispatchPointer(win, "pointerup", 100, 96);
     expect(h.drops).toEqual([["thread", "t1", { kind: "folder", folderId: "f1" }]]);
-    expect(h.aside.dataset.threadDragging).toBeUndefined();
+    expect(h.aside.dataset.gestureLock).toBeUndefined();
     expect(h.snapshots.at(-1)).toEqual({ phase: "idle" });
     h.controller.dispose();
   });
@@ -382,7 +382,7 @@ describe("createSidebarDragController state machine", () => {
     expect(h.onDragStart).toHaveBeenCalledTimes(1);
     expect(removeAllRanges).toHaveBeenCalledTimes(1);
     expect(invokeMock).toHaveBeenCalledWith("haptic_tap", { style: "selection" });
-    expect(h.aside.dataset.threadDragging).toBe("true");
+    expect(h.aside.dataset.gestureLock).toBe("true");
 
     const touchMove = new Event("touchmove", { cancelable: true });
     win.dispatchEvent(touchMove);
@@ -545,14 +545,14 @@ describe("createSidebarDragController state machine", () => {
     win.dispatchEvent(esc);
     expect(esc.defaultPrevented).toBe(true);
     expect(h.drops).toEqual([]);
-    expect(h.aside.dataset.threadDragging).toBeUndefined();
+    expect(h.aside.dataset.gestureLock).toBeUndefined();
     expect(h.snapshots.at(-1)).toEqual({ phase: "idle" });
 
     dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
     dispatchPointer(win, "pointermove", 100, 96);
     flushFrames();
     h.controller.cancelImmediate();
-    expect(h.aside.dataset.threadDragging).toBeUndefined();
+    expect(h.aside.dataset.gestureLock).toBeUndefined();
     expect(h.snapshots.at(-1)).toEqual({ phase: "idle" });
     expect(frames).toHaveLength(0);
     h.controller.dispose();

@@ -35,7 +35,12 @@ import {
 import { isMac } from "../../lib/interaction/keyboardShortcuts";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { createDelayedPending } from "../../lib/pending";
-import { placeClippedMenu, placeLocationMenu } from "../../lib/interaction/placement";
+import {
+  createAnchoredPlacer,
+  MENU_GAP,
+  MENU_ORIGIN_INSET,
+  placeClippedMenu,
+} from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
 import {
   attachRovingTabIndex,
@@ -83,6 +88,18 @@ import type { TerminalDialogProps, TerminalSignInSession } from "./TerminalDialo
 import styles from "./TerminalDialog.module.css";
 import { TERMINAL_LOCATION_MENU_TITLE, TerminalLocationMenu } from "./TerminalLocationMenu";
 import { TerminalCanvas } from "./terminalPaneLoader";
+
+const placeLocationMenu = createAnchoredPlacer({
+  side: "below-or-above",
+  align: "end",
+  bounds: "clipped",
+  gap: MENU_GAP,
+  maxHeight: 440,
+  minRoom: 320,
+  verticalAnchor: "top",
+  origin: "menu",
+  originInset: MENU_ORIGIN_INSET,
+});
 
 interface TerminalViewProps extends TerminalDialogProps {
   railCollapsed: boolean;

@@ -1,7 +1,7 @@
 import { createMemo, createSignal, type JSX } from "solid-js";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
-import { placeBarPopover } from "../../lib/interaction/placement";
+import { SLIDE_DOWN, type Place } from "../../lib/interaction/placement";
 import { Button } from "../ui/Button";
 import { Popover } from "../ui/Popover";
 import styles from "./TopBarPopover.module.css";
@@ -34,6 +34,11 @@ interface TopBarPopoverProps {
   trigger: JSX.Element;
   children: JSX.Element;
 }
+
+const placeBarPopover: Place = ({ anchor, panel }) => ({
+  shift: SLIDE_DOWN,
+  origin: `${Math.round(anchor.left + anchor.width / 2 - panel.left)}px top`,
+});
 
 const ALIGN = {
   center: styles.alignCenter,

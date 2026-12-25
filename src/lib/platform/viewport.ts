@@ -8,6 +8,7 @@ import {
   supportsMatchMedia,
   type MediaQueryHost,
 } from "./media";
+import { createByteLru } from "../byteLru";
 import { onSurfaceChange, type Surface } from "../surface";
 
 interface VisualViewportInput {
@@ -70,6 +71,13 @@ const INACTIVE_STATE: VisualViewportState = {
 
 function isPinchZoomed(scale: number): boolean {
   return Number.isFinite(scale) && scale > PINCH_ZOOM_THRESHOLD;
+}
+
+const EDITABLE_TARGET_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+
+export function isEditableTarget(target: EventTarget | null): boolean {
+  const el = target as Partial<HTMLElement> | null;
+  return Boolean(el?.isContentEditable || (el?.tagName && EDITABLE_TARGET_TAGS.has(el.tagName)));
 }
 
 export function isEditableElement(el: Element | null): boolean {
@@ -417,9 +425,9 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
   let shouldResetScrollOnClose = false;
   let baselineWidth = Math.round(vv?.width ?? window.innerWidth);
   let baselineHeight = Math.max(window.innerHeight, Math.round(vv?.height ?? 0));
-  const baselineByWidth = new Map<number, number>();
+  const baselineByWidth = createByteLru<number>({ maxEntries: MAX_CACHED_WIDTHS });
   if (baselineWidth > 0 && baselineHeight > 0) {
-    baselineByWidth.set(baselineWidth, baselineHeight);
+    baselineByWidth.set(String(baselineWidth), baselineHeight);
   }
   let frameRaf = 0;
   let resyncTimer = 0;
@@ -427,12 +435,7 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
 
   const rememberBaseline = (width: number, height: number) => {
     if (width <= 0 || height <= 0) return;
-    baselineByWidth.delete(width);
-    baselineByWidth.set(width, height);
-    if (baselineByWidth.size > MAX_CACHED_WIDTHS) {
-      const oldest = baselineByWidth.keys().next().value;
-      if (oldest !== undefined) baselineByWidth.delete(oldest);
-    }
+    baselineByWidth.set(String(width), height);
   };
 
   const clearSettle = () => {
@@ -464,7 +467,7 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
       const prevWidth = baselineWidth;
       const prevBaseHeight = baselineHeight;
       baselineWidth = curWidth;
-      const cachedHeight = baselineByWidth.get(curWidth);
+      const cachedHeight = baselineByWidth.get(String(curWidth));
       if (cachedHeight && cachedHeight >= curMaxHeight) {
         baselineHeight = cachedHeight;
       } else if (

@@ -27,7 +27,7 @@ import {
 import { preloadSoon } from "../../lib/idle";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
-import { placeTargetPicker } from "../../lib/interaction/placement";
+import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
 import { createRovingFocus } from "../../lib/interaction/rovingFocus";
 import {
@@ -102,6 +102,18 @@ interface NewThreadLocationBarProps {
 }
 
 const LocationFormView = lazy(() => import("../ui/LocationFormView"));
+
+const placeTargetPicker = createAnchoredPlacer({
+  side: "above-or-below",
+  bounds: "main",
+  inset: 12,
+  maxHeight: 344,
+  sizing: "fixed",
+  minRoom: 180,
+  respectClipTop: true,
+  aboveClearance: 20,
+  constrainWidth: true,
+});
 
 const readIsShort = () => isTooShortForPopover(getVisualViewportBounds().height, getSafeTopInset());
 

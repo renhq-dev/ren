@@ -159,4 +159,17 @@ describe("createByteLru", () => {
     expect(lru.has("b")).toBe(true);
     expect(onEvict).toHaveBeenCalledWith("a", "12345678");
   });
+
+  it("supports entry-count-only LRU caches and returns entries in recency order", () => {
+    const lru = createByteLru<number>({ maxEntries: 2 });
+    expect(lru.set("a", 1)).toBe(true);
+    expect(lru.set("b", 2)).toBe(true);
+    expect(lru.get("a")).toBe(1);
+    expect(lru.set("c", 3)).toBe(true);
+    expect(lru.entries()).toEqual([
+      ["a", 1],
+      ["c", 3],
+    ]);
+    expect(lru.bytes).toBe(0);
+  });
 });

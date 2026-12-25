@@ -1,6 +1,7 @@
 import { isImeKeyEvent } from "../interaction/keyGuards";
 import { topModalPanel } from "../interaction/overlay";
 import { prefersReducedMotion } from "../platform/media";
+import { isEditableTarget } from "../platform/viewport";
 import { onVisibilityChange } from "../platform/wake";
 import { Spring, type SpringPreset, type SpringRest } from "./spring";
 
@@ -554,15 +555,6 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     }
   };
 
-  const isEditableOrigin = (node: HTMLElement | null): boolean =>
-    Boolean(
-      node &&
-      (node.tagName === "INPUT" ||
-        node.tagName === "TEXTAREA" ||
-        node.tagName === "SELECT" ||
-        node.isContentEditable),
-    );
-
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || isImeKeyEvent(e)) return;
     const modal = topModalPanel();
@@ -570,7 +562,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const target = e.target as HTMLElement | null;
     const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
     const origin = (path?.[0] ?? target) as HTMLElement | null;
-    if (isEditableOrigin(origin) || isEditableOrigin(target)) return;
+    if (isEditableTarget(origin) || isEditableTarget(target)) return;
     if (
       !isScrollKey(e) ||
       (e.key === " " &&

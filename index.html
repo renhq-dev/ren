@@ -26,7 +26,9 @@
           stored = localStorage.getItem("ren:surface");
         } catch (e) {}
         var surface = parse(query) || parse(stored) || "slate";
-        if (surface === "amoled") document.documentElement.dataset.surface = "amoled";
+        var root = document.documentElement;
+        if (surface === "amoled") root.dataset.surface = "amoled";
+        else if (root.dataset.vibrancy === "true") root.dataset.vibrancyActive = "true";
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) {
           if (surface === "amoled") {

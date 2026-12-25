@@ -1,7 +1,7 @@
 import { dateFormat } from "../dateFormat";
 import type { RenProject } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
-import { fileBaseName, formatHomePath } from "../links";
+import { fileBaseName, formatHomePath, normalizePosixPath } from "../links";
 import {
   pickDefaultModel,
   resolveParentHarness,
@@ -222,15 +222,33 @@ function formatClock(ms: number, timeZone: string, locale?: string): string {
   }).format(ms);
 }
 
+const CRON_FIELDS = [
+  { name: "minute", min: 0, max: 59 },
+  { name: "hour", min: 0, max: 23 },
+  { name: "day", min: 1, max: 31 },
+  { name: "month", min: 1, max: 12 },
+  { name: "weekday", min: 0, max: 6 },
+] as const;
+
+const cronFields = (expression: string) => expression.trim().split(/\s+/).filter(Boolean);
+
+function normalizeCronExpression(expression: string): string {
+  return cronFields(expression).join(" ");
+}
+
 function parseCronField(source: string, min: number, max: number): number[] | null {
   const values = new Set<number>();
   for (const part of source.split(",")) {
     const match = /^(?:(\*)|(\d+)(?:-(\d+))?)(?:\/([1-9]\d*))?$/.exec(part);
     if (!match) return null;
-    const start = match[1] ? min : Number(match[2]);
-    const end = match[1] ? max : Number(match.at(3) ?? match[2]);
+    const isWildcard = Boolean(match[1]);
+    const endMatch = match.at(3);
+    const stepMatch = match.at(4);
+    if (!isWildcard && stepMatch !== undefined && endMatch === undefined) return null;
+    const start = isWildcard ? min : Number(match[2]);
+    const end = isWildcard ? max : Number(endMatch ?? match[2]);
     if (start < min || end > max || start > end) return null;
-    for (let value = start; value <= end; value += Number(match.at(4) ?? 1)) values.add(value);
+    for (let value = start; value <= end; value += Number(stepMatch ?? 1)) values.add(value);
   }
   return [...values].sort((a, b) => a - b);
 }
@@ -320,14 +338,9 @@ function describeCron(
   if (fields.length !== 5) return raw;
   const matchesEitherDay = !fields[2].startsWith("*") && !fields[4].startsWith("*");
   if (matchesEitherDay) return raw;
-  const bounds = [
-    [0, 59],
-    [0, 23],
-    [1, 31],
-    [1, 12],
-    [0, 6],
-  ];
-  const parsed = fields.map((field, i) => parseCronField(field, bounds[i][0], bounds[i][1]));
+  const parsed = fields.map((field, i) =>
+    parseCronField(field, CRON_FIELDS[i].min, CRON_FIELDS[i].max),
+  );
   if (parsed.some((values) => values === null)) return raw;
   const [minutes, hours, days, months, weekdays] = parsed as number[][];
   const dayLabel = describeDays(days, months, weekdays, locale);
@@ -509,34 +522,6 @@ export const CADENCE_PRESETS: readonly { id: CadencePreset; label: string }[] = 
 
 const DEFAULT_SCHEDULE_EXPRESSION = "0 9 * * 1-5";
 
-const CRON_FIELDS = [
-  { name: "minute", min: 0, max: 59 },
-  { name: "hour", min: 0, max: 23 },
-  { name: "day", min: 1, max: 31 },
-  { name: "month", min: 1, max: 12 },
-  { name: "weekday", min: 0, max: 6 },
-] as const;
-
-const cronFields = (expression: string) => expression.trim().split(/\s+/).filter(Boolean);
-
-function normalizeCronExpression(expression: string): string {
-  return cronFields(expression).join(" ");
-}
-
-function isCronFieldValid(source: string, min: number, max: number): boolean {
-  return source.split(",").every((part) => {
-    const match = /^(?:(\*)|(\d+)(?:-(\d+))?)(?:\/([1-9]\d*))?$/.exec(part);
-    if (!match) return false;
-    if (match[1]) return true;
-    const start = Number(match[2]);
-    const endMatch = match.at(3);
-    const stepMatch = match.at(4);
-    const end = Number(endMatch ?? match[2]);
-    if (stepMatch !== undefined && endMatch === undefined) return false;
-    return start >= min && end <= max && start <= end;
-  });
-}
-
 const isRealDate = (month: number, day: number) => {
   const date = new Date(Date.UTC(2024, month - 1, day));
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
@@ -546,11 +531,16 @@ export function validateCronExpression(expression: string): string | null {
   const fields = cronFields(expression);
   if (fields.length === 0) return "Enter when it runs.";
   if (fields.length !== 5) return "Use 5 fields: minute, hour, day, month, and weekday.";
-  const invalid = CRON_FIELDS.find(({ min, max }, i) => !isCronFieldValid(fields[i], min, max));
-  if (invalid) return `Check the ${invalid.name} field (${invalid.min}-${invalid.max}).`;
+  const parsed: number[][] = [];
+  for (let i = 0; i < CRON_FIELDS.length; i++) {
+    const spec = CRON_FIELDS[i];
+    const values = parseCronField(fields[i], spec.min, spec.max);
+    if (!values) return `Check the ${spec.name} field (${spec.min}-${spec.max}).`;
+    parsed.push(values);
+  }
   if (!fields[4].startsWith("*")) return null;
-  const days = parseCronField(fields[2], 1, 31) ?? [];
-  const months = parseCronField(fields[3], 1, 12) ?? [];
+  const days = parsed[2];
+  const months = parsed[3];
   const happens = months.some((month) => days.some((day) => isRealDate(month, day)));
   return happens ? null : "That day never comes in those months.";
 }
@@ -617,7 +607,7 @@ export interface ScheduleProject {
   isGit: boolean | null;
 }
 
-const trimSlash = (path: string) => (path.length > 1 ? path.replace(/\/+$/, "") : path);
+const trimSlash = (path: string) => normalizePosixPath(path);
 
 export function listScheduleProjects(
   projects: readonly Pick<

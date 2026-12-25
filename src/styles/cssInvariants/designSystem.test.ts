@@ -2227,19 +2227,20 @@ describe("design system CSS guardrails", () => {
       `Keep --glass-rim-* under :root[data-surface="amoled"] compatible with ${HIGH_CONTRAST} and ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
     ).toEqual([]);
 
-    const vibrancyOffenders = RULES.filter((r) => r.file !== TOKENS).flatMap((r) =>
+    const vibrancyOffenders = RULES.flatMap((r) =>
       splitSelectorList(r.selector)
         .filter(
           (part) =>
-            part.includes('[data-vibrancy="true"]') &&
-            !part.includes(':not([data-vibrancy="true"])') &&
-            !part.includes(':not([data-surface="amoled"])'),
+            (part.includes('[data-vibrancy="true"]') &&
+              !part.includes(':not([data-vibrancy="true"])')) ||
+            (part.includes('[data-vibrancy-active="true"]') &&
+              part.includes(':not([data-surface="amoled"])')),
         )
         .map((part) => `${r.file}:${r.line} ${part}`),
     );
     expect(
       vibrancyOffenders,
-      'Exclude :not([data-surface="amoled"]) on every positive [data-vibrancy="true"] rule outside tokens.css so Black stays opaque over macOS vibrancy',
+      'Key positive vibrancy rules on [data-vibrancy-active="true"] (computed in surface.ts) instead of raw [data-vibrancy="true"] or repeated :not([data-surface="amoled"]) exclusions',
     ).toEqual([]);
 
     expect(

@@ -768,10 +768,22 @@ interface BottomSheetDragOptions {
   requestDismiss?: () => boolean;
   isDismissing?: () => boolean;
   isExiting?: () => boolean;
+  suppressExitGlide?: () => boolean;
   canReopen?: () => boolean;
   onCatch?: () => void;
   dragHandle?: () => HTMLElement | null | undefined;
   grabber?: () => HTMLElement | null | undefined;
+}
+
+const GESTURE_IGNORE_SELECTOR = "[data-gesture-ignore]";
+
+function isGestureIgnored(target: EventTarget | null): boolean {
+  const el = target as Element | null;
+  return typeof el?.closest === "function" && el.closest(GESTURE_IGNORE_SELECTOR) !== null;
+}
+
+function isGestureLocked(el: HTMLElement): boolean {
+  return el.dataset.gestureLock === "true";
 }
 
 export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void {
@@ -788,6 +800,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     canDismiss,
     isDismissing,
     isExiting,
+    suppressExitGlide,
     canReopen,
     onCatch,
     dragHandle,
@@ -807,12 +820,8 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
   const isCatching = () =>
     isDismissing?.() ||
     (control.isFlying() && (isExiting ? isExiting() : sheetEl.dataset.state === "closed"));
-  const isReorderTarget = (target: EventTarget | null) => {
-    const el = target as Element | null;
-    return typeof el?.closest === "function" && el.closest("[data-reorder-handle]") !== null;
-  };
   const canStart = (e: PointerEvent) => {
-    if (!isCatching() && isReorderTarget(e.target)) return false;
+    if (!isCatching() && isGestureIgnored(e.target)) return false;
     return (
       !dragHandle ||
       [dragHandle(), grabber?.()].some(
@@ -857,7 +866,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     onCancel: () => onScrimProgress?.(1),
     catches: isCatching,
     onCatch,
-    canCommit: () => sheetEl.dataset.listDragging !== "true",
+    canCommit: () => !isGestureLocked(sheetEl),
   };
 
   const { requestDismiss } = options;
@@ -887,7 +896,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     const open = isOpen();
     if (open === shownOpen) return;
     shownOpen = open;
-    if (sheetEl.dataset.exit === "promote") {
+    if (suppressExitGlide?.()) {
       control.stop();
       return;
     }
@@ -913,6 +922,7 @@ interface MobileDrawerDragOptions {
   isDrawer: () => boolean;
   isEnabled: () => boolean;
   isOpen: () => boolean;
+  ignoreTarget?: (target: Element) => boolean;
   onOpen: () => void;
   onClose: () => void;
   onOpenCommit: () => void;
@@ -929,6 +939,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     isDrawer,
     isEnabled,
     isOpen,
+    ignoreTarget,
     onOpen,
     onClose,
     onOpenCommit,
@@ -981,7 +992,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     cancelAt: () => (isOpen() ? 0 : -width),
     shouldComplete: (x, velocity) => releaseCompletes(-x, width, -velocity),
     clearsSelection: true,
-    canCommit: () => asideEl.dataset.threadDragging !== "true",
+    canCommit: () => !isGestureLocked(asideEl),
     onComplete: () => {
       shownOpen = false;
       onClose();
@@ -1027,11 +1038,10 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     begin: (e, inFlight) => {
       const target = e.target as Element;
       if (!isEnabled() || shellEl.inert) return null;
-      if (asideEl.dataset.threadDragging === "true") return null;
+      if (isGestureLocked(asideEl)) return null;
       if (inFlight && !isOpen() && isPointInside(asideEl, e.clientX, e.clientY)) return catching;
       if (hasActiveSelection()) return null;
-      if (target.closest('[data-picker-popover], [data-sidebar-menu], [role="dialog"]'))
-        return null;
+      if (isGestureIgnored(target) || ignoreTarget?.(target)) return null;
       if (isOpen()) {
         return asideEl.contains(target) || getScrimEl()?.contains(target) ? closing : null;
       }

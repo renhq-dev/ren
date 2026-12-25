@@ -573,6 +573,9 @@ export function createShellLayout(options: ShellLayoutOptions) {
             isDrawer: isMobile,
             isEnabled: () => isMobile() && options.hasBooted() && !isModalOpen(),
             isOpen: mobileLeftSidebarOpen,
+            ignoreTarget: (target) =>
+              target.closest('[data-picker-popover], [data-sidebar-menu], [role="dialog"]') !==
+              null,
             onOpen: () => {
               blurMainFocus();
               changeMobileLeftSidebarOpen(true);

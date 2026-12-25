@@ -302,7 +302,12 @@ export function UsageReportCard(props: UsageReportCardProps) {
         data-tooltip-detail={headerTooltipInfo().detail}
       >
         <Show when={props.editing && props.canReorder}>
-          <span class={styles.dragHandle} data-reorder-handle="true" aria-hidden="true">
+          <span
+            class={styles.dragHandle}
+            data-reorder-handle="true"
+            data-gesture-ignore="true"
+            aria-hidden="true"
+          >
             <GripVertical size={14} strokeWidth={1.85} />
           </span>
         </Show>

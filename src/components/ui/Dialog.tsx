@@ -326,6 +326,7 @@ export function Dialog<T>(props: DialogProps<T>) {
           requestDismiss: () => local.requestDismiss?.() ?? true,
           isDismissing: dismissal.isActive,
           isExiting: () => presence.exiting(),
+          suppressExitGlide: () => sheetEl.dataset.exit === "promote",
           onCatch: () => {
             dismissal.cancel();
             if (!untrack(session.isOpen)) presence.pauseExit();

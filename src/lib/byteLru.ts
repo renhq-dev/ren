@@ -1,12 +1,12 @@
 interface ByteLruOptions<V> {
-  maxBytes: number;
+  maxBytes?: number;
   maxEntries?: number;
-  sizeOf: (value: V, key: string) => number;
+  sizeOf?: (value: V, key: string) => number;
   onEvict?: (key: string, value: V) => void;
   isPinned?: (key: string, value: V) => boolean;
 }
 
-interface ByteLru<V> {
+export interface ByteLru<V> {
   readonly maxBytes: number;
   readonly maxEntries: number;
   readonly size: number;
@@ -17,6 +17,7 @@ interface ByteLru<V> {
   set(key: string, value: V, size?: number): boolean;
   delete(key: string): boolean;
   clear(): void;
+  entries(): [string, V][];
   trim(targetBytes: number, keep?: (key: string) => boolean): number;
   prune(): number;
   evictAll(): number;
@@ -34,14 +35,18 @@ function normalizeBytes(value: number): number {
 
 function normalizeLimit(value: number | undefined, fallback: number): number {
   if (value === undefined) return fallback;
+  if (value === Number.POSITIVE_INFINITY) return Number.POSITIVE_INFINITY;
   if (!Number.isFinite(value) || value <= 0) return 0;
   return Math.floor(value);
 }
 
+const zeroSize = () => 0;
+
 export function createByteLru<V>(options: ByteLruOptions<V>): ByteLru<V> {
-  const maxBytes = normalizeLimit(options.maxBytes, 0);
+  const maxBytes = normalizeLimit(options.maxBytes, Number.POSITIVE_INFINITY);
   const maxEntries = normalizeLimit(options.maxEntries, Number.POSITIVE_INFINITY);
-  const { sizeOf, onEvict, isPinned } = options;
+  const sizeOf = options.sizeOf ?? zeroSize;
+  const { onEvict, isPinned } = options;
   const entries = new Map<string, ByteLruEntry<V>>();
   let totalBytes = 0;
 
@@ -119,6 +124,9 @@ export function createByteLru<V>(options: ByteLruOptions<V>): ByteLru<V> {
           onEvict(key, entry.value);
         }
       }
+    },
+    entries() {
+      return Array.from(entries, ([key, entry]) => [key, entry.value]);
     },
     trim(targetBytes, keep) {
       return evictUntil(normalizeBytes(targetBytes), Number.POSITIVE_INFINITY, keep);

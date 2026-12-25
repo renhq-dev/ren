@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AUTO_SCROLL_EDGE_PX,
-  computeAutoScrollVelocity,
   computeVerticalSlotTarget,
   createListDragController,
-  MOUSE_DRAG_THRESHOLD_PX,
   type ListDragSnapshot,
 } from "./listDrag";
+import {
+  AUTO_SCROLL_EDGE_PX,
+  computeAutoScrollVelocity,
+  MOUSE_DRAG_THRESHOLD_PX,
+} from "./pointerDrag";
 
 class NodeStub extends EventTarget {
   parentElement: NodeStub | null = null;
@@ -314,7 +316,7 @@ describe("createListDragController", () => {
       pointerType: "touch",
     });
     expect(h.listEl.dataset.dragging).toBe("true");
-    expect(h.dialog.dataset.listDragging).toBe("true");
+    expect(h.dialog.dataset.gestureLock).toBe("true");
     expect(invokeMock).toHaveBeenCalledWith("haptic_tap", { style: "selection" });
     const touchMove = new Event("touchmove", { cancelable: true });
     win.dispatchEvent(touchMove);
@@ -331,7 +333,7 @@ describe("createListDragController", () => {
     dispatchPointer(win, "pointerup", 24, 220, { pointerType: "touch" });
     expect(h.drops).toEqual([["a", 2]]);
     expect(h.snapshots.at(-1)).toEqual({ phase: "idle" });
-    expect(h.dialog.dataset.listDragging).toBeUndefined();
+    expect(h.dialog.dataset.gestureLock).toBeUndefined();
     h.controller.dispose();
   });
 

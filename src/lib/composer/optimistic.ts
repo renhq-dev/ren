@@ -1,5 +1,6 @@
 import { batch, createSignal } from "solid-js";
 import type { RenAgentQueueItem, RenAgentQueuePromoteResult } from "@ren/client";
+import { createByteLru } from "../byteLru";
 import { createFreshKeys } from "../timeline/arrivals";
 import {
   buildOptimisticQueueAttachments,
@@ -163,8 +164,8 @@ export function createOptimisticStore(): OptimisticStore {
 
   const sendNowEntries = new Map<string, SendNowEntry>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  const sentImagesById = new Map<string, readonly UserImageRef[]>();
   const MAX_SENT_IMAGES = 40;
+  const sentImagesById = createByteLru<readonly UserImageRef[]>({ maxEntries: MAX_SENT_IMAGES });
   const ackedQueueIds = new Set<string>();
   const observedQueueIds = new Set<string>();
   const MAX_OBSERVED_QUEUE_IDS = 200;
@@ -172,13 +173,7 @@ export function createOptimisticStore(): OptimisticStore {
 
   const rememberImages = (id: string, images?: readonly UserImageRef[]) => {
     if (!images || images.length === 0) return;
-    if (sentImagesById.has(id)) sentImagesById.delete(id);
     sentImagesById.set(id, images);
-    while (sentImagesById.size > MAX_SENT_IMAGES) {
-      const oldest = sentImagesById.keys().next().value;
-      if (!oldest) break;
-      sentImagesById.delete(oldest);
-    }
   };
 
   const clearTimer = (key: string) => {

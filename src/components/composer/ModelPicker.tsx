@@ -22,7 +22,7 @@ import {
   formatProfileTarget,
   type Profile,
 } from "../../lib/harnesses/profiles";
-import { placeModelPicker } from "../../lib/interaction/placement";
+import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { AccountTag } from "../ui/AccountTag";
 import { ModelIcon } from "../ui/ModelIcon";
 import { ModelPickerBody } from "../ui/ModelPickerBody";
@@ -33,6 +33,12 @@ import { Tabs, type TabItem } from "../ui/Tabs";
 import { Picker } from "./Picker";
 import styles from "./Picker.module.css";
 import local from "./ModelPicker.module.css";
+
+const placeModelPicker = createAnchoredPlacer({
+  side: "above",
+  maxHeight: 360,
+  sizing: "fixed",
+});
 
 const PICKER_VIEWS: readonly TabItem<"profiles" | "models">[] = [
   { id: "profiles", label: "Profiles" },

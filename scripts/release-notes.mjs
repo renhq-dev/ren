@@ -2,36 +2,21 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseChangelogSections } from "../src/lib/platform/changelog.ts";
 
 const DEFAULT_CHANGELOG = path.resolve(import.meta.dirname, "../CHANGELOG.md");
 const TESTFLIGHT_URL = "https://testflight.apple.com/join/aHVaThwA";
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 export function extractChangelogSection(changelog, version) {
   const clean = version.replace(/^v/, "").trim();
   if (!clean) throw new Error("Version must not be empty");
-  const normalized = changelog.replace(/\r\n/g, "\n");
-  const heading = new RegExp(
-    `^## \\[${escapeRegExp(clean)}\\](?:[ \\t]+-[ \\t]+[^\\n]+)?[ \\t]*$`,
-    "m",
-  );
-  const match = heading.exec(normalized);
-  if (!match) throw new Error(`CHANGELOG.md has no section for ${clean}`);
-  const start = match.index + match[0].length;
-  const rest = normalized.slice(start);
-  const nextSection = rest.search(/\n## \[|\n\[[^\]]+\]:\s+\S+/);
-  const body = (nextSection === -1 ? rest : rest.slice(0, nextSection)).trim();
-  if (!body) throw new Error(`CHANGELOG.md section for ${clean} is empty`);
-  const linkMatch = new RegExp(`^\\[${escapeRegExp(clean)}\\]:\\s*(\\S+)\\s*$`, "m").exec(
-    normalized,
-  );
+  const section = parseChangelogSections(changelog).find((entry) => entry.label === clean);
+  if (!section) throw new Error(`CHANGELOG.md has no section for ${clean}`);
+  if (!section.body) throw new Error(`CHANGELOG.md section for ${clean} is empty`);
   return {
     version: clean,
-    body,
-    compareUrl: linkMatch ? linkMatch[1] : null,
+    body: section.body,
+    compareUrl: section.compareUrl,
   };
 }
 

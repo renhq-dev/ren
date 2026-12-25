@@ -27,7 +27,7 @@ import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext
 import { prWatchWorkItemId, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
-import { placeStatusMenu } from "../../lib/timeline/statusMenuPlacement";
+import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
 import {
   attachRovingTabIndex,
   createRovingFocus,
@@ -50,6 +50,18 @@ const PrWatchBackgroundRows = lazy(() => import("../rightSidebar/PrWatchBackgrou
 
 const WAITING_POPUP_FOCUS = [MENU_ITEMS, "a[href]", "button:not(:disabled)", '[tabindex="-1"]'];
 const MAX_CONCISE_COMMAND_TOOLTIP = 180;
+const placeStatusMenu = createAnchoredPlacer({
+  side: "above-or-below",
+  align: "start",
+  bounds: "viewport",
+  gap: MENU_GAP,
+  maxHeight: 360,
+  minRoom: "panel",
+  verticalAnchor: "top",
+  respectClipTop: true,
+  origin: "start",
+  originInset: MENU_ORIGIN_INSET,
+});
 
 function conciseCommandTooltip(cmd: RunningTurnCommand): string | undefined {
   const raw = cmd.rawCommand.trim();

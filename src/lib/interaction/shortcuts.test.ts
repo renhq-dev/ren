@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { RenAgent } from "@ren/client";
+import { isEditableTarget } from "../platform/viewport";
 import {
   findAdjacentThreadId,
   findNextAttentionTarget,
   findNextAttentionThreadId,
-  isEditableTarget,
   isTerminalFocusExitShortcut,
   resolveShortcut,
 } from "./shortcuts";

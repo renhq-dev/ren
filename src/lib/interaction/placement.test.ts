@@ -2,19 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   clamp,
   clampUnit,
-  createModelFieldPlacer,
-  placeAbove,
-  placeBarPopover,
+  createAnchoredPlacer,
+  MENU_GAP,
+  MENU_ORIGIN_INSET,
   placeClippedMenu,
-  placeClippedMenuStart,
-  placeLocation,
-  placeLocationList,
-  placeLocationMenu,
-  placeMentions,
   placeMenu,
-  placeModelPicker,
-  placePicker,
-  placeTargetPicker,
   restingBox,
   SLIDE_DOWN,
   SLIDE_UP,
@@ -23,6 +15,76 @@ import {
 
 const DESKTOP = { left: 0, top: 0, width: 1280, height: 800 };
 const PHONE = { left: 0, top: 0, width: 390, height: 844 };
+
+const placePicker = createAnchoredPlacer({ side: "above", maxHeight: 480 });
+const placeModelPicker = createAnchoredPlacer({ side: "above", maxHeight: 360, sizing: "fixed" });
+const placeMentions = createAnchoredPlacer({
+  side: "above",
+  maxHeight: 280,
+  respectClipTop: true,
+  heightOnly: true,
+});
+const placeLocation = createAnchoredPlacer({
+  side: "below-or-bottom",
+  align: "center",
+  bounds: "viewport",
+  inset: 12,
+  maxHeight: 380,
+  minRoom: 180,
+  sizing: "fixed",
+});
+const placeLocationList = createAnchoredPlacer({
+  side: "below-or-bottom",
+  align: "center",
+  bounds: "viewport",
+  inset: 12,
+  maxHeight: 380,
+  minRoom: 180,
+  sizing: "fit-below",
+});
+const placeLocationMenu = createAnchoredPlacer({
+  side: "below-or-above",
+  align: "end",
+  bounds: "clipped",
+  gap: MENU_GAP,
+  maxHeight: 440,
+  minRoom: 320,
+  verticalAnchor: "top",
+  origin: "menu",
+  originInset: MENU_ORIGIN_INSET,
+});
+const placeTargetPicker = createAnchoredPlacer({
+  side: "above-or-below",
+  bounds: "main",
+  inset: 12,
+  maxHeight: 344,
+  sizing: "fixed",
+  minRoom: 180,
+  respectClipTop: true,
+  aboveClearance: 20,
+  constrainWidth: true,
+});
+const placeClippedMenuStart = createAnchoredPlacer({
+  side: "below",
+  align: "start",
+  bounds: "clipped",
+  gap: MENU_GAP,
+  sizing: "none",
+  origin: "menu",
+  originInset: MENU_ORIGIN_INSET,
+});
+const placeStatusMenu = createAnchoredPlacer({
+  side: "above-or-below",
+  align: "start",
+  bounds: "viewport",
+  gap: MENU_GAP,
+  maxHeight: 360,
+  minRoom: "panel",
+  verticalAnchor: "top",
+  respectClipTop: true,
+  origin: "start",
+  originInset: MENU_ORIGIN_INSET,
+});
 
 describe("clamp / clampUnit", () => {
   it("lets the lower bound win when the bounds cross", () => {
@@ -33,7 +95,7 @@ describe("clamp / clampUnit", () => {
   });
 });
 
-describe("placeAbove / placePicker / placeModelPicker / placeMentions", () => {
+describe("above-anchored placers", () => {
   it("aligns, clamps horizontally to bounds, caps height above safeTop/clipTop, and rounds to whole pixels", () => {
     const base = {
       panel: { left: 0, width: 304, height: 200 },
@@ -80,7 +142,7 @@ describe("placeAbove / placePicker / placeModelPicker / placeMentions", () => {
       }).height,
     ).toBe(360);
     expect(
-      placeAbove(560)({
+      createAnchoredPlacer({ side: "above", maxHeight: 560 })({
         anchor: { left: 8, top: 754, width: 220, height: 38 },
         panel: { left: 0, width: 352, height: 400 },
         bounds: { width: 1280, height: 800 },
@@ -100,7 +162,7 @@ describe("placeAbove / placePicker / placeModelPicker / placeMentions", () => {
   });
 });
 
-describe("placeLocation / placeLocationList / placeLocationMenu", () => {
+describe("location and clipped flipping placers", () => {
   const trigger = { left: 560, top: 380, width: 160, height: 34 };
   const loc = (overrides: Partial<PlacementMetrics> = {}) =>
     placeLocation({
@@ -152,7 +214,7 @@ describe("placeLocation / placeLocationList / placeLocationMenu", () => {
   });
 });
 
-describe("placeTargetPicker", () => {
+describe("main-constrained target picker", () => {
   const main = { left: 260, top: 0, width: 700, height: 900 };
   const target = (overrides: Partial<PlacementMetrics> = {}) =>
     placeTargetPicker({
@@ -309,7 +371,7 @@ describe("placeTargetPicker", () => {
   });
 });
 
-describe("placeMenu / placeClippedMenu / placeClippedMenuStart / bar & model field", () => {
+describe("menus, restingBox, status menu, and field/select placers", () => {
   it("keeps end- and start-aligned menus inside viewport/dialog bounds and safeTop", () => {
     const desk = {
       panel: { left: 0, width: 240, height: 230 },
@@ -346,16 +408,7 @@ describe("placeMenu / placeClippedMenu / placeClippedMenuStart / bar & model fie
     ).toMatchObject({ left: 592, top: 472, shift: 4 });
   });
 
-  it("pivots bar popovers on the trigger, undoes press scale in restingBox, and flips model fields when needed", () => {
-    expect(
-      placeBarPopover({
-        anchor: { left: 46, width: 55, top: 0, height: 38 },
-        panel: { left: 103, width: 240, height: 200 },
-        bounds: { width: 343, height: 38 },
-        viewport: { left: -8, top: -12, width: 359, height: 700 },
-        safeTop: 0,
-      }).origin,
-    ).toBe("-29px top");
+  it("undoes press scale in restingBox and flips fixed model fields when needed", () => {
     const box = restingBox(
       { left: 101.5, top: 50.57, width: 97, height: 36.86 },
       { width: 100, height: 38 },
@@ -363,7 +416,16 @@ describe("placeMenu / placeClippedMenu / placeClippedMenuStart / bar & model fie
     expect([box.left, box.width, box.height]).toEqual([100, 100, 38]);
     expect(box.top).toBeCloseTo(50, 5);
 
-    const combined = createModelFieldPlacer({ maxHeight: 360, fixed: true });
+    const combined = createAnchoredPlacer({
+      side: "below-or-above",
+      bounds: "clipped",
+      gap: MENU_GAP,
+      originInset: MENU_ORIGIN_INSET,
+      maxHeight: 360,
+      sizing: "fixed",
+      minRoom: 320,
+      clampAnchorY: true,
+    });
     expect(
       combined({
         anchor: { left: 16, top: 580, width: 358, height: 44 },
@@ -383,10 +445,47 @@ describe("placeMenu / placeClippedMenu / placeClippedMenuStart / bar & model fie
       }),
     ).toMatchObject({ top: 250, height: 360 });
   });
+
+  it("opens status menus above or below with start-aligned origin and phone safe area", () => {
+    const row = (top: number) => ({ left: 300, top, width: 220, height: 20 });
+    const panel = (height: number) => ({ left: 0, width: 280, height });
+    const desk = { bounds: DESKTOP, viewport: DESKTOP, safeTop: 0 };
+    expect(placeStatusMenu({ anchor: row(700), panel: panel(160), ...desk })).toEqual({
+      left: 300,
+      top: 534,
+      maxHeight: 360,
+      shift: 4,
+      origin: "12px bottom",
+    });
+    expect(placeStatusMenu({ anchor: row(80), panel: panel(900), ...desk })).toMatchObject({
+      top: 106,
+      maxHeight: 360,
+      shift: -4,
+      origin: "12px top",
+    });
+    const anchor = { left: 16, top: 140, width: 300, height: 20 };
+    const phone = { bounds: PHONE, viewport: PHONE, safeTop: 47 };
+    expect(placeStatusMenu({ anchor, panel: panel(200), ...phone })).toMatchObject({
+      left: 16,
+      top: 166,
+      shift: -4,
+    });
+    const wide = placeStatusMenu({ anchor: { ...anchor, left: 200 }, panel: panel(100), ...phone });
+    expect(wide.left).toBe(102);
+    expect(wide.top).toBe(166);
+  });
 });
 
-describe("createModelFieldPlacer sized for a select", () => {
-  const placeSelect = createModelFieldPlacer({ maxHeight: 320, minBelow: 200 });
+describe("createAnchoredPlacer sized for a select", () => {
+  const placeSelect = createAnchoredPlacer({
+    side: "below-or-above",
+    bounds: "clipped",
+    gap: MENU_GAP,
+    originInset: MENU_ORIGIN_INSET,
+    maxHeight: 320,
+    minRoom: 200,
+    clampAnchorY: true,
+  });
   const metrics = (over: Partial<PlacementMetrics> = {}): PlacementMetrics => ({
     anchor: { left: 40, top: 100, width: 200, height: 34 },
     panel: { left: 0, width: 260, height: 300 },

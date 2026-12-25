@@ -32,7 +32,7 @@ import {
   type SelectMove,
   type SelectOption,
 } from "../../lib/interaction/select";
-import { createModelFieldPlacer } from "../../lib/interaction/placement";
+import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
 import { createTypeahead, isTypeaheadKey, matchTypeahead } from "../../lib/interaction/typeahead";
 import { BaseButton } from "./BaseButton";
 import { DisclosureChevron } from "./DisclosureChevron";
@@ -74,7 +74,15 @@ const MOVES: Partial<Record<string, SelectMove>> = {
 };
 
 const FADE = 24;
-const placeSelect = createModelFieldPlacer({ maxHeight: 320, minBelow: 200 });
+const placeSelect = createAnchoredPlacer({
+  side: "below-or-above",
+  bounds: "clipped",
+  gap: MENU_GAP,
+  originInset: MENU_ORIGIN_INSET,
+  maxHeight: 320,
+  minRoom: 200,
+  clampAnchorY: true,
+});
 
 export function Select<O extends SelectOption>(props: SelectProps<O>) {
   const frames = createAnimationFrames();

@@ -55,6 +55,7 @@ export function ReorderRow(props: ReorderRowProps) {
             <span
               class={`${styles.handle} ${split.control} ${local.locked ? styles.handleLocked : ""}`}
               data-reorder-handle={local.locked ? undefined : "true"}
+              data-gesture-ignore={local.locked ? undefined : "true"}
               data-flip-key={handleFlipKey()}
               aria-hidden="true"
             >

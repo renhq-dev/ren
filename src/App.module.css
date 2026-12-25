@@ -276,15 +276,15 @@
   gap: var(--space-1);
 }
 
-:root[data-vibrancy="true"]:not([data-fullscreen="true"]):not([data-surface="amoled"]) .shell {
+:root[data-vibrancy-active="true"]:not([data-fullscreen="true"]) .shell {
   background: transparent;
 }
 
-:root[data-vibrancy="true"]:not([data-surface="amoled"]) .pane:not(.isDrawer) {
+:root[data-vibrancy-active="true"] .pane:not(.isDrawer) {
   --pane-bg: transparent;
 }
 
-:root[data-vibrancy="true"]:not([data-surface="amoled"]) .mainWrap {
+:root[data-vibrancy-active="true"] .mainWrap {
   background: transparent;
 }
 
@@ -561,10 +561,8 @@
   border-right: 1px solid var(--border-subtle);
 }
 
-:root[data-vibrancy="true"]:not([data-fullscreen="true"]):not([data-surface="amoled"])
-  .mainLeftEdge[data-border-left],
-:root[data-vibrancy="true"]:not([data-fullscreen="true"]):not([data-surface="amoled"])
-  .mainRightEdge[data-border-right] {
+:root[data-vibrancy-active="true"]:not([data-fullscreen="true"]) .mainLeftEdge[data-border-left],
+:root[data-vibrancy-active="true"]:not([data-fullscreen="true"]) .mainRightEdge[data-border-right] {
   border-color: var(--on-glass-border-subtle);
 }
 
@@ -579,8 +577,7 @@
   will-change: transform;
 }
 
-:root[data-vibrancy="true"]:not([data-fullscreen="true"]):not([data-surface="amoled"])
-  .glideDivider {
+:root[data-vibrancy-active="true"]:not([data-fullscreen="true"]) .glideDivider {
   background: var(--on-glass-border-subtle);
 }
 

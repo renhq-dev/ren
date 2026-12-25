@@ -68,19 +68,43 @@ export interface FileLink {
   endLine: number | null;
 }
 
-const LINE_FRAGMENT_RE = /^L(\d+)(?:-L?(\d+))?$/i;
+export const LINE_FRAGMENT_RE = /^L(\d+)(?:-L?(\d+))?$/i;
 const SANDBOX_HREF_RE = /^sandbox:(\/(?!\/).*)$/i;
-const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+)|:\d+)?$/;
+export const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+)|:\d+)?$/;
 const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv)$/i;
 const IMAGE_FILE_RE = /[^/]\.(png|jpe?g|gif|webp|svg)$/i;
 const LOCAL_ROOT_RE = /^\/(Users|home|tmp|var\/folders|private)\//;
 
-function safeDecode(value: string): string {
+export function safeDecode(value: string): string {
   try {
     return decodeURIComponent(value);
   } catch {
     return value;
   }
+}
+
+export function normalizePosixPath(raw: string | null | undefined): string {
+  if (!raw) return "";
+  const collapsed = raw.trim().replace(/\/+/g, "/");
+  if (collapsed.length <= 1) return collapsed;
+  return collapsed.replace(/\/+$/, "");
+}
+
+export function resolvePosixPath(baseDir: string, inputPath: string): string {
+  const stack: string[] = [];
+  if (!inputPath.startsWith("/")) {
+    for (const part of (baseDir || "/").split("/")) {
+      if (!part || part === ".") continue;
+      if (part === "..") stack.pop();
+      else stack.push(part);
+    }
+  }
+  for (const part of inputPath.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") stack.pop();
+    else stack.push(part);
+  }
+  return `/${stack.join("/")}`;
 }
 
 export function parseFileHref(href: string): FileLink | null {
@@ -116,8 +140,8 @@ export function formatHomePath(filePath: string): string {
 }
 
 export function fileDirName(filePath: string): string {
-  const cut = filePath.replace(/\/+$/, "").lastIndexOf("/");
-  return cut <= 0 ? "/" : filePath.slice(0, cut);
+  const cut = normalizePosixPath(filePath).lastIndexOf("/");
+  return cut <= 0 ? "/" : normalizePosixPath(filePath).slice(0, cut);
 }
 
 export function formatLineRange(link: Pick<FileLink, "line" | "endLine">): string {

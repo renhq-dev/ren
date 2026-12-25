@@ -28,8 +28,28 @@ interface Placement {
 
 export type Place = (metrics: PlacementMetrics) => Placement;
 
+export interface AnchoredPlacerOptions {
+  side: "above" | "below" | "above-or-below" | "below-or-above" | "below-or-bottom";
+  align?: "start" | "end" | "center";
+  bounds?: "bounds" | "viewport" | "clipped" | "main";
+  gap?: number;
+  inset?: number;
+  maxHeight?: number;
+  sizing?: "fit" | "fixed" | "fit-below" | "none";
+  minRoom?: number | "panel";
+  verticalAnchor?: "top" | "edge";
+  clampAnchorY?: boolean;
+  respectClipTop?: boolean;
+  aboveClearance?: number;
+  constrainWidth?: boolean;
+  origin?: "center" | "start" | "menu";
+  originInset?: number;
+  includeShift?: boolean;
+  heightOnly?: boolean;
+}
+
 const GAP = 8;
-export const INSET = 8;
+const INSET = 8;
 const ORIGIN_INSET = 16;
 const ABOVE_CLEARANCE = 20;
 export const SLIDE_UP = 4;
@@ -37,11 +57,6 @@ export const SLIDE_DOWN = -4;
 
 export const MENU_GAP = 6;
 export const MENU_ORIGIN_INSET = 12;
-
-const LOCATION_HEIGHT = 380;
-const TARGET_PICKER_HEIGHT = 344;
-const LOCATION_MIN_BELOW = 180;
-const LOCATION_SIDE_INSET = 12;
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(value, max));
@@ -61,235 +76,253 @@ export function restingBox(rect: Box, size: Pick<Box, "width" | "height">): Box 
   };
 }
 
-function originOver(anchor: Box, left: number, width: number): number {
-  const inset = Math.min(ORIGIN_INSET, width / 2);
+function originXFor(
+  anchor: Box,
+  left: number,
+  width: number,
+  mode: "center" | "start" | "menu",
+  originInset: number,
+): number {
+  if (mode === "start") {
+    return Math.round(clamp(anchor.left + originInset - left, originInset, width - originInset));
+  }
+  if (mode === "menu") {
+    return Math.round(
+      clamp(anchor.left + anchor.width / 2 - left, originInset, width - originInset),
+    );
+  }
+  const inset = Math.min(originInset, width / 2);
   return Math.round(clamp(anchor.left + anchor.width / 2 - left, inset, width - inset));
 }
 
-function roomAbove({ anchor, viewport, safeTop, clipTop = -Infinity }: PlacementMetrics): number {
-  const floor = Math.max(viewport.top + safeTop + ABOVE_CLEARANCE, clipTop + GAP + INSET);
+function roomAboveClearance(
+  { anchor, viewport, safeTop, clipTop = -Infinity }: PlacementMetrics,
+  gap: number,
+  clearance: number,
+  respectClipTop: boolean,
+): number {
+  const floor = respectClipTop
+    ? Math.max(viewport.top + safeTop + clearance, clipTop + gap + INSET)
+    : viewport.top + safeTop + clearance;
   return Math.floor(anchor.top - floor);
 }
 
-export function placeAbove(size: number, sizing: "fit" | "fixed" = "fit"): Place {
+export function createAnchoredPlacer(options: AnchoredPlacerOptions): Place {
+  const {
+    side,
+    align = "start",
+    bounds: boundsMode = "bounds",
+    gap = GAP,
+    inset = INSET,
+    maxHeight: maxLimit,
+    sizing = maxLimit === undefined ? "none" : "fit",
+    minRoom = 0,
+    verticalAnchor = "edge",
+    clampAnchorY = false,
+    respectClipTop = false,
+    aboveClearance,
+    constrainWidth = false,
+    origin: originMode = "center",
+    originInset = ORIGIN_INSET,
+    includeShift = side !== "above",
+    heightOnly = false,
+  } = options;
+
   return (metrics) => {
-    const { anchor, panel, bounds } = metrics;
-    const left = Math.round(clamp(anchor.left, INSET, bounds.width - panel.width - INSET));
-    const room = clamp(roomAbove(metrics), 0, size);
+    const { anchor, panel, bounds, viewport, safeTop, clipTop = -Infinity, main } = metrics;
+
+    if (heightOnly) {
+      const room = roomAboveClearance(
+        metrics,
+        gap,
+        aboveClearance ?? ABOVE_CLEARANCE,
+        respectClipTop,
+      );
+      return { maxHeight: clamp(room, 0, maxLimit ?? Infinity) };
+    }
+
+    const isPoint = originMode === "menu" && anchor.width === 0 && anchor.height === 0;
+    const clippedLeft = Math.max(viewport.left, 0);
+    const clippedRight = Math.min(viewport.left + viewport.width, bounds.width);
+    const clippedTop = Math.max(viewport.top, 0);
+    const clippedBottom = Math.min(viewport.top + viewport.height, bounds.height);
+    const clippedSafeTop = Math.max(0, viewport.top + safeTop - clippedTop);
+
+    let minLeft: number;
+    let maxRight: number;
+    if (boundsMode === "bounds") {
+      minLeft = inset;
+      maxRight = bounds.width - inset;
+    } else if (boundsMode === "clipped") {
+      minLeft = clippedLeft + inset;
+      maxRight = clippedRight - inset;
+    } else if (boundsMode === "main") {
+      const mainLeft = main ? Math.max(viewport.left, main.left) : viewport.left;
+      const mainRight = main
+        ? Math.min(viewport.left + viewport.width, main.left + main.width)
+        : viewport.left + viewport.width;
+      const hasMain = mainRight > mainLeft;
+      minLeft = Math.ceil((hasMain ? mainLeft : viewport.left) + inset);
+      maxRight = Math.floor((hasMain ? mainRight : viewport.left + viewport.width) - inset);
+    } else {
+      minLeft = viewport.left + inset;
+      maxRight = viewport.left + viewport.width - inset;
+    }
+
+    const maxWidth = constrainWidth ? Math.max(0, maxRight - minLeft) : undefined;
+    const width = maxWidth === undefined ? panel.width : Math.min(panel.width, maxWidth);
+
+    const idealLeft = isPoint
+      ? anchor.left
+      : align === "end"
+        ? anchor.left + anchor.width - width
+        : align === "center"
+          ? anchor.left + anchor.width / 2 - width / 2
+          : anchor.left;
+
+    const left = constrainWidth
+      ? clamp(Math.round(idealLeft), minLeft, Math.floor(maxRight - width))
+      : Math.round(clamp(idealLeft, minLeft, maxRight - width));
+
+    const originX = originXFor(anchor, left, width, originMode, originInset);
+
+    const viewTop =
+      boundsMode === "clipped"
+        ? clippedTop + clippedSafeTop + INSET
+        : viewport.top + safeTop + INSET;
+    const viewBottom =
+      boundsMode === "clipped" ? clippedBottom - INSET : viewport.top + viewport.height - INSET;
+
+    if (side === "below" && sizing === "none") {
+      const anchorBottom = anchor.top + anchor.height;
+      const idealTop = isPoint ? anchor.top : anchorBottom + gap;
+      const top = Math.round(clamp(idealTop, viewTop, viewBottom - panel.height));
+      const originY = clamp(anchorBottom - top, 0, panel.height);
+      return {
+        left,
+        top,
+        shift: originY > panel.height / 2 ? SLIDE_UP : SLIDE_DOWN,
+        origin: `${originX}px ${Math.round(originY)}px`,
+      };
+    }
+
+    if (side === "above") {
+      const room = clamp(
+        roomAboveClearance(metrics, gap, aboveClearance ?? ABOVE_CLEARANCE, true),
+        0,
+        maxLimit ?? Infinity,
+      );
+      return {
+        left,
+        bottom: Math.round(bounds.height - anchor.top + gap),
+        ...(sizing === "fixed" ? { height: room } : { maxHeight: room }),
+        ...(includeShift ? { shift: SLIDE_UP } : {}),
+        origin: `${originX}px bottom`,
+      };
+    }
+
+    if (side === "below-or-bottom") {
+      const viewportBottom = viewport.top + viewport.height;
+      const below = Math.round(anchor.top + anchor.height + gap);
+      const roomBelow = Math.floor(viewportBottom - below - gap * 2);
+      const minBelow = typeof minRoom === "number" ? minRoom : 0;
+      const fitsBelow = roomBelow >= minBelow;
+      const room = fitsBelow ? roomBelow : Math.floor(viewportBottom - viewTop - INSET);
+      const size = clamp(room, 0, maxLimit ?? Infinity);
+      const sizeProp = sizing === "fit-below" && fitsBelow ? { maxHeight: size } : { height: size };
+      return {
+        left,
+        top: fitsBelow ? below : Math.round(viewportBottom - size - INSET),
+        ...sizeProp,
+        shift: fitsBelow ? SLIDE_DOWN : SLIDE_UP,
+        origin: `${originX}px ${fitsBelow ? "top" : "bottom"}`,
+      };
+    }
+
+    const belowEdge = clampAnchorY
+      ? clamp(anchor.top + anchor.height + gap, viewTop, viewBottom)
+      : anchor.top + anchor.height + gap;
+    const aboveEdge = clampAnchorY
+      ? clamp(anchor.top - gap, viewTop, viewBottom)
+      : anchor.top - gap;
+
+    const roomAbove =
+      aboveClearance !== undefined
+        ? roomAboveClearance(metrics, gap, aboveClearance, respectClipTop)
+        : Math.floor(aboveEdge - (respectClipTop ? Math.max(viewTop, clipTop + INSET) : viewTop));
+
+    const belowFloor = boundsMode === "main" ? viewport.top + viewport.height - inset : viewBottom;
+    const roomBelow =
+      boundsMode === "main"
+        ? Math.floor(belowFloor - Math.round(belowEdge))
+        : Math.floor(belowFloor - belowEdge);
+
+    const limit = maxLimit ?? Infinity;
+    const minNeeded = minRoom === "panel" ? Math.min(panel.height, limit) : minRoom;
+    const opensAbove =
+      side === "above-or-below"
+        ? roomAbove >= minNeeded || roomAbove >= roomBelow
+        : roomBelow < minNeeded && roomAbove > roomBelow;
+
+    const room = Math.max(0, Math.min(limit, opensAbove ? roomAbove : roomBelow));
+    const sizeProp = sizing === "fixed" ? { height: room } : { maxHeight: room };
+
+    if (opensAbove) {
+      const height = Math.min(panel.height, room);
+      return {
+        left,
+        ...(verticalAnchor === "top"
+          ? { top: Math.round(aboveEdge - height) }
+          : { bottom: Math.round(bounds.height - aboveEdge) }),
+        ...sizeProp,
+        ...(maxWidth === undefined ? {} : { maxWidth }),
+        shift: SLIDE_UP,
+        origin: `${originX}px bottom`,
+      };
+    }
+
+    if (originMode === "menu") {
+      const height = Math.min(panel.height, room);
+      const anchorBottom = anchor.top + anchor.height;
+      const top = Math.round(clamp(belowEdge, viewTop, viewBottom - height));
+      const originY = clamp(anchorBottom - top, 0, height);
+      return {
+        left,
+        top,
+        ...sizeProp,
+        ...(maxWidth === undefined ? {} : { maxWidth }),
+        shift: originY > height / 2 ? SLIDE_UP : SLIDE_DOWN,
+        origin: `${originX}px ${Math.round(originY)}px`,
+      };
+    }
+
     return {
       left,
-      bottom: Math.round(bounds.height - anchor.top + GAP),
-      ...(sizing === "fixed" ? { height: room } : { maxHeight: room }),
-      origin: `${originOver(anchor, left, panel.width)}px bottom`,
+      top: Math.round(belowEdge),
+      ...sizeProp,
+      ...(maxWidth === undefined ? {} : { maxWidth }),
+      shift: SLIDE_DOWN,
+      origin: `${originX}px top`,
     };
   };
 }
 
-export const placePicker = placeAbove(480);
-
-export const placeModelPicker = placeAbove(360, "fixed");
-
-export function createModelFieldPlacer(
-  options: { maxHeight?: number; fixed?: boolean; minBelow?: number } = {},
-): Place {
-  const limit = options.maxHeight ?? 360;
-  const minBelow = options.minBelow ?? (options.fixed ? 320 : 240);
-  const gap = 6;
-  const originInset = 12;
-  return ({ anchor, panel, bounds, viewport, safeTop }) => {
-    const viewLeft = Math.max(viewport.left, 0) + INSET;
-    const viewRight = Math.min(viewport.left + viewport.width, bounds.width) - INSET;
-    const viewTop = Math.max(viewport.top + safeTop, 0) + INSET;
-    const viewBottom = Math.min(viewport.top + viewport.height, bounds.height) - INSET;
-    const clampY = (y: number) => clamp(y, viewTop, viewBottom);
-    const below = clampY(anchor.top + anchor.height + gap);
-    const above = clampY(anchor.top - gap);
-    const roomBelow = Math.floor(viewBottom - below);
-    const roomAbove = Math.floor(above - viewTop);
-    const opensBelow = roomBelow >= minBelow || roomBelow >= roomAbove;
-    const left = Math.round(clamp(anchor.left, viewLeft, viewRight - panel.width));
-    const originX = Math.round(
-      clamp(
-        anchor.left + anchor.width / 2 - left,
-        Math.min(originInset, panel.width / 2),
-        Math.max(Math.min(originInset, panel.width / 2), panel.width - originInset),
-      ),
-    );
-    const room = Math.max(0, Math.min(limit, opensBelow ? roomBelow : roomAbove));
-    const sizing = options.fixed ? { height: room } : { maxHeight: room };
-    return opensBelow
-      ? { left, top: Math.round(below), ...sizing, shift: SLIDE_DOWN, origin: `${originX}px top` }
-      : {
-          left,
-          bottom: Math.round(bounds.height - above),
-          ...sizing,
-          shift: SLIDE_UP,
-          origin: `${originX}px bottom`,
-        };
-  };
-}
-
-export const placeMentions: Place = (metrics) => ({
-  maxHeight: clamp(roomAbove(metrics), 0, 280),
+export const placeMenu = createAnchoredPlacer({
+  side: "below",
+  align: "end",
+  bounds: "viewport",
+  gap: MENU_GAP,
+  sizing: "none",
+  origin: "menu",
+  originInset: MENU_ORIGIN_INSET,
 });
 
-export const placeLocation: Place = ({ anchor, panel, viewport, safeTop }) => {
-  const viewportBottom = viewport.top + viewport.height;
-  const below = Math.round(anchor.top + anchor.height + GAP);
-  const minTop = viewport.top + safeTop + INSET;
-  const roomBelow = Math.floor(viewportBottom - below - GAP * 2);
-  const fitsBelow = roomBelow >= LOCATION_MIN_BELOW;
-  const room = fitsBelow ? roomBelow : Math.floor(viewportBottom - minTop - INSET);
-  const height = clamp(room, 0, LOCATION_HEIGHT);
-  const left = Math.round(
-    clamp(
-      anchor.left + anchor.width / 2 - panel.width / 2,
-      viewport.left + LOCATION_SIDE_INSET,
-      viewport.left + viewport.width - panel.width - LOCATION_SIDE_INSET,
-    ),
-  );
-  return {
-    left,
-    top: fitsBelow ? below : Math.round(viewportBottom - height - INSET),
-    height,
-    shift: fitsBelow ? SLIDE_DOWN : SLIDE_UP,
-    origin: `${originOver(anchor, left, panel.width)}px ${fitsBelow ? "top" : "bottom"}`,
-  };
-};
-
-export const placeTargetPicker: Place = (metrics) => {
-  const { anchor, panel, bounds, viewport, main } = metrics;
-  const mainLeft = main ? Math.max(viewport.left, main.left) : viewport.left;
-  const mainRight = main
-    ? Math.min(viewport.left + viewport.width, main.left + main.width)
-    : viewport.left + viewport.width;
-  const hasMain = mainRight > mainLeft;
-  const areaLeft = hasMain ? mainLeft : viewport.left;
-  const areaRight = hasMain ? mainRight : viewport.left + viewport.width;
-  const minLeft = Math.ceil(areaLeft + LOCATION_SIDE_INSET);
-  const maxRight = Math.floor(areaRight - LOCATION_SIDE_INSET);
-  const maxWidth = Math.max(0, maxRight - minLeft);
-  const width = Math.min(panel.width, maxWidth);
-  const left = clamp(Math.round(anchor.left), minLeft, Math.floor(maxRight - width));
-  const originX = originOver(anchor, left, width);
-
-  const above = roomAbove(metrics);
-  const belowTop = Math.round(anchor.top + anchor.height + GAP);
-  const below = Math.floor(viewport.top + viewport.height - LOCATION_SIDE_INSET - belowTop);
-  const opensAbove = above >= LOCATION_MIN_BELOW || above >= below;
-
-  if (opensAbove) {
-    return {
-      left,
-      bottom: Math.round(bounds.height - anchor.top + GAP),
-      height: clamp(above, 0, TARGET_PICKER_HEIGHT),
-      maxWidth,
-      shift: SLIDE_UP,
-      origin: `${originX}px bottom`,
-    };
-  }
-  return {
-    left,
-    top: belowTop,
-    height: clamp(below, 0, TARGET_PICKER_HEIGHT),
-    maxWidth,
-    shift: SLIDE_DOWN,
-    origin: `${originX}px top`,
-  };
-};
-
-export const placeLocationList: Place = (metrics) => {
-  const placed = placeLocation(metrics);
-  if (placed.shift !== SLIDE_DOWN) return placed;
-  return { ...placed, height: undefined, maxHeight: placed.height };
-};
-
-function menuAt(align: "start" | "end"): Place {
-  return ({ anchor, panel, viewport, safeTop }) => {
-    const isPoint = anchor.width === 0 && anchor.height === 0;
-    const anchorBottom = anchor.top + anchor.height;
-    const idealLeft =
-      isPoint || align === "start" ? anchor.left : anchor.left + anchor.width - panel.width;
-    const idealTop = isPoint ? anchor.top : anchorBottom + MENU_GAP;
-    const left = Math.round(
-      clamp(idealLeft, viewport.left + INSET, viewport.left + viewport.width - panel.width - INSET),
-    );
-    const top = Math.round(
-      clamp(
-        idealTop,
-        viewport.top + safeTop + INSET,
-        viewport.top + viewport.height - panel.height - INSET,
-      ),
-    );
-    const originX = clamp(
-      anchor.left + anchor.width / 2 - left,
-      MENU_ORIGIN_INSET,
-      panel.width - MENU_ORIGIN_INSET,
-    );
-    const originY = clamp(anchorBottom - top, 0, panel.height);
-    return {
-      left,
-      top,
-      shift: originY > panel.height / 2 ? SLIDE_UP : SLIDE_DOWN,
-      origin: `${Math.round(originX)}px ${Math.round(originY)}px`,
-    };
-  };
-}
-
-function clipToBounds(metrics: PlacementMetrics): PlacementMetrics {
-  const { viewport, bounds, safeTop } = metrics;
-  const left = Math.max(viewport.left, 0);
-  const top = Math.max(viewport.top, 0);
-  const right = Math.min(viewport.left + viewport.width, bounds.width);
-  const bottom = Math.min(viewport.top + viewport.height, bounds.height);
-  return {
-    ...metrics,
-    viewport: { left, top, width: right - left, height: bottom - top },
-    safeTop: Math.max(0, viewport.top + safeTop - top),
-  };
-}
-
-function createMenuPlacer({
-  align,
-  clipped = false,
-}: {
-  align: "start" | "end";
-  clipped?: boolean;
-}): Place {
-  const place = menuAt(align);
-  return clipped ? (metrics) => place(clipToBounds(metrics)) : place;
-}
-
-export const placeMenu = createMenuPlacer({ align: "end" });
-
-export const placeClippedMenu = createMenuPlacer({ align: "end", clipped: true });
-
-export const placeClippedMenuStart = createMenuPlacer({ align: "start", clipped: true });
-
-export const placeBarPopover: Place = ({ anchor, panel }) => ({
-  shift: SLIDE_DOWN,
-  origin: `${Math.round(anchor.left + anchor.width / 2 - panel.left)}px top`,
+export const placeClippedMenu = createAnchoredPlacer({
+  side: "below",
+  align: "end",
+  bounds: "clipped",
+  gap: MENU_GAP,
+  sizing: "none",
+  origin: "menu",
+  originInset: MENU_ORIGIN_INSET,
 });
-
-const LOCATION_MENU_HEIGHT = 440;
-const LOCATION_MENU_MIN_ROOM = 320;
-
-export const placeLocationMenu: Place = (metrics) => {
-  const { anchor, panel, viewport, bounds, safeTop } = metrics;
-  const top = Math.max(viewport.top, 0) + Math.max(0, safeTop + Math.min(viewport.top, 0));
-  const bottom = Math.min(viewport.top + viewport.height, bounds.height);
-  const roomBelow = bottom - (anchor.top + anchor.height) - MENU_GAP - INSET;
-  const roomAbove = anchor.top - MENU_GAP - INSET - top;
-  const above = roomBelow < LOCATION_MENU_MIN_ROOM && roomAbove > roomBelow;
-  const maxHeight = Math.floor(clamp(above ? roomAbove : roomBelow, 0, LOCATION_MENU_HEIGHT));
-  const height = Math.min(panel.height, maxHeight);
-  const placed = placeClippedMenu({ ...metrics, panel: { ...panel, height } });
-  if (!above) return { ...placed, maxHeight };
-  return {
-    ...placed,
-    top: Math.round(anchor.top - MENU_GAP - height),
-    maxHeight,
-    shift: SLIDE_UP,
-    origin: `${placed.origin?.split(" ")[0] ?? "50%"} bottom`,
-  };
-};
