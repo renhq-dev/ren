@@ -2,7 +2,7 @@
   position: absolute;
   left: max(var(--space-6), var(--safe-inline));
   right: max(var(--space-6), var(--safe-inline));
-  top: calc(100% + 20px);
+  top: calc(100% + var(--space-4));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -31,7 +31,7 @@
 
 .card {
   max-width: min(380px, 100%);
-  max-height: calc(50dvh - 48px - var(--space-4) - var(--safe-bottom));
+  max-height: calc(53dvh - 32px - var(--space-4) - var(--safe-bottom));
   box-shadow: var(--shadow-seated);
 }
 
@@ -41,7 +41,7 @@
   }
 
   .card {
-    max-height: calc(50dvh - 40px - var(--space-3) - var(--safe-bottom));
+    max-height: calc(53dvh - 28px - var(--space-3) - var(--safe-bottom));
   }
 }
 

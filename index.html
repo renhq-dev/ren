@@ -40,9 +40,16 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: center;
         background: #151a20;
         contain: layout style paint;
+      }
+      #ren-boot-splash::before {
+        content: "";
+        flex: 47 0 0;
+      }
+      #ren-boot-splash::after {
+        content: "";
+        flex: 53 0 0;
       }
       @media (any-pointer: coarse) and (display-mode: standalone), (any-pointer: coarse) and (display-mode: fullscreen) {
         #ren-boot-splash {
@@ -55,78 +62,83 @@
         display: flex;
         justify-content: center;
         width: 100%;
+        flex-shrink: 0;
       }
       #ren-boot-splash .ren-boot-mark {
         position: relative;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 56px;
-        height: 56px;
-        padding: 1px;
-        box-sizing: border-box;
-        border-radius: 15px;
-        background: rgba(222, 236, 255, 0.11);
-        box-shadow:
-          0 0 0 1px rgba(0, 0, 0, 0.34),
-          0 2px 6px rgba(0, 0, 0, 0.28),
-          0 10px 26px rgba(0, 0, 0, 0.42);
-        overflow: hidden;
         isolation: isolate;
-        scale: 0.96;
+        display: inline-flex;
+        align-items: baseline;
+        padding: 1px 2px;
+        margin: -1px -2px;
+        overflow: hidden;
+        clip-path: inset(0);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+        font-weight: 600;
+        font-size: 32px;
+        line-height: 1;
+        letter-spacing: -0.045em;
+        color: #8f99ae;
+        translate: 0 -0.06em;
+        scale: 0.98;
         opacity: 0;
         transition:
           opacity 240ms cubic-bezier(0.23, 1, 0.32, 1),
-          scale 240ms cubic-bezier(0.23, 1, 0.32, 1);
+          scale 240ms cubic-bezier(0.23, 1, 0.32, 1),
+          color 240ms cubic-bezier(0.23, 1, 0.32, 1);
         user-select: none;
         -webkit-user-select: none;
       }
-      #ren-boot-splash .ren-boot-glint {
+      @media (max-width: 767px) {
+        #ren-boot-splash .ren-boot-mark {
+          font-size: 28px;
+        }
+      }
+      #ren-boot-splash .ren-boot-shimmer {
         position: absolute;
-        inset: -28px;
-        background: conic-gradient(
-          from 0deg,
-          transparent 0deg,
-          transparent 282deg,
-          rgba(122, 199, 255, 0.55) 328deg,
-          rgba(255, 255, 255, 0.9) 352deg,
-          transparent 360deg
-        );
+        top: 0;
+        bottom: 0;
+        left: -392px;
+        right: 0;
         pointer-events: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-mask-image: linear-gradient(
+          90deg,
+          transparent calc(50% - 70px),
+          #000 50%,
+          transparent calc(50% + 70px)
+        );
+        mask-image: linear-gradient(
+          90deg,
+          transparent calc(50% - 70px),
+          #000 50%,
+          transparent calc(50% + 70px)
+        );
+        -webkit-mask-size: 392px 100%;
+        mask-size: 392px 100%;
+        -webkit-mask-repeat: repeat-x;
+        mask-repeat: repeat-x;
+        -webkit-mask-position: 216px 0;
+        mask-position: 216px 0;
+        transform: translate3d(0, 0, 0);
         will-change: transform;
-        animation: renBootOrbit 2600ms linear infinite;
+        animation: renBootShimmerWindow 1600ms cubic-bezier(0.35, 0, 0.25, 1) infinite;
         transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1);
       }
-      #ren-boot-splash .ren-boot-tile {
-        position: relative;
-        z-index: 1;
-        width: 100%;
-        height: 100%;
-        border-radius: 14px;
-        background:
-          radial-gradient(120% 70% at 50% 0%, rgba(164, 196, 238, 0.14) 0%, transparent 65%),
-          linear-gradient(180deg, #1b1f26 0%, #12161d 54%, #0b0e13 100%);
-        box-shadow: inset 0 1px 0 rgba(232, 242, 255, 0.08);
+      #ren-boot-splash .ren-boot-shimmer-copy {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 392px;
+        right: 0;
         display: flex;
-        align-items: center;
-        justify-content: center;
-        color: #eef2f8;
-        transition: color 240ms cubic-bezier(0.23, 1, 0.32, 1);
-      }
-      #ren-boot-splash .ren-boot-glyph {
-        display: block;
-        width: 38px;
-        height: 17px;
-      }
-      @supports (corner-shape: superellipse(1.55)) {
-        #ren-boot-splash .ren-boot-mark {
-          border-radius: 20px;
-          corner-shape: superellipse(1.55);
-        }
-        #ren-boot-splash .ren-boot-tile {
-          border-radius: 19px;
-          corner-shape: superellipse(1.55);
-        }
+        align-items: baseline;
+        padding: 1px 2px;
+        color: #eef0f5;
+        transform: translate3d(0, 0, 0);
+        will-change: transform;
+        animation: renBootShimmerCopy 1600ms cubic-bezier(0.35, 0, 0.25, 1) infinite;
       }
       #ren-boot-splash[data-enter] .ren-boot-mark {
         scale: 1;
@@ -135,11 +147,14 @@
       #ren-boot-splash[data-enter="held"] .ren-boot-mark {
         transition: none;
       }
-      #ren-boot-splash[data-phase="error"] .ren-boot-tile {
-        color: #9ca6b8;
+      #ren-boot-splash[data-phase="error"] .ren-boot-mark {
+        color: #b4bbca;
       }
-      #ren-boot-splash[data-phase="error"] .ren-boot-glint {
+      #ren-boot-splash[data-phase="error"] .ren-boot-shimmer {
         opacity: 0;
+        animation-play-state: paused;
+      }
+      #ren-boot-splash[data-phase="error"] .ren-boot-shimmer-copy {
         animation-play-state: paused;
       }
       #ren-boot-splash[data-phase="ready"] {
@@ -150,23 +165,38 @@
         transition: opacity 280ms cubic-bezier(0.4, 0, 0.2, 1);
       }
       #ren-boot-splash[data-exit] .ren-boot-mark {
-        scale: 0.95;
+        scale: 0.985;
         opacity: 0;
         transition:
           opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
           scale 150ms cubic-bezier(0.4, 0, 0.2, 1);
       }
-      @keyframes renBootOrbit {
+      @keyframes renBootShimmerWindow {
+        from {
+          transform: translate3d(0, 0, 0);
+        }
         to {
-          transform: rotate(360deg);
+          transform: translate3d(392px, 0, 0);
+        }
+      }
+      @keyframes renBootShimmerCopy {
+        from {
+          transform: translate3d(0, 0, 0);
+        }
+        to {
+          transform: translate3d(-392px, 0, 0);
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        #ren-boot-splash .ren-boot-glint {
-          animation: none;
-          opacity: 0;
+        #ren-boot-splash .ren-boot-mark {
+          color: #eef0f5;
+          scale: none;
         }
-        #ren-boot-splash .ren-boot-mark,
+        #ren-boot-splash .ren-boot-shimmer,
+        #ren-boot-splash .ren-boot-shimmer-copy {
+          display: none;
+          animation: none;
+        }
         #ren-boot-splash[data-enter] .ren-boot-mark,
         #ren-boot-splash[data-exit] .ren-boot-mark {
           scale: none;
@@ -177,14 +207,7 @@
   <body>
     <div id="ren-boot-splash" role="status" aria-busy="true" aria-label="Loading ren">
       <div class="ren-boot-anchor">
-        <span class="ren-boot-mark" aria-hidden="true">
-          <span class="ren-boot-glint"></span>
-          <span class="ren-boot-tile">
-            <svg class="ren-boot-glyph" width="38" height="17" viewBox="120 338 784 348" fill="none">
-              <path fill="currentColor" fill-rule="evenodd" d="M203.59 486.09 C203.59 470.21 206.32 456.71 211.80 445.58 C217.27 434.46 225.18 425.98 235.50 420.16 C245.83 414.34 258.10 411.43 272.32 411.43 C278.80 411.43 284.79 411.83 290.27 412.63 C295.76 413.43 300.03 414.46 303.08 415.72 L303.08 347.43 C300.22 346.64 296.71 345.94 292.54 345.34 C288.38 344.74 283.87 344.44 279.02 344.44 C260.48 344.44 244.78 349.93 231.91 360.93 C219.04 371.92 210.14 387.11 205.19 406.50 L203.59 406.50 L203.59 350.90 L128.00 350.90 L128.00 673.10 L203.59 673.10 Z M499.14 671.17 C515.57 665.58 529.71 657.99 541.58 648.42 C553.45 638.85 562.97 628.15 570.14 616.32 C577.31 604.50 582.18 592.42 584.75 580.10 L585.45 576.77 L514.82 576.77 L514.10 578.92 C511.70 586.18 507.42 592.97 501.26 599.29 C495.10 605.61 487.27 610.72 477.76 614.61 C468.25 618.50 457.19 620.45 444.59 620.45 C427.86 620.45 413.40 616.76 401.22 609.38 C389.04 602.00 379.64 591.37 373.04 577.49 C366.81 564.39 363.52 548.77 363.20 530.61 L588.63 530.61 L588.63 506.16 C588.63 473.79 582.59 445.45 570.52 421.16 C558.45 396.87 541.26 378.01 518.96 364.58 C496.65 351.15 470.15 344.44 439.46 344.44 C408.77 344.44 382.09 351.39 359.44 365.30 C336.79 379.21 319.24 398.77 306.78 423.97 C294.33 449.17 288.10 478.69 288.10 512.52 L288.10 512.83 C288.10 546.88 294.31 576.40 306.73 601.39 C319.14 626.38 336.93 645.65 360.09 659.22 C383.25 672.78 410.88 679.56 442.99 679.56 C464.00 679.56 482.71 676.77 499.14 671.17 Z M684.58 486.35 C684.58 470.70 687.51 457.02 693.36 445.31 C699.22 433.61 707.49 424.49 718.18 417.97 C728.88 411.44 741.44 408.17 755.87 408.17 C777.42 408.17 793.57 414.38 804.30 426.81 C815.04 439.23 820.41 456.90 820.41 479.80 L820.41 673.10 L896.00 673.10 L896.00 464.70 C896.00 427.30 886.30 397.90 866.90 376.51 C847.50 355.13 820.12 344.44 784.77 344.44 C760.42 344.44 740.01 349.60 723.54 359.93 C707.08 370.26 694.62 384.07 686.18 401.36 L684.58 401.36 L684.58 350.90 L608.99 350.90 L608.99 673.10 L684.58 673.10 Z M364.13 480.05 C365.52 467.32 368.52 456.12 373.09 446.41 C379.73 432.32 388.87 421.66 400.51 414.42 C412.15 407.17 425.42 403.55 440.31 403.55 C455.20 403.55 468.33 407.04 479.69 414.00 C491.05 420.97 499.95 431.46 506.38 445.47 C510.88 455.27 513.80 466.78 515.12 480.05 Z"/>
-            </svg>
-          </span>
-        </span>
+        <span class="ren-boot-mark">ren<span class="ren-boot-shimmer" aria-hidden="true"><span class="ren-boot-shimmer-copy">ren</span></span></span>
       </div>
     </div>
     <script>

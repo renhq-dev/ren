@@ -104,8 +104,8 @@ export function SplashScreen(props: SplashScreenProps) {
   const anchor = splash?.querySelector(".ren-boot-anchor");
   const isError = () => props.phase === "error";
 
-  const glintDelay = () =>
-    loaderPhaseDelay(splash?.querySelector(".ren-boot-glint")?.getAnimations?.()[0]) ?? "0ms";
+  const shimmerDelay = () =>
+    loaderPhaseDelay(splash?.querySelector(".ren-boot-shimmer")?.getAnimations?.()[0]) ?? "0ms";
 
   createEffect(() => {
     if (!splash) return;
@@ -134,7 +134,7 @@ export function SplashScreen(props: SplashScreenProps) {
           when={isError()}
           fallback={
             <div class={styles.statusSlot}>
-              <Shimmer active class={styles.hint} delay={glintDelay()}>
+              <Shimmer active class={styles.hint} delay={shimmerDelay()}>
                 {() => "Still connecting…"}
               </Shimmer>
             </div>
