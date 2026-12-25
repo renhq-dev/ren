@@ -165,6 +165,7 @@ These were tried and dropped. Don't bring one back without new evidence.
 - **A byte cap or background eviction for cached timelines:** warm switches stop being instant.
 - **Projecting only the changed tail of a timeline:** more bookkeeping, with no gain over `mergeOptimisticItems`, `groupTimelineBlocks`, and `reconcileTimelineBlocks`, which already keep references.
 - **A runway element, halting momentum, or morphing a sent message in JS:** replaced by the two scroll modes and CSS `data-arrive`.
+- **JS wheel-owner locking on the timeline scroller:** preventing `wheel` events and writing `scrollTop` on the main thread desyncs from WebKit's native momentum scrolling (producing sawtooth snap-backs when nested scrollers pass under the pointer), cannot tell decaying outer momentum from an intentional nested scroll because `WheelEvent` has no gesture phase, and opts the whole timeline out of compositor-thread wheel scrolling via non-passive wheel listeners.
 - **Virtualizing short files and diffs:** only files above the threshold in `src/lib/timeline/virtualLines.ts` need it. Those skip mutation observing in `attachScrollFade`.
 - **Caching Markdown while it streams:** the caches would hold intermediate drafts.
 - **Reusing a streaming `list`, `blockquote`, or indented code block early:** its end is known only once the next block's first line is complete.

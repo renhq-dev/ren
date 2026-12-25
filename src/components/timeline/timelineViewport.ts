@@ -32,7 +32,6 @@ import { addFlightPart, flightGraceMs } from "../../lib/platform/keyboardFlight"
 import { createThreadArrival, resolveArrivalStartOpacity } from "../../lib/timeline/threadArrival";
 import { VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
 import { preloadVisuals } from "../../lib/visuals/visualPreload";
-import { bindWheelOwnerLock } from "../../lib/motion/scrollLock";
 import { forwardWheelToScroller } from "../../lib/platform/wheelPassthrough";
 
 interface TimelineViewportOptions {
@@ -78,7 +77,6 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
         });
       },
     });
-    onCleanup(bindWheelOwnerLock(options.scrollEl(), { onOuterWheel: anchor.wheel }));
     if (options.embedded) return;
     onCleanup(
       addFlightPart({
