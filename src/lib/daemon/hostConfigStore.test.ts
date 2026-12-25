@@ -105,7 +105,7 @@ describe("hostConfigStore", () => {
             resolvePatch2 = resolve;
           }),
       );
-    const client = { config: { get, patch } } as unknown as RenDaemonClient;
+    const client: RenDaemonClient = { config: { get, patch } } as never;
     const store = createHostConfigStore(client);
 
     const staleGet = store.capture();
@@ -184,5 +184,62 @@ describe("hostConfigStore", () => {
     resolveLatePatch({ config: makeConfig({ appendSystemPrompt: "Late" }) });
     await latePatch;
     expect(primaryHostConfig()).toBeNull();
+  });
+
+  it("marks a pre-patch get stale even if it settles before the patch responds", async () => {
+    let resolveGet!: (res: { config: DaemonConfig }) => void;
+    let rejectGet!: (err: Error) => void;
+    let resolvePatch1!: (res: { config: DaemonConfig }) => void;
+    let resolvePatch2!: (res: { config: DaemonConfig }) => void;
+    const get = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ config: DaemonConfig }>((resolve) => {
+            resolveGet = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ config: DaemonConfig }>((_, reject) => {
+            rejectGet = reject;
+          }),
+      );
+    const patch = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ config: DaemonConfig }>((resolve) => {
+            resolvePatch1 = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ config: DaemonConfig }>((resolve) => {
+            resolvePatch2 = resolve;
+          }),
+      );
+    const client: RenDaemonClient = { config: { get, patch } } as never;
+    const store = createHostConfigStore(client);
+
+    const earlyGet = store.capture();
+    const p1 = store.patch({ appendSystemPrompt: "Updated" });
+    resolveGet({ config: makeConfig({ appendSystemPrompt: "Pre-patch" }) });
+    const settled = await earlyGet;
+    settled.commit();
+    expect([settled.status, settled.isCurrent(), store.config()]).toEqual(["stale", false, null]);
+    resolvePatch1({ config: makeConfig({ appendSystemPrompt: "Updated" }) });
+    await p1;
+    expect(store.config()?.appendSystemPrompt).toBe("Updated");
+
+    const failingGet = store.capture();
+    const p2 = store.patch({ appendSystemPrompt: "Final" });
+    rejectGet(new Error("Pre-patch network glitch"));
+    const failed = await failingGet;
+    failed.commit();
+    expect([failed.status, store.error()]).toEqual(["stale", null]);
+    resolvePatch2({ config: makeConfig({ appendSystemPrompt: "Final" }) });
+    await p2;
+    expect([store.config()?.appendSystemPrompt, store.error()]).toEqual(["Final", null]);
   });
 });

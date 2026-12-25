@@ -118,6 +118,7 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
     const api = configApiOf(client);
     if (!api) throw new Error("Host settings are unavailable.");
     const writeId = ++patchSeq;
+    seq++;
     inFlight = null;
     const { config: next } = await api.patch(change);
     if (writeId >= committedPatchSeq) {
