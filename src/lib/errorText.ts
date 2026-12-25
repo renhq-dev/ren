@@ -28,15 +28,6 @@ const SDK_TERMS: ErrorTerms = {
 const REQUEST_DETAILS = /(?:(?:^|\s+)(?:requestType|code)=\S*)+\s*$/;
 const REQUEST_FAILED_PREFIX = /^Request failed:\s*/;
 const SDK_NOUN = /(^|[^\w./~'’-])(?:(an?)(\s+))?(agents?|providers?|workspaces?)(?![\w/~-]|\.\w)/gi;
-const CODE_SPAN_SPLIT = /(`[^`]+`)/g;
-const NON_ENGLISH_TEXT_RE =
-  /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}|\p{Script=Cyrillic}|\p{Script=Arabic}|\p{Script=Devanagari}|\p{Mark}|[\u00c0-\u024f\u1e00-\u1eff\u00a1\u00bf]/u;
-const PSEUDO_WRAPPED_RE = /^\[.*\]$/;
-const ROMANCE_ELISION_RE = /(?:^|[\s(])(?:[cdjlmnst]|qu)['’][a-z]/i;
-const NON_ENGLISH_LATIN_WORD_RE =
-  /\b(?:der|das|dem|des|ein|eine|einen|einem|einer|ist|sind|nicht|kein|keine|wurde|kann|konnte|mit|von|und|oder|auf|aus|bei|fuer|ueber|introuvable|connecte|deconnecte|aucun|aucune|est|sont|pas|avec|pour|dans|sur|les|une|los|las|del|para|por|esta|estan|encontrado|disponible|nao|foi|sem|trovato|connesso|het|een|niet|gevonden)\b/i;
-const ENGLISH_PROSE_RE =
-  /\b(?:the|this|that|these|those|is|are|was|were|been|have|has|had|does|did|not|cannot|can't|could|couldn't|didn't|doesn't|isn't|aren't|wasn't|weren't|hasn't|haven't|won't|wouldn't|shouldn't|must|should|would|from|with|without|for|to|of|before|after|still|already|only|while|when|and|failed|found|required|unknown|invalid|missing|unsupported|unavailable|unreachable|unable|expected|requires|matched|running|archived|stopped|closed|finished|completed|waiting|exists|returned|pick|run)\b/i;
 
 const DIAGNOSTIC_MARKS: readonly RegExp[] = [
   /\bE[A-Z]{2,}[A-Z0-9_]*\b/,
@@ -45,10 +36,110 @@ const DIAGNOSTIC_MARKS: readonly RegExp[] = [
   /(?:^|[\s"'`(=:])(?:~|\/[^\s/]+)\/[^\s/]/,
 ];
 
-const COMMAND_MARKS: readonly RegExp[] = [
-  /^\s*command\s+(?:failed|exited)\b/i,
-  /\bexit(?:ed)?\s+(?:with\s+)?(?:status|code)\s+\d+\b/i,
-  /(?:^|[\s:("'`;|&])(?:git|pnpm|npm|yarn|bun|npx|cargo|docker|kubectl|ssh|curl|python3?|node|bash|zsh|sh|ren-daemon)\s+(?:--?[a-z0-9][\w-]*|[a-z][a-z0-9_-]*)(?:\s+\S+)*/i,
+interface LegacySdkPattern {
+  readonly pattern: RegExp;
+  readonly opaque?: readonly number[];
+}
+
+interface LegacySdkSegment {
+  readonly text: string;
+  readonly opaque: boolean;
+}
+
+const LEGACY_SDK_PATTERNS: readonly LegacySdkPattern[] = [
+  {
+    pattern: /^(?:The )?(?:agent|workspace|provider) (?:not found|is not found)(?:: (.+))?$/di,
+    opaque: [1],
+  },
+  {
+    pattern: /^Agent (\S+) not found(?: in storage after (?:snapshot|detach))?$/di,
+    opaque: [1],
+  },
+  {
+    pattern: /^Agent not found (?:after update|in storage after detach): (.+)$/di,
+    opaque: [1],
+  },
+  {
+    pattern: /^No (?:agent|workspace|provider) found matching: (.+)$/di,
+    opaque: [1],
+  },
+  {
+    pattern: /^Unknown (?:agent )?(?:provider|agent|workspace)(?:: (.+)| '([^']+)')$/di,
+    opaque: [1, 2],
+  },
+  {
+    pattern:
+      /^(?:The )?(?:agent|workspace|provider) is (?:archived|already archived|gone|not running|not live|running|already processing)(?:: (.+))?$/di,
+    opaque: [1],
+  },
+  {
+    pattern:
+      /^Agent (\S+) (?:is (?:running|already archived|currently running)|already has an active run|has no pending run|run (?:was canceled before its turn started|finished before starting))$/di,
+    opaque: [1],
+  },
+  {
+    pattern: /^Agent '([^']+)' has no managed session$/di,
+    opaque: [1],
+  },
+  {
+    pattern: /^Agent with id (\S+) already exists$/di,
+    opaque: [1],
+  },
+  {
+    pattern: /^Agent is no longer settled and read: (.+)$/di,
+    opaque: [1],
+  },
+  { pattern: /^\d+ (?:agents|workspaces|providers) are still running$/di },
+  { pattern: /^(?:The )?archived workspace has \d+ agents?$/di },
+  { pattern: /^No (?:agents|workspaces|providers) matched$/di },
+  { pattern: /^(?:Agents|Workspaces|Providers) failed to load$/di },
+  {
+    pattern:
+      /^(?:Could not|Cannot|Can't|Failed to) (?:start|stop|create|delete|update|archive|detach|inspect|list|wait for) (?:an? )?(?:agent|workspace|provider)s?(?: ([^\s:]+))?(?:: (.+))?$/di,
+    opaque: [1, 2],
+  },
+  {
+    pattern: /^Cannot switch provider while agent (\S+) is running$/di,
+    opaque: [1],
+  },
+  { pattern: /^Cannot rewind before the provider acknowledges the submitted prompt$/di },
+  { pattern: /^(?:An? )?(?:agent|workspace|provider)(?: ID)? is required$/di },
+  { pattern: /^Pick (?:an? )?(?:agent|workspace|provider)$/di },
+  {
+    pattern: /^(?:Plan|ACP) agent (?:failed|disconnected(?: \(([^)]+)\))?)$/di,
+    opaque: [1],
+  },
+  { pattern: /^Agent store is busy$/di },
+  { pattern: /^Agent storage (?:is not configured|unavailable)$/di },
+  { pattern: /^Provider (?:start failed|config offline)$/di },
+  {
+    pattern:
+      /^Provider '([^']+)' (?:is disabled|does not support (?:importing sessions|MCP servers(.*)))$/di,
+    opaque: [1, 2],
+  },
+  {
+    pattern: /^No client registered for provider '([^']+)'$/di,
+    opaque: [1],
+  },
+  { pattern: /^Model unavailable for selected provider$/di },
+  { pattern: /^Projectless workspaces require a newer client$/di },
+  { pattern: /^Workspace is not a ren worktree$/di },
+  {
+    pattern:
+      /^Workspace (\S+) (?:is not active or (?:has no available directory|does not exist)|has no available directory)$/di,
+    opaque: [1],
+  },
+  { pattern: /^Invalid managed workspace id: (.+)$/di, opaque: [1] },
+  { pattern: /^Unsupported (?:new )?workspace (?:kind|isolation): (.+)$/di, opaque: [1] },
+  { pattern: /^Timed out (?:waiting for|force-interrupting) agent (\S+)$/di, opaque: [1] },
+  {
+    pattern:
+      /^Update the (?:ren )?host to (?:inspect workspace archive warnings|view workspace setup details|use (?:background|projectless) workspaces\.?|use background agents\.?|see an agent's background work\.?|view or manage an agent's message queue\.?|send messages with (?:agent provenance|a qualified agent address)\.?|switch providers in an existing chat\.?|list terminals across workspaces\.?|use workspace terminals through the SDK\.?|use agent thinking updates\.?|run workspace setup\.?)$/di,
+  },
+  { pattern: /^Configure background on the workspace, not its initial agent\.?$/di },
+  { pattern: /^Connect to a host before obtaining an agent address$/di },
+  { pattern: /^Queued agent message was withdrawn$/di },
+  { pattern: /^Run (`[^`\n]+`) in an agent$/di, opaque: [1] },
 ];
 
 type KnownDaemonErrorCode =
@@ -103,9 +194,14 @@ export type ClassifiedError =
       readonly key: LegacyPatternKey;
       readonly rawMessage: string;
     }
+  | {
+      readonly kind: "legacy_sdk";
+      readonly segments: readonly LegacySdkSegment[];
+      readonly rawMessage: string;
+    }
   | { readonly kind: "diagnostic"; readonly text: string }
   | { readonly kind: "localized"; readonly text: string }
-  | { readonly kind: "untranslated_english"; readonly text: string };
+  | { readonly kind: "passthrough"; readonly text: string };
 
 export interface ClassifyErrorOptions {
   readonly stripRequestFailed?: boolean;
@@ -167,25 +263,36 @@ function matchLegacyPattern(text: string): LegacyPatternKey | null {
   return null;
 }
 
-function isCommandText(text: string): boolean {
-  return COMMAND_MARKS.some((mark) => mark.test(text));
-}
-
-function stripCodeSpans(text: string): string {
-  return text.includes("`") ? text.replace(CODE_SPAN_SPLIT, " ") : text;
-}
-
-function looksLocalized(text: string): boolean {
-  if (
-    NON_ENGLISH_TEXT_RE.test(text) ||
-    PSEUDO_WRAPPED_RE.test(text) ||
-    ROMANCE_ELISION_RE.test(text)
-  ) {
-    return true;
+function matchLegacySdkSegments(text: string): readonly LegacySdkSegment[] | null {
+  for (const { pattern, opaque } of LEGACY_SDK_PATTERNS) {
+    const match = pattern.exec(text);
+    if (!match) continue;
+    const ranges = (opaque ?? [])
+      .map((index) => match.indices?.[index])
+      .filter((range): range is [number, number] => range !== undefined && range[0] < range[1])
+      .sort((a, b) => a[0] - b[0]);
+    if (ranges.length === 0) return [{ text, opaque: false }];
+    const segments: LegacySdkSegment[] = [];
+    let cursor = 0;
+    for (const [start, end] of ranges) {
+      if (start > cursor) segments.push({ text: text.slice(cursor, start), opaque: false });
+      segments.push({ text: text.slice(start, end), opaque: true });
+      cursor = end;
+    }
+    if (cursor < text.length) segments.push({ text: text.slice(cursor), opaque: false });
+    return segments;
   }
-  const prose = stripCodeSpans(text);
-  if (NON_ENGLISH_LATIN_WORD_RE.test(prose)) return true;
-  return !ENGLISH_PROSE_RE.test(prose);
+  return null;
+}
+
+function matchLegacySdk(text: string): readonly LegacySdkSegment[] | null {
+  const direct = matchLegacySdkSegments(text);
+  if (direct) return direct;
+  const prefixMatch = REQUEST_FAILED_PREFIX.exec(text);
+  if (!prefixMatch) return null;
+  const prefix = prefixMatch[0];
+  const inner = matchLegacySdkSegments(text.slice(prefix.length));
+  return inner ? [{ text: prefix, opaque: true }, ...inner] : null;
 }
 
 export function classifyError(err: unknown, options: ClassifyErrorOptions = {}): ClassifiedError {
@@ -224,14 +331,17 @@ export function classifyError(err: unknown, options: ClassifyErrorOptions = {}):
 
   const text = extractRawText(err, stripRequestFailed);
   if (!text) return { kind: "empty" };
-  if (isDiagnosticText(text) || isCommandText(text)) return { kind: "diagnostic", text };
+  if (isDiagnosticText(text)) return { kind: "diagnostic", text };
 
   const legacyKey = matchLegacyPattern(text);
   if (legacyKey) return { kind: "legacy_pattern", key: legacyKey, rawMessage: text };
 
-  if (looksLocalized(text)) return { kind: "localized", text };
+  const legacySdkSegments = matchLegacySdk(text);
+  if (legacySdkSegments) {
+    return { kind: "legacy_sdk", segments: legacySdkSegments, rawMessage: text };
+  }
 
-  return { kind: "untranslated_english", text };
+  return { kind: "passthrough", text };
 }
 
 function presentEdgeError(code: EdgeErrorCode, translator: Translator): string {
@@ -365,26 +475,25 @@ function matchCase(word: string, term: string): string {
 
 function rewriteEnglishSdkNouns(text: string, terms: ErrorTerms): string {
   const names = { ...SDK_TERMS, ...terms };
-  const rewriteSegment = (segment: string) =>
-    segment.replace(
-      SDK_NOUN,
-      (
-        _match,
-        before: string,
-        article: string | undefined = "",
-        gap: string | undefined = "",
-        word: string,
-      ) => {
-        const term = matchCase(word, names[word.toLowerCase()] ?? word);
-        if (!article) return before + term;
-        return before + matchCase(article, /^[aeiou]/i.test(term) ? "an" : "a") + gap + term;
-      },
-    );
+  return text.replace(
+    SDK_NOUN,
+    (
+      _match,
+      before: string,
+      article: string | undefined = "",
+      gap: string | undefined = "",
+      word: string,
+    ) => {
+      const term = matchCase(word, names[word.toLowerCase()] ?? word);
+      if (!article) return before + term;
+      return before + matchCase(article, /^[aeiou]/i.test(term) ? "an" : "a") + gap + term;
+    },
+  );
+}
 
-  if (!text.includes("`")) return rewriteSegment(text);
-  return text
-    .split(CODE_SPAN_SPLIT)
-    .map((part, index) => (index % 2 === 1 ? part : rewriteSegment(part)))
+function presentLegacySdk(segments: readonly LegacySdkSegment[], terms: ErrorTerms): string {
+  return segments
+    .map((segment) => (segment.opaque ? segment.text : rewriteEnglishSdkNouns(segment.text, terms)))
     .join("");
 }
 
@@ -410,11 +519,12 @@ export function presentClassifiedError(
         : classified.rawMessage || (options.fallback ?? "");
     case "legacy_pattern":
       return active ? active.t(classified.key) : classified.rawMessage;
+    case "legacy_sdk":
+      return presentLegacySdk(classified.segments, options.terms ?? {});
     case "diagnostic":
     case "localized":
+    case "passthrough":
       return classified.text;
-    case "untranslated_english":
-      return rewriteEnglishSdkNouns(classified.text, options.terms ?? {});
     default:
       return classified satisfies never;
   }

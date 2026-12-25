@@ -185,6 +185,7 @@ describe("errorText", () => {
     expect(errorText("L'agent est pret.")).toBe("L'agent est pret.");
     expect(errorText("Agent introuvable")).toBe("Agent introuvable");
     expect(errorText("Der Agent ist offline.")).toBe("Der Agent ist offline.");
+    expect(errorText("Agent is verwijderd.")).toBe("Agent is verwijderd.");
     expect(errorText("Aucun agent connecte\u0301.")).toBe("Aucun agent connecte\u0301.");
     expect(errorText("Command failed: git switch workspace")).toBe(
       "Command failed: git switch workspace",
@@ -192,6 +193,28 @@ describe("errorText", () => {
     expect(errorText("git -C . switch workspace failed")).toBe("git -C . switch workspace failed");
     expect(errorText("pnpm --filter agent build")).toBe("pnpm --filter agent build");
     expect(errorText("git switch workspace failed")).toBe("git switch workspace failed");
+    expect(errorText("make workspace failed")).toBe("make workspace failed");
+    expect(errorText("make run agent")).toBe("make run agent");
+    expect(errorText("ACP agent disconnected")).toBe("ACP thread disconnected");
+    expect(errorText("Projectless workspaces require a newer client")).toBe(
+      "Projectless locations require a newer client",
+    );
+    expect(errorText("provider config offline")).toBe("harness config offline");
+    expect(errorText("Unknown provider: agent")).toBe("Unknown harness: agent");
+    expect(errorText("Agent not found: workspace")).toBe("Thread not found: workspace");
+    expect(errorText("Request failed: Agent not found: workspace")).toBe(
+      "Request failed: Thread not found: workspace",
+    );
+    expect(classifyError("Agent not found: workspace")).toMatchObject({ kind: "legacy_sdk" });
+    expect(classifyError("Agent is verwijderd.")).toEqual({
+      kind: "passthrough",
+      text: "Agent is verwijderd.",
+    });
+    expect(classifyError({ message: "Agent not found", localized: true })).toEqual({
+      kind: "localized",
+      text: "Agent not found",
+    });
+    expect(errorText({ message: "Agent not found", localized: true })).toBe("Agent not found");
     expect(
       errorText(
         { code: "edge.remote_access_failed", error: "Couldn't read Tailscale's settings." },
