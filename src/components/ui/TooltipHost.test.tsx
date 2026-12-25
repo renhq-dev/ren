@@ -7,6 +7,7 @@ import { dismissActiveTooltips, TOOLTIP_EXIT_MS } from "../../lib/interaction/to
 import { REST_PX, settleMs, SPRING_CONTROL, SPRING_UI } from "../../lib/motion/spring";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import { Button } from "./Button";
+import { LinkPreview } from "./LinkPreview";
 import { TooltipHost } from "./TooltipHost";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -525,5 +526,59 @@ describe("TooltipHost", () => {
     document.dispatchEvent(realEsc);
     expect(realEsc.defaultPrevented).toBe(true);
     expect(tip()).toBeNull();
+  });
+
+  it("keeps an active tooltip open when moving through its transit bridge onto an overlapping Markdown link", () => {
+    const root = document.createElement("div");
+    const scope = document.createElement("div");
+    scope.dataset.selectable = "true";
+    const link = document.createElement("a");
+    link.href = "https://example.com/overlap";
+    link.textContent = "Overlap link";
+    link.getClientRects = () => [new DOMRect(360, 380, 120, 18)] as unknown as DOMRectList;
+    link.getBoundingClientRect = () => new DOMRect(360, 380, 120, 18);
+    scope.append(link);
+    root.append(scope);
+    document.body.append(root);
+    const stopPreview = render(() => <LinkPreview root={() => root} />, root);
+
+    try {
+      const copyBtn = trigger("Copy message", 400, 400);
+      openCold(copyBtn);
+      const bubble = tip()!;
+      bubble.getBoundingClientRect = () => new DOMRect(350, 366, 140, 28);
+
+      copyBtn.dispatchEvent(
+        new PointerEvent("pointerout", {
+          bubbles: true,
+          relatedTarget: link,
+          clientX: 420,
+          clientY: 396,
+          pointerType: "mouse",
+        }),
+      );
+      link.dispatchEvent(
+        new PointerEvent("pointerover", {
+          bubbles: true,
+          relatedTarget: copyBtn,
+          clientX: 420,
+          clientY: 396,
+          pointerType: "mouse",
+        }),
+      );
+      link.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          clientX: 420,
+          clientY: 382,
+          pointerType: "mouse",
+        }),
+      );
+      vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS + 250);
+      expect(tip()?.dataset.state).toBe("open");
+      expect(document.querySelector('[data-kind="external"][data-state="open"]')).toBeNull();
+    } finally {
+      stopPreview();
+    }
   });
 });

@@ -174,10 +174,15 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   const zoomPercent = createMemo(() => Math.round(ctrl.view().scale * 100));
   const [liveStatus, setLiveStatus] = createSignal("");
   let panBarEl: HTMLDivElement | undefined;
+  let prevShowPan = false;
 
   createEffect(() => {
-    if (showPanControls()) return;
-    if (panBarEl && document.activeElement && panBarEl.contains(document.activeElement)) {
+    const shown = showPanControls();
+    const wasShown = prevShowPan;
+    prevShowPan = shown;
+    if (!wasShown || shown || !ctrl.holdsPage() || ctrl.closing()) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || Boolean(panBarEl?.contains(active))) {
       ctrl.overlayRef()?.focus({ preventScroll: true });
     }
   });

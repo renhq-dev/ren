@@ -14,6 +14,7 @@ import {
   isPointInBox,
   isPointInHoverBridge,
   isVisibleWithin,
+  SHARED_HOVER_CHANNEL,
   type ClipBox,
   type PointerPoint,
 } from "../../lib/interaction/linkPreview";
@@ -290,6 +291,7 @@ export function TooltipHost() {
     close,
     stillFocused: (target) => focusedTooltipTarget(document.activeElement) === target,
     stillHovered: (target) => lastPointer !== null && isPointInActiveSurface(target, lastPointer),
+    isPointInBubble: isPointInActiveSurface,
     setTimer: (run, ms) => window.setTimeout(run, ms),
     clearTimer: (id) => window.clearTimeout(id),
     now: () => performance.now(),
@@ -435,7 +437,7 @@ export function TooltipHost() {
         lastPointer = point;
         const shown = intent.shown();
         if (isLinkPreviewTrigger(e.target)) {
-          if (shown && isPointOverBubble(point)) {
+          if (shown && isPointInActiveSurface(shown, point)) {
             intent.hold(shown);
             return;
           }
@@ -448,6 +450,7 @@ export function TooltipHost() {
             intent.hold(shown);
             return;
           }
+          if (!shown && SHARED_HOVER_CHANNEL.isPointInActiveBubble(point)) return;
           intent.hover(target, e.clientY);
           return;
         }

@@ -160,6 +160,12 @@ const INTERACTIVE_STATES = [
     mode: "active",
     target: '[data-design-section="inputs"] [class*="groupCard"] > button:has([class*="subtitle"])',
   },
+  {
+    name: "Hovered checked switch",
+    mode: "hover",
+    target:
+      '[data-design-section="inputs"] [role="switch"][aria-checked="true"]:not(:disabled, [aria-disabled="true"])',
+  },
 ];
 
 const EXCLUSIONS = [
@@ -210,6 +216,12 @@ const INK_CHECKS = [
     min: 3,
   },
   {
+    name: "Checked switch thumb",
+    selector: '[role="switch"][aria-checked="true"]:not(:disabled, [aria-disabled="true"]) > span',
+    kind: "fill",
+    min: 3,
+  },
+  {
     name: "Text on its own fill",
     selector: "*",
     kind: "filled-text",
@@ -218,6 +230,12 @@ const INK_CHECKS = [
 ];
 
 const STATE_INK_CHECKS = [
+  {
+    name: "Checked switch thumb",
+    selector: '[role="switch"][aria-checked="true"]:not(:disabled, [aria-disabled="true"]) > span',
+    kind: "fill",
+    min: 3,
+  },
   {
     name: "Interactive state text",
     selector: "*",
@@ -427,11 +445,18 @@ window.__a11y = (() => {
             const size = parseFloat(cs.fontSize);
             if (size >= 24 || (size >= 18.66 && Number(cs.fontWeight) >= 700)) min = 3;
           }
-          const paint = check.kind === "icon" && cs.stroke !== "none" ? cs.stroke : check.kind === "icon" ? cs.fill : cs.color;
+          const paint =
+            check.kind === "fill"
+              ? cs.backgroundColor
+              : check.kind === "icon" && cs.stroke !== "none"
+                ? cs.stroke
+                : check.kind === "icon"
+                  ? cs.fill
+                  : cs.color;
           const color = parse(paint) || parse(cs.color);
           if (!color) continue;
           checked++;
-          const bg = backdrop(el);
+          const bg = check.kind === "fill" ? backdrop(el.parentElement) : backdrop(el);
           const fg = over([color[0], color[1], color[2], color[3] * op], bg);
           const cr = ratio(fg, bg);
           if (cr < min)

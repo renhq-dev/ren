@@ -677,9 +677,9 @@ export function createShellLayout(options: ShellLayoutOptions) {
     target.addEventListener("lostpointercapture", onEnd);
   };
 
-  const resetPaneWidth = (pane: ShellSidebar) => {
+  const resetPaneWidth = (pane: ShellSidebar, options?: { fromDoubleClick?: boolean }) => {
     if (
-      dragTravel > DOUBLE_CLICK_SLOP_PX ||
+      (options?.fromDoubleClick && dragTravel > DOUBLE_CLICK_SLOP_PX) ||
       !(pane === "left" ? leftSidebarOpen() : rightSidebarSlot())
     )
       return;

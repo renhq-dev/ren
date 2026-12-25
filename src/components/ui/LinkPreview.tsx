@@ -197,6 +197,7 @@ export function LinkPreview(props: LinkPreviewProps) {
     close,
     stillFocused: (link) => document.activeElement === link && link.matches(":focus-visible"),
     stillHovered: (link) => lastPointer !== null && isPointInActiveSurface(link, lastPointer),
+    isPointInBubble: isPointInActiveSurface,
     setTimer: (run, ms) => window.setTimeout(run, ms),
     clearTimer: (id) => window.clearTimeout(id),
     now: () => performance.now(),
@@ -305,6 +306,7 @@ export function LinkPreview(props: LinkPreviewProps) {
             intent.hold(shown);
             return;
           }
+          if (!shown && SHARED_HOVER_CHANNEL.isPointInActiveBubble(point)) return;
           intent.hover(link, e.clientY);
           return;
         }

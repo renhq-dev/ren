@@ -211,8 +211,8 @@ describe("createShellLayout", () => {
     handlers.pointerup({ pointerId: 1, type: "pointerup" });
     expect([layout.leftSidebarWidth(), chromeVars.has("--left-w")]).toEqual([380, false]);
 
-    start(0, 380);
-    handlers.pointerup({ pointerId: 1, type: "pointerup" });
+    layout.resetPaneWidth("left", { fromDoubleClick: true });
+    expect(layout.leftSidebarWidth()).toBe(380);
     layout.resetPaneWidth("left");
     expect(layout.leftSidebarWidth()).toBe(260);
     expect(JSON.parse(setItem.mock.lastCall?.[1] ?? "null")).toMatchObject({

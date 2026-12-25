@@ -62,16 +62,22 @@
     box-shadow: inset 0 0 0 1px var(--ring);
   }
 
-  .strip:has(> .input:focus-visible),
-  .bar[data-state="open"]:has(> .barContent > .input:focus-visible) {
+  .strip:has(> .input:focus-visible) {
     box-shadow: inset 0 0 0 2px var(--ring);
   }
 
-  .inline:has(> .input:focus-visible),
-  .strip:has(> .input:focus-visible),
   .bar[data-state="open"]:has(> .barContent > .input:focus-visible) {
-    outline: var(--focus-region-outline);
+    outline: 2px solid var(--ring);
     outline-offset: -2px;
+  }
+
+  @media (forced-colors: active) {
+    .inline:has(> .input:focus-visible),
+    .strip:has(> .input:focus-visible),
+    .bar[data-state="open"]:has(> .barContent > .input:focus-visible) {
+      outline: var(--focus-region-outline);
+      outline-offset: -2px;
+    }
   }
 
   .icon {

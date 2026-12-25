@@ -1035,16 +1035,23 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       const panGroup = dialog.querySelector('[role="group"][aria-label="Pan"]');
       expect(panGroup).not.toBeNull();
       const panLeft = dialog.querySelector<HTMLButtonElement>('button[aria-label="Pan left"]')!;
+      panLeft.focus();
       panLeft.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
       expect(img.style.transform).toContain("translate3d(");
       expect(img.style.transform).not.toBe("translate3d(0.00px, 0.00px, 0) scale(1.5000)");
 
       const zero = new KeyboardEvent("keydown", { key: "0", bubbles: true, cancelable: true });
-      dialog.dispatchEvent(zero);
+      panLeft.dispatchEvent(zero);
       expect(zero.defaultPrevented).toBe(true);
       expect(dialog.querySelector('button[aria-label^="Reset zoom"]')?.textContent).toBe("100%");
       expect(dialog.querySelector('[role="group"][aria-label="Pan"]')).toBeNull();
+      expect(document.activeElement).toBe(dialog);
       expect(animateSpy).not.toHaveBeenCalled();
+
+      const plusAgain = new KeyboardEvent("keydown", { key: "+", bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(plusAgain);
+      expect(plusAgain.defaultPrevented).toBe(true);
+      expect(dialog.querySelector('button[aria-label^="Reset zoom"]')?.textContent).toBe("150%");
     } finally {
       Reflect.deleteProperty(Element.prototype, "animate");
     }

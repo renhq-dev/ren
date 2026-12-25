@@ -3,6 +3,7 @@ import {
   SHARED_HOVER_CHANNEL,
   SHARED_WARM_MS,
   type HoverChannel,
+  type PointerPoint,
   type PreviewIntent,
 } from "./linkPreview";
 import { clamp } from "./placement";
@@ -262,6 +263,7 @@ interface TooltipIntentOptions<T> {
   close: (instant: boolean) => void;
   stillFocused: (target: T) => boolean;
   stillHovered?: (target: T) => boolean;
+  isPointInBubble?: (target: T, point: PointerPoint) => boolean;
   setTimer: (run: () => void, ms: number) => number;
   clearTimer: (id: number) => void;
   now: () => number;
@@ -299,6 +301,7 @@ export function createTooltipIntent<T>(options: TooltipIntentOptions<T>): Previe
     close: options.close,
     stillFocused: options.stillFocused,
     stillHovered: options.stillHovered,
+    isPointInBubble: options.isPointInBubble,
     setTimer: options.setTimer,
     clearTimer: options.clearTimer,
     now: options.now,

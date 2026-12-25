@@ -65,7 +65,7 @@ it("drags and resets its own pane by double-click, Enter, or 0", () => {
   separator.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
   separator.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
   expect(layout.startPaneResize).toHaveBeenCalledWith("right", expect.any(Event));
-  expect(layout.resetPaneWidth).toHaveBeenCalledWith("right");
+  expect(layout.resetPaneWidth).toHaveBeenCalledWith("right", { fromDoubleClick: true });
 
   expect(press("Enter")).toEqual({ value: "300", prevented: true });
   expect(press("0")).toEqual({ value: "300", prevented: true });
@@ -121,4 +121,39 @@ it("offers a single-pointer width step and reset menu on click/contextmenu witho
   items[2].click();
   expect(layout.resetPaneWidth).toHaveBeenCalledWith("left");
   expect(menu!.dataset.state).toBe("closed");
+});
+
+it("keeps focus inside the width menu when Wider or Narrower reaches its limit", () => {
+  const [width, setWidth] = createSignal(480);
+  const layout = { draggingPane: () => null, startPaneResize: vi.fn(), resetPaneWidth: vi.fn() };
+  dispose = render(
+    () => (
+      <PaneResizer
+        side="left"
+        layout={layout}
+        min={200}
+        max={500}
+        width={width()}
+        onResizeBy={(delta) => setWidth((w) => Math.max(200, Math.min(500, w + delta)))}
+      />
+    ),
+    document.body,
+  );
+  const separator = document.body.querySelector<HTMLElement>('[role="separator"]')!;
+  separator.focus();
+  separator.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }),
+  );
+  const menu = document.querySelector<HTMLElement>('[role="menu"][data-pane-resize-menu="left"]')!;
+  const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  items[0].focus();
+  items[0].click();
+  expect(separator.getAttribute("aria-valuenow")).toBe("500");
+  expect(items[0].disabled).toBe(true);
+  expect(document.activeElement).toBe(items[1]);
+
+  items[1].dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+  );
+  expect(document.activeElement).toBe(items[2]);
 });

@@ -152,12 +152,14 @@ export const PREVIEW_FOCUS_SETTLE_MS = 48;
 
 export interface HoverChannel {
   isWarm: (now: number, windowMs: number) => boolean;
-  activate: (handoff: () => void) => void;
+  activate: (handoff: () => void, containsPoint?: (point: PointerPoint) => boolean) => void;
   deactivate: (handoff: () => void, closedAt: number | null) => void;
+  isPointInActiveBubble: (point: PointerPoint) => boolean;
 }
 
 export function createHoverChannel(): HoverChannel {
   let active: (() => void) | null = null;
+  let activeContainsPoint: ((point: PointerPoint) => boolean) | null = null;
   let fading: (() => void) | null = null;
   let lastClosedAt = -Infinity;
 
@@ -165,16 +167,20 @@ export function createHoverChannel(): HoverChannel {
     isWarm(now, windowMs) {
       return active !== null || now - lastClosedAt < windowMs;
     },
-    activate(handoff) {
+    activate(handoff, containsPoint) {
       const prevActive = active !== handoff ? active : null;
       const prevFading = fading !== handoff ? fading : null;
       active = handoff;
+      activeContainsPoint = containsPoint ?? null;
       fading = null;
       prevActive?.();
       if (prevFading && prevFading !== prevActive) prevFading();
     },
     deactivate(handoff, closedAt) {
-      if (active === handoff) active = null;
+      if (active === handoff) {
+        active = null;
+        activeContainsPoint = null;
+      }
       if (closedAt === null) {
         if (fading === handoff) fading = null;
         lastClosedAt = -Infinity;
@@ -182,6 +188,9 @@ export function createHoverChannel(): HoverChannel {
         fading = handoff;
         lastClosedAt = closedAt;
       }
+    },
+    isPointInActiveBubble(point) {
+      return active !== null && Boolean(activeContainsPoint?.(point));
     },
   };
 }
@@ -193,6 +202,7 @@ interface PreviewIntentOptions<T> {
   close: (instant: boolean) => void;
   stillFocused: (target: T) => boolean;
   stillHovered?: (target: T) => boolean;
+  isPointInBubble?: (target: T, point: PointerPoint) => boolean;
   setTimer: (run: () => void, ms: number) => number;
   clearTimer: (id: number) => void;
   now: () => number;
@@ -287,7 +297,12 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
     cancelLeave();
     if (options.open(target, instant, pointerY)) {
       shown = target;
-      channel.activate(handoff);
+      channel.activate(
+        handoff,
+        options.isPointInBubble
+          ? (point) => shown !== null && Boolean(options.isPointInBubble?.(shown, point))
+          : undefined,
+      );
     } else {
       close(true);
     }

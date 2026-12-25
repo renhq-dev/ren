@@ -39,6 +39,9 @@ interface ResizeMenuState {
 
 export function PaneResizer(props: PaneResizerProps) {
   let separatorEl: HTMLDivElement | undefined;
+  let widerBtn: HTMLButtonElement | undefined;
+  let narrowerBtn: HTMLButtonElement | undefined;
+  let resetBtn: HTMLButtonElement | undefined;
   let downPos: { x: number; y: number } | null = null;
   let dragged = false;
   const [menu, setMenu] = createSignal<ResizeMenuState | null>(null);
@@ -103,7 +106,7 @@ export function PaneResizer(props: PaneResizerProps) {
         }}
         onDblClick={() => {
           setMenu(null);
-          props.layout.resetPaneWidth(props.side);
+          props.layout.resetPaneWidth(props.side, { fromDoubleClick: true });
         }}
         role="separator"
         tabIndex={0}
@@ -173,10 +176,19 @@ export function PaneResizer(props: PaneResizerProps) {
             class={rows.scroll}
           >
             <BaseButton
+              ref={(el) => {
+                widerBtn = el;
+              }}
               role="menuitem"
               class={rows.row}
               disabled={!canWiden()}
-              onClick={() => props.onResizeBy(POINTER_STEP_PX)}
+              onClick={() => {
+                const hadFocus = document.activeElement === widerBtn;
+                props.onResizeBy(POINTER_STEP_PX);
+                if (hadFocus && !canWiden()) {
+                  (canNarrow() ? narrowerBtn : resetBtn)?.focus({ preventScroll: true });
+                }
+              }}
             >
               <span class={rows.rowLeft}>
                 <Plus size={14} strokeWidth={1.85} class={rows.rowIcon} />
@@ -184,10 +196,19 @@ export function PaneResizer(props: PaneResizerProps) {
               </span>
             </BaseButton>
             <BaseButton
+              ref={(el) => {
+                narrowerBtn = el;
+              }}
               role="menuitem"
               class={rows.row}
               disabled={!canNarrow()}
-              onClick={() => props.onResizeBy(-POINTER_STEP_PX)}
+              onClick={() => {
+                const hadFocus = document.activeElement === narrowerBtn;
+                props.onResizeBy(-POINTER_STEP_PX);
+                if (hadFocus && !canNarrow()) {
+                  (canWiden() ? widerBtn : resetBtn)?.focus({ preventScroll: true });
+                }
+              }}
             >
               <span class={rows.rowLeft}>
                 <Minus size={14} strokeWidth={1.85} class={rows.rowIcon} />
@@ -195,6 +216,9 @@ export function PaneResizer(props: PaneResizerProps) {
               </span>
             </BaseButton>
             <BaseButton
+              ref={(el) => {
+                resetBtn = el;
+              }}
               role="menuitem"
               class={rows.row}
               onClick={() => {
