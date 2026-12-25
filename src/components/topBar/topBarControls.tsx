@@ -2,9 +2,6 @@ import { createMemo, Show } from "solid-js";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
-import X from "lucide-solid/icons/x";
-import { focusOpenedThread } from "../../lib/threads/mainFocus";
-import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
@@ -117,34 +114,6 @@ export function TerminalsButton(props: {
       data-tooltip="Terminals"
     >
       <TerminalGlyph badge={props.hasTerminals} size={20} />
-    </Button>
-  );
-}
-
-export function ReturnToThreadButton(props: {
-  navigation: ThreadNavigation;
-  target: ReturnTarget;
-  afterSwitch: (run: () => void) => void;
-  class?: string;
-  ref?: (el: HTMLElement) => void;
-}) {
-  const returnToThread = (e: MouseEvent) => {
-    const handOff = e.currentTarget === document.activeElement;
-    props.navigation.selectThread(props.target.id);
-    if (handOff) props.afterSwitch(focusOpenedThread);
-  };
-  return (
-    <Button
-      ref={props.ref}
-      class={props.class}
-      icon
-      size="lg"
-      onClick={returnToThread}
-      aria-label={`Back to ${props.target.title}`}
-      data-tooltip="Back"
-      data-tooltip-detail={props.target.title}
-    >
-      <X size={18} strokeWidth={2} />
     </Button>
   );
 }

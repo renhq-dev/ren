@@ -1,14 +1,17 @@
-import { Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import ChevronLeft from "lucide-solid/icons/chevron-left";
 import type { RenAgent } from "@ren/client";
 import { threadDisplayName } from "../../lib/threads/threads";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
+import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import { TopBarPopover } from "./TopBarPopover";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
 import { AccountTag } from "../ui/AccountTag";
+import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import styles from "./ThreadTitleMenu.module.css";
 
@@ -19,6 +22,8 @@ interface ThreadTitleMenuProps {
   isSubagent: boolean;
   parentTitle?: string | null;
   hostLabel?: string | null;
+  returnTarget?: ReturnTarget | null;
+  onReturn?: (target: ReturnTarget, handOff: boolean) => void;
   sidebarState: SidebarState;
   actions: ThreadActionHandlers;
   onFindInThread: (byKeyboard?: boolean) => void;
@@ -34,6 +39,33 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
     rawTitle: () => props.thread.title,
     displayTitle: title,
   });
+  const [groupEl, setGroupEl] = createSignal<HTMLDivElement>();
+  const [triggerEl, setTriggerEl] = createSignal<HTMLButtonElement>();
+  const backTarget = createMemo(() => (props.onReturn ? (props.returnTarget ?? null) : null));
+  const hasBack = createMemo(() => backTarget() !== null);
+  const groupClass = createMemo(() => (hasBack() ? styles.splitPill : undefined));
+  const triggerClass = createMemo(() => (hasBack() ? styles.splitTrigger : styles.trigger));
+  const triggerLabel = createMemo(
+    () =>
+      `Actions for ${title()}${props.parentTitle ? ` in ${props.parentTitle}` : ""}${props.hostLabel ? `, ${props.hostLabel}` : ""}`,
+  );
+  const triggerTooltip = createMemo(() =>
+    props.parentTitle ? `${title()} in ${props.parentTitle}` : title(),
+  );
+  const onReturn = createMemo(() => props.onReturn);
+
+  createEffect(() => {
+    const el = hasBack() ? groupEl() : triggerEl();
+    if (el) glassSheen(el);
+  });
+
+  const handleBackClick = (e: MouseEvent) => {
+    const target = backTarget();
+    if (!target) return;
+    const handOff = e.currentTarget === document.activeElement;
+    onReturn()?.(target, handOff);
+  };
+
   let escapeStep: (() => boolean) | null = null;
 
   return (
@@ -42,15 +74,34 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       onOpenChange={props.onOpenChange}
       align="center"
       label="Thread menu"
-      triggerLabel={`Actions for ${title()}${props.parentTitle ? ` in ${props.parentTitle}` : ""}${props.hostLabel ? `, ${props.hostLabel}` : ""}`}
-      triggerTooltip={props.parentTitle ? `${title()} in ${props.parentTitle}` : title()}
+      triggerLabel={triggerLabel()}
+      triggerTooltip={triggerTooltip()}
       triggerTooltipOverflow
-      triggerClass={styles.trigger}
-      triggerRef={glassSheen}
+      groupClass={groupClass()}
+      groupRef={setGroupEl}
+      triggerClass={triggerClass()}
+      triggerRef={setTriggerEl}
       triggerFocusKey={STAGE_TITLE_FOCUS_KEY}
       escapeStep={() => escapeStep}
       initialFocus={TITLE_MENU_FOCUS}
       instantOpen
+      leading={
+        <Show when={backTarget()}>
+          {(target) => (
+            <Button
+              icon
+              size="lg"
+              class={styles.backSegment}
+              onClick={handleBackClick}
+              aria-label={`Back to ${target().title}`}
+              data-tooltip="Back"
+              data-tooltip-detail={target().title}
+            >
+              <ChevronLeft size={18} strokeWidth={1.85} />
+            </Button>
+          )}
+        </Show>
+      }
       trigger={
         <>
           <span class={styles.titleSlot}>

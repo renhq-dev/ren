@@ -182,18 +182,6 @@
   left: calc(var(--chrome-start-out) + var(--button-lg) + var(--space-2));
 }
 
-.returnButton {
-  right: calc(var(--chrome-end-out) + var(--button-lg) * 2 + var(--space-2) * 2);
-}
-
-.returnButton[data-alone] {
-  right: calc(var(--chrome-end-out) + var(--button-lg) + var(--space-2));
-}
-
-.returnButton[data-docked] {
-  right: calc(var(--safe-inline) + var(--right-w) + 1px + var(--stage-bar-pad));
-}
-
 .rightTools {
   right: calc(var(--safe-inline) + var(--right-w) - var(--space-2) - var(--button-lg));
 }

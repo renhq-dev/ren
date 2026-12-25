@@ -1,8 +1,7 @@
-import { createEffect, createMemo, Show, untrack, type JSX } from "solid-js";
+import { createEffect, createMemo, untrack, type JSX } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import type { ChromeSide } from "../../lib/shell/paneGlide";
-import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { StageDetails } from "../../lib/threads/stageDetails";
@@ -12,7 +11,6 @@ import {
   LeftSidebarToggleButton,
   NewThreadButton,
   QuickSwitcherButton,
-  ReturnToThreadButton,
   TerminalsButton,
 } from "./topBarControls";
 import { RightSidebarButton } from "./RightSidebarButton";
@@ -23,7 +21,6 @@ interface TopChromeProps {
   navigation: ThreadNavigation;
   details: StageDetails;
   held: boolean;
-  afterSwitch: (run: () => void) => void;
   onOpenSubagent: (
     subagentId: string,
     returnFocusEl?: HTMLElement | null,
@@ -38,7 +35,6 @@ interface TopChromeProps {
   hasDraft?: boolean;
   hasRightSidebarContent: boolean;
   thread: RenAgent | null;
-  returnTarget?: ReturnTarget | null;
   sameWorktreeThreads: readonly SidebarNode[];
   hasTerminals: boolean;
   updateDot?: "accent" | "warn" | null;
@@ -51,7 +47,6 @@ interface UnitProps {
   class: string;
   side: ChromeSide;
   collapsed: boolean;
-  docked?: boolean;
   solo?: boolean;
   alone?: boolean;
   hidden?: boolean;
@@ -69,7 +64,6 @@ function Unit(props: UnitProps) {
       class={`${styles.unit} ${styles.glass} ${props.class} ${props.collapsed ? styles.frosted : styles.vibrant}`}
       data-chrome-side={props.side}
       data-collapsed={props.collapsed ? "" : undefined}
-      data-docked={props.docked ? "" : undefined}
       data-solo={props.solo ? "" : undefined}
       data-alone={props.alone ? "" : undefined}
       hidden={props.hidden}
@@ -116,23 +110,6 @@ export function TopChrome(props: TopChromeProps) {
           inert={solo()}
         />
       </Unit>
-      <Show when={props.returnTarget}>
-        {(target) => (
-          <Unit
-            class={styles.returnButton}
-            side="right"
-            collapsed={true}
-            docked={!rightCollapsed()}
-            alone={rightHidden()}
-          >
-            <ReturnToThreadButton
-              navigation={navigation}
-              target={target()}
-              afterSwitch={props.afterSwitch}
-            />
-          </Unit>
-        )}
-      </Show>
       <Unit
         class={styles.rightTools}
         side="right"

@@ -675,11 +675,6 @@
   --bar-end-islands: 2;
 }
 
-.topBar:has(> .barEnd > .barSlot + .barSlot + .barSlot) {
-  --bar-end-slots: 3;
-  --bar-end-islands: 3;
-}
-
 .topBar[data-lead] {
   --bar-lead: max(0px, calc(var(--chrome-lead) - var(--space-2)));
   --bar-pad-start: calc(var(--space-2) + var(--safe-corner-left));
@@ -715,10 +710,6 @@
 .barTitle > *,
 .barEnd > * {
   pointer-events: auto;
-}
-
-.barPill {
-  composes: pillButton from "./components/ui/GlassPillButton.module.css";
 }
 
 .barSlot,

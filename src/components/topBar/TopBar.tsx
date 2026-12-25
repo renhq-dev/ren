@@ -6,7 +6,8 @@ import { glassSheen } from "../../lib/motion/glassSheen";
 import { createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { bindWheelPassthrough } from "../../lib/platform/wheelPassthrough";
-import type { ReturnTarget } from "../../lib/threads/returnTarget";
+import { focusOpenedThread } from "../../lib/threads/mainFocus";
+import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode, SidebarState } from "../../lib/sidebar/sidebar";
 import type { StageDetails } from "../../lib/threads/stageDetails";
@@ -14,12 +15,7 @@ import type { GitTab } from "../../lib/git/locationDiff";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { ThreadTitleMenu } from "./ThreadTitleMenu";
-import {
-  LeftSidebarToggleButton,
-  NewThreadButton,
-  ReturnToThreadButton,
-  TerminalsButton,
-} from "./topBarControls";
+import { LeftSidebarToggleButton, NewThreadButton, TerminalsButton } from "./topBarControls";
 import { RightSidebarButton } from "./RightSidebarButton";
 import styles from "../../App.module.css";
 import chrome from "./TopChrome.module.css";
@@ -71,6 +67,18 @@ export function TopBar(props: TopBarProps) {
   const showRightSidebarControl = createMemo(() => props.hasRightSidebarContent);
   const draftDot = createMemo(() => !props.newThreadOpen && Boolean(props.hasDraft));
   const titlePending = () => !props.thread && Boolean(props.pendingThread);
+  const afterSwitch = createMemo(() => props.afterSwitch);
+  const stageBackTarget = createMemo(() =>
+    resolveStageBackTarget({
+      returnTarget: props.returnTarget,
+      isSubagent: props.isSubagent,
+      rightSidebarSlot: layout.rightSidebarSlot(),
+    }),
+  );
+  const handleReturn = (target: ReturnTarget, handOff: boolean) => {
+    navigation.selectThread(target.id);
+    if (handOff) afterSwitch()(focusOpenedThread);
+  };
   const newThreadBtn = createPresence(() => !props.newThreadOpen, PRESENCE_EXIT_MS);
   const newThreadBtnOpen = createEnterPhase({
     mounted: newThreadBtn.mounted,
@@ -137,6 +145,8 @@ export function TopBar(props: TopBarProps) {
                   isSubagent={props.isSubagent}
                   parentTitle={props.parentTitle}
                   hostLabel={props.hostLabel}
+                  returnTarget={stageBackTarget()}
+                  onReturn={handleReturn}
                   sidebarState={props.sidebarState}
                   actions={props.threadActions}
                   onFindInThread={props.onFindInThread}
@@ -148,22 +158,6 @@ export function TopBar(props: TopBarProps) {
             </Show>
           </div>
           <div class={styles.barEnd}>
-            <Show when={props.returnTarget}>
-              {(target) => (
-                <Show
-                  when={layout.isMobile()}
-                  fallback={<span class={styles.barSlot} aria-hidden="true" />}
-                >
-                  <ReturnToThreadButton
-                    ref={glassSheen}
-                    class={styles.barPill}
-                    navigation={navigation}
-                    target={target()}
-                    afterSwitch={props.afterSwitch}
-                  />
-                </Show>
-              )}
-            </Show>
             <Show when={bar().end}>
               <Show
                 when={layout.isMobile()}

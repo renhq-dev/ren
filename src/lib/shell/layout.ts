@@ -97,5 +97,5 @@ export function resolveTopBar(input: TopBarInput): TopBar | null {
     input.hasThread &&
     (!input.leftSidebarVisible || input.isMobile || input.isSubagent || input.hasReturn);
   const end = input.isMobile || !input.rightSidebarSlot;
-  return input.isMobile || start || title || end || input.hasReturn ? { start, title, end } : null;
+  return input.isMobile || start || title || end ? { start, title, end } : null;
 }

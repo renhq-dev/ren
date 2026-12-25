@@ -4,7 +4,9 @@ import {
   createReturnTarget,
   parentReturnTarget,
   resolveReturnTarget,
+  resolveStageBackTarget,
   type ReturnTarget,
+  type ReturnTargetSource,
 } from "./returnTarget";
 
 const titles: Record<string, string> = {
@@ -43,11 +45,15 @@ function scene(start: string | null = "root") {
   });
 }
 
-const target = (id: string): ReturnTarget => ({ id, title: titles[id] });
+const target = (id: string, source: ReturnTargetSource): ReturnTarget => ({
+  id,
+  title: titles[id],
+  source,
+});
 
 describe("parentReturnTarget", () => {
-  it("returns the direct parent of a subagent and nothing for a top-level thread", () => {
-    expect(parentOf("child")).toEqual(target("root"));
+  it("returns the direct parent of a subagent with source parent and nothing for a top-level thread", () => {
+    expect(parentOf("child")).toEqual(target("root", "parent"));
     expect(parentOf("root")).toBeNull();
     expect(parentOf(null)).toBeNull();
     expect(parentOf("missing")).toBeNull();
@@ -60,7 +66,7 @@ describe("parentReturnTarget", () => {
 });
 
 describe("resolveReturnTarget", () => {
-  const describeLive = (id: string) => (id in titles ? target(id) : null);
+  const describeLive = (id: string) => (id in titles ? { id, title: titles[id] } : null);
 
   it("ignores an origin recorded for another thread", () => {
     expect(
@@ -78,9 +84,32 @@ describe("resolveReturnTarget", () => {
       resolveReturnTarget({
         stageThreadId: null,
         origin: null,
-        parent: target("root"),
+        parent: target("root", "parent"),
         describe: describeLive,
       }),
+    ).toBeNull();
+  });
+});
+
+describe("resolveStageBackTarget", () => {
+  it("suppresses parent back only on docked subagents while keeping origin and undocked returns", () => {
+    const parent = target("root", "parent");
+    const origin = target("origin", "origin");
+
+    expect(
+      resolveStageBackTarget({ returnTarget: parent, isSubagent: true, rightSidebarSlot: true }),
+    ).toBeNull();
+    expect(
+      resolveStageBackTarget({ returnTarget: parent, isSubagent: true, rightSidebarSlot: false }),
+    ).toEqual(parent);
+    expect(
+      resolveStageBackTarget({ returnTarget: origin, isSubagent: true, rightSidebarSlot: true }),
+    ).toEqual(origin);
+    expect(
+      resolveStageBackTarget({ returnTarget: origin, isSubagent: false, rightSidebarSlot: true }),
+    ).toEqual(origin);
+    expect(
+      resolveStageBackTarget({ returnTarget: null, isSubagent: true, rightSidebarSlot: false }),
     ).toBeNull();
   });
 });
@@ -88,25 +117,34 @@ describe("resolveReturnTarget", () => {
 describe("createReturnTarget", () => {
   it("returns a subagent to its parent however it was selected", () => {
     const s = scene("child");
-    expect(s.store.target()).toEqual(target("root"));
+    expect(s.store.target()).toEqual(target("root", "parent"));
     s.setStage("grandchild");
-    expect(s.store.target()).toEqual(target("child"));
+    expect(s.store.target()).toEqual(target("child", "parent"));
     s.dispose();
   });
 
   it("returns a thread opened from Peek or a link to the stage thread it was opened from", () => {
     const s = scene("origin");
     s.open("other");
-    expect(s.store.target()).toEqual(target("origin"));
+    expect(s.store.target()).toEqual(target("origin", "origin"));
     s.dispose();
   });
 
   it("returns a subagent opened from a link to its origin, with the parent as the fallback", () => {
     const s = scene("other");
     s.open("child");
-    expect(s.store.target()).toEqual(target("other"));
+    expect(s.store.target()).toEqual(target("other", "origin"));
     s.setLive(new Set(["root", "child"]));
-    expect(s.store.target()).toEqual(target("root"));
+    expect(s.store.target()).toEqual(target("root", "parent"));
+    s.dispose();
+  });
+
+  it("updates source when an origin pointing at the parent falls back to parent", () => {
+    const s = scene("root");
+    s.open("child");
+    expect(s.store.target()).toEqual(target("root", "origin"));
+    s.setLive(new Set(["child"]));
+    expect(s.store.target()).toEqual(target("root", "parent"));
     s.dispose();
   });
 
@@ -138,7 +176,7 @@ describe("createReturnTarget", () => {
     s.dispose();
   });
 
-  it("consumes the origin once × returns to it", () => {
+  it("consumes the origin once Back returns to it", () => {
     const s = scene("origin");
     s.open("other");
     const back = s.store.target()!;
@@ -159,7 +197,7 @@ describe("createReturnTarget", () => {
     const same = scene("origin");
     same.open("other");
     same.open("other");
-    expect(same.store.target()).toEqual(target("origin"));
+    expect(same.store.target()).toEqual(target("origin", "origin"));
     same.dispose();
   });
 
@@ -167,7 +205,7 @@ describe("createReturnTarget", () => {
     const a = scene("origin");
     const b = scene("origin");
     a.open("other");
-    expect(a.store.target()).toEqual(target("origin"));
+    expect(a.store.target()).toEqual(target("origin", "origin"));
     expect(b.store.target()).toBeNull();
     a.dispose();
     b.dispose();

@@ -31,6 +31,7 @@ import { COMPOSER_PLACEHOLDER } from "../../lib/composer/prompts";
 import { describeTransferBar, formatTransferTarget } from "../../lib/composer/pendingHarnessSwitch";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
+import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import {
   setUsagePin,
@@ -104,6 +105,12 @@ const OPTION_COUNTS = [
 const PANE_STATES = [
   { id: "closed", label: "Panes closed" },
   { id: "open", label: "Panes open" },
+];
+
+const STAGE_BAR_CONTEXTS = [
+  { id: "subagent", label: "Subagent" },
+  { id: "link", label: "From link" },
+  { id: "thread", label: "Thread" },
 ];
 
 const TERMINAL_BADGES = [
@@ -538,8 +545,29 @@ function ThreadHeaderSpecimen() {
   };
 
   const [panes, setPanes] = createSignal("closed");
+  const [context, setContext] = createSignal("subagent");
   const [badge, setBadge] = createSignal("open");
   const closed = () => panes() === "closed" || phone();
+  const isSubagent = () => context() === "subagent";
+  const parentTitle = createMemo(() => (isSubagent() ? "Release captain" : null));
+  const rawReturnTarget = createMemo<ReturnTarget | null>(() => {
+    const current = context();
+    if (current === "subagent") {
+      return { id: "specimen-parent", title: "Release captain", source: "parent" };
+    }
+    if (current === "link") {
+      return { id: "specimen-origin", title: "Release captain", source: "origin" };
+    }
+    return null;
+  });
+  const backTarget = createMemo(() =>
+    resolveStageBackTarget({
+      returnTarget: rawReturnTarget(),
+      isSubagent: isSubagent(),
+      rightSidebarSlot: !closed(),
+    }),
+  );
+  const showTopBar = () => closed() || isSubagent() || rawReturnTarget() !== null;
   const hasTerminals = () => badge() === "open";
 
   return (
@@ -551,6 +579,13 @@ function ThreadHeaderSpecimen() {
           items={PANE_STATES}
           value={panes()}
           onChange={setPanes}
+        />
+        <Tabs
+          variant="rail"
+          aria-label="Stage thread"
+          items={STAGE_BAR_CONTEXTS}
+          value={context()}
+          onChange={setContext}
         />
         <Tabs
           variant="rail"
@@ -586,60 +621,70 @@ function ThreadHeaderSpecimen() {
           </Show>
           <div class={styles.mainWrap}>
             <div class={styles.main}>
-              <Show when={closed()}>
-                <header class={styles.topBar}>
+              <Show when={showTopBar()}>
+                <header class={styles.topBar} data-docked={!closed() ? "" : undefined}>
                   <div class={styles.barStart}>
-                    <Show
-                      when={!phone()}
-                      fallback={
-                        <div
+                    <Show when={closed()}>
+                      <Show
+                        when={!phone()}
+                        fallback={
+                          <div
+                            ref={glassSheen}
+                            class={`${chrome.glass} ${chrome.joined}`}
+                            data-collapsed=""
+                          >
+                            <Button
+                              icon
+                              size="lg"
+                              aria-label="Open left sidebar"
+                              data-tooltip="Toggle left sidebar"
+                            >
+                              <PanelLeft size={20} strokeWidth={1.75} />
+                            </Button>
+                            <Button
+                              icon
+                              size="lg"
+                              aria-label="New thread"
+                              data-tooltip="New thread"
+                            >
+                              <SquarePen size={20} strokeWidth={1.75} />
+                            </Button>
+                          </div>
+                        }
+                      >
+                        <Button
                           ref={glassSheen}
-                          class={`${chrome.glass} ${chrome.joined}`}
-                          data-collapsed=""
+                          class={styles.barPill}
+                          icon
+                          size="lg"
+                          aria-label="Open left sidebar"
+                          data-tooltip="Toggle left sidebar"
                         >
+                          <PanelLeft size={20} strokeWidth={1.75} />
+                        </Button>
+                        <div ref={glassSheen} class={chrome.glass} data-collapsed="">
                           <Button
                             icon
                             size="lg"
-                            aria-label="Open left sidebar"
-                            data-tooltip="Toggle left sidebar"
+                            aria-label="Open quick switcher"
+                            data-tooltip="Quick switcher"
                           >
-                            <PanelLeft size={20} strokeWidth={1.75} />
+                            <Search size={20} strokeWidth={1.75} />
                           </Button>
                           <Button icon size="lg" aria-label="New thread" data-tooltip="New thread">
                             <SquarePen size={20} strokeWidth={1.75} />
                           </Button>
                         </div>
-                      }
-                    >
-                      <Button
-                        ref={glassSheen}
-                        class={styles.barPill}
-                        icon
-                        size="lg"
-                        aria-label="Open left sidebar"
-                        data-tooltip="Toggle left sidebar"
-                      >
-                        <PanelLeft size={20} strokeWidth={1.75} />
-                      </Button>
-                      <div ref={glassSheen} class={chrome.glass} data-collapsed="">
-                        <Button
-                          icon
-                          size="lg"
-                          aria-label="Open quick switcher"
-                          data-tooltip="Quick switcher"
-                        >
-                          <Search size={20} strokeWidth={1.75} />
-                        </Button>
-                        <Button icon size="lg" aria-label="New thread" data-tooltip="New thread">
-                          <SquarePen size={20} strokeWidth={1.75} />
-                        </Button>
-                      </div>
+                      </Show>
                     </Show>
                   </div>
                   <div class={styles.barTitle}>
                     <ThreadTitleMenu
                       thread={thread()}
-                      isSubagent={false}
+                      isSubagent={isSubagent()}
+                      parentTitle={parentTitle()}
+                      returnTarget={backTarget()}
+                      onReturn={() => setOpen(false)}
                       sidebarState={sidebar()}
                       actions={actions}
                       onFindInThread={() => setOpen(false)}
@@ -648,46 +693,48 @@ function ThreadHeaderSpecimen() {
                     />
                   </div>
                   <div class={styles.barEnd}>
-                    <Show
-                      when={!phone()}
-                      fallback={
-                        <div
-                          ref={glassSheen}
-                          class={`${chrome.glass} ${chrome.joined}`}
-                          data-collapsed=""
-                        >
-                          <Button
-                            icon
-                            size="lg"
-                            aria-label={terminalsButtonLabel(hasTerminals())}
-                            data-tooltip="Terminals"
+                    <Show when={closed()}>
+                      <Show
+                        when={!phone()}
+                        fallback={
+                          <div
+                            ref={glassSheen}
+                            class={`${chrome.glass} ${chrome.joined}`}
+                            data-collapsed=""
                           >
-                            <TerminalGlyph badge={hasTerminals()} size={20} />
-                          </Button>
-                          <Button
-                            icon
-                            size="lg"
-                            aria-label="Open right sidebar"
-                            data-tooltip="Toggle right sidebar"
-                          >
-                            <PanelRight size={20} strokeWidth={1.75} />
-                          </Button>
-                        </div>
-                      }
-                    >
-                      <div ref={glassSheen} class={chrome.glass} data-collapsed="">
-                        <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
-                      </div>
-                      <Button
-                        ref={glassSheen}
-                        class={styles.barPill}
-                        icon
-                        size="lg"
-                        aria-label="Open right sidebar"
-                        data-tooltip="Toggle right sidebar"
+                            <Button
+                              icon
+                              size="lg"
+                              aria-label={terminalsButtonLabel(hasTerminals())}
+                              data-tooltip="Terminals"
+                            >
+                              <TerminalGlyph badge={hasTerminals()} size={20} />
+                            </Button>
+                            <Button
+                              icon
+                              size="lg"
+                              aria-label="Open right sidebar"
+                              data-tooltip="Toggle right sidebar"
+                            >
+                              <PanelRight size={20} strokeWidth={1.75} />
+                            </Button>
+                          </div>
+                        }
                       >
-                        <PanelRight size={20} strokeWidth={1.75} />
-                      </Button>
+                        <div ref={glassSheen} class={chrome.glass} data-collapsed="">
+                          <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
+                        </div>
+                        <Button
+                          ref={glassSheen}
+                          class={styles.barPill}
+                          icon
+                          size="lg"
+                          aria-label="Open right sidebar"
+                          data-tooltip="Toggle right sidebar"
+                        >
+                          <PanelRight size={20} strokeWidth={1.75} />
+                        </Button>
+                      </Show>
                     </Show>
                   </div>
                 </header>
@@ -1291,8 +1338,8 @@ export function ChromeSection() {
     <Section id="chrome" title="Chrome" source="src/App.tsx">
       <Specimen
         title="Stage bar"
-        source="App.tsx resolveTopBar TerminalsButton"
-        note="The full-height four-corner stage on the deeper frame, its 28px corners concentric with the 38px bar buttons 8px inside its edge. With the panes closed, the quiet floating bar holds the sidebar toggle in its own glass circle, Search and New thread in one shared glass capsule separated by spacing alone, the real frosted title menu with its ThreadActions centered between equal side tracks, and Terminals in its own glass circle before the Details circle on the right, each button keeping its own hover, press, and focus ring, while a draft leaves Search alone in its own circle and a phone groups its 44px buttons into two capsules around the title (Sidebar and New thread left, Terminals and Details right); with both panes open the stage carries no bar at all, and the Details header mirrors the sidebar's around the stage, Terminals at its inner edge and the Details toggle at its outer edge, so closing Details only closes the gap between them. Clicking a pane toggle glides the live pane over 220ms while that side's two chrome units travel with it and their glass capsules morph in or out, while keyboard toggles (⌘B and ⌥⌘B) and reduced motion commit at once, and pausing over either gap beside the stage fades in its 3px resize bar. Pin, Mark as unread, and Move to update this page only."
+        source="App.tsx resolveTopBar ThreadTitleMenu TerminalsButton"
+        note="The full-height four-corner stage on the deeper frame, its 28px corners concentric with the 38px bar buttons 8px inside its edge. With the panes closed, the quiet floating bar holds the sidebar toggle in its own glass circle, Search and New thread in one shared glass capsule separated by spacing alone, the real frosted title menu with its ThreadActions centered between equal side tracks, and Terminals in its own glass circle before the Details circle on the right, while a phone groups its 44px buttons into two capsules around the title (Sidebar and New thread left, Terminals and Details right). Stage-level Back integrates as a leading ‹ segment inside the unified ThreadTitleMenu capsule with a 3px concentric inset and a 6px left hover/active/focus bleed on the title segment so the text keeps 12px visual clearance without widening the resting gap or overlapping hit targets: subagents hide ‹ while Subagent tree is docked in the right sidebar and show the split pill when undocked or on phone, while link/Peek returns keep ‹ visible even with panes open. With both panes open on a top-level thread the stage carries no bar at all, and the Details header mirrors the sidebar's around the stage. Pin, Mark as unread, and Move to update this page only."
         wide
       >
         <ThreadHeaderSpecimen />

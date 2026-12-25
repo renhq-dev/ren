@@ -838,7 +838,6 @@ export default function App() {
                   navigation={navigation}
                   details={details}
                   held={stage.holding()}
-                  afterSwitch={stage.afterSwitch}
                   onOpenSubagent={openUnifiedSubagent}
                   onSelectThread={selectSubagentThread}
                   onPeekThread={peek.peek}
@@ -848,7 +847,6 @@ export default function App() {
                   hasDraft={newThread.hasContent()}
                   hasRightSidebarContent={hasRightSidebarContent()}
                   thread={presentedReadyThread()}
-                  returnTarget={presentedReturnTarget()}
                   sameWorktreeThreads={sameWorktreeThreads()}
                   hasTerminals={threadDialogs.terminals.hasTerminals()}
                   updateDot={updates.collapsedUpdateDot()}

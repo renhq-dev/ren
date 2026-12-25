@@ -6,6 +6,123 @@
   gap: var(--space-1);
 }
 
+.splitPill {
+  composes: pillShell from "../ui/GlassPillButton.module.css";
+  --button-lg: var(--bar-button);
+  align-items: center;
+  height: var(--button-lg);
+  padding: 3px;
+  gap: 0;
+}
+
+.backSegment {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  width: calc(var(--button-lg) - 6px);
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--on-glass-text-pill);
+}
+
+@media (any-hover: hover) {
+  .backSegment:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--glass-tint-hover);
+    color: var(--text-primary);
+  }
+}
+
+.backSegment:active:not(:disabled, [aria-disabled="true"]) {
+  transform: none;
+  background: var(--glass-tint-active);
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.backSegment:focus-visible {
+  outline-offset: -2px;
+}
+
+.splitTrigger {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0 11px 0 6px;
+  gap: var(--space-1);
+  background: transparent;
+  color: var(--on-glass-text-pill);
+}
+
+.splitTrigger::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  right: 0;
+  border-radius: var(--radius-full);
+  pointer-events: none;
+  z-index: 0;
+  background: transparent;
+  transition: background var(--dur-press) var(--ease-out);
+}
+
+.splitTrigger .titleSlot,
+.splitTrigger .parent,
+.splitTrigger .hostTag,
+.splitTrigger .chevron {
+  position: relative;
+  z-index: 1;
+}
+
+@media (any-hover: hover) {
+  .splitTrigger:hover:not(:disabled, [aria-disabled="true"]) {
+    background: transparent;
+    color: var(--text-primary);
+  }
+
+  .splitTrigger:hover:not(:disabled, [aria-disabled="true"])::before {
+    background: var(--glass-tint-hover);
+    transition-duration: 0ms;
+  }
+}
+
+.splitTrigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"]),
+.splitTrigger:active:not(:disabled, [aria-disabled="true"]) {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.splitTrigger:active:not(:disabled, [aria-disabled="true"]) {
+  transform: none;
+  transition-duration: var(--dur-press-in);
+}
+
+.splitTrigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"])::before,
+.splitTrigger:active:not(:disabled, [aria-disabled="true"])::before {
+  background: var(--glass-tint-active);
+  transition-duration: var(--dur-press-in);
+}
+
+.splitTrigger:focus-visible {
+  outline: none;
+}
+
+.splitTrigger:focus-visible::before {
+  box-shadow: inset 0 0 0 2px var(--ring);
+  outline: var(--focus-region-outline);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splitTrigger::before {
+    transition: none;
+  }
+}
+
 .titleSlot {
   composes: slot from "../ui/TitleReveal.module.css";
   max-width: 400px;

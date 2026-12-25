@@ -28,6 +28,9 @@ interface TopBarPopoverProps {
   triggerClass?: string;
   triggerFocusKey?: string;
   triggerRef?: (el: HTMLButtonElement) => void;
+  leading?: JSX.Element;
+  groupClass?: string;
+  groupRef?: (el: HTMLDivElement) => void;
   trigger: JSX.Element;
   children: JSX.Element;
 }
@@ -46,7 +49,8 @@ export function TopBarPopover(props: TopBarPopoverProps) {
   );
 
   return (
-    <div class={styles.wrap}>
+    <div ref={(el) => props.groupRef?.(el)} class={`${styles.wrap} ${props.groupClass ?? ""}`}>
+      {props.leading}
       <Button
         ref={(el) => {
           triggerEl = el;

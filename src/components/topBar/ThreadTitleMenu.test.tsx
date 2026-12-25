@@ -139,4 +139,70 @@ describe("ThreadTitleMenu", () => {
     )!;
     expect(trigger.textContent).toBe("Buildbox queue jitter fix buildbox");
   });
+
+  it("integrates the leading back segment inside the unified pill and toggles cleanly", async () => {
+    const [open, setOpen] = createSignal(false);
+    const [returnTarget, setReturnTarget] = createSignal<{
+      id: string;
+      title: string;
+      source: "origin" | "parent";
+    } | null>({ id: "parent-1", title: "oauth-tests", source: "parent" });
+    const onReturn = vi.fn();
+    const actions = {
+      isConnected: () => true,
+      powerState: () => null,
+      registerPowerMenu: () => () => {},
+    } as unknown as ThreadActionHandlers;
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => (
+        <ThreadTitleMenu
+          thread={{ id: "retry", status: "idle", title: "retry-spec" } as RenAgent}
+          isSubagent
+          parentTitle="oauth-tests"
+          returnTarget={returnTarget()}
+          onReturn={onReturn}
+          sidebarState={DEFAULT_SIDEBAR_STATE}
+          actions={actions}
+          onFindInThread={vi.fn()}
+          open={open()}
+          onOpenChange={setOpen}
+        />
+      ),
+      host,
+    );
+
+    const back = host.querySelector<HTMLButtonElement>('button[aria-label="Back to oauth-tests"]')!;
+    const trigger = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for retry-spec in oauth-tests"]',
+    )!;
+    expect(back).not.toBeNull();
+    expect(back.parentElement).toBe(trigger.parentElement);
+    expect([back.dataset.tooltip, back.dataset.tooltipDetail]).toEqual(["Back", "oauth-tests"]);
+
+    back.click();
+    expect(onReturn).toHaveBeenLastCalledWith(
+      { id: "parent-1", title: "oauth-tests", source: "parent" },
+      false,
+    );
+
+    back.focus();
+    back.click();
+    expect(onReturn).toHaveBeenLastCalledWith(
+      { id: "parent-1", title: "oauth-tests", source: "parent" },
+      true,
+    );
+
+    trigger.click();
+    await frame();
+    expect(document.querySelector('[role="menu"][aria-label="Thread actions"]')).not.toBeNull();
+
+    setOpen(false);
+    setReturnTarget(null);
+    expect(host.querySelector('button[aria-label="Back to oauth-tests"]')).toBeNull();
+    expect(
+      host.querySelector('button[aria-label="Actions for retry-spec in oauth-tests"]'),
+    ).not.toBeNull();
+  });
 });

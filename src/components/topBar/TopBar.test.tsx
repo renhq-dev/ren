@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftDetails } from "../../lib/threads/newThreadSidebar";
+import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import { resolveTopBar } from "../../lib/shell/layout";
 import { TopBar } from "./TopBar";
 import { TopChrome } from "./TopChrome";
@@ -51,20 +52,24 @@ function mount(scene: {
   draft?: DraftDetails | null;
   rightSidebarSlot?: boolean;
   parent?: { id: string; title: string } | null;
-  returnTarget?: { id: string; title: string } | null;
+  returnTarget?: ReturnTarget | null;
   onWheelForward?: ((e: WheelEvent) => void) | null;
   updateDot?: "accent" | "warn" | null;
   notice?: () => JSX.Element;
 }) {
   const isMobile = scene.isMobile ?? true;
   const leftSidebarVisible = scene.leftSidebarVisible ?? false;
-  const rightSidebarSlot = scene.rightSidebarSlot ?? false;
+  const [rightSidebarSlot, setRightSidebarSlot] = createSignal(scene.rightSidebarSlot ?? false);
   const parent = scene.parent ?? null;
   const [newThreadOpen, setDraftOpen] = createSignal(scene.newThreadOpen ?? false);
   const [hasDraft, setHasDraft] = createSignal(scene.hasDraft ?? false);
   const [draft, setDraft] = createSignal<DraftDetails | null>(scene.draft ?? null);
-  const [returnTarget, setReturnTarget] = createSignal(
-    scene.returnTarget === undefined ? parent : scene.returnTarget,
+  const [returnTarget, setReturnTarget] = createSignal<ReturnTarget | null>(
+    scene.returnTarget === undefined
+      ? parent
+        ? { ...parent, source: "parent" }
+        : null
+      : scene.returnTarget,
   );
   const [selected, setSelected] = createSignal(scene.thread ?? null);
   const [pending, setPending] = createSignal(scene.pendingThread ?? null);
@@ -73,7 +78,7 @@ function mount(scene: {
       return resolveTopBar({
         isMobile,
         leftSidebarVisible,
-        rightSidebarSlot,
+        rightSidebarSlot: rightSidebarSlot(),
         hasThread: (selected() ?? pending()) !== null,
         isSubagent: parent !== null,
         hasReturn: returnTarget() !== null,
@@ -83,6 +88,7 @@ function mount(scene: {
       isMobile: () => isMobile,
       leftSidebarOpen: () => leftSidebarVisible,
       leftSidebarVisible: () => leftSidebarVisible,
+      rightSidebarSlot,
       rightSidebarDockable: () => false,
       toggleLeftSidebar: calls.toggleLeftSidebar,
       barPopover: () => null,
@@ -135,7 +141,15 @@ function mount(scene: {
     },
   } as unknown as TopBarProps;
   dispose = render(() => <TopBar {...props} />, host);
-  return { setReturnTarget, setSelected, setPending, setDraftOpen, setHasDraft, setDraft };
+  return {
+    setReturnTarget,
+    setSelected,
+    setPending,
+    setDraftOpen,
+    setHasDraft,
+    setDraft,
+    setRightSidebarSlot,
+  };
 }
 const cluster = (i: 0 | 2) => host.querySelector("header")!.children[i];
 const buttons = (i: 0 | 2) =>
@@ -225,20 +239,24 @@ describe("TopBar & TopChrome", () => {
     ]).toEqual([null, true]);
   });
 
-  it("handles return × priority, restores focus after unmount, and shows parent suffix for subagents", async () => {
+  it("seats leading back inside the unified title pill on phone, restores focus after unmount, and keeps .barEnd free of back buttons", async () => {
     const scene = mount({
       thread,
       parent: { id: "parent", title: "Plan" },
-      returnTarget: { id: "origin", title: "Captain" },
+      returnTarget: { id: "origin", title: "Captain", source: "origin" },
     });
-    expect(
-      host.querySelector('button[aria-label="Actions for Ship the release in Plan"]')?.textContent,
-    ).toBe("Ship the release in Plan");
+    const titleBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Ship the release in Plan"]',
+    )!;
+    expect(titleBtn.textContent).toBe("Ship the release in Plan");
+    expect(buttons(2)).toEqual(["Terminals", "Open right sidebar"]);
+
     calls.selectThread.mockImplementationOnce(() => {
       scene.setReturnTarget(null);
       scene.setSelected({ ...thread, id: "origin", title: "Captain" } as RenAgent);
     });
     const back = host.querySelector<HTMLButtonElement>('button[aria-label="Back to Captain"]')!;
+    expect(back.parentElement).toBe(titleBtn.parentElement);
     expect([back.dataset.tooltip, back.dataset.tooltipDetail]).toEqual(["Back", "Captain"]);
     back.focus();
     back.click();
@@ -247,14 +265,37 @@ describe("TopBar & TopChrome", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Actions for Captain in Plan");
   });
 
-  it("renders desktop return × inside TopChrome outside TopBar and tracks docked/alone attributes", () => {
-    const [rightSidebarSlot, setRightSidebarSlot] = createSignal(true);
-    const [rightSidebarDockable, setRightSidebarDockable] = createSignal(true);
-    const [hasRightSidebarContent, setHasRightSidebarContent] = createSignal(true);
-    const [returnTarget, setReturnTarget] = createSignal<{ id: string; title: string } | null>({
-      id: "origin",
-      title: "Captain",
+  it("hides parent back on docked desktop subagents, reveals it when undocked, and always shows origin returns", () => {
+    const scene = mount({
+      isMobile: false,
+      leftSidebarVisible: true,
+      rightSidebarSlot: true,
+      thread,
+      parent: { id: "parent", title: "Plan" },
     });
+    expect(
+      host.querySelector('button[aria-label="Actions for Ship the release in Plan"]'),
+    ).not.toBeNull();
+    expect(host.querySelector('button[aria-label="Back to Plan"]')).toBeNull();
+
+    scene.setRightSidebarSlot(false);
+    const parentBack = host.querySelector<HTMLButtonElement>('button[aria-label="Back to Plan"]')!;
+    expect(parentBack).not.toBeNull();
+    expect(parentBack.closest("header > div:nth-child(2)")).not.toBeNull();
+    expect(cluster(2).querySelector('button[aria-label^="Back to "]')).toBeNull();
+
+    scene.setRightSidebarSlot(true);
+    expect(host.querySelector('button[aria-label="Back to Plan"]')).toBeNull();
+
+    scene.setReturnTarget({ id: "origin", title: "Captain", source: "origin" });
+    const originBack = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Back to Captain"]',
+    )!;
+    expect(originBack).not.toBeNull();
+    expect(originBack.closest("header > div:nth-child(2)")).not.toBeNull();
+  });
+
+  it("renders no standalone return button inside TopChrome", () => {
     dispose = render(
       () => (
         <TopChrome
@@ -263,8 +304,8 @@ describe("TopBar & TopChrome", () => {
               refs: { chrome: () => {} },
               leftSidebarOpen: () => true,
               leftSidebarPresent: () => true,
-              rightSidebarSlot,
-              rightSidebarDockable,
+              rightSidebarSlot: () => true,
+              rightSidebarDockable: () => true,
               toggleLeftSidebar: calls.toggleLeftSidebar,
               toggleRightSidebar: vi.fn(),
               barPopover: () => null,
@@ -282,15 +323,9 @@ describe("TopBar & TopChrome", () => {
               activity: {},
             },
             held: false,
-            afterSwitch: (run: () => void) => run(),
             newThreadOpen: false,
-            get hasRightSidebarContent() {
-              return hasRightSidebarContent();
-            },
+            hasRightSidebarContent: true,
             thread,
-            get returnTarget() {
-              return returnTarget();
-            },
             sameWorktreeThreads: [],
             hasTerminals: false,
             onOpenQuickSwitcher: () => {},
@@ -302,25 +337,9 @@ describe("TopBar & TopChrome", () => {
       host,
     );
     expect(host.querySelector('button[aria-label="Settings"]')).toBeNull();
+    expect(host.querySelector('button[aria-label^="Back to "]')).toBeNull();
     host.querySelector<HTMLButtonElement>('button[aria-label="Terminals"]')!.click();
     expect(calls.openTerminals).toHaveBeenCalledTimes(1);
-    const unit = () =>
-      host
-        .querySelector('button[aria-label="Back to Captain"]')!
-        .closest("[data-chrome-side]") as HTMLElement;
-    expect([unit().hasAttribute("data-docked"), unit().hasAttribute("data-alone")]).toEqual([
-      true,
-      false,
-    ]);
-    setRightSidebarSlot(false);
-    setHasRightSidebarContent(false);
-    setRightSidebarDockable(false);
-    expect([unit().hasAttribute("data-docked"), unit().hasAttribute("data-alone")]).toEqual([
-      false,
-      true,
-    ]);
-    setReturnTarget(null);
-    expect(host.querySelector('button[aria-label="Back to Captain"]')).toBeNull();
   });
 
   it("forwards wheel events from TopBar only under macOS shell while preserving drag-region attribute", () => {
@@ -379,11 +398,9 @@ describe("TopBar & TopChrome", () => {
               activity: {},
             },
             held: false,
-            afterSwitch: (run: () => void) => run(),
             newThreadOpen: false,
             hasRightSidebarContent: false,
             thread: null,
-            returnTarget: null,
             sameWorktreeThreads: [],
             hasTerminals: false,
             get updateDot() {
@@ -444,7 +461,6 @@ describe("TopBar & TopChrome", () => {
               activity: {},
             },
             held: false,
-            afterSwitch: (run: () => void) => run(),
             get newThreadOpen() {
               return newThreadOpen();
             },
@@ -453,7 +469,6 @@ describe("TopBar & TopChrome", () => {
             },
             hasRightSidebarContent: false,
             thread: null,
-            returnTarget: null,
             sameWorktreeThreads: [],
             hasTerminals: false,
             onOpenQuickSwitcher: () => {},

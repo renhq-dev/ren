@@ -74,6 +74,10 @@
   column-gap: var(--space-2);
 }
 
+.topBar[data-docked] {
+  grid-template-columns: 1fr minmax(0, auto) 1fr;
+}
+
 .barStart,
 .barEnd {
   min-width: 0;

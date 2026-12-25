@@ -137,19 +137,19 @@ describe("resolveTopBar", () => {
       bar(true, false, true),
     ],
     [
-      "keeps the title and the return × on a subagent with both panes open",
+      "keeps the title pill on a subagent with both panes open",
       { isSubagent: true, hasReturn: true },
       bar(false, true, false),
     ],
     [
-      "titles a link-opened thread beside its return × with both panes open",
+      "titles a link-opened thread with its leading back segment when both panes are open",
       { hasReturn: true },
       bar(false, true, false),
     ],
     [
-      "shows nothing for a return × without a thread",
+      "mounts nothing when a return target exists without a thread",
       { hasThread: false, hasReturn: true },
-      bar(false, false, false),
+      null,
     ],
     [
       "always titles a phone thread and offers Terminals and Details beside it",

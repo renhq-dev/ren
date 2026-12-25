@@ -4,6 +4,31 @@
     composes: glassPill from "../../styles/material.module.css";
   }
 
+  .pillShell {
+    composes: onGlass from "../../styles/material.module.css";
+    composes: glassPill from "../../styles/material.module.css";
+    border-radius: var(--radius-full);
+    corner-shape: round;
+  }
+
+  .pillShell::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
+    background: var(--glass-pill-bg);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--glass-pill-shadow, var(--shadow-seated-glass));
+    -webkit-backdrop-filter: var(--glass-pill-blur);
+    backdrop-filter: var(--glass-pill-blur);
+    pointer-events: none;
+  }
+
+  .pillShell::after {
+    --glass-rim-inset: 0px;
+  }
+
   button.pillButton {
     --button-border: 1px solid var(--glass-edge);
     border: 1px solid var(--glass-edge);
