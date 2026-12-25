@@ -1,8 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { isNativeRenPluginId, resolveRenConfig } from "./config.js";
+import { isNativeRenPluginId, NATIVE_REN_PLUGIN_IDS, resolveRenConfig } from "./config.js";
+import { createRenFeatures, type RenHost } from "./features.js";
 
 const on = { enabled: true };
 const off = { enabled: false };
+
+function stubHost(): RenHost {
+  return {
+    config: () => undefined,
+    isBackground: () => false,
+    renameThread: async () => undefined,
+    deleteThread: async () => undefined,
+    detachThread: async () => undefined,
+    threadCwd: () => null,
+    isThreadActive: async () => false,
+    onThreadDeleted: () => () => undefined,
+    setBackgroundWork: () => undefined,
+    removeBackgroundWork: () => undefined,
+    builtInSkills: {
+      getStatus: async () => {
+        throw new Error("unused");
+      },
+      saveSelection: async () => {
+        throw new Error("unused");
+      },
+    },
+    providers: () => ({}),
+  };
+}
 
 describe("resolveRenConfig", () => {
   it("turns every feature on by default and honors saved overrides", () => {
@@ -22,9 +47,16 @@ describe("resolveRenConfig", () => {
 });
 
 describe("isNativeRenPluginId", () => {
-  it("reserves built-in ren plugin IDs and allows external plugins", () => {
-    expect(isNativeRenPluginId("ren-skills")).toBe(true);
-    expect(isNativeRenPluginId("ren-pr-watch")).toBe(true);
+  it("matches every plugin registered by createRenFeatures with no duplicates or drift", () => {
+    const registeredIds = createRenFeatures(stubHost()).plugins.map((plugin) => plugin.id);
+
+    expect(new Set(registeredIds).size).toBe(registeredIds.length);
+    expect(registeredIds).toEqual([...NATIVE_REN_PLUGIN_IDS]);
+    for (const id of registeredIds) {
+      expect(isNativeRenPluginId(id)).toBe(true);
+    }
     expect(isNativeRenPluginId("my-plugin")).toBe(false);
+    expect(isNativeRenPluginId("ren-unknown")).toBe(false);
+    expect(isNativeRenPluginId("")).toBe(false);
   });
 });

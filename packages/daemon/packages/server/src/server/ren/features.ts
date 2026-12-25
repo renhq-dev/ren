@@ -10,7 +10,13 @@ import type { ProviderRenToolsPolicy } from "@ren/protocol/provider-config";
 import { isRenToolEnabled } from "../agent/ren-tool-policy.js";
 import type { NativePlugin } from "../plugins/native-plugin.js";
 import { contributeAutoModel } from "./auto-rpc.js";
-import { resolveRenConfig } from "./config.js";
+import {
+  NATIVE_REN_PLUGIN_IDS,
+  resolveRenConfig,
+  THREAD_LINKS_PLUGIN_ID,
+  VISUALS_PLUGIN_ID,
+  type NativeRenPluginId,
+} from "./config.js";
 import { contributeCredentials } from "./credentials/contribute.js";
 import { launchCredentials, type LaunchCredentialSource } from "./credentials/launch.js";
 import { contributeInstructions } from "./instructions/contribute.js";
@@ -54,29 +60,29 @@ export function createRenFeatures(host: RenHost): RenFeatures {
     detachThread: (threadId) => host.detachThread(threadId),
   });
 
+  const pluginsById = {
+    [CREDENTIALS_PLUGIN_ID]: { contribute: contributeCredentials },
+    [INSTRUCTIONS_PLUGIN_ID]: { contribute: contributeInstructions },
+    [THREAD_LINKS_PLUGIN_ID]: { contribute: contributeThreadLinks },
+    [PR_WATCH_PLUGIN_ID]: { contribute: prWatch.contribute },
+    [SIDEBAR_PLUGIN_ID]: { contribute: contributeSidebar(sidebar) },
+    [SKILLS_PLUGIN_ID]: { contribute: contributeSkills(host) },
+    [AUTO_MODEL_PLUGIN_ID]: { contribute: contributeAutoModel },
+    [VISUALS_PLUGIN_ID]: { contribute: contributeVisuals, isEnabled: () => isOn("visuals") },
+    [THREAD_TITLES_PLUGIN_ID]: {
+      contribute: createThreadTitles(host),
+      isEnabled: () => isOn("threadTitles"),
+    },
+    [PROMPT_PREDICTIONS_PLUGIN_ID]: {
+      contribute: createPromptPredictions(host),
+      isEnabled: () => isOn("promptPredictions"),
+    },
+  } satisfies Record<NativeRenPluginId, Omit<NativePlugin, "id">>;
+
   return {
     launchCredentials,
     prWatchesRestored: () => prWatch.restored(),
-    plugins: [
-      { id: CREDENTIALS_PLUGIN_ID, contribute: contributeCredentials },
-      { id: INSTRUCTIONS_PLUGIN_ID, contribute: contributeInstructions },
-      { id: "ren-thread-links", contribute: contributeThreadLinks },
-      { id: PR_WATCH_PLUGIN_ID, contribute: prWatch.contribute },
-      { id: SIDEBAR_PLUGIN_ID, contribute: contributeSidebar(sidebar) },
-      { id: SKILLS_PLUGIN_ID, contribute: contributeSkills(host) },
-      { id: AUTO_MODEL_PLUGIN_ID, contribute: contributeAutoModel },
-      { id: "ren-visuals", contribute: contributeVisuals, isEnabled: () => isOn("visuals") },
-      {
-        id: THREAD_TITLES_PLUGIN_ID,
-        contribute: createThreadTitles(host),
-        isEnabled: () => isOn("threadTitles"),
-      },
-      {
-        id: PROMPT_PREDICTIONS_PLUGIN_ID,
-        contribute: createPromptPredictions(host),
-        isEnabled: () => isOn("promptPredictions"),
-      },
-    ],
+    plugins: NATIVE_REN_PLUGIN_IDS.map((id) => ({ id, ...pluginsById[id] })),
     tools({ agentId, policy }) {
       if (agentId && host.isBackground(agentId)) return [];
       const allowed = (tools: RenTool[]) =>

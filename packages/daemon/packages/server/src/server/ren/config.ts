@@ -1,17 +1,31 @@
+import { AUTO_MODEL_PLUGIN_ID, THREAD_TITLES_PLUGIN_ID } from "@ren/protocol/ren/auto-model";
 import type { RenConfig, RenConfigPatch } from "@ren/protocol/ren/config";
+import { CREDENTIALS_PLUGIN_ID } from "@ren/protocol/ren/credentials";
+import { INSTRUCTIONS_PLUGIN_ID } from "@ren/protocol/ren/instructions";
+import { PR_WATCH_PLUGIN_ID } from "@ren/protocol/ren/pr-watch";
+import { PROMPT_PREDICTIONS_PLUGIN_ID } from "@ren/protocol/ren/prompt-predictions";
+import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
+import { SKILLS_PLUGIN_ID } from "@ren/protocol/ren/skills";
 
-const NATIVE_REN_PLUGIN_IDS: ReadonlySet<string> = new Set([
-  "ren-auto-model",
-  "ren-credentials",
-  "ren-instructions",
-  "ren-pr-watch",
-  "ren-prompt-predictions",
-  "ren-sidebar",
-  "ren-skills",
-  "ren-thread-links",
-  "ren-thread-titles",
-  "ren-visuals",
-]);
+export const THREAD_LINKS_PLUGIN_ID = "ren-thread-links";
+export const VISUALS_PLUGIN_ID = "ren-visuals";
+
+export const NATIVE_REN_PLUGIN_IDS = [
+  CREDENTIALS_PLUGIN_ID,
+  INSTRUCTIONS_PLUGIN_ID,
+  THREAD_LINKS_PLUGIN_ID,
+  PR_WATCH_PLUGIN_ID,
+  SIDEBAR_PLUGIN_ID,
+  SKILLS_PLUGIN_ID,
+  AUTO_MODEL_PLUGIN_ID,
+  VISUALS_PLUGIN_ID,
+  THREAD_TITLES_PLUGIN_ID,
+  PROMPT_PREDICTIONS_PLUGIN_ID,
+] as const;
+
+export type NativeRenPluginId = (typeof NATIVE_REN_PLUGIN_IDS)[number];
+
+const NATIVE_REN_PLUGIN_ID_SET: ReadonlySet<string> = new Set(NATIVE_REN_PLUGIN_IDS);
 
 export const DEFAULT_REN_CONFIG: Required<RenConfig> = {
   threadTitles: { enabled: true },
@@ -20,8 +34,8 @@ export const DEFAULT_REN_CONFIG: Required<RenConfig> = {
   mainCheckoutAutoUpdate: { enabled: true },
 };
 
-export function isNativeRenPluginId(pluginId: string): boolean {
-  return NATIVE_REN_PLUGIN_IDS.has(pluginId);
+export function isNativeRenPluginId(pluginId: string): pluginId is NativeRenPluginId {
+  return NATIVE_REN_PLUGIN_ID_SET.has(pluginId);
 }
 
 export function resolveRenConfig(stored: RenConfigPatch | undefined): Required<RenConfig> {
