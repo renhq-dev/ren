@@ -555,18 +555,101 @@ mod tests {
             && is_cfg_test_predicate(&attr_tokens[2..attr_tokens.len() - 1])
     }
 
-    fn skip_cfg_test_item(tokens: &[Token], start: usize) -> Option<usize> {
+    enum ItemHeader {
+        Complete(usize),
+        Body {
+            cursor: usize,
+            needs_semicolon: bool,
+        },
+    }
+
+    fn parse_cfg_test_item_header(tokens: &[Token], start: usize) -> Option<ItemHeader> {
         let mut cursor = start;
         while tokens.get(cursor) == Some(&Token::Punct('#'))
             && tokens.get(cursor + 1) == Some(&Token::Punct('['))
         {
-            let close = matching_delim(tokens, cursor + 1, '[', ']')?;
-            cursor = close + 1;
+            cursor = matching_delim(tokens, cursor + 1, '[', ']')? + 1;
         }
-        let body_start = cursor;
-        let mut is_item = false;
-        let mut needs_semicolon = false;
-        let mut saw_keyword = false;
+        let mut saw_extern = false;
+        while cursor < tokens.len() {
+            match tokens.get(cursor) {
+                Some(Token::Ident(kw)) if kw == "pub" => {
+                    cursor += 1;
+                    if tokens.get(cursor) == Some(&Token::Punct('(')) {
+                        cursor = matching_delim(tokens, cursor, '(', ')')? + 1;
+                    }
+                }
+                Some(Token::Ident(kw)) if matches!(kw.as_str(), "default" | "async" | "unsafe") => {
+                    cursor += 1;
+                }
+                Some(Token::Ident(kw))
+                    if kw == "const"
+                        && matches!(
+                            tokens.get(cursor + 1),
+                            Some(Token::Ident(next)) if next == "fn" || next == "unsafe"
+                        ) =>
+                {
+                    cursor += 1;
+                }
+                Some(Token::Ident(kw)) if kw == "extern" => {
+                    saw_extern = true;
+                    cursor += 1;
+                    if tokens.get(cursor) == Some(&Token::Other) {
+                        cursor += 1;
+                    }
+                }
+                _ => break,
+            }
+        }
+        match tokens.get(cursor) {
+            Some(Token::Punct('{')) if saw_extern => Some(ItemHeader::Complete(
+                matching_delim(tokens, cursor, '{', '}')? + 1,
+            )),
+            Some(Token::Ident(kw)) if saw_extern && kw == "crate" => Some(ItemHeader::Body {
+                cursor: cursor + 1,
+                needs_semicolon: true,
+            }),
+            Some(Token::Ident(kw))
+                if matches!(
+                    kw.as_str(),
+                    "fn" | "mod" | "struct" | "enum" | "union" | "trait" | "impl"
+                ) =>
+            {
+                Some(ItemHeader::Body {
+                    cursor: cursor + 1,
+                    needs_semicolon: false,
+                })
+            }
+            Some(Token::Ident(kw))
+                if matches!(kw.as_str(), "const" | "static" | "type" | "use")
+                    && tokens.get(cursor + 1) != Some(&Token::Punct(':')) =>
+            {
+                Some(ItemHeader::Body {
+                    cursor: cursor + 1,
+                    needs_semicolon: true,
+                })
+            }
+            Some(Token::Ident(kw))
+                if kw == "macro_rules" && tokens.get(cursor + 1) == Some(&Token::Punct('!')) =>
+            {
+                Some(ItemHeader::Body {
+                    cursor: cursor + 2,
+                    needs_semicolon: false,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    fn skip_cfg_test_item(tokens: &[Token], start: usize) -> Option<usize> {
+        let (mut cursor, needs_semicolon) = match parse_cfg_test_item_header(tokens, start)? {
+            ItemHeader::Complete(end) => return Some(end),
+            ItemHeader::Body {
+                cursor,
+                needs_semicolon,
+            } => (cursor, needs_semicolon),
+        };
+        let header_end = cursor;
         let mut angle = 0usize;
         while cursor < tokens.len() {
             match &tokens[cursor] {
@@ -578,59 +661,26 @@ mod tests {
                 }
                 Token::Punct('{') => {
                     let close = matching_delim(tokens, cursor, '{', '}')?;
-                    let at_start = cursor == body_start;
                     cursor = close + 1;
-                    if (is_item && angle == 0 && !needs_semicolon) || (!is_item && at_start) {
+                    if angle == 0 && !needs_semicolon {
                         return Some(cursor);
                     }
                 }
                 Token::Punct(';') => {
                     return Some(cursor + 1);
                 }
-                Token::Punct(',') if !is_item && angle == 0 => {
-                    return Some(cursor + 1);
-                }
                 Token::Punct('}' | ')' | ']') => {
-                    return Some(cursor);
+                    return None;
                 }
                 Token::Punct('<') => {
                     angle += 1;
                     cursor += 1;
                 }
                 Token::Punct('>') => {
-                    let is_arrow = cursor > body_start
+                    let is_arrow = cursor > header_end
                         && matches!(tokens.get(cursor - 1), Some(Token::Punct('-' | '=')));
                     if !is_arrow {
                         angle = angle.saturating_sub(1);
-                    }
-                    cursor += 1;
-                }
-                Token::Ident(kw) if !saw_keyword => {
-                    match kw.as_str() {
-                        "pub" | "async" | "unsafe" | "default" => {}
-                        "extern" => {
-                            is_item = true;
-                        }
-                        "const"
-                            if matches!(
-                                tokens.get(cursor + 1),
-                                Some(Token::Ident(next)) if next == "fn" || next == "unsafe"
-                            ) =>
-                        {
-                            is_item = true;
-                        }
-                        "const" | "static" | "type" | "use" => {
-                            is_item = true;
-                            saw_keyword = true;
-                            needs_semicolon = true;
-                        }
-                        "fn" | "mod" | "struct" | "enum" | "union" | "trait" | "impl" => {
-                            is_item = true;
-                            saw_keyword = true;
-                        }
-                        _ => {
-                            saw_keyword = true;
-                        }
                     }
                     cursor += 1;
                 }
@@ -1433,6 +1483,14 @@ mod tests {
                 "pub fn prod(#[cfg(test)] debug: bool) { unsafe {} }",
             ),
             (
+                "cfg(test) if statement before production unsafe",
+                "pub fn prod() { #[cfg(test)] if true { let _ = 1; } unsafe {} }",
+            ),
+            (
+                "cfg(test) macro_rules before production unsafe",
+                "#[cfg(test)] macro_rules! m { () => {}; } pub fn prod() { unsafe {} }",
+            ),
+            (
                 "cfg(any(target_os, test)) unsafe",
                 "#[cfg(any(target_os = \"ios\", test))] pub fn sneak() { unsafe {} }",
             ),
@@ -1484,6 +1542,16 @@ mod tests {
             ),
         ];
         assert!(verify_server_command_auth(&auth_with_cfg_field, &["allow-secret-op"]).is_err());
+
+        let auth_with_cfg_if = vec![
+            synthetic_auth_rs(),
+            (
+                "native.rs".to_string(),
+                "#[tauri::command] pub async fn secret_op<R: Runtime>(webview: Webview<R>) -> Result<(), String> { #[cfg(test)] if true { let _ = 1; } update_state(); authorize(&webview)?; Ok(()) }"
+                    .to_string(),
+            ),
+        ];
+        assert!(verify_server_command_auth(&auth_with_cfg_if, &["allow-secret-op"]).is_err());
 
         for (label, stale_source) in [
             (
