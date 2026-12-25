@@ -107,6 +107,7 @@ REN_ASC_APP_ID=1234567890
    - **npm:** confirm `npm view renhq version --prefer-online` and `npm view @renhq/daemon version --prefer-online` return `X.Y.Z` (bypasses stale local npm cache right after publish).
    - **Homebrew:** confirm `renhq-dev/homebrew-tap` updated `Casks/ren.rb` to `X.Y.Z` with the matching DMG SHA256.
    - **TestFlight:** `ios-testflight-distribute` automatically attaches the processed build to `Public Beta` and submits it for Beta App Review (while `Internal` receives every build automatically).
+   - **Website changelog:** update `renhq-dev/site` from `CHANGELOG.md` (following its own repo instructions) and confirm `https://renhq.dev/changelog#vX.Y.Z` is live.
 
 ## npm Packages and Homebrew
 
