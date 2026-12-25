@@ -340,7 +340,7 @@ describe("file links & thread links", () => {
           "| --- | ---: |",
           "| a | 1 |",
           "",
-          '<table><tr><th scope="ROW">R</th><th scope="bad" onclick="alert(1)" data-evil="1">X</th><td scope="col">D</td></tr></table><div scope="col">N</div>',
+          '<table><tr><th scope="ROW">R</th><th scope="bad" onclick="alert(1)" data-evil="1">X</th><td scope="col">D</td></tr></table><div scope="col">N</div><form scope="col"><input name="hasAttribute"><input name="tagName"><input name="removeAttribute"></form>',
         ].join("\n"),
       ).join("\n");
       expect(scoped).toContain('<th scope="col">Plain</th>');
@@ -350,6 +350,7 @@ describe("file links & thread links", () => {
       expect(scoped).toContain("<td>D</td>");
       expect(scoped).toContain("<div>N</div>");
       expect(scoped).not.toContain('scope="bad"');
+      expect(scoped).not.toContain('<form scope="col">');
       expect(scoped).not.toContain("onclick");
       expect(scoped).not.toContain("data-evil");
     } finally {

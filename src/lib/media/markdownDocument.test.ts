@@ -507,7 +507,7 @@ describe("renderMarkdownDocument", () => {
         "| --- | ---: |",
         "| a | 1 |",
         "",
-        '<table><tr><th scope="ROW">R</th><th scope="invalid" onclick="alert(1)" data-evil="1">X</th><td scope="col">D</td></tr></table><div scope="col">N</div>',
+        '<table><tr><th scope="ROW">R</th><th scope="invalid" onclick="alert(1)" data-evil="1">X</th><td scope="col">D</td></tr></table><div scope="col">N</div><form scope="col"><input name="hasAttribute"><input name="tagName"><input name="removeAttribute"></form>',
       ].join("\n"),
       {
         filePath: "/Users/me/ren/docs/README.md",
@@ -523,6 +523,7 @@ describe("renderMarkdownDocument", () => {
     expect(tableHtml).toContain("<td>D</td>");
     expect(tableHtml).toContain("<div>N</div>");
     expect(tableHtml).not.toContain('scope="invalid"');
+    expect(tableHtml).not.toContain('<form scope="col">');
     expect(tableHtml).not.toContain("onclick");
     expect(tableHtml).not.toContain("data-evil");
 

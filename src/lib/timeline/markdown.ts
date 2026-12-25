@@ -221,14 +221,21 @@ const RENDERED_DATA_ATTRS = [
 
 const SAFE_TABLE_SCOPES = new Set(["col", "row", "colgroup", "rowgroup"]);
 
-function sanitizeTableScope(node: Element): void {
-  if (!node.hasAttribute("scope")) return;
-  const value = node.getAttribute("scope")?.trim().toLowerCase() ?? "";
-  if (node.tagName === "TH" && SAFE_TABLE_SCOPES.has(value)) {
-    node.setAttribute("scope", value);
-    return;
-  }
-  node.removeAttribute("scope");
+function createTableScopeHook(win: Window) {
+  const cellProto: unknown = Object.getPrototypeOf(win.document.createElement("th"));
+  return (
+    node: Element,
+    data: { attrName: string; attrValue: string; keepAttr: boolean },
+  ): void => {
+    if (data.attrName !== "scope") return;
+    const isTableCell = cellProto !== null && Object.getPrototypeOf(node) === cellProto;
+    const value = data.attrValue.trim().toLowerCase();
+    if (isTableCell && node.tagName === "TH" && SAFE_TABLE_SCOPES.has(value)) {
+      data.attrValue = value;
+      return;
+    }
+    data.keepAttr = false;
+  };
 }
 
 const SANITIZE_CONFIG = {
@@ -261,14 +268,17 @@ export function createWindowSanitizer<Ctx = undefined>(options: {
     const single = DOMPurify(window);
     if (!single.isSupported) return null;
     if (!options.postProcessFragment) single.setConfig(options.config);
-    const onAfterSanitizeAttributes = (node: Element) => {
-      sanitizeTableScope(node);
-      options.afterSanitizeAttributes?.(node);
-    };
-    single.addHook("afterSanitizeAttributes", onAfterSanitizeAttributes);
+    const onUponSanitizeAttribute = createTableScopeHook(window);
+    single.addHook("uponSanitizeAttribute", onUponSanitizeAttribute);
+    if (options.afterSanitizeAttributes) {
+      single.addHook("afterSanitizeAttributes", options.afterSanitizeAttributes);
+    }
     const batch = options.postProcessFragment ? single : DOMPurify(window);
     if (batch !== single) {
-      batch.addHook("afterSanitizeAttributes", onAfterSanitizeAttributes);
+      batch.addHook("uponSanitizeAttribute", onUponSanitizeAttribute);
+      if (options.afterSanitizeAttributes) {
+        batch.addHook("afterSanitizeAttributes", options.afterSanitizeAttributes);
+      }
     }
     cached = { window, single, batch };
     return cached;

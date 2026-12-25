@@ -325,12 +325,12 @@ describe("ScheduleEditor keyboard focus and exit forwarding", () => {
     const stepRef: {
       current: { back: (byKeyboard?: boolean) => void; confirming: () => boolean } | null;
     } = { current: null };
-    const editorStore = {
+    const editorStore: SchedulesStore = {
       ...store,
       saving: () => false,
       create: async () => ({ id: "s-new", error: null }),
       update: async () => ({ id: "s1", error: null }),
-    } as unknown as SchedulesStore;
+    };
 
     dispose = render(
       () => (
@@ -371,12 +371,12 @@ describe("ScheduleEditor keyboard focus and exit forwarding", () => {
 
   it("ignores IME composition Enter and resets submit modality on pointer submit", async () => {
     const exits: [string | null, boolean | undefined][] = [];
-    const editorStore = {
+    const editorStore: SchedulesStore = {
       ...store,
       saving: () => false,
       create: async () => ({ id: "s-new", error: null }),
       update: async () => ({ id: "s1", error: null }),
-    } as unknown as SchedulesStore;
+    };
 
     dispose = render(
       () => (
