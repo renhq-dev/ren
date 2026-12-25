@@ -17,7 +17,10 @@ export function raw(args, options) {
 export const git = (args, options) => raw(args, options).toString().trimEnd();
 export const lines = (text) => text.split("\n").filter(Boolean);
 export const paths = (args, options) => raw(args, options).toString().split("\0").filter(Boolean);
-export const has = (rev) => run(["cat-file", "-e", `${rev}^{commit}`]).status === 0;
+export const has = (rev) =>
+  run(["cat-file", "-e", `${rev}^{commit}`], {
+    env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
+  }).status === 0;
 
 export function tree(rev) {
   const out = new Map();

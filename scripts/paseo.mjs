@@ -631,7 +631,8 @@ function main(argv) {
       allowPositionals: false,
       options: { offline: { type: "boolean", default: false } },
     });
-    if (!values.offline) fetchRecorded(state);
+    if (values.offline) process.env.GIT_NO_LAZY_FETCH = "1";
+    else fetchRecorded(state);
     return check(state, { offline: values.offline });
   }
   fetchRecorded(state);

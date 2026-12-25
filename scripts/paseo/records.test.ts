@@ -1,4 +1,6 @@
-import { existsSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -340,6 +342,40 @@ describe("the records", () => {
 
       edit({ [DAEMON + SESSION]: null });
       expect(fails("check", "--offline")).toContain(`missing: ${SESSION}`);
+    });
+
+    it("does not trigger promisor lazy fetches in a partial clone", () => {
+      const origin = ren("rev-parse", "--show-toplevel");
+      ren("config", "uploadpack.allowFilter", "true");
+      const temp = mkdtempSync(path.join(tmpdir(), "ren-paseo-partial-"));
+      try {
+        const partial = path.join(temp, "partial");
+        const trace = path.join(temp, "git-trace.log");
+        execFileSync("git", ["clone", "-q", "--filter=blob:none", `file://${origin}`, partial], {
+          encoding: "utf8",
+          stdio: "pipe",
+        });
+        const result = spawnSync(
+          process.execPath,
+          [path.resolve(import.meta.dirname, "../paseo.mjs"), "check", "--offline"],
+          {
+            cwd: partial,
+            env: {
+              ...process.env,
+              GIT_CONFIG_GLOBAL: "/dev/null",
+              GIT_CONFIG_SYSTEM: "/dev/null",
+              GIT_TRACE: trace,
+            },
+            encoding: "utf8",
+          },
+        );
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain("upstream objects not present");
+        const traced = readFileSync(trace, "utf8");
+        expect(traced).not.toMatch(/run_command:.*\bfetch\b/);
+      } finally {
+        rmSync(temp, { recursive: true, force: true });
+      }
     });
   });
 });
