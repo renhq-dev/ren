@@ -234,6 +234,28 @@ describe("createPreviewIntent", () => {
     expect(t.close).toHaveBeenLastCalledWith(false);
   });
 
+  it("preserves a new link's pending focus timer when the previous link's leave timer fires first", () => {
+    const t = setup();
+    t.focused.add("a");
+    t.intent.focus("a");
+    vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
+    expect(t.intent.shown()).toBe("a");
+
+    t.focused.delete("a");
+    t.intent.leave("a");
+    vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS - 25);
+    t.focused.add("b");
+    t.intent.focus("b");
+
+    vi.advanceTimersByTime(25);
+    expect(t.intent.shown()).toBeNull();
+    expect(t.close).toHaveBeenLastCalledWith(false);
+
+    vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
+    expect(t.intent.shown()).toBe("b");
+    expect(t.open).toHaveBeenLastCalledWith("b", true, null);
+  });
+
   it("cancels a pending hover when the pointer leaves or the page scrolls", () => {
     const t = setup();
     t.intent.hover("a", 0);

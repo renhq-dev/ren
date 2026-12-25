@@ -213,9 +213,10 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
     options.close(true);
   };
 
-  const close = (instant: boolean): boolean => {
+  const close = (instant: boolean, keepPending = false): boolean => {
     surfaceHovered = false;
-    cancel();
+    if (keepPending) cancelLeave();
+    else cancel();
     if (shown === null) return false;
     shown = null;
     channel.deactivate(handoff, instant ? null : options.now());
@@ -227,12 +228,12 @@ export function createPreviewIntent<T>(options: PreviewIntentOptions<T>): Previe
     if (shown === null) return;
     cancelLeave();
     if (leaveDelayMs <= 0) {
-      if (!surfaceHovered && !options.stillFocused(shown)) close(false);
+      if (!surfaceHovered && !options.stillFocused(shown)) close(false, true);
       return;
     }
     leaveTimer = options.setTimer(() => {
       leaveTimer = 0;
-      if (shown !== null && !surfaceHovered && !options.stillFocused(shown)) close(false);
+      if (shown !== null && !surfaceHovered && !options.stillFocused(shown)) close(false, true);
     }, leaveDelayMs);
   };
 
