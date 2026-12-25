@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assertSandboxSafe,
@@ -243,10 +246,36 @@ describe("daemon visuals html adversarial security fuzzing", () => {
     }
 
     const deepSvg = `${"<svg>".repeat(4000)}${"</g>".repeat(4000)}${"</svg>".repeat(4000)}`;
+    const deepTemplates = "<template>".repeat(10_000);
     const perfStart = performance.now();
     expect(detectVisualMode(deepSvg)).toBe("interactive");
     expect(() => assertSandboxSafe(deepSvg)).toThrow(VisualValidationError);
+    expect(detectVisualMode(deepTemplates)).toBe("interactive");
+    expect(() => assertSandboxSafe(deepTemplates)).toThrow(VisualValidationError);
+    await expect(buildVisualHtml(deepTemplates, "static")).rejects.toThrow(VisualValidationError);
     expect(performance.now() - perfStart).toBeLessThan(100);
+
+    await expect(
+      buildVisualHtml("<frameset><canvas></canvas></frameset>", "static"),
+    ).rejects.toThrow(VisualValidationError);
+    await expect(
+      buildVisualHtml('<frameset><img src="https://evil.test/x.png"></frameset>', "static"),
+    ).rejects.toThrow(VisualValidationError);
+
+    const dir = await mkdtemp(join(tmpdir(), "ren-visuals-fuzz-"));
+    try {
+      const png = join(dir, "icon.png");
+      await writeFile(
+        png,
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]),
+      );
+      const built = await buildVisualHtml(`<img src="${png}"alt="icon">`, "static");
+      expect(built).not.toContain(png);
+      expect(built).toContain('alt="icon"');
+      expect(built).toContain("data:image/png;base64,");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
 
     expect(detectVisualMode("<svg><![CDATA[plain text]]></svg>")).toBe("static");
     expect(

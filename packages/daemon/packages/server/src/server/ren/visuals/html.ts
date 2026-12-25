@@ -219,6 +219,9 @@ function parseHtml(
     const depth = (depths.get(parent) ?? 0) + 1;
     if (depth > MAX_HTML_DEPTH) throw new HtmlDepthError();
     depths.set(child, depth);
+    if ("content" in child && child.content && typeof child.content === "object") {
+      depths.set(child.content, depth);
+    }
   };
   const treeAdapter = {
     ...defaultTreeAdapter,
@@ -695,6 +698,26 @@ function budgetError(): VisualValidationError {
   );
 }
 
+function findAttrEndOffset(html: string, start: number, limit: number): number {
+  const isSpace = (ch: string) =>
+    ch === " " || ch === "\t" || ch === "\n" || ch === "\f" || ch === "\r";
+  let i = start;
+  while (i < limit && !isSpace(html.charAt(i)) && !/[=/>]/.test(html.charAt(i))) i += 1;
+  while (i < limit && isSpace(html.charAt(i))) i += 1;
+  if (i >= limit || html.charAt(i) !== "=") return i;
+  i += 1;
+  while (i < limit && isSpace(html.charAt(i))) i += 1;
+  if (i >= limit) return limit;
+  const quote = html.charAt(i);
+  if (quote === '"' || quote === "'") {
+    i += 1;
+    while (i < limit && html.charAt(i) !== quote) i += 1;
+    return i < limit ? i + 1 : limit;
+  }
+  while (i < limit && !isSpace(html.charAt(i)) && html.charAt(i) !== ">") i += 1;
+  return i;
+}
+
 async function inlineLocalImages(html: string): Promise<string> {
   const candidates: { start: number; end: number; value: string }[] = [];
   const doc = parseHtml(html, { sourceCodeLocationInfo: true });
@@ -705,7 +728,10 @@ async function inlineLocalImages(html: string): Promise<string> {
     if (!src || !loc) continue;
     const value = src.value.trim();
     if (!value || /^data:/i.test(value)) continue;
-    candidates.push({ start: loc.startOffset, end: loc.endOffset, value });
+    const tagLimit =
+      el.sourceCodeLocation?.startTag?.endOffset ?? el.sourceCodeLocation?.endOffset ?? html.length;
+    const end = Math.max(loc.endOffset, findAttrEndOffset(html, loc.startOffset, tagLimit));
+    candidates.push({ start: loc.startOffset, end, value });
   }
   candidates.sort((a, b) => a.start - b.start);
   const edits: { start: number; end: number; text: string }[] = [];
@@ -719,10 +745,12 @@ async function inlineLocalImages(html: string): Promise<string> {
       loaded.set(image.file, uri);
     }
     const text = `src="${uri}"`;
+    const nextChar = html.charAt(candidate.end);
+    const replacement = nextChar && !/[\s/>]/.test(nextChar) ? `${text} ` : text;
     projected +=
-      text.length - Buffer.byteLength(html.slice(candidate.start, candidate.end), "utf8");
+      replacement.length - Buffer.byteLength(html.slice(candidate.start, candidate.end), "utf8");
     if (projected > MAX_HTML_BYTES) throw budgetError();
-    edits.push({ start: candidate.start, end: candidate.end, text });
+    edits.push({ start: candidate.start, end: candidate.end, text: replacement });
   }
   let out = "";
   let cursor = 0;
@@ -851,7 +879,13 @@ export async function buildVisualHtml(
       'A static visual can\'t contain <script>, inline on* event handlers, <canvas>, or the interactive ren-visual-mode meta. Remove them, or pass mode "interactive" to render a prototype that opens in a dialog.',
     );
   }
-  const html = injectTheme(await inlineLocalImages(raw), mode === "interactive");
+  const html = await inlineLocalImages(injectTheme(raw, mode === "interactive"));
   if (Buffer.byteLength(html, "utf8") > MAX_HTML_BYTES) throw budgetError();
+  assertSandboxSafe(html);
+  if (mode === "static" && detectVisualMode(html) === "interactive") {
+    throw new VisualValidationError(
+      'A static visual can\'t contain <script>, inline on* event handlers, <canvas>, or the interactive ren-visual-mode meta. Remove them, or pass mode "interactive" to render a prototype that opens in a dialog.',
+    );
+  }
   return html;
 }
