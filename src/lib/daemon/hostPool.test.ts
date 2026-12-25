@@ -314,10 +314,11 @@ describe("createHostPool", () => {
     await flush();
     const lifecycle = { onRestored: vi.fn(), onFailed: vi.fn() };
     const usageRestored = vi.fn();
+    const usageChanged = vi.fn();
     const subagents = routed.subscribeProviderSubagents(vi.fn(), vi.fn(), lifecycle);
     const stopUsage = pool
       .getChannel("srv_gpu")!
-      .client.subscribeUsageReportChanges(vi.fn(), usageRestored);
+      .client.subscribeUsageReportChanges(usageChanged, usageRestored);
     const stopWork = routed.subscribeBackgroundWork("srv_gpu:a", vi.fn());
     const opened = (peer: typeof gpu, event: string) =>
       peer.events.filter((sub) => sub.event === event);
@@ -346,6 +347,27 @@ describe("createHostPool", () => {
     expect(work[0].release).toHaveBeenCalledOnce();
     opened(gpu, "agent.provider_subagents.update")[1].emitSnapshot({});
     opened(gpu, "status.usage_report_changed")[1].emitSnapshot({});
+    opened(gpu, "status.usage_report_changed")[1].emitUpdate({
+      type: "status",
+      payload: {
+        status: "usage_report_changed",
+        report: { id: "r1", report: { status: "available", windows: [] } },
+      },
+    });
+    expect(usageChanged).not.toHaveBeenCalled();
+    const validReport = {
+      id: "r1",
+      account: {},
+      fetchedAt: "2026-12-25T00:00:00.000Z",
+      sourceId: "claude",
+      sourceLabel: "Claude",
+      report: { status: "available", windows: [] },
+    };
+    opened(gpu, "status.usage_report_changed")[1].emitUpdate({
+      type: "status",
+      payload: { status: "usage_report_changed", report: validReport },
+    });
+    expect(usageChanged).toHaveBeenCalledExactlyOnceWith(validReport);
     expect([lifecycle.onRestored.mock.calls, usageRestored.mock.calls.length]).toEqual([
       [["srv_gpu"]],
       1,

@@ -286,6 +286,36 @@ function subscribeRenewedEvent(
   return { ready, release };
 }
 
+function isUsageReportStatus(report: Record<string, unknown>): boolean {
+  switch (report.status) {
+    case "available":
+      return Array.isArray(report.windows);
+    case "unavailable":
+      return isRecord(report.problem);
+    case "error":
+      return typeof report.error === "string";
+    case "not_fetched":
+      return true;
+    default:
+      return false;
+  }
+}
+
+function isUsageReportEntry(value: unknown): value is UsageReportEntry {
+  const entry = readRecord(value);
+  if (!entry) return false;
+  const report = readRecord(entry.report);
+  return (
+    typeof entry.id === "string" &&
+    typeof entry.fetchedAt === "string" &&
+    typeof entry.sourceId === "string" &&
+    typeof entry.sourceLabel === "string" &&
+    isRecord(entry.account) &&
+    report !== null &&
+    isUsageReportStatus(report)
+  );
+}
+
 interface ClientDeps {
   daemon: DaemonClient;
   api: RenApi;
@@ -492,9 +522,8 @@ export function createRenDaemonClient({
           if (msg.type !== "status") return;
           const payload = readRecord(msg.payload);
           if (payload?.status !== "usage_report_changed") return;
-          const report = readRecord(payload.report);
-          if (!report || typeof report.id !== "string" || !isRecord(report.report)) return;
-          handler(payload.report as UsageReportEntry);
+          if (!isUsageReportEntry(payload.report)) return;
+          handler(payload.report);
         },
         { onRestored },
       ).release,

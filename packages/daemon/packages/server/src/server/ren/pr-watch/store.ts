@@ -20,20 +20,53 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+function isWakeRecord(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.seq === "number" &&
+    typeof value.messageId === "string" &&
+    typeof value.at === "string" &&
+    Array.isArray(value.events) &&
+    typeof value.sent === "boolean" &&
+    (value.ending === null || typeof value.ending === "string")
+  );
+}
+
+function isPendingBatch(value: unknown): boolean {
+  return (
+    value === null ||
+    (isRecord(value) &&
+      Array.isArray(value.events) &&
+      typeof value.firstAt === "number" &&
+      (value.ending === null || typeof value.ending === "string"))
+  );
+}
+
 function isWatchRecord(value: unknown): value is Watch {
   if (!isRecord(value)) return false;
   return (
     typeof value.id === "string" &&
     typeof value.agentId === "string" &&
     Array.isArray(value.prs) &&
+    value.prs.every((url) => typeof url === "string") &&
     Array.isArray(value.wakeOn) &&
+    value.wakeOn.every((kind) => typeof kind === "string") &&
+    (value.workflow === null || typeof value.workflow === "string") &&
     Array.isArray(value.ignore) &&
+    value.ignore.every((name) => typeof name === "string") &&
     typeof value.startedAt === "string" &&
     (value.status === "active" || value.status === "ended") &&
+    (value.endReason === null || typeof value.endReason === "string") &&
+    (value.endedAt === null || typeof value.endedAt === "string") &&
+    (value.endDetail === null || typeof value.endDetail === "string") &&
     typeof value.seq === "number" &&
     isRecord(value.cursors) &&
+    Object.values(value.cursors).every(isRecord) &&
     isRecord(value.statuses) &&
-    Array.isArray(value.wakes)
+    Object.values(value.statuses).every(isRecord) &&
+    isPendingBatch(value.pending) &&
+    Array.isArray(value.wakes) &&
+    value.wakes.every(isWakeRecord)
   );
 }
 

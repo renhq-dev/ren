@@ -121,7 +121,14 @@ function parseJsonArray(stdout: string): Json[] {
   if (!Array.isArray(parsed)) {
     throw new GhError("transient", "GitHub returned an unreadable response.");
   }
-  return parsed.map(obj);
+  const rows: Json[] = [];
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new GhError("transient", "GitHub returned an unreadable response.");
+    }
+    rows.push(entry as Json);
+  }
+  return rows;
 }
 
 function str(value: unknown): string | null {
@@ -336,14 +343,20 @@ export async function fetchWorkflowRuns(
     { signal },
   );
   const rows = parseJsonArray(stdout);
-  return rows.map((row) => ({
-    id: Number(row.databaseId),
-    name: str(row.workflowName) ?? str(row.name) ?? workflow,
-    status: str(row.status) ?? "unknown",
-    conclusion: str(row.conclusion),
-    url: str(row.url),
-    headSha: str(row.headSha) ?? "",
-  }));
+  return rows.map((row) => {
+    const id = Number(row.databaseId);
+    if (!Number.isFinite(id)) {
+      throw new GhError("transient", "GitHub returned an unreadable response.");
+    }
+    return {
+      id,
+      name: str(row.workflowName) ?? str(row.name) ?? workflow,
+      status: str(row.status) ?? "unknown",
+      conclusion: str(row.conclusion),
+      url: str(row.url),
+      headSha: str(row.headSha) ?? "",
+    };
+  });
 }
 
 const TARGET_FIELDS = `statusCheckRollup{contexts(first:100){nodes{__typename

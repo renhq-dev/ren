@@ -46,7 +46,16 @@ describe("pr watch store", () => {
     expect(await loadState(file)).toEqual(emptyState());
     await writeFile(
       file,
-      JSON.stringify({ version: 1, watches: [null, { id: "incomplete" }, watch("pw_valid")] }),
+      JSON.stringify({
+        version: 1,
+        watches: [
+          null,
+          { id: "incomplete" },
+          watch("pw_bad_wake", { wakes: [null as unknown as Watch["wakes"][number]] }),
+          watch("pw_bad_pending", { pending: "bad" as unknown as Watch["pending"] }),
+          watch("pw_valid"),
+        ],
+      }),
     );
     expect((await loadState(file)).watches.map((entry) => entry.id)).toEqual(["pw_valid"]);
   });

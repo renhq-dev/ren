@@ -293,7 +293,21 @@ describe("gh calls", () => {
     await expect(fetchWorkflowRuns(async () => "{}", "acme/app", "deploy", "m1")).rejects.toThrow(
       "unreadable response",
     );
+    await expect(
+      fetchWorkflowRuns(async () => "[null]", "acme/app", "deploy", "m1"),
+    ).rejects.toThrow("unreadable response");
+    await expect(
+      fetchWorkflowRuns(
+        async () => JSON.stringify([{ databaseId: "nope" }]),
+        "acme/app",
+        "deploy",
+        "m1",
+      ),
+    ).rejects.toThrow("unreadable response");
     await expect(listWorkflows(async () => "{bad", "acme/app")).rejects.toThrow(
+      "unreadable response",
+    );
+    await expect(listWorkflows(async () => "[null]", "acme/app")).rejects.toThrow(
       "unreadable response",
     );
   });
