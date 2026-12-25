@@ -452,6 +452,7 @@ function AsymmetricHoverAndPress() {
               size="sm"
               icon
               aria-label="Icon ghost press sample"
+              data-tooltip="Icon ghost press sample"
               class={styles.slowMoPress}
             >
               <Plus size={14} strokeWidth={1.85} aria-hidden="true" />
@@ -487,6 +488,7 @@ function StateSwapBlurAB() {
           size="sm"
           icon
           aria-label={swapped() ? "Copied sample" : "Copy sample"}
+          data-tooltip={swapped() ? "Copied sample" : "Copy sample"}
           onClick={() => setSwapped((v) => !v)}
         >
           <CopyIcon copied={swapped()} size={14} />

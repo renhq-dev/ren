@@ -162,15 +162,24 @@ describe("AppOverlays", () => {
           attention={{ markThreadRead: () => {} } as never}
           peek={
             {
+              open: () => false,
+              entry: () => null,
+              previousEntry: () => null,
               threadId: () => null,
               openedByKeyboard: () => false,
               depth: () => 0,
               previousThreadId: () => null,
-              exitVariant: () => undefined,
+              promoting: () => false,
+              exitVariant: () => "dismiss",
               restoreFocus: () => true,
+              returnFocusEl: () => null,
               setPanel: () => {},
+              setAtBottom: () => {},
+              setReadyThreadId: () => {},
+              back: () => {},
               close: () => {},
-              returnFocus: () => null,
+              peek: () => {},
+              peekHarness: () => {},
             } as never
           }
           peekScope={

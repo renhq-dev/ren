@@ -35,7 +35,7 @@
 
   .muted {
     font-weight: inherit;
-    color: var(--text-muted);
+    color: var(--surface-muted-ink);
     border-radius: var(--radius-sm);
     corner-shape: var(--corner-shape, round);
   }
