@@ -29,7 +29,7 @@
     --link-hit-bottom: -14px;
     display: inline-flex;
     align-items: center;
-    gap: var(--gap-list);
+    gap: var(--space-1);
     flex-shrink: 0;
   }
 
