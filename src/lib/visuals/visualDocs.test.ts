@@ -176,12 +176,17 @@ describe("visualDocs cache & multi-host loading", () => {
 
     const legacyBridge = (token: string) =>
       `<style id="ren-visual-fit">html,body{max-width:none!important}</style><script id="ren-visual-bridge">(function(){var T="${token}",CAP=4000;})();</script>`;
+    const rawWithAuthorSurfaceRef = raw.replace(
+      "<script>1</script>",
+      '<script>window.addEventListener("message",function(e){if(e.data==="ren-visual:surface")redraw();});</script>',
+    );
     const request = vi.fn(async (url: string, _init: { signal: AbortSignal }) => {
       const token = new URL(url, "http://ren.test").searchParams.get("token") ?? "";
       return {
         ok: true,
         headers: new Headers({ "Content-Security-Policy": CSP }),
-        text: async () => raw.replace("</body>", `${legacyBridge(token)}</body>`),
+        text: async () =>
+          rawWithAuthorSurfaceRef.replace("</body>", `${legacyBridge(token)}</body>`),
       };
     });
     const docs = createVisualDocs(VISUAL_DOC_LIMIT, request);
@@ -193,5 +198,18 @@ describe("visualDocs cache & multi-host loading", () => {
     expect(loadedBlack).toContain('<style id="ren-visual-surface">:root{--bg:#0f1217;}</style>');
     expect(loadedBlack).toContain('e.data.type!=="ren-visual:surface"');
     expect(cachedSlate).not.toContain('<style id="ren-visual-surface">');
+
+    const manyComments = `<!DOCTYPE html><html><head>${'<!-- <style id="ren-visual-theme"></style> -->'.repeat(2048)}<style id="ren-visual-theme">:root{--bg:#1a1f26}</style></head><body><script>1</script></body></html>`;
+    const start = performance.now();
+    const commentedTemplate = prepareVisualDoc(
+      injectVisualBridge(manyComments, "tok-many"),
+      CSP,
+      "tok-many",
+    );
+    expect(performance.now() - start).toBeLessThan(250);
+    expect(commentedTemplate).not.toBeNull();
+    expect(instantiateVisualDoc(commentedTemplate!, "tok-many-2", { "--bg": "#0f1217" })).toContain(
+      '<style id="ren-visual-surface">:root{--bg:#0f1217;}</style>',
+    );
   });
 });

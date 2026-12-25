@@ -134,12 +134,28 @@ function parsedVisualIsSafe(doc: ParsedVisual, policy: string): boolean {
 const THEME_STYLE_OPEN_RE =
   /<style\b[^>]*\bid\s*=\s*(?:"ren-visual-theme"|'ren-visual-theme'|ren-visual-theme(?=\s|\/|>))[^>]*>/gi;
 const STYLE_CLOSE_RE = /<\/style\s*>/i;
+const MAX_THEME_STYLE_PROBES = 4;
 
-function findThemeStyleEnds(html: string): number[] {
+function findThemeStyleEnds(html: string, limit = MAX_THEME_STYLE_PROBES): number[] {
   const ends: number[] = [];
+  const dashClose = forwardFinder(html, "-->");
+  const bangClose = forwardFinder(html, "--!>");
+  let commentEnd = 0;
+  let nextComment = html.indexOf("<!--");
   THEME_STYLE_OPEN_RE.lastIndex = 0;
   let open: RegExpExecArray | null;
-  while ((open = THEME_STYLE_OPEN_RE.exec(html)) !== null) {
+  while (ends.length < limit && (open = THEME_STYLE_OPEN_RE.exec(html)) !== null) {
+    while (nextComment >= 0 && nextComment < open.index) {
+      const body = nextComment + 4;
+      if (html.startsWith(">", body)) commentEnd = body + 1;
+      else if (html.startsWith("->", body)) commentEnd = body + 2;
+      else commentEnd = Math.min(dashClose(body) + 3, bangClose(body) + 4);
+      nextComment = commentEnd < html.length ? html.indexOf("<!--", commentEnd) : -1;
+    }
+    if (open.index < commentEnd) {
+      THEME_STYLE_OPEN_RE.lastIndex = commentEnd;
+      continue;
+    }
     const afterOpen = open.index + open[0].length;
     const close = STYLE_CLOSE_RE.exec(html.slice(afterOpen));
     if (close) ends.push(afterOpen + close.index + close[0].length);
@@ -266,9 +282,8 @@ export function createVisualDocs<A extends object = object>(
       const res = await request(visualFrameSrc(path, fetchToken), { signal });
       if (!res.ok) return null;
       const rawHtml = await res.text();
-      const needsSurfaceBridge =
-        !rawHtml.includes("ren-visual:surface") && findThemeStyleEnds(rawHtml).length > 0;
-      const stripped = needsSurfaceBridge ? stripVisualBridge(rawHtml, fetchToken) : null;
+      const hasTheme = findThemeStyleEnds(rawHtml, 1).length > 0;
+      const stripped = hasTheme ? stripVisualBridge(rawHtml, fetchToken) : null;
       const html = stripped !== null ? injectVisualBridge(stripped, fetchToken) : rawHtml;
       const template = prepareVisualDoc(
         html,
