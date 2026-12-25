@@ -19,11 +19,11 @@ Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (
 | **Thread** | Any navigable chat session in `ren` | `agent` | `Agent`, `Conversation` |
 | **Session** | External CLI session imported through Quick switcher (`Sessions`) | `fetchRecentProviderSessions` | `Session` for a `ren` thread |
 | **Subagent** | Delegated worker spawned by a thread | `parentAgentId`, `provider_subagents` | `Child`, `Child thread`, `Parent` (use `in <title>` / `Back to <title>`) |
-| **Completed** | Collapsed subsection of finished, failed, canceled, or archived subagents in the right sidebar | `completedEntries` | `Finished` for the subsection header |
+| **Completed** | Collapsed subsection of completed or canceled harness subagents and archived ren subagents in the right sidebar (failed harness subagents stay visible above it) | `completedEntries` | `Finished` for the subsection header |
 | **Thread actions** / **Thread menu** | `Thread actions` for the action trigger and menu; `Thread menu` for the open surface | `ThreadActions`, `ThreadTitleMenu` | — |
 | **Draft** | Unsent text and choices in a composer | `draft`; `newThread` names the code that creates the thread | — |
 | **Queue** | Messages that wait for the current turn to end | `queue`, `RenAgentQueueItem` | — |
-| **Turn** / **Step** / **Chapter** | `Turn` is one user-to-assistant exchange; `Step` is tool or reasoning work inside a turn; `Chapter` is a grouped timeline phase | `TurnBoundary`, `StepsGroup`, `isStepItem`, `isChapterItem` | — |
+| **Turn** / **Step** / **Chapter** | `Turn` is one user-to-assistant exchange; `Step` is tool or reasoning work inside a turn; `Chapter` is a timeline boundary marker for a harness switch, completed compaction, or API key switch | `TurnBoundary`, `StepsGroup`, `isStepItem`, `isChapterItem` | — |
 | **Prompt** / **Approval** | Interactive harness permission request or question card (`Allow`, `Deny`, `Always allow`) | `PromptCard`, `respondToPermission` | — |
 | **Prompt predictions** / **Suggested reply** / **Accept suggestion** | `Prompt predictions` is the setting; `Suggested reply` is the generated text; `Accept suggestion` is the action | `promptPredictions` | `Autocomplete`, `Ghost text` |
 | **Dictation** | Voice input feature (`Voice dictation` in Settings, `Dictate` in composer; `Speech to text` only for local transcription models) | `dictation`, `SpeechModel` | — |

@@ -27,7 +27,7 @@ const BANNED: readonly [term: RegExp, use: string][] = [
   ],
   [/^details$/i, "Right sidebar (or a specific noun)"],
   [/\bfocus\s+message\b/i, "Focus composer"],
-  [/\bgrouped\s+by\s+folder\b/i, "Grouped by directory"],
+  [/\b(grouped\s+by|moves\s+up\s+a)\s+folder\b/i, "Directory (for filesystem paths)"],
   [
     /\b(apply|applying)\s+updated\s+settings\b/i,
     "Send with new settings, Updating settings…, or New settings on next message",
