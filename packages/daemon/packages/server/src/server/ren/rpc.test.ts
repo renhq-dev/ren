@@ -24,7 +24,10 @@ describe("typed ren daemon RPC registration", () => {
   });
 
   it("rejects mismatched method names, schemas, outputs, and incomplete handler maps at compile time", () => {
-    const check = (server: PluginServerContext) => {
+    const check = (
+      server: PluginServerContext,
+      sharedPluginId: "ren-sidebar" | "ren-credentials",
+    ) => {
       const stopContract = defineRenRpc("ren-pr-watch", {
         name: "stop",
         input: z.object({ watchId: z.string().min(1), pr: z.string().min(1).optional() }),
@@ -51,6 +54,30 @@ describe("typed ren daemon RPC registration", () => {
         input: z.object({ watchId: z.string(), prUrl: z.string().optional() }),
         output: z.unknown(),
       });
+
+      defineRenRpc("ren-sidebar", {
+        name: "save",
+        // @ts-expect-error loose object schema stripping mapped folder fields must fail
+        input: z.looseObject({ rev: z.number(), folders: z.array(z.object({ id: z.string() })) }),
+        output: z.unknown(),
+      });
+
+      defineRenRpc("ren-sidebar", {
+        name: "save",
+        // @ts-expect-error loose object schema declaring an unmapped field must fail
+        input: z.looseObject({ rev: z.number(), unknownField: z.string().optional() }),
+        output: z.unknown(),
+      });
+
+      const sharedSaveContract = defineRenRpc(sharedPluginId, {
+        name: "save",
+        // @ts-expect-error union plugin contract must reject schema incompatible with any member
+        input: z.looseObject({ rev: z.number() }),
+        output: z.unknown(),
+      });
+
+      // @ts-expect-error union plugin handler must satisfy every plugin member output contract
+      renRpc(sharedSaveContract, () => ({ saved: true, state: {} as never }));
 
       defineRenRpc("ren-skills", {
         name: "read",

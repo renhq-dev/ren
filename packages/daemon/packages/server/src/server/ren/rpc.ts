@@ -2,9 +2,8 @@ import { defineRpc, type PluginRpcContract } from "@ren/plugin";
 import type { PluginHandlerContext, PluginServerContext } from "@ren/plugin/server";
 import type {
   RenPluginId,
-  RenPluginRpcInput,
+  RenPluginRpcMap,
   RenPluginRpcMethod,
-  RenPluginRpcOutput,
 } from "@ren/protocol/ren/plugin-rpc";
 import type { ZodType, input as ZodInput, output as ZodOutput } from "zod";
 
@@ -15,6 +14,18 @@ type WireShape<T> = T extends readonly (infer Item)[]
   : T extends object
     ? { [K in keyof T]: WireShape<T[K]> }
     : T;
+
+type KnownKeys<T> = {
+  [
+    K in keyof T as string extends K
+      ? never
+      : number extends K
+        ? never
+        : symbol extends K
+          ? never
+          : K
+  ]: T[K];
+};
 
 type IsStrictObject<SchemaInput> = unknown extends SchemaInput
   ? false
@@ -31,19 +42,72 @@ type StrictKeysMatch<MapInput, SchemaInput> =
         : false
       : false;
 
-type CompatibleRpcInput<MapInput, Schema extends ZodType> =
+type LooseKnownFieldsMatch<MapInput, SchemaOutput> = unknown extends SchemaOutput
+  ? true
+  : Exclude<keyof KnownKeys<SchemaOutput>, keyof MapInput> extends never
+    ? WireShape<KnownKeys<SchemaOutput>> extends Pick<
+        WireShape<MapInput>,
+        keyof KnownKeys<SchemaOutput> & keyof WireShape<MapInput>
+      >
+      ? true
+      : false
+    : false;
+
+type IsCompatibleRpcInput<MapInput, Schema extends ZodType> =
   WireShape<MapInput> extends WireShape<ZodInput<Schema>>
     ? StrictKeysMatch<MapInput, ZodInput<Schema>> extends true
       ? IsStrictObject<ZodInput<Schema>> extends true
         ? WireShape<ZodOutput<Schema>> extends WireShape<MapInput>
-          ? Schema
-          : never
-        : Schema
-      : never
-    : never;
+          ? true
+          : false
+        : LooseKnownFieldsMatch<MapInput, ZodOutput<Schema>>
+      : false
+    : false;
 
-type CompatibleRpcOutput<MapOutput, Schema extends ZodType> =
-  MapOutput extends WireValue<ZodInput<Schema>> ? Schema : never;
+type CompatibleRpcInput<
+  P extends RenPluginId,
+  M extends RenPluginRpcMethod<P>,
+  Schema extends ZodType,
+> = false extends (
+  P extends unknown
+    ? M extends keyof RenPluginRpcMap[P]
+      ? IsCompatibleRpcInput<
+          RenPluginRpcMap[P][M] extends { input: infer Input } ? Input : never,
+          Schema
+        >
+      : false
+    : never
+)
+  ? never
+  : Schema;
+
+type CompatibleRpcOutput<
+  P extends RenPluginId,
+  M extends RenPluginRpcMethod<P>,
+  Schema extends ZodType,
+> = false extends (
+  P extends unknown
+    ? M extends keyof RenPluginRpcMap[P]
+      ? (RenPluginRpcMap[P][M] extends { output: infer Output } ? Output : never) extends WireValue<
+          ZodInput<Schema>
+        >
+        ? true
+        : false
+      : false
+    : never
+)
+  ? never
+  : Schema;
+
+type RequiredHandlerOutput<P extends RenPluginId, M extends RenPluginRpcMethod<P>> = (
+  P extends unknown
+    ? M extends keyof RenPluginRpcMap[P]
+      ? (output: RenPluginRpcMap[P][M] extends { output: infer Output } ? Output : never) => void
+      : never
+    : never
+) extends (output: infer Output) => void
+  ? Output
+  : never;
 
 export interface RenRpcContract<
   P extends RenPluginId,
@@ -70,8 +134,8 @@ export function defineRenRpc<
   _pluginId: P,
   definition: {
     name: M;
-    input: InputSchema & CompatibleRpcInput<RenPluginRpcInput<P, M>, InputSchema>;
-    output: OutputSchema & CompatibleRpcOutput<RenPluginRpcOutput<P, M>, OutputSchema>;
+    input: InputSchema & CompatibleRpcInput<P, M, InputSchema>;
+    output: OutputSchema & CompatibleRpcOutput<P, M, OutputSchema>;
   },
 ): RenRpcContract<P, M, InputSchema, OutputSchema> {
   return { ...defineRpc(definition), name: definition.name };
@@ -88,8 +152,8 @@ export function renRpc<
     input: ZodOutput<InputSchema>,
     context: PluginHandlerContext,
   ) =>
-    | (RenPluginRpcOutput<P, M> & WireValue<ZodInput<OutputSchema>>)
-    | Promise<RenPluginRpcOutput<P, M> & WireValue<ZodInput<OutputSchema>>>,
+    | (RequiredHandlerOutput<P, M> & WireValue<ZodInput<OutputSchema>>)
+    | Promise<RequiredHandlerOutput<P, M> & WireValue<ZodInput<OutputSchema>>>,
 ): RenRpcBinding<P, M> {
   return {
     register(server) {

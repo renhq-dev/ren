@@ -6,11 +6,6 @@ import {
   type HarnessKeyMode,
   type HarnessKeyView,
 } from "@ren/protocol/ren/credentials";
-import type {
-  RenPluginRpcInput,
-  RenPluginRpcMethod,
-  RenPluginRpcOutput,
-} from "@ren/protocol/ren/plugin-rpc";
 import {
   ANTIGRAVITY_HARNESS_ID,
   API_KEY_SPANS_LABEL,
@@ -323,14 +318,13 @@ function createApiKeyStore<T extends ApiKeyThread>(
   const isLive = (thread: T) =>
     isThread(thread) && !thread.archivedAt && thread.status !== "closed";
 
-  const invoke = async <M extends RenPluginRpcMethod<typeof CREDENTIALS_PLUGIN_ID>>(
-    method: M,
-    input: RenPluginRpcInput<typeof CREDENTIALS_PLUGIN_ID, M>,
-  ): Promise<RenPluginRpcOutput<typeof CREDENTIALS_PLUGIN_ID, M>> => {
+  const runRpc = async <R>(
+    call: (client: { admin: DaemonRpcClient }) => Promise<R>,
+  ): Promise<R> => {
     const client = options.client();
     if (!client || !options.connected()) throw new Error("Not connected to this host.");
     try {
-      return await invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, method, input);
+      return await call(client);
     } catch (err) {
       throw new Error(daemonErrorText(err), { cause: err });
     }
@@ -350,7 +344,13 @@ function createApiKeyStore<T extends ApiKeyThread>(
   const load = async (): Promise<HarnessKeyView | null> => {
     const seq = ++loadSeq;
     try {
-      const next = readable(parseKeyView(await invoke("view", { harness: spec.harness })));
+      const next = readable(
+        parseKeyView(
+          await runRpc((client) =>
+            invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "view", { harness: spec.harness }),
+          ),
+        ),
+      );
       if (seq === loadSeq) commit(next);
       return next;
     } catch (err) {
@@ -365,7 +365,18 @@ function createApiKeyStore<T extends ApiKeyThread>(
   };
 
   const putMode = async (mode: HarnessKeyMode) =>
-    apply(readable(parseKeyChange(await invoke("mode", { harness: spec.harness, mode }))));
+    apply(
+      readable(
+        parseKeyChange(
+          await runRpc((client) =>
+            invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "mode", {
+              harness: spec.harness,
+              mode,
+            }),
+          ),
+        ),
+      ),
+    );
 
   const setContinuation = (threadId: string, state: ContinuationState | null) =>
     setContinuations((prev) => {
@@ -384,7 +395,18 @@ function createApiKeyStore<T extends ApiKeyThread>(
   };
 
   const putKey = async (apiKey: string) =>
-    apply(readable(parseKeyView(await invoke("save", { harness: spec.harness, apiKey }))));
+    apply(
+      readable(
+        parseKeyView(
+          await runRpc((client) =>
+            invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "save", {
+              harness: spec.harness,
+              apiKey,
+            }),
+          ),
+        ),
+      ),
+    );
 
   const planModeSwitch = async (): Promise<ModeSwitchPlan> => {
     const live = (await options.listThreads()).filter(isLive);
@@ -489,7 +511,13 @@ function createApiKeyStore<T extends ApiKeyThread>(
 
   const removeKey = async () => {
     const result = await exclusive(async () => {
-      const removed = readable(parseKeyChange(await invoke("remove", { harness: spec.harness })));
+      const removed = readable(
+        parseKeyChange(
+          await runRpc((client) =>
+            invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "remove", { harness: spec.harness }),
+          ),
+        ),
+      );
       apply(removed);
       return removed;
     });

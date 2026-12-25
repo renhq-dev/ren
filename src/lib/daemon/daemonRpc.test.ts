@@ -101,6 +101,13 @@ describe("daemonRpc", () => {
       // @ts-expect-error unexpected input field on empty-input RPC
       void invokeRenRpc(client, "ren-skills", "list", { extra: true });
 
+      const renamedOptionalPayload = {
+        watchId: "pw_1",
+        prUrl: "https://github.com/acme/app/pull/1",
+      };
+      // @ts-expect-error renamed optional field in variable payload must fail exact input check
+      void invokeRenRpc(client, "ren-pr-watch", "stop", renamedOptionalPayload);
+
       // @ts-expect-error mismatched output type on ren-skills list
       const wrongOutput: Promise<string> = invokeRenRpc(client, "ren-skills", "list", {});
 
