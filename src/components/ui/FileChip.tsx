@@ -3,6 +3,7 @@ import X from "lucide-solid/icons/x";
 import type { QueueAttachmentKind } from "../../lib/composer/queue";
 import { AttachmentKindIcon } from "./AttachmentKindIcon";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
+import { MiddleTruncate } from "./MiddleTruncate";
 import { Spinner } from "./Spinner";
 import styles from "./FileChip.module.css";
 
@@ -140,10 +141,11 @@ export function FileChip(props: FileChipProps) {
     </Show>
   );
 
+  const hasOuterTooltip = createMemo(() => Boolean(rest["data-tooltip"]));
   const content = () => (
     <>
       {leading()}
-      <span class={styles.label}>{local.label}</span>
+      <MiddleTruncate text={local.label} class={styles.label} tooltip={!hasOuterTooltip()} />
       <Show when={local.detail}>
         {(detail) => (
           <>

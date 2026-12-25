@@ -3,6 +3,7 @@ import Check from "lucide-solid/icons/check";
 import GitBranch from "lucide-solid/icons/git-branch";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { BaseButton } from "../ui/BaseButton";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./BranchPill.module.css";
 
@@ -20,7 +21,7 @@ export function BranchPill(props: { branch: string; class?: string }) {
       <Show when={copied()} fallback={<GitBranch size={12} strokeWidth={2} aria-hidden="true" />}>
         <Check size={12} strokeWidth={2} class={styles.copied} aria-hidden="true" />
       </Show>
-      <span class={styles.name}>{props.branch}</span>
+      <MiddleTruncate text={props.branch} class={styles.name} />
     </BaseButton>
   );
 }

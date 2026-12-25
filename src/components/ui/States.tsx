@@ -1,8 +1,10 @@
 import {
+  createEffect,
   createMemo,
   createRenderEffect,
   createSignal,
   on,
+  onCleanup,
   Show,
   splitProps,
   type JSX,
@@ -22,6 +24,7 @@ import {
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
 import { createSwapState } from "../../lib/motion/copyIcon";
+import { bindFloatingNoticeDrag } from "../../lib/motion/gestures";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { Button } from "./Button";
 import { Callout, DiagnosticBlock } from "./Callout";
@@ -317,23 +320,44 @@ interface FloatingNoticeProps {
   state?: "open" | "closed";
   animated?: boolean;
   inert?: boolean;
+  onDismiss?: () => void;
   children: JSX.Element;
   action?: JSX.Element;
 }
 
 export function FloatingNotice(props: FloatingNoticeProps) {
+  const [noticeEl, setNoticeEl] = createSignal<HTMLDivElement>();
+  const swipeable = createMemo(() => !props.inline && Boolean(props.onDismiss));
   const entered = createEnterPhase({
     mounted: () => true,
     visible: () => (props.state ?? "open") === "open",
     immediate: () => !(props.animated ?? true),
   });
+
+  createEffect(() => {
+    const el = noticeEl();
+    if (!el || !swipeable()) return;
+    onCleanup(
+      bindFloatingNoticeDrag({
+        noticeEl: el,
+        canDismiss: () => !props.inert && (props.state ?? "open") === "open",
+        onDismiss: () => props.onDismiss?.(),
+      }),
+    );
+  });
+
   return (
     <div
-      ref={glassSheen}
+      ref={(el) => {
+        setNoticeEl(el);
+        glassSheen(el);
+        onCleanup(() => setNoticeEl(undefined));
+      }}
       class={`${styles.floating} ${props.inline ? styles.floatingInline : styles.floatingSmoked} ${props.danger ? styles.floatingDanger : ""}`}
       data-state={entered() ? "open" : "closed"}
       data-enter={(props.animated ?? true) ? "true" : undefined}
       data-floating-notice={props.inline ? undefined : ""}
+      data-swipeable={swipeable() ? "true" : undefined}
       inert={props.inert}
       role={props.danger ? "alert" : "status"}
     >

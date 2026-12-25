@@ -4,6 +4,7 @@
   align-items: center;
   gap: var(--gap-inline);
   min-width: 0;
+  max-width: 100%;
   padding: 0;
   border: none;
   background: none;
@@ -45,9 +46,6 @@
 
 .pathText {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-family: var(--font-mono);
   letter-spacing: 0;
 }

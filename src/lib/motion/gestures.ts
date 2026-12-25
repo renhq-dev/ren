@@ -29,6 +29,7 @@ const RELEASE_CLEANUP_SLACK_MS = 60;
 const ARRIVED_PX = { restDelta: 1, restSpeed: Number.POSITIVE_INFINITY };
 export const DRAWER_OVERSHOOT_LIMIT_PX = 90;
 export const SHEET_OVERSHOOT_LIMIT_PX = 120;
+export const NOTICE_OVERSHOOT_LIMIT_PX = 48;
 
 export function rubberband(overshoot: number, dimension: number): number {
   return (
@@ -175,6 +176,8 @@ interface AxisDrag {
   cancelAt: () => number;
   shouldComplete: (position: number, velocityPxPerSec: number) => boolean;
   onComplete: (durationMs: number) => void;
+  onCancel?: () => void;
+  bidirectional?: boolean;
   afterFirstFrame?: () => void;
   catches?: () => boolean;
   onCatch?: () => void;
@@ -391,6 +394,7 @@ function bindAxisDrag({
       const durationMs = settleMs(SPRING_FLICK, from - restAt, velocity, ARRIVED_PX);
       fly(released, from, velocity, restAt, SPRING_FLICK, () => {
         if (completed) released.onComplete(durationMs);
+        else released.onCancel?.();
       });
       return;
     }
@@ -410,6 +414,7 @@ function bindAxisDrag({
       afterRelease(durationMs, () => setDuration(""));
     }
     if (completed) released.onComplete(durationMs);
+    else if (!disposing) released.onCancel?.();
     if (reduced && restAt !== 0) {
       afterRelease(durationMs, () => {
         panelEl.style.transform = "";
@@ -511,7 +516,8 @@ function bindAxisDrag({
     const [along, across] = drag.axis === "x" ? [dx, dy] : [dy, dx];
 
     if (!committed) {
-      const verdict = classifyAxisDrag(along * drag.direction, across, drag.lockRatio);
+      const directed = drag.bidirectional ? Math.abs(along) : along * drag.direction;
+      const verdict = classifyAxisDrag(directed, across, drag.lockRatio);
       if (verdict === "pending") return;
       if (
         verdict === "abort" ||
@@ -531,7 +537,9 @@ function bindAxisDrag({
         drag = null;
         return;
       }
-      commit(drag, DRAG_HYSTERESIS_PX);
+      const slack =
+        drag.bidirectional && along * drag.direction < 0 ? -DRAG_HYSTERESIS_PX : DRAG_HYSTERESIS_PX;
+      commit(drag, slack);
     }
     follow(drag, e);
   };
@@ -620,6 +628,7 @@ interface BottomSheetDragOptions {
   isOpen?: () => boolean;
   onDismiss: (durationMs: number) => void;
   onRest?: (open: boolean) => void;
+  onScrimProgress?: (progress: number) => void;
   canDismiss?: () => boolean;
   requestDismiss?: () => boolean;
   isDismissing?: () => boolean;
@@ -636,6 +645,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     scrimEl,
     onDismiss,
     onRest,
+    onScrimProgress,
     canDismiss,
     isDismissing,
     isExiting,
@@ -689,15 +699,21 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     scrimAt,
     restingAt: () => (isOpen() ? 0 : height()),
     render: (y) => {
+      const progress = scrimAt(y);
       sheetEl.style.transform = translateAlong("y", applied(y));
-      scrimEl.style.opacity = scrimAt(y).toFixed(3);
+      scrimEl.style.opacity = progress.toFixed(3);
+      onScrimProgress?.(progress);
     },
     completeAt: height,
     cancelAt: () => 0,
     shouldComplete: (y, velocity) =>
       (canReopen ? !canReopen() : false) ||
       ((canDismiss?.() ?? true) && releaseCompletes(y, height(), velocity)),
-    onComplete: onDismiss,
+    onComplete: (durationMs) => {
+      onScrimProgress?.(0);
+      onDismiss(durationMs);
+    },
+    onCancel: () => onScrimProgress?.(1),
     catches: isCatching,
     onCatch,
     canCommit: () => sheetEl.dataset.listDragging !== "true",
@@ -905,4 +921,50 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     watcher.disconnect();
     control.dispose();
   };
+}
+
+interface FloatingNoticeDragOptions {
+  noticeEl: HTMLElement;
+  onDismiss: (durationMs: number) => void;
+  canDismiss?: () => boolean;
+}
+
+export function bindFloatingNoticeDrag(options: FloatingNoticeDragOptions): () => void {
+  const { noticeEl, onDismiss, canDismiss } = options;
+  let measured = 0;
+  const measure = () => (measured = Math.max(48, noticeEl.offsetHeight + 16));
+  const distance = () => measured || measure();
+  const applied = (y: number) => (y > 0 ? rubberband(y, NOTICE_OVERSHOOT_LIMIT_PX) : y);
+
+  const drag: AxisDrag = {
+    axis: "y",
+    direction: -1,
+    lockRatio: 1.2,
+    bidirectional: true,
+    scrollBoundary: noticeEl,
+    start: () => {
+      measure();
+      return Math.min(0, readLiveTranslate(noticeEl).y);
+    },
+    applied,
+    scrimAt: () => 0,
+    restingAt: () => 0,
+    render: (y) => {
+      noticeEl.style.transform = translateAlong("y", applied(y));
+    },
+    completeAt: () => -distance(),
+    cancelAt: () => 0,
+    shouldComplete: (y, velocity) =>
+      (canDismiss?.() ?? true) && releaseCompletes(-y, distance(), -velocity),
+    onComplete: onDismiss,
+  };
+
+  const control = bindAxisDrag({
+    hostEl: noticeEl,
+    panelEl: noticeEl,
+    getScrimEl: () => undefined,
+    begin: () => ((canDismiss?.() ?? true) && !hasActiveSelection() ? drag : null),
+  });
+
+  return () => control.dispose();
 }

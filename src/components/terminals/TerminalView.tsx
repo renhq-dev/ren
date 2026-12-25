@@ -628,6 +628,7 @@ export default function TerminalView(props: TerminalViewProps) {
             {(message) => (
               <FloatingNotice
                 danger
+                onDismiss={store.actionError() ? store.clearError : undefined}
                 action={
                   <Show
                     when={store.actionError()}

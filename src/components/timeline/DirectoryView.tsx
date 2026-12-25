@@ -52,9 +52,16 @@ function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
         aria-label={directory() ? "Directory" : undefined}
         aria-hidden={directory() ? undefined : "true"}
       />
-      <Show when={!directory()} fallback={<span class={styles.name}>{props.entry.name}</span>}>
+      <Show
+        when={!directory()}
+        fallback={
+          <span class={styles.name} translate="no">
+            {props.entry.name}
+          </span>
+        }
+      >
         <FileName class={styles.name} name={props.entry.name} />
-        <span class={styles.size}>{formatBytes(props.entry.size)}</span>
+        <span class={styles.size}>{formatBytes(props.entry.size) || "—"}</span>
       </Show>
       <Dynamic
         component={isImageEntry(props.entry) ? ArrowUpRight : ChevronRight}

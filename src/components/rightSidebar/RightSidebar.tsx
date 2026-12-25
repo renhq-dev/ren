@@ -56,7 +56,6 @@ import {
   describeLocationRows,
   formatAheadBehind,
   LOCATION_KIND_LABELS,
-  splitNameTail,
   type RepoHost,
 } from "../../lib/locations/location";
 import type { GitTab } from "../../lib/git/locationDiff";
@@ -66,6 +65,7 @@ import { CopyButton } from "../ui/CopyButton";
 import { DiffCounts } from "../ui/DiffCounts";
 import { HostGlyph } from "../ui/HostGlyph";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { GitHubMark, GitLabMark } from "./RepoHostMark";
 import { SectionHeader } from "../ui/SectionHeader";
 import { ErrorBanner } from "../ui/States";
@@ -132,17 +132,8 @@ function MetaRow(props: MetaRowProps) {
 }
 
 function TailVal(props: { value: string }) {
-  const parts = createMemo(() => splitNameTail(props.value));
   return (
-    <span
-      class={`${styles.metaVal} ${styles.tailVal}`}
-      data-selectable="true"
-      data-tooltip={props.value}
-      data-tooltip-overflow="true"
-    >
-      <span class={styles.tailHead}>{parts().head}</span>
-      <Show when={parts().tail}>{(tail) => <span class={styles.tailEnd}>{tail()}</span>}</Show>
-    </span>
+    <MiddleTruncate text={props.value} class={styles.tailVal} data-selectable="true" tooltip />
   );
 }
 
@@ -529,6 +520,7 @@ export function RightSidebar(props: RightSidebarProps) {
                     <span
                       class={styles.metaVal}
                       data-selectable="true"
+                      translate="no"
                       data-tooltip={location().tooltip || undefined}
                       data-tooltip-overflow={
                         location().tooltip === location().label ? "true" : undefined

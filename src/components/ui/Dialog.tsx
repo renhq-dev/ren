@@ -21,6 +21,7 @@ import {
   type DialogExitVariant,
 } from "../../lib/interaction/dialog";
 import { bindBottomSheetDrag, prefersReducedMotion } from "../../lib/motion/gestures";
+import { registerSheetThemeColor } from "../../lib/platform/viewport";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { createOpenSession } from "../../lib/threads/openSession";
@@ -250,6 +251,25 @@ export function Dialog<T>(props: DialogProps<T>) {
     });
   });
 
+  let sheetTheme: ReturnType<typeof registerSheetThemeColor> | null = null;
+  createEffect(() => {
+    if (!mounted() || !local.sheet) {
+      sheetTheme?.dispose();
+      sheetTheme = null;
+      return;
+    }
+    const dimmer = registerSheetThemeColor();
+    sheetTheme = dimmer;
+    onCleanup(() => {
+      dimmer.dispose();
+      if (sheetTheme === dimmer) sheetTheme = null;
+    });
+  });
+  createEffect(() => {
+    if (!mounted() || !local.sheet) return;
+    sheetTheme?.setProgress(state() === "open" ? 1 : 0);
+  });
+
   createEffect(() => {
     const sheetEl = panel();
     const scrimEl = scrim();
@@ -265,10 +285,12 @@ export function Dialog<T>(props: DialogProps<T>) {
             if (untrack(session.isOpen)) dismissal.start(durationMs);
           },
           onRest: (open) => {
+            sheetTheme?.setProgress(open ? 1 : 0);
             if (open || untrack(session.isOpen)) return;
             presence.finishExit();
             flushRestore?.();
           },
+          onScrimProgress: (progress) => sheetTheme?.setProgress(progress),
           canDismiss,
           requestDismiss: () => local.requestDismiss?.() ?? true,
           isDismissing: dismissal.isActive,

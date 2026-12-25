@@ -1291,7 +1291,7 @@ export default function App() {
                           <div class={styles.connOverlay}>{offlineNotice(false)}</div>
                         </Show>
 
-                        <Show when={notices.failure.value()}>
+                        <Show when={notices.failure.value()} keyed>
                           {(message) => (
                             <div class={styles.connOverlay}>
                               <FloatingNotice
@@ -1299,6 +1299,7 @@ export default function App() {
                                 state={notices.failure.visible() ? "open" : "closed"}
                                 animated={notices.failure.animated()}
                                 inert={notices.failure.exiting()}
+                                onDismiss={dismissActionFailure}
                                 action={
                                   <NoticeDismiss
                                     aria-label="Dismiss error"
@@ -1306,7 +1307,7 @@ export default function App() {
                                   />
                                 }
                               >
-                                {message()}
+                                {message}
                               </FloatingNotice>
                             </div>
                           )}

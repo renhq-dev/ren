@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAnimatable, type FakeAnimation } from "../../test/waapi";
 import {
   bindBottomSheetDrag,
+  bindFloatingNoticeDrag,
   bindMobileDrawerDrag,
   classifyAxisDrag,
   completeDurationMs,
   DRAWER_OVERSHOOT_LIMIT_PX,
+  NOTICE_OVERSHOOT_LIMIT_PX,
   parseTranslate,
   releaseCompletes,
   rubberband,
@@ -417,6 +419,65 @@ describe("gestures", () => {
     fire(content, "pointermove", 100, 260, { pointerId: 3 });
     fire(content, "pointermove", 100, 420, { pointerId: 3 });
     fire(content, "pointerup", 100, 420, { pointerId: 3 });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports bottom-sheet scrim progress while dragging and on cancel or dismiss", () => {
+    const sheet = new FakeElement();
+    const scrim = new FakeElement();
+    const progress: number[] = [];
+    const onDismiss = vi.fn();
+    unbind = bindBottomSheetDrag({
+      sheetEl: asEl(sheet),
+      scrimEl: asEl(scrim),
+      onDismiss,
+      onScrimProgress: (p) => progress.push(Math.round(p * 100) / 100),
+    });
+
+    fire(sheet, "pointerdown", 100, 100, { pointerId: 1 });
+    fire(sheet, "pointermove", 100, 160, { pointerId: 1 });
+    vi.advanceTimersByTime(16);
+    fire(sheet, "pointerup", 100, 160, { pointerId: 1 });
+    expect(progress.some((p) => p > 0 && p < 1)).toBe(true);
+    expect(progress.at(-1)).toBe(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fire(sheet, "pointerdown", 100, 100, { pointerId: 2 });
+    fire(sheet, "pointermove", 100, 320, { pointerId: 2 });
+    vi.advanceTimersByTime(16);
+    fire(sheet, "pointerup", 100, 320, { pointerId: 2 });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(progress.at(-1)).toBe(0);
+  });
+
+  it("dismisses FloatingNotice on upward flick, rubber-bands downward drag, and ignores horizontal swipes", () => {
+    const notice = Object.assign(new FakeElement(), { offsetHeight: 40 });
+    const onDismiss = vi.fn();
+    unbind = bindFloatingNoticeDrag({
+      noticeEl: asEl(notice),
+      onDismiss,
+    });
+
+    fire(notice, "pointerdown", 100, 100, { pointerId: 1 });
+    fire(notice, "pointermove", 180, 102, { pointerId: 1 });
+    fire(notice, "pointerup", 180, 102, { pointerId: 1 });
+    expect(notice.dataset.swiping).toBeUndefined();
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fire(notice, "pointerdown", 100, 100, { pointerId: 2 });
+    fire(notice, "pointermove", 100, 180, { pointerId: 2 });
+    vi.advanceTimersByTime(16);
+    const downMatch = /translate3d\(0, ([\d.-]+)px, 0\)/.exec(notice.style.transform ?? "");
+    const downOffset = Number(downMatch?.[1] ?? 0);
+    expect(downOffset).toBeGreaterThan(0);
+    expect(downOffset).toBeLessThan(NOTICE_OVERSHOOT_LIMIT_PX);
+    fire(notice, "pointerup", 100, 180, { pointerId: 2 });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fire(notice, "pointerdown", 100, 100, { pointerId: 3 });
+    fire(notice, "pointermove", 100, 30, { pointerId: 3 });
+    vi.advanceTimersByTime(16);
+    fire(notice, "pointerup", 100, 30, { pointerId: 3 });
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });

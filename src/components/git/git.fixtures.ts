@@ -60,26 +60,30 @@ export function fixtureDiff(input: {
   baseRef: string | null;
 }) {
   const [mode, setMode] = createSignal<DiffMode>("uncommitted");
-  const side = (list: () => readonly LocationDiffFile[]) => ({
-    files: list,
+  const [uncommittedFiles, setUncommitted] = createSignal<readonly LocationDiffFile[]>(
+    input.uncommitted,
+  );
+  const [branchFiles, setBranch] = createSignal<readonly LocationDiffFile[]>(input.branch ?? []);
+  const common = {
     settled: () => true,
     loading: () => false,
     error: () => null,
     source: () => ({ hostId: null, cwd: "/repo", baseRef: input.baseRef }),
     retry: () => {},
-  });
+  };
   return {
-    settled: () => true,
-    loading: () => false,
-    error: () => null,
-    source: () => ({ hostId: null, cwd: "/repo", baseRef: input.baseRef }),
-    retry: () => {},
-    files: () => (mode() === "branch" ? (input.branch ?? []) : input.uncommitted),
+    ...common,
+    files: () => (mode() === "branch" ? branchFiles() : uncommittedFiles()),
     mode,
     setMode,
+    setUncommitted,
+    setBranch,
     hostId: () => null,
     baseRef: () => input.baseRef,
-    uncommitted: side(() => input.uncommitted),
-    branch: side(() => input.branch ?? []),
-  } as unknown as LocationDiffStore;
+    uncommitted: { ...common, files: () => uncommittedFiles() },
+    branch: { ...common, files: () => branchFiles() },
+  } as unknown as LocationDiffStore & {
+    setUncommitted: (next: readonly LocationDiffFile[]) => void;
+    setBranch: (next: readonly LocationDiffFile[]) => void;
+  };
 }

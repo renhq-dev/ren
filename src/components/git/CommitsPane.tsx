@@ -226,7 +226,7 @@ function ShaButton(props: { commit: GitCommit }) {
       data-tooltip={copied() ? "Copied" : "Copy commit SHA"}
       onClick={() => void copy.copy(props.commit.sha, "sha", "Copied commit SHA")}
     >
-      <span>{props.commit.shortSha}</span>
+      <span translate="no">{props.commit.shortSha}</span>
       <CopyIcon copied={copied()} size={11} checkClass={styles.copied} />
     </BaseButton>
   );
@@ -422,7 +422,9 @@ export function CommitsRail(props: CommitsPaneProps) {
         primary={entry().subject || "No message"}
         secondary={
           <span class={styles.commitMeta}>
-            <span class={styles.commitSha}>{entry().shortSha}</span>{" "}
+            <span class={styles.commitSha} translate="no">
+              {entry().shortSha}
+            </span>{" "}
             <span data-tooltip={formatFullTimestamp(entry().authorDate)}>
               {formatRelativeTime(entry().authorDate)}
             </span>

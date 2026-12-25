@@ -11,7 +11,7 @@ import {
   type NewThreadCatalog,
 } from "../locations/locationCatalog";
 import { isMac, shortcutKeysFor, type ShortcutId } from "../interaction/keyboardShortcuts";
-import { findNextAttentionThreadId } from "../interaction/shortcuts";
+import { findNextAttentionTarget } from "../interaction/shortcuts";
 import type { SidebarNode, SidebarSections } from "./sidebar";
 import type { NewThreadLocation, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { TerminalLocationSummary } from "../terminals/terminalLocations";
@@ -274,7 +274,7 @@ function buildTerminalItems(
 
 function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] {
   const mac = input.mac ?? isMac();
-  const hasAttention = findNextAttentionThreadId(input.sections, null, new Map()) !== null;
+  const hasAttention = findNextAttentionTarget(input.sections, null, new Map()) !== null;
   const actions: [QuickSwitcherAction, string, ShortcutId | null, boolean, string[]?][] = [
     ["newThread", "New thread", "newThread", true],
     [

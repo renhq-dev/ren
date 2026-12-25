@@ -106,7 +106,7 @@ export function DiagnosticBlock(props: DiagnosticBlockProps) {
   );
 
   return (
-    <div class={classes()} data-selectable="true" {...rest}>
+    <div class={classes()} data-selectable="true" translate="no" {...rest}>
       {local.children}
     </div>
   );

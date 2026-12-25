@@ -266,4 +266,12 @@
     --glass-bg: var(--glass-danger-bg);
     color: var(--danger-text);
   }
+
+  .floating[data-swipeable="true"] {
+    touch-action: pan-x;
+  }
+
+  .floating[data-swipeable="true"] .noticeText {
+    touch-action: pan-x;
+  }
 }

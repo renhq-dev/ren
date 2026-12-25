@@ -399,7 +399,10 @@ export function createRailReturn(depth: () => number, level = 0) {
       const row =
         list.querySelector<HTMLElement>(`[data-row-kind="file"][data-key="${escaped}"]`) ??
         list.querySelector<HTMLElement>(`[role="option"][data-key="${escaped}"]`) ??
-        list.querySelector<HTMLElement>(`[data-key="${escaped}"]`);
+        list.querySelector<HTMLElement>(`[data-key="${escaped}"]`) ??
+        list.querySelector<HTMLElement>(
+          '[role="option"][tabindex="0"], [role="treeitem"][tabindex="0"]',
+        );
       if (!row) return;
       row.focus({ preventScroll: true });
       if (!isRowVisibleInList(list, row)) scrollRowIntoView(list, row, "auto");

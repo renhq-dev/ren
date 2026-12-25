@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RenAgent } from "@ren/client";
 import {
   findAdjacentThreadId,
+  findNextAttentionTarget,
   findNextAttentionThreadId,
   isEditableTarget,
   isTerminalFocusExitShortcut,
@@ -303,7 +304,68 @@ describe("sidebar keyboard navigation", () => {
         }),
       ],
     );
-    expect(findNextAttentionThreadId(perm.sections, "pin", perm.nodeById)).toBe("inbox-2");
+    expect(findNextAttentionThreadId(perm.sections, "pin", perm.nodeById)).toBe("inbox-2-child");
+    expect(findNextAttentionTarget(perm.sections, "pin", perm.nodeById)).toEqual({
+      rootId: "inbox-2",
+      ownerId: "inbox-2-child",
+      reason: "needs_input",
+    });
+    expect(findNextAttentionTarget(perm.sections, "inbox-2", perm.nodeById)).toEqual({
+      rootId: "inbox-2",
+      ownerId: "inbox-2-child",
+      reason: "needs_input",
+    });
+    expect(findNextAttentionTarget(attn.sections, null, attn.nodeById)).toEqual({
+      rootId: "pin",
+      ownerId: "pin",
+      reason: "finished",
+    });
+
+    const multi = build(
+      ["pin"],
+      [
+        makeThread("inbox-2-child", {
+          ...childOf("inbox-2"),
+          requiresAttention: true,
+          attentionReason: "permission",
+        }),
+        makeThread("inbox-2-grandchild", {
+          ...childOf("inbox-2-child"),
+          requiresAttention: true,
+          attentionReason: "permission",
+        }),
+      ],
+    );
+    expect(findNextAttentionTarget(multi.sections, "pin", multi.nodeById)).toEqual({
+      rootId: "inbox-2",
+      ownerId: "inbox-2-child",
+      reason: "needs_input",
+    });
+    expect(findNextAttentionTarget(multi.sections, "inbox-2-child", multi.nodeById)).toEqual({
+      rootId: "inbox-2",
+      ownerId: "inbox-2-grandchild",
+      reason: "needs_input",
+    });
+    expect(findNextAttentionTarget(multi.sections, "inbox-2-grandchild", multi.nodeById)).toEqual({
+      rootId: "pin",
+      ownerId: "pin",
+      reason: "finished",
+    });
+
+    const rootOwned = build(
+      [],
+      [
+        makeThread("inbox-2", {
+          requiresAttention: true,
+          attentionReason: "permission",
+        }),
+      ],
+    );
+    expect(findNextAttentionTarget(rootOwned.sections, "pin", rootOwned.nodeById)).toEqual({
+      rootId: "inbox-2",
+      ownerId: "inbox-2",
+      reason: "needs_input",
+    });
   });
 
   it("skips collapsed sections but steps from where a hidden thread really is", () => {

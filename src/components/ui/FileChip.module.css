@@ -118,9 +118,6 @@
   .label {
     min-width: 0;
     max-width: var(--file-chip-label-max-w, 220px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .sm .label {

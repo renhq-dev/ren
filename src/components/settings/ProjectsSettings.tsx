@@ -61,6 +61,7 @@ import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import formControls from "../ui/FormControls.module.css";
 import { HarnessIcon } from "../ui/HarnessIcon";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { ModelIcon } from "../ui/ModelIcon";
 import { Select } from "../ui/Select";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -343,7 +344,12 @@ function ProjectEditor(props: ProjectEditorProps) {
     >
       <ErrorBanner class={parts.banner} message={error()} onDismiss={() => setError(null)} />
       <SettingsScroll class={parts.form}>
-        <p class={`${styles.editorPath} ${parts.mono}`} data-project-path data-selectable="true">
+        <p
+          class={`${styles.editorPath} ${parts.mono}`}
+          data-project-path
+          data-selectable="true"
+          translate="no"
+        >
           {props.row.path}
         </p>
         <div class={props.row.isGit ? formControls.gridTwo : undefined}>
@@ -781,48 +787,40 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                 </p>
                 <div ref={glideSettingsRows} class={list.groupCard}>
                   <Keyed each={rows()} by={(row) => row.projectId}>
-                    {(row) => {
-                      const tailStart = () =>
-                        Math.max(row().path.lastIndexOf("/", row().path.lastIndexOf("/") - 1), 0);
-                      return (
-                        <button
-                          type="button"
-                          class={list.row}
-                          data-project-row={row().projectId}
-                          data-tooltip={row().rootPath}
-                          data-tooltip-overflow={row().rootPath === row().path ? "true" : undefined}
-                          onClick={() => {
-                            saveListScroll();
-                            const ids = rows().map((entry) => entry.projectId);
-                            editNeighborId = pickNeighbor(ids, ids.indexOf(row().projectId));
-                            setView({ kind: "edit", projectId: row().projectId });
-                          }}
-                        >
-                          <LocationKindIcon
-                            kind={projectLocationKind(row().isGit)}
-                            size={18}
-                            class={list.icon}
+                    {(row) => (
+                      <button
+                        type="button"
+                        class={list.row}
+                        data-project-row={row().projectId}
+                        data-tooltip={row().rootPath}
+                        data-tooltip-overflow={row().rootPath === row().path ? "true" : undefined}
+                        onClick={() => {
+                          saveListScroll();
+                          const ids = rows().map((entry) => entry.projectId);
+                          editNeighborId = pickNeighbor(ids, ids.indexOf(row().projectId));
+                          setView({ kind: "edit", projectId: row().projectId });
+                        }}
+                      >
+                        <LocationKindIcon
+                          kind={projectLocationKind(row().isGit)}
+                          size={18}
+                          class={list.icon}
+                        />
+                        <span class={list.body}>
+                          <span class={list.title}>{row().name}</span>
+                          <MiddleTruncate
+                            text={row().path}
+                            class={`${list.subtitle} ${styles.rowPath}`}
                           />
-                          <span class={list.body}>
-                            <span class={list.title}>{row().name}</span>
-                            <span class={`${list.subtitle} ${styles.rowPath}`}>
-                              <span class={styles.rowPathHead}>
-                                {row().path.slice(0, tailStart())}
-                              </span>
-                              <span class={styles.rowPathTail}>
-                                {row().path.slice(tailStart())}
-                              </span>
-                            </span>
-                          </span>
-                          <ChevronRight
-                            size={15}
-                            strokeWidth={1.85}
-                            class={list.chevron}
-                            aria-hidden="true"
-                          />
-                        </button>
-                      );
-                    }}
+                        </span>
+                        <ChevronRight
+                          size={15}
+                          strokeWidth={1.85}
+                          class={list.chevron}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    )}
                   </Keyed>
                 </div>
                 <Show when={system()?.mainCheckoutAutoUpdate()}>

@@ -306,12 +306,19 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                 <span class={`${styles.factLine} ${styles.factLineWrap}`}>
                   <Show
                     when={cadence().label !== cadence().source}
-                    fallback={<span class={parts.mono}>{cadence().label}</span>}
+                    fallback={
+                      <span class={parts.mono} translate="no">
+                        {cadence().label}
+                      </span>
+                    }
                   >
                     <span>{cadence().label}</span>
                     <Show when={cadence().source}>
                       {(source) => (
-                        <span class={`${styles.side} ${styles.cadenceSource} ${parts.mono}`}>
+                        <span
+                          class={`${styles.side} ${styles.cadenceSource} ${parts.mono}`}
+                          translate="no"
+                        >
                           {source()}
                         </span>
                       )}
@@ -359,6 +366,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                 <span class={styles.factLine}>
                   <span
                     class={`${styles.value} ${styles.path}`}
+                    translate="no"
                     data-tooltip={props.schedule.path}
                     data-tooltip-overflow="true"
                   >

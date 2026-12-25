@@ -230,11 +230,13 @@ export function ModelPicker(props: ModelPickerProps) {
       trigger={
         <>
           <Show when={showHarnessPrefix()}>
-            <span class={styles.triggerHarnessTag}>
+            <span class={styles.triggerHarnessTag} translate="no">
               {activeAccountTag() ? parentHarnessLabel() : harnessLabel()}
             </span>
           </Show>
-          <span class={styles.triggerLabel}>{activeLabel()}</span>
+          <span class={styles.triggerLabel} translate="no">
+            {activeLabel()}
+          </span>
           <AccountTag label={activeAccountTag()} class={styles.triggerAccountTag} />
         </>
       }

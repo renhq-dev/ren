@@ -5,6 +5,7 @@ import {
   createSignal,
   on,
   Show,
+  untrack,
   type Accessor,
 } from "solid-js";
 import { attachRovingTabIndex, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
@@ -172,6 +173,7 @@ function ChangesHeader(props: GitViewProps & { state: ChangesState }) {
 
 function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   let listEl: HTMLDivElement | undefined;
+  const [opened, setOpened] = createSignal<string | null>(null);
   const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
   const isMobile = createMemo(() => props.isMobile);
   const isTree = createMemo(() => diffLayoutMode() === "tree");
@@ -195,7 +197,21 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   );
   const revealKey = createMemo(() => `${diffOrderMode()}:${diffLayoutMode()}`);
   createEffect(
+    on(
+      () => props.diff.mode(),
+      () => {
+        setOpened(null);
+        setFocusedKey(null);
+      },
+      { defer: true },
+    ),
+  );
+  createEffect(
     on([() => props.state.path(), diffLayoutMode], ([next, layout]) => {
+      if (next) setOpened(next);
+      if (isMobile() && next !== null && untrack(props.state.depth) === 1) {
+        railReturn.remember(next, true);
+      }
       if (layout === "tree" && next) setFocusedKey(fileNodeKey(next));
     }),
   );
@@ -235,9 +251,12 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
     props.onViewChange({ tab: "changes", path: next, sha: null });
   };
 
-  const tabbablePath = createMemo(
-    () => (!isMobile() ? props.state.path() : null) ?? props.state.files()[0]?.path ?? null,
-  );
+  const tabbablePath = createMemo(() => {
+    const files = props.state.files();
+    if (!isMobile()) return props.state.path() ?? files[0]?.path ?? null;
+    const last = opened();
+    return files.some((file) => file.path === last) ? last : (files[0]?.path ?? null);
+  });
 
   const renderFile = (entry: Accessor<LocationDiffFile>) => (
     <FileRow

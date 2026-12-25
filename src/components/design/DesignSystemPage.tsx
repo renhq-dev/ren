@@ -22,7 +22,7 @@ const SECTIONS = [
   { id: "buttons", label: "Buttons", count: 7 },
   { id: "inputs", label: "Inputs & Lists", count: 6 },
   { id: "overlays", label: "Overlays & Navigation", count: 9 },
-  { id: "states", label: "States & Icons", count: 23 },
+  { id: "states", label: "States & Icons", count: 24 },
   { id: "timeline", label: "Timeline", count: 12 },
   { id: "chrome", label: "Chrome", count: 8 },
 ] as const;

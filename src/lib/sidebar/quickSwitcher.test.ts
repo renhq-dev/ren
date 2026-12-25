@@ -388,4 +388,22 @@ describe("quickSwitcher", () => {
     const many = build({ agents: Array.from({ length: 12 }, (_, i) => makeThread(`t${i}`)) });
     expect(searchQuickSwitcher(many, "")[0].items).toHaveLength(6);
   });
+
+  it("exposes nextAttention action when a child subagent needs input", () => {
+    const items = build({
+      agents: [
+        makeThread("root", { title: "Parent thread" }),
+        makeThread("sub", {
+          title: "Child subagent",
+          labels: { "ren.parent-agent-id": "root" },
+          requiresAttention: true,
+          attentionReason: "permission",
+        }),
+      ],
+    });
+    expect(find(items, "action:nextAttention")).toMatchObject({
+      kind: "action",
+      action: "nextAttention",
+    });
+  });
 });

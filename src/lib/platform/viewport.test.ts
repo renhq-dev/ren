@@ -4,12 +4,15 @@ import { addFlightPart, readTranslateY } from "./keyboardFlight";
 import {
   bindThemeColor,
   bindVisualViewport,
+  blendPhoneThemeColor,
   computeVisualViewportState,
   getSafeTopInset,
   getVisualViewportBounds,
   isTouchKeyboardOpen,
   onVisualViewportResize,
   readNativeKeyboard,
+  registerSheetThemeColor,
+  resolveThemeColor,
   touchKeyboardOpen,
 } from "./viewport";
 
@@ -527,9 +530,37 @@ describe("bindVisualViewport & keyboard.js", () => {
     mq.matches = true;
     target.dispatchEvent(new Event("change"));
     expect(attrs.get("content")).toBe("#151a20");
-    dispose();
+
+    expect([
+      blendPhoneThemeColor(0),
+      blendPhoneThemeColor(0.5),
+      blendPhoneThemeColor(1),
+      resolveThemeColor(false, 1),
+    ]).toEqual(["#151a20", "#101418", "#0b0d10", "#0d1116"]);
+
+    const sheetA = registerSheetThemeColor();
+    const sheetB = registerSheetThemeColor();
+    sheetA.setProgress(1);
+    expect(attrs.get("content")).toBe("#0b0d10");
+    sheetA.setProgress(0.5);
+    expect(attrs.get("content")).toBe("#101418");
+    sheetB.setProgress(1);
+    expect(attrs.get("content")).toBe("#0b0d10");
+    sheetB.dispose();
+    expect(attrs.get("content")).toBe("#101418");
+    sheetA.setProgress(0);
+    expect(attrs.get("content")).toBe("#151a20");
+
+    sheetA.setProgress(1);
+    expect(attrs.get("content")).toBe("#0b0d10");
     mq.matches = false;
     target.dispatchEvent(new Event("change"));
-    expect(attrs.get("content")).toBe("#151a20");
+    expect(attrs.get("content")).toBe("#0d1116");
+    sheetA.dispose();
+
+    dispose();
+    mq.matches = true;
+    target.dispatchEvent(new Event("change"));
+    expect(attrs.get("content")).toBe("#0d1116");
   });
 });

@@ -71,6 +71,7 @@ export function CodeBlock(props: CodeBlockProps) {
         <span
           class={styles.lang}
           aria-hidden="true"
+          translate="no"
           data-tooltip={langLabel() || undefined}
           data-tooltip-overflow="true"
         >
@@ -83,7 +84,7 @@ export function CodeBlock(props: CodeBlockProps) {
           copiedLabel={copiedAriaLabel()}
         />
       </div>
-      <pre class={styles.pre} data-selectable="true" data-search-text="">
+      <pre class={styles.pre} data-selectable="true" data-search-text="" translate="no">
         <code class={styles.code}>
           <Index each={state.lines()}>
             {(line, index) => <CodeLine tokens={line()} arrive={state.shouldFadeLine(index)} />}

@@ -16,7 +16,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 ## Color and Signals
 
 - **One cool neutral hue:** all neutral surfaces and borders share it. No pure white text and no saturated chrome.
-- **Matching boot colors:** `--bg-shell` and `--bg-canvas` have the same values in `index.html`, `public/manifest.webmanifest`, `src/lib/platform/viewport.ts`, `src-tauri/tauri.conf.json`, `SHELL_BG_RGB` and `chrome_bg_rgb` in `src-tauri/src/lib.rs`, and `LaunchScreen.storyboard`. If one differs, the app flashes at launch.
+- **Matching boot colors:** `--bg-shell` and `--bg-canvas` have the same values in `index.html`, `public/manifest.webmanifest`, `src/lib/platform/viewport.ts`, `src-tauri/tauri.conf.json`, `SHELL_BG_RGB` and `chrome_bg_rgb` in `src-tauri/src/lib.rs`, and `LaunchScreen.storyboard`. If one differs, the app flashes at launch. On phones, `bindThemeColor` blends `#151a20` toward `#0b0d10` across phone sheet open and drag progress via `registerSheetThemeColor` so Safari chrome matches the 50% sheet scrim without scaling `#root`.
 - **Neutral first:** routine controls and the resolved `Permissions` picker stay neutral. Each signal has one job, and every semantic hue (`--accent`, `--success`, `--warn`, `--danger`) defines the symmetric slot ladder (`-soft`, `-soft-hover`, `-soft-active`, `-border`, `-tint`):
   - `--accent`: primary action, links, selection, checks, and live activity. Use `--accent-hover` and `--accent-active` for solid hover/press states (never `filter: brightness(...)`), and `--accent-text` for labels on `--accent-soft*` fills.
   - `--danger`: stop, destructive actions, and errors. Use `--danger-text` for labels.
@@ -34,7 +34,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 - **Hosts** get a badge only when one needs attention.
 - **Reversible preferences** apply at once, and roll back with a notice on failure.
 - **Round trips** show `pending` on the pressed `Button`, or `BusyLabel` on other controls. Disabling alone isn't enough feedback. Disable only the siblings that conflict.
-- **Dialogs that own a write** can't be closed until it ends (`canDismiss` and `closeDisabled`). Menus stay dismissible, and a failure after they close goes to `reportActionFailure`.
+- **Dialogs that own a write** can't be closed until it ends (`canDismiss` and `closeDisabled`). Menus stay dismissible, and a failure after they close goes to `reportActionFailure`. `actionFailure` queues concurrent failures in FIFO order (deduplicating identical messages) without auto-dismiss timers, and dismissible non-inline `FloatingNotice` pills support upward swipe-to-dismiss via `bindFloatingNoticeDrag` with downward rubber-band resistance.
 
 ## Typography
 
@@ -46,7 +46,8 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 - **Markdown tables:** preserve `marked`'s `align="right"` and `align="center"` cell attributes over the default left alignment, keep `th` at weight `500` with `vertical-align: bottom`, align `td` to `baseline`, and keep table width within `--column-max-w`.
 - **Prose links** are marked by `--accent` alone and underline only on hover. The axe rule `link-in-text-block` is off for this reason.
 - **Thread links:** inline ones show a single `@`. Structured navigation shows the plain title.
-- **Truncation:** shorten the value before the title, and put the full value in the tooltip. Breadcrumbs keep the current page whole.
+- **Truncation:** shorten the value before the title, and put the full value in the tooltip. Breadcrumbs keep the current page whole. Paths, branches, and long filenames use `MiddleTruncate`, which preserves both leading context and trailing leaf with a single `…` (never `...`), keeps full original text selectable, copyable, and exposed to assistive technology and overflow tooltips (`data-tooltip-overflow="true"`), locks width on hover so the truncation point never jitters, and applies `translate="no"` automatically.
+- **Technical tokens and missing values:** apply `translate="no"` to raw paths, branches, filenames, code blocks, keycaps, diagnostic text, and model/harness names rendered in UI chrome so browser auto-translate never corrupts them. Use `—` for unknown or empty tabular values (while optional `FactList` rows still omit absent fields).
 - **Wrapping:** `pretty` for UI prose and `balance` for headings. Message Markdown keeps the default, so its lines don't reflow when a turn ends.
 
 ## Spacing and Layout
@@ -119,7 +120,7 @@ Check this index before building a new UI primitive (shared primitives live in `
 - **Buttons and actions:** `Button`, `BaseButton`, `ArmedButton`, `StopButton`, `CopyButton`, `CopyIcon`, `GlassPillButton`
 - **Glass and overlays:** `FloatingGlass`, `MicroGlass`, `Dialog`, `ReadingDialog`, `SplitDialog`, `Popover`, `ContextMenu`
 - **Status, badges, and callouts:** `Pill`, `AccountTag`, `StatusDot`, `LiveDot`, `Spinner`, `Shimmer`, `DiffCounts`, `Callout`, `DiagnosticBlock`, `ErrorBanner`, `FloatingNotice`, `MessagePane`, `LoadingPane`, `InlineEmpty`, `InlineLoading`
-- **Lists, forms, and chrome:** `SettingsList`, `SplitRow`, `FactList`, `ChoiceRow`, `Switch`, `Tabs`, `Select`, `SearchField`, `SectionHeader`, `CollapseToggle`, `DisclosureChevron`, `DragIndicator`, `ReorderControls`, `TitleReveal`, `Kbd`, `ShortcutHint`, `FileChip`, `InlineExternalLink`, `ImageErrorTile`, `ImageZoomTrigger`, `BrandFrame`
+- **Lists, forms, and chrome:** `SettingsList`, `SplitRow`, `FactList`, `ChoiceRow`, `Switch`, `Tabs`, `Select`, `SearchField`, `SectionHeader`, `CollapseToggle`, `DisclosureChevron`, `DragIndicator`, `ReorderControls`, `TitleReveal`, `Kbd`, `ShortcutHint`, `FileChip`, `MiddleTruncate`, `InlineExternalLink`, `ImageErrorTile`, `ImageZoomTrigger`, `BrandFrame`
 
 Authoring rules for shared primitives:
 
@@ -147,7 +148,9 @@ Authoring rules for shared primitives:
 - **Reading dialogs** show one piece of content opened from a thread: a subagent, a thread peek, a visual, or a file. They share `ReadingDialog`, which owns the frame, the height, and the canvas body, so they differ only in width. Their title is the content's own name, so `ReadingHeader` uses the small size (`sm`). Dialogs named after an action or a place, and split windows, keep the 16px title. Code keeps its `--bg-surface` pane and visuals their raised canvas, because that is the fill each has in the timeline. On phones the body runs under the home indicator, and its last line adds `--reading-safe-bottom` to scroll clear.
 - **Popovers** have no `×`, don't nest, and don't grow forms.
 - **Naming something** uses `NameDialog`, not an input inside a sidebar or rail.
-- **Drill-ins** use `trail`, and Escape goes back.
+- **Drill-ins** use `trail`, and Escape goes back. In `GitDialog` on phones, `GitStepper` steps through Uncommitted, Branch, and Commit files in `orderFilesForLayout` sequence anchored by pathname, falling back cleanly to the file list if a live change removes the current file and restoring focus on back.
+- **Context menus** never hide right-click-only actions: every `ContextMenuAction` and `onContextMenu` row pairs with a visible trigger or keyboard path (`Shift+F10` / `ContextMenu` key or dedicated shortcut).
+- **Attention routing:** explicit attention jumps (`findNextAttentionTarget` via `⌥⇧U` and `QuickSwitcher`) land directly on the owning child subagent when `needs_input` originates from a subagent, while ordinary sidebar clicks keep selecting the clicked row.
 - **Blocked setup:** show one primary action that names the fix. A disabled primary button turns neutral rather than a dimmed accent, unless it is busy.
 - **Saving:** switches and pickers apply at once. Loose fields show `Discard` and `Save` only when changed. Object editors keep their footer, and `Cancel` guards unsaved edits.
 - **Showing a model:** settings show model, harness, and account tag. Compact triggers show the model and tag, and the harness only when `shouldShowHarnessPrefix` says so. Ambient lists show only the icon.

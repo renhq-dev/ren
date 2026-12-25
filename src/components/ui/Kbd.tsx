@@ -13,7 +13,7 @@ export function Kbd(props: KbdProps) {
     [styles.kbd, styles[local.size ?? "md"], local.class ?? ""].filter(Boolean).join(" ");
 
   return (
-    <kbd class={classes()} {...rest}>
+    <kbd class={classes()} translate="no" {...rest}>
       {local.children}
     </kbd>
   );

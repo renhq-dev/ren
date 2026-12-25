@@ -328,6 +328,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
               <FloatingNotice
                 danger={current().danger}
                 busy={current().busy}
+                onDismiss={current().dismiss}
                 action={
                   <>
                     <Show when={current().action}>

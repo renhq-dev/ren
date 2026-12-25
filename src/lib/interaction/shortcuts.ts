@@ -164,15 +164,71 @@ export function findAdjacentThreadId(
   return ahead.find((n) => visible.has(n))?.thread.id ?? null;
 }
 
+type AttentionReason = "needs_input" | "finished";
+
+export interface AttentionTarget {
+  rootId: string;
+  ownerId: string;
+  reason: AttentionReason;
+}
+
+function collectNeedsInputOwners(node: SidebarNode, out: SidebarNode[]): void {
+  if (node.ownStatus === "needs_input") out.push(node);
+  for (const child of node.children) {
+    if (child.effectiveStatus === "needs_input") collectNeedsInputOwners(child, out);
+  }
+}
+
+function resolveRootAttentionTargets(root: SidebarNode): AttentionTarget[] {
+  if (root.effectiveStatus === "needs_input") {
+    const owners: SidebarNode[] = [];
+    collectNeedsInputOwners(root, owners);
+    if (owners.length === 0) {
+      return [{ rootId: root.thread.id, ownerId: root.thread.id, reason: "needs_input" }];
+    }
+    return owners.map((owner) => ({
+      rootId: root.thread.id,
+      ownerId: owner.thread.id,
+      reason: "needs_input",
+    }));
+  }
+  if (root.effectiveStatus === "finished") {
+    return [{ rootId: root.thread.id, ownerId: root.thread.id, reason: "finished" }];
+  }
+  return [];
+}
+
+export function findNextAttentionTarget(
+  sections: SidebarSections,
+  selectedId: string | null,
+  nodeById: ReadonlyMap<string, SidebarNode>,
+): AttentionTarget | null {
+  const nodes = flattenSidebarNodes(sections);
+  const targets: { target: AttentionTarget; rootIndex: number }[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    for (const target of resolveRootAttentionTargets(nodes[i])) {
+      targets.push({ target, rootIndex: i });
+    }
+  }
+  if (targets.length === 0) return null;
+  if (selectedId) {
+    const exactIndex = targets.findIndex((entry) => entry.target.ownerId === selectedId);
+    if (exactIndex !== -1) {
+      return targets[(exactIndex + 1) % targets.length].target;
+    }
+    const rootIndex = indexOfRoot(nodes, selectedId, nodeById);
+    if (rootIndex !== -1) {
+      const next = targets.find((entry) => entry.rootIndex >= rootIndex);
+      return (next ?? targets[0]).target;
+    }
+  }
+  return targets[0].target;
+}
+
 export function findNextAttentionThreadId(
   sections: SidebarSections,
   selectedId: string | null,
   nodeById: ReadonlyMap<string, SidebarNode>,
 ): string | null {
-  const nodes = flattenSidebarNodes(sections);
-  const start = indexOfRoot(nodes, selectedId, nodeById) + 1;
-  const next = [...nodes.slice(start), ...nodes.slice(0, start)].find(
-    (n) => n.effectiveStatus === "needs_input" || n.effectiveStatus === "finished",
-  );
-  return next?.thread.id ?? null;
+  return findNextAttentionTarget(sections, selectedId, nodeById)?.ownerId ?? null;
 }

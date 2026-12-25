@@ -8,8 +8,8 @@ import {
   onCleanup,
   Show,
 } from "solid-js";
-import { diffOrderMode } from "../../lib/git/diffOrder";
-import { diffLayoutMode } from "../../lib/git/fileTree";
+import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
+import { diffLayoutMode, orderFilesForLayout } from "../../lib/git/fileTree";
 import {
   resolveCommitSelection,
   stepCommitFile,
@@ -146,16 +146,43 @@ function GitPhoneHeader(props: GitWindowProps) {
     }
     return crumbs;
   });
+  const changesFiles = createMemo(() => {
+    if (props.view.tab !== "changes") return [];
+    const ordered = orderDiffFiles(props.diff.files(), { mode: diffOrderMode() });
+    return orderFilesForLayout(ordered, diffLayoutMode(), diffOrderMode());
+  });
   const stepper = createMemo(() => {
+    if (props.view.tab === "changes") {
+      const currentPath = props.view.path;
+      if (depth() !== 1 || !currentPath) return null;
+      const files = changesFiles();
+      const index = files.findIndex((file) => file.path === currentPath);
+      if (files.length < 2 || index < 0) return null;
+      return {
+        kind: "changes" as const,
+        index,
+        total: files.length,
+        files,
+        path: currentPath,
+      };
+    }
     const selection = git.selection();
     if (depth() !== 2 || !selection?.commit || selection.total < 2 || selection.index < 0)
       return null;
     return {
+      kind: "commits" as const,
       index: selection.index,
       total: selection.total,
       files: selection.files,
       sha: selection.commit.sha,
+      path: selection.path ?? props.view.path,
     };
+  });
+  createEffect(() => {
+    if (props.view.tab !== "changes" || !props.view.path) return;
+    if (props.diff.loading() || !props.diff.settled() || props.diff.error() !== null) return;
+    if (changesFiles().some((file) => file.path === props.view.path)) return;
+    props.onViewChange({ tab: "changes", path: null, sha: null });
   });
   const showOrder = createMemo(() => {
     if (props.view.tab === "changes") return depth() === 0 && props.diff.files().length > 1;
@@ -207,8 +234,17 @@ function GitPhoneHeader(props: GitWindowProps) {
               index={step().index}
               total={step().total}
               onStep={(delta) => {
-                const next = stepCommitFile(step().files, step().index, delta);
-                if (next) props.onViewChange({ tab: "commits", sha: step().sha, path: next });
+                const current = step();
+                const anchorIndex = current.path
+                  ? current.files.findIndex((file) => file.path === current.path)
+                  : current.index;
+                const next = stepCommitFile(current.files, anchorIndex, delta);
+                if (!next) return;
+                if (current.kind === "changes") {
+                  props.onViewChange({ tab: "changes", sha: null, path: next });
+                } else {
+                  props.onViewChange({ tab: "commits", sha: current.sha, path: next });
+                }
               }}
             />
           )}

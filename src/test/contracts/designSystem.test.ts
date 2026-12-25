@@ -1092,4 +1092,107 @@ describe("design system TSX contracts", () => {
       'src/components/feature/BadMenu.tsx:7 <Popover role="menu"> missing instantOpen',
     ]);
   });
+
+  it("registers MiddleTruncate in docs/DESIGN_SYSTEM.md and guards translate=no on MiddleTruncate, BranchPill, and CopyPathButton", () => {
+    const designDoc = readFileSync(path.join(ROOT, "docs/DESIGN_SYSTEM.md"), "utf8");
+    const catalogMatch = /## Primitives Catalog[\s\S]*?(?=\n## )/.exec(designDoc);
+    expect(
+      catalogMatch?.[0],
+      "docs/DESIGN_SYSTEM.md must list MiddleTruncate in Primitives Catalog",
+    ).toContain("`MiddleTruncate`");
+
+    const hasAttr = (file: string, name: string, value?: string) => {
+      const code = sources.get(file);
+      if (!code) return false;
+      const { program } = parseTsx(file, code);
+      let found = false;
+      walk(program, (node) => {
+        if (found || node.type !== "JSXOpeningElement") return;
+        const attr = jsxAttributes(node).get(name);
+        if (!attr) return;
+        if (value === undefined || stringLiteral(attr) === value) found = true;
+      });
+      return found;
+    };
+
+    const rendersComponent = (file: string, component: string) => {
+      const code = sources.get(file);
+      if (!code) return false;
+      const { program } = parseTsx(file, code);
+      let found = false;
+      walk(program, (node) => {
+        if (found || node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+        if (node.name.type === "JSXIdentifier" && node.name.name === component) found = true;
+      });
+      return found;
+    };
+
+    expect(
+      hasAttr("src/components/ui/MiddleTruncate.tsx", "translate", "no"),
+      'MiddleTruncate must apply translate="no" automatically',
+    ).toBe(true);
+    expect(
+      rendersComponent("src/components/git/BranchPill.tsx", "MiddleTruncate") ||
+        hasAttr("src/components/git/BranchPill.tsx", "translate", "no"),
+      'BranchPill must render MiddleTruncate (or apply translate="no")',
+    ).toBe(true);
+    expect(
+      rendersComponent("src/components/ui/FileActions.tsx", "MiddleTruncate") ||
+        hasAttr("src/components/ui/FileActions.tsx", "translate", "no"),
+      'CopyPathButton in FileActions.tsx must render MiddleTruncate (or apply translate="no")',
+    ).toBe(true);
+  });
+
+  it("ensures every ContextMenu action and onContextMenu surface has a non-right-click trigger", () => {
+    const contextLib = readFileSync(path.join(ROOT, "src/lib/interaction/contextMenu.ts"), "utf8");
+    const actionUnionMatch = /export type ContextMenuAction =([\s\S]*?);/.exec(contextLib);
+    expect(actionUnionMatch).not.toBeNull();
+    const declaredActions = [...actionUnionMatch![1].matchAll(/"([^"]+)"/g)]
+      .map((match) => match[1])
+      .sort();
+
+    const auditedActionPaths: Readonly<Record<string, string>> = {
+      "copy-code": "visible CopyButton in CodeBlock header + Shift+F10",
+      "copy-message": "visible Copy button in TurnFooter + Shift+F10",
+      "copy-path": "visible CopyPathButton in FilePreviewDialog/ImageLightbox + Shift+F10",
+      "copy-thread-id": "keyboard Shift+F10 / ContextMenu key on focused ThreadLink",
+      fork: "visible Fork button in TurnFooter + Shift+F10",
+      "open-preview": "direct click / Enter on image or file link + Shift+F10",
+      "open-thread": "visible Open thread button in ThreadPeekDialog + Cmd/Ctrl+Click + Shift+F10",
+      "peek-thread": "direct click / Enter on ThreadLink + Shift+F10",
+      reveal: "visible FileActionsMenu Reveal in Finder + Shift+F10",
+      rewind: "visible Rewind button in TurnFooter + Shift+F10",
+      "save-image": "visible Save button in ImageLightbox/StandaloneImage + Shift+F10",
+    };
+
+    expect(
+      declaredActions,
+      "Every ContextMenuAction must have a documented visible trigger or keyboard path in auditedActionPaths",
+    ).toEqual(Object.keys(auditedActionPaths).sort());
+    expect(contextLib).toContain('e.key === "ContextMenu"');
+    expect(contextLib).toContain('e.key === "F10" && e.shiftKey');
+
+    const auditedOnContextMenuFiles = new Set([
+      "src/components/sidebar/ThreadList.tsx",
+      "src/components/terminals/TerminalView.tsx",
+    ]);
+    const onContextMenuFiles: string[] = [];
+    for (const file of tsxFiles) {
+      if (!file.startsWith("src/components/") || file.startsWith("src/components/design/"))
+        continue;
+      const code = sources.get(file)!;
+      if (!code.includes("onContextMenu")) continue;
+      const { program } = parseTsx(file, code);
+      let found = false;
+      walk(program, (node) => {
+        if (found || node.type !== "JSXOpeningElement") return;
+        if (jsxAttributes(node).has("onContextMenu")) found = true;
+      });
+      if (found) onContextMenuFiles.push(file);
+    }
+    expect(
+      onContextMenuFiles.filter((file) => !auditedOnContextMenuFiles.has(file)),
+      "Every component adding onContextMenu must expose a visible trigger or keyboard path and be audited here",
+    ).toEqual([]);
+  });
 });

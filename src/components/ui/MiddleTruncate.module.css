@@ -1,0 +1,25 @@
+@layer primitives {
+  :where(.root) {
+    max-width: 100%;
+  }
+
+  .root {
+    display: inline-flex;
+    align-items: baseline;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .start {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .end {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}

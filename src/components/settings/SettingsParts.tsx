@@ -102,6 +102,7 @@ export function FactRow(props: ParentProps<Omit<Fact, "value"> & { full?: boolea
       <dd
         class={`${styles.factValue} ${props.mono ? styles.mono : ""} ${props.danger ? styles.danger : ""}`}
         data-selectable="true"
+        translate={props.mono ? "no" : undefined}
         data-tooltip={props.tooltip}
       >
         {props.children}
@@ -119,7 +120,9 @@ export function FactRow(props: ParentProps<Omit<Fact, "value"> & { full?: boolea
 export function FactList(props: ParentProps<{ facts?: readonly Fact[] }>) {
   return (
     <dl class={styles.facts}>
-      <For each={props.facts}>{(fact) => <FactRow {...fact}>{fact.value}</FactRow>}</For>
+      <For each={props.facts}>
+        {(fact) => <FactRow {...fact}>{fact.value.trim() ? fact.value : "—"}</FactRow>}
+      </For>
       {props.children}
     </dl>
   );

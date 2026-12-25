@@ -223,11 +223,76 @@ export function isTouchKeyboardOpen(): boolean {
 }
 
 const PHONE_THEME_COLOR = "#151a20";
+const PHONE_SHEET_THEME_COLOR = "#0b0d10";
 const WIDE_THEME_COLOR = "#0d1116";
 const PHONE_QUERY = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`;
 
-function resolveThemeColor(isPhone: boolean): string {
-  return isPhone ? PHONE_THEME_COLOR : WIDE_THEME_COLOR;
+function parseHexRgb(hex: string): [number, number, number] {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
+}
+
+const PHONE_THEME_RGB = parseHexRgb(PHONE_THEME_COLOR);
+const PHONE_SHEET_THEME_RGB = parseHexRgb(PHONE_SHEET_THEME_COLOR);
+
+function formatHexRgb(r: number, g: number, b: number): string {
+  const channel = (n: number) =>
+    Math.max(0, Math.min(255, Math.round(n)))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${channel(r)}${channel(g)}${channel(b)}`;
+}
+
+export function blendPhoneThemeColor(scrimProgress: number): string {
+  const t = Number.isFinite(scrimProgress) ? Math.max(0, Math.min(1, scrimProgress)) : 0;
+  if (t <= 0) return PHONE_THEME_COLOR;
+  if (t >= 1) return PHONE_SHEET_THEME_COLOR;
+  return formatHexRgb(
+    PHONE_THEME_RGB[0] + (PHONE_SHEET_THEME_RGB[0] - PHONE_THEME_RGB[0]) * t,
+    PHONE_THEME_RGB[1] + (PHONE_SHEET_THEME_RGB[1] - PHONE_THEME_RGB[1]) * t,
+    PHONE_THEME_RGB[2] + (PHONE_SHEET_THEME_RGB[2] - PHONE_THEME_RGB[2]) * t,
+  );
+}
+
+export function resolveThemeColor(isPhone: boolean, scrimProgress = 0): string {
+  return isPhone ? blendPhoneThemeColor(scrimProgress) : WIDE_THEME_COLOR;
+}
+
+const sheetScrims = new Map<object, number>();
+const themeColorSyncs = new Set<() => void>();
+
+function activeSheetScrimProgress(): number {
+  let max = 0;
+  for (const progress of sheetScrims.values()) {
+    if (progress > max) max = progress;
+  }
+  return max;
+}
+
+function notifyThemeColor(): void {
+  for (const sync of themeColorSyncs) sync();
+}
+
+export function registerSheetThemeColor(): {
+  setProgress: (progress: number) => void;
+  dispose: () => void;
+} {
+  const token = {};
+  return {
+    setProgress: (progress: number) => {
+      const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
+      if (clamped <= 0) {
+        if (!sheetScrims.delete(token)) return;
+      } else {
+        if (sheetScrims.get(token) === clamped) return;
+        sheetScrims.set(token, clamped);
+      }
+      notifyThemeColor();
+    },
+    dispose: () => {
+      if (sheetScrims.delete(token)) notifyThemeColor();
+    },
+  };
 }
 
 type ThemeColorQuery = Pick<MediaQueryList, "matches" | "addEventListener" | "removeEventListener">;
@@ -239,10 +304,20 @@ export function bindThemeColor(
   const meta = doc.querySelector('meta[name="theme-color"]');
   if (!meta || typeof win.matchMedia !== "function") return () => {};
   const mq = win.matchMedia(PHONE_QUERY);
-  const sync = () => meta.setAttribute("content", resolveThemeColor(mq.matches));
+  let last: string | null = null;
+  const sync = () => {
+    const next = resolveThemeColor(mq.matches, activeSheetScrimProgress());
+    if (next === last) return;
+    last = next;
+    meta.setAttribute("content", next);
+  };
+  themeColorSyncs.add(sync);
   sync();
   mq.addEventListener("change", sync);
-  return () => mq.removeEventListener("change", sync);
+  return () => {
+    themeColorSyncs.delete(sync);
+    mq.removeEventListener("change", sync);
+  };
 }
 
 let safeTopProbe: HTMLElement | null = null;

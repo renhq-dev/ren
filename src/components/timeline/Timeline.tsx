@@ -746,6 +746,7 @@ export function Timeline(props: TimelineProps) {
               state={divergedPresence.visible() ? "open" : "closed"}
               animated={divergedPresence.animated()}
               inert={divergedPresence.exiting()}
+              onDismiss={dismissDiverged}
               action={<NoticeDismiss aria-label="Dismiss notice" onClick={dismissDiverged} />}
             >
               Reloaded, but the harness's history doesn't match the messages here.

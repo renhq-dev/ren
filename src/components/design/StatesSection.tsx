@@ -32,10 +32,13 @@ import {
   EditorialSplitCard,
   EditorialStatus,
 } from "../ui/EditorialCard";
+import { BranchPill } from "../git/BranchPill";
+import { CopyPathButton } from "../ui/FileActions";
 import { FileChip } from "../ui/FileChip";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { Kbd, ShortcutHint } from "../ui/Kbd";
 import { LiveDot } from "../ui/LiveDot";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { ModelIcon } from "../ui/ModelIcon";
 import { Pill, type PillTone } from "../ui/Pill";
 import { GitHubMark, GitLabMark } from "../rightSidebar/RepoHostMark";
@@ -761,6 +764,7 @@ export function StatesSection() {
             <FloatingNotice
               danger
               animated={false}
+              onDismiss={() => setFailureNotice(false)}
               action={
                 <NoticeDismiss aria-label="Dismiss error" onClick={() => setFailureNotice(false)} />
               }
@@ -996,6 +1000,43 @@ export function StatesSection() {
                 <Kbd size="sm">Click</Kbd>
               </span>
             </div>
+          </div>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="Middle Truncation"
+        source="MiddleTruncate.tsx CopyPathButton BranchPill FileChip"
+        note="Preserves both the leading context and trailing filename or branch leaf with a single ellipsis, keeps full copy and accessible text intact, locks width on hover, and disables browser auto-translate."
+        wide
+      >
+        <div class={styles.truncateGrid}>
+          <div class={styles.truncateBox}>
+            <Caption>Standalone path (220px)</Caption>
+            <MiddleTruncate
+              text={copy("~/Developer/ren/src/components/ui/MiddleTruncate.tsx", STRESS_PATH)}
+              class={styles.monoBadge}
+              data-selectable="true"
+              tooltip
+            />
+          </div>
+          <div class={styles.truncateBox}>
+            <Caption>CopyPathButton (220px)</Caption>
+            <CopyPathButton
+              path={copy(
+                "/Users/alex/Developer/ren/src/components/ui/MiddleTruncate.tsx",
+                STRESS_PATH,
+              )}
+            />
+          </div>
+          <div class={`${styles.truncateBox} ${styles.truncateBoxNarrow}`}>
+            <Caption>BranchPill (180px)</Caption>
+            <BranchPill
+              branch={copy(
+                "feat/ds-continuity-mobile-stepper",
+                "feature/design-system-continuity-mobile-middle-truncation-verification-360px",
+              )}
+            />
           </div>
         </div>
       </Specimen>

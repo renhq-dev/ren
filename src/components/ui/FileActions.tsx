@@ -16,6 +16,7 @@ import { formatHomePath, openLocalPath } from "../../lib/links";
 import { BaseButton } from "./BaseButton";
 import { Button, type IconButtonProps } from "./Button";
 import { CopyIcon } from "./CopyIcon";
+import { MiddleTruncate } from "./MiddleTruncate";
 import rows from "./MenuRows.module.css";
 import { attachMenuGlide } from "./menuGlide";
 import { Popover } from "./Popover";
@@ -24,6 +25,7 @@ import styles from "./FileActions.module.css";
 export function CopyPathButton(props: { path: string }) {
   const feedback = createCopyFeedback();
   const copied = () => feedback.isCopied();
+  const displayPath = () => formatHomePath(props.path);
   return (
     <BaseButton
       class={`${styles.pathButton} ${copied() ? styles.pathCopied : ""}`}
@@ -32,7 +34,7 @@ export function CopyPathButton(props: { path: string }) {
       aria-label={copied() ? "Copied path" : `Copy path ${props.path}`}
       onClick={() => void feedback.copy(props.path)}
     >
-      <span class={styles.pathText}>{formatHomePath(props.path)}</span>
+      <MiddleTruncate text={displayPath()} class={styles.pathText} />
       <CopyIcon copied={copied()} size={12} />
     </BaseButton>
   );

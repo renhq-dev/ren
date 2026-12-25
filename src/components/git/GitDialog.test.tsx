@@ -11,7 +11,7 @@ import {
   setDiffLayoutMode,
   syncDiffLayoutMode,
 } from "../../lib/git/fileTree";
-import type { ChangesView, LocationDiffStore } from "../../lib/git/locationDiff";
+import type { ChangesView } from "../../lib/git/locationDiff";
 import { fixtureCommit, fixtureDiff, fixtureFile, fixtureHistory } from "./git.fixtures";
 import { GitDialog } from "./GitDialog";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -68,7 +68,7 @@ async function open(
   const [view, setView] = createSignal<ChangesView | null>(
     options.start ?? { tab: "changes", path: null, sha: null },
   );
-  const diff: LocationDiffStore = fixtureDiff({
+  const diff = fixtureDiff({
     uncommitted: options.uncommitted ?? [fixtureFile("src/a.ts"), fixtureFile("src/b.ts")],
     branch: [fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("src/c.ts")],
     baseRef,
@@ -199,7 +199,9 @@ describe("GitDialog on a phone", () => {
     const { view, diff } = await open(true);
     expect(all('[role="tablist"]')).toHaveLength(1);
     expect(tabs()).toEqual(["Uncommitted2", "vs main3", "Commits1 ahead"]);
-    expect(control('[aria-label="Copy branch feature/split"]').textContent).toBe("feature/split");
+    const branchPill = control('[aria-label="Copy branch feature/split"]');
+    expect(branchPill.textContent).toBe("feature/split");
+    expect(branchPill.querySelector('[translate="no"]')).not.toBeNull();
     all('[role="tab"]')[1].click();
     expect(diff.mode()).toBe("branch");
     expect(view()?.tab).toBe("changes");
@@ -253,6 +255,59 @@ describe("GitDialog on a phone", () => {
       control('[aria-label="Changed files"] [data-key="src/b.ts"]'),
     );
     expect(tabbableKeys()).toEqual(["src/b.ts"]);
+  });
+
+  it("steps Uncommitted and Branch diffs with GitStepper, anchors on pathname through live updates, falls back when a file disappears, and restores focus on back", async () => {
+    const { view, diff } = await open(true, {
+      uncommitted: [
+        fixtureFile("AGENTS.md"),
+        fixtureFile("src/core.ts"),
+        fixtureFile("src/core.test.ts"),
+      ],
+    });
+    const supportingSrc = control('[data-key="d:supporting:src"]');
+    supportingSrc.click();
+    expect(supportingSrc.getAttribute("aria-expanded")).toBe("false");
+
+    control('[aria-label="Changed files"] [data-key="src/core.ts"]').click();
+    expect(view()).toEqual({ tab: "changes", path: "src/core.ts", sha: null });
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
+
+    const nextBtn = control('[aria-label="Next file"]');
+    nextBtn.focus();
+    nextBtn.click();
+    expect(view()?.path).toBe("src/core.test.ts");
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("2 / 3");
+    expect(document.activeElement).toBe(nextBtn);
+
+    diff.setUncommitted([
+      fixtureFile("AGENTS.md"),
+      fixtureFile("src/alpha.ts"),
+      fixtureFile("src/core.ts"),
+      fixtureFile("src/core.test.ts"),
+    ]);
+    expect(view()?.path).toBe("src/core.test.ts");
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("3 / 4");
+    expect(document.activeElement).toBe(nextBtn);
+
+    escape();
+    expect(view()).toEqual({ tab: "changes", path: null, sha: null });
+    expect(supportingSrc.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(
+      control('[aria-label="Changed files"] [data-key="src/core.test.ts"]'),
+    );
+
+    all('[role="tab"]')[1].click();
+    expect(diff.mode()).toBe("branch");
+    control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
+    control('[aria-label="Next file"]').click();
+    expect(view()?.path).toBe("src/b.ts");
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain("2 / 3");
+
+    diff.setBranch([fixtureFile("src/a.ts"), fixtureFile("src/c.ts")]);
+    expect(view()).toEqual({ tab: "changes", path: null, sha: null });
+    expect(document.activeElement).toBe(control('[aria-label="Changed files"] [tabindex="0"]'));
   });
 
   it("names the commit and steps between its files at the deepest level", async () => {

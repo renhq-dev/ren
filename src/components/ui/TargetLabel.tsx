@@ -20,11 +20,18 @@ export function TargetLabel(props: TargetLabelProps) {
         size={props.iconSize ?? 13}
         class={styles.icon}
       />
-      <span class={styles.model} data-tooltip={primary()} data-tooltip-overflow="true">
+      <span
+        class={styles.model}
+        translate="no"
+        data-tooltip={primary()}
+        data-tooltip-overflow="true"
+      >
         {primary()}
       </span>
       <Show when={props.display.modelLabel}>
-        <span class={styles.harness}>{props.display.harnessLabel}</span>
+        <span class={styles.harness} translate="no">
+          {props.display.harnessLabel}
+        </span>
       </Show>
       <AccountTag label={props.display.accountTag} />
     </span>

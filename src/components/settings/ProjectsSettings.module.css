@@ -5,18 +5,4 @@
 
 .rowPath {
   display: flex;
-  white-space: nowrap;
-}
-
-.rowPathHead {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.rowPathTail {
-  flex-shrink: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
