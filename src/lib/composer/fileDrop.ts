@@ -13,7 +13,6 @@ interface FileDropOptions {
 
 interface FileDrop {
   active: () => boolean;
-  reset: () => void;
   bind: (zone: ListenerTarget, win: ListenerTarget) => () => void;
 }
 
@@ -87,7 +86,7 @@ export function createFileDrop(options: FileDropOptions): FileDrop {
     };
   };
 
-  return { active: () => depth() > 0 && accepting(), reset, bind };
+  return { active: () => depth() > 0 && accepting(), bind };
 }
 
 export function guardFileDrops(win: ListenerTarget): () => void {

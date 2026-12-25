@@ -30,7 +30,14 @@ function composer(sent: readonly string[] = SENT) {
       { text, selectionStart: caret, selectionEnd: end },
       readAt,
     );
-    if (step) recall.apply(() => write(step.entry?.text ?? ""));
+    if (step) {
+      recall.beginApply();
+      try {
+        write(step.entry?.text ?? "");
+      } finally {
+        recall.endApply();
+      }
+    }
     return step;
   };
   return {

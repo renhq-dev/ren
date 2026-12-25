@@ -33,7 +33,6 @@ interface PromptRecall<T extends RecallEntry> {
     input: RecallInput,
     readAt: (index: number) => T | undefined,
   ) => RecallStep<T> | null;
-  apply: (write: () => void) => void;
   beginApply: () => void;
   endApply: () => void;
   noteEdit: () => void;
@@ -86,14 +85,6 @@ export function createPromptRecall<T extends RecallEntry>(): PromptRecall<T> {
         return { entry: null, index: null };
       }
       return show(readAt, current.index - 1);
-    },
-    apply(write) {
-      applying = true;
-      try {
-        write();
-      } finally {
-        applying = false;
-      }
     },
     beginApply() {
       applying = true;

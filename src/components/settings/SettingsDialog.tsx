@@ -258,8 +258,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
   bindHostResource(
     () => (props.primaryConnected ? props.primaryClient : null),
-    (primary) => {
-      preloadSoon(() => loadSystem().then((mod) => mod.prime(primary)));
+    (primary, isLive) => {
+      preloadSoon(() =>
+        loadSystem().then((mod) => {
+          if (isLive()) mod.prime(primary);
+        }),
+      );
     },
   );
 
@@ -303,7 +307,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
   bindHostResource(
     () => (props.open && props.primaryConnected ? props.primaryClient : null),
-    (primary) => loadSystem().then((mod) => mod.warm(primary)),
+    (primary, isLive) => loadSystem().then((mod) => (isLive() ? mod.warm(primary) : undefined)),
   );
 
   const requestClose = (reason: "escape" | "close") => {

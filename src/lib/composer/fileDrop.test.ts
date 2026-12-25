@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { createFileDrop, guardFileDrops } from "./fileDrop";
 
@@ -57,7 +57,8 @@ function setup(blocked = { current: false }) {
   const win = new EventTarget();
   const onFiles = vi.fn<(files: File[]) => void>();
   return createRoot((dispose) => {
-    const drop = createFileDrop({ blocked: () => blocked.current, onFiles });
+    const [session, setSession] = createSignal("thread-a");
+    const drop = createFileDrop({ blocked: () => blocked.current, onFiles, resetKey: session });
     const unbind = drop.bind(zone, win);
     const unguard = guardFileDrops(win);
     return {
@@ -66,6 +67,7 @@ function setup(blocked = { current: false }) {
       onFiles,
       drop,
       blocked,
+      switchSession: setSession,
       teardown: () => {
         unbind();
         unguard();
@@ -179,10 +181,11 @@ describe("createFileDrop", () => {
     teardown();
   });
 
-  it("clears the highlight when reset, as on a thread switch", () => {
-    const { zone, win, drop, teardown } = setup();
+  it("clears the highlight when resetKey changes, as on a thread switch", () => {
+    const { zone, win, drop, switchSession, teardown } = setup();
     bubble(drag("dragenter", osFiles(png("a.png"))), zone, win);
-    drop.reset();
+    expect(drop.active()).toBe(true);
+    switchSession("thread-b");
     expect(drop.active()).toBe(false);
     teardown();
   });

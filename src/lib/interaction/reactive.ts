@@ -13,13 +13,8 @@ import { createAnimationFrames } from "../platform/clock";
 export function createKeyedSignal<T, K>(
   key: Accessor<K>,
   initial: (key: K) => T,
-  options?: { equals?: false | ((prev: K, next: K) => boolean) },
 ): [Accessor<T>, Setter<T>] {
-  const resolvedKey = createMemo(
-    key,
-    undefined,
-    options?.equals === undefined ? undefined : { equals: options.equals },
-  );
+  const resolvedKey = createMemo(key);
   const keyVersion = createMemo<number>((prev) => {
     resolvedKey();
     return prev + 1;
@@ -107,9 +102,7 @@ export function bindObserver<T>(
 }
 
 interface DeferredFocusOptions {
-  defer?: boolean;
   sync?: boolean;
-  preventScroll?: boolean;
 }
 
 export function bindDeferredFocus<T>(
@@ -118,21 +111,20 @@ export function bindDeferredFocus<T>(
   options?: DeferredFocusOptions,
 ): void {
   const frames = createAnimationFrames();
-  const preventScroll = options?.preventScroll ?? true;
   createEffect(
     on(
       source,
       (value, prev) => {
         frames.cancel();
         if (options?.sync) {
-          resolve(value, prev)?.focus({ preventScroll });
+          resolve(value, prev)?.focus({ preventScroll: true });
           return;
         }
         frames.replace(() => {
-          resolve(value, prev)?.focus({ preventScroll });
+          resolve(value, prev)?.focus({ preventScroll: true });
         });
       },
-      { defer: options?.defer ?? true },
+      { defer: true },
     ),
   );
 }

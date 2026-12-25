@@ -35,6 +35,42 @@ describe("bindHostResource", () => {
     expect(events).toEqual(["start:sync:true", "release:sync", "start:late:true", "release:late"]);
     dispose();
   });
+
+  it("reports isLive() as false for a superseded async open after close and reopen", async () => {
+    const resolves: Array<() => void> = [];
+    const warmed: number[] = [];
+    const released: number[] = [];
+    let attempt = 0;
+
+    const { setOpen, dispose } = createRoot((stop) => {
+      const [open, setOpen] = createSignal(true);
+      bindHostResource(open, (_value, isLive) => {
+        const id = ++attempt;
+        return new Promise<void>((resolve) => {
+          resolves.push(resolve);
+        }).then(() => {
+          if (!isLive()) return undefined;
+          warmed.push(id);
+          return () => released.push(id);
+        });
+      });
+      return { setOpen, dispose: stop };
+    });
+
+    setOpen(false);
+    setOpen(true);
+
+    resolves[1]?.();
+    resolves[0]?.();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(warmed).toEqual([2]);
+    expect(released).toEqual([]);
+
+    dispose();
+    expect(released).toEqual([2]);
+  });
 });
 
 describe("bindVanishedDetailFallback", () => {
