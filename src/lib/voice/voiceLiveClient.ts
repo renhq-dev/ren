@@ -1,3 +1,4 @@
+import type { EdgeErrorParams, VoiceLiveErrorReason } from "../platform/edgeContract";
 import {
   DictationFailure,
   type DictationEngine,
@@ -50,12 +51,19 @@ function openLiveStream(
     finishing = null;
   };
 
-  const fail = (message: string, code?: GeminiFailureCode) => {
+  const fail = (
+    message: string,
+    code?: GeminiFailureCode,
+    detail?: {
+      readonly reason?: VoiceLiveErrorReason | undefined;
+      readonly params?: EdgeErrorParams | undefined;
+    },
+  ) => {
     if (done) return;
     const pendingOpen = opened;
     const pendingFinish = finishing;
     settle();
-    const failure = new DictationFailure(message, code);
+    const failure = new DictationFailure(message, code, detail);
     if (pendingOpen) pendingOpen.reject(failure);
     else if (pendingFinish) pendingFinish.reject(failure);
     else events.onError(failure);
@@ -78,7 +86,7 @@ function openLiveStream(
       if (pending) pending.resolve(message.text);
       else events.onFinal?.(message.text);
     } else {
-      fail(message.message, message.code);
+      fail(message.message, message.code, { reason: message.reason, params: message.params });
     }
   };
 

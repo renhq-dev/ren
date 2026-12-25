@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { i18n, setLocale } from "../i18n/runtime";
 import { redactVoiceConfig } from "./voiceConfig";
 import { createVoiceConfigStore } from "./voiceConfigStore";
 import type { WakeSource } from "../platform/wake";
@@ -158,5 +159,33 @@ describe("createVoiceConfigStore", () => {
     expect(await store.test({})).toEqual({ ok: false, error: "Out of credit", code: "quota" });
     await settle();
     expect(store.config().gemini.outOfCredit).toBe(true);
+  });
+
+  it("localizes structured edge HTTP error codes on save under en-XA", async () => {
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        return new Response(
+          JSON.stringify({ error: "Invalid voice settings", code: "edge.voice_config_invalid" }),
+          { status: 400, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          engine: "host",
+          gemini: { configured: false, source: "none", model: "gemini-transcribe-live-1" },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    const store = createVoiceConfigStore({ fetch, onWake: fakeWake().onWake });
+    await settle();
+    await setLocale("en-XA");
+    try {
+      await expect(store.save({ engine: "gemini" })).rejects.toThrow(
+        i18n().t("errors.edge.voiceConfigInvalid"),
+      );
+    } finally {
+      await setLocale("en");
+    }
   });
 });

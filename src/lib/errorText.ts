@@ -7,7 +7,6 @@ import {
   type EdgeErrorParams,
   type VoiceLiveErrorReason,
 } from "./platform/edgeContract.ts";
-import { isRecord } from "./records";
 
 let readActiveErrorTranslator: (() => Translator) | null = null;
 
@@ -28,10 +27,10 @@ const SDK_TERMS: ErrorTerms = {
 
 const REQUEST_DETAILS = /(?:(?:^|\s+)(?:requestType|code)=\S*)+\s*$/;
 const REQUEST_FAILED_PREFIX = /^Request failed:\s*/;
-const SDK_NOUN = /(^|[^\w./~-])(?:(an?)(\s+))?(agents?|providers?|workspaces?)(?![\w/~-]|\.\w)/gi;
+const SDK_NOUN = /(^|[^\w./~'’-])(?:(an?)(\s+))?(agents?|providers?|workspaces?)(?![\w/~-]|\.\w)/gi;
 const CODE_SPAN_SPLIT = /(`[^`]+`)/g;
-const NON_ENGLISH_SCRIPT_RE =
-  /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}|\p{Script=Cyrillic}|\p{Script=Arabic}|\p{Script=Devanagari}/u;
+const NON_ENGLISH_TEXT_RE =
+  /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}|\p{Script=Cyrillic}|\p{Script=Arabic}|\p{Script=Devanagari}|[\u00c0-\u024f\u1e00-\u1eff\u00a1\u00bf]/u;
 const PSEUDO_WRAPPED_RE = /^\[.*\]$/;
 
 const DIAGNOSTIC_MARKS: readonly RegExp[] = [
@@ -39,6 +38,12 @@ const DIAGNOSTIC_MARKS: readonly RegExp[] = [
   /\bHTTP \d{3}\b/,
   /\bWebSocket\b/,
   /(?:^|[\s"'`(=:])(?:~|\/[^\s/]+)\/[^\s/]/,
+];
+
+const COMMAND_MARKS: readonly RegExp[] = [
+  /^\s*command\s+(?:failed|exited)\b/i,
+  /\bexit(?:ed)?\s+(?:with\s+)?(?:status|code)\s+\d+\b/i,
+  /(?:^|[\s:("'`;|&])(?:git|pnpm|npm|yarn|bun|npx|cargo|make|docker|kubectl|ssh|curl|python3?|node|bash|zsh|sh|ren-daemon)\s+[a-z][a-z0-9_-]*(?:\s+\S+)*/i,
 ];
 
 type KnownDaemonErrorCode =
@@ -157,8 +162,12 @@ function matchLegacyPattern(text: string): LegacyPatternKey | null {
   return null;
 }
 
+function isCommandText(text: string): boolean {
+  return COMMAND_MARKS.some((mark) => mark.test(text));
+}
+
 function looksLocalized(text: string): boolean {
-  return NON_ENGLISH_SCRIPT_RE.test(text) || PSEUDO_WRAPPED_RE.test(text);
+  return NON_ENGLISH_TEXT_RE.test(text) || PSEUDO_WRAPPED_RE.test(text);
 }
 
 export function classifyError(err: unknown, options: ClassifyErrorOptions = {}): ClassifiedError {
@@ -197,7 +206,7 @@ export function classifyError(err: unknown, options: ClassifyErrorOptions = {}):
 
   const text = extractRawText(err, stripRequestFailed);
   if (!text) return { kind: "empty" };
-  if (isDiagnosticText(text)) return { kind: "diagnostic", text };
+  if (isDiagnosticText(text) || isCommandText(text)) return { kind: "diagnostic", text };
 
   const legacyKey = matchLegacyPattern(text);
   if (legacyKey) return { kind: "legacy_pattern", key: legacyKey, rawMessage: text };
@@ -295,8 +304,11 @@ function presentVoiceLiveError(
         : rawMessage || translator.t("errors.common.generic");
     }
     case "voice.session_ended_code": {
-      const closeCode = typeof params?.closeCode === "number" ? params.closeCode : null;
-      return closeCode !== null
+      const closeCode =
+        typeof params?.closeCode === "number" || typeof params?.closeCode === "string"
+          ? String(params.closeCode)
+          : "";
+      return closeCode
         ? translator.t("errors.voiceLive.sessionEndedCode", { closeCode })
         : rawMessage || translator.t("errors.common.generic");
     }
@@ -398,24 +410,4 @@ export function errorText(err: unknown, options: ErrorTextOptions = {}): string 
       : {},
   );
   return presentClassifiedError(classified, options);
-}
-
-export function readEdgeResponseError(
-  body: unknown,
-  headerCode: string | null | undefined,
-  fallbackText?: string,
-): { code: EdgeErrorCode; params?: EdgeErrorParams; error?: string } | null {
-  const rec = isRecord(body) ? body : null;
-  const code = parseEdgeErrorCode(rec?.code) ?? parseEdgeErrorCode(headerCode);
-  if (!code) return null;
-  const params = rec ? parseEdgeErrorParams(rec.params) : undefined;
-  const error =
-    (typeof rec?.error === "string" && rec.error.trim()) ||
-    (typeof fallbackText === "string" && fallbackText.trim()) ||
-    undefined;
-  return {
-    code,
-    ...(params ? { params } : {}),
-    ...(error ? { error } : {}),
-  };
 }

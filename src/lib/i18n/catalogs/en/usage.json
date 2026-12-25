@@ -99,7 +99,7 @@
     "description": "Usage fetch error when an upstream endpoint rejects access",
     "placeholders": {
       "status": {
-        "type": "number",
+        "type": "string",
         "description": "HTTP status code"
       }
     }

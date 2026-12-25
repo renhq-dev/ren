@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { i18n, setLocale } from "./i18n/runtime";
 import { asHostId } from "./daemon/hostRef";
 import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./media/filePreview";
 import {
@@ -233,6 +234,21 @@ describe("openLocalPath", () => {
     await expect(
       openLocalPath({ path: "/etc/passwd", origin: LOCAL_FILE_ORIGIN }, false),
     ).rejects.toThrow("Forbidden");
+
+    await setLocale("en-XA");
+    try {
+      fetch.mockResolvedValueOnce(
+        new Response("This file can launch a program. Use Reveal in Finder instead.", {
+          status: 403,
+          headers: { "X-Ren-Error-Code": "edge.open_local.launchable_file" },
+        }),
+      );
+      await expect(
+        openLocalPath({ path: "/Users/me/run.sh", origin: LOCAL_FILE_ORIGIN }, false),
+      ).rejects.toThrow(i18n().t("errors.edge.openLocalLaunchable"));
+    } finally {
+      await setLocale("en");
+    }
   });
 
   it("rejects raw strings, remote origins, unresolved origins, and unnarrowed FileOrigin at compile time", () => {

@@ -315,6 +315,7 @@
       "lib/voice": [
         "lib/composer",
         "lib/daemon",
+        "lib/i18n",
         "lib/platform"
       ]
     },

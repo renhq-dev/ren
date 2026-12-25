@@ -1,4 +1,5 @@
 import { batch, createRoot, createSignal, type Accessor } from "solid-js";
+import { errorText } from "../errorText";
 import { callEdgeRoute, type EdgeCallResult, type EdgeFetcher } from "./edgeClient";
 import { pt } from "./platformText";
 import {
@@ -31,6 +32,13 @@ function unwrapRemoteAccessResult<T>(result: EdgeCallResult<T>): T | string {
   if (result.kind === "network") return pt("platform.remoteAccess.unreachable");
   if (result.kind === "http") {
     if (result.status === 404 || result.status === 405) return pt("platform.remoteAccess.outdated");
+    if (result.errorCode) {
+      return errorText({
+        code: result.errorCode,
+        ...(result.errorParams ? { params: result.errorParams } : {}),
+        error: result.errorMessage ?? result.text.trim(),
+      });
+    }
     return (
       result.errorMessage ??
       pt("platform.remoteAccess.httpStatus", { status: String(result.status) })

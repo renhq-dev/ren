@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { i18n, setLocale } from "../i18n/runtime";
 import {
   createDictation,
   createDictationAnchor,
@@ -187,6 +188,25 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
       rl.daemon.startDictationStream.mock.calls.length,
       rl.onError.mock.calls[0]?.[0],
     ]).toEqual([0, "rate limit"]);
+
+    await setLocale("en-XA");
+    try {
+      const localizedRl = setup();
+      await localizedRl.begin();
+      must(localizedRl.sockets[0]).serve({ type: "ready" });
+      must(localizedRl.sockets[0]).serve({
+        type: "error",
+        message: "Gemini rate limit reached. Try again shortly",
+        code: "rate-limit",
+        reason: "voice.gemini_rate_limit",
+      });
+      expect(localizedRl.daemon.startDictationStream.mock.calls.length).toBe(0);
+      expect(localizedRl.onError.mock.calls[0]?.[0]).toBe(
+        i18n().t("errors.voiceLive.geminiRateLimit"),
+      );
+    } finally {
+      await setLocale("en");
+    }
   });
 
   it("builds WS URL from page scheme and settles pending open/finish on cancel/release", async () => {

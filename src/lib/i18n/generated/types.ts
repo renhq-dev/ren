@@ -49,7 +49,7 @@ export interface PlainMessageArgs {
   "errors.voiceLive.geminiUnreachable": never;
   "errors.voiceLive.modelCannotStream": { readonly fallbackModel: string; readonly model: string };
   "errors.voiceLive.modelCannotStreamDefault": { readonly model: string };
-  "errors.voiceLive.sessionEndedCode": { readonly closeCode: number };
+  "errors.voiceLive.sessionEndedCode": { readonly closeCode: string };
   "errors.voiceLive.sessionEndedDetail": { readonly detail: string };
   "errors.voiceLive.settingsReadFailed": never;
   "format.dateTime.short": { readonly date: string; readonly time: string };
@@ -334,7 +334,7 @@ export interface PlainMessageArgs {
   "usage.duration.lessThanMinute": never;
   "usage.pace.limitReached": never;
   "usage.pace.runsOutIn": { readonly duration: string };
-  "usage.problem.accessRejected": { readonly status: number };
+  "usage.problem.accessRejected": { readonly status: string };
   "usage.problem.sessionExpired": never;
   "usage.reset.atTime": { readonly time: string };
   "usage.reset.compactWeekdayTime": { readonly time: string; readonly weekday: string };

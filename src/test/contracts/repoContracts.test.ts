@@ -140,7 +140,7 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   ],
   "lib/usage": ["lib/daemon", "lib/harnesses", "lib/i18n", "lib/platform", "lib/timeline"],
   "lib/visuals": ["lib/daemon", "lib/platform", "lib/timeline"],
-  "lib/voice": ["lib/composer", "lib/daemon", "lib/platform"],
+  "lib/voice": ["lib/composer", "lib/daemon", "lib/i18n", "lib/platform"],
 };
 
 const FS_SCAN_ALLOWLIST = new Set([

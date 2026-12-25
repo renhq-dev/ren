@@ -1,8 +1,13 @@
 import { isRecord } from "../records";
 import {
   buildEdgeRouteUrl,
+  EDGE_ERROR_CODE_HEADER,
   EDGE_ROUTES,
   localVisualUrl,
+  parseEdgeErrorCode,
+  parseEdgeErrorParams,
+  type EdgeErrorCode,
+  type EdgeErrorParams,
   type EdgeJsonRouteKey,
   type EdgeJsonRouteMap,
 } from "./edgeContract";
@@ -57,6 +62,8 @@ export type EdgeCallResult<T> =
       kind: "http";
       status: number;
       errorMessage: string | null;
+      errorCode?: EdgeErrorCode;
+      errorParams?: EdgeErrorParams;
       text: string;
       body: unknown;
     }
@@ -128,11 +135,17 @@ export async function callEdgeRoute<K extends EdgeJsonRouteKey>(
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     const body = tryParseJson(text);
+    const rec = isRecord(body) ? body : null;
+    const headerCode = res.headers.get(EDGE_ERROR_CODE_HEADER);
+    const errorCode = parseEdgeErrorCode(rec?.code) ?? parseEdgeErrorCode(headerCode);
+    const errorParams = rec ? parseEdgeErrorParams(rec.params) : undefined;
     return {
       ok: false,
       kind: "http",
       status: res.status,
       errorMessage: extractErrorMessage(body),
+      ...(errorCode ? { errorCode } : {}),
+      ...(errorParams ? { errorParams } : {}),
       text,
       body,
     };

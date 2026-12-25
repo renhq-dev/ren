@@ -155,10 +155,10 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
     submitted() || (field === "expression" && expressionTouched()) ? errors()[field] : undefined;
   const preset = (): CadencePreset =>
     customCadence() ? "custom" : detectCadencePreset(draft().expression);
-  const interval = schedule?.cadence.type === "every" ? describeCadence(schedule.cadence) : null;
+  const intervalCadence = schedule?.cadence.type === "every" ? schedule.cadence : null;
   const preview = createMemo(() =>
-    interval && !draft().expression.trim()
-      ? interval
+    intervalCadence && !draft().expression.trim()
+      ? describeCadence(intervalCadence)
       : describeCronPreview(draft().expression, draft().timeZone, { timeZone: props.timeZone }),
   );
 

@@ -1,3 +1,4 @@
+import { errorText } from "./errorText";
 import { callEdgeRoute } from "./platform/edgeClient";
 import { localVideoUrl } from "./platform/edgeContract";
 import { isStandaloneDisplay } from "./platform/media";
@@ -215,7 +216,14 @@ export async function openLocalPath(
   if (res.ok) return;
   if (res.kind === "network") throw res.error;
   if (res.kind === "http") {
-    const message = res.errorMessage ?? res.text.trim();
+    const raw = res.errorMessage ?? res.text.trim();
+    const message = res.errorCode
+      ? errorText({
+          code: res.errorCode,
+          ...(res.errorParams ? { params: res.errorParams } : {}),
+          error: raw,
+        })
+      : raw;
     throw new Error(message || `Couldn't open (${res.status}).`);
   }
 }

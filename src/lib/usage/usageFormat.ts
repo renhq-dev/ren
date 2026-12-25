@@ -437,7 +437,7 @@ export function formatUsageBalance(
 export function formatUsageProblem(problem: UsageProblem, translator: Translator = i18n()): string {
   if (problem.kind === "no_quota") return problem.detail;
   if (problem.kind === "expired") return translator.t("usage.problem.sessionExpired");
-  return translator.t("usage.problem.accessRejected", { status: problem.status });
+  return translator.t("usage.problem.accessRejected", { status: String(problem.status) });
 }
 
 export function formatUsageUnresolvedSubtitle(unresolved: UsageUnresolved): string {

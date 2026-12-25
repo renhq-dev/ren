@@ -17,6 +17,7 @@ import {
 import type { RenDaemonClient } from "../daemon/daemon";
 import { findSkillTokens, type SkillEntry } from "../composer/skills";
 import { errorText } from "../errorText";
+import type { EdgeErrorParams, VoiceLiveErrorReason } from "../platform/edgeContract";
 import type { GeminiFailureCode } from "./voiceConfig";
 
 export const DICTATION_FORMAT = `audio/pcm;rate=${DICTATION_SAMPLE_RATE};bits=16`;
@@ -76,10 +77,21 @@ type DictationEngineKind = "host" | "live";
 
 export class DictationFailure extends Error {
   readonly code: GeminiFailureCode | undefined;
+  readonly reason: VoiceLiveErrorReason | undefined;
+  readonly params: EdgeErrorParams | undefined;
 
-  constructor(message: string, code?: GeminiFailureCode) {
+  constructor(
+    message: string,
+    code?: GeminiFailureCode,
+    detail?: {
+      readonly reason?: VoiceLiveErrorReason | undefined;
+      readonly params?: EdgeErrorParams | undefined;
+    },
+  ) {
     super(message);
     this.code = code;
+    this.reason = detail?.reason;
+    this.params = detail?.params;
   }
 }
 

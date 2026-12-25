@@ -68,7 +68,7 @@
     "description": "Error when the Gemini live WebSocket closes with a numeric close code",
     "placeholders": {
       "closeCode": {
-        "type": "number",
+        "type": "string",
         "description": "WebSocket close code"
       }
     }

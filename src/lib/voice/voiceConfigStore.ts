@@ -1,5 +1,6 @@
 import { batch, createRoot, createSignal, type Accessor } from "solid-js";
-import { callEdgeRoute, type EdgeFetcher } from "../platform/edgeClient";
+import { errorText } from "../errorText";
+import { callEdgeRoute, type EdgeCallResult, type EdgeFetcher } from "../platform/edgeClient";
 import { onWake, type WakeSource } from "../platform/wake";
 import { readRecord } from "../records";
 import {
@@ -42,6 +43,19 @@ interface VoiceConfigStoreOptions {
   onWake?: WakeSource;
 }
 
+function formatVoiceHttpError<T>(
+  response: Extract<EdgeCallResult<T>, { ok: false; kind: "http" }>,
+): string | null {
+  if (response.errorCode) {
+    return errorText({
+      code: response.errorCode,
+      ...(response.errorParams ? { params: response.errorParams } : {}),
+      error: response.errorMessage ?? response.text.trim(),
+    });
+  }
+  return response.errorMessage;
+}
+
 export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): VoiceConfigStore {
   const fetcher = options.fetch;
   const [config, setConfig] = createSignal<VoiceConfigView>(DEFAULT_VOICE_CONFIG_VIEW);
@@ -74,7 +88,7 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
         : response.kind === "network"
           ? "Couldn't reach ren."
           : response.kind === "http"
-            ? (response.errorMessage ?? `The host answered ${response.status}.`)
+            ? (formatVoiceHttpError(response) ?? `The host answered ${response.status}.`)
             : "The host sent settings ren can't read.";
       if (seq !== loadSeq) return;
       if (typeof result === "string") {
@@ -105,7 +119,7 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
     if (response.kind === "network") throw response.error;
     if (response.kind === "http") {
       throw new Error(
-        response.errorMessage ?? `Couldn't save voice settings (${response.status}).`,
+        formatVoiceHttpError(response) ?? `Couldn't save voice settings (${response.status}).`,
       );
     }
     throw new Error("Couldn't read the saved voice settings.");
@@ -129,7 +143,7 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
     if (response.kind === "http") {
       return {
         ok: false,
-        error: response.errorMessage ?? `The test failed (${response.status}).`,
+        error: formatVoiceHttpError(response) ?? `The test failed (${response.status}).`,
       };
     }
     return { ok: false, error: "The test failed." };

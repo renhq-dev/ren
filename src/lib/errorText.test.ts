@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { daemonErrorText } from "./daemon/daemonRpc";
-import {
-  classifyError,
-  errorText,
-  isDiagnosticText,
-  presentClassifiedError,
-  readEdgeResponseError,
-} from "./errorText";
+import { classifyError, errorText, isDiagnosticText, presentClassifiedError } from "./errorText";
 import { catalog as enCatalog } from "./i18n/generated/catalogs/en.ts";
 import { catalog as pseudoCatalog } from "./i18n/generated/catalogs/en-XA.ts";
 import { createTranslator } from "./i18n/messages.ts";
@@ -162,18 +156,19 @@ describe("errorText", () => {
       ),
     ).toBe(pseudoTranslator.t("errors.daemon.connectionLost"));
 
+    expect(
+      errorText(
+        { reason: "voice.session_ended_code", params: { closeCode: 1011 }, message: "raw" },
+        { translator: enTranslator },
+      ),
+    ).toBe("Gemini ended the session (1011)");
+
     expect(errorText({ code: "FUTURE_UNKNOWN_CODE", message: "Custom daemon failure" })).toBe(
       "Custom daemon failure",
     );
     expect(errorText({ code: "FUTURE_UNKNOWN_CODE" }, { translator: pseudoTranslator })).toBe(
       pseudoTranslator.t("errors.common.generic"),
     );
-
-    expect(readEdgeResponseError(null, "edge.open_local.launchable_file", "Launchable")).toEqual({
-      code: "edge.open_local.launchable_file",
-      error: "Launchable",
-    });
-    expect(readEdgeResponseError({ code: "unknown.code" }, "also.unknown")).toBeNull();
   });
 
   it("strips Request failed prefix before classification and never rewrites localized text or code spans", () => {
@@ -184,6 +179,12 @@ describe("errorText", () => {
     expect(errorText("スレッドの agent が見つかりません")).toBe(
       "スレッドの agent が見つかりません",
     );
+    expect(errorText("L’agent est déjà connecté.")).toBe("L’agent est déjà connecté.");
+    expect(errorText("L'agent est pret.")).toBe("L'agent est pret.");
+    expect(errorText("Command failed: git switch workspace")).toBe(
+      "Command failed: git switch workspace",
+    );
+    expect(errorText("git switch workspace failed")).toBe("git switch workspace failed");
     expect(errorText("[Agent not found]")).toBe("[Agent not found]");
     expect(errorText({ message: "An agent label", localized: true })).toBe("An agent label");
     expect(errorText("Run `agent start` in an agent")).toBe("Run `agent start` in a thread");

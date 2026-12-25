@@ -13,7 +13,7 @@ function getActiveFormatLocale(): string {
   return readActiveFormatLocale?.() ?? DEFAULT_FORMAT_LOCALE;
 }
 
-function cacheKey(locale: string, options: Intl.DateTimeFormatOptions): string {
+function cacheKey(locale: string | readonly string[], options: Intl.DateTimeFormatOptions): string {
   const entries = Object.entries(options)
     .filter(([, value]) => value !== undefined)
     .sort(([a], [b]) => a.localeCompare(b));
@@ -21,7 +21,7 @@ function cacheKey(locale: string, options: Intl.DateTimeFormatOptions): string {
 }
 
 function getCachedDateTimeFormat(
-  locale: string,
+  locale: string | readonly string[],
   options: Intl.DateTimeFormatOptions,
 ): Intl.DateTimeFormat {
   const key = cacheKey(locale, options);
@@ -35,19 +35,26 @@ function getCachedDateTimeFormat(
     const oldest = formats.keys().next();
     if (!oldest.done) formats.delete(oldest.value);
   }
-  const format = new Intl.DateTimeFormat(locale, options);
+  const format = new Intl.DateTimeFormat(
+    typeof locale === "string" ? locale : [...locale],
+    options,
+  );
   formats.set(key, format);
   return format;
 }
 
-function resolveLocaleInput(locale: string | readonly string[] | undefined): string {
+function resolveLocaleInput(
+  locale: string | readonly string[] | undefined,
+): string | readonly string[] {
   if (typeof locale === "string") {
     return locale.length > 0 ? locale : getActiveFormatLocale();
   }
   if (locale !== undefined) {
+    const valid: string[] = [];
     for (const entry of locale) {
-      if (entry.length > 0) return entry;
+      if (entry.length > 0) valid.push(entry);
     }
+    if (valid.length > 0) return valid;
   }
   return getActiveFormatLocale();
 }
