@@ -211,4 +211,84 @@ if (signal) process.exit(signal === "SIGINT" ? 130 : 143);
       expect(alive).toBe(false);
     }
   });
+
+  it("terminates post-build git fetch and removes the temporary build dir on SIGINT", async () => {
+    const fetchPidFile = path.join(tmpRoot, "git-fetch.pid");
+    const fetchMarker = path.join(tmpRoot, "first-fetch-done");
+    const buildDirFile = path.join(tmpRoot, "build-dir");
+    await fsp.writeFile(
+      path.join(stubDir, "git"),
+      `#!/bin/sh
+if [ "$1" = "fetch" ]; then
+  if [ -f "${fetchMarker}" ]; then
+    echo $$ > "${fetchPidFile}"
+    exec sleep 30
+  fi
+  touch "${fetchMarker}"
+  exit 0
+fi
+if [ "$1" = "status" ]; then exit 0; fi
+if [ "$1" = "rev-parse" ]; then echo "deadbeef"; exit 0; fi
+exit 0
+`,
+      { mode: 0o755 },
+    );
+
+    const runner = path.join(tmpRoot, "run-post-build-interrupt.ts");
+    const deployModule = path.join(repo, "scripts/deploy.ts");
+    await fsp.writeFile(
+      runner,
+      `import fs from "node:fs";
+import { runDeploy } from ${JSON.stringify(deployModule)};
+const { signal } = await runDeploy({
+  cwd: ${JSON.stringify(repo)},
+  createTaskMap: (buildDir) => {
+    fs.writeFileSync(${JSON.stringify(buildDirFile)}, buildDir);
+    return {
+      "build:daemon": [[process.execPath, ["-e", ""]]],
+      "tsc:app": [[process.execPath, ["-e", ""]]],
+      "vite:build": [[process.execPath, ["-e", ""]]],
+    };
+  },
+});
+if (signal) process.exit(signal === "SIGINT" ? 130 : 143);
+`,
+    );
+
+    const child = spawn(process.execPath, [runner], {
+      cwd: repo,
+      env: testEnv(),
+      stdio: "ignore",
+    });
+
+    const waitPid = async (file: string) => {
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        const raw = (await fsp.readFile(file, "utf8").catch(() => "")).trim();
+        if (raw) return Number(raw);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return 0;
+    };
+
+    const fetchPid = await waitPid(fetchPidFile);
+    expect(fetchPid).toBeGreaterThan(0);
+    const buildDir = (await fsp.readFile(buildDirFile, "utf8")).trim();
+    const workDir = path.dirname(buildDir);
+
+    child.kill("SIGINT");
+    const exitCode = await new Promise<number | null>((resolve) =>
+      child.once("exit", (code) => resolve(code)),
+    );
+    expect(exitCode).toBe(130);
+
+    let alive = true;
+    try {
+      process.kill(fetchPid, 0);
+    } catch {
+      alive = false;
+    }
+    expect(alive).toBe(false);
+    await expect(fsp.stat(workDir)).rejects.toThrow(/ENOENT/);
+  });
 });

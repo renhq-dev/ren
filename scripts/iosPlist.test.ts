@@ -22,9 +22,16 @@ const unescapeXml = (value: string) =>
     .replaceAll("&amp;", "&");
 
 function parsePlistXml(xml: string): Record<string, PlistValue> {
-  const tokens = [...xml.matchAll(/<(\/?)(dict|array|key|string|true|false)\s*(\/?)>([^<]*)/g)].map(
-    (m) => ({ close: m[1] === "/", tag: m[2] ?? "", selfClose: m[3] === "/", text: m[4] ?? "" }),
-  );
+  const stripped = xml.replace(/<!--[\s\S]*?-->/g, "");
+  if (stripped.includes("<!--")) throw new Error("Unterminated XML comment");
+  const tokens = [
+    ...stripped.matchAll(/<(\/?)(dict|array|key|string|true|false)\s*(\/?)>([^<]*)/g),
+  ].map((m) => ({
+    close: m[1] === "/",
+    tag: m[2] ?? "",
+    selfClose: m[3] === "/",
+    text: m[4] ?? "",
+  }));
   let cursor = 0;
 
   const readValue = (): PlistValue => {
@@ -171,5 +178,15 @@ describe("iOS Info.plist contract", () => {
         NSAllowsLocalNetworking: true,
       });
     }
+  });
+
+  it("ignores XML comments in plists and rejects unclosed comments", () => {
+    const parsed = parsePlistXml(
+      `<plist><dict><!-- <key>NSCameraUsageDescription</key><string>ignored</string> --><key>ITSAppUsesNonExemptEncryption</key><false/></dict></plist>`,
+    );
+    expect(parsed).toEqual({ ITSAppUsesNonExemptEncryption: false });
+    expect(() => parsePlistXml("<plist><dict><!-- unclosed</dict></plist>")).toThrow(
+      /Unterminated XML comment/,
+    );
   });
 });

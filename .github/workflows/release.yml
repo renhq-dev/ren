@@ -62,6 +62,7 @@ jobs:
           workspaces: src-tauri -> target
           save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
       - run: pnpm run build:daemon
+      - run: pnpm vitest run server/service.test.ts
       - name: Extract release notes
         id: release-notes
         if: env.PUBLISH == 'true'
