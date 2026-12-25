@@ -3,6 +3,28 @@ use std::time::{Duration, Instant};
 pub const COALESCE_DELAY: Duration = Duration::from_millis(400);
 pub const MAX_COALESCE_DELAY: Duration = Duration::from_millis(1_500);
 
+const AF_INET: u8 = 2;
+const AF_INET6: u8 = 30;
+const SOCKADDR_IN_ADDR_END: usize = 8;
+const SOCKADDR_IN6_LEN: usize = 28;
+
+pub fn sockaddr_fingerprint(raw: &[u8]) -> Option<Vec<u8>> {
+    if raw.len() < 2 {
+        return None;
+    }
+    match raw[1] {
+        AF_INET if raw.len() >= SOCKADDR_IN_ADDR_END => Some(raw[1..SOCKADDR_IN_ADDR_END].to_vec()),
+        AF_INET6 if raw.len() >= SOCKADDR_IN6_LEN => {
+            let mut out = Vec::with_capacity(23);
+            out.push(AF_INET6);
+            out.extend_from_slice(&raw[2..4]);
+            out.extend_from_slice(&raw[8..28]);
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PathStatus {
     Invalid,
@@ -151,12 +173,11 @@ mod ios {
     use block2::{DynBlock, RcBlock, StackBlock};
     use dispatch2::{DispatchQueue, DispatchQueueAttr, DispatchRetained, DispatchTime};
     use objc2::runtime::Bool;
-    use tauri::AppHandle;
 
     use super::{
-        InterfaceKind, InterfaceSnapshot, NetworkMonitorState, PathFlags, PathSnapshot, PathStatus,
+        AF_INET, AF_INET6, InterfaceKind, InterfaceSnapshot, NetworkMonitorState, PathFlags,
+        PathSnapshot, PathStatus, SOCKADDR_IN_ADDR_END, SOCKADDR_IN6_LEN, sockaddr_fingerprint,
     };
-    use crate::navigation::NativeWakeReason;
 
     #[repr(C)]
     struct NwPathMonitor {
@@ -240,12 +261,15 @@ mod ios {
         if addr.is_null() {
             return None;
         }
-        let len = unsafe { *addr };
-        if !(2..=128).contains(&len) {
-            return None;
-        }
-        let slice = unsafe { std::slice::from_raw_parts(addr, usize::from(len)) };
-        Some(slice.to_vec())
+        let header = unsafe { std::slice::from_raw_parts(addr, 2) };
+        let len = usize::from(header[0]);
+        let required = match header[1] {
+            AF_INET if len >= SOCKADDR_IN_ADDR_END => SOCKADDR_IN_ADDR_END,
+            AF_INET6 if len >= SOCKADDR_IN6_LEN => SOCKADDR_IN6_LEN,
+            _ => return None,
+        };
+        let slice = unsafe { std::slice::from_raw_parts(addr, required) };
+        sockaddr_fingerprint(slice)
     }
 
     fn snapshot_path(path: *mut NwPath) -> PathSnapshot {
@@ -295,10 +319,11 @@ mod ios {
         .normalized()
     }
 
-    pub fn observe(app: AppHandle) -> Option<NetworkMonitor> {
+    pub fn observe(on_wake: impl Fn() + Send + Sync + 'static) -> Option<NetworkMonitor> {
         let monitor = NonNull::new(unsafe { nw_path_monitor_create() })?;
         let queue = DispatchQueue::new("dev.renhq.ren.network-monitor", DispatchQueueAttr::SERIAL);
         let shared = Arc::new(Mutex::new(MonitorRuntime::default()));
+        let on_wake: Arc<dyn Fn() + Send + Sync> = Arc::new(on_wake);
 
         let handler_shared = shared.clone();
         let handler_queue = queue.clone();
@@ -322,14 +347,14 @@ mod ios {
                 return;
             };
             let wake_shared = handler_shared.clone();
-            let wake_app = app.clone();
+            let wake_cb = on_wake.clone();
             let _ = handler_queue.after(when, move || {
                 let should_fire = {
                     let mut runtime = crate::lock_unpoisoned(&wake_shared);
                     !runtime.cancelled && runtime.state.take_ready(scheduled.generation)
                 };
                 if should_fire {
-                    crate::native::notify_native_wake(&wake_app, NativeWakeReason::Network);
+                    wake_cb();
                 }
             });
         });
@@ -538,5 +563,37 @@ mod tests {
         assert_eq!(InterfaceKind::from_raw(3), InterfaceKind::Wired);
         assert_eq!(InterfaceKind::from_raw(4), InterfaceKind::Loopback);
         assert_eq!(InterfaceKind::from_raw(99), InterfaceKind::Other);
+    }
+
+    #[test]
+    fn sockaddr_fingerprint_reads_only_initialized_ipv4_and_ipv6_fields() {
+        let mut ipv4_a = [0u8; 16];
+        ipv4_a[0] = 16;
+        ipv4_a[1] = AF_INET;
+        ipv4_a[4..8].copy_from_slice(&[192, 168, 1, 1]);
+        let mut ipv4_b = ipv4_a;
+        ipv4_b[8..16].copy_from_slice(&[0xaa; 8]);
+        assert_eq!(sockaddr_fingerprint(&ipv4_a), sockaddr_fingerprint(&ipv4_b));
+        assert_eq!(
+            sockaddr_fingerprint(&ipv4_a),
+            Some(vec![AF_INET, 0, 0, 192, 168, 1, 1])
+        );
+
+        let mut ipv6 = [0u8; 28];
+        ipv6[0] = 28;
+        ipv6[1] = AF_INET6;
+        ipv6[4..8].copy_from_slice(&[0x11, 0x22, 0x33, 0x44]);
+        ipv6[8..24].copy_from_slice(&[0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+        ipv6[24..28].copy_from_slice(&[5, 0, 0, 0]);
+        let mut ipv6_diff_flow = ipv6;
+        ipv6_diff_flow[4..8].copy_from_slice(&[0, 0, 0, 0]);
+        assert_eq!(
+            sockaddr_fingerprint(&ipv6),
+            sockaddr_fingerprint(&ipv6_diff_flow)
+        );
+        assert_eq!(sockaddr_fingerprint(&ipv6).unwrap().len(), 23);
+
+        assert_eq!(sockaddr_fingerprint(&[16, AF_INET, 0, 0]), None);
+        assert_eq!(sockaddr_fingerprint(&[16, 1, 0, 0, 0, 0, 0, 0]), None);
     }
 }

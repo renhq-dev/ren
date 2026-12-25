@@ -95,6 +95,44 @@ impl ForegroundWakeGate {
     }
 }
 
+#[derive(Default)]
+struct PageTrack {
+    committed: Option<Url>,
+    loading: Option<Url>,
+}
+
+#[derive(Default)]
+pub(crate) struct CommittedPage(Mutex<PageTrack>);
+
+impl CommittedPage {
+    pub(crate) fn set_loading(&self, url: Url) {
+        lock_unpoisoned(&self.0).loading = Some(url);
+    }
+
+    pub(crate) fn set_committed(&self, url: Url) {
+        let mut track = lock_unpoisoned(&self.0);
+        track.committed = Some(url);
+        track.loading = None;
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "ios", test))]
+    pub(crate) fn clear(&self) {
+        let mut track = lock_unpoisoned(&self.0);
+        track.committed = None;
+        track.loading = None;
+    }
+
+    pub(crate) fn committed(&self) -> Option<Url> {
+        lock_unpoisoned(&self.0).committed.clone()
+    }
+
+    #[cfg(any(target_os = "ios", test))]
+    pub(crate) fn snapshot(&self) -> (Option<Url>, Option<Url>) {
+        let track = lock_unpoisoned(&self.0);
+        (track.committed.clone(), track.loading.clone())
+    }
+}
+
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
 const TERMINATE_COOLDOWN: Duration = Duration::from_secs(5);
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
@@ -104,25 +142,47 @@ const TERMINATE_BURST_LIMIT: usize = 3;
 
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
 #[derive(Default)]
+struct TerminateRecoveryInner {
+    recent: Vec<Instant>,
+    pending: bool,
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+#[derive(Default)]
 struct TerminateRecoveryGuard {
-    recent: Mutex<Vec<Instant>>,
+    inner: Mutex<TerminateRecoveryInner>,
 }
 
 #[cfg(any(target_os = "macos", target_os = "ios", test))]
 impl TerminateRecoveryGuard {
+    fn mark_pending(&self) {
+        lock_unpoisoned(&self.inner).pending = true;
+    }
+
+    fn clear_pending(&self) {
+        lock_unpoisoned(&self.inner).pending = false;
+    }
+
+    fn has_pending(&self) -> bool {
+        lock_unpoisoned(&self.inner).pending
+    }
+
     fn allow_at(&self, now: Instant) -> bool {
-        let mut recent = lock_unpoisoned(&self.recent);
-        recent.retain(|ts| now.saturating_duration_since(*ts) < TERMINATE_BURST_WINDOW);
-        if recent
+        let mut inner = lock_unpoisoned(&self.inner);
+        inner
+            .recent
+            .retain(|ts| now.saturating_duration_since(*ts) < TERMINATE_BURST_WINDOW);
+        if inner
+            .recent
             .last()
             .is_some_and(|last| now.saturating_duration_since(*last) < TERMINATE_COOLDOWN)
         {
             return false;
         }
-        if recent.len() >= TERMINATE_BURST_LIMIT {
+        if inner.recent.len() >= TERMINATE_BURST_LIMIT {
             return false;
         }
-        recent.push(now);
+        inner.recent.push(now);
         true
     }
 }
@@ -144,7 +204,7 @@ fn terminate_recovery_action(
 ) -> TerminateAction {
     match page {
         Some(url) if native::caller_allowed(url, pinned, home, dev) => TerminateAction::Reload,
-        Some(url) if navigation::same_origin(url, home) => TerminateAction::Reload,
+        Some(url) if navigation::same_origin(url, home) => TerminateAction::Navigate(url.clone()),
         None => pinned.map_or_else(
             || TerminateAction::Navigate(home.clone()),
             |server| TerminateAction::Navigate(server.clone()),
@@ -157,30 +217,49 @@ fn terminate_recovery_action(
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-fn recover_terminated_webview(webview: &tauri::Webview) {
+#[cfg(any(target_os = "macos", target_os = "ios", test))]
+fn recover_terminated_webview_at<R: Runtime>(webview: &tauri::Webview<R>, now: Instant) -> bool {
     let page = webview.url().ok();
     let pinned = lock_unpoisoned(&webview.state::<ServerPin>().0).clone();
     let home = home_url(webview.config());
     let action = terminate_recovery_action(page.as_ref(), pinned.as_ref(), &home, tauri::is_dev());
+    let guard = webview.state::<TerminateRecoveryGuard>();
     if matches!(action, TerminateAction::Ignore) {
-        return;
+        guard.clear_pending();
+        return false;
     }
-    if !webview
-        .state::<TerminateRecoveryGuard>()
-        .allow_at(Instant::now())
-    {
-        return;
+    if !guard.allow_at(now) {
+        return false;
     }
     match action {
-        TerminateAction::Reload => {
-            let _ = webview.reload();
-        }
-        TerminateAction::Navigate(target) => {
-            let _ = webview.navigate(target);
-        }
-        TerminateAction::Ignore => {}
+        TerminateAction::Reload => webview.reload().is_ok(),
+        TerminateAction::Navigate(target) => webview.navigate(target).is_ok(),
+        TerminateAction::Ignore => false,
     }
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn recover_terminated_webview(webview: &tauri::Webview) -> bool {
+    recover_terminated_webview_at(webview, Instant::now())
+}
+
+#[cfg(any(target_os = "ios", test))]
+fn dispatch_ios_wake_at<R: Runtime>(
+    app: &AppHandle<R>,
+    reason: navigation::NativeWakeReason,
+    now: Instant,
+) -> bool {
+    if app.state::<TerminateRecoveryGuard>().has_pending() {
+        return app
+            .get_webview_window("main")
+            .is_some_and(|window| recover_terminated_webview_at(window.as_ref(), now));
+    }
+    native::notify_native_wake(app, reason)
+}
+
+#[cfg(target_os = "ios")]
+fn dispatch_ios_wake(app: &AppHandle, reason: navigation::NativeWakeReason) -> bool {
+    dispatch_ios_wake_at(app, reason, Instant::now())
 }
 
 fn home_url(config: &tauri::Config) -> Url {
@@ -255,6 +334,37 @@ fn main_window_config(window: WindowConfig) -> WindowConfig {
     }
 }
 
+fn handle_page_load(
+    handle: &AppHandle,
+    window: &tauri::WebviewWindow,
+    payload: &tauri::webview::PageLoadPayload<'_>,
+    #[cfg(target_os = "macos")] fullscreen_sync: &FullscreenSync,
+) {
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+    match payload.event() {
+        PageLoadEvent::Started => {
+            handle
+                .state::<CommittedPage>()
+                .set_loading(payload.url().clone());
+        }
+        PageLoadEvent::Finished => {
+            let url = payload.url();
+            handle.state::<CommittedPage>().set_committed(url.clone());
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if url.as_str() != "about:blank" {
+                handle.state::<TerminateRecoveryGuard>().clear_pending();
+            }
+            #[cfg(target_os = "macos")]
+            sync_fullscreen(window, fullscreen_sync, true);
+            #[cfg(target_os = "macos")]
+            sync_window_active(window);
+            #[cfg(target_os = "macos")]
+            vibrancy::sync(window);
+        }
+    }
+}
+
 fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     let config = main_window_config(
         app.config()
@@ -266,7 +376,6 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
             .expect("main window config"),
     );
     let home = home_url(app.config());
-    let page: Arc<Mutex<Option<Url>>> = Arc::new(Mutex::new(None));
     #[cfg(target_os = "macos")]
     let fullscreen_sync = Arc::new(FullscreenSync::new());
     let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?
@@ -276,21 +385,17 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
             native::SHELL_COMMANDS,
         ))
         .on_page_load({
-            let page = page.clone();
+            let handle = app.handle().clone();
             #[cfg(target_os = "macos")]
             let fullscreen_sync = fullscreen_sync.clone();
             move |window, payload| {
-                #[cfg(not(target_os = "macos"))]
-                let _ = &window;
-                if payload.event() == PageLoadEvent::Finished {
-                    *lock_unpoisoned(&page) = Some(payload.url().clone());
+                handle_page_load(
+                    &handle,
+                    &window,
+                    &payload,
                     #[cfg(target_os = "macos")]
-                    sync_fullscreen(&window, &fullscreen_sync, true);
-                    #[cfg(target_os = "macos")]
-                    sync_window_active(&window);
-                    #[cfg(target_os = "macos")]
-                    vibrancy::sync(&window);
-                }
+                    &fullscreen_sync,
+                );
             }
         })
         .on_navigation({
@@ -309,7 +414,8 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
                         false
                     }
                     Navigation::Deny => {
-                        if navigation::blocks_setup(lock_unpoisoned(&page).as_ref(), url, &home) {
+                        let committed = handle.state::<CommittedPage>().committed();
+                        if navigation::blocks_setup(committed.as_ref(), url, &home) {
                             *pinned = None;
                             let _ = handle.emit_to("main", "navigation-blocked", url.as_str());
                         }
@@ -371,10 +477,6 @@ fn attach_window_handlers(
     #[cfg(target_os = "ios")]
     window.with_webview(trackpad::observe)?;
     #[cfg(target_os = "ios")]
-    if let Some(monitor) = network::observe(app.handle().clone()) {
-        app.manage(monitor);
-    }
-    #[cfg(target_os = "ios")]
     window.on_window_event({
         let handle = app.handle().clone();
         let gate = Arc::new(ForegroundWakeGate::default());
@@ -387,10 +489,7 @@ fn attach_window_handlers(
                 let gate = gate.clone();
                 tauri::async_runtime::spawn_blocking(move || {
                     gate.try_wake_at(Instant::now(), || {
-                        native::notify_native_wake(
-                            &handle,
-                            navigation::NativeWakeReason::Foreground,
-                        )
+                        dispatch_ios_wake(&handle, navigation::NativeWakeReason::Foreground)
                     });
                 });
             }
@@ -408,7 +507,15 @@ fn attach_window_handlers(
             tauri::WindowEvent::Focused(active) => {
                 let _ = window.eval(navigation::window_active_script(*active));
                 if *active {
-                    trigger_background_update_check(window.app_handle());
+                    let app = window.app_handle();
+                    if app.state::<TerminateRecoveryGuard>().has_pending()
+                        && let Some(main) = app.get_webview_window("main")
+                    {
+                        tauri::async_runtime::spawn_blocking(move || {
+                            let _ = recover_terminated_webview(main.as_ref());
+                        });
+                    }
+                    trigger_background_update_check(app);
                 }
             }
             _ => {}
@@ -537,6 +644,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(ServerPin::default())
+        .manage(CommittedPage::default())
         .manage(capability::ServerGrants::default())
         .manage(native::NativeUpdateState::default());
     #[cfg(desktop)]
@@ -553,14 +661,16 @@ pub fn run() {
             if webview.label() != "main" {
                 return;
             }
+            webview.state::<CommittedPage>().clear();
+            webview.state::<TerminateRecoveryGuard>().mark_pending();
             let webview = webview.clone();
             tauri::async_runtime::spawn_blocking(move || {
-                recover_terminated_webview(&webview);
+                let _ = recover_terminated_webview(&webview);
             });
         });
     #[cfg(target_os = "macos")]
     let builder = builder.manage(Arc::new(runtime::Runtime::new(runtime::Paths::standard())));
-    builder
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             probe_server,
             local_server,
@@ -579,8 +689,29 @@ pub fn run() {
             check_for_updates(app.handle());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running ren");
+        .build(tauri::generate_context!())
+        .expect("error while building ren");
+    #[cfg(target_os = "ios")]
+    let mut wake_target = Some(Arc::new(app.handle().clone()));
+    #[cfg(target_os = "ios")]
+    if let Some(target) = wake_target.as_ref() {
+        let weak_app = Arc::downgrade(target);
+        if let Some(monitor) = network::observe(move || {
+            if let Some(handle) = weak_app.upgrade() {
+                let _ = dispatch_ios_wake(&handle, navigation::NativeWakeReason::Network);
+            }
+        }) {
+            app.manage(monitor);
+        }
+    }
+    app.run(move |_handle, event| {
+        #[cfg(target_os = "ios")]
+        if matches!(event, tauri::RunEvent::Exit) {
+            let _ = wake_target.take();
+        }
+        #[cfg(not(target_os = "ios"))]
+        let _ = event;
+    });
 }
 
 #[cfg(test)]
@@ -684,6 +815,8 @@ mod tests {
     #[test]
     fn terminate_recovery_enforces_server_pin_and_recovers_blank_or_lost_urls() {
         let home = url("tauri://localhost");
+        let setup_home = url("tauri://localhost/?setup");
+        let dev_home = url("http://127.0.0.1:5174/");
         let server = url("https://mac.tail1234.ts.net:5173");
         let thread = url("https://mac.tail1234.ts.net:5173/?thread=abc");
         let foreign = url("https://evil.example/phish");
@@ -694,8 +827,16 @@ mod tests {
             TerminateAction::Reload
         );
         assert_eq!(
-            terminate_recovery_action(Some(&home), None, &home, false),
+            terminate_recovery_action(Some(&dev_home), None, &dev_home, true),
             TerminateAction::Reload
+        );
+        assert_eq!(
+            terminate_recovery_action(Some(&home), None, &home, false),
+            TerminateAction::Navigate(home.clone())
+        );
+        assert_eq!(
+            terminate_recovery_action(Some(&setup_home), None, &home, false),
+            TerminateAction::Navigate(setup_home)
         );
         assert_eq!(
             terminate_recovery_action(None, Some(&server), &home, false),
@@ -724,15 +865,67 @@ mod tests {
     }
 
     #[test]
-    fn terminate_recovery_guard_rate_limits_and_breaks_crash_loops() {
+    fn terminate_recovery_guard_tracks_pending_state_and_breaks_crash_loops() {
         let guard = TerminateRecoveryGuard::default();
         let t0 = Instant::now();
+        assert!(!guard.has_pending());
+        guard.mark_pending();
+        assert!(guard.has_pending());
         assert!(guard.allow_at(t0));
+        assert!(guard.has_pending());
         assert!(!guard.allow_at(t0 + Duration::from_secs(1)));
         assert!(!guard.allow_at(t0 + TERMINATE_COOLDOWN.saturating_sub(Duration::from_millis(1))));
         assert!(guard.allow_at(t0 + TERMINATE_COOLDOWN));
         assert!(guard.allow_at(t0 + TERMINATE_COOLDOWN * 2));
         assert!(!guard.allow_at(t0 + TERMINATE_COOLDOWN * 3));
         assert!(guard.allow_at(t0 + TERMINATE_BURST_WINDOW));
+        guard.clear_pending();
+        assert!(!guard.has_pending());
+    }
+
+    #[test]
+    fn ios_wake_retries_pending_termination_recovery_after_cooldown_and_resumes_normal_wakes() {
+        use super::{CommittedPage, ServerPin, dispatch_ios_wake_at, navigation::NativeWakeReason};
+        use tauri::test::mock_builder;
+        use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+
+        let app = mock_builder()
+            .manage(ServerPin::default())
+            .manage(CommittedPage::default())
+            .manage(TerminateRecoveryGuard::default())
+            .build(tauri::generate_context!(test = true))
+            .unwrap();
+        let server = url("https://mac.tail1234.ts.net:5173/");
+        *app.state::<ServerPin>().0.lock().unwrap() = Some(server.clone());
+        let main =
+            WebviewWindowBuilder::new(&app, "main", WebviewUrl::External(url("about:blank")))
+                .build()
+                .unwrap();
+
+        let t0 = Instant::now();
+        app.state::<TerminateRecoveryGuard>().mark_pending();
+        assert!(app.state::<TerminateRecoveryGuard>().allow_at(t0));
+
+        assert!(!dispatch_ios_wake_at(
+            app.handle(),
+            NativeWakeReason::Foreground,
+            t0 + Duration::from_secs(1)
+        ));
+        assert_eq!(main.url().unwrap(), url("about:blank"));
+
+        assert!(dispatch_ios_wake_at(
+            app.handle(),
+            NativeWakeReason::Network,
+            t0 + TERMINATE_COOLDOWN
+        ));
+        assert_eq!(main.url().unwrap(), server);
+
+        app.state::<CommittedPage>().set_committed(server);
+        app.state::<TerminateRecoveryGuard>().clear_pending();
+        assert!(dispatch_ios_wake_at(
+            app.handle(),
+            NativeWakeReason::Foreground,
+            t0 + TERMINATE_COOLDOWN + Duration::from_secs(1)
+        ));
     }
 }

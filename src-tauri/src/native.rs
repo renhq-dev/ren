@@ -234,8 +234,30 @@ impl NativeUpdateState {
     }
 }
 
-#[cfg(any(desktop, target_os = "ios", test))]
-fn eval_authorized<R: Runtime>(app: &tauri::AppHandle<R>, script: &str) -> bool {
+#[cfg(any(target_os = "ios", test))]
+pub fn wake_target_origin(
+    live_page: &Url,
+    committed: Option<&Url>,
+    loading: Option<&Url>,
+    pinned: Option<&Url>,
+    home: &Url,
+    dev: bool,
+) -> Option<String> {
+    if !caller_allowed(live_page, pinned, home, dev) {
+        return None;
+    }
+    let committed = committed?;
+    if !caller_allowed(committed, pinned, home, dev) || !same_origin(committed, live_page) {
+        return None;
+    }
+    if loading.is_some_and(|pending| !same_origin(pending, committed)) {
+        return None;
+    }
+    Some(committed.origin().ascii_serialization())
+}
+
+#[cfg(any(desktop, test))]
+pub fn notify_native_update<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
     let Some(window) = app.get_webview_window("main") else {
         return false;
     };
@@ -247,12 +269,7 @@ fn eval_authorized<R: Runtime>(app: &tauri::AppHandle<R>, script: &str) -> bool 
     if !caller_allowed(&page, pinned.as_ref(), &home, tauri::is_dev()) {
         return false;
     }
-    window.eval(script).is_ok()
-}
-
-#[cfg(any(desktop, test))]
-pub fn notify_native_update<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
-    eval_authorized(app, NATIVE_UPDATE_EVENT_SCRIPT)
+    window.eval(NATIVE_UPDATE_EVENT_SCRIPT).is_ok()
 }
 
 #[cfg(any(target_os = "ios", test))]
@@ -260,7 +277,27 @@ pub fn notify_native_wake<R: Runtime>(
     app: &tauri::AppHandle<R>,
     reason: crate::navigation::NativeWakeReason,
 ) -> bool {
-    eval_authorized(app, crate::navigation::native_wake_script(reason))
+    let Some(window) = app.get_webview_window("main") else {
+        return false;
+    };
+    let Ok(page) = window.url() else {
+        return false;
+    };
+    let (committed, loading) = app.state::<crate::CommittedPage>().snapshot();
+    let pinned = crate::lock_unpoisoned(&app.state::<ServerPin>().0).clone();
+    let home = crate::home_url(app.config());
+    let Some(origin) = wake_target_origin(
+        &page,
+        committed.as_ref(),
+        loading.as_ref(),
+        pinned.as_ref(),
+        &home,
+        tauri::is_dev(),
+    ) else {
+        return false;
+    };
+    let script = crate::navigation::native_wake_script(reason, &origin);
+    window.eval(&script).is_ok()
 }
 
 #[cfg(desktop)]
@@ -933,6 +970,7 @@ mod tests {
     fn app() -> App<MockRuntime> {
         mock_builder()
             .manage(ServerPin::default())
+            .manage(crate::CommittedPage::default())
             .manage(capability::ServerGrants::default())
             .manage(NativeUpdateState::default())
             .invoke_handler(tauri::generate_handler![
@@ -1444,7 +1482,7 @@ mod tests {
     }
 
     #[test]
-    fn notify_native_wake_checks_caller_allowed_before_notifying() {
+    fn notify_native_wake_checks_caller_allowed_and_committed_document_before_notifying() {
         use crate::navigation::NativeWakeReason;
 
         let app = app();
@@ -1454,19 +1492,80 @@ mod tests {
         ));
         let main = window(&app, "http://127.0.0.1:5173/");
         assert!(!notify_native_wake(app.handle(), NativeWakeReason::Network));
-        pin(&app, "https://mac.tail1234.ts.net");
+
+        pin(&app, "http://127.0.0.1:5173");
+        app.state::<crate::CommittedPage>()
+            .set_committed(url("tauri://localhost/"));
+        app.state::<crate::CommittedPage>()
+            .set_loading(url("http://127.0.0.1:5173/"));
         assert!(!notify_native_wake(
             app.handle(),
             NativeWakeReason::Foreground
         ));
-        pin(&app, "http://127.0.0.1:5173");
+        assert!(!notify_native_wake(app.handle(), NativeWakeReason::Network));
+
+        app.state::<crate::CommittedPage>()
+            .set_committed(url("http://127.0.0.1:5173/"));
         assert!(notify_native_wake(
             app.handle(),
             NativeWakeReason::Foreground
         ));
         assert!(notify_native_wake(app.handle(), NativeWakeReason::Network));
+
+        app.state::<crate::CommittedPage>()
+            .set_loading(url("tauri://localhost/?setup"));
+        assert!(!notify_native_wake(app.handle(), NativeWakeReason::Network));
+
+        app.state::<crate::CommittedPage>()
+            .set_committed(url("http://127.0.0.1:5173/?thread=abc"));
+        pin(&app, "https://mac.tail1234.ts.net");
+        assert!(!notify_native_wake(
+            app.handle(),
+            NativeWakeReason::Foreground
+        ));
+
+        pin(&app, "http://127.0.0.1:5173");
         main.navigate(url("tauri://localhost/")).unwrap();
         assert!(!notify_native_wake(app.handle(), NativeWakeReason::Network));
+    }
+
+    #[test]
+    fn wake_target_origin_blocks_provisional_cross_origin_and_normalizes_default_ports() {
+        let home = url("tauri://localhost");
+        let server = url("https://mac.tail1234.ts.net:443");
+        let live = url("https://mac.tail1234.ts.net/?thread=1");
+        let committed_home = url("tauri://localhost/");
+
+        assert_eq!(
+            wake_target_origin(
+                &live,
+                Some(&committed_home),
+                Some(&live),
+                Some(&server),
+                &home,
+                false
+            ),
+            None
+        );
+        assert_eq!(
+            wake_target_origin(&live, None, Some(&live), Some(&server), &home, false),
+            None
+        );
+        assert_eq!(
+            wake_target_origin(&live, Some(&live), None, Some(&server), &home, false),
+            Some("https://mac.tail1234.ts.net".into())
+        );
+        assert_eq!(
+            wake_target_origin(
+                &live,
+                Some(&live),
+                Some(&committed_home),
+                Some(&server),
+                &home,
+                false
+            ),
+            None
+        );
     }
 
     #[test]

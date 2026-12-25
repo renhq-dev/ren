@@ -102,15 +102,15 @@ pub enum NativeWakeReason {
 }
 
 #[cfg(any(target_os = "ios", test))]
-pub fn native_wake_script(reason: NativeWakeReason) -> &'static str {
-    match reason {
-        NativeWakeReason::Foreground => {
-            "window.dispatchEvent(new CustomEvent('ren-native-wake',{detail:{reason:'foreground'}}))"
-        }
-        NativeWakeReason::Network => {
-            "window.dispatchEvent(new CustomEvent('ren-native-wake',{detail:{reason:'network'}}))"
-        }
-    }
+pub fn native_wake_script(reason: NativeWakeReason, expected_origin: &str) -> String {
+    let reason = match reason {
+        NativeWakeReason::Foreground => "foreground",
+        NativeWakeReason::Network => "network",
+    };
+    format!(
+        "if(window.location.origin==={}){{window.dispatchEvent(new CustomEvent('ren-native-wake',{{detail:{{reason:'{reason}'}}}}));}}",
+        serde_json::Value::from(expected_origin)
+    )
 }
 
 #[cfg(test)]
@@ -393,12 +393,15 @@ mod tests {
     #[test]
     fn native_wake_script_dispatches_the_expected_event_and_reason() {
         assert_eq!(
-            native_wake_script(NativeWakeReason::Foreground),
-            "window.dispatchEvent(new CustomEvent('ren-native-wake',{detail:{reason:'foreground'}}))"
+            native_wake_script(
+                NativeWakeReason::Foreground,
+                "https://mac.tail1234.ts.net:5173"
+            ),
+            "if(window.location.origin===\"https://mac.tail1234.ts.net:5173\"){window.dispatchEvent(new CustomEvent('ren-native-wake',{detail:{reason:'foreground'}}));}"
         );
         assert_eq!(
-            native_wake_script(NativeWakeReason::Network),
-            "window.dispatchEvent(new CustomEvent('ren-native-wake',{detail:{reason:'network'}}))"
+            native_wake_script(NativeWakeReason::Network, "http://127.0.0.1:5173"),
+            "if(window.location.origin===\"http://127.0.0.1:5173\"){window.dispatchEvent(new CustomEvent('ren-native-wake',{detail:{reason:'network'}}));}"
         );
     }
 }
