@@ -177,21 +177,21 @@ marked.use({
   tokenizer: { del: (src) => (src.startsWith("~~") ? false : undefined) },
 });
 
+const RENDERED_DATA_ATTRS = [
+  "data-remote-image-path",
+  "data-image-blocked",
+  "data-file-path",
+  "data-file-line",
+  "data-file-line-end",
+  "data-file-fragment",
+  "data-thread-id",
+  "data-lang",
+];
+
 const SANITIZE_CONFIG = {
   ALLOW_DATA_ATTR: false,
-  ADD_ATTR: [
-    "target",
-    "rel",
-    "decoding",
-    "data-remote-image-path",
-    "data-image-blocked",
-    "data-file-path",
-    "data-file-line",
-    "data-file-line-end",
-    "data-file-fragment",
-    "data-thread-id",
-    "data-lang",
-  ],
+  ADD_ATTR: ["target", "rel", "decoding", ...RENDERED_DATA_ATTRS],
+  ADD_URI_SAFE_ATTR: [...RENDERED_DATA_ATTRS],
   FORBID_ATTR: ["title"],
 };
 

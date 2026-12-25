@@ -84,7 +84,7 @@ describe("markdown DOMPurify isolation", () => {
       "",
       '<span data-host-id="" data-lightbox-video-src="/local-video?path=%2FUsers%2Fme%2Fclip.mp4" data-lightbox-video-path="/Users/me/clip.mp4">play</span>',
       "",
-      "[notes](file:///Users/me/notes.md) [@peer](thread://t1) ![shot](/home/dev/shot.png)",
+      "[notes](file:///Users/me/notes:1.md) [@peer](thread://srv_gpu:abc-123) ![shot](/home/dev/shot:1.png)",
     ].join("\n");
 
     clearMarkdownCache();
@@ -97,9 +97,9 @@ describe("markdown DOMPurify isolation", () => {
       expect(html).not.toContain("data-context-scope");
       expect(html).not.toContain("data-lightbox-video-src");
       expect(html).not.toContain("data-lightbox-video-path");
-      expect(html).toContain('data-file-path="/Users/me/notes.md"');
-      expect(html).toContain('data-thread-id="t1"');
-      expect(html).toContain('data-remote-image-path="/home/dev/shot.png"');
+      expect(html).toContain('data-file-path="/Users/me/notes:1.md"');
+      expect(html).toContain('data-thread-id="srv_gpu:abc-123"');
+      expect(html).toContain('data-remote-image-path="/home/dev/shot:1.png"');
     }
   });
 
