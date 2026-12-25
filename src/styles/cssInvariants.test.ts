@@ -25,6 +25,7 @@ import {
   ruleKey,
   splitSelectorList,
   splitTopLevel,
+  splitTopLevelTokens,
   subjectClasses,
   subjectCompound,
   walkSelector,
@@ -112,27 +113,49 @@ function selectorHasPseudoName(selector: string, target: string): boolean {
   });
 }
 
-function isNonPaintingValue(val: string): boolean {
-  const lower = val.trim().toLowerCase();
-  if (/^(?:none|hidden|transparent|0(?:[a-z%]+)?)$/.test(lower)) return true;
-  if (/(?:^|\s)(?:none|hidden|transparent)(?:\s|$)/.test(lower)) return true;
-  if (/^0(?:\.0+)?(?:[a-z%]+)?(?:\s|$)/.test(lower)) return true;
-  return false;
+const ZERO_LENGTH_TOKEN_RE = /^0(?:\.0+)?(?:[a-z%]+)?$/i;
+const LENGTH_TOKEN_RE = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[a-z%]+)?$/i;
+
+function isNonPaintingStrokeOrFill(val: string): boolean {
+  const tokens = splitTopLevelTokens(val).map((t) => t.toLowerCase());
+  if (tokens.length === 0) return true;
+  return tokens.some(
+    (t) => t === "none" || t === "hidden" || t === "transparent" || ZERO_LENGTH_TOKEN_RE.test(t),
+  );
+}
+
+function boxShadowLayerPaints(layer: string): boolean {
+  const tokens = splitTopLevelTokens(layer).map((t) => t.toLowerCase());
+  if (tokens.length === 0) return false;
+  if (tokens.some((t) => t === "none" || t === "transparent")) return false;
+  const lengthTokens = tokens.filter((t) => LENGTH_TOKEN_RE.test(t));
+  if (lengthTokens.length > 0 && lengthTokens.every((t) => ZERO_LENGTH_TOKEN_RE.test(t))) {
+    return false;
+  }
+  return true;
 }
 
 function paintsFocusIndicator(r: Rule): boolean {
   for (const [prop, val] of r.entries) {
-    if (/^outline(?:-(?:color|style|width))?$/.test(prop) && !isNonPaintingValue(val)) {
+    if (/^outline(?:-(?:color|style|width))?$/.test(prop) && !isNonPaintingStrokeOrFill(val)) {
       return true;
     }
-    if (prop === "box-shadow" && val !== "none" && !/\btransparent\b/i.test(val)) return true;
-    if (/^border(?:-(?:top|right|bottom|left|color))?$/.test(prop) && !isNonPaintingValue(val)) {
+    if (prop === "box-shadow" && splitTopLevel(val).some(boxShadowLayerPaints)) {
       return true;
     }
-    if (/^background(?:-color)?$/.test(prop) && !isNonPaintingValue(val)) {
+    if (
+      /^border(?:-(?:top|right|bottom|left|color))?$/.test(prop) &&
+      !isNonPaintingStrokeOrFill(val)
+    ) {
       return true;
     }
-    if (prop === "opacity" && !/^0(?:\.0+)?$/.test(val.trim())) return true;
+    if (/^background(?:-color)?$/.test(prop) && !isNonPaintingStrokeOrFill(val)) {
+      return true;
+    }
+    if (prop === "opacity") {
+      const parsed = Number.parseFloat(val.trim());
+      if (Number.isNaN(parsed) || parsed > 0) return true;
+    }
   }
   return false;
 }
@@ -1691,12 +1714,20 @@ describe("spring parity and compositor guardrails", () => {
         `.button:focus-visible { outline: none; border: 0; }`,
       ),
       ...parseRules(
+        "synthetic/badBorderSolidZero.module.css",
+        `.button:focus-visible { outline: none; border: solid 0px; }`,
+      ),
+      ...parseRules(
         "synthetic/badTransparentOutline.module.css",
         `.button:focus-visible { outline: none; outline-color: transparent; }`,
       ),
       ...parseRules(
+        "synthetic/badZeroShadow.module.css",
+        `.button:focus-visible { outline: none; box-shadow: 0 0 0 0 var(--ring); opacity: 0%; }`,
+      ),
+      ...parseRules(
         "synthetic/okOutline.module.css",
-        `.btn { outline: none; } .btn:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }`,
+        `.btn { outline: none; } .btn:focus-visible { box-shadow: 0 0 0 0 transparent, inset 0 0 0 2px var(--ring); }`,
       ),
       ...parseRules(
         "synthetic/okRegion.module.css",
@@ -1715,7 +1746,9 @@ describe("spring parity and compositor guardrails", () => {
         "synthetic/badOutline.module.css:1 .other outline: 0",
         "synthetic/badSelfReset.module.css:1 .scroller:focus-visible outline: none",
         "synthetic/badBorderZero.module.css:1 .button:focus-visible outline: none",
+        "synthetic/badBorderSolidZero.module.css:1 .button:focus-visible outline: none",
         "synthetic/badTransparentOutline.module.css:1 .button:focus-visible outline: none",
+        "synthetic/badZeroShadow.module.css:1 .button:focus-visible outline: none",
       ],
       stale: ["synthetic/stale.module.css .gone"],
     });
