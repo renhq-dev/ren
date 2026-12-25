@@ -266,9 +266,9 @@ describe("generateThreadTitle", () => {
     });
     await generateThreadTitle(hookThread(), "turn-1", ren, signal(), oneShotHelper(), renameThread);
     expect(created).toHaveLength(1);
-    expect(created[0].config.provider).toBe("claude/haiku");
-    expect(created[0].prompt).toContain("Additional instructions:\nPrefer Linear keys.");
-    expect(created[0].prompt).not.toContain("kebab-case worktree");
+    expect(created[0]?.config.provider).toBe("claude/haiku");
+    expect(created[0]?.prompt).toContain("Additional instructions:\nPrefer Linear keys.");
+    expect(created[0]?.prompt).not.toContain("kebab-case worktree");
     expect(renameThread).toHaveBeenCalledWith("t1", "sidebar eta");
     expect(setMetadata).toHaveBeenLastCalledWith({ [DONE_METADATA_KEY]: true });
   });
@@ -423,15 +423,15 @@ describe("generateThreadTitle", () => {
   it("uses the built-in style without instructions, ignoring the host's worktree instructions", async () => {
     const { ren, created } = fakeRen({ worktreeInstructions: "Use kebab-case worktree names." });
     await generateThreadTitle(hookThread(), "turn-1", ren, signal(), oneShotHelper(), renameThread);
-    expect(created[0].prompt).toContain("never kebab-case");
-    expect(created[0].prompt).not.toContain("Additional instructions");
-    expect(created[0].prompt).not.toContain("kebab-case worktree");
+    expect(created[0]?.prompt).toContain("never kebab-case");
+    expect(created[0]?.prompt).not.toContain("Additional instructions");
+    expect(created[0]?.prompt).not.toContain("kebab-case worktree");
   });
 
   it("uses the built-in style when ren's instructions are blank", async () => {
     const { ren, created } = fakeRen({ instructions: " \n " });
     await generateThreadTitle(hookThread(), "turn-1", ren, signal(), oneShotHelper(), renameThread);
-    expect(created[0].prompt).not.toContain("Additional instructions");
+    expect(created[0]?.prompt).not.toContain("Additional instructions");
   });
 
   it("creates no helper on Auto without a curated model, and runs a pinned frontier model", async () => {

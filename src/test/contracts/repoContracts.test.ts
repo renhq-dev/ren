@@ -3638,6 +3638,42 @@ describe("repoContracts", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("enforces strict daemon ren/ TypeScript and non-null assertion contracts", () => {
+    const tsconfig = JSON.parse(
+      readFileSync(path.join(ROOT, "packages/daemon/tsconfig.ren.json"), "utf8"),
+    ) as {
+      compilerOptions?: {
+        strict?: boolean;
+        exactOptionalPropertyTypes?: boolean;
+        noUncheckedIndexedAccess?: boolean;
+        noEmit?: boolean;
+      };
+      include?: string[];
+      exclude?: string[];
+    };
+    expect(tsconfig.compilerOptions).toMatchObject({
+      strict: true,
+      exactOptionalPropertyTypes: true,
+      noUncheckedIndexedAccess: true,
+      noEmit: true,
+    });
+    expect(tsconfig.include).toContain("packages/*/src/**/ren/**/*.ts");
+    expect(tsconfig.exclude ?? []).not.toContain("**/*.test.ts");
+
+    const oxlint = JSON.parse(readFileSync(path.join(ROOT, ".oxlintrc.json"), "utf8")) as {
+      overrides?: Array<{ files?: string[]; rules?: Record<string, unknown> }>;
+    };
+    const nonNullEnforced = (oxlint.overrides ?? []).some(
+      (override) =>
+        override.files?.includes("packages/daemon/packages/*/src/**/ren/**/*.ts") &&
+        override.rules?.["typescript/no-non-null-assertion"] === "error",
+    );
+    expect(
+      nonNullEnforced,
+      "Keep typescript/no-non-null-assertion enabled for shipped daemon ren/ files in .oxlintrc.json",
+    ).toBe(true);
+  });
+
   it("keeps docs/FEATURE_MAP.json up to date with canonical registries", () => {
     const fresh = checkFeatureMap(ROOT);
     expect(

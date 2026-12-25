@@ -25,7 +25,7 @@ function extractRootVars(css: string): Record<string, string> {
   const root = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
   const vars: Record<string, string> = {};
   for (const [, name, value] of root.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
-    vars[name] = value.trim();
+    if (name && value !== undefined) vars[name] = value.trim();
   }
   return vars;
 }

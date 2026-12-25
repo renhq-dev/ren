@@ -40,13 +40,21 @@ interface NormalizedActivityRow {
 }
 
 function normalizeRows(rows: readonly ActivityRangeRow[]): NormalizedActivityRow[] {
-  const alreadyProjected = rows.length > 0 && rows.every((row) => typeof row.seqStart === "number");
+  const projectedRows: NormalizedActivityRow[] = [];
+  let alreadyProjected = rows.length > 0;
+  for (const row of rows) {
+    if (typeof row.seqStart !== "number") {
+      alreadyProjected = false;
+      break;
+    }
+    projectedRows.push({
+      seqStart: row.seqStart,
+      seqEnd: row.seqEnd ?? row.seq,
+      item: row.item,
+    });
+  }
   const normalized: NormalizedActivityRow[] = alreadyProjected
-    ? rows.map((row) => ({
-        seqStart: row.seqStart!,
-        seqEnd: row.seqEnd ?? row.seq,
-        item: row.item,
-      }))
+    ? projectedRows
     : projectTimelineRows({
         rows: rows.map((row) => ({
           seq: row.seq,
@@ -110,11 +118,14 @@ export function summarizeAgentActivityRange(
     return true;
   });
 
+  const firstFiltered = filtered.at(0);
+  const lastFiltered = filtered.at(-1);
   const hasRangeBefore =
-    filtered.length > 0 && renderable.some(({ row }) => row.seqStart < filtered[0].row.seqStart);
+    firstFiltered !== undefined &&
+    renderable.some(({ row }) => row.seqStart < firstFiltered.row.seqStart);
   const hasRangeAfter =
-    filtered.length > 0 &&
-    renderable.some(({ row }) => row.seqStart > filtered[filtered.length - 1].row.seqStart);
+    lastFiltered !== undefined &&
+    renderable.some(({ row }) => row.seqStart > lastFiltered.row.seqStart);
 
   const positiveLimit =
     typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
@@ -144,8 +155,8 @@ export function summarizeAgentActivityRange(
   let truncated = false;
   let clippedByChars = false;
 
-  for (let index = 0; index < selected.length; index += 1) {
-    const { row, lines: renderedLines } = selected[index];
+  for (const [index, entry] of selected.entries()) {
+    const { row, lines: renderedLines } = entry;
     const block = renderedLines.join("\n");
     const separator = blocks.length > 0 ? 1 : 0;
     const candidateLength = bodyLength + separator + block.length;
@@ -188,8 +199,8 @@ export function summarizeAgentActivityRange(
   return {
     updateCount: rows.length,
     content: `${countHeader}\n\n${body}`,
-    firstSeq: includedRows.length > 0 ? includedRows[0].seqStart : null,
-    lastSeq: includedRows.length > 0 ? includedRows[includedRows.length - 1].seqStart : null,
+    firstSeq: includedRows.at(0)?.seqStart ?? null,
+    lastSeq: includedRows.at(-1)?.seqStart ?? null,
     hasOlder: Boolean(options.hasOlderHint) || hasRangeBefore || clippedOlder,
     hasNewer: Boolean(options.hasNewerHint) || hasRangeAfter || clippedNewer || clippedByChars,
     truncated,

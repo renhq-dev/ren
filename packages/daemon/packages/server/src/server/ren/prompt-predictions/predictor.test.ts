@@ -684,8 +684,8 @@ describe("generatePromptPredictions and persistence", () => {
       string,
       { turnKey: string; predictions: string[] }
     >;
-    expect(saved.t1.turnKey).toBe("ep-7:3");
-    expect(saved.t1.predictions).toEqual(["Run pnpm check"]);
+    expect(saved.t1?.turnKey).toBe("ep-7:3");
+    expect(saved.t1?.predictions).toEqual(["Run pnpm check"]);
     expect(created).toHaveLength(1);
     const schema = (
       created[0] as { outputSchema?: { properties?: { predictions?: { maxItems?: number } } } }
@@ -979,7 +979,7 @@ describe("generatePromptPredictions and persistence", () => {
       string,
       { predictions: string[] }
     >;
-    expect(saved.t1.predictions).toEqual(["yeet"]);
+    expect(saved.t1?.predictions).toEqual(["yeet"]);
     await helper.dispose();
   });
 
@@ -1058,7 +1058,7 @@ describe("generatePromptPredictions and persistence", () => {
       string,
       { predictions: string[] }
     >;
-    expect(saved.t1.predictions).toEqual(["Run the tests"]);
+    expect(saved.t1?.predictions).toEqual(["Run the tests"]);
     await helper.dispose();
   });
 
@@ -1168,7 +1168,7 @@ describe("generatePromptPredictions and persistence", () => {
       string,
       { predictions: string[] }
     >;
-    expect(first.t1.predictions).toEqual(["ship it"]);
+    expect(first.t1?.predictions).toEqual(["ship it"]);
 
     await generatePromptPredictions(
       hookAgent(),
@@ -1184,7 +1184,7 @@ describe("generatePromptPredictions and persistence", () => {
       string,
       { predictions: string[] }
     >;
-    expect(second.t1.predictions).toEqual([]);
+    expect(second.t1?.predictions).toEqual([]);
 
     errorSpy.mockRestore();
     logSpy.mockRestore();
@@ -1304,7 +1304,7 @@ describe("generatePromptPredictions and persistence", () => {
       string,
       { predictions: string[] }
     >;
-    expect(saved.t1.predictions).toEqual(["yes"]);
+    expect(saved.t1?.predictions).toEqual(["yes"]);
 
     createdProviders.length = 0;
     mode = "pin-billing-fail";
@@ -1350,7 +1350,7 @@ describe("generatePromptPredictions and persistence", () => {
       string,
       { predictions: string[] }
     >;
-    expect(recovered.t1.predictions).toEqual(["ship it"]);
+    expect(recovered.t1?.predictions).toEqual(["ship it"]);
 
     createdProviders.length = 0;
     mode = "stale-after-first";

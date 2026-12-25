@@ -31,21 +31,25 @@ async function antigravityDirs(home: string): Promise<string[]> {
   return [join(configDir, "skills"), ...registered];
 }
 
-const HARNESS_DIRS: Readonly<
-  Record<string, (at: HarnessEnv) => readonly string[] | Promise<string[]>>
-> = {
-  codex: ({ home, env }) => [
-    join(home, ".agents", "skills"),
-    join(env.CODEX_HOME || join(home, ".codex"), "skills"),
+const HARNESS_DIRS = new Map<string, (at: HarnessEnv) => readonly string[] | Promise<string[]>>([
+  [
+    "codex",
+    ({ home, env }) => [
+      join(home, ".agents", "skills"),
+      join(env.CODEX_HOME || join(home, ".codex"), "skills"),
+    ],
   ],
-  claude: ({ home, env }) => [join(env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "skills")],
-  antigravity: ({ home }) => antigravityDirs(home),
-  opencode: ({ home, env }) => [
-    join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "skills"),
-    join(home, ".claude", "skills"),
-    join(home, ".agents", "skills"),
+  ["claude", ({ home, env }) => [join(env.CLAUDE_CONFIG_DIR || join(home, ".claude"), "skills")]],
+  ["antigravity", ({ home }) => antigravityDirs(home)],
+  [
+    "opencode",
+    ({ home, env }) => [
+      join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "skills"),
+      join(home, ".claude", "skills"),
+      join(home, ".agents", "skills"),
+    ],
   ],
-};
+]);
 
 function readEnv(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object") return {};
@@ -60,17 +64,18 @@ export async function resolveSkillRoots(
   configured: SkillProviders,
   { home, env }: HarnessEnv,
 ): Promise<SkillRoot[]> {
-  const harnesses = new Map(Object.keys(HARNESS_DIRS).map((id) => [id, id]));
+  const harnesses = new Map([...HARNESS_DIRS.keys()].map((id) => [id, id]));
   for (const [id, provider] of Object.entries(configured)) {
     const parent = provider.extends;
-    if (typeof parent === "string" && Object.hasOwn(HARNESS_DIRS, parent))
-      harnesses.set(id, parent);
+    if (typeof parent === "string" && HARNESS_DIRS.has(parent)) harnesses.set(id, parent);
   }
-  const providerEnv = (key: string) =>
-    Object.hasOwn(configured, key) ? configured[key].env : undefined;
+  const configuredByKey = new Map(Object.entries(configured));
+  const providerEnv = (key: string) => configuredByKey.get(key)?.env;
   const roots = new Map<string, Set<string>>();
   for (const [id, harness] of harnesses) {
-    const dirs = await HARNESS_DIRS[harness]({
+    const resolveDirs = HARNESS_DIRS.get(harness);
+    if (!resolveDirs) continue;
+    const dirs = await resolveDirs({
       home,
       env: { ...env, ...readEnv(providerEnv(harness)), ...readEnv(providerEnv(id)) },
     });

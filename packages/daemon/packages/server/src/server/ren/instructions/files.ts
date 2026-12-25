@@ -12,7 +12,7 @@ import {
 } from "@ren/protocol/ren/instructions";
 import { writeJsonAtomic } from "../json-file.js";
 import { renStateDir } from "../state-dir.js";
-import { createSerialQueue } from "../utils.js";
+import { createSerialQueue, errorCode } from "../utils.js";
 
 export const instructionsFile = (stateDir = renStateDir()) => join(stateDir, "instructions.json");
 export const appliedOpensFile = (stateDir = renStateDir()) =>
@@ -31,7 +31,7 @@ async function readInstructionsStrict(file: string): Promise<InstructionsFile> {
   try {
     raw = await readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyInstructions();
+    if (errorCode(error) === "ENOENT") return emptyInstructions();
     throw error;
   }
   return parseInstructionsFile(JSON.parse(raw));
@@ -46,7 +46,7 @@ export async function readAppliedOpen(
   file = appliedOpensFile(),
 ): Promise<AppliedOpen | null> {
   const opens = parseAppliedOpens(await readJson(file));
-  return Object.hasOwn(opens, threadId) ? opens[threadId] : null;
+  return (Object.hasOwn(opens, threadId) ? opens[threadId] : null) ?? null;
 }
 
 export function createInstructionsWriter(file = instructionsFile()) {

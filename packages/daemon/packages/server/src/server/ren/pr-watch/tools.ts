@@ -249,10 +249,14 @@ export function createPrWatchTools(options: PrWatchToolOptions): RenTool[] {
         const active = service
           .snapshot(agentId)
           .watches.filter((watch) => watch.status === "active");
-        if (pr) [url] = await resolvePrs([pr], options.threadCwd(agentId), options.run, signal);
+        if (pr) {
+          const resolved = await resolvePrs([pr], options.threadCwd(agentId), options.run, signal);
+          url = resolved.at(0) ?? null;
+        }
+        const matchedUrl = url;
         if (watchId) target = active.find((watch) => watch.id === watchId);
-        else if (url)
-          target = active.find((watch) => watch.prs.some((entry) => samePr(entry, url!)));
+        else if (matchedUrl)
+          target = active.find((watch) => watch.prs.some((entry) => samePr(entry, matchedUrl)));
         else if (active.length === 1) target = active[0];
         else if (active.length > 1) {
           return {
@@ -262,22 +266,24 @@ export function createPrWatchTools(options: PrWatchToolOptions): RenTool[] {
         }
         if (!target)
           return { isError: true, text: "No active pull request watch matches on this thread." };
-        if (url && !target.prs.some((entry) => samePr(entry, url!))) {
-          return { isError: true, text: `Watch ${target.id} doesn't cover ${url}.` };
+        if (matchedUrl && !target.prs.some((entry) => samePr(entry, matchedUrl))) {
+          return { isError: true, text: `Watch ${target.id} doesn't cover ${matchedUrl}.` };
         }
-        const stopped = await service.stop(target.id, "stopped", url);
+        const stopped = await service.stop(target.id, "stopped", matchedUrl);
         const status = stopped?.status ?? "ended";
-        const label = url ? prLabel(refFromUrl(url) ?? { repo: url, number: 0 }) : null;
+        const label = matchedUrl
+          ? prLabel(refFromUrl(matchedUrl) ?? { repo: matchedUrl, number: 0 })
+          : null;
         return {
           text:
-            label && status === "active"
-              ? `Stopped watching ${label}. Watch ${target.id} keeps watching ${stopped!.prs.map((entry) => prLabel(refFromUrl(entry) ?? { repo: entry, number: 0 })).join(", ")}.`
+            label && stopped && status === "active"
+              ? `Stopped watching ${label}. Watch ${target.id} keeps watching ${stopped.prs.map((entry) => prLabel(refFromUrl(entry) ?? { repo: entry, number: 0 })).join(", ")}.`
               : label
                 ? `Stopped watching ${label}, and watch ${target.id} has ended.`
                 : `Stopped watch ${target.id}.`,
           structuredContent: {
             watchId: target.id,
-            pr: url,
+            pr: matchedUrl,
             status,
             endReason: stopped?.endReason ?? null,
             prs: stopped?.prs ?? [],

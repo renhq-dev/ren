@@ -21,8 +21,8 @@ export interface HelperCandidate {
 
 export interface ConfiguredCandidate {
   provider: string;
-  model?: string;
-  thinkingOptionId?: string;
+  model?: string | undefined;
+  thinkingOptionId?: string | undefined;
 }
 
 interface JsonHelperRequest<T> {
@@ -254,8 +254,8 @@ export async function runJsonHelper<T>(
     {
       key: JSON.stringify([provider, modeId, thinkingOptionId, style]),
       provider,
-      modeId,
-      thinkingOptionId,
+      ...(modeId !== undefined ? { modeId } : {}),
+      ...(thinkingOptionId !== undefined ? { thinkingOptionId } : {}),
       systemPrompt,
       cwd: homedir(),
       title: request.title,

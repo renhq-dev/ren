@@ -21,7 +21,8 @@ function baseModelName(modelId: string): string {
 
 function claudeFamily(name: string): ModelFamilyRef | null {
   for (const token of name.split(/[-_.\s]+/)) {
-    if (Object.hasOwn(CLAUDE_FAMILIES, token)) return { key: token, label: CLAUDE_FAMILIES[token] };
+    const label = Object.hasOwn(CLAUDE_FAMILIES, token) ? CLAUDE_FAMILIES[token] : undefined;
+    if (label !== undefined) return { key: token, label };
   }
   return null;
 }
@@ -49,7 +50,8 @@ export function modelFamily(modelId: string | null | undefined): ModelFamilyRef 
 }
 
 export function familyLabel(key: string): string {
-  if (Object.hasOwn(CLAUDE_FAMILIES, key)) return CLAUDE_FAMILIES[key];
+  const label = Object.hasOwn(CLAUDE_FAMILIES, key) ? CLAUDE_FAMILIES[key] : undefined;
+  if (label !== undefined) return label;
   const gpt = /^gpt-(\d+)$/.exec(key);
   if (gpt) return `GPT-${gpt[1]}`;
   if (key.startsWith("gemini-"))

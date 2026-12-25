@@ -26,7 +26,7 @@ export function createPromptPredictions(host: PromptPredictionsHost, limits?: Li
       timeoutMs: HELPER_TIMEOUT_MS,
       maxUses: HELPER_MAX_USES,
       deleteThread: (threadId) => host.deleteThread(threadId),
-      limits,
+      ...(limits !== undefined ? { limits } : {}),
     });
     const store = createPredictionStore(defaultPredictionsFile());
     const generations = new Map<string, number>();

@@ -21,6 +21,7 @@ async function setup(initial?: Record<string, unknown>) {
     store,
     detachThread: detach,
   });
+  if (!getSidebar || !organizeThread || !manageFolder) throw new Error("Missing sidebar tools");
   const context: RenToolContext = {
     agentId: "self-thread",
     signal: new AbortController().signal,

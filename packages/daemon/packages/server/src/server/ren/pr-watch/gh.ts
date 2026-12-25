@@ -1,5 +1,7 @@
 import type { CheckState, PrRef, PrState } from "@ren/protocol/ren/pr-watch";
+import { isRecord } from "@ren/protocol/ren/records";
 import { execFile } from "node:child_process";
+import { errorCode } from "../utils.js";
 import { prUrl } from "./pr-ref.js";
 import type {
   CommitTarget,
@@ -87,7 +89,7 @@ export const defaultRunner: GhRunner = (args, options = {}) =>
           resolve(stdout);
           return;
         }
-        const code = (error as NodeJS.ErrnoException).code;
+        const code = errorCode(error);
         reject(classifyGhFailure(code, `${stderr || ""}\n${stdout || ""}`.trim() || error.message));
       },
     );
@@ -105,7 +107,7 @@ reviewThreads(last:30){nodes{comments(last:10){nodes{databaseId author{login} bo
 type Json = Record<string, unknown>;
 
 function obj(value: unknown): Json {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {};
+  return isRecord(value) ? value : {};
 }
 
 function parseJson(stdout: string): unknown {
@@ -123,10 +125,10 @@ function parseJsonArray(stdout: string): Json[] {
   }
   const rows: Json[] = [];
   for (const entry of parsed) {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+    if (!isRecord(entry)) {
       throw new GhError("transient", "GitHub returned an unreadable response.");
     }
-    rows.push(entry as Json);
+    rows.push(entry);
   }
   return rows;
 }
@@ -313,7 +315,7 @@ export async function fetchPr(
       "-F",
       `number=${ref.number}`,
     ],
-    { signal },
+    signal ? { signal } : {},
   );
   return parsePrSnapshot(ref, parseJson(stdout));
 }
@@ -340,7 +342,7 @@ export async function fetchWorkflowRuns(
       "--limit",
       "10",
     ],
-    { signal },
+    signal ? { signal } : {},
   );
   const rows = parseJsonArray(stdout);
   return rows.map((row) => {
@@ -458,7 +460,7 @@ export async function fetchCommitTargets(
       "-f",
       `expr=${expression}`,
     ],
-    { signal },
+    signal ? { signal } : {},
   );
   return parseCommitTargets(parseJson(stdout));
 }
@@ -475,7 +477,7 @@ export async function listWorkflows(
 ): Promise<WorkflowInfo[]> {
   const stdout = await run(
     ["workflow", "list", "-R", repo, "--json", "name,path,state", "--limit", "1000"],
-    { signal },
+    signal ? { signal } : {},
   );
   const rows = parseJsonArray(stdout);
   return rows
@@ -490,7 +492,10 @@ export async function resolvePrNumber(
   cwd: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const stdout = await run(["pr", "view", String(number), "--json", "url"], { cwd, signal });
+  const stdout = await run(
+    ["pr", "view", String(number), "--json", "url"],
+    signal ? { cwd, signal } : { cwd },
+  );
   const url = str(obj(parseJson(stdout)).url);
   if (!url) throw new GhError("not_found", `Could not find pull request #${number} for ${cwd}.`);
   return url;

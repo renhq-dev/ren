@@ -72,7 +72,7 @@ class SwitchFakeSession implements AgentSession {
     prompt: AgentPromptInput,
     options?: AgentRunOptions,
   ): Promise<{ turnId: string }> {
-    this.receivedPrompts.push({ prompt, options });
+    this.receivedPrompts.push(options !== undefined ? { prompt, options } : { prompt });
     this.turnCount += 1;
     const turnId = `${this.provider}-turn-${this.turnCount}`;
     const rendered = renderProviderPromptText(prompt);
@@ -160,12 +160,14 @@ class SwitchFakeClient implements AgentClient {
     options?: AgentCreateSessionOptions,
   ): Promise<AgentSession> {
     const session = this.factory(config, options, this.created.length);
-    this.created.push({ session, config, options });
+    this.created.push(options !== undefined ? { session, config, options } : { session, config });
     return session;
   }
 
   async resumeSession(): Promise<AgentSession> {
-    return this.created[this.created.length - 1].session;
+    const last = this.created.at(-1);
+    if (!last) throw new Error("No session created");
+    return last.session;
   }
 
   async fetchCatalog() {
@@ -230,14 +232,14 @@ describe("AgentManager provider switch with target-model compaction", () => {
         new SwitchFakeSession({
           id: `claude-${idx}`,
           provider: "claude",
-          model: config.model,
+          ...(config.model !== undefined ? { model: config.model } : {}),
         }),
     );
     const codexClient = new SwitchFakeClient("codex", (config, _options, idx) => {
       return new SwitchFakeSession({
         id: `codex-${idx}`,
         provider: "codex",
-        model: config.model,
+        ...(config.model !== undefined ? { model: config.model } : {}),
         onRun: async () => "Compacted summary: auth race fixed in auth.ts [seq 2] after /compact.",
       });
     });
@@ -268,12 +270,12 @@ describe("AgentManager provider switch with target-model compaction", () => {
     const compactionCall = codexClient.created[0];
     const liveCall = codexClient.created[1];
 
-    expect(compactionCall.options?.persistSession).toBe(false);
-    expect(compactionCall.config.model).toBe("gpt-5.4");
-    expect(compactionCall.config.thinkingOptionId).toBe("low");
-    expect(compactionCall.session.closed).toBe(true);
+    expect(compactionCall?.options?.persistSession).toBe(false);
+    expect(compactionCall?.config.model).toBe("gpt-5.4");
+    expect(compactionCall?.config.thinkingOptionId).toBe("low");
+    expect(compactionCall?.session.closed).toBe(true);
 
-    expect(liveCall.options?.persistSession).toBeUndefined();
+    expect(liveCall?.options?.persistSession).toBeUndefined();
     expect(switched.context.mode).toBe("compacted");
     expect(Array.isArray(switched.handoffPrompt)).toBe(true);
     const rendered = renderProviderPromptText(switched.handoffPrompt);
@@ -366,13 +368,13 @@ describe("AgentManager provider switch with target-model compaction", () => {
     });
     await new Promise((r) => setTimeout(r, 20));
 
-    const liveSession = codexClient.created[0].session;
+    const liveSession = codexClient.created.at(0)!.session;
     expect(liveSession.receivedPrompts).toHaveLength(1);
-    expect(liveSession.receivedPrompts[0].prompt).toBe("/plan abc");
+    expect(liveSession.receivedPrompts[0]?.prompt).toBe("/plan abc");
 
     await runAndWaitIdle(manager, agent.id, "Now continue with the task", logger);
     expect(liveSession.receivedPrompts).toHaveLength(2);
-    const secondPrompt = liveSession.receivedPrompts[1].prompt;
+    const secondPrompt = liveSession.receivedPrompts.at(1)!.prompt;
     expect(Array.isArray(secondPrompt)).toBe(true);
     const renderedSecond = renderProviderPromptText(secondPrompt);
     expect(renderedSecond).toContain("/\u2060compact");

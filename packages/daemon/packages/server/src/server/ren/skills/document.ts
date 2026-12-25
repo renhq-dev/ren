@@ -1,3 +1,4 @@
+import { isRecord } from "@ren/protocol/ren/records";
 import { parse } from "yaml";
 
 const FRONT_MATTER = /^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??---[ \t]*(?:\r?\n|$)/;
@@ -14,7 +15,9 @@ function readLines(block: string): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
   for (const line of block.split(/\r?\n/)) {
     const match = /^([\w-]+):\s*(.+?)\s*$/.exec(line);
-    if (match) fields[match[1]] = match[2].replace(/^(['"])(.*)\1$/, "$2");
+    const key = match?.[1];
+    const value = match?.[2];
+    if (key && value !== undefined) fields[key] = value.replace(/^(['"])(.*)\1$/, "$2");
   }
   return fields;
 }
@@ -22,9 +25,7 @@ function readLines(block: string): Record<string, unknown> {
 function readFields(block: string): Record<string, unknown> {
   try {
     const parsed: unknown = parse(block);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
+    if (isRecord(parsed)) return parsed;
   } catch {
     return readLines(block);
   }

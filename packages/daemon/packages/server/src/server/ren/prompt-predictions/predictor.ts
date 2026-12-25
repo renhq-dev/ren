@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { RenAgent, RenApi, RenProviderSnapshotResult } from "@ren/client";
 import type { PluginHookAgent, PluginTurnOutcome } from "@ren/plugin/server";
+import { asRecord } from "@ren/protocol/ren/records";
 import {
   type HelperCandidate,
   readJsonReply,
@@ -104,9 +105,9 @@ export interface PredictionContext {
 }
 
 interface TimelineEntryLike {
-  seqStart?: number;
-  seqEnd?: number;
-  turnId?: string | null;
+  seqStart?: number | undefined;
+  seqEnd?: number | undefined;
+  turnId?: string | null | undefined;
   item: {
     type: string;
     text?: unknown;
@@ -115,9 +116,9 @@ interface TimelineEntryLike {
 }
 
 interface TimelinePageLike {
-  epoch?: string;
-  entries?: readonly TimelineEntryLike[];
-  hasOlder?: boolean;
+  epoch?: string | undefined;
+  entries?: readonly TimelineEntryLike[] | undefined;
+  hasOlder?: boolean | undefined;
 }
 
 export function shouldPredictHook(
@@ -198,7 +199,9 @@ function isInteractiveTriggerTurn(
     }
   }
   for (let i = entries.length - 1; i >= 0; i--) {
-    const item = entries[i].item;
+    const entry = entries.at(i);
+    if (!entry) continue;
+    const item = entry.item;
     if (isNonInteractiveTrigger(item)) return false;
     if (item.type === "user_message") return true;
   }
@@ -219,7 +222,8 @@ export function findObservedExchange(
 ): ObservedExchange | null {
   let reply: { entry: TimelineEntryLike; index: number } | null = null;
   for (let i = entries.length - 1; i >= 0; i--) {
-    const entry = entries[i];
+    const entry = entries.at(i);
+    if (!entry) continue;
     const type = entry.item.type;
     if (type === "user_message") {
       if (turnId && entry.turnId && entry.turnId !== turnId) return null;
@@ -251,7 +255,8 @@ export function extractPredictionContext(
   let skippingScheduledTurn = false;
   let startsNewReply = false;
   for (let i = 0; i < entries.length; i++) {
-    const entry = entries[i];
+    const entry = entries.at(i);
+    if (!entry) continue;
     if (isScheduledSystemTrigger(entry.item)) {
       skippingScheduledTurn = true;
       continue;
@@ -295,7 +300,8 @@ export function extractPredictionContext(
 
   const priorBlocks: string[] = [];
   for (let i = recentMessages.length - 2; i >= 0 && remaining > 40; i--) {
-    const msg = recentMessages[i];
+    const msg = recentMessages.at(i);
+    if (!msg) continue;
     const prefix = msg.role === "user" ? "User:\n" : "Assistant:\n";
     const budget = Math.min(remaining - prefix.length - 2, msg.role === "user" ? 320 : 480);
     if (budget <= 20) break;
@@ -407,7 +413,7 @@ export function parsePredictionsOutput(
   lastUserPrompt: string | null = null,
 ): string[] | null {
   return readJsonReply(raw, (value) => {
-    const list = (value as { predictions?: unknown } | null)?.predictions;
+    const list = asRecord(value)?.predictions;
     return Array.isArray(list) ? filterPredictions(list, lastUserPrompt) : null;
   });
 }

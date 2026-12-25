@@ -130,7 +130,7 @@ const payload = {
 describe("parsePrSnapshot", () => {
   it("records how many checks past the first page are running or failing", () => {
     const truncated = structuredClone(payload);
-    const rollup = truncated.data.repository.pullRequest.commits.nodes[0].commit
+    const rollup = truncated.data.repository.pullRequest.commits.nodes.at(0)!.commit
       .statusCheckRollup as Record<string, unknown>;
     (rollup.contexts as { totalCount?: number }).totalCount = 120;
     const hidden = (state: string) => {
@@ -254,7 +254,7 @@ describe("gh calls", () => {
       },
       { repo: "acme/app", number: 7 },
     );
-    expect(calls[0].slice(0, 2)).toEqual(["api", "graphql"]);
+    expect(calls[0]?.slice(0, 2)).toEqual(["api", "graphql"]);
     expect(calls[0]).toContain("owner=acme");
     expect(calls[0]).toContain("name=app");
     expect(calls[0]).toContain("number=7");

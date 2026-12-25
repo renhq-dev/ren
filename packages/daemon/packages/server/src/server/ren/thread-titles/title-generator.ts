@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { RenApi, RenProviderSnapshotResult } from "@ren/client";
 import type { PluginHookAgent } from "@ren/plugin/server";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
+import { asRecord } from "@ren/protocol/ren/records";
 import { loadSnapshot } from "../auto-rpc.js";
 import {
   type ConfiguredCandidate,
@@ -91,7 +92,8 @@ async function readFirstPrompt(
     });
     if (prompts.length > 1) return { prompt: null, isFirstTurn: false };
     if (prompts.length === 1) {
-      const only = prompts[0];
+      const only = prompts.at(0);
+      if (!only) return { prompt: null, isFirstTurn: true };
       if (turnId && only.turnId && only.turnId !== turnId) {
         return { prompt: null, isFirstTurn: false };
       }
@@ -143,7 +145,7 @@ export function buildTitlePrompt(
 
 export function parseGeneratedTitle(raw: string | null | undefined): string | null {
   return readJsonReply(raw, (value) => {
-    const title = (value as { title?: unknown } | null)?.title;
+    const title = asRecord(value)?.title;
     return typeof title === "string" ? sanitizeTitle(title) : null;
   });
 }
@@ -161,7 +163,8 @@ export function sanitizeTitle(raw: string): string | null {
     .trim()
     .toLowerCase();
   const allWords = collapsed.split(" ").filter(Boolean);
-  if (allWords.length === 0) return null;
+  const firstWord = allWords[0];
+  if (!firstWord) return null;
 
   let clamped = "";
   let wordCount = 0;
@@ -175,12 +178,16 @@ export function sanitizeTitle(raw: string): string | null {
     clamped = next;
     wordCount += 1;
   }
-  const words = (clamped || allWords[0].slice(0, MAX_TITLE_CHARS))
+  const words = (clamped || firstWord.slice(0, MAX_TITLE_CHARS))
     .replace(/[.!?:;,\s]+$/, "")
     .split(" ")
     .filter(Boolean);
   if (trimmed) {
-    while (words.length > 1 && TITLE_FILLER_WORDS.has(words[words.length - 1])) words.pop();
+    while (words.length > 1) {
+      const tail = words.at(-1);
+      if (!tail || !TITLE_FILLER_WORDS.has(tail)) break;
+      words.pop();
+    }
   }
   return words.join(" ") || null;
 }
@@ -245,7 +252,7 @@ export async function generateThreadTitle(
       title: "title generator",
       logPrefix: LOG_PREFIX,
       systemPrompt: TITLE_SYSTEM_PROMPT,
-      style,
+      ...(style !== undefined ? { style } : {}),
       schema: TITLE_OUTPUT_SCHEMA,
       prompt,
       parse: parseGeneratedTitle,

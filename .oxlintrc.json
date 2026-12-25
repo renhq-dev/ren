@@ -336,7 +336,8 @@
     {
       "files": [
         "src/**/*.{ts,tsx}",
-        "server/**/*.{ts,tsx}"
+        "server/**/*.{ts,tsx}",
+        "packages/daemon/packages/*/src/**/ren/**/*.ts"
       ],
       "rules": {
         "typescript/no-non-null-assertion": "error"

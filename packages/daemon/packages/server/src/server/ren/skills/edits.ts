@@ -37,5 +37,5 @@ export async function findEdited(
   const edited = await Promise.all(
     names.map((name) => Promise.all(roots.map((root) => isEdited(join(root, name))))),
   );
-  return names.filter((_, index) => edited[index].includes(true));
+  return names.filter((_, index) => edited[index]?.includes(true) ?? false);
 }

@@ -84,8 +84,8 @@ export async function prepareProviderSwitchHandoff(
       fromProvider: input.fromProvider,
       toProvider: input.toProvider,
       mode: "verbatim",
-      agentTitle: input.agentTitle,
-      cwd: input.cwd,
+      ...(input.agentTitle !== undefined ? { agentTitle: input.agentTitle } : {}),
+      ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
       firstSeq: curated.firstSeq,
       lastSeq: curated.lastSeq,
     });
@@ -107,19 +107,23 @@ export async function prepareProviderSwitchHandoff(
     const compactedBody = await compactHandoffWithTargetModel({
       targetClient: input.targetClient,
       targetConfig: input.targetConfig,
-      baseProvider: input.baseProvider,
-      launchEnv: input.launchEnv,
-      availableThinkingOptions: input.availableThinkingOptions,
+      ...(input.baseProvider !== undefined ? { baseProvider: input.baseProvider } : {}),
+      ...(input.launchEnv !== undefined ? { launchEnv: input.launchEnv } : {}),
+      ...(input.availableThinkingOptions !== undefined
+        ? { availableThinkingOptions: input.availableThinkingOptions }
+        : {}),
       transcript: curated.text,
       nextGoal,
       fromProvider: input.fromProvider,
       toProvider: input.toProvider,
-      agentTitle: input.agentTitle,
-      cwd: input.cwd,
+      ...(input.agentTitle !== undefined ? { agentTitle: input.agentTitle } : {}),
+      ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
       omittedBeforeSeq: curated.omittedBeforeSeq,
-      timeoutMs: input.compactionTimeoutMs,
-      teardownTimeoutMs: input.compactionTeardownTimeoutMs,
-      onWarn: input.onWarn,
+      ...(input.compactionTimeoutMs !== undefined ? { timeoutMs: input.compactionTimeoutMs } : {}),
+      ...(input.compactionTeardownTimeoutMs !== undefined
+        ? { teardownTimeoutMs: input.compactionTeardownTimeoutMs }
+        : {}),
+      ...(input.onWarn !== undefined ? { onWarn: input.onWarn } : {}),
     });
 
     if (compactedBody) {
@@ -129,8 +133,8 @@ export async function prepareProviderSwitchHandoff(
         fromProvider: input.fromProvider,
         toProvider: input.toProvider,
         mode: "compacted",
-        agentTitle: input.agentTitle,
-        cwd: input.cwd,
+        ...(input.agentTitle !== undefined ? { agentTitle: input.agentTitle } : {}),
+        ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
         firstSeq: curated.firstSeq,
         lastSeq: curated.lastSeq,
       });
@@ -153,8 +157,8 @@ export async function prepareProviderSwitchHandoff(
     hasOlder: input.hasOlder,
     fromProvider: input.fromProvider,
     toProvider: input.toProvider,
-    agentTitle: input.agentTitle,
-    cwd: input.cwd,
+    ...(input.agentTitle !== undefined ? { agentTitle: input.agentTitle } : {}),
+    ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
   });
   const fallbackText = fallback.attachment?.text ?? null;
   return {

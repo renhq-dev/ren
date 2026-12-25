@@ -10,7 +10,7 @@ import {
 import { asRecord } from "@ren/protocol/ren/records";
 import { writePrivateFileAtomic } from "../../private-files.js";
 import { renStateDir } from "../state-dir.js";
-import { createSerialQueue } from "../utils.js";
+import { createSerialQueue, errorCode } from "../utils.js";
 import { useGeminiForApiKey } from "./antigravity-settings.js";
 
 const VALIDATE_TIMEOUT_MS = 15_000;
@@ -56,7 +56,7 @@ async function readTrimmed(file: string): Promise<string | null> {
   try {
     return (await readFile(file, "utf8")).trim() || null;
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
+    const code = errorCode(error);
     if (code === "ENOENT") return null;
     throw new Error(`Couldn't read ${file}${code ? ` (${code})` : ""}.`, { cause: error });
   }

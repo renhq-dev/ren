@@ -39,7 +39,10 @@ export async function requestCheckedOutBranch(
   const { source } = request;
   if (!(error instanceof BranchAlreadyCheckedOutError) || source.kind !== "worktree") throw error;
   if ((await host.resolveIntent(request)).background) throw error;
-  const sourceCwd = await host.resolveSourceCwd(source);
+  const sourceCwd = await host.resolveSourceCwd({
+    ...(source.cwd !== undefined ? { cwd: source.cwd } : {}),
+    ...(source.projectId !== undefined ? { projectId: source.projectId } : {}),
+  });
   const { worktreeRoot } = await host.git.getCheckout(sourceCwd);
   const within = worktreeRoot ? getRealpathAwareRelativePath(worktreeRoot, sourceCwd) : null;
   const candidates = within ? [resolve(error.checkoutPath, within)] : [];

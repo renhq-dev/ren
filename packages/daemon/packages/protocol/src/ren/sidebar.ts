@@ -68,7 +68,9 @@ export const DEFAULT_SIDEBAR_STATE: SidebarState = {
   providerPrefs: {},
 };
 
-const VALID_SORT_MODES = new Set<SidebarSortMode>(["attention", "recent", "name"]);
+function isSidebarSortMode(value: unknown): value is SidebarSortMode {
+  return value === "attention" || value === "recent" || value === "name";
+}
 const MAX_RECENT_LOCATIONS = 8;
 const MAX_HARNESS_PREFS = 16;
 const MAX_USAGE_KEYS = 64;
@@ -161,13 +163,13 @@ export function normalizeLocation(raw: unknown): NewThreadLocation | null {
 }
 
 export function normalizeSidebarState(raw: unknown, revOverride?: number): SidebarState {
-  if (!raw || typeof raw !== "object") {
+  const obj = asRecord(raw);
+  if (!obj) {
     return {
       ...DEFAULT_SIDEBAR_STATE,
       rev: revOverride !== undefined ? revOverride : 0,
     };
   }
-  const obj = raw as Record<string, unknown>;
 
   const rev =
     revOverride !== undefined
@@ -180,8 +182,8 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
   const folders: SidebarFolder[] = [];
   if (Array.isArray(obj.folders)) {
     for (const entry of obj.folders) {
-      if (!entry || typeof entry !== "object") continue;
-      const rec = entry as Record<string, unknown>;
+      const rec = asRecord(entry);
+      if (!rec) continue;
       const id = cleanStr(rec.id, MAX_FOLDER_ID_LEN) ?? "";
       const name = cleanStr(rec.name, MAX_FOLDER_NAME_LEN) ?? "";
       if (!id || !name || seenFolderIds.has(id)) continue;
@@ -225,10 +227,7 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
     }
   }
 
-  const sortMode =
-    typeof obj.sortMode === "string" && VALID_SORT_MODES.has(obj.sortMode as SidebarSortMode)
-      ? (obj.sortMode as SidebarSortMode)
-      : "attention";
+  const sortMode: SidebarSortMode = isSidebarSortMode(obj.sortMode) ? obj.sortMode : "attention";
 
   const seenDestKeys = new Set<string>();
   const recentLocations: NewThreadLocation[] = [];

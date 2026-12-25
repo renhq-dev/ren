@@ -25,13 +25,14 @@ export function handleRenRpcs<P extends RenPluginId>(
   pluginId: P,
   handlers: RenRpcHandlers<P>,
 ): void {
-  const schemas = REN_PLUGIN_RPC_SCHEMAS[pluginId] as Readonly<
-    Record<string, { readonly input: ZodType; readonly output: ZodType }>
-  >;
+  const schemas = new Map<string, { readonly input: ZodType; readonly output: ZodType }>(
+    Object.entries(REN_PLUGIN_RPC_SCHEMAS[pluginId]),
+  );
   for (const [name, handler] of Object.entries(handlers) as Array<
     [string, (input: unknown, context: PluginHandlerContext) => unknown]
   >) {
-    const schema = schemas[name];
+    const schema = schemas.get(name);
+    if (!schema) continue;
     const contract = defineRpc({ name, input: schema.input, output: schema.output });
     server.handle(contract, async (input, context) =>
       schema.output.parse(await handler(input, context)),

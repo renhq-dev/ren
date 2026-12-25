@@ -54,7 +54,7 @@ export function registerRenTools(options: {
         return addModelVisibleStructuredContent({
           content: result.text === undefined ? [] : [{ type: "text", text: result.text }],
           structuredContent: result.structuredContent,
-          isError: result.isError,
+          ...(result.isError !== undefined ? { isError: result.isError } : {}),
         });
       },
     );

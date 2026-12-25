@@ -112,7 +112,7 @@ describe("habit store", () => {
     );
     const saved = JSON.parse(await readFile(file, "utf8")) as HabitPair[];
     expect(saved).toHaveLength(MAX_HABIT_PAIRS);
-    expect(saved[0].id).toBe("t1:5");
+    expect(saved[0]?.id).toBe("t1:5");
     expect(saved.at(-1)?.id).toBe(`t1:${MAX_HABIT_PAIRS + 4}`);
     expect((await stat(file)).mode & 0o777).toBe(0o600);
     expect(await readdir(join(dir, "nested"))).toEqual(["habits.json"]);

@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "@ren/protocol/ren/records";
 import { writeJsonAtomic } from "../json-file.js";
+import { errorCode } from "../utils.js";
 
 export const ANTIGRAVITY_API_CLI_DIR = "antigravity-cli-api";
 
@@ -14,7 +16,7 @@ async function readSettings(file: string): Promise<Record<string, unknown>> {
   try {
     raw = await readFile(file, "utf8");
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
+    const code = errorCode(error);
     if (code === "ENOENT") return {};
     throw new Error(`Couldn't read ${file}${code ? ` (${code})` : ""}.`, { cause: error });
   }
@@ -25,10 +27,10 @@ async function readSettings(file: string): Promise<Record<string, unknown>> {
   } catch {
     throw new Error(`Couldn't update ${file}. It isn't valid JSON.`);
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     throw new Error(`Couldn't update ${file}. It isn't a JSON object.`);
   }
-  return parsed as Record<string, unknown>;
+  return parsed;
 }
 
 export async function useGeminiForApiKey(file = antigravityApiSettingsFile()): Promise<void> {

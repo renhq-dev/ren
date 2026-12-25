@@ -404,7 +404,7 @@ describe("compactHandoffWithTargetModel", () => {
     expect(seenPrompt).toContain("Add PKCE unit tests");
     expect(seenPrompt).toContain("[seq 4] [User] Switch to PKCE");
     expect(deniedPermissions).toHaveLength(1);
-    expect(deniedPermissions[0].response).toMatchObject({ behavior: "deny" });
+    expect(deniedPermissions[0]?.response).toMatchObject({ behavior: "deny" });
     expect(closed).toBe(true);
   });
 

@@ -105,7 +105,7 @@ async function isSameDirectory(left: string, right: string): Promise<boolean> {
 }
 
 function fetchSource(refspec: string, ref: string): string | null {
-  const [source, destination = ""] = refspec.replace(/^\+/, "").split(":");
+  const [source = "", destination = ""] = refspec.replace(/^\+/, "").split(":");
   if (destination === ref) return source;
   const parts = destination.split("*");
   const prefix = parts.at(0) ?? "";
@@ -218,7 +218,7 @@ export function createMainCheckoutAutoUpdate(
     if (remoteRef !== `refs/remotes/origin/${branch}`) return "other-branch";
 
     const counts = await read(["rev-list", "--left-right", "--count", `${head}...${remoteRef}`]);
-    const [ahead, behind] = counts.split(/\s+/).map(Number);
+    const [ahead = 0, behind = 0] = counts.split(/\s+/).map(Number);
     if (ahead > 0) return "ahead";
     if (!(behind > 0)) return "up-to-date";
     if (await read(["status", "--porcelain", "--untracked-files=normal"])) return "dirty";
@@ -284,7 +284,7 @@ export function createMainCheckoutAutoUpdate(
   function startOrJoin(key: string, gitCommonDir: string, git: RunGitCommand): Attempt {
     const running = inFlight.get(key);
     if (running) return running;
-    const attempt = { phase: "checking" } as Attempt;
+    const attempt: Attempt = { phase: "checking", result: Promise.resolve(skipped("off")) };
     inFlight.set(key, attempt);
     attempt.result = run(attempt, gitCommonDir, git).finally(() => inFlight.delete(key));
     return attempt;

@@ -43,8 +43,8 @@ export async function resumeAgent(
     { ...buildConfigOverrides(matched), ...overrides },
     undefined,
     {
-      workspaceId: matched.workspaceId,
-      internal: matched.internal,
+      ...(matched.workspaceId !== undefined ? { workspaceId: matched.workspaceId } : {}),
+      ...(matched.internal !== undefined ? { internal: matched.internal } : {}),
       approveProjectResources: true,
     },
     { purpose: "interactive" },

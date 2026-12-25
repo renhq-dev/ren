@@ -72,9 +72,9 @@ describe("createInstructionsWriter", () => {
     ]);
     const saved = await readInstructions(file);
     expect((await stat(file)).mode & 0o777).toBe(0o600);
-    expect(saved.harnesses.claude.text).toBe("Prefer small diffs.");
-    expect(saved.families.opus.text).toBe("Stop after the plan.");
-    expect(saved.models["kimi-k3"].text).toBe("");
+    expect(saved.harnesses.claude?.text).toBe("Prefer small diffs.");
+    expect(saved.families.opus?.text).toBe("Stop after the plan.");
+    expect(saved.models["kimi-k3"]?.text).toBe("");
 
     expect((await update({ scope: "harness", key: "claude", text: "  " })).harnesses).toEqual({});
     expect((await update({ scope: "model", key: "kimi-k3", remove: true })).models).toEqual({});
@@ -93,7 +93,7 @@ describe("createInstructionsWriter", () => {
     await expect(update(change)).rejects.toThrow("nothing was changed");
     expect(await readFile(file, "utf8")).toBe("{ nope");
     await rm(file);
-    expect((await update(change)).families.opus.text).toBe("Keep it.");
+    expect((await update(change)).families.opus?.text).toBe("Keep it.");
   });
 });
 

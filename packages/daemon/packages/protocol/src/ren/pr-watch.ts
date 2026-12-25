@@ -173,7 +173,9 @@ export function parseWakeMessageId(
   messageId: string | null | undefined,
 ): { watchId: string; seq: number } | null {
   const match = messageId ? /^pr-watch:(.+):([1-9]\d*)$/.exec(messageId) : null;
-  return match ? { watchId: match[1], seq: Number(match[2]) } : null;
+  const watchId = match?.[1];
+  const seq = match?.[2];
+  return watchId && seq ? { watchId, seq: Number(seq) } : null;
 }
 
 export function prWatchWorkId(watchId: string, prUrl: string): string {

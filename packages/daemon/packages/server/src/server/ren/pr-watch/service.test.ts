@@ -190,9 +190,9 @@ describe("watch service", () => {
     await vi.advanceTimersByTimeAsync(6_100);
     expect(gh.sends).toHaveLength(1);
     expect(gh.sends[0]).toMatchObject({ agentId: "t1", messageId: `pr-watch:${watch.id}:1` });
-    expect(gh.sends[0].text).toContain("check lint failed");
-    expect(gh.sends[0].text).toContain("comment from octo");
-    expect(service.snapshot("t1").watches[0].wakes[0].events.map((event) => event.kind)).toEqual([
+    expect(gh.sends[0]?.text).toContain("check lint failed");
+    expect(gh.sends[0]?.text).toContain("comment from octo");
+    expect(service.snapshot("t1").watches[0]?.wakes[0]?.events.map((event) => event.kind)).toEqual([
       "check_failed",
       "review_or_comment",
     ]);
@@ -281,7 +281,7 @@ describe("watch service", () => {
     await service.pollNow(URL);
     await vi.advanceTimersByTimeAsync(10);
     expect(gh.sends).toHaveLength(1);
-    expect(gh.sends[0].text).toContain("This watch has ended (merged).");
+    expect(gh.sends[0]?.text).toContain("This watch has ended (merged).");
     expect(service.snapshot().watches.find((entry) => entry.id === watch.id)).toMatchObject({
       status: "ended",
       endReason: "merged",
@@ -305,7 +305,7 @@ describe("watch service", () => {
     gh.snap = snapshot({ state: "closed" });
     await service.pollNow(URL);
     expect(service.snapshot().watches[0]).toMatchObject({ status: "ended", endReason: "closed" });
-    expect(gh.sends[0].text).toContain("closed without merging");
+    expect(gh.sends[0]?.text).toContain("closed without merging");
   });
 
   it("follows a merge to its workflow and ends when the workflow finishes", async () => {
@@ -321,12 +321,12 @@ describe("watch service", () => {
     await service.pollNow(URL);
     await vi.advanceTimersByTimeAsync(10_100);
     expect(gh.sends).toHaveLength(1);
-    expect(service.snapshot().watches[0].status).toBe("active");
+    expect(service.snapshot().watches[0]?.status).toBe("active");
     gh.runs = [workflowRun(5, { conclusion: "failure" })];
     await vi.advanceTimersByTimeAsync(30_000);
     await vi.advanceTimersByTimeAsync(100);
     expect(gh.sends).toHaveLength(2);
-    expect(gh.sends[1].text).toContain("workflow deploy finished with failure");
+    expect(gh.sends[1]?.text).toContain("workflow deploy finished with failure");
     expect(service.snapshot().watches[0]).toMatchObject({
       status: "ended",
       endReason: "workflow_finished",
@@ -348,7 +348,7 @@ describe("watch service", () => {
       endReason: "error",
       endDetail: "Could not resolve to a PullRequest.",
     });
-    expect(gh.sends[0].text).toContain("This watch has ended (error).");
+    expect(gh.sends[0]?.text).toContain("This watch has ended (error).");
   });
 
   it("backs off on transient errors and rate limits without ending", async () => {
@@ -361,14 +361,14 @@ describe("watch service", () => {
     gh.snap = new GhError("rate_limit", "API rate limit exceeded");
     await service.pollNow(URL);
     expect(service.snapshot().watches[0]).toMatchObject({ status: "active" });
-    expect(service.snapshot().watches[0].statuses[0].error).toBe("API rate limit exceeded");
+    expect(service.snapshot().watches[0]?.statuses[0]?.error).toBe("API rate limit exceeded");
     gh.snap = snapshot({ checks: [check("lint", "failure")] });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(gh.sends).toEqual([]);
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     await vi.advanceTimersByTimeAsync(10_100);
     expect(gh.sends).toHaveLength(1);
-    expect(service.snapshot().watches[0].statuses[0].error).toBeNull();
+    expect(service.snapshot().watches[0]?.statuses[0]?.error).toBeNull();
   });
 
   it("refuses to create a watch when the first fetch fails, without waking", async () => {
@@ -544,7 +544,7 @@ describe("watch service", () => {
     await vi.advanceTimersByTimeAsync(10_100);
     expect(gh.sends).toHaveLength(1);
     expect(
-      service.snapshot().watches[0].wakes[0].events.map((event) => [event.number, event.kind]),
+      service.snapshot().watches[0]?.wakes[0]?.events.map((event) => [event.number, event.kind]),
     ).toEqual([[8, "check_failed"]]);
     const fetches = gh.fetches.length;
     await vi.advanceTimersByTimeAsync(120_000);
@@ -577,7 +577,7 @@ describe("watch service", () => {
     });
     expect(gh.sends).toHaveLength(1);
     expect(
-      service.snapshot().watches[0].wakes[0].events.map((event) => [event.number, event.kind]),
+      service.snapshot().watches[0]?.wakes[0]?.events.map((event) => [event.number, event.kind]),
     ).toEqual([[7, "merged_or_closed"]]);
   });
 
@@ -593,7 +593,7 @@ describe("watch service", () => {
     gh.snap = snapshot({ state: "merged", mergeCommitSha: "m" });
     await service.pollNow(URL);
     expect(
-      service.snapshot().watches[0].statuses.map((status) => [status.number, status.watching]),
+      service.snapshot().watches[0]?.statuses.map((status) => [status.number, status.watching]),
     ).toEqual([
       [7, false],
       [8, true],
@@ -622,7 +622,7 @@ describe("watch service", () => {
       prs: [URL],
       wakeOn: ["after_merge"],
     });
-    expect(watch.statuses[0].afterMerge).toEqual(["deploy"]);
+    expect(watch.statuses[0]?.afterMerge).toEqual(["deploy"]);
     gh.snap = snapshot({ state: "merged", mergeCommitSha: "merge123" });
     gh.commits.merge123 = commit(
       "merge123",
@@ -644,12 +644,12 @@ describe("watch service", () => {
     await service.pollNow(URL);
     await vi.advanceTimersByTimeAsync(100);
     expect(gh.sends).toHaveLength(1);
-    expect(gh.sends[0].text).toContain("deploy finished");
+    expect(gh.sends[0]?.text).toContain("deploy finished");
     expect(service.snapshot().watches[0]).toMatchObject({
       status: "ended",
       endReason: "after_merge",
     });
-    expect(service.snapshot().watches[0].wakes[0].events[0]).toMatchObject({
+    expect(service.snapshot().watches[0]?.wakes[0]?.events[0]).toMatchObject({
       kind: "after_merge",
       target: "deploy",
       title: "Fix queue edit",
@@ -669,7 +669,7 @@ describe("watch service", () => {
       prs: [URL],
       wakeOn: ["after_merge"],
     });
-    expect(watch.statuses[0].afterMerge).toEqual([]);
+    expect(watch.statuses[0]?.afterMerge).toEqual([]);
     gh.snap = snapshot({ state: "merged", mergeCommitSha: "merge123" });
     gh.commits.merge123 = {
       oid: "merge123",
@@ -761,7 +761,7 @@ describe("watch service", () => {
       status: "ended",
       endReason: "workflow_finished",
     });
-    expect(gh.sends[0].text).toContain("workflow Deploy finished with success");
+    expect(gh.sends[0]?.text).toContain("workflow Deploy finished with success");
   });
 
   it("ends with an error when the workflow's runs stay unreadable for 30 minutes after the merge", async () => {
@@ -776,10 +776,10 @@ describe("watch service", () => {
     gh.runsError = new GhError("auth", "HTTP 403");
     await service.pollNow(URL);
     await vi.advanceTimersByTimeAsync(20 * 60_000);
-    expect(service.snapshot().watches[0].status).toBe("active");
+    expect(service.snapshot().watches[0]?.status).toBe("active");
     await vi.advanceTimersByTimeAsync(12 * 60_000);
     expect(service.snapshot().watches[0]).toMatchObject({ status: "ended", endReason: "error" });
-    expect(gh.sends[0].text).toContain("HTTP 403");
+    expect(gh.sends[0]?.text).toContain("HTTP 403");
   });
 
   it("stops polling a merged PR while the rest of a multi-PR watch goes on", async () => {
@@ -797,7 +797,7 @@ describe("watch service", () => {
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(gh.fetches.length).toBeGreaterThan(0);
     expect(gh.fetches.every((number) => number === 8)).toBe(true);
-    expect(service.snapshot().watches[0].status).toBe("active");
+    expect(service.snapshot().watches[0]?.status).toBe("active");
   });
 
   it("ends the rest of a multi-PR watch when an edit takes its last open PR", async () => {
@@ -881,7 +881,7 @@ describe("watch service", () => {
     await vi.advanceTimersByTimeAsync(32 * 60_000);
     gh.runsError = new GhError("transient", "timeout");
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(service.snapshot().watches[0].status).toBe("active");
+    expect(service.snapshot().watches[0]?.status).toBe("active");
     gh.runsError = null;
     gh.runs = [workflowRun(5)];
     await vi.advanceTimersByTimeAsync(60_000);
@@ -1001,7 +1001,7 @@ describe("watch service", () => {
     });
     await vi.advanceTimersByTimeAsync(10_100);
     expect(gh.sends).toHaveLength(1);
-    expect(gh.sends[0].text).toContain("merged");
+    expect(gh.sends[0]?.text).toContain("merged");
   });
 
   it("never retries a final wake whose send was in flight when the thread was archived", async () => {
@@ -1088,8 +1088,8 @@ describe("watch service", () => {
     gh.failSends = 0;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(gh.sends).toHaveLength(1);
-    expect(gh.sends[0].text).toContain("acme/app#8");
-    expect(gh.sends[0].text).not.toContain("acme/app#7");
+    expect(gh.sends[0]?.text).toContain("acme/app#8");
+    expect(gh.sends[0]?.text).not.toContain("acme/app#7");
     await afterStop.dispose();
 
     await seedTwoPrUnsent();
@@ -1104,8 +1104,8 @@ describe("watch service", () => {
     gh.failSends = 0;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(gh.sends).toHaveLength(1);
-    expect(gh.sends[0].text).toContain("acme/app#8");
-    expect(gh.sends[0].text).not.toContain("acme/app#7");
+    expect(gh.sends[0]?.text).toContain("acme/app#8");
+    expect(gh.sends[0]?.text).not.toContain("acme/app#7");
     await afterReplace.dispose();
   });
 
@@ -1166,7 +1166,7 @@ describe("watch service", () => {
       wakeOn: ["check_failed"],
     });
     await first.dispose();
-    const record = stored!.watches[0];
+    const record = stored!.watches.at(0)!;
     for (let index = 1; index <= WAKES_KEEP; index += 1) {
       record.wakes.push({
         seq: index,
@@ -1183,7 +1183,7 @@ describe("watch service", () => {
     gh.snap = snapshot({ checks: [check("lint", "failure", 99), check("test", "pending")] });
     await service.pollNow(URL);
     await vi.advanceTimersByTimeAsync(10_100);
-    expect(service.snapshot().watches[0].wakes).toHaveLength(WAKES_KEEP);
+    expect(service.snapshot().watches[0]?.wakes).toHaveLength(WAKES_KEEP);
     expect(gh.sends).toEqual([]);
     await service.stop(watch.id);
     await vi.advanceTimersByTimeAsync(120_000);
@@ -1208,11 +1208,11 @@ describe("watch service", () => {
     });
     await service.pollNow(URL);
     await vi.advanceTimersByTimeAsync(0);
-    expect(stored!.watches[0].pending?.events).toHaveLength(1);
+    expect(stored!.watches[0]?.pending?.events).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(8_000);
     await service.stop(watch.id, "stopped", URL);
-    expect(stored!.watches[0].pending).toBeNull();
+    expect(stored!.watches[0]?.pending).toBeNull();
 
     await vi.advanceTimersByTimeAsync(1_000);
     gh.byNumber[8] = snapshot({
@@ -1227,8 +1227,8 @@ describe("watch service", () => {
 
     await vi.advanceTimersByTimeAsync(5_100);
     expect(gh.sends).toHaveLength(1);
-    expect(gh.sends[0].text).toContain("acme/app#8");
-    expect(gh.sends[0].text).not.toContain("acme/app#7");
+    expect(gh.sends[0]?.text).toContain("acme/app#8");
+    expect(gh.sends[0]?.text).not.toContain("acme/app#7");
   });
 
   it("does not spawn gh auth status on startup", async () => {

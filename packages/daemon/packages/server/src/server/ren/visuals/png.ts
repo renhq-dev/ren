@@ -6,7 +6,6 @@ import { delimiter, join } from "node:path";
 import { asRecord } from "@ren/protocol/ren/records";
 import { withTimeout } from "../../../utils/promise-timeout.js";
 import { writePrivateAtomic } from "../json-file.js";
-import { raceAbort } from "../utils.js";
 import { CANVAS_WIDTH } from "./html.js";
 
 interface PngResult {
@@ -141,9 +140,10 @@ function waitForEndpoint(child: ReturnType<typeof spawn>): Promise<string> {
     child.stderr?.on("data", (chunk: Buffer) => {
       buffered += chunk.toString("utf8");
       const match = /DevTools listening on (ws:\/\/\S+)/.exec(buffered);
-      if (match) {
+      const endpoint = match?.[1];
+      if (endpoint) {
         clearTimeout(timer);
-        resolve(match[1]);
+        resolve(endpoint);
       }
     });
     child.once("exit", () => {
@@ -164,9 +164,25 @@ async function runWithBudget<T>(promise: Promise<T>, ms: number, signal?: AbortS
   }
   const timed = withTimeout(promise, ms, "PNG export timed out");
   if (!signal) return timed;
-  const result = await raceAbort(timed, signal);
-  if (signal.aborted) throw new Error("PNG export was canceled");
-  return result as T;
+  void timed.catch(() => undefined);
+  let onAbort: (() => void) | undefined;
+  try {
+    return await Promise.race([
+      timed,
+      new Promise<never>((_resolve, reject) => {
+        onAbort = () => reject(new Error("PNG export was canceled"));
+        signal.addEventListener("abort", onAbort, { once: true });
+      }),
+    ]);
+  } finally {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
+}
+
+function requireString(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  if (typeof value !== "string") throw new Error(`Chrome CDP response missing ${key}`);
+  return value;
 }
 
 const SETTLE = `(async () => {
@@ -178,12 +194,14 @@ const SETTLE = `(async () => {
 })()`;
 
 async function capture(cdp: Cdp, html: string): Promise<{ data: string; height: number }> {
-  const { targetId } = (await cdp.send("Target.createTarget", { url: "about:blank" })) as {
-    targetId: string;
-  };
-  const { sessionId } = (await cdp.send("Target.attachToTarget", { targetId, flatten: true })) as {
-    sessionId: string;
-  };
+  const targetId = requireString(
+    await cdp.send("Target.createTarget", { url: "about:blank" }),
+    "targetId",
+  );
+  const sessionId = requireString(
+    await cdp.send("Target.attachToTarget", { targetId, flatten: true }),
+    "sessionId",
+  );
   const metrics = (height: number) =>
     cdp.send(
       "Emulation.setDeviceMetricsOverride",
@@ -191,12 +209,13 @@ async function capture(cdp: Cdp, html: string): Promise<{ data: string; height: 
       sessionId,
     );
   const measure = async () => {
-    const { result } = (await cdp.send(
+    const evaluated = await cdp.send(
       "Runtime.evaluate",
       { expression: SETTLE, awaitPromise: true, returnByValue: true },
       sessionId,
-    )) as { result: { value?: number } };
-    return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Number(result.value) || MIN_HEIGHT));
+    );
+    const value = asRecord(evaluated.result)?.value;
+    return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Number(value) || MIN_HEIGHT));
   };
   await cdp.send("Page.enable", {}, sessionId);
   await cdp.send(
@@ -205,10 +224,9 @@ async function capture(cdp: Cdp, html: string): Promise<{ data: string; height: 
     sessionId,
   );
   await metrics(1);
-  const { frameTree } = (await cdp.send("Page.getFrameTree", {}, sessionId)) as {
-    frameTree: { frame: { id: string } };
-  };
-  await cdp.send("Page.setDocumentContent", { frameId: frameTree.frame.id, html }, sessionId);
+  const tree = await cdp.send("Page.getFrameTree", {}, sessionId);
+  const frameId = requireString(asRecord(asRecord(tree.frameTree)?.frame) ?? {}, "id");
+  await cdp.send("Page.setDocumentContent", { frameId, html }, sessionId);
   let height = await measure();
   await metrics(height);
   const settled = await measure();
@@ -217,9 +235,10 @@ async function capture(cdp: Cdp, html: string): Promise<{ data: string; height: 
     await metrics(height);
     await measure();
   }
-  const { data } = (await cdp.send("Page.captureScreenshot", { format: "png" }, sessionId)) as {
-    data: string;
-  };
+  const data = requireString(
+    await cdp.send("Page.captureScreenshot", { format: "png" }, sessionId),
+    "data",
+  );
   return { data, height };
 }
 
@@ -248,13 +267,13 @@ export const exportPng: PngExporter = async (htmlPath, signal) => {
     ],
     { stdio: ["ignore", "ignore", "pipe"] },
   );
-  let cdp: Cdp | null = null;
+  const active: { cdp: Cdp | null } = { cdp: null };
   const pngPath = htmlPath.replace(/\.html?$/i, "") + ".png";
   try {
     const { data, height } = await runWithBudget(
       (async () => {
-        cdp = await Cdp.open(await waitForEndpoint(child));
-        return capture(cdp, html);
+        active.cdp = await Cdp.open(await waitForEndpoint(child));
+        return capture(active.cdp, html);
       })(),
       EXPORT_TIMEOUT_MS,
       signal,
@@ -262,7 +281,7 @@ export const exportPng: PngExporter = async (htmlPath, signal) => {
     await writePrivateAtomic(pngPath, Buffer.from(data, "base64"));
     return { path: pngPath, width: CANVAS_WIDTH * SCALE, height: height * SCALE };
   } finally {
-    (cdp as Cdp | null)?.close();
+    active.cdp?.close();
     child.kill("SIGKILL");
     await rm(profile, { recursive: true, force: true }).catch(() => undefined);
   }

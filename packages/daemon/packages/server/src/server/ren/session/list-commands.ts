@@ -44,7 +44,25 @@ export async function listCommands(
   dependencies: { agentManager: AgentManager; agentStorage: AgentStorage; logger: Logger },
 ): Promise<AgentSlashCommand[]> {
   const { agentManager } = dependencies;
-  if (draftConfig) return agentManager.listDraftCommands(buildDraftAgentSessionConfig(draftConfig));
+  if (draftConfig) {
+    return agentManager.listDraftCommands(
+      buildDraftAgentSessionConfig({
+        provider: draftConfig.provider,
+        cwd: draftConfig.cwd,
+        ...(draftConfig.modeId !== undefined ? { modeId: draftConfig.modeId } : {}),
+        ...(draftConfig.model !== undefined ? { model: draftConfig.model } : {}),
+        ...(draftConfig.thinkingOptionId !== undefined
+          ? { thinkingOptionId: draftConfig.thinkingOptionId }
+          : {}),
+        ...(draftConfig.featureValues !== undefined
+          ? { featureValues: draftConfig.featureValues }
+          : {}),
+        ...(draftConfig.providerOptions !== undefined
+          ? { providerOptions: draftConfig.providerOptions }
+          : {}),
+      }),
+    );
+  }
   if (agentId === undefined) throw new Error("Listing commands needs an agentId or a draftConfig");
   const source = await loadAgentCommands(agentId, dependencies);
   if (!source) throw new Error(`Agent not found: ${agentId}`);

@@ -94,13 +94,13 @@ function setup(runner: GhRunner = async () => "[]") {
 }
 
 function tools0Description({ tools }: ReturnType<typeof setup>): string {
-  return tools[0].description;
+  return tools.at(0)!.description;
 }
 
 describe("pr watch tools", () => {
   it("say plainly that they wake the thread and cover every PR wait", () => {
     const { tools } = setup();
-    const watch = tools[0];
+    const watch = tools.at(0)!;
     expect(tools.map((tool) => tool.name)).toEqual([
       "watch_pull_request",
       "stop_pull_request_watch",
@@ -263,12 +263,13 @@ describe("pr watch tools", () => {
       number: 7,
       watching: true,
     } as WatchView["statuses"][number];
-    watches[0].statuses = [{ ...status, afterMerge: ["deploy", "docs"] }];
-    expect(afterMergeLine(watches[0])).toBe(
+    const first = watches.at(0)!;
+    first.statuses = [{ ...status, afterMerge: ["deploy", "docs"] }];
+    expect(afterMergeLine(first)).toBe(
       "Waits for deploy and docs on the merge commit (deploy, docs).",
     );
-    watches[0].statuses = [{ ...status, afterMerge: [] }];
-    expect(afterMergeLine(watches[0])).toContain("No post-merge runs were found");
+    first.statuses = [{ ...status, afterMerge: [] }];
+    expect(afterMergeLine(first)).toContain("No post-merge runs were found");
     expect(tools0Description(setup())).toContain("closed without merging always wakes");
   });
 
@@ -487,7 +488,7 @@ describe("pr watch contribution", () => {
   });
 
   it("refuses tools until the service runs", async () => {
-    const [watch] = createPrWatch(fakeHost()).tools;
+    const watch = createPrWatch(fakeHost()).tools.at(0)!;
     expect(await watch.execute({ prs: ["acme/app#7"], wakeOn: ["check_failed"] }, context)).toEqual(
       { isError: true, text: "Pull request watches aren't running on this host." },
     );
@@ -697,7 +698,7 @@ describe("pr watch contribution", () => {
       const watches = createPrWatch(fakeHost());
       const dispose = watches.contribute(server);
       await loadStarted;
-      const [watchTool] = watches.tools;
+      const watchTool = watches.tools.at(0)!;
       const creating = watchTool.execute(
         await watchTool.input.parseAsync({ prs: ["acme/app#7"], wakeOn: ["check_failed"] }),
         context,

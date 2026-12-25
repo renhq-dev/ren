@@ -28,6 +28,7 @@ export const TASKS = {
   "tsc:app": [[bin("tsc"), ["--noEmit"]]],
   "tsc:lib": [[bin("tsc"), ["--noEmit", "-p", "src/lib/tsconfig.json"]]],
   "tsc:node": [[bin("tsc"), ["--noEmit", "-p", "tsconfig.node.json"]]],
+  "tsc:daemon-ren": [node("scripts/check-daemon-ren-types.mjs")],
   "tsc:daemon-ren-tests": [
     [bin("tsc"), ["--noEmit", "-p", "packages/daemon/tsconfig.ren-tests.json"]],
   ],
@@ -41,7 +42,10 @@ export const TASKS = {
 
 export const GROUPS = {
   "fmt:check": { prereqs: [], parallel: ["oxfmt"] },
-  typecheck: { prereqs: [], parallel: ["tsc:app", "tsc:lib", "tsc:node", "tsc:daemon-ren-tests"] },
+  typecheck: {
+    prereqs: [],
+    parallel: ["tsc:app", "tsc:lib", "tsc:node", "tsc:daemon-ren", "tsc:daemon-ren-tests"],
+  },
   lint: { prereqs: [], parallel: ["oxfmt", "oxlint", "stylelint", "css-modules", "knip"] },
   static: {
     prereqs: [],
@@ -49,6 +53,7 @@ export const GROUPS = {
       "tsc:app",
       "tsc:lib",
       "tsc:node",
+      "tsc:daemon-ren",
       "tsc:daemon-ren-tests",
       "oxfmt",
       "oxlint",
@@ -64,6 +69,7 @@ export const GROUPS = {
       "tsc:app",
       "tsc:lib",
       "tsc:node",
+      "tsc:daemon-ren",
       "tsc:daemon-ren-tests",
       "oxfmt",
       "oxlint",

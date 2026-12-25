@@ -229,9 +229,9 @@ export async function compactHandoffWithTargetModel(
     nextGoal: input.nextGoal,
     fromProvider: input.fromProvider,
     toProvider: input.toProvider,
-    agentTitle: input.agentTitle,
-    cwd: input.cwd,
-    omittedBeforeSeq: input.omittedBeforeSeq,
+    ...(input.agentTitle !== undefined ? { agentTitle: input.agentTitle } : {}),
+    ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
+    ...(input.omittedBeforeSeq !== undefined ? { omittedBeforeSeq: input.omittedBeforeSeq } : {}),
   });
 
   let session: AgentSession | undefined;

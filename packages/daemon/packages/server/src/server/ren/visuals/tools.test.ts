@@ -122,13 +122,14 @@ describe("visual tools", () => {
     const rootBlock = /:root\s*\{([^}]*)\}/.exec(style)?.[1] ?? "";
     const declaredTokens = new Set<string>();
     for (const [, name] of rootBlock.matchAll(/(--[a-z][a-z0-9-]*)\s*:/g)) {
-      declaredTokens.add(name);
+      if (name) declaredTokens.add(name);
     }
     const tunableTokens = new Set<string>();
     const unbackedRefs: string[] = [];
     for (const [, name, fallback] of style.matchAll(
       /var\(\s*(--[a-z][a-z0-9-]*)\s*(?:,([^)]+))?\)/g,
     )) {
+      if (!name) continue;
       if (fallback !== undefined && !declaredTokens.has(name)) {
         tunableTokens.add(name);
       } else if (!declaredTokens.has(name)) {
@@ -141,7 +142,7 @@ describe("visual tools", () => {
     const themeClasses = new Set<string>();
     const selectorsOnly = style.replace(/\{[^{}]*\}/g, " ");
     for (const [, name] of selectorsOnly.matchAll(/\.([a-z][a-z0-9-]*)/g)) {
-      themeClasses.add(`.${name}`);
+      if (name) themeClasses.add(`.${name}`);
     }
     expect(declaredTokens.size).toBeGreaterThan(0);
     expect(themeClasses.size).toBeGreaterThan(0);
@@ -161,20 +162,21 @@ describe("visual tools", () => {
 
     const referencedTokens = new Set<string>();
     for (const [, name] of VISUAL_GUIDE.matchAll(/`(--[a-z][a-z0-9-]*)`/g)) {
-      referencedTokens.add(name);
+      if (name) referencedTokens.add(name);
     }
     for (const [, name] of VISUAL_GUIDE.matchAll(/var\(\s*(--[a-z][a-z0-9-]*)\b/g)) {
-      referencedTokens.add(name);
+      if (name) referencedTokens.add(name);
     }
     for (const [, name] of VISUAL_GUIDE.matchAll(/style="[^"]*(--[a-z][a-z0-9-]*)\s*:/g)) {
-      referencedTokens.add(name);
+      if (name) referencedTokens.add(name);
     }
 
     const referencedClasses = new Set<string>();
     for (const [, name] of VISUAL_GUIDE.matchAll(/`(\.[a-z][a-z0-9-]*)`/g)) {
-      referencedClasses.add(name);
+      if (name) referencedClasses.add(name);
     }
     for (const [, rawList] of VISUAL_GUIDE.matchAll(/\bclass="([^"]+)"/g)) {
+      if (!rawList) continue;
       for (const cls of rawList.trim().split(/\s+/)) {
         if (cls) referencedClasses.add(`.${cls}`);
       }

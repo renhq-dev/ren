@@ -120,8 +120,8 @@ export function curateHandoffSource(input: {
       text: fullText,
       estimatedTokens: estimateTextTokens(fullText),
       itemCount: formattedRows.length,
-      firstSeq: formattedRows[0].seq,
-      lastSeq: formattedRows[formattedRows.length - 1].seq,
+      firstSeq: formattedRows.at(0)?.seq ?? null,
+      lastSeq: formattedRows.at(-1)?.seq ?? null,
       truncatedForInput: false,
       omittedBeforeSeq: null,
     };
@@ -130,7 +130,8 @@ export function curateHandoffSource(input: {
   const kept: Array<{ seq: number; text: string }> = [];
   let remaining = maxInputChars;
   for (let i = formattedRows.length - 1; i >= 0; i -= 1) {
-    const entry = formattedRows[i];
+    const entry = formattedRows.at(i);
+    if (!entry) continue;
     const cost = entry.text.length + (kept.length > 0 ? 2 : 0);
     if (cost > remaining) {
       if (kept.length === 0 && remaining > 0) {
@@ -143,14 +144,16 @@ export function curateHandoffSource(input: {
   }
   kept.reverse();
   const text = kept.map((entry) => entry.text).join("\n\n");
+  const firstKept = kept.at(0);
+  const lastKept = kept.at(-1);
   return {
     text,
     estimatedTokens: estimateTextTokens(text),
     itemCount: kept.length,
-    firstSeq: kept[0].seq,
-    lastSeq: kept[kept.length - 1].seq,
+    firstSeq: firstKept?.seq ?? null,
+    lastSeq: lastKept?.seq ?? null,
     truncatedForInput: true,
-    omittedBeforeSeq: kept[0].seq,
+    omittedBeforeSeq: firstKept?.seq ?? null,
   };
 }
 

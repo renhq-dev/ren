@@ -1,0 +1,74 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, onTestFinished } from "vitest";
+import {
+  checkDaemonRenTypes,
+  isRenDaemonPath,
+  partitionTscOutput,
+} from "./check-daemon-ren-types.mjs";
+
+function makeFakeTsc(body: string): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "ren-fake-tsc-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const bin = path.join(dir, "tsc");
+  writeFileSync(bin, `#!/bin/sh\n${body}\n`, "utf8");
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+describe("scripts/check-daemon-ren-types.mjs", () => {
+  it("recognizes daemon ren/ paths and excludes upstream Paseo paths", () => {
+    expect(isRenDaemonPath("packages/daemon/packages/protocol/src/ren/sidebar.ts")).toBe(true);
+    expect(
+      isRenDaemonPath("packages/daemon/packages/server/src/server/ren/pr-watch/service.ts"),
+    ).toBe(true);
+    expect(isRenDaemonPath("packages/daemon/packages/client/src/ren/requests.ts")).toBe(true);
+    expect(isRenDaemonPath("packages/daemon/packages/server/src/server/bootstrap.ts")).toBe(false);
+    expect(isRenDaemonPath("packages/daemon/packages/client/src/daemon-client-core.ts")).toBe(
+      false,
+    );
+  });
+
+  it("partitions ren/, upstream Paseo, global, and unexpected tsc lines cleanly", () => {
+    const sample = [
+      "packages/daemon/packages/server/src/server/bootstrap.ts(10,5): error TS2379: Upstream error.",
+      "  Types of property 'x' are incompatible.",
+      "packages/daemon/packages/protocol/src/ren/sidebar.ts(12,3): error TS2322: Ren error.",
+      "  Type 'undefined' is not assignable to type 'string'.",
+      "error TS5058: The specified path does not exist.",
+      "Unexpected crash banner",
+    ].join("\n");
+
+    const partitioned = partitionTscOutput(sample);
+    expect(partitioned.skippedUpstream).toEqual([
+      "packages/daemon/packages/server/src/server/bootstrap.ts(10,5): error TS2379: Upstream error.",
+      "  Types of property 'x' are incompatible.",
+    ]);
+    expect(partitioned.renDiagnostics).toEqual([
+      "packages/daemon/packages/protocol/src/ren/sidebar.ts(12,3): error TS2322: Ren error.",
+      "  Type 'undefined' is not assignable to type 'string'.",
+      "error TS5058: The specified path does not exist.",
+    ]);
+    expect(partitioned.otherLines).toEqual(["Unexpected crash banner"]);
+  });
+
+  it("passes when tsc reports only upstream Paseo diagnostics and fails on ren/ or silent errors", () => {
+    const upstreamOnly = makeFakeTsc(
+      `printf '%s\n' "packages/daemon/packages/client/src/daemon-client-core.ts(12,3): error TS2379: Upstream." && exit 2`,
+    );
+    expect(checkDaemonRenTypes({ tscBin: upstreamOnly })).toEqual({ ok: true, output: "" });
+
+    const withRenError = makeFakeTsc(
+      `printf '%s\n' "packages/daemon/packages/server/src/server/ren/tools.ts(5,2): error TS2322: Bad." && exit 2`,
+    );
+    const renFail = checkDaemonRenTypes({ tscBin: withRenError });
+    expect(renFail.ok).toBe(false);
+    expect(renFail.output).toContain("tools.ts(5,2): error TS2322: Bad.");
+
+    const silentCrash = makeFakeTsc("exit 1");
+    const crashFail = checkDaemonRenTypes({ tscBin: silentCrash });
+    expect(crashFail.ok).toBe(false);
+    expect(crashFail.output).toContain("without diagnostics");
+  });
+});

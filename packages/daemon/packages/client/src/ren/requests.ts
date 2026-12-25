@@ -15,7 +15,10 @@ export async function inspectPath(
   path: string,
   requestId?: string,
 ): Promise<PathInspection> {
-  const payload = await send({ requestId, message: { type: "path.inspect.request", path } });
+  const payload = await send({
+    ...(requestId !== undefined ? { requestId } : {}),
+    message: { type: "path.inspect.request", path },
+  });
   const { requestId: _requestId, error, ...inspection } = payload;
   if (error !== null) throw new Error(error);
   return inspection;
@@ -31,7 +34,7 @@ export async function setProjectDefaultBaseBranch(
   requestId?: string,
 ): Promise<{ defaultBaseBranch: string | null }> {
   const payload = await send({
-    requestId,
+    ...(requestId !== undefined ? { requestId } : {}),
     message: { type: "project.default_base_branch.set.request", projectId, defaultBaseBranch },
   });
   if (!payload.accepted) {

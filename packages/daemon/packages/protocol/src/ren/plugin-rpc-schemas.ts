@@ -262,28 +262,28 @@ const NewThreadLocationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("workspace"),
     workspaceId: z.string(),
-    projectId: z.string().nullable().optional(),
-    label: z.string().optional(),
+    projectId: z.string().nullable().exactOptional(),
+    label: z.string().exactOptional(),
   }),
   z.object({
     kind: z.literal("worktree"),
     projectId: z.string(),
-    label: z.string().optional(),
-    serverId: z.string().optional(),
+    label: z.string().exactOptional(),
+    serverId: z.string().exactOptional(),
   }),
   z.object({
     kind: z.literal("directory"),
-    projectId: z.string().nullable().optional(),
+    projectId: z.string().nullable().exactOptional(),
     directoryPath: z.string(),
-    label: z.string().optional(),
-    serverId: z.string().optional(),
+    label: z.string().exactOptional(),
+    serverId: z.string().exactOptional(),
   }),
 ]);
 
 const HarnessDraftPrefSchema = z.object({
-  modelId: z.string().optional(),
-  thinkingOptionId: z.string().nullable().optional(),
-  modeId: z.string().nullable().optional(),
+  modelId: z.string().exactOptional(),
+  thinkingOptionId: z.string().nullable().exactOptional(),
+  modeId: z.string().nullable().exactOptional(),
 });
 
 const ProjectDefaultSchema = z.discriminatedUnion("kind", [
@@ -302,11 +302,11 @@ export const SidebarStateSchema = z.object({
   recentDestinations: z.array(NewThreadLocationSchema),
   lastProvider: z.string().nullable(),
   providerPrefs: z.record(z.string(), HarnessDraftPrefSchema),
-  usagePins: z.array(z.string()).optional(),
-  usageUnpinned: z.array(z.string()).optional(),
-  usageOrder: z.array(z.string()).optional(),
-  usageHidden: z.array(z.string()).optional(),
-  projectDefaults: z.record(z.string(), ProjectDefaultSchema).optional(),
+  usagePins: z.array(z.string()).exactOptional(),
+  usageUnpinned: z.array(z.string()).exactOptional(),
+  usageOrder: z.array(z.string()).exactOptional(),
+  usageHidden: z.array(z.string()).exactOptional(),
+  projectDefaults: z.record(z.string(), ProjectDefaultSchema).exactOptional(),
 }) satisfies z.ZodType<SidebarState>;
 
 export const SidebarSaveInputSchema = SidebarStateSchema.partial().extend({

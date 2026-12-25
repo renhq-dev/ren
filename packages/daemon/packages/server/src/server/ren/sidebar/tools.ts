@@ -35,7 +35,8 @@ function resolveFolder(
   if (byId) return { ok: true, folder: byId };
   const lower = trimmed.toLowerCase();
   const byName = folders.filter((folder) => folder.name.toLowerCase() === lower);
-  if (byName.length === 1) return { ok: true, folder: byName[0] };
+  const exact = byName.at(0);
+  if (byName.length === 1 && exact) return { ok: true, folder: exact };
   if (byName.length > 1) {
     return {
       ok: false,

@@ -22,7 +22,7 @@ export function createThreadTitles(host: ThreadTitlesHost, limits?: LimitSkips) 
       timeoutMs: HELPER_TIMEOUT_MS,
       maxUses: HELPER_MAX_USES,
       deleteThread: (threadId) => host.deleteThread(threadId),
-      limits,
+      ...(limits !== undefined ? { limits } : {}),
     });
     const inFlight = new Map<string, AbortController>();
 

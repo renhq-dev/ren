@@ -64,8 +64,10 @@ export async function addLaunchCredentials(
     internal: opening?.internal === true,
     wrapped: context.wrap !== undefined,
   });
-  context.args = credentials?.args;
-  context.resumeArgs = credentials?.resumeArgs;
+  Object.assign(context, {
+    args: credentials?.args,
+    resumeArgs: credentials?.resumeArgs,
+  });
   if (credentials?.env) {
     context.usesSavedKey = true;
     context.env = { ...context.env, ...credentials.env };

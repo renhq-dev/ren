@@ -409,8 +409,9 @@ export function detectAfterMerge(
       return { cursor, events: [], done: null, error: null };
     } else {
       const failure = runs.find((run) => run.state === "failure");
+      const first = runs.at(0);
       if (failure) failed.push({ name, url: failure.url });
-      else finished.push({ name, url: runs[0].url });
+      else if (first) finished.push({ name, url: first.url });
     }
   }
   return {

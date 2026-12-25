@@ -86,7 +86,7 @@ function mount(
         opens.push([id, opened]);
       },
       parentHarness: (provider) => fake.extendsMap?.[provider] ?? provider,
-      extraNudges,
+      ...(extraNudges !== undefined ? { extraNudges } : {}),
       familyOf: modelFamily,
       now: () => (reads.count ? "late" : NOW),
       log,
@@ -137,7 +137,7 @@ describe("instructions open hook", () => {
       { extendsMap: { "claude-work": "claude" } },
     );
     expect(result?.appendSystemPrompt).toEqual(["Thread links nudge.", "Claude Code text."]);
-    expect(opens[0][1].provider).toBe("claude-work");
+    expect(opens[0]?.[1].provider).toBe("claude-work");
   });
 
   it("falls back to the exact model row, and to nothing for an unknown model", async () => {

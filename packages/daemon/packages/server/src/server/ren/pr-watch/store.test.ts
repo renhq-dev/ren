@@ -103,8 +103,8 @@ describe("pr watch store", () => {
     );
     expect(pruned.watches.map((entry) => entry.id)).toEqual(["pw_1", "pw_new"]);
     expect(pruned.watches[0]).toBe(active);
-    expect(pruned.watches[0].wakes).toHaveLength(WAKES_KEEP);
-    expect(pruned.watches[0].wakes[0].seq).toBe(6);
+    expect(pruned.watches[0]?.wakes).toHaveLength(WAKES_KEEP);
+    expect(pruned.watches[0]?.wakes[0]?.seq).toBe(6);
   });
 
   it("stores watches in ren's state directory", () => {

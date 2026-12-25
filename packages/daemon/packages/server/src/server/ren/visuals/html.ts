@@ -231,20 +231,20 @@ function parseAttributes(source: string, start: number, end: number): Attr[] {
   const attrs: Attr[] = [];
   let i = start;
   while (i < end) {
-    while (i < end && /[\s/]/.test(source[i])) i += 1;
+    while (i < end && /[\s/]/.test(source.charAt(i))) i += 1;
     if (i >= end) break;
     const nameStart = i;
-    while (i < end && !/[\s=/>"']/.test(source[i])) i += 1;
+    while (i < end && !/[\s=/>"']/.test(source.charAt(i))) i += 1;
     if (i === nameStart) {
       i += 1;
       continue;
     }
     const name = source.slice(nameStart, i).toLowerCase();
     let j = i;
-    while (j < end && /\s/.test(source[j])) j += 1;
+    while (j < end && /\s/.test(source.charAt(j))) j += 1;
     if (j < end && source[j] === "=") {
       j += 1;
-      while (j < end && /\s/.test(source[j])) j += 1;
+      while (j < end && /\s/.test(source.charAt(j))) j += 1;
       if (j < end && (source[j] === '"' || source[j] === "'")) {
         const quote = source[j];
         const valueStart = j + 1;
@@ -255,7 +255,7 @@ function parseAttributes(source: string, start: number, end: number): Attr[] {
         i = attrEnd;
       } else {
         const valueStart = j;
-        while (j < end && !/[\s>]/.test(source[j])) j += 1;
+        while (j < end && !/[\s>]/.test(source.charAt(j))) j += 1;
         attrs.push({ name, start: nameStart, end: j, value: source.slice(valueStart, j) });
         i = j;
       }
@@ -292,12 +292,13 @@ function scanHtml(html: string): Token[] {
       continue;
     }
     const nameMatch = /^<([a-z][a-z0-9:-]*)(?=[\s/>]|$)/i.exec(html.slice(lt, lt + 64));
-    if (!nameMatch) {
+    const rawTag = nameMatch?.[1];
+    if (!rawTag) {
       i = lt + 1;
       continue;
     }
-    const tag = nameMatch[1].toLowerCase();
-    const attrStart = lt + 1 + nameMatch[1].length;
+    const tag = rawTag.toLowerCase();
+    const attrStart = lt + 1 + rawTag.length;
     let j = attrStart;
     let quote: string | null = null;
     while (j < len) {
@@ -353,9 +354,9 @@ export function srcsetUrls(srcset: string): string[] {
   const urls: string[] = [];
   let i = 0;
   while (i < srcset.length) {
-    while (i < srcset.length && /[\s,]/.test(srcset[i])) i += 1;
+    while (i < srcset.length && /[\s,]/.test(srcset.charAt(i))) i += 1;
     const start = i;
-    while (i < srcset.length && !/\s/.test(srcset[i])) i += 1;
+    while (i < srcset.length && !/\s/.test(srcset.charAt(i))) i += 1;
     let url = srcset.slice(start, i);
     if (url.endsWith(",")) {
       url = url.replace(/,+$/, "");

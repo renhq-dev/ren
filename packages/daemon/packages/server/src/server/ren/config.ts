@@ -45,12 +45,27 @@ export function isNativeRenPluginId(pluginId: string): pluginId is ReservedRenPl
 
 export function resolveRenConfig(stored: RenConfigPatch | undefined): Required<RenConfig> {
   return {
-    threadTitles: { ...DEFAULT_REN_CONFIG.threadTitles, ...stored?.threadTitles },
-    visuals: { ...DEFAULT_REN_CONFIG.visuals, ...stored?.visuals },
-    promptPredictions: { ...DEFAULT_REN_CONFIG.promptPredictions, ...stored?.promptPredictions },
+    threadTitles: {
+      ...DEFAULT_REN_CONFIG.threadTitles,
+      ...stored?.threadTitles,
+      enabled: stored?.threadTitles?.enabled ?? DEFAULT_REN_CONFIG.threadTitles.enabled,
+    },
+    visuals: {
+      ...DEFAULT_REN_CONFIG.visuals,
+      ...stored?.visuals,
+      enabled: stored?.visuals?.enabled ?? DEFAULT_REN_CONFIG.visuals.enabled,
+    },
+    promptPredictions: {
+      ...DEFAULT_REN_CONFIG.promptPredictions,
+      ...stored?.promptPredictions,
+      enabled: stored?.promptPredictions?.enabled ?? DEFAULT_REN_CONFIG.promptPredictions.enabled,
+    },
     mainCheckoutAutoUpdate: {
       ...DEFAULT_REN_CONFIG.mainCheckoutAutoUpdate,
       ...stored?.mainCheckoutAutoUpdate,
+      enabled:
+        stored?.mainCheckoutAutoUpdate?.enabled ??
+        DEFAULT_REN_CONFIG.mainCheckoutAutoUpdate.enabled,
     },
   };
 }

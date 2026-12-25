@@ -202,20 +202,20 @@ describe("prompt predictions plugin hooks", () => {
 
     await fireAfter({});
     expect(signals).toHaveLength(1);
-    expect(signals[0].aborted).toBe(false);
-    expect(staleChecks[0]()).toBe(false);
+    expect(signals[0]?.aborted).toBe(false);
+    expect(staleChecks[0]?.()).toBe(false);
 
     await fireBefore({});
-    expect(signals[0].aborted).toBe(true);
-    expect(staleChecks[0]()).toBe(true);
+    expect(signals[0]?.aborted).toBe(true);
+    expect(staleChecks[0]?.()).toBe(true);
 
     await fireAfter({});
     expect(signals).toHaveLength(2);
-    expect(signals[1].aborted).toBe(false);
+    expect(signals[1]?.aborted).toBe(false);
 
     await expect(dispose()).resolves.toBeUndefined();
     expect(removeBefore).toHaveBeenCalled();
     expect(removeAfter).toHaveBeenCalled();
-    expect(signals[1].aborted).toBe(true);
+    expect(signals[1]?.aborted).toBe(true);
   });
 });

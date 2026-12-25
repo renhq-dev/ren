@@ -224,7 +224,7 @@ describe("native ren features", () => {
     });
     await subscription.ready;
     await expect.poll(() => revs.length).toBe(1);
-    const [rev] = revs;
+    const rev = revs.at(0)!;
     const save = (state: unknown) => client.invokePluginRpc("ren-sidebar", "save", state);
     const next = { rev, folders: [{ id: "f1", name: "Work" }], pinnedIds: ["a1"] };
     expect(await save(next)).toMatchObject({ saved: true, state: { ...next, rev: rev + 1 } });

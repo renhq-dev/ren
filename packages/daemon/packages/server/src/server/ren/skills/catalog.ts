@@ -51,11 +51,12 @@ export async function findSkills(
   const contents = await Promise.all(roots.map(({ dir }) => readRoot(dir)));
   const found = new Map<string, FoundSkill>();
   contents.forEach((copies, index) => {
+    const rootProviders = roots[index]?.providers ?? [];
     for (const copy of copies) {
       const skill = found.get(copy.name) ?? describe(copy);
       found.set(copy.name, skill);
       skill.paths = [...new Set([...skill.paths, tilde(copy.path)])];
-      skill.providers = [...new Set([...skill.providers, ...roots[index].providers])];
+      skill.providers = [...new Set([...skill.providers, ...rootProviders])];
     }
   });
   return found;

@@ -63,11 +63,14 @@ describe("scripts/run-parallel.mjs", () => {
     expect(GROUPS.verify.prereqs).toEqual(["build:daemon"]);
     expect(GROUPS.verify.parallel.filter((name) => name === "tsc:app")).toHaveLength(1);
     expect(GROUPS.verify.parallel).toContain("tsc:node");
+    expect(GROUPS.verify.parallel).toContain("tsc:daemon-ren");
     expect(GROUPS.verify.parallel).toContain("tsc:daemon-ren-tests");
     expect(GROUPS.verify.parallel).toContain("vite:build");
     expect(GROUPS.verify.parallel).toContain("oxlint");
     expect(GROUPS.verify.parallel).toContain("knip");
+    expect(GROUPS.typecheck.parallel).toContain("tsc:daemon-ren");
     expect(GROUPS.typecheck.parallel).toContain("tsc:daemon-ren-tests");
+    expect(GROUPS.static.parallel).toContain("tsc:daemon-ren");
     expect(GROUPS.static.parallel).toContain("tsc:daemon-ren-tests");
     expect(GROUPS["fmt:check"].parallel).toEqual(["oxfmt"]);
   });
