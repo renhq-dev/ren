@@ -41,7 +41,7 @@ export function createComposerSettings(input: {
   creating: Accessor<boolean>;
   catalog: Accessor<readonly HarnessCatalogEntry[]>;
   profiles: Accessor<readonly Profile[]>;
-  harnessPrefs: Accessor<Readonly<Record<string, HarnessDraftPref>>>;
+  harnessPrefs: Accessor<Readonly<Partial<Record<string, HarnessDraftPref>>>>;
   client: Accessor<RenDaemonClient | null>;
   clientEpoch: Accessor<number>;
   remote?: Accessor<boolean>;
@@ -54,7 +54,7 @@ export function createComposerSettings(input: {
 }) {
   const [fallbackEntry, setFallbackEntry] = createSignal<HarnessCatalogEntry | null>(null);
   const [pendingHarnessSwitches, setPendingHarnessSwitches] = createSignal<
-    Record<string, HarnessSelection>
+    Partial<Record<string, HarnessSelection>>
   >({});
 
   const pendingHarnessSwitch = createMemo<HarnessSelection | null>(() => {

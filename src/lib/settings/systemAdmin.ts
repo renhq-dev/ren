@@ -210,9 +210,8 @@ const toPick = (entry: {
 });
 
 export function readThreadTitles(config: DaemonConfig): ThreadTitles {
-  const [primary = null, fallback = null, ...rest] = (
-    config.metadataGeneration?.providers ?? []
-  ).map(toPick);
+  const [primary = null, fallback = null, ...rest] =
+    config.metadataGeneration.providers.map(toPick);
   return {
     enabled: config.ren.threadTitles.enabled,
     primary,

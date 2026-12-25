@@ -337,6 +337,8 @@ export function createWatchService(deps: WatchServiceDeps) {
     return commit;
   };
 
+  const isActive = (watch: Watch) => watch.status === "active";
+
   const applySnapshot = async (
     url: string,
     snap: PrSnapshot,
@@ -346,8 +348,7 @@ export function createWatchService(deps: WatchServiceDeps) {
     const runCache = new Map<string, WorkflowRun[]>();
     const commitCache = new Map<string, CommitTargets | null>();
     for (const watch of targets) {
-      if (watch.status !== "active" || !watch.prs.includes(url) || watch.cursors[url]?.done)
-        continue;
+      if (!isActive(watch) || !watch.prs.includes(url) || watch.cursors[url]?.done) continue;
       const options = optionsFor(watch);
       const previous = watch.cursors[url] ?? emptyCursor();
       let result = detect(previous, snap, options);
@@ -394,7 +395,7 @@ export function createWatchService(deps: WatchServiceDeps) {
             }
           }
         }
-        if (watch.status !== "active" || !watch.prs.includes(url)) continue;
+        if (!isActive(watch) || !watch.prs.includes(url)) continue;
       }
       if (
         snap.state === "merged" &&
@@ -419,7 +420,7 @@ export function createWatchService(deps: WatchServiceDeps) {
           log(`Couldn't read the runs after merge for ${url}`, failure);
           if (failure instanceof GhError && failure.kind === "not_found") error = failure.message;
         }
-        if (watch.status !== "active" || !watch.prs.includes(url)) continue;
+        if (!isActive(watch) || !watch.prs.includes(url)) continue;
       }
       watch.cursors[url] = cursor;
       watch.statuses[url] = summarize(snap, watch.ignore, latestRun, new Date(now()).toISOString());

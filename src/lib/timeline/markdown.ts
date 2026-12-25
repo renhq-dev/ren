@@ -133,7 +133,7 @@ export function renderListItem(
       const lang = (codeToken.lang ?? "").split(/\s+/)[0];
       return `<div class="${LIST_CODE_CLASS}" data-lang="${escapeAttr(lang)}">${parse([{ ...codeToken, text: codeToken.text.replaceAll(CODE_TAB, "\t") }])}</div>\n`;
     }
-    const before = item.tokens[index - 1]?.type;
+    const before = index > 0 ? item.tokens[index - 1].type : undefined;
     const followsBlock = before !== undefined && before !== "text" && before !== "checkbox";
     return parse([token.type === "text" && followsBlock ? { ...token, type: "paragraph" } : token]);
   });
@@ -470,11 +470,11 @@ export function renderStreamingMarkdownBlocks(
       i++;
       continue;
     }
-    const sep = tailTokens[i + 1];
+    const sep = tailTokens.at(i + 1);
     if (sep?.type !== "space" || !BLANK_LINE_RE.test(sep.raw)) break;
     let afterIdx = i + 2;
     while (afterIdx < tailTokens.length && tailTokens[afterIdx].type === "space") afterIdx++;
-    const nextMeaningful = tailTokens[afterIdx];
+    const nextMeaningful = tailTokens.at(afterIdx);
     if (!nextMeaningful) break;
     const candidateRaw = tok.raw + sep.raw;
     if (!tail.startsWith(candidateRaw, consumedLen)) break;

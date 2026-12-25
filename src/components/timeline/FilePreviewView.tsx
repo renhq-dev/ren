@@ -485,7 +485,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
         ] as const,
       ([path, hostId, connected, , isVideo], previous) => {
         if (isVideo) return;
-        if (previous?.[0] === path && previous?.[1] === hostId && !previous[4]) {
+        if (previous?.[0] === path && previous[1] === hostId && !previous[4]) {
           const current = state();
           const reload = reloadOnReconnect({
             failedWithError: current.status === "failed" && current.reason === "error",

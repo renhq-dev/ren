@@ -659,9 +659,7 @@ export default function TerminalView(props: TerminalViewProps) {
         </Match>
         <Match when={store.activeId()} keyed>
           {(id) => {
-            const client = createMemo(() =>
-              store.clientForTerminal ? store.clientForTerminal(id) : store.client(),
-            );
+            const client = createMemo(() => store.clientForTerminal(id));
             return (
               <LazyBoundary title="Couldn't load the terminal" label="Loading terminal">
                 <TerminalCanvas
@@ -785,7 +783,9 @@ export default function TerminalView(props: TerminalViewProps) {
                             '[role="menuitemradio"][aria-checked="true"]',
                           );
                           target?.focus({ preventScroll: true });
-                          target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+                          if (target && typeof target.scrollIntoView === "function") {
+                            target.scrollIntoView({ block: "nearest", inline: "nearest" });
+                          }
                         }
                       }}
                     >
@@ -976,7 +976,9 @@ export default function TerminalView(props: TerminalViewProps) {
                 const frame = requestAnimationFrame(() => {
                   const target = el.querySelector<HTMLElement>(FIRST_MENU_ITEM);
                   target?.focus({ preventScroll: true });
-                  target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+                  if (target && typeof target.scrollIntoView === "function") {
+                    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+                  }
                 });
                 onCleanup(() => cancelAnimationFrame(frame));
                 attachMenuGlide(el);

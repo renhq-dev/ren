@@ -143,6 +143,7 @@ export function createDraftOptions(input: {
       setLookup(null);
       setError(errorText(err));
     };
+    const isStale = () => stale;
     void (async () => {
       try {
         const res = await client.providers.listControls({
@@ -168,7 +169,7 @@ export function createDraftOptions(input: {
           remember(cache, currentKey, next);
           remember(lastByHarness, harnessId, next);
         }
-        if (stale) return;
+        if (isStale()) return;
         setLookup(next);
       } catch (err) {
         fail(err);

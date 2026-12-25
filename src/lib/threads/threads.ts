@@ -33,10 +33,9 @@ export function activeStatusLabel(kind: ThreadStatusKind): string | null {
 }
 
 export function getThreadStatusKind(
-  thread: Pick<
-    RenAgent,
-    "status" | "pendingPermissions" | "requiresAttention" | "attentionReason" | "waitingOn"
-  >,
+  thread: Pick<RenAgent, "status" | "requiresAttention" | "attentionReason" | "waitingOn"> & {
+    pendingPermissions?: RenAgent["pendingPermissions"];
+  },
   manualUnread = false,
 ): ThreadStatusKind {
   if (
@@ -101,8 +100,8 @@ export function sortThreads(threads: readonly RenAgent[]): RenAgent[] {
   return [...threads].slice().sort((a, b) => {
     const rankDiff = statusRank(getThreadStatusKind(a)) - statusRank(getThreadStatusKind(b));
     if (rankDiff !== 0) return rankDiff;
-    const aTime = a.updatedAt ?? a.createdAt ?? "";
-    const bTime = b.updatedAt ?? b.createdAt ?? "";
+    const aTime = a.updatedAt;
+    const bTime = b.updatedAt;
     return bTime.localeCompare(aTime);
   });
 }

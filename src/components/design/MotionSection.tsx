@@ -47,7 +47,7 @@ const SPEED_ITEMS: ReadonlyArray<{ id: WorkbenchSpeedId; label: string }> = [
   { id: "1", label: "1×" },
 ];
 
-const ARROWS: Record<string, readonly [number, number]> = {
+const ARROWS: Partial<Record<string, readonly [number, number]>> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
   ArrowUp: [0, -1],
@@ -155,7 +155,8 @@ function SpringLanes() {
     );
     let maxDuration = 0;
     let anyRunning = false;
-    LANES.forEach((lane, i) => {
+    for (let i = 0; i < LANES.length; i++) {
+      const lane = LANES[i];
       resting[i] = next;
       pucks[i].style.transform = pose(next);
       const handle = motions[i].play({
@@ -173,7 +174,7 @@ function SpringLanes() {
         anyRunning = true;
         maxDuration = Math.max(maxDuration, handle.duration);
       }
-    });
+    }
     if (anyRunning) readout?.begin(maxDuration);
     else readout?.rest();
   };
@@ -534,11 +535,11 @@ function TabsClipPathProbe() {
   const { speed } = specimenSettings;
   const [value, setValue] = createSignal<ClipTabId>("full");
   const [lastStats, setLastStats] = createSignal("Click any tab or Cycle to inspect");
-  let prodListEl!: HTMLDivElement;
-  let prodIndicatorEl!: HTMLSpanElement;
+  let prodListEl: HTMLDivElement | undefined;
+  let prodIndicatorEl: HTMLSpanElement | undefined;
   const prodTabEls = new Map<ClipTabId, HTMLButtonElement>();
-  let railEl!: HTMLDivElement;
-  let overlayEl!: HTMLDivElement;
+  let railEl: HTMLDivElement | undefined;
+  let overlayEl: HTMLDivElement | undefined;
   const tabEls = new Map<ClipTabId, HTMLButtonElement>();
   const motion = createSpringSlot();
   let placed: { left: number; right: number } | null = null;
@@ -634,8 +635,8 @@ function TabsClipPathProbe() {
       prodController.resize(measureProd(value()));
       syncClip(value(), false);
     });
-    observer.observe(prodListEl);
-    observer.observe(railEl);
+    if (prodListEl) observer.observe(prodListEl);
+    if (railEl) observer.observe(railEl);
     onCleanup(() => {
       observer.disconnect();
       prodController.stop();

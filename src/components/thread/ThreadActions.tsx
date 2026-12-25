@@ -289,7 +289,9 @@ export function ThreadActions(props: ThreadActionsProps) {
                         '[role="menuitemradio"][aria-checked="true"]:not(:disabled)',
                       ) ?? foldersMenuEl?.querySelector<HTMLElement>(MENU_ITEMS);
                     target?.focus({ preventScroll: true });
-                    target?.scrollIntoView?.({ block: "nearest" });
+                    if (target && typeof target.scrollIntoView === "function") {
+                      target.scrollIntoView({ block: "nearest" });
+                    }
                   } else if (e.key === "ArrowLeft") {
                     e.preventDefault();
                     stepBack();

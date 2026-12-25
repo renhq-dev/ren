@@ -38,7 +38,7 @@ const THINKING_OPTIONS = [
   { id: "high", label: "High", isDefault: true },
 ];
 
-const PROVIDER_CATALOGS: Record<string, ProviderCatalog> = {
+const PROVIDER_CATALOGS: Partial<Record<string, ProviderCatalog>> = {
   claude: {
     defaultModeId: "acceptEdits",
     modes: [
@@ -192,11 +192,7 @@ function promptToText(prompt: AgentPromptInput): string {
   if (typeof prompt === "string") return prompt;
   if (Array.isArray(prompt)) {
     return prompt
-      .map((part) =>
-        typeof part === "object" && part && "text" in part && typeof part.text === "string"
-          ? part.text
-          : "",
-      )
+      .map((part) => ("text" in part && typeof part.text === "string" ? part.text : ""))
       .filter(Boolean)
       .join("\n");
   }
@@ -228,8 +224,8 @@ class SandboxAgentSession implements AgentSession {
     this.provider = provider;
     this.id = sessionId ?? randomUUID();
     this.modes = catalog.modes;
-    this.modeId = config.modeId ?? catalog.defaultModeId ?? catalog.modes[0]?.id ?? null;
-    this.model = config.model ?? catalog.models[0]?.id ?? null;
+    this.modeId = config.modeId ?? catalog.defaultModeId ?? catalog.modes.at(0)?.id ?? null;
+    this.model = config.model ?? catalog.models.at(0)?.id ?? null;
     this.thinkingOptionId = config.thinkingOptionId ?? "high";
     this.scenarioTag = config.systemPrompt?.startsWith("sandbox:")
       ? config.systemPrompt.slice("sandbox:".length)
@@ -261,13 +257,14 @@ class SandboxAgentSession implements AgentSession {
   }
 
   private async waitOrInterrupt(ms: number): Promise<boolean> {
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let resolveSleep!: (value: boolean) => void;
     const sleep = new Promise<boolean>((resolve) => {
-      timer = setTimeout(() => resolve(false), ms);
+      resolveSleep = resolve;
     });
+    const timer = setTimeout(() => resolveSleep(false), ms);
     const interrupted = this.interruptGate.promise.then(() => true);
     const result = await Promise.race([sleep, interrupted]);
-    if (timer) clearTimeout(timer);
+    clearTimeout(timer);
     return result || this.closed;
   }
 

@@ -55,8 +55,8 @@ interface TabsProps<T extends string> {
 }
 
 export function Tabs<T extends string>(props: TabsProps<T>) {
-  let list!: HTMLDivElement;
-  let indicator!: HTMLSpanElement;
+  let list: HTMLDivElement | undefined;
+  let indicator: HTMLSpanElement | undefined;
   const buttons = new Map<T, HTMLButtonElement>();
   let intent: T | null = null;
   const [visited, setVisited] = createSignal<T | null>(null);
@@ -96,6 +96,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   };
 
   const reveal = (tab: { x: number; width: number }) => {
+    if (!list) return;
     const left = revealScrollLeft(list, tab, SCROLL_FADE_SM);
     if (left !== list.scrollLeft) list.scrollLeft = left;
   };
@@ -113,8 +114,10 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   });
 
   onMount(() => {
-    observer.observe(list);
-    if (props.scrollable) attachScrollFade(list, { axis: "x", size: SCROLL_FADE_SM });
+    if (list) {
+      observer.observe(list);
+      if (props.scrollable) attachScrollFade(list, { axis: "x", size: SCROLL_FADE_SM });
+    }
     place(false, true);
   });
 
@@ -186,7 +189,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   };
 
   const onFocusOut = (e: FocusEvent) => {
-    if (!(e.relatedTarget instanceof Node) || !list.contains(e.relatedTarget)) setVisited(null);
+    if (!(e.relatedTarget instanceof Node) || !list?.contains(e.relatedTarget)) setVisited(null);
   };
 
   const onClick = (id: T, el: HTMLButtonElement, event: MouseEvent) => {

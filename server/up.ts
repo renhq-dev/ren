@@ -46,12 +46,16 @@ const fail = (message: string): never => {
   throw new CliError(`up: ${message}`);
 };
 
+function isEnoent(err: unknown): boolean {
+  return typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT";
+}
+
 async function listFiles(dir: string, options?: { allowMissing?: boolean }): Promise<string[]> {
   let entries;
   try {
     entries = await fsp.readdir(dir, { recursive: true, withFileTypes: true });
   } catch (err) {
-    if (options?.allowMissing && (err as NodeJS.ErrnoException)?.code === "ENOENT") return [];
+    if (options?.allowMissing && isEnoent(err)) return [];
     throw err;
   }
   return entries
@@ -108,7 +112,7 @@ export async function syncApp(
   const assetDirs = await fsp
     .readdir(assets, { recursive: true, withFileTypes: true })
     .catch((err) => {
-      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return [];
+      if (isEnoent(err)) return [];
       throw err;
     });
   const dirs = assetDirs

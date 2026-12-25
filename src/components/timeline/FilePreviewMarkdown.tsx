@@ -93,7 +93,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
     fadeHandle = fade;
     onCleanup(() => {
       fadeHandle = null;
-      fade?.stop();
+      fade.stop();
     });
   });
 

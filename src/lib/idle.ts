@@ -15,7 +15,9 @@ function schedule(run: () => void, initialDelay: boolean): () => void {
     });
     return () => {
       active = false;
-      globalThis.cancelIdleCallback?.(id);
+      if (typeof globalThis.cancelIdleCallback === "function") {
+        globalThis.cancelIdleCallback(id);
+      }
     };
   }
   const timer = setTimeout(run, initialDelay ? PRELOAD_DELAY_MS : IDLE_FALLBACK_MS);

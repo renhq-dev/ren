@@ -249,7 +249,7 @@ export function QueuedPrWake(props: { messageId: string; hostId: string | null |
       ? prWakeCards(wake, (repo, number) => current?.statusFor(props.hostId, repo, number) ?? null)
       : [];
   });
-  const first = createMemo(() => cards()[0] ?? null);
+  const first = createMemo(() => cards().at(0) ?? null);
   return (
     <span class={styles.queued}>
       <span class={styles.queuedIcon} aria-hidden="true">

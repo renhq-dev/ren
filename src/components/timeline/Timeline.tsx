@@ -249,8 +249,9 @@ export function Timeline(props: TimelineProps) {
       props.threads?.find((thread) => thread.id === renderedThreadId()) ??
       (props.thread?.id === renderedThreadId() ? props.thread : null),
   );
+  const threadLabels = (t: { labels?: Record<string, string> } | null | undefined) => t?.labels;
   const apiKeySpansLabel = createMemo(
-    () => renderedThread()?.labels?.[API_KEY_SPANS_LABEL] ?? null,
+    () => threadLabels(renderedThread())?.[API_KEY_SPANS_LABEL] ?? null,
   );
   const apiKeyDividers = createMemo(() => {
     const raw = apiKeySpansLabel();
@@ -930,7 +931,7 @@ export function Timeline(props: TimelineProps) {
             if (jumpBtnPresence.exiting()) return;
             const byKeyboard = isKeyboardActivation(e);
             viewport.glide(!prefersReducedMotion());
-            if (byKeyboard) scrollEl?.focus({ preventScroll: true });
+            if (byKeyboard) scrollEl.focus({ preventScroll: true });
           }}
           aria-label="Scroll to latest"
           data-tooltip="Scroll to latest"

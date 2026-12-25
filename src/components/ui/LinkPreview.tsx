@@ -79,8 +79,10 @@ function fragmentAt(link: HTMLElement, pointerY: number | null): number {
 }
 
 function fragmentRect(link: HTMLElement, fragment: number): DOMRect {
-  const rects = link.getClientRects();
-  return rects[fragment] ?? rects[0] ?? link.getBoundingClientRect();
+  const rects = Array.from(link.getClientRects());
+  return (
+    (fragment >= 0 ? rects.at(fragment) : undefined) ?? rects.at(0) ?? link.getBoundingClientRect()
+  );
 }
 
 function clipsAround(link: HTMLElement): ClipBox[] {
@@ -109,7 +111,7 @@ export function LinkPreview(props: LinkPreviewProps) {
   });
   const [state, setState] = createSignal<"open" | "closed">("closed");
   const [instant, setInstant] = createSignal(false);
-  let el!: HTMLDivElement;
+  let el: HTMLDivElement | undefined;
   let anchor: { link: HTMLElement; fragment: number; top: number; left: number } | null = null;
   let lastPointer: PointerPoint | null = null;
   let scrolling = false;
@@ -133,6 +135,7 @@ export function LinkPreview(props: LinkPreviewProps) {
   };
 
   const place = (link: HTMLElement, fragment: number) => {
+    if (!el) return;
     const rect = fragmentRect(link, fragment);
     const placement = placeLinkPreview(
       { left: rect.left, top: rect.top, bottom: rect.bottom },
@@ -185,7 +188,7 @@ export function LinkPreview(props: LinkPreviewProps) {
       } else {
         setInstant(true);
         place(link, fragmentAt(link, pointerY));
-        getComputedStyle(el).getPropertyValue("transform");
+        if (el) getComputedStyle(el).getPropertyValue("transform");
       }
       setInstant(immediate);
       setState("open");

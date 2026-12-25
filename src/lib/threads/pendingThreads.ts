@@ -172,7 +172,7 @@ interface PendingThreadsOverlayOptions {
 
 export function createPendingThreadsOverlay(options: PendingThreadsOverlayOptions) {
   const [pendingCreations, setPendingCreations] = createSignal<
-    Record<string, PendingThreadCreation>
+    Partial<Record<string, PendingThreadCreation>>
   >({});
   const [sentThreadId, setSentThreadId] = createSignal<string | null>(null);
 
@@ -182,7 +182,11 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
     }),
   );
 
-  const pendingList = createMemo(() => Object.values(pendingCreations()));
+  const pendingList = createMemo(() =>
+    Object.values(pendingCreations()).filter(
+      (entry): entry is PendingThreadCreation => entry !== undefined,
+    ),
+  );
   const pendingPreviews = createMemo(() =>
     pendingList().map((p) =>
       buildPendingThreadPreview({

@@ -152,17 +152,21 @@ export function ApiKeySection(props: {
     onConfirm: () => {
       const initiator =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      let owned = focusOwner === "saved" || Boolean(initiator && savedCardEl?.contains(initiator));
-      let moved = false;
+      const focusState = {
+        owned: focusOwner === "saved" || Boolean(initiator && savedCardEl?.contains(initiator)),
+        moved: false,
+      };
       const onFocusMove = (e: FocusEvent) => {
-        moved = e.target !== initiator;
-        owned = e.target instanceof Node && Boolean(savedCardEl?.contains(e.target));
+        focusState.moved = e.target !== initiator;
+        focusState.owned = e.target instanceof Node && Boolean(savedCardEl?.contains(e.target));
       };
       stopRemoveWatch?.();
       document.addEventListener("focusin", onFocusMove, true);
-      stopRemoveWatch = () => {
+      const stopWatch = () => {
         document.removeEventListener("focusin", onFocusMove, true);
+        if (stopRemoveWatch === stopWatch) stopRemoveWatch = null;
       };
+      stopRemoveWatch = stopWatch;
       setRemoving(true);
       setActionError(null);
       void (async () => {
@@ -173,14 +177,13 @@ export function ApiKeySection(props: {
           failed = true;
           setActionError(`Couldn't remove the key. ${errorText(err)}`);
         } finally {
-          stopRemoveWatch?.();
-          stopRemoveWatch = null;
+          stopWatch();
           setRemoving(false);
         }
         if (failed) {
           if (
-            !moved &&
-            owned &&
+            !focusState.moved &&
+            focusState.owned &&
             removeBtn?.isConnected &&
             !isDisabled(removeBtn) &&
             isRestingFocus(removeBtn)
@@ -189,7 +192,7 @@ export function ApiKeySection(props: {
           }
           return;
         }
-        if (owned) {
+        if (focusState.owned) {
           queueMicrotask(() => {
             if (!isRestingFocus(formCardEl)) return;
             formCardEl?.querySelector<HTMLElement>("input:not(:disabled)")?.focus({

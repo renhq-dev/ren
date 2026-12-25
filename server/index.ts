@@ -110,8 +110,8 @@ function proxyWebSocketUpgrade(
     const lines = [`${req.method || "GET"} ${req.url || "/ws"} HTTP/1.1`];
     const rawHeaders = req.rawHeaders;
     for (let i = 0; i + 1 < rawHeaders.length; i += 2) {
-      const key = rawHeaders[i];
-      const value = rawHeaders[i + 1];
+      const key = rawHeaders.at(i);
+      const value = rawHeaders.at(i + 1);
       if (key === undefined || value === undefined) continue;
       const lower = key.toLowerCase();
       if (lower === "origin" || lower === "host") continue;

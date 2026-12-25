@@ -200,7 +200,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                   threadId={props.threadId}
                   hostId={hostIdFromKey(props.threadId)}
                   readFile={props.scope.client()?.readFile ?? null}
-                  cwd={thread().cwd ?? null}
+                  cwd={thread().cwd}
                   threads={props.threads}
                   requests={prompts()}
                   disabled={!connected() || !props.scope.client()}

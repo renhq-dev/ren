@@ -163,7 +163,8 @@ function LocationFormView(props: LocationFormViewProps) {
       flow.submit();
       return true;
     }
-    const item = listed()[hasAdd ? index - 1 : index];
+    const itemIndex = hasAdd ? index - 1 : index;
+    const item = itemIndex >= 0 ? listed().at(itemIndex) : undefined;
     if (!item) return false;
     setActiveSuggestion(-1);
     flow.pick(item);
@@ -194,9 +195,12 @@ function LocationFormView(props: LocationFormViewProps) {
     if (next < 0) return;
     e.preventDefault();
     setActiveSuggestion(next);
-    suggestionsEl
-      ?.querySelector<HTMLElement>(`#${CSS.escape(optionIdAt(next))}`)
-      ?.scrollIntoView?.({ block: "nearest" });
+    const activeOption = suggestionsEl?.querySelector<HTMLElement>(
+      `#${CSS.escape(optionIdAt(next))}`,
+    );
+    if (activeOption && typeof activeOption.scrollIntoView === "function") {
+      activeOption.scrollIntoView({ block: "nearest" });
+    }
   };
 
   const suggestionNoun = () => {
@@ -398,7 +402,11 @@ function LocationFormView(props: LocationFormViewProps) {
           <div
             id={errorId}
             ref={(el) => {
-              requestAnimationFrame(() => el.scrollIntoView?.({ block: "nearest" }));
+              requestAnimationFrame(() => {
+                if (typeof el.scrollIntoView === "function") {
+                  el.scrollIntoView({ block: "nearest" });
+                }
+              });
             }}
             class={styles.error}
           >

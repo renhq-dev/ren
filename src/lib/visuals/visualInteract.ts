@@ -82,7 +82,8 @@ export function bindVisualInspect(cardEl: EventTarget, options: VisualInspectOpt
       return;
     }
     if (e.detail === 0 || e.defaultPrevented || dragged) return;
-    const path = e.composedPath?.() ?? (e.target ? [e.target] : []);
+    const path =
+      typeof e.composedPath === "function" ? e.composedPath() : e.target ? [e.target] : [];
     if (!options.opensFrom(path) || options.hasSelection()) return;
     if (type !== "mouse") {
       options.onOpen();

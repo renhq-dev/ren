@@ -21,11 +21,17 @@ function createPoliteRegion(): HTMLSpanElement {
   return el;
 }
 
+function documentBody(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  return (document as { body?: HTMLElement | null }).body ?? null;
+}
+
 function ensurePoliteRegion(): { region: HTMLSpanElement; inserted: boolean } | null {
-  if (typeof document === "undefined" || !document.body) return null;
+  const body = documentBody();
+  if (!body) return null;
   if (!politeRegion) {
     const el = createPoliteRegion();
-    document.body.append(el);
+    body.append(el);
     politeRegion = el;
     return { region: el, inserted: true };
   }
@@ -42,7 +48,7 @@ export function primePoliteAnnouncement(): void {
 }
 
 if (typeof document !== "undefined") {
-  if (document.body) ensurePoliteRegion();
+  if (documentBody()) ensurePoliteRegion();
   else document.addEventListener("DOMContentLoaded", () => ensurePoliteRegion(), { once: true });
 }
 

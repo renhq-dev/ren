@@ -39,8 +39,12 @@ export function isZoomableImage(img: HTMLImageElement | null | undefined): img i
   return img.dataset.imageState === undefined && Boolean(img.closest("[data-selectable='true']"));
 }
 
+function elementDataset(el: HTMLElement): DOMStringMap | undefined {
+  return (el as { dataset?: DOMStringMap }).dataset;
+}
+
 function isAllowedVideoSource(el: HTMLElement): boolean {
-  const src = el.dataset?.lightboxVideoSrc?.trim();
+  const src = elementDataset(el)?.lightboxVideoSrc?.trim();
   if (!src) return false;
   const origin = fileOriginFromDom(el);
   if (origin.kind !== "local" && isLocalVideoUrl(src)) return false;
@@ -80,7 +84,7 @@ export function resolveZoomableMedia(target: Element | null): HTMLElement | null
 }
 
 function isHtmlImage(node: HTMLElement): node is HTMLImageElement {
-  return node.tagName === "IMG" || (!node.dataset?.lightboxVideoSrc && "src" in node);
+  return node.tagName === "IMG" || (!elementDataset(node)?.lightboxVideoSrc && "src" in node);
 }
 
 function galleryItem(node: HTMLElement): LightboxImage {
@@ -92,9 +96,10 @@ function galleryItem(node: HTMLElement): LightboxImage {
       sourceEl: node,
     };
   }
-  const rawSrc = node.dataset?.lightboxVideoSrc?.trim() ?? "";
-  const alt = node.dataset?.lightboxVideoLabel?.trim() || undefined;
-  const rawPath = node.dataset?.lightboxVideoPath?.trim();
+  const dataset = elementDataset(node);
+  const rawSrc = dataset?.lightboxVideoSrc?.trim() ?? "";
+  const alt = dataset?.lightboxVideoLabel?.trim() || undefined;
+  const rawPath = dataset?.lightboxVideoPath?.trim();
   const origin = fileOriginFromDom(node);
   const src = origin.kind !== "local" && isLocalVideoUrl(rawSrc) ? "" : rawSrc;
   const file: ImageFileTarget | undefined =

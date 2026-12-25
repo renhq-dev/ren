@@ -331,7 +331,8 @@ function scanHtml(html: string): Token[] {
 }
 
 function findViewportHeightInCss(css: string): string | null {
-  for (const [, found] of css.matchAll(CSS_VIEWPORT_HEIGHT_UNIT)) {
+  for (const match of css.matchAll(CSS_VIEWPORT_HEIGHT_UNIT)) {
+    const found = match.at(1);
     if (found !== undefined) return found;
   }
   return null;
@@ -375,7 +376,7 @@ function collectCssRefs(css: string, refs: AssetRefs): void {
   const cleaned = css.replace(/\/\*[\s\S]*?\*\//g, "");
   for (const re of [CSS_URL_RE, CSS_IMPORT_RE]) {
     for (const match of cleaned.matchAll(re)) {
-      checkAssetRef((match[1] ?? match[2] ?? match[3] ?? "").trim(), refs, true);
+      checkAssetRef((match.at(1) ?? match.at(2) ?? match.at(3) ?? "").trim(), refs, true);
     }
   }
 }

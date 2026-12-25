@@ -42,7 +42,7 @@ export const AMOLED_TERMINAL_COLORS = {
 };
 
 export function activeTerminalColors() {
-  return typeof document !== "undefined" && document.documentElement?.dataset?.surface === "amoled"
+  return typeof document !== "undefined" && document.documentElement.dataset.surface === "amoled"
     ? AMOLED_TERMINAL_COLORS
     : ARCTIC_INK_TERMINAL_COLORS;
 }

@@ -159,7 +159,7 @@ export function createWarmHelper(options: WarmHelperOptions): WarmHelper {
     }
     warm = entry;
     idleTimer = setTimeout(() => void track(teardownWarm()), IDLE_MS);
-    idleTimer.unref?.();
+    idleTimer.unref();
   };
 
   const execute = async (

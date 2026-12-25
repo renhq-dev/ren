@@ -97,7 +97,7 @@ interface Endpoint {
   routes: { mount: string; target: string; proxied: boolean; plain: boolean }[];
 }
 
-const DEFAULT_PORTS: Record<string, number> = {
+const DEFAULT_PORTS: Partial<Record<string, number>> = {
   "http:": 80,
   "https:": 443,
   "https+insecure:": 443,
@@ -212,7 +212,8 @@ export function describeTailscale(input: {
         ({ mount, target, plain }) => mount === "/" && plain && roots.has(target),
       ),
   );
-  const active = mine.find(isPublic) ?? mine.find((endpoint) => endpoint.port === port) ?? mine[0];
+  const active =
+    mine.find(isPublic) ?? mine.find((endpoint) => endpoint.port === port) ?? mine.at(0);
   if (active) {
     const suffix = active.port === 443 ? "" : `:${active.port}`;
     return {
@@ -224,9 +225,9 @@ export function describeTailscale(input: {
       exposure,
     };
   }
-  const blocker = publicly ?? serving[0] ?? onHostPort(port)[0];
+  const blocker = publicly ?? serving.at(0) ?? onHostPort(port).at(0);
   if (blocker) {
-    const conflict = blocker.routes[0]?.target ?? "another page";
+    const conflict = blocker.routes.at(0)?.target ?? "another page";
     return { ...base, state: "conflict", dnsName, conflict, servePort: blocker.port, exposure };
   }
   const https = Array.isArray(status.CertDomains) && status.CertDomains.length > 0;

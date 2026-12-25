@@ -58,7 +58,7 @@ export function reconcileCodeTokenLines(
   if (prev.length === 0) return next;
   let changed = prev.length !== next.length;
   const out = next.map((line, i) => {
-    const prior = prev[i];
+    const prior = prev.at(i);
     if (prior && sameCodeLine(prior, line)) return prior;
     changed = true;
     return line;

@@ -849,7 +849,7 @@ export function parseUserMessageMentions(
 
   const pushText = (chunk: string) => {
     if (!chunk) return;
-    const prev = segments[segments.length - 1];
+    const prev = segments.at(-1);
     if (prev?.kind === "text") {
       prev.text += chunk;
     } else {
@@ -896,7 +896,7 @@ export function reconcileUserMessageSegments(
     return prev as UserMessageSegment[];
   }
   return next.map((seg, i) => {
-    const old = prev[i];
+    const old = prev.at(i);
     return old && sameUserMessageSegment(old, seg) ? old : seg;
   });
 }

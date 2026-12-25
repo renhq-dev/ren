@@ -114,7 +114,7 @@ export interface SandboxManifest {
   rootDir: string;
   threads: Record<string, string>;
   workspaces: Record<string, string>;
-  hosts: Record<string, SandboxHostInfo>;
+  hosts: Partial<Record<string, SandboxHostInfo>>;
 }
 
 export interface StartSandboxOptions {

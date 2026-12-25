@@ -313,8 +313,8 @@ export function ComposerInput(props: ComposerInputProps) {
     const target = el ?? textareaEl;
     if (!target) return;
     lastSelection = {
-      start: target.selectionStart ?? target.value.length,
-      end: target.selectionEnd ?? target.value.length,
+      start: target.selectionStart,
+      end: target.selectionEnd,
     };
   };
 
@@ -445,7 +445,7 @@ export function ComposerInput(props: ComposerInputProps) {
       event,
       { text: el.value, selectionStart: el.selectionStart, selectionEnd: el.selectionEnd },
       (index) => {
-        const wire = (sent ??= readSentPrompts(id))[index];
+        const wire = index >= 0 ? (sent ??= readSentPrompts(id)).at(index) : undefined;
         if (wire === undefined) return undefined;
         const hydrated = hydrateDraftFromWireText(wire, threads);
         return { text: hydrated.text, mentions: hydrated.bindings };
@@ -465,8 +465,8 @@ export function ComposerInput(props: ComposerInputProps) {
       lastSelection = null;
       sizing.scheduleSettle();
       if (!inDraft) return;
-      if (key < 0 && (!prev?.[1] || key !== prev?.[2])) {
-        if (document.activeElement === textareaEl) textareaEl?.blur();
+      if (key < 0 && (!prev?.[1] || key !== prev[2])) {
+        if (document.activeElement === textareaEl) textareaEl.blur();
         return;
       }
       if (isCoarsePointer() || key <= 0 || key === prev?.[2]) return;
@@ -482,7 +482,7 @@ export function ComposerInput(props: ComposerInputProps) {
       if (isCreating) {
         if (document.activeElement !== textareaEl) return;
         refocusThreadId = id;
-        textareaEl?.blur();
+        textareaEl.blur();
         return;
       }
       const shouldRefocus = id !== null && id === refocusThreadId;
@@ -731,14 +731,17 @@ export function ComposerInput(props: ComposerInputProps) {
             }}
             onInput={(e) => {
               const val = e.currentTarget.value;
-              const caret = e.currentTarget.selectionStart ?? val.length;
+              const caret = e.currentTarget.selectionStart;
               const editHint: TextEditRange | undefined = lastSelection
                 ? { prevStart: lastSelection.start, prevEnd: lastSelection.end, nextCaret: caret }
                 : undefined;
-              lastSelection = { start: caret, end: e.currentTarget.selectionEnd ?? caret };
+              lastSelection = { start: caret, end: e.currentTarget.selectionEnd };
               if (!draftMode() && (creating() || !threadId())) return;
               const known = trackMentionHistory(mentionHistory, text(), mentions(), val);
-              const restored = e.inputType?.startsWith("history") ? known : undefined;
+              const restored =
+                typeof e.inputType === "string" && e.inputType.startsWith("history")
+                  ? known
+                  : undefined;
               const nextMentions =
                 insertedMentions ??
                 restored ??

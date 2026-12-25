@@ -109,7 +109,9 @@ export default function AddHarnessList(props: AddHarnessListProps) {
     if (!target) return;
     e.preventDefault();
     target.focus({ preventScroll: true });
-    target.scrollIntoView?.({ block: "nearest" });
+    if (typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ block: "nearest" });
+    }
   };
 
   const onListKey = (e: KeyboardEvent) => {

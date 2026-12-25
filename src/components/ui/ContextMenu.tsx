@@ -225,7 +225,9 @@ export function ContextMenuHost() {
         panel.querySelector<HTMLElement>(FIRST_MENU_ITEM) ??
         panel.querySelector<HTMLElement>(contextMenuItems);
       target?.focus({ preventScroll: true });
-      target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      if (target && typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
     });
     onCleanup(() => cancelAnimationFrame(frame));
   };

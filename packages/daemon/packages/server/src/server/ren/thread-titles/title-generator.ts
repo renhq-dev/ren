@@ -337,7 +337,7 @@ export async function generateThreadTitle(
   const { config } = await ren.config.get();
   const candidates = resolveCandidates(
     await loadSnapshot(ren, thread.cwd),
-    config.metadataGeneration?.providers ?? [],
+    config.metadataGeneration.providers,
   );
   if (candidates.length === 0) return;
 

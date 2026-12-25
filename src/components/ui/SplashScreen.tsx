@@ -104,9 +104,14 @@ export function SplashScreen(props: SplashScreenProps) {
   const anchor = splash?.querySelector(".ren-boot-anchor");
   const isError = () => props.phase === "error";
 
-  const shimmerDelay = () =>
-    loaderPhaseDelay(splash?.querySelector(".ren-boot-shimmer-copy")?.getAnimations?.()[0]) ??
-    "0ms";
+  const shimmerDelay = () => {
+    const shimmer = splash?.querySelector(".ren-boot-shimmer-copy");
+    const anim =
+      shimmer && typeof shimmer.getAnimations === "function"
+        ? shimmer.getAnimations().at(0)
+        : undefined;
+    return loaderPhaseDelay(anim) ?? "0ms";
+  };
 
   createEffect(() => {
     if (!splash) return;

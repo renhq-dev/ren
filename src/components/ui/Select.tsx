@@ -63,7 +63,7 @@ interface SelectProps<O extends SelectOption> {
   onChange: (value: string, option: O) => void;
 }
 
-const MOVES: Record<string, SelectMove> = {
+const MOVES: Partial<Record<string, SelectMove>> = {
   ArrowDown: "next",
   ArrowUp: "previous",
   PageDown: "pageDown",

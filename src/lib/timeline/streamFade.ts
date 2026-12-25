@@ -72,7 +72,7 @@ function parseBlock(html: string): ParsedBlock {
   const template = document.createElement("template");
   template.innerHTML = html;
   const content = template.content;
-  const text = content.textContent ?? "";
+  const text = content.textContent;
   return { html, text, content };
 }
 
@@ -138,7 +138,7 @@ function collectBlockTargets(block: ParsedBlock, start: number, plan: FadePlan):
         activeChipWrapFrom = plan.wrapFrom;
       }
       if (!activeChip && isAtomicChip(node)) {
-        const chipLength = (node.textContent ?? "").length;
+        const chipLength = node.textContent.length;
         const chipStart = offset;
         const chipEnd = chipStart + chipLength;
         if (chipLength > 0 && chipEnd > plan.wrapFrom) {
@@ -373,7 +373,7 @@ function normalizeTextPrefix(text: string): string {
 
 function selectionIntersectsNode(node: Node, doc: Document): boolean {
   const view = doc.defaultView ?? (typeof window !== "undefined" ? window : null);
-  const selection = view?.getSelection?.();
+  const selection = view?.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return false;
   for (let i = 0; i < selection.rangeCount; i++) {
     const range = selection.getRangeAt(i);
@@ -450,7 +450,7 @@ export function createBlockPatcher(
     const next: BlockSummary[] = [];
     for (let i = 0; i < blocks.length; i++) {
       const html = blocks[i];
-      const existing = shown[i];
+      const existing = shown.at(i);
       if (existing?.html === html) {
         parsed.push(null);
         next.push(existing);
@@ -500,7 +500,10 @@ export function createBlockPatcher(
     let addedWordSpans = false;
     if (pendingBlocks.length > 0) {
       let freshCount = 0;
-      const prepared = pendingBlocks.map((entry) => {
+      const prepared: Array<
+        (typeof pendingBlocks)[number] & { targets: ReturnType<typeof collectBlockTargets> }
+      > = [];
+      for (const entry of pendingBlocks) {
         const targets = collectBlockTargets(entry.block, entry.start, plan);
         for (const target of targets) {
           if (target.kind === "chip") {
@@ -512,8 +515,8 @@ export function createBlockPatcher(
             }
           }
         }
-        return { ...entry, targets };
-      });
+        prepared.push({ ...entry, targets });
+      }
       let freshIndex = 0;
       const nextFreshIndex = () => freshIndex++;
       for (const { block, el, targets } of prepared) {

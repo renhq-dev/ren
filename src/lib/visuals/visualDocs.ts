@@ -276,7 +276,7 @@ export function createVisualDocs<A extends object = object>(
         const html = injectVisualBridge(rawHtml, fetchToken);
         const template = prepareVisualDoc(html, VISUAL_CSP, fetchToken);
         const doc = { ...analyze(html, fetchToken), template } as VisualDoc;
-        if (!signal.aborted) remember(key, doc, estimateVisualDocBytes(template, html));
+        remember(key, doc, estimateVisualDocBytes(template, html));
         return doc;
       }
       const res = await request(visualFrameSrc(path, fetchToken), { signal });

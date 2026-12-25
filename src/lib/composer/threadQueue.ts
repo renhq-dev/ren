@@ -66,7 +66,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
   const [serverByThread, setServerByThread] = createSignal<Record<string, RenAgentQueueItem[]>>({});
   const [serverFilled, setServerFilled] = createSignal(false);
   const [hydratedId, setHydratedId] = createSignal<string | null>(null);
-  const [actions, setActions] = createSignal<Readonly<Record<string, QueueAction>>>({});
+  const [actions, setActions] = createSignal<Readonly<Partial<Record<string, QueueAction>>>>({});
   const intents = createQueueIntents();
 
   const sourceId = createMemo(() => options.upcoming?.()?.threadId ?? threadId());
@@ -121,7 +121,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
 
     let active = true;
     let hydrated = false;
-    let unsub: (() => void) | null = null;
+    let unsub: () => void;
     try {
       unsub = client.agents.ref(id).queue.subscribe((state) => {
         if (!active) return;
@@ -158,7 +158,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
 
     onCleanup(() => {
       active = false;
-      unsub?.();
+      unsub();
     });
   });
 

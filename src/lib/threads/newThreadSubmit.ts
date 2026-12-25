@@ -166,7 +166,7 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
         Boolean(targetHostId) ||
         (target.kind === "workspace" && isRemoteHostKey(target.workspaceId)) ||
         (target.kind !== "workspace" && Boolean(target.serverId));
-      const finalFolderId = pendingThreads.pendingCreations()[threadId].folderId;
+      const finalFolderId = pendingThreads.pendingCreations()[threadId]?.folderId ?? null;
       sidebar.recordNewThreadChoice({
         location: isRemoteTarget ? null : target,
         threadId,
@@ -187,7 +187,7 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
   };
 
   const attempt = async () => {
-    const attemptFolderId = pendingThreads.pendingCreations()[threadId].folderId;
+    const attemptFolderId = pendingThreads.pendingCreations()[threadId]?.folderId ?? null;
     if (attemptFolderId) sidebar.expandFolder(attemptFolderId);
     else sidebar.expandSection("inbox");
 

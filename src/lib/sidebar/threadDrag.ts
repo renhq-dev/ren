@@ -817,10 +817,8 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       ) {
         options.onDropThread(item.threadId, target);
       }
-    } else if (item.kind === "folder") {
-      if (target.kind === "folder-slot") {
-        options.onReorderFolder(item.folderId, target.targetIndex);
-      }
+    } else if (target.kind === "folder-slot") {
+      options.onReorderFolder(item.folderId, target.targetIndex);
     }
 
     settleToElement(item.sourceKey, vel.vx, vel.vy);

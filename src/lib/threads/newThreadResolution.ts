@@ -227,7 +227,9 @@ export function resolveProjectDraftHarness(
   }
   const entry = entries.find((e) => e.provider === projectDefault.provider);
   if (!entry) return null;
-  const pref = sidebarState.providerPrefs[entry.provider];
+  const pref = Object.hasOwn(sidebarState.providerPrefs, entry.provider)
+    ? sidebarState.providerPrefs[entry.provider]
+    : undefined;
   return {
     provider: entry.provider,
     modelId: savedModelId(entry, pref?.modelId),

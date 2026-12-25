@@ -310,7 +310,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
     const status = probe.status();
     if (status === "loading") return { kind: "pending" };
     if (status !== "ready") return null;
-    const found = probe.items()[0];
+    const found = probe.items().at(0);
     if (!found) return { kind: "missing" };
     return { kind: "directory", path: found.value, name: found.label, meta: found.meta ?? "" };
   });

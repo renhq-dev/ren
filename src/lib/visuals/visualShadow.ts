@@ -594,7 +594,7 @@ function styleSources(doc: Document): { sheet: string; isTheme: boolean }[] {
     if (type && type !== "text/css") continue;
     const id = style.getAttribute("id");
     if (id === "ren-visual-fit") continue;
-    const text = style.textContent ?? "";
+    const text = style.textContent;
     const media = (style.getAttribute("media") ?? "").trim();
     const sheet = media && media.toLowerCase() !== "all" ? `@media ${media}{${text}}` : text;
     sheets.push({ sheet, isTheme: id === "ren-visual-theme" });
@@ -610,7 +610,7 @@ function declarationsAreSafe(text: string, font: boolean): boolean {
     const head = match[0][0];
     if (head === '"' || head === "'") continue;
     if (!/^url\(.*\)$/is.test(match[0])) return false;
-    const raw = (match[1] ?? match[2] ?? match[3] ?? "").replace(/\\(.)/g, "$1");
+    const raw = (match.at(1) ?? match.at(2) ?? match.at(3) ?? "").replace(/\\(.)/g, "$1");
     if (!isSafeCssUrl(raw, font ? "font" : "image")) return false;
   }
   return true;
@@ -720,7 +720,7 @@ export function sanitizeVisual(source: Document, target: Document): SanitizedVis
   };
 
   const root = target.createElement("div");
-  const body = source.body;
+  const body = (source as { body?: HTMLElement | null }).body ?? null;
   if (body) {
     copyAttributes(body, root, HTML_NS);
     root.removeAttribute("id");
@@ -827,7 +827,7 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
         : null;
   const isHorizontallyScrollable = (el: HTMLElement): boolean => {
     if (el === visualRoot) return true;
-    const inlineX = el.style?.overflowX || el.style?.overflow;
+    const inlineX = el.style.overflowX || el.style.overflow;
     if (inlineX === "auto" || inlineX === "scroll" || inlineX === "overlay") return true;
     if (!readComputed) return false;
     const ox = readComputed(el).overflowX;
@@ -929,7 +929,7 @@ export function shadowSelectionActive(host: Element | undefined): boolean {
     host?.ownerDocument.defaultView ?? (typeof window !== "undefined" ? window : undefined);
   const ranged = (sel: Selection | null | undefined) =>
     Boolean(sel && (sel.type === "Range" || !sel.isCollapsed));
-  if (ranged(win?.getSelection?.())) return true;
+  if (ranged(win?.getSelection())) return true;
   const root = host?.shadowRoot;
   const getShadowSelection =
     root && "getSelection" in root && typeof root.getSelection === "function"

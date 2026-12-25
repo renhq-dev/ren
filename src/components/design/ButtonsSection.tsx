@@ -575,11 +575,7 @@ export function ButtonsSection() {
           <Caption>off</Caption>
           <Caption>disabled</Caption>
           <Switch checked={switches().on} onChange={flip("on")} aria-label="Visuals" />
-          <Switch
-            checked={switches().off ?? false}
-            onChange={flip("off")}
-            aria-label="Voice dictation"
-          />
+          <Switch checked={switches().off} onChange={flip("off")} aria-label="Voice dictation" />
           <span class={s.row}>
             <Switch checked onChange={() => {}} disabled aria-label="Locked on" />
             <Switch checked={false} onChange={() => {}} disabled aria-label="Locked off" />

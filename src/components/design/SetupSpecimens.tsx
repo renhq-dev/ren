@@ -59,6 +59,7 @@ function createHarnessSpecimen(
   const [harnesses, setHarnesses] = createSignal(initial);
   const store: Partial<HarnessesStore> = {
     harnesses,
+    accounts: () => [],
     details: () => details,
     loadError: () => null,
     actionError: () => null,

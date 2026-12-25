@@ -515,10 +515,10 @@ export function PromptCard(props: PromptCardProps) {
   });
 
   let lastAnnouncedThreadId = untrack(() => props.threadId);
-  let lastAnnouncedId = untrack(() => props.requests[0]?.id ?? null);
+  let lastAnnouncedId = untrack(() => props.requests.at(0)?.id ?? null);
   createEffect(() => {
     const tid = props.threadId;
-    const req = props.requests[0] ?? null;
+    const req = props.requests.at(0) ?? null;
     if (tid !== lastAnnouncedThreadId) {
       lastAnnouncedThreadId = tid;
       lastAnnouncedId = req?.id ?? null;
@@ -542,11 +542,10 @@ export function PromptCard(props: PromptCardProps) {
   });
 
   createEffect(() => {
+    const permissionsOf = (thread: { pendingPermissions?: RenAgent["pendingPermissions"] }) =>
+      thread.pendingPermissions ?? [];
     const pending = new Set(
-      [
-        ...props.requests,
-        ...props.threads.flatMap((thread) => thread.pendingPermissions ?? []),
-      ].map((request) => request.id),
+      [...props.requests, ...props.threads.flatMap(permissionsOf)].map((request) => request.id),
     );
     for (const id of answerDrafts.keys()) {
       if (!pending.has(id)) answerDrafts.delete(id);

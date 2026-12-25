@@ -350,7 +350,7 @@ export function FileTree<T extends FileTreeFileDisplay>(props: FileTreeProps<T>)
       return;
     }
     if (intent.kind === "move") {
-      const target = items[intent.index];
+      const target = intent.index >= 0 ? items.at(intent.index) : undefined;
       if (target) focusRow(target);
       return;
     }

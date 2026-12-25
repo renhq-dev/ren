@@ -111,7 +111,7 @@ function completeInline(line: string): string {
       if (!line.slice(i + run).trim()) return finish(out);
       return finish(out + line.slice(i), "`".repeat(run));
     }
-    if (ch === "!" && line[i + 1] === undefined && isSpace(prev)) {
+    if (ch === "!" && line.at(i + 1) === undefined && isSpace(prev)) {
       return finish(out);
     }
     if (ch === "[" || (ch === "!" && line[i + 1] === "[")) {
@@ -125,7 +125,7 @@ function completeInline(line: string): string {
       }
       const label = line.slice(labelStart, labelEnd);
       const held = image || isFileLabel(label, true);
-      const after = line[labelEnd + 1];
+      const after = line.at(labelEnd + 1);
       if (after === undefined) {
         if (held) return finish(out);
         out += label;
@@ -162,7 +162,7 @@ function completeInline(line: string): string {
       const run = runLength(line, i, ch);
       const raw = line.slice(i, i + run);
       i += run;
-      const next = line[i];
+      const next = line.at(i);
       if (ch === "~" && run !== 2) {
         if (run !== 1 || next !== undefined) {
           out += raw;

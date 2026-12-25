@@ -140,7 +140,9 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       const el = listEl.querySelector<HTMLElement>(selector);
       if (el) {
         el.focus({ preventScroll: true });
-        el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        if (typeof el.scrollIntoView === "function") {
+          el.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
         return;
       }
     }

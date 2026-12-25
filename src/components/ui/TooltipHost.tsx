@@ -216,7 +216,7 @@ export function TooltipHost() {
     }
     morph.play({
       lines: linesEl,
-      textChanged: glide.content?.text !== content.text || glide.content?.detail !== content.detail,
+      textChanged: glide.content?.text !== content.text || glide.content.detail !== content.detail,
     });
   };
 

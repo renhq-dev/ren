@@ -756,7 +756,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     const off = sub.subscribe({
       snapshot: (snap) => {
         if (!isCurrent(seq, conn)) return;
-        const entries = snap.entries ?? [];
+        const entries = snap.entries;
         if (!bootCommitted) {
           pendingLocations = entries;
           maybeCommitBoot();

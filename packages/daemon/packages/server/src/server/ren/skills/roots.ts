@@ -71,11 +71,13 @@ export async function resolveSkillRoots(
     if (typeof parent === "string" && Object.hasOwn(HARNESS_DIRS, parent))
       harnesses.set(id, parent);
   }
+  const providerEnv = (key: string) =>
+    Object.hasOwn(configured, key) ? configured[key].env : undefined;
   const roots = new Map<string, Set<string>>();
   for (const [id, harness] of harnesses) {
     const dirs = await HARNESS_DIRS[harness]({
       home,
-      env: { ...env, ...readEnv(configured[harness]?.env), ...readEnv(configured[id]?.env) },
+      env: { ...env, ...readEnv(providerEnv(harness)), ...readEnv(providerEnv(id)) },
     });
     for (const dir of dirs) {
       const providers = roots.get(dir) ?? new Set();

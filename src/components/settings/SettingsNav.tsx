@@ -215,7 +215,9 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
     if (props.view !== tab) return;
     const row = navEl?.querySelector<HTMLElement>(`[data-settings-tab="${tab}"]`);
     row?.focus({ preventScroll: true });
-    row?.scrollIntoView?.({ block: "nearest" });
+    if (row && typeof row.scrollIntoView === "function") {
+      row.scrollIntoView({ block: "nearest" });
+    }
   };
 
   return (

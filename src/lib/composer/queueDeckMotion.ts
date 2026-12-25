@@ -123,7 +123,7 @@ const opacityPose = ([, , alpha]: readonly number[]): Keyframe => ({
 
 function cardLayers(el: HTMLElement): SpringLayer[] {
   const layers: SpringLayer[] = [{ el, pose: transformPose }];
-  for (const child of el.children ?? []) {
+  for (const child of el.children) {
     layers.push({ el: child, pose: opacityPose });
   }
   layers.push({ el, pseudoElement: "::before", pose: opacityPose });
@@ -265,8 +265,8 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}): Que
         clone.style.removeProperty("--gx");
         clone.style.removeProperty("--gy");
         clone.style.removeProperty("z-index");
-        for (const child of clone.children ?? []) {
-          const style = (child as HTMLElement).style;
+        for (const child of clone.children) {
+          const style = (child as { style?: CSSStyleDeclaration }).style;
           style?.removeProperty("--go");
           style?.removeProperty("--gx");
           style?.removeProperty("--gy");

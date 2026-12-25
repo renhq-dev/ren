@@ -1,13 +1,13 @@
 export type ListMove = "next" | "previous" | "first" | "last";
 
-export const VERTICAL_LIST_KEYS: Readonly<Record<string, ListMove>> = {
+export const VERTICAL_LIST_KEYS: Readonly<Partial<Record<string, ListMove>>> = {
   ArrowDown: "next",
   ArrowUp: "previous",
   Home: "first",
   End: "last",
 };
 
-export const HORIZONTAL_LIST_KEYS: Readonly<Record<string, ListMove>> = {
+export const HORIZONTAL_LIST_KEYS: Readonly<Partial<Record<string, ListMove>>> = {
   ArrowRight: "next",
   ArrowLeft: "previous",
   Home: "first",

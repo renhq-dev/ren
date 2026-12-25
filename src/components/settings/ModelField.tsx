@@ -112,7 +112,7 @@ export function ModelField(props: ModelFieldProps) {
     if (props.mode !== "combined") return false;
     const groups = combinedParentGroups();
     if (groups.length > 1) return true;
-    const active = props.value?.provider?.trim().toLowerCase();
+    const active = props.value?.provider.trim().toLowerCase();
     const activeParent = active ? (resolveParentHarness(active) ?? active) : null;
     return Boolean(
       groups.length === 1 && activeParent && groups[0].parentHarnessId !== activeParent,

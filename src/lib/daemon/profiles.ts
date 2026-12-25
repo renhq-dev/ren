@@ -43,7 +43,7 @@ const fetchDaemonConfig = async (
       ? (cfg.providers as Record<string, unknown>)
       : undefined;
   return {
-    profiles: normalizeProfiles(res.config?.agentProfiles),
+    profiles: normalizeProfiles(res.config.agentProfiles),
     ...(harnessConfigs ? { providers: harnessConfigs } : {}),
   };
 };
@@ -133,7 +133,7 @@ export function createProfilesStore(
         serializeProfile(p, prevById.get(p.id)),
       ) as SerializedProfiles;
       const res = await conn.api.config.patch({ agentProfiles: serialized });
-      const saved = normalizeProfiles(res.config?.agentProfiles);
+      const saved = normalizeProfiles(res.config.agentProfiles);
       committed = saved;
       if (mutationSeq === seq) {
         epoch++;
@@ -172,7 +172,7 @@ export function createProfilesStore(
           serializeProfile(p, prevById.get(p.id)),
         ) as SerializedProfiles;
         const res = await conn.api.config.patch({ agentProfiles: serialized });
-        const saved = normalizeProfiles(res.config?.agentProfiles);
+        const saved = normalizeProfiles(res.config.agentProfiles);
         committed = saved;
         if (mutationSeq === seq) {
           epoch++;

@@ -78,7 +78,7 @@ export function forwardedDaemonEnv(env: Env, stateDir: string): Env {
 
 function daemonSubcommand(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
+    const arg = args.at(i);
     if (arg === undefined) continue;
     if (arg === "--") return args[i + 1];
     if (arg === "--format" || arg === "--home" || arg === "--host" || /^-[a-zA-Z]*o$/.test(arg)) {
@@ -136,7 +136,8 @@ function holdUp(stop: () => Promise<void>, layout: Layout, io: Io, env: Env): Pr
 export async function main(argv: readonly string[], options: CliOptions = {}): Promise<number> {
   const io = options.io ?? defaultIo;
   const env = options.env ?? process.env;
-  const [command, ...rest] = argv;
+  const command = argv.at(0);
+  const rest = argv.slice(1);
   try {
     if (command === undefined || command === "help" || command === "--help" || command === "-h") {
       io.out(USAGE);

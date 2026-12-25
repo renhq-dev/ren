@@ -365,9 +365,9 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
   }
 
   const root = document.documentElement;
-  const appRoot = document.getElementById?.("root") ?? null;
+  const appRoot = document.getElementById("root");
   const vv = window.visualViewport;
-  const initialInset = Number.parseFloat(root.style.getPropertyValue?.("--kb-inset") ?? "");
+  const initialInset = Number.parseFloat(root.style.getPropertyValue("--kb-inset"));
   let nativeInset: number | null =
     root.dataset.nativeKeyboard === "true"
       ? Number.isFinite(initialInset)
@@ -401,8 +401,8 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
   });
 
   let prevKeyboardOpen = false;
-  let prevHeight: string | null = root.style.getPropertyValue?.("--vv-height") || null;
-  let prevTop: string | null = root.style.getPropertyValue?.("--vv-top") || null;
+  let prevHeight: string | null = root.style.getPropertyValue("--vv-height") || null;
+  let prevTop: string | null = root.style.getPropertyValue("--vv-top") || null;
   let shouldResetScrollOnClose = false;
   let baselineWidth = Math.round(vv?.width ?? window.innerWidth);
   let baselineHeight = Math.max(window.innerHeight, Math.round(vv?.height ?? 0));
@@ -549,7 +549,7 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
         if (!resyncTimer) {
           resyncTimer = window.setTimeout(() => {
             resyncTimer = 0;
-            if (!vv || isPinchZoomed(vv.scale)) return;
+            if (isPinchZoomed(vv.scale)) return;
             if (
               !isEditableElement(document.activeElement ?? null) &&
               Math.abs(window.innerHeight - vv.height) <= ACTIVE_HEIGHT_DELTA_PX
@@ -600,7 +600,7 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     clearSettle();
     clearResync();
     apply();
-    const easing = readFlightEasing(root.style.getPropertyValue?.("--kb-ease"));
+    const easing = readFlightEasing(root.style.getPropertyValue("--kb-ease"));
     if (!flight.to(next.inset, next.duration, easing)) notifyViewportResize();
   };
 

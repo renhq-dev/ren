@@ -81,7 +81,7 @@ function EntryList(props: DirectoryViewProps) {
     if (!scroller) return;
     scroller.scrollTop = props.scrollTop;
     const fade = attachScrollFade(scroller);
-    onCleanup(() => fade?.stop());
+    onCleanup(() => fade.stop());
     if (props.focusName === null) return;
     scroller
       .querySelector<HTMLElement>(`[data-entry="${CSS.escape(props.focusName)}"]`)

@@ -251,12 +251,13 @@ export function createHarnessSubagentStore(options: {
         },
       },
     );
+    const isActive = () => active;
     void (async () => {
       try {
         await subscription.ready;
-        if (active) setReadyTracker(tracker);
+        if (isActive()) setReadyTracker(tracker);
       } catch {
-        if (!active) return;
+        if (!isActive()) return;
         markFailed(null);
       }
     })();

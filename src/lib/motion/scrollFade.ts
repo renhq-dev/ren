@@ -204,7 +204,7 @@ function applyOverflowFocus(el: HTMLElement, overflows: boolean, label: string):
 
 function suspendsMaskOnFocus(el: HTMLElement): boolean {
   try {
-    if (!el.matches?.(":focus-visible")) return false;
+    if (!el.matches(":focus-visible")) return false;
   } catch {
     return false;
   }

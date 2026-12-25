@@ -59,7 +59,7 @@ interface PermissionSource {
 export function offeredPermissions(
   harnessId: string | null,
   entry: HarnessCatalogEntry | null,
-  thread: Pick<RenAgent, "provider" | "availableModes"> | null,
+  thread: (Pick<RenAgent, "provider"> & { availableModes?: RenAgent["availableModes"] }) | null,
 ): readonly PermissionOption[] {
   const permissions = entry?.modes ?? [];
   return thread?.provider === harnessId

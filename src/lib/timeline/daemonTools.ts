@@ -59,7 +59,9 @@ export function humanizeName(name: string): string {
 export function readMcpTool(
   item: Pick<TimelineItem, "name" | "mcp">,
 ): { server: string; tool: string } | null {
-  const [, namedServer, namedTool] = MCP_NAME.exec(item.name ?? "") ?? [];
+  const match = MCP_NAME.exec(item.name ?? "");
+  const namedServer = match?.at(1);
+  const namedTool = match?.at(2);
   const server = item.mcp?.server ?? namedServer;
   return server ? { server, tool: item.mcp?.tool ?? namedTool ?? "" } : null;
 }
@@ -166,7 +168,7 @@ const PR_NUMBER = /(?:\/pull\/|#)(\d+)\/?$|^(\d+)$/;
 export function pullRequestLabel(value: string): string {
   const ref = value.trim();
   const match = PR_NUMBER.exec(ref);
-  return match ? `#${match[1] ?? match[2]}` : ref;
+  return match ? `#${match.at(1) ?? match.at(2) ?? ""}` : ref;
 }
 
 export function pullRequestsLabel(prs: readonly string[]): string {

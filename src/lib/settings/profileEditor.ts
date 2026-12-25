@@ -73,7 +73,7 @@ function harnessDefaults(entry: HarnessCatalogEntry | null) {
 }
 
 export function blankProfileDraft(catalog: readonly HarnessCatalogEntry[]): EditorDraft {
-  const first = catalog[0] ?? null;
+  const first = catalog.at(0) ?? null;
   const initial: EditorSnapshot = {
     name: "",
     provider: first?.provider ?? FALLBACK_HARNESS,
@@ -151,7 +151,7 @@ export function selectDraftHarness(
     const keptPermissions =
       !draft.permissionId || !entry || entry.modes.some((m) => m.id === draft.permissionId)
         ? draft.permissionId
-        : (entry.defaultModeId ?? entry.modes[0]?.id ?? "");
+        : (entry.defaultModeId ?? entry.modes.at(0)?.id ?? "");
     return {
       ...draft,
       provider: harnessId,
@@ -199,20 +199,22 @@ export function profileUpsertInput(draft: EditorDraft): ProfileInput | null {
   if (!name) return null;
   const options = Object.entries(draft.options).filter(([, v]) => v !== undefined && v !== null);
   const trimmed = (value: string) => value.trim() || undefined;
-  const input: ProfileInput = {
+  const model = trimmed(draft.model);
+  const modeId = trimmed(draft.permissionId);
+  const thinkingOptionId = trimmed(draft.thinkingOptionId);
+  const notes = trimmed(draft.notes);
+  const systemPrompt = trimmed(draft.systemPrompt);
+  return {
     ...(draft.original ? { id: draft.original.id } : {}),
     name,
     provider: draft.provider,
-    model: trimmed(draft.model),
-    modeId: trimmed(draft.permissionId),
-    thinkingOptionId: trimmed(draft.thinkingOptionId),
-    options: options.length > 0 ? Object.fromEntries(options) : undefined,
-    notes: trimmed(draft.notes),
-    systemPrompt: trimmed(draft.systemPrompt),
+    ...(model !== undefined ? { model } : {}),
+    ...(modeId !== undefined ? { modeId } : {}),
+    ...(thinkingOptionId !== undefined ? { thinkingOptionId } : {}),
+    ...(options.length > 0 ? { options: Object.fromEntries(options) } : {}),
+    ...(notes !== undefined ? { notes } : {}),
+    ...(systemPrompt !== undefined ? { systemPrompt } : {}),
   };
-  return Object.fromEntries(
-    Object.entries(input).filter(([, v]) => v !== undefined),
-  ) as ProfileInput;
 }
 
 export function savedProfileId(

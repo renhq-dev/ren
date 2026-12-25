@@ -398,11 +398,11 @@ function splitsSteeredReply(items: readonly TimelineItem[], cut: number): boolea
   if (cut <= 0 || cut >= items.length) return false;
   let right = cut;
   while (right < items.length && items[right].type === "user_message") right++;
-  const rightItem = items[right];
+  const rightItem = items.at(right);
   if (rightItem?.type !== "assistant_message" || !rightItem.messageId) return false;
   let left = cut - 1;
   while (left >= 0 && items[left].type === "user_message") left--;
-  const leftItem = items[left];
+  const leftItem = left >= 0 ? items[left] : undefined;
   if (leftItem?.type !== "assistant_message" || leftItem.messageId !== rightItem.messageId) {
     return false;
   }
@@ -753,7 +753,7 @@ export function mergeTimelineItem(
   }
 
   if (incoming.type === "assistant_message" || incoming.type === "reasoning") {
-    const last = prev[prev.length - 1];
+    const last = prev.at(-1);
     const sameStream =
       allowStreamAppend &&
       last &&

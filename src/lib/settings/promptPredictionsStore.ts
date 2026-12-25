@@ -22,10 +22,14 @@ export function setPromptPredictionsEnabled(enabled: boolean): void {
 }
 
 function applyPredictionEvent(prev: PromptPredictions, raw: unknown): PromptPredictions {
-  const event = raw as PromptPredictionsEvent | undefined;
-  if (!event || typeof event !== "object") return prev;
-  if (event.type === "snapshot") return { ...event.entries };
-  if (event.type === "update") {
+  if (!raw || typeof raw !== "object" || !("type" in raw)) return prev;
+  const { type } = raw;
+  if (type === "snapshot") {
+    const event = raw as Extract<PromptPredictionsEvent, { type: "snapshot" }>;
+    return { ...event.entries };
+  }
+  if (type === "update") {
+    const event = raw as Extract<PromptPredictionsEvent, { type: "update" }>;
     const next: PromptPredictions = { ...prev };
     for (const [id, value] of Object.entries(event.changes)) {
       if (value === null) delete next[id];

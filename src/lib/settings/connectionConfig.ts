@@ -33,7 +33,7 @@ export function createConnectionConfigSync(options: {
       .get()
       .then(({ config }) => {
         if (!live) return;
-        setHostDictationEnabled(config.features?.dictation?.enabled ?? null);
+        setHostDictationEnabled(config.features?.dictation.enabled ?? null);
         setPromptPredictionsEnabled(arePromptPredictionsOn(config));
       })
       .catch(() => {

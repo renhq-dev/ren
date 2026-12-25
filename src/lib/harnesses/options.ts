@@ -92,7 +92,7 @@ export function parseHarnessOptions(raw: unknown): HarnessOption[] {
 
 function optionDefault(option: HarnessOption): boolean | string | null {
   if (option.type === "toggle") return option.defaultValue ?? false;
-  return option.defaultValue ?? option.choices[0]?.value ?? null;
+  return option.defaultValue ?? option.choices.at(0)?.value ?? null;
 }
 
 function acceptsValue(option: HarnessOption, value: unknown): value is boolean | string {

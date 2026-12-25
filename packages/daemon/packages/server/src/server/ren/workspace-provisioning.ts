@@ -67,7 +67,7 @@ export function createRenProvisioning(
     projectId?: string,
   ): Promise<PersistedWorkspaceRecord | null> {
     const matchesCwd = createRealpathAwarePathMatcher(resolve(cwd));
-    const [existing] = (await workspaceRegistry.listActive())
+    const existing = (await workspaceRegistry.listActive())
       .filter(
         (workspace) =>
           !workspace.background &&
@@ -78,7 +78,8 @@ export function createRenProvisioning(
         (left, right) =>
           Date.parse(left.createdAt) - Date.parse(right.createdAt) ||
           left.workspaceId.localeCompare(right.workspaceId),
-      );
+      )
+      .at(0);
     return existing ? deps.refreshWorkspaceRecord(existing) : null;
   }
 

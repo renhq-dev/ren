@@ -406,7 +406,7 @@ export function CommitsRail(props: CommitsPaneProps) {
     const active = !props.isMobile ? props.state.commit()?.sha : null;
     if (active) return active;
     const { own, base } = props.state.groups();
-    return (own[0] ?? base[0])?.sha ?? null;
+    return (own.at(0) ?? base.at(0))?.sha ?? null;
   });
 
   const renderCommit = (entry: Accessor<GitCommit>) => {

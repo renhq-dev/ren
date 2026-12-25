@@ -106,12 +106,7 @@ interface NativeMenuEvent {
 }
 
 function hasMatches(value: EventTarget): value is EventTarget & Pick<ContextNode, "matches"> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "matches" in value &&
-    typeof value.matches === "function"
-  );
+  return "matches" in value && typeof value.matches === "function";
 }
 
 function keepsNativeMenu(
@@ -269,7 +264,8 @@ export function bindContextMenus(win: Window, doc: Document): () => void {
       return;
     }
     const target = focused() ?? (e.target instanceof Element ? e.target : null);
-    if (!target || keepsNativeMenu(target, e.composedPath?.())) return;
+    const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
+    if (!target || keepsNativeMenu(target, path)) return;
     if (opener) {
       const { x, y } = anchorPointForElement(target);
       if (opener({ target, x, y, restoreFocus: focused(), byKeyboard: true })) {
@@ -328,8 +324,8 @@ export function bindContextMenus(win: Window, doc: Document): () => void {
   };
   const onNativeMenu = (e: MouseEvent) => {
     if (dispatchingSynthetic) return;
-    const path = e.composedPath?.();
-    const first = path?.[0];
+    const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
+    const first = path?.at(0);
     const target = first instanceof Element ? first : e.target instanceof Element ? e.target : null;
     const suppress = suppressesNativeMenu({
       shell: doc.documentElement.dataset.shell,

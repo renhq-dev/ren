@@ -34,6 +34,8 @@ it.each([
   async ({ isMobile }) => {
     const store = {
       isOpen: () => true,
+      activeId: () => null,
+      quickCreateScope: () => null,
       groups: () => ({ local: [], other: [] }),
     } as unknown as TerminalsStore;
     const onClose = vi.fn();

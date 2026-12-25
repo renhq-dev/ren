@@ -108,8 +108,8 @@ export interface Watch {
   endedAt: string | null;
   endDetail: string | null;
   seq: number;
-  cursors: Record<string, PrCursor>;
-  statuses: Record<string, PrStatus>;
+  cursors: Partial<Record<string, PrCursor>>;
+  statuses: Partial<Record<string, PrStatus>>;
   pending: { events: WakeEvent[]; firstAt: number; ending: EndReason | null } | null;
   wakes: WakeRecord[];
 }

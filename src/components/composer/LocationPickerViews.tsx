@@ -198,7 +198,9 @@ export function LocationSearchField(props: LocationSearchFieldProps) {
           if (!target) return;
           e.preventDefault();
           target.focus({ preventScroll: true });
-          target.scrollIntoView?.({ block: "nearest" });
+          if (typeof target.scrollIntoView === "function") {
+            target.scrollIntoView({ block: "nearest" });
+          }
         }}
       />
     </div>

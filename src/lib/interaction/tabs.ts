@@ -40,8 +40,12 @@ interface TabIndicatorController {
   current: () => TabIndicatorRect | null;
 }
 
-const STEPS: Record<string, ListMove> = { ArrowLeft: "previous", ArrowRight: "next" };
-const RADIO_STEPS: Record<string, ListMove> = { ...STEPS, ArrowUp: "previous", ArrowDown: "next" };
+const STEPS: Partial<Record<string, ListMove>> = { ArrowLeft: "previous", ArrowRight: "next" };
+const RADIO_STEPS: Partial<Record<string, ListMove>> = {
+  ...STEPS,
+  ArrowUp: "previous",
+  ArrowDown: "next",
+};
 
 const roundPx = (n: number) => Math.round(n * 100) / 100;
 

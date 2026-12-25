@@ -145,7 +145,7 @@ function AddHostForm(props: {
         connection: normalizeHostConnection(connection()),
         ...(trimmedLabel ? { label: trimmedLabel } : {}),
       });
-      props.onDone(added?.registrationId ?? null);
+      props.onDone(added.registrationId);
     } catch (err) {
       failed = true;
       setError(errorText(err, { fallback: "Couldn't add this host." }));

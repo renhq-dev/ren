@@ -189,7 +189,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     else if (kind === "relaunch-app") onRelaunch()?.();
     else if (kind === "install-native-update") onInstallNative()?.();
     else if (kind === "open-releases") openExternalUrl(RELEASES_URL);
-    else if (kind === "open-changelog") openExternalUrl(changelogUrlForVersion(version));
+    else openExternalUrl(changelogUrlForVersion(version));
   };
 
   const whatsNewModel = createMemo(() => {

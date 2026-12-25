@@ -191,7 +191,7 @@ export function createNewThreadDerived(deps: NewThreadDerivedDeps) {
     if (permissions.length === 0) return null;
     const saved = shownDraft().modeId;
     if (saved && permissions.some((m) => m.id === saved)) return saved;
-    return entry?.defaultModeId ?? permissions[0]?.id ?? null;
+    return entry?.defaultModeId ?? permissions.at(0)?.id ?? null;
   });
 
   const attachedCount = () =>

@@ -319,13 +319,13 @@ export function resolveWaitingActivity(
     harnessSubagentIds: runningHarnessSubagents.map((s) => s.id),
     bgItemIds: tasks.map((item) => item.id),
   };
-  const [onlyThread] = [
+  const onlyThread = [
     ...runningSubagents.map((c) => ({
       threadId: c.thread.id,
       name: collapseSpace(threadDisplayName(c.thread)),
     })),
     ...peers,
-  ];
+  ].at(0);
   const [onlyHarness] = runningHarnessSubagents;
   const single: SingleWaitingTarget | null =
     directCount !== 1

@@ -45,13 +45,13 @@ export function isForkTranscript(att: QueueAttachment): boolean {
 
 export function canRoundTripEdit(item: RenAgentQueueItem): boolean {
   if (item.state !== "queued") return false;
-  if (item.sender?.kind !== "user") return false;
+  if (item.sender.kind !== "user") return false;
   if (item.providerSwitch) return false;
   return Boolean(item.text.trim() || item.attachments?.length);
 }
 
 export function landsAsUserMessage(item: RenAgentQueueItem): boolean {
-  return item.sender?.kind === "user";
+  return item.sender.kind === "user";
 }
 
 export function queuedThreadMessage(
@@ -66,7 +66,7 @@ export function queuedThreadMessage(
 }
 
 function readQueuedThreadMessage({ sender, text }: RenAgentQueueItem): ThreadMessage | undefined {
-  if (sender?.kind !== "agent_message" && sender?.kind !== "agent_notification") return undefined;
+  if (sender.kind !== "agent_message" && sender.kind !== "agent_notification") return undefined;
   const { agentId: id, title, serverId } = sender;
   return sender.kind === "agent_message"
     ? toThreadMessage({ id, title, serverId }, "message", text)
@@ -90,7 +90,7 @@ function sameSwitch(
 }
 
 function senderServer(sender: RenAgentQueueItem["sender"]): string | undefined {
-  return sender && "serverId" in sender ? sender.serverId : undefined;
+  return "serverId" in sender ? sender.serverId : undefined;
 }
 
 export function sameQueue(
@@ -104,7 +104,7 @@ export function sameQueue(
       a[i].state !== b[i].state ||
       a[i].text !== b[i].text ||
       a[i].held !== b[i].held ||
-      a[i].sender?.kind !== b[i].sender?.kind ||
+      a[i].sender.kind !== b[i].sender.kind ||
       senderServer(a[i].sender) !== senderServer(b[i].sender) ||
       !sameSwitch(a[i].providerSwitch, b[i].providerSwitch) ||
       !sameAttachments(a[i].attachments, b[i].attachments)

@@ -67,7 +67,7 @@ export function getEffectiveAvailableReport(entry: UsageReportEntry): UsageRepor
 
 export function getReportSuccessTimestamp(entry: UsageReportEntry): string | null {
   if (entry.report.status === "available") {
-    return entry.successfulAt ?? entry.fetchedAt ?? null;
+    return entry.successfulAt ?? entry.fetchedAt;
   }
   if (entry.report.status === "error") {
     return entry.lastSuccessful?.fetchedAt ?? null;

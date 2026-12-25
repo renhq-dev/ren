@@ -114,11 +114,13 @@ function parseSectionBody(body: string): { intro: string | null; groups: Changel
 
     const indent = leadingIndent(rawLine);
     const item = LIST_ITEM_RE.exec(rawLine);
-    if (item?.[1] !== undefined && item[2] !== undefined && (!inListItem || indent < itemIndent)) {
-      currentGroup.items.push(item[2].trim());
+    const marker = item?.at(1);
+    const body = item?.at(2);
+    if (marker !== undefined && body !== undefined && (!inListItem || indent < itemIndent)) {
+      currentGroup.items.push(body.trim());
       inListItem = true;
       sawBlankInItem = false;
-      itemIndent = Math.max(2, leadingIndent(item[1].replace(/\S/g, " ")));
+      itemIndent = Math.max(2, leadingIndent(marker.replace(/\S/g, " ")));
       continue;
     }
 
@@ -156,7 +158,7 @@ export function parseCurrentReleaseNotes(
   while ((match = SECTION_HEADING_RE.exec(normalized)) !== null) {
     const version = normalizeVersion(match[1]);
     if (!version) continue;
-    const date = match[2]?.trim() || null;
+    const date = match.at(2)?.trim() || null;
     const start = match.index + match[0].length;
     const rest = normalized.slice(start);
     const nextEnd = rest.search(SECTION_END_RE);
@@ -167,7 +169,7 @@ export function parseCurrentReleaseNotes(
     sections.push({ version, date, intro, groups });
   }
 
-  const [firstSection] = sections;
+  const firstSection = sections.at(0);
   if (!firstSection) return null;
   const target = normalizeVersion(currentVersion);
   if (!target) return firstSection;
@@ -257,7 +259,7 @@ function findLinkEnd(input: string, from: number): { labelEnd: number; urlEnd: n
 
 function pushText(nodes: ChangelogInlineNode[], text: string): void {
   if (!text) return;
-  const last = nodes[nodes.length - 1];
+  const last = nodes.at(-1);
   if (last?.kind === "text") {
     last.text += text;
   } else {
@@ -350,7 +352,7 @@ function stripTrailingColon(nodes: readonly ChangelogInlineNode[]): {
 } {
   const copy = nodes.map((node) => ({ ...node }));
   for (let i = copy.length - 1; i >= 0; i--) {
-    const node = copy[i];
+    const node = copy.at(i);
     if (node?.kind !== "text") return { nodes: copy, stripped: false };
     if (/:\s*$/.test(node.text)) {
       const trimmed = node.text.replace(/:\s*$/, "").trimEnd();
@@ -374,7 +376,7 @@ function trimLeadingNodes(
   const copy = nodes.map((node) => ({ ...node }));
   let strippedColon = false;
   while (copy.length > 0) {
-    const first = copy[0];
+    const first = copy.at(0);
     if (first?.kind !== "text") break;
     let text = first.text;
     if (stripColon && !strippedColon) {
@@ -401,7 +403,7 @@ function trimLeadingNodes(
 }
 
 function capitalizeLeadingProse(nodes: ChangelogInlineNode[]): ChangelogInlineNode[] {
-  const first = nodes[0];
+  const first = nodes.at(0);
   if (first?.kind !== "text") return nodes;
   if (!/^[a-z]+(?:$|\s|[,.;:!?])/.test(first.text)) return nodes;
   return [
@@ -416,7 +418,7 @@ export function parseReleaseNoteEntry(item: string): ReleaseNoteEntry {
   if (!firstParagraph) return { title: null, paragraphs: [] };
   const firstNodes = tokenizeInlineMarkdown(firstParagraph);
   const extraParagraphs = restParagraphs.map((paragraph) => tokenizeInlineMarkdown(paragraph));
-  const lead = firstNodes[0];
+  const lead = firstNodes.at(0);
   if (lead?.kind === "strong") {
     const strippedTitle = stripTrailingColon(lead.children);
     const rest = trimLeadingNodes(firstNodes.slice(1), !strippedTitle.stripped);

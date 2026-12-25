@@ -159,6 +159,7 @@ export function openMicrophone(handlers: AudioCaptureHandlers): AudioCapture {
   let source: AudioNode | null = null;
   let tap: Tap | null = null;
 
+  const isStopped = () => stopped;
   const open = async () => {
     const ctx = new AudioContext();
     context = ctx;
@@ -171,7 +172,7 @@ export function openMicrophone(handlers: AudioCaptureHandlers): AudioCapture {
         autoGainControl: true,
       },
     });
-    if (stopped) {
+    if (isStopped()) {
       stopTracks(input);
       return;
     }
@@ -180,7 +181,7 @@ export function openMicrophone(handlers: AudioCaptureHandlers): AudioCapture {
       if (!closed) handlers.onSamples(samples, ctx.sampleRate);
     };
     const opened = await createWorkletTap(ctx, onBatch);
-    if (stopped) return;
+    if (isStopped()) return;
     tap = opened;
     source = ctx.createMediaStreamSource(input);
     source.connect(opened.node);

@@ -112,7 +112,14 @@ const mount = (
   dispose = render(
     () => (
       <RightSidebarButton
-        layout={{ barPopover: () => ((extra.open ?? true) ? "rightSidebar" : null) } as ShellLayout}
+        layout={
+          {
+            barPopover: () => ((extra.open ?? true) ? "rightSidebar" : null),
+            barPopoverByKeyboard: () => false,
+            barPopoverReturnFocus: () => null,
+            barPopoverMotion: () => "none",
+          } as unknown as ShellLayout
+        }
         thread={null}
         details={{
           host: () => null,

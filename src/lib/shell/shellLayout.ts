@@ -119,12 +119,22 @@ export function createShellLayout(options: ShellLayoutOptions) {
   let lastIsMobile = untrack(isMobile);
   let dragTravel = 0;
 
+  const revealElement = (el: Element | null | undefined) => {
+    if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+  };
+
+  const queryHtml = (el: HTMLElement | undefined, selector: string): HTMLElement | null => {
+    const fn = (el as { querySelector?: (s: string) => Element | null } | undefined)?.querySelector;
+    const found = typeof fn === "function" ? fn.call(el, selector) : null;
+    return found instanceof HTMLElement ? found : null;
+  };
+
   const setAriaHidden = (el: HTMLElement | undefined, hidden: boolean) => {
-    if (!el) return;
+    if (!el || typeof el.getAttribute !== "function") return;
     if (hidden) {
-      if (el.getAttribute?.("aria-hidden") !== "true") el.setAttribute?.("aria-hidden", "true");
-    } else if (el.getAttribute?.("aria-hidden") !== null) {
-      el.removeAttribute?.("aria-hidden");
+      if (el.getAttribute("aria-hidden") !== "true") el.setAttribute("aria-hidden", "true");
+    } else if (el.getAttribute("aria-hidden") !== null) {
+      el.removeAttribute("aria-hidden");
     }
   };
 
@@ -184,7 +194,8 @@ export function createShellLayout(options: ShellLayoutOptions) {
       }
       const active = document.activeElement;
       if (active && asideEl.contains(active)) return;
-      const activeThread = asideEl.querySelector?.<HTMLElement>(
+      const activeThread = queryHtml(
+        asideEl,
         '[data-thread-row-active="true"] button:not(:disabled)',
       );
       const first = tabbableIn(asideEl)[0];
@@ -200,9 +211,8 @@ export function createShellLayout(options: ShellLayoutOptions) {
       if ((isMobile() && mobileLeftSidebarOpen()) || isModalOpen() || pendingMainFocus) return;
       if (!isFocusLost(asideEl)) return;
       const toggle =
-        chromeEl?.querySelector?.<HTMLElement>('[data-focus-key="left-sidebar"]') ??
-        mainEl?.querySelector?.<HTMLElement>('[data-focus-key="left-sidebar"]') ??
-        null;
+        queryHtml(chromeEl, '[data-focus-key="left-sidebar"]') ??
+        queryHtml(mainEl, '[data-focus-key="left-sidebar"]');
       const coarse =
         typeof window !== "undefined" &&
         typeof window.matchMedia === "function" &&
@@ -414,9 +424,9 @@ export function createShellLayout(options: ShellLayoutOptions) {
       if (target instanceof HTMLElement) target.blur();
       const allowedEl = allowed();
       if (allowedEl && !allowedEl.inert) {
-        const first = tabbableIn(allowedEl)[0];
+        const first = tabbableIn(allowedEl).at(0);
         first?.focus({ preventScroll: true });
-        first?.scrollIntoView?.({ block: "nearest" });
+        revealElement(first);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -456,15 +466,15 @@ export function createShellLayout(options: ShellLayoutOptions) {
             : e.shiftKey
               ? last
               : first;
-        next?.focus({ preventScroll: true });
-        next?.scrollIntoView?.({ block: "nearest" });
+        next.focus({ preventScroll: true });
+        revealElement(next);
         return;
       }
       if (!active || !allowedEl.contains(active) || active === (e.shiftKey ? first : last)) {
         e.preventDefault();
         const next = e.shiftKey ? last : first;
         next.focus({ preventScroll: true });
-        next.scrollIntoView?.({ block: "nearest" });
+        revealElement(next);
       }
     };
     document.addEventListener("focusin", onFocusIn, true);
@@ -730,7 +740,9 @@ export function createShellLayout(options: ShellLayoutOptions) {
     stopChromeGlide(pane);
     armMorph(pane, 0);
     for (const unit of chromeUnits(pane)) {
-      for (const run of unit.getAnimations?.({ subtree: true }) ?? []) {
+      const animations =
+        typeof unit.getAnimations === "function" ? unit.getAnimations({ subtree: true }) : [];
+      for (const run of animations) {
         if ("transitionProperty" in run) run.finish();
       }
     }

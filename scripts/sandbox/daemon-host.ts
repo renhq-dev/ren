@@ -137,8 +137,8 @@ const LIVE_SCENARIOS: Record<
 async function triggerLiveScenarios(
   port: number,
   liveSpecs: readonly SeededThreadSpec[],
-  repoPaths: Record<string, string>,
-  workspaceIds: Record<string, string>,
+  repoPaths: Partial<Record<string, string>>,
+  workspaceIds: Partial<Record<string, string>>,
 ): Promise<Record<string, string>> {
   const createdIds: Record<string, string> = {};
   if (!liveSpecs.length) return createdIds;

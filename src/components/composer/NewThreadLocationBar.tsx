@@ -473,7 +473,9 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     if (!target || target.contains(e.target as Node)) return;
     e.preventDefault();
     target.focus({ preventScroll: true });
-    target.scrollIntoView?.({ block: "nearest" });
+    if (typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ block: "nearest" });
+    }
   };
 
   const searchArrowDown = (mode: LocationSurface) =>

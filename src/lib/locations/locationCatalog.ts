@@ -65,7 +65,7 @@ function resolveLocationBranchLabel(location: RenWorkspace, projectLabel: string
   if (branch) return branch;
   const title = (location as { title?: string | null }).title?.trim();
   if (title) return title;
-  const name = location.name?.trim();
+  const name = location.name.trim();
   if (name && name.toLowerCase() !== projectLabel.toLowerCase()) return name;
   return location.workspaceKind === "worktree" ? "main" : projectLabel;
 }
@@ -153,7 +153,7 @@ export function buildNewThreadCatalog(
     let latestTitle = "";
     let latestThreadAt = "";
     for (const a of topLevelThreads) {
-      const ts = a.updatedAt ?? a.createdAt ?? "";
+      const ts = a.updatedAt;
       if (ts > latestAt) latestAt = ts;
       const title = a.title?.trim();
       if (title && ts >= latestThreadAt) {

@@ -2,10 +2,9 @@ import type { RenAgent } from "@ren/client";
 
 export const ACTIVE_IDLE_WINDOW_MS = 60_000;
 
-type AttentionFields = Pick<
-  RenAgent,
-  "status" | "pendingPermissions" | "requiresAttention" | "attentionReason"
->;
+type AttentionFields = Pick<RenAgent, "status" | "requiresAttention" | "attentionReason"> & {
+  pendingPermissions?: RenAgent["pendingPermissions"];
+};
 
 export interface PeekPresence {
   threadId: string;

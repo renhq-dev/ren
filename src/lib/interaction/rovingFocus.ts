@@ -78,10 +78,12 @@ export function createRovingFocus(options: RovingFocusOptions): (e: KeyboardEven
     const next = rovingFocusIndex(e, rows.map(rowLabel), current, typeahead, options);
     if (next === null) return;
     e.preventDefault();
-    const row = rows[next];
+    const row = rows.at(next);
     if (!row) return;
     row.focus({ preventScroll: true });
-    if (options.reveal !== false) row.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (options.reveal !== false && typeof row.scrollIntoView === "function") {
+      row.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   };
 }
 

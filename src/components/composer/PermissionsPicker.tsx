@@ -55,7 +55,7 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
   });
 
   const activePermission = () =>
-    props.permissions.find((m) => m.id === props.value) ?? props.permissions[0] ?? null;
+    props.permissions.find((m) => m.id === props.value) ?? props.permissions.at(0) ?? null;
   const currentPermission = () =>
     props.permissions.find((m) => m.id === props.currentPermissionId) ?? null;
   const label = () =>

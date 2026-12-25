@@ -266,7 +266,6 @@ export function createSystemStore(
   };
 
   const loadConfig = async () => {
-    if (!client.config?.get) return;
     const configAt = configSeq;
     const dictationAt = dictationSeq;
     try {

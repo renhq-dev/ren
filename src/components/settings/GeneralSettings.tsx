@@ -80,14 +80,14 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
   const titlesAutoPick = createAutoPick(
     () => {
       const current = store();
-      return props.connected && props.harnessCatalog && current?.titles() ? current : null;
+      return props.connected && current?.titles() ? current : null;
     },
     (current) => current.autoPick("ren-thread-titles"),
   );
   const predictionsAutoPick = createAutoPick(
     () => {
       const current = store();
-      return props.connected && props.harnessCatalog && current?.predictions() ? current : null;
+      return props.connected && current?.predictions() ? current : null;
     },
     (current) => current.autoPick("ren-prompt-predictions"),
   );

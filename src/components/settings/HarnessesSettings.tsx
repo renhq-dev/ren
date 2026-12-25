@@ -245,7 +245,9 @@ function HarnessDetail(props: HarnessDetailProps) {
     requestAnimationFrame(() => {
       const row = viewEl?.querySelector<HTMLElement>("[data-add-account]");
       row?.focus({ preventScroll: true });
-      row?.scrollIntoView?.({ block: "nearest" });
+      if (row && typeof row.scrollIntoView === "function") {
+        row.scrollIntoView({ block: "nearest" });
+      }
     });
   };
 
@@ -601,7 +603,9 @@ function HarnessesView(props: HarnessesViewProps) {
     requestAnimationFrame(() => {
       const target = viewEl?.querySelector<HTMLElement>(selector);
       target?.focus({ preventScroll: true });
-      if (reveal) target?.scrollIntoView?.({ block: "nearest" });
+      if (reveal && target && typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({ block: "nearest" });
+      }
     });
 
   const openList = () => {

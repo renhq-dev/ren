@@ -394,7 +394,9 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
         viewEl?.querySelector<HTMLElement>(`[data-instructions-row="${CSS.escape(rowId)}"]`);
       const row = find(id) ?? find(ADD_ROW);
       row?.focus({ preventScroll: true });
-      row?.scrollIntoView?.({ block: "nearest" });
+      if (row && typeof row.scrollIntoView === "function") {
+        row.scrollIntoView({ block: "nearest" });
+      }
     });
 
   const goBack = () => {
@@ -468,7 +470,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     if (target.scope === "thread") {
       if (!props.client) throw new Error("Not connected");
       const { config } = await props.client.config.patch({ appendSystemPrompt: text });
-      store?.setThreadPrompt(config.appendSystemPrompt ?? text);
+      store?.setThreadPrompt(config.appendSystemPrompt);
       return;
     }
     if (!store) throw new Error("Not connected");

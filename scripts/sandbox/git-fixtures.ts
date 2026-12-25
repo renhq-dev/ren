@@ -285,7 +285,7 @@ export async function setupSandboxRepos(
       paths[spec.key] = await setupAtlasRepo(reposDir, homeDir);
     } else if (spec.kind === "stress") {
       paths[spec.key] = await setupStressRepo(reposDir, homeDir);
-    } else if (spec.kind === "worker") {
+    } else {
       paths[spec.key] = await setupWorkerRepo(reposDir, homeDir);
     }
   }

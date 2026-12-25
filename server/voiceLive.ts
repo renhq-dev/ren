@@ -234,7 +234,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
     const setTimer = (name: string, ms: number, fn: () => void) => {
       clearTimer(name);
       const timer = setTimeout(fn, ms);
-      timer.unref?.();
+      timer.unref();
       timers.set(name, timer);
     };
 

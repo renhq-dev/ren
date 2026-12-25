@@ -175,8 +175,8 @@ export function resolveForkLocation(
   if (source.workspaceId && isRemoteHostKey(source.workspaceId)) {
     const remoteLocation = locations.find((w) => w.id === source.workspaceId);
     const label =
-      remoteLocation?.workspaceDirectory?.split("/").filter(Boolean).at(-1) ||
-      source.cwd?.trim().split("/").filter(Boolean).at(-1) ||
+      remoteLocation?.workspaceDirectory.split("/").filter(Boolean).at(-1) ||
+      source.cwd.trim().split("/").filter(Boolean).at(-1) ||
       "Remote location";
     return {
       kind: "workspace",
@@ -185,7 +185,7 @@ export function resolveForkLocation(
       label,
     };
   }
-  const directoryPath = source.cwd?.trim();
+  const directoryPath = source.cwd.trim();
   if (!directoryPath) return null;
   const projectId = locations.find((w) => w.id === source.workspaceId)?.projectId;
   const remoteHostId =
@@ -199,7 +199,10 @@ export function resolveForkLocation(
   };
 }
 
-export function canDetachThread(thread: Pick<RenAgent, "labels">, isCreating = false): boolean {
+export function canDetachThread(
+  thread: { labels?: RenAgent["labels"] },
+  isCreating = false,
+): boolean {
   return Boolean(thread.labels?.[PARENT_AGENT_ID_LABEL]) && !isCreating;
 }
 
@@ -233,7 +236,9 @@ export function createThreadActionState(
     onBackgroundError?: (threadId: string, action: ThreadAction, message: string) => void;
   } = {},
 ) {
-  const [states, setStates] = createSignal<Readonly<Record<string, ThreadActionState>>>({});
+  const [states, setStates] = createSignal<Readonly<Partial<Record<string, ThreadActionState>>>>(
+    {},
+  );
   const menus = new Map<string, number>();
 
   const patch = (threadId: string, state: ThreadActionState | null) =>

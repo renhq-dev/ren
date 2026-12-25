@@ -135,7 +135,9 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     );
     if (target) {
       target.focus({ preventScroll: true });
-      target.scrollIntoView?.({ block: "nearest" });
+      if (typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({ block: "nearest" });
+      }
     }
   };
 
@@ -156,10 +158,10 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   createEffect(
     on(store.activeId, () => {
       requestAnimationFrame(() => {
-        options
-          .getListEl()
-          ?.querySelector('[aria-current="true"]')
-          ?.parentElement?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        const parent = options.getListEl()?.querySelector('[aria-current="true"]')?.parentElement;
+        if (parent && typeof parent.scrollIntoView === "function") {
+          parent.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
       });
     }),
   );
@@ -339,7 +341,9 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
         `[data-terminal-row="${CSS.escape(target.id)}"] > button[aria-keyshortcuts]`,
       );
     row?.focus({ preventScroll: true });
-    row?.scrollIntoView?.({ block: "nearest" });
+    if (row && typeof row.scrollIntoView === "function") {
+      row.scrollIntoView({ block: "nearest" });
+    }
   };
 
   return {

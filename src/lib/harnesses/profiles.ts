@@ -335,7 +335,7 @@ export function resolveProfileApplication(
 
   let permissionId: string | null = profile.modeId ?? null;
   if (!permissionId && entry) {
-    permissionId = entry.defaultModeId ?? entry.modes[0]?.id ?? null;
+    permissionId = entry.defaultModeId ?? entry.modes.at(0)?.id ?? null;
   }
 
   const options =

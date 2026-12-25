@@ -454,7 +454,7 @@ export function createHarnessesStore(
             setLoadError(null);
             list.forEach((h, index) => {
               detailed.set(h.provider, isActiveHarness(h));
-              const result = settled[index];
+              const result = settled.at(index);
               if (result?.status !== "fulfilled") return;
               if (detailSeq.get(h.provider) !== seqs.get(h.provider)) return;
               commitDetail(result.value, forceDetails);

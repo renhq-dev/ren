@@ -228,9 +228,9 @@ function parseCronField(source: string, min: number, max: number): number[] | nu
     const match = /^(?:(\*)|(\d+)(?:-(\d+))?)(?:\/([1-9]\d*))?$/.exec(part);
     if (!match) return null;
     const start = match[1] ? min : Number(match[2]);
-    const end = match[1] ? max : Number(match[3] ?? match[2]);
+    const end = match[1] ? max : Number(match.at(3) ?? match[2]);
     if (start < min || end > max || start > end) return null;
-    for (let value = start; value <= end; value += Number(match[4] ?? 1)) values.add(value);
+    for (let value = start; value <= end; value += Number(match.at(4) ?? 1)) values.add(value);
   }
   return [...values].slice().sort((a, b) => a - b);
 }
@@ -424,7 +424,7 @@ function dayNumber(ms: number, timeZone: string): number {
   return Date.UTC(read("year"), read("month") - 1, read("day")) / DAY_MS;
 }
 
-const NEAR_DAYS: Record<number, string> = { [-1]: "Yesterday", 0: "Today", 1: "Tomorrow" };
+const NEAR_DAYS: Partial<Record<number, string>> = { [-1]: "Yesterday", 0: "Today", 1: "Tomorrow" };
 
 function formatDayTime(iso: string, context: TimeContext, style: "short" | "long"): string {
   const ms = Date.parse(iso);
@@ -529,8 +529,10 @@ function isCronFieldValid(source: string, min: number, max: number): boolean {
     if (!match) return false;
     if (match[1]) return true;
     const start = Number(match[2]);
-    const end = Number(match[3] ?? match[2]);
-    if (match[4] !== undefined && match[3] === undefined) return false;
+    const endMatch = match.at(3);
+    const stepMatch = match.at(4);
+    const end = Number(endMatch ?? match[2]);
+    if (stepMatch !== undefined && endMatch === undefined) return false;
     return start >= min && end <= max && start <= end;
   });
 }
@@ -629,7 +631,7 @@ export function listScheduleProjects(
     if (!path || listed.has(path)) continue;
     const label =
       project.projectCustomName?.trim() ||
-      project.projectDisplayName?.trim() ||
+      project.projectDisplayName.trim() ||
       path.split("/").pop() ||
       project.projectId;
     listed.set(path, { label, path, isGit: project.projectKind === "git" });
@@ -801,7 +803,7 @@ export function newScheduleDraft(options: {
     expression: DEFAULT_SCHEDULE_EXPRESSION,
     timeZone: options.timeZone,
   };
-  const profile = options.profiles[0];
+  const profile = options.profiles.at(0);
   return profile ? pickScheduleProfile(draft, profile, options.catalog) : draft;
 }
 

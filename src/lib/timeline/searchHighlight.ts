@@ -41,14 +41,21 @@ export function findRowRanges(row: Element, pattern: RegExp): Range[] {
   return ranges;
 }
 
+function highlightRegistry(): HighlightRegistry | null {
+  if (typeof Highlight === "undefined" || typeof CSS === "undefined") return null;
+  return (CSS as { highlights?: HighlightRegistry }).highlights ?? null;
+}
+
 export function paintSearchHighlights(ranges: readonly Range[], active: Range | undefined): void {
-  if (typeof Highlight === "undefined" || !CSS.highlights) return;
-  CSS.highlights.set(MATCH_HIGHLIGHT, new Highlight(...ranges.filter((range) => range !== active)));
-  CSS.highlights.set(ACTIVE_HIGHLIGHT, active ? new Highlight(active) : new Highlight());
+  const highlights = highlightRegistry();
+  if (!highlights) return;
+  highlights.set(MATCH_HIGHLIGHT, new Highlight(...ranges.filter((range) => range !== active)));
+  highlights.set(ACTIVE_HIGHLIGHT, active ? new Highlight(active) : new Highlight());
 }
 
 export function clearSearchHighlights(): void {
-  if (typeof Highlight === "undefined" || !CSS.highlights) return;
-  CSS.highlights.delete(MATCH_HIGHLIGHT);
-  CSS.highlights.delete(ACTIVE_HIGHLIGHT);
+  const highlights = highlightRegistry();
+  if (!highlights) return;
+  highlights.delete(MATCH_HIGHLIGHT);
+  highlights.delete(ACTIVE_HIGHLIGHT);
 }

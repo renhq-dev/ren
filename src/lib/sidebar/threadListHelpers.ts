@@ -194,7 +194,9 @@ export function restoreFocusAfterRemoval(
 export function focusMovedFolder(listEl: HTMLElement | undefined, folderId: string): void {
   requestAnimationFrame(() => {
     const group = listEl?.querySelector<HTMLElement>(`[data-folder-id="${CSS.escape(folderId)}"]`);
-    group?.scrollIntoView?.({ block: "nearest" });
+    if (group && typeof group.scrollIntoView === "function") {
+      group.scrollIntoView({ block: "nearest" });
+    }
     if (!isFocusLost()) return;
     const menuTrigger = group?.querySelector<HTMLElement>('[aria-haspopup="menu"]');
     const toggleBtn = group?.querySelector<HTMLElement>("[data-disclosure] > button:first-of-type");

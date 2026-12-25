@@ -29,11 +29,11 @@ export async function restartLocalService(
   store: Pick<SystemStore, "restart">,
   fetcher?: Fetcher,
 ): Promise<boolean> {
-  let fallback = false;
+  const state = { fallback: false };
   const ok = await store.restart(async () => {
     if ((await requestLocalServiceRestart(fetcher)) === "unsupported") {
-      fallback = true;
+      state.fallback = true;
     }
   });
-  return fallback ? store.restart() : ok;
+  return state.fallback ? store.restart() : ok;
 }

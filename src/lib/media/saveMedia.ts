@@ -207,7 +207,7 @@ async function saveOnWeb(src: string, kind: MediaKind, name?: string): Promise<S
   const filename = savedName(src, kind, name, blob.type);
   if (prefersShareSheet()) {
     const file = new File([blob], filename, { type: blob.type });
-    if (navigator.canShare?.({ files: [file] })) {
+    if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file] });
         return { saved: true };

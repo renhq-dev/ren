@@ -227,14 +227,14 @@ interface TurnFooterTurn {
 function tailTurnEnd(blocks: readonly TimelineBlock[]): number {
   let index = blocks.length - 1;
   while (index >= 0 && isMarkerBlock(blocks[index])) index--;
-  const block = blocks[index];
+  const block = index >= 0 ? blocks[index] : undefined;
   if (block?.kind === "item" && block.item.type === "assistant_message" && block.isTurnEnd) {
     return index;
   }
   if (block?.kind === "steps") {
     let prev = index - 1;
     while (prev >= 0 && isMarkerBlock(blocks[prev])) prev--;
-    const candidate = blocks[prev];
+    const candidate = prev >= 0 ? blocks[prev] : undefined;
     if (
       candidate?.kind === "item" &&
       candidate.item.type === "assistant_message" &&
@@ -292,7 +292,7 @@ export function holdsTurnFooter(
   index: number,
   turn: { working: boolean; streaming: boolean },
 ): boolean {
-  const block = blocks[index];
+  const block = index >= 0 ? blocks.at(index) : undefined;
   if (block?.kind !== "item" || block.item.type !== "assistant_message" || !block.isTurnEnd)
     return false;
   if (turn.streaming) return true;
@@ -509,7 +509,7 @@ export function trailingAssistantProse(
 ): TimelineItem | null {
   const turnItems = currentTurnItems(items, boundary);
   if (hasLoadingCompaction(turnItems)) return null;
-  const tail = turnItems[turnItems.length - 1];
+  const tail = turnItems.at(-1);
   if (tail?.type !== "assistant_message" || !tail.text?.trim()) {
     return null;
   }
@@ -543,7 +543,7 @@ export function deriveWorkingStatus(
     return "Working…";
   }
 
-  const tail = turnItems[turnItems.length - 1];
+  const tail = turnItems.at(-1);
   if (tail?.type === "reasoning") {
     return extractReasoningHeading(tail.text) ?? "Thinking…";
   }
@@ -592,7 +592,7 @@ export function groupTimelineBlocks(items: readonly TimelineItem[]): TimelineBlo
     if (!isMessageItem(item) && !isMarkerItem(item)) continue;
     if (item.type === "assistant_message" && !item.text?.trim()) continue;
     flushSteps();
-    const previous = blocks[blocks.length - 1];
+    const previous = blocks.at(-1);
     blocks.push({
       kind: "item",
       key: item.key,
@@ -620,7 +620,7 @@ export function groupTimelineBlocks(items: readonly TimelineItem[]): TimelineBlo
         n++;
         while (isMarkerBlock(blocks[n])) n++;
       }
-      const next = blocks[n];
+      const next = blocks.at(n);
       if (!next || (next.kind === "item" && isTurnTriggerItem(next.item))) {
         b.isTurnEnd = true;
         if (lastUserTs !== null && b.item.timestamp) {

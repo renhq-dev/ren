@@ -489,13 +489,13 @@ export function InputsSection() {
         <div class={s.stack}>
           <ChoiceRow
             type="checkbox"
-            checked={checks().tests ?? false}
+            checked={checks().tests}
             label="Run tests"
             onChange={toggleCheck("tests")}
           />
           <ChoiceRow
             type="checkbox"
-            checked={checks().lint ?? false}
+            checked={checks().lint}
             label="Run lint"
             onChange={toggleCheck("lint")}
           />
@@ -521,7 +521,7 @@ export function InputsSection() {
           <ChoiceRow
             type="checkbox"
             variant="card"
-            checked={checks().card ?? false}
+            checked={checks().card}
             label="Keep the draft"
             onChange={toggleCheck("card")}
           />

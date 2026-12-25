@@ -47,6 +47,7 @@ const mount = (
   const onReady = vi.fn();
   const store = fakeStore({
     harnesses,
+    accounts: () => [],
     details: () => detail,
     switching: () => new Map(),
     setEnabled,

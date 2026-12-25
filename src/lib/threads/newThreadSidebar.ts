@@ -55,7 +55,7 @@ export function resolveDraftDetails(
 
   if (existingLocation) {
     const info = resolveThreadLocation(
-      { cwd: existingLocation.workspaceDirectory ?? "" },
+      { cwd: existingLocation.workspaceDirectory },
       existingLocation,
     );
     return (

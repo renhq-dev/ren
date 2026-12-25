@@ -19,18 +19,23 @@ export function defaultPredictionsFile(): string {
   return join(renStateDir(), "prompt-predictions.json");
 }
 
+function isPredictionEntry(value: unknown): value is PromptPredictionEntry {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.turnKey === "string" &&
+    Array.isArray(record.predictions) &&
+    typeof record.updatedAt === "string"
+  );
+}
+
 function newestEntries(raw: unknown): PromptPredictions {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   return Object.fromEntries(
-    Object.entries(raw as PromptPredictions)
+    Object.entries(raw as Record<string, unknown>)
       .filter(
-        ([id, value]) =>
-          Boolean(id) &&
-          value &&
-          typeof value === "object" &&
-          typeof value.turnKey === "string" &&
-          Array.isArray(value.predictions) &&
-          typeof value.updatedAt === "string",
+        (entry): entry is [string, PromptPredictionEntry] =>
+          Boolean(entry[0]) && isPredictionEntry(entry[1]),
       )
       .sort((a, b) => Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt))
       .slice(0, MAX_THREADS),

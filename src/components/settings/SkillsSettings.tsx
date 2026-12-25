@@ -61,7 +61,9 @@ function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | u
   const focus = (name: string) => {
     const el = control(name);
     el?.focus({ preventScroll: true });
-    el?.scrollIntoView?.({ block: "nearest" });
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "nearest" });
+    }
   };
   const confirm = createArmConfirm({
     targetKey: () => asking()?.name ?? null,
@@ -78,7 +80,9 @@ function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | u
     confirmed: readonly string[] = [],
   ) => {
     const pressed = document.activeElement;
-    const [name, ...rest] = await store.set(names, on, confirmed);
+    const pending = await store.set(names, on, confirmed);
+    const name = pending.at(0);
+    const rest = pending.slice(1);
     const stillOwned =
       document.activeElement === pressed ||
       (!pressed?.isConnected && document.activeElement === document.body);
@@ -308,7 +312,9 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
       const row = name && viewEl?.querySelector<HTMLElement>(`[data-skill="${CSS.escape(name)}"]`);
       if (!row) return;
       row.focus({ preventScroll: true });
-      row.scrollIntoView?.({ block: "nearest" });
+      if (typeof row.scrollIntoView === "function") {
+        row.scrollIntoView({ block: "nearest" });
+      }
     });
   };
 

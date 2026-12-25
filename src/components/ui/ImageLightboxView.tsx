@@ -72,7 +72,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
 
   const mountedFiles = createMemo(() =>
     ctrl.visibleSlides().flatMap((index) => {
-      const item = ctrl.activeItems()[index];
+      const item = ctrl.activeItems().at(index);
       return item && !isLightboxVideo(item) && item.file ? [item.file] : [];
     }),
   );

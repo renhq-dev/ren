@@ -208,7 +208,9 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   const focusOption = (el: HTMLElement | undefined) => {
     if (!el) return;
     el.focus({ preventScroll: true });
-    el.scrollIntoView?.({ block: "nearest" });
+    if (typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "nearest" });
+    }
   };
 
   const onBodyKeyDown = (e: KeyboardEvent) => {
@@ -239,7 +241,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     }
     if (e.key === "Enter" && !e.repeat) {
       e.preventDefault();
-      const first = visibleListOptions()[0];
+      const first = visibleListOptions().at(0);
       if (first) first.click();
     }
   };

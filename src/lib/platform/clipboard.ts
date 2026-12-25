@@ -2,10 +2,12 @@ import { hasNativeClipboard, readNativeClipboard, writeNativeClipboard } from ".
 
 export async function copyText(text: string): Promise<boolean> {
   if (hasNativeClipboard() && (await writeNativeClipboard(text))) return true;
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+  const clipboard: Clipboard | undefined =
+    typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+  if (clipboard && typeof clipboard.writeText === "function") {
     let wrote = false;
     try {
-      await navigator.clipboard.writeText(text);
+      await clipboard.writeText(text);
       wrote = true;
     } catch {
       wrote = false;
@@ -30,7 +32,7 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   } finally {
     ta?.remove();
-    prev?.focus?.({ preventScroll: true });
+    prev?.focus({ preventScroll: true });
   }
 }
 

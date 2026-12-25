@@ -105,7 +105,7 @@ export function resolveTreeScope<T extends DiffOrderFile>(
   orderMode: DiffOrderMode,
 ): string {
   if (orderMode === "path") return "path";
-  const first = ordered.files[0];
+  const first = ordered.files.at(0);
   return first ? classifyDiffFile(first) : "core";
 }
 

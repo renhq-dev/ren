@@ -247,7 +247,13 @@
         "typescript/no-unsafe-call": "error",
         "typescript/no-unsafe-member-access": "error",
         "typescript/no-unsafe-return": "error",
-        "typescript/no-unsafe-argument": "error"
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unnecessary-condition": [
+          "error",
+          {
+            "allowConstantLoopConditions": true
+          }
+        ]
       }
     },
     {
@@ -351,6 +357,7 @@
       ],
       "rules": {
         "typescript/no-non-null-assertion": "off",
+        "typescript/no-unnecessary-condition": "off",
         "typescript/unbound-method": "off",
         "typescript/no-implied-eval": "off",
         "typescript/no-unsafe-assignment": "off",

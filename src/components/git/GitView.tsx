@@ -253,9 +253,9 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
 
   const tabbablePath = createMemo(() => {
     const files = props.state.files();
-    if (!isMobile()) return props.state.path() ?? files[0]?.path ?? null;
+    if (!isMobile()) return props.state.path() ?? files.at(0)?.path ?? null;
     const last = opened();
-    return files.some((file) => file.path === last) ? last : (files[0]?.path ?? null);
+    return files.some((file) => file.path === last) ? last : (files.at(0)?.path ?? null);
   });
 
   const renderFile = (entry: Accessor<LocationDiffFile>) => (

@@ -122,7 +122,7 @@ interface HarnessInfo {
   modelBrand?: ModelBrand;
 }
 
-const HARNESSES: Record<string, HarnessInfo> = {
+const HARNESSES: Partial<Record<string, HarnessInfo>> = {
   antigravity: { label: "Antigravity", brand: "antigravity", modelBrand: "gemini" },
   claude: { label: "Claude Code", brand: "claude-code", modelBrand: "claude" },
   codex: { label: "Codex", brand: "codex", modelBrand: "openai" },
@@ -275,8 +275,7 @@ export function mergeLivePermissions(
 }
 
 export function pickDefaultModel(models: readonly ModelOption[]): ModelOption | null {
-  if (models.length === 0) return null;
-  return models.find((m) => m.isDefault) ?? models.find((m) => !m.legacy) ?? models[0] ?? null;
+  return models.find((m) => m.isDefault) ?? models.find((m) => !m.legacy) ?? models.at(0) ?? null;
 }
 
 export function resolveModelReasoningOption(
@@ -287,7 +286,7 @@ export function resolveModelReasoningOption(
   if (preferredId && model.thinkingOptions.some((t) => t.id === preferredId)) {
     return preferredId;
   }
-  return model.defaultThinkingOptionId ?? model.thinkingOptions[0]?.id ?? null;
+  return model.defaultThinkingOptionId ?? model.thinkingOptions.at(0)?.id ?? null;
 }
 
 export function resolveHarnessSwitchTarget(input: {
@@ -335,7 +334,7 @@ const MODEL_FAMILIES: readonly (readonly [RegExp, ModelBrand])[] = [
   [/glm|zhipu/, "zai"],
 ];
 
-const MODEL_PROVIDER_PREFIXES: Record<string, ModelBrand> = {
+const MODEL_PROVIDER_PREFIXES: Partial<Record<string, ModelBrand>> = {
   anthropic: "claude",
   google: "gemini",
   openai: "openai",
@@ -372,8 +371,10 @@ export function resolveModelBrand(
     const name = segments.pop() ?? m;
     const family = MODEL_FAMILIES.find(([pattern]) => pattern.test(name));
     if (family) return family[1];
-    const prefix = segments.find((segment) => MODEL_PROVIDER_PREFIXES[segment]);
-    if (prefix) return MODEL_PROVIDER_PREFIXES[prefix];
+    for (const segment of segments) {
+      const brand = MODEL_PROVIDER_PREFIXES[segment];
+      if (brand) return brand;
+    }
   }
 
   return resolveHarnessModelBrand(harnessId, parentHarnessByAccountId);

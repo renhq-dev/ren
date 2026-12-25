@@ -46,6 +46,7 @@ describe("LeftSidebar", () => {
               leftSidebarVisible: () => true,
               leftSidebarPresent: () => true,
               leftSidebarGliding: () => false,
+              mobileLeftSidebarMotion: () => "none",
               toggleLeftSidebar: () => {},
             },
             navigation: {

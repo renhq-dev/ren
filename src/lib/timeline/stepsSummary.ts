@@ -50,8 +50,8 @@ function unifiedDiffPaths(unifiedDiff: string): string[] {
     }
     const hunk = HUNK_HEADER.exec(line);
     if (hunk) {
-      oldLeft = Number(hunk[2] ?? 1);
-      newLeft = Number(hunk[4] ?? 1);
+      oldLeft = Number(hunk.at(2) ?? 1);
+      newLeft = Number(hunk.at(4) ?? 1);
       bareHunk = false;
       continue;
     }

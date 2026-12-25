@@ -336,7 +336,7 @@ function StepRow(props: StepRowProps) {
     );
   const showToolDetail = () => images().length === 0 || sections().length > 0;
   let rowEl!: HTMLDivElement;
-  let btnEl!: HTMLButtonElement;
+  let btnEl: HTMLButtonElement | undefined;
   let rowMounted = false;
   onMount(() => {
     rowMounted = true;
@@ -366,7 +366,7 @@ function StepRow(props: StepRowProps) {
         data-step-key={props.item().key}
         aria-expanded={props.open}
         aria-controls={props.open ? detailId : undefined}
-        onClick={() => props.onToggle(rowEl, btnEl)}
+        onClick={(e) => props.onToggle(rowEl, e.currentTarget)}
       >
         <span
           class={`${styles.statusSlot} ${slot().status === "failed" ? styles.statusSlotFailed : ""} ${slot().status === "canceled" ? styles.statusSlotCanceled : ""}`}

@@ -46,7 +46,7 @@ async function defaultModel(ren: RenApi, provider: string, cwd: string): Promise
   try {
     const snapshot = await withTimeout(ren.providers.snapshot({ cwd }));
     const models = snapshot.entries.find((entry) => entry.provider === provider)?.models ?? [];
-    return (models.find((model) => model.isDefault) ?? models[0])?.id ?? null;
+    return (models.find((model) => model.isDefault) ?? models.at(0))?.id ?? null;
   } catch {
     return null;
   }

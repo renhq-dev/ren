@@ -108,6 +108,8 @@ describe("AppOverlays", () => {
             {
               terminals: {
                 isOpen: () => false,
+                activeId: () => null,
+                quickCreateScope: () => null,
                 list: () => [],
                 groups: () => ({ local: [], other: [] }),
                 summarizeLocation: () => null,

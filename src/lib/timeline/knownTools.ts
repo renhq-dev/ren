@@ -56,7 +56,7 @@ function hostTarget(input: Detail | null): string {
 
 function heartbeatTarget(detail: Detail): string {
   const fired = SCHEDULE_FIRED.exec(readText(detail.text).trim());
-  return fired ? (fired[1] ?? "") : noteLine(detail);
+  return fired ? (fired.at(1) ?? "") : noteLine(detail);
 }
 
 export function cleanCommand(line: string): string {

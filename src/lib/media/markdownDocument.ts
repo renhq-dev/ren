@@ -332,8 +332,8 @@ export function extractFrontmatter(source: string): ExtractedMarkdown {
         return { entries: [], hasFrontmatter: false, body: normalized };
       }
       seenKey = true;
-      const key = match[1] ?? match[2] ?? match[3];
-      const value = parseFrontmatterValue(match[4] ?? "");
+      const key = match.at(1) ?? match.at(2) ?? match.at(3) ?? "";
+      const value = parseFrontmatterValue(match.at(4) ?? "");
       if (value) entries.push({ key, value });
     }
     if (!seenKey) {
@@ -391,7 +391,7 @@ function parseFragment(rawFragment: string): {
 }
 
 export function resolveDocumentLink(href: string, baseDir: string): DocumentLinkTarget | null {
-  const trimmed = (href ?? "").trim();
+  const trimmed = href.trim();
   if (!trimmed) return null;
   if (trimmed.startsWith("#")) return { kind: "anchor", href: trimmed };
   if (EXTERNAL_HREF_RE.test(trimmed)) return { kind: "external", href: trimmed };
@@ -452,7 +452,7 @@ function isBlockedExternalImageUrl(rawUrl: string, hostMode: DocumentHostMode): 
   if (hostMode === "local") return false;
   if (LOCAL_ROUTE_PATH_RE.test(parsed.pathname)) return true;
   const appOrigin =
-    typeof window !== "undefined" && window.location?.origin && window.location.origin !== "null"
+    typeof window !== "undefined" && window.location.origin && window.location.origin !== "null"
       ? window.location.origin
       : null;
   return appOrigin !== null && parsed.origin === appOrigin;
@@ -463,7 +463,7 @@ export function resolveDocumentImage(
   baseDir: string,
   hostMode: DocumentHostMode,
 ): DocumentImageTarget {
-  const trimmed = (href ?? "").trim();
+  const trimmed = href.trim();
   if (!trimmed) return { kind: "blocked" };
   if (EXTERNAL_IMAGE_RE.test(trimmed)) {
     return isBlockedExternalImageUrl(trimmed, hostMode)
@@ -590,7 +590,7 @@ documentRenderer.link = function ({ href, tokens }) {
 
 documentRenderer.image = ({ href, text }) => {
   const altAttr = escapeAttr(text || "");
-  const resolved = resolveDocumentImage(href ?? "", activeContext.baseDir, activeContext.hostMode);
+  const resolved = resolveDocumentImage(href, activeContext.baseDir, activeContext.hostMode);
   if (resolved.kind === "video") {
     return renderFileLink(resolved.link, altAttr, text || "");
   }
@@ -835,15 +835,13 @@ function segmentMarkdownDocument(
       mdParts.push(`![${seg.alt}](${seg.src})`);
     } else if (seg.kind === "visual") {
       mdParts.push(`[${seg.title}](file://${encodeFilePathUri(seg.path)})`);
-    } else if (seg.kind === "video") {
-      if (seg.src.startsWith("/local-video?path=")) {
-        const videoPath = safeDecode(seg.src.slice("/local-video?path=".length));
-        mdParts.push(
-          `[${seg.caption || fileBaseName(videoPath)}](file://${encodeFilePathUri(videoPath)})`,
-        );
-      } else {
-        mdParts.push(`[${seg.caption || seg.src}](${seg.src})`);
-      }
+    } else if (seg.src.startsWith("/local-video?path=")) {
+      const videoPath = safeDecode(seg.src.slice("/local-video?path=".length));
+      mdParts.push(
+        `[${seg.caption || fileBaseName(videoPath)}](file://${encodeFilePathUri(videoPath)})`,
+      );
+    } else {
+      mdParts.push(`[${seg.caption || seg.src}](${seg.src})`);
     }
   }
   flushMarkdown();

@@ -148,15 +148,17 @@ function promotedTimelineItem(
 
 export function createOptimisticStore(): OptimisticStore {
   const [messagesByThread, setMessagesByThread] = createSignal<
-    Record<string, PendingOptimisticMessage[]>
+    Partial<Record<string, PendingOptimisticMessage[]>>
   >({});
-  const [queueByThread, setQueueByThread] = createSignal<Record<string, RenAgentQueueItem[]>>({});
-  const [sendSeqByThread, setSendSeqByThread] = createSignal<Record<string, number>>({});
+  const [queueByThread, setQueueByThread] = createSignal<
+    Partial<Record<string, RenAgentQueueItem[]>>
+  >({});
+  const [sendSeqByThread, setSendSeqByThread] = createSignal<Partial<Record<string, number>>>({});
   const [sendingNowMaskByThread, setSendingNowMaskByThread] = createSignal<
-    Record<string, ReadonlySet<string>>
+    Partial<Record<string, ReadonlySet<string>>>
   >({});
   const [confirmedByThread, setConfirmedByThread] = createSignal<
-    Record<string, ReadonlySet<string>>
+    Partial<Record<string, ReadonlySet<string>>>
   >({});
 
   const sendNowEntries = new Map<string, SendNowEntry>();
@@ -345,7 +347,7 @@ export function createOptimisticStore(): OptimisticStore {
     startingThreadIds() {
       return new Set(
         Object.entries(messagesByThread())
-          .filter(([, list]) => list.some((m) => m.startWorking))
+          .filter(([, list]) => Boolean(list?.some((m) => m.startWorking)))
           .map(([threadId]) => threadId),
       );
     },

@@ -338,7 +338,9 @@ export function createLightboxGestures(deps: LightboxGesturesDeps) {
   };
 
   const pointerPair = () => {
-    const [a, b] = Array.from(pointers.values());
+    const active = Array.from(pointers.values());
+    const a = active.at(0);
+    const b = active.at(1);
     return a && b ? [a, b] : null;
   };
 

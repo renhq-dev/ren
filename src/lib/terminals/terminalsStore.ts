@@ -195,7 +195,7 @@ export function createTerminalsStore(options: {
 }) {
   const [primaryTerminals, setPrimaryTerminals] = createSignal<readonly TerminalInfo[]>([]);
   const [remoteTerminals, setRemoteTerminals] = createSignal<
-    Readonly<Record<string, readonly TerminalInfo[]>>
+    Readonly<Partial<Record<string, readonly TerminalInfo[]>>>
   >({});
   const [session, setSession] = createSignal<{ threadId: string | undefined } | null>(null);
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
@@ -581,7 +581,7 @@ export function createTerminalsStore(options: {
   const neighborOf = (terminalId: string, list: readonly TerminalInfo[]): string | null => {
     const idx = list.findIndex((t) => t.id === terminalId);
     if (idx < 0) return null;
-    return list[idx - 1]?.id ?? list[idx + 1]?.id ?? null;
+    return idx > 0 ? list[idx - 1].id : (list.at(1)?.id ?? null);
   };
 
   const stop = async (terminalId: string) => {

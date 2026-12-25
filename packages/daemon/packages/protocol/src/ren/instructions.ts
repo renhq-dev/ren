@@ -117,7 +117,8 @@ export function instructionsEntry(
 }
 
 const textOf = (table: InstructionsTable, key: string | null | undefined) => {
-  const text = key ? table[key]?.text.trim() : "";
+  const entry = key && Object.hasOwn(table, key) ? table[key] : undefined;
+  const text = entry ? entry.text.trim() : "";
   return text || null;
 };
 

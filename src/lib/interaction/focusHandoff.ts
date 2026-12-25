@@ -45,7 +45,9 @@ export function focusFirstAvailable(
     if (!isFocusableTarget(candidate)) continue;
     candidate.focus({ preventScroll: true });
     if (typeof document === "undefined" || document.activeElement === candidate) {
-      if (options?.reveal) candidate.scrollIntoView?.({ block: "nearest" });
+      if (options?.reveal && typeof candidate.scrollIntoView === "function") {
+        candidate.scrollIntoView({ block: "nearest" });
+      }
       return true;
     }
   }

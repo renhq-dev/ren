@@ -219,8 +219,7 @@ export function resolveWindowPace(window: UsageReportWindow, nowMs: number): Usa
         : "default";
   return {
     tone,
-    runOutLabel:
-      behind && runsOutMs !== null ? `Runs out in ${formatUsageDuration(runsOutMs - nowMs)}` : null,
+    runOutLabel: behind ? `Runs out in ${formatUsageDuration(runsOutMs - nowMs)}` : null,
     timeLeftPct,
   };
 }

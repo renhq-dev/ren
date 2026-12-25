@@ -498,7 +498,7 @@ export async function restoreArchivedWorktree(
   } while (cursor);
   const topLevel = restored.filter((thread) => !isSubagent(thread));
   const threads = topLevel.length > 0 ? topLevel : restored;
-  return threads.find((thread) => thread.id === worktree.lastThreadId) ?? threads[0] ?? null;
+  return threads.find((thread) => thread.id === worktree.lastThreadId) ?? threads.at(0) ?? null;
 }
 
 export function importRecentSession(

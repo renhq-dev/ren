@@ -107,7 +107,9 @@ async function isSameDirectory(left: string, right: string): Promise<boolean> {
 function fetchSource(refspec: string, ref: string): string | null {
   const [source, destination = ""] = refspec.replace(/^\+/, "").split(":");
   if (destination === ref) return source;
-  const [prefix, suffix] = destination.split("*");
+  const parts = destination.split("*");
+  const prefix = parts.at(0) ?? "";
+  const suffix = parts.at(1);
   if (suffix === undefined || ref.length < prefix.length + suffix.length) return null;
   if (!ref.startsWith(prefix) || !ref.endsWith(suffix)) return null;
   return source.replace("*", () => ref.slice(prefix.length, ref.length - suffix.length));

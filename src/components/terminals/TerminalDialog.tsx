@@ -215,9 +215,9 @@ export function TerminalDialog(props: TerminalDialogProps) {
   );
 
   const contentHostId = createMemo(() => {
-    const activeId = props.store.activeId?.() ?? null;
+    const activeId = props.store.activeId();
     if (activeId !== null) return hostIdFromKey(activeId) ?? "";
-    return props.store.quickCreateScope?.()?.hostId ?? "";
+    return props.store.quickCreateScope()?.hostId ?? "";
   });
 
   return (

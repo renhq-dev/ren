@@ -80,14 +80,14 @@ export function createTimelinePresentation(deps: TimelinePresentationDeps) {
   };
 
   const stageOpened = (): Promise<void> | null => {
-    let opened = false;
+    const state = { opened: false };
     const promise = new Promise<void>((resolve) =>
       stage.whenOpen(() => {
-        opened = true;
+        state.opened = true;
         resolve();
       }),
     );
-    return opened ? null : promise;
+    return state.opened ? null : promise;
   };
 
   const whenStageOpens = (session: LoadSession, run: () => void) =>

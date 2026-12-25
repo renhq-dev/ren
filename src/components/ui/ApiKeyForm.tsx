@@ -62,9 +62,11 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
     };
     stopFocusWatch?.();
     document.addEventListener("focusin", onFocusMove, true);
-    stopFocusWatch = () => {
+    const stopWatch = () => {
       document.removeEventListener("focusin", onFocusMove, true);
+      if (stopFocusWatch === stopWatch) stopFocusWatch = null;
     };
+    stopFocusWatch = stopWatch;
     setSaving(true);
     setError(null);
     let failed = false;
@@ -75,8 +77,7 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
       failed = true;
       setError(errorText(err, { fallback: "Couldn't save the key." }));
     } finally {
-      stopFocusWatch?.();
-      stopFocusWatch = null;
+      stopWatch();
       setSaving(false);
     }
     if (failed && owned && inputEl?.isConnected) {

@@ -343,7 +343,9 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const backEl = () => headerEl?.querySelector<HTMLElement>("[data-crumb-back]");
   const moveFocus = (target: HTMLElement | null | undefined) => {
     (target ?? panel())?.focus({ preventScroll: true });
-    if (target?.dataset.settingsTab) target.scrollIntoView?.({ block: "nearest" });
+    if (target?.dataset.settingsTab && typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ block: "nearest" });
+    }
   };
 
   createEffect(

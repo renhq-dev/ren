@@ -122,8 +122,15 @@ async function waitSandboxWebReady(
     try {
       const res = await fetch(`${url}/api/daemon`);
       if (res.status === 200) {
-        const body = (await res.json()) as { address?: unknown };
-        if (typeof body?.address === "string" && body.address.length > 0) return;
+        const body: unknown = await res.json();
+        if (
+          typeof body === "object" &&
+          body !== null &&
+          "address" in body &&
+          typeof body.address === "string" &&
+          body.address.length > 0
+        )
+          return;
       }
     } catch {
       await new Promise((r) => setTimeout(r, 150));

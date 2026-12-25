@@ -35,7 +35,7 @@ export function createShimmerDelay(active: () => boolean): () => string | undefi
 export function syncShimmerPhase(event: AnimationEvent & { currentTarget: HTMLElement }) {
   const el = event.currentTarget;
   const target = event.target as HTMLElement | null;
-  if (!target || target.parentElement !== el || target.dataset?.shimmerWindow === undefined) return;
+  if (!target || target.parentElement !== el || target.dataset.shimmerWindow === undefined) return;
   const startTime = el
     .getAnimations({ subtree: true })
     .find(

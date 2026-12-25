@@ -26,8 +26,8 @@ export function isNewerVersion(candidate: string, current: string): boolean {
   const base = versionParts(current);
   if (!next || !base) return false;
   for (let i = 0; i < next.length; i++) {
-    const a = next[i];
-    const b = base[i];
+    const a = next.at(i);
+    const b = base.at(i);
     if (a === undefined || b === undefined) return false;
     if (a !== b) return a > b;
   }

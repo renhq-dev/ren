@@ -307,7 +307,7 @@ export function createImageLoadController(
       }
       return;
     }
-    if (current.status === "error" && current.retryKind !== "idle") {
+    if (current.retryKind !== "idle") {
       ensureWake();
       emit({
         status: "error",

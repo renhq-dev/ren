@@ -129,7 +129,10 @@ export function compactPathTail(displayPath: string): string {
 
 export type RepoHost = "github" | "gitlab";
 
-const REPO_HOSTS: Record<string, RepoHost> = { "github.com": "github", "gitlab.com": "gitlab" };
+const REPO_HOSTS: Partial<Record<string, RepoHost>> = {
+  "github.com": "github",
+  "gitlab.com": "gitlab",
+};
 
 const REMOTE_RE =
   /^(?:git@([^:/]+):|(?:https?|ssh):\/\/(?:git@)?([^/:]+)(?::\d+)?\/)(.+?)(?:\.git)?\/?$/i;
@@ -139,7 +142,7 @@ export function parseRepoRemote(
 ): { host: RepoHost; slug: string; url: string } | null {
   const match = remoteUrl ? REMOTE_RE.exec(remoteUrl.trim()) : null;
   if (!match) return null;
-  const domain = (match[1] ?? match[2]).toLowerCase();
+  const domain = (match.at(1) ?? match.at(2) ?? "").toLowerCase();
   const host = REPO_HOSTS[domain];
   const parts = match[3].split("/");
   if (!host || parts.some((part) => !part)) return null;
@@ -412,7 +415,7 @@ export function buildWorktreeList(
   const { rootPath } = project;
   const locations = projectLocations(catalog, projectId);
   const roots = rootEntries(project, locations);
-  const root = roots[0];
+  const root = roots.at(0);
   const rootIds = roots.map((w) => w.location.id);
   const base = { rootPath, canEditBase: false };
   const others = locations.filter((w) => !rootIds.includes(w.location.id));

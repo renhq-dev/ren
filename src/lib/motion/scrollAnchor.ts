@@ -126,7 +126,7 @@ interface ReadingAnchor {
 function findReadingAnchor(scrollEl: HTMLElement, contentEl: HTMLElement): ReadingAnchor | null {
   if (typeof scrollEl.getBoundingClientRect !== "function") return null;
   const children = contentEl.children;
-  if (!children || children.length === 0) return null;
+  if (children.length === 0) return null;
   const viewTop = scrollEl.getBoundingClientRect().top;
   let fallback: ReadingAnchor | null = null;
   for (let i = 0; i < children.length; i++) {
@@ -151,7 +151,7 @@ function resolveReadingAnchorElement(
   anchor: ReadingAnchor,
 ): Element | null {
   if (anchor.el.isConnected) return anchor.el;
-  if (!anchor.key || !contentEl.children) return null;
+  if (!anchor.key) return null;
   for (let i = 0; i < contentEl.children.length; i++) {
     const child = contentEl.children[i];
     if (
@@ -192,7 +192,6 @@ function nestedScrollerConsumes(
     for (const node of path) {
       if (node === boundary) return false;
       if (
-        node &&
         typeof (node as Element).scrollHeight === "number" &&
         typeof (node as Element).clientHeight === "number" &&
         isElementOverflowing(node as Element, deltaY)
@@ -496,8 +495,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     clearSmooth();
     cancelChase();
     if (wasChasing && isFollowing()) deferredFollow = true;
-    for (let i = 0; i < (e.changedTouches ?? e.touches).length; i++) {
-      activeTouchIds.add((e.changedTouches ?? e.touches)[i].identifier);
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      activeTouchIds.add(e.changedTouches[i].identifier);
     }
     touchActive = true;
     const y = primaryTouchY(e.touches);

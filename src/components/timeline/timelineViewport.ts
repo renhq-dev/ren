@@ -291,9 +291,9 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
   const jumpPresence = createPresence(showJumpBtn, PRESENCE_EXIT_MS);
 
   const forwardWheel = (e: WheelEvent) => {
-    if (!anchor || !options.ready()) return;
+    if (!options.ready()) return;
     const scrollEl = options.scrollEl();
-    if (!scrollEl?.isConnected) return;
+    if (!scrollEl.isConnected) return;
     forwardWheelToScroller(e, {
       scrollEl,
       onWheel: anchor.wheel,

@@ -230,7 +230,7 @@ function nativeCommand(command: NativeCommand): TauriInternals | null {
 }
 
 export function isMacShell(): boolean {
-  return typeof document !== "undefined" && document.documentElement?.dataset.shell === "macos";
+  return typeof document !== "undefined" && document.documentElement.dataset.shell === "macos";
 }
 
 export function hostsLocalFiles(): boolean {

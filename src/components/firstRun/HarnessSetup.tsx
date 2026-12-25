@@ -84,7 +84,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
     return current.kind === "blocked" ? current.harnesses : null;
   });
   const grouped = createMemo(() =>
-    groupHarnessesByParent(props.store.harnesses() ?? [], props.store.accounts?.() ?? []),
+    groupHarnessesByParent(props.store.harnesses() ?? [], props.store.accounts()),
   );
   const settingsHarnessId = (provider: string) => {
     const clean = provider.trim().toLowerCase();

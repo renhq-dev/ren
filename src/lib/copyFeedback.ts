@@ -61,6 +61,7 @@ export function createCopyFeedback(write: (text: string) => Promise<boolean> = c
   let timer: ReturnType<typeof setTimeout> | undefined;
   let token = 0;
   let disposed = false;
+  const isDisposed = () => disposed;
 
   const stop = () => {
     token++;
@@ -74,11 +75,11 @@ export function createCopyFeedback(write: (text: string) => Promise<boolean> = c
   };
 
   const copy = async (text: string, key = "", announcement?: string): Promise<boolean> => {
-    if (!text || disposed) return false;
+    if (!text || isDisposed()) return false;
     reset();
     const current = token;
     const ok = await write(text);
-    if (!ok || disposed || current !== token) return ok;
+    if (!ok || isDisposed() || current !== token) return ok;
     setCopiedKey(key);
     announceCopy(announcement);
     timer = setTimeout(() => {

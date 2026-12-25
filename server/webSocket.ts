@@ -142,7 +142,7 @@ export function acceptWebSocket(
     open = false;
     socket.end();
     destroyTimer = setTimeout(() => socket.destroy(), 1000);
-    destroyTimer.unref?.();
+    destroyTimer.unref();
   };
 
   const deliver = (opcode: number, payload: Buffer) => {
@@ -182,9 +182,8 @@ export function acceptWebSocket(
   const parse = () => {
     while (buffered.length >= 2) {
       if (!open) return;
-      const first = buffered[0];
-      const second = buffered[1];
-      if (first === undefined || second === undefined) return;
+      const first = buffered.readUInt8(0);
+      const second = buffered.readUInt8(1);
       const fin = (first & 0x80) !== 0;
       const opcode = first & 0x0f;
       const masked = (second & 0x80) !== 0;

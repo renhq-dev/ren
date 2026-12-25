@@ -77,7 +77,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
       else if (result.field === "name" || (!result.field && !name().trim())) {
         invalidField = "name";
         setNameError(result.error);
-      } else if (result.field === "configDir" || (!result.field && !configDir().trim())) {
+      } else if (result.field === "configDir" || !configDir().trim()) {
         invalidField = "configDir";
         setDirError(result.error);
       } else setError(result.error);

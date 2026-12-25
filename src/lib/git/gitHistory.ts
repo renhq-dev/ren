@@ -195,13 +195,14 @@ export function createCheckoutStatusStore(options: {
     }
     resolvedNullBranch = null;
     let active = true;
+    const isActive = () => active;
     onCleanup(() => {
       active = false;
     });
     void (async () => {
       try {
         const status = await client.getCheckoutStatus(cwd);
-        if (!active) return;
+        if (!isActive()) return;
         const currentBranch = branch === null && status.currentBranch ? status.currentBranch : null;
         if (currentBranch) {
           resolvedNullBranch = { epoch, hostId, cwd, branch: currentBranch };
@@ -210,7 +211,7 @@ export function createCheckoutStatusStore(options: {
           record([key], status);
         }
       } catch {
-        if (active && !untrack(results).has(key)) record([key], null);
+        if (isActive() && !untrack(results).has(key)) record([key], null);
       }
     })();
   });
@@ -257,7 +258,7 @@ export function resolveCommitSelection(
   let commit: GitCommit | null = null;
   if (view.sha) commit = commits?.find((entry) => entry.sha === view.sha) ?? null;
   else if (!isMobile && commits)
-    commit = commits.find((entry) => entry.isOnBase === false) ?? commits[0] ?? null;
+    commit = commits.find((entry) => entry.isOnBase === false) ?? commits.at(0) ?? null;
   const orderOptions = typeof order === "string" ? { mode: order } : order;
   const ordered = commit ? orderDiffFiles(commit.files, orderOptions) : null;
   const files = ordered ? orderFilesForLayout(ordered, layout, orderOptions.mode) : [];

@@ -356,7 +356,7 @@ export interface LockedFocusTier {
 }
 
 export function readParentThreadId(
-  thread: RenAgent,
+  thread: Omit<RenAgent, "labels"> & { labels?: RenAgent["labels"] },
   location: RenWorkspace | null,
   primaryHostId?: string | null,
 ): string | null {
@@ -390,7 +390,7 @@ function rollUpStatus(own: ThreadStatusKind, subagents: readonly SidebarNode[]):
 }
 
 function computeRollups(node: SidebarNode): void {
-  let latest = node.thread.updatedAt ?? node.thread.createdAt ?? "";
+  let latest = node.thread.updatedAt;
 
   for (const subagent of node.children) {
     computeRollups(subagent);
@@ -498,7 +498,7 @@ export function buildSidebarSections(
       contextLabel: locationContextLabel(a, location),
       ownStatus,
       effectiveStatus: ownStatus,
-      latestActivityAt: a.updatedAt ?? a.createdAt ?? "",
+      latestActivityAt: a.updatedAt,
       children: [],
     });
   }

@@ -66,7 +66,7 @@ export function harnessRows(file: InstructionsFile, catalog: readonly HarnessCat
     scope: "harness",
     key: group.provider,
     label: group.label,
-    text: file.harnesses[group.provider]?.text ?? "",
+    text: Object.hasOwn(file.harnesses, group.provider) ? file.harnesses[group.provider].text : "",
     harnesses: [group.provider],
   }));
   const missing: InstructionsRow[] = Object.entries(file.harnesses)
@@ -200,7 +200,7 @@ export function draftInstructionsChip(
       ?.id;
   const layers = instructionsLayers(file, harnessId, model ?? null, catalog);
   const label = instructionsChipLabel(layers);
-  const [target] = layers;
+  const target = layers.at(0);
   return label && target ? { label, target } : null;
 }
 

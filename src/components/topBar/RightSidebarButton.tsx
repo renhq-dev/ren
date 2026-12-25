@@ -57,17 +57,17 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
     return undefined;
   });
   const closePopover = () => props.layout.setBarPopoverOpen("rightSidebar", false);
-  const openedByKeyboard = createMemo(() => props.layout.barPopoverByKeyboard?.() ?? false);
+  const openedByKeyboard = createMemo(() => props.layout.barPopoverByKeyboard());
   const initialFocus = createMemo(() => (openedByKeyboard() ? POPOVER_INITIAL_FOCUS : undefined));
   const returnFocus = () => {
-    const origin = props.layout.barPopoverReturnFocus?.();
+    const origin = props.layout.barPopoverReturnFocus();
     return origin?.isConnected ? origin : triggerEl;
   };
 
   return (
     <TopBarPopover
       open={open()}
-      motion={props.layout.barPopoverMotion?.()}
+      motion={props.layout.barPopoverMotion()}
       byKeyboard={openedByKeyboard()}
       initialFocus={initialFocus()}
       returnFocus={returnFocus}

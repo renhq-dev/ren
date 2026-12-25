@@ -429,7 +429,7 @@ export function parseCommitTargets(payload: unknown): CommitTargets | null {
   const commit = obj(obj(obj(obj(payload).data).repository).object);
   const oid = str(commit.oid);
   if (!oid) return null;
-  const parent = nodes(commit.parents)[0];
+  const parent = nodes(commit.parents).at(0);
   const parentOid = parent ? str(parent.oid) : null;
   return {
     oid,

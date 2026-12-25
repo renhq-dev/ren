@@ -646,7 +646,7 @@ export function Popover<T>(props: PopoverProps<T>) {
             ) {
               control.focus({ preventScroll: true });
             } else {
-              (tabbableIn(el)[0] ?? anchorElement())?.focus({ preventScroll: true });
+              (tabbableIn(el).at(0) ?? anchorElement())?.focus({ preventScroll: true });
             }
           });
         };

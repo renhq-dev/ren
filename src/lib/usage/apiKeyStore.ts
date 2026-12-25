@@ -178,11 +178,11 @@ export function formatResetPhrase(
 }
 
 function isGeminiWindow(window: UsageReportWindow): boolean {
-  return GEMINI_RE.test(window.id) || GEMINI_RE.test(window.label ?? "");
+  return GEMINI_RE.test(window.id) || GEMINI_RE.test(window.label);
 }
 
 function isFableWindow(window: UsageReportWindow): boolean {
-  return FABLE_RE.test(window.id) || FABLE_RE.test(window.label ?? "");
+  return FABLE_RE.test(window.id) || FABLE_RE.test(window.label);
 }
 
 function isUnscopedClaudeWindow(window: UsageReportWindow): boolean {

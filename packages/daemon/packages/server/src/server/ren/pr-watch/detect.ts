@@ -322,7 +322,7 @@ export function detectWorkflow(
     .filter((run) => run.headSha === cursor.mergeCommitSha)
     .slice()
     .sort((a, b) => b.id - a.id);
-  const latest = matching[0];
+  const latest = matching.at(0);
   if (latest?.status === "completed" && latest.id !== cursor.workflowRunId) {
     cursor.workflowRunId = latest.id;
     cursor.done = true;

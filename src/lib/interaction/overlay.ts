@@ -76,15 +76,17 @@ export function canTakeFocus(
   options?: FocusabilityOptions,
 ): el is HTMLElement {
   if (!el || ("isConnected" in el && !el.isConnected)) return false;
+  const canMatch = typeof el.matches === "function";
+  const canClosest = typeof el.closest === "function";
   if (
-    el.matches?.(":disabled") ||
-    (options?.includeAriaDisabled === false && el.matches?.('[aria-disabled="true"]')) ||
-    el.closest?.("[inert]") ||
-    (!options?.includeAriaHidden && el.closest?.('[aria-hidden="true"]'))
+    (canMatch && el.matches(":disabled")) ||
+    (options?.includeAriaDisabled === false && canMatch && el.matches('[aria-disabled="true"]')) ||
+    (canClosest && el.closest("[inert]")) ||
+    (!options?.includeAriaHidden && canClosest && el.closest('[aria-hidden="true"]'))
   ) {
     return false;
   }
-  const view = el.ownerDocument?.defaultView;
+  const view = (el as { ownerDocument?: Document | null }).ownerDocument?.defaultView ?? null;
   const style =
     view && typeof view.getComputedStyle === "function" ? view.getComputedStyle(el) : null;
   if (style && (style.visibility === "hidden" || style.visibility === "collapse")) return false;
@@ -131,7 +133,7 @@ export function tabbableIn(
 export function tabLeaves(
   panel: HTMLElement,
   backward: boolean,
-  hostActive: Element | null = panel.ownerDocument?.activeElement ?? null,
+  hostActive: Element | null = panel.ownerDocument.activeElement,
 ): boolean {
   const active = deepActiveElement(hostActive);
   if (!active || !panel.contains(hostActive)) return false;
@@ -142,7 +144,7 @@ export function tabLeaves(
 
 export function nearestFocusable(from: Element, stop: string): HTMLElement | undefined {
   for (let el: Element | null = from; el && !el.matches(stop); el = el.parentElement) {
-    const found = el instanceof HTMLElement && el.matches(FOCUSABLE) ? el : tabbableIn(el)[0];
+    const found = el instanceof HTMLElement && el.matches(FOCUSABLE) ? el : tabbableIn(el).at(0);
     if (found && canTakeFocus(found)) return found;
   }
   return undefined;
@@ -158,7 +160,8 @@ export function firstFocusable(
 export function reachesPage(e: KeyboardEvent): boolean {
   if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return false;
   const key = e.key.toLowerCase();
-  return key === "f" || (key === "a" && !isEditableTarget(e.composedPath?.()[0] ?? e.target));
+  const firstTarget = typeof e.composedPath === "function" ? e.composedPath().at(0) : undefined;
+  return key === "f" || (key === "a" && !isEditableTarget(firstTarget ?? e.target));
 }
 
 function hasInnerControls(el: Element | null): boolean {
@@ -177,10 +180,10 @@ export function wrapFocus(panel: HTMLElement, from: "start" | "end"): void {
 function trapTab(
   panel: HTMLElement,
   e: KeyboardEvent,
-  hostActive: Element | null = panel.ownerDocument?.activeElement ?? null,
+  hostActive: Element | null = panel.ownerDocument.activeElement,
 ): void {
   const focusables = tabbableIn(panel);
-  const first = focusables[0];
+  const first = focusables.at(0);
   const last = focusables.at(-1);
   if (!first || !last) {
     e.preventDefault();

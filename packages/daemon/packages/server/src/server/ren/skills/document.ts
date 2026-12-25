@@ -36,7 +36,7 @@ const text = (value: unknown) =>
 
 export function parseSkillDocument(source: string): SkillDocument {
   const match = FRONT_MATTER.exec(source);
-  const fields = match ? readFields(match[1] ?? "") : {};
+  const fields = match ? readFields(match.at(1) ?? "") : {};
   return {
     name: text(fields.name) || null,
     description: text(fields.description),

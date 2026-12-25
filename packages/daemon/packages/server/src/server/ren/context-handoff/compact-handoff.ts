@@ -142,10 +142,10 @@ function extractReplyText(result: {
   finalText: string;
   timeline: Array<{ type: string; text?: string }>;
 }): string | null {
-  const direct = result.finalText?.trim();
+  const direct = result.finalText.trim();
   if (direct) return direct;
   for (let i = result.timeline.length - 1; i >= 0; i -= 1) {
-    const item = result.timeline[i];
+    const item = result.timeline.at(i);
     if (item?.type === "assistant_message" && typeof item.text === "string" && item.text.trim()) {
       return item.text.trim();
     }
@@ -163,7 +163,7 @@ function raceDeadline<T>(promise: Promise<T>, remainingMs: number, message: stri
     promise,
     new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => reject(new Error(message)), remainingMs);
-      timer.unref?.();
+      timer.unref();
     }),
   ]).finally(() => {
     clearTimeout(timer);
@@ -177,7 +177,7 @@ async function boundedIgnore(promise: Promise<unknown>, timeoutMs: number): Prom
     promise.catch(() => undefined),
     new Promise<void>((resolve) => {
       timer = setTimeout(resolve, timeoutMs);
-      timer.unref?.();
+      timer.unref();
     }),
   ]);
   clearTimeout(timer);
@@ -250,8 +250,7 @@ export async function compactHandoffWithTargetModel(
 
   let session: AgentSession | undefined;
   let unsubscribe: (() => void) | undefined;
-  let timedOut = false;
-  let toolViolation = false;
+  const runState = { timedOut: false, toolViolation: false };
   let rejectToolViolation: ((error: Error) => void) | undefined;
 
   try {
@@ -262,7 +261,7 @@ export async function compactHandoffWithTargetModel(
       session = await raceDeadline(createPromise, deadlineAt - Date.now(), timeoutMessage);
     } catch (error) {
       if (error instanceof Error && error.message === timeoutMessage) {
-        timedOut = true;
+        runState.timedOut = true;
         void createPromise.then((late) => late.close()).catch(() => undefined);
       }
       throw error;
@@ -270,7 +269,7 @@ export async function compactHandoffWithTargetModel(
 
     const remainingBeforeRun = deadlineAt - Date.now();
     if (remainingBeforeRun <= 0) {
-      timedOut = true;
+      runState.timedOut = true;
       throw new Error(timeoutMessage);
     }
 
@@ -288,7 +287,7 @@ export async function compactHandoffWithTargetModel(
           })
           .catch(() => undefined);
       } else if (event.type === "timeline" && event.item.type === "tool_call") {
-        toolViolation = true;
+        runState.toolViolation = true;
         rejectToolViolation?.(new Error("Compaction session attempted a tool call"));
       }
     });
@@ -301,7 +300,7 @@ export async function compactHandoffWithTargetModel(
       timeoutMessage,
     ).catch((error) => {
       if (error instanceof Error && error.message === timeoutMessage) {
-        timedOut = true;
+        runState.timedOut = true;
       }
       throw error;
     });
@@ -318,12 +317,12 @@ export async function compactHandoffWithTargetModel(
         err: error,
         provider: input.targetConfig.provider,
         model: input.targetConfig.model ?? null,
-        timedOut,
-        toolViolation,
+        timedOut: runState.timedOut,
+        toolViolation: runState.toolViolation,
       },
       "Target-model handoff compaction failed; falling back to tail slice",
     );
-    if ((timedOut || toolViolation) && session) {
+    if ((runState.timedOut || runState.toolViolation) && session) {
       await boundedIgnore(session.interrupt(), teardownTimeoutMs);
     }
     return null;

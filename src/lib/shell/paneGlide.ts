@@ -136,7 +136,7 @@ function settle(): void {
 function launch(state: SpringState): void {
   motion.stop();
   if (!SIDES.some((side) => tracks[side])) return;
-  const targets = SIDES.map((side, i) => tracks[side]?.to ?? state.value[i] ?? 0);
+  const targets = SIDES.map((side, i) => tracks[side]?.to ?? state.value.at(i) ?? 0);
   const channels = springChannels(state, targets, PANE_REST).map((channel, i) =>
     tracks[SIDES[i]] ? channel : { from: channel.to, to: channel.to, velocity: 0, rest: PANE_REST },
   );

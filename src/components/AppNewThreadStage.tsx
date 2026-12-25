@@ -47,7 +47,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
   const noHarnessHostLabel = createMemo(() => {
     const hostId = props.newThread.newThreadHostId();
     if (hostId) return props.daemon.hostPool.hostLabelFor(hostId);
-    return props.daemon.hostPool.primaryHost()?.label?.trim() || "the primary host";
+    return props.daemon.hostPool.primaryHost()?.label.trim() || "the primary host";
   });
   const selectDraftLocation: NewThreadStore["selectLocation"] = (...args) => {
     if (!props.stage.holding()) props.newThread.selectLocation(...args);
@@ -102,7 +102,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
   const draftHarnessLabel = createMemo(() => {
     const ready = props.harnessCatalog.ready();
     const harnessId = props.newThread.composerDraft()?.provider;
-    return (ready.find((entry) => entry.provider === harnessId) ?? ready[0])?.label ?? null;
+    return (ready.find((entry) => entry.provider === harnessId) ?? ready.at(0))?.label ?? null;
   });
 
   const hostSetupCard = () => (
@@ -112,7 +112,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
           <HostSetupCard
             client={props.daemon.getClient()}
             needsProject={noProject()}
-            hostLabel={props.daemon.hostPool.primaryHost()?.label?.trim() || null}
+            hostLabel={props.daemon.hostPool.primaryHost()?.label.trim() || null}
             harnessLabel={draftHarnessLabel()}
             onAddProject={(byKeyboard) =>
               props.newThread.composerDraft()?.onChooseLocation(byKeyboard)

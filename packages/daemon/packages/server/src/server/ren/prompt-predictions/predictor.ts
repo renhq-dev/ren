@@ -149,8 +149,7 @@ export function isInteractiveTopLevelThread(
 ): boolean {
   if (thread.archivedAt || thread.background || thread.internal) return false;
   if (thread.status !== "idle" || thread.activeTurn || thread.nextTurnPending) return false;
-  const labels = thread.labels ?? {};
-  return !labels[PARENT_AGENT_LABEL] && !labels[SCHEDULE_LABEL];
+  return !thread.labels[PARENT_AGENT_LABEL] && !thread.labels[SCHEDULE_LABEL];
 }
 
 function selectThinkingOption(model: ProviderModelEntry): string | undefined {
@@ -260,7 +259,7 @@ function isInteractiveTriggerTurn(
       if (latestTurnId && latestTurnId !== turnId) return false;
       const turnEntries = entries.filter((entry) => entry.turnId === turnId);
       if (turnEntries.length === 0) return false;
-      const hasUserMessage = turnEntries.some((entry) => entry.item?.type === "user_message");
+      const hasUserMessage = turnEntries.some((entry) => entry.item.type === "user_message");
       if (!hasUserMessage && turnEntries.some((entry) => isNonInteractiveTrigger(entry.item))) {
         return false;
       }
@@ -272,7 +271,7 @@ function isInteractiveTriggerTurn(
   for (let i = entries.length - 1; i >= 0; i--) {
     const item = entries[i].item;
     if (isNonInteractiveTrigger(item)) return false;
-    if (item?.type === "user_message") return true;
+    if (item.type === "user_message") return true;
   }
   return hasOlder;
 }
@@ -282,7 +281,7 @@ function entrySeqEnd(entry: TimelineEntryLike, index: number): number {
 }
 
 function entryText(entry: TimelineEntryLike): string {
-  return typeof entry.item?.text === "string" ? entry.item.text.trim() : "";
+  return typeof entry.item.text === "string" ? entry.item.text.trim() : "";
 }
 
 export function findObservedExchange(
@@ -292,7 +291,7 @@ export function findObservedExchange(
   let reply: { entry: TimelineEntryLike; index: number } | null = null;
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i];
-    const type = entry.item?.type;
+    const type = entry.item.type;
     if (type === "user_message") {
       if (turnId && entry.turnId && entry.turnId !== turnId) return null;
       if (reply && (!reply.entry.turnId || reply.entry.turnId !== entry.turnId)) return null;
@@ -328,7 +327,7 @@ export function extractPredictionContext(
       skippingScheduledTurn = true;
       continue;
     }
-    const type = entry.item?.type;
+    const type = entry.item.type;
     if (type === "user_message" || isAgentMessage(entry.item)) {
       skippingScheduledTurn = false;
       startsNewReply = true;
@@ -500,7 +499,7 @@ async function readContext(
     });
     const context = extractPredictionContext(page, turnId);
     if (!context) continue;
-    const first = page.entries[0];
+    const first = page.entries.at(0);
     if (context.observed || !page.hasOlder || !first) return context;
     const older = await ref.timeline
       .refetch({
@@ -542,22 +541,23 @@ export async function generatePromptPredictions(
   signal: AbortSignal,
   isStale: () => boolean = () => signal.aborted,
 ): Promise<void> {
-  if (signal.aborted || isStale()) return;
+  const isCancelled = () => signal.aborted || isStale();
+  if (isCancelled()) return;
 
   const ref = ren.agents.ref(hookThread.id);
   const thread = (await ref.refresh())?.agent;
-  if (!thread || !isInteractiveTopLevelThread(thread) || signal.aborted || isStale()) return;
+  if (!thread || !isInteractiveTopLevelThread(thread) || isCancelled()) return;
 
   const context = await readContext(ren, hookThread.id, turnId, signal);
   if (!context) return;
   const habits = await loadHabitExamples(thread, context.observed);
-  if (signal.aborted || isStale()) return;
+  if (isCancelled()) return;
 
   const [{ config }, snapshot] = await Promise.all([
     ren.config.get(),
     loadSnapshot(ren, thread.cwd),
   ]);
-  if (signal.aborted || isStale()) return;
+  if (isCancelled()) return;
 
   const candidates = resolvePredictionCandidates(
     snapshot,
@@ -569,7 +569,7 @@ export async function generatePromptPredictions(
   const prompt = buildPredictionPrompt(context, habits);
   let predictions: string[] | null = null;
   for (const candidate of candidates) {
-    if (signal.aborted || isStale()) return;
+    if (isCancelled()) return;
     try {
       predictions = await runJsonHelper(
         ren,
@@ -587,14 +587,14 @@ export async function generatePromptPredictions(
       );
       if (predictions !== null) break;
     } catch (error) {
-      if (signal.aborted || isStale()) return;
+      if (isCancelled()) return;
       console.error(`${LOG_PREFIX} Candidate ${describeCandidate(candidate)} threw:`, error);
     }
   }
-  if (predictions === null || signal.aborted || isStale()) return;
+  if (predictions === null || isCancelled()) return;
 
   const latest = (await ref.refresh())?.agent;
-  if (!latest || !isInteractiveTopLevelThread(latest) || signal.aborted || isStale()) return;
+  if (!latest || !isInteractiveTopLevelThread(latest) || isCancelled()) return;
 
   await store.write(hookThread.id, {
     turnKey: context.turnKey,

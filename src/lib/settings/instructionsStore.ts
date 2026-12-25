@@ -82,7 +82,7 @@ export function createInstructionsStore(options: {
       const { config } = await client.config.get();
       if (mine !== threadPromptGeneration) return;
       batch(() => {
-        setThreadPromptSignal(config.appendSystemPrompt ?? "");
+        setThreadPromptSignal(config.appendSystemPrompt);
         setThreadPromptError(null);
       });
     } catch (err) {

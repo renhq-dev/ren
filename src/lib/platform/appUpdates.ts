@@ -464,7 +464,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   };
 
   const state = (): AppUpdateState => {
-    const first = activeNotices()[0];
+    const first = activeNotices().at(0);
     return first ?? bundleState();
   };
 

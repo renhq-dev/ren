@@ -197,8 +197,9 @@ export function createSubagentTimelineLoader(options: {
   };
 
   const loadChanges = async () => {
+    const isDisposed = () => disposed;
     const page = await options.fetchPage({ direction: "after", cursor: { epoch, seq: maxSeq } });
-    if (disposed) return;
+    if (isDisposed()) return;
     if (page.reset || page.epoch !== epoch) {
       await loadTail();
       return;
@@ -208,7 +209,7 @@ export function createSubagentTimelineLoader(options: {
     const visible = items.filter((item) => (item.seqStart ?? 0) >= loadedFrom);
     const nextItems = mergeSubagentItems(state.items, visible);
     await options.prepare?.(nextItems);
-    if (disposed) return;
+    if (isDisposed()) return;
     maxSeq = page.window.maxSeq;
     patch({ items: reconcileTimelineItems(state.items, nextItems), error: null });
   };
@@ -268,19 +269,20 @@ export function createSubagentTimelineLoader(options: {
   };
 
   const loadOlderPage = async (cursor: TimelineCursor, commit: (apply: () => void) => void) => {
+    const isDisposed = () => disposed;
     const page = await fetchTimelineMessagePage(fetchRawPage, {
       direction: "before",
       cursor,
-      shouldContinue: () => !disposed,
+      shouldContinue: () => !isDisposed(),
     });
-    if (disposed) return;
+    if (isDisposed()) return;
     if (page.reset || page.staleCursor) {
       await loadTail();
       return;
     }
     const nextItems = mergeSubagentItems(state.items, page.items);
     await options.prepare?.(nextItems);
-    if (disposed) return;
+    if (isDisposed()) return;
     olderCursor = page.hasOlder ? page.startCursor : null;
     commit(() =>
       patch({

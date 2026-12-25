@@ -72,7 +72,8 @@ async function openRoutedHostChannel(
   hostId: HostId,
   signal: AbortSignal,
 ): Promise<RoutedHostChannel> {
-  if (signal.aborted) throw new Error("Host route canceled");
+  const isAborted = () => signal.aborted;
+  if (isAborted()) throw new Error("Host route canceled");
   const scopeId = crypto.randomUUID();
   const cancel = () => origin.daemon.cancelHostRoute(scopeId);
   signal.addEventListener("abort", cancel, { once: true });
@@ -82,7 +83,7 @@ async function openRoutedHostChannel(
   } finally {
     signal.removeEventListener("abort", cancel);
   }
-  if (signal.aborted) {
+  if (isAborted()) {
     origin.daemon.closeHostRoute(routeId);
     throw new Error("Host route canceled");
   }
@@ -109,7 +110,7 @@ async function openRoutedHostChannel(
   try {
     await daemon.connect();
     daemon.setReconnectEnabled(true);
-    if (signal.aborted) {
+    if (isAborted()) {
       await dispose();
       throw new Error("Host route canceled");
     }
@@ -175,7 +176,7 @@ function createPeerChannel(
     snapshot: (snap) => {
       if (!alive) return;
       batch(() => {
-        threadList.applyLocations(snap.entries ?? []);
+        threadList.applyLocations(snap.entries);
         setLocationsListed(true);
       });
     },
@@ -529,7 +530,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
         },
         update: (msg) => {
           if (mySeq !== attachSeq || activeOrigin !== origin) return;
-          if (msg.type === "hosts.changed" && msg.payload?.directory) {
+          if (msg.type === "hosts.changed") {
             applyDirectory(msg.payload.directory);
           }
         },
@@ -611,7 +612,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
   const hostLabelFor = (hostId: HostIdInput | null): string => {
     const primary = primaryHost();
     if (!hostId || hostId === primary?.serverId) {
-      return primary?.label?.trim() || PRIMARY_HOST_LABEL;
+      return primary?.label.trim() || PRIMARY_HOST_LABEL;
     }
     const peer = hostById().get(hostId);
     return peer ? hostDisplayLabel(peer) : hostId;
@@ -622,7 +623,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     if (!hostId || hostId === primary?.serverId) {
       return {
         hostId: primary?.serverId ?? "self",
-        label: primary?.label?.trim() || PRIMARY_HOST_LABEL,
+        label: primary?.label.trim() || PRIMARY_HOST_LABEL,
         isPrimary: true,
         status: "online",
         enabled: true,

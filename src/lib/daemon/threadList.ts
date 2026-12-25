@@ -130,7 +130,7 @@ export function createThreadList({ connection, admitThread, onThreadsApplied }: 
     try {
       const listed = await conn.api.workspaces.list();
       if (connection() !== conn) return;
-      if (locationEpoch === startLocationEpoch) commitLocations(listed.entries ?? []);
+      if (locationEpoch === startLocationEpoch) commitLocations(listed.entries);
       else if (retry) void loadLocations(false);
     } catch {
       return;

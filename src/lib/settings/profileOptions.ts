@@ -25,7 +25,7 @@ function mapOptions(res: ControlsReply | undefined): ProfileOption[] {
         description: ctrl.description,
         defaultValue: ctrl.defaultValue,
       });
-    } else if (ctrl.type === "select") {
+    } else {
       mapped.push({
         type: "select",
         key: ctrl.key,
@@ -88,7 +88,7 @@ export function createProfileOptions(input: {
     try {
       void client.providers.listControls({ provider: target, cwd }).then((res) => {
         if (stale) return;
-        if (res?.error) {
+        if (res.error) {
           fail(res.error);
           return;
         }
@@ -99,7 +99,7 @@ export function createProfileOptions(input: {
         previousKeys = nextKeys;
         batch(() => {
           setAvailable(mapped);
-          setDefaults(res?.options && typeof res.options === "object" ? { ...res.options } : {});
+          setDefaults(res.options && typeof res.options === "object" ? { ...res.options } : {});
           setLoading(false);
           setUnchecked(null);
         });

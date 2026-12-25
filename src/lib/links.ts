@@ -16,7 +16,9 @@ function isAppleStandalonePwa(): boolean {
   if (!isAppleTouchDevice()) return false;
   const nav = navigator as Navigator & { standalone?: boolean };
   return (
-    nav.standalone === true || (window.matchMedia?.("(display-mode: standalone)").matches ?? false)
+    nav.standalone === true ||
+    (typeof window.matchMedia === "function" &&
+      window.matchMedia("(display-mode: standalone)").matches)
   );
 }
 

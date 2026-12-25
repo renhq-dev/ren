@@ -151,9 +151,9 @@ export function parseUnifiedDiff(diff: string): LineDiff {
   for (const line of diff.replace(/\n$/, "").split("\n")) {
     const hunk = HUNK_HEADER.exec(line);
     if (hunk) {
-      oldLeft = Number(hunk[2] ?? 1);
+      oldLeft = Number(hunk.at(2) ?? 1);
       const start = Number(hunk[1]) + (oldLeft === 0 ? 1 : 0);
-      newLeft = Number(hunk[4] ?? 1);
+      newLeft = Number(hunk.at(4) ?? 1);
       if (start > nextOldLine) lines.push({ kind: "gap", count: start - nextOldLine });
       nextOldLine = start + oldLeft;
     } else if (line.startsWith("\\ ")) {

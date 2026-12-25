@@ -65,7 +65,7 @@ export function createLightboxController(input: LightboxControllerInput) {
   const isOpen = createMemo(() => input.image() !== null);
   const activeItems = createMemo(() => shown()?.items ?? []);
   const activeIndex = createMemo(() => shown()?.index ?? 0);
-  const activeItem = createMemo(() => activeItems()[activeIndex()] ?? null);
+  const activeItem = createMemo(() => activeItems().at(activeIndex()) ?? null);
   const isActiveVideo = createMemo(() => isLightboxVideo(activeItem()));
   const visibleSlides = createMemo(() => visibleSlideIndices(activeIndex(), activeItems().length));
 
@@ -358,7 +358,7 @@ export function createLightboxController(input: LightboxControllerInput) {
       if (videoSlide) {
         const video = stage.activeVideoEl();
         if (video) {
-          if (video.paused) void video.play?.();
+          if (video.paused && typeof video.play === "function") void video.play();
           else video.pause();
         }
         return;

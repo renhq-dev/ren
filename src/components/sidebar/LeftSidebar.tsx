@@ -95,7 +95,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const checkSlow = createDelayedPending(() => appUpdates.manualChecking());
   const nativeBusy = createMemo(() => appUpdates.nativeBusy());
   const nativeSlow = createDelayedPending(nativeBusy);
-  const hostLabel = createMemo(() => daemon.hostPool.primaryHost()?.label?.trim() || null);
+  const hostLabel = createMemo(() => daemon.hostPool.primaryHost()?.label.trim() || null);
   const onCheckForUpdates = createMemo(() => props.onCheckForUpdates);
   const onDismissUpdateError = createMemo(() => props.onDismissUpdateError);
   const onOpenWhatsNew = createMemo(() => props.onOpenWhatsNew);
@@ -116,7 +116,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
       data-glide={
         layout.leftSidebarGliding() ? (layout.leftSidebarOpen() ? "in" : "out") : undefined
       }
-      data-motion={layout.isMobile() ? layout.mobileLeftSidebarMotion?.() : undefined}
+      data-motion={layout.isMobile() ? layout.mobileLeftSidebarMotion() : undefined}
       role={layout.isMobile() && layout.leftSidebarVisible() ? "dialog" : undefined}
       aria-modal={layout.isMobile() && layout.leftSidebarVisible() ? "true" : undefined}
       aria-label="Threads"

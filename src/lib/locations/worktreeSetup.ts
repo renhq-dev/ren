@@ -59,7 +59,7 @@ export function cleanSetupLog(log: string | undefined): string {
 
 function formatBlockedSource(source: WorktreeSetupSnapshot["blockedSource"]): string | null {
   if (!source) return null;
-  const repo = source.headRepository?.trim() || null;
+  const repo = source.headRepository.trim() || null;
   const num = typeof source.number === "number" ? `#${source.number}` : null;
   if (repo && num) return `${repo} ${num}`;
   return repo ?? num;
@@ -123,7 +123,7 @@ export function createWorktreeSetupStore(options: {
 
   const snapshot = () => {
     const current = latest();
-    return current?.worktreeId === options.worktreeId() ? (current?.snapshot ?? null) : null;
+    return current?.worktreeId === options.worktreeId() ? (current.snapshot ?? null) : null;
   };
 
   const setDismissal = (worktreeId: string, status: string | null) =>

@@ -401,7 +401,7 @@ function lastEdge(node: CssNode): Edge {
 }
 
 const WORDISH = ["ident", "fn", "-", "num", "pct", "dim", "cdc"];
-const NEEDS_COMMENT: Record<string, string[]> = {
+const NEEDS_COMMENT: Partial<Record<string, string[]>> = {
   ident: [...WORDISH, "("],
   at: WORDISH,
   hash: WORDISH,
@@ -553,7 +553,7 @@ function scopeSelector(nodes: readonly CssNode[]): CssNode[] {
   let i = 0;
   while (i < nodes.length) {
     const node = nodes[i];
-    const prev = nodes[i - 1];
+    const prev = i > 0 ? nodes[i - 1] : undefined;
     const typePosition =
       prev === undefined ||
       prev.t === "ws" ||
@@ -611,7 +611,7 @@ function containerPrelude(prelude: readonly CssNode[]): CssNode[] | null {
   }
   const blocks: CssNode[] = [];
   for (;;) {
-    const part = parts[i];
+    const part = parts.at(i);
     if (!part || !widthQuery(part)) return null;
     blocks.push(part);
     i++;
@@ -633,7 +633,7 @@ interface SheetContext {
 
 function declaration(nodes: CssNode[], kind: UrlKind): string | null {
   const parts = trimWs(nodes);
-  const nameNode = parts[0];
+  const nameNode = parts.at(0);
   if (nameNode?.t !== "ident") return null;
   let i = 1;
   while (parts[i]?.t === "ws") i++;
@@ -762,7 +762,7 @@ function keyframesBody(nodes: CssNode[]): string[] {
 }
 
 function groupingRule(nodes: CssNode[], ctx: SheetContext, nested: boolean): string | null {
-  const head = nodes[0];
+  const head = nodes.at(0);
   if (head?.t !== "at") return null;
   const name = head.v.toLowerCase();
   const last = nodes.at(-1);

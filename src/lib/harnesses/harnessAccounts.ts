@@ -250,7 +250,7 @@ export function expandAccountConfigDir(
   const cleanHome = (homeDir ?? "").trim().replace(/\/+$/, "");
   let expanded: string;
   if (trimmed === "~" || trimmed.startsWith("~/")) {
-    if (!cleanHome?.startsWith("/")) {
+    if (!cleanHome.startsWith("/")) {
       return { path: null, error: "Enter a full path starting with /." };
     }
     expanded = trimmed === "~" ? cleanHome : `${cleanHome}/${trimmed.slice(2)}`;
@@ -505,7 +505,7 @@ export function resolveGroupedHarnessSelection(
       group.accounts.some((account) => account.harnessId.trim().toLowerCase() === clean),
     ) ??
     groups.find((group) => group.parentHarnessId === clean) ??
-    groups[0] ??
+    groups.at(0) ??
     null;
   return {
     activeGroup,
@@ -525,7 +525,7 @@ export function pickParentGroupHarnessId(
   const kept = group.accounts.find(
     (account) => account.harnessId.trim().toLowerCase() === cleanCurrent,
   );
-  return kept?.harnessId ?? group.accounts[0]?.harnessId ?? nextParent;
+  return kept?.harnessId ?? group.accounts.at(0)?.harnessId ?? nextParent;
 }
 
 export type AccountVerificationState =
@@ -577,7 +577,6 @@ export function evaluateAccountAuthStatus(input: {
   if (harness?.authStatus === "ready" || report?.status === "available")
     return { kind: "signed_in" };
   if (problem) return { kind: "error", message: formatUsageProblem(problem) };
-  const failure =
-    (report?.status === "error" && report.error?.trim()) || input.refreshError?.trim();
+  const failure = (report?.status === "error" && report.error.trim()) || input.refreshError?.trim();
   return failure ? { kind: "error", message: failure } : { kind: "not_signed_in" };
 }
