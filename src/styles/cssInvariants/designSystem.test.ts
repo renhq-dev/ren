@@ -2142,6 +2142,7 @@ describe("design system CSS guardrails", () => {
       "--on-glass-border-subtle",
       "--on-glass-border-default",
       "--on-glass-border-strong",
+      "--on-glass-border-control",
     ]) {
       expect(
         contrast.get(token),
@@ -2169,6 +2170,7 @@ describe("design system CSS guardrails", () => {
     expect(contrastReduced.get("--on-glass-border-subtle")).toBe("var(--border-subtle)");
     expect(contrastReduced.get("--on-glass-border-default")).toBe("var(--border-default)");
     expect(contrastReduced.get("--on-glass-border-strong")).toBe("var(--border-strong)");
+    expect(contrastReduced.get("--on-glass-border-control")).toBe("var(--border-control)");
 
     const amoledBase = new Map(
       RULES.filter(

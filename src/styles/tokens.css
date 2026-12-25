@@ -264,6 +264,7 @@
   --on-glass-border-subtle: rgba(215, 232, 255, 0.08);
   --on-glass-border-default: rgba(215, 232, 255, 0.12);
   --on-glass-border-strong: rgba(215, 232, 255, 0.16);
+  --on-glass-border-control: rgba(215, 232, 255, 0.44);
   --on-glass-text-secondary: rgba(248, 250, 255, 0.66);
   --on-glass-text-pill: rgba(248, 250, 255, 0.78);
   --on-glass-text-muted: rgba(248, 250, 255, 0.53);
@@ -425,6 +426,7 @@
   --glass-active: rgba(51, 59, 69, 0.86);
   --glass-danger-bg: rgba(38, 17, 21, 0.94);
 
+  --on-glass-border-control: var(--border-control);
   --on-glass-text-placeholder: rgba(248, 250, 255, 0.48);
 
   --edge-fade-bottom-bg: linear-gradient(
@@ -541,6 +543,7 @@
     --on-glass-border-subtle: var(--border-subtle);
     --on-glass-border-default: var(--border-default);
     --on-glass-border-strong: var(--border-strong);
+    --on-glass-border-control: var(--border-control);
     --on-glass-text-secondary: var(--text-secondary);
     --on-glass-text-pill: var(--text-secondary);
     --on-glass-text-muted: var(--text-muted-raised);
@@ -608,6 +611,7 @@
     --on-glass-border-subtle: rgba(215, 232, 255, 0.18);
     --on-glass-border-default: rgba(215, 232, 255, 0.26);
     --on-glass-border-strong: rgba(215, 232, 255, 0.34);
+    --on-glass-border-control: rgba(215, 232, 255, 0.56);
     --media-ring: var(--border-strong);
     --media-ring-hover: var(--text-muted);
     --file-link-ring: var(--accent);
@@ -637,6 +641,7 @@
     --on-glass-border-subtle: var(--border-subtle);
     --on-glass-border-default: var(--border-default);
     --on-glass-border-strong: var(--border-strong);
+    --on-glass-border-control: var(--border-control);
   }
 }
 

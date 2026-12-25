@@ -13,6 +13,7 @@
     --border-subtle: var(--on-glass-border-subtle);
     --border-default: var(--on-glass-border-default);
     --border-strong: var(--on-glass-border-strong);
+    --border-control: var(--on-glass-border-control);
     --text-secondary: var(--on-glass-text-secondary);
     --text-muted: var(--on-glass-text-muted);
     --text-muted-raised: var(--on-glass-text-muted-raised);
