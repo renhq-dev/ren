@@ -76,10 +76,7 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
       const store = activeStore();
       if (store) void store.load().catch(() => {});
     });
-    createInterval(() => setNowMs(now()), CLOCK_MS, {
-      enabled: () => Boolean(activeStore()),
-      immediate: true,
-    });
+    createInterval(() => setNowMs(now()), CLOCK_MS, { when: activeStore, immediate: true });
     const storeContinuation = createMemo(() => activeStore()?.continuation(threadId) ?? null);
     const failureItem = createMemo(() =>
       findTrailingTurnFailure(items(), storeContinuation()?.turnKey),

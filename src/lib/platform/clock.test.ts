@@ -28,7 +28,7 @@ describe("createInterval", () => {
     expect(ticks).toHaveLength(2);
   });
 
-  it("gates execution on enabled, runs immediately when requested, and does not track signals read inside callback", () => {
+  it("gates execution on when, runs immediately when requested, and does not track signals read inside callback", () => {
     vi.useFakeTimers();
     const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
     const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
@@ -42,7 +42,7 @@ describe("createInterval", () => {
           calls.push(count());
         },
         1_000,
-        { enabled: active, immediate: true },
+        { when: active, immediate: true },
       );
       return d;
     });
@@ -75,6 +75,32 @@ describe("createInterval", () => {
     dispose();
     expect(clearIntervalSpy).toHaveBeenCalledTimes(2);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("refreshes immediately and resets the interval when when switches between distinct active values including 0", () => {
+    vi.useFakeTimers({ now: 10_000 });
+    const [start, setStart] = createSignal<number | null>(0);
+    const ticks: number[] = [];
+
+    const dispose = createRoot((d) => {
+      createInterval(() => ticks.push(Date.now()), 1_000, { when: start, immediate: true });
+      return d;
+    });
+
+    expect(ticks).toEqual([10_000]);
+
+    vi.advanceTimersByTime(600);
+    setStart(5_600);
+    expect(ticks).toEqual([10_000, 10_600]);
+
+    vi.advanceTimersByTime(999);
+    expect(ticks).toEqual([10_000, 10_600]);
+    vi.advanceTimersByTime(1);
+    expect(ticks).toEqual([10_000, 10_600, 11_600]);
+
+    setStart(null);
+    expect(vi.getTimerCount()).toBe(0);
+    dispose();
   });
 });
 

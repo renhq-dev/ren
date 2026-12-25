@@ -31,10 +31,7 @@ export function createElapsedClock(options: ElapsedClockOptions): ElapsedClock {
     () => options.resetKey?.(),
   );
 
-  createInterval(() => setNowMs(Date.now()), 1000, {
-    enabled: () => activeStart() !== null,
-    immediate: true,
-  });
+  createInterval(() => setNowMs(Date.now()), 1000, { when: activeStart, immediate: true });
 
   return {
     text: () => {

@@ -535,7 +535,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
 
   const needsCountdown = createMemo(() => hasPendingRetryCountdown(props.data.hosts, nowMs()));
 
-  createInterval(() => setNowMs(Date.now()), 1000, { enabled: needsCountdown, immediate: true });
+  createInterval(() => setNowMs(Date.now()), 1000, { when: needsCountdown, immediate: true });
 
   const findHost = (registrationId: string) =>
     props.data.hosts.find((h) => h.registrationId === registrationId);

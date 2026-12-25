@@ -195,7 +195,7 @@ export function BackgroundRows(props: BackgroundRowsProps) {
   const items = createMemo(() => props.items);
   const activity = createMemo(() => props.activity);
 
-  createInterval(() => setNowMs(Date.now()), 1000, { enabled: hasItems, immediate: true });
+  createInterval(() => setNowMs(Date.now()), 1000, { when: hasItems, immediate: true });
 
   const findStop = (key: string) =>
     items().find((item) => item.canStop && stopConfirmKey(item) === key);

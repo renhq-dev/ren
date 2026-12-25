@@ -101,7 +101,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
     () => props.open && (commands().length > 0 || threads().length > 0 || harness().length > 0),
   );
   const [nowMs, setNowMs] = createSignal(Date.now());
-  createInterval(() => setNowMs(Date.now()), 1000, { enabled: hasTimedRows, immediate: true });
+  createInterval(() => setNowMs(Date.now()), 1000, { when: hasTimedRows, immediate: true });
   const formatAge = (iso: string | null | undefined): string | null => {
     if (!iso) return null;
     const ms = Date.parse(iso);
