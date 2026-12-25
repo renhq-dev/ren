@@ -291,4 +291,27 @@ if (signal) process.exit(signal === "SIGINT" ? 130 : 143);
     expect(alive).toBe(false);
     await expect(fsp.stat(workDir)).rejects.toThrow(/ENOENT/);
   });
+
+  it("skips launching build tasks when interrupted before runPlan starts", async () => {
+    const marker = path.join(tmpRoot, "build-ran");
+    const result = await runDeploy({
+      cwd: repo,
+      env: testEnv(),
+      createTaskMap: () => {
+        process.emit("SIGTERM", "SIGTERM");
+        return {
+          "build:daemon": [
+            [
+              process.execPath,
+              ["-e", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "1")`],
+            ],
+          ],
+          "tsc:app": [noopStep],
+          "vite:build": [noopStep],
+        };
+      },
+    });
+    expect(result.signal).toBe("SIGTERM");
+    await expect(fsp.stat(marker)).rejects.toThrow(/ENOENT/);
+  });
 });

@@ -130,6 +130,8 @@ export async function runDeploy(
   let head = "";
   try {
     head = await requireMain(cwd, env, activeChildren, interrupted);
+    const sigBeforeWork = interrupted();
+    if (sigBeforeWork) return { head, signal: sigBeforeWork };
     work = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-deploy-"));
     const buildDir = path.join(work, "build");
     await fsp.mkdir(buildDir, { recursive: true });
@@ -137,6 +139,8 @@ export async function runDeploy(
     const taskMap = options.createTaskMap
       ? options.createTaskMap(buildDir)
       : defaultTaskMap(cwd, buildDir);
+    const sigBeforePlan = interrupted();
+    if (sigBeforePlan) return { head, signal: sigBeforePlan };
     const {
       ok,
       signal: planSignal,
