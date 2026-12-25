@@ -154,11 +154,11 @@
   min-width: 0;
 }
 
-.canvas[data-centered] .hero {
+.inner[data-centered] .hero {
   gap: var(--space-6);
 }
 
-.canvas[data-centered] .hero:not(:has([data-project-cue])) {
+.inner[data-centered] .hero:not(:has([data-project-cue])) {
   gap: calc(var(--space-8) + var(--space-2));
 }
 
@@ -166,7 +166,7 @@
   margin-top: var(--gap-section);
 }
 
-.canvas[data-centered] .pills:not(:has([data-project-cue])) {
+.inner[data-centered] .pills:not(:has([data-project-cue])) {
   max-width: none;
   justify-content: flex-start;
   margin-inline-start: calc(-1 * var(--space-2));

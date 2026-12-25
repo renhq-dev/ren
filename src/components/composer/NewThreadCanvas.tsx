@@ -110,6 +110,7 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
       <div
         ref={(el) => (innerEl = el)}
         class={`${styles.inner} ${props.noHarnesses ? styles.wide : ""}`}
+        data-centered={centered() ? "true" : undefined}
       >
         <Show
           when={!props.noHarnesses}

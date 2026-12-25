@@ -92,6 +92,7 @@ describe("NewThreadCanvas", () => {
     exit!();
     const ghost = () => root.querySelector<HTMLElement>("[inert]");
     expect(ghost()?.getAttribute("aria-hidden")).toBe("true");
+    expect(ghost()?.getAttribute("data-centered")).toBe("true");
     expect(ghost()?.textContent).toContain("What should we build?");
     setOpen(false);
     expect(exit).toBeNull();
