@@ -289,41 +289,54 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
     delta: 1 | -1,
     isCurrent: () => boolean,
   ) => {
-    let results = found;
-    let index = results.locations.findIndex(({ seq }) => seq === from?.seq);
+    const counts = new Map<number, number>();
+    const total = found.locations.length;
+    let index = found.locations.findIndex(({ seq }) => seq === from?.seq);
     let occurrence = from?.occurrence ?? 0;
-    while (index >= 0) {
-      const location = results.locations[index];
+    let remaining = total;
+    const currentResults = () => {
+      if (counts.size === 0) return found;
+      const locations = applyRenderedCounts(found.locations, counts);
+      return locations === found.locations ? found : { ...found, locations };
+    };
+    while (index >= 0 && remaining > 0) {
+      const location = found.locations[index];
       const { seq } = location;
-      const ready = view.ensureLoaded(location, results.epoch, isCurrent);
+      const ready = view.ensureLoaded(location, found.epoch, isCurrent);
       if (ready !== true) {
         const active = { seq, occurrence };
-        setState({ phase: "loading", results, active, error: null });
+        const loadingResults = currentResults();
+        setState({ phase: "loading", results: loadingResults, active, error: null });
         const loaded = await ready;
         if (!isCurrent()) return;
         if (!loaded) {
           const error = "This match couldn't be loaded";
-          setState({ phase: "error", results, active, error });
+          setState({ phase: "error", results: loadingResults, active, error });
           return;
         }
       }
-      const { count, scrollTo } = view.measure(location, results);
-      const locations = applyRenderedCounts(results.locations, new Map([[seq, count]]));
-      if (locations !== results.locations) results = { ...found, locations };
+      const { count, scrollTo } = view.measure(location, found);
+      counts.set(seq, count);
       if (count > 0) {
         const fromEnd = delta < 0 && occurrence === location.count - 1;
         const settled = fromEnd ? count - 1 : Math.min(occurrence, count - 1);
         pending = null;
-        setState({ phase: "ready", results, active: { seq, occurrence: settled }, error: null });
+        setState({
+          phase: "ready",
+          results: currentResults(),
+          active: { seq, occurrence: settled },
+          error: null,
+        });
         scrollTo(settled);
         return;
       }
-      if (locations.length === 0) break;
-      index = (delta > 0 ? index : index - 1 + locations.length) % locations.length;
-      occurrence = delta > 0 ? 0 : locations[index].count - 1;
+      remaining--;
+      if (remaining === 0) break;
+      index = (index + delta + total) % total;
+      occurrence = delta > 0 ? 0 : found.locations[index].count - 1;
     }
     pending = null;
-    setState({ phase: "ready", results, active: null, error: null });
+    setState({ phase: "ready", results: currentResults(), active: null, error: null });
   };
 
   const scheduleLiveRefresh = () => {

@@ -380,6 +380,31 @@ describe("createTimelineSearch", () => {
     await settle();
     expect([scrolled.at(-1), status()]).toEqual([{ seq: 1, occurrence: 3 }, "4 of 6"]);
   });
+
+  it("prunes large runs of unmatched locations in linear time while preserving wrap order", async () => {
+    const locations = Array.from({ length: 4000 }, (_, i) => at(i + 1, 1));
+    const { search, rendered, scrolled, setAnchor, status } = setup(locations);
+    setAnchor(2000);
+    for (let seq = 1; seq <= 4000; seq++) rendered.set(seq, 0);
+    rendered.set(500, 2);
+
+    search.setQuery("needle");
+    await settle();
+    expect([scrolled.at(-1), status(), search.state().results?.locations.length]).toEqual([
+      { seq: 500, occurrence: 0 },
+      "1 of 1501",
+      1500,
+    ]);
+
+    rendered.set(500, 0);
+    search.step(-1);
+    await settle();
+    expect([
+      search.state().phase,
+      search.state().active,
+      search.state().results?.locations,
+    ]).toEqual(["ready", null, []]);
+  });
 });
 
 describe("createSearchBarPresence", () => {

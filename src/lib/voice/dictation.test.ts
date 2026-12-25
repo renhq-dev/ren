@@ -50,11 +50,12 @@ describe("audio DSP, encoding, waveform, and availability", () => {
       expect(
         settled(whole).reduce((m, v, i) => Math.max(m, Math.abs(v - settled(expected)[i])), 0),
       ).toBeLessThan(330);
-      expect(
-        rate >= 44100 ? rms(settled(downsampleToPcm16(tone(12000, rate), rate))) : 0,
-      ).toBeLessThan(0.005);
     },
   );
+
+  it.each([48000, 44100])("attenuates 12 kHz aliasing from %i Hz", (rate) => {
+    expect(rms(settled(downsampleToPcm16(tone(12000, rate), rate)))).toBeLessThan(0.005);
+  });
 
   it("clamps overdriven audio, encodes little-endian PCM16 slices, and updates waveform across sample rates", () => {
     expect([...downsampleToPcm16(Float32Array.of(0, 1, -1, 2, -2), 16000)]).toEqual([

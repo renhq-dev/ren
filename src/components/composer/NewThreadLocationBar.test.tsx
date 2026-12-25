@@ -204,12 +204,12 @@ function mount(
 
 describe("NewThreadLocationBar", () => {
   it.each([
-    ["root", "ren", "ren/Main checkout"],
-    ["tree", "ren", "ren/sort-fix"],
-    ["notes-root", "notes", "notes"],
+    ["root", "ren", "ren/Main checkout", "Main checkout"],
+    ["tree", "ren", "ren/sort-fix", "sort-fix"],
+    ["notes-root", "notes", "notes", "~/notes"],
   ])(
     "names the project and, for Git, its location on one target pill (%s)",
-    (workspaceId, projectId, text) => {
+    (workspaceId, projectId, text, detail) => {
       mount({ kind: "workspace", workspaceId, projectId }, { isMobile: false });
       const pills = document.querySelectorAll<HTMLButtonElement>("[data-pill]");
       expect(pills).toHaveLength(1);
@@ -217,9 +217,7 @@ describe("NewThreadLocationBar", () => {
       expect(pills[0].textContent).toBe(text);
       expect(pills[0].dataset.tooltip).toBe(projectId);
       expect(pills[0].dataset.tooltip).not.toContain(" / ");
-      expect(projectId === "ren" ? pills[0].dataset.tooltipDetail : "n/a").toContain(
-        projectId === "ren" ? text.split("/")[1] : "n/a",
-      );
+      expect(pills[0].dataset.tooltipDetail).toContain(detail);
     },
   );
 
@@ -338,7 +336,7 @@ describe("NewThreadLocationBar", () => {
       const { onSelectLocation } = mount(null, { list, isMobile });
       expect(document.querySelector('[data-pill="target"]')!.textContent).toBe("Choose project");
       openTarget();
-      expect(isMobile ? sheetView() : "desktop").toBe(isMobile ? "list" : "desktop");
+      expect(sheetView()).toBe(isMobile ? "list" : undefined);
       row("ren").click();
       row("New worktree").click();
       expect(onSelectLocation).toHaveBeenCalledExactlyOnceWith(

@@ -259,29 +259,41 @@ describe("send now", () => {
     expect(bubbles()).toEqual([]);
   });
 
-  it.each([["live"], ["snapshot"]])(
-    "mounts no bubble when a %s echo arrives before the handoff delay ends",
-    (source) => {
-      const { optimistic, push, promote, rows, bubbles, land } = setup();
-      push(queueItem("m1"));
-      const handoff = promote(queueItem("m1"));
-      let landed: ReturnType<typeof land> | null = null;
-      if (source === "live") {
-        landed = land("m1", { atLatest: false, stuck: false });
-      } else {
-        optimistic.confirmPromotedItems("t1", [userEcho("m1")]);
-      }
-      expect(landed ? landed.plan : null).toEqual(
-        landed ? { kind: "scroll", item: landed.echo } : null,
-      );
-      vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS * 2);
-      expect([rows(), bubbles()]).toEqual([[], []]);
-      expect(handoff.accept()).toEqual({ accepted: true, rolledBack: false });
-      push();
-      push(queueItem("m1"));
-      expect(rows()).toEqual(["m1"]);
-    },
-  );
+  const runEarlyEcho = (deliver: (ctx: ReturnType<typeof setup>) => void) => {
+    const ctx = setup();
+    ctx.push(queueItem("m1"));
+    const handoff = ctx.promote(queueItem("m1"));
+    deliver(ctx);
+    vi.advanceTimersByTime(PROMOTE_HANDOFF_DELAY_MS * 2);
+    const duringHandoff = [ctx.rows(), ctx.bubbles()];
+    const accept = handoff.accept();
+    ctx.push();
+    ctx.push(queueItem("m1"));
+    return { duringHandoff, accept, afterAccept: ctx.rows() };
+  };
+
+  it("mounts no bubble when a live echo arrives before the handoff delay ends", () => {
+    const result = runEarlyEcho(({ land }) => {
+      const { echo, plan } = land("m1", { atLatest: false, stuck: false });
+      expect(plan).toEqual({ kind: "scroll", item: echo });
+    });
+    expect(result).toEqual({
+      duringHandoff: [[], []],
+      accept: { accepted: true, rolledBack: false },
+      afterAccept: ["m1"],
+    });
+  });
+
+  it("mounts no bubble when a snapshot echo arrives before the handoff delay ends", () => {
+    const result = runEarlyEcho(({ optimistic }) => {
+      optimistic.confirmPromotedItems("t1", [userEcho("m1")]);
+    });
+    expect(result).toEqual({
+      duringHandoff: [[], []],
+      accept: { accepted: true, rolledBack: false },
+      afterAccept: ["m1"],
+    });
+  });
 
   it("swaps a mounted bubble for its echo without a second landing, and keeps other messages apart", () => {
     const { optimistic, push, promote, bubbles, land } = setup();

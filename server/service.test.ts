@@ -270,32 +270,31 @@ describe("ren service", () => {
       REN_STATE_DIR: state,
       REN_SERVER_MODE: "service",
     });
-    const plutil =
-      process.platform === "darwin"
-        ? JSON.parse(
-            execFileSync("plutil", ["-convert", "json", "-o", "-", plist], { encoding: "utf8" }),
-          )
-        : {
-            Label: LABEL,
-            ProgramArguments: parsed.args,
-            WorkingDirectory: work,
-            RunAtLoad: true,
-            KeepAlive: { SuccessfulExit: false },
-            EnvironmentVariables: parsed.env,
-            StandardOutPath: path.join(state, "ren-app.log"),
-            StandardErrorPath: path.join(state, "ren-app.log"),
-          };
-    expect(plutil).toEqual({
-      Label: LABEL,
-      ProgramArguments: parsed.args,
-      WorkingDirectory: work,
-      RunAtLoad: true,
-      KeepAlive: { SuccessfulExit: false },
-      EnvironmentVariables: parsed.env,
-      StandardOutPath: path.join(state, "ren-app.log"),
-      StandardErrorPath: path.join(state, "ren-app.log"),
-    });
   });
+
+  it.runIf(process.platform === "darwin")(
+    "writes a LaunchAgent plist that plutil parses cleanly on macOS",
+    async () => {
+      await deployed();
+      await fsp.writeFile(path.join(stub, "curl-ok"), "");
+      const { code } = await run("install");
+      expect(code).toBe(0);
+      const parsed = readPlist(await fsp.readFile(plist, "utf8"));
+      const plutil = JSON.parse(
+        execFileSync("plutil", ["-convert", "json", "-o", "-", plist], { encoding: "utf8" }),
+      );
+      expect(plutil).toEqual({
+        Label: LABEL,
+        ProgramArguments: parsed.args,
+        WorkingDirectory: work,
+        RunAtLoad: true,
+        KeepAlive: { SuccessfulExit: false },
+        EnvironmentVariables: parsed.env,
+        StandardOutPath: path.join(state, "ren-app.log"),
+        StandardErrorPath: path.join(state, "ren-app.log"),
+      });
+    },
+  );
 
   it("resolves the state dir like ren up and bakes only PATH, HOME, REN_STATE_DIR, and REN_SERVER_MODE into a default plist", async () => {
     const xdg = path.join(root, `xdg${ODD}`);

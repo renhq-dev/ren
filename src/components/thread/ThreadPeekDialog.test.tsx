@@ -151,8 +151,9 @@ async function openPeek(
   const body = await vi.waitFor(() => {
     const el = document.querySelector<HTMLElement>("[data-peek-body]");
     expect(el).not.toBeNull();
-    const needsBody = !readFound() || Boolean(readFound()?.archivedAt);
-    expect(needsBody ? Boolean(el?.textContent) : true).toBe(true);
+    if ((!readFound() || readFound()?.archivedAt) && !el?.textContent) {
+      throw new Error("waiting for peek body");
+    }
     return el!;
   });
   const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;

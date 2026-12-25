@@ -1069,6 +1069,7 @@ describe("timeline recovery", () => {
       } else {
         t.requests[1].respond(page([user(1), reply(2, "fresh")]));
         await settle();
+        midLoadError = t.session.loadError();
         t.requests[0].fail(new Error("Timed out"));
       }
       expect(midLoadError).toBeNull();

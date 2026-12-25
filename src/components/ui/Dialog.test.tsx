@@ -48,40 +48,47 @@ afterEach(() => {
 });
 
 describe("Dialog contract", () => {
+  const mountSurface = (surface: "split" | "opaque" | "glass", cls: string) => {
+    dispose = render(
+      () => (
+        <Dialog when sheet={false} surface={surface} aria-label={surface} onClose={() => {}}>
+          {() => <button type="button">OK</button>}
+        </Dialog>
+      ),
+      container,
+    );
+    const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const rim = panel.querySelector<HTMLElement>(`.${cls}`)!;
+    expect(rim.tagName).toBe("SPAN");
+    expect(rim.getAttribute("aria-hidden")).toBe("true");
+    mockBox(panel, 100, 100, 800, 600);
+    mockBox(rim, 100, 100, 800, 600);
+    return { panel, rim };
+  };
+
   it.each([
-    ["split", split.windowRim, true],
-    ["opaque", overlay.modalGlint, true],
-    ["glass", overlay.dialogRim, false],
+    ["split", split.windowRim],
+    ["opaque", overlay.modalGlint],
   ] as const)(
-    "mounts leaf rim span for %s surface and lights only the leaf span",
-    (surface, cls, perimeter) => {
-      dispose = render(
-        () => (
-          <Dialog when sheet={false} surface={surface} aria-label={surface} onClose={() => {}}>
-            {() => <button type="button">OK</button>}
-          </Dialog>
-        ),
-        container,
-      );
-      const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
-      const rim = panel.querySelector<HTMLElement>(`.${cls}`)!;
-      expect(rim.tagName).toBe("SPAN");
-      expect(rim.getAttribute("aria-hidden")).toBe("true");
-      mockBox(panel, 100, 100, 800, 600);
-      mockBox(rim, 100, 100, 800, 600);
-      const beforeProximity = perimeter
-        ? (movePointer(500, 400), rim.style.getPropertyValue("--go"))
-        : "";
-      expect(beforeProximity).toBe("");
+    "mounts leaf rim span for %s surface and lights perimeter sheen only near edges",
+    (surface, cls) => {
+      const { panel, rim } = mountSurface(surface, cls);
+      movePointer(500, 400);
+      expect(rim.style.getPropertyValue("--go")).toBe("");
       movePointer(100 + SHEEN_PROXIMITY_PX - 10, 400);
       expect(rim.style.getPropertyValue("--go")).toBe("1");
       expect(panel.style.getPropertyValue("--go")).toBe("");
-      const afterLeave = perimeter
-        ? (movePointer(500, 400), rim.style.getPropertyValue("--go"))
-        : "0";
-      expect(afterLeave).toBe("0");
+      movePointer(500, 400);
+      expect(rim.style.getPropertyValue("--go")).toBe("0");
     },
   );
+
+  it("mounts leaf rim span for glass surface and lights only the leaf span", () => {
+    const { panel, rim } = mountSurface("glass", overlay.dialogRim);
+    movePointer(100 + SHEEN_PROXIMITY_PX - 10, 400);
+    expect(rim.style.getPropertyValue("--go")).toBe("1");
+    expect(panel.style.getPropertyValue("--go")).toBe("");
+  });
 
   it("holds Escape while canDismiss is false and closes once it allows", () => {
     const [locked, setLocked] = createSignal(true);
