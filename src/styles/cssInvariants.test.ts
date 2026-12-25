@@ -264,11 +264,13 @@ function selectorIsSelfFocusVisible(sel: SelectorNode): boolean {
 
 interface FocusIndicatorTargets {
   scopedTokenSets: string[][];
+  wrapperTokenSets: string[][];
 }
 
 function collectRuleFocusIndicatorTargets(r: Rule): FocusIndicatorTargets | null {
   if (isForcedColorsRule(r) || !paintsFocusIndicator(r)) return null;
   const scopedTokenSets: string[][] = [];
+  const wrapperTokenSets: string[][] = [];
   const paintsRing = paintsFocusRing(r);
 
   for (const sel of parseSelectors(r.selector)) {
@@ -288,7 +290,7 @@ function collectRuleFocusIndicatorTargets(r: Rule): FocusIndicatorTargets | null
               scopedTokenSets.push(innerTokens);
               if (tokens.length > 0) scopedTokenSets.push(tokens);
             } else if (paintsRing && tokens.length > 0) {
-              scopedTokenSets.push(tokens);
+              wrapperTokenSets.push(tokens);
             }
           }
         }
@@ -296,16 +298,19 @@ function collectRuleFocusIndicatorTargets(r: Rule): FocusIndicatorTargets | null
     }
   }
 
-  if (scopedTokenSets.length === 0) return null;
-  return { scopedTokenSets };
+  if (scopedTokenSets.length === 0 && wrapperTokenSets.length === 0) return null;
+  return { scopedTokenSets, wrapperTokenSets };
 }
 
-const CO_APPLIED_FOCUS_ALIASES: Readonly<
-  Record<string, Readonly<Record<string, readonly string[]>>>
-> = {
+type FocusOwnerMap = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
+
+const CO_APPLIED_FOCUS_ALIASES: FocusOwnerMap = {
   "src/components/composer/Composer.module.css": {
     ".input": [".inputField"],
   },
+};
+
+const WRAPPER_FOCUS_OWNERS: FocusOwnerMap = {
   "src/components/ui/ChoiceRow.module.css": {
     ".indicator": [".row"],
   },
@@ -314,19 +319,30 @@ const CO_APPLIED_FOCUS_ALIASES: Readonly<
 function selectorHasPairedFocusIndicator(
   sel: SelectorNode,
   indicators: readonly FocusIndicatorTargets[],
-  aliases?: Readonly<Record<string, readonly string[]>>,
+  coAppliedAliases?: Readonly<Record<string, readonly string[]>>,
+  wrapperOwners?: Readonly<Record<string, readonly string[]>>,
 ): boolean {
   const baseTokens = extractCompoundTokens(subjectCompound(sel));
   if (baseTokens.length === 0) return false;
   const targetTokens = new Set([
     ...baseTokens,
-    ...baseTokens.flatMap((token) => aliases?.[token] ?? []),
+    ...baseTokens.flatMap((token) => coAppliedAliases?.[token] ?? []),
   ]);
+  const ownerTokens = new Set(baseTokens.flatMap((token) => wrapperOwners?.[token] ?? []));
   for (const indicator of indicators) {
     if (
       indicator.scopedTokenSets.some(
         (candTokens) =>
           candTokens.length > 0 && candTokens.every((token) => targetTokens.has(token)),
+      )
+    ) {
+      return true;
+    }
+    if (
+      ownerTokens.size > 0 &&
+      indicator.wrapperTokenSets.some(
+        (candTokens) =>
+          candTokens.length > 0 && candTokens.every((token) => ownerTokens.has(token)),
       )
     ) {
       return true;
@@ -338,9 +354,8 @@ function selectorHasPairedFocusIndicator(
 function findOutlineNoneWithoutFocusIndicatorOffenders(
   rules: readonly Rule[],
   allowlist: ReadonlySet<string>,
-  focusAliases: Readonly<
-    Record<string, Readonly<Record<string, readonly string[]>>>
-  > = CO_APPLIED_FOCUS_ALIASES,
+  coAppliedAliases: FocusOwnerMap = CO_APPLIED_FOCUS_ALIASES,
+  wrapperOwners: FocusOwnerMap = WRAPPER_FOCUS_OWNERS,
 ): { offenders: string[]; stale: string[] } {
   const byFile = new Map<string, Rule[]>();
   for (const r of rules) {
@@ -350,7 +365,8 @@ function findOutlineNoneWithoutFocusIndicatorOffenders(
   const offenders: string[] = [];
   const used = new Set<string>();
   for (const [file, fileRules] of byFile) {
-    const aliases = focusAliases[file];
+    const fileCoApplied = coAppliedAliases[file];
+    const fileWrappers = wrapperOwners[file];
     const indicators = fileRules
       .map(collectRuleFocusIndicatorTargets)
       .filter((entry): entry is FocusIndicatorTargets => entry !== null);
@@ -365,7 +381,7 @@ function findOutlineNoneWithoutFocusIndicatorOffenders(
         selectors.every(
           (sel) =>
             (selfPaints && selectorIsSelfFocusVisible(sel)) ||
-            selectorHasPairedFocusIndicator(sel, indicators, aliases),
+            selectorHasPairedFocusIndicator(sel, indicators, fileCoApplied, fileWrappers),
         );
       if (covered) continue;
       const key = ruleKey(r);
@@ -1997,6 +2013,13 @@ describe("spring parity and compositor guardrails", () => {
         `,
       ),
       ...parseRules(
+        "synthetic/badDirectWrapperFocus.module.css",
+        `
+          .indicator { outline: none; }
+          .row:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
+        `,
+      ),
+      ...parseRules(
         "synthetic/badCommaPartialFocus.module.css",
         `
           .remove, .save:focus-visible { outline: none; background: var(--accent); }
@@ -2055,7 +2078,11 @@ describe("spring parity and compositor guardrails", () => {
       findOutlineNoneWithoutFocusIndicatorOffenders(
         syntheticOutlines,
         new Set(["synthetic/shell.module.css .panel", "synthetic/stale.module.css .gone"]),
-        { "synthetic/okWrapperHas.module.css": { ".indicator": [".row"] } },
+        {},
+        {
+          "synthetic/okWrapperHas.module.css": { ".indicator": [".row"] },
+          "synthetic/badDirectWrapperFocus.module.css": { ".indicator": [".row"] },
+        },
       ),
     ).toEqual({
       offenders: [
@@ -2071,6 +2098,7 @@ describe("spring parity and compositor guardrails", () => {
         "synthetic/badBareRegionVar.module.css:3 .region:focus-visible outline: var(--focus-region-outline)",
         "synthetic/badForcedColorsOnly.module.css:2 .region outline: none",
         "synthetic/badUnrelatedWrapperHas.module.css:2 .remove outline: none",
+        "synthetic/badDirectWrapperFocus.module.css:2 .indicator outline: none",
         "synthetic/badCommaPartialFocus.module.css:2 .remove, .save:focus-visible outline: none",
         "synthetic/badOverlayChildHas.module.css:2 .overlay outline: none",
         "synthetic/badSelfReset.module.css:1 .scroller:focus-visible outline: none",
