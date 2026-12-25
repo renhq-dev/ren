@@ -86,6 +86,10 @@ describe("threadPeek", () => {
       expect(peek.depth()).toBe(2);
       expect(peek.threadId()).toBeNull();
       expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-1" });
+      peek.stepHarness(A, "sub-2", true);
+      expect(peek.depth()).toBe(2);
+      expect(peek.previousThreadId()).toBe(A);
+      expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-2" });
       peek.back();
       expect(peek.threadId()).toBe(A);
       expect(peek.depth()).toBe(1);
@@ -93,9 +97,9 @@ describe("threadPeek", () => {
         peek.peek(`t-${i}`);
       }
       expect(peek.depth()).toBe(MAX_PEEK_DEPTH);
-      peek.stepHarness(A, "sub-2", true);
+      peek.stepHarness(A, "sub-3", true);
       expect(peek.depth()).toBe(1);
-      expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-2" });
+      expect(peek.entry()).toEqual({ kind: "harness", parentThreadId: A, subagentId: "sub-3" });
       dispose();
     }));
 

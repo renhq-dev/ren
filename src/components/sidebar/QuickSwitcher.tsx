@@ -511,7 +511,9 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     };
     const shortId = () => {
       const current = item();
-      return current.kind === "thread" ? current.shortId : null;
+      return current.kind === "thread" || current.kind === "harnessSubagent"
+        ? current.shortId
+        : null;
     };
     const compactDetail = () => item().compactDetail ?? null;
     return (

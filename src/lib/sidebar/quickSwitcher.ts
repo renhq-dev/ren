@@ -64,6 +64,7 @@ interface QuickSwitcherHarnessSubagentItem extends ItemBase {
   parentThreadId: string;
   rootThreadId: string;
   subagentId: string;
+  shortId: string | null;
   status: HarnessSubagentInfo["status"];
   createdAt: string;
   hostLabel?: string | null;
@@ -263,6 +264,7 @@ function buildHarnessSubagentItems(
       parentThreadId: thread.id,
       rootThreadId: owningRootId,
       subagentId: sub.id,
+      shortId: null,
       status: sub.status,
       createdAt: sub.createdAt,
       ...(hostLabel ? { hostLabel } : {}),
@@ -414,6 +416,22 @@ function disambiguateThreads(items: QuickSwitcherThreadItem[]): QuickSwitcherThr
   });
 }
 
+function disambiguateHarnessSubagents(
+  items: QuickSwitcherHarnessSubagentItem[],
+): QuickSwitcherHarnessSubagentItem[] {
+  const colliding = findCollidingIds(
+    items,
+    (item) => item.key,
+    (item) => `${item.title}\n${item.detail ?? ""}\n${item.hostLabel ?? ""}`,
+  );
+  if (colliding.size === 0) return items;
+  const shortIds = computeUniqueShortIds(items.map((item) => item.subagentId));
+  return items.map((item) => {
+    const shortId = colliding.has(item.key) ? (shortIds.get(item.subagentId) ?? null) : null;
+    return shortId ? { ...item, shortId, keywords: [...item.keywords, shortId] } : item;
+  });
+}
+
 export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitcherItem[] {
   const { pinned, inbox, folders } = input.sections;
   const folderNames = new Map(folders.map(({ folder }) => [folder.id, folder.name]));
@@ -428,11 +446,13 @@ export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitche
         buildThreadItems(group.nodes, group.folder.name, null, null, input.hostLabelFor),
       ),
     ]),
-    ...buildHarnessSubagentItems(
-      [...pinned, ...inbox, ...folders.flatMap((group) => group.nodes)],
-      null,
-      input.harnessSubagentsFor,
-      input.hostLabelFor,
+    ...disambiguateHarnessSubagents(
+      buildHarnessSubagentItems(
+        [...pinned, ...inbox, ...folders.flatMap((group) => group.nodes)],
+        null,
+        input.harnessSubagentsFor,
+        input.hostLabelFor,
+      ),
     ),
     ...folders.map(({ folder, nodes }) => ({
       kind: "folder" as const,
@@ -719,13 +739,21 @@ function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<
   const terminalIds = items.every((item) => item.kind === "terminal")
     ? computeUniqueShortIds(items.map((item) => item.terminalId))
     : null;
+  const harnessIds = items.every((item) => item.kind === "harnessSubagent")
+    ? computeUniqueShortIds(items.map((item) => item.subagentId))
+    : null;
   const raw = new Map<string, string>();
   for (const item of items) {
     const detail = item.detail?.trim() || null;
-    if (detail && (counts.get(detail.toLowerCase()) ?? 0) === 1) {
+    if (item.kind === "harnessSubagent" && item.shortId) {
+      raw.set(item.key, item.shortId);
+    } else if (detail && (counts.get(detail.toLowerCase()) ?? 0) === 1) {
       raw.set(item.key, detail);
     } else if (terminalIds && item.kind === "terminal") {
       const id = terminalIds.get(item.terminalId);
+      if (id) raw.set(item.key, id);
+    } else if (harnessIds && item.kind === "harnessSubagent") {
+      const id = harnessIds.get(item.subagentId);
       if (id) raw.set(item.key, id);
     }
   }
@@ -734,6 +762,13 @@ function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<
     for (const item of items) {
       if (item.kind !== "terminal") continue;
       const id = terminalIds.get(item.terminalId);
+      if (id) fallbackByKey.set(item.key, id);
+    }
+  }
+  if (harnessIds) {
+    for (const item of items) {
+      if (item.kind !== "harnessSubagent") continue;
+      const id = harnessIds.get(item.subagentId);
       if (id) fallbackByKey.set(item.key, id);
     }
   }

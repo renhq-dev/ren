@@ -292,12 +292,10 @@ export default function App() {
     clientEpoch: () => daemon.clientEpoch(),
     threadId: activityThreadId,
     node: () => navigation.selectedNode(),
-    nodeById: navigation.sidebarNodeMap,
     findNode: (threadId) => navigation.sidebarNodeMap().get(threadId),
     primaryHostId,
     hostLabelFor: daemon.hostPool.hostLabelFor,
     harnessSubagents: () => harnessSubagents.forThread(activityThreadId()),
-    harnessSubagentsFor: harnessSubagents.forThread,
   });
   const locationGit = createLocationGitStore({
     daemon,

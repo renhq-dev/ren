@@ -560,7 +560,7 @@ describe("ThreadPeekDialog", () => {
     const subagent = {
       id: "sub-1",
       title: "Explore repo",
-      subtitle: null,
+      subtitle: "Researcher · 12k tokens",
       status: "running" as const,
       cwd: null,
       provider: "claude",
@@ -610,6 +610,7 @@ describe("ThreadPeekDialog", () => {
     await vi.waitFor(() => {
       expect(document.body.textContent).toContain("Subagent message");
     });
+    expect(document.body.textContent).toContain("Researcher · 12k tokens");
     peek.peek(ID);
     await vi.waitFor(() => {
       expect(document.body.textContent).toContain("Parent message");

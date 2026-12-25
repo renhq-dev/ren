@@ -402,6 +402,17 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                             </span>
                           )}
                         </Show>
+                        <Show when={sub().subtitle}>
+                          {(subtitle) => (
+                            <span
+                              class={styles.metaPart}
+                              data-tooltip={subtitle()}
+                              data-tooltip-overflow="true"
+                            >
+                              {subtitle()}
+                            </span>
+                          )}
+                        </Show>
                       </>
                     )}
                   </Show>

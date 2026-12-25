@@ -103,7 +103,7 @@ export function buildSubagentTree(options: {
       isCurrent: id === threadId,
       isRoot,
       quiet: !isRoot && Boolean(quietSubagentIds?.has(id)),
-      hostLabel: !isRoot && hostLabelFor ? crossHostLabel(id, threadId, hostLabelFor) : null,
+      hostLabel: hostLabelFor ? crossHostLabel(id, threadId, hostLabelFor) : null,
     });
 
     const harnessSubs = sortHarnessSubagents(harnessForThread?.(id) ?? []);

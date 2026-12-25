@@ -175,7 +175,9 @@ export function createThreadPeek() {
         setOpenedByKeyboard(byKeyboard);
         openerEl = null;
       }
-      setStack([nextEntry]);
+      setStack((prev) =>
+        prev.at(-1)?.kind === "harness" ? [...prev.slice(0, -1), nextEntry] : [nextEntry],
+      );
     });
   };
 

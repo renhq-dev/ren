@@ -445,4 +445,54 @@ describe("quickSwitcher", () => {
 
     expect(titles(items, "explore")).toEqual(["Explore oauth"]);
   });
+
+  it("disambiguates colliding same-named harness subagents with short IDs for desktop and phone", () => {
+    const root = makeThread("root", { title: "Review", updatedAt: at(10) });
+    const items = buildQuickSwitcherItems({
+      sections: buildSidebarSections([root], [], DEFAULT_SIDEBAR_STATE),
+      threadFolders: {},
+      catalog: buildNewThreadCatalog([], [], [root]),
+      harnessSubagentsFor: (id) =>
+        id === "root"
+          ? [
+              {
+                id: "aaaa1111-sub",
+                title: "Explore",
+                subtitle: null,
+                status: "running",
+                cwd: null,
+                provider: "claude",
+                model: null,
+                createdAt: at(12),
+              },
+              {
+                id: "bbbb2222-sub",
+                title: "Explore",
+                subtitle: null,
+                status: "running",
+                cwd: null,
+                provider: "claude",
+                model: null,
+                createdAt: at(11),
+              },
+            ]
+          : [],
+      terminals: [],
+      hasRightSidebarContent: false,
+      hasGit: false,
+    });
+
+    for (const groups of [
+      searchQuickSwitcher(items, "", "root"),
+      searchQuickSwitcher(items, "explore", "root"),
+    ]) {
+      const matches = groups[0].items.filter((item) => item.kind === "harnessSubagent");
+      expect(matches).toHaveLength(2);
+      expect(matches[0].shortId).toBeTruthy();
+      expect(matches[1].shortId).toBeTruthy();
+      expect(matches[0].shortId).not.toBe(matches[1].shortId);
+      expect(matches[0].compactDetail).toBe(matches[0].shortId);
+      expect(matches[1].compactDetail).toBe(matches[1].shortId);
+    }
+  });
 });

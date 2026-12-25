@@ -170,4 +170,40 @@ describe("subagentTree", () => {
       ),
     ).toEqual({ kind: "thread", threadId: "solo" });
   });
+
+  it("labels a cross-host root when viewing a descendant on another host", () => {
+    const child = makeNode("local-child", "Local child", { parentId: "srv_remote:root-1" });
+    const root = makeNode("srv_remote:root-1", "Remote root", { children: [child] });
+    const map = new Map<string, SidebarNode>([
+      [root.thread.id, root],
+      [child.thread.id, child],
+    ]);
+    const hostLabelFor = (hostId: string | null) => (hostId === "srv_remote" ? "GPU Box" : "Mac");
+
+    const fromChild = buildSubagentTree({
+      nodeById: map,
+      threadId: child.thread.id,
+      hostLabelFor,
+    });
+    const rootEntry = fromChild.activeEntries.find(
+      (entry) => entry.kind === "thread" && entry.isRoot,
+    );
+    expect(rootEntry && rootEntry.kind === "thread" ? rootEntry.hostLabel : null).toBe("GPU Box");
+
+    const fromRoot = buildSubagentTree({
+      nodeById: map,
+      threadId: root.thread.id,
+      hostLabelFor,
+    });
+    const rootSelf = fromRoot.activeEntries.find(
+      (entry) => entry.kind === "thread" && entry.isRoot,
+    );
+    const childFromRoot = fromRoot.activeEntries.find(
+      (entry) => entry.kind === "thread" && !entry.isRoot,
+    );
+    expect(rootSelf && rootSelf.kind === "thread" ? rootSelf.hostLabel : null).toBeNull();
+    expect(childFromRoot && childFromRoot.kind === "thread" ? childFromRoot.hostLabel : null).toBe(
+      "Mac",
+    );
+  });
 });

@@ -361,6 +361,8 @@ export function RightSidebar(props: RightSidebarProps) {
       Boolean(subagentTree()?.hasTree) || subagents().length > 0 || harnessSubagents().length > 0,
   );
   const completedHarness = createMemo(() => subagentTree()?.completedHarness ?? []);
+  const sameHostAsSelected = (parentThreadId: string) =>
+    hostIdFromKey(parentThreadId) === hostIdFromKey(threadId());
   const hasSubscribedTo = createMemo(() => threadId() !== null && subscriptions().peers.length > 0);
   const hasBackground = createMemo(
     () => bgItems().length > 0 || Boolean(stopError()) || prRows().length > 0,
@@ -774,8 +776,14 @@ export function RightSidebar(props: RightSidebarProps) {
                             subagent={h().subagent}
                             parentThreadId={h().parentThreadId}
                             depth={h().depth}
-                            catalog={subagentCatalog()}
-                            parentHarnessByAccountId={subagentParentHarnesses()}
+                            catalog={
+                              sameHostAsSelected(h().parentThreadId) ? subagentCatalog() : []
+                            }
+                            parentHarnessByAccountId={
+                              sameHostAsSelected(h().parentThreadId)
+                                ? subagentParentHarnesses()
+                                : undefined
+                            }
                             onOpen={onOpenSubagent()}
                           />
                         );
@@ -817,8 +825,14 @@ export function RightSidebar(props: RightSidebarProps) {
                             subagent={entry().subagent}
                             parentThreadId={entry().parentThreadId}
                             depth={1}
-                            catalog={subagentCatalog()}
-                            parentHarnessByAccountId={subagentParentHarnesses()}
+                            catalog={
+                              sameHostAsSelected(entry().parentThreadId) ? subagentCatalog() : []
+                            }
+                            parentHarnessByAccountId={
+                              sameHostAsSelected(entry().parentThreadId)
+                                ? subagentParentHarnesses()
+                                : undefined
+                            }
                             onOpen={onOpenSubagent()}
                           />
                         )}
