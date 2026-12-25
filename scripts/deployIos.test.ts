@@ -72,11 +72,15 @@ ipa_dest="$(pwd)/src-tauri/gen/apple/build/arm64/ren.ipa"
 stage="$STUB_DIR/ipa-stage"
 rm -rf "$stage"
 mkdir -p "$stage/Payload/ren.app"
-cat > "$stage/Payload/ren.app/Info.plist" <<'PLIST'
+if [ -f "$STUB_DIR/bad-plist" ]; then
+  printf '<plist><dict><key>CFBundleName</key></plist>' > "$stage/Payload/ren.app/Info.plist"
+else
+  cat > "$stage/Payload/ren.app/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>CFBundleName</key><string>ren</string></dict></plist>
 PLIST
+fi
 for locale in en ja es zh-Hans zh-Hant ko de fr pt-BR; do
   if [ -f "$STUB_DIR/missing-locale" ] && [ "$locale" = "ja" ]; then
     continue
@@ -97,7 +101,227 @@ echo "xcrun $*" >> "$STUB_DIR/calls.log"
 echo "node $*" >> "$STUB_DIR/calls.log"
 echo 42
 `,
+  plutil: `#!/bin/sh
+echo "plutil $*" >> "$STUB_DIR/calls.log"
+exec "$REAL_NODE" "$STUB_DIR/plutil.mjs" "$@"
+`,
 };
+
+const PLUTIL_SHIM = String.raw`import fs from "node:fs";
+
+function validateXmlPlist(raw) {
+  const stripped = raw.replace(/<!--[\s\S]*?-->/g, "");
+  if (stripped.includes("<!--") || stripped.includes("-->")) {
+    throw new Error("malformed XML comment");
+  }
+  let body = stripped.trimStart();
+  if (body.startsWith("<?xml")) {
+    const end = body.indexOf("?>");
+    if (end < 0) throw new Error("unterminated XML declaration");
+    body = body.slice(end + 2).trimStart();
+  }
+  if (body.startsWith("<!DOCTYPE")) {
+    const end = body.indexOf(">");
+    if (end < 0) throw new Error("unterminated DOCTYPE");
+    body = body.slice(end + 1).trimStart();
+  }
+  const openPlist = /^<plist(?:\s+[^>]*)?>/.exec(body);
+  if (!openPlist) throw new Error("missing <plist> root");
+  body = body.slice(openPlist[0].length);
+  const closeMatch = /<\/plist>\s*$/.exec(body);
+  if (!closeMatch) throw new Error("missing </plist> root");
+  const inner = body.slice(0, closeMatch.index);
+
+  let pos = 0;
+  const skipWs = () => {
+    while (pos < inner.length && /\s/.test(inner[pos])) pos += 1;
+  };
+  const readTag = () => {
+    skipWs();
+    if (inner[pos] !== "<") throw new Error("expected XML tag");
+    const gt = inner.indexOf(">", pos);
+    if (gt < 0) throw new Error("unterminated XML tag");
+    const rawTag = inner.slice(pos + 1, gt).trim();
+    pos = gt + 1;
+    const close = rawTag.startsWith("/");
+    const selfClose = !close && rawTag.endsWith("/");
+    const name = rawTag.replace(/^\//, "").replace(/\/$/, "").trim();
+    if (!/^[a-z]+$/.test(name)) throw new Error("invalid tag <" + rawTag + ">");
+    return { name, close, selfClose };
+  };
+  const readScalar = (name, selfClose) => {
+    if (selfClose) return;
+    const lt = inner.indexOf("<", pos);
+    if (lt < 0) throw new Error("unterminated <" + name + ">");
+    pos = lt;
+    const end = readTag();
+    if (!end.close || end.name !== name) throw new Error("expected </" + name + ">");
+  };
+  const readValue = () => {
+    const tag = readTag();
+    if (tag.close) throw new Error("unexpected </" + tag.name + ">");
+    if (tag.name === "true" || tag.name === "false") {
+      if (!tag.selfClose) {
+        const end = readTag();
+        if (!end.close || end.name !== tag.name) throw new Error("expected </" + tag.name + ">");
+      }
+      return;
+    }
+    if (["string", "integer", "real", "date", "data"].includes(tag.name)) {
+      readScalar(tag.name, tag.selfClose);
+      return;
+    }
+    if (tag.name === "array") {
+      if (tag.selfClose) return;
+      while (true) {
+        skipWs();
+        if (pos >= inner.length) throw new Error("unterminated <array>");
+        if (/^<\/array\s*>/.test(inner.slice(pos))) {
+          readTag();
+          return;
+        }
+        readValue();
+      }
+    }
+    if (tag.name === "dict") {
+      if (tag.selfClose) return;
+      while (true) {
+        skipWs();
+        if (pos >= inner.length) throw new Error("unterminated <dict>");
+        if (/^<\/dict\s*>/.test(inner.slice(pos))) {
+          readTag();
+          return;
+        }
+        const keyTag = readTag();
+        if (keyTag.close || keyTag.name !== "key") throw new Error("expected <key>");
+        readScalar("key", keyTag.selfClose);
+        readValue();
+      }
+    }
+    throw new Error("unsupported plist tag <" + tag.name + ">");
+  };
+
+  readValue();
+  skipWs();
+  if (pos !== inner.length) throw new Error("trailing content in <plist>");
+}
+
+function validateStrings(raw) {
+  let pos = 0;
+  const len = raw.length;
+  const skipWs = () => {
+    while (pos < len) {
+      const ch = raw[pos];
+      if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+        pos += 1;
+        continue;
+      }
+      if (ch === "/" && raw[pos + 1] === "*") {
+        const end = raw.indexOf("*/", pos + 2);
+        if (end < 0) throw new Error("unterminated block comment");
+        pos = end + 2;
+        continue;
+      }
+      if (ch === "/" && raw[pos + 1] === "/") {
+        const end = raw.indexOf("\n", pos + 2);
+        pos = end < 0 ? len : end + 1;
+        continue;
+      }
+      break;
+    }
+  };
+  const readQuoted = () => {
+    if (raw[pos] !== '"') throw new Error("expected quote at offset " + pos);
+    pos += 1;
+    while (pos < len) {
+      const ch = raw[pos];
+      if (ch === '"') {
+        pos += 1;
+        return;
+      }
+      if (ch === "\\") {
+        pos += 1;
+        if (pos >= len) throw new Error("unterminated escape");
+        const esc = raw[pos];
+        if (esc === "U" || esc === "u") {
+          if (!/^[0-9a-fA-F]{4}$/.test(raw.slice(pos + 1, pos + 5))) {
+            throw new Error("invalid unicode escape");
+          }
+          pos += 5;
+          continue;
+        }
+        pos += 1;
+        continue;
+      }
+      if (ch === "\n" || ch === "\r") throw new Error("unescaped newline");
+      pos += 1;
+    }
+    throw new Error("unterminated string");
+  };
+  let entries = 0;
+  while (pos < len) {
+    skipWs();
+    if (pos >= len) break;
+    readQuoted();
+    skipWs();
+    if (raw[pos] !== "=") throw new Error("expected '=' at offset " + pos);
+    pos += 1;
+    skipWs();
+    readQuoted();
+    skipWs();
+    if (raw[pos] !== ";") throw new Error("expected ';' at offset " + pos);
+    pos += 1;
+    entries += 1;
+  }
+  if (entries === 0) throw new Error("empty strings file");
+}
+
+const args = process.argv.slice(2);
+let lint = false;
+let silent = false;
+const files = [];
+let endFlags = false;
+for (const arg of args) {
+  if (!endFlags && arg === "--") {
+    endFlags = true;
+  } else if (!endFlags && arg === "-lint") {
+    lint = true;
+  } else if (!endFlags && arg === "-s") {
+    silent = true;
+  } else if (!endFlags && arg.startsWith("-")) {
+    process.stderr.write("plutil: unsupported flag " + arg + "\n");
+    process.exit(1);
+  } else {
+    files.push(arg);
+  }
+}
+if (!lint || files.length === 0) {
+  process.stderr.write("plutil: expected -lint <file>...\n");
+  process.exit(1);
+}
+
+let failed = false;
+for (const filePath of files) {
+  try {
+    const raw = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+    if (raw.trim().length === 0) throw new Error("empty plist");
+    if (raw.trimStart().startsWith("<")) {
+      validateXmlPlist(raw);
+    } else if (filePath.endsWith(".strings")) {
+      validateStrings(raw);
+    } else {
+      throw new Error("unsupported plist format");
+    }
+    if (!silent) process.stdout.write(filePath + ": OK\n");
+  } catch (err) {
+    failed = true;
+    process.stderr.write(
+      filePath + ": " + (err instanceof Error ? err.message : String(err)) + "\n",
+    );
+  }
+}
+process.exit(failed ? 1 : 0);
+`;
 
 interface Run {
   code: number | null;
@@ -143,11 +367,12 @@ describe("scripts/deploy-ios.sh", () => {
     );
     await fsp.mkdir(path.join(work, "src-tauri/gen/apple/build/old"), { recursive: true });
     await fsp.writeFile(path.join(work, "src-tauri/gen/apple/build/old/stale.ipa"), "stale");
-    await Promise.all(
-      Object.entries(STUBS).map(([name, body]) =>
+    await Promise.all([
+      ...Object.entries(STUBS).map(([name, body]) =>
         fsp.writeFile(path.join(bin, name), body, { mode: 0o755 }),
       ),
-    );
+      fsp.writeFile(path.join(stub, "plutil.mjs"), PLUTIL_SHIM),
+    ]);
     await fsp.writeFile(
       path.join(stub, "keychains"),
       ORIGINAL_KEYCHAINS.map((keychain) => `    "${keychain}"`).join("\n") + "\n",
@@ -176,6 +401,7 @@ describe("scripts/deploy-ios.sh", () => {
       cwd: work,
       env: {
         ...process.env,
+        BASH_ENV: undefined,
         APPLE_API_KEY: undefined,
         APPLE_API_ISSUER: undefined,
         APPLE_DEVELOPMENT_TEAM: undefined,
@@ -186,6 +412,7 @@ describe("scripts/deploy-ios.sh", () => {
         ...(options.env ?? IDS),
         HOME: home,
         PATH: `${bin}:${process.env.PATH}`,
+        REAL_NODE: process.execPath,
         STUB_DIR: stub,
         REN_SIGNING_DIR: signing,
       },
@@ -231,6 +458,11 @@ describe("scripts/deploy-ios.sh", () => {
       `key staged <root>/home/.appstoreconnect/private_keys/AuthKey_${KEY}.p8`,
     );
     expect(calls).toContain(`env ${KEY} ${ISSUER} ${TEAM}`);
+    expect(
+      calls.some(
+        (call) => call.startsWith("plutil -lint ") && call.endsWith("/Payload/ren.app/Info.plist"),
+      ),
+    ).toBe(true);
     expect(calls).toContain(
       `xcrun altool --upload-app --type ios --file src-tauri/gen/apple/build/arm64/ren.ipa --apiKey ${KEY} --apiIssuer ${ISSUER}`,
     );
@@ -417,6 +649,14 @@ describe("scripts/deploy-ios.sh", () => {
     const { code, calls, output } = await run(["7"], { flags: ["missing-locale"] });
     expect(code).toBe(1);
     expect(output).toContain("IPA missing Payload/ren.app/ja.lproj/InfoPlist.strings");
+    expect(calls.some((call) => call.startsWith("xcrun altool"))).toBe(false);
+    expect(calls.at(-1)).toBe(`git checkout -- ${PLIST}`);
+  });
+
+  it("aborts before upload when Payload/ren.app/Info.plist inside the IPA fails plutil -lint", async () => {
+    const { code, calls, output } = await run(["7"], { flags: ["bad-plist"] });
+    expect(code).toBe(1);
+    expect(output).toContain("IPA Payload/ren.app/Info.plist failed plutil -lint");
     expect(calls.some((call) => call.startsWith("xcrun altool"))).toBe(false);
     expect(calls.at(-1)).toBe(`git checkout -- ${PLIST}`);
   });
