@@ -22,7 +22,7 @@ beforeEach(() => {
   document.head.innerHTML = '<style id="ren-boot-splash-style"></style>';
   document.body.innerHTML = `
     <div id="ren-boot-splash" data-enter="" role="status" aria-busy="true" aria-label="Loading ren">
-      <div class="ren-boot-anchor"><span class="ren-boot-mark">ren<span class="ren-boot-bloom" aria-hidden="true">ren</span></span></div>
+      <div class="ren-boot-anchor"><span class="ren-boot-mark" aria-hidden="true"><span class="ren-boot-glint"></span><span class="ren-boot-tile"></span></span></div>
     </div>
     <div id="root"></div>`;
 });
