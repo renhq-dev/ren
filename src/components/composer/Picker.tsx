@@ -123,6 +123,7 @@ interface PickerProps extends Pick<
   name: "model" | "reasoning" | "permissions";
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  triggerRef?: (el: HTMLButtonElement) => void;
   label: string;
   tooltip?: string;
   "data-tooltip-detail"?: string;
@@ -150,6 +151,7 @@ export function Picker(props: PickerProps) {
     "name",
     "open",
     "onOpenChange",
+    "triggerRef",
     "label",
     "tooltip",
     "data-tooltip-detail",
@@ -182,6 +184,7 @@ export function Picker(props: PickerProps) {
       popoverLabel={local.popoverLabel}
       open={local.open}
       onOpenChange={local.onOpenChange}
+      triggerRef={local.triggerRef}
       class={`${local.class ?? ""} ${applyingSlow() ? styles.triggerApplying : ""}`}
       aria-busy={applyingSlow() || undefined}
       aria-label={applyingSlow() ? local.applyingLabel : local.label}

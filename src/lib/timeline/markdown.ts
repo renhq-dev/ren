@@ -19,21 +19,20 @@ let renderRemoteImages = false;
 
 const renderer = new Renderer();
 
-renderer.image = ({ href, title, text }) => {
+renderer.image = ({ href, text }) => {
   const pathLike = isLocalPath(href) || (renderRemoteImages && isAbsoluteFsPath(href));
   const file = parseFileHref(href) ?? (pathLike ? { path: href, line: null, endLine: null } : null);
   if (file && isVideoPath(file.path))
     return renderFileLink(file, escapeAttr(text || ""), text || "");
   const altAttr = escapeAttr(text || "");
-  const titleAttr = title ? ` title="${escapeAttr(title)}"` : "";
   if (renderRemoteImages && file) {
-    return `<img data-remote-image-path="${escapeAttr(file.path)}" alt="${altAttr}"${titleAttr} decoding="async" />`;
+    return `<img data-remote-image-path="${escapeAttr(file.path)}" alt="${altAttr}" decoding="async" />`;
   }
   const src = resolveImageSrc(href, renderRemoteImages);
   if (!src) {
-    return `<img alt="${altAttr}"${titleAttr} data-image-blocked="true" decoding="async" />`;
+    return `<img alt="${altAttr}" data-image-blocked="true" decoding="async" />`;
   }
-  return `<img src="${escapeAttr(src)}" alt="${altAttr}"${titleAttr} decoding="async" />`;
+  return `<img src="${escapeAttr(src)}" alt="${altAttr}" decoding="async" />`;
 };
 
 const SAFE_LINK_HREF = /^(https?:|mailto:|#)/i;
@@ -94,7 +93,7 @@ function renderThreadLink(threadRef: string, labelHtml: string): string {
   return `<button type="button" class="${THREAD_LINK_CLASS}" data-thread-id="${escapeAttr(threadRef)}">${label === "@" ? "@thread" : label}</button>`;
 }
 
-renderer.link = function ({ href, title, tokens }) {
+renderer.link = function ({ href, tokens }) {
   const label = this.parser.parseInline(tokens);
   if (href === PENDING_LINK_HREF) return `<a class="ren-pending-link">${label}</a>`;
   const threadRef = parseThreadHref(href);
@@ -104,10 +103,9 @@ renderer.link = function ({ href, title, tokens }) {
   if (!href || !SAFE_LINK_HREF.test(href.trim())) {
     return `<a>${label}</a>`;
   }
-  const titleAttr = title ? ` title="${escapeAttr(title)}"` : "";
   const isExternal = href.startsWith("http://") || href.startsWith("https://");
   const targetAttr = isExternal ? ` target="_blank" rel="noopener noreferrer"` : "";
-  return `<a href="${escapeAttr(href)}"${titleAttr}${targetAttr}>${label}</a>`;
+  return `<a href="${escapeAttr(href)}"${targetAttr}>${label}</a>`;
 };
 
 renderer.br = () => "<br>\n";
@@ -181,7 +179,7 @@ marked.use({
 
 const SANITIZE_CONFIG = {
   ADD_ATTR: ["target", "rel", "decoding"],
-  FORBID_ATTR: ["data-word"],
+  FORBID_ATTR: ["data-word", "title"],
 };
 
 const SANITIZE_BATCH_CONFIG = { ...SANITIZE_CONFIG, RETURN_DOM_FRAGMENT: true as const };

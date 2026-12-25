@@ -58,7 +58,7 @@ describe("PR watch Background rows", () => {
     const labelSpan = cards[0].querySelector<HTMLElement>("[class*='bgLabel']")!;
     vi.spyOn(labelSpan, "scrollWidth", "get").mockReturnValue(240);
     vi.spyOn(labelSpan, "clientWidth", "get").mockReturnValue(100);
-    link.dispatchEvent(new PointerEvent("pointerenter"));
+    link.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
     expect(link.getAttribute("data-tooltip")).toBe("#10 PR 10");
     expect(link.getAttribute("data-tooltip-detail")).toBe(
       "Wakes on failures\nStops quietly on merge, wakes on close",

@@ -153,15 +153,24 @@ function PickRow(props: PickRowProps) {
       aria-current={props.selected ? "true" : undefined}
       data-browsed={props.browsed ? "true" : undefined}
       class={`${rows.row} ${styles.row} ${props.selected || props.browsed ? rows.rowActive : ""}`}
-      data-tooltip={props.tooltip || props.title}
-      data-tooltip-overflow={props.tooltip ? undefined : "true"}
+      data-tooltip={props.tooltip || undefined}
       onClick={() => props.onClick()}
     >
       <span class={`${rows.rowLeft} ${styles.rowLeft}`}>
         {props.icon}
-        <span class={`${rows.rowLabel} ${styles.rowTitle}`}>{props.title}</span>
+        <span
+          class={`${rows.rowLabel} ${styles.rowTitle}`}
+          data-tooltip={props.title}
+          data-tooltip-overflow="true"
+        >
+          {props.title}
+        </span>
         <Show when={props.aside}>
-          <span class={styles.rowAside}>{props.aside}</span>
+          {(aside) => (
+            <span class={styles.rowAside} data-tooltip={aside()} data-tooltip-overflow="true">
+              {aside()}
+            </span>
+          )}
         </Show>
         <Show when={props.behind}>
           <span class={styles.rowBehind}>{props.behind}</span>

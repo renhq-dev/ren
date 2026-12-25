@@ -13,6 +13,7 @@ import SquareTerminal from "lucide-solid/icons/square-terminal";
 import {
   selectWaitingThreads,
   waitingPopupRole,
+  type RunningTurnCommand,
   type WaitingTargets,
 } from "../../lib/threads/activeWork";
 import { formatElapsedSeconds } from "../../lib/timeline/turns";
@@ -48,6 +49,15 @@ import styles from "./WaitingMenu.module.css";
 const PrWatchBackgroundRows = lazy(() => import("../rightSidebar/PrWatchBackgroundRows"));
 
 const WAITING_POPUP_FOCUS = [MENU_ITEMS, "a[href]", "button:not(:disabled)", '[tabindex="-1"]'];
+const MAX_CONCISE_COMMAND_TOOLTIP = 180;
+
+function conciseCommandTooltip(cmd: RunningTurnCommand): string | undefined {
+  const raw = cmd.rawCommand.trim();
+  if (raw && !raw.includes("\n") && raw.length <= MAX_CONCISE_COMMAND_TOOLTIP) return raw;
+  const short = cmd.command.trim();
+  if (short && !short.includes("\n") && short.length <= MAX_CONCISE_COMMAND_TOOLTIP) return short;
+  return undefined;
+}
 
 interface WaitingMenuProps {
   open: boolean;
@@ -255,25 +265,32 @@ export default function WaitingMenu(props: WaitingMenuProps) {
             )}
           </Show>
           <Keyed each={commands()} by={(c) => c.key}>
-            {(cmd) => (
-              <div
-                class={styles.commandRow}
-                role={asMenu() ? "none" : undefined}
-                data-waiting-command=""
-                data-tooltip={cmd().rawCommand.includes("\n") ? cmd().command : cmd().rawCommand}
-                data-tooltip-overflow="true"
-              >
-                <span class={styles.commandIcon} aria-hidden="true">
-                  <SquareTerminal size={14} strokeWidth={1.85} />
-                </span>
-                <span class={styles.commandLabel}>{cmd().command}</span>
-                <Show when={cmd().startedAtMs !== null}>
-                  <span class={styles.commandAge}>
-                    {formatElapsedSeconds(nowMs() - cmd().startedAtMs!)}
+            {(cmd) => {
+              const tip = () => conciseCommandTooltip(cmd());
+              return (
+                <div
+                  class={styles.commandRow}
+                  role={asMenu() ? "none" : undefined}
+                  data-waiting-command=""
+                >
+                  <span class={styles.commandIcon} aria-hidden="true">
+                    <SquareTerminal size={14} strokeWidth={1.85} />
                   </span>
-                </Show>
-              </div>
-            )}
+                  <span
+                    class={styles.commandLabel}
+                    data-tooltip={tip()}
+                    data-tooltip-overflow={tip() ? "true" : undefined}
+                  >
+                    {cmd().command}
+                  </span>
+                  <Show when={cmd().startedAtMs !== null}>
+                    <span class={styles.commandAge}>
+                      {formatElapsedSeconds(nowMs() - cmd().startedAtMs!)}
+                    </span>
+                  </Show>
+                </div>
+              );
+            }}
           </Keyed>
         </div>
       )}

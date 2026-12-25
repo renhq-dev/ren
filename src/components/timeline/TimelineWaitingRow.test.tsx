@@ -333,10 +333,17 @@ describe("Timeline waiting row", () => {
     expect(withModel.textContent).not.toContain("working");
     expect(withModel.dataset.tooltip).toBe("Explore, High");
     expect(withModel.dataset.tooltipDetail).toBeUndefined();
-    expect(withModel.dataset.tooltipOverflowText).toBe("Audit lanes");
+    const withTitle = withModel.querySelector<HTMLElement>('[data-tooltip="Audit lanes"]')!;
+    expect(withTitle.dataset.tooltipDetail).toBe("Explore, High");
+    expect(withTitle.dataset.tooltipOverflow).toBe("true");
+    const withModelLabel = withModel.querySelector<HTMLElement>(
+      '[data-tooltip="claude-haiku-4-5"]',
+    )!;
+    expect(withModelLabel.dataset.tooltipOverflow).toBe("true");
     expect(withoutModel.textContent).toContain("working");
-    expect(withoutModel.dataset.tooltip).toBe("Fallback scan");
-    expect(withoutModel.dataset.tooltipOverflow).toBe("true");
+    expect(withoutModel.dataset.tooltip).toBeUndefined();
+    const withoutTitle = withoutModel.querySelector<HTMLElement>('[data-tooltip="Fallback scan"]')!;
+    expect(withoutTitle.dataset.tooltipOverflow).toBe("true");
   });
 
   it("closes the waiting menu when its trigger is pressed again", async () => {

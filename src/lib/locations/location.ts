@@ -462,16 +462,6 @@ export function buildWorktreeList(
   };
 }
 
-export function describeMainCheckout(choice: MainCheckoutChoice): string {
-  const behind = formatAheadBehind({ behind: choice.behindCount });
-  return [
-    behind && [choice.aside, behind].filter(Boolean).join(", "),
-    choice.isDirty && "Uncommitted changes",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
 function locationPath(location: NewThreadLocation | null, catalog: NewThreadCatalog): string {
   if (location?.kind === "workspace") {
     return normalizeFsPath(

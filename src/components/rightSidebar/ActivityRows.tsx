@@ -150,9 +150,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       role={props.role}
       class={`${styles.navRow} ${inkClass(harnessSubagentKind(props.subagent.status))}`}
       data-subagent-row="true"
-      data-tooltip={subtitle() || props.subagent.title}
-      data-tooltip-overflow-text={subtitle() ? props.subagent.title : undefined}
-      data-tooltip-overflow={subtitle() ? undefined : "true"}
+      data-tooltip={subtitle() || undefined}
       onClick={(e) => {
         if (isKeyboardActivation(e)) open()(subagentId(), e.currentTarget, true);
         else open()(subagentId(), e.currentTarget);
@@ -160,10 +158,23 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
     >
       <span class={rows.rowLeft}>
         <SubagentStatusIcon status={props.subagent.status} />
-        <span class={`${rows.rowLabel} ${styles.navLabel}`}>{props.subagent.title}</span>
+        <span
+          class={`${rows.rowLabel} ${styles.navLabel}`}
+          data-tooltip={props.subagent.title}
+          data-tooltip-detail={subtitle() || undefined}
+          data-tooltip-overflow="true"
+        >
+          {props.subagent.title}
+        </span>
       </span>
       <span class={rows.rowMeta}>
-        <Show when={metaLabel()}>{(label) => <span class={rows.rowMetaText}>{label()}</span>}</Show>
+        <Show when={metaLabel()}>
+          {(label) => (
+            <span class={rows.rowMetaText} data-tooltip={label()} data-tooltip-overflow="true">
+              {label()}
+            </span>
+          )}
+        </Show>
         <Show when={props.age}>
           {(age) => (
             <span class={rows.rowMetaText} data-waiting-age="">
@@ -232,6 +243,7 @@ export function BackgroundRows(props: BackgroundRowsProps) {
 }
 
 const BG_ICONS = { heartbeat: Activity, terminal: Terminal, wait: Clock };
+const MAX_CONCISE_COMMAND_TOOLTIP = 180;
 
 interface BackgroundRowProps {
   item: Accessor<RenAgentBackgroundWorkItem>;
@@ -245,6 +257,7 @@ function BackgroundRow(props: BackgroundRowProps) {
   const it = () => props.item();
   const confirm = createMemo(() => props.confirm);
   const label = () => formatBgWorkLabel(it());
+  const detail = () => formatBgWorkDetail(it());
   const stopping = () => props.activity.stoppingIds()[it().id] ?? false;
   const armed = () => props.confirm.isArmed(stopConfirmKey(it()));
   const confirming = () => armed() || stopping();
@@ -254,22 +267,23 @@ function BackgroundRow(props: BackgroundRowProps) {
   const commandTooltip = () => {
     if (confirming()) return undefined;
     const raw = it().command?.trim() ?? "";
-    if (raw && !raw.includes("\n")) return raw;
-    const text = label();
-    return text && !text.includes("\n") ? text : undefined;
+    if (!raw || raw.includes("\n") || raw.length > MAX_CONCISE_COMMAND_TOOLTIP) return undefined;
+    return raw;
   };
+  const commandInDetail = () => Boolean(commandTooltip() && detail());
   return (
-    <div
-      class={styles.bgCard}
-      role={props.role ? "none" : undefined}
-      data-tooltip={commandTooltip()}
-      data-tooltip-overflow="true"
-    >
+    <div class={styles.bgCard} role={props.role ? "none" : undefined}>
       <span class={styles.bgIcon} aria-hidden="true">
         <Dynamic component={BG_ICONS[backgroundWorkIconKind(it())]} size={14} strokeWidth={1.85} />
       </span>
       <div class={styles.bgTop}>
-        <span class={styles.bgLabel}>{label()}</span>
+        <span
+          class={styles.bgLabel}
+          data-tooltip={!commandInDetail() ? commandTooltip() : undefined}
+          data-tooltip-overflow={!commandInDetail() && commandTooltip() ? "true" : undefined}
+        >
+          {label()}
+        </span>
         <Show when={it().canStop}>
           <StopButton
             class={`${styles.bgStop} ${confirming() ? styles.bgStopArmed : ""}`}
@@ -285,7 +299,13 @@ function BackgroundRow(props: BackgroundRowProps) {
         </Show>
       </div>
       <div class={styles.bgMeta}>
-        <span class={styles.bgDetail}>{formatBgWorkDetail(it())}</span>
+        <span
+          class={styles.bgDetail}
+          data-tooltip={commandInDetail() ? commandTooltip() : undefined}
+          data-tooltip-overflow={commandInDetail() ? "true" : undefined}
+        >
+          {detail()}
+        </span>
         <span
           class={styles.bgAge}
           data-tooltip={startedAt() ? "Started" : undefined}

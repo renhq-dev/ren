@@ -5,7 +5,6 @@ import {
   buildWorktreeList,
   compactPathTail,
   describeLocationRows,
-  describeMainCheckout,
   describeProjectPill,
   describeWorktreePill,
   isChoiceSelected,
@@ -199,7 +198,6 @@ describe("location lists, pills, and Details rows", () => {
       behindOfOrigin: 5,
     });
     expect(stale).toMatchObject({ aside: "main", behindCount: 5, isDirty: true });
-    expect(describeMainCheckout(stale)).toBe("main, 5 behind\nUncommitted changes");
     const fresh = mainFor({
       currentBranch: "main",
       isDirty: false,
@@ -208,7 +206,6 @@ describe("location lists, pills, and Details rows", () => {
       behindOfOrigin: 0,
     });
     expect(fresh).toMatchObject({ aside: "main", behindCount: 0, isDirty: false });
-    expect(describeMainCheckout(fresh)).toBe("");
   });
 
   it("builds project/worktree lists, searches them, resolves pills, and checks selection", () => {

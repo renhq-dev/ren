@@ -1,5 +1,6 @@
-import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, Show } from "solid-js";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
+import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { Keyed } from "../../lib/keyed";
 import {
   formatHarnessLabel,
@@ -59,6 +60,14 @@ export interface ModelPickerProps {
 
 export function ModelPicker(props: ModelPickerProps) {
   const [pickerView, setPickerView] = createSignal<"profiles" | "models">("profiles");
+  const [triggerHidden, setTriggerHidden] = createSignal({
+    harness: false,
+    label: false,
+    account: false,
+  });
+  let harnessTagEl: HTMLSpanElement | undefined;
+  let labelEl: HTMLSpanElement | undefined;
+  let accountTagEl: HTMLSpanElement | undefined;
   const viewUid = createUniqueId();
   const viewTabId = (id: "profiles" | "models") => `${viewUid}-tab-${id}`;
   const viewPanelId = `${viewUid}-panel`;
@@ -181,24 +190,52 @@ export function ModelPicker(props: ModelPickerProps) {
   const settingsOnly = () =>
     Boolean(props.currentHarness) && activeHarnessId() === props.currentHarness;
 
-  const triggerDetail = () => {
-    if (props.applying) return undefined;
+  const fullTriggerTooltip = () =>
+    activeModelId() ? activeLabel() : harnessLabel() || activeLabel();
+
+  const isPartHiddenOrClipped = (el: HTMLElement | undefined) =>
+    Boolean(el && (getComputedStyle(el).display === "none" || isElementOverflowing(el)));
+
+  const syncTriggerVisibility = () => {
+    const next = {
+      harness: showHarnessPrefix() && isPartHiddenOrClipped(harnessTagEl),
+      label: isPartHiddenOrClipped(labelEl),
+      account: Boolean(activeAccountTag()) && isPartHiddenOrClipped(accountTagEl),
+    };
+    setTriggerHidden((prev) =>
+      prev.harness === next.harness && prev.label === next.label && prev.account === next.account
+        ? prev
+        : next,
+    );
+  };
+
+  const pendingStatus = () => {
+    if (props.applying || !props.pending) return "";
     const harness = activeModelId() ? harnessLabel() : "";
-    if (!props.pending) return harness || undefined;
     if (settingsOnly()) return "Applying updated settings on next message";
     return harness ? `Switching to ${harness} on next message` : "Switching on next message";
   };
 
-  const fullTriggerTooltip = () =>
-    activeModelId() ? activeLabel() : harnessLabel() || activeLabel();
+  const hiddenHarnessOrAccount = () => {
+    if (props.applying || !activeModelId()) return "";
+    const hidden = triggerHidden();
+    const harnessVisible = showHarnessPrefix() && !hidden.harness;
+    const accountVisible = Boolean(activeAccountTag()) && !hidden.account;
+    if (!harnessVisible && !accountVisible) return harnessLabel();
+    if (!harnessVisible && accountVisible) return parentHarnessLabel();
+    if (harnessVisible && !accountVisible && activeAccountTag()) return activeAccountTag()!;
+    return "";
+  };
 
-  const hiddenTriggerInfo = () => {
+  const triggerTooltip = () => {
     if (props.applying) return undefined;
-    if (props.pending) return triggerDetail();
-    if (activeModelId() && !showHarnessPrefix()) {
-      return (activeAccountTag() ? parentHarnessLabel() : harnessLabel()) || undefined;
-    }
-    return undefined;
+    if (triggerHidden().label) return fullTriggerTooltip();
+    return pendingStatus() || hiddenHarnessOrAccount() || undefined;
+  };
+
+  const triggerTooltipDetail = () => {
+    if (props.applying || !triggerHidden().label) return undefined;
+    return pendingStatus() || hiddenHarnessOrAccount() || undefined;
   };
 
   const triggerTitle = () => {
@@ -222,12 +259,17 @@ export function ModelPicker(props: ModelPickerProps) {
         if (open) setPickerView(hasProfiles() ? "profiles" : "models");
         props.onOpenChange(open);
       }}
+      triggerRef={(el) => {
+        el.addEventListener("pointerover", syncTriggerVisibility);
+        el.addEventListener("focusin", syncTriggerVisibility);
+        onCleanup(() => {
+          el.removeEventListener("pointerover", syncTriggerVisibility);
+          el.removeEventListener("focusin", syncTriggerVisibility);
+        });
+      }}
       label={triggerTitle()}
-      tooltip={hiddenTriggerInfo() ?? fullTriggerTooltip()}
-      data-tooltip-detail={hiddenTriggerInfo() ? undefined : triggerDetail()}
-      data-tooltip-overflow={hiddenTriggerInfo() ? undefined : "true"}
-      data-tooltip-overflow-text={hiddenTriggerInfo() ? fullTriggerTooltip() : undefined}
-      data-tooltip-overflow-detail={hiddenTriggerInfo() ? triggerDetail() : undefined}
+      tooltip={triggerTooltip()}
+      data-tooltip-detail={triggerTooltipDetail()}
       applying={props.applying}
       applyingLabel={applyingTitle()}
       applyingTooltip={applyingTitle()}
@@ -245,15 +287,41 @@ export function ModelPicker(props: ModelPickerProps) {
       trigger={
         <>
           <Show when={showHarnessPrefix()}>
-            <span class={styles.triggerHarnessTag} translate="no" data-tooltip-collapsible="">
+            <span
+              ref={(el) => {
+                harnessTagEl = el;
+                onCleanup(() => {
+                  if (harnessTagEl === el) harnessTagEl = undefined;
+                });
+              }}
+              class={styles.triggerHarnessTag}
+              translate="no"
+            >
               {activeAccountTag() ? parentHarnessLabel() : harnessLabel()}
             </span>
           </Show>
-          <span class={styles.triggerLabel} translate="no" data-tooltip-collapsible="">
+          <span
+            ref={(el) => {
+              labelEl = el;
+              onCleanup(() => {
+                if (labelEl === el) labelEl = undefined;
+              });
+            }}
+            class={styles.triggerLabel}
+            translate="no"
+          >
             {activeLabel()}
           </span>
           <Show when={activeAccountTag()}>
-            <span class={styles.triggerAccountTag} data-tooltip-collapsible="">
+            <span
+              ref={(el) => {
+                accountTagEl = el;
+                onCleanup(() => {
+                  if (accountTagEl === el) accountTagEl = undefined;
+                });
+              }}
+              class={styles.triggerAccountTag}
+            >
               <AccountTag label={activeAccountTag()} />
             </span>
           </Show>

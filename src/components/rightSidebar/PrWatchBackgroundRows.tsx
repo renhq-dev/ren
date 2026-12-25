@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Show, useContext } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show, useContext } from "solid-js";
 import ExternalLink from "lucide-solid/icons/external-link";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
@@ -49,6 +49,14 @@ export function PrWatchRowCard(props: {
   return (
     <div class={`${styles.bgCard} ${styles.bgPrCard}`} data-pr-watch-row={props.row.key}>
       <a
+        ref={(el) => {
+          el.addEventListener("pointerover", checkOverflow);
+          el.addEventListener("focusin", checkOverflow);
+          onCleanup(() => {
+            el.removeEventListener("pointerover", checkOverflow);
+            el.removeEventListener("focusin", checkOverflow);
+          });
+        }}
         class={styles.bgPrLink}
         href={props.row.url}
         target="_blank"
@@ -56,8 +64,6 @@ export function PrWatchRowCard(props: {
         aria-label={`Open ${label()} on GitHub`}
         data-tooltip={tooltip()}
         data-tooltip-detail={tooltipDetail()}
-        onPointerEnter={checkOverflow}
-        onFocus={checkOverflow}
       />
       <span class={styles.bgIcon} aria-hidden="true">
         <PrGlyphIcon glyph={props.row.glyph} />

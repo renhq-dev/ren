@@ -108,7 +108,7 @@ describe("ModelPicker contract", () => {
     expect(onSelectModel).toHaveBeenCalledWith("claude-work", "sonnet");
   });
 
-  it("shows only hidden harness or pending status at rest and promotes full model on overflow", () => {
+  it("shows only hidden harness or pending status at rest and reveals only collapsed or clipped parts", () => {
     const [state, setState] = createSignal({ harness: "claude", pending: false, applying: false });
     mount({
       open: false,
@@ -123,35 +123,30 @@ describe("ModelPicker contract", () => {
       },
     });
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
-    const attrs = () => [
+    const lines = () => [
       trigger.getAttribute("data-tooltip"),
       trigger.getAttribute("data-tooltip-detail"),
-      trigger.getAttribute("data-tooltip-overflow"),
-      trigger.getAttribute("data-tooltip-overflow-text"),
-      trigger.getAttribute("data-tooltip-overflow-detail"),
     ];
-    expect(attrs()).toEqual(["Claude", null, null, "Opus", "Claude"]);
+    expect(lines()).toEqual(["Claude", null]);
     setState({ harness: "claude", pending: true, applying: false });
-    expect(attrs()).toEqual([
-      "Applying updated settings on next message",
-      null,
-      null,
-      "Opus",
-      "Applying updated settings on next message",
-    ]);
+    expect(lines()).toEqual(["Applying updated settings on next message", null]);
     setState({ harness: "codex", pending: true, applying: false });
-    expect(attrs()).toEqual([
-      "Switching to Codex on next message",
-      null,
-      null,
-      "Opus",
-      "Switching to Codex on next message",
-    ]);
+    expect(lines()).toEqual(["Switching to Codex on next message", null]);
     setState({ harness: "codex", pending: true, applying: true });
-    expect(attrs()).toEqual(["Opus", null, "true", null, null]);
+    expect(lines()).toEqual([null, null]);
 
     setState({ harness: "codex", pending: false, applying: false });
-    expect(attrs()).toEqual(["Opus", "Codex", "true", null, null]);
+    expect(lines()).toEqual([null, null]);
+
+    const harnessTag = trigger.querySelector<HTMLElement>("[class*='triggerHarnessTag']")!;
+    const modelLabel = trigger.querySelector<HTMLElement>("[class*='triggerLabel']")!;
+    harnessTag.style.display = "none";
+    trigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    expect(lines()).toEqual(["Codex", null]);
+
+    modelLabel.style.display = "none";
+    trigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    expect(lines()).toEqual(["Opus", "Codex"]);
   });
 
   it("delays aria-busy spinner, and omits Default when base harness is disabled", () => {

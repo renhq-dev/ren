@@ -305,7 +305,7 @@ describe("file links & thread links", () => {
     expect(image).toContain('data-remote-image-path="/home/dev/shot.png"');
   });
 
-  it("renders thread links, escapes IDs, avoids double @, and skips code/SHAs/external links", () => {
+  it("renders thread links, escapes IDs, avoids double @, and skips code/SHAs/external links", async () => {
     const id = "4f8e2b1c-1111-4000-8000-000000000001";
     const button = (ref: string, label: string) =>
       `<button type="button" class="ren-thread-link" data-thread-id="${ref}">@${label}</button>`;
@@ -322,6 +322,20 @@ describe("file links & thread links", () => {
       expect(renderMarkdown(plain)).not.toContain("ren-thread-link");
     }
     expect(renderMarkdown('[@x](thread://a"b)')).not.toContain('data-thread-id="a"b"');
+    const { JSDOM } = await import("jsdom");
+    const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>");
+    vi.stubGlobal("window", dom.window);
+    try {
+      clearMarkdownCache();
+      const noTitles = renderMarkdownBlocks(
+        '[Docs](https://example.com "caption") ![Alt](https://example.com/a.png "img") <a href="https://example.com" title="raw">x</a>',
+      ).join("\n");
+      expect(noTitles).not.toContain("title=");
+    } finally {
+      clearMarkdownCache();
+      vi.unstubAllGlobals();
+      dom.window.close();
+    }
   });
 });
 

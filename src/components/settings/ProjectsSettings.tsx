@@ -792,8 +792,6 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                         type="button"
                         class={list.row}
                         data-project-row={row().projectId}
-                        data-tooltip={row().path}
-                        data-tooltip-overflow="true"
                         onClick={() => {
                           saveListScroll();
                           const ids = rows().map((entry) => entry.projectId);
@@ -807,9 +805,16 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                           class={list.icon}
                         />
                         <span class={list.body}>
-                          <span class={list.title}>{row().name}</span>
+                          <span
+                            class={list.title}
+                            data-tooltip={row().name}
+                            data-tooltip-overflow="true"
+                          >
+                            {row().name}
+                          </span>
                           <MiddleTruncate
                             text={row().path}
+                            tooltip
                             class={`${list.subtitle} ${styles.rowPath}`}
                           />
                         </span>

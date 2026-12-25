@@ -69,8 +69,6 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
     <BaseButton
       role="menuitem"
       class={rows.row}
-      data-tooltip={location().label}
-      data-tooltip-overflow="true"
       disabled={props.disabled}
       onClick={() => props.onPick(location())}
     >
@@ -78,9 +76,15 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
         <span class={styles.kind} role="img" aria-label={LOCATION_KIND_LABELS[location().kind]}>
           <LocationKindIcon kind={location().kind} class={rows.rowIcon} />
         </span>
-        <span class={rows.rowLabel}>{location().label}</span>
+        <span class={rows.rowLabel} data-tooltip={location().label} data-tooltip-overflow="true">
+          {location().label}
+        </span>
         <Show when={location().detail}>
-          {(detail) => <span class={styles.detail}>{detail()}</span>}
+          {(detail) => (
+            <span class={styles.detail} data-tooltip={detail()} data-tooltip-overflow="true">
+              {detail()}
+            </span>
+          )}
         </Show>
       </span>
     </BaseButton>
