@@ -674,7 +674,7 @@ function findEnclosingRoleAncestor(
 ): { element: AstNode; role: string } | null {
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const anc = ancestors[i];
-    if (!anc || anc.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
+    if (anc?.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
     if (anc.openingElement === selfOpening) continue;
     const tag = jsxTagName(anc.openingElement);
     if (tag && CONTROL_FLOW_TAGS.has(tag)) continue;
