@@ -1,10 +1,14 @@
+import { contentHostId } from "../daemon/hostRef";
 import { fileBaseName } from "../links";
 import type { FilePreviewTarget } from "./filePreview";
 import { stripImageRetryParam } from "./imageLoad";
 
 export type ImageFileTarget = Pick<FilePreviewTarget, "path" | "hostId" | "local">;
 
+type LightboxMediaKind = "image" | "video";
+
 export interface LightboxImage {
+  kind?: LightboxMediaKind;
   src: string;
   alt?: string;
   sourceEl?: HTMLImageElement | null;
@@ -16,6 +20,10 @@ export interface LightboxGallery {
   index: number;
 }
 
+export function isLightboxVideo(item: Pick<LightboxImage, "kind"> | null | undefined): boolean {
+  return item?.kind === "video";
+}
+
 export function imageFileGallery(file: ImageFileTarget): LightboxGallery {
   return { items: [{ src: "", alt: fileBaseName(file.path), file }], index: 0 };
 }
@@ -23,6 +31,8 @@ export function imageFileGallery(file: ImageFileTarget): LightboxGallery {
 const GALLERY_SCOPE = "[data-lightbox-gallery], [data-timeline-key]";
 const GALLERY_IMG =
   'img[src][data-zoomable="true"], [data-selectable="true"] img[src]:not([data-image-state]), img[src][data-lightbox-thumb="true"]';
+const GALLERY_VIDEO = '[data-lightbox-video-src]:not([data-lightbox-video-src=""])';
+const GALLERY_MEDIA = `${GALLERY_IMG}, ${GALLERY_VIDEO}`;
 
 export function isZoomableImage(img: HTMLImageElement | null | undefined): img is HTMLImageElement {
   if (!img?.src) return false;
@@ -30,9 +40,26 @@ export function isZoomableImage(img: HTMLImageElement | null | undefined): img i
   return img.dataset.imageState === undefined && Boolean(img.closest("[data-selectable='true']"));
 }
 
+function isAllowedVideoSource(el: HTMLElement): boolean {
+  const src = el.dataset?.lightboxVideoSrc?.trim();
+  if (!src) return false;
+  const host = contentHostId(el);
+  if (host && src.startsWith("/local-video")) return false;
+  return true;
+}
+
+function isZoomableVideo(el: Element | null | undefined): el is HTMLElement {
+  return Boolean(el && isAllowedVideoSource(el as HTMLElement));
+}
+
 export function imageZoomLabel(alt?: string | null): string {
   const label = alt?.trim();
   return label ? `View ${label}` : "View image";
+}
+
+export function videoPlayLabel(label?: string | null): string {
+  const name = label?.trim();
+  return name ? `Play ${name}` : "Play video";
 }
 
 export function resolveZoomableImage(target: Element | null): HTMLImageElement | null {
@@ -45,21 +72,49 @@ export function resolveZoomableImage(target: Element | null): HTMLImageElement |
   return isZoomableImage(img) ? img : null;
 }
 
-function galleryItem(img: HTMLImageElement): LightboxImage {
+export function resolveZoomableMedia(target: Element | null): HTMLElement | null {
+  if (!target) return null;
+  const img = resolveZoomableImage(target);
+  if (img) return img;
+  const video = target.closest<HTMLElement>(GALLERY_VIDEO);
+  return isZoomableVideo(video) ? video : null;
+}
+
+function isHtmlImage(node: HTMLElement): node is HTMLImageElement {
+  return node.tagName === "IMG" || (!node.dataset?.lightboxVideoSrc && "src" in node);
+}
+
+function galleryItem(node: HTMLElement): LightboxImage {
+  if (isHtmlImage(node)) {
+    return {
+      kind: "image",
+      src: stripImageRetryParam(node.src),
+      alt: node.alt || undefined,
+      sourceEl: node,
+    };
+  }
+  const src = node.dataset?.lightboxVideoSrc?.trim() ?? "";
+  const alt = node.dataset?.lightboxVideoLabel?.trim() || undefined;
+  const rawPath = node.dataset?.lightboxVideoPath?.trim();
+  const host = contentHostId(node);
+  const file: ImageFileTarget | undefined =
+    rawPath && !host ? { path: rawPath, hostId: null, local: true } : undefined;
   return {
-    src: stripImageRetryParam(img.src),
-    alt: img.alt || undefined,
-    sourceEl: img,
+    kind: "video",
+    src,
+    alt,
+    ...(file ? { file } : {}),
   };
 }
 
-export function collectLightboxGallery(clicked: HTMLImageElement): LightboxGallery {
+export function collectLightboxGallery(clicked: HTMLElement): LightboxGallery {
   const fallback = galleryItem(clicked);
   const scope = clicked.closest(GALLERY_SCOPE);
   if (!scope) return { items: [fallback], index: 0 };
-  const nodes = Array.from(scope.querySelectorAll<HTMLImageElement>(GALLERY_IMG)).filter(
-    (img) => Boolean(img.src) && img.closest(GALLERY_SCOPE) === scope,
-  );
+  const nodes = Array.from(scope.querySelectorAll<HTMLElement>(GALLERY_MEDIA)).filter((node) => {
+    if (node.closest(GALLERY_SCOPE) !== scope) return false;
+    return isHtmlImage(node) ? Boolean(node.src) : isAllowedVideoSource(node);
+  });
   const index = nodes.indexOf(clicked);
   if (index < 0) return { items: [fallback], index: 0 };
   return {

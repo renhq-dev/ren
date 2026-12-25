@@ -12,7 +12,7 @@ import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
 import { collectLightboxGallery, isZoomableImage } from "../../lib/media/lightboxGallery";
 import { createContentClicks } from "../../lib/interaction/contentClicks";
 import { resolveContextTarget } from "../../lib/interaction/contextMenu";
-import { StandaloneImage, UserImage } from "./TimelineMedia";
+import { StandaloneImage, StandaloneVideo, UserImage } from "./TimelineMedia";
 import { Markdown } from "../ui/Markdown";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 
@@ -735,5 +735,32 @@ describe("Markdown inline images", () => {
     const bar = host.querySelector<HTMLElement>('[data-image-error-layout="bar"]')!;
     expect(bar).not.toBeNull();
     expect(bar.querySelector<HTMLButtonElement>("button")?.textContent).toBe("Retry");
+  });
+
+  it("sets proportional --media-ratio on portrait StandaloneImage and StandaloneVideo frames for the shared height cap", () => {
+    dispose = render(
+      () => (
+        <>
+          <StandaloneImage src="/local-image?path=%2Ftmp%2Fportrait.png" alt="Portrait capture" />
+          <StandaloneVideo src="https://example.com/portrait.mp4" caption="Portrait recording" />
+        </>
+      ),
+      host,
+    );
+
+    const img = host.querySelector<HTMLImageElement>('img[alt="Portrait capture"]')!;
+    const imgFrame = host.querySelector<HTMLElement>("[data-image-state]")!;
+    setImageDims(img, 900, 1600);
+    img.dispatchEvent(new Event("load"));
+    expect(Number(imgFrame.style.getPropertyValue("--media-ratio"))).toBeCloseTo(900 / 1600, 4);
+    expect(Number(img.style.getPropertyValue("--media-ratio"))).toBeCloseTo(900 / 1600, 4);
+
+    const video = host.querySelector<HTMLVideoElement>("video")!;
+    const videoFrame = video.parentElement!;
+    Object.defineProperty(video, "videoWidth", { value: 900, configurable: true });
+    Object.defineProperty(video, "videoHeight", { value: 1600, configurable: true });
+    video.dispatchEvent(new Event("loadedmetadata"));
+    expect(videoFrame.style.aspectRatio).toBe("900 / 1600");
+    expect(Number(videoFrame.style.getPropertyValue("--media-ratio"))).toBeCloseTo(900 / 1600, 4);
   });
 });

@@ -707,3 +707,118 @@ describe("ImageLightbox gestures", () => {
     }
   });
 });
+
+describe("ImageLightbox unified video and mixed galleries", () => {
+  it("navigates across mixed image and video slides, pauses on switch or close, saves video, and keeps native video interactions intact", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(new Uint8Array([0, 0, 0, 24]), { headers: { "content-type": "video/mp4" } }),
+    );
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    vi.stubGlobal("fetch", fetchMock);
+    URL.createObjectURL = vi.fn(() => "blob:save-video");
+    URL.revokeObjectURL = vi.fn();
+
+    const readFile = vi.fn();
+    const items: LightboxImage[] = [
+      { kind: "image", src: "https://example.test/one.png", alt: "Shot one" },
+      {
+        kind: "video",
+        src: "/local-video?path=%2FUsers%2Fme%2Fclip.mp4",
+        alt: "clip.mp4",
+        file: { path: "/Users/me/clip.mp4", hostId: null, local: true },
+      },
+    ];
+    let currentIndex: number | null = 0;
+    const [index, setIndex] = createSignal<number | null>(0);
+    const updateIndex = (next: number | null) => {
+      currentIndex = next;
+      setIndex(next);
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+
+    try {
+      dispose = render(
+        () => (
+          <ImageLightboxView
+            image={index() === null ? null : items[index()!]}
+            items={items}
+            index={index() ?? 0}
+            readFile={readFile as never}
+            onIndexChange={updateIndex}
+            onClose={() => updateIndex(null)}
+          />
+        ),
+        host,
+      );
+
+      const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(dialog().getAttribute("aria-label")).toBe("Shot one");
+      expect(dialog().querySelector("[data-lightbox-counter]")?.textContent).toBe("1 / 2");
+      expect(dialog().querySelector('button[aria-label="Save image"]')).not.toBeNull();
+      const nextBtn = dialog().querySelector<HTMLButtonElement>('button[aria-label="Next item"]')!;
+      expect(nextBtn).not.toBeNull();
+
+      nextBtn.click();
+      expect(currentIndex).toBe(1);
+      expect(dialog().getAttribute("aria-label")).toBe("clip.mp4");
+      expect(dialog().querySelector("[data-lightbox-counter]")?.textContent).toBe("2 / 2");
+      expect(readFile).not.toHaveBeenCalled();
+
+      const video = dialog().querySelector<HTMLVideoElement>("video[data-active-slide]")!;
+      expect(video).not.toBeNull();
+      expect(video.getAttribute("src")).toBe("/local-video?path=%2FUsers%2Fme%2Fclip.mp4");
+      expect(video.controls).toBe(true);
+      const pauseSpy = vi.spyOn(video, "pause").mockImplementation(() => {});
+
+      const saveVideoBtn = dialog().querySelector<HTMLButtonElement>(
+        'button[aria-label="Save video"]',
+      )!;
+      expect(saveVideoBtn).not.toBeNull();
+      saveVideoBtn.click();
+      await vi.waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith("/local-video?path=%2FUsers%2Fme%2Fclip.mp4"),
+      );
+
+      video.dispatchEvent(
+        pointerEvent("pointerdown", { pointerId: 1, clientX: 200, clientY: 200 }),
+      );
+      video.dispatchEvent(pointerEvent("pointerup", { pointerId: 1, clientX: 200, clientY: 200 }));
+      expect(currentIndex).toBe(1);
+
+      video.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
+      );
+      expect(currentIndex).toBe(1);
+
+      video.dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }),
+      );
+      expect(currentIndex).toBe(1);
+
+      dialog().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
+      );
+      expect(currentIndex).toBe(0);
+      expect(pauseSpy).toHaveBeenCalled();
+
+      dialog().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+      );
+      expect(currentIndex).toBe(1);
+      const reopenedVideo = dialog().querySelector<HTMLVideoElement>("video[data-active-slide]")!;
+      const closePauseSpy = vi.spyOn(reopenedVideo, "pause").mockImplementation(() => {});
+
+      dialog().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+      expect(currentIndex).toBeNull();
+      expect(closePauseSpy).toHaveBeenCalled();
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
+  });
+});

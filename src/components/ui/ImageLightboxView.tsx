@@ -16,7 +16,11 @@ import { createImageFile, type ImageFileFailure } from "../../lib/media/imageFil
 import { withLightboxImageParam } from "../../lib/media/imageLoad";
 import { previewHostAttr } from "../../lib/media/filePreview";
 import { createLightboxController } from "../../lib/media/lightboxController";
-import type { ImageFileTarget, LightboxImage } from "../../lib/media/lightboxGallery";
+import {
+  isLightboxVideo,
+  type ImageFileTarget,
+  type LightboxImage,
+} from "../../lib/media/lightboxGallery";
 import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
 import { isZoomed } from "../../lib/media/zoom";
 import { Button } from "./Button";
@@ -59,9 +63,11 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
     onSlideReset: () => resetSave.current?.(),
   });
 
-  const activeFile = () => ctrl.activeItem()?.file ?? null;
   const mountedFiles = createMemo(() =>
-    ctrl.visibleSlides().flatMap((index) => ctrl.activeItems()[index]?.file ?? []),
+    ctrl.visibleSlides().flatMap((index) => {
+      const item = ctrl.activeItems()[index];
+      return item && !isLightboxVideo(item) && item.file ? [item.file] : [];
+    }),
   );
   const slideFiles = createMemo(
     mapArray(mountedFiles, (target) => ({
@@ -70,7 +76,9 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
     })),
   );
   const imageFileOf = (item: LightboxImage | null) =>
-    slideFiles().find((slide) => slide.target === item?.file)?.image ?? null;
+    item && !isLightboxVideo(item)
+      ? (slideFiles().find((slide) => slide.target === item.file)?.image ?? null)
+      : null;
   const activeImageFile = createMemo(() => imageFileOf(ctrl.activeItem()));
   const [lightboxFallbackSrcs, setLightboxFallbackSrcs] = createSignal<ReadonlySet<string>>(
     new Set(),
@@ -82,6 +90,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   });
   const srcOf = (item: LightboxImage | null) => {
     if (!item) return undefined;
+    if (isLightboxVideo(item)) return item.src || undefined;
     if (item.file) return imageFileOf(item)?.url() || undefined;
     const src = lightboxFallbackSrcs().has(item.src) ? item.src : withLightboxImageParam(item.src);
     return src || undefined;
@@ -94,9 +103,18 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   };
 
   const save = createSaveMediaAction(
-    () => (activeFile() ? activeImageFile()?.blob() : srcOf(ctrl.activeItem())),
-    "image",
-    () => (activeFile() ? ctrl.activeItem()?.alt : undefined),
+    () => {
+      const item = ctrl.activeItem();
+      if (!item) return undefined;
+      if (isLightboxVideo(item)) return item.src || undefined;
+      return item.file ? activeImageFile()?.blob() : srcOf(item);
+    },
+    () => (isLightboxVideo(ctrl.activeItem()) ? "video" : "image"),
+    () => {
+      const item = ctrl.activeItem();
+      if (!item) return undefined;
+      return item.file || isLightboxVideo(item) ? item.alt : undefined;
+    },
   );
   resetSave.current = () => {
     save.reset();
@@ -112,10 +130,25 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   });
 
   const hasGallery = createMemo(() => ctrl.activeItems().length > 1);
+  const hasMixedGallery = createMemo(() => ctrl.activeItems().some(isLightboxVideo));
   const canPrev = createMemo(() => ctrl.activeIndex() > 0);
   const canNext = createMemo(() => ctrl.activeIndex() < ctrl.activeItems().length - 1);
   const position = createMemo(() =>
     hasGallery() ? `${ctrl.activeIndex() + 1} / ${ctrl.activeItems().length}` : null,
+  );
+  const hasMediaInfo = createMemo(() => {
+    const item = ctrl.activeItem();
+    return Boolean(item?.file || (isLightboxVideo(item) && item?.alt));
+  });
+  const dialogLabel = createMemo(() => {
+    const item = ctrl.activeItem();
+    return item?.alt || (isLightboxVideo(item) ? "Video preview" : "Image preview");
+  });
+  const saveLabel = createMemo(() => (ctrl.isActiveVideo() ? "Save video" : "Save image"));
+  const prevLabel = createMemo(() => (hasMixedGallery() ? "Previous item" : "Previous image"));
+  const nextLabel = createMemo(() => (hasMixedGallery() ? "Next item" : "Next image"));
+  const saveDisabled = createMemo(
+    () => save.busy() || ctrl.awaitingFile() || (ctrl.isActiveVideo() && !ctrl.activeItem()?.src),
   );
 
   return (
@@ -136,11 +169,11 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
             tabIndex={-1}
             role="dialog"
             aria-modal="true"
-            aria-label={img().alt || "Image preview"}
+            aria-label={dialogLabel()}
             onKeyDown={ctrl.onKeyDown}
           >
             <div ref={ctrl.setBackdropEl} class={styles.backdrop} />
-            <Show when={!img().file && position()}>
+            <Show when={!hasMediaInfo() && position()}>
               <div
                 ref={glassSheen}
                 class={styles.counter}
@@ -177,32 +210,26 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
             />
             <div
               ref={ctrl.setActionsEl}
-              class={`${styles.actions} ${img().file ? styles.fileBar : ""}`}
+              class={`${styles.actions} ${hasMediaInfo() ? styles.fileBar : ""}`}
             >
-              <Show when={img().file}>
-                {(file) => (
-                  <div ref={glassSheen} class={styles.fileInfo}>
-                    <div class={styles.fileTitle}>
-                      <span
-                        class={styles.fileName}
-                        data-tooltip={img().alt}
-                        data-tooltip-overflow="true"
-                      >
-                        {img().alt}
+              <Show when={hasMediaInfo()}>
+                <div ref={glassSheen} class={styles.fileInfo}>
+                  <div class={styles.fileTitle}>
+                    <span
+                      class={styles.fileName}
+                      data-tooltip={img().alt}
+                      data-tooltip-overflow="true"
+                    >
+                      {img().alt}
+                    </span>
+                    <Show when={position()}>
+                      <span class={styles.filePosition} data-lightbox-counter="" aria-live="polite">
+                        {position()}
                       </span>
-                      <Show when={position()}>
-                        <span
-                          class={styles.filePosition}
-                          data-lightbox-counter=""
-                          aria-live="polite"
-                        >
-                          {position()}
-                        </span>
-                      </Show>
-                    </div>
-                    <CopyPathButton path={file().path} />
+                    </Show>
                   </div>
-                )}
+                  <Show when={img().file}>{(file) => <CopyPathButton path={file().path} />}</Show>
+                </div>
               </Show>
               <Show when={save.failed()}>
                 <span ref={glassSheen} class={styles.saveError} role="status">
@@ -232,12 +259,12 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                 ref={glassSheen}
                 class={`${styles.actionBtn} ${styles.saveBtn}`}
                 style={{ "--button-lg": "40px" }}
-                disabled={save.busy() || ctrl.awaitingFile()}
+                disabled={saveDisabled()}
                 pending={save.slow()}
                 done={save.done()}
                 onClick={() => void save.start()}
-                aria-label="Save image"
-                data-tooltip="Save image"
+                aria-label={saveLabel()}
+                data-tooltip={saveLabel()}
               >
                 <Download size={18} strokeWidth={2} />
               </Button>
@@ -269,8 +296,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                   style={{ "--button-lg": "40px" }}
                   disabled={!canPrev()}
                   onClick={() => ctrl.stepSlide(-1)}
-                  aria-label="Previous image"
-                  data-tooltip="Previous image"
+                  aria-label={prevLabel()}
+                  data-tooltip={prevLabel()}
                 >
                   <ChevronLeft size={18} strokeWidth={2} />
                 </Button>
@@ -284,8 +311,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                   style={{ "--button-lg": "40px" }}
                   disabled={!canNext()}
                   onClick={() => ctrl.stepSlide(1)}
-                  aria-label="Next image"
-                  data-tooltip="Next image"
+                  aria-label={nextLabel()}
+                  data-tooltip={nextLabel()}
                 >
                   <ChevronRight size={18} strokeWidth={2} />
                 </Button>
@@ -294,7 +321,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
 
             <div
               ref={ctrl.bindStage}
-              class={`${styles.stage} ${isZoomed(ctrl.view()) ? styles.stageZoomed : ""} ${ctrl.dragging() ? styles.stageDragging : ""}`}
+              class={`${styles.stage} ${ctrl.isActiveVideo() ? styles.stageVideo : ""} ${isZoomed(ctrl.view()) ? styles.stageZoomed : ""} ${ctrl.dragging() ? styles.stageDragging : ""}`}
               onPointerDown={(e) => {
                 if (!hasPopover()) ctrl.onPointerDown(e);
               }}
@@ -318,47 +345,65 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                             data-slide-index={String(slideIndex())}
                             data-adjacent={slot() !== 0 ? "true" : undefined}
                           >
-                            <div class={styles.imgFrame}>
-                              <img
-                                ref={(el) =>
-                                  ctrl.bindSlideImg(
-                                    el,
-                                    untrack(slideIndex),
-                                    untrack(slideItem).sourceEl,
-                                  )
-                                }
-                                src={srcOf(slideItem())}
-                                alt={slideItem().alt || ""}
-                                class={styles.img}
-                                data-active-slide={slot() === 0 ? "true" : undefined}
-                                data-awaiting={
-                                  (slot() === 0 && ctrl.awaitingFile()) || !srcOf(slideItem())
-                                    ? "true"
-                                    : undefined
-                                }
-                                draggable="false"
-                                onLoad={(e) =>
-                                  ctrl.onSlideImageLoad(untrack(slideIndex), e.currentTarget)
-                                }
-                                onError={(e) => {
-                                  const current = untrack(slideItem);
-                                  if (current.file) {
-                                    imageFileOf(current)?.markUnreadable();
-                                    return;
-                                  }
-                                  if (
-                                    withLightboxImageParam(current.src) !== current.src &&
-                                    !untrack(lightboxFallbackSrcs).has(current.src)
-                                  ) {
-                                    setLightboxFallbackSrcs((prev) =>
-                                      new Set(prev).add(current.src),
-                                    );
-                                    return;
-                                  }
-                                  ctrl.onSlideImageError(untrack(slideIndex), e.currentTarget);
-                                }}
-                              />
-                            </div>
+                            <Show
+                              when={isLightboxVideo(slideItem())}
+                              fallback={
+                                <div class={styles.imgFrame}>
+                                  <img
+                                    ref={(el) =>
+                                      ctrl.bindSlideImg(
+                                        el,
+                                        untrack(slideIndex),
+                                        untrack(slideItem).sourceEl,
+                                      )
+                                    }
+                                    src={srcOf(slideItem())}
+                                    alt={slideItem().alt || ""}
+                                    class={styles.img}
+                                    data-active-slide={slot() === 0 ? "true" : undefined}
+                                    data-awaiting={
+                                      (slot() === 0 && ctrl.awaitingFile()) || !srcOf(slideItem())
+                                        ? "true"
+                                        : undefined
+                                    }
+                                    draggable="false"
+                                    onLoad={(e) =>
+                                      ctrl.onSlideImageLoad(untrack(slideIndex), e.currentTarget)
+                                    }
+                                    onError={(e) => {
+                                      const current = untrack(slideItem);
+                                      if (current.file) {
+                                        imageFileOf(current)?.markUnreadable();
+                                        return;
+                                      }
+                                      if (
+                                        withLightboxImageParam(current.src) !== current.src &&
+                                        !untrack(lightboxFallbackSrcs).has(current.src)
+                                      ) {
+                                        setLightboxFallbackSrcs((prev) =>
+                                          new Set(prev).add(current.src),
+                                        );
+                                        return;
+                                      }
+                                      ctrl.onSlideImageError(untrack(slideIndex), e.currentTarget);
+                                    }}
+                                  />
+                                </div>
+                              }
+                            >
+                              <div class={styles.videoFrame}>
+                                <video
+                                  ref={(el) => ctrl.bindSlideVideo(el, untrack(slideIndex))}
+                                  src={slideItem().src}
+                                  controls
+                                  playsinline
+                                  preload="metadata"
+                                  class={styles.video}
+                                  data-active-slide={slot() === 0 ? "true" : undefined}
+                                  aria-label={slideItem().alt || "Video"}
+                                />
+                              </div>
+                            </Show>
                           </div>
                         )}
                       </Show>

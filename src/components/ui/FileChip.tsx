@@ -23,6 +23,9 @@ interface FileChipSharedProps {
   "data-file-path"?: string;
   "data-instructions-chip"?: string | boolean;
   "data-zoom-trigger"?: string;
+  "data-lightbox-video-src"?: string;
+  "data-lightbox-video-label"?: string;
+  "data-lightbox-video-path"?: string;
 }
 
 type FileChipInteractiveProps = FileChipSharedProps &

@@ -81,13 +81,14 @@
   color: color-mix(in srgb, var(--text-secondary) 78%, var(--text-muted));
 }
 
-.userImages {
+.userMedia {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.userImgFrame {
+.userImgFrame,
+.userVideoFrame {
   position: relative;
   width: 56px;
   height: 56px;
@@ -99,6 +100,10 @@
   outline-offset: -1px;
   overflow: hidden;
   transition: outline-color var(--dur-press) var(--ease-out);
+}
+
+.userVideoFrame {
+  background: var(--bg-media);
 }
 
 .userImg {
@@ -129,9 +134,59 @@
 }
 
 @media (any-hover: hover) {
-  .userImgFrame[data-image-state="loaded"]:hover {
+  .userImgFrame[data-image-state="loaded"]:hover,
+  .userVideoFrame:hover {
     outline-color: var(--media-ring-hover);
   }
+}
+
+.userVideoTrigger {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: inherit;
+  corner-shape: inherit;
+  cursor: pointer;
+}
+
+.userVideoTrigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.userVideoThumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  corner-shape: inherit;
+  object-fit: cover;
+  pointer-events: none;
+  background: var(--bg-media);
+}
+
+.videoPlayBadge {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg-media) 78%, transparent);
+  border: 1px solid var(--media-ring-hover);
+  color: var(--text-primary);
+  pointer-events: none;
+}
+
+.videoPlayIcon {
+  margin-left: 1px;
 }
 
 .userImgTrigger {
@@ -170,58 +225,9 @@
   min-width: 0;
 }
 
-.userVideo {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-inline);
-  min-width: 168px;
-  max-width: 100%;
-  margin: 0;
-}
-
-.userVideoEl {
-  display: block;
-  width: 100%;
-  max-height: 300px;
-  object-fit: contain;
-  border-radius: calc(var(--radius-bubble) - 10px);
-  corner-shape: var(--corner-shape, round);
-  outline: 1px solid var(--media-ring);
-  outline-offset: -1px;
-  background: var(--bg-media);
-}
-
-.userVideoFooter {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.userVideoName {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
-  color: var(--text-secondary);
-}
-
 @media (max-width: 767px) {
   .userFiles {
     row-gap: var(--space-5);
-  }
-
-  .userVideo {
-    gap: var(--space-3);
-  }
-
-  .userVideo + .userFiles,
-  .userVideo + .userVideo {
-    margin-top: 12px;
   }
 }
 
@@ -240,7 +246,7 @@
 .standaloneFrame {
   position: relative;
   width: fit-content;
-  max-width: 100%;
+  max-width: min(100%, calc(var(--media-stage-max-h) * var(--media-ratio, 100)));
   margin-inline: auto;
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);
@@ -308,6 +314,8 @@
   display: block;
   max-width: 100%;
   height: auto;
+  max-height: var(--media-stage-max-h);
+  object-fit: contain;
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);
   background: var(--bg-raised);
@@ -339,6 +347,7 @@
   flex: 1;
   min-width: 0;
   width: 100%;
+  max-width: 100%;
   height: 100%;
   margin-inline: 0;
 }
@@ -346,6 +355,7 @@
 .containImg {
   width: 100%;
   height: 100%;
+  max-height: none;
   object-fit: contain;
 }
 
@@ -661,12 +671,14 @@ button.rule:focus-visible .ruleLabel {
 
 .videoFrame {
   position: relative;
-  width: 100%;
-  max-height: 70vh;
+  width: min(100%, calc(var(--media-stage-max-h) * var(--media-ratio, 1.7778)));
+  max-width: 100%;
+  max-height: var(--media-stage-max-h);
+  margin-inline: auto;
   overflow: hidden;
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);
-  background: var(--bg-surface);
+  background: var(--bg-media);
 }
 
 .videoFrame::after {
@@ -684,7 +696,7 @@ button.rule:focus-visible .ruleLabel {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: var(--bg-surface);
+  background: var(--bg-media);
 }
 
 .videoFooter {

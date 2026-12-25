@@ -17,6 +17,7 @@ import ArrowUp from "lucide-solid/icons/arrow-up";
 import Clock from "lucide-solid/icons/clock";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import Pencil from "lucide-solid/icons/pencil";
+import Play from "lucide-solid/icons/play";
 import X from "lucide-solid/icons/x";
 import {
   catalogDisabledBaseHarnesses,
@@ -59,7 +60,8 @@ import {
   MENU_ITEMS,
 } from "../../lib/interaction/rovingFocus";
 import { diffQueueItems, resolveQueueDeck, type QueueItemExit } from "../../lib/composer/queueRows";
-import { imageZoomLabel } from "../../lib/media/lightboxGallery";
+import { isAbsoluteFsPath } from "../../lib/links";
+import { imageZoomLabel, videoPlayLabel } from "../../lib/media/lightboxGallery";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { createSenderModel } from "../../lib/threads/senderLookup";
 import { keyQueueAttachments, type ThreadQueue } from "../../lib/composer/threadQueue";
@@ -771,6 +773,17 @@ export function QueueBar(props: QueueBarProps) {
                                       Boolean(meta().imageSrc) &&
                                       !brokenImages()[brokenKey()],
                                   );
+                                  const showVideo = createMemo(
+                                    () => meta().kind === "video" && Boolean(meta().videoSrc),
+                                  );
+                                  const localVideoPath = createMemo(() => {
+                                    const raw = att().attachment;
+                                    return !isRemoteHostKey(props.threadId) &&
+                                      raw.type === "uploaded_file" &&
+                                      isAbsoluteFsPath(raw.path)
+                                      ? raw.path
+                                      : undefined;
+                                  });
                                   const thumb = createMemo(() =>
                                     showThumb() ? (
                                       <img
@@ -787,6 +800,18 @@ export function QueueBar(props: QueueBarProps) {
                                       />
                                     ) : undefined,
                                   );
+                                  const videoThumb = createMemo(() =>
+                                    showVideo() ? (
+                                      <span class={styles.videoThumb} aria-hidden="true">
+                                        <Play
+                                          size={9}
+                                          fill="currentColor"
+                                          strokeWidth={0}
+                                          class={styles.videoThumbIcon}
+                                        />
+                                      </span>
+                                    ) : undefined,
+                                  );
                                   const tooltipOverflow = createMemo(() =>
                                     meta().title === meta().label ? "true" : undefined,
                                   );
@@ -794,14 +819,34 @@ export function QueueBar(props: QueueBarProps) {
                                     <Show
                                       when={showThumb()}
                                       fallback={
-                                        <FileChip
-                                          size="sm"
-                                          class={styles.attachmentChip}
-                                          kind={meta().kind}
-                                          label={meta().label}
-                                          data-tooltip={meta().title}
-                                          data-tooltip-overflow={tooltipOverflow()}
-                                        />
+                                        <Show
+                                          when={showVideo()}
+                                          fallback={
+                                            <FileChip
+                                              size="sm"
+                                              class={styles.attachmentChip}
+                                              kind={meta().kind}
+                                              label={meta().label}
+                                              data-tooltip={meta().title}
+                                              data-tooltip-overflow={tooltipOverflow()}
+                                            />
+                                          }
+                                        >
+                                          <FileChip
+                                            interactive
+                                            size="sm"
+                                            class={styles.attachmentChip}
+                                            kind="video"
+                                            label={meta().label}
+                                            thumb={videoThumb()}
+                                            aria-label={videoPlayLabel(meta().label)}
+                                            data-lightbox-video-src={meta().videoSrc}
+                                            data-lightbox-video-label={meta().label}
+                                            data-lightbox-video-path={localVideoPath()}
+                                            data-tooltip={meta().title}
+                                            data-tooltip-overflow={tooltipOverflow()}
+                                          />
+                                        </Show>
                                       }
                                     >
                                       <FileChip

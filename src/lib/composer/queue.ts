@@ -1,11 +1,17 @@
 import type { RenAgentQueueItem } from "@ren/client";
+import { isVideoPath } from "../links";
 import { resolveImageSrc } from "../media/imageLoad";
 import { senderThreadKey } from "../daemon/hostRef";
-import { toThreadMessage, type ThreadMessage, type UserImageRef } from "../timeline/timeline";
+import {
+  toThreadMessage,
+  userVideoSrc,
+  type ThreadMessage,
+  type UserImageRef,
+} from "../timeline/timeline";
 
 export type QueueAttachment = NonNullable<RenAgentQueueItem["attachments"]>[number];
 
-export type QueueAttachmentKind = "image" | "file" | "text";
+export type QueueAttachmentKind = "image" | "video" | "file" | "text";
 
 interface QueueAttachmentDisplay {
   kind: QueueAttachmentKind;
@@ -13,12 +19,23 @@ interface QueueAttachmentDisplay {
   title: string;
   sizeLabel?: string;
   imageSrc?: string;
+  videoSrc?: string;
 }
 
 export function isImageQueueAttachment(att: QueueAttachment): boolean {
   return (
     att.type === "uploaded_file" &&
     (att.role === "image" || att.mimeType.toLowerCase().startsWith("image/"))
+  );
+}
+
+export function isVideoQueueAttachment(att: QueueAttachment): boolean {
+  return (
+    att.type === "uploaded_file" &&
+    !isImageQueueAttachment(att) &&
+    (att.mimeType.toLowerCase().startsWith("video/") ||
+      isVideoPath(att.path) ||
+      isVideoPath(att.fileName))
   );
 }
 
@@ -113,7 +130,8 @@ export function describeQueueAttachment(
     case "uploaded_file": {
       const label = att.fileName.trim() || "Attached file";
       const isImage = isImageQueueAttachment(att);
-      const sizeLabel = isImage && att.size === 0 ? undefined : formatBytes(att.size);
+      const isVideo = !isImage && isVideoQueueAttachment(att);
+      const sizeLabel = (isImage || isVideo) && att.size === 0 ? undefined : formatBytes(att.size);
       const title = sizeLabel ? `${label} (${sizeLabel})` : label;
       if (isImage) {
         const imageSrc = resolveImageSrc(att.path, remote);
@@ -122,6 +140,18 @@ export function describeQueueAttachment(
           label,
           title,
           ...(imageSrc ? { imageSrc } : {}),
+        };
+      }
+      if (isVideo) {
+        const rawSrc = userVideoSrc({ fileName: label, path: att.path, kind: "video" });
+        const videoSrc =
+          rawSrc && (!remote || !rawSrc.startsWith("/local-video")) ? rawSrc : undefined;
+        return {
+          kind: "video",
+          label,
+          title,
+          sizeLabel,
+          ...(videoSrc ? { videoSrc } : {}),
         };
       }
       return {

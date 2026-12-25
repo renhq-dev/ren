@@ -385,6 +385,8 @@
   display: block;
   max-width: 100%;
   height: auto;
+  max-height: var(--media-stage-max-h);
+  object-fit: contain;
   margin: var(--md-block) auto;
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);
@@ -432,7 +434,7 @@
   position: relative;
   display: block;
   width: fit-content;
-  max-width: 100%;
+  max-width: min(100%, calc(var(--media-stage-max-h) * var(--media-ratio, 100)));
   margin-inline: auto;
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);

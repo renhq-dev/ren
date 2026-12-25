@@ -396,6 +396,20 @@
   max-height: 84px;
 }
 
+.videoThumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-media);
+  color: var(--text-primary);
+}
+
+.videoThumbIcon {
+  margin-left: 1px;
+}
+
 .actions {
   --icon-hit-w: 30px;
   grid-area: actions;

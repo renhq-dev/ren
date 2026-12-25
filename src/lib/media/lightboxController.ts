@@ -34,7 +34,7 @@ import {
   type SwipeGrab,
   type ZoomSpringGlideOptions,
 } from "./lightboxFlip";
-import type { LightboxGallery, LightboxImage } from "./lightboxGallery";
+import { isLightboxVideo, type LightboxGallery, type LightboxImage } from "./lightboxGallery";
 import { pinRemoteImageUrl } from "./remoteMedia";
 import {
   projectMomentum,
@@ -172,7 +172,12 @@ function naturalOf(el: HTMLImageElement | null | undefined): Size | null {
 function sameGalleryItems(a: readonly LightboxImage[], b: readonly LightboxImage[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
-    if (a[i].src !== b[i].src || a[i].sourceEl !== b[i].sourceEl || a[i].file !== b[i].file)
+    if (
+      isLightboxVideo(a[i]) !== isLightboxVideo(b[i]) ||
+      a[i].src !== b[i].src ||
+      a[i].sourceEl !== b[i].sourceEl ||
+      a[i].file !== b[i].file
+    )
       return false;
   }
   return true;
@@ -222,6 +227,7 @@ export function createLightboxController(input: LightboxControllerInput) {
   let trackEl: HTMLDivElement | undefined;
 
   const slideImgs = new Map<number, HTMLImageElement>();
+  const slideVideos = new Map<number, HTMLVideoElement>();
   const slideNaturals = new Map<number, Size>();
   const concealer = createSourceConcealer();
   const decoder = createDecodeGate();
@@ -244,18 +250,33 @@ export function createLightboxController(input: LightboxControllerInput) {
   const activeItems = createMemo(() => shown()?.items ?? []);
   const activeIndex = createMemo(() => shown()?.index ?? 0);
   const activeItem = createMemo(() => activeItems()[activeIndex()] ?? null);
+  const isActiveVideo = createMemo(() => isLightboxVideo(activeItem()));
   const visibleSlides = createMemo(() => visibleSlideIndices(activeIndex(), activeItems().length));
 
   createEffect(() => {
     const items = activeItems();
     if (items.length === 0) return;
-    const releases = items.map((item) => pinRemoteImageUrl(item.src));
+    const releases = items
+      .filter((item) => !isLightboxVideo(item))
+      .map((item) => pinRemoteImageUrl(item.src));
     onCleanup(() => {
       for (const release of releases) release();
     });
   });
 
+  const activeIsVideo = () => isLightboxVideo(untrack(activeItem));
   const activeImgEl = (): HTMLImageElement | undefined => slideImgs.get(untrack(activeIndex));
+  const activeVideoEl = (): HTMLVideoElement | undefined => slideVideos.get(untrack(activeIndex));
+  const pauseVideos = (exceptIndex?: number) => {
+    for (const [index, video] of slideVideos) {
+      if (index === exceptIndex) continue;
+      try {
+        video.pause();
+      } catch {
+        void 0;
+      }
+    }
+  };
   const resolveActiveSource = (): HTMLImageElement | null => {
     const el = untrack(activeItem)?.sourceEl;
     return el && el.isConnected ? el : null;
@@ -483,6 +504,11 @@ export function createLightboxController(input: LightboxControllerInput) {
 
   const awaitActiveFile = () => {
     decoder.cancel();
+    if (activeIsVideo()) {
+      setAwaitingFile(false);
+      if (document.activeElement === document.body) overlayEl?.focus({ preventScroll: true });
+      return;
+    }
     const el = activeImgEl();
     const nat = naturalOf(el);
     if (nat) applyNaturalTo(el, untrack(activeIndex), nat);
@@ -537,11 +563,18 @@ export function createLightboxController(input: LightboxControllerInput) {
   const openImage = () => {
     const scrimFrom = flight.isRunning() ? flight.snapshot().scrim : 0;
     stopAll();
+    pauseVideos();
     concealer.restore();
     resetGesture();
     setChromeHidden(false);
     input.onSlideReset?.();
     carousel.setOffset(0);
+    if (activeIsVideo()) {
+      setAwaitingFile(false);
+      if (backdropEl) backdropEl.style.opacity = "";
+      commitView(FIT_VIEW);
+      return;
+    }
     const el = activeImgEl();
     if (!el || !backdropEl) return;
     clearFlightInlineStyles(el);
@@ -584,6 +617,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     const clamped = clampIndex(nextIndex, items.length);
     if (clamped === untrack(activeIndex)) return;
     stopAll();
+    pauseVideos(clamped);
     resetGesture();
     const prevEl = activeImgEl();
     resetSlideImg(prevEl);
@@ -604,8 +638,10 @@ export function createLightboxController(input: LightboxControllerInput) {
     flight.stop();
     carousel.stop();
     zoomSpring.stop();
+    pauseVideos();
     concealer.restore();
     slideImgs.clear();
+    slideVideos.clear();
     slideNaturals.clear();
     setHoldsPage(false);
     setShown(null);
@@ -613,6 +649,7 @@ export function createLightboxController(input: LightboxControllerInput) {
   };
 
   const beginClose = () => {
+    pauseVideos();
     const el = activeImgEl();
     const backdrop = backdropEl;
     const item = untrack(activeItem);
@@ -752,6 +789,7 @@ export function createLightboxController(input: LightboxControllerInput) {
       resetSlideImg(prevEl);
       if (backdropEl) backdropEl.style.opacity = "";
       const nextIndex = idx + delta;
+      pauseVideos(nextIndex);
       const rebased = ended.dragOffset + delta * stride;
       setShown((cur) => (cur ? { ...cur, index: nextIndex } : null));
       awaitActiveFile();
@@ -863,6 +901,7 @@ export function createLightboxController(input: LightboxControllerInput) {
 
   onCleanup(() => {
     stopAll();
+    pauseVideos();
     concealer.restore();
     window.removeEventListener("resize", invalidateStage);
     window.removeEventListener("blur", onWindowBlur);
@@ -974,7 +1013,7 @@ export function createLightboxController(input: LightboxControllerInput) {
   const onPointerDown = (e: PointerEvent) => {
     if (untrack(closing)) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if ((e.target as HTMLElement | null)?.closest("button")) return;
+    if ((e.target as HTMLElement | null)?.closest("button, video")) return;
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
@@ -983,8 +1022,10 @@ export function createLightboxController(input: LightboxControllerInput) {
     const caughtCarousel = carousel.isRunning() ? carousel.stop() : { offset: 0, velocity: 0 };
     if (zoomSpring.isRunning()) commitView(zoomSpring.stop());
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const revealed = !revealPending() && (pointers.size === 1 || pressRevealed);
-    const next = gestureOnPointerDown(pointers.size, gestureKind(activeGesture), revealed);
+    const videoSlide = activeIsVideo();
+    const revealed = videoSlide || (!revealPending() && (pointers.size === 1 || pressRevealed));
+    const rawNext = gestureOnPointerDown(pointers.size, gestureKind(activeGesture), revealed);
+    const next = videoSlide && rawNext === "pinch" ? "ignore" : rawNext;
 
     if (next === "pinch") {
       if (activeGesture.kind === "swipe") {
@@ -1034,7 +1075,7 @@ export function createLightboxController(input: LightboxControllerInput) {
           startY: e.clientY,
           startPose: pose,
           moved: false,
-          downOnImage: revealed && isPointInsideImage(e.clientX, e.clientY),
+          downOnImage: !videoSlide && revealed && isPointInsideImage(e.clientX, e.clientY),
           pressRevealed: revealed,
           canChangeSlide: canChangeSlide(),
         };
@@ -1129,6 +1170,7 @@ export function createLightboxController(input: LightboxControllerInput) {
       hasMultiple: untrack(activeItems).length > 1,
     });
     if (!activeGesture.pressRevealed && next !== "carousel") return;
+    if (activeIsVideo() && next !== "carousel") return;
 
     if (next === "pan") {
       const rawX = activeGesture.startPose.x + dx;
@@ -1295,7 +1337,7 @@ export function createLightboxController(input: LightboxControllerInput) {
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
-    if (untrack(closing) || pointers.size > 0) return;
+    if (untrack(closing) || pointers.size > 0 || activeIsVideo()) return;
     const intent = lightboxWheel(e, isZoomed(pose), !revealPending());
     if (intent.kind === "none") return;
     if (intent.kind === "pinch") {
@@ -1313,7 +1355,7 @@ export function createLightboxController(input: LightboxControllerInput) {
 
   const onWebkitGestureStart = (e: Event) => {
     e.preventDefault();
-    if (pointers.size > 0 || revealPending()) return;
+    if (pointers.size > 0 || revealPending() || activeIsVideo()) return;
     webkitPinch = { active: true, scale: 1 };
     stopMotion();
     restoreBackdrop();
@@ -1321,7 +1363,7 @@ export function createLightboxController(input: LightboxControllerInput) {
 
   const onWebkitGestureChange = (e: Event) => {
     e.preventDefault();
-    if (!webkitPinch.active || pointers.size > 0 || untrack(closing)) return;
+    if (!webkitPinch.active || pointers.size > 0 || untrack(closing) || activeIsVideo()) return;
     const g = e as WebKitGestureEvent;
     if (!(g.scale > 0)) return;
     zoomAt(g.scale / webkitPinch.scale, g.clientX, g.clientY, false);
@@ -1358,6 +1400,18 @@ export function createLightboxController(input: LightboxControllerInput) {
     });
   };
 
+  const bindSlideVideo = (el: HTMLVideoElement, index: number) => {
+    slideVideos.set(index, el);
+    onCleanup(() => {
+      try {
+        el.pause();
+      } catch {
+        void 0;
+      }
+      if (slideVideos.get(index) === el) slideVideos.delete(index);
+    });
+  };
+
   const stepSlide = (delta: -1 | 1) => {
     if (untrack(closing) || !canChangeSlide()) return;
     jumpToSlide(untrack(activeIndex) + delta);
@@ -1366,13 +1420,26 @@ export function createLightboxController(input: LightboxControllerInput) {
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || untrack(closing)) return;
     const target = e.target as HTMLElement | null;
+    const videoTarget = Boolean(target?.closest("video"));
+    const videoSlide = activeIsVideo();
     if (e.key === " ") {
-      if (target?.closest("button, a, input, textarea, select")) return;
+      if (target?.closest("button, a, input, textarea, select, video")) return;
       e.preventDefault();
-      if (!e.repeat) requestClose();
+      if (e.repeat) return;
+      if (videoSlide) {
+        const video = activeVideoEl();
+        if (video) {
+          if (video.paused) void video.play?.();
+          else video.pause();
+        }
+        return;
+      }
+      requestClose();
       return;
     }
+    if (videoTarget) return;
     if (
+      !videoSlide &&
       !e.shiftKey &&
       !revealPending() &&
       (e.key === "ArrowLeft" ||
@@ -1403,7 +1470,7 @@ export function createLightboxController(input: LightboxControllerInput) {
       jumpToSlide(untrack(activeIndex) + 1);
       return;
     }
-    if (revealPending()) return;
+    if (videoSlide || revealPending()) return;
     if (e.key === "+" || e.key === "=") zoomAtCenter(KEY_ZOOM_STEP);
     else if (e.key === "-" || e.key === "_") zoomAtCenter(1 / KEY_ZOOM_STEP);
     else if (e.key === "0") glideTo(FIT_VIEW);
@@ -1415,6 +1482,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     activeItems,
     activeIndex,
     activeItem,
+    isActiveVideo,
     visibleSlides,
     entered,
     closing,
@@ -1444,6 +1512,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     },
     bindStage,
     bindSlideImg,
+    bindSlideVideo,
     onSlideImageLoad,
     onSlideImageError,
     onPointerDown,

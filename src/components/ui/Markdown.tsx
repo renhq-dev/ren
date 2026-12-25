@@ -4,6 +4,7 @@ import {
   createRenderEffect,
   createSignal,
   getOwner,
+  on,
   onCleanup,
   runWithOwner,
   Show,
@@ -55,17 +56,25 @@ interface MarkdownProps {
 const FADE_ATTRS = ["style", "data-scroll-fade", "tabindex", "role", "aria-label"];
 
 function inlineReserveStyle(dims: ImageDims | null): Record<string, string> | undefined {
-  if (!dims) return undefined;
-  return { width: `${dims.w}px`, "aspect-ratio": `${dims.w} / ${dims.h}` };
+  if (!dims || dims.w <= 0 || dims.h <= 0) return undefined;
+  return {
+    width: `${dims.w}px`,
+    "aspect-ratio": `${dims.w} / ${dims.h}`,
+    "--media-ratio": String(dims.w / dims.h),
+  };
 }
 
-function syncInlineLoadedStyle(img: HTMLImageElement, src: string) {
+function syncInlineLoadedStyle(img: HTMLImageElement, src: string): ImageDims | null {
   const nw = img.naturalWidth;
   const nh = img.naturalHeight;
   setCachedImageDims(src, nw, nh);
-  const next = inlineReserveStyle(nw > 0 && nh > 0 ? { w: nw, h: nh } : null);
+  const dims = nw > 0 && nh > 0 ? { w: nw, h: nh } : null;
+  const next = inlineReserveStyle(dims);
   img.style.width = next ? next.width : "";
   img.style.aspectRatio = next ? next["aspect-ratio"] : "";
+  if (next) img.style.setProperty("--media-ratio", next["--media-ratio"]);
+  else img.style.removeProperty("--media-ratio");
+  return dims;
 }
 
 function parseDimensionAttr(value: string | undefined): number | null {
@@ -107,15 +116,28 @@ function InlineMarkdownImage(props: {
   const cachedDims = createMemo(() =>
     hasAuthoredSize() || isBlocked() ? null : getCachedImageDims(image.canonicalSrc()),
   );
-  const exactDims = createMemo(() => authoredDims() ?? cachedDims());
+  const [loadedDims, setLoadedDims] = createSignal<ImageDims | null>(null);
+  createEffect(
+    on(
+      () => props.src,
+      () => setLoadedDims(null),
+      { defer: true },
+    ),
+  );
+  const exactDims = createMemo(() => authoredDims() ?? loadedDims() ?? cachedDims());
   const canReserveErrorBox = createMemo(() => {
     const d = exactDims();
     if (!d) return false;
     return d.w >= 32 && d.h >= 32;
   });
   const frameReserve = createMemo(() => {
-    if (isBlocked() || image.isLoaded()) return undefined;
+    if (isBlocked()) return undefined;
     const exact = exactDims();
+    if (image.isLoaded()) {
+      return exact && exact.w > 0 && exact.h > 0
+        ? { "--media-ratio": String(exact.w / exact.h) }
+        : undefined;
+    }
     if (image.isError()) {
       return canReserveErrorBox() ? inlineReserveStyle(exact) : undefined;
     }
@@ -125,7 +147,9 @@ function InlineMarkdownImage(props: {
     return undefined;
   });
   const imgReserve = createMemo(() =>
-    !hasAuthoredSize() && image.isLoaded() ? inlineReserveStyle(cachedDims()) : undefined,
+    !hasAuthoredSize() && image.isLoaded()
+      ? inlineReserveStyle(loadedDims() ?? cachedDims())
+      : undefined,
   );
   const errorDetail = createMemo(() =>
     imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
@@ -178,7 +202,7 @@ function InlineMarkdownImage(props: {
     const authored = hasAuthoredSize();
     const canonical = image.canonicalSrc();
     image.syncMountedImg(key, el, () => {
-      if (!authored) syncInlineLoadedStyle(el, canonical);
+      if (!authored) setLoadedDims(syncInlineLoadedStyle(el, canonical));
     });
   });
 
@@ -204,7 +228,7 @@ function InlineMarkdownImage(props: {
         const authored = hasAuthoredSize();
         const canonical = image.canonicalSrc();
         image.handleLoad(mountKey, () => {
-          if (!authored) syncInlineLoadedStyle(target, canonical);
+          if (!authored) setLoadedDims(syncInlineLoadedStyle(target, canonical));
         });
       }}
       onError={() => image.handleError(mountKey)}

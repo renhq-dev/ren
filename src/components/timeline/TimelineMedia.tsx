@@ -1,9 +1,12 @@
-import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js";
 import Download from "lucide-solid/icons/download";
+import Play from "lucide-solid/icons/play";
 import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { formatBytes } from "../../lib/composer/queue";
+import { isAbsoluteFsPath } from "../../lib/links";
 import { createImageLoad, imageAltDetail } from "../../lib/media/imageLoad";
+import { videoPlayLabel } from "../../lib/media/lightboxGallery";
 import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
 import { imageErrorLayout } from "../../lib/timeline/imageErrorLayout";
 import { userVideoSrc, type UserFileRef } from "../../lib/timeline/timeline";
@@ -15,20 +18,27 @@ import { DelayedSpinner } from "../ui/States";
 import styles from "./TimelineRow.module.css";
 
 const VIDEO_FALLBACK_DIMS: ImageDims = { w: 16, h: 9 };
-const USER_VIDEO_HEIGHT = 300;
 
 function imageReserveStyle(dims: ImageDims | null): Record<string, string> | undefined {
-  if (!dims) return undefined;
-  return { width: `${dims.w}px`, "aspect-ratio": `${dims.w} / ${dims.h}` };
+  if (!dims || dims.w <= 0 || dims.h <= 0) return undefined;
+  return {
+    width: `${dims.w}px`,
+    "aspect-ratio": `${dims.w} / ${dims.h}`,
+    "--media-ratio": String(dims.w / dims.h),
+  };
 }
 
-function syncLoadedImageStyle(img: HTMLImageElement, src: string) {
+function syncLoadedImageStyle(img: HTMLImageElement, src: string): ImageDims | null {
   const nw = img.naturalWidth;
   const nh = img.naturalHeight;
   setCachedImageDims(src, nw, nh);
-  const next = imageReserveStyle(nw > 0 && nh > 0 ? { w: nw, h: nh } : null);
+  const dims = nw > 0 && nh > 0 ? { w: nw, h: nh } : null;
+  const next = imageReserveStyle(dims);
   img.style.width = next ? next.width : "";
   img.style.aspectRatio = next ? next["aspect-ratio"] : "";
+  if (next) img.style.setProperty("--media-ratio", next["--media-ratio"]);
+  else img.style.removeProperty("--media-ratio");
+  return dims;
 }
 
 export function userFileKey(file: UserFileRef): string {
@@ -53,11 +63,24 @@ export function StandaloneImage(props: {
   const cachedDims = createMemo(() =>
     contain() ? null : getCachedImageDims(image.canonicalSrc()),
   );
-  const frameReserve = createMemo(() =>
-    !contain() && !image.isLoaded() ? imageReserveStyle(cachedDims()) : undefined,
+  const [loadedDims, setLoadedDims] = createSignal<ImageDims | null>(null);
+  createEffect(
+    on(
+      () => props.src,
+      () => setLoadedDims(null),
+      { defer: true },
+    ),
   );
+  const frameReserve = createMemo(() => {
+    if (contain()) return undefined;
+    if (!image.isLoaded()) return imageReserveStyle(cachedDims());
+    const dims = loadedDims() ?? cachedDims();
+    return dims && dims.w > 0 && dims.h > 0
+      ? { "--media-ratio": String(dims.w / dims.h) }
+      : undefined;
+  });
   const imgReserve = createMemo(() =>
-    !contain() && image.isLoaded() ? imageReserveStyle(cachedDims()) : undefined,
+    !contain() && image.isLoaded() ? imageReserveStyle(loadedDims() ?? cachedDims()) : undefined,
   );
   const errorDetail = createMemo(() =>
     imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
@@ -105,7 +128,7 @@ export function StandaloneImage(props: {
     const isContain = contain();
     const canonical = image.canonicalSrc();
     image.syncMountedImg(key, el, () => {
-      if (!isContain) syncLoadedImageStyle(el, canonical);
+      if (!isContain) setLoadedDims(syncLoadedImageStyle(el, canonical));
     });
   });
 
@@ -140,7 +163,7 @@ export function StandaloneImage(props: {
                 const isContain = contain();
                 const canonical = image.canonicalSrc();
                 image.handleLoad(mountKey, () => {
-                  if (!isContain) syncLoadedImageStyle(target, canonical);
+                  if (!isContain) setLoadedDims(syncLoadedImageStyle(target, canonical));
                 });
               }}
               onError={() => image.handleError(mountKey)}
@@ -284,7 +307,13 @@ export function StandaloneVideo(props: { src: string; caption: string; arrive?: 
       onAnimationEnd={settle}
       onAnimationCancel={settle}
     >
-      <div class={styles.videoFrame} style={{ "aspect-ratio": `${dims().w} / ${dims().h}` }}>
+      <div
+        class={styles.videoFrame}
+        style={{
+          "aspect-ratio": `${dims().w} / ${dims().h}`,
+          "--media-ratio": String(dims().w / dims().h),
+        }}
+      >
         <video
           class={styles.video}
           src={props.src}
@@ -305,47 +334,57 @@ export function StandaloneVideo(props: { src: string; caption: string; arrive?: 
   );
 }
 
-export function UserVideo(props: { file: UserFileRef }) {
-  const src = () => userVideoSrc(props.file) ?? "";
-  const { dims, onLoadedMetadata } = createVideoDims(src);
-  const label = () => props.file.fileName || "Video";
+export function UserVideo(props: { file: UserFileRef; hostId?: string | null }) {
+  const src = createMemo(() => userVideoSrc(props.file) ?? "");
+  const name = createMemo(() => props.file.fileName.trim());
+  const size = createMemo(() => formatBytes(props.file.size) || undefined);
+  const localPath = createMemo(() =>
+    !props.hostId && props.file.path && isAbsoluteFsPath(props.file.path)
+      ? props.file.path
+      : undefined,
+  );
+  const ariaLabel = createMemo(() => videoPlayLabel(name()));
+  const tooltip = createMemo(() => name() || "Play video");
+  const tooltipDetail = createMemo(() => size());
+
   return (
-    <figure
-      class={styles.userVideo}
-      style={{ width: `${Math.round((USER_VIDEO_HEIGHT * dims().w) / dims().h)}px` }}
-    >
-      <video
-        class={styles.userVideoEl}
-        style={{ "aspect-ratio": `${dims().w} / ${dims().h}` }}
-        src={src()}
-        controls
-        playsinline
-        preload="metadata"
-        aria-label={label()}
-        onLoadedMetadata={onLoadedMetadata}
-      />
-      <div class={styles.userVideoFooter}>
-        <Show when={props.file.fileName}>
-          {(name) => (
-            <figcaption
-              class={styles.userVideoName}
-              data-tooltip={name()}
-              data-tooltip-overflow="true"
-            >
-              {name()}
-            </figcaption>
+    <div class={styles.userVideoFrame}>
+      <button
+        type="button"
+        class={styles.userVideoTrigger}
+        data-lightbox-video-src={src() || undefined}
+        data-lightbox-video-label={name() || undefined}
+        data-lightbox-video-path={localPath()}
+        aria-label={ariaLabel()}
+        data-tooltip={tooltip()}
+        data-tooltip-detail={tooltipDetail()}
+      >
+        <Show when={src()}>
+          {(videoSrc) => (
+            <video
+              ref={(el) => {
+                el.muted = true;
+              }}
+              class={styles.userVideoThumb}
+              src={videoSrc()}
+              muted
+              playsinline
+              preload="metadata"
+              aria-hidden="true"
+              tabIndex={-1}
+            />
           )}
         </Show>
-        <VideoSave src={src()} label={`Save ${label()}`} />
-      </div>
-    </figure>
+        <span class={styles.videoPlayBadge} aria-hidden="true">
+          <Play size={11} fill="currentColor" strokeWidth={0} class={styles.videoPlayIcon} />
+        </span>
+      </button>
+    </div>
   );
 }
 
 export function UserFileChip(props: { file: UserFileRef }) {
-  const kind = createMemo(() =>
-    props.file.kind === "video" || !props.file.kind ? "file" : props.file.kind,
-  );
+  const kind = createMemo(() => props.file.kind ?? "file");
   const size = createMemo(() => formatBytes(props.file.size) || undefined);
   const actionLabel = createMemo(() =>
     [`Open ${props.file.fileName}`, size()].filter(Boolean).join(", "),

@@ -6,6 +6,7 @@ import {
   describeQueueAttachment,
   extractUploadedImageRefs,
   formatBytes,
+  isVideoQueueAttachment,
   landsAsUserMessage,
   mergeQueueAttachments,
   queuedThreadMessage,
@@ -41,6 +42,14 @@ const PDF: QueueAttachment = {
   size: 1_572_864,
   path: "/Users/dev/.ren-daemon/uploads/spec.pdf",
 };
+const VID: QueueAttachment = {
+  type: "uploaded_file",
+  id: "f-vid",
+  fileName: "recording.mp4",
+  mimeType: "video/mp4",
+  size: 2_097_152,
+  path: "/Users/dev/.ren-daemon/uploads/recording.mp4",
+};
 const SENDER = "f84e0ba7-38ff-460e-b5e6-c3814fab8bd3";
 
 describe("queue helpers", () => {
@@ -68,6 +77,18 @@ describe("queue helpers", () => {
       "/local-image?path=%2FUsers%2Fdev%2F.ren-daemon%2Fuploads%2Fscreenshot.png",
     );
     expect(describeQueueAttachment(IMG, true).imageSrc).toBeUndefined();
+    expect([
+      isVideoQueueAttachment(VID),
+      isVideoQueueAttachment(IMG),
+      isVideoQueueAttachment(PDF),
+    ]).toEqual([true, false, false]);
+    expect(describeQueueAttachment(VID)).toMatchObject({
+      kind: "video",
+      label: "recording.mp4",
+      sizeLabel: "2.0 MB",
+      videoSrc: "/local-video?path=%2FUsers%2Fdev%2F.ren-daemon%2Fuploads%2Frecording.mp4",
+    });
+    expect(describeQueueAttachment(VID, true).videoSrc).toBeUndefined();
     expect(describeQueueAttachment(PDF)).toMatchObject({
       kind: "file",
       label: "spec.pdf",

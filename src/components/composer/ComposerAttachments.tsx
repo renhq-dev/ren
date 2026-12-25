@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
+import Play from "lucide-solid/icons/play";
 import ScrollText from "lucide-solid/icons/scroll-text";
 import X from "lucide-solid/icons/x";
 import { createAttachmentArrival } from "../../lib/composer/attachmentArrival";
@@ -12,11 +13,14 @@ import {
   pickNeighbor,
 } from "../../lib/interaction/focusHandoff";
 import { Keyed } from "../../lib/keyed";
+import { isAbsoluteFsPath, isVideoPath } from "../../lib/links";
+import { videoPlayLabel } from "../../lib/media/lightboxGallery";
 import { createDelayedPending } from "../../lib/pending";
 import { truncateText } from "../../lib/timeline/turns";
 import {
   describeQueueAttachment,
   formatBytes,
+  isVideoQueueAttachment,
   type QueueAttachment,
 } from "../../lib/composer/queue";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
@@ -96,9 +100,14 @@ function UploadChip(props: { upload: PendingFileUpload; enter: boolean; onCancel
   const slow = createDelayedPending(() => true);
   const onCancel = createMemo(() => props.onCancel);
   const detail = createMemo(() => (slow() ? "Uploading…" : formatBytes(props.upload.size)));
+  const kind = createMemo(() =>
+    props.upload.mimeType.toLowerCase().startsWith("video/") || isVideoPath(props.upload.fileName)
+      ? "video"
+      : "file",
+  );
   return (
     <FileChip
-      kind="file"
+      kind={kind()}
       label={props.upload.fileName}
       detail={detail()}
       busy={slow()}
@@ -137,16 +146,23 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
   const onRemoveAttachment = createMemo(() => props.onRemoveAttachment);
   const onCancelUpload = createMemo(() => props.onCancelUpload);
   const onClearSystemPrompt = createMemo(() => props.onClearSystemPrompt);
-  const hasImages = createMemo(() => props.images.length > 0 || props.imageAttachments.length > 0);
+  const videoAttachments = createMemo(() => props.fileAttachments.filter(isVideoQueueAttachment));
+  const otherFileAttachments = createMemo(() =>
+    props.fileAttachments.filter((att) => !isVideoQueueAttachment(att)),
+  );
+  const hasMedia = createMemo(
+    () =>
+      props.images.length > 0 || props.imageAttachments.length > 0 || videoAttachments().length > 0,
+  );
   const hasChips = createMemo(() =>
     Boolean(
       props.systemPrompt ||
       props.instructions ||
-      props.fileAttachments.length > 0 ||
+      otherFileAttachments().length > 0 ||
       props.uploads.length > 0,
     ),
   );
-  const hasAttachments = createMemo(() => hasImages() || hasChips());
+  const hasAttachments = createMemo(() => hasMedia() || hasChips());
 
   const removeWithFocus = (mutate: () => void) => {
     const scope = containerEl;
@@ -191,7 +207,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
         }}
         class={styles.attachments}
       >
-        <Show when={hasImages()}>
+        <Show when={hasMedia()}>
           <div class={styles.previews} data-lightbox-gallery="true">
             <Keyed each={props.images} by={(img) => img.id}>
               {(img) => {
@@ -252,6 +268,76 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                 );
               }}
             </For>
+            <For each={videoAttachments()}>
+              {(att) => {
+                const enter = arrival.shouldAnimate(att);
+                const meta = createMemo(() => describeQueueAttachment(att, Boolean(props.remote)));
+                const localPath = createMemo(() =>
+                  !props.remote && att.type === "uploaded_file" && isAbsoluteFsPath(att.path)
+                    ? att.path
+                    : undefined,
+                );
+                return (
+                  <div
+                    class={styles.thumbWrap}
+                    data-enter={enter ? "true" : undefined}
+                    data-tooltip={meta().label}
+                    data-tooltip-detail={meta().sizeLabel}
+                  >
+                    <Show
+                      when={meta().videoSrc}
+                      fallback={
+                        <div class={styles.thumbFallback}>
+                          <AttachmentKindIcon kind="video" size={18} />
+                        </div>
+                      }
+                    >
+                      {(videoSrc) => (
+                        <button
+                          type="button"
+                          class={styles.thumbVideoTrigger}
+                          data-lightbox-video-src={videoSrc()}
+                          data-lightbox-video-label={meta().label}
+                          data-lightbox-video-path={localPath()}
+                          aria-label={videoPlayLabel(meta().label)}
+                        >
+                          <video
+                            ref={(el) => {
+                              el.muted = true;
+                            }}
+                            src={videoSrc()}
+                            class={styles.thumbVideo}
+                            muted
+                            playsinline
+                            preload="metadata"
+                            aria-hidden="true"
+                            tabIndex={-1}
+                          />
+                          <span class={styles.thumbPlayBadge} aria-hidden="true">
+                            <Play
+                              size={11}
+                              fill="currentColor"
+                              strokeWidth={0}
+                              class={styles.thumbPlayIcon}
+                            />
+                          </span>
+                        </button>
+                      )}
+                    </Show>
+                    <Show when={props.removable}>
+                      <RemoveButton
+                        class={styles.thumbRemove}
+                        label={`Remove ${meta().label}`}
+                        onRemove={() => {
+                          const drop = onRemoveAttachment();
+                          removeWithFocus(() => drop(att));
+                        }}
+                      />
+                    </Show>
+                  </div>
+                );
+              }}
+            </For>
           </div>
         </Show>
 
@@ -289,7 +375,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                 />
               )}
             </Show>
-            <For each={props.fileAttachments}>
+            <For each={otherFileAttachments()}>
               {(att) => {
                 const enter = arrival.shouldAnimate(att);
                 const meta = createMemo(() => describeQueueAttachment(att, Boolean(props.remote)));

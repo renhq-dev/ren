@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { createQueueIntents } from "../../lib/composer/queueRows";
+import { collectLightboxGallery } from "../../lib/media/lightboxGallery";
 import { QueueBar, type QueueBarProps } from "./QueueBar";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -599,5 +600,69 @@ describe("QueueBar floating expanded deck", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("QueueBar media attachment chips", () => {
+  it("renders local queued videos as playable lightbox chips alongside images and falls back on remote threads", () => {
+    const [threadId, setThreadId] = createSignal("t1");
+    const queued: RenAgentQueueItem = {
+      ...item("q-media"),
+      text: "Check these",
+      attachments: [
+        {
+          type: "uploaded_file",
+          id: "img-1",
+          fileName: "dialog.png",
+          mimeType: "image/png",
+          size: 4096,
+          path: "/Users/me/dialog.png",
+          role: "image",
+        },
+        {
+          type: "uploaded_file",
+          id: "vid-1",
+          fileName: "recording.mp4",
+          mimeType: "video/mp4",
+          size: 1_572_864,
+          path: "/Users/me/recording.mp4",
+        },
+      ],
+    };
+
+    dispose = render(
+      () => (
+        <QueueBar
+          client={null}
+          clientEpoch={1}
+          threadId={threadId()}
+          threads={[]}
+          connState="connected"
+          queue={queueOf(() => [queued])}
+        />
+      ),
+      document.body,
+    );
+
+    const videoChip = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Play recording.mp4"]',
+    )!;
+    expect(videoChip).not.toBeNull();
+    expect(videoChip.dataset.lightboxVideoSrc).toBe(
+      "/local-video?path=%2FUsers%2Fme%2Frecording.mp4",
+    );
+    const gallery = collectLightboxGallery(videoChip);
+    expect(gallery.index).toBe(1);
+    expect(gallery.items).toHaveLength(2);
+    expect(gallery.items[0].kind).toBe("image");
+    expect(gallery.items[1]).toMatchObject({
+      kind: "video",
+      src: "/local-video?path=%2FUsers%2Fme%2Frecording.mp4",
+      alt: "recording.mp4",
+    });
+
+    setThreadId("srv_gpu:t1");
+    expect(document.body.querySelector('button[aria-label="Play recording.mp4"]')).toBeNull();
+    expect(document.body.textContent).toContain("recording.mp4");
   });
 });

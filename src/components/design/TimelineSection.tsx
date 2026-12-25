@@ -1,8 +1,10 @@
 import { batch, createMemo, createSignal, For, Show } from "solid-js";
 import composer from "../composer/Composer.module.css";
+import { ComposerAttachments } from "../composer/ComposerAttachments";
 import { PromptCard } from "../composer/PromptCard";
 import { QueueBar } from "../composer/QueueBar";
 import { WorktreeSetupBanner } from "../thread/WorktreeSetupBanner";
+import { ImageLightbox, type LightboxGallery } from "../ui/ImageLightbox";
 import { Markdown } from "../ui/Markdown";
 import { Shimmer } from "../ui/Shimmer";
 import { StatusRow } from "../timeline/StatusRow";
@@ -12,7 +14,9 @@ import { Button } from "../ui/Button";
 import { LinkPreview } from "../ui/LinkPreview";
 import { Tabs } from "../ui/Tabs";
 import { createQueueIntents } from "../../lib/composer/queueRows";
+import type { QueueAttachment } from "../../lib/composer/queue";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
+import { createContentClicks } from "../../lib/interaction/contentClicks";
 import { COMPOSER_PLACEHOLDER } from "../../lib/composer/prompts";
 import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
 import type { WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
@@ -24,10 +28,12 @@ import {
   THREAD_MESSAGE_FINISHED,
   CODE_SAMPLE,
   COMPACTION,
+  designClipSrc,
   DONE_STEP_ITEMS,
   AMBIGUOUS_SWITCH_CATALOG,
   harnessSwitch,
   INLINE_TOKENS_SAMPLE,
+  LIGHTBOX_PHOTOS,
   LIVE_STEP_ITEMS,
   MARKDOWN_SAMPLE,
   notice,
@@ -44,6 +50,7 @@ import {
   STRESS_PATH,
   userAttachmentMessage,
   userMessage,
+  userSingleVideoMessage,
 } from "./fixtures";
 import { API_KEY_DIVIDERS, OutOfQuotaSpecimen } from "./AntigravitySpecimens";
 import { PrWatchSpecimens } from "./PrWatchSpecimens";
@@ -265,10 +272,26 @@ export function TimelineSection() {
   const [waitingStepsOpen, setWaitingStepsOpen] = createSignal(false);
   const [settledStepsOpen, setSettledStepsOpen] = createSignal(true);
   const [answered, setAnswered] = createSignal(false);
+  const [gallery, setGallery] = createSignal<LightboxGallery | null>(null);
   const singleSteps = singleStepItems();
   let previewRoot: HTMLDivElement | undefined;
+  const contentClicks = createContentClicks({
+    stageHostId: () => null,
+    openFilePreview: () => {},
+    openLightbox: setGallery,
+  });
 
   const markdown = () => copy(MARKDOWN_SAMPLE, STRESS_MARKDOWN);
+  const withSingleVideo = createMemo(() =>
+    userSingleVideoMessage(
+      "design-user-video",
+      copy(
+        "Found a weird bug, look at the dialog shadow, investigate and enqueue the fix.",
+        `Found a weird bug in ${STRESS_PATH}, look at the dialog shadow, investigate and enqueue the fix.`,
+      ),
+      copy(false, true),
+    ),
+  );
   const withFiles = createMemo(() =>
     userAttachmentMessage(
       "design-user-files",
@@ -282,6 +305,27 @@ export function TimelineSection() {
   const mediaOnly = createMemo(() =>
     userAttachmentMessage("design-user-media", "", copy(false, true)),
   );
+  const composerImageAttachments = createMemo<readonly QueueAttachment[]>(() => [
+    {
+      type: "uploaded_file",
+      id: "design-composer-img",
+      path: LIGHTBOX_PHOTOS[0].src,
+      fileName: "dialog.png",
+      mimeType: "image/svg+xml",
+      size: 12_400,
+      role: "image",
+    },
+  ]);
+  const composerFileAttachments = createMemo<readonly QueueAttachment[]>(() => [
+    {
+      type: "uploaded_file",
+      id: "design-composer-video",
+      path: designClipSrc(),
+      fileName: copy("ScreenRecording.mp4", "ScreenRecording_12-16-2026_dialog-shadow.mp4"),
+      mimeType: "video/mp4",
+      size: 1_400_000,
+    },
+  ]);
   const slashed = createMemo(() => ({
     ...userMessage(
       copy(
@@ -422,12 +466,18 @@ export function TimelineSection() {
       <Specimen
         title="User bubble"
         source="TimelineRow user_message"
-        note="The last two bubbles show slash tokens: with the thread's cached list every known skill lights up, and without one only a leading single-segment name does."
+        note="Images and videos share one 56×56px wrapping strip with concentric inner radii and click-to-open unified lightbox navigation. The last two bubbles show slash tokens."
         wide
       >
         <WidthFrame>
-          <div class={styles.column} data-context-scope="" data-host-id="">
+          <div
+            class={styles.column}
+            data-context-scope=""
+            data-host-id=""
+            onClick={contentClicks.onMainClick}
+          >
             <TimelineRow item={user()} threads={threads()} />
+            <TimelineRow item={withSingleVideo()} threads={threads()} />
             <TimelineRow item={withFiles()} threads={threads()} />
             <TimelineRow item={mediaOnly()} threads={threads()} />
             <TimelineRow item={slashed()} threads={threads()} skills={SPECIMEN_SKILLS} />
@@ -439,11 +489,16 @@ export function TimelineSection() {
       <Specimen
         title="Assistant reply"
         source="TimelineRow assistant_message"
-        note="Right-click the reply, its code, image, or file link for its context menu."
+        note="Portrait images and inline videos cap at --media-stage-max-h (420px) without stretching or pillarboxes. Click the image to zoom or right-click any block for its context menu."
         wide
       >
         <WidthFrame>
-          <div class={styles.column} data-context-scope="" data-host-id="">
+          <div
+            class={styles.column}
+            data-context-scope=""
+            data-host-id=""
+            onClick={contentClicks.onMainClick}
+          >
             <TimelineRow item={reply()} isTurnEnd onFork={() => Promise.resolve()} />
           </div>
         </WidthFrame>
@@ -704,7 +759,7 @@ export function TimelineSection() {
             </Button>
           </div>
           <WidthFrame>
-            <div class={styles.queueStage}>
+            <div class={styles.queueStage} data-host-id="" onClick={contentClicks.onMainClick}>
               <div class={composer.column}>
                 <QueueBar
                   client={null}
@@ -718,6 +773,19 @@ export function TimelineSection() {
                 <form class={composer.card} onSubmit={(e) => e.preventDefault()}>
                   <span class={composer.cardGlass} aria-hidden="true" />
                   <div class={composer.body}>
+                    <ComposerAttachments
+                      images={[]}
+                      imageAttachments={composerImageAttachments()}
+                      fileAttachments={composerFileAttachments()}
+                      uploads={[]}
+                      systemPrompt={null}
+                      systemPromptSource={null}
+                      removable
+                      onRemoveImage={() => {}}
+                      onRemoveAttachment={() => {}}
+                      onCancelUpload={() => {}}
+                      onClearSystemPrompt={() => {}}
+                    />
                     <div class={composer.inputWrap}>
                       <textarea
                         class={composer.input}
@@ -779,6 +847,13 @@ export function TimelineSection() {
           </div>
         </WidthFrame>
       </Specimen>
+      <ImageLightbox
+        image={gallery() ? (gallery()!.items[gallery()!.index] ?? null) : null}
+        items={gallery()?.items}
+        index={gallery()?.index}
+        onIndexChange={(index) => setGallery((cur) => (cur ? { ...cur, index } : null))}
+        onClose={() => setGallery(null)}
+      />
     </Section>
   );
 }

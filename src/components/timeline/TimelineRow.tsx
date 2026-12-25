@@ -139,6 +139,7 @@ function UserMessageRow(props: {
       return Boolean(src && (!props.row.hostId || !src.startsWith("/local-video")));
     }),
   );
+  const hasMedia = () => hasImages() || videos().length > 0;
   const chips = createMemo(() => {
     const playable = new Set<UserFileRef>(videos());
     return (item().files ?? []).filter((file) => !playable.has(file));
@@ -182,8 +183,8 @@ function UserMessageRow(props: {
           class={`${styles.userBubble} ${(hasImages() || hasFiles()) && !hasText() ? styles.userBubbleMediaOnly : ""}`}
           data-selectable="true"
         >
-          <Show when={hasImages()}>
-            <div class={styles.userImages}>
+          <Show when={hasMedia()}>
+            <div class={styles.userMedia}>
               <Keyed each={images()} by={userImageKey}>
                 {(entry) => {
                   const img = () => entry().img;
@@ -199,11 +200,11 @@ function UserMessageRow(props: {
                   );
                 }}
               </Keyed>
+              <Keyed each={videos()} by={userFileKey}>
+                {(file) => <UserVideo file={file()} hostId={props.row.hostId} />}
+              </Keyed>
             </div>
           </Show>
-          <Keyed each={videos()} by={userFileKey}>
-            {(file) => <UserVideo file={file()} />}
-          </Keyed>
           <Show when={chips().length > 0}>
             <div class={styles.userFiles}>
               <Keyed each={chips()} by={userFileKey}>

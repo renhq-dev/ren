@@ -347,11 +347,11 @@ export function concentric(outer: number, inset: number): number {
 \`\`\``;
 
 export function assistantReply(text: string): TimelineItem {
-  const photo = LIGHTBOX_PHOTOS[0];
+  const portrait = LIGHTBOX_PHOTOS[1];
   return {
     key: "design-assistant",
     type: "assistant_message",
-    text: `${text}\n\n${CODE_SAMPLE}\n\n![${photo.alt}](${photo.src})`,
+    text: `${text}\n\n${CODE_SAMPLE}\n\n![${portrait.alt}](${portrait.src})\n\n![Dialog shadow capture](${designClipSrc()})`,
     messageId: "m-assistant",
     epoch: "design",
     seqEnd: 2,
@@ -364,9 +364,31 @@ export function userMessage(text: string): TimelineItem {
 
 const DESIGN_UPLOADS = "/Users/sam/.ren-daemon/uploads";
 
-function designClipSrc(): string {
+export function designClipSrc(): string {
   return new URL(designClip, typeof location === "undefined" ? "http://localhost" : location.origin)
     .href;
+}
+
+export function userSingleVideoMessage(key: string, text: string, stress: boolean): TimelineItem {
+  const name = stress
+    ? "ScreenRecording_12-16-2026 14-22-46_1-with-a-very-long-name.mp4"
+    : "ScreenRecording.mp4";
+  return {
+    key,
+    type: "user_message",
+    text,
+    messageId: key,
+    files: [
+      {
+        id: `${key}-clip`,
+        path: designClipSrc(),
+        fileName: name,
+        mimeType: "video/mp4",
+        size: 1_400_000,
+        kind: "video",
+      },
+    ],
+  };
 }
 
 export function userAttachmentMessage(key: string, text: string, stress: boolean): TimelineItem {
@@ -381,11 +403,25 @@ export function userAttachmentMessage(key: string, text: string, stress: boolean
     type: "user_message",
     text,
     messageId: key,
+    images: [
+      {
+        id: `${key}-img-1`,
+        path: LIGHTBOX_PHOTOS[0].src,
+        fileName: "dialog.png",
+        mimeType: "image/svg+xml",
+      },
+      {
+        id: `${key}-img-2`,
+        path: LIGHTBOX_PHOTOS[2].src,
+        fileName: "shadow-closeup.png",
+        mimeType: "image/svg+xml",
+      },
+    ],
     files: [
       {
         id: `${key}-clip`,
         path: designClipSrc(),
-        fileName: text ? name : "",
+        fileName: text ? name : "ScreenRecording.mp4",
         mimeType: "video/mp4",
         size: 1_400_000,
         kind: "video",
@@ -471,6 +507,25 @@ export function queueItems(senderTitle: string, stress: boolean): RenAgentQueueI
       sender: { kind: "user" },
       ...(stress ? { providerSwitch: { provider: "claude", model: "claude-opus-4-1" } } : {}),
       attachments: [
+        {
+          type: "uploaded_file",
+          id: "design-queue-image",
+          path: LIGHTBOX_PHOTOS[0].src,
+          fileName: "dialog.png",
+          mimeType: "image/svg+xml",
+          size: 12_400,
+          role: "image",
+        },
+        {
+          type: "uploaded_file",
+          id: "design-queue-video",
+          path: designClipSrc(),
+          fileName: stress
+            ? "ScreenRecording_12-16-2026_14-22-46_dialog-shadow.mp4"
+            : "ScreenRecording.mp4",
+          mimeType: "video/mp4",
+          size: 1_400_000,
+        },
         {
           type: "uploaded_file",
           id: "design-queue-notes",

@@ -9,6 +9,7 @@ import {
   Suspense,
 } from "solid-js";
 import { preloadSoon } from "../../lib/idle";
+import { isLightboxVideo } from "../../lib/media/lightboxGallery";
 import { pinRemoteImageUrl } from "../../lib/media/remoteMedia";
 import type { ImageLightboxProps } from "./ImageLightboxView";
 
@@ -36,7 +37,9 @@ export function ImageLightbox(props: ImageLightboxProps) {
     const items =
       props.items && props.items.length > 0 ? props.items : props.image ? [props.image] : [];
     if (!props.image || items.length === 0) return;
-    const releases = items.map((item) => pinRemoteImageUrl(item.src));
+    const releases = items
+      .filter((item) => !isLightboxVideo(item))
+      .map((item) => pinRemoteImageUrl(item.src));
     onCleanup(() => {
       for (const release of releases) release();
     });

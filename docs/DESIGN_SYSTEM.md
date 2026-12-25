@@ -157,6 +157,15 @@ Authoring rules for shared primitives:
 - **Error details:** `MessagePane` keeps readable prose under the title and moves technical text into a selectable `DiagnosticBlock`.
 - **Wheel events:** `bindWheelPassthrough` belongs only on the macOS drag bands.
 
+## Media
+
+Images and videos share one role-based hierarchy across input chrome, reading surfaces, and the full-screen stage:
+
+- **Input and user-bubble tiles (`56×56px`):** `ComposerAttachments` (`previews`), `UserImage`, and `UserVideo` share one wrapping `56×56px` cropped strip (`object-fit: cover`, `--media-ring` rising to `--media-ring-hover` on hover, and concentric `calc(var(--radius-bubble) - 10px)` inside user bubbles or `--radius-lg` in the composer). User bubbles never embed inline `<video controls>`, inline filenames, or inline `Save` buttons; video tiles paint a centered dark circular play indicator over a muted frame or `--bg-media` fallback with no overlaid duration badge, and move filename and size to `data-tooltip` / `data-tooltip-detail`.
+- **Queue chips (`24px`):** `QueueBar` renders queued images and locally playable videos as `sm` `FileChip` controls with an `18×18px` thumbnail or play badge that opens the lightbox; remote or non-playable videos fall back to a static `FileChip` with `AttachmentKindIcon` (`kind="video"`).
+- **Assistant reading stage (`--media-stage-max-h`):** `StandaloneImage`, inline Markdown images, and `StandaloneVideo` cap height at `--media-stage-max-h` (`420px`) while shrinking width proportionally so portrait captures keep tight `--radius-lg` and `--media-ring` edges without pillarboxes or distortion. `StandaloneVideo` keeps inline playback controls, caption, and `Save` in the reading flow.
+- **Unified Media Lightbox:** `ImageLightbox` steps across mixed image and video galleries in DOM order with a shared `X / N` counter, filename pill (`CopyPathButton` and `FileActionsMenu` for local files), `Save`, and `Close`. Video slides pause on slide change or close, disable image zoom/pan gestures, keep native `<video controls>` pointer and seek interactions intact, and respect `data-host-id` isolation.
+
 ## Tooltips
 
 Tooltips come from `data-tooltip` and `TooltipHost`, never `title=`. A control earns one in four cases, and a label that is fully visible and explains itself never does:

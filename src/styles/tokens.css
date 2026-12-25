@@ -188,6 +188,7 @@
   --glass-bevel-bar-focus: var(--glass-bevel), inset 0 0 0 1px rgba(108, 163, 232, 0.16);
   --media-ring: rgba(255, 255, 255, 0.09);
   --media-ring-hover: rgba(255, 255, 255, 0.18);
+  --media-stage-max-h: 420px;
   --meter-tick: rgba(248, 250, 255, 0.85);
   --meter-tick-halo: rgba(10, 12, 16, 0.58);
   --glass-danger-bg: rgba(45, 24, 28, 0.94);

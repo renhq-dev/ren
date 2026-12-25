@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { collectLightboxGallery } from "../../lib/media/lightboxGallery";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import { ComposerAttachments } from "./ComposerAttachments";
 
@@ -249,5 +250,78 @@ describe("ComposerAttachments keyboard removal and labels", () => {
     cancelSecond.click();
     await Promise.resolve();
     expect(document.activeElement).toBe(composer);
+  });
+});
+
+describe("ComposerAttachments video tiles", () => {
+  it("renders uploaded videos in the 56px preview gallery with play trigger, remove button, and remote gating", () => {
+    const [remote, setRemote] = createSignal(false);
+    const onRemoveAttachment = vi.fn();
+    const imageAtt = {
+      type: "uploaded_file" as const,
+      id: "att-img",
+      fileName: "dialog.png",
+      mimeType: "image/png",
+      size: 2048,
+      path: "/Users/me/dialog.png",
+      role: "image" as const,
+    };
+    const videoAtt = {
+      type: "uploaded_file" as const,
+      id: "att-vid",
+      fileName: "clip.mp4",
+      mimeType: "video/mp4",
+      size: 1_572_864,
+      path: "/Users/me/clip.mp4",
+    };
+
+    dispose = render(
+      () => (
+        <ComposerAttachments
+          remote={remote()}
+          images={[]}
+          imageAttachments={[imageAtt]}
+          fileAttachments={[videoAtt]}
+          uploads={[]}
+          systemPrompt={null}
+          systemPromptSource={null}
+          instructions={null}
+          removable
+          onRemoveImage={() => {}}
+          onRemoveAttachment={onRemoveAttachment}
+          onCancelUpload={() => {}}
+          onClearSystemPrompt={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const playBtn = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Play clip.mp4"]',
+    )!;
+    expect(playBtn).not.toBeNull();
+    expect(playBtn.dataset.lightboxVideoSrc).toBe("/local-video?path=%2FUsers%2Fme%2Fclip.mp4");
+    expect(playBtn.dataset.lightboxVideoPath).toBe("/Users/me/clip.mp4");
+    expect(playBtn.closest("[data-lightbox-gallery]")).not.toBeNull();
+
+    const gallery = collectLightboxGallery(playBtn);
+    expect(gallery.index).toBe(1);
+    expect(gallery.items).toHaveLength(2);
+    expect(gallery.items[0].kind).toBe("image");
+    expect(gallery.items[1]).toMatchObject({
+      kind: "video",
+      src: "/local-video?path=%2FUsers%2Fme%2Fclip.mp4",
+      alt: "clip.mp4",
+      file: { path: "/Users/me/clip.mp4", hostId: null, local: true },
+    });
+
+    setRemote(true);
+    expect(document.body.querySelector('button[aria-label="Play clip.mp4"]')).toBeNull();
+
+    setRemote(false);
+    expect(document.body.querySelector('button[aria-label="Play clip.mp4"]')).not.toBeNull();
+
+    document.body.querySelector<HTMLButtonElement>('button[aria-label="Remove clip.mp4"]')!.click();
+    expect(onRemoveAttachment).toHaveBeenCalledWith(videoAtt);
   });
 });

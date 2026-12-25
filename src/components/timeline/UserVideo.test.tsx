@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createContentClicks } from "../../lib/interaction/contentClicks";
 import { TimelineRow } from "./TimelineRow";
 
 let dispose: (() => void) | null = null;
@@ -10,35 +11,115 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function renderVideo(fileName: string) {
+function renderUserMessage(options: {
+  fileName: string;
+  path?: string;
+  size?: number;
+  hostId?: string | null;
+  withImage?: boolean;
+}) {
+  const host = document.createElement("div");
+  host.setAttribute("data-host-id", options.hostId ?? "");
+  document.body.append(host);
   dispose = render(
     () => (
       <TimelineRow
+        hostId={options.hostId}
         item={{
           key: "m1",
           type: "user_message",
           text: "",
           messageId: "m1",
-          files: [{ id: "clip", path: "https://example.com/clip.mp4", fileName, kind: "video" }],
+          images: options.withImage
+            ? [{ id: "img-1", path: "https://example.com/shot.png", fileName: "shot.png" }]
+            : undefined,
+          files: [
+            {
+              id: "clip",
+              path: options.path ?? "https://example.com/clip.mp4",
+              fileName: options.fileName,
+              size: options.size,
+              kind: "video",
+            },
+          ],
         }}
       />
     ),
-    document.body,
+    host,
   );
-  return document.querySelector("figure")!;
+  return host;
 }
 
-describe("an attached video", () => {
-  it("captions a named file", () => {
-    const figure = renderVideo("demo.mp4");
-    expect(figure.querySelector("figcaption")?.textContent).toBe("demo.mp4");
-    expect(figure.querySelector("video")?.getAttribute("aria-label")).toBe("demo.mp4");
+describe("an attached user video", () => {
+  it("renders a compact media tile with tooltip metadata and no inline player controls or Save button", () => {
+    const host = renderUserMessage({
+      fileName: "demo.mp4",
+      path: "/Users/me/.ren-daemon/uploads/demo.mp4",
+      size: 1_572_864,
+    });
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Play demo.mp4"]')!;
+    expect(trigger).not.toBeNull();
+    expect(trigger.dataset.tooltip).toBe("demo.mp4");
+    expect(trigger.dataset.tooltipDetail).toBe("1.5 MB");
+    expect(trigger.dataset.lightboxVideoSrc).toBe(
+      "/local-video?path=%2FUsers%2Fme%2F.ren-daemon%2Fuploads%2Fdemo.mp4",
+    );
+    expect(trigger.dataset.lightboxVideoPath).toBe("/Users/me/.ren-daemon/uploads/demo.mp4");
+    expect(host.querySelector("figcaption")).toBeNull();
+    expect(host.querySelector("video[controls]")).toBeNull();
+    expect(host.querySelector('button[aria-label^="Save"]')).toBeNull();
+    const preview = trigger.querySelector("video")!;
+    expect(preview.muted).toBe(true);
+    expect(preview.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("drops the caption without a file name but keeps its accessible name", () => {
-    const figure = renderVideo("");
-    expect(figure.querySelector("figcaption")).toBeNull();
-    expect(figure.querySelector("video")?.getAttribute("aria-label")).toBe("Video");
-    expect(figure.querySelector("button")?.getAttribute("aria-label")).toBe("Save Video");
+  it("falls back to Play video when unnamed and opens a unified mixed gallery with UserImage", () => {
+    const openLightbox = vi.fn();
+    const openFilePreview = vi.fn();
+    const clicks = createContentClicks({
+      stageHostId: () => null,
+      openFilePreview,
+      openLightbox,
+    });
+    const host = renderUserMessage({ fileName: "", withImage: true });
+    host.addEventListener("click", (e) => clicks.onMainClick(e));
+
+    const img = host.querySelector<HTMLImageElement>("img")!;
+    img.dispatchEvent(new Event("load"));
+
+    const videoTrigger = host.querySelector<HTMLButtonElement>('button[aria-label="Play video"]')!;
+    expect(videoTrigger).not.toBeNull();
+    expect(videoTrigger.dataset.tooltip).toBe("Play video");
+
+    videoTrigger.click();
+    expect(openLightbox).toHaveBeenCalledTimes(1);
+    const gallery = openLightbox.mock.calls[0][0];
+    expect(gallery.index).toBe(1);
+    expect(gallery.items).toHaveLength(2);
+    expect(gallery.items[0]).toMatchObject({
+      kind: "image",
+      src: "https://example.com/shot.png",
+      alt: "shot.png",
+    });
+    expect(gallery.items[1]).toMatchObject({
+      kind: "video",
+      src: "https://example.com/clip.mp4",
+    });
+    expect(openFilePreview).not.toHaveBeenCalled();
+  });
+
+  it("falls back to a non-playable file chip for remote /local-video paths", () => {
+    const host = renderUserMessage({
+      fileName: "remote.mp4",
+      path: "/Users/remote/remote.mp4",
+      hostId: "srv_gpu",
+    });
+    expect(host.querySelector("[data-lightbox-video-src]")).toBeNull();
+    expect(host.querySelector("video")).toBeNull();
+    const chip = host.querySelector<HTMLButtonElement>(
+      'button[data-file-path="/Users/remote/remote.mp4"]',
+    );
+    expect(chip).not.toBeNull();
+    expect(chip?.textContent).toContain("remote.mp4");
   });
 });
