@@ -115,7 +115,7 @@ The apps treat the page from the edge server as remote content. `ServerPin`, the
 
 - They run whatever `pluginsEnabled` says, have reserved IDs, and are missing from `listPlugins()`. Clients call them with `invokePluginRpc(id, …)`.
 - Visuals, thread titles, and prompt predictions can be turned off through the daemon config key `ren`, which also holds the title style and the prediction model. The rest are always on.
-- To change a feature in `ren`, send the whole feature object, because saving replaces it.
+- Patching `ren` deep-merges both in-memory and persisted config, so callers send minimal partial feature patches instead of whole feature objects.
 - Background agents don't get the `ren` tool group.
 - `instructions.json` has one reader and writer, the instructions feature. The app goes through its RPCs.
 - **API key launches:** a key is added only to interactive launches, never to background, internal, or plugin-wrapped ones, and only after plugin hooks have run. Claude also needs `--allow-account-switch` to resume a conversation started on the other account. Antigravity needs its own `--cli_dir_name`, so its API key settings stay apart from the subscription's. Usage sources never see a session that holds a key.

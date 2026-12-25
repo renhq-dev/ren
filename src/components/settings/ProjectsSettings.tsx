@@ -605,9 +605,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
   const host = untrack(() => props.host);
   const [view, setView] = createSignal<ProjectsPage>({ kind: "list" });
   const connected = createMemo(() => props.connected);
-  const system = createMemo(() =>
-    props.client ? getSystemStore(props.client, { syncGlobalPredictions: !props.isRemote }) : null,
-  );
+  const system = createMemo(() => (props.client ? getSystemStore(props.client) : null));
   createEffect(
     on(connected, (isConnected) => {
       if (isConnected) host.refreshProjects();

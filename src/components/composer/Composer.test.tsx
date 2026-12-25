@@ -7,7 +7,7 @@ import type { RenAgent } from "@ren/client";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import { createKeyboardFlight } from "../../lib/platform/keyboardFlight";
-import { setPromptPredictionsEnabled } from "../../lib/settings/promptPredictionsStore";
+import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { stubFrames } from "../../test/domStubs";
 import { Composer, type ComposerProps } from "./Composer";
 
@@ -513,9 +513,16 @@ describe("Composer", () => {
     expect(host!.querySelector('button[aria-label="Wakes Release captain"]')).not.toBeNull();
   });
 
-  it("offers a prediction on idle and unloaded threads, and not on running, failed, or archived ones", () => {
-    setPromptPredictionsEnabled(true);
-    onTestFinished(() => setPromptPredictionsEnabled(false));
+  it("offers a prediction on idle and unloaded threads, and not on running, failed, or archived ones", async () => {
+    const primary = createHostConfigStore({
+      config: {
+        get: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+        patch: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+      },
+    } as unknown as RenDaemonClient);
+    setPrimaryHostConfigStore(primary);
+    await primary.refresh();
+    onTestFinished(() => setPrimaryHostConfigStore(null));
     const entry = {
       turnKey: "ep-1:4",
       predictions: ["Ship it"],
@@ -891,9 +898,16 @@ describe("Composer", () => {
     expect(document.activeElement).toBe(model);
   });
 
-  it("keeps the prompt prediction visible while a picker is open without accepting it on Tab", () => {
-    setPromptPredictionsEnabled(true);
-    onTestFinished(() => setPromptPredictionsEnabled(false));
+  it("keeps the prompt prediction visible while a picker is open without accepting it on Tab", async () => {
+    const primary = createHostConfigStore({
+      config: {
+        get: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+        patch: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+      },
+    } as unknown as RenDaemonClient);
+    setPrimaryHostConfigStore(primary);
+    await primary.refresh();
+    onTestFinished(() => setPrimaryHostConfigStore(null));
     const predEntry = {
       turnKey: "ep-1:4",
       predictions: ["Ship it"],

@@ -1,12 +1,12 @@
-import { batch, createContext, createSignal, untrack, useContext } from "solid-js";
+import { batch, createContext, createSignal, untrack, useContext, type Accessor } from "solid-js";
 import type {
   AppliedOpen,
   InstructionsChange,
   InstructionsFile,
 } from "@ren/protocol/ren/instructions";
+import { primaryHostConfigStore, type HostConfigStore } from "../daemon/hostConfigStore";
 import { errorText } from "../errorText";
 import type { InstructionsApi } from "./instructionsApi";
-import type { RenDaemonClient } from "../daemon/daemon";
 
 type InstructionsStatus = "idle" | "loading" | "ready" | "error";
 
@@ -23,8 +23,6 @@ export interface InstructionsStore {
   threadPrompt: () => string | null;
   threadPromptError: () => string | null;
   reload: () => Promise<void>;
-  loadThreadPrompt: (client: RenDaemonClient | null) => Promise<void>;
-  setThreadPrompt: (text: string) => void;
   save: (change: InstructionsChange) => Promise<InstructionsFile>;
   applied: (threadId: string) => AppliedOpen | null | undefined;
   loadApplied: (threadId: string) => Promise<void>;
@@ -33,19 +31,23 @@ export interface InstructionsStore {
 
 export function createInstructionsStore(options: {
   api: InstructionsApi;
+  hostConfig?: Accessor<HostConfigStore | null>;
   open?: (target: InstructionsTargetRequest, opener?: HTMLElement | null) => void;
 }): InstructionsStore {
   const { api } = options;
+  const hostConfig = options.hostConfig ?? primaryHostConfigStore;
   const [file, setFile] = createSignal<InstructionsFile | null>(null);
   const [status, setStatus] = createSignal<InstructionsStatus>("idle");
   const [error, setError] = createSignal<string | null>(null);
-  const [threadPrompt, setThreadPromptSignal] = createSignal<string | null>(null);
-  const [threadPromptError, setThreadPromptError] = createSignal<string | null>(null);
   const [applied, setApplied] = createSignal<ReadonlyMap<string, AppliedOpen | null>>(new Map());
   const appliedRequests = new Map<string, number>();
   let generation = 0;
-  let threadPromptClient: RenDaemonClient | null = null;
-  let threadPromptGeneration = 0;
+
+  const threadPrompt = () => hostConfig()?.config()?.appendSystemPrompt ?? null;
+  const threadPromptError = () => {
+    const err = hostConfig()?.error() ?? null;
+    return err ? `Couldn't load the instructions for every thread. ${err}` : null;
+  };
 
   const reload = async () => {
     const mine = ++generation;
@@ -65,38 +67,6 @@ export function createInstructionsStore(options: {
         if (!file()) setStatus("error");
       });
     }
-  };
-
-  const loadThreadPrompt = async (client: RenDaemonClient | null) => {
-    if (client !== threadPromptClient) {
-      threadPromptClient = client;
-      threadPromptGeneration++;
-      batch(() => {
-        setThreadPromptSignal(null);
-        setThreadPromptError(null);
-      });
-    }
-    if (!client) return;
-    const mine = ++threadPromptGeneration;
-    try {
-      const { config } = await client.config.get();
-      if (mine !== threadPromptGeneration) return;
-      batch(() => {
-        setThreadPromptSignal(config.appendSystemPrompt);
-        setThreadPromptError(null);
-      });
-    } catch (err) {
-      if (mine !== threadPromptGeneration) return;
-      setThreadPromptError(`Couldn't load the instructions for every thread. ${errorText(err)}`);
-    }
-  };
-
-  const setThreadPrompt = (text: string) => {
-    threadPromptGeneration++;
-    batch(() => {
-      setThreadPromptSignal(text);
-      setThreadPromptError(null);
-    });
   };
 
   const save = async (change: InstructionsChange) => {
@@ -125,8 +95,6 @@ export function createInstructionsStore(options: {
     threadPrompt,
     threadPromptError,
     reload,
-    loadThreadPrompt,
-    setThreadPrompt,
     save,
     applied: (threadId) => applied().get(threadId),
     loadApplied,

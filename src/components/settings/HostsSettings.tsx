@@ -270,7 +270,7 @@ function EditHostView(props: {
 
   const system = createMemo(() =>
     props.host.enabled && props.host.status === "online" && props.client
-      ? getSystemStore(props.client, { syncGlobalPredictions: false })
+      ? getSystemStore(props.client)
       : null,
   );
   const liveSystem = createMemo(() => (props.connected ? system() : null));

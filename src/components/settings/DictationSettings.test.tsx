@@ -1,6 +1,11 @@
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import {
+  createHostConfigStore,
+  setPrimaryHostConfigStore,
+  type HostConfigStore,
+} from "../../lib/daemon/hostConfigStore";
 import type { SpeechModel } from "../../lib/settings/systemAdmin";
 import type { SystemStore } from "../../lib/settings/systemStore";
 import {
@@ -59,12 +64,35 @@ const fetchMock = async (url: string, init?: RequestInit) => {
 };
 
 let voice: VoiceConfigStore;
-const [hostFlag, setHostFlag] = createSignal<boolean | null>(null);
-const host = { refuse: null as string | null };
+const host = { refuse: null as string | null, flag: null as boolean | null };
+const hostConfig: HostConfigStore = createHostConfigStore({
+  config: {
+    get: async () => ({
+      config: host.flag === null ? {} : { features: { dictation: { enabled: host.flag } } },
+    }),
+    patch: async (patch: { features?: { dictation?: { enabled?: boolean } } }) => {
+      const enabled = patch.features?.dictation?.enabled;
+      if (enabled !== undefined) {
+        server.writes.push(`host:${enabled}`);
+        if (host.refuse) throw new Error(host.refuse);
+        host.flag = enabled;
+      }
+      return {
+        config: host.flag === null ? {} : { features: { dictation: { enabled: host.flag } } },
+      };
+    },
+  },
+} as unknown as RenDaemonClient);
+const setHostFlag = (flag: boolean | null) => {
+  host.flag = flag;
+  if (flag === null) {
+    hostConfig.clear();
+  } else {
+    void hostConfig.refresh();
+  }
+};
 const setDictationEnabled = vi.fn(async (enabled: boolean) => {
-  server.writes.push(`host:${enabled}`);
-  if (host.refuse) throw new Error(host.refuse);
-  setHostFlag(enabled);
+  await hostConfig.patch({ features: { dictation: { enabled } } });
 });
 const [models, setModels] = createSignal<readonly SpeechModel[] | null>(null);
 const speechModel = (id: string, patch: Partial<SpeechModel> = {}): SpeechModel => ({
@@ -84,7 +112,10 @@ const systemStore = fakeStore({
   pendingDictation: () => null,
   loaded: () => true,
   loadError: () => null,
-  dictation: () => (hostFlag() === null ? null : { enabled: hostFlag()! }),
+  dictation: () => {
+    const enabled = hostConfig.config()?.features?.dictation.enabled;
+    return enabled === undefined ? null : { enabled };
+  },
   setDictationEnabled,
 }) as unknown as SystemStore;
 vi.mock("../../lib/voice/voiceConfigStore", async (load) => ({
@@ -107,7 +138,9 @@ afterEach(() => {
   view?.close();
   view = null;
   voice.dispose();
-  setHostFlag(null);
+  setPrimaryHostConfigStore(null);
+  hostConfig.clear();
+  host.flag = null;
   setModels(null);
   host.refuse = null;
   server.failPut = false;
@@ -117,6 +150,7 @@ afterEach(() => {
 });
 
 const open = async (outOfCredit: boolean, stored: StoredVoiceConfig = SAVED) => {
+  setPrimaryHostConfigStore(hostConfig);
   server.outOfCredit = outOfCredit;
   server.stored = stored;
   server.loads = 0;
@@ -259,10 +293,11 @@ describe("DictationSettings", () => {
     await tick();
     btn(container, "Save")!.click();
     await settle();
-    expect([server.writes, server.stored.engine, btn(container, "Save")]).toEqual([
+    expect([server.writes, server.stored.engine, btn(container, "Save"), dictationOff()]).toEqual([
       ["host:false", "voice"],
       "host",
       undefined,
+      true,
     ]);
   });
 

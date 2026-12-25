@@ -4,7 +4,8 @@ import type { DictationAnchor } from "../../lib/voice/dictation";
 import type * as DictationModule from "../../lib/voice/dictation";
 import type * as DictationAudioModule from "../../lib/voice/dictationAudio";
 import type { DraftMentionBinding } from "../../lib/composer/mentions";
-import { setHostDictationEnabled } from "../../lib/voice/hostDictation";
+import type { RenDaemonClient } from "../../lib/daemon/client";
+import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { createComposerDictation } from "./composerDictation";
 
 const fake = vi.hoisted(() => ({
@@ -72,7 +73,7 @@ afterEach(() => {
   fake.setPartial("");
   fake.setWaveform([]);
   fake.setSeconds(0);
-  setHostDictationEnabled(null);
+  setPrimaryHostConfigStore(null);
 });
 
 function setup(draft: { text: string; mentions: DraftMentionBinding[] }, caret: number) {
@@ -128,12 +129,23 @@ describe("createComposerDictation", () => {
     expect(next.mentions).toEqual([]);
   });
 
-  it("refuses to start while voice dictation is Off, and starts once the host turns it back on", () => {
+  it("refuses to start while voice dictation is Off, and starts once the host turns it back on", async () => {
+    const primary = createHostConfigStore({
+      config: {
+        get: async () => ({ config: { features: { dictation: { enabled: false } } } }),
+        patch: async (patch: { features?: { dictation?: { enabled?: boolean } } }) => ({
+          config: {
+            features: { dictation: { enabled: Boolean(patch.features?.dictation?.enabled) } },
+          },
+        }),
+      },
+    } as unknown as RenDaemonClient);
+    setPrimaryHostConfigStore(primary);
+    await primary.refresh();
     const t = setup({ text: "hello", mentions: [] }, 5);
-    setHostDictationEnabled(false);
     t.dictation.toggle(true);
     expect(fake.start).not.toHaveBeenCalled();
-    setHostDictationEnabled(true);
+    await primary.patch({ features: { dictation: { enabled: true } } });
     t.dictation.toggle(true);
     expect(fake.start).toHaveBeenCalledTimes(1);
   });

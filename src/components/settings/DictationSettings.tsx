@@ -48,7 +48,6 @@ import {
   VOICE_CHOICES,
   voiceSavePlan,
 } from "../../lib/voice/voiceChoice";
-import { setHostDictationEnabled } from "../../lib/voice/hostDictation";
 import { getVoiceConfigStore, type VoiceConfigStore } from "../../lib/voice/voiceConfigStore";
 import { InlineAction, InlineExternalLink } from "../ui/InlineLink";
 import { Button } from "../ui/Button";
@@ -440,11 +439,6 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
   const problem = () => voiceDraftProblem(draft());
   const ready = () =>
     voice.loaded() && (store.loaded() || store.dictation() !== null || !props.connected);
-
-  createEffect(() => {
-    const flag = hostDictation();
-    if (flag !== null) setHostDictationEnabled(flag);
-  });
 
   const change = (next: VoiceEdit) => {
     leaving.keep();

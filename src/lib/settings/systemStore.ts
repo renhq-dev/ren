@@ -2,8 +2,7 @@ import { batch, createSignal } from "solid-js";
 import { fetchAutoPick, type AutoPluginId } from "./autoModel";
 import { errorText } from "../errorText";
 import type { RenDaemonClient } from "../daemon/daemon";
-import { arePromptPredictionsOn } from "./promptPredictions";
-import { setPromptPredictionsEnabled } from "./promptPredictionsStore";
+import { getHostConfigStore } from "../daemon/hostConfigStore";
 import {
   isInstalling,
   readDaemonSummary,
@@ -15,7 +14,6 @@ import {
   titlesChanges,
   type DaemonConfig,
   type DaemonSummary,
-  type Dictation,
   type SpeechModel,
   NO_TITLES_EDIT,
   type ThreadTitlesEdit,
@@ -30,18 +28,13 @@ const isModelInUse = (err: unknown) => MODEL_IN_USE.test(errorText(err, { fallba
 
 type RenFeatures = DaemonConfig["ren"];
 
-export function createSystemStore(
-  client: RenDaemonClient,
-  options?: { syncGlobalPredictions?: boolean },
-) {
-  const syncGlobalPredictions = options?.syncGlobalPredictions ?? true;
+export function createSystemStore(client: RenDaemonClient) {
+  const hostConfig = getHostConfigStore(client);
   const [loaded, setLoaded] = createSignal(false);
-  const [dictation, setDictation] = createSignal<Dictation | null>(null);
   const [pendingDictation, setPendingDictation] = createSignal<boolean | null>(null);
   const [models, setModels] = createSignal<readonly SpeechModel[] | null>(null);
   const [pendingModels, setPendingModels] = createSignal<ReadonlySet<string>>(new Set());
   const [summary, setSummary] = createSignal<DaemonSummary | null>(null);
-  const [hostConfig, setHostConfig] = createSignal<DaemonConfig | null>(null);
   const [pendingTitles, setPendingTitles] = createSignal<boolean | null>(null);
   const [pendingVisuals, setPendingVisuals] = createSignal<boolean | null>(null);
   const [pendingMainCheckoutAutoUpdate, setPendingMainCheckoutAutoUpdate] = createSignal<
@@ -63,32 +56,30 @@ export function createSystemStore(
 
   let isOpen = false;
   let loadSeq = 0;
-  let dictationSeq = 0;
   let modelSeq = 0;
   let summarySeq = 0;
-  let configSeq = 0;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
   const serverInfo = () => client.admin.getLastServerInfoMessage();
+  const dictation = () => {
+    const config = hostConfig.config();
+    return config ? readDictation(config) : null;
+  };
   const titles = () => {
-    const config = hostConfig();
+    const config = hostConfig.config();
     return config && readThreadTitles(config);
   };
   const visuals = () => {
-    const config = hostConfig();
+    const config = hostConfig.config();
     return config && readVisuals(config);
   };
   const mainCheckoutAutoUpdate = () => {
-    const config = hostConfig();
+    const config = hostConfig.config();
     return config && readMainCheckoutAutoUpdate(config);
   };
   const predictions = () => {
-    const config = hostConfig();
+    const config = hostConfig.config();
     return config && readPromptPredictions(config);
-  };
-  const applyConfig = (config: DaemonConfig) => {
-    setHostConfig(config);
-    if (syncGlobalPredictions) setPromptPredictionsEnabled(arePromptPredictionsOn(config));
   };
 
   const startModels = () => {
@@ -132,36 +123,37 @@ export function createSystemStore(
   const load = async () => {
     const seq = ++loadSeq;
     const summaryAt = ++summarySeq;
-    const dictationAt = dictationSeq;
-    const configAt = configSeq;
     const modelsAt = startModels();
     setLoadFailures([]);
-    const [config, modelList, status, clients] = await Promise.allSettled([
-      client.config.get(),
+    const [configCapture, modelList, status, clients] = await Promise.allSettled([
+      hostConfig.capture(),
       client.admin.listLocalSpeechModels(),
       readStatus(),
       readClients(),
     ]);
     if (seq !== loadSeq) return;
-    const currentConfig = dictationAt === dictationSeq ? config : null;
-    const failures = (
+    const captured = configCapture.status === "fulfilled" ? configCapture.value : null;
+    const configFailure =
+      configCapture.status === "rejected"
+        ? [{ source: "config" as const, message: errorText(configCapture.reason) }]
+        : captured?.status === "rejected" && captured.error
+          ? [{ source: "config" as const, message: captured.error }]
+          : [];
+    const otherFailures = (
       [
-        ["config", currentConfig],
         ["models", modelList],
         ["status", status],
         ["clients", clients],
       ] as const
     ).flatMap(([source, res]) =>
-      res?.status === "rejected" ? [{ source, message: errorText(res.reason) }] : [],
+      res.status === "rejected" ? [{ source, message: errorText(res.reason) }] : [],
     );
+    const failures = [...configFailure, ...otherFailures];
     batch(() => {
       if (modelList.status === "fulfilled" && modelsAt === modelSeq) setModels(modelList.value);
-      if (currentConfig?.status === "fulfilled") {
-        setDictation(readDictation(currentConfig.value.config));
-      }
-      if (config.status === "fulfilled" && configAt === configSeq) applyConfig(config.value.config);
+      captured?.commit();
       if (summaryAt === summarySeq) applySummary(status, clients);
-      if (config.status === "fulfilled" || status.status === "fulfilled" || models()) {
+      if (captured?.status === "fulfilled" || status.status === "fulfilled" || models()) {
         setLoaded(true);
       }
       setLoadFailures(failures);
@@ -184,11 +176,9 @@ export function createSystemStore(
     feature: Feature,
     change: Partial<RenFeatures[Feature]>,
   ) => {
-    const { config } = await client.config.patch({
+    await hostConfig.patch({
       ren: { [feature]: change },
     });
-    configSeq++;
-    applyConfig(config);
   };
 
   const switchFeature = async (
@@ -229,14 +219,10 @@ export function createSystemStore(
   };
 
   const writeDictation = async (enabled: boolean) => {
-    const { config } = await client.config.patch({ features: { dictation: { enabled } } });
-    dictationSeq++;
-    setDictation(readDictation(config));
+    await hostConfig.patch({ features: { dictation: { enabled } } });
   };
   const refreshDictation = async () => {
-    const seq = ++dictationSeq;
-    const { config } = await client.config.get();
-    if (seq === dictationSeq) setDictation(readDictation(config));
+    await hostConfig.refresh();
   };
 
   const deleteFromHost = async (model: SpeechModel) => {
@@ -266,21 +252,20 @@ export function createSystemStore(
   };
 
   const loadConfig = async () => {
-    const configAt = configSeq;
-    const dictationAt = dictationSeq;
-    try {
-      const res = await client.config.get();
-      batch(() => {
-        if (dictationAt === dictationSeq) setDictation(readDictation(res.config));
-        if (configAt === configSeq) applyConfig(res.config);
+    const res = await hostConfig.capture();
+    if (res.status === "stale") return;
+    batch(() => {
+      res.commit();
+      if (res.status === "rejected" && res.error) {
+        const message = res.error;
+        setLoadFailures((prev) => [
+          ...prev.filter((failure) => failure.source !== "config"),
+          { source: "config", message },
+        ]);
+      } else {
         setLoadFailures((prev) => prev.filter((failure) => failure.source !== "config"));
-      });
-    } catch (err) {
-      setLoadFailures((prev) => [
-        ...prev.filter((failure) => failure.source !== "config"),
-        { source: "config", message: errorText(err) },
-      ]);
-    }
+      }
+    });
   };
 
   const store = {
@@ -378,12 +363,10 @@ export function createSystemStore(
           ...(enable ? { enabled: true } : {}),
           ...(instructions !== null ? { instructions } : {}),
         };
-        const { config } = await client.config.patch({
+        await hostConfig.patch({
           ...(models ? { metadataGeneration: models } : {}),
           ...(Object.keys(threadTitles).length > 0 ? { ren: { threadTitles } } : {}),
         });
-        configSeq++;
-        applyConfig(config);
       });
       setSavingTitles(false);
       return ok ? NO_TITLES_EDIT : edit;
@@ -427,25 +410,12 @@ export function createSystemStore(
 
 export type SystemStore = ReturnType<typeof createSystemStore>;
 
-const stores = new WeakMap<
-  RenDaemonClient,
-  { store: SystemStore; syncGlobalPredictions: boolean }
->();
+const stores = new WeakMap<RenDaemonClient, SystemStore>();
 
-export function getSystemStore(
-  client: RenDaemonClient,
-  options?: { syncGlobalPredictions?: boolean },
-): SystemStore {
+export function getSystemStore(client: RenDaemonClient): SystemStore {
   const existing = stores.get(client);
-  if (
-    existing &&
-    (options?.syncGlobalPredictions === undefined ||
-      options.syncGlobalPredictions === existing.syncGlobalPredictions)
-  ) {
-    return existing.store;
-  }
-  const syncGlobalPredictions = options?.syncGlobalPredictions ?? true;
-  const store = createSystemStore(client, { syncGlobalPredictions });
-  stores.set(client, { store, syncGlobalPredictions });
+  if (existing) return existing;
+  const store = createSystemStore(client);
+  stores.set(client, store);
   return store;
 }

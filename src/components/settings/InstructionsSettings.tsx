@@ -13,6 +13,7 @@ import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import type { InstructionsScope } from "@ren/protocol/ren/instructions";
 import { instructionsEntry, MAX_INSTRUCTIONS } from "@ren/protocol/ren/instructions";
+import { getHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { errorText } from "../../lib/errorText";
 import {
@@ -336,8 +337,12 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
   const [inactiveChoice, setInactiveChoice] = createSignal<boolean | null>(null);
   let viewEl: HTMLDivElement | undefined;
 
-  const threadPrompt = () => store?.threadPrompt() ?? null;
-  const threadError = () => store?.threadPromptError() ?? null;
+  const hostConfig = createMemo(() => (props.client ? getHostConfigStore(props.client) : null));
+  const threadPrompt = () => hostConfig()?.config()?.appendSystemPrompt ?? null;
+  const threadError = () => {
+    const err = hostConfig()?.error() ?? null;
+    return err ? `Couldn't load the instructions for every thread. ${err}` : null;
+  };
   const file = () => store?.file() ?? null;
   const coldLoading = () =>
     Boolean(store) &&
@@ -384,8 +389,8 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
   });
 
   createEffect(() => {
-    const client = props.connected ? props.client : null;
-    void store?.loadThreadPrompt(client);
+    const configStore = props.connected ? hostConfig() : null;
+    if (configStore) void configStore.refresh().catch(() => {});
   });
 
   const focusRow = (id: string) =>
@@ -468,9 +473,9 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
 
   const saveTarget = async (target: EditTarget, text: string) => {
     if (target.scope === "thread") {
-      if (!props.client) throw new Error("Not connected");
-      const { config } = await props.client.config.patch({ appendSystemPrompt: text });
-      store?.setThreadPrompt(config.appendSystemPrompt);
+      const configStore = hostConfig();
+      if (!configStore) throw new Error("Not connected");
+      await configStore.patch({ appendSystemPrompt: text });
       return;
     }
     if (!store) throw new Error("Not connected");

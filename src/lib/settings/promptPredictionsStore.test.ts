@@ -1,11 +1,10 @@
 import { createRoot, createSignal } from "solid-js";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { fakePluginClient } from "../../test/fakePluginClient";
+import type { RenDaemonClient } from "../daemon/client";
+import { getHostConfigStore, setPrimaryHostConfigStore } from "../daemon/hostConfigStore";
 import type { PluginRpcClient } from "../daemon/pluginSubscription";
-import {
-  createPromptPredictionsStore,
-  setPromptPredictionsEnabled,
-} from "./promptPredictionsStore";
+import { createPromptPredictionsStore } from "./promptPredictionsStore";
 
 const entry = (text: string) => ({
   turnKey: "e:1",
@@ -13,11 +12,24 @@ const entry = (text: string) => ({
   updatedAt: "2026-01-01T00:00:00.000Z",
 });
 
-afterEach(() => setPromptPredictionsEnabled(false));
+afterEach(() => setPrimaryHostConfigStore(null));
 
-it("listens only while predictions are on, replaces on snapshot, applies updates and evictions, and starts again when turned back on", () => {
+it("listens only while predictions are on in primary HostConfigStore, replaces on snapshot, applies updates and evictions, and starts again when turned back on", async () => {
   const host = fakePluginClient();
   const [client, setClient] = createSignal<PluginRpcClient | null>(null);
+  const configClient = {
+    config: {
+      get: vi.fn(async () => ({ config: { ren: { promptPredictions: { enabled: false } } } })),
+      patch: vi.fn(async (patch: { ren?: { promptPredictions?: { enabled?: boolean } } }) => ({
+        config: {
+          ren: { promptPredictions: { enabled: Boolean(patch.ren?.promptPredictions?.enabled) } },
+        },
+      })),
+    },
+  } as unknown as RenDaemonClient;
+  const hostConfig = getHostConfigStore(configClient);
+  setPrimaryHostConfigStore(hostConfig);
+
   const { store, dispose } = createRoot((d) => ({
     store: createPromptPredictionsStore(client),
     dispose: d,
@@ -25,7 +37,7 @@ it("listens only while predictions are on, replaces on snapshot, applies updates
   setClient(host.client);
   expect(host.subs).toHaveLength(0);
 
-  setPromptPredictionsEnabled(true);
+  await hostConfig.patch({ ren: { promptPredictions: { enabled: true } } });
   host.push({ type: "snapshot", entries: { t1: entry("Run tests"), t2: entry("Commit") } });
   host.push({ type: "update", changes: { t1: entry("Ship locally"), t2: null } });
   expect([store.forThread("t1"), store.forThread("t2"), store.forThread(null)]).toEqual([
@@ -34,9 +46,9 @@ it("listens only while predictions are on, replaces on snapshot, applies updates
     undefined,
   ]);
 
-  setPromptPredictionsEnabled(false);
+  await hostConfig.patch({ ren: { promptPredictions: { enabled: false } } });
   expect(host.subs[0].released).toBe(true);
-  setPromptPredictionsEnabled(true);
+  await hostConfig.patch({ ren: { promptPredictions: { enabled: true } } });
   host.push({ type: "snapshot", entries: { t3: entry("Reconnected") } });
   expect([host.subs.length, store.forThread("t1"), store.forThread("t3")]).toEqual([
     2,

@@ -1,7 +1,12 @@
-import { createRenderEffect, createRoot } from "solid-js";
+import { createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyInstructions, type InstructionsFile } from "@ren/protocol/ren/instructions";
 import type { RenDaemonClient } from "../daemon/daemon";
+import {
+  getHostConfigStore,
+  setPrimaryHostConfigStore,
+  type HostConfigStore,
+} from "../daemon/hostConfigStore";
 import type { InstructionsApi } from "./instructionsApi";
 import { createInstructionsStore } from "./instructionsStore";
 
@@ -16,6 +21,7 @@ let dispose = () => {};
 afterEach(() => {
   dispose();
   dispose = () => {};
+  setPrimaryHostConfigStore(null);
 });
 
 describe("createInstructionsStore", () => {
@@ -68,23 +74,36 @@ describe("createInstructionsStore", () => {
     expect(snapshots).toEqual([{ status: "ready", file: fileB, error: null }]);
   });
 
-  it("batches threadPrompt and threadPromptError resets and updates", async () => {
+  it("derives threadPrompt and threadPromptError from its HostConfigStore across refresh, error, patch, and host switch", async () => {
     const api: InstructionsApi = {
       load: vi.fn(async () => emptyInstructions()),
       save: vi.fn(async () => emptyInstructions()),
       applied: vi.fn(async () => null),
     };
     const failingClient = {
-      config: { get: vi.fn(async () => Promise.reject(new Error("boom"))) },
+      config: {
+        get: vi.fn(async () => Promise.reject(new Error("boom"))),
+        patch: vi.fn(async (next: { appendSystemPrompt: string }) => ({
+          config: { appendSystemPrompt: next.appendSystemPrompt },
+        })),
+      },
     } as unknown as RenDaemonClient;
     const okClient = {
-      config: { get: vi.fn(async () => ({ config: { appendSystemPrompt: "Be concise." } })) },
+      config: {
+        get: vi.fn(async () => ({ config: { appendSystemPrompt: "Be concise." } })),
+        patch: vi.fn(async (next: { appendSystemPrompt: string }) => ({
+          config: { appendSystemPrompt: next.appendSystemPrompt },
+        })),
+      },
     } as unknown as RenDaemonClient;
 
+    const failingStore = getHostConfigStore(failingClient);
+    const okStore = getHostConfigStore(okClient);
+    const [activeConfig, setActiveConfig] = createSignal<HostConfigStore | null>(failingStore);
     const snapshots: Array<{ prompt: string | null; error: string | null }> = [];
     const store = createRoot((d) => {
       dispose = d;
-      const created = createInstructionsStore({ api });
+      const created = createInstructionsStore({ api, hostConfig: activeConfig });
       createRenderEffect(() => {
         snapshots.push({
           prompt: created.threadPrompt(),
@@ -94,19 +113,20 @@ describe("createInstructionsStore", () => {
       return created;
     });
 
-    await store.loadThreadPrompt(failingClient);
+    await failingStore.refresh().catch(() => {});
     expect(store.threadPromptError()).toContain("boom");
 
     snapshots.length = 0;
-    await store.loadThreadPrompt(okClient);
+    setActiveConfig(okStore);
+    await okStore.refresh();
     expect(snapshots).toEqual([
       { prompt: null, error: null },
       { prompt: "Be concise.", error: null },
     ]);
 
-    await store.loadThreadPrompt(failingClient);
+    setActiveConfig(failingStore);
     snapshots.length = 0;
-    store.setThreadPrompt("Manual update");
+    await failingStore.patch({ appendSystemPrompt: "Manual update" });
     expect(snapshots).toEqual([{ prompt: "Manual update", error: null }]);
   });
 });

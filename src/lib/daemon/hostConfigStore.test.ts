@@ -1,0 +1,178 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RenDaemonClient } from "./client";
+import {
+  createHostConfigStore,
+  getHostConfigStore,
+  primaryHostConfig,
+  setPrimaryHostConfigStore,
+  type DaemonConfig,
+} from "./hostConfigStore";
+
+afterEach(() => {
+  setPrimaryHostConfigStore(null);
+});
+
+function makeConfig(overrides: Partial<DaemonConfig> = {}): DaemonConfig {
+  return {
+    appendSystemPrompt: "Be brief.",
+    features: { dictation: { enabled: true, stt: { provider: "local", model: "a" } } },
+    ren: {
+      threadTitles: { enabled: true },
+      visuals: { enabled: true },
+      mainCheckoutAutoUpdate: { enabled: true },
+      promptPredictions: { enabled: true },
+    },
+    metadataGeneration: { providers: [] },
+    ...overrides,
+  } as unknown as DaemonConfig;
+}
+
+describe("hostConfigStore", () => {
+  it("shares one HostConfigStore per host config transport and isolates distinct peers", () => {
+    const sharedConfig = { get: vi.fn(), patch: vi.fn() };
+    const primary = { config: sharedConfig } as unknown as RenDaemonClient;
+    const routedPrimary = { config: sharedConfig } as unknown as RenDaemonClient;
+    const peer = { config: { get: vi.fn(), patch: vi.fn() } } as unknown as RenDaemonClient;
+
+    expect(getHostConfigStore(primary)).toBe(getHostConfigStore(routedPrimary));
+    expect(getHostConfigStore(primary)).not.toBe(getHostConfigStore(peer));
+  });
+
+  it("coalesces concurrent config.get reads into one RPC", async () => {
+    let resolveGet!: (res: { config: DaemonConfig }) => void;
+    const get = vi.fn(
+      () =>
+        new Promise<{ config: DaemonConfig }>((resolve) => {
+          resolveGet = resolve;
+        }),
+    );
+    const client = { config: { get, patch: vi.fn() } } as unknown as RenDaemonClient;
+    const store = createHostConfigStore(client);
+
+    const first = store.refresh();
+    const second = store.capture();
+    expect(get).toHaveBeenCalledTimes(1);
+
+    const snapshot = makeConfig({ appendSystemPrompt: "Shared read." });
+    resolveGet({ config: snapshot });
+    const [refreshed, captured] = await Promise.all([first, second]);
+    expect(refreshed).toBe(snapshot);
+    expect(captured.status).toBe("fulfilled");
+    expect(captured.config).toBe(snapshot);
+    expect(store.config()).toBe(snapshot);
+  });
+
+  it("ignores stale get resolutions and rejections after a newer patch, and ignores out-of-order patches", async () => {
+    let resolveGet!: (res: { config: DaemonConfig }) => void;
+    let rejectGet!: (err: Error) => void;
+    let resolvePatch1!: (res: { config: DaemonConfig }) => void;
+    let resolvePatch2!: (res: { config: DaemonConfig }) => void;
+    const get = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ config: DaemonConfig }>((resolve) => {
+            resolveGet = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ config: DaemonConfig }>((_, reject) => {
+            rejectGet = reject;
+          }),
+      );
+    const patch = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ config: DaemonConfig }>((resolve) => {
+            resolvePatch1 = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ config: DaemonConfig }>((resolve) => {
+            resolvePatch2 = resolve;
+          }),
+      );
+    const client = { config: { get, patch } } as unknown as RenDaemonClient;
+    const store = createHostConfigStore(client);
+
+    const staleGet = store.capture();
+    const p1 = store.patch({ appendSystemPrompt: "First" });
+    const p2 = store.patch({ appendSystemPrompt: "Second" });
+    const second = makeConfig({ appendSystemPrompt: "Second" });
+    const first = makeConfig({ appendSystemPrompt: "First" });
+    resolvePatch2({ config: second });
+    await p2;
+    resolvePatch1({ config: first });
+    await p1;
+    resolveGet({ config: makeConfig({ appendSystemPrompt: "Stale" }) });
+    const staleResult = await staleGet;
+
+    expect(staleResult.status).toBe("stale");
+    expect(store.config()?.appendSystemPrompt).toBe("Second");
+    expect(store.error()).toBeNull();
+
+    const failingGet = store.capture();
+    store.cancelPending();
+    rejectGet(new Error("Connection lost"));
+    const dropped = await failingGet;
+    expect(dropped.status).toBe("stale");
+    expect(store.config()?.appendSystemPrompt).toBe("Second");
+    expect(store.error()).toBeNull();
+  });
+
+  it("retains the confirmed snapshot on cancelPending, clears on clear, and isolates peers from primaryHostConfig", async () => {
+    const primaryCfg = makeConfig({ appendSystemPrompt: "Primary" });
+    const peerCfg = makeConfig({
+      appendSystemPrompt: "Peer",
+      features: { dictation: { enabled: false, stt: { provider: "local", model: "a" } } },
+      ren: {
+        threadTitles: { enabled: false },
+        visuals: { enabled: false },
+        mainCheckoutAutoUpdate: { enabled: false },
+        promptPredictions: { enabled: false },
+      },
+    });
+
+    let resolveLatePatch!: (res: { config: DaemonConfig }) => void;
+    const primaryClient = {
+      config: {
+        get: vi.fn(async () => ({ config: primaryCfg })),
+        patch: vi.fn(
+          () =>
+            new Promise<{ config: DaemonConfig }>((resolve) => {
+              resolveLatePatch = resolve;
+            }),
+        ),
+      },
+    } as unknown as RenDaemonClient;
+    const peerClient = {
+      config: {
+        get: vi.fn(async () => ({ config: peerCfg })),
+        patch: vi.fn(async () => ({ config: peerCfg })),
+      },
+    } as unknown as RenDaemonClient;
+
+    const primaryStore = getHostConfigStore(primaryClient);
+    const peerStore = getHostConfigStore(peerClient);
+    setPrimaryHostConfigStore(primaryStore);
+
+    await primaryStore.refresh();
+    await peerStore.patch({ ren: { promptPredictions: { enabled: false } } });
+    expect(primaryHostConfig()?.appendSystemPrompt).toBe("Primary");
+    expect(primaryHostConfig()?.ren.promptPredictions.enabled).toBe(true);
+    expect(peerStore.config()?.ren.promptPredictions.enabled).toBe(false);
+
+    primaryStore.cancelPending();
+    expect(primaryHostConfig()?.appendSystemPrompt).toBe("Primary");
+
+    const latePatch = primaryStore.patch({ appendSystemPrompt: "Late" });
+    primaryStore.clear();
+    expect(primaryHostConfig()).toBeNull();
+    resolveLatePatch({ config: makeConfig({ appendSystemPrompt: "Late" }) });
+    await latePatch;
+    expect(primaryHostConfig()).toBeNull();
+  });
+});

@@ -15,6 +15,7 @@ import {
 } from "../../lib/settings/instructionsStore";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { getHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import InstructionsSettings from "./InstructionsSettings";
 import { mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
 
@@ -247,7 +248,14 @@ describe("InstructionsSettings", () => {
         }),
       },
     } as unknown as RenDaemonClient;
-    const store = createInstructionsStore({ api });
+    const [activeClient, setActiveClient] = createSignal<RenDaemonClient | null>(client);
+    const store = createInstructionsStore({
+      api,
+      hostConfig: () => {
+        const current = activeClient();
+        return current ? getHostConfigStore(current) : null;
+      },
+    });
 
     vi.useFakeTimers();
     try {
@@ -312,6 +320,7 @@ describe("InstructionsSettings", () => {
       revisit.click('[data-instructions-row="thread:all"]');
       type(revisit.container, "");
       setConnected(false);
+      setActiveClient(null);
       await vi.waitFor(() => expect(store.threadPrompt()).toBeNull());
       btn(revisit.container, "Cancel")?.click();
       expect(revisit.container.textContent).toContain("Discard unsaved changes?");
@@ -319,6 +328,7 @@ describe("InstructionsSettings", () => {
       revisit.close();
       view = null;
 
+      setActiveClient(revisitClient);
       const switched = (view = mountSettings((g) => (
         <InstructionsContext.Provider value={store}>
           <InstructionsSettings
@@ -345,7 +355,7 @@ describe("InstructionsSettings", () => {
         expect(row(switched.container, "thread:all")?.textContent).toContain("Other host."),
       );
       expect(switched.container.querySelector('[aria-busy="true"]')).toBeNull();
-      await store.loadThreadPrompt(null);
+      setActiveClient(null);
       expect(store.threadPrompt()).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -367,8 +377,11 @@ describe("InstructionsSettings", () => {
         }),
       },
     } as unknown as RenDaemonClient;
-    const store = createInstructionsStore({ api });
     const [connected, setConnected] = createSignal(true);
+    const store = createInstructionsStore({
+      api,
+      hostConfig: () => (connected() ? getHostConfigStore(client) : null),
+    });
     const current = (view = mountSettings((g) => (
       <InstructionsContext.Provider value={store}>
         <InstructionsSettings

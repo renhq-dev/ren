@@ -5,12 +5,13 @@ import {
   type HarnessCatalogEntry,
 } from "../harnesses/models";
 import type { AdminClient, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConfig } from "../daemon/hostConfigStore";
 import { formatBuildTooltip } from "../platform/appUpdates";
 import type { ServerMode } from "../platform/devServer";
 import { formatBytes } from "../composer/queue";
 import { arePromptPredictionsOn } from "./promptPredictions";
 
-export type DaemonConfig = Awaited<ReturnType<RenDaemonClient["config"]["get"]>>["config"];
+export type { DaemonConfig };
 type DaemonStatus = Awaited<ReturnType<AdminClient["getDaemonStatus"]>>;
 type ConnectedClient = Awaited<ReturnType<AdminClient["listConnectedClients"]>>["sessions"][number];
 type ServerInfo = NonNullable<ReturnType<AdminClient["getLastServerInfoMessage"]>>;

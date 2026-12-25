@@ -6,10 +6,8 @@ import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { setProjectDefault } from "../../lib/sidebar/sidebar";
 import { observeProjects } from "../../lib/daemon/projects";
-import {
-  arePromptPredictionsEnabled,
-  setPromptPredictionsEnabled,
-} from "../../lib/settings/promptPredictionsStore";
+import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
+import { arePromptPredictionsEnabled } from "../../lib/settings/promptPredictionsStore";
 import { createSettingsController } from "../../lib/settings/settingsController";
 import ProjectsSettings from "./ProjectsSettings";
 import { fakeDaemon } from "../../test/fakeDaemon";
@@ -279,7 +277,14 @@ describe("ProjectsSettings", () => {
   });
 
   it("isolates remote Git preference reads/writes from primary predictions and refreshes on reopen", async () => {
-    setPromptPredictionsEnabled(true);
+    const primaryHost = createHostConfigStore({
+      config: {
+        get: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+        patch: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+      },
+    } as unknown as RenDaemonClient);
+    setPrimaryHostConfigStore(primaryHost);
+    await primaryHost.refresh();
     let remoteAutoUpdate = true;
     let configGets = 0;
     const projectsHost = {
@@ -372,7 +377,7 @@ describe("ProjectsSettings", () => {
     )!;
     expect(sw2.getAttribute("aria-checked")).toBe("true");
     expect(arePromptPredictionsEnabled()).toBe(true);
-    setPromptPredictionsEnabled(false);
+    setPrimaryHostConfigStore(null);
   });
 
   it("restores scroll and reveals focused row on drill-back, prefers neighbor on delete, and focuses invalid field on failed save", async () => {

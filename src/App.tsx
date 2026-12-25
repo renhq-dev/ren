@@ -30,6 +30,7 @@ import { focusOpenedThread } from "./lib/threads/mainFocus";
 import { findAdjacentSubagentTarget } from "./lib/threads/subagentTree";
 import { createNewThreadStore } from "./lib/threads/newThreadStore";
 import { resolveDraftDetails } from "./lib/threads/newThreadSidebar";
+import { primaryHostConfigStore } from "./lib/daemon/hostConfigStore";
 import { createPromptPredictionsStore } from "./lib/settings/promptPredictionsStore";
 import { createConnectionConfigSync } from "./lib/settings/connectionConfig";
 import { createSkillCache } from "./lib/composer/skills";
@@ -332,6 +333,7 @@ export default function App() {
   });
   const instructions = createInstructionsStore({
     api: createInstructionsApi(() => daemon.getClientForHost(null)?.admin ?? null),
+    hostConfig: primaryHostConfigStore,
     open: (page, opener) => settings.openSettings({ tab: "instructions", page }, opener),
   });
   const stageDetails = createStageDetails({

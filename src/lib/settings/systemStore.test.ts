@@ -1,12 +1,16 @@
 import { createRenderEffect, createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { getHostConfigStore, setPrimaryHostConfigStore } from "../daemon/hostConfigStore";
 import { arePromptPredictionsEnabled } from "./promptPredictionsStore";
 import { NO_TITLES_EDIT, type ModelPick, type SpeechModel } from "./systemAdmin";
 import { createSystemStore } from "./systemStore";
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  setPrimaryHostConfigStore(null);
+  vi.useRealTimers();
+});
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
 const SAVED = NO_TITLES_EDIT;
@@ -279,8 +283,9 @@ describe("createSystemStore", () => {
     expect(await store.collectDiagnostics()).toBe(false);
   });
 
-  it("switches each feature through the config", async () => {
-    const { store, config } = setup();
+  it("switches each feature through the config and isolates peer hosts from primary predictions", async () => {
+    const { store, client, config } = setup();
+    setPrimaryHostConfigStore(getHostConfigStore(client));
     store.open();
     await settle();
     await store.toggleTitles();
@@ -298,6 +303,14 @@ describe("createSystemStore", () => {
       store.visuals()?.enabled,
       store.predictions()?.enabled,
     ]).toEqual([false, false, true]);
+    expect(arePromptPredictionsEnabled()).toBe(true);
+
+    const peer = setup();
+    peer.state.ren.promptPredictions = { enabled: true };
+    peer.store.open();
+    await settle();
+    await peer.store.togglePredictions();
+    expect(peer.store.predictions()?.enabled).toBe(false);
     expect(arePromptPredictionsEnabled()).toBe(true);
   });
 

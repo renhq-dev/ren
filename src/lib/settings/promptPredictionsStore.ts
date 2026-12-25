@@ -5,20 +5,17 @@ import {
   type PromptPredictions,
   type PromptPredictionsEvent,
 } from "@ren/protocol/ren/prompt-predictions";
+import { primaryHostConfig } from "../daemon/hostConfigStore";
 import { subscribePlugin, type PluginRpcClient } from "../daemon/pluginSubscription";
+import { arePromptPredictionsOn } from "./promptPredictions";
 
 export interface PromptPredictionsStore {
   forThread(threadId: string | null): PromptPredictionEntry | undefined;
 }
 
-const [predictionsEnabled, setPredictionsEnabledSignal] = createSignal(false);
-
 export function arePromptPredictionsEnabled(): boolean {
-  return predictionsEnabled();
-}
-
-export function setPromptPredictionsEnabled(enabled: boolean): void {
-  setPredictionsEnabledSignal(enabled);
+  const config = primaryHostConfig();
+  return config ? arePromptPredictionsOn(config) : false;
 }
 
 function applyPredictionEvent(prev: PromptPredictions, raw: unknown): PromptPredictions {
@@ -47,7 +44,7 @@ export function createPromptPredictionsStore(
 
   createEffect(() => {
     const current = client();
-    if (!current || !predictionsEnabled()) return;
+    if (!current || !arePromptPredictionsEnabled()) return;
     onCleanup(
       subscribePlugin(current, PROMPT_PREDICTIONS_PLUGIN_ID, {
         onEvent: (event) => setEntries((prev) => applyPredictionEvent(prev, event)),

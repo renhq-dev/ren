@@ -91,7 +91,6 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "lib/sidebar",
     "lib/threads",
     "lib/timeline",
-    "lib/voice",
   ],
   "lib/shell": ["lib/interaction", "lib/motion", "lib/platform"],
   "lib/sidebar": [
