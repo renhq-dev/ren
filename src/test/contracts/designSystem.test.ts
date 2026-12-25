@@ -366,7 +366,7 @@ function nodeReferencesPreview(
   if (previewHostAttrLocals.size === 0) return false;
   if (isDirectPreviewHostAttrCall(node, previewHostAttrLocals)) return true;
   if (node.type === "Identifier" && typeof node.name === "string") {
-    return taintedNames.has(node.name);
+    return previewHostAttrLocals.has(node.name) || taintedNames.has(node.name);
   }
   if (node.type === "MemberExpression") {
     return (
@@ -495,12 +495,24 @@ function hasEmptyStringFallback(node: AstNode): boolean {
       return hasEmptyStringFallback(node.body);
     }
     const statements = Array.isArray(node.body.body) ? node.body.body : [];
+    const returns: AstNode[] = [];
+    walk(node.body, (child) => {
+      if (child.type === "ReturnStatement") returns.push(child);
+    });
     const lastReturn = [...statements]
       .reverse()
       .find((stmt): stmt is AstNode => isNode(stmt) && stmt.type === "ReturnStatement");
-    return Boolean(
-      lastReturn && isNode(lastReturn.argument) && hasEmptyStringFallback(lastReturn.argument),
-    );
+    if (!lastReturn || !isNode(lastReturn.argument)) return false;
+    const hasBareUndefinedReturn = returns.some((stmt) => {
+      if (stmt === lastReturn) return false;
+      if (!isNode(stmt.argument)) return true;
+      const arg = unwrapParens(stmt.argument);
+      return (
+        (arg.type === "Identifier" && arg.name === "undefined") ||
+        (arg.type === "Literal" && arg.value === null)
+      );
+    });
+    return !hasBareUndefinedReturn && hasEmptyStringFallback(lastReturn.argument);
   }
   return false;
 }
@@ -856,6 +868,11 @@ describe("design system TSX contracts", () => {
             ready?: boolean;
           }) {
             const host = previewHostAttr(props.target);
+            const aliasedPreview = previewHostAttr;
+            const earlyUndefined = createMemo(() => {
+              if (props.ready) return undefined;
+              return "";
+            });
             const wrappedPreview = createMemo(() => previewHostAttr(props.target));
             const mutatedPreview = createMemo(() => {
               let value = previewHostAttr(props.target);
@@ -882,6 +899,8 @@ describe("design system TSX contracts", () => {
                 <div data-host-id={someHelper("")} />
                 <div data-host-id={previewHostAttr(props.target) ?? ""} />
                 <div data-host-id={host ?? ""} />
+                <div data-host-id={aliasedPreview(props.target) ?? ""} />
+                <div data-host-id={earlyUndefined()} />
                 <div data-host-id={wrappedPreview} />
                 <div data-host-id={wrappedPreview()} />
                 <div data-host-id={mutatedPreview()} />
@@ -897,12 +916,7 @@ describe("design system TSX contracts", () => {
       ).offenders,
     ).toEqual([
       'synthetic/Surfaces.tsx:5 data-host-id lacks explicit "" fallback for local host',
-      "synthetic/Surfaces.tsx:33 data-host-id has no value",
-      'synthetic/Surfaces.tsx:34 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:35 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:36 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:37 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:38 data-host-id lacks explicit "" fallback for local host',
+      "synthetic/Surfaces.tsx:38 data-host-id has no value",
       'synthetic/Surfaces.tsx:39 data-host-id lacks explicit "" fallback for local host',
       'synthetic/Surfaces.tsx:40 data-host-id lacks explicit "" fallback for local host',
       'synthetic/Surfaces.tsx:41 data-host-id lacks explicit "" fallback for local host',
@@ -911,6 +925,13 @@ describe("design system TSX contracts", () => {
       'synthetic/Surfaces.tsx:44 data-host-id lacks explicit "" fallback for local host',
       'synthetic/Surfaces.tsx:45 data-host-id lacks explicit "" fallback for local host',
       'synthetic/Surfaces.tsx:46 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:47 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:48 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:49 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:50 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:51 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:52 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:53 data-host-id lacks explicit "" fallback for local host',
     ]);
 
     expect(
