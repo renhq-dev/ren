@@ -118,12 +118,12 @@
   }
 }
 
-.groupHeader:active:not(:disabled) {
+.groupHeader:active:not(:disabled, [aria-disabled="true"]) {
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
 }
 
-.groupHeader:active:not(:disabled) .groupRunningShimmer {
+.groupHeader:active:not(:disabled, [aria-disabled="true"]) .groupRunningShimmer {
   --shimmer-crest: var(--text-primary);
 }
 
@@ -398,25 +398,26 @@
   color: var(--text-muted);
 }
 
-.stepBtn:active:not(:disabled) {
+.stepBtn:active:not(:disabled, [aria-disabled="true"]) {
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
 }
 
-.stepBtn:active:not(:disabled) .verb,
-.stepBtn:active:not(:disabled) .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
+.stepBtn:active:not(:disabled, [aria-disabled="true"]) .verb,
+.stepBtn:active:not(:disabled, [aria-disabled="true"])
+  .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
 }
 
-.stepBtnRunning:active:not(:disabled) .stepContent {
+.stepBtnRunning:active:not(:disabled, [aria-disabled="true"]) .stepContent {
   color: var(--text-primary);
   --shimmer-crest: var(--text-primary);
   --shimmer-crest-muted: var(--text-secondary);
   transition-duration: var(--dur-press-in);
 }
 
-.stepBtn:active:not(:disabled) .statusSlotCanceled {
+.stepBtn:active:not(:disabled, [aria-disabled="true"]) .statusSlotCanceled {
   color: var(--text-muted);
   transition-duration: var(--dur-press-in);
 }

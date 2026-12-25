@@ -448,7 +448,7 @@ button.rule:focus-visible {
   }
 }
 
-button.rule:active:not(:disabled) .ruleLabel {
+button.rule:active:not(:disabled, [aria-disabled="true"]) .ruleLabel {
   background: var(--bg-active);
   color: var(--text-secondary);
   transition-duration: var(--dur-press-in);
@@ -852,7 +852,7 @@ button.rule:focus-visible .ruleLabel {
   }
 }
 
-.threadMessageCard:has(.threadMessageToggle:active:not(:disabled)) {
+.threadMessageCard:has(.threadMessageToggle:active:not(:disabled, [aria-disabled="true"])) {
   --text-muted: var(--text-muted-raised);
   background: var(--bg-active);
   border-color: var(--border-default);

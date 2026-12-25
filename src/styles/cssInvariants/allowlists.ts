@@ -79,28 +79,6 @@ export const NON_TOKEN_FONT_SIZE_ALLOWLIST = new Set([
   "src/components/whatsNew/WhatsNewDialog.module.css .code",
 ]);
 
-export const UNPAIRED_DISABLED_ALLOWLIST = new Set([
-  "src/components/composer/Composer.module.css .input:disabled",
-  "src/components/settings/SettingsNav.module.css .footerButton:hover:not(:disabled)",
-  "src/components/settings/SettingsNav.module.css .footerButton:active:not(:disabled)",
-  "src/components/timeline/StatusRow.module.css .pillButton:active:not(:disabled)",
-  "src/components/timeline/StatusRow.module.css .pillButton:active:not(:disabled) .body",
-  "src/components/timeline/StepsGroup.module.css .groupHeader:active:not(:disabled)",
-  "src/components/timeline/StepsGroup.module.css .groupHeader:active:not(:disabled) .groupRunningShimmer",
-  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled)",
-  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled) .verb",
-  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled) .statusSlot:not(.statusSlotFailed, .statusSlotCanceled)",
-  "src/components/timeline/StepsGroup.module.css .stepBtn:active:not(:disabled) .statusSlotCanceled",
-  "src/components/timeline/StepsGroup.module.css .stepBtnRunning:active:not(:disabled) .stepContent",
-  "src/components/timeline/TimelineRow.module.css button.rule:active:not(:disabled) .ruleLabel",
-  "src/components/timeline/TimelineRow.module.css .threadMessageCard:has(.threadMessageToggle:active:not(:disabled))",
-  "src/components/timeline/VisualFrame.module.css .envelope:active:not(:disabled)",
-  "src/components/ui/ChoiceRow.module.css .row:hover:not(:has(:disabled)):where(:not([data-hover-glide] *))",
-  "src/components/ui/ChoiceRow.module.css .row:active:not(:has(:disabled))",
-  "src/components/ui/ChoiceRow.module.css .row:has(:disabled)",
-  "src/components/ui/InlineLink.module.css .action:disabled",
-]);
-
 export const INLINE_PROSE_RING_ALLOWLIST = new Set([
   "src/components/timeline/TimelineRow.module.css .threadMessagePrLink:focus-visible",
   "src/components/ui/InlineLink.module.css .link:focus-visible",

@@ -128,7 +128,7 @@
   }
 }
 
-.envelope:active:not(:disabled) {
+.envelope:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
   border-color: var(--border-default);
   transition-duration: var(--dur-press-in);

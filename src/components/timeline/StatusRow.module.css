@@ -79,12 +79,12 @@
   }
 }
 
-.pillButton:active:not(:disabled) {
+.pillButton:active:not(:disabled, [aria-disabled="true"]) {
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
 }
 
-.pillButton:active:not(:disabled) .body {
+.pillButton:active:not(:disabled, [aria-disabled="true"]) .body {
   color: var(--text-primary);
   --shimmer-crest: var(--text-primary);
   --shimmer-crest-muted: var(--text-secondary);

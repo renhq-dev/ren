@@ -11,7 +11,6 @@ import {
   SIGNAL_MIX_BG_ALLOWLIST,
   STATIC_DOT_ALLOWLIST,
   UNLAYERED_UI_FILES_ALLOWLIST,
-  UNPAIRED_DISABLED_ALLOWLIST,
 } from "./allowlists";
 import {
   CSS_SOURCES,
@@ -430,26 +429,17 @@ function hasUnpairedDisabled(selectorNode: SelectorNode): boolean {
   return unpaired;
 }
 
-function findUnpairedDisabledOffenders(
-  rules: readonly Rule[],
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
+function findUnpairedDisabledOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
-  const used = new Set<string>();
   for (const r of rules) {
     if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
     for (const sel of parseSelectors(r.selector)) {
       if (!hasUnpairedDisabled(sel)) continue;
       const part = sel.toString().trim().replace(/\s+/g, " ");
-      const key = `${r.file} ${part}`;
-      if (allowlist.has(key)) used.add(key);
-      else offenders.push(`${r.file}:${r.line} ${part}`);
+      offenders.push(`${r.file}:${r.line} ${part}`);
     }
   }
-  return {
-    offenders,
-    stale: [...allowlist].filter((entry) => !used.has(entry)),
-  };
+  return offenders;
 }
 
 function findBackdropFilterOwnerOffenders(
@@ -1325,21 +1315,15 @@ describe("design system CSS guardrails", () => {
   });
 
   it('pairs :disabled with [aria-disabled="true"] across all non-design CSS modules', () => {
-    const disabled = findUnpairedDisabledOffenders(RULES, UNPAIRED_DISABLED_ALLOWLIST);
     expect(
-      disabled.offenders,
+      findUnpairedDisabledOffenders(RULES),
       'Pair :disabled with [aria-disabled="true"] (e.g. :is(:disabled, [aria-disabled="true"]) or :not(:disabled, [aria-disabled="true"])) so BaseButton/Button disabled tooltips style identically',
     ).toEqual([]);
     expect(
-      disabled.stale,
-      "Remove stale entries from UNPAIRED_DISABLED_ALLOWLIST in src/styles/cssInvariants/allowlists.ts",
-    ).toEqual([]);
-    expect(
-      findUnpairedDisabledOffenders(
-        [
-          ...parseRules(
-            "src/components/ui/Button.module.css",
-            `
+      findUnpairedDisabledOffenders([
+        ...parseRules(
+          "src/components/ui/Button.module.css",
+          `
               @layer primitives {
                 .bad:disabled { opacity: 0.45; }
                 .badActive:active:not(:disabled) { background: var(--bg-active); }
@@ -1348,32 +1332,24 @@ describe("design system CSS guardrails", () => {
                 .okActive:active:not(:disabled, [aria-disabled="true"]) { background: var(--bg-active); }
               }
             `,
-          ),
-          ...parseRules(
-            "src/components/feature/Panel.module.css",
-            `
+        ),
+        ...parseRules(
+          "src/components/feature/Panel.module.css",
+          `
               .featureBtn:disabled { opacity: 0.45; }
               .splitCompound:not(:disabled) .child:not([aria-disabled="true"]) { opacity: 1; }
               .pairedNot:active:not(:disabled):not([aria-disabled="true"]) { background: var(--bg-active); }
             `,
-          ),
-          ...parseRules(
-            "src/components/design/Demo.module.css",
-            `.demo:disabled { opacity: 0.5; }`,
-          ),
-        ],
-        new Set(["src/components/feature/Stale.module.css .gone:disabled"]),
-      ),
-    ).toEqual({
-      offenders: [
-        "src/components/ui/Button.module.css:3 .bad:disabled",
-        "src/components/ui/Button.module.css:4 .badActive:active:not(:disabled)",
-        "src/components/ui/Button.module.css:5 .sneaky:disabled",
-        "src/components/feature/Panel.module.css:2 .featureBtn:disabled",
-        'src/components/feature/Panel.module.css:3 .splitCompound:not(:disabled) .child:not([aria-disabled="true"])',
-      ],
-      stale: ["src/components/feature/Stale.module.css .gone:disabled"],
-    });
+        ),
+        ...parseRules("src/components/design/Demo.module.css", `.demo:disabled { opacity: 0.5; }`),
+      ]),
+    ).toEqual([
+      "src/components/ui/Button.module.css:3 .bad:disabled",
+      "src/components/ui/Button.module.css:4 .badActive:active:not(:disabled)",
+      "src/components/ui/Button.module.css:5 .sneaky:disabled",
+      "src/components/feature/Panel.module.css:2 .featureBtn:disabled",
+      'src/components/feature/Panel.module.css:3 .splitCompound:not(:disabled) .child:not([aria-disabled="true"])',
+    ]);
   });
 
   it("enforces --text-sm-tracking on non-mono --text-sm rules and bans off-spec or 600-on-small/button font weights", () => {

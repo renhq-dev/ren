@@ -73,7 +73,7 @@
   }
 
   @media (any-hover: hover) {
-    .row:hover:not(:has(:disabled)):where(:not([data-hover-glide] *)) {
+    .row:hover:not(:has(:disabled, [aria-disabled="true"])):where(:not([data-hover-glide] *)) {
       background: var(--bg-hover);
       transition-duration: 0ms;
     }
@@ -83,7 +83,7 @@
     }
   }
 
-  .row:active:not(:has(:disabled)) {
+  .row:active:not(:has(:disabled, [aria-disabled="true"])) {
     --surface-muted-ink: var(--text-secondary);
     background: var(--bg-active);
     transition-duration: var(--dur-press-in);
@@ -95,7 +95,7 @@
     box-shadow: inset 0 0 0 2px var(--ring);
   }
 
-  .row:has(:disabled) {
+  .row:has(:is(:disabled, [aria-disabled="true"])) {
     opacity: 0.45;
     cursor: default;
   }

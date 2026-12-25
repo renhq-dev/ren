@@ -671,7 +671,7 @@
   opacity: 1;
 }
 
-.input:disabled {
+.input:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.45;
   cursor: default;
 }

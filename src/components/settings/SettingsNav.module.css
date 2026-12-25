@@ -111,12 +111,12 @@
 }
 
 @media (any-hover: hover) {
-  .footerButton:hover:not(:disabled) {
+  .footerButton:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
   }
 }
 
-.footerButton:active:not(:disabled) {
+.footerButton:active:not(:disabled, [aria-disabled="true"]) {
   color: var(--text-primary);
 }
 
