@@ -7,6 +7,8 @@ import X from "lucide-solid/icons/x";
 import { copyAnnouncement, createCopyFeedback } from "../../lib/copyFeedback";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { focusFirstAvailable } from "../../lib/interaction/focusHandoff";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { announcePolite, formatMoveAnnouncement } from "../../lib/interaction/liveAnnouncement";
 import { createDelayedPending } from "../../lib/pending";
 import { ArmedButton } from "../ui/ArmedButton";
@@ -120,8 +122,9 @@ function LiveAnnouncementDemo() {
     record("announcePolite", msg);
   };
 
-  const clearLog = () => {
+  const clearLog = (e: MouseEvent) => {
     const hadFocus = Boolean(clearBtnEl && document.activeElement === clearBtnEl);
+    if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
     setEntries([]);
     if (hadFocus) focusFirstAvailable([announceBtnEl]);
   };
@@ -151,7 +154,13 @@ function LiveAnnouncementDemo() {
           confirmLabel="Confirm discard"
         />
         <Show when={entries().length > 0}>
-          <Button ref={(el) => (clearBtnEl = el)} variant="ghost" size="sm" onClick={clearLog}>
+          <Button
+            ref={(el) => (clearBtnEl = el)}
+            variant="ghost"
+            size="sm"
+            onKeyDown={(e) => void blockRepeatedEnter(e)}
+            onClick={clearLog}
+          >
             Clear log
           </Button>
         </Show>

@@ -254,23 +254,41 @@ function collectExprStringLiterals(expr: AstNode): {
   literals: string[];
   dynamic: boolean;
   hasEmptyBranch: boolean;
+  hasEmptyStringBranch: boolean;
+  hasNullishBranch: boolean;
 } {
   const unwrapped = unwrapParens(expr);
   if (unwrapped.type === "Literal" && typeof unwrapped.value === "string") {
+    const empty = unwrapped.value.trim().length === 0;
     return {
       literals: [unwrapped.value],
       dynamic: false,
-      hasEmptyBranch: unwrapped.value.trim().length === 0,
+      hasEmptyBranch: empty,
+      hasEmptyStringBranch: empty,
+      hasNullishBranch: false,
     };
   }
   if (
     unwrapped.type === "Literal" &&
     (unwrapped.value === null || unwrapped.value === false || unwrapped.value === true)
   ) {
-    return { literals: [], dynamic: false, hasEmptyBranch: true };
+    const isNull = unwrapped.value === null;
+    return {
+      literals: [],
+      dynamic: false,
+      hasEmptyBranch: true,
+      hasEmptyStringBranch: false,
+      hasNullishBranch: isNull,
+    };
   }
   if (unwrapped.type === "Identifier" && unwrapped.name === "undefined") {
-    return { literals: [], dynamic: false, hasEmptyBranch: true };
+    return {
+      literals: [],
+      dynamic: false,
+      hasEmptyBranch: true,
+      hasEmptyStringBranch: false,
+      hasNullishBranch: true,
+    };
   }
   if (
     unwrapped.type === "TemplateLiteral" &&
@@ -288,24 +306,46 @@ function collectExprStringLiterals(expr: AstNode): {
           ? first.value.raw
           : null;
     if (text !== null) {
-      return { literals: [text], dynamic: false, hasEmptyBranch: text.trim().length === 0 };
+      const empty = text.trim().length === 0;
+      return {
+        literals: [text],
+        dynamic: false,
+        hasEmptyBranch: empty,
+        hasEmptyStringBranch: empty,
+        hasNullishBranch: false,
+      };
     }
-    return { literals: [], dynamic: false, hasEmptyBranch: true };
+    return {
+      literals: [],
+      dynamic: false,
+      hasEmptyBranch: true,
+      hasEmptyStringBranch: true,
+      hasNullishBranch: false,
+    };
   }
   if (unwrapped.type === "TSAsExpression" && isNode(unwrapped.expression)) {
     return collectExprStringLiterals(unwrapped.expression);
   }
   if (unwrapped.type === "ConditionalExpression") {
+    const fallback = {
+      literals: [] as string[],
+      dynamic: true,
+      hasEmptyBranch: false,
+      hasEmptyStringBranch: false,
+      hasNullishBranch: false,
+    };
     const left = isNode(unwrapped.consequent)
       ? collectExprStringLiterals(unwrapped.consequent)
-      : { literals: [], dynamic: true, hasEmptyBranch: false };
+      : fallback;
     const right = isNode(unwrapped.alternate)
       ? collectExprStringLiterals(unwrapped.alternate)
-      : { literals: [], dynamic: true, hasEmptyBranch: false };
+      : fallback;
     return {
       literals: [...left.literals, ...right.literals],
       dynamic: left.dynamic || right.dynamic,
       hasEmptyBranch: left.hasEmptyBranch || right.hasEmptyBranch,
+      hasEmptyStringBranch: left.hasEmptyStringBranch || right.hasEmptyStringBranch,
+      hasNullishBranch: left.hasNullishBranch || right.hasNullishBranch,
     };
   }
   if (unwrapped.type === "LogicalExpression") {
@@ -315,24 +355,56 @@ function collectExprStringLiterals(expr: AstNode): {
         literals: right.literals,
         dynamic: right.dynamic,
         hasEmptyBranch: true,
+        hasEmptyStringBranch: right.hasEmptyStringBranch,
+        hasNullishBranch: true,
       };
     }
-    const left = isNode(unwrapped.left)
-      ? collectExprStringLiterals(unwrapped.left)
-      : { literals: [], dynamic: true, hasEmptyBranch: false };
-    const right = isNode(unwrapped.right)
-      ? collectExprStringLiterals(unwrapped.right)
-      : { literals: [], dynamic: true, hasEmptyBranch: false };
+    const fallback = {
+      literals: [] as string[],
+      dynamic: true,
+      hasEmptyBranch: false,
+      hasEmptyStringBranch: false,
+      hasNullishBranch: false,
+    };
+    const left = isNode(unwrapped.left) ? collectExprStringLiterals(unwrapped.left) : fallback;
+    const right = isNode(unwrapped.right) ? collectExprStringLiterals(unwrapped.right) : fallback;
+    if (unwrapped.operator === "??") {
+      const hasEmptyStringBranch = left.hasEmptyStringBranch || right.hasEmptyStringBranch;
+      const hasNullishBranch = right.hasNullishBranch;
+      const hasOtherEmptyLeft =
+        left.hasEmptyBranch && !left.hasNullishBranch && !left.hasEmptyStringBranch;
+      return {
+        literals: [...left.literals, ...right.literals],
+        dynamic: left.dynamic || right.dynamic,
+        hasEmptyBranch: hasEmptyStringBranch || hasNullishBranch || hasOtherEmptyLeft,
+        hasEmptyStringBranch,
+        hasNullishBranch,
+      };
+    }
+    if (unwrapped.operator === "||") {
+      return {
+        literals: [...left.literals, ...right.literals],
+        dynamic: left.dynamic || right.dynamic,
+        hasEmptyBranch: right.hasEmptyBranch,
+        hasEmptyStringBranch: right.hasEmptyStringBranch,
+        hasNullishBranch: right.hasNullishBranch,
+      };
+    }
     return {
       literals: [...left.literals, ...right.literals],
       dynamic: left.dynamic || right.dynamic,
-      hasEmptyBranch:
-        unwrapped.operator === "||" || unwrapped.operator === "??"
-          ? right.hasEmptyBranch
-          : left.hasEmptyBranch || right.hasEmptyBranch,
+      hasEmptyBranch: left.hasEmptyBranch || right.hasEmptyBranch,
+      hasEmptyStringBranch: left.hasEmptyStringBranch || right.hasEmptyStringBranch,
+      hasNullishBranch: left.hasNullishBranch || right.hasNullishBranch,
     };
   }
-  return { literals: [], dynamic: true, hasEmptyBranch: false };
+  return {
+    literals: [],
+    dynamic: true,
+    hasEmptyBranch: false,
+    hasEmptyStringBranch: false,
+    hasNullishBranch: false,
+  };
 }
 
 function attrStringBranches(attr: AstNode | undefined): {
@@ -1846,10 +1918,13 @@ describe("design system TSX contracts", () => {
                 <Popover role="menu" aria-label={undefined} when={true} />
                 <div role="menu" aria-label={props.open ? "Folder actions" : ""} />
                 <Popover role="menu" aria-label={props.open ? "Actions" : undefined} when={true} />
+                <div role="menu" aria-label={(props.open ? "Edit" : "") ?? "Actions"} />
                 <Popover role="menu" aria-label="Thread actions" when={true} />
                 <div role="menu" aria-labelledby="menu-heading" />
                 <Popover role="menu" aria-label={props.title} when={true} />
                 <Popover role="menu" aria-label={props.open ? "A" : "B"} when={true} />
+                <div role="menu" aria-label={(props.open ? "Edit" : undefined) ?? "Actions"} />
+                <div role="menu" aria-label={(props.open ? "Edit" : "") || "Actions"} />
                 <div role="dialog" />
               </>
             );
@@ -1863,6 +1938,7 @@ describe("design system TSX contracts", () => {
       'synthetic/Menus.tsx:8 <Popover role="menu">',
       'synthetic/Menus.tsx:9 <div role="menu">',
       'synthetic/Menus.tsx:10 <Popover role="menu">',
+      'synthetic/Menus.tsx:11 <div role="menu">',
     ]);
   });
 

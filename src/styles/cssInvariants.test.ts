@@ -112,23 +112,27 @@ function selectorHasPseudoName(selector: string, target: string): boolean {
   });
 }
 
+function isNonPaintingValue(val: string): boolean {
+  const lower = val.trim().toLowerCase();
+  if (/^(?:none|hidden|transparent|0(?:[a-z%]+)?)$/.test(lower)) return true;
+  if (/(?:^|\s)(?:none|hidden|transparent)(?:\s|$)/.test(lower)) return true;
+  if (/^0(?:\.0+)?(?:[a-z%]+)?(?:\s|$)/.test(lower)) return true;
+  return false;
+}
+
 function paintsFocusIndicator(r: Rule): boolean {
   for (const [prop, val] of r.entries) {
-    if (/^outline(?:-(?:color|style|width))?$/.test(prop) && val !== "none" && val !== "0") {
+    if (/^outline(?:-(?:color|style|width))?$/.test(prop) && !isNonPaintingValue(val)) {
       return true;
     }
-    if (prop === "box-shadow" && val !== "none") return true;
-    if (
-      /^border(?:-(?:top|right|bottom|left|color))?$/.test(prop) &&
-      val !== "none" &&
-      val !== "transparent"
-    ) {
+    if (prop === "box-shadow" && val !== "none" && !/\btransparent\b/i.test(val)) return true;
+    if (/^border(?:-(?:top|right|bottom|left|color))?$/.test(prop) && !isNonPaintingValue(val)) {
       return true;
     }
-    if (/^background(?:-color)?$/.test(prop) && val !== "none" && val !== "transparent") {
+    if (/^background(?:-color)?$/.test(prop) && !isNonPaintingValue(val)) {
       return true;
     }
-    if (prop === "opacity" && val !== "0") return true;
+    if (prop === "opacity" && !/^0(?:\.0+)?$/.test(val.trim())) return true;
   }
   return false;
 }
@@ -1683,6 +1687,14 @@ describe("spring parity and compositor guardrails", () => {
         `.scroller:focus-visible { outline: none; }`,
       ),
       ...parseRules(
+        "synthetic/badBorderZero.module.css",
+        `.button:focus-visible { outline: none; border: 0; }`,
+      ),
+      ...parseRules(
+        "synthetic/badTransparentOutline.module.css",
+        `.button:focus-visible { outline: none; outline-color: transparent; }`,
+      ),
+      ...parseRules(
         "synthetic/okOutline.module.css",
         `.btn { outline: none; } .btn:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }`,
       ),
@@ -1702,6 +1714,8 @@ describe("spring parity and compositor guardrails", () => {
         "synthetic/badOutline.module.css:1 .btn outline: none",
         "synthetic/badOutline.module.css:1 .other outline: 0",
         "synthetic/badSelfReset.module.css:1 .scroller:focus-visible outline: none",
+        "synthetic/badBorderZero.module.css:1 .button:focus-visible outline: none",
+        "synthetic/badTransparentOutline.module.css:1 .button:focus-visible outline: none",
       ],
       stale: ["synthetic/stale.module.css .gone"],
     });
