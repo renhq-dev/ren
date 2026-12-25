@@ -44,7 +44,7 @@ import type { OptimisticStore } from "../composer/optimistic";
 import type { createDaemonStore } from "../daemon/daemon";
 import { createHostScope, type HostScopeDaemon } from "../daemon/hostScope";
 import { matchProfile, resolveProfileApplication, type Profile } from "../harnesses/profiles";
-import { addSidebarFolder, moveThreadToFolder, recordNewThreadChoice } from "../sidebar/sidebar";
+import { moveThreadToFolder, recordNewThreadChoice } from "../sidebar/sidebar";
 import { normalizeLocation, type NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { createSidebarStore } from "../sidebar/sidebarStore";
 import {
@@ -774,12 +774,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     });
   };
 
-  const createDraftFolder = (name: string) => {
-    const id = crypto.randomUUID().slice(0, 8);
-    sidebar.mutate((s) => addSidebarFolder(s, name, id).state);
-    setDraftFolder(id);
-  };
-
   const startForkDraft = (source: RenAgent, attachment: ForkContextAttachment) => {
     const sourceTitle = threadDisplayName(source);
     const forked = prepareForkAttachment(attachment, sourceTitle);
@@ -1244,7 +1238,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     closeDraft,
     folderId: movedFolderId,
     setDraftFolder,
-    createDraftFolder,
     discardDraft,
     focusComposer,
     selectHost,

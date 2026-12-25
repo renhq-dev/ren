@@ -32,7 +32,6 @@ const mount = (hostSwitchable: boolean, noHarnesses = true, options: MountOption
         onLift={options.onLift}
         exitRef={options.exitRef}
         selector={<div data-selector />}
-        folder={<div data-folder />}
       />
     ),
     root,
@@ -50,7 +49,6 @@ describe("NewThreadCanvas", () => {
     const root = mount(true);
     expect(root.querySelector("[data-harness-setup]")).not.toBeNull();
     expect(root.querySelector("[data-selector]")).not.toBeNull();
-    expect(root.querySelector("[data-folder]")).toBeNull();
   });
 
   it("reserves a composer slot under the target row only while centered with harnesses", () => {
@@ -58,7 +56,9 @@ describe("NewThreadCanvas", () => {
     const root = mount(false, false, { centered: true, onLift: (lift) => lifts.push(lift) });
     const slot = root.querySelector("[data-composer-slot]");
     expect(slot).not.toBeNull();
-    expect(slot!.previousElementSibling?.contains(root.querySelector("[data-folder]"))).toBe(true);
+    expect(slot!.previousElementSibling?.contains(root.querySelector("[data-selector]"))).toBe(
+      true,
+    );
     expect(lifts.every((lift) => lift === 0)).toBe(true);
     unmount();
     document.body.replaceChildren();
@@ -92,12 +92,34 @@ describe("NewThreadCanvas", () => {
     exit!();
     const ghost = () => root.querySelector<HTMLElement>("[inert]");
     expect(ghost()?.getAttribute("aria-hidden")).toBe("true");
-    expect(ghost()?.textContent).toContain("New thread");
+    expect(ghost()?.textContent).toContain("What should we build?");
     setOpen(false);
     expect(exit).toBeNull();
     expect(ghost()).not.toBeNull();
     setOpen(true);
     expect(ghost()).toBeNull();
+  });
+
+  it("renders the new-thread prompt and preserves fork headings", () => {
+    const [forkSource, setForkSource] = createSignal<string | null>(null);
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(
+      () => (
+        <NewThreadCanvas
+          bottomInset={0}
+          forkSourceTitle={forkSource()}
+          selector={<button type="button">ren</button>}
+        />
+      ),
+      root,
+    );
+
+    expect(root.querySelector("h1")?.textContent).toBe("What should we build?");
+
+    setForkSource("Auth refresh");
+    expect(root.querySelector("h1")?.textContent).toContain("Fork of");
+    expect(root.querySelector("h1")?.textContent).toContain("Auth refresh");
   });
 
   it("drops no ghost when the composer is docked", () => {

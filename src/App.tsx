@@ -107,7 +107,6 @@ import { Composer, type ComposerHandle } from "./components/composer/Composer";
 import type { ComposerStageAnchor } from "./lib/composer/composerStage";
 import { NewThreadCanvas } from "./components/composer/NewThreadCanvas";
 import { LazyBoundary } from "./components/ui/LazyBoundary";
-import { NewThreadFolderPill } from "./components/composer/NewThreadFolderPill";
 import {
   NewThreadLocationBar,
   type DraftHostPicker,
@@ -443,12 +442,6 @@ export default function App() {
       if (!stage.holding()) run(...args);
     };
   const selectDraftLocation = whileLive(newThread.selectLocation);
-  const pickDraftFolder = whileLive((folderId: string | null) =>
-    threadActions.withSidebarFlip(() => newThread.setDraftFolder(folderId)),
-  );
-  const createDraftFolder = whileLive((name: string) =>
-    threadActions.withSidebarFlip(() => newThread.createDraftFolder(name)),
-  );
   const newThreadHostPicker = createMemo<DraftHostPicker | null>(() => {
     if (daemon.connState() !== "connected") return null;
     const onlineHosts = daemon.hostPool.onlinePeers();
@@ -648,7 +641,6 @@ export default function App() {
     if (!stage.holding() || kind !== "thread") return null;
     return { threadId, client: threadScope.client(), clientEpoch: threadScope.epoch() };
   });
-  const draftFolderId = stage.createHeld(newThread.folderId);
   const composerReply = stage.createHeld(latestReply);
   const timelineMounted = createMemo(() => !draftPresented() || stage.target().kind === "thread");
   const creatingStatus = createMemo(() => {
@@ -1347,17 +1339,6 @@ export default function App() {
                                 onSelectLocation={selectDraftLocation}
                                 onDonePicker={newThread.focusComposer}
                               />
-                            }
-                            folder={
-                              <Show when={!noProject()}>
-                                <NewThreadFolderPill
-                                  folders={sidebar.state().folders}
-                                  folderId={draftFolderId()}
-                                  onPick={pickDraftFolder}
-                                  onCreateFolder={createDraftFolder}
-                                  onDone={newThread.focusComposer}
-                                />
-                              </Show>
                             }
                           />
                         </Show>

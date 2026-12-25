@@ -1,5 +1,6 @@
 .canvas {
   composes: body from "../../styles/scroll.module.css";
+  position: relative;
   scrollbar-gutter: stable both-edges;
   touch-action: pan-y;
   display: flex;
@@ -67,7 +68,7 @@
   flex-shrink: 0;
   width: 100%;
   height: calc(min(var(--canvas-bottom-inset, 108px), 108px) - var(--composer-drop, 0px));
-  margin-top: var(--gap-section);
+  margin-top: var(--space-2);
   pointer-events: none;
 }
 
@@ -119,18 +120,28 @@
   max-width: 880px;
 }
 
+.hero {
+  width: 100%;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .heading {
   font-family: var(--font-display);
-  font-size: var(--text-title);
-  line-height: var(--text-title-leading);
-  letter-spacing: var(--text-title-tracking);
-  font-weight: 600;
+  font-size: var(--text-prose-h1);
+  line-height: var(--text-prose-h1-leading);
+  letter-spacing: var(--text-prose-h1-tracking);
+  font-weight: 500;
   color: var(--text-primary);
   text-wrap: balance;
   max-width: 100%;
 }
 
 .pills {
+  align-self: stretch;
   max-width: 100%;
   display: flex;
   flex-wrap: wrap;
@@ -141,6 +152,24 @@
 
 .pills > * {
   min-width: 0;
+}
+
+.canvas[data-centered] .hero {
+  gap: var(--space-6);
+}
+
+.canvas[data-centered] .hero:not(:has([data-project-cue])) {
+  gap: calc(var(--space-8) + var(--space-2));
+}
+
+.canvas[data-centered]:has([data-project-cue]) .slot {
+  margin-top: var(--gap-section);
+}
+
+.canvas[data-centered] .pills:not(:has([data-project-cue])) {
+  max-width: none;
+  justify-content: flex-start;
+  margin-inline-start: calc(-1 * var(--space-2));
 }
 
 .fork {

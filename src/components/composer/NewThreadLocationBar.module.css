@@ -48,9 +48,27 @@
   max-width: min(440px, 100%);
 }
 
+.bareTarget {
+  --button-pad-x: var(--space-2);
+  --button-radius: var(--radius-full);
+}
+
+.bareTarget .selectorLocationLabel {
+  color: var(--text-muted-raised);
+}
+
 .selectorOpen {
   background: var(--bg-surface-3);
   border-color: var(--border-strong);
+}
+
+.bareTarget.selectorOpen {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+.bareTarget.selectorOpen .selectorLocationLabel {
+  color: var(--text-secondary);
 }
 
 .addProjectIcon {

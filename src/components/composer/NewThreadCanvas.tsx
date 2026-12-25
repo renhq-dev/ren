@@ -12,7 +12,6 @@ interface NewThreadCanvasProps {
   bottomInset: number;
   held?: boolean;
   selector: JSX.Element;
-  folder?: JSX.Element;
   forkSourceTitle?: string | null;
   noHarnesses?: boolean;
   harnessSetup?: JSX.Element;
@@ -123,23 +122,22 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
             </>
           }
         >
-          <h1
-            class={styles.heading}
-            data-tooltip={props.forkSourceTitle ? `Fork of ${props.forkSourceTitle}` : undefined}
-            data-tooltip-overflow="true"
-          >
-            <Show when={props.forkSourceTitle} fallback="New thread">
-              {(title) => (
-                <span class={styles.fork}>
-                  <span class={styles.forkLead}>Fork of</span>
-                  <span class={styles.forkSource}>{title()}</span>
-                </span>
-              )}
-            </Show>
-          </h1>
-          <div class={styles.pills}>
-            {props.selector}
-            {props.folder}
+          <div class={styles.hero}>
+            <h1
+              class={styles.heading}
+              data-tooltip={props.forkSourceTitle ? `Fork of ${props.forkSourceTitle}` : undefined}
+              data-tooltip-overflow="true"
+            >
+              <Show when={props.forkSourceTitle} fallback="What should we build?">
+                {(title) => (
+                  <span class={styles.fork}>
+                    <span class={styles.forkLead}>Fork of</span>
+                    <span class={styles.forkSource}>{title()}</span>
+                  </span>
+                )}
+              </Show>
+            </h1>
+            <div class={styles.pills}>{props.selector}</div>
           </div>
         </Show>
       </div>

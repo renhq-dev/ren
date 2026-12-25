@@ -926,9 +926,11 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           ref={(el) => {
             triggerEl = el;
           }}
-          size="md"
-          variant={primaryProjectCue() ? "primary" : "secondary"}
-          class={`${styles.selector} ${styles.target} ${open() ? styles.selectorOpen : ""}`}
+          size={addsProject() ? "md" : "sm"}
+          variant={addsProject() ? (primaryProjectCue() ? "primary" : "secondary") : "ghost"}
+          class={`${styles.selector} ${styles.target} ${addsProject() ? "" : styles.bareTarget} ${
+            open() ? styles.selectorOpen : ""
+          }`}
           data-pill="target"
           data-project-cue={addsProject() ? (primaryProjectCue() ? "primary" : "quiet") : undefined}
           aria-haspopup="dialog"

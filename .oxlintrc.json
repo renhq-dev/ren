@@ -245,7 +245,6 @@
       "files": [
         "src/components/AppOverlays.tsx",
         "src/components/composer/ComposerInput.tsx",
-        "src/components/composer/NewThreadFolderPill.tsx",
         "src/components/composer/NewThreadLocationBar.tsx",
         "src/components/composer/PickerLists.test.tsx",
         "src/components/composer/PromptCard.test.tsx",
