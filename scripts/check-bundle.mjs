@@ -5,6 +5,7 @@ import { parseSync } from "vite";
 
 const LIMIT = 3_000_000;
 const BUDGET = 2_000_000;
+const LAZY_ONLY_INITIAL_CHUNK_RE = /^assets\/_?whats-new-[^/]+\.js$/;
 
 function extractStaticAssetPaths(html) {
   const entry = /<script[^>]*type="module"[^>]*src="\/?(assets\/index-[^"]+\.js)"/.exec(html)?.[1];
@@ -60,6 +61,12 @@ function measureInitialStaticGraph(outDir) {
   while (queue.length > 0) {
     const relAsset = queue.shift();
     if (!relAsset || visited.has(relAsset)) continue;
+    if (LAZY_ONLY_INITIAL_CHUNK_RE.test(relAsset)) {
+      return {
+        ok: false,
+        error: `check-bundle: lazy release-note chunk ${relAsset} leaked into initial static graph`,
+      };
+    }
     const fullPath = path.join(outDir, relAsset);
     if (!fs.existsSync(fullPath)) {
       return {

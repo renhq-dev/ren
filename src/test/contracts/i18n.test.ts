@@ -3,6 +3,7 @@ import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
 import { checkGeneratedArtifacts, validateI18nCatalogs } from "../../../scripts/i18n/compile.mjs";
+import { validateWhatsNew } from "../../../scripts/i18n/whats-new.mjs";
 import { SUPPORTED_LOCALES } from "../../lib/i18n/locales.ts";
 import { childNodes, isNode, type AstNode } from "../ast";
 import {
@@ -250,6 +251,42 @@ function inspectLoadersIsolation(code: string): string[] {
   return issues;
 }
 
+function inspectWhatsNewLoadersIsolation(code: string): string[] {
+  const parsed = parseSync("src/lib/i18n/whats-new/loaders.ts", code, { lang: "ts" });
+  if (parsed.errors.length > 0) return ["whats-new/loaders.ts failed to parse"];
+  const issues: string[] = [];
+  for (const item of parsed.module.staticImports) {
+    const isRuntime = item.entries.length === 0 || item.entries.some((entry) => !entry.isType);
+    if (isRuntime) {
+      issues.push(
+        `whats-new/loaders.ts must not have runtime static import "${item.moduleRequest.value}"`,
+      );
+    }
+  }
+  const dynamicTargets: string[] = [];
+  for (const item of parsed.module.dynamicImports) {
+    const raw = code.slice(item.moduleRequest.start, item.moduleRequest.end).trim();
+    const match = /^["'](virtual:ren-whats-new\/[a-zA-Z0-9-]+)["']$/.exec(raw);
+    if (!match?.[1]) {
+      issues.push(
+        `whats-new/loaders.ts dynamic import must use a static literal virtual path, got ${raw}`,
+      );
+    } else {
+      dynamicTargets.push(match[1]);
+    }
+  }
+  for (const locale of SUPPORTED_LOCALES) {
+    const expected = `virtual:ren-whats-new/${locale}`;
+    if (!dynamicTargets.includes(expected)) {
+      issues.push(`whats-new/loaders.ts missing lazy dynamic loader for ${expected}`);
+    }
+  }
+  if (!dynamicTargets.includes("virtual:ren-whats-new/en-XA")) {
+    issues.push("whats-new/loaders.ts missing lazy dynamic loader for virtual:ren-whats-new/en-XA");
+  }
+  return issues;
+}
+
 describe("i18n contracts", () => {
   it("validates all source catalogs and glossaries with zero errors", () => {
     const result = validateI18nCatalogs(ROOT);
@@ -304,6 +341,16 @@ describe("i18n contracts", () => {
 
     const loadersCode = readFileSync(path.join(ROOT, "src/lib/i18n/generated/loaders.ts"), "utf8");
     expect(inspectLoadersIsolation(loadersCode)).toEqual([]);
+
+    const whatsNewLoadersCode = readFileSync(
+      path.join(ROOT, "src/lib/i18n/whats-new/loaders.ts"),
+      "utf8",
+    );
+    expect(inspectWhatsNewLoadersIsolation(whatsNewLoadersCode)).toEqual([]);
+
+    const whatsNewValidation = validateWhatsNew({ rootDir: ROOT });
+    expect(whatsNewValidation.errors).toEqual([]);
+    expect(whatsNewValidation.ok).toBe(true);
   });
 
   it("enforces the file-scoped copyCorpus baseline ratchet without relying on line numbers", () => {

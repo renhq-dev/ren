@@ -100,6 +100,8 @@ export interface PlainMessageArgs {
   "startup.retry": never;
   "startup.somethingWentWrong": never;
   "startup.splash.ariaLabel": never;
+  "whatsNew.loadFailed": never;
+  "whatsNew.loading": never;
 }
 
 export interface RichMessageSpec {

@@ -127,4 +127,41 @@ describe("check-bundle", () => {
     expect(result.stderr).toContain("assets/index-abc123.js (+ 1 static chunks)");
     expect(result.stderr).toContain("over the 3000.0 kB limit");
   });
+
+  it("rejects lazy whats-new release-note chunks that leak into the initial static graph or modulepreload", () => {
+    const staticLeak = createDist(
+      {
+        "assets/index-abc123.js": 'import "./_whats-new-en-111.js";',
+        "assets/_whats-new-en-111.js": "export const notes = {};",
+      },
+      '<script type="module" crossorigin src="/assets/index-abc123.js"></script>',
+    );
+    const staticResult = spawnSync(process.execPath, [script, staticLeak], { encoding: "utf8" });
+    expect(staticResult.status).toBe(1);
+    expect(staticResult.stderr).toContain("_whats-new-en-111.js leaked into initial static graph");
+
+    const preloadLeak = createDist(
+      {
+        "assets/index-abc123.js": "export const meta = {};",
+        "assets/whats-new-en-111.js": "export const notes = {};",
+      },
+      [
+        '<link rel="modulepreload" crossorigin href="/assets/whats-new-en-111.js">',
+        '<script type="module" crossorigin src="/assets/index-abc123.js"></script>',
+      ].join("\n"),
+    );
+    const preloadResult = spawnSync(process.execPath, [script, preloadLeak], { encoding: "utf8" });
+    expect(preloadResult.status).toBe(1);
+    expect(preloadResult.stderr).toContain("whats-new-en-111.js leaked into initial static graph");
+
+    const dynamicOk = createDist(
+      {
+        "assets/index-abc123.js": 'export const loadEn = () => import("./whats-new-en-111.js");',
+        "assets/whats-new-en-111.js": "export const notes = {};",
+      },
+      '<script type="module" crossorigin src="/assets/index-abc123.js"></script>',
+    );
+    const okResult = spawnSync(process.execPath, [script, dynamicOk], { encoding: "utf8" });
+    expect(okResult.status).toBe(0);
+  });
 });

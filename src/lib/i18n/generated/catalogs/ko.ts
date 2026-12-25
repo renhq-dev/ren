@@ -23,4 +23,6 @@ export const catalog: CompiledCatalog = {
   "startup.retry": "다시 시도",
   "startup.somethingWentWrong": "문제가 발생했습니다.",
   "startup.splash.ariaLabel": "ren 불러오는 중",
+  "whatsNew.loadFailed": "릴리스 노트를 불러오지 못했습니다",
+  "whatsNew.loading": "릴리스 노트를 불러오는 중",
 };

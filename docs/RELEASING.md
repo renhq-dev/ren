@@ -38,7 +38,7 @@ A deploy restarts nothing. [What to restart](ARCHITECTURE.md#what-to-restart) co
 
 Pushing a `v*` tag matching `package.json`'s `version` triggers `.github/workflows/release.yml`:
 
-- **`check`:** runs on `ubuntu-latest`, matches the tag to `package.json`, and runs `pnpm run verify`, `pnpm run test`, `pnpm run test:scripts`, and `pnpm run a11y -- --built`.
+- **`check`:** runs on `ubuntu-latest`, matches the tag to `package.json`, and runs `pnpm run verify`, `pnpm run i18n:whats-new:check`, `pnpm run test`, `pnpm run test:scripts`, and `pnpm run a11y -- --built`.
 - **`macos-release`:** waits for `check`, runs macOS-specific LaunchAgent plist checks (`server/service.test.ts`), extracts the matching section from `CHANGELOG.md` (`scripts/release-notes.mjs`), builds Apple silicon `ren.app`, signs and notarizes it, and publishes a GitHub release with those notes, `.dmg`, signed `.app.tar.gz`, and `latest.json`. Installed Mac apps fetch `releases/latest/download/latest.json` without credentials, so auto-updates work only while the repo (or mirror) is public.
 - **`ios-testflight`:** builds a signed IPA with build number `GITHUB_RUN_NUMBER` and uploads it to TestFlight.
 - **`ios-testflight-distribute`:** runs on `ubuntu-latest` after `ios-testflight` on tagged releases, waits for App Store Connect to mark the uploaded build `VALID`, attaches it to the `Public Beta` external group, and submits it for Beta App Review (`scripts/asc-build.mjs distribute`).
@@ -95,6 +95,7 @@ REN_ASC_APP_ID=1234567890
 2. **Update `CHANGELOG.md`** (Keep a Changelog format):
    - Move items under `## [Unreleased]` into a new `## [X.Y.Z] - YYYY-MM-DD` section (group under `Added`, `Changed`, `Fixed`, `Removed` as needed) and leave `## [Unreleased]` empty above it.
    - Update the bottom reference links: point `[Unreleased]` to `https://github.com/renhq-dev/ren/compare/vX.Y.Z...HEAD` and add `[X.Y.Z]: https://github.com/renhq-dev/ren/compare/vPREV...vX.Y.Z`.
+   - Run `pnpm run i18n:whats-new:check` to confirm exact version/digest parity across enabled locales and that App Store Connect plain-text notes stay within 4,000 characters (add a reviewed `storeSummary` or `storeEntryIds` in `src/lib/i18n/whats-new/locales/en.json` rather than truncating).
 3. **Native API gate (rare):** only if the web build [needs a new native command](../src-tauri/AGENTS.md#adding-a-command) without a web fallback, bump `APP_NATIVE_API` and `MIN_NATIVE_API` together, and deploy that web build only after the new native apps ship.
 4. **Verify locally:** run `pnpm run check && pnpm run build`, the [native checks](../src-tauri/AGENTS.md#verification), and `node scripts/pack.mjs --out /tmp/ren-pack` (spot-checking the packed `@renhq/daemon` and `renhq` tarballs).
 5. **Commit and push `main`:** use a conventional commit (`chore(release): prepare vX.Y.Z`) and wait for `Check`, `Daemon` (when triggered), and `Rust` CI on `main` to pass (check `gh run list --branch main --workflow rust.yml --limit 3` explicitly since `gh run list --limit 5` can be filled by `Check`; GitHub `xcode-27` capacity queues can delay `macos-release` and `ios-testflight`).

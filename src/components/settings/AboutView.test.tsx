@@ -1,5 +1,11 @@
 import { render } from "solid-js/web";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { initI18n } from "../../lib/i18n/runtime";
+import {
+  createWhatsNewLoader,
+  type LazyWhatsNewModule,
+  type WhatsNewLoader,
+} from "../../lib/i18n/whats-new/loader";
 import { ACTION_PENDING_DELAY_MS, PENDING_MIN_VISIBLE_MS } from "../../lib/pending";
 import {
   createAppUpdatesStore,
@@ -8,7 +14,11 @@ import {
 } from "../../lib/platform/appUpdates";
 import { formatBuildTooltip } from "../../lib/platform/appUpdateState";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
-import { CHANGELOG_URL, type CurrentReleaseNotes } from "../../lib/platform/changelog";
+import {
+  CHANGELOG_URL,
+  type LocalizedReleaseNotes,
+  type ReleaseMetadata,
+} from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import type { ReleaseCheck } from "../../lib/platform/releaseCheck";
 import type { SettingsCloseGuard } from "../../lib/settings/settingsDirtyGuard";
@@ -51,6 +61,10 @@ const published = (
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
 
+beforeAll(async () => {
+  await initI18n();
+});
+
 beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
@@ -73,7 +87,8 @@ function mountAbout(
     release?: (force: boolean) => Promise<ReleaseCheck>;
     checkNativeUpdate?: () => Promise<NativeUpdateStatus | null>;
     store?: AppUpdatesStore;
-    whatsNew?: CurrentReleaseNotes | null;
+    whatsNew?: ReleaseMetadata | null;
+    whatsNewLoader?: WhatsNewLoader;
   } = {},
 ) {
   const current = opts.current ?? CURRENT;
@@ -96,6 +111,7 @@ function mountAbout(
       <AboutView
         appUpdates={store}
         whatsNew={opts.whatsNew}
+        whatsNewLoader={opts.whatsNewLoader}
         onShowUpdateInSidebar={onShowUpdateInSidebar}
         onWhatsNewViewed={onWhatsNewViewed}
         onRegisterCloseGuard={(guard) => {
@@ -326,15 +342,67 @@ describe("AboutView", () => {
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
   });
 
-  it("drills into What's new inline, handles Escape/close guards with focus restore, and hides row when null", () => {
+  it("drills into What's new inline with async loading, marks seen only after display, handles error/retry and Escape/close guards with focus restore, and hides row when null", async () => {
     const frames = stubFrames();
-    const notes: CurrentReleaseNotes = {
+    const meta: ReleaseMetadata = {
       version: "0.2.0",
       date: "2026-12-24",
-      intro: "Overview for `ren`.",
-      groups: [{ heading: "Added", items: ["**Feature:** open [docs](https://renhq.dev/docs)."] }],
+      itemCount: 1,
+      sourceDigest: "digest-020",
     };
-    const { onWhatsNewViewed, getCloseGuard } = mountAbout({ whatsNew: notes });
+    const notes: LocalizedReleaseNotes = {
+      version: "0.2.0",
+      locale: "en",
+      date: "2026-12-24",
+      sourceDigest: "digest-020",
+      intro: [
+        [
+          { kind: "text", text: "Overview for " },
+          { kind: "code", text: "ren" },
+          { kind: "text", text: "." },
+        ],
+      ],
+      groups: [
+        {
+          id: "added",
+          heading: "Added",
+          items: [
+            {
+              id: "added.feature",
+              title: [{ kind: "text", text: "Feature:" }],
+              paragraphs: [
+                [
+                  { kind: "text", text: "open " },
+                  {
+                    kind: "link",
+                    href: "https://renhq.dev/docs",
+                    children: [{ kind: "text", text: "docs" }],
+                  },
+                  { kind: "text", text: "." },
+                ],
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const pending = Promise.withResolvers<LazyWhatsNewModule>();
+    let failNext = false;
+    let calls = 0;
+    const loader = createWhatsNewLoader({
+      enabledLocales: ["en"],
+      loadModule: () => {
+        calls++;
+        if (calls === 1) return pending.promise;
+        if (failNext) return Promise.reject(new Error("offline"));
+        return Promise.resolve({ notes });
+      },
+    });
+    const { onWhatsNewViewed, getCloseGuard } = mountAbout({
+      whatsNew: meta,
+      whatsNewLoader: loader,
+    });
     const rootChangelogLinks = host.querySelectorAll<HTMLAnchorElement>(
       `a[href="${CHANGELOG_URL}"]`,
     );
@@ -349,16 +417,22 @@ describe("AboutView", () => {
     expect(getCloseGuard()?.("escape")).toBe(false);
 
     whatsNewRow!.click();
+    expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(onWhatsNewViewed).not.toHaveBeenCalled();
+
+    pending.resolve({ notes });
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+    );
     expect(onWhatsNewViewed).toHaveBeenCalledOnce();
-    const region = host.querySelector<HTMLElement>('[role="region"][aria-label="Release notes"]');
-    expect(region).not.toBeNull();
-    expect(region!.dataset.selectable).toBe("true");
-    expect(region!.textContent).toContain("v0.2.0");
-    expect(region!.textContent).toContain("Dec 24, 2026");
-    expect([...region!.querySelectorAll("h3")].map((el) => el.textContent?.trim())).toEqual([
+    const region = host.querySelector<HTMLElement>('[role="region"][aria-label="Release notes"]')!;
+    expect(region.dataset.selectable).toBe("true");
+    expect(region.textContent).toContain("v0.2.0");
+    expect(region.textContent).toContain("Dec 24, 2026");
+    expect([...region.querySelectorAll("h3")].map((el) => el.textContent?.trim())).toEqual([
       "Added",
     ]);
-    const item = region!.querySelector("li")!;
+    const item = region.querySelector("li")!;
     expect(item.textContent).toBe("Feature: open docs.");
     expect(item.querySelector("strong")?.textContent).toBe("Feature:");
     expect(
@@ -375,12 +449,35 @@ describe("AboutView", () => {
     frames.flush();
     expect(document.activeElement).toBe(host.querySelector("[data-whats-new]"));
 
-    mountAbout({ whatsNew: { ...notes, date: null } });
+    loader.clear();
+    failNext = true;
+    const failed = mountAbout({ whatsNew: meta, whatsNewLoader: loader });
+    host.querySelector<HTMLButtonElement>("[data-whats-new]")!.click();
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+    expect(failed.onWhatsNewViewed).not.toHaveBeenCalled();
+    expect(failed.getCloseGuard()?.("escape")).toBe(true);
+    expect(failed.onWhatsNewViewed).not.toHaveBeenCalled();
+
+    failNext = false;
+    host.querySelector<HTMLButtonElement>("[data-whats-new]")!.click();
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+    );
+    expect(failed.onWhatsNewViewed).toHaveBeenCalledOnce();
+
+    const undatedLoader = createWhatsNewLoader({
+      enabledLocales: ["en"],
+      loadModule: async () => ({ notes: { ...notes, date: null } }),
+    });
+    mountAbout({ whatsNew: { ...meta, date: null }, whatsNewLoader: undatedLoader });
     const undatedRow = host.querySelector<HTMLButtonElement>("[data-whats-new]");
     expect(undatedRow).not.toBeNull();
     expect(undatedRow!.textContent).toContain("Latest release notes");
     expect(undatedRow!.textContent).toContain("v0.2.0");
     undatedRow!.click();
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+    );
     const undatedRegion = host.querySelector<HTMLElement>(
       '[role="region"][aria-label="Release notes"]',
     )!;
@@ -400,14 +497,40 @@ describe("AboutView", () => {
 
   it("does not hand off to the sidebar if an in-flight update check resolves while viewing What's new", async () => {
     const pendingHost = Promise.withResolvers<BundleManifest>();
-    const notes: CurrentReleaseNotes = {
+    const meta: ReleaseMetadata = {
       version: "0.2.0",
       date: "2026-12-24",
-      intro: null,
-      groups: [{ heading: "Added", items: ["**Feature:** details"] }],
+      itemCount: 1,
+      sourceDigest: "digest-020",
     };
+    const loader = createWhatsNewLoader({
+      enabledLocales: ["en"],
+      loadModule: async () => ({
+        notes: {
+          version: "0.2.0",
+          locale: "en",
+          date: "2026-12-24",
+          sourceDigest: "digest-020",
+          intro: [],
+          groups: [
+            {
+              id: "added",
+              heading: "Added",
+              items: [
+                {
+                  id: "added.feature",
+                  title: [{ kind: "text", text: "Feature:" }],
+                  paragraphs: [[{ kind: "text", text: "details" }]],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    });
     const { store, button, onShowUpdateInSidebar } = mountAbout({
-      whatsNew: notes,
+      whatsNew: meta,
+      whatsNewLoader: loader,
       host: () => pendingHost.promise,
     });
 
@@ -415,7 +538,9 @@ describe("AboutView", () => {
     expect(store.manualChecking()).toBe(true);
 
     host.querySelector<HTMLButtonElement>("[data-whats-new]")!.click();
-    expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+    );
 
     pendingHost.resolve(manifest("next-bundle"));
     await vi.waitFor(() => expect(store.manualChecking()).toBe(false));

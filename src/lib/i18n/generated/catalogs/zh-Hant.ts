@@ -23,4 +23,6 @@ export const catalog: CompiledCatalog = {
   "startup.retry": "重試",
   "startup.somethingWentWrong": "發生錯誤。",
   "startup.splash.ariaLabel": "正在載入 ren",
+  "whatsNew.loadFailed": "無法載入發行說明",
+  "whatsNew.loading": "正在載入發行說明",
 };

@@ -1,0 +1,10 @@
+{
+  "whatsNew.loading": {
+    "message": "Loading release notes",
+    "description": "Status text shown while localized release notes are loading"
+  },
+  "whatsNew.loadFailed": {
+    "message": "Couldn't load release notes",
+    "description": "Error heading shown when localized release notes fail to load"
+  }
+}

@@ -50,6 +50,7 @@
     "feature-map": "node scripts/feature-map.mjs",
     "i18n:gen": "node scripts/i18n/cli.mjs gen",
     "i18n:check": "node scripts/i18n/cli.mjs check",
+    "i18n:whats-new:check": "node scripts/i18n/whats-new.mjs check",
     "qa:sandbox": "node scripts/qa-sandbox.ts",
     "qa:webkit": "node scripts/qa-webkit.mjs",
     "check": "node scripts/run-parallel.mjs static && pnpm run test && pnpm run a11y"

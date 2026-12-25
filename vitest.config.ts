@@ -1,10 +1,9 @@
-import fs from "node:fs";
 import path from "node:path";
 import type { Plugin } from "vite";
 import solid from "vite-plugin-solid";
 import { configDefaults, defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
-import { parseCurrentReleaseNotes } from "./src/lib/platform/changelog.ts";
+import { createWhatsNewPlugin } from "./scripts/i18n/whats-new.mjs";
 
 const SRC = path.join(import.meta.dirname, "src") + path.sep;
 const HEAVY_SCRIPT_TESTS = [
@@ -13,14 +12,7 @@ const HEAVY_SCRIPT_TESTS = [
   "scripts/deployIos.test.ts",
   "scripts/pack.test.ts",
 ];
-const WHATS_NEW = (() => {
-  try {
-    const markdown = fs.readFileSync(path.join(import.meta.dirname, "CHANGELOG.md"), "utf8");
-    return parseCurrentReleaseNotes(markdown, pkg.version);
-  } catch {
-    return null;
-  }
-})();
+const { meta: WHATS_NEW_META, plugin: whatsNewPlugin } = createWhatsNewPlugin(import.meta.dirname);
 
 function registerLazyImports(): Plugin {
   return {
@@ -44,6 +36,7 @@ function registerLazyImports(): Plugin {
 }
 
 export default defineConfig({
+  plugins: [whatsNewPlugin],
   define: {
     __REN_VERSION__: JSON.stringify(pkg.version),
     __REN_BUNDLE_MANIFEST__: JSON.stringify({
@@ -52,7 +45,7 @@ export default defineConfig({
       minNativeApi: 1,
       appVersion: pkg.version,
     }),
-    __REN_WHATS_NEW__: JSON.stringify(WHATS_NEW),
+    __REN_WHATS_NEW_META__: JSON.stringify(WHATS_NEW_META),
   },
   test: {
     execArgv: ["--no-experimental-webstorage"],

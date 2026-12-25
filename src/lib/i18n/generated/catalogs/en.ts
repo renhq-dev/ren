@@ -113,4 +113,6 @@ export const catalog: CompiledCatalog = {
   "startup.retry": "Retry",
   "startup.somethingWentWrong": "Something went wrong.",
   "startup.splash.ariaLabel": "Loading ren",
+  "whatsNew.loadFailed": "Couldn't load release notes",
+  "whatsNew.loading": "Loading release notes",
 };

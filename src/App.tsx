@@ -548,7 +548,8 @@ export default function App() {
   const updates = createAppUpdateLifecycle({
     current: __REN_BUNDLE_MANIFEST__,
     version: __REN_VERSION__,
-    whatsNew: __REN_WHATS_NEW__,
+    whatsNew: __REN_WHATS_NEW_META__,
+    hasBooted,
     autoCheck: !import.meta.env.DEV,
     connState: daemon.connState,
     layout,
@@ -1062,7 +1063,7 @@ export default function App() {
               }}
               updates={{
                 appUpdates: updates.appUpdates,
-                whatsNew: __REN_WHATS_NEW__,
+                whatsNew: __REN_WHATS_NEW_META__,
                 onCheckForUpdates: () => updates.checkForUpdates(true),
                 onShowUpdateInSidebar: updates.showUpdateInSidebar,
                 onWhatsNewViewed: updates.markWhatsNewViewed,

@@ -15,10 +15,11 @@ import {
   type ManualCheckFeedback,
 } from "../../lib/platform/appUpdateState";
 import {
-  CHANGELOG_URL,
-  formatReleaseDate,
-  type CurrentReleaseNotes,
-} from "../../lib/platform/changelog";
+  createWhatsNewState,
+  formatWhatsNewDate,
+  type WhatsNewLoader,
+} from "../../lib/i18n/whats-new/loader";
+import { CHANGELOG_URL, type ReleaseMetadata } from "../../lib/platform/changelog";
 import { usePageCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -36,7 +37,8 @@ const PASEO_SOURCE_URL = "https://github.com/getpaseo/paseo";
 
 export interface AboutViewProps {
   appUpdates: AppUpdatesStore;
-  whatsNew?: CurrentReleaseNotes | null | undefined;
+  whatsNew?: ReleaseMetadata | null | undefined;
+  whatsNewLoader?: WhatsNewLoader | undefined;
   onShowUpdateInSidebar: () => void;
   onWhatsNewViewed?: () => void;
   onRegisterCloseGuard?: RegisterCloseGuard;
@@ -45,12 +47,18 @@ export interface AboutViewProps {
 export default function AboutView(props: AboutViewProps) {
   const appUpdates = createMemo(() => props.appUpdates);
   const whatsNew = createMemo(() =>
-    props.whatsNew !== undefined ? props.whatsNew : __REN_WHATS_NEW__,
+    props.whatsNew !== undefined ? props.whatsNew : __REN_WHATS_NEW_META__,
   );
   const onShowUpdateInSidebar = createMemo(() => props.onShowUpdateInSidebar);
   const onWhatsNewViewed = createMemo(() => props.onWhatsNewViewed);
   const [viewingWhatsNew, setViewingWhatsNew] = createSignal(false);
   const activeWhatsNew = createMemo(() => (viewingWhatsNew() ? whatsNew() : null));
+  const whatsNewState = createWhatsNewState({
+    open: () => activeWhatsNew() !== null,
+    meta: activeWhatsNew,
+    loader: () => props.whatsNewLoader,
+    onDisplayed: () => onWhatsNewViewed()?.(),
+  });
   let viewEl: HTMLDivElement | undefined;
   let focusFrame = 0;
 
@@ -66,7 +74,6 @@ export default function AboutView(props: AboutViewProps) {
     if (!whatsNew()) return;
     cancelFocusRestore();
     setViewingWhatsNew(true);
-    onWhatsNewViewed()?.();
   };
 
   const closeWhatsNew = () => {
@@ -183,16 +190,16 @@ export default function AboutView(props: AboutViewProps) {
                   </Button>
                 </div>
                 <Show when={whatsNew()}>
-                  {(notes) => (
+                  {(meta) => (
                     <BaseButton class={list.row} data-whats-new="" onClick={openWhatsNew}>
                       <span class={list.body}>
                         <span class={list.title}>What's new</span>
                         <span class={list.subtitle}>
-                          {formatReleaseDate(notes().date) ?? "Latest release notes"}
+                          {formatWhatsNewDate(meta().date) ?? "Latest release notes"}
                         </span>
                       </span>
                       <Pill size="xs" tone="neutral">
-                        v{notes().version}
+                        v{meta().version}
                       </Pill>
                       <ChevronRight
                         size={15}
@@ -229,15 +236,15 @@ export default function AboutView(props: AboutViewProps) {
           </SettingsScroll>
         }
       >
-        {(notes) => (
-          <ReleaseNotesContent notes={notes()}>
+        {(meta) => (
+          <ReleaseNotesContent state={whatsNewState.state()} onRetry={whatsNewState.retry}>
             <div class={styles.whatsNewMeta}>
               <span class={styles.whatsNewVersion} translate="no">
-                v{notes().version}
+                v{meta().version}
               </span>
-              <Show when={formatReleaseDate(notes().date)}>
+              <Show when={formatWhatsNewDate(meta().date)}>
                 {(date) => (
-                  <time class={styles.whatsNewDate} dateTime={notes().date ?? undefined}>
+                  <time class={styles.whatsNewDate} dateTime={meta().date ?? undefined}>
                     {date()}
                   </time>
                 )}

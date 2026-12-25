@@ -7,7 +7,7 @@ import type { createDaemonStore } from "../../lib/daemon/daemon";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { createDelayedPending } from "../../lib/pending";
 import type { AppUpdatesStore, ManualCheckFeedback } from "../../lib/platform/appUpdates";
-import type { CurrentReleaseNotes } from "../../lib/platform/changelog";
+import type { ReleaseMetadata } from "../../lib/platform/changelog";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SidebarStore } from "../../lib/sidebar/sidebarStore";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
@@ -57,7 +57,7 @@ interface LeftSidebarProps {
   usage: ReturnType<typeof createUsageStore>;
   appUpdates: AppUpdatesStore;
   updateFeedback: ManualCheckFeedback;
-  postUpdateNotes?: CurrentReleaseNotes | null;
+  postUpdateNotes?: ReleaseMetadata | null;
   onCheckForUpdates: () => void;
   onDismissUpdateError: () => void;
   onOpenWhatsNew?: (returnFocusEl: HTMLElement | null) => void;

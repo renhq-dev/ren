@@ -25,4 +25,6 @@ export const catalog: CompiledCatalog = {
   "startup.retry": "Erneut versuchen",
   "startup.somethingWentWrong": "Etwas ist schiefgelaufen.",
   "startup.splash.ariaLabel": "ren wird geladen",
+  "whatsNew.loadFailed": "Versionshinweise konnten nicht geladen werden",
+  "whatsNew.loading": "Versionshinweise werden geladen",
 };

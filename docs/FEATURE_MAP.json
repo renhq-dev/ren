@@ -246,6 +246,7 @@
         "lib/composer",
         "lib/daemon",
         "lib/harnesses",
+        "lib/i18n",
         "lib/interaction",
         "lib/locations",
         "lib/media",

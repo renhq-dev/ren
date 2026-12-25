@@ -1,0 +1,26 @@
+{
+  "version": "0.3.0",
+  "locale": "en",
+  "sourceDigest": "e27950d379e62a7142cf9f63f5a7aaf71dd6db94703e4d740d16042a8cfa2d80",
+  "storeEntryIds": [
+    "added.black-surface-mode",
+    "added.subagent-tree-and-unified-reading-navigation",
+    "added.what-s-new-dialog",
+    "added.git-file-tree-and-smart-diff-order",
+    "added.archive-thread-shortcut",
+    "added.idle-main-checkout-auto-update",
+    "added.unresolved-harness-diagnostics",
+    "added.drag-starting-threads",
+    "changed.new-thread-experience",
+    "changed.media-tiles-and-unified-lightbox",
+    "changed.three-tier-focus-ring-system-and-keyboard-ergonomics",
+    "changed.quiet-permanent-copy-rail-and-refined-chrome",
+    "changed.motion-and-rendering-performance",
+    "changed.server-host-and-native-hardening",
+    "fixed.mid-send-disconnect-recovery",
+    "fixed.subagent-and-timeline-continuity",
+    "fixed.sidebar-and-host-config-reliability",
+    "fixed.keyboard-ime-and-touch-polish",
+    "fixed.visuals-terminals-and-local-media"
+  ]
+}

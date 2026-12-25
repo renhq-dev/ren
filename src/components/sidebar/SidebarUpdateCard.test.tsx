@@ -7,7 +7,7 @@ import {
   type AppUpdateNotice,
   type ManualCheckFeedback,
 } from "../../lib/platform/appUpdateState";
-import { CHANGELOG_URL, type CurrentReleaseNotes } from "../../lib/platform/changelog";
+import { CHANGELOG_URL, type ReleaseMetadata } from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import { SidebarUpdateCard, type SidebarUpdateCardProps } from "./SidebarUpdateCard";
 
@@ -312,19 +312,11 @@ describe("SidebarUpdateCard", () => {
   });
 
   it("shows the post-update What's new card when idle and yields to active notices and check feedback", () => {
-    const notes: CurrentReleaseNotes = {
+    const notes: ReleaseMetadata = {
       version: "0.2.0",
       date: "2026-12-24",
-      intro: null,
-      groups: [
-        {
-          heading: "Added",
-          items: [
-            "**Markdown file preview:** render Markdown files.",
-            "**Drag-and-drop:** reorder threads.",
-          ],
-        },
-      ],
+      itemCount: 2,
+      sourceDigest: "digest-020",
     };
     const [notice, setNotice] = createSignal<AppUpdateNotice | null>(null);
     const [feedback, setFeedback] = createSignal<ManualCheckFeedback>({ kind: "idle" });
@@ -379,8 +371,8 @@ describe("SidebarUpdateCard", () => {
       whatsNew: {
         version: "0.2.1",
         date: null,
-        intro: null,
-        groups: [{ heading: "Fixed", items: ["Fix scroll anchor."] }],
+        itemCount: 1,
+        sourceDigest: "digest-021",
       },
     });
     expect(host.textContent).toContain("Updated to v0.2.1");
@@ -393,8 +385,8 @@ describe("SidebarUpdateCard", () => {
       whatsNew: {
         version: "0.2.2",
         date: null,
-        intro: "Overview only.",
-        groups: [],
+        itemCount: 0,
+        sourceDigest: "digest-022",
       },
     });
     expect(host.textContent).toContain("Updated to v0.2.2");

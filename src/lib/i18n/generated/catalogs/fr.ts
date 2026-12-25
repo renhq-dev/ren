@@ -27,4 +27,6 @@ export const catalog: CompiledCatalog = {
   "startup.retry": "Réessayer",
   "startup.somethingWentWrong": "Une erreur s'est produite.",
   "startup.splash.ariaLabel": "Chargement de ren",
+  "whatsNew.loadFailed": "Impossible de charger les notes de version",
+  "whatsNew.loading": "Chargement des notes de version",
 };

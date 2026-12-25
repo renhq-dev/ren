@@ -1,9 +1,10 @@
 import { createMemo } from "solid-js";
 import {
-  changelogUrlForVersion,
-  formatReleaseDate,
-  type CurrentReleaseNotes,
-} from "../../lib/platform/changelog";
+  createWhatsNewState,
+  formatWhatsNewDate,
+  type WhatsNewLoader,
+} from "../../lib/i18n/whats-new/loader";
+import { changelogUrlForVersion, type ReleaseMetadata } from "../../lib/platform/changelog";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { DialogFooter } from "../ui/DialogFooter";
@@ -15,21 +16,30 @@ import styles from "./WhatsNewDialog.module.css";
 
 export interface WhatsNewDialogProps {
   open: boolean;
-  notes: CurrentReleaseNotes | null;
+  meta: ReleaseMetadata | null;
   isMobile: boolean;
+  loader?: WhatsNewLoader | undefined;
   getReturnFocusEl?: () => HTMLElement | null;
   onClick?: (e: MouseEvent) => void;
+  onDisplayed?: () => void;
   onClose: () => void;
 }
 
 export function WhatsNewDialog(props: WhatsNewDialogProps) {
-  const activeNotes = createMemo(() => (props.open ? props.notes : null));
+  const activeMeta = createMemo(() => (props.open ? props.meta : null));
   const onClose = createMemo(() => props.onClose);
   const onClick = createMemo(() => props.onClick);
+  const onDisplayed = createMemo(() => props.onDisplayed);
+  const whatsNew = createWhatsNewState({
+    open: () => activeMeta() !== null,
+    meta: activeMeta,
+    loader: () => props.loader,
+    onDisplayed: () => onDisplayed()?.(),
+  });
 
   return (
     <Dialog
-      when={activeNotes()}
+      when={activeMeta()}
       sheet={props.isMobile}
       tone="canvas"
       class={`${styles.panel} ${props.isMobile ? styles.sheet : ""}`}
@@ -38,9 +48,9 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
       onClick={(e) => onClick()?.(e)}
       onClose={() => onClose()()}
     >
-      {(notes) => {
-        const releaseDate = createMemo(() => formatReleaseDate(notes().date));
-        const changelogHref = createMemo(() => changelogUrlForVersion(notes().version));
+      {(meta) => {
+        const releaseDate = createMemo(() => formatWhatsNewDate(meta().date));
+        const changelogHref = createMemo(() => changelogUrlForVersion(meta().version));
 
         return (
           <>
@@ -48,14 +58,14 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
               title="What's new"
               meta={
                 <Pill size="xs" tone="neutral">
-                  v{notes().version}
+                  v{meta().version}
                 </Pill>
               }
               subtitle={releaseDate() ?? undefined}
               closeLabel="Close what's new"
               onClose={() => onClose()()}
             />
-            <ReleaseNotesContent notes={notes()} />
+            <ReleaseNotesContent state={whatsNew.state()} onRetry={whatsNew.retry} />
             <DialogFooter
               class={styles.footer}
               start={

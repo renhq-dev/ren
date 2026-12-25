@@ -7,28 +7,53 @@ export const CHANGELOG_URL = "https://renhq.dev/changelog";
 export const WHATS_NEW_SEEN_VERSION_KEY = "ren.whatsNewSeenVersion.v1";
 
 export type ChangelogInlineNode =
-  | { kind: "text"; text: string }
-  | { kind: "code"; text: string }
-  | { kind: "strong"; children: ChangelogInlineNode[] }
-  | { kind: "link"; href: string; children: ChangelogInlineNode[] };
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "code"; readonly text: string }
+  | { readonly kind: "strong"; readonly children: readonly ChangelogInlineNode[] }
+  | {
+      readonly kind: "link";
+      readonly href: string;
+      readonly children: readonly ChangelogInlineNode[];
+    };
 
 export interface ChangelogSection {
-  label: string;
-  date: string | null;
-  body: string;
-  compareUrl: string | null;
+  readonly label: string;
+  readonly date: string | null;
+  readonly body: string;
+  readonly compareUrl: string | null;
 }
 
-interface ChangelogGroup {
-  heading: string;
-  items: string[];
+export interface ReleaseMetadata {
+  readonly version: string;
+  readonly date: string | null;
+  readonly itemCount: number;
+  readonly sourceDigest: string;
 }
 
-export interface CurrentReleaseNotes {
-  version: string;
-  date: string | null;
-  intro: string | null;
-  groups: ChangelogGroup[];
+export interface ReleaseNoteEntry {
+  readonly id: string;
+  readonly title: readonly ChangelogInlineNode[] | null;
+  readonly paragraphs: readonly (readonly ChangelogInlineNode[])[];
+}
+
+interface ReleaseNoteGroup {
+  readonly id: string;
+  readonly heading: string;
+  readonly items: readonly ReleaseNoteEntry[];
+}
+
+export interface LocalizedReleaseNotes {
+  readonly version: string;
+  readonly locale: string;
+  readonly date: string | null;
+  readonly sourceDigest: string;
+  readonly intro: readonly (readonly ChangelogInlineNode[])[];
+  readonly groups: readonly ReleaseNoteGroup[];
+}
+
+interface RawChangelogGroup {
+  readonly heading: string;
+  readonly items: readonly (readonly string[])[];
 }
 
 const SECTION_HEADING_RE = /^## \[([^\]]+)\](?:[ \t]+-[ \t]+([^\n]+?))?[ \t]*$/gm;
@@ -47,7 +72,7 @@ export function changelogUrlForVersion(version: string | null | undefined): stri
   return clean ? `${CHANGELOG_URL}#v${clean}` : CHANGELOG_URL;
 }
 
-export function formatReleaseDate(iso: string | null | undefined): string | null {
+export function parseReleaseDate(iso: string | null | undefined): Date | null {
   if (!iso) return null;
   const match = ISO_DATE_RE.exec(iso.trim());
   if (!match) return null;
@@ -62,12 +87,20 @@ export function formatReleaseDate(iso: string | null | undefined): string | null
   ) {
     return null;
   }
-  return dateFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(date);
+  return date;
+}
+
+export const RELEASE_DATE_FORMAT_OPTIONS: Readonly<Intl.DateTimeFormatOptions> = Object.freeze({
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function formatReleaseDate(iso: string | null | undefined, locale = "en"): string | null {
+  const date = parseReleaseDate(iso);
+  if (!date) return null;
+  return dateFormat(locale, RELEASE_DATE_FORMAT_OPTIONS).format(date);
 }
 
 export function parseChangelogSections(markdown: string): ChangelogSection[] {
@@ -137,7 +170,7 @@ function isLinkToken(token: Token): token is Tokens.Link {
   );
 }
 
-function extractListItemText(item: Tokens.ListItem): string {
+function extractListItemParagraphs(item: Tokens.ListItem): string[] {
   const paragraphs: string[] = [];
   for (const token of item.tokens) {
     if (token.type === "space") continue;
@@ -149,14 +182,17 @@ function extractListItemText(item: Tokens.ListItem): string {
       if (text) paragraphs.push(text);
     }
   }
-  return paragraphs.join("\n\n");
+  return paragraphs;
 }
 
-function parseSectionBody(body: string): { intro: string | null; groups: ChangelogGroup[] } {
+export function parseReleaseSectionBody(body: string): {
+  readonly intro: readonly string[];
+  readonly groups: readonly RawChangelogGroup[];
+} {
   const tokens = Lexer.lex(body, MARKED_OPTS);
   const introParagraphs: string[] = [];
-  const groups: ChangelogGroup[] = [];
-  let currentGroup: ChangelogGroup | null = null;
+  const groups: Array<{ heading: string; items: string[][] }> = [];
+  let currentGroup: { heading: string; items: string[][] } | null = null;
 
   for (const token of tokens) {
     if (isHeadingToken(token)) {
@@ -176,43 +212,19 @@ function parseSectionBody(body: string): { intro: string | null; groups: Changel
     }
     if (isListToken(token)) {
       for (const item of token.items) {
-        const text = extractListItemText(item);
-        if (text) currentGroup.items.push(text);
+        const paragraphs = extractListItemParagraphs(item);
+        if (paragraphs.length > 0) currentGroup.items.push(paragraphs);
       }
     }
   }
 
-  const nonEmptyGroups = groups.filter((group) => group.items.length > 0);
-  const intro = introParagraphs.length > 0 ? introParagraphs.join("\n\n") : null;
-  return { intro, groups: nonEmptyGroups };
+  return {
+    intro: introParagraphs,
+    groups: groups.filter((group) => group.items.length > 0),
+  };
 }
 
-export function parseCurrentReleaseNotes(
-  markdown: string,
-  currentVersion: string,
-): CurrentReleaseNotes | null {
-  const sections: CurrentReleaseNotes[] = [];
-  for (const raw of parseChangelogSections(markdown)) {
-    const version = normalizeVersion(raw.label);
-    if (!version || !raw.body) continue;
-    const { intro, groups } = parseSectionBody(raw.body);
-    if (!intro && groups.length === 0) continue;
-    sections.push({ version, date: raw.date, intro, groups });
-  }
-
-  const firstSection = sections.at(0);
-  if (!firstSection) return null;
-  const target = normalizeVersion(currentVersion);
-  if (!target) return firstSection;
-  const exact = sections.find((section) => section.version === target);
-  if (exact) return exact;
-  const latest = sections.reduce((best, section) =>
-    isNewerVersion(section.version, best.version) ? section : best,
-  );
-  return isNewerVersion(target, latest.version) ? latest : null;
-}
-
-function safeExternalHref(raw: string): string | null {
+export function safeExternalHref(raw: string): string | null {
   const trimmed = raw
     .trim()
     .replace(/^<(.+)>$/, "$1")
@@ -246,7 +258,7 @@ function pushText(nodes: ChangelogInlineNode[], text: string): void {
   if (!text) return;
   const last = nodes.at(-1);
   if (last?.kind === "text") {
-    last.text += text;
+    nodes[nodes.length - 1] = { kind: "text", text: last.text + text };
   } else {
     nodes.push({ kind: "text", text });
   }
@@ -299,15 +311,36 @@ export function tokenizeInlineMarkdown(input: string, allowLinks = true): Change
   return convertInlineTokens(Lexer.lexInline(input, MARKED_OPTS), allowLinks);
 }
 
-export function countReleaseNoteItems(notes: CurrentReleaseNotes): number {
-  return notes.groups.reduce((total, group) => total + group.items.length, 0);
+export function inlineNodesToPlainText(nodes: readonly ChangelogInlineNode[]): string {
+  let out = "";
+  for (const node of nodes) {
+    if (node.kind === "text" || node.kind === "code") {
+      out += node.text;
+    } else {
+      out += inlineNodesToPlainText(node.children);
+    }
+  }
+  return out;
+}
+
+export function needsTitleSeparatorSpace(
+  title: readonly ChangelogInlineNode[],
+  firstParagraph: readonly ChangelogInlineNode[] | undefined,
+): boolean {
+  if (!firstParagraph || firstParagraph.length === 0) return false;
+  const titleText = inlineNodesToPlainText(title);
+  const bodyText = inlineNodesToPlainText(firstParagraph);
+  if (!titleText || !bodyText) return false;
+  if (/[\s：]$/.test(titleText)) return false;
+  if (/^\s/.test(bodyText)) return false;
+  return true;
 }
 
 export function resolvePostUpdateRelease(
   currentVersion: string,
-  notes: CurrentReleaseNotes | null,
+  meta: ReleaseMetadata | null,
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = browserStorage(),
-): CurrentReleaseNotes | null {
+): ReleaseMetadata | null {
   const cleanCurrent = normalizeVersion(currentVersion);
   if (!cleanCurrent) return null;
   const seen = normalizeVersion(readStoredItem(WHATS_NEW_SEEN_VERSION_KEY, storage));
@@ -316,8 +349,8 @@ export function resolvePostUpdateRelease(
     return null;
   }
   if (!isNewerVersion(cleanCurrent, seen)) return null;
-  if (!notes || notes.version !== cleanCurrent) return null;
-  return notes;
+  if (!meta || meta.version !== cleanCurrent) return null;
+  return meta;
 }
 
 export function markWhatsNewSeen(

@@ -1040,8 +1040,10 @@ describe("SettingsDialog", () => {
     expect(dialog()).toBe(shell);
     expect(row("about")).toBe(railRow);
     expect([crumbs(), title(), settings.open()]).toEqual([["About ren"], "What's new", true]);
+    await vi.waitFor(() =>
+      expect(dialog().querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+    );
     expect(onWhatsNewViewed).toHaveBeenCalledOnce();
-    expect(dialog().querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
     expect(button("Done")).toBeUndefined();
 
     await step(() => key("Escape"));

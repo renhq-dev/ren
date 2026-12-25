@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   CHANGELOG_URL,
   changelogUrlForVersion,
-  countReleaseNoteItems,
   formatReleaseDate,
+  inlineNodesToPlainText,
   markWhatsNewSeen,
-  parseCurrentReleaseNotes,
+  needsTitleSeparatorSpace,
+  parseChangelogSections,
+  parseReleaseSectionBody,
   resolvePostUpdateRelease,
   tokenizeInlineMarkdown,
   WHATS_NEW_SEEN_VERSION_KEY,
-  type CurrentReleaseNotes,
+  type ReleaseMetadata,
 } from "./changelog";
 
 const SAMPLE_CHANGELOG = `# Changelog
@@ -44,6 +46,13 @@ Initial public release of \`ren\`.
 [0.1.0]: https://github.com/renhq-dev/ren/releases/tag/v0.1.0
 `;
 
+const META_020: ReleaseMetadata = {
+  version: "0.2.0",
+  date: "2026-12-24",
+  itemCount: 3,
+  sourceDigest: "digest-020",
+};
+
 function memoryStorage(initial: Record<string, string> = {}) {
   const map = new Map(Object.entries(initial));
   return {
@@ -66,92 +75,50 @@ describe("changelog parser and URLs", () => {
     expect(changelogUrlForVersion("0.2.0-beta.1")).toBe(CHANGELOG_URL);
   });
 
-  it("formats ISO release dates in UTC without timezone drift", () => {
+  it("formats ISO release dates in UTC across locales without timezone drift", () => {
     expect(formatReleaseDate("2026-12-24")).toBe("Dec 24, 2026");
     expect(formatReleaseDate("2026-01-01")).toBe("Jan 1, 2026");
+    expect(formatReleaseDate("2026-12-24", "ja")).toContain("2026");
+    expect(formatReleaseDate("2026-12-24", "ja")).toContain("12");
+    expect(formatReleaseDate("2026-12-24", "ja")).toContain("24");
+    expect(formatReleaseDate("2026-12-24", "de")).toContain("2026");
     expect(formatReleaseDate("2026-02-30")).toBeNull();
     expect(formatReleaseDate("not-a-date")).toBeNull();
     expect(formatReleaseDate(null)).toBeNull();
   });
 
-  it("selects the current version, joins indented and lazy continuations, skips empty sections and Unreleased, and falls back to latest", () => {
-    const v2 = parseCurrentReleaseNotes(SAMPLE_CHANGELOG, "0.2.0");
+  it("parses changelog sections and bodies with continuations and skips empty groups", () => {
+    const sections = parseChangelogSections(SAMPLE_CHANGELOG);
+    expect(sections.map((section) => section.label)).toEqual(["Unreleased", "0.2.0", "0.1.0"]);
+    const v2 = parseReleaseSectionBody(sections[1]!.body);
     expect(v2).toEqual({
-      version: "0.2.0",
-      date: "2026-12-24",
-      intro: null,
+      intro: [],
       groups: [
         {
           heading: "Added",
           items: [
-            "**Markdown file preview:** render Markdown files with a Preview/Source toggle and lazy continuation text.",
-            "Support `@renhq/daemon` [release docs](https://renhq.dev/docs).",
+            [
+              "**Markdown file preview:** render Markdown files with a Preview/Source toggle and lazy continuation text.",
+            ],
+            ["Support `@renhq/daemon` [release docs](https://renhq.dev/docs)."],
           ],
         },
         {
           heading: "Fixed",
-          items: ["**macOS chrome:** align controls with traffic lights."],
+          items: [["**macOS chrome:** align controls with traffic lights."]],
         },
       ],
     });
 
-    const v1 = parseCurrentReleaseNotes(SAMPLE_CHANGELOG, "v0.1.0");
+    const v1 = parseReleaseSectionBody(sections[2]!.body);
     expect(v1).toEqual({
-      version: "0.1.0",
-      date: "2026-12-23",
-      intro: "Initial public release of `ren`.",
+      intro: ["Initial public release of `ren`."],
       groups: [
         {
           heading: "Highlights",
-          items: ["**Local daemon (`@renhq/daemon`):** runs on `127.0.0.1:6768`."],
+          items: [["**Local daemon (`@renhq/daemon`):** runs on `127.0.0.1:6768`."]],
         },
       ],
-    });
-
-    const ahead = parseCurrentReleaseNotes(SAMPLE_CHANGELOG, "0.3.0");
-    expect(ahead?.version).toBe("0.2.0");
-
-    expect(parseCurrentReleaseNotes(SAMPLE_CHANGELOG, "0.1.1")).toBeNull();
-    expect(parseCurrentReleaseNotes(SAMPLE_CHANGELOG, "0.0.9")).toBeNull();
-
-    const loose = `# Changelog
-
-## [0.2.0] - 2026-12-24
-
-### Fixed
-
-- **Migration:** Back up your data.
-
-  Restart the server before reconnecting
-  and refresh the app.
-
-Unrelated unindented trailing note.
-
-- Next item.
-`;
-    expect(parseCurrentReleaseNotes(loose, "0.2.0")).toEqual({
-      version: "0.2.0",
-      date: "2026-12-24",
-      intro: null,
-      groups: [
-        {
-          heading: "Fixed",
-          items: [
-            "**Migration:** Back up your data.\n\nRestart the server before reconnecting and refresh the app.",
-            "Next item.",
-          ],
-        },
-      ],
-    });
-
-    expect(parseCurrentReleaseNotes("# Changelog\n\n## [Unreleased]\n", "0.2.0")).toBeNull();
-    expect(
-      parseCurrentReleaseNotes("## [Unreleased]\n\n## [1.2.3]\n\n- First\n- Second\n", "1.2.3"),
-    ).toEqual({
-      version: "1.2.3",
-      date: null,
-      intro: "- First - Second",
-      groups: [],
     });
   });
 
@@ -201,38 +168,48 @@ Unrelated unindented trailing note.
     ]);
   });
 
-  it("counts total items across groups and returns zero for intro-only notes", () => {
-    const multi = parseCurrentReleaseNotes(SAMPLE_CHANGELOG, "0.2.0")!;
-    expect(countReleaseNoteItems(multi)).toBe(3);
-
-    const introOnly: CurrentReleaseNotes = {
-      version: "0.1.0",
-      date: null,
-      intro: "Initial release of `ren`.",
-      groups: [],
-    };
-    expect(countReleaseNoteItems(introOnly)).toBe(0);
+  it("handles title separator spacing cleanly for ASCII vs full-width CJK colons", () => {
+    expect(
+      needsTitleSeparatorSpace(
+        [{ kind: "text", text: "Feature:" }],
+        [{ kind: "text", text: "details." }],
+      ),
+    ).toBe(true);
+    expect(
+      needsTitleSeparatorSpace(
+        [{ kind: "text", text: "機能：" }],
+        [{ kind: "text", text: "詳細です。" }],
+      ),
+    ).toBe(false);
+    expect(
+      needsTitleSeparatorSpace(
+        [{ kind: "text", text: "Feature:" }],
+        [{ kind: "text", text: " already spaced" }],
+      ),
+    ).toBe(false);
+    expect(
+      inlineNodesToPlainText(tokenizeInlineMarkdown("Use `ren` [docs](https://renhq.dev)")),
+    ).toBe("Use ren docs");
   });
 
-  it("handles seenVersion transitions for fresh install, upgrade, downgrade, mismatch, and dismiss", () => {
-    const notes = parseCurrentReleaseNotes(SAMPLE_CHANGELOG, "0.2.0")!;
+  it("handles seenVersion transitions strictly on ReleaseMetadata for fresh install, upgrade, downgrade, mismatch, and dismiss", () => {
     const fresh = memoryStorage();
-    expect(resolvePostUpdateRelease("0.2.0", notes, fresh)).toBeNull();
+    expect(resolvePostUpdateRelease("0.2.0", META_020, fresh)).toBeNull();
     expect(fresh.getItem(WHATS_NEW_SEEN_VERSION_KEY)).toBe("0.2.0");
 
     const upgraded = memoryStorage({ [WHATS_NEW_SEEN_VERSION_KEY]: "0.1.0" });
-    expect(resolvePostUpdateRelease("0.2.0", notes, upgraded)).toEqual(notes);
+    expect(resolvePostUpdateRelease("0.2.0", META_020, upgraded)).toEqual(META_020);
 
     markWhatsNewSeen("0.2.0", upgraded);
     expect(upgraded.getItem(WHATS_NEW_SEEN_VERSION_KEY)).toBe("0.2.0");
-    expect(resolvePostUpdateRelease("0.2.0", notes, upgraded)).toBeNull();
+    expect(resolvePostUpdateRelease("0.2.0", META_020, upgraded)).toBeNull();
 
     const downgraded = memoryStorage({ [WHATS_NEW_SEEN_VERSION_KEY]: "0.3.0" });
-    expect(resolvePostUpdateRelease("0.2.0", notes, downgraded)).toBeNull();
+    expect(resolvePostUpdateRelease("0.2.0", META_020, downgraded)).toBeNull();
     markWhatsNewSeen("0.2.0", downgraded);
     expect(downgraded.getItem(WHATS_NEW_SEEN_VERSION_KEY)).toBe("0.3.0");
 
     const aheadStorage = memoryStorage({ [WHATS_NEW_SEEN_VERSION_KEY]: "0.1.0" });
-    expect(resolvePostUpdateRelease("0.3.0", notes, aheadStorage)).toBeNull();
+    expect(resolvePostUpdateRelease("0.3.0", META_020, aheadStorage)).toBeNull();
   });
 });

@@ -10,7 +10,7 @@ import type { Duplex } from "node:stream";
 import { hasAllowedOrigin } from "./server/httpUtils.ts";
 import { createLocalRoutes } from "./server/localRoutes.ts";
 import { BUNDLE_MANIFEST_FILE, createBundleManifest } from "./src/lib/platform/bundleManifest.ts";
-import { parseCurrentReleaseNotes } from "./src/lib/platform/changelog.ts";
+import { createWhatsNewPlugin } from "./scripts/i18n/whats-new.mjs";
 import {
   buildAllowedDevHosts,
   isOptimizedDepModuleId,
@@ -39,16 +39,7 @@ function gitRevision(): string | null {
   }
 }
 
-function loadWhatsNew(version: string) {
-  try {
-    const markdown = fs.readFileSync(path.join(import.meta.dirname, "CHANGELOG.md"), "utf8");
-    return parseCurrentReleaseNotes(markdown, version);
-  } catch {
-    return null;
-  }
-}
-
-const WHATS_NEW = loadWhatsNew(REN_VERSION);
+const { meta: WHATS_NEW_META, plugin: whatsNewPlugin } = createWhatsNewPlugin(import.meta.dirname);
 
 const BROWSER_TARGET = ["chrome121", "edge121", "firefox128", "safari17", "ios17"];
 
@@ -63,10 +54,11 @@ export default defineConfig({
   define: {
     __REN_VERSION__: JSON.stringify(REN_VERSION),
     __REN_BUNDLE_MANIFEST__: JSON.stringify(BUNDLE_MANIFEST),
-    __REN_WHATS_NEW__: JSON.stringify(WHATS_NEW),
+    __REN_WHATS_NEW_META__: JSON.stringify(WHATS_NEW_META),
   },
   plugins: [
     solid(),
+    whatsNewPlugin,
     {
       name: "strip-optimized-dep-sourcemaps",
       apply: "serve",

@@ -121,4 +121,6 @@ export const catalog: CompiledCatalog = {
   "startup.retry": "[Réétrý åé]",
   "startup.somethingWentWrong": "[Šöömééthîîñg wééñt wrööñg. öüå]",
   "startup.splash.ariaLabel": "[Lööåådîîñg rééñ å]",
+  "whatsNew.loadFailed": "[Çööüüldñ't lööååd réélééååšéé ñöötééš]",
+  "whatsNew.loading": "[Lööåådîîñg réélééååšéé ñöötééš]",
 };

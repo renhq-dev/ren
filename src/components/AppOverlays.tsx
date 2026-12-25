@@ -14,7 +14,7 @@ import {
 import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
 import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
 import type { AppUpdatesStore } from "../lib/platform/appUpdates";
-import type { CurrentReleaseNotes } from "../lib/platform/changelog";
+import type { ReleaseMetadata } from "../lib/platform/changelog";
 import { createAnimationFrames } from "../lib/platform/clock";
 import type {
   createHarnessCatalogSync,
@@ -84,7 +84,7 @@ interface AppOverlaysThreads {
 
 interface AppOverlaysUpdates {
   appUpdates: AppUpdatesStore;
-  whatsNew: CurrentReleaseNotes | null;
+  whatsNew: ReleaseMetadata | null;
   onCheckForUpdates: () => void;
   onShowUpdateInSidebar: () => void;
   onWhatsNewViewed: () => void;
@@ -327,10 +327,11 @@ export function AppOverlays(props: AppOverlaysProps) {
       />
       <WhatsNewDialog
         open={props.shell.overlays.whatsNewOpen()}
-        notes={props.updates.whatsNew}
+        meta={props.updates.whatsNew}
         isMobile={props.shell.layout.isMobile()}
         getReturnFocusEl={props.updates.getWhatsNewReturnFocus}
         onClick={props.onDialogClick}
+        onDisplayed={props.updates.onWhatsNewViewed}
         onClose={props.shell.overlays.closeWhatsNew}
       />
       <QuickSwitcher

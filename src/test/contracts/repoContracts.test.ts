@@ -97,6 +97,7 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "lib/composer",
     "lib/daemon",
     "lib/harnesses",
+    "lib/i18n",
     "lib/interaction",
     "lib/locations",
     "lib/media",

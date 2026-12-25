@@ -16,11 +16,7 @@ import {
   type ManualCheckFeedback,
   type SidebarUpdateActionKind,
 } from "../../lib/platform/appUpdateState";
-import {
-  changelogUrlForVersion,
-  countReleaseNoteItems,
-  type CurrentReleaseNotes,
-} from "../../lib/platform/changelog";
+import { changelogUrlForVersion, type ReleaseMetadata } from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { Button, type ButtonVariant } from "../ui/Button";
@@ -35,7 +31,7 @@ export interface SidebarUpdateCardProps {
   notice: AppUpdateNotice | null;
   shell: NativeShell | null;
   feedback?: ManualCheckFeedback;
-  whatsNew?: CurrentReleaseNotes | null | undefined;
+  whatsNew?: ReleaseMetadata | null | undefined;
   latestVersion?: string | null;
   hostVersion?: string | null;
   hostLabel?: string | null;
@@ -197,7 +193,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
   const whatsNewModel = createMemo(() => {
     const current = view();
     if (current?.kind !== "whats-new") return null;
-    const totalCount = countReleaseNoteItems(current.notes);
+    const totalCount = current.notes.itemCount;
     return {
       version: current.notes.version,
       subtitle:

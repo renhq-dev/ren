@@ -8,6 +8,9 @@ import {
   onMount,
   type Accessor,
 } from "solid-js";
+import { i18n } from "../i18n/runtime";
+import { warmWhatsNew } from "../i18n/whats-new/loader";
+import { preloadSoon } from "../idle";
 import {
   BACKGROUND_POLL_INTERVAL_MS,
   createAppUpdatesStore,
@@ -18,7 +21,7 @@ import type { BundleManifest } from "../platform/bundleManifest";
 import {
   markWhatsNewSeen,
   resolvePostUpdateRelease,
-  type CurrentReleaseNotes,
+  type ReleaseMetadata,
 } from "../platform/changelog";
 import { createInterval } from "../platform/clock";
 import { NATIVE_UPDATE_EVENT, nativeShell } from "../platform/platform";
@@ -28,7 +31,8 @@ import type { ShellLayout } from "./shellLayout";
 interface AppUpdateLifecycleOptions {
   current: BundleManifest;
   version: string;
-  whatsNew: CurrentReleaseNotes | null;
+  whatsNew: ReleaseMetadata | null;
+  hasBooted?: Accessor<boolean>;
   autoCheck: boolean;
   connState: Accessor<string>;
   layout: Pick<ShellLayout, "isMobile" | "main" | "closeMobileLeftSidebar" | "openLeftSidebar">;
@@ -43,7 +47,17 @@ interface AppUpdateLifecycleOptions {
 }
 
 export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
-  const { current, version, whatsNew, autoCheck, connState, layout, overlays, settings } = options;
+  const {
+    current,
+    version,
+    whatsNew,
+    hasBooted,
+    autoCheck,
+    connState,
+    layout,
+    overlays,
+    settings,
+  } = options;
 
   const appUpdates = createAppUpdatesStore({
     current,
@@ -77,7 +91,6 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
 
   const openWhatsNew = (returnFocusEl: HTMLElement | null = null) => {
     if (!whatsNew) return;
-    dismissPostUpdate();
     layout.closeMobileLeftSidebar();
     overlays.openWhatsNew(resolveWhatsNewReturnFocus(returnFocusEl));
   };
@@ -119,6 +132,12 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
       { defer: true },
     ),
   );
+
+  createEffect(() => {
+    if (!whatsNew || !hasBooted?.()) return;
+    const locale = i18n().locale;
+    preloadSoon(() => warmWhatsNew(whatsNew, locale));
+  });
 
   onMount(() => {
     void appUpdates.checkInBackground();

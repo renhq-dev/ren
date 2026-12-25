@@ -1,7 +1,8 @@
 import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../i18n/runtime";
 import type { BundleManifest } from "../platform/bundleManifest";
-import { WHATS_NEW_SEEN_VERSION_KEY, type CurrentReleaseNotes } from "../platform/changelog";
+import { WHATS_NEW_SEEN_VERSION_KEY, type ReleaseMetadata } from "../platform/changelog";
 import { createAppUpdateLifecycle } from "./appUpdateLifecycle";
 
 const CURRENT: BundleManifest = {
@@ -11,11 +12,11 @@ const CURRENT: BundleManifest = {
   appVersion: "0.3.0",
 };
 
-const NOTES: CurrentReleaseNotes = {
+const META: ReleaseMetadata = {
   version: "0.3.0",
   date: "2026-12-25",
-  intro: null,
-  groups: [{ heading: "Added", items: ["**Drill-in:** release notes inside Settings."] }],
+  itemCount: 1,
+  sourceDigest: "digest-030",
 };
 
 let dispose: (() => void) | null = null;
@@ -24,10 +25,11 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-afterEach(() => {
+afterEach(async () => {
   dispose?.();
   dispose = null;
   localStorage.clear();
+  await setLocale("en");
   vi.restoreAllMocks();
 });
 
@@ -42,7 +44,7 @@ describe("createAppUpdateLifecycle", () => {
       return createAppUpdateLifecycle({
         current: CURRENT,
         version: "0.3.0",
-        whatsNew: NOTES,
+        whatsNew: META,
         autoCheck: false,
         connState: () => "connected",
         layout: {
@@ -62,7 +64,7 @@ describe("createAppUpdateLifecycle", () => {
       });
     });
 
-    expect(lifecycle.postUpdateNotes()).toEqual(NOTES);
+    expect(lifecycle.postUpdateNotes()).toEqual(META);
 
     lifecycle.markWhatsNewViewed();
     expect(lifecycle.postUpdateNotes()).toBeNull();
@@ -71,7 +73,7 @@ describe("createAppUpdateLifecycle", () => {
     expect(closeMobileLeftSidebar).not.toHaveBeenCalled();
   });
 
-  it("opens standalone WhatsNewDialog and clears post-update notice via openWhatsNew", () => {
+  it("defers marking seen until display on openWhatsNew while explicit dismissPostUpdate marks seen immediately", async () => {
     localStorage.setItem(WHATS_NEW_SEEN_VERSION_KEY, "0.2.0");
     const openOverlay = vi.fn();
     const closeMobileLeftSidebar = vi.fn();
@@ -82,7 +84,7 @@ describe("createAppUpdateLifecycle", () => {
       return createAppUpdateLifecycle({
         current: CURRENT,
         version: "0.3.0",
-        whatsNew: NOTES,
+        whatsNew: META,
         autoCheck: false,
         connState: () => "connected",
         layout: {
@@ -102,12 +104,19 @@ describe("createAppUpdateLifecycle", () => {
       });
     });
 
-    expect(lifecycle.postUpdateNotes()).toEqual(NOTES);
+    expect(lifecycle.postUpdateNotes()).toEqual(META);
 
     lifecycle.openWhatsNew(trigger);
-    expect(lifecycle.postUpdateNotes()).toBeNull();
-    expect(localStorage.getItem(WHATS_NEW_SEEN_VERSION_KEY)).toBe("0.3.0");
     expect(closeMobileLeftSidebar).toHaveBeenCalledOnce();
     expect(openOverlay).toHaveBeenCalledWith(trigger);
+    expect(lifecycle.postUpdateNotes()).toEqual(META);
+    expect(localStorage.getItem(WHATS_NEW_SEEN_VERSION_KEY)).toBe("0.2.0");
+
+    lifecycle.dismissPostUpdate();
+    expect(lifecycle.postUpdateNotes()).toBeNull();
+    expect(localStorage.getItem(WHATS_NEW_SEEN_VERSION_KEY)).toBe("0.3.0");
+
+    await setLocale("ja");
+    expect(lifecycle.postUpdateNotes()).toBeNull();
   });
 });
