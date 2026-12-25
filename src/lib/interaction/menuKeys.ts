@@ -1,7 +1,7 @@
 import { LISTBOX_OPTIONS } from "./rovingFocus";
 
 export const FIRST_MENU_ITEM =
-  'button:not(:disabled):not([aria-disabled="true"]), a[href], input:not(:disabled):not([aria-disabled="true"])';
+  'button:not(:disabled):not([aria-disabled="true"]), a[href]:not([aria-disabled="true"]), input:not(:disabled):not([aria-disabled="true"])';
 export const MENU_ITEM_FIRST: readonly string[] = [FIRST_MENU_ITEM];
 export const SELECTED_OPTION_FIRST: readonly string[] = [
   '[role="option"][aria-selected="true"]:not(:disabled):not([aria-disabled="true"])',

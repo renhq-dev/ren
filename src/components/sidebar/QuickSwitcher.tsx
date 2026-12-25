@@ -1,5 +1,6 @@
 import {
   batch,
+  createComputed,
   createEffect,
   createMemo,
   createSelector,
@@ -128,7 +129,11 @@ interface QuickSwitcherProps {
   history: SwitcherHistoryActions;
   onClose: (promoted?: boolean) => void;
   onSelect: (item: QuickSwitcherItem, byKeyboard?: boolean) => void;
-  onPeekThread?: (threadId: string, byKeyboard?: boolean) => void;
+  onPeekThread?: (
+    threadId: string,
+    byKeyboard?: boolean,
+    returnFocusEl?: HTMLElement | null,
+  ) => void;
 }
 
 const PAGE_STEP = 8;
@@ -187,6 +192,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   let scrollEl: HTMLDivElement | undefined;
   let hoverGlide: HoverGlideHandle | undefined;
   let lastPointerPos: { x: number; y: number } | null = null;
+  let openedFromEl: HTMLElement | null = null;
 
   const resetScrollTop = () => {
     if (scrollEl) scrollEl.scrollTop = 0;
@@ -291,11 +297,12 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     if (isActionLocked() || tab() !== "active" || !props.onPeekThread) return false;
     const item = activeItem();
     if (!item || item.kind !== "thread" || item.threadId === props.currentThreadId) return false;
+    const opener = openedFromEl;
     batch(() => {
       setRestoreFocus(false);
       props.onClose();
     });
-    props.onPeekThread(item.threadId, true);
+    props.onPeekThread(item.threadId, true, opener);
     return true;
   };
 
@@ -307,6 +314,17 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     select(item, true);
     return true;
   };
+
+  createComputed(
+    on(
+      () => props.open,
+      (open) => {
+        if (!open) return;
+        const active = document.activeElement;
+        openedFromEl = active instanceof HTMLElement && active !== document.body ? active : null;
+      },
+    ),
+  );
 
   createEffect(
     on(

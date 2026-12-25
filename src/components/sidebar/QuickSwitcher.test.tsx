@@ -731,8 +731,11 @@ describe("QuickSwitcher search", () => {
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
-  it("steps long lists with PageDown/PageUp and peeks threads on Alt+Enter", () => {
+  it("steps long lists with PageDown/PageUp and peeks threads on Alt+Enter while forwarding the original opener", () => {
     Element.prototype.scrollIntoView = vi.fn();
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
     const onPeekThread = vi.fn();
     const onClose = vi.fn();
     const onSelect = vi.fn();
@@ -802,9 +805,10 @@ describe("QuickSwitcher search", () => {
         cancelable: true,
       }),
     );
-    expect(onPeekThread).toHaveBeenCalledWith("t4", true);
+    expect(onPeekThread).toHaveBeenCalledWith("t4", true, opener);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onSelect).not.toHaveBeenCalled();
+    opener.remove();
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 });

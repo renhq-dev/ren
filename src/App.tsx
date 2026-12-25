@@ -1086,7 +1086,8 @@ export default function App() {
   const invokedSubagents: InvokedSubagents = {
     forThread: (threadId) =>
       threadId === presentedId() ? harnessSubagents.forThread(threadId) : [],
-    open: (subagentId, returnFocusEl) => threadDialogs.openSubagent(subagentId, returnFocusEl),
+    open: (subagentId, returnFocusEl, byKeyboard) =>
+      threadDialogs.openSubagent(subagentId, returnFocusEl, byKeyboard),
     catalog: () => threadScope.catalog(),
     alternateAccounts: () => threadScope.alternateAccounts(),
   };
@@ -1536,8 +1537,8 @@ export default function App() {
                     newThreadOpen={draftPresented()}
                     sameWorktreeThreads={sameWorktreeThreads()}
                     onOpenSubagent={threadDialogs.openSubagent}
-                    onOpenFiles={openFiles}
-                    onOpenGit={locationGit.openGit}
+                    onOpenFiles={(path, byKeyboard) => openFiles(path, null, byKeyboard)}
+                    onOpenGit={(tab, byKeyboard) => locationGit.openGit(tab, null, byKeyboard)}
                     glide={
                       layout.rightSidebarGliding()
                         ? layout.rightSidebarSlot()

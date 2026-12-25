@@ -16,6 +16,7 @@ import {
   stopConfirmKey,
 } from "../../lib/threads/activeWork";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { formatFullTimestamp } from "../../lib/timeline/turns";
@@ -125,7 +126,7 @@ interface HarnessSubagentRowProps {
   parentHarnessByAccountId?: ReadonlyMap<string, string>;
   age?: string | null;
   role?: RowRole;
-  onOpen: (subagentId: string, row: HTMLElement) => void;
+  onOpen: (subagentId: string, row: HTMLElement, byKeyboard?: boolean) => void;
 }
 
 export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
@@ -156,7 +157,10 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       data-tooltip={props.subagent.title}
       data-tooltip-detail={tooltipDetail()}
       data-tooltip-overflow={props.subagent.subtitle ? undefined : "true"}
-      onClick={(e) => open()(subagentId(), e.currentTarget)}
+      onClick={(e) => {
+        if (isKeyboardActivation(e)) open()(subagentId(), e.currentTarget, true);
+        else open()(subagentId(), e.currentTarget);
+      }}
     >
       <span class={rows.rowLeft}>
         <SubagentStatusIcon status={props.subagent.status} />

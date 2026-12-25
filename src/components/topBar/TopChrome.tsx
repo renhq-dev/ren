@@ -24,9 +24,13 @@ interface TopChromeProps {
   details: StageDetails;
   held: boolean;
   afterSwitch: (run: () => void) => void;
-  onOpenSubagent: (subagentId: string) => void;
-  onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null) => void;
-  onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null) => void;
+  onOpenSubagent: (
+    subagentId: string,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard?: boolean,
+  ) => void;
+  onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   newThreadOpen: boolean;
   hasRightSidebarContent: boolean;
   thread: RenAgent | null;

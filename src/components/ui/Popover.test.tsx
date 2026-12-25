@@ -1,7 +1,7 @@
 import { createRoot, createSignal, For } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
+import { MENU_ITEM_FIRST, SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import type { Place } from "../../lib/interaction/placement";
 import { Popover, type VirtualAnchor } from "./Popover";
@@ -1046,5 +1046,44 @@ describe("Popover contract", () => {
     } finally {
       matchMedia.mockRestore();
     }
+  });
+
+  it("skips aria-disabled anchors when focusing MENU_ITEM_FIRST", async () => {
+    const [open, setOpen] = createSignal(false);
+    let trigger!: HTMLButtonElement;
+    let enabledBtn!: HTMLButtonElement;
+    dispose = render(
+      () => (
+        <>
+          <button type="button" ref={(el) => (trigger = el)}>
+            Open
+          </button>
+          <Popover
+            when={open()}
+            anchor={() => trigger}
+            place={place}
+            motion="none"
+            initialFocus={MENU_ITEM_FIRST}
+            onClose={() => setOpen(false)}
+          >
+            {() => (
+              <div>
+                <a href="https://example.com" aria-disabled="true">
+                  Disabled link
+                </a>
+                <button type="button" ref={(el) => (enabledBtn = el)}>
+                  Enabled action
+                </button>
+              </div>
+            )}
+          </Popover>
+        </>
+      ),
+      document.body,
+    );
+    trigger.focus();
+    setOpen(true);
+    await frame();
+    expect(document.activeElement).toBe(enabledBtn);
   });
 });

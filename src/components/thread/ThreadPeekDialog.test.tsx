@@ -487,4 +487,49 @@ describe("ThreadPeekDialog", () => {
     expect(openButton(body)).toBeNull();
     await vi.waitFor(() => expect(body.textContent).toContain("Restored message"));
   });
+
+  it("lets Cmd/Ctrl+Enter on a focused inline thread link inside Peek bubble to thread links instead of opening the peeked thread", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    const [thread] = createSignal<RenAgent | null>(liveThread());
+    const onOpen = vi.fn();
+    const { dialog, body, peek } = await openPeek(thread, {
+      client: fakeTimelineClient([
+        {
+          type: "assistant_message",
+          text: "See [@other](thread://bbbbbbbb-2222-4222-8222-222222222222)",
+        },
+      ]),
+      canOpen: true,
+      onOpen,
+    });
+    const link = await vi.waitFor(() => {
+      const el = body.querySelector<HTMLButtonElement>("[data-thread-id]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    link.focus();
+    const linkEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    link.dispatchEvent(linkEvent);
+    expect(linkEvent.defaultPrevented).toBe(false);
+    expect(onOpen).not.toHaveBeenCalled();
+
+    dialog.focus();
+    const dialogEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    dialog.dispatchEvent(dialogEvent);
+    expect(dialogEvent.defaultPrevented).toBe(true);
+    expect(onOpen).toHaveBeenCalledWith(ID);
+    peek.close();
+    opener.remove();
+  });
 });

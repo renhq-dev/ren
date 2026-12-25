@@ -159,6 +159,7 @@ interface QuickSwitcherInput {
   hasRightSidebarContent: boolean;
   hasGit: boolean;
   hasThread?: boolean;
+  canFocusComposer?: boolean;
   mac?: boolean;
 }
 
@@ -316,7 +317,7 @@ function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] 
       "focusComposer",
       "Focus message",
       shortcutLabelFor("Focus composer", mac),
-      true,
+      input.canFocusComposer ?? true,
       ["Message", "Composer", "Reply", "Input"],
     ],
     [

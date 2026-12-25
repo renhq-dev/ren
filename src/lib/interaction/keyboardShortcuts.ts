@@ -159,7 +159,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { action: "Back in Peek", subtitle: "Closes Peek at its first thread", keys: [ESC] },
       {
         action: "Resize left or right sidebar",
-        subtitle: "Divider focused; Shift for bigger steps, Home, End, or 0 to reset",
+        subtitle:
+          "Divider focused; Shift for bigger steps, Home or End for min/max, 0 or Enter to reset",
         keys: [["←"], "/", ["→"]],
       },
     ],
@@ -244,7 +245,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       },
       {
         action: "Browse Git changes and commits",
-        subtitle: "Right or Enter opens; Left or Esc steps back",
+        subtitle:
+          "Arrows move lists; Enter or Right drills into commits or mobile files, Left steps back",
         keys: [["↑"], ["↓"], "/", ["→"], "/", ["←"]],
       },
       {

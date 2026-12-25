@@ -704,7 +704,11 @@ function HarnessesView(props: HarnessesViewProps) {
     isNested: () => page().kind !== "list",
     back: () => {
       if (page().kind === "add" && addQuery()) {
+        const searchEl = viewEl?.querySelector<HTMLInputElement>('input[type="search"]') ?? null;
+        const clearEl = viewEl?.querySelector<HTMLElement>('button[aria-label="Clear search"]');
+        const restoreSearch = Boolean(clearEl && document.activeElement === clearEl);
         setAddQuery("");
+        if (restoreSearch) searchEl?.focus({ preventScroll: true });
         return;
       }
       goBack();

@@ -195,6 +195,17 @@ describe("quickSwitcher", () => {
       "Shift",
       "O",
     ]);
+
+    const disabledComposerItems = buildQuickSwitcherItems({
+      sections: buildSidebarSections([], [], DEFAULT_SIDEBAR_STATE),
+      threadFolders: {},
+      catalog: buildNewThreadCatalog([], [], []),
+      terminals: [],
+      hasRightSidebarContent: false,
+      hasGit: false,
+      canFocusComposer: false,
+    });
+    expect(find(disabledComposerItems, "action:focusComposer")).toBeUndefined();
   });
 
   it("finds a pinned thread and its subagents by the folder it came from", () => {

@@ -143,6 +143,7 @@ export function AppOverlays(props: AppOverlaysProps) {
       hasRightSidebarContent: Boolean(props.readyThread()) || props.locationGit.draft() !== null,
       hasGit: props.locationGit.hasGit(),
       hasThread: Boolean(props.readyThread()),
+      canFocusComposer: queryComposerInput(props.layout.main()) !== null,
     });
   });
   const focusThreadsPane = () => {
@@ -172,7 +173,7 @@ export function AppOverlays(props: AppOverlaysProps) {
       if (props.newThread.newThreadOpen()) props.newThread.focusComposer();
       const main = props.layout.main();
       const input = queryComposerInput(main);
-      focusFirstAvailable([input]);
+      focusFirstAvailable([input, ...focusablesInScope(main), main]);
     });
   };
   const focusDetailsPane = () => {
@@ -318,7 +319,9 @@ export function AppOverlays(props: AppOverlaysProps) {
           if (promoted && props.newThread.newThreadOpen()) props.newThread.focusComposer();
         }}
         onSelect={runSwitcherItem}
-        onPeekThread={(threadId, byKeyboard) => props.peek.peek(threadId, byKeyboard)}
+        onPeekThread={(threadId, byKeyboard, returnFocusEl) =>
+          props.peek.peek(threadId, byKeyboard, returnFocusEl)
+        }
       />
       <GitDialog
         view={props.locationGit.changesView()}

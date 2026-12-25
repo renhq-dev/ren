@@ -53,7 +53,11 @@ interface WaitingMenuProps {
   targets: WaitingTargets;
   activity: ThreadActivityStore;
   threadId: string | null;
-  onOpenSubagent: (subagentId: string, returnFocusEl: HTMLElement | undefined) => void;
+  onOpenSubagent: (
+    subagentId: string,
+    returnFocusEl: HTMLElement | undefined,
+    byKeyboard?: boolean,
+  ) => void;
   onClose: () => void;
 }
 
@@ -195,10 +199,11 @@ export default function WaitingMenu(props: WaitingMenuProps) {
                 parentHarnessByAccountId={subagentParentHarnesses()}
                 age={formatAge(s().createdAt)}
                 role={asMenu() ? "menuitem" : undefined}
-                onOpen={(id) => {
+                onOpen={(id, _row, byKeyboard) => {
                   const returnFocusEl = anchor()();
                   close()();
-                  openSubagent()(id, returnFocusEl);
+                  if (byKeyboard) openSubagent()(id, returnFocusEl, true);
+                  else openSubagent()(id, returnFocusEl);
                 }}
               />
             )}

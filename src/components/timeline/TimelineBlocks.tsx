@@ -92,7 +92,9 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     if (!invokedSubagents || subs.length === 0) return undefined;
     return (item) => {
       const subagentId = matchInvokedSubagent(item, subs);
-      return subagentId ? (el) => invokedSubagents.open(subagentId, el) : null;
+      return subagentId
+        ? (el, byKeyboard) => invokedSubagents.open(subagentId, el, byKeyboard)
+        : null;
     };
   });
   const subagentModel = createMemo<StepSubagentModel | undefined>(() => {

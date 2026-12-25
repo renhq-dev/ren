@@ -319,8 +319,13 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
     (reason) => {
       if (reason !== "escape") return false;
       if (selected() !== null) goBack();
-      else if (query()) setQuery("");
-      else return false;
+      else if (query()) {
+        const searchEl = viewEl?.querySelector<HTMLInputElement>('input[type="search"]') ?? null;
+        const clearEl = viewEl?.querySelector<HTMLElement>('button[aria-label="Clear search"]');
+        const restoreSearch = Boolean(clearEl && document.activeElement === clearEl);
+        setQuery("");
+        if (restoreSearch) searchEl?.focus({ preventScroll: true });
+      } else return false;
       return true;
     },
   );

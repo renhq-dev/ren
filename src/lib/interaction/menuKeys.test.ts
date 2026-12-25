@@ -110,10 +110,13 @@ describe("focusFirstMenuItem", () => {
     expect(item.focus).toHaveBeenCalledTimes(1);
   });
 
-  it("excludes aria-disabled controls from FIRST_MENU_ITEM and SELECTED_OPTION_FIRST", () => {
-    expect(FIRST_MENU_ITEM).toContain(':not([aria-disabled="true"])');
-    expect(SELECTED_OPTION_FIRST.every((s) => s.includes(':not([aria-disabled="true"])'))).toBe(
-      true,
+  it("excludes aria-disabled controls from every clause in FIRST_MENU_ITEM and SELECTED_OPTION_FIRST", () => {
+    const clauses = [FIRST_MENU_ITEM, ...SELECTED_OPTION_FIRST].flatMap((selector) =>
+      selector.split(",").map((clause) => clause.trim()),
     );
+    expect(clauses.length).toBeGreaterThan(3);
+    for (const clause of clauses) {
+      expect(clause, clause).toContain(':not([aria-disabled="true"])');
+    }
   });
 });

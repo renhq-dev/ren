@@ -175,6 +175,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
       e.repeat
     )
       return;
+    if ((e.target as Partial<Element> | null)?.closest?.("[data-thread-id]")) return;
     if (!openable()) return;
     e.preventDefault();
     if (peek.promoting()) return;
@@ -188,6 +189,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
       sheet={props.isMobile}
       byKeyboard={peek.openedByKeyboard()}
       exitVariant={peek.exitVariant()}
+      returnFocus={peek.returnFocusEl}
       restoreFocus={peek.restoreFocus()}
       aria-label={`Peek: ${title()}`}
       ref={setPanel}

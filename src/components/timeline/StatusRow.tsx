@@ -264,8 +264,8 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
                 targets={menuTargets()}
                 activity={actions()!.activity}
                 threadId={actions()!.threadId}
-                onOpenSubagent={(id, el) =>
-                  menuByKeyboard()
+                onOpenSubagent={(id, el, byKeyboard) =>
+                  byKeyboard || menuByKeyboard()
                     ? actions()?.openSubagent(id, el, true)
                     : actions()?.openSubagent(id, el)
                 }

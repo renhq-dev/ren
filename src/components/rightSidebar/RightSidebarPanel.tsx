@@ -18,9 +18,13 @@ export interface RightSidebarContentProps {
   docked?: boolean;
   showEmpty?: boolean;
   class: string;
-  onOpenSubagent: (subagentId: string) => void;
-  onOpenGit: (tab: GitTab) => void;
-  onOpenFiles: (path: string) => void;
+  onOpenSubagent: (
+    subagentId: string,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard?: boolean,
+  ) => void;
+  onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
+  onOpenFiles: (path: string, byKeyboard?: boolean) => void;
 }
 
 export function RightSidebarContent(props: RightSidebarContentProps) {
@@ -56,8 +60,8 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
         draftTarget={draftTarget()}
         docked={props.docked}
         onOpenSubagent={props.onOpenSubagent}
-        onOpenGit={(git) => onOpenGit()(git)}
-        onOpenFiles={(path) => onOpenFiles()(path)}
+        onOpenGit={(git, byKeyboard) => onOpenGit()(git, byKeyboard)}
+        onOpenFiles={(path, byKeyboard) => onOpenFiles()(path, byKeyboard)}
       />
     </Show>
   );
@@ -70,9 +74,13 @@ interface RightSidebarPanelProps {
   held: boolean;
   newThreadOpen: boolean;
   sameWorktreeThreads: readonly SidebarNode[];
-  onOpenSubagent: (subagentId: string) => void;
-  onOpenGit: (tab: GitTab) => void;
-  onOpenFiles: (path: string) => void;
+  onOpenSubagent: (
+    subagentId: string,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard?: boolean,
+  ) => void;
+  onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
+  onOpenFiles: (path: string, byKeyboard?: boolean) => void;
   glide: "in" | "out" | undefined;
   onClick: (e: MouseEvent) => void;
 }

@@ -20,9 +20,13 @@ interface RightSidebarButtonProps {
   sameWorktreeThreads: readonly SidebarNode[];
   onToggle?: (e: MouseEvent) => void;
   docked?: boolean;
-  onOpenSubagent: (subagentId: string, returnFocusEl?: HTMLElement | null) => void;
-  onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null) => void;
-  onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null) => void;
+  onOpenSubagent: (
+    subagentId: string,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard?: boolean,
+  ) => void;
+  onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
 }
 
 const POPOVER_INITIAL_FOCUS = [FIRST_MENU_ITEM, '[role="dialog"][tabindex="-1"]'] as const;
@@ -73,21 +77,24 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
         held={props.held}
         newThreadOpen={props.newThreadOpen}
         sameWorktreeThreads={props.sameWorktreeThreads}
-        onOpenSubagent={(id) =>
+        onOpenSubagent={(id, _row, byKeyboard) =>
           batch(() => {
-            props.onOpenSubagent(id, triggerEl ?? null);
+            if (byKeyboard) props.onOpenSubagent(id, triggerEl ?? null, true);
+            else props.onOpenSubagent(id, triggerEl ?? null);
             closePopover();
           })
         }
-        onOpenGit={(git) =>
+        onOpenGit={(git, byKeyboard) =>
           batch(() => {
-            props.onOpenGit(git, triggerEl ?? null);
+            if (byKeyboard) props.onOpenGit(git, triggerEl ?? null, true);
+            else props.onOpenGit(git, triggerEl ?? null);
             closePopover();
           })
         }
-        onOpenFiles={(path) =>
+        onOpenFiles={(path, byKeyboard) =>
           batch(() => {
-            props.onOpenFiles(path, triggerEl ?? null);
+            if (byKeyboard) props.onOpenFiles(path, triggerEl ?? null, true);
+            else props.onOpenFiles(path, triggerEl ?? null);
             closePopover();
           })
         }

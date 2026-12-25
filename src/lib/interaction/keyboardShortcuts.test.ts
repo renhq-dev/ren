@@ -130,7 +130,8 @@ describe("SHORTCUT_GROUPS", () => {
     expect(shortcutKeysFor("Peek a thread", true)).toEqual(["⌥", "Click"]);
     expect(shortcutKeysFor("Peek a thread", false)).toEqual(["Alt", "Click"]);
     expect(shortcutKeysFor("Archive current thread", false)).toEqual(["Ctrl", "Shift", "E"]);
-    expect(row("Browse Git changes and commits")).toBeDefined();
+    expect(row("Browse Git changes and commits").subtitle).toContain("commits or mobile files");
+    expect(row("Resize left or right sidebar").subtitle).toContain("Home or End for min/max");
     expect(row("Step, pan, or zoom in the image viewer")).toBeDefined();
     expect(row("Peek a thread in the quick switcher")).toBeDefined();
     expect(row("Peek or open a thread link")).toBeDefined();

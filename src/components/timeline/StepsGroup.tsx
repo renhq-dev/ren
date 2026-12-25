@@ -34,6 +34,7 @@ import SquarePen from "lucide-solid/icons/square-pen";
 import Workflow from "lucide-solid/icons/workflow";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
 import { Button } from "../ui/Button";
@@ -86,7 +87,7 @@ const NO_TOOL_IMAGES: readonly ToolImage[] = [];
 
 export type StepSubagentOpener = (
   item: TimelineItem,
-) => ((returnFocusEl: HTMLElement) => void) | null;
+) => ((returnFocusEl: HTMLElement, byKeyboard?: boolean) => void) | null;
 
 export type StepSubagentModel = (item: TimelineItem) => string | null;
 
@@ -421,7 +422,13 @@ function StepRow(props: StepRowProps) {
           <Show when={openSubagent()}>
             {(open) => (
               <div class={styles.detailActions}>
-                <Button size="sm" onClick={(event) => open()(event.currentTarget)}>
+                <Button
+                  size="sm"
+                  onClick={(event) => {
+                    if (isKeyboardActivation(event)) open()(event.currentTarget, true);
+                    else open()(event.currentTarget);
+                  }}
+                >
                   Open subagent
                 </Button>
               </div>

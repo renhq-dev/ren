@@ -24,6 +24,7 @@ import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import ScrollText from "lucide-solid/icons/scroll-text";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import {
   formatFileCount,
   formatGitCount,
@@ -90,9 +91,13 @@ interface RightSidebarProps {
   docked?: boolean;
   held?: boolean;
   class: string;
-  onOpenSubagent: (subagentId: string) => void;
-  onOpenGit: (tab: GitTab) => void;
-  onOpenFiles: (path: string) => void;
+  onOpenSubagent: (
+    subagentId: string,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard?: boolean,
+  ) => void;
+  onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
+  onOpenFiles: (path: string, byKeyboard?: boolean) => void;
 }
 
 type MetaIcon = (props: {
@@ -150,7 +155,7 @@ interface NavRowProps {
   metaText?: string;
   trailing?: JSX.Element;
   disabled?: boolean;
-  onClick: () => void;
+  onClick: (e: MouseEvent) => void;
 }
 
 function NavRow(props: NavRowProps) {
@@ -163,7 +168,7 @@ function NavRow(props: NavRowProps) {
       disabled={props.disabled}
       data-tooltip={props.tooltip}
       data-tooltip-detail={props.tooltipDetail}
-      onClick={() => onClick()()}
+      onClick={(e) => onClick()(e)}
     >
       <span class={styles.gitLead}>
         <Dynamic
@@ -554,9 +559,11 @@ export function RightSidebar(props: RightSidebarProps) {
                       aria-hidden="true"
                     />
                   }
-                  onClick={() => {
+                  onClick={(e) => {
                     const path = info().rawCwd.trim();
-                    if (path) onOpenFiles()(path);
+                    if (!path) return;
+                    if (isKeyboardActivation(e)) onOpenFiles()(path, true);
+                    else onOpenFiles()(path);
                   }}
                 />
               </Show>
@@ -652,7 +659,9 @@ export function RightSidebar(props: RightSidebarProps) {
             }
             metaText={changesMetaText()}
             disabled={gitDisabled()}
-            onClick={() => onOpenGit()("changes")}
+            onClick={(e) =>
+              isKeyboardActivation(e) ? onOpenGit()("changes", true) : onOpenGit()("changes")
+            }
           />
           <NavRow
             icon={GitCommitHorizontal}
@@ -661,7 +670,9 @@ export function RightSidebar(props: RightSidebarProps) {
             meta={aheadText()}
             metaText={aheadText()}
             disabled={gitDisabled()}
-            onClick={() => onOpenGit()("commits")}
+            onClick={(e) =>
+              isKeyboardActivation(e) ? onOpenGit()("commits", true) : onOpenGit()("commits")
+            }
           />
           <ErrorBanner
             class={styles.notice}

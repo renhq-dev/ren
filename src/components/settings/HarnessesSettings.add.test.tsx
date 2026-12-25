@@ -176,6 +176,15 @@ describe("Add & Remove harness", () => {
     expect(ev.defaultPrevented).toBe(false);
 
     typeQuery(s, "co");
+    const clearBtn = s.container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Clear search"]',
+    )!;
+    clearBtn.focus();
+    expect(s.escape()).toBe(true);
+    expect(searchInput(s).value).toBe("");
+    expect(document.activeElement).toBe(searchInput(s));
+
+    typeQuery(s, "co");
     searchInput(s).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(document.activeElement?.hasAttribute("data-add-focus")).toBe(true);
     s.click('[data-add-row="copilot"] [data-harness="copilot"]');
