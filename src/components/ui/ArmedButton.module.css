@@ -81,26 +81,71 @@
     background: var(--danger-soft-active);
   }
 
-  .swapContent {
+  .swapWrap {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
 
-  .swap {
-    opacity: 0;
-    transform: var(--swap-scale);
-    filter: var(--swap-blur);
+  .swapLayer {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+
+  .swapLayer[data-engaged="true"] {
     transition:
       opacity var(--dur-press) var(--ease-out),
       transform var(--dur-press) var(--ease-out),
       filter var(--dur-press) var(--ease-out);
   }
 
-  .swap[data-entered="true"] {
+  .swapLayer[data-engaged="true"][data-shown="false"] {
+    opacity: 0;
+    transform: var(--swap-scale);
+    filter: var(--swap-blur);
+  }
+
+  .swapLayer[data-engaged="true"][data-shown="true"] {
     opacity: 1;
     transform: none;
     filter: var(--swap-blur-rest);
+  }
+
+  .swapOverlay,
+  .swapGhost {
+    position: absolute;
+    inset: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .swapGhost {
+    opacity: 1;
+    transform: none;
+    filter: var(--swap-blur-rest);
+    transition:
+      opacity var(--dur-press) var(--ease-out),
+      transform var(--dur-press) var(--ease-out),
+      filter var(--dur-press) var(--ease-out);
+  }
+
+  .swapGhost::after {
+    content: attr(data-prev);
+    white-space: nowrap;
+  }
+
+  .swapGhost[data-leaving="true"] {
+    opacity: 0;
+    transform: var(--swap-scale);
+    filter: var(--swap-blur);
   }
 
   .srOnly {

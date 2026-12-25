@@ -1,6 +1,6 @@
 import { Show, splitProps } from "solid-js";
 import Check from "lucide-solid/icons/check";
-import { createEnterPhase } from "../../lib/interaction/dialog";
+import { createCopyIconState } from "../../lib/motion/copyIcon";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { Spinner } from "./Spinner";
 import styles from "./Button.module.css";
@@ -44,7 +44,11 @@ export function Button(props: ButtonProps | IconButtonProps) {
 
   const variant = () => local.variant ?? "ghost";
   const size = () => local.size ?? "md";
-  const status = () => (local.pending ? "pending" : local.done ? "done" : null);
+  const isPending = () => Boolean(local.pending);
+  const isDone = () => !local.pending && Boolean(local.done);
+  const covered = () => isPending() || isDone();
+  const pendingState = createCopyIconState(isPending);
+  const doneState = createCopyIconState(isDone);
 
   const classes = () =>
     [
@@ -53,7 +57,7 @@ export function Button(props: ButtonProps | IconButtonProps) {
       local.tone ? TONE_CLASSES[local.tone] : "",
       styles[size()],
       local.icon ? styles.icon : "",
-      status() ? styles.covered : "",
+      covered() ? styles.covered : "",
       local.pending ? styles.pending : "",
       local.class ?? "",
     ]
@@ -68,26 +72,25 @@ export function Button(props: ButtonProps | IconButtonProps) {
       {...rest}
     >
       <span class={styles.label}>{local.children}</span>
-      <Show when={status()} keyed>
-        {(kind) => {
-          const entered = createEnterPhase({
-            mounted: () => true,
-            visible: () => true,
-            immediate: () => false,
-          });
-          return (
-            <span
-              class={styles.overlay}
-              data-status={kind}
-              data-entered={entered() ? "true" : undefined}
-              aria-hidden="true"
-            >
-              <Show when={kind === "pending"} fallback={<Check size={14} strokeWidth={2} />}>
-                <Spinner size={14} inheritColor />
-              </Show>
-            </span>
-          );
-        }}
+      <Show when={pendingState.engaged()}>
+        <span
+          class={styles.overlay}
+          data-status={isPending() ? "pending" : undefined}
+          data-shown={pendingState.shown() ? "true" : "false"}
+          aria-hidden="true"
+        >
+          <Spinner size={14} inheritColor />
+        </span>
+      </Show>
+      <Show when={doneState.engaged()}>
+        <span
+          class={styles.overlay}
+          data-status={isDone() ? "done" : undefined}
+          data-shown={doneState.shown() ? "true" : "false"}
+          aria-hidden="true"
+        >
+          <Check size={14} strokeWidth={2} />
+        </span>
       </Show>
     </BaseButton>
   );

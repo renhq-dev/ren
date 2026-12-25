@@ -21,6 +21,7 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
+import { createCopyIconState } from "../../lib/motion/copyIcon";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { Button } from "./Button";
 import { Callout, DiagnosticBlock } from "./Callout";
@@ -359,11 +360,7 @@ interface BusyLabelProps {
 
 export function BusyLabel(props: BusyLabelProps) {
   const shown = createDelayedPending(() => props.busy);
-  const entered = createEnterPhase({
-    mounted: shown,
-    visible: shown,
-    immediate: () => false,
-  });
+  const spinner = createCopyIconState(shown);
   return (
     <span class={styles.busyLabel}>
       <span
@@ -372,9 +369,17 @@ export function BusyLabel(props: BusyLabelProps) {
       >
         {props.children}
       </span>
-      <Show when={shown()}>
-        <span class={styles.busyLabelSpinner} data-entered={entered() ? "true" : undefined}>
-          <Spinner size={props.size ?? 14} label={props.label} inheritColor={props.inheritColor} />
+      <Show when={spinner.engaged()}>
+        <span
+          class={styles.busyLabelSpinner}
+          data-shown={spinner.shown() ? "true" : "false"}
+          aria-hidden={shown() ? undefined : "true"}
+        >
+          <Spinner
+            size={props.size ?? 14}
+            label={shown() ? props.label : undefined}
+            inheritColor={props.inheritColor}
+          />
         </span>
       </Show>
     </span>

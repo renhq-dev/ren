@@ -1,5 +1,6 @@
 @layer primitives {
   .button {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -69,7 +70,7 @@
       filter var(--dur-press) var(--ease-out);
   }
 
-  .overlay[data-entered="true"] {
+  .overlay[data-shown="true"] {
     opacity: 1;
     transform: none;
     filter: var(--swap-blur-rest);

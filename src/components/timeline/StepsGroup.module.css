@@ -110,6 +110,7 @@
 @media (any-hover: hover) {
   .groupHeader:hover {
     color: var(--text-primary);
+    transition-duration: 0ms;
   }
 
   .groupHeader:hover .groupRunningShimmer {
@@ -356,11 +357,13 @@
 @media (any-hover: hover) {
   .stepBtn:hover {
     color: var(--text-primary);
+    transition-duration: 0ms;
   }
 
   .stepBtn:hover .verb,
   .stepBtn:hover .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
     color: var(--text-primary);
+    transition-duration: 0ms;
   }
 
   .stepBtnRunning:hover .stepContent {
@@ -371,6 +374,7 @@
 
   .stepBtn:hover .statusSlotCanceled {
     color: var(--text-muted);
+    transition-duration: 0ms;
   }
 }
 

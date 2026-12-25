@@ -194,7 +194,7 @@
       filter var(--dur-press) var(--ease-out);
   }
 
-  .busyLabelSpinner[data-entered="true"] {
+  .busyLabelSpinner[data-shown="true"] {
     opacity: 1;
     transform: none;
     filter: var(--swap-blur-rest);

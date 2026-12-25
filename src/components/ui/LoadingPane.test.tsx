@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { COPY_ICON_EXIT_MS } from "../../lib/motion/copyIcon";
 import {
   ACTION_PENDING_DELAY_MS,
   LoadingStartContext,
@@ -114,5 +115,9 @@ describe("PaneAction and BusyLabel", () => {
     );
     setBusy(false);
     expect(labelSpan.getAttribute("aria-hidden")).toBeNull();
+    expect(document.body.querySelector('[role="status"]')).toBeNull();
+    expect(document.body.querySelector('[data-shown="false"]')).not.toBeNull();
+    vi.advanceTimersByTime(COPY_ICON_EXIT_MS);
+    expect(document.body.querySelector('[data-shown="false"]')).toBeNull();
   });
 });

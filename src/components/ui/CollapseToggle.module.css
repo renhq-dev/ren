@@ -37,10 +37,12 @@
   @media (any-hover: hover) {
     .toggle:hover {
       color: var(--text-secondary);
+      transition-duration: 0ms;
     }
 
     .toggle:hover:where(:not([data-hover-glide] *)) {
       background: var(--bg-hover);
+      transition-duration: 0ms;
     }
   }
 

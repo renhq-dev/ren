@@ -68,12 +68,14 @@
 @media (any-hover: hover) {
   .pillButton:hover {
     color: var(--text-primary);
+    transition-duration: 0ms;
   }
 
   .pillButton:hover .body {
     color: var(--text-primary);
     --shimmer-crest: var(--text-primary);
     --shimmer-crest-muted: var(--text-secondary);
+    transition-duration: 0ms;
   }
 }
 

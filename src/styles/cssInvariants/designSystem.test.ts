@@ -623,9 +623,11 @@ function findGlassSurfaceBlurOffenders(
   }
   for (const r of rules) {
     if (r.file === TOKENS || r.file.startsWith("src/components/design/")) continue;
-    if (!glassFiles.has(r.file)) continue;
     for (const [property, value] of r.entries) {
-      if (property === "filter" && /\bblur\(/i.test(value)) {
+      if (property !== "filter") continue;
+      if (/\bblur\(/i.test(value)) {
+        offenders.push(`${label(r)} ${property}: ${value}`);
+      } else if (glassFiles.has(r.file) && /var\(\s*--swap-blur\b/.test(value)) {
         offenders.push(`${label(r)} ${property}: ${value}`);
       }
     }
@@ -2099,7 +2101,7 @@ describe("design system CSS guardrails", () => {
         [
           ...parseRules(
             "src/components/ui/FloatingGlass.module.css",
-            `@layer primitives { .content { filter: blur(2px); } }`,
+            `@layer primitives { .content { filter: blur(2px); } .swap { filter: var(--swap-blur); } }`,
           ),
           ...parseRules(
             "synthetic/glassCard.module.css",
@@ -2108,13 +2110,23 @@ describe("design system CSS guardrails", () => {
               .swap { filter: blur(2px); }
             `,
           ),
-          ...parseRules("synthetic/opaque.module.css", `.swap { filter: blur(2px); }`),
+          ...parseRules(
+            "src/components/ui/CopyIcon.module.css",
+            `
+              @layer primitives {
+                .check { filter: blur(2px); }
+                .ok { filter: var(--swap-blur); }
+              }
+            `,
+          ),
         ],
         BACKDROP_FILTER_OWNER_ALLOWLIST,
       ),
     ).toEqual([
       "src/components/ui/FloatingGlass.module.css:1 .content filter: blur(2px)",
+      "src/components/ui/FloatingGlass.module.css:1 .swap filter: var(--swap-blur)",
       "synthetic/glassCard.module.css:3 .swap filter: blur(2px)",
+      "src/components/ui/CopyIcon.module.css:3 .check filter: blur(2px)",
     ]);
 
     const onGlass = collectMaterialDecls(RULES, (part) => part === ".onGlass");

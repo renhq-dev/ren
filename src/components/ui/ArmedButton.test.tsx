@@ -1,8 +1,11 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { COPY_ICON_EXIT_MS } from "../../lib/motion/copyIcon";
+import { stubFrames } from "../../test/domStubs";
 import { ArmedButton, CompactArmedButton } from "./ArmedButton";
+import { Button } from "./Button";
 
 let host: HTMLDivElement;
 let dispose: () => void;
@@ -39,7 +42,7 @@ beforeEach(() => {
       <ArmedButton
         confirm={confirm}
         armKey="draft"
-        icon={<span data-icon="x">x</span>}
+        icon={<span data-icon="x" />}
         label="Discard draft"
         confirmLabel="Confirm discard"
         acting={compactActing()}
@@ -210,5 +213,86 @@ describe("ArmedButton", () => {
     expect(live()?.textContent).toBe("");
     setCompactPending(true);
     expect(live()?.textContent).toBe("");
+  });
+
+  it("crossfades ArmedButton on first activation and keeps Button pending/done overlapping", () => {
+    vi.useFakeTimers();
+    const frames = stubFrames();
+    const extra = document.createElement("div");
+    document.body.append(extra);
+    const [pending, setPending] = createSignal(false);
+    const [done, setDone] = createSignal(false);
+    let stop: (() => void) | null = null;
+    try {
+      stop = render(() => {
+        const confirm = createArmConfirm({ onConfirm: () => {} });
+        return (
+          <>
+            <ArmedButton confirm={confirm} armKey="first" label="Remove" confirmLabel="Confirm" />
+            <ArmedButton
+              confirm={confirm}
+              armKey="icon"
+              icon={<span data-icon="trash" />}
+              label="Discard"
+              confirmLabel="Confirm discard"
+            />
+            <Button variant="primary" pending={pending()} done={done()}>
+              Save
+            </Button>
+          </>
+        );
+      }, extra);
+
+      const [textArm, iconArm, saveBtn] = [...extra.querySelectorAll("button")];
+      textArm.click();
+      expect(textArm.textContent).toBe("Confirm");
+      expect(textArm.querySelector('[data-shown="false"]')?.textContent).toBe("Confirm");
+      expect(textArm.querySelector('[data-prev="Remove"]')?.getAttribute("data-leaving")).toBe(
+        "false",
+      );
+      frames.flush();
+      frames.flush();
+      expect(textArm.querySelector('[data-shown="true"]')?.textContent).toBe("Confirm");
+      expect(textArm.querySelector('[data-prev="Remove"]')?.getAttribute("data-leaving")).toBe(
+        "true",
+      );
+      vi.advanceTimersByTime(COPY_ICON_EXIT_MS);
+      expect(textArm.querySelector('[data-prev="Remove"]')).toBeNull();
+
+      iconArm.click();
+      expect(iconArm.textContent).toBe("Confirm discard");
+      expect(iconArm.querySelector('[data-icon="trash"]')).not.toBeNull();
+      expect(iconArm.querySelector('[data-shown="false"]')?.textContent).not.toBeNull();
+      frames.flush();
+      frames.flush();
+      vi.advanceTimersByTime(COPY_ICON_EXIT_MS);
+      expect(iconArm.querySelector('[data-icon="trash"]')).toBeNull();
+
+      setPending(true);
+      frames.flush();
+      frames.flush();
+      expect(saveBtn.querySelector('[data-status="pending"]')).not.toBeNull();
+
+      setPending(false);
+      setDone(true);
+      const overlays = [...saveBtn.querySelectorAll('[aria-hidden="true"]')];
+      expect(overlays.filter((el) => el.hasAttribute("data-shown"))).toHaveLength(2);
+      expect(saveBtn.querySelector('[data-status="pending"]')).toBeNull();
+      expect(saveBtn.querySelector('[data-status="done"]')?.getAttribute("data-shown")).toBe(
+        "false",
+      );
+      frames.flush();
+      frames.flush();
+      expect(saveBtn.querySelector('[data-status="done"]')?.getAttribute("data-shown")).toBe(
+        "true",
+      );
+      vi.advanceTimersByTime(COPY_ICON_EXIT_MS);
+      expect(saveBtn.querySelectorAll("[data-shown]")).toHaveLength(1);
+    } finally {
+      stop?.();
+      extra.remove();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 });

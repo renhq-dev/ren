@@ -1,8 +1,6 @@
 import {
   createEffect,
   createMemo,
-  createRenderEffect,
-  createSignal,
   on,
   onCleanup,
   onMount,
@@ -14,6 +12,7 @@ import {
 import type { ArmConfirm } from "../../lib/interaction/confirm";
 import { createEnterPhase } from "../../lib/interaction/dialog";
 import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
+import { createCopyIconState } from "../../lib/motion/copyIcon";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { Button, type ButtonProps } from "./Button";
 import buttonStyles from "./Button.module.css";
@@ -95,19 +94,19 @@ function forwardKeyDown(
   else if (Array.isArray(handler)) handler[0](handler[1], e);
 }
 
-function SwapText(props: { animate: boolean; children: JSX.Element }) {
-  const entered = createEnterPhase({
+function SwapGhost(props: { text: string; leaving: boolean }) {
+  const started = createEnterPhase({
     mounted: () => true,
-    visible: () => true,
-    immediate: () => !props.animate,
+    visible: () => props.leaving,
+    immediate: () => false,
   });
   return (
     <span
-      class={`${styles.swapContent} ${props.animate ? styles.swap : ""}`}
-      data-entered={entered() ? "true" : undefined}
-    >
-      {props.children}
-    </span>
+      class={styles.swapGhost}
+      data-prev={props.text}
+      data-leaving={started() ? "true" : "false"}
+      aria-hidden="true"
+    />
   );
 }
 
@@ -134,33 +133,20 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
     "aria-busy",
     "onKeyDown",
   ]);
+  const isArmed = () => local.armed;
+  const isPending = () => Boolean(local.pending);
   const busy = () =>
     Boolean(local.busy) ||
-    Boolean(local.pending) ||
+    isPending() ||
     local["aria-busy"] === true ||
     local["aria-busy"] === "true";
-  let initial = true;
-  const [swapped, setSwapped] = createSignal(false);
-  createRenderEffect(
-    on(
-      () => local.armed,
-      () => {
-        if (initial) {
-          initial = false;
-          return;
-        }
-        setSwapped(true);
-      },
-    ),
-  );
-  const pendingEntered = createEnterPhase({
-    mounted: () => Boolean(local.pending),
-    visible: () => Boolean(local.pending),
-    immediate: () => false,
-  });
+  const armedState = createCopyIconState(isArmed);
+  const unarmedState = createCopyIconState(() => !isArmed());
+  const pendingState = createCopyIconState(isPending);
+  const swapping = () => armedState.engaged() && unarmedState.engaged();
 
   useArmAnnouncement(
-    () => local.announce !== false && local.armed && !busy(),
+    () => local.announce !== false && isArmed() && !busy(),
     () => local.confirmLabel,
   );
 
@@ -168,22 +154,41 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
     <BaseButton
       {...rest}
       aria-busy={busy() ? "true" : local["aria-busy"]}
-      class={`${styles.compact} ${local.armed ? styles.armed : ""} ${local.pending ? buttonStyles.covered : ""} ${local.class ?? ""}`}
+      class={`${styles.compact} ${isArmed() ? styles.armed : ""} ${isPending() ? buttonStyles.covered : ""} ${local.class ?? ""}`}
       onKeyDown={(e) => {
         if (blockRepeatedEnter(e)) return;
         forwardKeyDown(local.onKeyDown, e);
       }}
     >
-      <span class={buttonStyles.label}>
-        <Show when={local.armed} fallback={<SwapText animate={swapped()}>{local.icon}</SwapText>}>
-          <SwapText animate={swapped()}>{local.confirmLabel}</SwapText>
+      <span class={`${buttonStyles.label} ${styles.swapWrap}`}>
+        <Show when={unarmedState.engaged()}>
+          <span
+            class={`${styles.swapLayer} ${isArmed() ? styles.swapOverlay : ""}`}
+            data-engaged={swapping() || !unarmedState.shown() ? "true" : undefined}
+            data-shown={unarmedState.shown() ? "true" : "false"}
+            aria-hidden={isArmed() ? "true" : undefined}
+          >
+            {local.icon}
+          </span>
+        </Show>
+        <Show when={isArmed()}>
+          <span
+            class={styles.swapLayer}
+            data-engaged={swapping() || !armedState.shown() ? "true" : undefined}
+            data-shown={armedState.shown() ? "true" : "false"}
+          >
+            {local.confirmLabel}
+          </span>
+        </Show>
+        <Show when={!isArmed() && armedState.engaged()}>
+          <SwapGhost text={local.confirmLabel} leaving={!armedState.shown()} />
         </Show>
       </span>
-      <Show when={local.pending}>
+      <Show when={pendingState.engaged()}>
         <span
           class={buttonStyles.overlay}
-          data-status="pending"
-          data-entered={pendingEntered() ? "true" : undefined}
+          data-status={isPending() ? "pending" : undefined}
+          data-shown={pendingState.shown() ? "true" : "false"}
           aria-hidden="true"
         >
           <Spinner size={local.spinnerSize ?? 11} inheritColor />
@@ -226,17 +231,9 @@ export function ArmedButton(props: ArmedButtonProps) {
   const onImmediate = createMemo(() => local.onImmediate);
   const armed = createMemo(() => confirm().isArmed(armKey()));
   const asking = createMemo(() => armed() || Boolean(local.acting) || Boolean(local.pending));
-  let initial = true;
-  const [swapped, setSwapped] = createSignal(false);
-  createRenderEffect(
-    on(asking, () => {
-      if (initial) {
-        initial = false;
-        return;
-      }
-      setSwapped(true);
-    }),
-  );
+  const armedState = createCopyIconState(asking);
+  const unarmedState = createCopyIconState(() => !asking());
+  const swapping = () => armedState.engaged() && unarmedState.engaged();
 
   useArmAnnouncement(
     () => armed() && !local.acting && !local.pending,
@@ -275,9 +272,32 @@ export function ArmedButton(props: ArmedButtonProps) {
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
         >
-          <Show when={asking()} fallback={<SwapText animate={swapped()}>{local.label}</SwapText>}>
-            <SwapText animate={swapped()}>{local.confirmLabel}</SwapText>
-          </Show>
+          <span class={styles.swapWrap}>
+            <Show when={!asking()}>
+              <span
+                class={styles.swapLayer}
+                data-engaged={swapping() || !unarmedState.shown() ? "true" : undefined}
+                data-shown={unarmedState.shown() ? "true" : "false"}
+              >
+                {local.label}
+              </span>
+            </Show>
+            <Show when={asking()}>
+              <span
+                class={styles.swapLayer}
+                data-engaged={swapping() || !armedState.shown() ? "true" : undefined}
+                data-shown={armedState.shown() ? "true" : "false"}
+              >
+                {local.confirmLabel}
+              </span>
+            </Show>
+            <Show when={asking() && unarmedState.engaged()}>
+              <SwapGhost text={local.label} leaving={!unarmedState.shown()} />
+            </Show>
+            <Show when={!asking() && armedState.engaged()}>
+              <SwapGhost text={local.confirmLabel} leaving={!armedState.shown()} />
+            </Show>
+          </span>
         </Button>
       }
     >
