@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { placeMenu } from "../../lib/interaction/placement";
 import { BaseButton } from "./BaseButton";
 import { MenuPopover } from "./MenuPopover";
@@ -55,13 +56,15 @@ describe("MenuPopover", () => {
 
     const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
     expect(items).toHaveLength(2);
-    expect(items[0]?.tabIndex).toBe(0);
-    expect(items[1]?.tabIndex).toBe(-1);
+    const first = must(items[0], "first menuitem");
+    const second = must(items[1], "second menuitem");
+    expect(first.tabIndex).toBe(0);
+    expect(second.tabIndex).toBe(-1);
 
-    items[0]?.focus();
-    items[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-    expect(document.activeElement).toBe(items[1]);
-    expect(items[1]?.tabIndex).toBe(0);
-    expect(items[0]?.tabIndex).toBe(-1);
+    first.focus();
+    first.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(document.activeElement).toBe(second);
+    expect(second.tabIndex).toBe(0);
+    expect(first.tabIndex).toBe(-1);
   });
 });

@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { usageApiKeyKey, usageWindowPinKey } from "../../lib/usage/usagePrefs";
 import {
@@ -357,7 +358,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       ),
     ];
     expect(resets).toHaveLength(1);
-    expect(resets[0]?.textContent).not.toMatch(/Resets/);
+    expect(must(resets[0], "reset label").textContent).not.toMatch(/Resets/);
     expect(dialogText()).toContain("Runs out in 1d");
     expect(dialogText()).toContain("Limit reached");
     expect(dialogText()).toContain("Updated 1h ago");

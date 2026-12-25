@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import { fakeStore } from "../settings/settingsTrail.fixtures";
@@ -87,12 +88,12 @@ describe("HarnessSetup", () => {
       [harness("claude"), harness("codex")],
       details("installed", "claude", "codex"),
     );
-    const codex = switches(root)[1];
-    codex?.click();
+    const codex = must(switches(root)[1], "codex switch");
+    codex.click();
     expect(setEnabled).toHaveBeenCalledWith("codex", true);
     setHarnesses([harness("claude"), harness("codex", { enabled: true, status: "loading" })]);
     expect(switches(root)[1]).toBe(codex);
-    expect(codex?.getAttribute("aria-checked")).toBe("true");
+    expect(codex.getAttribute("aria-checked")).toBe("true");
     leave();
     expect(onReady).toHaveBeenCalledOnce();
   });

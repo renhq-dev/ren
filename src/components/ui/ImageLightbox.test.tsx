@@ -12,6 +12,7 @@ import {
 } from "../../lib/media/remoteMedia";
 import { ImageLightbox } from "./ImageLightbox";
 import ImageLightboxView from "./ImageLightboxView";
+import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;
@@ -114,7 +115,7 @@ describe("ImageLightbox loading", () => {
       dispose = render(
         () => (
           <ImageLightbox
-            image={index() === null ? null : items[index()!]}
+            image={index() === null ? null : (items[index()!] ?? null)}
             items={items}
             index={index() ?? 0}
             onIndexChange={setIndex}
@@ -170,7 +171,7 @@ describe("ImageLightbox loading", () => {
     dispose = render(
       () => (
         <ImageLightboxView
-          image={index() === null ? null : items[index()!]}
+          image={index() === null ? null : (items[index()!] ?? null)}
           items={items}
           index={index() ?? 0}
           onIndexChange={setIndex}
@@ -588,7 +589,7 @@ describe("ImageLightbox gestures", () => {
     dispose = render(
       () => (
         <ImageLightboxView
-          image={index() === null ? null : items[index()!]}
+          image={index() === null ? null : (items[index()!] ?? null)}
           items={items}
           index={index() ?? 0}
           onIndexChange={updateIndex}
@@ -744,7 +745,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       dispose = render(
         () => (
           <ImageLightboxView
-            image={index() === null ? null : items[index()!]}
+            image={index() === null ? null : (items[index()!] ?? null)}
             items={items}
             index={index() ?? 0}
             readFile={readFile as never}
@@ -852,7 +853,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       dispose = render(
         () => (
           <ImageLightboxView
-            image={index() === null ? null : items[index()!]}
+            image={index() === null ? null : (items[index()!] ?? null)}
             items={items}
             index={index() ?? 0}
             onIndexChange={updateIndex}
@@ -896,7 +897,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
     dispose = render(
       () => (
         <ImageLightboxView
-          image={index() === null ? null : items[index()!]}
+          image={index() === null ? null : (items[index()!] ?? null)}
           items={items}
           index={index() ?? 0}
           onIndexChange={setIndex}
@@ -939,7 +940,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
     const items: LightboxImage[] = [
       { kind: "video", src: "https://example.test/clip.mp4", alt: "clip.mp4" },
     ];
-    const [image, setImage] = createSignal<LightboxImage | null>(items[0]);
+    const [image, setImage] = createSignal<LightboxImage | null>(must(items[0], "video item"));
     const host = document.createElement("div");
     document.body.append(host);
     const offsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
@@ -1004,7 +1005,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       dispose = render(
         () => (
           <ImageLightboxView
-            image={index() === null ? null : items[index()!]}
+            image={index() === null ? null : (items[index()!] ?? null)}
             items={items}
             index={index() ?? 0}
             onIndexChange={setIndex}

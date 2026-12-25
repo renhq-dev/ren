@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { asHostId } from "../../lib/daemon/hostRef";
 import {
   cachePreview,
@@ -380,7 +381,7 @@ describe("FilePreviewDialog directories", () => {
 
     row("deep").click();
     await vi.waitFor(() => expect(document.body.textContent).toContain("Empty directory"));
-    crumbs()[0]?.click();
+    must(crumbs()[0], "root crumb").click();
     await vi.waitFor(() => expect(names()).toContain("shot-2.png"));
     expect([title(), crumbs().length, document.activeElement === row("raw")]).toEqual([
       "evidence",

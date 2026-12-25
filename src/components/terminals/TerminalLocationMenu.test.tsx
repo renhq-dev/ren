@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { buildHostOptions, PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import type { TerminalLocationSections } from "../../lib/terminals/terminalLocations";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -63,8 +64,9 @@ describe("TerminalLocationMenu", () => {
     expect(svgsBefore).toHaveLength(2);
 
     const radios = [...picker.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-    radios[1]?.click();
-    expect(radios[1]?.getAttribute("aria-checked")).toBe("true");
+    const secondRadio = must(radios[1], "second host radio");
+    secondRadio.click();
+    expect(secondRadio.getAttribute("aria-checked")).toBe("true");
     expect(mapSpy).toHaveBeenCalledTimes(1);
 
     const renamedHosts = buildHostOptions({
@@ -130,14 +132,16 @@ describe("TerminalLocationMenu", () => {
     const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
     expect(items.map((el) => el.tabIndex)).toEqual([0, -1, -1]);
 
-    radios[0]?.focus();
-    radios[0]?.dispatchEvent(
+    const firstRadio = must(radios[0], "first host radio");
+    firstRadio.focus();
+    firstRadio.dispatchEvent(
       new KeyboardEvent("keydown", { key: "b", bubbles: true, cancelable: true }),
     );
-    expect(document.activeElement).toBe(radios[0]);
+    expect(document.activeElement).toBe(firstRadio);
 
-    items[0]?.focus();
-    items[0]?.dispatchEvent(
+    const firstItem = must(items[0], "first menuitem");
+    firstItem.focus();
+    firstItem.dispatchEvent(
       new KeyboardEvent("keydown", { key: "b", bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(items[1]);

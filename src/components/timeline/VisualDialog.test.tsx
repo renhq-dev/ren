@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
 import * as clipboard from "../../lib/platform/clipboard";
 import { setSurface } from "../../lib/surface";
+import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 import type { VisualDialogTarget } from "../../lib/visuals/visualInteract";
 import { contentHostId } from "../../lib/daemon/hostRef";
@@ -139,7 +140,7 @@ it("keeps StaticVisual as a non-button figure with a distinct Open visual button
     expect(openBtn.getAttribute("data-tooltip")).toBe("Open visual");
     openBtn.click();
     expect(onOpen).toHaveBeenCalledTimes(1);
-    const target = onOpen.mock.calls[0][0] as VisualDialogTarget;
+    const target = must(onOpen.mock.calls[0], "onOpen call")[0] as VisualDialogTarget;
     expect(target.path).toBe("/v/chart.html");
     expect(target.returnFocus?.()).toBe(openBtn);
   } finally {

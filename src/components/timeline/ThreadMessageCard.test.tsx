@@ -1,6 +1,7 @@
 import type { RenAgent } from "@ren/client";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindThreadLinks, setThreadLinkHandler } from "../../lib/threads/threadLinks";
@@ -147,8 +148,9 @@ describe("thread message on a remote thread", () => {
     expect(link.dataset.threadId).toBe("s1");
     expect(fetchAgent).toHaveBeenCalledWith({ agentId: "s1" });
     expect(follow).toHaveBeenCalledTimes(1);
-    expect(follow.mock.calls[0]?.[0]).toBe("s1");
-    expect(follow.mock.calls[0]?.[2]).toBeUndefined();
+    const firstCall = must(follow.mock.calls[0], "first follow call");
+    expect(firstCall[0]).toBe("s1");
+    expect(firstCall[2]).toBeUndefined();
   });
 
   it("keys a sender from a third host on that host rather than the thread's", () => {

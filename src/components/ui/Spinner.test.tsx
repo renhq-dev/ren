@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
+import { must } from "../../test/assert";
 import { Spinner } from "./Spinner";
 
 let host: HTMLDivElement | null = null;
@@ -26,8 +27,10 @@ describe("Spinner", () => {
     const paths = [...el.querySelectorAll("path")];
 
     expect(grads).toHaveLength(2);
-    expect(grads[0]?.id).not.toBe(grads[1]?.id);
-    expect(paths[0]?.getAttribute("stroke")).toBe(`url(#${grads[0]?.id})`);
-    expect(paths[1]?.getAttribute("stroke")).toBe(`url(#${grads[1]?.id})`);
+    const firstGrad = must(grads[0], "first gradient");
+    const secondGrad = must(grads[1], "second gradient");
+    expect(firstGrad.id).not.toBe(secondGrad.id);
+    expect(must(paths[0], "first path").getAttribute("stroke")).toBe(`url(#${firstGrad.id})`);
+    expect(must(paths[1], "second path").getAttribute("stroke")).toBe(`url(#${secondGrad.id})`);
   });
 });

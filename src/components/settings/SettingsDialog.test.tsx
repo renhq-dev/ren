@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { isDisabled } from "../../lib/interaction/disabled";
 import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
@@ -203,7 +204,12 @@ const step = async (run: () => void) => {
   await settle();
 };
 const editVoice = () =>
-  step(() => dialog().querySelectorAll<HTMLElement>('input[name="voice-engine"]')[0]?.click());
+  step(() =>
+    must(
+      dialog().querySelectorAll<HTMLElement>('input[name="voice-engine"]')[0],
+      "voice-engine radio",
+    ).click(),
+  );
 const openVoice = () =>
   step(() => dialog().querySelector<HTMLElement>("[data-dictation]")!.click());
 

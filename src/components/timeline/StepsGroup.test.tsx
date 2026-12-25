@@ -466,10 +466,10 @@ describe("StepsGroup", () => {
       host,
     );
     const stepRows = rows();
-    expect(stepRows[0]?.textContent).toContain("Haiku 4.5");
-    expect(stepRows[1]?.textContent).not.toContain("Haiku 4.5");
-    expect(stepRows[2]?.textContent).toContain("linear");
-    expect(stepRows[2]?.textContent).not.toContain("Should not override");
+    expect(must(stepRows[0], "stepRow 0").textContent).toContain("Haiku 4.5");
+    expect(must(stepRows[1], "stepRow 1").textContent).not.toContain("Haiku 4.5");
+    expect(must(stepRows[2], "stepRow 2").textContent).toContain("linear");
+    expect(must(stepRows[2], "stepRow 2").textContent).not.toContain("Should not override");
   });
 
   it("paces active group header updates at 900ms, coalesces bursts, flushes immediately when active ends, and commits 1->2 immediately", () => {

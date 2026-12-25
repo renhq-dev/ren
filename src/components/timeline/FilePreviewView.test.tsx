@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import {
   cachePreview,
   forgetPreview,
@@ -72,15 +73,15 @@ describe("FilePreviewView CodeView DOM stability", () => {
       );
       await vi.waitFor(() => expect(host.querySelector('[data-line="5"]')).not.toBeNull());
       const linesBefore = [1, 2, 3, 4, 5].map((n) => host.querySelector(`[data-line="${n}"]`)!);
-      expect(linesBefore[1]?.getAttribute("data-highlighted")).toBe("true");
-      expect(linesBefore[3]?.getAttribute("data-highlighted")).toBeNull();
+      expect(must(linesBefore[1], "line 2 before").getAttribute("data-highlighted")).toBe("true");
+      expect(must(linesBefore[3], "line 4 before").getAttribute("data-highlighted")).toBeNull();
 
       setTarget({ path, line: 4, endLine: 5, origin: LOCAL_FILE_ORIGIN });
       const linesAfter = [1, 2, 3, 4, 5].map((n) => host.querySelector(`[data-line="${n}"]`)!);
       expect(linesAfter).toEqual(linesBefore);
-      expect(linesAfter[1]?.getAttribute("data-highlighted")).toBeNull();
-      expect(linesAfter[3]?.getAttribute("data-highlighted")).toBe("true");
-      expect(linesAfter[4]?.getAttribute("data-highlighted")).toBe("true");
+      expect(must(linesAfter[1], "line 2 after").getAttribute("data-highlighted")).toBeNull();
+      expect(must(linesAfter[3], "line 4 after").getAttribute("data-highlighted")).toBe("true");
+      expect(must(linesAfter[4], "line 5 after").getAttribute("data-highlighted")).toBe("true");
     } finally {
       forgetPreview(previewCacheKey(path, null));
     }

@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 import { SortPicker } from "./SortPicker";
 
@@ -27,7 +28,7 @@ describe("SortPicker", () => {
       document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
       );
-    options[0]?.focus();
+    must(options[0], "first sort option").focus();
     press("ArrowUp");
     expect(document.activeElement).toBe(options[2]);
     press("ArrowDown");

@@ -3,6 +3,7 @@ import { emptyInstructions, type AppliedOpen } from "@ren/protocol/ren/instructi
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import type { HostInfo } from "../../lib/daemon/hostRef";
 import { readTooltipContent } from "../../lib/interaction/tooltip";
 import type { ChangesLine, DraftTarget, RightSidebarView } from "../../lib/git/locationGitStore";
@@ -48,6 +49,8 @@ const baseLoc: ThreadLocationInfo = {
 
 const sub = (status: string) => ({
   id: status,
+  provider: "claude",
+  model: null,
   title: `Subagent ${status}`,
   subtitle: null,
   status,
@@ -118,13 +121,13 @@ function mount(
     <RightSidebar
       class=""
       thread={current()}
-      remote={opts.remote}
-      host={opts.hostInfo}
+      remote={opts.remote ?? false}
+      host={opts.hostInfo ?? null}
       view={view}
       activity={activity}
       sameWorktreeThreads={opts.sameWorktreeThreads ?? []}
-      worktreeBase={opts.worktreeBase}
-      draftTarget={opts.draftTarget}
+      worktreeBase={opts.worktreeBase ?? null}
+      draftTarget={opts.draftTarget ?? null}
       onOpenSubagent={(id) => opts.onAct?.(id)}
       onSelectThread={opts.onSelectThread}
       onPeekThread={opts.onPeekThread}
@@ -379,7 +382,9 @@ describe("RightSidebar", () => {
         subscriptions: () => ({ peers: [], quietSubagentIds: new Set(["bench runner"]) }),
       },
     });
-    const [quiet, subscribed] = section("Subagent tree")!.querySelectorAll("button");
+    const treeButtons = section("Subagent tree")!.querySelectorAll("button");
+    const quiet = must(treeButtons[0], "quiet subagent button");
+    const subscribed = must(treeButtons[1], "subscribed subagent button");
     expect(quiet.querySelector('[role="img"][aria-label="No updates"]')).not.toBeNull();
     expect(readTooltipContent(quiet)).toMatchObject({
       text: "bench runner",
@@ -440,14 +445,12 @@ describe("RightSidebar", () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
     try {
-      for (const [loc, expectedPath] of [
+      const cases: readonly [Partial<ThreadLocationInfo>, string][] = [
         [{}, baseLoc.rawCwd],
-        [{ kind: "main" as const, rawCwd: "/Users/dev/code/project" }, "/Users/dev/code/project"],
-        [
-          { kind: "directory" as const, isGit: false, rawCwd: "/Users/dev/code/dir" },
-          "/Users/dev/code/dir",
-        ],
-      ]) {
+        [{ kind: "main", rawCwd: "/Users/dev/code/project" }, "/Users/dev/code/project"],
+        [{ kind: "directory", isGit: false, rawCwd: "/Users/dev/code/dir" }, "/Users/dev/code/dir"],
+      ];
+      for (const [loc, expectedPath] of cases) {
         writeText.mockClear();
         fetchMock.mockClear();
         mount({ loc });
@@ -637,7 +640,7 @@ describe("RightSidebar", () => {
     expect(rows()).toHaveLength(2);
     expect(hasReloadNote()).toBe(false);
     expect(section("Instructions")!.textContent).not.toContain("Applies after reload");
-    rows()[0].click();
+    must(rows()[0], "first instruction row").click();
     expect(open).toHaveBeenCalledWith({ scope: "harness", key: "claude", edit: true }, undefined);
 
     setCurrent({ ...thread, id: "a" });
@@ -647,7 +650,7 @@ describe("RightSidebar", () => {
     pending.get("a")!({ provider: "claude", at: "2026-01-01T00:00:00.000Z" });
     await vi.waitFor(() => expect(hasReloadNote()).toBe(true));
 
-    rows()[1].click();
+    must(rows()[1], "second instruction row").click();
     expect(open).toHaveBeenCalledWith({ scope: "family", key: "fable", edit: true }, undefined);
 
     setCurrent({ ...thread, id: "b" });
@@ -731,7 +734,9 @@ describe("RightSidebar", () => {
       },
     });
 
-    const [rootBtn, childBtn] = [...section("Subagent tree")!.querySelectorAll("button")];
+    const subagentButtons = [...section("Subagent tree")!.querySelectorAll("button")];
+    const rootBtn = must(subagentButtons[0], "rootBtn");
+    const childBtn = must(subagentButtons[1], "childBtn");
     expect(childBtn.getAttribute("data-thread-id")).toBeNull();
     rootBtn.click();
     expect(onSelectThread).not.toHaveBeenCalled();

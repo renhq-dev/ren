@@ -2,6 +2,7 @@ import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { must } from "../../test/assert";
 import { buildHostOptions, PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import {
   offlineLocationHost as OFFLINE_HOST,
@@ -213,11 +214,12 @@ describe("NewThreadLocationBar", () => {
       mount({ kind: "workspace", workspaceId, projectId }, { isMobile: false });
       const pills = document.querySelectorAll<HTMLButtonElement>("[data-pill]");
       expect(pills).toHaveLength(1);
-      expect(pills[0]?.dataset.pill).toBe("target");
-      expect(pills[0]?.textContent).toBe(text);
-      expect(pills[0]?.dataset.tooltip).toBe(tooltip);
-      expect(pills[0]?.dataset.tooltipDetail).toBeUndefined();
-      expect(pills[0]?.dataset.tooltipOverflowText).toBe(overflowText);
+      const pill = must(pills[0], "target pill");
+      expect(pill.dataset.pill).toBe("target");
+      expect(pill.textContent).toBe(text);
+      expect(pill.dataset.tooltip).toBe(tooltip);
+      expect(pill.dataset.tooltipDetail).toBeUndefined();
+      expect(pill.dataset.tooltipOverflowText).toBe(overflowText);
     },
   );
 
@@ -457,7 +459,7 @@ describe("NewThreadLocationBar", () => {
     const radios = [...rail.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
     expect(radios.map((r) => r.textContent)).toEqual(["Mac Studio", "GPU Box", "Lab Mini"]);
     expect(radios[0]?.getAttribute("aria-checked")).toBe("true");
-    radios[1]?.click();
+    must(radios[1], "second host radio").click();
     expect(onChange).toHaveBeenCalledExactlyOnceWith("srv_gpu");
   });
 
@@ -550,7 +552,7 @@ describe("NewThreadLocationBar", () => {
     expect(document.activeElement).toBe(items[0]);
     press("l");
     expect(document.activeElement).toBe(items[2]);
-    items[0]?.click();
+    must(items[0], "first host menu item").click();
     expect(onChange).toHaveBeenCalledExactlyOnceWith(PRIMARY_HOST_VALUE);
   });
 
@@ -607,7 +609,7 @@ describe("NewThreadLocationBar", () => {
     const radios = [
       ...picker()!.querySelectorAll<HTMLButtonElement>('[data-host-picker] [role="radio"]'),
     ];
-    radios[1]?.click();
+    must(radios[1], "second host radio").click();
     expect(onChange).toHaveBeenCalledExactlyOnceWith("srv_gpu");
   });
 
@@ -864,7 +866,7 @@ describe("NewThreadLocationBar", () => {
     const radios = [
       ...picker()!.querySelectorAll<HTMLButtonElement>('[data-host-picker] [role="radio"]'),
     ];
-    radios[1]?.click();
+    must(radios[1], "second host radio").click();
     expect(radios[1]?.getAttribute("aria-checked")).toBe("true");
     expect(mapSpy).toHaveBeenCalledTimes(1);
   });

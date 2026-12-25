@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import type { HarnessOption } from "../../lib/harnesses/options";
 import { OptionButtons, OptionsPicker } from "./OptionsPicker";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -101,7 +102,7 @@ describe("OptionsPicker", () => {
     expect(document.activeElement).toBe(options[1]);
     expect(options.map((el) => el.tabIndex)).toEqual([-1, 0, -1]);
 
-    options[1]?.dispatchEvent(
+    must(options[1], "second option").dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
     expect(
@@ -111,7 +112,7 @@ describe("OptionsPicker", () => {
     expect(document.activeElement).toBe(options[2]);
     expect(options.map((el) => el.tabIndex)).toEqual([-1, -1, 0]);
 
-    options[2]?.click();
+    must(options[2], "third option").click();
     expect(onChange).toHaveBeenCalledWith({ verbosity: "high" });
     expect(document.querySelector('[aria-haspopup="dialog"]')?.getAttribute("aria-expanded")).toBe(
       "false",

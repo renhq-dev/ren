@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import {
   DIFF_ORDER_STORAGE_KEY,
   setDiffOrderMode,
@@ -232,8 +233,9 @@ describe("CommitsPane", () => {
     ]);
 
     const rows = [...overview()!.querySelectorAll<HTMLElement>('[role="treeitem"]')];
-    rows[0]?.focus();
-    rows[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    const firstRow = must(rows[0], "first treeitem");
+    firstRow.focus();
+    firstRow.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(document.activeElement).toBe(rows[1]);
 
     const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;

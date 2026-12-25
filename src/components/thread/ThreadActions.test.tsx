@@ -85,8 +85,8 @@ describe("ThreadActions Move to", () => {
           thread={{ id: "t1", status: options.status ?? "idle" } as RenAgent}
           sidebarState={state()}
           pendingState={options.pendingState}
-          showArchiveShortcut={options.showArchiveShortcut}
-          canPeek={options.canPeek}
+          showArchiveShortcut={options.showArchiveShortcut ?? false}
+          canPeek={options.canPeek ?? false}
           onFindInThread={options.onFindInThread}
           actions={actions}
           onClose={options.onClose ?? (() => {})}

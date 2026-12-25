@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import type { ContextMenuProvider } from "../../lib/interaction/contextMenu";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { TimelineRow } from "./TimelineRow";
@@ -37,8 +38,8 @@ describe("copying an assistant reply", () => {
     expect(copyMock).toHaveBeenLastCalledWith(text);
     copyMock.mockClear();
 
-    const [provider] = [...menus.values()];
-    provider?.()
+    const provider = must([...menus.values()][0], "context menu provider");
+    provider()
       .find((entry) => entry.action === "copy-message")!
       .run();
     expect(copyMock).toHaveBeenCalledExactlyOnceWith(text);
@@ -57,7 +58,7 @@ describe("copying an assistant reply", () => {
 
     const provider = menus.get(row)!;
     expect(provider().map((entry) => entry.action)).toEqual(["copy-message"]);
-    provider?.()[0]?.run();
+    must(provider()[0], "copy-message action").run();
     expect(copyMock).toHaveBeenCalledExactlyOnceWith(text);
   });
 });

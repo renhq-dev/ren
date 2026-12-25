@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
+import { must } from "../../test/assert";
 import type { RenAgent } from "@ren/client";
 import type { SkillEntry } from "../../lib/composer/skills";
 import { findRowRanges } from "../../lib/timeline/searchHighlight";
@@ -61,7 +62,7 @@ describe("sent slash tokens in TimelineRow", () => {
       `button[data-thread-id="${THREAD.id}"]`,
     );
     expect(mention?.textContent).toBe("@Token audit");
-    expect(mention?.classList.contains(styles.slashToken ?? "")).toBe(false);
+    expect(mention?.classList.contains(must(styles.slashToken, "styles.slashToken"))).toBe(false);
 
     const userText = document.querySelector("[data-search-text]");
     expect(userText?.textContent).toBe("/review @Token audit then /my-yeet on /Users/sam/ren");

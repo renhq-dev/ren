@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import { FileActionsMenu } from "./FileActions";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -42,7 +43,7 @@ describe("FileActionsMenu", () => {
     expect(document.activeElement).toBe(items[0]);
     expect(items.map((el) => el.tabIndex)).toEqual([0, -1, -1]);
 
-    items[0]?.dispatchEvent(
+    must(items[0], "first file action").dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(items[1]);

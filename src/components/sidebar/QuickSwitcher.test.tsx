@@ -1,6 +1,7 @@
 import { createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import type { QuickSwitcherItem } from "../../lib/shell/quickSwitcher";
 import { QuickSwitcher } from "./QuickSwitcher";
@@ -387,7 +388,7 @@ describe("QuickSwitcher search", () => {
     ];
     await vi.waitFor(() => expect(options()).toHaveLength(2));
 
-    options()[0]?.click();
+    must(options()[0], "first archived option").click();
     expect(options()[0]?.getAttribute("aria-busy")).toBe("true");
     expect(options()[1]?.getAttribute("aria-disabled")).toBe("true");
 

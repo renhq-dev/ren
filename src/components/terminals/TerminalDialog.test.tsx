@@ -323,7 +323,7 @@ describe("TerminalDialog behavior", () => {
       toggle.click();
       expect(departing?.inert).toBe(false);
       expect(anims.slice(0, 4).every((a) => a.cancelled)).toBe(true);
-      anims[4]?.onfinish?.();
+      must(anims[4], "reversal animation").onfinish?.();
       expect(dialog.getAttribute("data-rail-gliding")).toBeNull();
     } finally {
       Reflect.deleteProperty(HTMLElement.prototype, "animate");

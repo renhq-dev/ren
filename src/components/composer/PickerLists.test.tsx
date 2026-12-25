@@ -1,6 +1,7 @@
 import { createSignal, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { PermissionsPicker } from "./PermissionsPicker";
 import { ReasoningPicker } from "./ReasoningPicker";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -79,7 +80,7 @@ describe("picker lists", () => {
         document.activeElement!.dispatchEvent(
           new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
         );
-      options[0]?.focus();
+      must(options[0], "first option").focus();
       press("ArrowUp");
       expect(document.activeElement).toBe(options[2]);
       press("ArrowDown");

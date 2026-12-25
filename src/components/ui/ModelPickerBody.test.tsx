@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import type { HarnessCatalogEntry, ModelOption } from "../../lib/harnesses/models";
 import { ModelPickerBody } from "./ModelPickerBody";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -175,8 +176,9 @@ describe("ModelPickerBody", () => {
 
     const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
     expect(options.map((el) => el.textContent)).toEqual(["Opus", "Sonnet", "Old Opus"]);
-    expect(options[1]?.disabled).toBe(true);
-    options[1]?.click();
+    const secondOption = must(options[1], "disabled option");
+    expect(secondOption.disabled).toBe(true);
+    secondOption.click();
     expect(onSelectModel).not.toHaveBeenCalled();
   });
 

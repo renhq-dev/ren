@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import {
   DIFF_ORDER_STORAGE_KEY,
   setDiffOrderMode,
@@ -202,7 +203,7 @@ describe("GitDialog on a phone", () => {
     const branchPill = control('[aria-label="Copy branch feature/split"]');
     expect(branchPill.textContent).toBe("feature/split");
     expect(branchPill.querySelector('[translate="no"]')).not.toBeNull();
-    all('[role="tab"]')[1]?.click();
+    must(all('[role="tab"]')[1], "branch tab").click();
     expect(diff.mode()).toBe("branch");
     expect(view()?.tab).toBe("changes");
   });
@@ -307,7 +308,7 @@ describe("GitDialog on a phone", () => {
       control('[aria-label="Changed files"] [data-key="src/core.test.ts"]'),
     );
 
-    all('[role="tab"]')[1]?.click();
+    must(all('[role="tab"]')[1], "branch tab").click();
     expect(diff.mode()).toBe("branch");
     control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
@@ -424,7 +425,7 @@ describe("GitDialog on a phone", () => {
     escape();
     expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
 
-    all('[role="tab"]')[2]?.click();
+    must(all('[role="tab"]')[2], "commits tab").click();
     expect(all('[aria-haspopup="menu"]')).toHaveLength(0);
 
     control(`[aria-label="Commits"] [data-key="${SOLO.sha}"]`).click();
@@ -482,7 +483,7 @@ describe("GitDialog on a phone", () => {
     viewButton.click();
     expect(viewButton.getAttribute("aria-expanded")).toBe("true");
 
-    all('[role="tab"]')[1]?.click();
+    must(all('[role="tab"]')[1], "branch tab").click();
     expect(viewButton.getAttribute("aria-expanded")).toBe("false");
 
     viewButton.click();

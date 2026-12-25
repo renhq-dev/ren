@@ -23,6 +23,13 @@
     "noUncheckedSideEffectImports": true,
     "skipLibCheck": true
   },
+  "files": [
+    "src/components/rightSidebar/RightSidebar.test.tsx",
+    "src/components/thread/ThreadActions.test.tsx",
+    "src/components/timeline/VisualDialog.test.tsx",
+    "src/components/ui/ImageLightbox.test.tsx",
+    "src/lib/timeline/virtualLines.test.tsx"
+  ],
   "include": ["src"],
   "exclude": [
     "src/test/ast.ts",

@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { HarnessFields } from "./HarnessFields";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -60,17 +61,17 @@ describe("HarnessFields", () => {
   it("shows accounts only for a harness that has several, and moves between harnesses with arrows", () => {
     const harnessId = mount(HARNESSES, "claude-work");
     expect(checked("schedule-account")).toBe("Work");
-    const [claude] = radios("schedule-harness-label");
-    claude?.focus();
-    claude?.dispatchEvent(
+    const claude = must(radios("schedule-harness-label")[0], "claude radio");
+    claude.focus();
+    claude.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
     );
     expect(harnessId()).toBe("codex");
     expect(document.activeElement).toBe(radios("schedule-harness-label")[1]);
     expect(group("schedule-account")).toBeNull();
-    radios("schedule-harness-label")[0]?.click();
+    must(radios("schedule-harness-label")[0], "claude harness radio").click();
     expect(harnessId()).toBe("claude");
-    radios("schedule-account")[1]?.click();
+    must(radios("schedule-account")[1], "work account radio").click();
     expect(harnessId()).toBe("claude-work");
   });
 

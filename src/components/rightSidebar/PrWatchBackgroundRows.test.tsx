@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
@@ -66,7 +67,7 @@ describe("PR watch Background rows", () => {
       "Wakes on failures\nStops quietly on merge, wakes on close",
     );
     expect(firstCard.querySelector("[class*='bgDetailDanger']")?.textContent).toBe("test failed");
-    expect(cards[1]?.querySelector("[class*='bgDetailDanger']")).toBeNull();
+    expect(must(cards[1], "second card").querySelector("[class*='bgDetailDanger']")).toBeNull();
     const button = firstCard.querySelector("button")!;
     expect(button.getAttribute("data-tooltip")).toBe("Stop watching");
     button.click();

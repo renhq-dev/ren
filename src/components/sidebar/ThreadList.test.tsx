@@ -2,6 +2,7 @@ import type { RenAgent, RenWorkspace } from "@ren/client";
 import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { must } from "../../test/assert";
 import { buildSidebarSections, indexSidebarNodes } from "../../lib/sidebar/sidebar";
 import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
@@ -298,7 +299,7 @@ describe("ThreadList contract", () => {
     const menu = document.querySelector<HTMLElement>('[role="menu"][aria-label="Thread actions"]')!;
     expect(menu.contains(document.activeElement)).toBe(true);
     const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    items[0]?.focus();
+    must(items[0], "first menu item").focus();
     press("ArrowUp");
     expect(document.activeElement).toBe(items.at(-1));
     press("Home");

@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import type { HostSetupStep } from "../../lib/threads/hostSetup";
 import { HostSetupCardView } from "./HostSetupCard";
 
@@ -50,10 +51,12 @@ describe("HostSetupCard", () => {
 
     setSteps([harness, { id: "project", done: true }, { id: "remote-access", done: false }]);
     expect(root.textContent).toContain("2 of 3");
-    const [dismiss, remote] = root.querySelectorAll("button");
-    remote?.click();
+    const buttons = root.querySelectorAll("button");
+    const dismiss = must(buttons[0], "dismiss button");
+    const remote = must(buttons[1], "remote button");
+    remote.click();
     expect(onOpen).toHaveBeenCalledWith("remote-access", remote);
-    dismiss?.click();
+    dismiss.click();
     expect(onDismiss).toHaveBeenCalledOnce();
 
     setSteps([harness, { id: "project", done: true }, { id: "remote-access", done: true }]);

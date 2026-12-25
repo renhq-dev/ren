@@ -1,6 +1,7 @@
 import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { must } from "../../test/assert";
 import { isDisabled } from "../../lib/interaction/disabled";
 import { DaemonConnectionError } from "@ren/client/internal/daemon-client";
 import type { RenAgent } from "@ren/client";
@@ -657,7 +658,7 @@ describe("Composer", () => {
     expect(animations[0]?.keyframes[0]).toEqual({ transform: "translate3d(0, -240px, 0)" });
     expect(animations[0]?.keyframes.at(-1)).toEqual({ transform: "translate3d(0, 0px, 0)" });
     expect(outer.dataset.lifted).toBe("true");
-    animations[0]?.onfinish?.();
+    must(animations[0], "lift animation").onfinish?.();
     expect(outer.dataset.lifted).toBeUndefined();
 
     batch(() => {
