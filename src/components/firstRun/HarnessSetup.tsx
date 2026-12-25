@@ -111,7 +111,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
       return;
     const target = button.isConnected
       ? button
-      : rootEl.querySelector<HTMLElement>("button:not(:disabled)");
+      : rootEl.querySelector<HTMLElement>('button:not(:disabled):not([aria-disabled="true"])');
     target?.focus({ preventScroll: true });
   };
 

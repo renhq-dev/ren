@@ -1,5 +1,18 @@
 const FOCUSABLE_SELECTOR =
-  'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
+  'button:not(:disabled):not([aria-disabled="true"]), input:not(:disabled):not([aria-disabled="true"]), select:not(:disabled):not([aria-disabled="true"]), textarea:not(:disabled):not([aria-disabled="true"]), a[href], [tabindex]:not([tabindex="-1"])';
+
+const COMPOSER_INPUT_SELECTOR = '[data-composer-input]:not(:disabled):not([aria-disabled="true"])';
+const FALLBACK_COMPOSER_SELECTOR = 'textarea:not(:disabled):not([aria-disabled="true"])';
+
+export function queryComposerInput(
+  scope: ParentNode | null | undefined,
+): HTMLTextAreaElement | null {
+  if (!scope || typeof scope.querySelector !== "function") return null;
+  const marked = scope.querySelector<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR);
+  if (marked) return marked;
+  if (scope.querySelector("[data-composer-input]")) return null;
+  return scope.querySelector<HTMLTextAreaElement>(FALLBACK_COMPOSER_SELECTOR);
+}
 
 export function isFocusLost(within?: Node | null): boolean {
   if (typeof document === "undefined") return false;
@@ -13,7 +26,7 @@ export function isFocusLost(within?: Node | null): boolean {
 export function isFocusableTarget(el: HTMLElement | null | undefined): el is HTMLElement {
   if (!el || ("isConnected" in el && !el.isConnected)) return false;
   if (
-    el.matches?.(":disabled") ||
+    el.matches?.(':disabled, [aria-disabled="true"]') ||
     el.closest?.("[inert]") ||
     el.closest?.('[aria-hidden="true"]')
   ) {
@@ -65,6 +78,6 @@ export function findComposerInput(from?: Element | null): HTMLTextAreaElement | 
   const dialog = from?.closest('[role="dialog"]');
   if (dialog) return null;
   const scope = from?.closest("main") ?? document;
-  const el = scope.querySelector<HTMLTextAreaElement>("textarea:not(:disabled)");
+  const el = queryComposerInput(scope);
   return isFocusableTarget(el) ? el : null;
 }

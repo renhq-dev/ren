@@ -1,6 +1,7 @@
 import { createEffect, onCleanup, onMount } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { createDeferredClose } from "./dialog";
+import { queryComposerInput } from "./focusHandoff";
 import { isModalOpen, isOverlayOpen } from "./overlay";
 import { resolveShortcut, type ShortcutAction } from "./shortcuts";
 import { isTurnActive } from "../threads/threadActions";
@@ -49,11 +50,7 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     if (!options.quickSwitcherOpen()) switcherHandoff.cancel();
   });
 
-  const focusField = () =>
-    options
-      .mainEl()
-      ?.querySelector<HTMLTextAreaElement>("textarea:not(:disabled)")
-      ?.focus({ preventScroll: true });
+  const focusField = () => queryComposerInput(options.mainEl())?.focus({ preventScroll: true });
 
   const focusComposer = () => {
     options.closeMobileLeftSidebar();

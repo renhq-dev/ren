@@ -21,6 +21,11 @@ import { PrimaryHostContext, hostIdFromKey } from "./lib/daemon/hostRef";
 import { buildHostOptions, hostIdFromValue, hostValue } from "./lib/daemon/hostOptions";
 import { createHostScope } from "./lib/daemon/hostScope";
 import { topModalPanel } from "./lib/interaction/overlay";
+import {
+  focusablesInScope,
+  isFocusableTarget,
+  queryComposerInput,
+} from "./lib/interaction/focusHandoff";
 import { bindThreadLinks, setThreadLinkHandler } from "./lib/threads/threadLinks";
 import { createThreadLookup, createThreadPeek } from "./lib/threads/threadPeek";
 import { createAppBoot } from "./lib/daemon/appBoot";
@@ -844,9 +849,9 @@ export default function App() {
     get threadId() {
       return activityThreadId();
     },
-    peek: (threadId) => peek.peek(threadId),
-    openSubagent: (subagentId, returnFocusEl) =>
-      threadDialogs.openSubagent(subagentId, returnFocusEl),
+    peek: (threadId, byKeyboard) => peek.peek(threadId, byKeyboard),
+    openSubagent: (subagentId, returnFocusEl, byKeyboard) =>
+      threadDialogs.openSubagent(subagentId, returnFocusEl, byKeyboard),
   };
 
   const setDiverged = (threadId: string, diverged: boolean) =>
@@ -1030,11 +1035,11 @@ export default function App() {
 
   const { onDialogClick, onMainClick } = createContentClicks({
     stageHostId: () => composerScope().hostId(),
-    openFilePreview: overlays.openFilePreview,
+    openFilePreview: (target, byKeyboard) => overlays.openFilePreview(target, null, byKeyboard),
     openLightbox: overlays.openLightbox,
   });
 
-  const openFiles = (path: string, returnFocusEl?: HTMLElement | null) => {
+  const openFiles = (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => {
     const remote = locationGit.remote();
     overlays.openFilePreview(
       {
@@ -1046,6 +1051,7 @@ export default function App() {
         kind: "directory",
       },
       returnFocusEl,
+      byKeyboard,
     );
   };
 
@@ -1085,6 +1091,23 @@ export default function App() {
     alternateAccounts: () => threadScope.alternateAccounts(),
   };
 
+  const skipToMain = (e: MouseEvent) => {
+    e.preventDefault();
+    if (layout.isMobile() && layout.mobileLeftSidebarOpen()) {
+      layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
+    }
+    layout.runWhenMainInteractive(() => {
+      const main = layout.main();
+      if (!main) return;
+      const timeline = main.querySelector<HTMLElement>("[data-timeline-scroll]");
+      const composer = queryComposerInput(main);
+      const target = [timeline, composer, ...focusablesInScope(main), main].find((el) =>
+        isFocusableTarget(el),
+      );
+      target?.focus({ preventScroll: true });
+    });
+  };
+
   return (
     <PrimaryHostContext.Provider value={primaryHostId}>
       <InstructionsContext.Provider value={instructions}>
@@ -1094,6 +1117,9 @@ export default function App() {
               ref={layout.refs.shell}
               class={`${styles.shell} ${layout.draggingPane() ? styles.isDragging : ""}`}
             >
+              <a href="#main-content" tabIndex={0} class={styles.skipLink} onClick={skipToMain}>
+                Skip to main content
+              </a>
               <Show when={!layout.isMobile()}>
                 <TopChrome
                   layout={layout}
@@ -1172,6 +1198,9 @@ export default function App() {
               </Show>
 
               <main
+                id="main-content"
+                tabIndex={-1}
+                aria-label={draftPresented() ? "New thread" : "Thread"}
                 ref={layout.refs.main}
                 class={styles.mainWrap}
                 data-glide={layout.mainGliding() ? "" : undefined}

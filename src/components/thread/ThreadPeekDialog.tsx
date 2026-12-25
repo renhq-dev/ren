@@ -186,6 +186,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
       kind="transcript"
       when={peek.threadId()}
       sheet={props.isMobile}
+      byKeyboard={peek.openedByKeyboard()}
       exitVariant={peek.exitVariant()}
       restoreFocus={peek.restoreFocus()}
       aria-label={`Peek: ${title()}`}

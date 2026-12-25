@@ -18,6 +18,7 @@ import {
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import {
@@ -445,6 +446,33 @@ export function PromptCard(props: PromptCardProps) {
     for (const child of group.children) observer.observe(child);
     sync();
     onCleanup(() => observer.disconnect());
+  });
+
+  let lastAnnouncedThreadId = untrack(() => props.threadId);
+  let lastAnnouncedId = untrack(() => props.requests[0]?.id ?? null);
+  createEffect(() => {
+    const tid = props.threadId;
+    const req = props.requests[0] ?? null;
+    if (tid !== lastAnnouncedThreadId) {
+      lastAnnouncedThreadId = tid;
+      lastAnnouncedId = req?.id ?? null;
+      return;
+    }
+    if (!req || req.id === lastAnnouncedId) {
+      lastAnnouncedId = req?.id ?? null;
+      return;
+    }
+    lastAnnouncedId = req.id;
+    const questions = readQuestions(req);
+    const label =
+      questions.length > 0
+        ? questions.length === 1
+          ? "Question"
+          : `${questions.length} questions`
+        : readPlanText(req)
+          ? "Review plan"
+          : describePrompt(req, props.cwd).title;
+    announcePolite(label);
   });
 
   createEffect(() => {

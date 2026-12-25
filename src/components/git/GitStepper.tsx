@@ -18,7 +18,7 @@ export function GitStepper(props: {
   };
   return (
     <div class={styles.stepper} role="group" aria-label="Step through files">
-      <span class={styles.count}>
+      <span class={styles.count} role="status" aria-live="polite" aria-atomic="true">
         {props.index + 1} / {props.total}
       </span>
       <Button

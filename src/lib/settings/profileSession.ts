@@ -122,6 +122,7 @@ export function createProfileSession(input: {
     error,
     setError,
     discardConfirm: leaving.confirm,
+    confirming: leaving.confirming,
     saving,
     canMutate,
     open: replace,

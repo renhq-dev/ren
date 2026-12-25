@@ -3,6 +3,7 @@ import {
   createMemo,
   createSelector,
   createSignal,
+  createUniqueId,
   on,
   onCleanup,
   Show,
@@ -125,7 +126,7 @@ interface ThreadListProps {
   onMoveDraftToFolder?: (folderId: string | null) => void;
   onSortChange: (mode: SidebarSortMode) => void;
   onSelect: (threadId: string) => void;
-  onPeek?: (threadId: string) => void;
+  onPeek?: (threadId: string, byKeyboard?: boolean) => void;
   onPinThread?: (threadId: string) => void;
   onRenameFolder: (folderId: string, name: string) => void;
   onReorderFolder?: (folderId: string, toIndex: number) => void;
@@ -156,6 +157,7 @@ const DRAFT_KEY = "draft";
 const nodeKey = (node: SidebarNode) => node.thread.id;
 
 export function ThreadList(props: ThreadListProps) {
+  const sectionListId = createUniqueId();
   const [openMenu, setOpenMenu] = createSignal<OpenMenu | null>(null);
   const [dragState, setDragState] = createSignal<SidebarDragSnapshot>({ phase: "idle" });
 
@@ -456,7 +458,12 @@ export function ThreadList(props: ThreadListProps) {
     const trigger = sortMenu()?.anchor.element;
     if (!trigger) return;
     const onScroll = (e: Event) => {
-      if ((e.target as Node).contains(trigger)) closeSortMenu();
+      if (!(e.target as Node).contains(trigger)) return;
+      const owned = Boolean(
+        document.querySelector("[data-sort-menu]")?.contains(document.activeElement),
+      );
+      if (owned) closeSortMenu();
+      else setOpenMenu(null);
     };
     document.addEventListener("scroll", onScroll, true);
     onCleanup(() => document.removeEventListener("scroll", onScroll, true));
@@ -760,6 +767,7 @@ export function ThreadList(props: ThreadListProps) {
 
   const renderFolder = (g: Accessor<SidebarFolderGroup>) => {
     const fid = g().folder.id;
+    const itemsId = createUniqueId();
     const key = `folder:${fid}`;
     const collapsed = () => props.collapsedFolders[fid] ?? false;
     const folderDraft = createMemo(() => (draftFolderId() === fid ? shownDraft() : null));
@@ -805,6 +813,7 @@ export function ThreadList(props: ThreadListProps) {
             type="button"
             class={styles.folderBtn}
             aria-expanded={collapsed() ? "false" : "true"}
+            aria-controls={!collapsed() ? itemsId : undefined}
             onClick={() => props.onToggleFolderCollapsed(fid)}
           >
             <span class={styles.folderIcon} aria-hidden="true">
@@ -872,7 +881,7 @@ export function ThreadList(props: ThreadListProps) {
           </Button>
         </div>
 
-        <Disclosure open={!collapsed()} class={styles.folderItems}>
+        <Disclosure id={itemsId} open={!collapsed()} class={styles.folderItems}>
           <Show when={folderDraft()}>{renderDraft}</Show>
           <Show
             when={g().nodes.length > 0 || folderDraft()}
@@ -942,6 +951,7 @@ export function ThreadList(props: ThreadListProps) {
       action={actionsFor(section)}
       data-flip-key={`section:${section}`}
       open={!props.collapsedSections[section]}
+      controlsId={`${sectionListId}-${section}`}
       onToggle={() => props.onToggleSectionCollapsed(section)}
     >
       {label}
@@ -1043,7 +1053,11 @@ export function ThreadList(props: ThreadListProps) {
             data-drop-active={isSectionDropActive("pinned") ? "true" : undefined}
           >
             {renderSectionHeader("pinned", "Pinned")}
-            <Disclosure open={!props.collapsedSections.pinned} class={styles.sectionItems}>
+            <Disclosure
+              id={`${sectionListId}-pinned`}
+              open={!props.collapsedSections.pinned}
+              class={styles.sectionItems}
+            >
               <Keyed each={sections().pinned} by={nodeKey}>
                 {renderNode}
               </Keyed>
@@ -1059,7 +1073,11 @@ export function ThreadList(props: ThreadListProps) {
             data-collapsed={props.collapsedSections.folders ? "true" : undefined}
           >
             {renderSectionHeader("folders", "Folders")}
-            <Disclosure open={!props.collapsedSections.folders} class={styles.sectionItems}>
+            <Disclosure
+              id={`${sectionListId}-folders`}
+              open={!props.collapsedSections.folders}
+              class={styles.sectionItems}
+            >
               <Keyed each={sections().folders} by={(g) => g.folder.id}>
                 {renderFolder}
               </Keyed>
@@ -1076,7 +1094,11 @@ export function ThreadList(props: ThreadListProps) {
             data-drop-active={isSectionDropActive("inbox") ? "true" : undefined}
           >
             {renderSectionHeader("inbox", "Inbox")}
-            <Disclosure open={!props.collapsedSections.inbox} class={styles.sectionItems}>
+            <Disclosure
+              id={`${sectionListId}-inbox`}
+              open={!props.collapsedSections.inbox}
+              class={styles.sectionItems}
+            >
               <Show when={inboxDraft()}>{renderDraft}</Show>
               <Keyed each={sections().inbox} by={nodeKey}>
                 {renderNode}
@@ -1239,10 +1261,11 @@ export function ThreadList(props: ThreadListProps) {
                 isCreating={props.pendingThreadIds?.has(m().thread.id)}
                 actions={menuActions}
                 canPeek={Boolean(props.onPeek) && peekable(m().thread.id)}
-                onPeek={() => {
+                onPeek={(byKeyboard) => {
                   peekingThread = true;
                   try {
-                    props.onPeek?.(m().thread.id);
+                    if (byKeyboard) props.onPeek?.(m().thread.id, true);
+                    else props.onPeek?.(m().thread.id);
                   } finally {
                     peekingThread = false;
                   }
@@ -1415,10 +1438,12 @@ export function ThreadList(props: ThreadListProps) {
         onClose={() => setOpenMenu(null)}
         class={`${styles.menu} ${styles.menuSort}`}
         data-sidebar-menu="true"
+        data-sort-menu=""
       >
         {() => (
           <SortPicker
             value={props.sidebarState.sortMode}
+            byKeyboard={Boolean(openMenu()?.byKeyboard)}
             onSelect={(mode) => {
               closeSortMenu();
               if (mode !== props.sidebarState.sortMode) props.onSortChange(mode);

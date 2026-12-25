@@ -42,4 +42,24 @@ describe("SearchField", () => {
     expect(bar?.hasAttribute("data-enter")).toBe(false);
     expect(bar?.querySelector('input[aria-label="Find in thread"]')).not.toBeNull();
   });
+
+  it("disables the clear button and blocks clearing when the field is disabled", () => {
+    const [query, setQuery] = createSignal("harness");
+    dispose = render(
+      () => (
+        <SearchField
+          variant="inline"
+          disabled
+          query={query()}
+          onQuery={setQuery}
+          aria-label="Search"
+        />
+      ),
+      document.body,
+    );
+    const clear = document.querySelector<HTMLButtonElement>('button[aria-label="Clear search"]')!;
+    expect(clear.getAttribute("aria-disabled")).toBe("true");
+    clear.click();
+    expect(query()).toBe("harness");
+  });
 });

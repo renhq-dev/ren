@@ -32,27 +32,43 @@ function mount(side: "left" | "right") {
     document.body,
   );
   const separator = document.body.querySelector<HTMLElement>('[role="separator"]')!;
-  const press = (key: string) => {
-    separator.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-    return separator.getAttribute("aria-valuenow");
+  const press = (key: string, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+    separator.dispatchEvent(event);
+    return { value: separator.getAttribute("aria-valuenow"), prevented: event.defaultPrevented };
   };
   return { separator, layout, press };
 }
 
 it.each([
-  { side: "left" as const, right: "316" },
-  { side: "right" as const, right: "284" },
-])("moves the $side divider the way the arrow points and ignores other keys", ({ side, right }) => {
-  const { press } = mount(side);
-  expect(press("ArrowRight")).toBe(right);
-  expect(press("ArrowLeft")).toBe("300");
-  expect(press("Home")).toBe("300");
-});
+  { side: "left" as const, right: "316", shiftRight: "364" },
+  { side: "right" as const, right: "284", shiftRight: "236" },
+])(
+  "moves the $side divider with Arrow, Shift+Arrow, Home, and End",
+  ({ side, right, shiftRight }) => {
+    const { press } = mount(side);
+    expect(press("ArrowRight")).toEqual({ value: right, prevented: true });
+    expect(press("ArrowLeft")).toEqual({ value: "300", prevented: true });
+    expect(press("ArrowRight", { shiftKey: true })).toEqual({ value: shiftRight, prevented: true });
+    expect(press("Home")).toEqual({ value: "200", prevented: true });
+    expect(press("End")).toEqual({ value: "500", prevented: true });
+    expect(press("ArrowRight", { metaKey: true })).toEqual({ value: "500", prevented: false });
+    expect(press("ArrowLeft", { ctrlKey: true })).toEqual({ value: "500", prevented: false });
+    expect(press("ArrowLeft", { altKey: true })).toEqual({ value: "500", prevented: false });
+    expect(press("Home", { shiftKey: true })).toEqual({ value: "500", prevented: false });
+    expect(press("a")).toEqual({ value: "500", prevented: false });
+  },
+);
 
-it("drags and resets its own pane", () => {
-  const { separator, layout } = mount("right");
+it("drags and resets its own pane by double-click, Enter, or 0", () => {
+  const { separator, layout, press } = mount("right");
   separator.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
   separator.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
   expect(layout.startPaneResize).toHaveBeenCalledWith("right", expect.any(Event));
   expect(layout.resetPaneWidth).toHaveBeenCalledWith("right");
+
+  expect(press("Enter")).toEqual({ value: "300", prevented: true });
+  expect(press("0")).toEqual({ value: "300", prevented: true });
+  expect(press("Enter", { repeat: true })).toEqual({ value: "300", prevented: true });
+  expect(layout.resetPaneWidth).toHaveBeenCalledTimes(3);
 });

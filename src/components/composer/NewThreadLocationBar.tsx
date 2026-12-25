@@ -1058,6 +1058,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         place={placeLocationList}
         portal
         byKeyboard={hostByKeyboard()}
+        motion={hostByKeyboard() ? "none" : undefined}
         instantOpen
         initialFocus={hostMenuFocus()}
         onClose={() => setHostOpen(false)}
@@ -1123,6 +1124,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         place={placeTargetPicker}
         portal
         byKeyboard={openedByKeyboard()}
+        motion={openedByKeyboard() ? "none" : undefined}
         instantOpen
         onClose={close}
         class={styles.popover}
@@ -1136,6 +1138,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         when={formDialogOpen()}
         sheet={props.isMobile}
         byKeyboard={openedByKeyboard()}
+        motion={openedByKeyboard() ? "none" : undefined}
         class={styles.formDialog}
         aria-label={formTitle()}
         returnFocus={() => triggerEl}
@@ -1157,6 +1160,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         when={sheetOpen()}
         sheet
         byKeyboard={openedByKeyboard()}
+        motion={openedByKeyboard() ? "none" : undefined}
         exitMs={open() ? 0 : undefined}
         grabber={!sheetIsShort()}
         expandForKeyboard

@@ -1,5 +1,6 @@
 import type { RenAgent } from "@ren/client";
 import { parseHostKey } from "../daemon/hostRef";
+import { isImeKeyEvent, isKeyboardActivation, isModKey } from "../interaction/keyGuards";
 import { activeStatusLabel, threadDisplayName, type ThreadStatusKind } from "./threads";
 
 const THREAD_LINK_SELECTOR = "[data-thread-id]";
@@ -111,7 +112,12 @@ export function describeThreadTarget({
 }
 
 export interface ThreadLinkHandler {
-  follow: (ref: string, intent: ThreadLinkIntent, sourceHostId?: string | null) => void;
+  follow: (
+    ref: string,
+    intent: ThreadLinkIntent,
+    sourceHostId?: string | null,
+    byKeyboard?: boolean,
+  ) => void;
   describe: (ref: string, sourceHostId?: string | null) => ThreadLinkInfo;
   resolve: (ref: string, sourceHostId?: string | null) => string;
 }
@@ -129,8 +135,10 @@ export function followThreadLink(
   ref: string,
   intent: ThreadLinkIntent,
   sourceHostId?: string | null,
+  byKeyboard?: boolean,
 ): void {
-  if (sourceHostId) handler?.follow(ref, intent, sourceHostId);
+  if (byKeyboard) handler?.follow(ref, intent, sourceHostId ?? undefined, true);
+  else if (sourceHostId) handler?.follow(ref, intent, sourceHostId);
   else handler?.follow(ref, intent);
 }
 
@@ -175,14 +183,35 @@ export function bindThreadLinks(target: ThreadLinkEventTarget): () => void {
     const intent = threadLinkIntent(press);
     if (!intent) return;
     press.preventDefault();
-    followThreadLink(found.ref, intent, found.hostId);
+    const byKeyboard = press.type === "click" && isKeyboardActivation(press);
+    followThreadLink(found.ref, intent, found.hostId, byKeyboard);
+  };
+  const onKeyDown = (e: Event) => {
+    const keyEvent = e as KeyboardEvent;
+    if (
+      keyEvent.defaultPrevented ||
+      keyEvent.repeat ||
+      isImeKeyEvent(keyEvent) ||
+      keyEvent.key !== "Enter" ||
+      !isModKey(keyEvent) ||
+      keyEvent.altKey ||
+      keyEvent.shiftKey
+    ) {
+      return;
+    }
+    const found = threadLinkTarget(keyEvent.target);
+    if (!found) return;
+    keyEvent.preventDefault();
+    followThreadLink(found.ref, "open", found.hostId, true);
   };
   target.addEventListener("click", onPress);
   target.addEventListener("auxclick", onPress);
   target.addEventListener("mousedown", onPress);
+  target.addEventListener("keydown", onKeyDown);
   return () => {
     target.removeEventListener("click", onPress);
     target.removeEventListener("auxclick", onPress);
     target.removeEventListener("mousedown", onPress);
+    target.removeEventListener("keydown", onKeyDown);
   };
 }

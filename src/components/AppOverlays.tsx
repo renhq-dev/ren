@@ -14,6 +14,11 @@ import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
 import type { createNewThreadStore } from "../lib/threads/newThreadStore";
 import type { createDaemonStore } from "../lib/daemon/daemon";
 import { buildQuickSwitcherItems, type QuickSwitcherItem } from "../lib/sidebar/quickSwitcher";
+import {
+  focusablesInScope,
+  focusFirstAvailable,
+  queryComposerInput,
+} from "../lib/interaction/focusHandoff";
 import type {
   createHarnessCatalogSync,
   SettingsController,
@@ -137,20 +142,66 @@ export function AppOverlays(props: AppOverlaysProps) {
       })),
       hasRightSidebarContent: Boolean(props.readyThread()) || props.locationGit.draft() !== null,
       hasGit: props.locationGit.hasGit(),
+      hasThread: Boolean(props.readyThread()),
     });
   });
+  const focusThreadsPane = () => {
+    if (props.layout.isMobile() && !props.layout.mobileLeftSidebarOpen()) {
+      props.layout.toggleLeftSidebar("shortcut");
+    } else if (!props.layout.isMobile() && !props.layout.leftSidebarOpen()) {
+      props.layout.openLeftSidebar("shortcut");
+    }
+    requestAnimationFrame(() => {
+      const aside = props.layout.aside();
+      if (!aside) return;
+      const current = aside.querySelector<HTMLElement>('[aria-current="page"]');
+      focusFirstAvailable([current, ...focusablesInScope(aside)], { reveal: true });
+    });
+  };
+  const focusTimelinePane = () => {
+    props.layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
+    props.layout.runWhenMainInteractive(() => {
+      const main = props.layout.main();
+      const timeline = main?.querySelector<HTMLElement>("[data-timeline-scroll]");
+      focusFirstAvailable([timeline, main]);
+    });
+  };
+  const focusComposerPane = () => {
+    props.layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
+    props.layout.runWhenMainInteractive(() => {
+      if (props.newThread.newThreadOpen()) props.newThread.focusComposer();
+      const main = props.layout.main();
+      const input = queryComposerInput(main);
+      focusFirstAvailable([input]);
+    });
+  };
+  const focusDetailsPane = () => {
+    props.layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
+    props.layout.openRightSidebar("shortcut");
+    if (props.layout.rightSidebarDockable()) {
+      requestAnimationFrame(() => {
+        const right = props.layout.rightAside();
+        if (!right) return;
+        focusFirstAvailable(focusablesInScope(right), { reveal: true });
+      });
+    }
+  };
   const runSwitcherItem = (item: QuickSwitcherItem, byKeyboard = false) => {
     if (item.kind === "thread") {
       props.navigation.selectThread(item.threadId, true);
     } else if (item.kind === "folder") {
       props.sidebar.expandFolder(item.folderId);
-      props.layout.revealFolder(item.folderId);
+      props.layout.revealFolder(item.folderId, { focus: true });
     } else if (item.kind === "project") props.navigation.openLocation(item.location);
     else if (item.kind === "terminal")
       props.threadDialogs.openTerminal(item.terminalId, null, byKeyboard);
     else if (item.action === "openTerminals")
       props.threadDialogs.openTerminal(null, null, byKeyboard);
     else if (item.action === "newThread") props.navigation.openNewThread();
+    else if (item.action === "focusThreads") focusThreadsPane();
+    else if (item.action === "focusTimeline") focusTimelinePane();
+    else if (item.action === "focusComposer") focusComposerPane();
+    else if (item.action === "focusDetails") focusDetailsPane();
     else if (item.action === "toggleLeftSidebar") props.layout.toggleLeftSidebar();
     else if (item.action === "toggleRightSidebar") props.layout.toggleRightSidebar();
     else if (item.action === "openGitChanges")
@@ -235,6 +286,7 @@ export function AppOverlays(props: AppOverlaysProps) {
       <FilePreviewDialog
         target={props.overlays.filePreview()}
         isMobile={props.layout.isMobile()}
+        byKeyboard={props.overlays.filePreviewByKeyboard()}
         readFile={filePreviewReadFile()}
         listDirectory={filePreviewListDirectory()}
         connected={filePreviewConnected()}
@@ -266,6 +318,7 @@ export function AppOverlays(props: AppOverlaysProps) {
           if (promoted && props.newThread.newThreadOpen()) props.newThread.focusComposer();
         }}
         onSelect={runSwitcherItem}
+        onPeekThread={(threadId, byKeyboard) => props.peek.peek(threadId, byKeyboard)}
       />
       <GitDialog
         view={props.locationGit.changesView()}
@@ -302,6 +355,7 @@ export function AppOverlays(props: AppOverlaysProps) {
         catalog={subagentScope.catalog()}
         alternateAccounts={subagentScope.alternateAccounts()}
         isMobile={props.layout.isMobile()}
+        byKeyboard={props.threadDialogs.subagentOpenedByKeyboard()}
         getReturnFocusEl={props.threadDialogs.subagentReturnFocus}
         restoreFocus={props.threadDialogs.subagentRestoreFocus()}
         onTimeline={props.harnessSubagents.onTimeline}

@@ -32,16 +32,24 @@ export function pickActiveOption<T extends { key: string }>(
 export function moveActiveOption<T extends { key: string }>(
   options: readonly T[],
   current: T | undefined,
-  delta: 1 | -1,
+  delta: number,
   isLive: (option: T) => boolean,
+  wrap = true,
 ): T | undefined {
-  const index = moveListIndex(
-    options.map(isLive),
-    current ? options.indexOf(current) : -1,
-    delta > 0 ? "next" : "previous",
-    true,
-  );
-  return index < 0 ? undefined : options[index];
+  if (Math.abs(delta) === 1 && wrap) {
+    const index = moveListIndex(
+      options.map(isLive),
+      current ? options.indexOf(current) : -1,
+      delta > 0 ? "next" : "previous",
+      true,
+    );
+    return index < 0 ? undefined : options[index];
+  }
+  const live = options.filter(isLive);
+  if (live.length === 0) return undefined;
+  const currentIdx = current ? live.indexOf(current) : -1;
+  const base = currentIdx === -1 ? (delta > 0 ? 0 : live.length - 1) : currentIdx + delta;
+  return live[Math.max(0, Math.min(live.length - 1, base))];
 }
 
 export function describeHistoryOption(

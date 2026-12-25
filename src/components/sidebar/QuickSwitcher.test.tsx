@@ -730,4 +730,81 @@ describe("QuickSwitcher search", () => {
     expect(input.getAttribute("aria-controls")).toBeNull();
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
+
+  it("steps long lists with PageDown/PageUp and peeks threads on Alt+Enter", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const onPeekThread = vi.fn();
+    const onClose = vi.fn();
+    const onSelect = vi.fn();
+    const threads: QuickSwitcherItem[] = Array.from({ length: 12 }, (_, i) => ({
+      kind: "thread",
+      key: `thread:t${i + 1}`,
+      title: `Match thread ${String(i + 1).padStart(2, "0")}`,
+      detail: null,
+      keywords: [],
+      threadId: `t${i + 1}`,
+      shortId: null,
+      parentTitle: null,
+      status: "idle",
+      model: null,
+      harness: "claude",
+      latestActivityAt: `2026-12-14T10:${String(20 - i).padStart(2, "0")}:00.000Z`,
+    }));
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open
+          isMobile={false}
+          items={threads}
+          currentThreadId="t1"
+          history={{
+            client: null,
+            onResume: async () => "",
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={onClose}
+          onSelect={onSelect}
+          onPeekThread={onPeekThread}
+        />
+      ),
+      document.body,
+    );
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    input.value = "Match thread";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+
+    const active = () => input.getAttribute("aria-activedescendant");
+    expect(active()).toMatch(/thread:t1$/);
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "PageDown", bubbles: true, cancelable: true }),
+    );
+    expect(active()).toMatch(/thread:t9$/);
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "PageDown", bubbles: true, cancelable: true }),
+    );
+    expect(active()).toMatch(/thread:t12$/);
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "PageUp", bubbles: true, cancelable: true }),
+    );
+    expect(active()).toMatch(/thread:t4$/);
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(onPeekThread).toHaveBeenCalledWith("t4", true);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
 });

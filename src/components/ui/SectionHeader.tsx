@@ -14,6 +14,7 @@ interface SectionHeaderProps {
   meta?: JSX.Element;
   action?: JSX.Element;
   open?: boolean;
+  controlsId?: string;
   onToggle?: () => void;
   children: JSX.Element;
 }
@@ -35,6 +36,7 @@ export function SectionHeader(props: SectionHeaderProps) {
           type="button"
           class={styles.toggle}
           aria-expanded={Boolean(props.open)}
+          aria-controls={props.open ? props.controlsId : undefined}
           onClick={() => props.onToggle?.()}
         >
           <span class={styles.label}>{props.children}</span>

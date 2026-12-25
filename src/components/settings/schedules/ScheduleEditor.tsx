@@ -304,7 +304,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
   const fieldError = (field: ScheduleDraftField) => (
     <Show when={shownError(field)}>
       {(message) => (
-        <span id={`${FIELD_IDS[field]}-error`} class={form.fieldError}>
+        <span id={`${FIELD_IDS[field]}-error`} class={form.fieldError} role="alert">
           {message()}
         </span>
       )}

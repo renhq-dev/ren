@@ -4,6 +4,7 @@ import type { LocationKind } from "../locations/location";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import {
   buildQuickSwitcherItems,
+  claimsQuickSwitcherFocus,
   defersQuickSwitcherClose,
   searchQuickSwitcher,
   splitShortcutKeys,
@@ -152,6 +153,47 @@ describe("quickSwitcher", () => {
       "project:srv_gpu:ren",
       "action:newThread",
       "action:nextAttention",
+    ]);
+    expect(items.filter(claimsQuickSwitcherFocus).map((i) => i.key)).toEqual([
+      "folder:f",
+      "action:focusThreads",
+      "action:focusTimeline",
+      "action:focusComposer",
+      "action:focusDetails",
+    ]);
+
+    const macItems = buildQuickSwitcherItems({
+      sections: buildSidebarSections([], [], DEFAULT_SIDEBAR_STATE),
+      threadFolders: {},
+      catalog: buildNewThreadCatalog([], [], []),
+      terminals: [],
+      hasRightSidebarContent: true,
+      hasGit: false,
+      mac: true,
+    });
+    const linuxItems = buildQuickSwitcherItems({
+      sections: buildSidebarSections([], [], DEFAULT_SIDEBAR_STATE),
+      threadFolders: {},
+      catalog: buildNewThreadCatalog([], [], []),
+      terminals: [],
+      hasRightSidebarContent: true,
+      hasGit: false,
+      mac: false,
+    });
+    const shortcutOf = (list: readonly QuickSwitcherItem[], key: string) => {
+      const it = find(list, key);
+      return it?.kind === "action" ? it.shortcut : null;
+    };
+    expect(shortcutOf(macItems, "action:newThread")).toBe("⌘N");
+    expect(shortcutOf(linuxItems, "action:newThread")).toBe("Ctrl+Shift+O");
+    expect(shortcutOf(linuxItems, "action:toggleRightSidebar")).toBe("Ctrl+Alt+B");
+    expect(shortcutOf(linuxItems, "action:openTerminals")).toBe("Ctrl+`");
+    expect(shortcutOf(linuxItems, "action:openSettings")).toBe("Ctrl+,");
+    expect(shortcutOf(linuxItems, "action:focusComposer")).toBe("Ctrl+/");
+    expect(splitShortcutKeys(shortcutOf(linuxItems, "action:newThread")!)).toEqual([
+      "Ctrl",
+      "Shift",
+      "O",
     ]);
   });
 

@@ -4,10 +4,10 @@ import { allEnabled, HORIZONTAL_LIST_KEYS, moveListIndex, VERTICAL_LIST_KEYS } f
 import { createTypeahead, isTypeaheadKey, matchTypeahead, type Typeahead } from "./typeahead";
 
 export const MENU_ITEMS = ["menuitem", "menuitemradio", "menuitemcheckbox"]
-  .map((role) => `[role="${role}"]:not(:disabled)`)
+  .map((role) => `[role="${role}"]:not(:disabled):not([aria-disabled="true"])`)
   .join(", ");
-export const LISTBOX_OPTIONS = '[role="option"]:not(:disabled)';
-export const TOOLBAR_ITEMS = "button:not(:disabled)";
+export const LISTBOX_OPTIONS = '[role="option"]:not(:disabled):not([aria-disabled="true"])';
+export const TOOLBAR_ITEMS = 'button:not(:disabled):not([aria-disabled="true"])';
 
 type RovingKey = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey"> & {
   shiftKey?: boolean;

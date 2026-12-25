@@ -1003,4 +1003,49 @@ describe("ThreadList contract", () => {
       Element.prototype.scrollIntoView = prevScrollIntoView;
     }
   });
+
+  it("gates SortPicker initial focus on byKeyboard, guards scroll-close focus, and wires disclosure aria-controls", async () => {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    mountList({
+      initialState: {
+        ...DEFAULT_SIDEBAR_STATE,
+        folders: [{ id: "f1", name: "Work" }],
+      },
+      threads: [makeThread("t1", "Alpha")],
+    });
+
+    const folderBtn = listEl().querySelector<HTMLButtonElement>(
+      '[data-folder-id="f1"] > [data-disclosure] > button:first-of-type',
+    )!;
+    const controlsId = folderBtn.getAttribute("aria-controls")!;
+    expect(controlsId).toBeTruthy();
+    expect(document.getElementById(controlsId)).not.toBeNull();
+    folderBtn.click();
+    expect(folderBtn.getAttribute("aria-controls")).toBeNull();
+
+    const sortBtn = listEl().querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+    outside.focus();
+    sortBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.querySelector("[data-sort-menu]")).not.toBeNull();
+    expect(document.activeElement).toBe(outside);
+
+    listEl().dispatchEvent(new Event("scroll", { bubbles: true }));
+    expect(document.querySelector('[data-sort-menu][data-state="open"]')).toBeNull();
+    expect(document.activeElement).toBe(outside);
+
+    sortBtn.focus();
+    sortBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    const selectedOption = document.querySelector<HTMLElement>(
+      '[data-sort-menu] [role="option"][aria-selected="true"]',
+    )!;
+    expect(document.activeElement).toBe(selectedOption);
+
+    listEl().dispatchEvent(new Event("scroll", { bubbles: true }));
+    expect(document.querySelector('[data-sort-menu][data-state="open"]')).toBeNull();
+    expect(document.activeElement).toBe(sortBtn);
+    outside.remove();
+  });
 });

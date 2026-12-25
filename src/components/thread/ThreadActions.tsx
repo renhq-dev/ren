@@ -23,7 +23,8 @@ import Search from "lucide-solid/icons/search";
 import Split from "lucide-solid/icons/split";
 import LinkBroken from "lucide-solid/icons/link-broken";
 import { createDeferredClose } from "../../lib/interaction/dialog";
-import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { shortcutKeysFor } from "../../lib/interaction/keyboardShortcuts";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MAX_THREAD_TITLE_LENGTH, normalizeThreadTitle } from "../../lib/threads/threads";
 import { createDelayedPending } from "../../lib/pending";
@@ -74,7 +75,7 @@ interface ThreadActionsProps {
   actions: ThreadActionHandlers;
   onFindInThread?: (byKeyboard?: boolean) => void;
   canPeek?: boolean;
-  onPeek?: () => void;
+  onPeek?: (byKeyboard?: boolean) => void;
   onClose: () => void;
   onRegisterEscape?: (step: (() => boolean) | null) => void;
 }
@@ -331,9 +332,10 @@ export function ThreadActions(props: ThreadActionsProps) {
                 role="menuitem"
                 type="button"
                 class={rows.row}
-                onClick={() => {
+                onClick={(e) => {
+                  const byKeyboard = isKeyboardActivation(e);
                   peekClose.handoff(
-                    () => props.onPeek?.(),
+                    () => (byKeyboard ? props.onPeek?.(true) : props.onPeek?.()),
                     () => props.onClose(),
                   );
                 }}
@@ -342,7 +344,11 @@ export function ThreadActions(props: ThreadActionsProps) {
                   <Eye size={15} strokeWidth={1.85} class={rows.rowIcon} />
                   <span class={rows.rowLabel}>Peek thread</span>
                 </span>
-                <ShortcutHint variant="caps" keys={["⌥", "Click"]} aria-hidden="true" />
+                <ShortcutHint
+                  variant="caps"
+                  keys={shortcutKeysFor("Peek a thread")}
+                  aria-hidden="true"
+                />
               </button>
               <div class={rows.divider} role="separator" />
             </Show>
@@ -353,8 +359,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 class={rows.row}
                 onClick={(e) => {
                   e.currentTarget.focus({ preventScroll: true });
-                  const byKeyboard =
-                    e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));
+                  const byKeyboard = isKeyboardActivation(e);
                   props.onFindInThread?.(byKeyboard);
                   props.onClose();
                 }}
@@ -363,7 +368,11 @@ export function ThreadActions(props: ThreadActionsProps) {
                   <Search size={15} strokeWidth={1.85} class={rows.rowIcon} />
                   <span class={rows.rowLabel}>Find in thread</span>
                 </span>
-                <ShortcutHint variant="caps" keys={["⌘", "F"]} aria-hidden="true" />
+                <ShortcutHint
+                  variant="caps"
+                  keys={shortcutKeysFor("Find in thread")}
+                  aria-hidden="true"
+                />
               </button>
               <div class={rows.divider} role="separator" />
             </Show>
@@ -548,7 +557,11 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </span>
               </span>
               <Show when={!props.isCreating && !confirmArchive()}>
-                <ShortcutHint variant="caps" keys={["⇧", "⌘", "E"]} aria-hidden="true" />
+                <ShortcutHint
+                  variant="caps"
+                  keys={shortcutKeysFor("Archive current thread")}
+                  aria-hidden="true"
+                />
               </Show>
             </button>
           </div>

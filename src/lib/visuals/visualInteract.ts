@@ -119,6 +119,7 @@ export interface VisualDialogTarget {
   hostId?: string | null;
   readFile?: RenDaemonClient["readFile"] | null;
   returnFocus?: () => HTMLElement | null | undefined;
+  byKeyboard?: boolean;
 }
 
 type VisualDialogHandler = (target: VisualDialogTarget) => void;

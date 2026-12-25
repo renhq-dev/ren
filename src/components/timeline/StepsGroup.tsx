@@ -2,6 +2,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   onCleanup,
   onMount,
   Show,
@@ -231,6 +232,7 @@ function StepsGroupHeaderContent(props: {
 function StepsGroupHeaderRow(props: {
   items: readonly TimelineItem[];
   open: boolean;
+  controlsId?: string;
   paused: boolean;
   active: boolean;
   onToggle: () => void;
@@ -250,6 +252,7 @@ function StepsGroupHeaderRow(props: {
         class={styles.groupHeader}
         data-disclosure=""
         aria-expanded={props.open}
+        aria-controls={props.open ? props.controlsId : undefined}
         onClick={() => props.onToggle()}
       >
         <SwapContent
@@ -294,6 +297,7 @@ interface StepRowProps {
 
 function StepRow(props: StepRowProps) {
   const standalone = untrack(() => Boolean(props.standalone));
+  const detailId = createUniqueId();
   const iconSize = 13;
   const description = createMemo(
     () => describeStep(props.item(), props.threadNames, props.prWatches),
@@ -360,6 +364,7 @@ function StepRow(props: StepRowProps) {
         data-disclosure=""
         data-step-key={props.item().key}
         aria-expanded={props.open}
+        aria-controls={props.open ? detailId : undefined}
         onClick={() => props.onToggle(rowEl, btnEl)}
       >
         <span
@@ -411,7 +416,7 @@ function StepRow(props: StepRowProps) {
           />
         </span>
       </button>
-      <Disclosure open={props.open}>
+      <Disclosure id={detailId} open={props.open}>
         <div class={styles.detailCard}>
           <Show when={openSubagent()}>
             {(open) => (
@@ -589,6 +594,7 @@ interface StepsGroupProps {
 }
 
 export function StepsGroup(props: StepsGroupProps) {
+  const listId = createUniqueId();
   let groupEl: HTMLDivElement | undefined;
   let restoreFocusOnGrow = false;
   const [expandedKeys, setExpandedKeys] = createSignal<Record<string, boolean>>({});
@@ -665,12 +671,13 @@ export function StepsGroup(props: StepsGroupProps) {
               <StepsGroupHeaderRow
                 items={props.items}
                 open={open()}
+                controlsId={listId}
                 paused={paused()}
                 active={active()}
                 onToggle={() => props.onToggle()}
               />
 
-              <Disclosure open={open()} class={styles.listDisclosure}>
+              <Disclosure id={listId} open={open()} class={styles.listDisclosure}>
                 <StepsList
                   items={props.items}
                   imagesByCall={imagesByCall}

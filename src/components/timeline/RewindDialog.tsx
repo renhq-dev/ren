@@ -57,6 +57,7 @@ interface RewindPanelProps {
   target: RewindTarget;
   blocked: string | null;
   running: boolean;
+  cancelRef: (el: HTMLButtonElement) => void;
   onConfirm: (mode: RewindMode) => Promise<void>;
   onClose: () => void;
 }
@@ -156,7 +157,13 @@ function RewindPanel(props: RewindPanelProps) {
       </div>
 
       <DialogFooter status={blocked() ?? undefined}>
-        <Button variant="ghost" size="sm" disabled={props.running} onClick={() => props.onClose()}>
+        <Button
+          ref={(el) => props.cancelRef(el)}
+          variant="ghost"
+          size="sm"
+          disabled={props.running}
+          onClick={() => props.onClose()}
+        >
           Cancel
         </Button>
         <Button
@@ -176,6 +183,7 @@ function RewindPanel(props: RewindPanelProps) {
 
 export function RewindDialog(props: RewindDialogProps) {
   const [running, setRunning] = createSignal<RewindTarget | null>(null);
+  let cancelEl: HTMLButtonElement | undefined;
   const isRunning = () => running() !== null && running() === props.target;
 
   const rewind = async (target: RewindTarget, mode: RewindMode) => {
@@ -198,6 +206,7 @@ export function RewindDialog(props: RewindDialogProps) {
       sheet={props.sheet}
       class={styles.panel}
       aria-label="Rewind thread"
+      initialFocus={() => cancelEl}
       canDismiss={() => !isRunning()}
       onClose={close}
     >
@@ -206,6 +215,9 @@ export function RewindDialog(props: RewindDialogProps) {
           target={target()}
           blocked={props.blocked}
           running={isRunning()}
+          cancelRef={(el) => {
+            cancelEl = el;
+          }}
           onConfirm={(mode) => rewind(target(), mode)}
           onClose={close}
         />

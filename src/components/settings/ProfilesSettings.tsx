@@ -156,6 +156,7 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
     label: () => editor()?.original?.name ?? "New profile",
     back: session.back,
     busy: saving,
+    confirming: session.confirming,
   });
 
   const staleError = () =>

@@ -169,10 +169,14 @@ const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
 
 describe("Timeline waiting row", () => {
   it("peeks single ren subagent, opens single harness subagent, and leaves bare wait non-interactive", async () => {
+    const pointerClick = (el: HTMLElement) =>
+      el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     const p = mount({ children: [child("c1", "new thread qa")] });
     const b1 = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
-    b1.click();
+    pointerClick(b1);
     expect([p.peek.mock.calls, menu()]).toEqual([[["c1"]], null]);
+    b1.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(p.peek).toHaveBeenLastCalledWith("c1", true);
     dispose!();
 
     const h = mount({
@@ -190,8 +194,10 @@ describe("Timeline waiting row", () => {
       ],
     });
     const b2 = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
-    b2.click();
+    pointerClick(b2);
     expect(h.openSubagent).toHaveBeenCalledWith("s1", b2);
+    b2.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(h.openSubagent).toHaveBeenLastCalledWith("s1", b2, true);
     dispose!();
 
     mount({});
@@ -240,7 +246,7 @@ describe("Timeline waiting row", () => {
     const one = mount({ peers: [child("peer", "Release captain")] });
     const button = await vi.waitFor(() => (expect(rowButton()).not.toBeNull(), rowButton()!));
     expect(button.textContent).toContain("Waiting on Release captain…");
-    button.click();
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     expect([one.peek.mock.calls, menu()]).toEqual([[["peer"]], null]);
     dispose!();
 

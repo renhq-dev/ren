@@ -2,6 +2,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   Match,
   onCleanup,
   onMount,
@@ -361,6 +362,7 @@ const SWITCHER_FIRST: readonly string[] = [
 ];
 
 export default function TerminalView(props: TerminalViewProps) {
+  const railId = createUniqueId();
   const store = untrack(() => props.store);
   const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const signInSession = createMemo<TerminalSignInSession | null>(
@@ -736,6 +738,7 @@ export default function TerminalView(props: TerminalViewProps) {
         >
           <Show when={!props.railCollapsed || props.railGliding}>
             <div
+              id={railId}
               ref={(el) => {
                 props.railRef?.(el);
                 onCleanup(() => props.railRef?.(undefined));
@@ -807,6 +810,8 @@ export default function TerminalView(props: TerminalViewProps) {
                       });
                     }}
                     aria-label={props.railCollapsed ? "Show terminal list" : "Hide terminal list"}
+                    aria-expanded={!props.railCollapsed}
+                    aria-controls={!props.railCollapsed ? railId : undefined}
                     data-tooltip="Toggle terminal list"
                     onClick={() => props.onToggleRail()}
                   >

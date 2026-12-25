@@ -329,9 +329,9 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     },
     listId: () => (props.tab !== null && options().length > 0 ? props.listId : undefined),
     hasOptions: () => options().length > 0,
-    move: (delta) => {
+    move: (delta, wrap = true) => {
       if (frozen()) return;
-      const next = moveActiveOption(options(), activeOption(), delta, isLive);
+      const next = moveActiveOption(options(), activeOption(), delta, isLive, wrap);
       if (!next) return;
       setActiveKey(next.key);
       if (next === options().find(isLive)) props.scrollToTop();

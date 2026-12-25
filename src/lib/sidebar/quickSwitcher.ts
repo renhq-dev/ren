@@ -10,6 +10,7 @@ import {
   shortDisplayPath,
   type NewThreadCatalog,
 } from "../locations/locationCatalog";
+import { isMac, shortcutLabelFor } from "../interaction/keyboardShortcuts";
 import { findNextAttentionThreadId } from "../interaction/shortcuts";
 import type { SidebarNode, SidebarSections } from "./sidebar";
 import type { NewThreadLocation, SidebarState } from "@ren/protocol/ren/sidebar";
@@ -20,6 +21,10 @@ import { terminalAlias, terminalLabel, terminalLocationTag } from "../terminals/
 export type QuickSwitcherAction =
   | "newThread"
   | "nextAttention"
+  | "focusThreads"
+  | "focusTimeline"
+  | "focusComposer"
+  | "focusDetails"
   | "toggleLeftSidebar"
   | "toggleRightSidebar"
   | "openGitChanges"
@@ -117,6 +122,17 @@ export function defersQuickSwitcherClose(item: QuickSwitcherItem): boolean {
   );
 }
 
+export function claimsQuickSwitcherFocus(item: QuickSwitcherItem): boolean {
+  return (
+    item.kind === "folder" ||
+    (item.kind === "action" &&
+      (item.action === "focusThreads" ||
+        item.action === "focusTimeline" ||
+        item.action === "focusComposer" ||
+        item.action === "focusDetails"))
+  );
+}
+
 interface QuickSwitcherGroup {
   label: string;
   items: QuickSwitcherItem[];
@@ -142,6 +158,8 @@ interface QuickSwitcherInput {
   terminals: readonly QuickSwitcherTerminal[];
   hasRightSidebarContent: boolean;
   hasGit: boolean;
+  hasThread?: boolean;
+  mac?: boolean;
 }
 
 const MAX_RECENT_THREADS = 6;
@@ -275,12 +293,51 @@ function buildTerminalItems(
 }
 
 function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] {
+  const mac = input.mac ?? isMac();
   const hasAttention = findNextAttentionThreadId(input.sections, null, new Map()) !== null;
   const actions: [QuickSwitcherAction, string, string | null, boolean, string[]?][] = [
-    ["newThread", "New thread", "⌘N", true],
-    ["nextAttention", "Jump to next finished or needs input", "⌥⇧U", hasAttention, ["Unread"]],
-    ["toggleLeftSidebar", "Toggle left sidebar", "⌘B", true],
-    ["toggleRightSidebar", "Toggle right sidebar", "⌥⌘B", input.hasRightSidebarContent],
+    ["newThread", "New thread", shortcutLabelFor("New thread", mac), true],
+    [
+      "nextAttention",
+      "Jump to next finished or needs input",
+      shortcutLabelFor("Next finished or needs input", mac),
+      hasAttention,
+      ["Unread"],
+    ],
+    ["focusThreads", "Focus threads", null, true, ["Threads", "Left sidebar", "List"]],
+    [
+      "focusTimeline",
+      "Focus timeline",
+      null,
+      input.hasThread ?? true,
+      ["Timeline", "Messages", "Reading"],
+    ],
+    [
+      "focusComposer",
+      "Focus message",
+      shortcutLabelFor("Focus composer", mac),
+      true,
+      ["Message", "Composer", "Reply", "Input"],
+    ],
+    [
+      "focusDetails",
+      "Focus details",
+      null,
+      input.hasRightSidebarContent,
+      ["Details", "Right sidebar", "Inspector"],
+    ],
+    [
+      "toggleLeftSidebar",
+      "Toggle left sidebar",
+      shortcutLabelFor("Toggle left sidebar", mac),
+      true,
+    ],
+    [
+      "toggleRightSidebar",
+      "Toggle right sidebar",
+      shortcutLabelFor("Toggle right sidebar", mac),
+      input.hasRightSidebarContent,
+    ],
     [
       "openGitChanges",
       "Git changes",
@@ -288,7 +345,7 @@ function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] 
       input.hasGit,
       ["Diff", "Uncommitted", "Branch", "Commits"],
     ],
-    ["openTerminals", "Terminals", "⌃`", true],
+    ["openTerminals", "Terminals", shortcutLabelFor("Toggle terminals", mac), true],
     ["openSchedules", "Schedules", null, true, ["Scheduled threads", "Recurring", "Cron"]],
     ["openShortcuts", "Shortcuts", null, true, ["Keyboard shortcuts", "Keys", "Hotkeys"]],
     [
@@ -298,7 +355,7 @@ function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] 
       true,
       ["Update", "Version", "Upgrade", "Restart"],
     ],
-    ["openSettings", "Settings", "⌘,", true],
+    ["openSettings", "Settings", shortcutLabelFor("Open or close Settings", mac), true],
   ];
   return actions
     .filter(([, , , available]) => available)
@@ -309,7 +366,7 @@ function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] 
       detail: null,
       keywords,
       action,
-      shortcut,
+      shortcut: shortcut || null,
     }));
 }
 

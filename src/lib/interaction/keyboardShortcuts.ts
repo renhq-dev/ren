@@ -71,6 +71,15 @@ export function shortcutLabelFor(action: string, mac = isMac()): string {
   return row ? formatShortcutLabel(row, mac) : "";
 }
 
+export function shortcutKeysFor(action: string, mac = isMac()): string[] {
+  const row = SHORTCUT_GROUPS.flatMap((group) => group.rows).find(
+    (entry) => entry.action === action,
+  );
+  if (!row) return [];
+  const first = formatShortcut(row, mac).find((part): part is { caps: string[] } => "caps" in part);
+  return first ? first.caps : [];
+}
+
 export function messageSearchHint(mac = isMac()): string {
   const keys = shortcutLabelFor("Find in thread", mac);
   return keys ? `Press ${keys} in a thread to search its messages.` : "";
@@ -122,17 +131,17 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     rows: [
       {
         action: "Previous or next thread",
-        subtitle: "Walks the visible sidebar",
+        subtitle: "Walks the visible sidebar, outside text fields",
         keys: [["alt", "↑"], "/", ["alt", "↓"]],
       },
       {
         action: "Next finished or needs input",
-        subtitle: "Across every folder",
+        subtitle: "Across every folder, outside text fields",
         keys: [["alt", "shift", "U"]],
       },
       {
         action: "Back or forward",
-        subtitle: "Through the threads you opened",
+        subtitle: "Through the threads you opened; Alt arrows stay outside text fields",
         keys: [["alt", "←"], "/", ["alt", "→"]],
         macKeys: [["mod", "["], "/", ["mod", "]"]],
       },
@@ -141,11 +150,16 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
         subtitle: "Click a sidebar row that isn't open",
         keys: [["alt", "Click"]],
       },
+      {
+        action: "Peek or open a thread link",
+        subtitle: "In messages; Enter peeks, modifier+Enter opens",
+        keys: [["Click"], "/", ["mod", "Click"]],
+      },
       { action: "Open the peeked thread", keys: [["mod", "enter"]] },
       { action: "Back in Peek", subtitle: "Closes Peek at its first thread", keys: [ESC] },
       {
-        action: "Resize the sidebar or details",
-        subtitle: "Pane divider focused",
+        action: "Resize left or right sidebar",
+        subtitle: "Divider focused; Shift for bigger steps, Home, End, or 0 to reset",
         keys: [["←"], "/", ["→"]],
       },
     ],
@@ -188,9 +202,9 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
         keys: [["Tab"], "or", ["enter"], "/", ESC],
       },
       {
-        action: "Accept a prompt prediction",
+        action: "Accept or dismiss a prompt prediction",
         subtitle: "When the composer is empty",
-        keys: [["Tab"]],
+        keys: [["Tab"], "/", ESC],
       },
       {
         action: "Answer with your own text",
@@ -221,8 +235,22 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     rows: [
       {
         action: "Move, open, or close in the quick switcher",
-        subtitle: "Tab moves between its buttons",
+        subtitle: "PageUp and PageDown jump long lists; Tab moves between buttons",
         keys: [["↑"], ["↓"], "/", ["enter"], "/", ESC],
+      },
+      {
+        action: "Peek a thread in the quick switcher",
+        keys: [["alt", "enter"]],
+      },
+      {
+        action: "Browse Git changes and commits",
+        subtitle: "Right or Enter opens; Left or Esc steps back",
+        keys: [["↑"], ["↓"], "/", ["→"], "/", ["←"]],
+      },
+      {
+        action: "Step, pan, or zoom in the image viewer",
+        subtitle: "Arrows pan when zoomed; + / − / 0 zooms",
+        keys: [["←"], ["→"], "/", ["+"], ["−"], ["0"]],
       },
       { action: "Cancel a two-step action", subtitle: "A second press closes", keys: [ESC] },
       {

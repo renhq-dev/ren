@@ -16,6 +16,11 @@ import {
 } from "../../lib/pending";
 import { isDiagnosticText } from "../../lib/errorText";
 import { createEnterPhase } from "../../lib/interaction/dialog";
+import {
+  focusablesInScope,
+  focusFirstAvailable,
+  isFocusLost,
+} from "../../lib/interaction/focusHandoff";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { Button } from "./Button";
 import { Callout, DiagnosticBlock } from "./Callout";
@@ -225,6 +230,7 @@ interface ErrorBannerProps {
 }
 
 export function ErrorBanner(props: ErrorBannerProps) {
+  let bannerEl: HTMLDivElement | undefined;
   const [hidden, setHidden] = createSignal(false);
   createRenderEffect(on([() => props.message, () => props.action], () => setHidden(false)));
   const shown = () => (hidden() ? null : props.message);
@@ -233,8 +239,37 @@ export function ErrorBanner(props: ErrorBannerProps) {
   const onAction = createMemo(() => props.onAction);
   const onDismissProp = createMemo(() => props.onDismiss);
   const dismiss = () => {
+    const el = bannerEl;
+    const owned = Boolean(el?.contains(document.activeElement));
+    let candidates: HTMLElement[] = [];
+    if (owned && el) {
+      const scope =
+        el.closest<HTMLElement>('[role="dialog"], form, main, aside') ??
+        el.parentElement ??
+        document.body;
+      const inScope = focusablesInScope(scope);
+      const outside = inScope.filter((node) => !el.contains(node));
+      const firstInside = inScope.findIndex((node) => el.contains(node));
+      const after =
+        firstInside >= 0 ? inScope.slice(firstInside).filter((n) => !el.contains(n)) : [];
+      const before =
+        firstInside > 0
+          ? inScope
+              .slice(0, firstInside)
+              .filter((n) => !el.contains(n))
+              .reverse()
+          : [];
+      candidates = [...after, ...before, ...outside];
+      if (scope.tabIndex >= 0 || scope.hasAttribute("tabindex")) candidates.push(scope);
+    }
     setHidden(true);
     onDismissProp()?.();
+    if (owned) {
+      queueMicrotask(() => {
+        if (!isFocusLost(el)) return;
+        focusFirstAvailable(candidates, { reveal: true });
+      });
+    }
   };
   const action = createMemo(() =>
     hasAction() ? (
@@ -248,6 +283,9 @@ export function ErrorBanner(props: ErrorBannerProps) {
     <Show when={shown()}>
       {(message) => (
         <Callout
+          ref={(el) => {
+            bannerEl = el;
+          }}
           variant="banner"
           tone="danger"
           role="alert"

@@ -584,6 +584,7 @@ export function ComposerInput(props: ComposerInputProps) {
             class={`${styles.input} ${styles.inputField} ${
               recording() ? styles.inputHidden : hasTokens() ? styles.inputLayered : ""
             }`}
+            data-composer-input=""
             name="message"
             rows={1}
             placeholder={activePrediction() ? "" : props.placeholder}

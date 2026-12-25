@@ -252,7 +252,12 @@ function InstructionsEditor(props: EditorProps) {
     }
   };
 
-  useTrailStep({ label: () => props.target.label, back: leaving.back, busy });
+  useTrailStep({
+    label: () => props.target.label,
+    back: leaving.back,
+    busy,
+    confirming: leaving.confirming,
+  });
 
   return (
     <>

@@ -82,7 +82,7 @@ interface LeftSidebarProps {
   threadActions: ThreadActionHandlers;
   onRegisterFlip: (run: (<T>(mutate: () => T) => T) | null) => void;
   onFindInThread: (byKeyboard?: boolean) => void;
-  onPeekThread: (threadId: string) => void;
+  onPeekThread: (threadId: string, byKeyboard?: boolean) => void;
   onOpenQuickSwitcher: () => void;
   onOpenSettings: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
   onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
@@ -138,6 +138,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
         layout.leftSidebarGliding() ? (layout.leftSidebarOpen() ? "in" : "out") : undefined
       }
       data-motion={layout.isMobile() ? layout.mobileLeftSidebarMotion?.() : undefined}
+      aria-label="Threads"
       aria-hidden={layout.leftSidebarPresent() ? "false" : "true"}
       onClick={(e) => props.onClick(e)}
     >

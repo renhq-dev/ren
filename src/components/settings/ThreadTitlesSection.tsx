@@ -297,6 +297,7 @@ export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
     label: () => "Thread titles",
     back: leaving.back,
     busy: saving,
+    confirming: leaving.confirming,
   });
 
   return (

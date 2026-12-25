@@ -8,6 +8,7 @@ export type AppOverlayStore = ReturnType<typeof createAppOverlayStore>;
 export function createAppOverlayStore() {
   const [lightboxGallery, setLightboxGallery] = createSignal<LightboxGallery | null>(null);
   const [filePreview, setFilePreview] = createSignal<FilePreviewTarget | null>(null);
+  const [filePreviewByKeyboard, setFilePreviewByKeyboard] = createSignal(false);
   let filePreviewReturnFocusEl: HTMLElement | null = null;
   const [visualDialog, setVisualDialog] = createSignal<VisualDialogTarget | null>(null);
   const [whatsNewOpen, setWhatsNewOpen] = createSignal(false);
@@ -22,8 +23,14 @@ export function createAppOverlayStore() {
       setLightboxGallery((current) => (current ? { ...current, index } : null)),
     closeLightbox: () => setLightboxGallery(null),
     filePreview,
-    openFilePreview: (target: FilePreviewTarget, returnFocusEl: HTMLElement | null = null) => {
+    filePreviewByKeyboard,
+    openFilePreview: (
+      target: FilePreviewTarget,
+      returnFocusEl: HTMLElement | null = null,
+      byKeyboard = false,
+    ) => {
       filePreviewReturnFocusEl = returnFocusEl;
+      setFilePreviewByKeyboard(byKeyboard);
       setFilePreview(target);
     },
     filePreviewReturnFocus: () => filePreviewReturnFocusEl,

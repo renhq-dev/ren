@@ -119,4 +119,15 @@ describe("ContextMeter", () => {
     meter.setUsage(undefined);
     expect([meter.open(), meter.trigger()]).toEqual([false, null]);
   });
+
+  it("sets motion=none when opened by keyboard and keeps pointer motion on mouse click", () => {
+    const meter = mount(45);
+    meter.trigger()!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(meter.dialog()!.getAttribute("data-motion")).toBeNull();
+    meter.trigger()!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(meter.open()).toBe(false);
+
+    meter.trigger()!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(meter.dialog()!.getAttribute("data-motion")).toBe("none");
+  });
 });

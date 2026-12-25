@@ -18,6 +18,7 @@ import {
 } from "../../lib/threads/activeWork";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { createElapsedClock, ElapsedTimer } from "./ElapsedTimer";
@@ -31,8 +32,12 @@ const WaitingMenu = lazy(loadWaitingMenu);
 export interface WaitingActions {
   activity: ThreadActivityStore;
   threadId: string | null;
-  peek: (threadId: string) => void;
-  openSubagent: (subagentId: string, returnFocusEl: HTMLElement | undefined) => void;
+  peek: (threadId: string, byKeyboard?: boolean) => void;
+  openSubagent: (
+    subagentId: string,
+    returnFocusEl: HTMLElement | undefined,
+    byKeyboard?: boolean,
+  ) => void;
 }
 
 interface StatusRowProps {
@@ -139,6 +144,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
   const [arriving, setArriving] = createSignal(untrack(() => props.arrival ?? null));
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [menuUsed, setMenuUsed] = createSignal(false);
+  const [menuByKeyboard, setMenuByKeyboard] = createSignal(false);
   const trigger = createPressToggle(menuOpen);
   const settle = (e: AnimationEvent) => {
     if (e.target === e.currentTarget) setArriving(null);
@@ -194,9 +200,15 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
       setMenuOpen(false);
       return;
     }
-    if (current.kind === "thread") run.peek(current.threadId);
-    else if (current.kind === "harness") run.openSubagent(current.subagentId, triggerEl);
-    else {
+    const byKeyboard = !e || isKeyboardActivation(e);
+    if (current.kind === "thread") {
+      if (byKeyboard) run.peek(current.threadId, true);
+      else run.peek(current.threadId);
+    } else if (current.kind === "harness") {
+      if (byKeyboard) run.openSubagent(current.subagentId, triggerEl, true);
+      else run.openSubagent(current.subagentId, triggerEl);
+    } else {
+      setMenuByKeyboard(byKeyboard);
       setMenuUsed(true);
       setMenuOpen(true);
     }
@@ -247,11 +259,16 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
             <Suspense>
               <WaitingMenu
                 open={menuOpen()}
+                byKeyboard={menuByKeyboard()}
                 anchor={() => triggerEl}
                 targets={menuTargets()}
                 activity={actions()!.activity}
                 threadId={actions()!.threadId}
-                onOpenSubagent={(id, el) => actions()?.openSubagent(id, el)}
+                onOpenSubagent={(id, el) =>
+                  menuByKeyboard()
+                    ? actions()?.openSubagent(id, el, true)
+                    : actions()?.openSubagent(id, el)
+                }
                 onClose={() => setMenuOpen(false)}
               />
             </Suspense>

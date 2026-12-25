@@ -406,4 +406,18 @@ describe("createAppShortcuts", () => {
     expect(ctx.confirmArchiveRunningThread).toHaveBeenCalledWith(initializing);
     ctx.dispose();
   });
+
+  it("prefers [data-composer-input] over other textareas in main for Cmd+/", () => {
+    const promptTextarea = { focus: vi.fn() };
+    const composerTextarea = { focus: vi.fn() };
+    const doc = { body: {}, activeElement: {} };
+    vi.stubGlobal("document", doc);
+    const ctx = setup();
+    ctx.main.querySelector = (selector: string) =>
+      (selector.includes("data-composer-input") ? composerTextarea : promptTextarea) as never;
+    press(CMD_SLASH);
+    expect(composerTextarea.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(promptTextarea.focus).not.toHaveBeenCalled();
+    ctx.dispose();
+  });
 });

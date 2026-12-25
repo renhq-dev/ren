@@ -36,6 +36,7 @@ const button = (name: string) =>
 
 describe("RewindDialog", () => {
   it("shows a blocked reason in the footer and keeps the Rewind name while it runs", async () => {
+    vi.useFakeTimers();
     let finish = () => {};
     const onRewind = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
     const onClose = vi.fn();
@@ -51,9 +52,9 @@ describe("RewindDialog", () => {
       ),
       host,
     );
-    await vi.waitFor(() => expect(button("Rewind")).toBeTruthy());
+    vi.advanceTimersToNextFrame();
+    expect(button("Rewind")).toBeTruthy();
 
-    vi.useFakeTimers();
     button("Rewind")!.click();
     expect(onRewind).toHaveBeenCalledWith(target, "conversation");
     const rewind = button("Rewind")!;
@@ -115,5 +116,6 @@ describe("RewindDialog", () => {
     expect(
       Boolean(region.compareDocumentPosition(button("Rewind")!) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(button("Cancel")));
   });
 });

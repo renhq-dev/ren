@@ -48,6 +48,7 @@ const WAITING_POPUP_FOCUS = [MENU_ITEMS, "a[href]", "button:not(:disabled)", '[t
 
 interface WaitingMenuProps {
   open: boolean;
+  byKeyboard?: boolean;
   anchor: () => HTMLElement | undefined;
   targets: WaitingTargets;
   activity: ThreadActivityStore;
@@ -151,6 +152,8 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       anchor={props.anchor}
       place={placeStatusMenu}
       portal
+      byKeyboard={props.byKeyboard}
+      motion={props.byKeyboard ? "none" : undefined}
       initialFocus={WAITING_POPUP_FOCUS}
       onClose={() => close()()}
       class={styles.menu}

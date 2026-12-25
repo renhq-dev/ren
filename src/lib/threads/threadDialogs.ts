@@ -43,6 +43,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
   const [selectedSubagentId, setSelectedSubagentId] = createSignal<string | null>(null);
   const [subagentOwnerThreadId, setSubagentOwnerThreadId] = createSignal<string | null>(null);
   const [subagentRestoreFocus, setSubagentRestoreFocus] = createSignal(true);
+  const [subagentOpenedByKeyboard, setSubagentOpenedByKeyboard] = createSignal(false);
   const [pendingSignIn, setPendingSignIn] = createSignal<TerminalSignInSession | null>(null);
   const [terminalOpenedByKeyboard, setTerminalOpenedByKeyboard] = createSignal(false);
   const terminalMotion = createMemo<"none" | undefined>(() =>
@@ -54,10 +55,15 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
   let subagentReturnFocusEl: HTMLElement | null = null;
   let terminalReturnFocusEl: HTMLElement | null = null;
 
-  const openSubagent = (subagentId: string, returnFocusEl?: HTMLElement | null) => {
+  const openSubagent = (
+    subagentId: string,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard = false,
+  ) => {
     subagentClose.cancel();
     subagentReturnFocusEl = returnFocusEl ?? focusedElement();
     batch(() => {
+      setSubagentOpenedByKeyboard(byKeyboard);
       setSubagentRestoreFocus(true);
       setSubagentOwnerThreadId(options.readyThreadId() ?? null);
       setSelectedSubagentId(subagentId);
@@ -246,6 +252,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     subagentParentThreadId,
     subagentClient,
     subagentRestoreFocus,
+    subagentOpenedByKeyboard,
     openSubagent,
     closeSubagent,
     subagentReturnFocus: () => subagentReturnFocusEl,

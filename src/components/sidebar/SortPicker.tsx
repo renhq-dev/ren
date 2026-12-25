@@ -15,6 +15,7 @@ export function sortModeLabel(mode: SidebarSortMode): string {
 
 export interface SortPickerProps {
   value: SidebarSortMode;
+  byKeyboard?: boolean;
   onSelect: (mode: SidebarSortMode) => void;
 }
 
@@ -22,6 +23,7 @@ export function SortPicker(props: SortPickerProps) {
   let listEl: HTMLDivElement | undefined;
 
   onMount(() => {
+    if (!props.byKeyboard) return;
     const raf = requestAnimationFrame(() =>
       listEl?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }),
     );

@@ -1,6 +1,7 @@
 import { Show, splitProps, type JSX } from "solid-js";
 import Search from "lucide-solid/icons/search";
 import CircleX from "lucide-solid/icons/circle-x";
+import { BaseButton } from "./BaseButton";
 import { DelayedSpinner } from "./States";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "./SearchField.module.css";
@@ -68,12 +69,13 @@ export function SearchField(props: SearchFieldProps) {
         <DelayedSpinner size={14} label={local.busyLabel} shown={local.busyShown} />
       </Show>
       <Show when={local.clear !== "none" && local.query}>
-        <button
+        <BaseButton
           ref={(el) => local.clearRef?.(el)}
-          type="button"
           class={`${styles.clear} ${asText() ? styles.clearText : styles.clearIcon}`}
+          disabled={Boolean(rest.disabled)}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
+            if (rest.disabled) return;
             local.onQuery("");
             inputEl?.focus({ preventScroll: true });
           }}
@@ -86,7 +88,7 @@ export function SearchField(props: SearchFieldProps) {
           >
             Clear
           </Show>
-        </button>
+        </BaseButton>
       </Show>
       {local.children}
     </>

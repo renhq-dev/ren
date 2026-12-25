@@ -100,7 +100,7 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
 
   const linkHandler: ThreadLinkHandler = {
     resolve,
-    follow: (ref, intent, sourceHostId) => {
+    follow: (ref, intent, sourceHostId, byKeyboard) => {
       const route = routeThreadLink({
         ref: resolve(ref, sourceHostId),
         intent,
@@ -110,8 +110,10 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
         peeking: peek.threadId() !== null,
       });
       if (route.kind === "open") openThread(route.threadId);
-      else if (route.kind === "peek") peek.peek(route.threadId);
-      else if (route.kind === "close") peek.close();
+      else if (route.kind === "peek") {
+        if (byKeyboard) peek.peek(route.threadId, true);
+        else peek.peek(route.threadId);
+      } else if (route.kind === "close") peek.close();
     },
     describe: (ref, sourceHostId) => {
       const id = resolve(ref, sourceHostId);

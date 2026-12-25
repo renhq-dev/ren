@@ -510,8 +510,10 @@ function RemoteAccessBody(props: { store: RemoteAccessStore }) {
       return;
     const target = viewEl.querySelector<HTMLElement>(`[data-access-row="${row}"]`) ?? viewEl;
     (
-      target.querySelector<HTMLElement>("[data-access-action]:not(:disabled)") ??
-      target.querySelector<HTMLElement>("button:not(:disabled)") ??
+      target.querySelector<HTMLElement>(
+        '[data-access-action]:not(:disabled):not([aria-disabled="true"])',
+      ) ??
+      target.querySelector<HTMLElement>('button:not(:disabled):not([aria-disabled="true"])') ??
       target
     ).focus({
       preventScroll: true,

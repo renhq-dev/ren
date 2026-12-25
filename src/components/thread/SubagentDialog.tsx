@@ -34,6 +34,7 @@ export interface SubagentDialogProps {
   catalog?: readonly HarnessCatalogEntry[];
   alternateAccounts?: readonly RegisteredAlternateAccount[];
   isMobile: boolean;
+  byKeyboard?: boolean;
   getReturnFocusEl: () => HTMLElement | null;
   restoreFocus?: boolean;
   onTimeline: HarnessSubagentStore["onTimeline"];
@@ -53,6 +54,7 @@ export function SubagentDialog(props: SubagentDialogProps) {
       kind="transcript"
       when={props.subagent}
       sheet={props.isMobile}
+      byKeyboard={props.byKeyboard}
       data-host-id={hostIdFromKey(props.parentThreadId) ?? ""}
       aria-label={props.subagent ? `Subagent: ${props.subagent.title}` : "Subagent"}
       returnFocus={props.getReturnFocusEl}

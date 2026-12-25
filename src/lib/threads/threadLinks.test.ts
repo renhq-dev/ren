@@ -110,7 +110,19 @@ describe("bindThreadLinks", () => {
       removeEventListener: (type: string) => listeners.delete(type),
       fire: (
         type: string,
-        init: { target: unknown; button?: number; metaKey?: boolean; defaultPrevented?: boolean },
+        init: {
+          target: unknown;
+          button?: number;
+          metaKey?: boolean;
+          ctrlKey?: boolean;
+          altKey?: boolean;
+          shiftKey?: boolean;
+          key?: string;
+          keyCode?: number;
+          repeat?: boolean;
+          isComposing?: boolean;
+          defaultPrevented?: boolean;
+        },
       ) => {
         const event = {
           type,
@@ -148,11 +160,27 @@ describe("bindThreadLinks", () => {
     target.fire("click", { target: inside, defaultPrevented: true });
     expect(target.fire("mousedown", { target: inside, button: 1 }).defaultPrevented).toBe(true);
     expect(target.fire("mousedown", { target: inside, button: 0 }).defaultPrevented).toBe(false);
+    vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Mac OS X" });
+    expect(
+      target.fire("keydown", {
+        target: inside,
+        key: "Enter",
+        metaKey: true,
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: false,
+        repeat: false,
+        isComposing: false,
+        keyCode: 13,
+      }).defaultPrevented,
+    ).toBe(true);
     expect(follow.mock.calls).toEqual([
       ["abc", "peek"],
       ["abc", "open"],
       ["abc", "open"],
+      ["abc", "open", undefined, true],
     ]);
+    vi.unstubAllGlobals();
     unbind();
     release();
     expect(target.size()).toBe(0);

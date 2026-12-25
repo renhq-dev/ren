@@ -108,7 +108,6 @@ function mountAbout(
 
 describe("AboutView", () => {
   it("renders version tooltip, Check for updates action, and Paseo attribution", async () => {
-    const open = vi.spyOn(window, "open").mockReturnValue(null);
     const { button, status } = mountAbout();
     const version = host.querySelector<HTMLElement>("[data-tooltip]")!;
     expect(version.textContent).toBe(`ren server v${CURRENT.appVersion}`);
@@ -118,12 +117,13 @@ describe("AboutView", () => {
     expect(host.textContent).toContain(
       "ren server is based on Paseo, © Paseo contributors, Apache License 2.0",
     );
-    button("View source").click();
-    expect(open).toHaveBeenCalledWith(
-      "https://github.com/getpaseo/paseo",
-      "_blank",
-      "noopener,noreferrer",
+    const sourceLink = host.querySelector<HTMLAnchorElement>(
+      'a[href="https://github.com/getpaseo/paseo"]',
     );
+    expect(sourceLink).not.toBeNull();
+    expect(sourceLink!.textContent).toContain("View source");
+    expect(sourceLink!.target).toBe("_blank");
+    expect(sourceLink!.rel).toBe("noopener noreferrer");
 
     const skewed = { ...CURRENT, appVersion: "0.2.0" };
     mountAbout({ current: skewed, shell: { ...IOS, appVersion: "0.1.0" } });

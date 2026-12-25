@@ -7,6 +7,7 @@ const press = (
   html: string,
   selector: string,
   handler: "onMainClick" | "onDialogClick" = "onMainClick",
+  detail = 1,
 ) => {
   document.body.innerHTML = html;
   const openFilePreview = vi.fn();
@@ -17,7 +18,7 @@ const press = (
     clicks[handler](e as MouseEvent);
     e.preventDefault();
   });
-  target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
   return { openFilePreview, openLightbox };
 };
 

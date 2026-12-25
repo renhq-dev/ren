@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { FIRST_MENU_ITEM, focusFirstMenuItem, type MenuFocusEnv } from "./menuKeys";
+import {
+  FIRST_MENU_ITEM,
+  focusFirstMenuItem,
+  SELECTED_OPTION_FIRST,
+  type MenuFocusEnv,
+} from "./menuKeys";
 
 describe("focusFirstMenuItem", () => {
   const setup = () => {
@@ -103,5 +108,12 @@ describe("focusFirstMenuItem", () => {
     focusFirstMenuItem(() => panel, [opener, input], env);
     flush();
     expect(item.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("excludes aria-disabled controls from FIRST_MENU_ITEM and SELECTED_OPTION_FIRST", () => {
+    expect(FIRST_MENU_ITEM).toContain(':not([aria-disabled="true"])');
+    expect(SELECTED_OPTION_FIRST.every((s) => s.includes(':not([aria-disabled="true"])'))).toBe(
+      true,
+    );
   });
 });

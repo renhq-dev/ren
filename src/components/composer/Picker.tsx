@@ -1,4 +1,5 @@
-import { createContext, Show, splitProps, useContext, type JSX } from "solid-js";
+import { createContext, createSignal, Show, splitProps, useContext, type JSX } from "solid-js";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
 import { placePicker, type Place } from "../../lib/interaction/placement";
@@ -64,6 +65,7 @@ export function ComposerPopover(props: ComposerPopoverProps) {
     "children",
   ]);
   const returnFocus = useContext(ComposerPopoverContext);
+  const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   let triggerEl: HTMLButtonElement | undefined;
 
   return (
@@ -79,7 +81,10 @@ export function ComposerPopover(props: ComposerPopoverProps) {
         onMouseDown={(e) => {
           if (local.open) e.preventDefault();
         }}
-        onClick={() => local.onOpenChange(!local.open)}
+        onClick={(e) => {
+          if (!local.open) setOpenedByKeyboard(isKeyboardActivation(e));
+          local.onOpenChange(!local.open);
+        }}
         aria-expanded={local.open}
         aria-haspopup={local.haspopup ?? "dialog"}
         data-picker-trigger={local.triggerName}
@@ -92,6 +97,8 @@ export function ComposerPopover(props: ComposerPopoverProps) {
         anchor={() => triggerEl}
         returnFocus={returnFocus ? () => returnFocus() ?? triggerEl : undefined}
         place={local.place ?? placePicker}
+        byKeyboard={openedByKeyboard()}
+        motion={openedByKeyboard() ? "none" : undefined}
         instantOpen={local.instantOpen}
         onClose={() => local.onOpenChange(false)}
         initialFocus={local.initialFocus}

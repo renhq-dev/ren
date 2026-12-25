@@ -14,7 +14,7 @@ const WIDTH_CLASS: Record<ReadingKind, string> = {
 
 interface ReadingDialogProps<T> extends Omit<
   DialogProps<T>,
-  "surface" | "tone" | "class" | "grabber" | "motion" | "expandForKeyboard"
+  "surface" | "tone" | "class" | "grabber" | "expandForKeyboard"
 > {
   kind: ReadingKind;
 }
@@ -24,6 +24,7 @@ export function ReadingDialog<T>(props: ReadingDialogProps<T>) {
   return (
     <Dialog
       {...dialog}
+      motion={dialog.motion ?? (dialog.byKeyboard ? "none" : undefined)}
       tone="canvas"
       class={`${styles.panel} ${WIDTH_CLASS[local.kind]} ${props.sheet ? styles.sheet : ""}`}
     />

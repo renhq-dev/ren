@@ -13,6 +13,42 @@
   overflow: hidden;
 }
 
+.skipLink {
+  composes: srOnly from "./styles/layout.module.css";
+  top: calc(var(--stage-top) + var(--space-1));
+  left: calc(max(var(--space-2), var(--chrome-lead)) + var(--safe-corner-left));
+  z-index: var(--z-tooltip);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: var(--shadow-floating);
+}
+
+.skipLink:focus-visible {
+  position: fixed;
+  width: auto;
+  height: 32px;
+  overflow: visible;
+  clip-path: none;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .skipLink:focus-visible {
+    height: var(--bar-button);
+    border-radius: var(--radius-full);
+  }
+}
+
 @media (max-width: 767px) {
   .shell {
     --stage-bar-top: max(var(--space-2), calc(var(--safe-top) - 6px));
@@ -427,6 +463,19 @@
   opacity: 1;
   background: var(--accent);
   transition: background 80ms ease 0ms;
+}
+
+@media (forced-colors: active) {
+  .resizer:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .resizer:focus-visible::after,
+  .resizer.resizerDragging::after {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }
 
 .mainWrap {

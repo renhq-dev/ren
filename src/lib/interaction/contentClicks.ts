@@ -7,10 +7,11 @@ import {
   type LightboxGallery,
 } from "../media/lightboxGallery";
 import { isImageFilePath, openExternalUrl, opensLinksOutside } from "../links";
+import { isKeyboardActivation } from "./keyGuards";
 
 interface ContentClicksOptions {
   stageHostId: () => string | null;
-  openFilePreview: (target: FilePreviewTarget) => void;
+  openFilePreview: (target: FilePreviewTarget, byKeyboard?: boolean) => void;
   openLightbox: (gallery: LightboxGallery) => void;
 }
 
@@ -43,11 +44,13 @@ export function createContentClicks(options: ContentClicksOptions) {
       options.openLightbox(imageFileGallery(file));
       return true;
     }
-    options.openFilePreview({
+    const targetFile: FilePreviewTarget = {
       ...file,
       line: Number(chip.dataset.fileLine) || null,
       endLine: Number(chip.dataset.fileLineEnd) || null,
-    });
+    };
+    if (isKeyboardActivation(e)) options.openFilePreview(targetFile, true);
+    else options.openFilePreview(targetFile);
     return true;
   };
 

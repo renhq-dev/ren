@@ -111,10 +111,17 @@ describe("ThreadActions Move to", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it("shows the archive shortcut hint on ready threads and hides it when armed or creating", () => {
-    mount([], { status: "running" });
+  it("shows platform-accurate shortcut hints on ready threads and hides archive hint when armed or creating", () => {
     const archive = () => root.querySelector<HTMLButtonElement>('[data-arm="archive"]')!;
     const caps = () => [...archive().querySelectorAll("kbd")].map((el) => el.textContent);
+
+    vi.stubGlobal("navigator", { platform: "Linux x86_64", userAgent: "Linux" });
+    mount([], { status: "running" });
+    expect(caps()).toEqual(["Ctrl", "Shift", "E"]);
+    dispose();
+
+    vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Mac OS X" });
+    mount([], { status: "running" });
     expect(caps()).toEqual(["⇧", "⌘", "E"]);
     archive().click();
     expect(archive().textContent).toContain("Confirm archive (running)");
@@ -123,6 +130,7 @@ describe("ThreadActions Move to", () => {
     dispose();
     mount([], { isCreating: true });
     expect(caps()).toEqual([]);
+    vi.unstubAllGlobals();
   });
 
   it("re-registers power menu and clears each thread's own shown error across batched switches", () => {

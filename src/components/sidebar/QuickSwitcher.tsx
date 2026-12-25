@@ -18,6 +18,7 @@ import CalendarClock from "lucide-solid/icons/calendar-clock";
 import Folder from "lucide-solid/icons/folder";
 import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
 import Keyboard from "lucide-solid/icons/keyboard";
+import MessageSquare from "lucide-solid/icons/message-square";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import PanelRight from "lucide-solid/icons/panel-right";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
@@ -41,6 +42,7 @@ import { preloadSoon } from "../../lib/idle";
 import { Keyed } from "../../lib/keyed";
 import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
 import {
+  claimsQuickSwitcherFocus,
   defersQuickSwitcherClose,
   searchQuickSwitcher,
   splitShortcutKeys,
@@ -101,7 +103,7 @@ export interface SwitcherHistoryNav {
   activeOptionId: () => string | undefined;
   listId: () => string | undefined;
   hasOptions: () => boolean;
-  move: (delta: 1 | -1) => void;
+  move: (delta: number, wrap?: boolean) => void;
   activate: () => boolean;
 }
 
@@ -126,11 +128,18 @@ interface QuickSwitcherProps {
   history: SwitcherHistoryActions;
   onClose: (promoted?: boolean) => void;
   onSelect: (item: QuickSwitcherItem, byKeyboard?: boolean) => void;
+  onPeekThread?: (threadId: string, byKeyboard?: boolean) => void;
 }
+
+const PAGE_STEP = 8;
 
 const ACTION_ICONS: Record<QuickSwitcherAction, typeof Search> = {
   newThread: SquarePen,
   nextAttention: BellDot,
+  focusThreads: PanelLeft,
+  focusTimeline: MessageSquare,
+  focusComposer: SquarePen,
+  focusDetails: PanelRight,
   toggleLeftSidebar: PanelLeft,
   toggleRightSidebar: PanelRight,
   openGitChanges: GitCompareArrows,
@@ -221,15 +230,23 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     if (props.open && activeItem()?.key !== (activeKey() ?? undefined)) resetActive();
   });
 
-  const moveActive = (delta: 1 | -1) => {
+  const moveActive = (delta: number, wrap = true) => {
     const list = results();
+    if (list.length === 0) return;
     const current = activeItem();
-    const next = moveListIndex(
-      allEnabled(list.length),
-      current ? list.indexOf(current) : -1,
-      delta > 0 ? "next" : "previous",
-      true,
-    );
+    const currentIndex = current ? list.indexOf(current) : -1;
+    let next: number;
+    if (Math.abs(delta) === 1 && wrap) {
+      next = moveListIndex(
+        allEnabled(list.length),
+        currentIndex,
+        delta > 0 ? "next" : "previous",
+        true,
+      );
+    } else {
+      const base = currentIndex === -1 ? (delta > 0 ? 0 : list.length - 1) : currentIndex + delta;
+      next = Math.max(0, Math.min(list.length - 1, base));
+    }
     if (next < 0) return;
     setActiveKey(list[next].key);
     if (next === 0) resetScrollTop();
@@ -258,8 +275,28 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       deferredClose.handoff(() => props.onSelect(item, byKeyboard), closePromoted);
       return;
     }
+    if (claimsQuickSwitcherFocus(item)) {
+      batch(() => {
+        setRestoreFocus(false);
+        props.onClose();
+      });
+      props.onSelect(item, byKeyboard);
+      return;
+    }
     props.onClose();
     props.onSelect(item, byKeyboard);
+  };
+
+  const peekActiveThread = () => {
+    if (isActionLocked() || tab() !== "active" || !props.onPeekThread) return false;
+    const item = activeItem();
+    if (!item || item.kind !== "thread" || item.threadId === props.currentThreadId) return false;
+    batch(() => {
+      setRestoreFocus(false);
+      props.onClose();
+    });
+    props.onPeekThread(item.threadId, true);
+    return true;
   };
 
   const activate = () => {
@@ -344,6 +381,35 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       const delta = e.key === "ArrowDown" || lower === "n" ? 1 : -1;
       if (tab() === "active") moveActive(delta);
       else historyNav()?.move(delta);
+    } else if (plain && (e.key === "PageDown" || e.key === "PageUp")) {
+      const hasOptions =
+        tab() === "active" ? results().length > 0 : Boolean(historyNav()?.hasOptions());
+      if (!hasOptions) return;
+      e.preventDefault();
+      if (isActionLocked()) return;
+      if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
+      const delta = e.key === "PageDown" ? PAGE_STEP : -PAGE_STEP;
+      if (tab() === "active") moveActive(delta, false);
+      else historyNav()?.move(delta, false);
+    } else if (
+      e.altKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.shiftKey &&
+      e.key === "Enter" &&
+      !(e.target instanceof HTMLButtonElement) &&
+      tab() === "active"
+    ) {
+      const item = activeItem();
+      if (
+        !item ||
+        item.kind !== "thread" ||
+        item.threadId === props.currentThreadId ||
+        !props.onPeekThread
+      )
+        return;
+      e.preventDefault();
+      if (!isActionLocked()) activateOnEnter(e, peekActiveThread);
     } else if (plain && e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       if (!isActionLocked()) activateOnEnter(e, activate);

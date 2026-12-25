@@ -255,6 +255,10 @@ function VisualDialogContent(props: VisualDialogContentProps) {
 
 export function VisualDialog(props: VisualDialogProps) {
   const [panelEl, setPanelEl] = createSignal<HTMLDivElement>();
+  const openedByKeyboard = createMemo<boolean>(
+    (prev) => (props.target ? Boolean(props.target.byKeyboard) : prev),
+    false,
+  );
   let headerEl: HTMLDivElement | undefined;
 
   return (
@@ -262,6 +266,7 @@ export function VisualDialog(props: VisualDialogProps) {
       kind="visual"
       when={props.target}
       sheet={props.isMobile}
+      byKeyboard={openedByKeyboard()}
       aria-label={props.target?.title || "Visual"}
       ref={setPanelEl}
       returnFocus={() => props.target?.returnFocus?.()}

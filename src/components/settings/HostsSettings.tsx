@@ -120,6 +120,7 @@ function AddHostForm(props: {
   useTrailStep({
     label: () => "Add host",
     busy: submitting,
+    confirming: leaving.confirming,
     back: leaving.back,
   });
 
@@ -314,6 +315,7 @@ function EditHostView(props: {
   useTrailStep({
     label: () => hostDisplayLabel(props.host),
     busy,
+    confirming: leaving.confirming,
     back: leaving.back,
   });
 

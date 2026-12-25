@@ -101,6 +101,7 @@ export function createThreadPeek() {
   const [panel, setPanel] = createSignal<HTMLElement>();
   const [promoting, setPromoting] = createSignal(false);
   const [exitVariant, setExitVariant] = createSignal<DialogExitVariant>("dismiss");
+  const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const threadId = createMemo(() => stack().at(-1) ?? null);
   const previousThreadId = createMemo(() => stack().at(-2) ?? null);
   const depth = () => stack().length;
@@ -118,10 +119,11 @@ export function createThreadPeek() {
 
   onCleanup(cancelPromote);
 
-  const peek = (id: string) => {
+  const peek = (id: string, byKeyboard = false) => {
     batch(() => {
       cancelPromote();
       setExitVariant("dismiss");
+      if (stack().length === 0) setOpenedByKeyboard(byKeyboard);
       setStack((prev) => (prev.length > 0 ? pushPeek(prev, id) : [id]));
     });
   };
@@ -187,6 +189,7 @@ export function createThreadPeek() {
     depth,
     promoting,
     exitVariant,
+    openedByKeyboard,
     restoreFocus,
     peek,
     back,

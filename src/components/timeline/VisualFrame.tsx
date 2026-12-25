@@ -5,6 +5,7 @@ import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createVisualFrameState, VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
 import { visualDocs } from "../../lib/visuals/visualStore";
 import { bindVisualInspect, openVisualDialog } from "../../lib/visuals/visualInteract";
+import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import {
   shadowSelectionActive,
   visualPathOpens,
@@ -27,7 +28,7 @@ interface StaticVisualProps {
   visual: SanitizedVisual;
   arrive?: boolean;
   onSettle?: (e: AnimationEvent) => void;
-  onOpen: (trigger: HTMLElement) => void;
+  onOpen: (trigger: HTMLElement, byKeyboard: boolean) => void;
   frameRef: (el: HTMLElement) => void;
 }
 
@@ -47,7 +48,7 @@ function StaticVisual(props: StaticVisualProps) {
           opensFrom: (path) =>
             !openBtnEl?.contains(path[0] as Node | null) && visualPathOpens(path, el),
           hasSelection: () => shadowSelectionActive(hostEl),
-          onOpen: () => props.onOpen(openBtnEl ?? el),
+          onOpen: () => props.onOpen(openBtnEl ?? el, false),
         });
         onCleanup(unbind);
       }}
@@ -75,7 +76,7 @@ function StaticVisual(props: StaticVisualProps) {
         class={styles.openVisual}
         aria-label={openLabel()}
         data-tooltip="Open visual"
-        onClick={() => props.onOpen(openBtnEl ?? cardEl!)}
+        onClick={(e) => props.onOpen(openBtnEl ?? cardEl!, isKeyboardActivation(e))}
       >
         <Maximize2 size={14} strokeWidth={1.85} />
       </Button>
@@ -101,13 +102,14 @@ export function VisualFrame(props: VisualFrameProps) {
 
   const titleLabel = () => props.title || "Visual";
 
-  const openModal = (trigger: HTMLElement) => {
+  const openModal = (trigger: HTMLElement, byKeyboard = false) => {
     openVisualDialog({
       title: props.title,
       path: props.path,
       hostId: props.hostId ?? null,
       readFile: props.readFile ?? null,
       returnFocus: () => trigger,
+      byKeyboard,
     });
   };
 
@@ -138,7 +140,7 @@ export function VisualFrame(props: VisualFrameProps) {
           onAnimationEnd={settle}
           onAnimationCancel={settle}
           aria-label={`Open ${titleLabel()}`}
-          onClick={(e) => openModal(e.currentTarget)}
+          onClick={(e) => openModal(e.currentTarget, isKeyboardActivation(e))}
         >
           <span class={styles.badge} aria-hidden="true">
             <Play size={14} strokeWidth={1.85} />

@@ -882,16 +882,33 @@ export function createShellLayout(options: ShellLayoutOptions) {
     }
   };
 
-  const revealFolder = (folderId: string) => {
-    if (isMobile() && !mobileLeftSidebarOpen()) toggleLeftSidebar();
-    else if (!isMobile()) commitPanes({ left: true });
+  const openRightSidebar = (intent?: GlideIntent) => {
+    if (rightSidebarDockable()) {
+      commitRightSidebarOpen(true, intent);
+    } else if (hasRightSidebarContent() && !isModalOpen()) {
+      const byKeyboard = !isPointerGlideIntent(intent);
+      setBarPopoverOpen("rightSidebar", true, byKeyboard ? "none" : undefined, byKeyboard, null);
+    }
+  };
+
+  const revealFolder = (folderId: string, options?: { focus?: boolean }) => {
+    if (isMobile() && !mobileLeftSidebarOpen())
+      toggleLeftSidebar(options?.focus ? "shortcut" : undefined);
+    else if (!isMobile()) commitPanes({ left: true }, options?.focus ? "shortcut" : undefined);
     requestAnimationFrame(() => {
-      const folderEl = asideEl?.querySelector(`[data-folder-id="${CSS.escape(folderId)}"]`);
+      const folderEl = asideEl?.querySelector<HTMLElement>(
+        `[data-folder-id="${CSS.escape(folderId)}"]`,
+      );
       const top = folderEl?.getBoundingClientRect().top;
       const bounds = paneScrollEl?.getBoundingClientRect();
-      if (top === undefined || !bounds) return;
-      if (top < bounds.top || top > bounds.bottom - 72) {
+      if (top !== undefined && bounds && (top < bounds.top || top > bounds.bottom - 72)) {
         paneScrollEl!.scrollTop += top - bounds.top - 24;
+      }
+      if (options?.focus) {
+        const btn = folderEl?.querySelector<HTMLElement>(
+          "[data-disclosure] > button:first-of-type",
+        );
+        btn?.focus({ preventScroll: true });
       }
     });
   };
@@ -935,9 +952,12 @@ export function createShellLayout(options: ShellLayoutOptions) {
     openLeftSidebar,
     toggleLeftSidebar,
     setBarPopoverOpen,
+    openRightSidebar,
     toggleRightSidebar,
     revealFolder,
     main: () => mainEl,
+    aside: () => asideEl,
+    rightAside: () => rightAsideEl,
     refs: {
       shell: (el: HTMLDivElement) => {
         shellEl = el;

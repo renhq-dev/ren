@@ -33,6 +33,7 @@ const FilePreviewView = lazy(() => import("./FilePreviewView"));
 interface FilePreviewDialogProps {
   target: FilePreviewTarget | null;
   isMobile: boolean;
+  byKeyboard?: boolean;
   readFile: RenDaemonClient["readFile"] | null;
   listDirectory: RenDaemonClient["listDirectory"] | null;
   connected: boolean;
@@ -276,6 +277,7 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
       kind="file"
       when={props.target && navigation()}
       sheet={props.isMobile}
+      byKeyboard={props.byKeyboard}
       ref={(el) => {
         setPanel(el);
         onCleanup(() => setPanel(undefined));

@@ -90,7 +90,7 @@ export function HarnessFields(props: HarnessFieldsProps) {
           />
         </Show>
         <Show when={props.error}>
-          <span id={errorId()} class={form.fieldError}>
+          <span id={errorId()} class={form.fieldError} role="alert">
             {props.error}
           </span>
         </Show>

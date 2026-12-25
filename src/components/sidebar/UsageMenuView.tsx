@@ -2,6 +2,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   onCleanup,
   onMount,
   Show,
@@ -910,6 +911,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   );
 
   const renderUnresolvedFooter = () => {
+    const unresolvedId = createUniqueId();
     const items = createMemo(() => attentionUnresolved());
     const single = createMemo(() => (items().length === 1 ? items()[0] : null));
     const singleIdentity = createMemo(() => {
@@ -926,6 +928,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
               type="button"
               class={styles.unresolvedToggle}
               aria-expanded={unresolvedExpanded()}
+              aria-controls={unresolvedExpanded() ? unresolvedId : undefined}
               onClick={() => setUnresolvedExpanded((cur) => !cur)}
             >
               <span class={styles.unresolvedLead}>
@@ -939,7 +942,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
               </span>
             </button>
             <Show when={unresolvedExpanded()}>
-              <div class={styles.unresolvedMultiList}>
+              <div id={unresolvedId} class={styles.unresolvedMultiList}>
                 <Keyed each={items()} by={(entry) => entry.id}>
                   {(entry) => {
                     const identity = createMemo(() =>
@@ -975,6 +978,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
               type="button"
               class={styles.unresolvedToggle}
               aria-expanded={unresolvedExpanded()}
+              aria-controls={unresolvedExpanded() ? unresolvedId : undefined}
               onClick={() => setUnresolvedExpanded((cur) => !cur)}
             >
               <span class={styles.unresolvedLead}>
@@ -999,7 +1003,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
               </span>
             </button>
             <Show when={unresolvedExpanded()}>
-              <div class={styles.unresolvedBody}>
+              <div id={unresolvedId} class={styles.unresolvedBody}>
                 <UnresolvedDetailBlock
                   entry={entry()}
                   identity={singleIdentity()!}

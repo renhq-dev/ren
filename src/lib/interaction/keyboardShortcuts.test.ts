@@ -5,6 +5,7 @@ import {
   isMac,
   messageSearchHint,
   SHORTCUT_GROUPS,
+  shortcutKeysFor,
   shortcutLabelFor,
   shortcutRuns,
 } from "./keyboardShortcuts";
@@ -124,6 +125,16 @@ describe("SHORTCUT_GROUPS", () => {
       expect(entry.keys.some((part) => typeof part !== "string")).toBe(true);
       expect(`${entry.action} ${entry.subtitle ?? ""}`).not.toContain("·");
     }
+    expect(shortcutKeysFor("New thread", true)).toEqual(["⌘", "N"]);
+    expect(shortcutKeysFor("New thread", false)).toEqual(["Ctrl", "Shift", "O"]);
+    expect(shortcutKeysFor("Peek a thread", true)).toEqual(["⌥", "Click"]);
+    expect(shortcutKeysFor("Peek a thread", false)).toEqual(["Alt", "Click"]);
+    expect(shortcutKeysFor("Archive current thread", false)).toEqual(["Ctrl", "Shift", "E"]);
+    expect(row("Browse Git changes and commits")).toBeDefined();
+    expect(row("Step, pan, or zoom in the image viewer")).toBeDefined();
+    expect(row("Peek a thread in the quick switcher")).toBeDefined();
+    expect(row("Peek or open a thread link")).toBeDefined();
+    expect(row("Previous or next thread").subtitle).toContain("outside text fields");
   });
 });
 

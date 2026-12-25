@@ -3,6 +3,7 @@ import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "../../App.module.css";
 
 const KEY_STEP_PX = 16;
+const LARGE_KEY_STEP_PX = 64;
 
 interface PaneResizerProps {
   side: "left" | "right";
@@ -27,9 +28,25 @@ export function PaneResizer(props: PaneResizerProps) {
       aria-valuemax={props.max}
       aria-valuenow={props.width}
       onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        const grows = (e.key === "ArrowRight") === (props.side === "left");
-        props.onResizeBy(grows ? KEY_STEP_PX : -KEY_STEP_PX);
+        if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          const step = e.shiftKey ? LARGE_KEY_STEP_PX : KEY_STEP_PX;
+          const grows = (e.key === "ArrowRight") === (props.side === "left");
+          props.onResizeBy(grows ? step : -step);
+          return;
+        }
+        if (e.shiftKey) return;
+        if (e.key === "Home") {
+          e.preventDefault();
+          props.onResizeBy(props.min - props.width);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          props.onResizeBy(props.max - props.width);
+        } else if (e.key === "Enter" || e.key === "0") {
+          e.preventDefault();
+          if (!e.repeat) props.layout.resetPaneWidth(props.side);
+        }
       }}
     >
       <span

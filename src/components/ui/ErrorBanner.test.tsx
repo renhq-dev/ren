@@ -140,4 +140,24 @@ describe("ErrorBanner", () => {
     dismiss.click();
     expect(onClick).not.toHaveBeenCalled();
   });
+
+  it("hands focus to the nearest focusable control when dismissed while focused", async () => {
+    const [error, setError] = createSignal<string | null>("Couldn't save.");
+    dispose = render(
+      () => (
+        <form>
+          <ErrorBanner message={error()} onDismiss={() => setError(null)} />
+          <input type="text" aria-label="Name" />
+        </form>
+      ),
+      document.body,
+    );
+    const dismiss = buttons()[0];
+    const input = document.querySelector<HTMLInputElement>("input")!;
+    dismiss.focus();
+    expect(document.activeElement).toBe(dismiss);
+    dismiss.click();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(input);
+  });
 });

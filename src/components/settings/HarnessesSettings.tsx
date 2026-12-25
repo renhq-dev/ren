@@ -702,7 +702,13 @@ function HarnessesView(props: HarnessesViewProps) {
 
   const registerDetail = usePageCloseGuard((guard) => props.onRegisterCloseGuard(guard), {
     isNested: () => page().kind !== "list",
-    back: goBack,
+    back: () => {
+      if (page().kind === "add" && addQuery()) {
+        setAddQuery("");
+        return;
+      }
+      goBack();
+    },
   });
   onCleanup(() => {
     viewMounted = false;

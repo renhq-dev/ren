@@ -24,6 +24,7 @@ interface CalloutBaseProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "tit
   tone?: CalloutTone;
   icon?: JSX.Element;
   role?: "alert" | "status" | "note";
+  ref?: (el: HTMLDivElement) => void;
   class?: string;
   children: JSX.Element;
 }
@@ -50,6 +51,7 @@ export function Callout(props: CalloutProps) {
     "action",
     "onDismiss",
     "role",
+    "ref",
     "class",
     "children",
   ]);
@@ -74,7 +76,7 @@ export function Callout(props: CalloutProps) {
   );
 
   return (
-    <div class={classes()} role={local.role} {...rest}>
+    <div ref={local.ref} class={classes()} role={local.role} {...rest}>
       <Show when={icon()}>{(el) => <span class={styles.icon}>{el()}</span>}</Show>
       <div class={styles.body}>{local.children}</div>
       <Show when={hasControls()}>
