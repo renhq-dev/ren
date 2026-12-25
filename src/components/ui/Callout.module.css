@@ -109,14 +109,14 @@
 
   @media (any-hover: hover) {
     .dismiss:hover:not(:disabled, [aria-disabled="true"]) {
-      background: var(--dismiss-hover-bg, color-mix(in srgb, currentColor 12%, transparent));
+      background: var(--dismiss-hover-bg, var(--bg-hover));
       color: var(--dismiss-hover-color, var(--text-primary));
       transition-duration: 0ms;
     }
   }
 
   .dismiss:active:not(:disabled, [aria-disabled="true"]) {
-    background: var(--dismiss-active-bg, color-mix(in srgb, currentColor 16%, transparent));
+    background: var(--dismiss-active-bg, var(--bg-active));
     color: var(--dismiss-active-color, var(--text-primary));
     transition-duration: var(--dur-press-in);
   }

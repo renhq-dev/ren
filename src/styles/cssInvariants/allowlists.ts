@@ -7,18 +7,6 @@ export const GLASS_WITHOUT_ON_GLASS_ALLOWLIST = new Set([
   "src/components/topBar/TopChrome.module.css .glass",
 ]);
 
-export const ACCENT_MIX_BG_ALLOWLIST = new Set([
-  "src/components/composer/Composer.module.css .inputLayered::selection",
-  "src/components/design/FoundationsSection.module.css .nestInner",
-  'src/components/sidebar/ThreadList.module.css .floatingPinSlot[data-drop-active="true"]',
-  "src/components/ui/SlashToken.module.css .slash",
-  "src/styles/base.css ::highlight(ren-search)",
-]);
-
-export const SIGNAL_MIX_BG_ALLOWLIST = new Set([
-  'src/components/ui/FormControls.module.css .input[aria-invalid="true"]:focus-visible, .textareaFrame:has([aria-invalid="true"]):focus-within',
-]);
-
 export const STATIC_DOT_ALLOWLIST = new Set([
   "src/components/design/FoundationsSection.module.css .dot",
   "src/components/design/MotionSection.module.css .state::before",

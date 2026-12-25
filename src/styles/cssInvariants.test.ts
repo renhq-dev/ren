@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNode, walk, type AstNode } from "../test/ast";
+import { isNode } from "../test/ast";
 import {
   CSS_FILES,
   CSS_SOURCES,
@@ -8,20 +8,20 @@ import {
   REDUCED_TRANSPARENCY,
   RULES,
   TOKENS,
-  collectCssModuleDefaultImports,
   collectJsxOpeningElements,
   collectJsxTagNames,
   collectMaterialDecls,
   decl,
   findUngatedHoverOffenders,
   hasSelectorAttribute,
-  hasStringLiteralInAst,
   label,
   parseRules,
   parseSelectorTarget,
   parseSelectors,
   parseTsModule,
   readExportedNumberConstant,
+  resolveCssModuleClassRefs,
+  resolveStaticStringValues,
   splitSelectorList,
   splitTopLevel,
   subjectClasses,
@@ -453,41 +453,16 @@ const DIALOG_SHELL_PROPERTY =
 const DIALOG_TAG_SET = new Set(["Dialog"]);
 const DL_TAG_SET = new Set(["dl", "dt", "dd"]);
 
-function collectCssModuleClassRefs(
-  expr: AstNode,
-  modules: ReadonlyMap<string, string>,
-): Array<[moduleFile: string, cls: string]> {
-  const refs: Array<[string, string]> = [];
-  walk(expr, (node) => {
-    if (node.type !== "MemberExpression" || !isNode(node.object) || !isNode(node.property)) return;
-    if (node.object.type !== "Identifier" || typeof node.object.name !== "string") return;
-    const moduleFile = modules.get(node.object.name);
-    if (!moduleFile) return;
-    if (
-      !node.computed &&
-      node.property.type === "Identifier" &&
-      typeof node.property.name === "string"
-    ) {
-      refs.push([moduleFile, node.property.name]);
-    } else if (
-      node.computed &&
-      node.property.type === "Literal" &&
-      typeof node.property.value === "string"
-    ) {
-      refs.push([moduleFile, node.property.value]);
-    }
-  });
-  return refs;
-}
-
 function findDialogShellOffenders(
   sources: Readonly<Record<string, string>>,
   rules: readonly Rule[],
+  unresolvedAllowlist: ReadonlySet<string> = new Set(),
 ): string[] {
   const offenders = new Set<string>();
+  const cache = new Map();
   for (const [file, source] of Object.entries(sources)) {
     if (!source.includes("<Dialog")) continue;
-    const { program, modules } = collectCssModuleDefaultImports(file, source);
+    const { program } = parseTsModule(file, source);
     for (const { attrs } of collectJsxOpeningElements(program, DIALOG_TAG_SET)) {
       const classAttr = attrs.get("class");
       if (!classAttr || !isNode(classAttr.value)) continue;
@@ -495,12 +470,13 @@ function findDialogShellOffenders(
         classAttr.value.type === "JSXExpressionContainer" && isNode(classAttr.value.expression)
           ? classAttr.value.expression
           : classAttr.value;
-      const classes = collectCssModuleClassRefs(valueNode, modules);
-      if (classes.length === 0) {
-        const raw = source.slice(valueNode.start, valueNode.end);
-        offenders.add(`${file} passes <Dialog> a class this check can't resolve: ${raw}`);
+      const { refs, unresolved } = resolveCssModuleClassRefs(file, valueNode, sources, cache);
+      for (const raw of unresolved) {
+        if (!unresolvedAllowlist.has(`${file} ${raw}`)) {
+          offenders.add(`${file} passes <Dialog> a class this check can't resolve: ${raw}`);
+        }
       }
-      for (const [moduleFile, cls] of classes) {
+      for (const [moduleFile, cls] of refs) {
         for (const r of rules.filter((rule) => rule.file === moduleFile)) {
           const paintsPanel = parseSelectors(r.selector).some((sel) =>
             subjectClasses(sel).includes(`.${cls}`),
@@ -1019,9 +995,16 @@ describe("CSS browser, minifier, and perf invariants", () => {
       findDialogShellOffenders(
         {
           "synthetic/A.tsx": `import styles from "./A.module.css";
-            const a = <Dialog when sheet={props.isMobile} onClose={() => close()} class={\`\${styles.panel} \${props.isMobile ? styles.phone : ""}\`}>{() => null}</Dialog>;
+            const WIDTH_CLASS = { narrow: styles.narrow, wide: styles.wide };
+            const PANEL_ALIAS = styles.panel;
+            const a = <Dialog when sheet={props.isMobile} onClose={() => close()} class={\`\${PANEL_ALIAS} \${WIDTH_CLASS[props.kind]} \${props.isMobile ? styles.phone : ""}\`}>{() => null}</Dialog>;
             const b = <DialogHeader class={styles.header} />;`,
-          "synthetic/B.tsx": `const c = <Dialog when class={panelClass()}>{() => null}</Dialog>;`,
+          "synthetic/B.tsx": `import styles from "./A.module.css";
+            const c = <Dialog when class={\`\${styles.ok} \${panelClass()}\`}>{() => null}</Dialog>;`,
+          "synthetic/sharedMap.ts": `import styles from "./A.module.css";
+            export const CROSS_FILE_CLASS = { file: styles.crossBad };`,
+          "synthetic/C.tsx": `import { CROSS_FILE_CLASS } from "./sharedMap";
+            const d = <Dialog when class={CROSS_FILE_CLASS[props.kind]}>{() => null}</Dialog>;`,
         },
         parseRules(
           "synthetic/A.module.css",
@@ -1030,14 +1013,20 @@ describe("CSS browser, minifier, and perf invariants", () => {
             .phone[data-short]:not(.x) { max-width: 640px; }
             .panel::after { box-shadow: none; }
             .panel .row, .panelRow, .header { border: 0; }
+            .narrow { --dialog-w: 520px; }
+            .wide { width: 880px; }
+            .crossBad { border: 1px solid var(--border-default); }
+            .ok { --dialog-w: 600px; }
           `,
         ),
       ),
     ).toEqual([
       "synthetic/A.module.css:2 .panel background",
       "synthetic/A.module.css:4 .panel::after box-shadow",
+      "synthetic/A.module.css:7 .wide width",
       "synthetic/A.module.css:3 .phone[data-short]:not(.x) max-width",
       "synthetic/B.tsx passes <Dialog> a class this check can't resolve: panelClass()",
+      "synthetic/A.module.css:8 .crossBad border",
     ]);
   });
 
@@ -1087,14 +1076,19 @@ describe("CSS browser, minifier, and perf invariants", () => {
   });
 
   it("keeps glass dialogs to the quick switcher", () => {
+    const cache = new Map();
     const glass = Object.entries(NON_TEST_SOURCES).filter(([file, source]) => {
       if (!file.endsWith(".tsx") || !source.includes("<Dialog")) return false;
       const { program } = parseTsModule(file, source);
       return collectJsxOpeningElements(program, DIALOG_TAG_SET).some(({ attrs }) => {
         const surface = attrs.get("surface");
-        return Boolean(
-          surface && isNode(surface.value) && hasStringLiteralInAst(surface.value, "glass"),
-        );
+        if (!surface || !isNode(surface.value)) return false;
+        const valueNode =
+          surface.value.type === "JSXExpressionContainer" && isNode(surface.value.expression)
+            ? surface.value.expression
+            : surface.value;
+        const resolved = resolveStaticStringValues(file, valueNode, NON_TEST_SOURCES, cache);
+        return resolved.values.includes("glass") || resolved.unresolved.length > 0;
       });
     });
     expect(

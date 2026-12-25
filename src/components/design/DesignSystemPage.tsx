@@ -1,24 +1,33 @@
-import { createSignal, For, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
+import { buildNeutralChromaOverrides } from "./oklchProbe";
+import {
+  buildWorkbenchSearch,
+  parseWorkbenchQuery,
+  stripWorkbenchSearch,
+  type WorkbenchSectionId,
+} from "./workbenchUrl";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { ContextMenuHost } from "../ui/ContextMenu";
 import { CopyAnnouncer } from "../ui/CopyButton";
-import { TooltipHost } from "../ui/TooltipHost";
 import { Tabs } from "../ui/Tabs";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { TooltipHost } from "../ui/TooltipHost";
 import { ButtonsSection } from "./ButtonsSection";
 import { ChromeSection } from "./ChromeSection";
 import { FoundationsSection } from "./FoundationsSection";
 import { InputsSection } from "./InputsSection";
 import { MotionSection } from "./MotionSection";
 import { OverlaysSection } from "./OverlaysSection";
+import { ScenariosSection } from "./ScenariosSection";
 import { specimenSettings } from "./Specimen";
 import { StatesSection } from "./StatesSection";
 import { TimelineSection } from "./TimelineSection";
 import styles from "./DesignSystemPage.module.css";
 
 const SECTIONS = [
-  { id: "foundations", label: "Foundations", count: 10 },
-  { id: "motion", label: "Motion", count: 4 },
+  { id: "foundations", label: "Foundations", count: 11 },
+  { id: "scenarios", label: "Scenarios", count: 1 },
+  { id: "motion", label: "Motion", count: 9 },
   { id: "buttons", label: "Buttons", count: 7 },
   { id: "inputs", label: "Inputs & Lists", count: 6 },
   { id: "overlays", label: "Overlays & Navigation", count: 9 },
@@ -26,8 +35,6 @@ const SECTIONS = [
   { id: "timeline", label: "Timeline", count: 12 },
   { id: "chrome", label: "Chrome", count: 8 },
 ] as const;
-
-type SectionId = (typeof SECTIONS)[number]["id"];
 
 const WIDTHS = [
   { id: "full" as const, label: "Full" },
@@ -44,24 +51,51 @@ const PHONE_QUERY = "(max-width: 767px)";
 const ACTIVE_OFFSET = 96;
 
 function appHref(): string {
-  const url = new URL(location.href);
-  url.searchParams.delete("design");
-  return `${url.pathname}${url.search}`;
+  return `${location.pathname}${stripWorkbenchSearch(location.search)}`;
 }
 
 export default function DesignSystemPage() {
-  const { width, setWidth, stress, setStress, setPhone } = specimenSettings;
-  const [active, setActive] = createSignal<SectionId>("foundations");
+  const {
+    width,
+    setWidth,
+    stress,
+    setStress,
+    setPhone,
+    scenario,
+    setScenario,
+    speed,
+    setSpeed,
+    chroma,
+    setChroma,
+    chromaScope,
+    focusedSpecimen,
+    setFocusedSpecimen,
+  } = specimenSettings;
+
+  const initial = parseWorkbenchQuery(location.search);
+  setWidth(initial.width);
+  setStress(initial.stress);
+  setScenario(initial.scenario);
+  setSpeed(initial.speed);
+  setChroma(initial.chroma);
+  setFocusedSpecimen(initial.specimen);
+
+  const [active, setActive] = createSignal<WorkbenchSectionId>(initial.section ?? "foundations");
   const phoneQuery = window.matchMedia(PHONE_QUERY);
   setPhone(phoneQuery.matches);
   let stageEl!: HTMLElement;
   let navEl!: HTMLElement;
   let frame = 0;
 
-  const sectionEl = (id: SectionId) =>
+  const pageChromaStyle = createMemo<Record<string, string> | undefined>(() => {
+    if (chromaScope() !== "page" || chroma() === 100) return undefined;
+    return buildNeutralChromaOverrides(chroma());
+  });
+
+  const sectionEl = (id: WorkbenchSectionId) =>
     stageEl.querySelector<HTMLElement>(`[data-design-section="${id}"]`);
 
-  const revealPill = (id: SectionId) => {
+  const revealPill = (id: WorkbenchSectionId) => {
     const pill = navEl.querySelector<HTMLElement>(`[data-nav="${id}"]`);
     if (!pill || navEl.scrollWidth <= navEl.clientWidth) return;
     const left = pill.offsetLeft - navEl.offsetLeft;
@@ -74,7 +108,7 @@ export default function DesignSystemPage() {
   const syncActive = () => {
     frame = 0;
     const top = stageEl.getBoundingClientRect().top;
-    let current: SectionId = SECTIONS[0].id;
+    let current: WorkbenchSectionId = SECTIONS[0].id;
     for (const section of SECTIONS) {
       const el = sectionEl(section.id);
       if (el && el.getBoundingClientRect().top - top <= ACTIVE_OFFSET) current = section.id;
@@ -88,13 +122,29 @@ export default function DesignSystemPage() {
     }
   };
 
-  const jump = (id: SectionId) => {
+  const jump = (id: WorkbenchSectionId) => {
     const el = sectionEl(id);
     if (!el) return;
     stageEl.scrollTop += el.getBoundingClientRect().top - stageEl.getBoundingClientRect().top;
     setActive(id);
+    setFocusedSpecimen(null);
     revealPill(id);
   };
+
+  createEffect(() => {
+    const nextSearch = buildWorkbenchSearch(location.search, {
+      section: active(),
+      specimen: focusedSpecimen(),
+      width: width(),
+      stress: stress(),
+      scenario: scenario(),
+      speed: speed(),
+      chroma: chroma(),
+    });
+    if (nextSearch !== location.search) {
+      history.replaceState(null, "", `${location.pathname}${nextSearch}${location.hash}`);
+    }
+  });
 
   onMount(() => {
     const previousTitle = document.title;
@@ -102,6 +152,21 @@ export default function DesignSystemPage() {
     const onPhone = (e: MediaQueryListEvent) => setPhone(e.matches);
     phoneQuery.addEventListener("change", onPhone);
     attachScrollFade(navEl, { axis: "x" });
+    if (initial.specimen) {
+      const target = stageEl.querySelector<HTMLElement>(`[data-specimen="${initial.specimen}"]`);
+      if (target) {
+        const ownerSection = target.closest<HTMLElement>("[data-design-section]")?.dataset
+          .designSection as WorkbenchSectionId | undefined;
+        if (ownerSection) {
+          setActive(ownerSection);
+          revealPill(ownerSection);
+        }
+        stageEl.scrollTop +=
+          target.getBoundingClientRect().top - stageEl.getBoundingClientRect().top - 16;
+      }
+    } else if (initial.section) {
+      jump(initial.section);
+    }
     onCleanup(() => {
       cancelAnimationFrame(frame);
       phoneQuery.removeEventListener("change", onPhone);
@@ -110,7 +175,7 @@ export default function DesignSystemPage() {
   });
 
   return (
-    <div class={styles.page}>
+    <div class={styles.page} style={pageChromaStyle()}>
       <header class={styles.strip}>
         <a class={styles.back} href={appHref()}>
           <ChevronLeft size={16} strokeWidth={1.85} aria-hidden="true" />
@@ -163,6 +228,7 @@ export default function DesignSystemPage() {
         >
           <div class={styles.column} data-stress={stress() ? "true" : undefined}>
             <FoundationsSection />
+            <ScenariosSection />
             <MotionSection />
             <ButtonsSection />
             <InputsSection />

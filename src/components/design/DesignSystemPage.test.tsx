@@ -1,0 +1,121 @@
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubMatchMedia } from "../../test/domStubs";
+import { FoundationsSection } from "./FoundationsSection";
+import { MotionSection } from "./MotionSection";
+import { ScenariosSection } from "./ScenariosSection";
+import { specimenSettings } from "./Specimen";
+import DesignSystemPage from "./DesignSystemPage";
+
+describe("design workbench sections and URL state", () => {
+  let host: HTMLDivElement;
+  let dispose: (() => void) | undefined;
+
+  beforeEach(() => {
+    stubMatchMedia(() => false);
+    specimenSettings.setWidth("full");
+    specimenSettings.setStress(false);
+    specimenSettings.setScenario("needs_input");
+    specimenSettings.setSpeed("1");
+    specimenSettings.setChroma(100);
+    specimenSettings.setChromaScope("preview");
+    specimenSettings.setFocusedSpecimen(null);
+    host = document.createElement("div");
+    document.body.append(host);
+  });
+
+  afterEach(() => {
+    dispose?.();
+    dispose = undefined;
+    host.remove();
+    vi.unstubAllGlobals();
+    history.replaceState(null, "", "/");
+  });
+
+  it("renders all four cross-surface scenario panes and switches between needs_input, running, and error", () => {
+    dispose = render(() => <ScenariosSection />, host);
+
+    const grid = host.querySelector<HTMLElement>("[data-scenario-state]");
+    expect(grid?.dataset.scenarioState).toBe("needs_input");
+    expect(grid?.getAttribute("data-host-id")).toBe("");
+    expect(host.textContent).toContain("Left sidebar");
+    expect(host.textContent).toContain("Quick switcher");
+    expect(host.textContent).toContain("Right sidebar");
+    expect(host.textContent).toContain("Run production build");
+
+    const runningTab = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+      (btn) => btn.textContent?.trim() === "Running",
+    );
+    expect(runningTab).toBeTruthy();
+    runningTab!.click();
+    expect(grid?.dataset.scenarioState).toBe("running");
+    expect(host.textContent).toContain("Running verification checks");
+
+    const errorTab = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+      (btn) => btn.textContent?.trim() === "Error",
+    );
+    expect(errorTab).toBeTruthy();
+    errorTab!.click();
+    expect(grid?.dataset.scenarioState).toBe("error");
+    expect(host.textContent).toContain("Verification command failed");
+  });
+
+  it("drives Motion playback speed toggle, live spring tuner sliders, and A/B probes", () => {
+    dispose = render(() => <MotionSection />, host);
+
+    const bar = host.querySelector<HTMLElement>("[data-motion-speed]");
+    expect(bar?.dataset.motionSpeed).toBe("1");
+
+    const quarter = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+      (btn) => btn.textContent?.trim() === "0.25×",
+    );
+    expect(quarter).toBeTruthy();
+    quarter!.click();
+    expect(bar?.dataset.motionSpeed).toBe("0.25");
+    expect(bar?.style.getPropertyValue("--motion-slowmo")).toBe("4");
+
+    const stiffnessInput = host.querySelector<HTMLInputElement>(
+      'input[aria-label="Spring stiffness"]',
+    );
+    expect(stiffnessInput).toBeTruthy();
+    stiffnessInput!.value = "640";
+    stiffnessInput!.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const output = host.querySelector<HTMLElement>("[data-tuner-output]");
+    expect(output?.textContent).toContain("stiffness: 640");
+    expect(output?.textContent).toContain("satisfies SpringPreset");
+    expect(host.querySelector("[data-tabs-clip-probe]")).toBeTruthy();
+  });
+
+  it("scopes the dev-only OKLCH neutral chroma probe to preview cards without mutating :root", () => {
+    dispose = render(() => <FoundationsSection />, host);
+
+    const slider = host.querySelector<HTMLInputElement>("#oklch-chroma-slider");
+    expect(slider).toBeTruthy();
+    slider!.value = "35";
+    slider!.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const compare = host.querySelector<HTMLElement>("[data-oklch-chroma]");
+    expect(compare?.dataset.oklchChroma).toBe("35");
+    expect(document.documentElement.style.getPropertyValue("--bg-canvas")).toBe("");
+    const tunedCard = compare?.children[1] as HTMLElement | undefined;
+    expect(tunedCard?.style.getPropertyValue("--bg-canvas")).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("hydrates DesignSystemPage state from shareable URL query params", () => {
+    history.replaceState(
+      null,
+      "",
+      "/?design&section=scenarios&width=820&stress=1&scenario=error&speed=0.5&chroma=65",
+    );
+    dispose = render(() => <DesignSystemPage />, host);
+
+    expect(specimenSettings.width()).toBe("820");
+    expect(specimenSettings.stress()).toBe(true);
+    expect(specimenSettings.scenario()).toBe("error");
+    expect(specimenSettings.speed()).toBe("0.5");
+    expect(specimenSettings.chroma()).toBe(65);
+    const activeNav = host.querySelector<HTMLButtonElement>('[data-nav="scenarios"]');
+    expect(activeNav?.getAttribute("aria-current")).toBe("true");
+  });
+});

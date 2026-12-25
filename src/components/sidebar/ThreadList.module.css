@@ -611,7 +611,7 @@
 }
 
 .floatingPinSlot[data-drop-active="true"] {
-  background: color-mix(in srgb, var(--accent) 16%, var(--bg-raised));
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-raised);
   border-color: var(--accent);
   color: var(--text-primary);
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  ACCENT_MIX_BG_ALLOWLIST,
   BACKDROP_FILTER_OWNER_ALLOWLIST,
   GLASS_WITHOUT_ON_GLASS_ALLOWLIST,
   INLINE_PROSE_RING_ALLOWLIST,
@@ -8,7 +7,6 @@ import {
   RADIUS_FULL_BADGE_ALLOWLIST,
   RAW_CUBIC_BEZIER_ALLOWLIST,
   SHEEN_GRADIENT_ALLOWLIST,
-  SIGNAL_MIX_BG_ALLOWLIST,
   STATIC_DOT_ALLOWLIST,
   UNLAYERED_UI_FILES_ALLOWLIST,
 } from "./allowlists";
@@ -817,16 +815,13 @@ const isFillProperty = (property: string) =>
 
 function findPillDriftOffenders(
   rules: readonly Rule[],
-  accentMixAllowlist: ReadonlySet<string>,
   badgeAllowlist: ReadonlySet<string>,
 ): {
   accentMixOffenders: string[];
-  staleAccentMix: string[];
   badgeOffenders: string[];
   staleBadges: string[];
 } {
   const accentMixOffenders: string[] = [];
-  const usedAccentMix = new Set<string>();
   const badgeOffenders: string[] = [];
   const usedBadges = new Set<string>();
   const ACCENT_MIX_RE = /color-mix\(\s*in\s+srgb\s*,\s*var\(--accent\)/i;
@@ -835,9 +830,7 @@ function findPillDriftOffenders(
     if (r.file !== TOKENS) {
       for (const [property, value] of r.entries) {
         if (isFillProperty(property) && ACCENT_MIX_RE.test(value)) {
-          const key = ruleKey(r);
-          if (accentMixAllowlist.has(key)) usedAccentMix.add(key);
-          else accentMixOffenders.push(`${label(r)} ${property}: ${value}`);
+          accentMixOffenders.push(`${label(r)} ${property}: ${value}`);
         }
       }
     }
@@ -864,7 +857,6 @@ function findPillDriftOffenders(
 
   return {
     accentMixOffenders,
-    staleAccentMix: [...accentMixAllowlist].filter((entry) => !usedAccentMix.has(entry)),
     badgeOffenders,
     staleBadges: [...badgeAllowlist].filter((entry) => !usedBadges.has(entry)),
   };
@@ -912,29 +904,53 @@ function findTintedButtonColorMixOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
-function findSignalMixBgOffenders(
-  rules: readonly Rule[],
-  allowlist: ReadonlySet<string>,
-): { offenders: string[]; stale: string[] } {
+function findSignalMixBgOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
-  const used = new Set<string>();
   const SIGNAL_MIX_RE = /color-mix\(\s*in\s+srgb\s*,\s*var\(--(?:warn|danger)\)/i;
 
   for (const r of rules) {
     if (r.file === TOKENS) continue;
     for (const [property, value] of r.entries) {
       if (isFillProperty(property) && SIGNAL_MIX_RE.test(value)) {
-        const key = ruleKey(r);
-        if (allowlist.has(key)) used.add(key);
-        else offenders.push(`${label(r)} ${property}: ${value}`);
+        offenders.push(`${label(r)} ${property}: ${value}`);
       }
     }
   }
 
-  return {
-    offenders,
-    stale: [...allowlist].filter((entry) => !used.has(entry)),
-  };
+  return offenders;
+}
+
+function findNonTokenColorMixOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (r.file === TOKENS) continue;
+    for (const [property, value] of r.entries) {
+      if (/\bcolor-mix\(/i.test(value)) {
+        offenders.push(`${label(r)} ${property}: ${value}`);
+      }
+    }
+  }
+  return offenders;
+}
+
+const GAP_PROP_RE = /^(?:row-|column-)?gap$/;
+const DISALLOWED_GAP_LITERAL_RE = /^(?:2|3|5|6|7|9|10)px$/;
+
+function findRawGapLiteralOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (r.file === TOKENS || r.file.startsWith("src/components/design/")) continue;
+    for (const [property, value] of r.entries) {
+      if (!GAP_PROP_RE.test(property)) continue;
+      for (const token of splitTopLevelTokens(value)) {
+        if (DISALLOWED_GAP_LITERAL_RE.test(token)) {
+          offenders.push(`${label(r)} ${property}: ${value}`);
+          break;
+        }
+      }
+    }
+  }
+  return offenders;
 }
 
 function findStaticStatusDotOffenders(
@@ -1502,18 +1518,10 @@ describe("design system CSS guardrails", () => {
   });
 
   it("routes inline pills through Pill.module.css and bans ad-hoc soft accent color-mix pill fills", () => {
-    const pillDrift = findPillDriftOffenders(
-      RULES,
-      ACCENT_MIX_BG_ALLOWLIST,
-      RADIUS_FULL_BADGE_ALLOWLIST,
-    );
+    const pillDrift = findPillDriftOffenders(RULES, RADIUS_FULL_BADGE_ALLOWLIST);
     expect(
       pillDrift.accentMixOffenders,
       "Use --accent-soft / --accent-soft-hover / --accent-soft-active from src/styles/tokens.css (or Pill in src/components/ui/Pill.tsx) instead of ad-hoc color-mix(in srgb, var(--accent) ...)",
-    ).toEqual([]);
-    expect(
-      pillDrift.staleAccentMix,
-      "Remove stale entries from ACCENT_MIX_BG_ALLOWLIST in src/styles/cssInvariants/allowlists.ts",
     ).toEqual([]);
     expect(
       pillDrift.badgeOffenders,
@@ -1534,18 +1542,69 @@ describe("design system CSS guardrails", () => {
         .circleBtn { width: 32px; height: 32px; padding: 0; border-radius: var(--radius-full); }
       `,
     );
-    expect(findPillDriftOffenders(synthetic, new Set(), new Set())).toEqual({
+    expect(findPillDriftOffenders(synthetic, new Set())).toEqual({
       accentMixOffenders: [
         "synthetic/badges.module.css:2 .adHocBadge background: color-mix(in srgb, var(--accent) 12%, transparent)",
         "synthetic/badges.module.css:4 .adHocCallout --callout-bg: color-mix(in srgb, var(--accent) 12%, transparent)",
       ],
-      staleAccentMix: [],
       badgeOffenders: [
         "synthetic/badges.module.css:2 .adHocBadge",
         "synthetic/badges.module.css:3 .adHocCount",
       ],
       staleBadges: [],
     });
+  });
+
+  it("bans ad-hoc color-mix() outside tokens.css and raw 2/6/10px or odd gap literals", () => {
+    expect(
+      findNonTokenColorMixOffenders(RULES),
+      "Define named color-mix() tokens in src/styles/tokens.css instead of writing ad-hoc color-mix() in component stylesheets",
+    ).toEqual([]);
+    expect(
+      findNonTokenColorMixOffenders([
+        ...parseRules(
+          "synthetic/mix.module.css",
+          `
+            .card { background: color-mix(in srgb, var(--bg-control) 40%, transparent); }
+            .ink { color: color-mix(in srgb, var(--text-muted) 80%, transparent); }
+            .ok { background: var(--bg-card-soft); }
+          `,
+        ),
+        ...parseRules(
+          TOKENS,
+          `:root { --ok-token: color-mix(in srgb, var(--accent) 14%, transparent); }`,
+        ),
+      ]),
+    ).toEqual([
+      "synthetic/mix.module.css:2 .card background: color-mix(in srgb, var(--bg-control) 40%, transparent)",
+      "synthetic/mix.module.css:3 .ink color: color-mix(in srgb, var(--text-muted) 80%, transparent)",
+    ]);
+
+    expect(
+      findRawGapLiteralOffenders(RULES),
+      "Route 2px, 6px, and 10px layout gaps through --gap-list, --gap-inline, and --gap-row and avoid odd 3/5/7/9px gap literals",
+    ).toEqual([]);
+    expect(
+      findRawGapLiteralOffenders([
+        ...parseRules(
+          "synthetic/gaps.module.css",
+          `
+            .a { gap: 2px; }
+            .b { row-gap: 6px; }
+            .c { column-gap: 10px; }
+            .d { gap: 3px var(--space-2); }
+            .ok { gap: var(--gap-list) var(--gap-inline); }
+            .okGrid { gap: var(--space-2); }
+          `,
+        ),
+        ...parseRules("src/components/design/Demo.module.css", `.demo { gap: 6px; }`),
+      ]),
+    ).toEqual([
+      "synthetic/gaps.module.css:2 .a gap: 2px",
+      "synthetic/gaps.module.css:3 .b row-gap: 6px",
+      "synthetic/gaps.module.css:4 .c column-gap: 10px",
+      "synthetic/gaps.module.css:5 .d gap: 3px var(--space-2)",
+    ]);
   });
 
   it("routes static status dots through StatusDot and bans ad-hoc warn/danger callout or diagnostic color-mix fills", () => {
@@ -1581,14 +1640,9 @@ describe("design system CSS guardrails", () => {
       stale: [],
     });
 
-    const signalMix = findSignalMixBgOffenders(RULES, SIGNAL_MIX_BG_ALLOWLIST);
     expect(
-      signalMix.offenders,
+      findSignalMixBgOffenders(RULES),
       "Use Callout or DiagnosticBlock (src/components/ui/Callout.tsx) or --warn-soft / --danger-soft tokens from src/styles/tokens.css instead of ad-hoc warn/danger color-mix backgrounds",
-    ).toEqual([]);
-    expect(
-      signalMix.stale,
-      "Remove stale entries from SIGNAL_MIX_BG_ALLOWLIST in src/styles/cssInvariants/allowlists.ts",
     ).toEqual([]);
     expect(
       findTintedButtonColorMixOffenders(RULES),
@@ -1627,17 +1681,13 @@ describe("design system CSS guardrails", () => {
             .ok { background: var(--danger-soft); }
           `,
         ),
-        new Set(),
       ),
-    ).toEqual({
-      offenders: [
-        "synthetic/callout.module.css:2 .diagnostic background: color-mix(in srgb, var(--danger) 7%, var(--bg-surface))",
-        "synthetic/callout.module.css:3 .banner background-color: color-mix(in srgb, var(--warn) 10%, transparent)",
-        "synthetic/callout.module.css:4 .warnToken --callout-bg: color-mix(in srgb, var(--warn) 12%, transparent)",
-        "synthetic/callout.module.css:5 .dangerToken --callout-bg: color-mix(in srgb, var(--danger) 12%, transparent)",
-      ],
-      stale: [],
-    });
+    ).toEqual([
+      "synthetic/callout.module.css:2 .diagnostic background: color-mix(in srgb, var(--danger) 7%, var(--bg-surface))",
+      "synthetic/callout.module.css:3 .banner background-color: color-mix(in srgb, var(--warn) 10%, transparent)",
+      "synthetic/callout.module.css:4 .warnToken --callout-bg: color-mix(in srgb, var(--warn) 12%, transparent)",
+      "synthetic/callout.module.css:5 .dangerToken --callout-bg: color-mix(in srgb, var(--danger) 12%, transparent)",
+    ]);
   });
 
   it("bans will-change: opacity on modal, dialog, and overlay ancestors of backdrop-filter", () => {

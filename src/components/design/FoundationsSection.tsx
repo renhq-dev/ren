@@ -1,7 +1,17 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { glassSheen } from "../../lib/motion/glassSheen";
-import { Caption, Section, Specimen } from "./Specimen";
+import {
+  buildNeutralChromaOverrides,
+  contrastRatioHex,
+  NEUTRAL_PALETTE_BASE,
+  OKLCH_CHROMA_PRESETS,
+} from "./oklchProbe";
+import { Button } from "../ui/Button";
+import { Pill } from "../ui/Pill";
+import { StateGlyph } from "../ui/StateGlyph";
+import { Tabs } from "../ui/Tabs";
+import { Caption, Section, Specimen, specimenSettings } from "./Specimen";
 import s from "./Specimen.module.css";
 import styles from "./FoundationsSection.module.css";
 
@@ -654,6 +664,160 @@ export function FoundationsSection() {
         <Caption>{`--ease-drawer ${value("--ease-drawer")}`}</Caption>
         <Caption>{`--ease-activity ${value("--ease-activity")}`}</Caption>
       </Specimen>
+
+      <OklchNeutralChromaProbe />
     </Section>
+  );
+}
+
+const CHROMA_SCOPE_ITEMS = [
+  { id: "preview" as const, label: "Preview only" },
+  { id: "page" as const, label: "Apply to /?design stage" },
+];
+
+const CHROMA_SAMPLE_TOKENS = [
+  "--bg-shell",
+  "--bg-canvas",
+  "--bg-raised",
+  "--border-default",
+  "--text-secondary",
+  "--text-muted",
+] as const;
+
+function OklchNeutralChromaProbe() {
+  const { chroma, setChroma, chromaScope, setChromaScope } = specimenSettings;
+  const overrides = createMemo(() => buildNeutralChromaOverrides(chroma()));
+  const tunedHex = (token: string) => overrides()[token] ?? NEUTRAL_PALETTE_BASE[token];
+  const basePrimaryRatio = contrastRatioHex(
+    NEUTRAL_PALETTE_BASE["--text-primary"],
+    NEUTRAL_PALETTE_BASE["--bg-canvas"],
+  );
+  const baseMutedRatio = contrastRatioHex(
+    NEUTRAL_PALETTE_BASE["--text-muted"],
+    NEUTRAL_PALETTE_BASE["--bg-canvas"],
+  );
+  const tunedPrimaryRatio = createMemo(() =>
+    contrastRatioHex(tunedHex("--text-primary"), tunedHex("--bg-canvas")),
+  );
+  const tunedMutedRatio = createMemo(() =>
+    contrastRatioHex(tunedHex("--text-muted"), tunedHex("--bg-canvas")),
+  );
+
+  const renderCard = (title: string, styleOverrides?: Record<string, string>) => (
+    <div class={styles.chromaCard} style={styleOverrides}>
+      <div class={styles.chromaCardHead}>
+        <span class={styles.chromaCardTitle}>{title}</span>
+        <Pill tone="accent">Preview</Pill>
+      </div>
+      <div class={styles.chromaSurfaceRow}>
+        <span class={styles.chromaSurfaceSample} data-role="shell">
+          Frame
+        </span>
+        <span class={styles.chromaSurfaceSample} data-role="canvas">
+          Canvas
+        </span>
+        <span class={styles.chromaSurfaceSample} data-role="raised">
+          Raised
+        </span>
+        <span class={styles.chromaSurfaceSample} data-role="control">
+          Control
+        </span>
+      </div>
+      <div class={styles.chromaExampleRow}>
+        <StateGlyph kind="needs_input" model="claude-opus-4-1" harness="claude" />
+        <div class={styles.chromaExampleText}>
+          <span class={styles.chromaPrimary}>Audit neutral chroma balance</span>
+          <span class={styles.chromaMuted}>Cool slate vs graphite over --bg-canvas</span>
+        </div>
+        <Button variant="secondary" size="sm">
+          Inspect
+        </Button>
+      </div>
+    </div>
+  );
+
+  return (
+    <Specimen
+      id="oklch-neutral-chroma-probe"
+      title="OKLCH neutral chroma probe"
+      source="dev-only oklchProbe.ts"
+      note="Dev-only experiment scoped strictly inside /?design. Scales neutral OKLCH chroma while holding lightness and hue steady, without touching production tokens.css or native boot colors."
+      wide
+    >
+      <div class={styles.chromaControls}>
+        <div class={styles.chromaSliderWrap}>
+          <label class={styles.chromaLabel} for="oklch-chroma-slider">
+            <span>Neutral chroma</span>
+            <code class={styles.chromaValue}>{`${chroma()}%`}</code>
+          </label>
+          <input
+            id="oklch-chroma-slider"
+            type="range"
+            min="0"
+            max="120"
+            step="5"
+            value={chroma()}
+            class={styles.chromaRange}
+            onInput={(e) => setChroma(Number(e.currentTarget.value))}
+          />
+        </div>
+        <Tabs
+          variant="rail"
+          aria-label="OKLCH chroma probe scope"
+          items={CHROMA_SCOPE_ITEMS}
+          value={chromaScope()}
+          onChange={setChromaScope}
+        />
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={chroma() === 100 && chromaScope() === "preview"}
+          onClick={() => {
+            setChroma(100);
+            setChromaScope("preview");
+          }}
+        >
+          Reset
+        </Button>
+      </div>
+
+      <div class={styles.chromaPresets}>
+        <For each={OKLCH_CHROMA_PRESETS}>
+          {(preset) => (
+            <Button
+              variant="secondary"
+              size="sm"
+              tone={chroma() === preset.chroma ? "accent" : undefined}
+              onClick={() => setChroma(preset.chroma)}
+            >
+              {preset.label}
+            </Button>
+          )}
+        </For>
+      </div>
+
+      <div class={styles.chromaCompare} data-oklch-chroma={chroma()}>
+        {renderCard("Current cool slate (100%)")}
+        {renderCard(`Tuned OKLCH (${chroma()}%)`, overrides())}
+      </div>
+
+      <div class={styles.chromaMetrics}>
+        <Caption>{`Base primary ${basePrimaryRatio.toFixed(1)}:1, muted ${baseMutedRatio.toFixed(1)}:1`}</Caption>
+        <Caption>{`Tuned primary ${tunedPrimaryRatio().toFixed(1)}:1, muted ${tunedMutedRatio().toFixed(1)}:1`}</Caption>
+      </div>
+
+      <div class={styles.chromaTokenList}>
+        <For each={CHROMA_SAMPLE_TOKENS}>
+          {(token) => (
+            <span class={styles.chromaTokenItem}>
+              <code class={styles.chromaTokenName}>{token}</code>
+              <code class={styles.chromaTokenHex}>
+                {`${NEUTRAL_PALETTE_BASE[token]} → ${tunedHex(token)}`}
+              </code>
+            </span>
+          )}
+        </For>
+      </div>
+    </Specimen>
   );
 }

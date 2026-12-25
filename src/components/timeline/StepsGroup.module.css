@@ -244,7 +244,7 @@
 
 .stepBtn .stepContent {
   --shimmer-crest: var(--text-secondary);
-  --shimmer-crest-muted: color-mix(in srgb, var(--text-muted) 40%, var(--text-secondary));
+  --shimmer-crest-muted: var(--text-muted-raised);
   display: inline-flex;
   align-items: center;
   gap: var(--gap-inline);
@@ -264,7 +264,7 @@
 }
 
 .verb {
-  color: color-mix(in srgb, var(--text-muted) 55%, var(--text-secondary));
+  color: var(--text-muted-raised);
   flex-shrink: 0;
   max-width: min(100%, 26ch);
   transition: color var(--dur-press) var(--ease-out);

@@ -20,6 +20,7 @@ const VIEWPORTS = [
 
 const SECTIONS = [
   "foundations",
+  "scenarios",
   "motion",
   "buttons",
   "inputs",

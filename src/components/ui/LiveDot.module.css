@@ -25,7 +25,7 @@
     position: absolute;
     inset: 0;
     border-radius: var(--radius-full);
-    box-shadow: 0 0 3.5px 0 color-mix(in srgb, var(--accent-sky) 34%, transparent);
+    box-shadow: 0 0 3.5px 0 var(--accent-border-strong);
     pointer-events: none;
     animation: glow var(--dur-loader) var(--ease-activity) infinite;
   }
@@ -88,7 +88,7 @@
     .dot::after {
       animation: none;
       opacity: 1;
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+      box-shadow: 0 0 0 3px var(--accent-border);
     }
   }
 }

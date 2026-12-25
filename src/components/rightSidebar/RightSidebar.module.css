@@ -294,7 +294,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--gap-list) var(--space-2);
   margin: 0 var(--bg-card-inset, var(--pad-row-x)) var(--space-1);
-  padding: 9px 10px;
+  padding: var(--space-2) var(--pad-row-x);
   border: 1px solid transparent;
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);

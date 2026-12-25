@@ -20,6 +20,8 @@
   --bg-group-card: color-mix(in srgb, var(--bg-control) 44%, var(--bg-raised));
   --bg-scrim: rgba(0, 0, 0, 0.5);
   --bg-media: #090c10;
+  --bg-media-overlay: color-mix(in srgb, var(--bg-media) 78%, transparent);
+  --bg-selection: color-mix(in srgb, var(--accent) 30%, transparent);
 
   --text-primary: #eef0f5;
   --text-secondary: #b4bbca;
@@ -420,6 +422,7 @@
     --glass-hover: var(--bg-hover);
     --glass-active: var(--bg-active);
     --glass-danger-bg: #2d181c;
+    --bg-media-overlay: var(--bg-media);
     --edge-fade-blur-outer: none;
     --edge-fade-top-blur-inner: none;
     --edge-fade-top-bg: linear-gradient(

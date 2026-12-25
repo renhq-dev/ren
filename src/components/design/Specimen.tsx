@@ -1,13 +1,41 @@
 import { createSignal, Show, type JSX } from "solid-js";
+import {
+  slugifySpecimen,
+  type WorkbenchScenarioId,
+  type WorkbenchSpeedId,
+  type WorkbenchWidth,
+} from "./workbenchUrl";
 import styles from "./Specimen.module.css";
 
-type FrameWidth = "full" | "820" | "390";
+type ChromaScope = "preview" | "page";
 
-const [width, setWidth] = createSignal<FrameWidth>("full");
+const [width, setWidth] = createSignal<WorkbenchWidth>("full");
 const [stress, setStress] = createSignal(false);
 const [phone, setPhone] = createSignal(false);
+const [scenario, setScenario] = createSignal<WorkbenchScenarioId>("needs_input");
+const [speed, setSpeed] = createSignal<WorkbenchSpeedId>("1");
+const [chroma, setChroma] = createSignal(100);
+const [chromaScope, setChromaScope] = createSignal<ChromaScope>("preview");
+const [focusedSpecimen, setFocusedSpecimen] = createSignal<string | null>(null);
 
-export const specimenSettings = { width, setWidth, stress, setStress, phone, setPhone };
+export const specimenSettings = {
+  width,
+  setWidth,
+  stress,
+  setStress,
+  phone,
+  setPhone,
+  scenario,
+  setScenario,
+  speed,
+  setSpeed,
+  chroma,
+  setChroma,
+  chromaScope,
+  setChromaScope,
+  focusedSpecimen,
+  setFocusedSpecimen,
+};
 
 export function useCopy() {
   const { stress } = specimenSettings;
@@ -39,14 +67,20 @@ export function Section(props: {
 }
 
 export function Specimen(props: {
+  id?: string;
   title: string;
   source?: string;
   note?: string;
   wide?: boolean;
   children: JSX.Element;
 }) {
+  const slug = () => props.id ?? slugifySpecimen(props.title);
   return (
-    <div class={`${styles.specimen} ${props.wide ? styles.wide : ""}`}>
+    <div
+      class={`${styles.specimen} ${props.wide ? styles.wide : ""}`}
+      data-specimen={slug()}
+      data-specimen-focused={focusedSpecimen() === slug() ? "true" : undefined}
+    >
       <div class={styles.specimenHead}>
         <h3 class={styles.specimenTitle}>{props.title}</h3>
         <Show when={props.source}>

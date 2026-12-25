@@ -269,7 +269,7 @@
 }
 
 .prose a:not([href]):global(.ren-pending-link) {
-  color: color-mix(in srgb, var(--accent) 85%, transparent);
+  color: var(--ring);
 }
 
 .prose :not(pre) > code,

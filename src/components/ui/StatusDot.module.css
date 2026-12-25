@@ -1,6 +1,6 @@
 @layer primitives {
   .dot {
-    --status-dot-halo: var(--status-dot-bg, var(--bg-surface-4));
+    --status-dot-halo: var(--border-strong);
     display: inline-block;
     flex-shrink: 0;
     width: 6px;
@@ -13,22 +13,22 @@
   }
 
   .accent {
-    --status-dot-halo: var(--accent);
+    --status-dot-halo: var(--accent-border);
     background: var(--accent);
   }
 
   .success {
-    --status-dot-halo: var(--success);
+    --status-dot-halo: var(--success-border);
     background: var(--success);
   }
 
   .warn {
-    --status-dot-halo: var(--warn);
+    --status-dot-halo: var(--warn-border);
     background: var(--warn);
   }
 
   .danger {
-    --status-dot-halo: var(--danger);
+    --status-dot-halo: var(--danger-border);
     background: var(--danger);
   }
 
@@ -46,7 +46,7 @@
   @media (prefers-reduced-motion: reduce) {
     .pulse {
       animation: none;
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-dot-halo) 28%, transparent);
+      box-shadow: 0 0 0 3px var(--status-dot-halo);
     }
   }
 }

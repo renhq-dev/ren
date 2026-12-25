@@ -1,7 +1,7 @@
 @layer primitives {
   .shimmer {
     --shimmer-crest: var(--text-primary);
-    --shimmer-crest-muted: color-mix(in srgb, var(--text-muted) 25%, var(--text-primary));
+    --shimmer-crest-muted: var(--text-secondary);
     position: relative;
     isolation: isolate;
     padding-block: 1px;

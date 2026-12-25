@@ -169,7 +169,7 @@
   border: 1px dashed var(--accent);
   border-radius: calc(var(--radius-composer) - 7px);
   corner-shape: var(--corner-shape, round);
-  background: color-mix(in srgb, var(--bg-canvas) 88%, transparent);
+  background: var(--glass-peek-bg);
   color: var(--text-primary);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -289,7 +289,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--bg-media) 78%, transparent);
+  background: var(--bg-media-overlay);
   border: 1px solid var(--media-ring-hover);
   color: var(--text-primary);
   pointer-events: none;
@@ -307,7 +307,7 @@
   width: 22px;
   height: 22px;
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--bg-media) 84%, transparent);
+  background: var(--bg-media-overlay);
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
@@ -337,7 +337,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--bg-media) 55%, transparent);
+  background: var(--bg-scrim);
   color: var(--text-primary);
   pointer-events: none;
 }
@@ -547,7 +547,7 @@
 }
 
 .inputLayered::selection {
-  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  background: var(--bg-selection);
 }
 
 .mentionLayer {

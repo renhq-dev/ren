@@ -2,9 +2,19 @@
 
 Design decisions for `ren`'s UI, and the reasons behind them. Read exact values in `src/styles/tokens.css`, and see every component at `/?design` on a dev server, which needs no daemon.
 
-- **Automated guardrails:** `.stylelintrc.json`, `src/styles/cssInvariants.test.ts`, and `src/test/contracts/designSystem.test.ts` enforce the static CSS and JSX design-system invariants, so rules they check live there instead of being repeated here. Run `pnpm run audit:design` for a read-only drift report of variant callers, raw buttons, and allowlist sizes.
+- **Automated guardrails:** `.stylelintrc.json`, `src/styles/cssInvariants.test.ts`, `src/styles/cssInvariants/designSystem.test.ts`, and `src/test/contracts/designSystem.test.ts` enforce the static CSS and JSX design-system invariants (including cross-file static class-map resolution on `<Dialog>` and checked-in drift ceilings), so rules they check live there instead of being repeated here. Run `pnpm run audit:design` (with optional `--baseline <file> --fail-on-regression`) for a read-only drift report of variant callers, raw buttons, non-token `color-mix()`, and allowlist sizes.
 
 Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](ARCHITECTURE.md) for how scrolling, layers, and springs work, [UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) for WebKit gaps, and [TESTING.md](TESTING.md) for visual QA.
+
+## Decision Order
+
+When two rules or patterns seem to pull in different directions, resolve them in order:
+
+1. **Host isolation, accessibility, and motion safety:** `data-host-id` boundaries, keyboard/focus parity, AA contrast, and `prefers-reduced-motion` / `prefers-reduced-transparency` / `prefers-contrast` overrides always win.
+2. **Automated guardrails:** static contracts in `src/styles/cssInvariants.test.ts`, `src/styles/cssInvariants/designSystem.test.ts`, `src/test/contracts/designSystem.test.ts`, and `.stylelintrc.json`.
+3. **Documented system rules:** explicit decisions in this guide and [TERMINOLOGY.md](TERMINOLOGY.md).
+4. **Nearest production sibling:** extend the existing primitive in `src/components/ui/` instead of forking styles or inventing one-off variants.
+5. **Squint and composition check:** squint at the full view — keep one primary focal action, let ink/weight/spacing establish hierarchy before adding borders, keep outer group gaps visibly larger than inner gaps, guarantee zero layout shift on hover or pending states, and keep conversation reading prose locked to `--column-max-w` (`640px`).
 
 ## Intentional Non-Goals
 
@@ -18,11 +28,15 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
 - **One cool neutral hue:** all neutral surfaces and borders share it. No pure white text and no saturated chrome.
 - **Matching boot colors:** `--bg-shell` and `--bg-canvas` have the same values in `index.html`, `public/manifest.webmanifest`, `src/lib/platform/viewport.ts`, `src-tauri/tauri.conf.json`, `SHELL_BG_RGB` and `chrome_bg_rgb` in `src-tauri/src/lib.rs`, and `LaunchScreen.storyboard`. If one differs, the app flashes at launch. On phones, `bindThemeColor` blends `#151a20` toward `#0b0d10` across phone sheet open and drag progress via `registerSheetThemeColor` so Safari chrome matches the 50% sheet scrim without scaling `#root`.
 - **Neutral first:** routine controls and the resolved `Permissions` picker stay neutral. Each signal has one job, and every semantic hue (`--accent`, `--success`, `--warn`, `--danger`) defines the symmetric slot ladder (`-soft`, `-soft-hover`, `-soft-active`, `-border`, `-tint`):
-  - `--accent`: primary action, links, selection, checks, and live activity. Use `--accent-hover` and `--accent-active` for solid hover/press states (never `filter: brightness(...)`), and `--accent-text` for labels on `--accent-soft*` fills.
-  - `--danger`: stop, destructive actions, and errors. Use `--danger-text` for labels.
-  - `--warn`: attention, unresolved permissions, and trimmed context.
-  - `--success`: copy ticks, working dots, and results the user asked to confirm.
-- **Tokens only:** components don't carry literal colors, except the syntax palette. Tint with `color-mix()` over a token.
+
+| Hue | Primary job | Solid states | Soft / tint fills | Edge & label |
+| --- | --- | --- | --- | --- |
+| `--accent` | Primary action, links, selection, checks, live work | `--accent`, `--accent-hover`, `--accent-active` (never `filter: brightness(...)`) | `--accent-tint`, `--accent-soft`, `--accent-soft-hover`, `--accent-soft-active` | `--accent-border`, `--accent-border-strong`, `--accent-text` |
+| `--success` | Copy ticks, working dots, confirmed results | `--success` | `--success-tint`, `--success-soft`, `--success-soft-hover`, `--success-soft-active` | `--success-border` |
+| `--warn` | Attention, unresolved permissions, trimmed context | `--warn` | `--warn-tint`, `--warn-soft`, `--warn-soft-hover`, `--warn-soft-active` | `--warn-border` |
+| `--danger` | Stop, destructive primaries, errors | `--danger`, `--danger-hover`, `--danger-active` | `--danger-tint`, `--danger-soft`, `--danger-soft-hover`, `--danger-soft-active` | `--danger-border`, `--danger-text` |
+
+- **Tokens only:** components never carry literal colors (except the syntax palette in `CodeBlock.module.css`) or ad-hoc `color-mix()` expressions. Define named surface or tint tokens in `src/styles/tokens.css` instead of mixing colors inside component CSS modules.
 - **Color is never the only cue:** diff rows keep their `+` and `-` signs, and `prefers-contrast: more` switches diffs to blue and amber.
 - **Syntax highlighting** changes ink only, never weight, style, or background, so it can't shift the layout.
 
@@ -76,6 +90,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for terms and copy, [ARCHITECTURE.md](
   - `glassPill`: top chrome pills, a notice seated in the phone top bar, the jump button, the queue stack toggle, and the lightbox. It separates from the canvas through its lifted fill while sharing `glassBar`'s quiet rim and bevel. Every `glassPill` composes `.onGlass`, wires `glassSheen`, calibrates `--glass-hover`/`--glass-active` to match `--glass-tint-hover`/`--glass-tint-active` over `--glass-pill-bg` (including under reduced transparency), uses `--on-glass-text-pill` at rest rising to `--text-primary` on hover/active/expanded for interactive pills, and uses `--glass-danger-bg` + `--glass-danger-border` for danger pills.
   - `glassBar`: the composer.
   - `glassSmoked`: menus, popovers, notices, the queue, search, and the `SplitDialog` rail.
+- **Border-once rule:** use solid opaque neutral borders (`--border-subtle`, `--border-default`, `--border-strong`) on opaque surfaces by default, and reserve translucent alpha borders/rims (`--glass-rim-*`, `--on-glass-border-*`, `--media-ring`, `--*-border`) strictly for varying glass, vibrancy, shadows, or media. Never overlap two alpha seams directly on top of each other: separate nested containers with tonal fill or give ownership of the hairline to a single layer (for example, lists nested inside a `ChoiceRow` card drop their inner border and shadow).
 - **Edges:** four border rules cover every surface:
   1. **Flat hairlines and recessed containers** use `--border-subtle` (and `--border-card` / `--border-divider` on `.groupCard`, which stays quiet at default contrast). `prefers-contrast: more` steps the neutral border ladder up globally. Sidebar dividers carry the only non-glass glint.
   2. **Controls, seated/code cards, and icon wells** use `--border-default`, rising to `--border-strong` on hover/active; neutral icon wells (`EditorialCard`, `MessagePane`) pair `--icon-well-bg` (falling back to `--bg-control`) with `--border-default`. Resting dashed dropzones share `1px dashed var(--border-strong)` and active drop targets switch to `--accent`.
@@ -125,7 +140,16 @@ Check this index before building a new UI primitive (shared primitives live in `
 Authoring rules for shared primitives:
 
 - **Extend, don't fork:** if a shared primitive is missing a capability, add it to the primitive instead of building a one-off copy in a feature folder.
-- **≥2-caller bar for new variants:** don't add a new `size`, `tone`, or `variant` prop to `src/components/ui/` for a single caller — use a local CSS custom property override (like `--tabs-h`) until a second surface needs it, and never add an entry to a `cssInvariants.test.ts` allowlist just to silence a failing check.
+- **≥2-caller bar for new variants:** don't add a new `size`, `tone`, or `variant` prop to `src/components/ui/` for a single caller — use a local CSS custom property override (like `--tabs-h`) until a second surface needs it, and never add an entry to a `src/styles/cssInvariants/allowlists.ts` allowlist just to silence a failing check.
+
+### Sibling-Primitive Decision Map
+
+| Neighbor set | Choose each when | Misuse trap |
+| --- | --- | --- |
+| `Callout` vs `FloatingNotice` vs `EditorialCompactCard` | `Callout` for inline contextual warnings (`filled` in confirmation dialogs, `banner` via `ErrorBanner` / `TimelineNotice`); `FloatingNotice` for transient viewport-anchored action failures (`actionFailure`); `EditorialCompactCard` for structured turn failures (`TimelineNotice` `error`, `ErrorBox`) with title, prose, and optional `DiagnosticBlock`. | Never stack multiple `Callout` notes inside one card; never inline `FloatingNotice` inside a form/card; never use `MessagePane` or `InlineEmpty` to hold persistent warnings. |
+| `FactList` vs `SettingsList` | `FactList` (in `SettingsParts.tsx`) for read-only label-over-value facts inside `.groupCard`; `SettingsList` for interactive rows, navigation, switches, or cards mixing facts with controls. | Never hand-roll `<dl>`/`<dt>`/`<dd>` in Settings or embed interactive controls inside `FactList`. |
+| `ChoiceRow` vs `Select` vs `Tabs` | `ChoiceRow` (`variant="card"`) for 2–5 options needing descriptions or nested fields; `Select` for long or dynamic catalogs and single-line form fields; `Tabs` `rail` (`radiogroup`) for 2–4 compact values; `Tabs` `underline` (`tablist`) for view browsing. | Never use `Tabs` `rail` to browse views (except `ModelPickerBody`) and never use `ChoiceRow` for long catalogs. |
+| `ContextMenu` vs `Popover` vs `QuickSwitcher` | `ContextMenu` for secondary right-click / `Shift+F10` actions; `Popover` for anchored menus (`instantOpen` on `role="menu"`) or single-purpose info panels (`UsageMenu`, `ContextMeter`); `QuickSwitcher` (`surface="glass"`) for global command and thread jumps. | `ContextMenu` is never the sole entry point for an action; `Popover` never nests, carries `×`, or grows multi-field forms. |
 
 ## Controls and Dialogs
 
@@ -203,6 +227,16 @@ Rules for all of them:
 - **Reordering and chip removal:** FLIP (`captureRects` / `playFlip`) runs only for a pin, move, reorder, or `ComposerAttachments` `FileChip` removal the user made, never for typing, sorting, collapsing, or syncing.
 - **Press:** large surfaces and text-only ghost buttons change only their fill (`transform: none`), while solid/tonal buttons, icon-only ghost buttons (`.ghost.icon`), and unarmed `ArmedButton` controls also scale with `--press-control`. Neither fades.
 - **State swaps:** `CopyIcon`, `ArmedButton`, `Button` `pending`/`done` overlays, and `BusyLabel` crossfade with opacity, `--swap-scale`, and `--swap-blur` (`blur(2px)`). `.onGlass` clears `--swap-blur` to `none` so blur never runs on or above `backdrop-filter` glass surfaces, and `prefers-reduced-motion` clears both `--swap-blur` and `--swap-scale` to an opacity-only crossfade.
+
+### Hover and Motion Decision Matrix
+
+| Interaction | Surfaces | Motion rule | Reduced motion / glass rule |
+| --- | --- | --- | --- |
+| Glided hover | Sidebars, `QuickSwitcher`, menus/pickers (`attachHoverGlide` / `attachMenuGlide`), warm `TooltipHost` | Critically damped `SPRING_CONTROL` (`stiffness: 1100`, `ζ = 1.00`, zero overshoot) | Hover glide detaches under `prefers-reduced-motion` and touch; falls back to instant row fill |
+| Standalone hover | `Button`, non-glided rows and controls | `0ms` in (`background`, `color`, `border-color`), `150ms` (`--dur-press`) `--ease-out` out | Gated with `@media (any-hover: hover)` |
+| Command & menu open | `QuickSwitcher`, `SuggestionPopover`, `<Popover role="menu" instantOpen>` | `0ms` instant open; pointer-opened list menus fade out cleanly, keyboard-opened overlays stay instant (`motion="none"`) | Instant open and close under `prefers-reduced-motion` |
+| Press feedback | Solid/tonal `Button`, `.ghost.icon`, unarmed `ArmedButton` vs text-only `.ghost` and large rows | `--press-control` scale on solid/tonal/icon buttons; fill-only (`transform: none`) on text-only `.ghost` and large rows | `--press-control: none` under `prefers-reduced-motion` |
+| State swap | `CopyIcon`, `ArmedButton`, `Button` `pending`/`done`, `BusyLabel` | Crossfade with opacity, `--swap-scale`, and `--swap-blur` (`blur(2px)`) | `.onGlass` sets `--swap-blur: none`; `prefers-reduced-motion` clears both `--swap-blur` and `--swap-scale` |
 - **Reduced motion** removes travel, scale, shimmer, and springs, keeping opacity fades and direct dragging; popovers and desktop dialogs exit immediately rather than fading out (phone sheets still fade briefly), regardless of Web Animations API support. **Reduced transparency** only makes materials opaque.
 - **Compositing:** no `will-change: opacity` above an element with `backdrop-filter`.
 

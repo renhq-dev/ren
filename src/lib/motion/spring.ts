@@ -274,6 +274,7 @@ interface WaapiSpringOptions {
   channels: readonly SpringChannel[];
   layers: readonly SpringLayer[];
   preset?: SpringPreset;
+  playbackRate?: number;
   reducedMotion?: () => boolean;
   onRest?: () => void;
 }
@@ -304,6 +305,8 @@ const animatable = (el: SpringAnimatable | undefined): el is SpringAnimatable =>
 
 export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
   const preset = options.preset ?? SPRING_UI;
+  const rawRate = options.playbackRate ?? 1;
+  const playbackRate = Number.isFinite(rawRate) && rawRate > 0 ? rawRate : 1;
   const channels = options.channels.map((c) => ({
     from: c.from,
     to: c.to,
@@ -329,7 +332,8 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
 
   const elapsed = () => {
     const time = animations[0]?.currentTime;
-    return typeof time === "number" ? time : performance.now() - startedAt;
+    const wallMs = typeof time === "number" ? time : performance.now() - startedAt;
+    return wallMs * playbackRate;
   };
 
   const release = () => {
@@ -362,7 +366,12 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
   const count = Math.max(1, Math.round(duration / 1000 / FRAME_SEC));
   const samples = Array.from({ length: count + 1 }, (_, i) => at((i / count) * duration).value);
 
-  const timing: KeyframeAnimationOptions = { duration, easing: "linear", fill: "none" };
+  const wallDuration = Math.max(1, Math.round(duration / playbackRate));
+  const timing: KeyframeAnimationOptions = {
+    duration: wallDuration,
+    easing: "linear",
+    fill: "none",
+  };
   startedAt = performance.now();
   animations = layers.map((layer) =>
     layer.el!.animate(

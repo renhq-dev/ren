@@ -10,16 +10,16 @@
   }
 
   .modelIcon {
-    color: color-mix(in srgb, var(--text-muted) 88%, transparent);
+    color: var(--text-muted-raised);
     transition: color var(--dur-press) var(--ease-out);
   }
 
   .modelIconIdle {
-    color: color-mix(in srgb, var(--text-muted) 75%, transparent);
+    color: var(--text-muted);
   }
 
   .modelIconEmphasized {
-    color: color-mix(in srgb, var(--text-primary) 88%, transparent);
+    color: var(--text-primary);
   }
 
   .modelIconFinished {

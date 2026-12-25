@@ -32,7 +32,7 @@
 }
 
 .options {
-  --row-hit-gap: 6px;
+  --row-hit-gap: var(--gap-inline);
   display: flex;
   flex-direction: column;
   gap: var(--gap-inline);

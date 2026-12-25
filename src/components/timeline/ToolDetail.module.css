@@ -61,7 +61,7 @@
 
 .line[data-kind="gap"],
 .line[data-kind="note"] {
-  padding-block: 3px;
+  padding-block: var(--space-1);
   padding-left: var(--pad-compact-x);
   text-indent: 0;
   font-family: var(--font-sans);

@@ -475,11 +475,11 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 }
 
 .windowRow.rowHidden .track {
-  background: color-mix(in srgb, var(--bg-control) 60%, transparent);
+  background: var(--bg-surface);
 }
 
 .windowRow.rowHidden .fill {
-  background: color-mix(in srgb, var(--text-muted) 45%, transparent);
+  background: var(--bg-surface-4);
 }
 
 .windowRow.rowHidden .paceTick {
@@ -686,7 +686,7 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   border-radius: var(--radius-md);
   corner-shape: var(--corner-shape, round);
   border: 1px solid var(--border-subtle);
-  background: color-mix(in srgb, var(--bg-control) 42%, transparent);
+  background: var(--bg-card-soft);
   overflow: hidden;
 }
 
@@ -830,7 +830,7 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: 9px var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   corner-shape: var(--corner-shape, round);
   background: var(--bg-card-soft);
@@ -849,7 +849,7 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 .notReportingInfo {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--gap-list);
   min-width: 0;
   flex: 1 1 auto;
 }

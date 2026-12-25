@@ -71,14 +71,14 @@
 .slashToken {
   padding: 1px 6px;
   border-radius: var(--radius-xs);
-  background: color-mix(in srgb, var(--code-inline-text) 9.5%, transparent);
+  background: var(--code-inline-bg);
   color: var(--text-primary);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
 
 .slashPrefix {
-  color: color-mix(in srgb, var(--text-secondary) 78%, var(--text-muted));
+  color: var(--text-secondary);
 }
 
 .userMedia {
@@ -179,7 +179,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--bg-media) 78%, transparent);
+  background: var(--bg-media-overlay);
   border: 1px solid var(--media-ring-hover);
   color: var(--text-primary);
   pointer-events: none;
@@ -574,7 +574,7 @@ button.rule:focus-visible .ruleLabel {
   width: fit-content;
   max-width: 100%;
   margin: 6px auto 0;
-  padding: 3px 10px;
+  padding: var(--space-1) var(--pad-row-x);
   border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape, round);
   border: 1px solid var(--border-subtle);

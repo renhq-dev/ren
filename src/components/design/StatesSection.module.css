@@ -168,12 +168,12 @@
 .reducedLive::after {
   animation: none;
   opacity: 1;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-border);
 }
 
 .reducedPulse {
   animation: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 28%, transparent);
+  box-shadow: 0 0 0 3px var(--danger-border);
 }
 
 .brandGrid {

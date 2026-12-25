@@ -1,6 +1,6 @@
 .layer {
   --button-lg: var(--bar-button);
-  --chrome-gap: 6px;
+  --chrome-gap: var(--gap-inline);
   --chrome-pair: calc(var(--button-lg) * 2 + var(--chrome-gap));
   --chrome-out-inset: var(--stage-bar-pad);
   --chrome-start-in: calc(env(safe-area-inset-left) + max(var(--space-2), var(--chrome-lead)));
@@ -35,7 +35,7 @@
   --button-lg: var(--bar-button);
   display: flex;
   align-items: center;
-  gap: var(--chrome-gap, var(--bar-gap, 6px));
+  gap: var(--chrome-gap, var(--bar-gap, var(--gap-inline)));
   border-radius: var(--radius-full);
 }
 

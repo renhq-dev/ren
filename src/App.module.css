@@ -327,7 +327,7 @@
 .paneFooter {
   composes: onVibrancy from "./styles/material.module.css";
   position: relative;
-  --footer-gap: 2px;
+  --footer-gap: var(--gap-list);
   flex-shrink: 0;
   padding: var(--space-2) var(--space-2) var(--stage-bottom);
   display: flex;
@@ -747,7 +747,7 @@
   }
 
   .topBar {
-    --bar-island-gap: var(--bar-gap, 6px);
+    --bar-island-gap: var(--bar-gap, var(--gap-inline));
     padding: var(--stage-bar-top) var(--bar-pad-end) var(--space-2) var(--bar-pad-start);
     grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   }

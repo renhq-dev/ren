@@ -6,16 +6,16 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: color-mix(in srgb, var(--text-muted) 45%, transparent);
+    color: var(--text-placeholder);
     transition: color var(--dur-press) var(--ease-out);
   }
 
   .iconBadged {
-    color: color-mix(in srgb, var(--text-muted) 88%, transparent);
+    color: var(--text-muted-raised);
   }
 
   .iconCompleted {
-    color: color-mix(in srgb, var(--text-muted) 65%, transparent);
+    color: var(--text-muted);
   }
 
   @media (any-hover: hover) {

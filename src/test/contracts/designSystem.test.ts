@@ -2,6 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
+import {
+  auditDesignSystem,
+  diffAuditBaseline,
+  summarizeAudit,
+} from "../../../scripts/audit-design-system.mjs";
 import { childNodes, isNode, walk, type AstNode } from "../ast";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -1213,5 +1218,52 @@ describe("design system TSX contracts", () => {
       provideContextMenuFiles.filter((file) => !auditedProvideContextMenuFiles.has(file)),
       "Every component registering provideContextMenu must expose a visible trigger or keyboard focus path and be audited here",
     ).toEqual([]);
+  });
+
+  it("ratchets design-system drift ceilings so allowlists, raw buttons, ad-hoc color-mix, and single-caller variants cannot silently grow", () => {
+    const CEILINGS = {
+      zeroCallerStaticUnions: 30,
+      singleCallerProps: 114,
+      rawButtons: 71,
+      nonTokenColorMix: 0,
+      allowlistEntries: 50,
+      allowlistCounts: {
+        BACKDROP_FILTER_OWNER_ALLOWLIST: 10,
+        RADIUS_FULL_BADGE_ALLOWLIST: 10,
+        GLASS_WITHOUT_ON_GLASS_ALLOWLIST: 6,
+        UNLAYERED_UI_FILES_ALLOWLIST: 6,
+        INLINE_PROSE_RING_ALLOWLIST: 5,
+        NON_TOKEN_FONT_SIZE_ALLOWLIST: 5,
+        STATIC_DOT_ALLOWLIST: 5,
+        SHEEN_GRADIENT_ALLOWLIST: 2,
+        RAW_CUBIC_BEZIER_ALLOWLIST: 1,
+      },
+    };
+
+    const summary = summarizeAudit(auditDesignSystem(ROOT));
+    const diff = diffAuditBaseline(summary, CEILINGS);
+    expect(
+      diff.regressions,
+      "Design-system drift exceeded checked-in ceilings; clean up the drift instead of raising ceilings (or ratchet ceilings downward as drift drops)",
+    ).toEqual([]);
+
+    const syntheticDiff = diffAuditBaseline(
+      {
+        zeroCallerStaticUnions: 28,
+        singleCallerProps: 114,
+        rawButtons: 73,
+        nonTokenColorMix: 2,
+        allowlistEntries: 51,
+        allowlistCounts: { ...CEILINGS.allowlistCounts, STATIC_DOT_ALLOWLIST: 6 },
+      },
+      CEILINGS,
+    );
+    expect(syntheticDiff.regressions).toEqual([
+      "rawButtons: 71 -> 73 (+2)",
+      "nonTokenColorMix: 0 -> 2 (+2)",
+      "allowlistEntries: 50 -> 51 (+1)",
+      "allowlist.STATIC_DOT_ALLOWLIST: 5 -> 6 (+1)",
+    ]);
+    expect(syntheticDiff.improvements).toEqual(["zeroCallerStaticUnions: 30 -> 28 (-2)"]);
   });
 });

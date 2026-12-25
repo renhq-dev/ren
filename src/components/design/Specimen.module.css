@@ -54,9 +54,14 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
   corner-shape: var(--corner-shape, round);
-  --specimen-bg: color-mix(in srgb, var(--bg-surface) 40%, var(--bg-canvas));
+  --specimen-bg: var(--bg-surface);
   --edge-fade-surface: var(--specimen-bg);
   background: var(--specimen-bg);
+}
+
+.specimen[data-specimen-focused="true"] {
+  border-color: var(--accent-border-strong);
+  box-shadow: 0 0 0 1px var(--accent-border);
 }
 
 .wide {

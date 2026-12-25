@@ -4,7 +4,7 @@
 }
 
 .modelsCard {
-  background: color-mix(in srgb, var(--bg-control) 34%, transparent);
+  background: var(--bg-surface);
   border-color: transparent;
   box-shadow: none;
 }

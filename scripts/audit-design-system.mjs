@@ -615,7 +615,7 @@ function analyzeCssInvariantAllowlists(rootDir) {
   return { totalLists: allowlists.length, totalEntries, allowlists };
 }
 
-function auditDesignSystem(rootDir) {
+export function auditDesignSystem(rootDir) {
   const components = collectUiComponents(rootDir);
   const uiUsage = analyzeUiUsage(rootDir, components);
   const colorMix = analyzeNonTokenColorMix(rootDir);
@@ -626,6 +626,97 @@ function auditDesignSystem(rootDir) {
     nonTokenColorMix: colorMix,
     cssInvariantAllowlists: allowlists,
   };
+}
+
+export function summarizeAudit(report) {
+  if (report && typeof report.nonTokenColorMix === "number") {
+    return {
+      zeroCallerStaticUnions: report.zeroCallerStaticUnions ?? 0,
+      singleCallerProps: report.singleCallerProps ?? 0,
+      rawButtons: report.rawButtons ?? 0,
+      nonTokenColorMix: report.nonTokenColorMix ?? 0,
+      allowlistEntries: report.allowlistEntries ?? 0,
+      allowlistCounts: { ...report.allowlistCounts },
+    };
+  }
+  const zeroCallerStaticUnions = (report.lowCallerUnions ?? []).filter(
+    (item) => item.callerCount === 0 && item.dynamicCallerCount === 0,
+  ).length;
+  const allowlistCounts = Object.fromEntries(
+    (report.cssInvariantAllowlists?.allowlists ?? []).map((item) => [item.name, item.count]),
+  );
+  return {
+    zeroCallerStaticUnions,
+    singleCallerProps: report.singleCallerProps?.length ?? 0,
+    rawButtons: report.rawButtons?.total ?? 0,
+    nonTokenColorMix: report.nonTokenColorMix?.total ?? 0,
+    allowlistEntries: report.cssInvariantAllowlists?.totalEntries ?? 0,
+    allowlistCounts,
+  };
+}
+
+const SUMMARY_METRIC_KEYS = [
+  "zeroCallerStaticUnions",
+  "singleCallerProps",
+  "rawButtons",
+  "nonTokenColorMix",
+  "allowlistEntries",
+];
+
+export function diffAuditBaseline(currentReport, baselineReport) {
+  const current = summarizeAudit(currentReport);
+  const baseline = summarizeAudit(baselineReport);
+  const metrics = {};
+  const regressions = [];
+  const improvements = [];
+
+  for (const key of SUMMARY_METRIC_KEYS) {
+    const delta = current[key] - baseline[key];
+    metrics[key] = { current: current[key], baseline: baseline[key], delta };
+    if (delta > 0) regressions.push(`${key}: ${baseline[key]} -> ${current[key]} (+${delta})`);
+    else if (delta < 0) improvements.push(`${key}: ${baseline[key]} -> ${current[key]} (${delta})`);
+  }
+
+  const allowlistNames = new Set([
+    ...Object.keys(baseline.allowlistCounts),
+    ...Object.keys(current.allowlistCounts),
+  ]);
+  const allowlists = {};
+  for (const name of [...allowlistNames].sort((a, b) => a.localeCompare(b))) {
+    const cur = current.allowlistCounts[name] ?? 0;
+    const base = baseline.allowlistCounts[name] ?? 0;
+    const delta = cur - base;
+    allowlists[name] = { current: cur, baseline: base, delta };
+    if (delta > 0) regressions.push(`allowlist.${name}: ${base} -> ${cur} (+${delta})`);
+    else if (delta < 0) improvements.push(`allowlist.${name}: ${base} -> ${cur} (${delta})`);
+  }
+
+  return { metrics, allowlists, regressions, improvements };
+}
+
+function formatDelta(delta) {
+  return delta > 0 ? `+${delta}` : String(delta);
+}
+
+function printBaselineDiff(diff) {
+  console.log("\n7. Baseline delta");
+  for (const key of SUMMARY_METRIC_KEYS) {
+    const entry = diff.metrics[key];
+    console.log(`  - ${key}: ${entry.baseline} -> ${entry.current} (${formatDelta(entry.delta)})`);
+  }
+  const changedLists = Object.entries(diff.allowlists).filter(([, entry]) => entry.delta !== 0);
+  for (const [name, entry] of changedLists) {
+    console.log(
+      `  - allowlist.${name}: ${entry.baseline} -> ${entry.current} (${formatDelta(entry.delta)})`,
+    );
+  }
+  if (diff.regressions.length > 0) {
+    console.log(`  Regressions (${diff.regressions.length}): ${diff.regressions.join("; ")}`);
+  } else if (diff.improvements.length > 0) {
+    console.log(`  Improvements (${diff.improvements.length}): ${diff.improvements.join("; ")}`);
+  } else {
+    console.log("  No drift vs baseline.");
+  }
 }
 
 function printReport(report) {
@@ -691,17 +782,44 @@ function printReport(report) {
   }
 }
 
+function readFlagValue(args, flag) {
+  const idx = args.indexOf(flag);
+  if (idx < 0 || idx + 1 >= args.length) return null;
+  return args[idx + 1];
+}
+
 const isMain =
   process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (isMain) {
   const args = process.argv.slice(2);
   const asJson = args.includes("--json");
-  const dirArg = args.find((arg) => !arg.startsWith("-"));
+  const failOnRegression = args.includes("--fail-on-regression");
+  const baselinePath = readFlagValue(args, "--baseline");
+  const writeBaselinePath = readFlagValue(args, "--write-baseline");
+  const flagValues = new Set([baselinePath, writeBaselinePath].filter(Boolean));
+  const dirArg = args.find((arg) => !arg.startsWith("-") && !flagValues.has(arg));
   const rootDir = path.resolve(dirArg ?? process.cwd());
   const report = auditDesignSystem(rootDir);
+  const summary = summarizeAudit(report);
+
+  if (writeBaselinePath) {
+    fs.writeFileSync(path.resolve(writeBaselinePath), `${JSON.stringify(summary, null, 2)}\n`);
+  }
+
+  let diff = null;
+  if (baselinePath) {
+    const baseline = JSON.parse(fs.readFileSync(path.resolve(baselinePath), "utf8"));
+    diff = diffAuditBaseline(report, baseline);
+  }
+
   if (asJson) {
-    console.log(JSON.stringify(report, null, 2));
+    console.log(JSON.stringify(diff ? { ...report, summary, diff } : report, null, 2));
   } else {
     printReport(report);
+    if (diff) printBaselineDiff(diff);
+  }
+
+  if (failOnRegression && diff && diff.regressions.length > 0) {
+    process.exit(1);
   }
 }
