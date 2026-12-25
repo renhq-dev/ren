@@ -107,11 +107,17 @@ describe("user-facing terminology", () => {
             ({ text, line, use }) => `${file}:${line} ${JSON.stringify(text)}, use ${use}`,
           ),
     );
-    expect(leaks).toEqual([]);
+    expect(
+      leaks,
+      "Replace banned terms with canonical UI terms from docs/TERMINOLOGY.md (each entry below names its replacement)",
+    ).toEqual([]);
   });
 
   it("names every thread status with the word its code uses", () => {
-    expect(Object.entries(THREAD_STATUS_LABELS)).toEqual([
+    expect(
+      Object.entries(THREAD_STATUS_LABELS),
+      "Keep THREAD_STATUS_LABELS in src/lib/threads/threads.ts aligned with canonical thread status terms in docs/TERMINOLOGY.md",
+    ).toEqual([
       ["needs_input", "needs input"],
       ["failed", "failed"],
       ["working", "working"],
@@ -123,7 +129,10 @@ describe("user-facing terminology", () => {
 
   it("has no unused exceptions", () => {
     const used = new Set(allCopy.map(({ file, text }) => `${file}\n${text}`));
-    expect(ALLOWED.filter(({ file, text }) => !used.has(`${file}\n${text}`))).toEqual([]);
+    expect(
+      ALLOWED.filter(({ file, text }) => !used.has(`${file}\n${text}`)),
+      "Remove unused entries from ALLOWED in src/test/contracts/terminology.test.ts",
+    ).toEqual([]);
   });
 
   it("allows an exception only in the file that owns it", () => {

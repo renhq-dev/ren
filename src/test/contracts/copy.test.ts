@@ -103,6 +103,7 @@ describe("daemon error text", () => {
       rawErrors
         .filter(({ file }) => !RAW_ERROR_ALLOWED.some((entry) => entry.file === file))
         .map(({ file, line, match }) => `${file}:${line} ${match}`),
+      "Use errorText(err) from src/lib/errorText.ts instead of raw err.message or a local errorMessage helper",
     ).toEqual([]);
   });
 
@@ -111,6 +112,7 @@ describe("daemon error text", () => {
       RAW_ERROR_ALLOWED.filter(({ file, count }) => countIn(file) !== count).map(
         ({ file, count }) => `${file}: listed ${count}, found ${countIn(file)}`,
       ),
+      "Update or remove stale entries in RAW_ERROR_ALLOWED in src/test/contracts/copy.test.ts (or route new errors through errorText from src/lib/errorText.ts)",
     ).toEqual([]);
   });
 

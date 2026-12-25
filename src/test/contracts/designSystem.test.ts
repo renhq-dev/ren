@@ -621,7 +621,10 @@ describe("design system TSX contracts", () => {
 
   it("bans native title= attributes on HTML elements in favor of data-tooltip", () => {
     const offenders = tsxFiles.flatMap((file) => findHtmlTitleOffenders(file, sources.get(file)!));
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      "Use data-tooltip (rendered by TooltipHost in src/components/ui/TooltipHost.tsx) instead of native title= on HTML elements (iframe is the only allowed exception)",
+    ).toEqual([]);
 
     expect(
       findHtmlTitleOffenders(
@@ -652,7 +655,10 @@ describe("design system TSX contracts", () => {
     const offenders = tsxFiles.flatMap((file) =>
       findDisabledRawButtonTooltipOffenders(file, sources.get(file)!),
     );
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      'Use BaseButton (src/components/ui/BaseButton.tsx) or Button (src/components/ui/Button.tsx) instead of raw <button disabled data-tooltip>; they switch to aria-disabled="true" so tooltips stay hoverable',
+    ).toEqual([]);
 
     expect(
       findDisabledRawButtonTooltipOffenders(
@@ -680,7 +686,10 @@ describe("design system TSX contracts", () => {
 
   it("bans raw <kbd> elements outside src/components/ui/Kbd.tsx", () => {
     const offenders = tsxFiles.flatMap((file) => findRawKbdOffenders(file, sources.get(file)!));
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      "Use Kbd or ShortcutHint from src/components/ui/Kbd.tsx instead of raw <kbd> elements",
+    ).toEqual([]);
 
     expect(
       findRawKbdOffenders(
@@ -715,7 +724,10 @@ describe("design system TSX contracts", () => {
       offenders.push(...result.offenders);
     }
     expect(totalChecked).toBeGreaterThan(0);
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      'Use the Lucide strokeWidth scale: 2 at <=12px, 17px, or Check (any size); 1.85 at 13-16px; 1.85 or 2 at 18px; 1.75 or 2 at 20px; 0 only with fill="currentColor"',
+    ).toEqual([]);
 
     expect(
       findLucideStrokeWidthOffenders(
@@ -776,7 +788,7 @@ describe("design system TSX contracts", () => {
     expect(totalChecked).toBeGreaterThan(0);
     expect(
       offenders,
-      'Add explicit "" fallback for primary host on data-host-id (or use previewHostAttr for unresolved previews)',
+      'Add explicit "" fallback for primary host on data-host-id (or use previewHostAttr from src/lib/media/filePreview.ts for unresolved previews)',
     ).toEqual([]);
 
     expect(
@@ -949,10 +961,15 @@ describe("design system TSX contracts", () => {
   });
 
   it("restricts lucide-solid/icons/copy imports in src/components to CopyIcon and its exact allowlist", () => {
-    expect(findCopyIconImportOffenders(tsxFiles, sources, COPY_ICON_IMPORT_ALLOWLIST)).toEqual({
-      offenders: [],
-      stale: [],
-    });
+    const copyImports = findCopyIconImportOffenders(tsxFiles, sources, COPY_ICON_IMPORT_ALLOWLIST);
+    expect(
+      copyImports.offenders,
+      "Use CopyIcon (src/components/ui/CopyIcon.tsx) or CopyButton (src/components/ui/CopyButton.tsx) instead of importing lucide-solid/icons/copy directly",
+    ).toEqual([]);
+    expect(
+      copyImports.stale,
+      "Remove stale entries from COPY_ICON_IMPORT_ALLOWLIST in src/test/contracts/designSystem.test.ts",
+    ).toEqual([]);
 
     const synthetic = new Map<string, string>([
       [
@@ -985,10 +1002,15 @@ describe("design system TSX contracts", () => {
   });
 
   it("restricts data-arm on <Button> and <BaseButton> to ArmedButton and its exact allowlist", () => {
-    expect(findArmedButtonOffenders(tsxFiles, sources, ARMED_BUTTON_ALLOWLIST)).toEqual({
-      offenders: [],
-      stale: [],
-    });
+    const armedButtons = findArmedButtonOffenders(tsxFiles, sources, ARMED_BUTTON_ALLOWLIST);
+    expect(
+      armedButtons.offenders,
+      "Use ArmedButton or CompactArmedButton (src/components/ui/ArmedButton.tsx) with createArmConfirm (src/lib/interaction/confirm.ts) instead of <Button data-arm> or <BaseButton data-arm>",
+    ).toEqual([]);
+    expect(
+      armedButtons.stale,
+      "Remove stale entries from ARMED_BUTTON_ALLOWLIST in src/test/contracts/designSystem.test.ts",
+    ).toEqual([]);
 
     const synthetic = new Map<string, string>([
       [
@@ -1035,7 +1057,10 @@ describe("design system TSX contracts", () => {
     const offenders = tsxFiles.flatMap((file) =>
       findMenuPopoverMotionOffenders(file, sources.get(file)!),
     );
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      'Add instantOpen to <Popover role="menu"> (src/components/ui/Popover.tsx) so menu popovers open immediately without entry animation',
+    ).toEqual([]);
 
     expect(
       findMenuPopoverMotionOffenders(

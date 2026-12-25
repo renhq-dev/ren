@@ -579,7 +579,10 @@ function findPhoneBreakpointOffenders(rules: readonly Rule[]): string[] {
 
 describe("CSS browser, minifier, and perf invariants", () => {
   it("writes the phone breakpoint and touch sizes only as the shared media query", () => {
-    expect(findPhoneBreakpointOffenders(RULES)).toEqual([]);
+    expect(
+      findPhoneBreakpointOffenders(RULES),
+      `Use @media ${PHONE_MEDIA} (derived from MOBILE_BREAKPOINT in src/lib/shell/layout.ts) for near-768px breakpoints and 44px touch targets`,
+    ).toEqual([]);
     const planted = (css: string) =>
       findPhoneBreakpointOffenders(parseRules("planted.css", css)).length;
     expect(planted("@media (max-width: 767px) { .a { min-height: 44px; } }")).toBe(0);
@@ -596,16 +599,23 @@ describe("CSS browser, minifier, and perf invariants", () => {
         r.decls.get("rotate") === "90deg" ||
         r.decls.get("rotate") === "180deg",
     );
-    expect([...new Set(turned.map((r) => r.file))]).toEqual([
-      "src/components/ui/DisclosureChevron.module.css",
-    ]);
+    expect(
+      [...new Set(turned.map((r) => r.file))],
+      "Use DisclosureChevron from src/components/ui/DisclosureChevron.tsx instead of custom 90deg/180deg chevron rotation rules",
+    ).toEqual(["src/components/ui/DisclosureChevron.module.css"]);
   });
 
   it("keeps shimmer keyframe travel and JS period aligned with tokens.css", () => {
     const repeatPx = Number.parseFloat(decl(TOKENS, ":root", "--shimmer-repeat") ?? "");
     const loaderMs = Number.parseFloat(decl(TOKENS, ":root", "--dur-loader") ?? "");
-    expect(repeatPx).toBeGreaterThan(0);
-    expect(SHIMMER_PERIOD_MS).toBe(loaderMs);
+    expect(
+      repeatPx,
+      "Define a positive --shimmer-repeat length on :root in src/styles/tokens.css",
+    ).toBeGreaterThan(0);
+    expect(
+      SHIMMER_PERIOD_MS,
+      "Keep SHIMMER_PERIOD_MS in src/lib/timeline/statusRow.ts equal to --dur-loader in src/styles/tokens.css",
+    ).toBe(loaderMs);
     const shimmerTo = (name: string) =>
       RULES.find(
         (r) =>
@@ -613,8 +623,14 @@ describe("CSS browser, minifier, and perf invariants", () => {
           r.context.includes(`@keyframes ${name}`) &&
           r.selector === "to",
       )?.decls.get("transform");
-    expect(shimmerTo("shimmerWindow")).toBe(`translate3d(${repeatPx}px, 0, 0)`);
-    expect(shimmerTo("shimmerCopy")).toBe(`translate3d(-${repeatPx}px, 0, 0)`);
+    expect(
+      shimmerTo("shimmerWindow"),
+      "Keep @keyframes shimmerWindow in src/components/ui/Shimmer.module.css aligned with --shimmer-repeat in src/styles/tokens.css",
+    ).toBe(`translate3d(${repeatPx}px, 0, 0)`);
+    expect(
+      shimmerTo("shimmerCopy"),
+      "Keep @keyframes shimmerCopy in src/components/ui/Shimmer.module.css aligned with --shimmer-repeat in src/styles/tokens.css",
+    ).toBe(`translate3d(-${repeatPx}px, 0, 0)`);
   });
 
   it("wraps global ren-fade keyframes in global(...) inside CSS modules so they are not hashed", () => {
@@ -627,7 +643,10 @@ describe("CSS browser, minifier, and perf invariants", () => {
             /(?<!global\()ren-fade-(?:in|out)\b/.test(val),
         ),
     ).map(label);
-    expect(bare).toEqual([]);
+    expect(
+      bare,
+      "Wrap ren-fade-in / ren-fade-out (defined in src/styles/base.css) as global(ren-fade-in) or global(ren-fade-out) inside CSS modules so Lightning CSS does not hash them",
+    ).toEqual([]);
   });
 
   it("hides screen-reader-only text only through layout.module.css srOnly", () => {
@@ -636,7 +655,10 @@ describe("CSS browser, minifier, and perf invariants", () => {
         r.decls.get("clip-path") === "inset(50%)" ||
         (r.decls.get("clip") ?? "").startsWith("rect("),
     );
-    expect([...new Set(hidden.map((r) => r.file))]).toEqual(["src/styles/layout.module.css"]);
+    expect(
+      [...new Set(hidden.map((r) => r.file))],
+      "Use srOnly from src/styles/layout.module.css instead of duplicating clip-path: inset(50%) or clip: rect(...) rules",
+    ).toEqual(["src/styles/layout.module.css"]);
   });
 
   it("pairs -webkit-backdrop-filter and -webkit-mask-image directly before their standard twins", () => {
@@ -650,6 +672,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
       backdrop
         .filter((r) => !hasTwinBefore(r, "-webkit-backdrop-filter", "backdrop-filter"))
         .map(label),
+      "Declare -webkit-backdrop-filter immediately before backdrop-filter with the exact same value",
     ).toEqual([]);
 
     const masks = RULES.filter(
@@ -660,6 +683,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
     expect(masks.length).toBeGreaterThan(0);
     expect(
       masks.filter((r) => !hasTwinBefore(r, "-webkit-mask-image", "mask-image")).map(label),
+      "Declare -webkit-mask-image immediately before mask-image with the exact same value",
     ).toEqual([]);
   });
 
@@ -669,11 +693,17 @@ describe("CSS browser, minifier, and perf invariants", () => {
       const transformAt = r.entries.findIndex(([p]) => p === "transform");
       return translateAt >= 0 && transformAt > translateAt;
     }).map(label);
-    expect(offenders).toEqual([]);
+    expect(
+      offenders,
+      "Declare transform before translate (or use transform only) to avoid the production CSS minifier reordering trap",
+    ).toEqual([]);
   });
 
   it("never combines box-shadow and backdrop-filter on non-round corner-shape surfaces", () => {
-    expect(findCornerShapeBlurShadowViolations(RULES)).toEqual([]);
+    expect(
+      findCornerShapeBlurShadowViolations(RULES),
+      "Separate backdrop-filter and box-shadow onto distinct layers (e.g. FloatingGlass/Overlay backdrop vs shell layers) on non-round corner-shape surfaces",
+    ).toEqual([]);
     expect(
       findCornerShapeBlurShadowViolations(
         parseRules(
@@ -689,6 +719,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
       RULES.filter((r) => r.file.endsWith(".module.css") && /\*\s*[+~]\s*\*/.test(r.selector)).map(
         label,
       ),
+      "Replace * + * / * ~ * universal sibling selectors in CSS modules with flex/grid gap or explicit sibling classes",
     ).toEqual([]);
     expect(
       RULES.filter(
@@ -699,16 +730,19 @@ describe("CSS browser, minifier, and perf invariants", () => {
             .some((part) => /(^|[\s>+~])img(\[[^\]]*\]|:[\w-]+(\([^)]*\))?)*$/.test(part.trim())) &&
           /inset/.test(r.decls.get("box-shadow") ?? ""),
       ).map(label),
+      "Apply inset box-shadow to a wrapper or pseudo-element rather than directly on an <img> element",
     ).toEqual([]);
     expect(
       Object.entries(NON_TEST_SOURCES)
         .filter(([, s]) => s.includes("plus-lighter"))
         .map(([f]) => f),
+      "Do not use plus-lighter in TS/TSX; use standard color tokens from src/styles/tokens.css",
     ).toEqual([]);
     expect(
       CSS_FILES.filter((file) =>
         readFileSync(path.join(ROOT, file), "utf8").includes("plus-lighter"),
       ),
+      "Do not use plus-lighter in CSS; use standard color tokens from src/styles/tokens.css",
     ).toEqual([]);
 
     const MATERIAL = "src/styles/material.module.css";
@@ -720,7 +754,10 @@ describe("CSS browser, minifier, and perf invariants", () => {
         r.decls.get("transition")!.includes("opacity") &&
         r.selector.split(",").some((part) => /^\.[\w-]+::after$/.test(part.trim())),
     );
-    expect(layeredFadingRims.map(label)).toEqual([]);
+    expect(
+      layeredFadingRims.map(label),
+      "Keep fading ::after rim transitions in src/styles/material.module.css instead of transitioning opacity on @layer primitives ::after selectors",
+    ).toEqual([]);
 
     const reduced = new Map(
       RULES.filter(
@@ -736,27 +773,56 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "--edge-fade-blur-outer",
       "--edge-fade-top-blur-inner",
     ]) {
-      expect(reduced.get(token), token).toBe("none");
+      expect(
+        reduced.get(token),
+        `Reset ${token} to none under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+      ).toBe("none");
     }
     for (const token of ["--glass-edge", "--window-edge"]) {
-      expect(reduced.get(token), token).toBe("var(--border-default)");
+      expect(
+        reduced.get(token),
+        `Reset ${token} to var(--border-default) under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+      ).toBe("var(--border-default)");
     }
     for (const token of ["--glass-rim-micro", "--glass-rim-pill", "--glass-rim-smoked"]) {
-      expect(reduced.get(token), token).toBe("none");
+      expect(
+        reduced.get(token),
+        `Reset ${token} to none under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+      ).toBe("none");
     }
-    expect(reduced.get("--glass-bevel"), "--glass-bevel").toBe("var(--specular)");
-    expect(reduced.get("--glass-tint-hover"), "--glass-tint-hover").toBe("var(--bg-hover)");
-    expect(reduced.get("--glass-tint-active"), "--glass-tint-active").toBe("var(--bg-active)");
-    expect(reduced.get("--glass-peek-bg"), "--glass-peek-bg").toBe("var(--bg-raised)");
-    expect(reduced.get("--shadow-row-edge"), "--shadow-row-edge").toBe("none");
-    expect(reduced.get("--on-glass-surface-4"), "--on-glass-surface-4").toBe("var(--bg-surface-4)");
-    expect(reduced.get("--on-glass-text-muted-raised"), "--on-glass-text-muted-raised").toBe(
-      "var(--text-muted-raised)",
-    );
+    expect(
+      reduced.get("--glass-bevel"),
+      `Reset --glass-bevel to var(--specular) under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+    ).toBe("var(--specular)");
+    expect(
+      reduced.get("--glass-tint-hover"),
+      `Reset --glass-tint-hover to var(--bg-hover) under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+    ).toBe("var(--bg-hover)");
+    expect(
+      reduced.get("--glass-tint-active"),
+      `Reset --glass-tint-active to var(--bg-active) under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+    ).toBe("var(--bg-active)");
+    expect(
+      reduced.get("--glass-peek-bg"),
+      `Reset --glass-peek-bg to var(--bg-raised) under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+    ).toBe("var(--bg-raised)");
+    expect(
+      reduced.get("--shadow-row-edge"),
+      `Reset --shadow-row-edge to none under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+    ).toBe("none");
+    expect(
+      reduced.get("--on-glass-surface-4"),
+      `Reset --on-glass-surface-4 to var(--bg-surface-4) under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+    ).toBe("var(--bg-surface-4)");
+    expect(
+      reduced.get("--on-glass-text-muted-raised"),
+      `Reset --on-glass-text-muted-raised to var(--text-muted-raised) under ${REDUCED_TRANSPARENCY} in ${TOKENS}`,
+    ).toBe("var(--text-muted-raised)");
     expect(
       RULES.filter((r) => r.file === MATERIAL && r.context.some((c) => c.startsWith("@media"))).map(
         label,
       ),
+      `Keep @media overrides in ${TOKENS} instead of adding @media blocks inside ${MATERIAL}`,
     ).toEqual([]);
 
     const onGlass = collectMaterialDecls(RULES, (part) => part === ".onGlass");
@@ -768,8 +834,11 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "--text-muted-raised",
       "--row-edge",
     ]) {
-      expect(onGlass?.get(token), `.onGlass ${token}`).toBeTruthy();
-      expect(onVibrancy?.get(token), `.onVibrancy ${token}`).toBe(onGlass?.get(token));
+      expect(onGlass?.get(token), `Define ${token} on .onGlass in ${MATERIAL}`).toBeTruthy();
+      expect(
+        onVibrancy?.get(token),
+        `Keep .onVibrancy ${token} aligned with .onGlass in ${MATERIAL}`,
+      ).toBe(onGlass?.get(token));
     }
 
     const modalWillChange = decl(
@@ -777,14 +846,21 @@ describe("CSS browser, minifier, and perf invariants", () => {
       ".modal:not(.panelLayered)",
       "will-change",
     );
-    expect(modalWillChange ?? "").not.toMatch(/\bopacity\b/);
+    expect(
+      modalWillChange ?? "",
+      "Remove opacity from will-change on .modal:not(.panelLayered) in src/components/ui/Overlay.module.css so backdrop-filter stays intact",
+    ).not.toMatch(/\bopacity\b/);
     expect(
       readFileSync(path.join(ROOT, "src/components/composer/QueueBar.module.css"), "utf8"),
+      "Use color tokens from src/styles/tokens.css instead of rgb()/rgba() literals in src/components/composer/QueueBar.module.css",
     ).not.toMatch(/\brgba?\(/);
   });
 
   it("leaves the dialog shell to Dialog: callers pick a tone and a size, and never paint or size the panel", () => {
-    expect(findDialogShellOffenders(NON_TEST_SOURCES, RULES)).toEqual([]);
+    expect(
+      findDialogShellOffenders(NON_TEST_SOURCES, RULES),
+      'Configure <Dialog> via tone="raised"|"canvas"|"surface" (src/components/ui/Dialog.tsx) and --dialog-w/--dialog-h tokens instead of painting background/border/box-shadow/width on the panel class',
+    ).toEqual([]);
     expect(
       findDialogShellOffenders(
         {
@@ -816,11 +892,17 @@ describe("CSS browser, minifier, and perf invariants", () => {
     const markup = Object.entries(NON_TEST_SOURCES)
       .filter(([file, source]) => inSettings(file) && /<(?:dl|dt|dd)\b/.test(source))
       .map(([file]) => file);
-    expect(markup).toEqual(["src/components/settings/SettingsParts.tsx"]);
+    expect(
+      markup,
+      "Use FactList and FactRow from src/components/settings/SettingsParts.tsx instead of raw <dl>/<dt>/<dd> markup in settings pages",
+    ).toEqual(["src/components/settings/SettingsParts.tsx"]);
     const styled = RULES.filter(
       (r) => inSettings(r.file) && /(?:^|[\s,>+~(])(?:dl|dt|dd)(?![\w-])/.test(r.selector),
     );
-    expect(styled.map(label)).toEqual([]);
+    expect(
+      styled.map(label),
+      "Use FactList and FactRow from src/components/settings/SettingsParts.tsx instead of styling dl/dt/dd directly in settings CSS",
+    ).toEqual([]);
   });
 
   it("opens everything read from a thread in the shared ReadingDialog shell", () => {
@@ -832,22 +914,36 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ];
     const uses = (tag: string) => (file: string) =>
       new RegExp(`<${tag}(?=[\\s>])`).test(NON_TEST_SOURCES[file]);
-    expect(readers.filter(uses("ReadingDialog"))).toEqual(readers);
-    expect(readers.filter(uses("ReadingHeader"))).toEqual(readers);
-    expect(readers.filter((file) => uses("Dialog")(file) || uses("DialogHeader")(file))).toEqual(
-      [],
-    );
+    expect(
+      readers.filter(uses("ReadingDialog")),
+      "Use ReadingDialog from src/components/ui/ReadingDialog.tsx for thread-reading dialogs",
+    ).toEqual(readers);
+    expect(
+      readers.filter(uses("ReadingHeader")),
+      "Use ReadingHeader from src/components/ui/ReadingDialog.tsx for thread-reading dialog headers",
+    ).toEqual(readers);
+    expect(
+      readers.filter((file) => uses("Dialog")(file) || uses("DialogHeader")(file)),
+      "Use ReadingDialog and ReadingHeader (src/components/ui/ReadingDialog.tsx) instead of raw Dialog/DialogHeader in thread-reading dialogs",
+    ).toEqual([]);
   });
 
   it("keeps glass dialogs to the quick switcher", () => {
     const glass = Object.entries(NON_TEST_SOURCES).filter(([, source]) =>
       dialogTags(source).some((tag) => /\ssurface=(?:"glass"|\{[^}]*"glass"[^}]*\})/.test(tag)),
     );
-    expect(glass.map(([file]) => file)).toEqual(["src/components/sidebar/QuickSwitcher.tsx"]);
+    expect(
+      glass.map(([file]) => file),
+      'Use the default opaque surface on <Dialog> (src/components/ui/Dialog.tsx); surface="glass" is reserved for QuickSwitcher',
+    ).toEqual(["src/components/sidebar/QuickSwitcher.tsx"]);
   });
 
   it("neutralizes transform under prefers-reduced-motion on every floater and overlay and keeps animated overlay layers composited", () => {
     const REDUCED = "@media (prefers-reduced-motion: reduce)";
+    const REDUCED_MOTION_HINT =
+      "Add transform: none under @media (prefers-reduced-motion: reduce) for every floater/overlay selector";
+    const SHARED_FLOAT_HINT =
+      "Compose shared floater motion from FloatingGlass.module.css or MicroGlass.module.css so reduced-motion rules stay centralized";
     const missing = (file: string, required: readonly string[]) => {
       const selectors = new Set(
         RULES.filter(
@@ -866,12 +962,14 @@ describe("CSS browser, minifier, and perf invariants", () => {
         ".sheet",
         '.sheet[data-state="open"]',
       ]),
+      REDUCED_MOTION_HINT,
     ).toEqual([]);
     expect(
       missing("src/components/composer/PromptCard.module.css", [
         ".card",
         '.card[data-state="open"]',
       ]),
+      REDUCED_MOTION_HINT,
     ).toEqual([]);
     const composesFrom = (file: string, selector: string, moduleName: string) =>
       RULES.some(
@@ -885,9 +983,11 @@ describe("CSS browser, minifier, and perf invariants", () => {
         ".frame",
         '.frame[data-state="open"]',
       ]),
+      REDUCED_MOTION_HINT,
     ).toEqual([]);
     expect(
       missing("src/components/ui/MicroGlass.module.css", [".shell", '.shell[data-state="open"]']),
+      REDUCED_MOTION_HINT,
     ).toEqual([]);
     expect(
       composesFrom(
@@ -895,6 +995,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
         ".floatingSmoked",
         "FloatingGlass.module.css",
       ),
+      SHARED_FLOAT_HINT,
     ).toBe(true);
     expect(
       composesFrom(
@@ -902,9 +1003,11 @@ describe("CSS browser, minifier, and perf invariants", () => {
         ".floatingInline",
         "FloatingGlass.module.css",
       ),
+      SHARED_FLOAT_HINT,
     ).toBe(true);
     expect(
       composesFrom("src/components/ui/SearchField.module.css", ".bar", "FloatingGlass.module.css"),
+      SHARED_FLOAT_HINT,
     ).toBe(true);
     expect(
       composesFrom(
@@ -912,24 +1015,29 @@ describe("CSS browser, minifier, and perf invariants", () => {
         ".banner",
         "FloatingGlass.module.css",
       ),
+      SHARED_FLOAT_HINT,
     ).toBe(true);
     expect(
       missing("src/components/thread/WorktreeSetupBanner.module.css", [
         ".cardFrame",
         '.cardFrame[data-state="open"]',
       ]),
+      REDUCED_MOTION_HINT,
     ).toEqual([]);
     expect(
       missing("src/components/timeline/Timeline.module.css", [
         ".jumpBtn",
         '.jumpBtn[data-state="open"]',
       ]),
+      REDUCED_MOTION_HINT,
     ).toEqual([]);
     expect(
       composesFrom("src/components/ui/TooltipHost.module.css", ".tooltip", "MicroGlass.module.css"),
+      SHARED_FLOAT_HINT,
     ).toBe(true);
     expect(
       composesFrom("src/components/ui/LinkPreview.module.css", ".preview", "MicroGlass.module.css"),
+      SHARED_FLOAT_HINT,
     ).toBe(true);
 
     const composited = new Set(["transform", "opacity", "--go", "visibility", "none"]);
@@ -961,9 +1069,15 @@ describe("CSS browser, minifier, and perf invariants", () => {
               (val.includes("FloatingGlass.module.css") || val.includes("MicroGlass.module.css")),
           ),
       );
-      expect(hasOwnTransition || composesSharedOverlay, file).toBe(true);
+      expect(
+        hasOwnTransition || composesSharedOverlay,
+        `${file}: define an overlay transition or compose FloatingGlass.module.css / MicroGlass.module.css`,
+      ).toBe(true);
     }
-    expect(overlayPaintTransitions(RULES, OVERLAY_LAYERS)).toEqual([]);
+    expect(
+      overlayPaintTransitions(RULES, OVERLAY_LAYERS),
+      "Transition only composited properties (transform, opacity, --go, visibility) on overlay layers in OVERLAY_LAYERS",
+    ).toEqual([]);
     expect(
       overlayPaintTransitions(
         parseRules(
@@ -985,10 +1099,19 @@ describe("CSS browser, minifier, and perf invariants", () => {
   });
 
   it("enforces transition: all ban, hover media gating, transform/opacity keyframes, view-transition ban, and #root height ban", () => {
-    expect(findUngatedHoverOffenders(RULES)).toEqual([]);
+    expect(
+      findUngatedHoverOffenders(RULES),
+      "Wrap every :hover rule in @media (any-hover: hover) so touch devices do not stick in hover state",
+    ).toEqual([]);
     for (const r of RULES) {
-      expect(r.decls.has("view-transition-name"), label(r)).toBe(false);
-      expect(r.selector, label(r)).not.toContain("::view-transition");
+      expect(
+        r.decls.has("view-transition-name"),
+        `${label(r)}: do not use view-transition-name; use ren CSS/WAAPI motion primitives instead`,
+      ).toBe(false);
+      expect(
+        r.selector,
+        `${label(r)}: do not use ::view-transition selectors; use ren CSS/WAAPI motion primitives instead`,
+      ).not.toContain("::view-transition");
       const badTransitions: string[] = [];
       for (const [key, value] of r.entries) {
         if (
@@ -1001,14 +1124,23 @@ describe("CSS browser, minifier, and perf invariants", () => {
           badTransitions.push(`${label(r)}: ${key}: ${value}`);
         }
       }
-      expect(badTransitions).toEqual([]);
+      expect(
+        badTransitions,
+        "Replace transition: all with explicit property names and never transition height on #root",
+      ).toEqual([]);
     }
     for (const r of RULES.filter((r) => r.context.some((c) => c.startsWith("@keyframes ")))) {
       for (const [property] of r.entries)
-        expect(["opacity", "transform"], label(r)).toContain(property);
+        expect(
+          ["opacity", "transform"],
+          `${label(r)}: animate only opacity and transform inside @keyframes so animations stay composited`,
+        ).toContain(property);
     }
     for (const [file, source] of Object.entries(NON_TEST_SOURCES)) {
-      expect(source, file).not.toContain("startViewTransition");
+      expect(
+        source,
+        `${file}: do not call startViewTransition; use ren motion primitives instead`,
+      ).not.toContain("startViewTransition");
     }
   });
 
@@ -1019,13 +1151,18 @@ describe("CSS browser, minifier, and perf invariants", () => {
         r.selector === ":root" &&
         r.context.some((c) => /pointer:\s*coarse/.test(c)),
     );
-    expect(coarse.map((r) => r.decls.get("--text-input")).filter(Boolean)).toEqual(["16px"]);
-    expect(Number.parseFloat(decl(TOKENS, ":root", "--drawer-overshoot") ?? "")).toBeGreaterThan(
-      DRAWER_OVERSHOOT_LIMIT_PX,
-    );
-    expect(Number.parseFloat(decl(TOKENS, ":root", "--sheet-overshoot") ?? "")).toBeGreaterThan(
-      SHEET_OVERSHOOT_LIMIT_PX,
-    );
+    expect(
+      coarse.map((r) => r.decls.get("--text-input")).filter(Boolean),
+      "Keep --text-input: 16px under @media (pointer: coarse) in src/styles/tokens.css to prevent iOS Safari zoom",
+    ).toEqual(["16px"]);
+    expect(
+      Number.parseFloat(decl(TOKENS, ":root", "--drawer-overshoot") ?? ""),
+      `Keep --drawer-overshoot in ${TOKENS} greater than DRAWER_OVERSHOOT_LIMIT_PX (${DRAWER_OVERSHOOT_LIMIT_PX}) in src/lib/motion/gestures.ts`,
+    ).toBeGreaterThan(DRAWER_OVERSHOOT_LIMIT_PX);
+    expect(
+      Number.parseFloat(decl(TOKENS, ":root", "--sheet-overshoot") ?? ""),
+      `Keep --sheet-overshoot in ${TOKENS} greater than SHEET_OVERSHOOT_LIMIT_PX (${SHEET_OVERSHOOT_LIMIT_PX}) in src/lib/motion/gestures.ts`,
+    ).toBeGreaterThan(SHEET_OVERSHOOT_LIMIT_PX);
   });
 
   it("firewalls runtime timeline custom properties on .column so content modules never inherit them", () => {
@@ -1038,7 +1175,11 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "--setup-shift",
     ] as const;
     const READ_RE = new RegExp(`var\\(\\s*(${FIREWALL_VARS.join("|")})(?:\\s*,|\\s*\\))`);
-    for (const name of FIREWALL_VARS) expect(decl(TIMELINE_CSS, ".column", name), name).toBe("0px");
+    for (const name of FIREWALL_VARS)
+      expect(
+        decl(TIMELINE_CSS, ".column", name),
+        `Reset ${name}: 0px on .column in ${TIMELINE_CSS} so content modules cannot inherit runtime timeline offsets`,
+      ).toBe("0px");
     const allowedFiles = new Set([
       "src/App.module.css",
       "src/components/thread/WorktreeSetupBanner.module.css",
@@ -1056,13 +1197,19 @@ describe("CSS browser, minifier, and perf invariants", () => {
         !(r.file === TIMELINE_CSS && allowedTimeline.has(r.selector)) &&
         r.entries.some(([, value]) => READ_RE.test(value)),
     ).map(label);
-    expect(violations).toEqual([]);
+    expect(
+      violations,
+      "Do not read runtime timeline offset vars (--timeline-pad-top, --timeline-clearance, --notice-top, --notice-shift, --setup-shift) outside App/Timeline/WorktreeSetupBanner/TimelineSearchBar",
+    ).toEqual([]);
   });
 });
 
 describe("spring parity and compositor guardrails", () => {
   it("bans non-0s box-shadow transitions across all CSS modules regardless of token order", () => {
-    expect(findBoxShadowTransitionOffenders(RULES)).toEqual([]);
+    expect(
+      findBoxShadowTransitionOffenders(RULES),
+      "Never animate box-shadow with a non-0s duration in CSS modules; use opacity/transform or a 0s delayed switch",
+    ).toEqual([]);
     const synthetic = parseRules(
       "synthetic/shadow.module.css",
       `
@@ -1087,9 +1234,13 @@ describe("spring parity and compositor guardrails", () => {
           r.selector !== "@property --go" &&
           r.decls.get("inherits") === "true",
       ).map(label),
+      "Set inherits: false on new @property rules (only --go may inherit) to prevent subtree style recalculation",
     ).toEqual([]);
 
-    expect(findInheritedSheenTransitionOffenders(RULES)).toEqual([]);
+    expect(
+      findInheritedSheenTransitionOffenders(RULES),
+      "Transition --go/--gx/--gy only on leaf sheen/rim elements (::before/::after or SHEEN_PROP_LEAF_CLASSES in src/styles/material.module.css), never on containers",
+    ).toEqual([]);
     expect(
       findInheritedSheenTransitionOffenders(
         parseRules(
@@ -1106,13 +1257,17 @@ describe("spring parity and compositor guardrails", () => {
   it("bans container-wide :has([data-hover-glide-row]) selectors in CSS", () => {
     expect(
       RULES.filter((r) => /:has\([^)]*\[data-hover-glide-row\]/.test(r.selector)).map(label),
+      "Do not use container-wide :has([data-hover-glide-row]) selectors; let HoverGlide (src/components/ui/HoverGlide.module.css) own row hover styling",
     ).toEqual([]);
   });
 
   it("bans margin and width layout animations in src/lib/shell/paneGlide.ts regardless of key order", () => {
     const paneGlide = NON_TEST_SOURCES["src/lib/shell/paneGlide.ts"];
     expect(paneGlide).toBeTruthy();
-    expect(findPaneGlideLayoutOffenders(paneGlide)).toEqual([]);
+    expect(
+      findPaneGlideLayoutOffenders(paneGlide),
+      "Animate panes in src/lib/shell/paneGlide.ts with transform/clip-path instead of margin or width layout properties",
+    ).toEqual([]);
     expect(
       findPaneGlideLayoutOffenders(`
         const a = { pose: (v) => ({ transform: "none", width: "100px" }) };
@@ -1124,7 +1279,10 @@ describe("spring parity and compositor guardrails", () => {
   });
 
   it("bans [aria-hidden] or [inert] combined with a universal descendant selector", () => {
-    expect(findUniversalHiddenDescendantOffenders(RULES)).toEqual([]);
+    expect(
+      findUniversalHiddenDescendantOffenders(RULES),
+      "Avoid [aria-hidden] * or [inert] * universal descendant selectors; target a dedicated state attribute or specific class instead",
+    ).toEqual([]);
     const synthetic = parseRules(
       "synthetic/hidden.module.css",
       `
@@ -1149,14 +1307,21 @@ describe("spring parity and compositor guardrails", () => {
         /^\.zone(?:\[[^\]]+\])*$/.test(r.selector) &&
         r.decls.has("z-index"),
     ).map((r) => `${r.selector}:${r.decls.get("z-index")}`);
-    expect(queueZoneZ).toEqual([".zone:0"]);
-    expect(decl("src/components/composer/Composer.module.css", ".card", "z-index")).toBe(
-      "var(--z-raised)",
-    );
+    expect(
+      queueZoneZ,
+      "Keep .zone at z-index: 0 in src/components/composer/QueueBar.module.css so Composer popovers stack above the expanded queue",
+    ).toEqual([".zone:0"]);
+    expect(
+      decl("src/components/composer/Composer.module.css", ".card", "z-index"),
+      "Keep .card at z-index: var(--z-raised) in src/components/composer/Composer.module.css so Composer popovers stack above QueueBar",
+    ).toBe("var(--z-raised)");
   });
 
   it("bans ease-in curves on dialog and overlay exits and exit curves on spatial transform exits", () => {
-    expect(findOverlayExitCurveOffenders(RULES, OVERLAY_LAYERS)).toEqual([]);
+    expect(
+      findOverlayExitCurveOffenders(RULES, OVERLAY_LAYERS),
+      "Use var(--ease-out) or spring motion for overlay transforms and never use ease-in on overlay exits (reserve var(--ease-exit) for non-spatial opacity fades)",
+    ).toEqual([]);
     const badOverlays = parseRules(
       "synthetic/overlay.module.css",
       `
@@ -2279,7 +2444,10 @@ function findRawBorderColorMixOffenders(rules: readonly Rule[]): string[] {
 
 describe("design system CSS guardrails", () => {
   it("keeps selected rail and sidebar rows aligned on --bg-active, --radius-md, and inactive-window dimming", () => {
-    expect(findSelectedRailRowOffenders(RULES)).toEqual([]);
+    expect(
+      findSelectedRailRowOffenders(RULES),
+      'Style selected rail/sidebar rows with border-radius: var(--radius-md), background: var(--bg-active), no --bg-control/--specular override, and :root[data-window-active="false"] dimming to var(--bg-hover) with box-shadow: none',
+    ).toEqual([]);
     const bad = [
       ...parseRules(
         "src/components/sidebar/ThreadList.module.css",
@@ -2305,7 +2473,10 @@ describe("design system CSS guardrails", () => {
   });
 
   it("keeps .onGlass and .onVibrancy material overrides in parity and resets every --on-glass-* token under reduced transparency", () => {
-    expect(findMaterialParityOffenders(RULES)).toEqual([]);
+    expect(
+      findMaterialParityOffenders(RULES),
+      "Keep shared material token overrides in parity between .onGlass and .onVibrancy in src/styles/material.module.css",
+    ).toEqual([]);
     expect(
       findMaterialParityOffenders(
         parseRules(
@@ -2388,7 +2559,10 @@ describe("design system CSS guardrails", () => {
       ),
     ).toEqual(["--bg-hover: .onGlass=var(--bg-active) vs .onVibrancy=var(--on-glass-hover)"]);
 
-    expect(findMissingReducedOnGlassOffenders(RULES)).toEqual([]);
+    expect(
+      findMissingReducedOnGlassOffenders(RULES),
+      "Reset every --on-glass-* token inside @media (prefers-reduced-transparency: reduce) in src/styles/tokens.css",
+    ).toEqual([]);
     expect(
       findMissingReducedOnGlassOffenders(
         parseRules(
@@ -2406,7 +2580,14 @@ describe("design system CSS guardrails", () => {
 
   it("pairs glass* compositions with onGlass and bans literal colors outside tokens, material, syntax palette, masks, and sheen rims", () => {
     const glassResult = findGlassWithoutOnGlassOffenders(RULES, GLASS_WITHOUT_ON_GLASS_ALLOWLIST);
-    expect(glassResult).toEqual({ offenders: [], stale: [] });
+    expect(
+      glassResult.offenders,
+      "Pair composes: glassPill/glassSmoked/glassBar/glassMicro with composes: onGlass from src/styles/material.module.css",
+    ).toEqual([]);
+    expect(
+      glassResult.stale,
+      "Remove stale entries from GLASS_WITHOUT_ON_GLASS_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
     expect(
       findGlassWithoutOnGlassOffenders(
         parseRules(
@@ -2420,7 +2601,10 @@ describe("design system CSS guardrails", () => {
       ).offenders,
     ).toEqual(["synthetic/panel.module.css .bad"]);
 
-    expect(findLiteralColorOffenders(RULES)).toEqual([]);
+    expect(
+      findLiteralColorOffenders(RULES),
+      "Use semantic color tokens from src/styles/tokens.css instead of literal hex/rgb/hsl/oklch colors in CSS modules",
+    ).toEqual([]);
     expect(
       findLiteralColorOffenders(
         parseRules(
@@ -2456,7 +2640,10 @@ describe("design system CSS guardrails", () => {
   });
 
   it("bans literal border-radius values outside tokens.css and design specimens", () => {
-    expect(findLiteralBorderRadiusOffenders(RULES)).toEqual([]);
+    expect(
+      findLiteralBorderRadiusOffenders(RULES),
+      "Use --radius-* tokens from src/styles/tokens.css (e.g. --radius-sm, --radius-md, --radius-lg, --radius-full) or 0/inherit instead of literal border-radius lengths or percentages",
+    ).toEqual([]);
     expect(
       findLiteralBorderRadiusOffenders([
         ...parseRules(
@@ -2496,7 +2683,14 @@ describe("design system CSS guardrails", () => {
 
   it("keeps UI primitives inside @layer primitives and prevents new unlayered src/components/ui CSS", () => {
     const layered = findUnlayeredUiPrimitiveOffenders(RULES, UNLAYERED_UI_FILES_ALLOWLIST);
-    expect(layered).toEqual({ offenders: [], staleFiles: [] });
+    expect(
+      layered.offenders,
+      "Wrap rules in src/components/ui/*.module.css inside @layer primitives { ... } so consumer CSS Modules win cleanly",
+    ).toEqual([]);
+    expect(
+      layered.staleFiles,
+      "Remove stale files from UNLAYERED_UI_FILES_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
     expect(
       findUnlayeredUiPrimitiveOffenders(
         parseRules(
@@ -2512,7 +2706,10 @@ describe("design system CSS guardrails", () => {
   });
 
   it("gates every :hover rule with @media (any-hover: hover) and rejects @media (hover: hover)", () => {
-    expect(findUngatedHoverOffenders(RULES)).toEqual([]);
+    expect(
+      findUngatedHoverOffenders(RULES),
+      "Wrap every :hover rule in @media (any-hover: hover) (not @media (hover: hover) or an OR branch without any-hover: hover)",
+    ).toEqual([]);
     expect(
       findUngatedHoverOffenders(
         parseRules(
@@ -2535,7 +2732,14 @@ describe("design system CSS guardrails", () => {
 
   it('pairs :disabled with [aria-disabled="true"] across all non-design CSS modules', () => {
     const disabled = findUnpairedDisabledOffenders(RULES, UNPAIRED_DISABLED_ALLOWLIST);
-    expect(disabled).toEqual({ offenders: [], stale: [] });
+    expect(
+      disabled.offenders,
+      'Pair :disabled with [aria-disabled="true"] (e.g. :is(:disabled, [aria-disabled="true"]) or :not(:disabled, [aria-disabled="true"])) so BaseButton/Button disabled tooltips style identically',
+    ).toEqual([]);
+    expect(
+      disabled.stale,
+      "Remove stale entries from UNPAIRED_DISABLED_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
     expect(
       findUnpairedDisabledOffenders(
         [
@@ -2579,7 +2783,10 @@ describe("design system CSS guardrails", () => {
   });
 
   it("enforces --text-sm-tracking on non-mono --text-sm rules and bans off-spec or 600-on-small/button font weights", () => {
-    expect(findMissingSmTrackingOffenders(RULES)).toEqual([]);
+    expect(
+      findMissingSmTrackingOffenders(RULES),
+      "Add letter-spacing: var(--text-sm-tracking) alongside font-size: var(--text-sm) on non-monospace rules (src/styles/tokens.css)",
+    ).toEqual([]);
     expect(
       findMissingSmTrackingOffenders(
         parseRules(
@@ -2593,7 +2800,10 @@ describe("design system CSS guardrails", () => {
       ),
     ).toEqual(["synthetic/type.module.css .bad"]);
 
-    expect(findFontWeightOffenders(RULES)).toEqual([]);
+    expect(
+      findFontWeightOffenders(RULES),
+      "Use only font-weight 400, 500, 600, inherit, or normal; never use 600 with --text-sm or in src/components/ui/Button.module.css (use 500)",
+    ).toEqual([]);
     expect(
       findFontWeightOffenders([
         ...parseRules(
@@ -2621,7 +2831,10 @@ describe("design system CSS guardrails", () => {
   });
 
   it("bans non-round corner-shape on pills", () => {
-    expect(findPillCornerShapeOffenders(RULES)).toEqual([]);
+    expect(
+      findPillCornerShapeOffenders(RULES),
+      "Use corner-shape: round (or omit corner-shape) on --radius-full pills and <=40px --radius-xl pills",
+    ).toEqual([]);
     expect(
       findPillCornerShapeOffenders(
         parseRules(
@@ -2643,7 +2856,10 @@ describe("design system CSS guardrails", () => {
   });
 
   it("keeps hover-only transparent actions out of flow and bans horizontal layout shifts on :hover", () => {
-    expect(findHoverLayoutShiftOffenders(RULES)).toEqual([]);
+    expect(
+      findHoverLayoutShiftOffenders(RULES),
+      "Do not change margin, padding, or width on :hover; overlay hover-only actions with position: absolute and toggle opacity/pointer-events instead",
+    ).toEqual([]);
     expect(
       findHoverLayoutShiftOffenders(
         parseRules(
@@ -2664,7 +2880,10 @@ describe("design system CSS guardrails", () => {
       "synthetic/hoverShift.module.css .row:hover .main width: 120px",
     ]);
 
-    expect(findInFlowHoverHiddenOffenders(RULES)).toEqual([]);
+    expect(
+      findInFlowHoverHiddenOffenders(RULES),
+      "Keep hover-hidden transparent actions out of flow with position: absolute and pointer-events: none so rows never reflow",
+    ).toEqual([]);
     expect(
       findInFlowHoverHiddenOffenders([
         ...parseRules(
@@ -2713,14 +2932,27 @@ describe("design system CSS guardrails", () => {
   });
 
   it("routes inline pills through Pill.module.css and bans ad-hoc soft accent color-mix pill fills", () => {
+    const pillDrift = findPillDriftOffenders(
+      RULES,
+      ACCENT_MIX_BG_ALLOWLIST,
+      RADIUS_FULL_BADGE_ALLOWLIST,
+    );
     expect(
-      findPillDriftOffenders(RULES, ACCENT_MIX_BG_ALLOWLIST, RADIUS_FULL_BADGE_ALLOWLIST),
-    ).toEqual({
-      accentMixOffenders: [],
-      staleAccentMix: [],
-      badgeOffenders: [],
-      staleBadges: [],
-    });
+      pillDrift.accentMixOffenders,
+      "Use --accent-soft / --accent-soft-hover / --accent-soft-active from src/styles/tokens.css (or Pill in src/components/ui/Pill.tsx) instead of ad-hoc color-mix(in srgb, var(--accent) ...)",
+    ).toEqual([]);
+    expect(
+      pillDrift.staleAccentMix,
+      "Remove stale entries from ACCENT_MIX_BG_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
+    expect(
+      pillDrift.badgeOffenders,
+      "Use Pill (src/components/ui/Pill.tsx / src/components/ui/Pill.module.css) instead of ad-hoc --radius-full inline pills/badges",
+    ).toEqual([]);
+    expect(
+      pillDrift.staleBadges,
+      "Remove stale entries from RADIUS_FULL_BADGE_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
 
     const synthetic = parseRules(
       "synthetic/badges.module.css",
@@ -2747,10 +2979,15 @@ describe("design system CSS guardrails", () => {
   });
 
   it("routes static status dots through StatusDot and bans ad-hoc warn/danger callout or diagnostic color-mix fills", () => {
-    expect(findStaticStatusDotOffenders(RULES, STATIC_DOT_ALLOWLIST)).toEqual({
-      offenders: [],
-      stale: [],
-    });
+    const staticDots = findStaticStatusDotOffenders(RULES, STATIC_DOT_ALLOWLIST);
+    expect(
+      staticDots.offenders,
+      "Use StatusDot from src/components/ui/StatusDot.tsx (or LiveDot from src/components/ui/LiveDot.tsx for animated dots) instead of custom small circular status dots",
+    ).toEqual([]);
+    expect(
+      staticDots.stale,
+      "Remove stale entries from STATIC_DOT_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
     expect(
       findStaticStatusDotOffenders(
         [
@@ -2774,11 +3011,19 @@ describe("design system CSS guardrails", () => {
       stale: [],
     });
 
-    expect(findSignalMixBgOffenders(RULES, SIGNAL_MIX_BG_ALLOWLIST)).toEqual({
-      offenders: [],
-      stale: [],
-    });
-    expect(findTintedButtonColorMixOffenders(RULES)).toEqual([]);
+    const signalMix = findSignalMixBgOffenders(RULES, SIGNAL_MIX_BG_ALLOWLIST);
+    expect(
+      signalMix.offenders,
+      "Use Callout or DiagnosticBlock (src/components/ui/Callout.tsx) or --warn-soft / --danger-soft tokens from src/styles/tokens.css instead of ad-hoc warn/danger color-mix backgrounds",
+    ).toEqual([]);
+    expect(
+      signalMix.stale,
+      "Remove stale entries from SIGNAL_MIX_BG_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
+    expect(
+      findTintedButtonColorMixOffenders(RULES),
+      'Use Button tone="accent" | "warn" (src/components/ui/Button.tsx) or --accent-soft* / --warn-soft* tokens from src/styles/tokens.css instead of color-mix on button/interactive tones',
+    ).toEqual([]);
     expect(
       findTintedButtonColorMixOffenders(
         parseRules(
@@ -2826,7 +3071,10 @@ describe("design system CSS guardrails", () => {
   });
 
   it("bans will-change: opacity on modal, dialog, and overlay ancestors of backdrop-filter", () => {
-    expect(findBackdropAncestorWillChangeOpacityOffenders(RULES)).toEqual([]);
+    expect(
+      findBackdropAncestorWillChangeOpacityOffenders(RULES),
+      "Remove will-change: opacity from modal, dialog, and overlay ancestors of backdrop-filter so glass compositing stays intact",
+    ).toEqual([]);
     expect(
       findBackdropAncestorWillChangeOpacityOffenders([
         ...parseRules(
@@ -2881,12 +3129,27 @@ describe("design system CSS guardrails", () => {
         (r) => r.file === TOKENS && r.selector === ":root" && r.context.includes(HIGH_CONTRAST),
       ).flatMap((r) => r.entries),
     );
-    expect(contrast.get("--border-subtle")).toBe(baseRoot.get("--border-default"));
-    expect(contrast.get("--border-default")).toBe(baseRoot.get("--border-strong"));
-    expect(contrast.get("--border-card")).toBe("var(--border-strong)");
-    expect(contrast.get("--border-divider")).toBe("var(--border-subtle)");
+    expect(
+      contrast.get("--border-subtle"),
+      `Step --border-subtle up to base --border-default under ${HIGH_CONTRAST} in ${TOKENS}`,
+    ).toBe(baseRoot.get("--border-default"));
+    expect(
+      contrast.get("--border-default"),
+      `Step --border-default up to base --border-strong under ${HIGH_CONTRAST} in ${TOKENS}`,
+    ).toBe(baseRoot.get("--border-strong"));
+    expect(
+      contrast.get("--border-card"),
+      `Step --border-card up to var(--border-strong) under ${HIGH_CONTRAST} in ${TOKENS}`,
+    ).toBe("var(--border-strong)");
+    expect(
+      contrast.get("--border-divider"),
+      `Step --border-divider up to var(--border-subtle) under ${HIGH_CONTRAST} in ${TOKENS}`,
+    ).toBe("var(--border-subtle)");
 
-    expect(findRawBorderColorMixOffenders(RULES)).toEqual([]);
+    expect(
+      findRawBorderColorMixOffenders(RULES),
+      "Use border tokens from src/styles/tokens.css (--border-subtle, --border-default, --border-strong, --border-card, --border-divider) instead of raw color-mix(...) borders or outlines",
+    ).toEqual([]);
     expect(
       findRawBorderColorMixOffenders(
         parseRules(
@@ -2903,10 +3166,15 @@ describe("design system CSS guardrails", () => {
       "synthetic/border.module.css .pending outline: 1px solid color-mix(in srgb, var(--accent) 30%, transparent)",
     ]);
 
-    expect(findThinFocusRingOffenders(RULES, INLINE_PROSE_RING_ALLOWLIST)).toEqual({
-      offenders: [],
-      stale: [],
-    });
+    const thinRings = findThinFocusRingOffenders(RULES, INLINE_PROSE_RING_ALLOWLIST);
+    expect(
+      thinRings.offenders,
+      "Use outline: 2px solid var(--ring) for control focus rings; 1.5px solid var(--ring) is reserved for inline prose links",
+    ).toEqual([]);
+    expect(
+      thinRings.stale,
+      "Remove stale entries from INLINE_PROSE_RING_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
     expect(
       findThinFocusRingOffenders(
         parseRules(
@@ -2925,10 +3193,15 @@ describe("design system CSS guardrails", () => {
   });
 
   it("restricts non-none backdrop-filter rules to owned glass and edge-fade modules", () => {
-    expect(findBackdropFilterOwnerOffenders(RULES, BACKDROP_FILTER_OWNER_ALLOWLIST)).toEqual({
-      offenders: [],
-      stale: [],
-    });
+    const backdropOwners = findBackdropFilterOwnerOffenders(RULES, BACKDROP_FILTER_OWNER_ALLOWLIST);
+    expect(
+      backdropOwners.offenders,
+      "Use owned glass primitives (FloatingGlass.module.css, MicroGlass.module.css, GlassPillButton.module.css, Overlay.module.css) instead of adding backdrop-filter to feature CSS modules",
+    ).toEqual([]);
+    expect(
+      backdropOwners.stale,
+      "Remove stale files from BACKDROP_FILTER_OWNER_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
     expect(
       findBackdropFilterOwnerOffenders(
         [
@@ -2960,7 +3233,10 @@ describe("design system CSS guardrails", () => {
   });
 
   it("bans duplicate opacity-only fade @keyframes outside src/styles/base.css", () => {
-    expect(findDuplicateOpacityKeyframesOffenders(RULES)).toEqual([]);
+    expect(
+      findDuplicateOpacityKeyframesOffenders(RULES),
+      "Use global(ren-fade-in) or global(ren-fade-out) from src/styles/base.css instead of defining duplicate opacity-only @keyframes",
+    ).toEqual([]);
     expect(
       findDuplicateOpacityKeyframesOffenders([
         ...parseRules(
@@ -2988,7 +3264,10 @@ describe("design system CSS guardrails", () => {
   });
 
   it("bans --dur-press ease and raw cubic-bezier(...) outside tokens.css", () => {
-    expect(findDurPressEaseOffenders(RULES)).toEqual([]);
+    expect(
+      findDurPressEaseOffenders(RULES),
+      "Pair var(--dur-press) with var(--ease-out) from src/styles/tokens.css instead of CSS ease",
+    ).toEqual([]);
     expect(
       findDurPressEaseOffenders([
         ...parseRules(
@@ -3010,10 +3289,15 @@ describe("design system CSS guardrails", () => {
       "synthetic/motion.module.css .badOrder transition: background ease var(--dur-press)",
     ]);
 
-    expect(findRawCubicBezierOffenders(RULES, RAW_CUBIC_BEZIER_ALLOWLIST)).toEqual({
-      offenders: [],
-      stale: [],
-    });
+    const rawBeziers = findRawCubicBezierOffenders(RULES, RAW_CUBIC_BEZIER_ALLOWLIST);
+    expect(
+      rawBeziers.offenders,
+      "Use easing tokens from src/styles/tokens.css (--ease-out, --ease-exit, --ease-drawer, --ease-loader, --ease-activity, --ease-reveal) instead of raw cubic-bezier(...)",
+    ).toEqual([]);
+    expect(
+      rawBeziers.stale,
+      "Remove stale entries from RAW_CUBIC_BEZIER_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
     expect(
       findRawCubicBezierOffenders(
         [
@@ -3048,10 +3332,15 @@ describe("design system CSS guardrails", () => {
   });
 
   it("enforces token-only font-size scale outside tokens.css and design specimens", () => {
-    expect(findNonTokenFontSizeOffenders(RULES, NON_TOKEN_FONT_SIZE_ALLOWLIST)).toEqual({
-      offenders: [],
-      stale: [],
-    });
+    const fontSizes = findNonTokenFontSizeOffenders(RULES, NON_TOKEN_FONT_SIZE_ALLOWLIST);
+    expect(
+      fontSizes.offenders,
+      "Use --text-* tokens from src/styles/tokens.css (--text-sm, --text-base, --text-title, --text-input, --text-prose-h1..h3) or inherit instead of literal font-size values",
+    ).toEqual([]);
+    expect(
+      fontSizes.stale,
+      "Remove stale entries from NON_TOKEN_FONT_SIZE_ALLOWLIST in src/styles/cssInvariants.test.ts",
+    ).toEqual([]);
     expect(
       findNonTokenFontSizeOffenders(
         [
@@ -3084,9 +3373,10 @@ describe("design system CSS guardrails", () => {
   });
 
   it("flags unused :root custom properties in src/styles/tokens.css", () => {
-    expect(findUnusedRootTokenOffenders(RULES, { ...CSS_SOURCES, ...NON_TEST_SOURCES })).toEqual(
-      [],
-    );
+    expect(
+      findUnusedRootTokenOffenders(RULES, { ...CSS_SOURCES, ...NON_TEST_SOURCES }),
+      "Remove unused :root custom properties from src/styles/tokens.css or reference them in src/",
+    ).toEqual([]);
     const syntheticTokens = `
       :root {
         --used-css: 4px;
