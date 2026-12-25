@@ -133,7 +133,7 @@
   --text-sm-tracking: -0.006em;
 
   --text-xs: 11px;
-  --text-code-inline: clamp(11.5px, 0.8125em, 18px);
+  --text-code-inline: clamp(12px, 0.875em, 18px);
 
   --text-input: var(--text-sm);
   --text-input-tracking: var(--text-sm-tracking);

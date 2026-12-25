@@ -314,7 +314,11 @@ ${INLINE_TOKENS_SAMPLE}
 
 ### Token audit
 
-The **canvas** stays calm and the *accent* is reserved for links like [the design doc](https://github.com/sam/ren/blob/main/docs/DESIGN_SYSTEM.md), checkmarks, \`--accent\` fills, and threads like [@Token audit](thread://b71e0a44-design-sender).
+**Write-through:** The **canvas** stays calm and the *accent* is reserved for links like [the design doc](https://github.com/sam/ren/blob/main/docs/DESIGN_SYSTEM.md), checkmarks, \`--accent\` fills, and threads like [@Token audit](thread://b71e0a44-design-sender).
+
+#### Edge fallback
+
+Secondary headings step down cleanly below \`###\` and bold lead-ins, while links like [typography notes](https://cuvii.dev/notes/typography_gpy) exercise descenders and underscores in \`LinkPreview\`.
 
 - Surfaces step by elevation across canvas, raised panels, buttons, and active rows so nested containers stay legible without heavy borders
 - Ink steps by contrast from primary copy down to contextual muted metadata

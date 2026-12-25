@@ -151,7 +151,13 @@
     letter-spacing: var(--text-prose-h2-tracking);
   }
 
-  .prose h3,
+  .prose h3 {
+    font-size: var(--text-base);
+    line-height: 1.4;
+    letter-spacing: var(--text-base-tracking);
+    color: var(--text-primary);
+  }
+
   .prose h4,
   .prose h5,
   .prose h6 {
@@ -631,6 +637,10 @@
     font-size: var(--text-sm);
     line-height: var(--text-sm-leading);
     letter-spacing: var(--text-sm-tracking);
+  }
+
+  .proseCompact h3 {
+    color: var(--text-primary);
   }
 
   .proseCompact blockquote {

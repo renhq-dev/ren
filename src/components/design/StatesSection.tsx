@@ -1112,8 +1112,8 @@ export function StatesSection() {
             <Caption>BranchPill (180px)</Caption>
             <BranchPill
               branch={copy(
-                "feat/ds-continuity-mobile-stepper",
-                "feature/design-system-continuity-mobile-middle-truncation-verification-360px",
+                "feat/py-continuity-mobile_gpyq",
+                "feature/py_glyph_query_design_system_mobile_middle_truncation_360px",
               )}
             />
           </div>

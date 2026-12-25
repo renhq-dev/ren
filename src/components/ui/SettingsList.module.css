@@ -49,7 +49,9 @@
   .subtitle {
     min-width: 0;
     color: var(--surface-muted-ink);
+    line-height: var(--text-sm-prose-leading);
     overflow-wrap: anywhere;
+    text-wrap: pretty;
   }
 
   .subtitleTruncate {
@@ -64,7 +66,6 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
-    line-height: var(--text-sm-prose-leading);
   }
 
   .state {

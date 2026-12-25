@@ -188,7 +188,9 @@
   }
 
   .description {
+    max-width: 60ch;
     color: var(--surface-muted-ink);
+    line-height: var(--text-sm-prose-leading);
     overflow-wrap: anywhere;
     text-wrap: pretty;
   }

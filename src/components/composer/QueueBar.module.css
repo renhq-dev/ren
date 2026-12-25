@@ -290,6 +290,7 @@
 
 .switchLabel {
   min-width: 0;
+  line-height: var(--text-sm-leading);
   overflow: hidden;
   text-overflow: ellipsis;
 }

@@ -648,6 +648,7 @@ button.rule:focus-visible .ruleLabel {
 
 .errorCode {
   font-family: var(--font-mono);
+  font-size: var(--text-code-inline);
   letter-spacing: 0;
 }
 

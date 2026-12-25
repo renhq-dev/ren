@@ -22,7 +22,7 @@
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
-  line-height: 1;
+  line-height: var(--text-sm-leading);
   letter-spacing: 0;
   white-space: nowrap;
   transition:

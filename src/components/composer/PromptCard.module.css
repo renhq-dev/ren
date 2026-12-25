@@ -85,6 +85,7 @@
   min-width: 0;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .codeFrame {

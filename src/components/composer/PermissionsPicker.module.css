@@ -14,9 +14,10 @@ button.unresolved {
 
 .note {
   font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
+  line-height: var(--text-sm-prose-leading);
   letter-spacing: var(--text-sm-tracking);
   color: var(--text-muted);
   padding: var(--space-1) var(--pad-surface-x) 2px;
   flex-shrink: 0;
+  text-wrap: pretty;
 }

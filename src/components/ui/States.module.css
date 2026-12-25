@@ -107,12 +107,12 @@
   .detail,
   .noticeText {
     white-space: pre-line;
+    text-wrap: pretty;
   }
 
   .detail {
     margin-top: var(--space-1);
     line-height: var(--text-sm-prose-leading);
-    text-wrap: pretty;
   }
 
   .diagnostic {
