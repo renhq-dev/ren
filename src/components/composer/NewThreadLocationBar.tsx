@@ -486,8 +486,10 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         lastProjectEl = row;
       }}
       onRef={(el) => {
-        if (el) projectsEl = el;
-        else projectsEl = undefined;
+        projectsEl = el;
+      }}
+      onCleanupRef={(el) => {
+        if (projectsEl === el) projectsEl = undefined;
       }}
     />
   );
@@ -516,8 +518,10 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         lastLocationEl = row;
       }}
       onRef={(el) => {
-        if (el) locationsEl = el;
-        else locationsEl = undefined;
+        locationsEl = el;
+      }}
+      onCleanupRef={(el) => {
+        if (locationsEl === el) locationsEl = undefined;
       }}
     />
   );

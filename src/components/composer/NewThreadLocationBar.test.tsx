@@ -996,4 +996,53 @@ describe("NewThreadLocationBar", () => {
       }
     }
   });
+
+  it("keeps ArrowDown column navigation working after transitioning from popover to sheet", async () => {
+    vi.useFakeTimers();
+    try {
+      stubAnimate();
+      const [isMobile, setIsMobile] = createSignal(false);
+      dispose = render(
+        () => (
+          <NewThreadLocationBar
+            catalog={grouped}
+            location={{ kind: "worktree", projectId: "ren", label: "ren" }}
+            chosenLocation={{ kind: "worktree", projectId: "ren", label: "ren" }}
+            worktreeOptions={null}
+            draftWorktreeOptions={null}
+            defaultBaseBranch={() => "main"}
+            host={OFFLINE_HOST}
+            connected
+            isMobile={isMobile()}
+            onSelectLocation={() => {}}
+          />
+        ),
+        document.body,
+      );
+
+      openTarget();
+      expect(picker()).not.toBeNull();
+
+      setIsMobile(true);
+      await vi.advanceTimersByTimeAsync(400);
+
+      const sheet = document.querySelector<HTMLElement>(
+        '[role="dialog"][aria-label="Choose location"]',
+      );
+      expect(sheet).not.toBeNull();
+      const search = sheet!.querySelector<HTMLInputElement>(
+        'input[aria-label="Search projects or worktrees"]',
+      );
+      expect(search).not.toBeNull();
+      search!.focus();
+      expect(document.activeElement).toBe(search);
+
+      search!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      expect(document.activeElement).not.toBe(search);
+      expect(sheet!.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement?.tagName).toBe("BUTTON");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

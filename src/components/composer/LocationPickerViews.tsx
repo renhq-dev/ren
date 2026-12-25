@@ -218,7 +218,8 @@ interface LocationProjectsColumnProps {
   onOpenAdd: () => void;
   onKeyDown: (e: KeyboardEvent) => void;
   onFocusRow: (row: HTMLElement) => void;
-  onRef: (el: HTMLDivElement | undefined) => void;
+  onRef: (el: HTMLDivElement) => void;
+  onCleanupRef: (el: HTMLDivElement) => void;
 }
 
 export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
@@ -257,7 +258,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
         props.onRef(el);
         attachScrollFade(el);
         attachMenuGlide(el);
-        onCleanup(() => props.onRef(undefined));
+        onCleanup(() => props.onCleanupRef(el));
       }}
       class={`${styles.scroll} ${styles.column}`}
       onKeyDown={(e) => props.onKeyDown(e)}
@@ -320,7 +321,8 @@ interface LocationPlacesColumnProps {
   onOpenBase: (locationId: string, title: string) => void;
   onKeyDown: (e: KeyboardEvent) => void;
   onFocusRow: (row: HTMLElement) => void;
-  onRef: (el: HTMLDivElement | undefined) => void;
+  onRef: (el: HTMLDivElement) => void;
+  onCleanupRef: (el: HTMLDivElement) => void;
 }
 
 export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
@@ -429,7 +431,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
             row.classList.contains(rows.rowActive) ||
             Boolean(row.querySelector(`.${rows.rowActive}`)),
         });
-        onCleanup(() => props.onRef(undefined));
+        onCleanup(() => props.onCleanupRef(el));
       }}
       class={`${styles.scroll} ${styles.column}`}
       data-column="places"
