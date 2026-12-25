@@ -145,6 +145,14 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** `scripts/pack.test.ts`
 - **Removable when:** `@opencode/client` moves those dependencies behind its `/effect` entrypoints.
 
+### `macos-15` runner for Rust CI
+- **Symptom:** GitHub Actions `macos-latest` (`macos-26-arm64`) hits arm64 capacity queues and cancels the `Rust` job after 15 minutes without acquiring a runner (`The job was not acquired by Runner of type hosted even after multiple attempts`).
+- **Upstream:** none linked
+- **Workaround:** `.github/workflows/rust.yml` pins `runs-on: macos-15`, while `.github/workflows/release.yml` stays on `macos-latest` for App Store Connect's Xcode SDK requirement.
+- **Files:** `.github/workflows/rust.yml`, `docs/RELEASING.md`
+- **Guard:** none
+- **Removable when:** GitHub `macos-latest` acquires `Rust` runs consistently without 15-minute capacity timeouts.
+
 ## Known Limits
 
 - **File rewinds** don't undo side effects of shell commands.
