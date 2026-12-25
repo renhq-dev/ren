@@ -74,7 +74,7 @@ function Frame(props: { hostId?: string; children: JSX.Element }) {
       data-state="open"
       data-host-id={props.hostId ?? ""}
     >
-      {props.children}
+      <div class={overlay.panelBody}>{props.children}</div>
     </div>
   );
 }

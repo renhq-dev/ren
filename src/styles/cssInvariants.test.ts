@@ -250,7 +250,20 @@ function findBoxShadowTransitionOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
-function findCornerShapeBlurShadowViolations(rules: readonly Rule[]): string[] {
+const INSET_ONLY_SHADOW_TOKENS = new Set([
+  "var(--glass-bevel)",
+  "var(--specular)",
+  "var(--shadow-row-edge)",
+]);
+
+const CO_APPLIED_CLIP_SHADOW_CLASSES: Readonly<Record<string, readonly (readonly string[])[]>> = {
+  "src/components/ui/Overlay.module.css": [
+    [".panel", ".modal"],
+    [".panel", ".sheet"],
+  ],
+};
+
+function parseSelectorTarget(part: string): { target: string; host: string | null } {
   const stripModifiers = (compound: string): string => {
     let out = "";
     let depth = 0;
@@ -271,30 +284,162 @@ function findCornerShapeBlurShadowViolations(rules: readonly Rule[]): string[] {
     }
     return out.trim();
   };
-  const parseTarget = (part: string): { target: string; host: string | null } => {
-    const pseudo = part.match(/(::[\w-]+)$/)?.[1] ?? "";
-    const withoutPseudo = pseudo ? part.slice(0, -pseudo.length).trim() : part.trim();
-    const segments: string[] = [];
-    let depth = 0;
-    let inBracket = 0;
-    let current = "";
-    for (const ch of withoutPseudo) {
-      if (ch === "(") depth++;
-      else if (ch === ")") depth = Math.max(0, depth - 1);
-      else if (ch === "[") inBracket++;
-      else if (ch === "]") inBracket = Math.max(0, inBracket - 1);
-      if (depth === 0 && inBracket === 0 && /[\s>+~]/.test(ch)) {
-        if (current.trim()) segments.push(current.trim());
-        current = "";
-      } else {
-        current += ch;
+  const pseudo = part.match(/(::[\w-]+)$/)?.[1] ?? "";
+  const withoutPseudo = pseudo ? part.slice(0, -pseudo.length).trim() : part.trim();
+  const segments: string[] = [];
+  let depth = 0;
+  let inBracket = 0;
+  let current = "";
+  for (const ch of withoutPseudo) {
+    if (ch === "(") depth++;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    else if (ch === "[") inBracket++;
+    else if (ch === "]") inBracket = Math.max(0, inBracket - 1);
+    if (depth === 0 && inBracket === 0 && /[\s>+~]/.test(ch)) {
+      if (current.trim()) segments.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim()) segments.push(current.trim());
+  const subject = stripModifiers(segments.at(-1) ?? "");
+  const primary = subject.match(/^(\.[\w-]+|[a-z][\w-]*)/i)?.[1] ?? subject;
+  return { target: `${primary}${pseudo}`, host: pseudo ? primary : null };
+}
+
+function hasOuterBoxShadow(value: string): boolean {
+  if (!value || value === "none") return false;
+  return splitTopLevel(value).some((layer) => {
+    const trimmed = layer.trim();
+    if (!trimmed || trimmed === "none") return false;
+    if (/^inset\b/i.test(trimmed) || /\binset$/i.test(trimmed)) return false;
+    return !INSET_ONLY_SHADOW_TOKENS.has(trimmed);
+  });
+}
+
+function findCornerShapeClipShadowViolations(
+  rules: readonly Rule[],
+  coApplied: Readonly<
+    Record<string, readonly (readonly string[])[]>
+  > = CO_APPLIED_CLIP_SHADOW_CLASSES,
+): string[] {
+  type State = {
+    hasNonRoundCorner: boolean;
+    inheritsCorner: boolean;
+    isRoundPill: boolean;
+    hasOuterShadow: boolean;
+    overflow: string | undefined;
+    overflowX: string | undefined;
+    overflowY: string | undefined;
+    willChangeTransform: boolean;
+    baseTransform: string | undefined;
+    openTransform: string | undefined;
+    host: string | null;
+  };
+  const emptyState = (host: string | null): State => ({
+    hasNonRoundCorner: false,
+    inheritsCorner: false,
+    isRoundPill: false,
+    hasOuterShadow: false,
+    overflow: undefined,
+    overflowX: undefined,
+    overflowY: undefined,
+    willChangeTransform: false,
+    baseTransform: undefined,
+    openTransform: undefined,
+    host,
+  });
+  const isClipOverflow = (s: State) =>
+    [s.overflow, s.overflowX, s.overflowY].some(
+      (v) => v !== undefined && /\b(?:hidden|clip)\b/.test(v),
+    );
+  const isCompositedAtRest = (s: State) =>
+    s.willChangeTransform ||
+    (s.openTransform !== undefined
+      ? s.openTransform !== "none"
+      : s.baseTransform !== undefined && s.baseTransform !== "none");
+  const byFile = new Map<string, Rule[]>();
+  for (const r of rules) byFile.set(r.file, [...(byFile.get(r.file) ?? []), r]);
+  const violations: string[] = [];
+  for (const [file, fileRules] of byFile) {
+    const targets = new Map<string, State>();
+    for (const r of fileRules) {
+      if (
+        r.context.some(
+          (c) => c.startsWith("@keyframes") || c.includes("prefers-reduced-motion: reduce"),
+        )
+      )
+        continue;
+      const corner = r.decls.get("corner-shape");
+      const radius = r.decls.get("border-radius");
+      const shadow = r.decls.get("box-shadow");
+      const overflow = r.decls.get("overflow");
+      const overflowX = r.decls.get("overflow-x");
+      const overflowY = r.decls.get("overflow-y");
+      const willChange = r.decls.get("will-change");
+      const transform = r.decls.get("transform");
+      for (const part of splitTopLevel(r.selector, true)) {
+        if (/\[data-motion="none"\]|\[data-exit=/.test(part)) continue;
+        const { target, host } = parseSelectorTarget(part);
+        if (!target) continue;
+        const state = targets.get(target) ?? emptyState(host);
+        const isOpenState = /\[data-state="open"\]/.test(part);
+        if (corner && corner !== "round" && corner !== "inherit") state.hasNonRoundCorner = true;
+        if (corner === "inherit") state.inheritsCorner = true;
+        if (radius === "var(--radius-full)") state.isRoundPill = true;
+        if (shadow !== undefined) state.hasOuterShadow = hasOuterBoxShadow(shadow);
+        if (overflow !== undefined) state.overflow = overflow;
+        if (overflowX !== undefined) state.overflowX = overflowX;
+        if (overflowY !== undefined) state.overflowY = overflowY;
+        if (willChange !== undefined) state.willChangeTransform = /\btransform\b/.test(willChange);
+        if (transform !== undefined) {
+          if (isOpenState) state.openTransform = transform;
+          else state.baseTransform = transform;
+        }
+        targets.set(target, state);
       }
     }
-    if (current.trim()) segments.push(current.trim());
-    const subject = stripModifiers(segments.at(-1) ?? "");
-    const primary = subject.match(/^(\.[\w-]+|[a-z][\w-]*)/i)?.[1] ?? subject;
-    return { target: `${primary}${pseudo}`, host: pseudo ? primary : null };
-  };
+    const isViolating = (state: State) => {
+      const hostState = state.host ? targets.get(state.host) : undefined;
+      const nonRound =
+        state.hasNonRoundCorner || (state.inheritsCorner && Boolean(hostState?.hasNonRoundCorner));
+      const isPill =
+        !state.hasNonRoundCorner &&
+        (state.isRoundPill || (state.host ? Boolean(hostState?.isRoundPill) : false));
+      return (
+        nonRound &&
+        !isPill &&
+        state.hasOuterShadow &&
+        isClipOverflow(state) &&
+        isCompositedAtRest(state)
+      );
+    };
+    for (const [target, state] of targets) {
+      if (isViolating(state)) violations.push(`${file} ${target}`);
+    }
+    for (const group of coApplied[file] ?? []) {
+      const merged = emptyState(null);
+      for (const member of group) {
+        const st = targets.get(member);
+        if (!st) continue;
+        if (st.hasNonRoundCorner) merged.hasNonRoundCorner = true;
+        if (st.isRoundPill) merged.isRoundPill = true;
+        if (st.hasOuterShadow) merged.hasOuterShadow = true;
+        if (st.overflow !== undefined) merged.overflow = st.overflow;
+        if (st.overflowX !== undefined) merged.overflowX = st.overflowX;
+        if (st.overflowY !== undefined) merged.overflowY = st.overflowY;
+        if (st.willChangeTransform) merged.willChangeTransform = true;
+        if (st.baseTransform !== undefined) merged.baseTransform = st.baseTransform;
+        if (st.openTransform !== undefined) merged.openTransform = st.openTransform;
+      }
+      if (isViolating(merged)) violations.push(`${file} ${group.join("+")}`);
+    }
+  }
+  return violations.slice().sort();
+}
+
+function findCornerShapeBlurShadowViolations(rules: readonly Rule[]): string[] {
   const byFile = new Map<string, Rule[]>();
   for (const r of rules) byFile.set(r.file, [...(byFile.get(r.file) ?? []), r]);
   const violations: string[] = [];
@@ -313,7 +458,7 @@ function findCornerShapeBlurShadowViolations(rules: readonly Rule[]): string[] {
       const corner = r.decls.get("corner-shape");
       const radius = r.decls.get("border-radius");
       for (const part of splitTopLevel(r.selector, true)) {
-        const { target, host } = parseTarget(part);
+        const { target, host } = parseSelectorTarget(part);
         if (!target) continue;
         const state = targets.get(target) ?? {
           hasBlur: false,
@@ -718,6 +863,32 @@ describe("CSS browser, minifier, and perf invariants", () => {
         ),
       ),
     ).toEqual(["synthetic/card.css .card"]);
+  });
+
+  it("never combines non-round corner-shape, outer box-shadow, overflow clipping, and compositing on the same surface", () => {
+    expect(findCornerShapeClipShadowViolations(RULES)).toEqual([]);
+    expect(
+      findCornerShapeClipShadowViolations(
+        parseRules(
+          "synthetic/dialog.css",
+          `
+            .hiddenHost { corner-shape: var(--corner-shape, round); box-shadow: var(--shadow-window); overflow: hidden; will-change: transform; }
+            .clipHost { corner-shape: superellipse(1.55); box-shadow: var(--shadow-modal-drop); overflow: clip; transform: translate3d(0, 0, 0); }
+            .panel { overflow: hidden; }
+            .modal { corner-shape: var(--corner-shape, round); box-shadow: var(--shadow-window); will-change: transform; }
+            .resting { corner-shape: var(--corner-shape, round); box-shadow: var(--shadow-seated); overflow: hidden; transform: translateY(6px); }
+            .resting[data-state="open"] { transform: none; }
+            .separated { corner-shape: var(--corner-shape, round); box-shadow: var(--shadow-window); overflow: visible; will-change: transform; }
+            .separatedClip { overflow: hidden; corner-shape: inherit; }
+          `,
+        ),
+        { "synthetic/dialog.css": [[".panel", ".modal"]] },
+      ),
+    ).toEqual([
+      "synthetic/dialog.css .clipHost",
+      "synthetic/dialog.css .hiddenHost",
+      "synthetic/dialog.css .panel+.modal",
+    ]);
   });
 
   it("bans universal sibling combinators, bare img inset shadows, plus-lighter, layered fading rims, and resets blur/rim/bevel under reduced transparency", () => {

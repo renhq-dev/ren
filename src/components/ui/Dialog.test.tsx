@@ -513,6 +513,12 @@ describe("Dialog contract", () => {
       pointer(window, "pointerup", 60, 440, 1);
       expect(panel.getAttribute("data-catchable")).toBe("true");
       expect(content.inert).toBe(true);
+      const hasInertAncestor = (el: HTMLElement | null) => {
+        for (let cur = el; cur; cur = cur.parentElement) if (cur.inert) return true;
+        return false;
+      };
+      expect(hasInertAncestor(grabber)).toBe(false);
+      expect(hasInertAncestor(bodyBtn)).toBe(true);
 
       pointer(panel, "pointerdown", 60, 220, 2);
       expect(panel.getAttribute("data-swiping")).toBe("true");

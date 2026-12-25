@@ -481,28 +481,30 @@ export function Dialog<T>(props: DialogProps<T>) {
               </span>
             </Show>
             {focusEdge("start")}
-            <Show when={local.sheet && local.grabber !== false}>
+            <div class={styles.panelBody}>
+              <Show when={local.sheet && local.grabber !== false}>
+                <div
+                  ref={(el) => {
+                    grabberEl = el;
+                  }}
+                  class={styles.grabber}
+                  aria-hidden="true"
+                />
+              </Show>
               <div
                 ref={(el) => {
-                  grabberEl = el;
+                  contentEl = el;
+                  onCleanup(() => {
+                    if (contentEl === el) contentEl = undefined;
+                  });
                 }}
-                class={styles.grabber}
-                aria-hidden="true"
-              />
-            </Show>
-            <div
-              ref={(el) => {
-                contentEl = el;
-                onCleanup(() => {
-                  if (contentEl === el) contentEl = undefined;
-                });
-              }}
-              class={`${styles.content} ${surface() === "opaque" ? "" : styles.contentLayered}`}
-              inert={sheetCatchable()}
-            >
-              <Show when={session.id()} keyed>
-                {(_session) => local.children(session.value)}
-              </Show>
+                class={`${styles.content} ${surface() === "opaque" ? "" : styles.contentLayered}`}
+                inert={sheetCatchable()}
+              >
+                <Show when={session.id()} keyed>
+                  {(_session) => local.children(session.value)}
+                </Show>
+              </div>
             </div>
             {focusEdge("end")}
             <Show when={isGlass()}>

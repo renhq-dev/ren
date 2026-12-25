@@ -170,7 +170,7 @@ function EdgeSamples() {
         {"The edge has to separate from busy text without getting brighter. ".repeat(12)}
       </p>
       <div class={EDGE_FRAME} data-state="open">
-        {text("Opaque", "Reading and confirming")}
+        <div class={overlay.panelBody}>{text("Opaque", "Reading and confirming")}</div>
       </div>
       <div class={`${EDGE_FRAME} ${overlay.panelLayered} ${split.window}`} data-state="open">
         <span class={split.railGlassClip} aria-hidden="true">

@@ -47,6 +47,14 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** `src/styles/cssInvariants.test.ts`
 - **Removable when:** Bug `336500` is fixed in every supported Safari, iOS, and iPadOS release.
 
+### Split `overflow` clipping and `box-shadow` on composited continuous-corner dialogs
+- **Symptom:** WebKit 27.3 drops the entire outer `box-shadow` of a composited (`will-change: transform` or non-`none` `transform`) `superellipse(1.55)` element that also clips with `overflow: hidden` or `overflow: clip` whenever any descendant becomes hardware-composited (a `transform`/`opacity` transition, `will-change: transform`, or `transform: translateZ(0)`).
+- **Upstream:** none linked
+- **Workaround:** `.panel` in `Overlay.module.css` stays `overflow: visible` alongside its outer `box-shadow`, border, `corner-shape`, and `transform`, while `Dialog` wraps `.grabber` and `.content` in an inner `.panelBody` flex container that carries `overflow: hidden`, the matching inner `calc(var(--radius-xl) - 1px)` corner radius, and `corner-shape: inherit` (becoming `display: contents` inside `.panelLayered`, whose `.contentLayered` already clips).
+- **Files:** `src/components/ui/Overlay.module.css`, `src/components/ui/Dialog.tsx`, `src/components/design/ReadingSpecimens.tsx`, `src/components/design/OverlaysSection.tsx`
+- **Guard:** `src/styles/cssInvariants.test.ts`
+- **Removable when:** Every supported Safari, iOS, and iPadOS release keeps outer `box-shadow` intact on a `superellipse(1.55)` element with `overflow: hidden` and `will-change: transform` while a descendant runs a `transform` or `opacity` transition or holds `will-change: transform`.
+
 ### Sampled keyframes instead of `linear()` springs
 - **Symptom:** WebKit runs animations with `linear()` easing on the main thread, so springs stutter when that thread is busy.
 - **Upstream:** none linked
