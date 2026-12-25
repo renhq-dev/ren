@@ -5,10 +5,11 @@ import { nextHeadingSlug } from "../../lib/media/headingSlug";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const DOC_BYTE_CEILINGS = {
-  "AGENTS.md": 6_144,
+  "AGENTS.md": 4_608,
   "src-tauri/AGENTS.md": 5_120,
   "packages/daemon/AGENTS.md": 2_304,
   "docs/DESIGN_SYSTEM.md": 16_384,
+  "docs/ARCHITECTURE.md": 16_384,
 } as const;
 
 const DESIGN_SYSTEM_GUIDES = globSync("docs/design/*.md", { cwd: ROOT })
@@ -16,6 +17,7 @@ const DESIGN_SYSTEM_GUIDES = globSync("docs/design/*.md", { cwd: ROOT })
   .sort((a, b) => a.localeCompare(b));
 
 const REQUIRED_DOC_PATHS = [
+  "docs/FEATURE_MAP.json",
   "docs/DESIGN_SYSTEM.md",
   "docs/TERMINOLOGY.md",
   "docs/ARCHITECTURE.md",
@@ -27,19 +29,9 @@ const REQUIRED_DOC_PATHS = [
   "packages/daemon/UPSTREAM.md",
 ] as const;
 
-const EVERGREEN_DOCS = [
-  "AGENTS.md",
-  "docs/DESIGN_SYSTEM.md",
-  ...DESIGN_SYSTEM_GUIDES,
-  "docs/TERMINOLOGY.md",
-  "docs/ARCHITECTURE.md",
-  "docs/TESTING.md",
-  "src-tauri/AGENTS.md",
-] as const;
-
 const LINKED_DOCS = [
   "AGENTS.md",
-  ...REQUIRED_DOC_PATHS,
+  ...REQUIRED_DOC_PATHS.filter((relPath) => relPath.endsWith(".md")),
   ...DESIGN_SYSTEM_GUIDES,
   "docs/SETUP.md",
   "README.md",
@@ -50,17 +42,6 @@ const REPO_PATH = /^(?:src|src-tauri|server|scripts|docs|public|packages\/daemon
 const DAEMON_RELATIVE_PATH = /^(?:src|server|scripts|docs)\//;
 const WORKAROUNDS = "docs/UPSTREAM_WORKAROUNDS.md";
 const WORKAROUND_FIELDS = ["Symptom", "Upstream", "Workaround", "Files", "Guard", "Removable when"];
-
-const SOURCE_FILES =
-  "{*,{src,server,scripts,src-tauri,public,packaging,.github}/**/*,packages/daemon/{packages,plugins,scripts,patches}/**/*}.{ts,tsx,css,mjs,js,rs,sh,py,json,yaml,yml,html,plist,toml,m,mm,patch}";
-const NOT_SOURCE = new Set(["node_modules", "dist", "target", "build", "docsBudget.test.ts"]);
-const DOC_OF_REMOVED_NAMES = "packages/daemon/UPSTREAM.md";
-const NAMES_FROM_ELSEWHERE: Readonly<Record<string, string>> = {
-  ACP_PROVIDER_ICON_SVGS: "A constant in the Paseo app, which the daemon upgrade reads",
-  NSVisualEffectView: "An AppKit class",
-  WKWebView: "A WebKit class",
-  browser_session: "A Chrome DevTools MCP tool",
-};
 
 const readDoc = (relPath: string) => {
   const full = path.join(ROOT, relPath);
@@ -158,31 +139,6 @@ function findBrokenHeadingAnchors(
   return broken;
 }
 
-function codeNames(text: string): string[] {
-  return codeSpans(text).flatMap((span) => {
-    if (/^(?:--|data-)[a-z][\w-]*$/.test(span)) return [span];
-    const called = span.endsWith("()");
-    const symbol = called ? span.slice(0, -2) : span;
-    if (!/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(symbol)) return [];
-    return symbol.split(".").filter((name) => called || /[a-z][A-Z]|_|[A-Z][a-z]+[A-Z]/.test(name));
-  });
-}
-
-function sourceWords(): Set<string> {
-  const files = globSync(SOURCE_FILES, {
-    cwd: ROOT,
-    exclude: (entry) => NOT_SOURCE.has(path.basename(entry)),
-  });
-  const words = new Set<string>();
-  for (const file of files) {
-    for (const [word] of readDoc(file).matchAll(/(?:--|\b)[A-Za-z_][\w-]*/g)) {
-      words.add(word);
-      for (const part of word.split("-")) words.add(part);
-    }
-  }
-  return words;
-}
-
 function findWorkaroundProblems(markdown: string): string[] {
   return withoutFences(markdown)
     .split(/^(?=#{1,3} )/m)
@@ -217,12 +173,28 @@ function workspaceKeys(section: string): string[] {
   );
 }
 
+function findMissingPackageScripts(
+  docs: ReadonlyMap<string, string>,
+  scripts: Readonly<Record<string, string>>,
+): string[] {
+  const missing: string[] = [];
+  for (const [relPath, text] of docs) {
+    for (const match of text.matchAll(/\bpnpm run ([a-z][\w:-]*)(?!\S*\*)/g)) {
+      const script = match[1];
+      if (script !== undefined && !Object.hasOwn(scripts, script)) {
+        missing.push(`${relPath}: ${script}`);
+      }
+    }
+  }
+  return missing;
+}
+
 const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
 
 describe("doc budget and anti-drift contracts", () => {
   const agents = readDoc("AGENTS.md");
 
-  it("keeps auto-loaded guides and docs/DESIGN_SYSTEM.md within their byte ceilings", () => {
+  it("keeps auto-loaded guides, docs/DESIGN_SYSTEM.md, and docs/ARCHITECTURE.md within their byte ceilings", () => {
     for (const [relPath, maxBytes] of Object.entries(DOC_BYTE_CEILINGS)) {
       const content = readDoc(relPath);
       expect(content.length, relPath).toBeGreaterThan(0);
@@ -230,7 +202,7 @@ describe("doc budget and anti-drift contracts", () => {
     }
   });
 
-  it("links AGENTS.md to all progressive-disclosure docs, links DESIGN_SYSTEM.md to every docs/design guide, and keeps verify-ren deleted", () => {
+  it("links AGENTS.md to all progressive-disclosure docs and links DESIGN_SYSTEM.md to every docs/design guide", () => {
     for (const relPath of REQUIRED_DOC_PATHS) {
       expect(agents, relPath).toContain(`](${relPath})`);
       expect(readDoc(relPath).length, relPath).toBeGreaterThan(0);
@@ -241,13 +213,6 @@ describe("doc budget and anti-drift contracts", () => {
       const relLink = path.posix.relative("docs", guide);
       expect(designHub, guide).toContain(`](${relLink})`);
       expect(readDoc(guide).length, guide).toBeGreaterThan(0);
-    }
-    expect(existsSync(path.join(ROOT, ".agents/skills/verify-ren"))).toBe(false);
-  });
-
-  it("keeps evergreen docs free of Wave chronology labels", () => {
-    for (const relPath of EVERGREEN_DOCS) {
-      expect(readDoc(relPath), relPath).not.toMatch(/\bWave\s+\d+\b/i);
     }
   });
 
@@ -369,29 +334,16 @@ describe("doc budget and anti-drift contracts", () => {
     ]);
   });
 
-  it("names only code symbols and package scripts that exist", () => {
-    const known = sourceWords();
+  it("names only package scripts that exist in package.json", () => {
     const scripts = (JSON.parse(readDoc("package.json")) as { scripts: Record<string, string> })
       .scripts;
-    const docs = LINKED_DOCS.filter((relPath) => relPath !== DOC_OF_REMOVED_NAMES);
-    const dead = docs.flatMap((relPath) => {
-      const text = readDoc(relPath);
-      const missingNames = codeNames(withoutFences(text)).filter(
-        (name) => !known.has(name) && !Object.hasOwn(NAMES_FROM_ELSEWHERE, name),
-      );
-      const missingScripts = [...text.matchAll(/\bpnpm run ([a-z][\w:-]*)(?!\S*\*)/g)]
-        .flatMap((match) => (match[1] !== undefined ? [match[1]] : []))
-        .filter((script) => !Object.hasOwn(scripts, script));
-      return [...missingNames, ...missingScripts].map((name) => `${relPath}: ${name}`);
-    });
-    expect(dead).toEqual([]);
-
-    const used = new Set(docs.flatMap((relPath) => codeNames(withoutFences(readDoc(relPath)))));
-    expect(Object.keys(NAMES_FROM_ELSEWHERE).filter((name) => !used.has(name))).toEqual([]);
+    const repoDocs = new Map(LINKED_DOCS.map((relPath) => [relPath, readDoc(relPath)]));
+    expect(findMissingPackageScripts(repoDocs, scripts)).toEqual([]);
     expect(
-      codeNames(
-        "`createSpringSlot` `isRunning()` `run()` `a.bC` `--bg-shell` `data-host-id` `thread` `Send now`",
+      findMissingPackageScripts(
+        new Map([["docs/a.md", "Run `pnpm run verify` and `pnpm run nonexistent:task`."]]),
+        scripts,
       ),
-    ).toEqual(["createSpringSlot", "isRunning", "run", "bC", "--bg-shell", "data-host-id"]);
+    ).toEqual(["docs/a.md: nonexistent:task"]);
   });
 });

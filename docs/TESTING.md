@@ -1,10 +1,27 @@
 # Testing and Live QA
 
-**Headless WebKit** (`pnpm run qa:webkit`) is the primary UI QA engine because `ren` runs on WebKit (`WKWebView` and Safari PWA). Keep Chrome DevTools MCP for DevTools traces and interactive debugging, and `pnpm run a11y` (Playwright with installed Chrome, or `CHROME_PATH`) for axe checks. Do not build custom CDP drivers.
+## Required Checks by Change Type
+
+Run `pnpm run build:daemon` after `pnpm install`. Iterate with `pnpm vitest run <files>` and `pnpm run typecheck && pnpm run lint`; before handoff or ship, run every row that matches your diff:
+
+| Change type | Required checks |
+| --- | --- |
+| Docs only (`AGENTS.md`, `docs/`) | `pnpm vitest run src/test/contracts/docsBudget.test.ts src/test/contracts/terminology.test.ts src/test/contracts/copy.test.ts` |
+| Logic, state, protocol, or server | `pnpm run verify`, `pnpm vitest related --run <changed files>`, `pnpm vitest run src/test/contracts/` |
+| UI, CSS, layout, scroll, or motion | Above + `pnpm run qa:webkit` (reuse `--built`, inspect PNGs; run matching `--scenario`) |
+| Tokens, `src/styles/`, `src/components/ui/`, or `design/` | Above + `pnpm run a11y -- --built` |
+| Heavy scripts (`scripts/paseo/`, `scripts/sandbox/`, `scripts/pack.mjs`, `scripts/deploy-ios.sh`) | `pnpm run verify` + `pnpm run test:scripts` |
+| Daemon (`packages/daemon/`) | `pnpm run build:daemon`, `pnpm run test:daemon [suite|--all]`, `pnpm run paseo check` |
+| Native shell (`src-tauri/`) | Native Cargo/Clippy/Simulator checks in [src-tauri/AGENTS.md](../src-tauri/AGENTS.md#verification) |
+| Shared core / plumbing (`src/lib/daemon/`, global stores, `src/test/`, `vitest.config.ts`, `package.json`, `packages/daemon/`) or release | Full `pnpm run test` (or `pnpm run check`) once per change |
+
+If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MAP.json), run `pnpm run feature-map` so `src/test/contracts/repoContracts.test.ts` stays green.
 
 ## Primary: Headless WebKit (`pnpm run qa:webkit`)
 
-Uses `playwright-core` with the cached macOS WebKit binary in `~/Library/Caches/ms-playwright/` and steals no macOS focus. Fails non-zero on `pageerror`, `console.error`, failed or `>= 400` same-origin requests, or (`--axe`) `serious`/`critical` axe violations; prints a JSON summary with screenshot paths.
+**Headless WebKit** is the primary UI QA engine because `ren` runs on WebKit (`WKWebView` and Safari PWA). Keep Chrome DevTools MCP for DevTools traces and interactive debugging, and `pnpm run a11y` (Playwright with installed Chrome, or `CHROME_PATH`) for axe checks. Do not build custom CDP drivers.
+
+`qa:webkit` uses `playwright-core` with the cached macOS WebKit binary in `~/Library/Caches/ms-playwright/` and steals no macOS focus. It fails non-zero on `pageerror`, `console.error`, failed or `>= 400` same-origin requests, or (`--axe`) `serious`/`critical` axe violations, printing a JSON summary with screenshot paths.
 
 ```sh
 pnpm run qa:webkit -- --preset default --viewports desktop,ipad,phone --axe --out /tmp/ren-qa
@@ -13,8 +30,8 @@ pnpm run qa:webkit -- --scenario multi-host-provenance --built --axe --out /tmp/
 pnpm run qa:webkit -- --url 'http://127.0.0.1:5181/?design' --out /tmp/ren-qa --viewports desktop,ipad,phone --axe
 ```
 
-- **Flags:** `--url <http/https>`, `--preset <name>`, or `--scenario <name>` (`--scenario` auto-selects its sandbox preset unless `--preset` overrides it, rejects `--url` and `--script`, and lists scenarios on `--scenario list`), `--thread <alias>` / `--path <suffix>` / `--entry <name>` / `--built` / `--state` / `--tailscale` / `--server-mode` (with `--preset` or `--scenario`), `--out <dir>`, `--viewports <list>` (default `desktop,phone`), `--axe`, `--wait-ms <ms>` (default `400`), `--script <path>`, `--full-page`.
-- **Named scenarios (`--scenario`):** Checked-in deterministic flows in `scripts/qa-scenarios/`: `multi-host-provenance` (`multi-host`), `host-settings-isolation` (`multi-host`), and `sidebar-and-keyboard-flow` (`default`). Run `--scenario list` to print descriptions.
+- **Flags:** `--url <http/https>`, `--preset <name>`, or `--scenario <name>` (`--scenario` auto-selects its preset unless `--preset` overrides it, rejects `--url` and `--script`, and prints descriptions on `--scenario list`), `--thread <alias>` / `--path <suffix>` / `--entry <name>` / `--built` / `--state` / `--tailscale` / `--server-mode` (with `--preset` or `--scenario`), `--out <dir>`, `--viewports <list>` (default `desktop,phone`), `--axe`, `--wait-ms <ms>` (default `400`), `--script <path>`, `--full-page`.
+- **Named scenarios (`scripts/qa-scenarios/`):** `multi-host-provenance` (`multi-host`), `host-settings-isolation` (`multi-host`), `sidebar-and-keyboard-flow` (`default`), `timeline-scroll-and-stream` (`live`), `composer-draft-mention-queue` (`live`), and `offline-reconnect-recovery` (`default`). Run `--scenario list` for full descriptions.
 - **Single-session captures:** After `pnpm run verify` (or `pnpm run build`), pass `--built` and capture all needed viewports and states in one `qa:webkit --built --script ...` or `qa:sandbox --built` session instead of restarting Vite or the sandbox per screenshot.
 - **Hook (`--script`):** ESM module exporting a default or `run` async function receiving `{ page, viewport, name, sandbox }` (`sandbox` holds the seeded manifest under `--preset`) to drive real interactions before `--axe` and capture.
 - Inspect the generated 2×/3× PNGs before reporting UI changes done.

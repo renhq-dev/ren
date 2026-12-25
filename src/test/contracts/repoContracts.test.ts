@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
+import { checkFeatureMap } from "../../../scripts/feature-map.mjs";
 import { createLocalRoutes } from "../../../server/localRoutes";
 import { EDGE_ROUTES, EDGE_WS_ROUTES } from "../../lib/platform/edgeContract";
 import { VOICE_LIVE_PATH } from "../../lib/voice/voiceLiveProtocol";
@@ -3451,5 +3452,27 @@ describe("repoContracts", () => {
       }),
       "Boot-color sync check must leave Black #000000 and dynamically blended phone sheet chrome as intentional variants",
     ).toEqual([]);
+  });
+
+  it("keeps docs/FEATURE_MAP.json up to date with canonical registries", () => {
+    const fresh = checkFeatureMap(ROOT);
+    expect(
+      fresh.ok,
+      'docs/FEATURE_MAP.json is out of date with canonical code registries. Run "pnpm run feature-map" to regenerate it.',
+    ).toBe(true);
+    expect(
+      fresh.actual,
+      'docs/FEATURE_MAP.json must match scripts/feature-map.mjs output. Run "pnpm run feature-map".',
+    ).toBe(fresh.expected);
+
+    const drifted = checkFeatureMap(ROOT, `${fresh.expected.trimEnd()}\n  "stale": true\n`);
+    expect(
+      drifted.ok,
+      "Feature map freshness check must fail when docs/FEATURE_MAP.json drifts",
+    ).toBe(false);
+    expect(
+      checkFeatureMap(ROOT, null).ok,
+      "Feature map freshness check must fail when docs/FEATURE_MAP.json is missing",
+    ).toBe(false);
   });
 });

@@ -47,6 +47,7 @@
     "paseo": "node scripts/paseo.mjs",
     "a11y": "node scripts/check-a11y.mjs",
     "audit:design": "node scripts/audit-design-system.mjs",
+    "feature-map": "node scripts/feature-map.mjs",
     "qa:sandbox": "node scripts/qa-sandbox.ts",
     "qa:webkit": "node scripts/qa-webkit.mjs",
     "check": "node scripts/run-parallel.mjs static && pnpm run test && pnpm run a11y"
