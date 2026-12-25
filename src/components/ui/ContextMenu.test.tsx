@@ -107,6 +107,44 @@ describe("ContextMenu blocked items", () => {
     expect(run).not.toHaveBeenCalled();
     expect(document.querySelector("[data-context-menu]")).not.toBeNull();
   });
+
+  it("focuses the first blocked item when every menu item is blocked so ArrowDown still navigates", async () => {
+    cleanup.push(render(() => <ContextMenuHost />, document.body));
+    cleanup.push(bindContextMenus(window, document));
+    const run = vi.fn();
+    const scope = document.createElement("div");
+    scope.setAttribute("data-context-scope", "");
+    const opener = document.createElement("button");
+    opener.type = "button";
+    opener.textContent = "Message";
+    provideContextMenu(opener, () => [
+      { action: "fork", run, blocked: "Reconnect before forking" },
+      { action: "rewind", run, blocked: "Reconnect before rewinding" },
+    ]);
+    scope.append(opener);
+    document.body.append(scope);
+    opener.focus();
+    opener.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+    );
+    await frame();
+    await frame();
+    const first = document.activeElement as HTMLElement;
+    expect([first.textContent?.trim(), first.dataset.tooltip]).toEqual([
+      "Fork from here",
+      "Reconnect before forking",
+    ]);
+    first.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    const second = document.activeElement as HTMLElement;
+    expect([second.textContent?.trim(), second.dataset.tooltip]).toEqual([
+      "Rewind to here",
+      "Reconnect before rewinding",
+    ]);
+    second.click();
+    expect(run).not.toHaveBeenCalled();
+  });
 });
 
 describe("ContextMenu focus return", () => {

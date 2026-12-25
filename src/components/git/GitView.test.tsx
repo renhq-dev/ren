@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearCopyAnnouncement, copyAnnouncement } from "../../lib/copyFeedback";
 import {
   DIFF_ORDER_STORAGE_KEY,
   setDiffOrderMode,
@@ -38,6 +39,7 @@ afterEach(() => {
   localStorage.removeItem(DIFF_LAYOUT_STORAGE_KEY);
   setDiffOrderMode("smart");
   setDiffLayoutMode("tree");
+  clearCopyAnnouncement();
   vi.unstubAllGlobals();
 });
 
@@ -561,5 +563,55 @@ describe("GitView changes pane", () => {
     treeItem.dispatchEvent(imeArrow);
     expect(imeArrow.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(treeItem);
+  });
+
+  it("announces branch and commit SHA copies solely through copyFeedback without a duplicate live region", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const [view, setView] = createSignal<ChangesView>({ tab: "changes", path: null, sha: null });
+    const diff = fixtureDiff({ uncommitted: [fixtureFile("src/a.ts")], branch: [], baseRef: null });
+    const history = fixtureHistory([
+      {
+        sha: "abcdef1234567890",
+        shortSha: "abcdef1",
+        subject: "Test commit",
+        authorName: "Dev",
+        authorDate: "2026-12-20T00:00:00.000Z",
+        isOnRemote: true,
+        files: [{ path: "src/a.ts", additions: 1, deletions: 0, status: "modified" }],
+      },
+    ]);
+    dispose = render(
+      () => (
+        <GitView
+          view={view()}
+          diff={diff}
+          history={history}
+          branch="feature/kbd"
+          ahead={0}
+          behind={0}
+          isMobile={false}
+          stageRef={() => {}}
+          onViewChange={setView}
+          onClose={() => {}}
+        />
+      ),
+      host,
+    );
+
+    const branchBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy branch feature/kbd"]',
+    )!;
+    branchBtn.click();
+    await vi.waitFor(() => expect(copyAnnouncement()?.message).toBe("Copied branch"));
+    expect(document.querySelector('[data-live-announcement="polite"]')).toBeNull();
+
+    setView({ tab: "commits", sha: "abcdef1234567890", path: null });
+    const shaBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy commit SHA abcdef1"]',
+    )!;
+    shaBtn.click();
+    await vi.waitFor(() => expect(copyAnnouncement()?.message).toBe("Copied commit SHA"));
+    expect(document.querySelector('[data-live-announcement="polite"]')).toBeNull();
   });
 });

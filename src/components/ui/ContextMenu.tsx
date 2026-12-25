@@ -206,14 +206,17 @@ export function ContextMenuHost() {
     onCleanup(() => watch.disconnect());
   });
 
+  const contextMenuItems = '[role="menuitem"]:not(:disabled)';
   const focusFirst = (panel: HTMLElement) => {
     const frame = requestAnimationFrame(() =>
-      panel.querySelector<HTMLElement>(FIRST_MENU_ITEM)?.focus({ preventScroll: true }),
+      (
+        panel.querySelector<HTMLElement>(FIRST_MENU_ITEM) ??
+        panel.querySelector<HTMLElement>(contextMenuItems)
+      )?.focus({ preventScroll: true }),
     );
     onCleanup(() => cancelAnimationFrame(frame));
   };
 
-  const contextMenuItems = '[role="menuitem"]:not(:disabled)';
   const move = createRovingFocus({ items: contextMenuItems });
   const menuMotion = createMemo<"none" | undefined>((prev) => {
     const cur = menu();

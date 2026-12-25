@@ -11,7 +11,6 @@ import {
 } from "solid-js";
 import CloudUpload from "lucide-solid/icons/cloud-upload";
 import { createCopyFeedback } from "../../lib/copyFeedback";
-import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
 import {
   ancestorKeysForOrdered,
@@ -225,11 +224,7 @@ function ShaButton(props: { commit: GitCommit }) {
       class={styles.sha}
       aria-label={copied() ? "Copied commit SHA" : `Copy commit SHA ${props.commit.shortSha}`}
       data-tooltip={copied() ? "Copied" : "Copy commit SHA"}
-      onClick={() =>
-        void copy.copy(props.commit.sha, "sha").then((ok) => {
-          if (ok) announcePolite("Copied commit SHA");
-        })
-      }
+      onClick={() => void copy.copy(props.commit.sha, "sha", "Copied commit SHA")}
     >
       <span>{props.commit.shortSha}</span>
       <CopyIcon copied={copied()} size={11} checkClass={styles.copied} />
