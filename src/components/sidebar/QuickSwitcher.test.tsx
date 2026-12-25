@@ -1,6 +1,7 @@
-import { createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { bindOverlay } from "../../lib/interaction/overlay";
 import type { QuickSwitcherItem } from "../../lib/sidebar/quickSwitcher";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -809,6 +810,75 @@ describe("QuickSwitcher search", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onSelect).not.toHaveBeenCalled();
     opener.remove();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it("forwards the popover opener to Peek when Quick Switcher opens from inside a popover menu", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const trigger = document.createElement("button");
+    const menu = document.createElement("div");
+    const menuItem = document.createElement("button");
+    menu.append(menuItem);
+    document.body.append(trigger, menu);
+    menuItem.focus();
+
+    let releasePopover = () => {};
+    createRoot((disposePopover) => {
+      releasePopover = disposePopover;
+      bindOverlay({
+        modal: false,
+        contains: (target) => menu.contains(target),
+        opener: () => trigger,
+        onClose: () => {
+          menu.remove();
+          disposePopover();
+        },
+      });
+    });
+
+    const onPeekThread = vi.fn();
+    const onClose = vi.fn();
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open
+          isMobile={false}
+          items={[thread("t1", "Current", null), thread("t2", "Other", null)]}
+          currentThreadId="t1"
+          history={{
+            client: null,
+            onResume: async () => "",
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={onClose}
+          onSelect={() => {}}
+          onPeekThread={onPeekThread}
+        />
+      ),
+      document.body,
+    );
+
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+    expect(onPeekThread).toHaveBeenCalledWith("t2", true, trigger);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    releasePopover();
+    trigger.remove();
+    menu.remove();
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 });

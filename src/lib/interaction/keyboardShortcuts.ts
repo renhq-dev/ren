@@ -246,8 +246,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       {
         action: "Browse Git changes and commits",
         subtitle:
-          "Arrows move lists; Enter or Right drills into commits or mobile files, Left steps back",
-        keys: [["↑"], ["↓"], "/", ["→"], "/", ["←"]],
+          "Arrows move lists; Enter or Right drills into commits or mobile files, Esc steps back (Left in mobile commit files)",
+        keys: [["↑"], ["↓"], "/", ["→"], "/", ESC],
       },
       {
         action: "Step, pan, or zoom in the image viewer",

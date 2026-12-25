@@ -39,6 +39,7 @@ import { isImeComposing } from "../../lib/interaction/ime";
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import { activateOnEnter } from "../../lib/interaction/heldEnter";
 import { allEnabled, moveListIndex } from "../../lib/interaction/listNav";
+import { popoverOpener } from "../../lib/interaction/overlay";
 import { preloadSoon } from "../../lib/idle";
 import { Keyed } from "../../lib/keyed";
 import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
@@ -321,7 +322,9 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       (open) => {
         if (!open) return;
         const active = document.activeElement;
-        openedFromEl = active instanceof HTMLElement && active !== document.body ? active : null;
+        const focusTarget =
+          active instanceof HTMLElement && active !== document.body ? active : null;
+        openedFromEl = (focusTarget ? popoverOpener(focusTarget) : undefined) ?? focusTarget;
       },
     ),
   );
