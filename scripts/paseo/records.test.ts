@@ -235,4 +235,111 @@ describe("the records", () => {
     expect(output.match(/^diff --git/gm)).toHaveLength(1);
     expect(ok("diff", "--stat", "packages/server/src/git.ts")).toContain("1 file changed");
   });
+
+  describe("check --offline", () => {
+    const unreachable = "../missing-paseo";
+
+    it("passes without upstream git objects and does not fetch", () => {
+      commit("Point at unreachable remote", {
+        [`${DAEMON}paseo.json`]: json({ ...state(), repository: unreachable }),
+      });
+      expect(fails("check")).toContain(unreachable);
+      const output = ok("check", "--offline");
+      expect(output).toContain("upstream objects not present");
+      expect(output).toContain("ren is on v1.0.0");
+    });
+
+    it("catches local drift without upstream git objects", () => {
+      const pendingSha = "1".repeat(40);
+      commit("Point at unreachable remote", {
+        [`${DAEMON}paseo.json`]: json({ ...state(), repository: unreachable }),
+      });
+
+      edit({ [`${DAEMON}packages/server/src/hub/run.ts`]: body("run") });
+      expect(fails("check", "--offline")).toContain(
+        "removed, but back: packages/server/src/hub/run.ts",
+      );
+      ren("clean", "-qfd");
+
+      commit("Add pending decision", {
+        [LOG]: `${pendingSha}\tpending\tfix(server): pending work\tnot done yet\n`,
+      });
+      expect(fails("check", "--offline")).toContain(`still pending: ${pendingSha.slice(0, 9)}`);
+
+      commit("Corrupt log", { [LOG]: "not a valid decision line\n" });
+      expect(fails("check", "--offline")).toContain("not a decision: not a valid decision line");
+      commit("Clear log", { [LOG]: "" });
+
+      commit("Wrong manifest version", {
+        [DAEMON + MANIFEST]: manifest("@ren/server", "0.9.0", { alpha: "1.0.0", omega: "1.0.0" }),
+      });
+      expect(fails("check", "--offline")).toContain(`not on v1.0.0: ${DAEMON}${MANIFEST}`);
+      commit("Restore manifest version", {
+        [DAEMON + MANIFEST]: manifest("@ren/server", "1.0.0", { alpha: "1.0.0", omega: "1.0.0" }),
+      });
+
+      edit({
+        [DAEMON + GIT]: `<<<<<<< HEAD\n${PASEO[GIT]}=======\n${FIXED}>>>>>>> theirs\n`,
+      });
+      expect(fails("check", "--offline")).toContain(`conflict marker: ${DAEMON}${GIT}`);
+      ren("checkout", "-q", ".");
+
+      edit({ [LOG]: `${pendingSha}\tskip\ttitle\treason\n` });
+      expect(fails("check", "--offline")).toContain(`not staged: ${LOG}`);
+      ren("checkout", "-q", ".");
+
+      expect(fails("check", "--unknown")).toContain("--unknown");
+      expect(ok("check", "--offline")).toContain("ren is on v1.0.0");
+    });
+
+    it("runs full commit and tree checks offline when upstream objects are locally present", () => {
+      const sha = upstream(FIX, { [GIT]: FIXED });
+      release("v1.1.0");
+      ok("list");
+      commit("Point at unreachable remote", {
+        [`${DAEMON}paseo.json`]: json({ ...state(), repository: unreachable }),
+      });
+
+      const clean = ok("check", "--offline");
+      expect(clean).toBe("The records match the files. ren is on v1.0.0.\n");
+
+      edit({ [DAEMON + SESSION]: null });
+      expect(fails("check", "--offline")).toContain(`missing: ${SESSION}`);
+      ren("checkout", "-q", ".");
+
+      commit("Advance state without decision", {
+        [`${DAEMON}paseo.json`]: json({
+          ...state(),
+          repository: unreachable,
+          tag: "v1.1.0",
+          commit: sha,
+        }),
+      });
+      const output = fails("check", "--offline");
+      expect(output).toContain(`no decision: ${sha.slice(0, 9)}`);
+      expect(output).toContain(`not on v1.1.0: ${DAEMON}${MANIFEST}`);
+    });
+
+    it("still checks missing files offline when state.commit is local but state.since.commit is absent", () => {
+      const sha = upstream(FIX, { [GIT]: FIXED });
+      release("v1.1.0");
+      ok("list");
+      const missingSince = "2".repeat(40);
+      commit("Keep commit local with missing since", {
+        [`${DAEMON}paseo.json`]: json({
+          ...state(),
+          repository: unreachable,
+          tag: "v1.1.0",
+          commit: sha,
+          since: { tag: "v0.9.0", commit: missingSince },
+        }),
+        [DAEMON + MANIFEST]: manifest("@ren/server", "1.1.0", { alpha: "1.0.0", omega: "1.0.0" }),
+      });
+
+      expect(ok("check", "--offline")).toContain("upstream objects not present");
+
+      edit({ [DAEMON + SESSION]: null });
+      expect(fails("check", "--offline")).toContain(`missing: ${SESSION}`);
+    });
+  });
 });

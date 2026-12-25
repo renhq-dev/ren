@@ -46,6 +46,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm run verify
       - run: pnpm run test
+      - run: pnpm run paseo check --offline
 
   a11y:
     name: a11y (${{ matrix.viewport }})

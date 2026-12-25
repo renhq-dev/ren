@@ -6,6 +6,7 @@ import {
   changed,
   commit,
   git,
+  has,
   lines,
   merge,
   paths,
@@ -48,7 +49,7 @@ const USAGE = `pnpm run paseo <command>
   record <take|adapt|skip> <commit>... --reason "<why>" [--checked]
   remove <path>...               delete files and record that ren doesn't have them
   diff [git diff option | path]...   how ren differs from its Paseo version
-  check                          whether the records match the files
+  check [--offline]              whether the records match the files
 
 A commit is a pull request number or a SHA. packages/daemon/UPSTREAM.md explains the process.`;
 
@@ -571,21 +572,27 @@ function diff(state, args) {
   if (result.status !== 0) process.exitCode = result.status ?? 1;
 }
 
-function check(state) {
+function check(state, { offline = false } = {}) {
   const { decisions, problems } = readLog();
   const files = new Set(
     [...tree(worktree()).keys()].filter((file) => file.startsWith(DAEMON)).map(inDaemon),
   );
   for (const { sha, decision, title } of decisions.values())
     if (decision === "pending") problems.push(`still pending: ${short(sha)} ${title}`);
-  for (const { sha, title } of commits([state.commit, `^${state.since.commit}`])) {
-    if (!decisions.has(sha)) problems.push(`no decision: ${short(sha)} ${title}`);
+  const hasCommit = !offline || has(state.commit);
+  const hasSince = !offline || has(state.since.commit);
+  if (hasCommit && hasSince) {
+    for (const { sha, title } of commits([state.commit, `^${state.since.commit}`])) {
+      if (!decisions.has(sha)) problems.push(`no decision: ${short(sha)} ${title}`);
+    }
   }
   for (const file of files)
     if (isListed(file, state.removed)) problems.push(`removed, but back: ${file}`);
-  for (const { file } of copied(state, [...tree(state.commit).keys()])) {
-    if (!files.has(file))
-      problems.push(`missing: ${file}. Restore it, or run "remove" to record it`);
+  if (hasCommit) {
+    for (const { file } of copied(state, [...tree(state.commit).keys()])) {
+      if (!files.has(file))
+        problems.push(`missing: ${file}. Restore it, or run "remove" to record it`);
+    }
   }
   for (const file of paths(["diff", "--name-only", "-z", "--", LOG, STATE]))
     problems.push(`not staged: ${file}`);
@@ -596,10 +603,13 @@ function check(state) {
     if (setVersion(text, state.tag.slice(1)) !== text)
       problems.push(`not on ${state.tag}: ${file}`);
   }
+  const skipped = !hasCommit || !hasSince;
   say(
     problems.length
       ? unique(problems).join("\n")
-      : `The records match the files. ren is on ${state.tag}.`,
+      : skipped
+        ? `The local records match the files (upstream objects not present). ren is on ${state.tag}.`
+        : `The records match the files. ren is on ${state.tag}.`,
   );
   process.exitCode = problems.length ? 1 : 0;
 }
@@ -615,6 +625,15 @@ function main(argv) {
     return;
   }
   const state = loadState();
+  if (command === "check") {
+    const { values } = parseArgs({
+      args: rest,
+      allowPositionals: false,
+      options: { offline: { type: "boolean", default: false } },
+    });
+    if (!values.offline) fetchRecorded(state);
+    return check(state, { offline: values.offline });
+  }
   fetchRecorded(state);
   if (command !== "record") return commands[command](state, rest);
   const { positionals, values } = parseArgs({
