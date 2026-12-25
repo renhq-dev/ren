@@ -12,7 +12,7 @@ import {
 import type { ArmConfirm } from "../../lib/interaction/confirm";
 import { createEnterPhase } from "../../lib/interaction/dialog";
 import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
-import { createCopyIconState } from "../../lib/motion/copyIcon";
+import { createSwapState } from "../../lib/motion/copyIcon";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { Button, type ButtonProps } from "./Button";
 import buttonStyles from "./Button.module.css";
@@ -140,10 +140,10 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
     isPending() ||
     local["aria-busy"] === true ||
     local["aria-busy"] === "true";
-  const armedState = createCopyIconState(isArmed);
-  const unarmedState = createCopyIconState(() => !isArmed());
-  const pendingState = createCopyIconState(isPending);
-  const swapping = () => armedState.engaged() && unarmedState.engaged();
+  const armedState = createSwapState(isArmed);
+  const unarmedState = createSwapState(() => !isArmed());
+  const pendingState = createSwapState(isPending);
+  const swapping = () => isArmed() && unarmedState.engaged();
 
   useArmAnnouncement(
     () => local.announce !== false && isArmed() && !busy(),
@@ -161,11 +161,11 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
       }}
     >
       <span class={`${buttonStyles.label} ${styles.swapWrap}`}>
-        <Show when={unarmedState.engaged()}>
+        <Show when={!isArmed() || unarmedState.engaged()}>
           <span
             class={`${styles.swapLayer} ${isArmed() ? styles.swapOverlay : ""}`}
-            data-engaged={swapping() || !unarmedState.shown() ? "true" : undefined}
-            data-shown={unarmedState.shown() ? "true" : "false"}
+            data-engaged={isArmed() ? "true" : undefined}
+            data-shown={isArmed() ? "false" : "true"}
             aria-hidden={isArmed() ? "true" : undefined}
           >
             {local.icon}
@@ -179,9 +179,6 @@ export function CompactArmedButton(props: CompactArmedButtonProps) {
           >
             {local.confirmLabel}
           </span>
-        </Show>
-        <Show when={!isArmed() && armedState.engaged()}>
-          <SwapGhost text={local.confirmLabel} leaving={!armedState.shown()} />
         </Show>
       </span>
       <Show when={pendingState.engaged()}>
@@ -231,9 +228,9 @@ export function ArmedButton(props: ArmedButtonProps) {
   const onImmediate = createMemo(() => local.onImmediate);
   const armed = createMemo(() => confirm().isArmed(armKey()));
   const asking = createMemo(() => armed() || Boolean(local.acting) || Boolean(local.pending));
-  const armedState = createCopyIconState(asking);
-  const unarmedState = createCopyIconState(() => !asking());
-  const swapping = () => armedState.engaged() && unarmedState.engaged();
+  const armedState = createSwapState(asking);
+  const unarmedState = createSwapState(() => !asking());
+  const swapping = () => asking() && unarmedState.engaged();
 
   useArmAnnouncement(
     () => armed() && !local.acting && !local.pending,
@@ -274,11 +271,7 @@ export function ArmedButton(props: ArmedButtonProps) {
         >
           <span class={styles.swapWrap}>
             <Show when={!asking()}>
-              <span
-                class={styles.swapLayer}
-                data-engaged={swapping() || !unarmedState.shown() ? "true" : undefined}
-                data-shown={unarmedState.shown() ? "true" : "false"}
-              >
+              <span class={styles.swapLayer} data-shown="true">
                 {local.label}
               </span>
             </Show>
@@ -293,9 +286,6 @@ export function ArmedButton(props: ArmedButtonProps) {
             </Show>
             <Show when={asking() && unarmedState.engaged()}>
               <SwapGhost text={local.label} leaving={!unarmedState.shown()} />
-            </Show>
-            <Show when={!asking() && armedState.engaged()}>
-              <SwapGhost text={local.confirmLabel} leaving={!armedState.shown()} />
             </Show>
           </span>
         </Button>

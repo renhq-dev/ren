@@ -21,7 +21,7 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
-import { createCopyIconState } from "../../lib/motion/copyIcon";
+import { createSwapState } from "../../lib/motion/copyIcon";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { Button } from "./Button";
 import { Callout, DiagnosticBlock } from "./Callout";
@@ -360,7 +360,7 @@ interface BusyLabelProps {
 
 export function BusyLabel(props: BusyLabelProps) {
   const shown = createDelayedPending(() => props.busy);
-  const spinner = createCopyIconState(shown);
+  const spinner = createSwapState(shown);
   return (
     <span class={styles.busyLabel}>
       <span

@@ -25,3 +25,16 @@ export function createCopyIconState(
     shown,
   };
 }
+
+export function createSwapState(active: Accessor<boolean>): CopyIconState {
+  const presence = createPresence(active, () => COPY_ICON_EXIT_MS);
+  const shown = createEnterPhase({
+    mounted: presence.mounted,
+    visible: presence.visible,
+    immediate: () => !presence.animated(),
+  });
+  return {
+    engaged: presence.mounted,
+    shown,
+  };
+}

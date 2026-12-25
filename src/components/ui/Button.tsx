@@ -1,6 +1,6 @@
 import { Show, splitProps } from "solid-js";
 import Check from "lucide-solid/icons/check";
-import { createCopyIconState } from "../../lib/motion/copyIcon";
+import { createSwapState } from "../../lib/motion/copyIcon";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { Spinner } from "./Spinner";
 import styles from "./Button.module.css";
@@ -47,8 +47,8 @@ export function Button(props: ButtonProps | IconButtonProps) {
   const isPending = () => Boolean(local.pending);
   const isDone = () => !local.pending && Boolean(local.done);
   const covered = () => isPending() || isDone();
-  const pendingState = createCopyIconState(isPending);
-  const doneState = createCopyIconState(isDone);
+  const pendingState = createSwapState(isPending);
+  const doneState = createSwapState(isDone);
 
   const classes = () =>
     [

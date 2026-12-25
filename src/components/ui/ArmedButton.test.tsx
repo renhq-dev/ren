@@ -3,7 +3,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { COPY_ICON_EXIT_MS } from "../../lib/motion/copyIcon";
-import { stubFrames } from "../../test/domStubs";
+import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 import { ArmedButton, CompactArmedButton } from "./ArmedButton";
 import { Button } from "./Button";
 
@@ -259,6 +259,11 @@ describe("ArmedButton", () => {
       vi.advanceTimersByTime(COPY_ICON_EXIT_MS);
       expect(textArm.querySelector('[data-prev="Remove"]')).toBeNull();
 
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(textArm.textContent).toBe("Remove");
+      expect(textArm.querySelector("[data-prev]")).toBeNull();
+      expect(textArm.querySelector('[data-shown="true"]')?.textContent).toBe("Remove");
+
       iconArm.click();
       expect(iconArm.textContent).toBe("Confirm discard");
       expect(iconArm.querySelector('[data-icon="trash"]')).not.toBeNull();
@@ -268,6 +273,12 @@ describe("ArmedButton", () => {
       vi.advanceTimersByTime(COPY_ICON_EXIT_MS);
       expect(iconArm.querySelector('[data-icon="trash"]')).toBeNull();
 
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(iconArm.querySelector("[data-prev]")).toBeNull();
+      expect(iconArm.querySelector('[data-icon="trash"]')).not.toBeNull();
+      expect(iconArm.querySelector('[data-shown="true"]')).not.toBeNull();
+
+      stubMatchMedia((q) => q === "(prefers-reduced-motion: reduce)");
       setPending(true);
       frames.flush();
       frames.flush();
