@@ -133,7 +133,7 @@ interface DictationSession {
   waveform: Waveform;
   queued: Int16Array;
   take: Int16Array[] | null;
-  fellBack: string | null;
+  fellBack: unknown;
   captured: number;
   sent: number;
 }
@@ -355,7 +355,7 @@ export function createDictation(options: DictationOptions) {
   };
 
   const failureText = (failed: DictationSession, err: unknown) =>
-    failed.fellBack ? `${failed.fellBack} ${errorText(err)}` : errorText(err);
+    failed.fellBack !== null ? `${errorText(failed.fellBack)} ${errorText(err)}` : errorText(err);
 
   const failIfCurrent = (failed: DictationSession, err: unknown) => {
     if (session === failed && !recover(failed, err)) cancel(failureText(failed, err));
@@ -387,7 +387,7 @@ export function createDictation(options: DictationOptions) {
     if (!client || !current.take) return false;
     const failed = current.stream;
     current.kind = "host";
-    current.fellBack = err.message;
+    current.fellBack = err;
     current.queued = joinPcm16(current.take);
     current.take = null;
     current.sent = 0;

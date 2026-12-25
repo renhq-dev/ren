@@ -204,6 +204,22 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
       expect(localizedRl.onError.mock.calls[0]?.[0]).toBe(
         i18n().t("errors.voiceLive.geminiRateLimit"),
       );
+
+      const localizedFb = setup();
+      localizedFb.daemon.startDictationStream.mockRejectedValueOnce(new Error("Not connected"));
+      await localizedFb.begin();
+      must(localizedFb.sockets[0]).serve({ type: "ready" });
+      localizedFb.speak(0.2);
+      must(localizedFb.sockets[0]).serve({
+        type: "error",
+        message: OUT_OF_CREDIT,
+        code: "quota",
+        reason: "voice.gemini_quota",
+      });
+      await flush();
+      expect(localizedFb.onError.mock.calls[0]?.[0]).toBe(
+        `${i18n().t("errors.voiceLive.geminiQuota")} ${i18n().t("errors.common.notConnected")}`,
+      );
     } finally {
       await setLocale("en");
     }

@@ -23,7 +23,7 @@
   "errors.edge.openLocalPathNotAbsolute": "Path must be absolute",
   "errors.edge.payloadTooLarge": "Too large",
   "errors.edge.rangeNotSatisfiable": "Range not satisfiable",
-  "errors.edge.remoteAccessFailed": "Remote access request didn't complete.",
+  "errors.edge.remoteAccessFailed": "Couldn't read Tailscale's settings. Try again.",
   "errors.edge.remoteAccessInvalid": "Invalid remote access request",
   "errors.edge.restartUnavailable": "Local background service restart isn't available here.",
   "errors.edge.unsupportedMediaType": "Expected application/json",

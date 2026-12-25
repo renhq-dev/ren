@@ -4,6 +4,8 @@ import { classifyError, errorText, isDiagnosticText, presentClassifiedError } fr
 import { catalog as enCatalog } from "./i18n/generated/catalogs/en.ts";
 import { catalog as pseudoCatalog } from "./i18n/generated/catalogs/en-XA.ts";
 import { createTranslator } from "./i18n/messages.ts";
+import { setLocale } from "./i18n/runtime.ts";
+import { createRemoteAccessStore } from "./platform/remoteAccessStore.ts";
 
 const enTranslator = createTranslator({ locale: "en", catalog: enCatalog });
 const pseudoTranslator = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
@@ -181,16 +183,47 @@ describe("errorText", () => {
     );
     expect(errorText("L’agent est déjà connecté.")).toBe("L’agent est déjà connecté.");
     expect(errorText("L'agent est pret.")).toBe("L'agent est pret.");
+    expect(errorText("Agent introuvable")).toBe("Agent introuvable");
+    expect(errorText("Der Agent ist offline.")).toBe("Der Agent ist offline.");
+    expect(errorText("Aucun agent connecte\u0301.")).toBe("Aucun agent connecte\u0301.");
     expect(errorText("Command failed: git switch workspace")).toBe(
       "Command failed: git switch workspace",
     );
+    expect(errorText("git -C . switch workspace failed")).toBe("git -C . switch workspace failed");
+    expect(errorText("pnpm --filter agent build")).toBe("pnpm --filter agent build");
     expect(errorText("git switch workspace failed")).toBe("git switch workspace failed");
+    expect(
+      errorText(
+        { code: "edge.remote_access_failed", error: "Couldn't read Tailscale's settings." },
+        { translator: pseudoTranslator },
+      ),
+    ).toBe(pseudoTranslator.t("errors.edge.remoteAccessFailed"));
     expect(errorText("[Agent not found]")).toBe("[Agent not found]");
     expect(errorText({ message: "An agent label", localized: true })).toBe("An agent label");
     expect(errorText("Run `agent start` in an agent")).toBe("Run `agent start` in a thread");
     expect(errorText("ENOENT: missing agent at /tmp/agent")).toBe(
       "ENOENT: missing agent at /tmp/agent",
     );
+  });
+
+  it("localizes coded remote access failures through the store under en-XA", async () => {
+    await setLocale("en-XA");
+    try {
+      const store = createRemoteAccessStore({
+        fetch: async () =>
+          new Response(
+            JSON.stringify({
+              error: "Couldn't read Tailscale's settings on this host. Try again.",
+              code: "edge.remote_access_failed",
+            }),
+            { status: 502 },
+          ),
+      });
+      await store.load();
+      expect(store.loadError()).toBe(pseudoTranslator.t("errors.edge.remoteAccessFailed"));
+    } finally {
+      await setLocale("en");
+    }
   });
 });
 

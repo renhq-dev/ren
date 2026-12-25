@@ -30,8 +30,13 @@ const REQUEST_FAILED_PREFIX = /^Request failed:\s*/;
 const SDK_NOUN = /(^|[^\w./~'’-])(?:(an?)(\s+))?(agents?|providers?|workspaces?)(?![\w/~-]|\.\w)/gi;
 const CODE_SPAN_SPLIT = /(`[^`]+`)/g;
 const NON_ENGLISH_TEXT_RE =
-  /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}|\p{Script=Cyrillic}|\p{Script=Arabic}|\p{Script=Devanagari}|[\u00c0-\u024f\u1e00-\u1eff\u00a1\u00bf]/u;
+  /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}|\p{Script=Cyrillic}|\p{Script=Arabic}|\p{Script=Devanagari}|\p{Mark}|[\u00c0-\u024f\u1e00-\u1eff\u00a1\u00bf]/u;
 const PSEUDO_WRAPPED_RE = /^\[.*\]$/;
+const ROMANCE_ELISION_RE = /(?:^|[\s(])(?:[cdjlmnst]|qu)['’][a-z]/i;
+const NON_ENGLISH_LATIN_WORD_RE =
+  /\b(?:der|das|dem|des|ein|eine|einen|einem|einer|ist|sind|nicht|kein|keine|wurde|kann|konnte|mit|von|und|oder|auf|aus|bei|fuer|ueber|introuvable|connecte|deconnecte|aucun|aucune|est|sont|pas|avec|pour|dans|sur|les|une|los|las|del|para|por|esta|estan|encontrado|disponible|nao|foi|sem|trovato|connesso|het|een|niet|gevonden)\b/i;
+const ENGLISH_PROSE_RE =
+  /\b(?:the|this|that|these|those|is|are|was|were|been|have|has|had|does|did|not|cannot|can't|could|couldn't|didn't|doesn't|isn't|aren't|wasn't|weren't|hasn't|haven't|won't|wouldn't|shouldn't|must|should|would|from|with|without|for|to|of|before|after|still|already|only|while|when|and|failed|found|required|unknown|invalid|missing|unsupported|unavailable|unreachable|unable|expected|requires|matched|running|archived|stopped|closed|finished|completed|waiting|exists|returned|pick|run)\b/i;
 
 const DIAGNOSTIC_MARKS: readonly RegExp[] = [
   /\bE[A-Z]{2,}[A-Z0-9_]*\b/,
@@ -43,7 +48,7 @@ const DIAGNOSTIC_MARKS: readonly RegExp[] = [
 const COMMAND_MARKS: readonly RegExp[] = [
   /^\s*command\s+(?:failed|exited)\b/i,
   /\bexit(?:ed)?\s+(?:with\s+)?(?:status|code)\s+\d+\b/i,
-  /(?:^|[\s:("'`;|&])(?:git|pnpm|npm|yarn|bun|npx|cargo|make|docker|kubectl|ssh|curl|python3?|node|bash|zsh|sh|ren-daemon)\s+[a-z][a-z0-9_-]*(?:\s+\S+)*/i,
+  /(?:^|[\s:("'`;|&])(?:git|pnpm|npm|yarn|bun|npx|cargo|docker|kubectl|ssh|curl|python3?|node|bash|zsh|sh|ren-daemon)\s+(?:--?[a-z0-9][\w-]*|[a-z][a-z0-9_-]*)(?:\s+\S+)*/i,
 ];
 
 type KnownDaemonErrorCode =
@@ -166,8 +171,21 @@ function isCommandText(text: string): boolean {
   return COMMAND_MARKS.some((mark) => mark.test(text));
 }
 
+function stripCodeSpans(text: string): string {
+  return text.includes("`") ? text.replace(CODE_SPAN_SPLIT, " ") : text;
+}
+
 function looksLocalized(text: string): boolean {
-  return NON_ENGLISH_TEXT_RE.test(text) || PSEUDO_WRAPPED_RE.test(text);
+  if (
+    NON_ENGLISH_TEXT_RE.test(text) ||
+    PSEUDO_WRAPPED_RE.test(text) ||
+    ROMANCE_ELISION_RE.test(text)
+  ) {
+    return true;
+  }
+  const prose = stripCodeSpans(text);
+  if (NON_ENGLISH_LATIN_WORD_RE.test(prose)) return true;
+  return !ENGLISH_PROSE_RE.test(prose);
 }
 
 export function classifyError(err: unknown, options: ClassifyErrorOptions = {}): ClassifiedError {
@@ -216,7 +234,7 @@ export function classifyError(err: unknown, options: ClassifyErrorOptions = {}):
   return { kind: "untranslated_english", text };
 }
 
-function presentEdgeError(code: EdgeErrorCode, translator: Translator, rawMessage: string): string {
+function presentEdgeError(code: EdgeErrorCode, translator: Translator): string {
   switch (code) {
     case "edge.bad_request":
       return translator.t("errors.edge.badRequest");
@@ -247,7 +265,7 @@ function presentEdgeError(code: EdgeErrorCode, translator: Translator, rawMessag
     case "edge.range_not_satisfiable":
       return translator.t("errors.edge.rangeNotSatisfiable");
     case "edge.remote_access_failed":
-      return rawMessage || translator.t("errors.edge.remoteAccessFailed");
+      return translator.t("errors.edge.remoteAccessFailed");
     case "edge.remote_access_invalid":
       return translator.t("errors.edge.remoteAccessInvalid");
     case "edge.restart_unavailable":
@@ -380,7 +398,7 @@ export function presentClassifiedError(
       return options.fallback ?? active?.t("errors.common.generic") ?? "";
     case "edge":
       return active
-        ? presentEdgeError(classified.code, active, classified.rawMessage)
+        ? presentEdgeError(classified.code, active)
         : classified.rawMessage || (options.fallback ?? "");
     case "voice_live":
       return active

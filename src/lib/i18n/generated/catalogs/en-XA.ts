@@ -42,7 +42,7 @@ export const catalog: CompiledCatalog = {
   "errors.edge.openLocalPathNotAbsolute": "[Pååth müüšt béé ååbšöölüütéé ö]",
   "errors.edge.payloadTooLarge": "[Töööö låårgéé]",
   "errors.edge.rangeNotSatisfiable": "[Rååñgéé ñööt šååtîîšfîîååbléé]",
-  "errors.edge.remoteAccessFailed": "[Réémöötéé ååççééšš rééqüüééšt dîîdñ't çöömpléétéé.]",
+  "errors.edge.remoteAccessFailed": "[Çööüüldñ't rééååd Tååîîlšçååléé'š šééttîîñgš. Trý åågååîîñ.]",
   "errors.edge.remoteAccessInvalid": "[ÎÎñvåålîîd réémöötéé ååççééšš rééqüüééšt]",
   "errors.edge.restartUnavailable":
     "[Lööçåål bååçkgrööüüñd šéérvîîçéé rééštåårt îîšñ't ååvååîîlååbléé hééréé.]",
