@@ -2,6 +2,7 @@ import Server from "lucide-solid/icons/server";
 import { createMemo, createUniqueId, onCleanup, onMount, Show, type Accessor } from "solid-js";
 import type { HostOption } from "../../lib/daemon/hostOptions";
 import { Keyed } from "../../lib/keyed";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import {
   attachRovingTabIndex,
   createRovingFocus,
@@ -33,7 +34,7 @@ interface TerminalLocationMenuProps {
   onHostChange?: (value: string) => void;
   disabled: boolean;
   autofocus: boolean;
-  onPick: (location: TerminalLocation) => void;
+  onPick: (location: TerminalLocation, byKeyboard: boolean) => void;
 }
 
 export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
@@ -71,7 +72,10 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
       role="menuitem"
       class={rows.row}
       disabled={props.disabled}
-      onClick={() => props.onPick(location())}
+      onKeyDown={(e) => {
+        blockRepeatedEnter(e);
+      }}
+      onClick={(e) => props.onPick(location(), isKeyboardActivation(e))}
     >
       <span class={rows.rowLeft}>
         <span class={styles.kind} role="img" aria-label={LOCATION_KIND_LABELS[location().kind]}>

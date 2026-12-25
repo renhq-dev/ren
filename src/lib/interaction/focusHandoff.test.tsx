@@ -1,7 +1,21 @@
+import { createSignal, Show } from "solid-js";
+import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
-import { focusablesInScope } from "./focusHandoff";
+import { NoticeDismiss } from "../../components/ui/Callout";
+import { FloatingNotice } from "../../components/ui/States";
+import {
+  dismissFloatingNotice,
+  findComposerInput,
+  findNextNoticeAction,
+  focusablesInScope,
+  focusFirstAvailable,
+} from "./focusHandoff";
+
+let dispose: (() => void) | null = null;
 
 afterEach(() => {
+  dispose?.();
+  dispose = null;
   document.body.replaceChildren();
 });
 
@@ -33,5 +47,71 @@ describe("focusablesInScope", () => {
     document.body.append(scope);
 
     expect(focusablesInScope(scope)).toEqual([btn, video, audio, iframe]);
+  });
+
+  it("hands focus from a dismissed FloatingNotice to the next queued notice, then composer, while latching held Enter", async () => {
+    const [queue, setQueue] = createSignal<string[]>(["First failure", "Second failure"]);
+    const dismissFirst = () => setQueue((prev) => prev.slice(1));
+
+    dispose = render(
+      () => (
+        <main>
+          <Show when={queue()[0]} keyed>
+            {(message) => (
+              <FloatingNotice
+                danger
+                animated={false}
+                onDismiss={dismissFirst}
+                action={
+                  <NoticeDismiss
+                    aria-label="Dismiss error"
+                    onClick={(e) =>
+                      dismissFloatingNotice(e, dismissFirst, (scope) => {
+                        focusFirstAvailable([
+                          findNextNoticeAction(scope),
+                          findComposerInput(scope),
+                          scope?.querySelector<HTMLElement>("[data-timeline-scroll]") ?? null,
+                        ]);
+                      })
+                    }
+                  />
+                }
+              >
+                {message}
+              </FloatingNotice>
+            )}
+          </Show>
+          <textarea data-composer-input="" />
+        </main>
+      ),
+      document.body,
+    );
+
+    const dismissBtn = () =>
+      document.body.querySelector<HTMLButtonElement>('button[aria-label="Dismiss error"]')!;
+    const composer = document.body.querySelector<HTMLTextAreaElement>("textarea")!;
+
+    dismissBtn().focus();
+    dismissBtn().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await Promise.resolve();
+
+    expect(document.body.textContent).toContain("Second failure");
+    expect(document.activeElement).toBe(dismissBtn());
+
+    const repeatEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    dismissBtn().dispatchEvent(repeatEnter);
+    expect(repeatEnter.defaultPrevented).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+
+    dismissBtn().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await Promise.resolve();
+    expect(document.body.querySelector("[data-floating-notice]")).toBeNull();
+    expect(document.activeElement).toBe(composer);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   });
 });

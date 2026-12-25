@@ -21,6 +21,7 @@ const paneProps: Array<{
   client: unknown;
   autofocusOrigin?: Element | null;
   onExitFocus?: () => void;
+  onFocusChange?: (focused: boolean) => void;
 }> = [];
 
 const panelGate = vi.hoisted(() => {
@@ -41,6 +42,7 @@ vi.mock("./terminalPaneLoader", () => ({
     autofocusOrigin?: Element | null;
     client: unknown;
     onExitFocus?: () => void;
+    onFocusChange?: (focused: boolean) => void;
   }) => {
     paneAutofocusCalls.push({ terminalId: props.terminalId, autofocus: props.autofocus });
     paneProps.push(props);
@@ -1158,5 +1160,103 @@ describe("TerminalDialog phone switcher", () => {
     firstTab.dispatchEvent(imeDown);
     expect(imeDown.defaultPrevented).toBe(false);
     expect(activeId()).toBe("t1");
+  });
+
+  it("latches held Enter across New terminal opener, location pick, and Stop-last-terminal focus transfer", async () => {
+    const { dialog, create, stop } = openDialog(false, "t1", {
+      local: [term("t1", { title: "solo" })],
+    });
+    const plus = createButton(dialog);
+    plus.focus();
+    plus.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await frame();
+
+    const firstRow = pickerRows()[0];
+    expect(document.activeElement).toBe(firstRow);
+    const repeatOnLocation = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    firstRow.dispatchEvent(repeatOnLocation);
+    expect(repeatOnLocation.defaultPrevented).toBe(true);
+    expect(create).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    firstRow.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(create).toHaveBeenCalledExactlyOnceWith(SCOPE);
+
+    const repeatAfterPick = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    dialog.dispatchEvent(repeatAfterPick);
+    expect(repeatAfterPick.defaultPrevented).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+
+    const stopBtn = dialog.querySelector<HTMLButtonElement>('[aria-label="Stop solo"]')!;
+    stopBtn.focus();
+    stopBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    stopBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(stop).toHaveBeenCalledExactlyOnceWith("t1");
+    expect(document.activeElement).toBe(createButton(dialog));
+
+    const repeatOnCreate = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    createButton(dialog).dispatchEvent(repeatOnCreate);
+    expect(repeatOnCreate.defaultPrevented).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+  });
+
+  it("shows the visible terminal focus-exit cue on coarse pointers whenever entered or used by keyboard while focused", () => {
+    stubMatchMedia((query) => query === "(pointer: coarse)");
+    const { dialog } = openDialog(false, "t1", {
+      isMobile: true,
+      local: [term("t1", { title: "dev" })],
+    });
+    const cue = () => dialog.querySelector<HTMLElement>("[data-terminal-exit-hint]");
+
+    document.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    paneProps.at(-1)!.onFocusChange?.(true);
+    expect(cue()).toBeNull();
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(cue()?.getAttribute("data-visible")).toBe("true");
+    expect(cue()?.getAttribute("data-always-visible")).toBe("true");
+
+    paneProps.at(-1)!.onFocusChange?.(false);
+    expect(cue()).toBeNull();
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    paneProps.at(-1)!.onFocusChange?.(true);
+    expect(cue()?.getAttribute("data-visible")).toBe("true");
+  });
+
+  it("hands focus to terminal controls when NoticeDismiss closes a focused action error notice", async () => {
+    const { dialog } = openDialog(false, "t1", {
+      local: [term("t1", { title: "dev" })],
+      actionError: "Couldn't stop the terminal.",
+    });
+    const dismissBtn = dialog.querySelector<HTMLButtonElement>(
+      'button[aria-label="Dismiss error"]',
+    )!;
+    dismissBtn.focus();
+    dismissBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await Promise.resolve();
+
+    expect(dialog.querySelector('[role="alert"]')).toBeNull();
+    expect(document.activeElement).toBe(
+      dialog.querySelector('[data-terminal-row="t1"] > button[aria-keyshortcuts="F2"]'),
+    );
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   });
 });

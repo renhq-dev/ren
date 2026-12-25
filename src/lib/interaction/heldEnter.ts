@@ -1,6 +1,10 @@
 type KeyTarget = Pick<EventTarget, "addEventListener">;
 
-export function ignoreHeldKey(keyName: string, target: KeyTarget = window): void {
+export function ignoreHeldKey(
+  keyName: string,
+  target: KeyTarget | undefined = typeof window !== "undefined" ? window : undefined,
+): void {
+  if (!target || typeof target.addEventListener !== "function") return;
   const held = new AbortController();
   const options = { capture: true, signal: held.signal };
   target.addEventListener(

@@ -732,14 +732,21 @@ describe("PromptCard responses", () => {
     expect(onRespond).toHaveBeenCalledTimes(2);
   });
 
-  it("records focus ownership before fieldset disabling blurs Other input so replacement prompt receives focus", async () => {
+  it("keeps radio, checkbox, and Other inputs focusable via aria-disabled/readOnly while in flight and hands focus to replacement prompt", async () => {
     const q1: PromptRequest = {
       id: "perm-other-1",
       provider: "claude",
       name: "AskUserQuestion",
       kind: "question",
       input: {
-        questions: [{ header: "Note", question: "Why?", options: [], allowOther: true }],
+        questions: [
+          {
+            header: "Note",
+            question: "Why?",
+            options: [{ label: "Quick" }, { label: "Careful" }],
+            allowOther: true,
+          },
+        ],
       },
     };
     const nextPrompt: PromptRequest = {
@@ -778,23 +785,8 @@ describe("PromptCard responses", () => {
     );
 
     const fieldset = document.body.querySelector<HTMLFieldSetElement>("fieldset")!;
+    const radio = document.body.querySelector<HTMLInputElement>('input[type="radio"]')!;
     const input = document.body.querySelector<HTMLInputElement>('input[type="text"]')!;
-    const origDisabledDesc = Object.getOwnPropertyDescriptor(
-      HTMLFieldSetElement.prototype,
-      "disabled",
-    )!;
-    Object.defineProperty(fieldset, "disabled", {
-      configurable: true,
-      get() {
-        return origDisabledDesc.get!.call(this);
-      },
-      set(val: boolean) {
-        origDisabledDesc.set!.call(this, val);
-        if (val && this.contains(document.activeElement)) {
-          (document.activeElement as HTMLElement).blur();
-        }
-      },
-    });
 
     input.focus();
     input.value = "My reason";
@@ -803,7 +795,17 @@ describe("PromptCard responses", () => {
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
     expect(onRespond).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(document.body);
+    expect(fieldset.disabled).toBe(false);
+    expect(fieldset.getAttribute("aria-disabled")).toBe("true");
+    expect(radio.disabled).toBe(false);
+    expect(radio.getAttribute("aria-disabled")).toBe("true");
+    expect(input.disabled).toBe(false);
+    expect(input.readOnly).toBe(true);
+    expect(input.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(input);
+
+    radio.click();
+    expect(radio.checked).toBe(false);
 
     resolveFirst();
     await Promise.resolve();
@@ -811,5 +813,6 @@ describe("PromptCard responses", () => {
     const group = document.body.querySelector<HTMLElement>('[role="group"][tabindex="-1"]')!;
     expect(document.activeElement).toBe(group);
     expect(group.getAttribute("aria-label")).toBe("Follow-up prompt");
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   });
 });

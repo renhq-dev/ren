@@ -308,4 +308,114 @@ describe("Select keyboard", () => {
     expect(press("ArrowUp", { altKey: true }).defaultPrevented).toBe(true);
     expect(onChange).toHaveBeenCalledWith("haiku", OPTIONS[2]);
   });
+
+  it("ignores repeated Enter while open and latches held Enter after choosing so the trigger does not re-open", () => {
+    const { trigger, onChange } = setup();
+    trigger.focus();
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+    const repeatWhileOpen = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    trigger.dispatchEvent(repeatWhileOpen);
+    expect(repeatWhileOpen.defaultPrevented).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        repeat: false,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(onChange).toHaveBeenCalledWith("haiku", OPTIONS[2]);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+
+    const repeatAfterClose = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    trigger.dispatchEvent(repeatAfterClose);
+    expect(repeatAfterClose.defaultPrevented).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    const freshEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    trigger.dispatchEvent(freshEnter);
+    expect(freshEnter.defaultPrevented).toBe(false);
+  });
+
+  it("keeps searchable Select's Clear button Tab-reachable and closes when tabbing past Clear", async () => {
+    const offsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.isConnected ? this.parentElement : null;
+      },
+    });
+    try {
+      dispose = render(
+        () => (
+          <Select
+            aria-label="Model"
+            searchable
+            value="opus"
+            options={OPTIONS}
+            onChange={() => {}}
+          />
+        ),
+        document.body,
+      );
+      const trigger = document.body.querySelector<HTMLButtonElement>(
+        'button[aria-haspopup="dialog"]',
+      )!;
+      trigger.focus();
+      trigger.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+      const search = document.querySelector<HTMLInputElement>('input[aria-label="Search"]')!;
+      search.value = "ha";
+      search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+
+      const clearBtn = document.querySelector<HTMLButtonElement>(
+        'button[aria-label="Clear search"]',
+      )!;
+      expect(clearBtn).not.toBeNull();
+
+      search.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+      clearBtn.focus();
+      clearBtn.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }),
+      );
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+
+      clearBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      if (offsetParent) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetParent);
+    }
+  });
 });

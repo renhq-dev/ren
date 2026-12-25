@@ -1195,4 +1195,104 @@ describe("Composer", () => {
     expect(textarea.value).toBe("retry me");
     optimistic.dispose();
   });
+
+  it("hands focus to composer and announces politely when reconcileConfirmed clears a focused ErrorBanner, and latches held Enter on Restore", async () => {
+    const optimistic = createOptimisticStore();
+    let capturedMessageId = "";
+    let rejectSecond: ((err: Error) => void) | null = null;
+    let calls = 0;
+    const sendAgentMessage = vi.fn((_id: string, _text: string, opts?: { messageId?: string }) => {
+      calls += 1;
+      capturedMessageId = opts?.messageId ?? "";
+      if (calls === 1) {
+        return Promise.reject(
+          new DaemonConnectionError("Transport closed (code 1006)", "DAEMON_CONNECTION_LOST"),
+        );
+      }
+      return new Promise<void>((_resolve, reject) => {
+        rejectSecond = reject;
+      });
+    });
+    const client = new Proxy(
+      { sendAgentMessage },
+      {
+        get(target, key) {
+          if (key in target) return target[key as keyof typeof target];
+          return idle();
+        },
+      },
+    ) as unknown as RenDaemonClient;
+    const thread = {
+      id: "t-reconcile-focus",
+      provider: "claude",
+      model: "haiku",
+      status: "idle",
+      title: "Focus check",
+      cwd: "/repo",
+    } as unknown as RenAgent;
+
+    const container = mountComposer({
+      thread,
+      client,
+      optimistic,
+      catalog: [entry("claude", "Claude")],
+    });
+    const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    textarea.value = "hello draft";
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+    await vi.waitFor(() => expect(container.textContent).toContain("Transport closed (code 1006)"));
+    const dismissBtn = container.querySelector<HTMLButtonElement>("[data-notice-dismiss]")!;
+    dismissBtn.focus();
+    expect(document.activeElement).toBe(dismissBtn);
+
+    optimistic.recordConfirmedIds("t-reconcile-focus", [capturedMessageId]);
+    await vi.waitFor(() =>
+      expect(container.textContent).not.toContain("Transport closed (code 1006)"),
+    );
+    await Promise.resolve();
+    expect(document.activeElement).toBe(textarea);
+    expect(document.querySelector("[data-live-announce]")?.textContent?.trim()).toBe(
+      "Message sent",
+    );
+
+    textarea.value = "second draft";
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    container
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+    await vi.waitFor(() => expect(rejectSecond).not.toBeNull());
+    textarea.value = "new text while sending";
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    rejectSecond!(
+      new DaemonConnectionError("Transport closed (code 1006)", "DAEMON_CONNECTION_LOST"),
+    );
+
+    await vi.waitFor(() =>
+      expect(
+        [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+          (b) => b.textContent?.trim() === "Restore",
+        ),
+      ).toBeTruthy(),
+    );
+    const restoreBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent?.trim() === "Restore",
+    )!;
+    restoreBtn.focus();
+    restoreBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    const repeatEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    textarea.dispatchEvent(repeatEnter);
+    expect(repeatEnter.defaultPrevented).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    optimistic.dispose();
+  });
 });

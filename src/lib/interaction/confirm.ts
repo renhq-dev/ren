@@ -55,7 +55,7 @@ export function createArmConfirm(options: ArmConfirmOptions) {
       }
       return;
     }
-    if (e.key !== "Escape" || closedTooltip(e)) return;
+    if (e.key !== "Escape" || e.defaultPrevented || e.repeat || closedTooltip(e)) return;
     e.preventDefault();
     cancel();
   };

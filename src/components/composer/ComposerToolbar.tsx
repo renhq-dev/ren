@@ -9,7 +9,7 @@ import Square from "lucide-solid/icons/square";
 import { deliveryPlan, type DeliveryMode } from "../../lib/composer/composerDelivery";
 import type { createComposerDrafts } from "../../lib/composer/composerDrafts";
 import type { createComposerSettings } from "../../lib/composer/composerSettings";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { dictationAvailable } from "../../lib/voice/hostDictation";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
@@ -283,6 +283,9 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             icon
             class={styles.micBtn}
             disabled={!props.dictation.ready()}
+            onKeyDown={(e) => {
+              blockRepeatedEnter(e);
+            }}
             onClick={(e) => props.dictation.toggle(isKeyboardActivation(e))}
             aria-label="Dictate"
             data-tooltip="Dictate"

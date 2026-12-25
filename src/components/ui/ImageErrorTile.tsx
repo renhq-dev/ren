@@ -40,6 +40,7 @@ export function ImageErrorTile(props: ImageErrorTileProps) {
   );
   const bindRetry = (el: HTMLButtonElement) => {
     const onClick = (e: MouseEvent) => {
+      if (retrying()) return;
       onRetry()?.(e);
     };
     el.addEventListener("click", onClick);
@@ -68,7 +69,7 @@ export function ImageErrorTile(props: ImageErrorTileProps) {
               variant="secondary"
               size="sm"
               class={styles.action}
-              disabled={retrying()}
+              aria-disabled={retrying() ? "true" : undefined}
               pending={retrying()}
             >
               Retry

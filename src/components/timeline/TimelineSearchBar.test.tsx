@@ -192,4 +192,76 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
     setupBanner.setAttribute("inert", "");
     expect(measureTopOverlaysBottom(scroll)).toBe(104);
   });
+
+  it("exposes search error reasons in accessible status text and returns focus to the input on Retry", async () => {
+    stubMatchMedia((q) => q === "(prefers-reduced-motion: reduce)");
+    const [query, setQuery] = createSignal("needle");
+    const [state, setState] = createSignal<{
+      phase: "idle" | "searching" | "loading" | "ready" | "error";
+      results: null;
+      active: null;
+      error: string | null;
+    }>({
+      phase: "error",
+      results: null,
+      active: null,
+      error: "Connection lost",
+    });
+    const retry = vi.fn(() => {
+      setState({ phase: "searching", results: null, active: null, error: null });
+    });
+    const search = {
+      query,
+      setQuery,
+      state,
+      step: vi.fn(),
+      retry,
+      reset: vi.fn(),
+      resume: vi.fn(),
+      suspend: vi.fn(),
+      refresh: vi.fn(),
+      reconcile: vi.fn(),
+    } as unknown as TimelineSearch;
+
+    dispose = render(
+      () => (
+        <TimelineSearchBar
+          open
+          motion="none"
+          search={search}
+          onClose={() => {}}
+          barRef={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const status = document.querySelector<HTMLElement>('[role="status"]')!;
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Find in thread"]')!;
+    const retryBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent?.trim() === "Retry",
+    )!;
+
+    expect(status.textContent).toContain("Search failed");
+    expect(status.textContent).toContain("Connection lost");
+    expect(status.getAttribute("data-tooltip-overflow")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toBe(status.id);
+    expect(retryBtn.getAttribute("aria-describedby")).toBe(status.id);
+
+    retryBtn.focus();
+    retryBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(retry).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(input);
+
+    const repeatEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(repeatEnter);
+    expect(repeatEnter.defaultPrevented).toBe(true);
+    expect(search.step).not.toHaveBeenCalled();
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+  });
 });

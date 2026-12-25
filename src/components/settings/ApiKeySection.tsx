@@ -21,7 +21,12 @@ import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import { createModeSwitch, type ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { isDisabled } from "../../lib/interaction/disabled";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+import {
+  blockRepeatedEnter,
+  isImeKeyEvent,
+  isKeyboardActivation,
+} from "../../lib/interaction/keyGuards";
 import { hasPopover } from "../../lib/interaction/overlay";
 import { closedTooltip } from "../../lib/interaction/tooltip";
 import { errorText } from "../../lib/errorText";
@@ -105,7 +110,9 @@ export function ApiKeySection(props: {
   let replaceBtn: HTMLButtonElement | undefined;
   let removeBtn: HTMLButtonElement | undefined;
   let focusOwner: "form" | "saved" | null = null;
+  let modeSwitchFocusOwned = false;
   let stopRemoveWatch: (() => void) | null = null;
+  let stopModeWatch: (() => void) | null = null;
 
   const isRestingFocus = (anchor?: HTMLElement) => {
     const active = document.activeElement;
@@ -126,6 +133,8 @@ export function ApiKeySection(props: {
       document.removeEventListener("focusin", onFocusIn, true);
       stopRemoveWatch?.();
       stopRemoveWatch = null;
+      stopModeWatch?.();
+      stopModeWatch = null;
     });
   });
 
@@ -210,16 +219,43 @@ export function ApiKeySection(props: {
   const focusToggle = () =>
     queueMicrotask(() => {
       const active = document.activeElement;
-      if (active && active !== document.body && !modeRow?.contains(active)) return;
+      if (active && !modeRow?.contains(active) && !isRestingFocus(modeRow)) return;
       modeRow?.querySelector<HTMLElement>("[role=switch]")?.focus({ preventScroll: true });
     });
-  const cancelSwitch = () => {
+  const cancelSwitch = (e?: MouseEvent) => {
+    if (e && isKeyboardActivation(e)) ignoreHeldKey("Enter");
+    modeSwitchFocusOwned = false;
     change.cancel();
     focusToggle();
   };
-  const toggleMode = (next: boolean) =>
-    void change.request(next ? "key" : "subscription").then(focusToggle);
-  const confirmSwitch = () => {
+  const toggleMode = (next: boolean) => {
+    const active = document.activeElement;
+    let owned = Boolean(modeRow?.contains(active)) || isRestingFocus(modeRow);
+    modeSwitchFocusOwned = owned;
+    const onFocusMove = (ev: FocusEvent) => {
+      if (!(ev.target instanceof Node) || !modeRow?.contains(ev.target)) {
+        owned = false;
+        modeSwitchFocusOwned = false;
+      }
+    };
+    stopModeWatch?.();
+    document.addEventListener("focusin", onFocusMove, true);
+    stopModeWatch = () => {
+      document.removeEventListener("focusin", onFocusMove, true);
+    };
+    void change
+      .request(next ? "key" : "subscription")
+      .finally(() => {
+        stopModeWatch?.();
+        stopModeWatch = null;
+      })
+      .then(() => {
+        if (owned && !asking()) focusToggle();
+      });
+  };
+  const confirmSwitch = (e: MouseEvent) => {
+    if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
+    modeSwitchFocusOwned = false;
     haptic("confirm");
     void change.confirm().then(focusToggle);
   };
@@ -261,7 +297,8 @@ export function ApiKeySection(props: {
         e.repeat ||
         closedTooltip(e) ||
         isImeKeyEvent(e) ||
-        hasPopover()
+        hasPopover() ||
+        removal.isArmed()
       ) {
         return;
       }
@@ -403,7 +440,8 @@ export function ApiKeySection(props: {
                           </Show>
                           <Toggle
                             checked={onKey()}
-                            disabled={switchDisabled()}
+                            disabled={removing() || !props.connected}
+                            aria-disabled={change.busy() ? "true" : undefined}
                             aria-label="Use API key"
                             aria-describedby={modeDetailId}
                             onChange={toggleMode}
@@ -417,11 +455,25 @@ export function ApiKeySection(props: {
                         aria-labelledby={modeTitleId}
                       >
                         <Button
-                          ref={(el) => queueMicrotask(() => el.focus({ preventScroll: true }))}
+                          ref={(el) =>
+                            queueMicrotask(() => {
+                              if (!modeSwitchFocusOwned) return;
+                              if (
+                                !modeRow?.contains(document.activeElement) &&
+                                !isRestingFocus(modeRow)
+                              ) {
+                                return;
+                              }
+                              el.focus({ preventScroll: true });
+                            })
+                          }
                           variant="ghost"
                           size="sm"
                           class={parts.action}
-                          onClick={cancelSwitch}
+                          onKeyDown={(e) => {
+                            blockRepeatedEnter(e);
+                          }}
+                          onClick={(e) => cancelSwitch(e)}
                         >
                           Cancel
                         </Button>
@@ -430,7 +482,10 @@ export function ApiKeySection(props: {
                           size="sm"
                           class={parts.action}
                           disabled={switchDisabled()}
-                          onClick={confirmSwitch}
+                          onKeyDown={(e) => {
+                            blockRepeatedEnter(e);
+                          }}
+                          onClick={(e) => confirmSwitch(e)}
                         >
                           {onKey() ? "Switch back" : "Use API key"}
                         </Button>
@@ -463,7 +518,13 @@ export function ApiKeySection(props: {
                         class={parts.action}
                         disabled={removing() || removal.isArmed() || change.busy() || onKey()}
                         data-tooltip={onKey() ? "Switch back before replacing the key" : undefined}
-                        onClick={() => setReplacing(true)}
+                        onKeyDown={(e) => {
+                          blockRepeatedEnter(e);
+                        }}
+                        onClick={(e) => {
+                          if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
+                          setReplacing(true);
+                        }}
                       >
                         Replace
                       </Button>

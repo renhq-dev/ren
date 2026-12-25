@@ -227,6 +227,7 @@ export function InlineEmpty(props: {
 }
 
 interface ErrorBannerProps {
+  ref?: (el: HTMLDivElement | undefined) => void;
   message: string | null | undefined;
   title?: string | null;
   action?: "Retry" | "Restore" | "Choose location" | "Choose harness";
@@ -293,6 +294,11 @@ export function ErrorBanner(props: ErrorBannerProps) {
         <Callout
           ref={(el) => {
             bannerEl = el;
+            props.ref?.(el);
+            onCleanup(() => {
+              if (bannerEl === el) bannerEl = undefined;
+              props.ref?.(undefined);
+            });
           }}
           variant="banner"
           tone="danger"

@@ -17,7 +17,14 @@ import {
   createComposerSettings,
   type NewThreadSettingsSource,
 } from "../../lib/composer/composerSettings";
+import {
+  focusFirstAvailable,
+  isFocusableTarget,
+  isFocusLost,
+} from "../../lib/interaction/focusHandoff";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { errorText } from "../../lib/errorText";
 import { createFileDrop } from "../../lib/composer/fileDrop";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
@@ -126,6 +133,7 @@ export function Composer(props: ComposerProps) {
   const [openMenu, setOpenMenu] = createSignal<PickerMenuId | null>(null);
   const [inputFocused, setInputFocused] = createSignal(false);
   let cardEl: HTMLFormElement | undefined;
+  let errorBannerEl: HTMLDivElement | undefined;
   let toolbarEl: HTMLDivElement | undefined;
   let dictationBarEl: HTMLElement | undefined;
   let field: ComposerInputHandle | undefined;
@@ -161,8 +169,27 @@ export function Composer(props: ComposerProps) {
     if (confirmed.size === 0) return;
     const clearedDraft =
       cur.rejectedSend?.restoredIntoDraft && confirmed.has(cur.rejectedSend.messageId);
-    if (untrack(() => drafts.reconcileConfirmed(id, confirmed)) && clearedDraft) {
-      requestAnimationFrame(() => field?.resize());
+    const banner = errorBannerEl;
+    const hadBanner = Boolean(untrack(bannerMessage));
+    const bannerOwned = Boolean(banner?.contains(document.activeElement));
+    if (untrack(() => drafts.reconcileConfirmed(id, confirmed))) {
+      if (clearedDraft) requestAnimationFrame(() => field?.resize());
+      if (hadBanner && !untrack(bannerMessage)) {
+        announcePolite("Message sent");
+        if (bannerOwned) {
+          queueMicrotask(() => {
+            if (!isFocusLost(banner)) return;
+            const textarea = field?.element();
+            if (textarea && isFocusableTarget(textarea)) {
+              field?.focus();
+              return;
+            }
+            const scrollRegion =
+              cardEl?.closest("main")?.querySelector<HTMLElement>("[data-timeline-scroll]") ?? null;
+            focusFirstAvailable([scrollRegion]);
+          });
+        }
+      }
     }
   });
 
@@ -385,7 +412,8 @@ export function Composer(props: ComposerProps) {
     onSettle: () => field?.settle(),
   });
 
-  const restoreFailedSend = () => {
+  const restoreFailedSend = (e?: MouseEvent) => {
+    if (e && isKeyboardActivation(e)) ignoreHeldKey("Enter");
     if (drafts.restoreFailed()) requestAnimationFrame(() => field?.refocus(false));
   };
 
@@ -539,6 +567,9 @@ export function Composer(props: ComposerProps) {
           }}
         >
           <ErrorBanner
+            ref={(el) => {
+              errorBannerEl = el;
+            }}
             class={styles.error}
             message={bannerMessage()}
             action={drafts.failedSend() ? "Restore" : undefined}

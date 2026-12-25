@@ -8,6 +8,11 @@ import {
   onMount,
   Show,
 } from "solid-js";
+import {
+  dismissFloatingNotice,
+  focusablesInScope,
+  focusFirstAvailable,
+} from "../../lib/interaction/focusHandoff";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -346,7 +351,16 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
                     </Show>
                     <Show when={current().dismiss}>
                       {(dismiss) => (
-                        <NoticeDismiss aria-label="Dismiss notice" onClick={() => dismiss()()} />
+                        <NoticeDismiss
+                          aria-label="Dismiss notice"
+                          onClick={(e) => {
+                            const exit = onExitFocus();
+                            dismissFloatingNotice(e, dismiss(), (scope) => {
+                              if (exit) exit();
+                              else if (scope) focusFirstAvailable(focusablesInScope(scope));
+                            });
+                          }}
+                        />
                       )}
                     </Show>
                   </>

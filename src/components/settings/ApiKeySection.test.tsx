@@ -75,6 +75,7 @@ describe("KeySection contracts", () => {
     expect(idle.switchMode).toHaveBeenCalledWith("key");
 
     const open = mount("subscription", { restart: 3, busy: 1 });
+    open.toggle().focus();
     open.toggle().click();
     await flush();
     expect(open.switchMode).not.toHaveBeenCalled();
@@ -93,7 +94,7 @@ describe("KeySection contracts", () => {
     expect(open.switchMode).toHaveBeenCalledWith("key");
   });
 
-  it("cancels an armed removal and an open switch prompt on the same Escape", async () => {
+  it("cancels an armed removal on Escape 1 before canceling an open switch prompt on Escape 2", async () => {
     const t = mount("subscription", { restart: 1, busy: 0 });
     t.toggle().click();
     await flush();
@@ -106,7 +107,13 @@ describe("KeySection contracts", () => {
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
     await flush();
-    expect([t.button("Confirm remove"), t.button("Cancel")]).toEqual([null, null]);
+    expect([t.button("Confirm remove"), Boolean(t.button("Cancel"))]).toEqual([null, true]);
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await flush();
+    expect(t.button("Cancel")).toBeNull();
+    expect(document.activeElement).toBe(t.toggle());
   });
 
   it("cancels confirmation when key changes or switches elsewhere, guards Replace, and keeps Retry after removal", async () => {
@@ -384,5 +391,154 @@ describe("KeySection contracts", () => {
     resolveRemove();
     await flush();
     expect(document.activeElement).toBe(host.querySelector('input[type="password"]'));
+  });
+
+  it("latches held Enter across ApiKeyForm first save to Use API key switch and blocks repeated Enter on confirmation actions", async () => {
+    const [view, setView] = createSignal<HarnessKeyView | null>({
+      hasKey: false,
+      hint: null,
+      mode: "subscription",
+      keySince: null,
+    });
+    const switchMode = vi.fn(async (target: AntigravityKeyMode) => {
+      setView({
+        hasKey: true,
+        hint: "…1234",
+        mode: target,
+        keySince: target === "key" ? "2026-12-18T11:00:00.000Z" : null,
+      });
+    });
+    let plan = { restart: 0, busy: 0 };
+    const store: ApiKeyControls = {
+      view,
+      loadError: () => null,
+      switching: () => false,
+      busy: () => false,
+      switchFailure: () => null,
+      retrySwitch: async () => {},
+      load: async () => view(),
+      saveKey: vi.fn(async () => {
+        setView({ hasKey: true, hint: "…1234", mode: "subscription", keySince: null });
+      }),
+      removeKey: async () => {},
+      planModeSwitch: async () => plan,
+      switchMode,
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(
+      render(() => <ApiKeySection harness="antigravity" store={store} connected />, host),
+    );
+
+    const input = host.querySelector<HTMLInputElement>('input[type="password"]')!;
+    input.focus();
+    input.value = "AIza-first-key";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    host.querySelector<HTMLFormElement>("form")!.requestSubmit();
+    await flush();
+
+    const toggle = host.querySelector<HTMLButtonElement>("[role=switch]")!;
+    expect(document.activeElement).toBe(toggle);
+    const repeatOnSwitch = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    toggle.dispatchEvent(repeatOnSwitch);
+    expect(repeatOnSwitch.defaultPrevented).toBe(true);
+    expect(switchMode).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    plan = { restart: 2, busy: 0 };
+    const deliberate = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    toggle.dispatchEvent(deliberate);
+    expect(deliberate.defaultPrevented).toBe(false);
+    toggle.click();
+    await flush();
+
+    const cancelBtn = [...host.querySelectorAll("button")].find(
+      (el) => el.textContent?.trim() === "Cancel",
+    )!;
+    const confirmBtn = [...host.querySelectorAll("button")].find(
+      (el) => el.textContent?.trim() === "Use API key",
+    )!;
+    expect(document.activeElement).toBe(cancelBtn);
+    const repeatCancel = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    cancelBtn.dispatchEvent(repeatCancel);
+    expect(repeatCancel.defaultPrevented).toBe(true);
+    const repeatConfirm = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    confirmBtn.dispatchEvent(repeatConfirm);
+    expect(repeatConfirm.defaultPrevented).toBe(true);
+  });
+
+  it("does not steal focus onto Cancel when a late restart plan resolves after focus moved away from the switch row", async () => {
+    const outside = document.createElement("button");
+    outside.textContent = "Outside";
+    document.body.append(outside);
+
+    const [view] = createSignal<HarnessKeyView | null>({
+      hasKey: true,
+      hint: "…Q7xZ",
+      mode: "subscription",
+      keySince: null,
+    });
+    let resolvePlan!: (plan: { restart: number; busy: number }) => void;
+    const store: ApiKeyControls = {
+      view,
+      loadError: () => null,
+      switching: () => false,
+      busy: () => false,
+      switchFailure: () => null,
+      retrySwitch: async () => {},
+      load: async () => view(),
+      saveKey: async () => {},
+      removeKey: async () => {},
+      planModeSwitch: () =>
+        new Promise((resolve) => {
+          resolvePlan = resolve;
+        }),
+      switchMode: async () => {},
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(
+      render(() => <ApiKeySection harness="antigravity" store={store} connected />, host),
+    );
+
+    const toggle = host.querySelector<HTMLButtonElement>("[role=switch]")!;
+    toggle.focus();
+    toggle.click();
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(toggle);
+
+    outside.focus();
+    resolvePlan({ restart: 2, busy: 0 });
+    await flush();
+
+    const cancelBtn = [...host.querySelectorAll("button")].find(
+      (el) => el.textContent?.trim() === "Cancel",
+    );
+    expect(cancelBtn).toBeTruthy();
+    expect(document.activeElement).toBe(outside);
   });
 });

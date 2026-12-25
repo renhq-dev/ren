@@ -150,8 +150,9 @@ export function nearestFocusable(from: Element, stop: string): HTMLElement | und
 
 export function firstFocusable(
   candidates: readonly (HTMLElement | null | undefined)[],
+  options?: FocusabilityOptions,
 ): HTMLElement | undefined {
-  return candidates.find((el): el is HTMLElement => el != null && canTakeFocus(el));
+  return candidates.find((el): el is HTMLElement => el != null && canTakeFocus(el, options));
 }
 
 export function reachesPage(e: KeyboardEvent): boolean {

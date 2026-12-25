@@ -6,7 +6,7 @@ import { createArmConfirm } from "../interaction/confirm";
 import { ignoreHeldKey } from "../interaction/heldEnter";
 import { isImeKeyEvent } from "../interaction/keyGuards";
 import { createMenuSelectionBlink } from "../interaction/menuBlink";
-import { SHADOW_FOCUS_HOST } from "../interaction/overlay";
+import { canTakeFocus, firstFocusable, SHADOW_FOCUS_HOST } from "../interaction/overlay";
 import { resolveTabKey } from "../interaction/tabs";
 import type { TerminalLocation } from "./terminalLocations";
 import type { TerminalInfo } from "./terminalProtocol";
@@ -39,6 +39,7 @@ interface TerminalViewActionsOptions {
 }
 
 const RAIL_NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End"]);
+const TERMINAL_FOCUS_OPTIONS = { includeAriaDisabled: false, requireLayout: false } as const;
 
 export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   const { store } = options;
@@ -80,13 +81,18 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   const stop = async (id: string) => {
     await store.stop(id);
     if (!store.isOpen() || isCoarsePointer()) return;
+    if (document.activeElement !== document.body) return;
     const list = options.getListEl();
     const selectedEl =
       list?.querySelector<HTMLElement>('[aria-current="true"]') ??
       list?.querySelector<HTMLElement>("button[aria-keyshortcuts]");
-    for (const el of [selectedEl, options.getCreateEl(), options.getCloseEl()]) {
-      if (document.activeElement !== document.body) return;
-      if (el?.isConnected) el.focus();
+    const target = firstFocusable(
+      [selectedEl, options.getCreateEl(), options.getCloseEl()],
+      TERMINAL_FOCUS_OPTIONS,
+    );
+    if (target) {
+      ignoreHeldKey("Enter");
+      target.focus({ preventScroll: true });
     }
   };
 
@@ -110,16 +116,6 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     },
   });
 
-  const focusableCandidate = (el: HTMLElement | null | undefined): el is HTMLElement =>
-    Boolean(
-      el &&
-      el.isConnected &&
-      !el.matches(":disabled") &&
-      el.getAttribute("aria-disabled") !== "true" &&
-      !el.closest("[inert]") &&
-      !el.closest('[aria-hidden="true"]'),
-    );
-
   const exitTerminalFocus = () => {
     setAutofocusOrigin(null);
     setKeepRailFocus(true);
@@ -127,19 +123,19 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     const activeRow =
       list?.querySelector<HTMLElement>('[aria-current="true"]') ??
       list?.querySelector<HTMLElement>("button[aria-keyshortcuts]");
-    const candidates = [
-      activeRow,
-      options.getSwitcherEl?.(),
-      options.getCreateEl(),
-      options.getToggleEl?.(),
-      options.getCloseEl(),
-    ];
-    for (const candidate of candidates) {
-      if (focusableCandidate(candidate)) {
-        candidate.focus({ preventScroll: true });
-        candidate.scrollIntoView?.({ block: "nearest" });
-        return;
-      }
+    const target = firstFocusable(
+      [
+        activeRow,
+        options.getSwitcherEl?.(),
+        options.getCreateEl(),
+        options.getToggleEl?.(),
+        options.getCloseEl(),
+      ],
+      TERMINAL_FOCUS_OPTIONS,
+    );
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: "nearest" });
     }
   };
 
@@ -187,7 +183,8 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     return all.length === 1 ? all[0] : null;
   });
 
-  const pickLocation = (location: TerminalLocation) => {
+  const pickLocation = (location: TerminalLocation, byKeyboard = false) => {
+    if (byKeyboard) ignoreHeldKey("Enter");
     setAutofocusOrigin(picker() ?? document.activeElement);
     setPicker(null);
     setKeepRailFocus(false);
@@ -196,13 +193,14 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
 
   let openAtPress = false;
   const pressCreate = (trigger: HTMLElement, byKeyboard: boolean) => {
+    if (byKeyboard) ignoreHeldKey("Enter");
     if (picker() === trigger || (openAtPress && !byKeyboard)) {
       setPicker(null);
       return;
     }
     const only = soleLocation();
     if (only) {
-      pickLocation(only);
+      pickLocation(only, byKeyboard);
       return;
     }
     resetPickerHost();
@@ -302,7 +300,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     const rowWrap = active?.closest<HTMLElement>("[data-terminal-row]") ?? null;
     if (e.key === "ArrowRight" && rowWrap) {
       const stopBtn = rowWrap.querySelector<HTMLElement>("[data-arm]");
-      if (stopBtn && active !== stopBtn && focusableCandidate(stopBtn)) {
+      if (stopBtn && active !== stopBtn && canTakeFocus(stopBtn, TERMINAL_FOCUS_OPTIONS)) {
         e.preventDefault();
         stopBtn.focus({ preventScroll: true });
       }
@@ -310,7 +308,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     }
     if (e.key === "ArrowLeft" && rowWrap) {
       const mainBtn = rowWrap.querySelector<HTMLElement>("button[aria-keyshortcuts]");
-      if (mainBtn && active !== mainBtn && focusableCandidate(mainBtn)) {
+      if (mainBtn && active !== mainBtn && canTakeFocus(mainBtn, TERMINAL_FOCUS_OPTIONS)) {
         e.preventDefault();
         mainBtn.focus({ preventScroll: true });
       }

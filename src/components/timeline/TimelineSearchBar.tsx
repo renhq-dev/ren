@@ -1,8 +1,19 @@
-import { createEffect, createMemo, onCleanup, Show, untrack } from "solid-js";
+import {
+  createComputed,
+  createEffect,
+  createMemo,
+  createUniqueId,
+  onCleanup,
+  Show,
+  untrack,
+} from "solid-js";
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronUp from "lucide-solid/icons/chevron-up";
 import X from "lucide-solid/icons/x";
+import { isFocusLost } from "../../lib/interaction/focusHandoff";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { isImeComposing } from "../../lib/interaction/ime";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import {
   bindOverlay,
   canTakeFocus,
@@ -78,17 +89,45 @@ function isVisibleInScrollport(
 
 export function TimelineSearchBar(props: TimelineSearchBarProps) {
   const search = untrack(() => props.search);
+  const statusId = createUniqueId();
   const bar = createSearchBarPresence(
     () => props.open,
     search,
     () => props.motion === "none",
   );
   const status = createMemo(() => formatMatchStatus(bar.state()));
+  const errorReason = createMemo(() =>
+    bar.state().phase === "error" ? bar.state().error?.trim() || null : null,
+  );
+  const statusText = createMemo(() => {
+    const base = status();
+    const reason = errorReason();
+    if (!reason || reason === base) return base;
+    return base ? `${base}: ${reason}` : reason;
+  });
+  const canRetry = createMemo(() => canRetrySearch(bar.state()));
   const busy = () => ["searching", "loading"].includes(bar.state().phase);
   const canStep = () => bar.state().active !== null && bar.state().phase !== "searching";
   let barEl: HTMLDivElement | undefined;
   let inputEl: HTMLInputElement | undefined;
+  let retryBtnEl: HTMLButtonElement | undefined;
   let previousFocus: HTMLElement | null = null;
+  let prevCanRetry = false;
+
+  createComputed(() => {
+    const nextCanRetry = canRetry();
+    untrack(() => {
+      const leavingRetry = prevCanRetry && !nextCanRetry;
+      prevCanRetry = nextCanRetry;
+      if (!leavingRetry) return;
+      const retryEl = retryBtnEl;
+      if (!retryEl || document.activeElement !== retryEl) return;
+      queueMicrotask(() => {
+        if (!isFocusLost(retryEl)) return;
+        inputEl?.focus({ preventScroll: true });
+      });
+    });
+  });
 
   const focusInput = () => {
     inputEl?.focus({ preventScroll: true });
@@ -146,7 +185,17 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
   const onKeyDown = (e: KeyboardEvent) => {
     if (!props.open || e.key !== "Enter" || isImeComposing(e)) return;
     e.preventDefault();
+    if (e.repeat && canRetry()) return;
     search.step(e.shiftKey ? -1 : 1);
+  };
+
+  const retrySearch = (e: MouseEvent) => {
+    const fromRetry = document.activeElement === retryBtnEl;
+    if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
+    search.retry();
+    if (fromRetry || isFocusLost(barEl)) {
+      inputEl?.focus({ preventScroll: true });
+    }
   };
 
   return (
@@ -183,20 +232,22 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
           busyLabel={bar.state().phase === "loading" ? "Loading earlier messages" : "Searching"}
           placeholder="Find in thread…"
           aria-label="Find in thread"
+          aria-describedby={errorReason() ? statusId : undefined}
           onKeyDown={onKeyDown}
         >
           <span
+            id={statusId}
             class={`${styles.status} ${bar.state().phase === "error" ? styles.statusError : ""}`}
             role="status"
-            data-tooltip={bar.state().error ?? (status() || undefined)}
-            data-tooltip-overflow={bar.state().error ? undefined : "true"}
-            data-tooltip-tone={bar.state().error ? "danger" : undefined}
+            data-tooltip={statusText() || undefined}
+            data-tooltip-overflow="true"
+            data-tooltip-tone={errorReason() ? "danger" : undefined}
           >
-            {status()}
+            {statusText()}
           </span>
           <div class={styles.actions}>
             <Show
-              when={canRetrySearch(bar.state())}
+              when={canRetry()}
               fallback={
                 <>
                   <Button
@@ -227,10 +278,22 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
               }
             >
               <Button
+                ref={(el) => {
+                  retryBtnEl = el;
+                  onCleanup(() => {
+                    if (retryBtnEl === el) retryBtnEl = undefined;
+                  });
+                }}
                 size="sm"
                 variant="ghost"
                 class={styles.retryBtn}
-                onClick={() => search.retry()}
+                aria-describedby={errorReason() ? statusId : undefined}
+                data-tooltip={errorReason() ?? undefined}
+                data-tooltip-tone={errorReason() ? "danger" : undefined}
+                onKeyDown={(e) => {
+                  blockRepeatedEnter(e);
+                }}
+                onClick={retrySearch}
               >
                 Retry
               </Button>

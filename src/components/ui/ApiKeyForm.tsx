@@ -2,6 +2,12 @@ import { createSignal, createUniqueId, onCleanup, onMount, Show } from "solid-js
 import { normalizeKey } from "@ren/protocol/ren/credentials";
 import { CLAUDE_CONSOLE_KEYS_URL, GEMINI_KEY_URL } from "../../lib/usage/apiKeyFallback";
 import { errorText } from "../../lib/errorText";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+import {
+  blockRepeatedEnter,
+  isImeKeyEvent,
+  isKeyboardActivation,
+} from "../../lib/interaction/keyGuards";
 import { createDelayedPending } from "../../lib/pending";
 import { Button } from "./Button";
 import { InlineExternalLink } from "./InlineLink";
@@ -29,6 +35,8 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
   const slow = createDelayedPending(saving);
   let formEl: HTMLFormElement | undefined;
   let inputEl: HTMLInputElement | undefined;
+  let submitBtnEl: HTMLButtonElement | undefined;
+  let enterSubmitting = false;
   let stopFocusWatch: (() => void) | null = null;
 
   onMount(() => {
@@ -41,12 +49,16 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
 
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
+    const fromEnter = enterSubmitting;
+    enterSubmitting = false;
+    if (props.disabled || saving()) return;
     const apiKey = normalizeKey(value());
     if (!apiKey) {
       setError("Enter an API key.");
       inputEl?.focus();
       return;
     }
+    if (fromEnter) ignoreHeldKey("Enter");
     const initiator = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     let owned = Boolean(initiator && formEl?.contains(initiator));
     const onFocusMove = (ev: FocusEvent) => {
@@ -86,6 +98,15 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
         formEl = el;
       }}
       class={`${styles.form} ${props.class ?? ""}`}
+      onKeyDown={(e) => {
+        if (isImeKeyEvent(e) || e.key !== "Enter" || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.target !== inputEl && e.target !== submitBtnEl) return;
+        if (blockRepeatedEnter(e)) return;
+        enterSubmitting = true;
+        queueMicrotask(() => {
+          enterSubmitting = false;
+        });
+      }}
       onSubmit={(e) => void submit(e)}
     >
       <input
@@ -116,19 +137,31 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
               variant="ghost"
               size="sm"
               disabled={saving()}
-              onClick={() => cancel()()}
+              onKeyDown={(e) => {
+                blockRepeatedEnter(e);
+              }}
+              onClick={(e) => {
+                if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
+                cancel()();
+              }}
             >
               {props.cancelLabel ?? "Cancel"}
             </Button>
           )}
         </Show>
         <Button
+          ref={(el) => {
+            submitBtnEl = el;
+          }}
           type="submit"
           variant="primary"
           size="sm"
           disabled={props.disabled || saving() || !value().trim()}
           pending={slow()}
           aria-busy={saving() || undefined}
+          onKeyDown={(e) => {
+            blockRepeatedEnter(e);
+          }}
         >
           {props.submitLabel}
         </Button>

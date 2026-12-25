@@ -495,12 +495,14 @@ export function QueueBar(props: QueueBarProps) {
 
   const expandDeck = (moveFocus: boolean) => {
     if (!deck().collapsed || locked()) return;
+    if (moveFocus) ignoreHeldKey("Enter");
     setExpanded(true);
     if (moveFocus) queueMicrotask(() => collapseBtnEl?.focus());
   };
 
   const collapseDeck = (returnFocus: boolean) => {
     if (!expanded()) return;
+    if (returnFocus) ignoreHeldKey("Enter");
     setExpanded(false);
     if (returnFocus) queueMicrotask(() => deckHitEl?.focus());
   };
@@ -886,8 +888,12 @@ export function QueueBar(props: QueueBarProps) {
                               class={`${styles.action} ${styles.wideOnly}`}
                               disabled={busy()}
                               pending={rowSlow() && rowAction() === "edit"}
+                              onKeyDown={(e) => {
+                                blockRepeatedEnter(e);
+                              }}
                               onClick={(e) => {
                                 e.stopPropagation();
+                                if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
                                 void props.queue.editItem(item());
                               }}
                               aria-label="Edit queued message"
@@ -952,10 +958,15 @@ export function QueueBar(props: QueueBarProps) {
                               aria-expanded={rowMenu()?.id === item().id}
                               aria-label="Queued message actions"
                               data-tooltip="Message actions"
+                              onKeyDown={(e) => {
+                                blockRepeatedEnter(e);
+                              }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 const id = item().id;
                                 const trigger = e.currentTarget;
+                                const byKeyboard = isKeyboardActivation(e);
+                                if (byKeyboard) ignoreHeldKey("Enter");
                                 let lastRect = trigger.getBoundingClientRect();
                                 const next: QueueRowMenuState = {
                                   id,
@@ -968,7 +979,7 @@ export function QueueBar(props: QueueBarProps) {
                                       return lastRect;
                                     },
                                   },
-                                  byKeyboard: isKeyboardActivation(e),
+                                  byKeyboard,
                                 };
                                 if (rowMenuBlink.isBlinking()) {
                                   rowMenuBlink.clear();
@@ -1024,7 +1035,11 @@ export function QueueBar(props: QueueBarProps) {
                 type="button"
                 role="menuitem"
                 class={rows.row}
-                onClick={() => {
+                onKeyDown={(e) => {
+                  blockRepeatedEnter(e);
+                }}
+                onClick={(e) => {
+                  if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
                   const chosen = target();
                   closeRowMenu();
                   void props.queue.editItem(chosen);

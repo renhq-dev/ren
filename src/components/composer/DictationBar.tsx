@@ -2,6 +2,8 @@ import { createEffect, createMemo, Index, onCleanup, Show } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import X from "lucide-solid/icons/x";
 import { createEnterPhase } from "../../lib/interaction/dialog";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { formatDictationTime, type DictationPhase } from "../../lib/voice/dictation";
 import { createDelayedPending } from "../../lib/pending";
 import { createPresenceValue } from "../../lib/motion/presence";
@@ -22,7 +24,7 @@ interface DictationBarProps {
   shouldFocusFinish: () => boolean;
   barRef?: (el: HTMLElement | undefined) => void;
   onDiscard: () => void;
-  onFinish: () => void;
+  onFinish: (viaKeyboard?: boolean) => void;
 }
 
 const BAR_REST = 0.1;
@@ -81,7 +83,13 @@ export function DictationBar(props: DictationBarProps) {
             size="lg"
             icon
             class={styles.discard}
-            onClick={() => props.onDiscard()}
+            onKeyDown={(e) => {
+              blockRepeatedEnter(e);
+            }}
+            onClick={(e) => {
+              if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
+              props.onDiscard();
+            }}
             aria-label="Discard dictation"
             data-tooltip="Discard"
           >
@@ -115,7 +123,10 @@ export function DictationBar(props: DictationBarProps) {
             pending={showSpinner()}
             disabled={isTranscribing()}
             aria-busy={isTranscribing() || undefined}
-            onClick={() => props.onFinish()}
+            onKeyDown={(e) => {
+              blockRepeatedEnter(e);
+            }}
+            onClick={(e) => props.onFinish(isKeyboardActivation(e))}
             aria-label="Finish dictation"
             data-tooltip="Finish dictation"
           >

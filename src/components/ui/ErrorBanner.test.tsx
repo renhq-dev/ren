@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NoticeDismiss } from "./Callout";
+import { ImageErrorTile } from "./ImageErrorTile";
 import { ErrorBanner } from "./States";
 
 let dispose: (() => void) | null = null;
@@ -159,5 +160,25 @@ describe("ErrorBanner", () => {
     dismiss.click();
     await Promise.resolve();
     expect(document.activeElement).toBe(input);
+  });
+
+  it("keeps ImageErrorTile card-mode Retry focusable via aria-disabled while retrying", () => {
+    const [retrying, setRetrying] = createSignal(false);
+    const onRetry = vi.fn(() => setRetrying(true));
+    dispose = render(
+      () => <ImageErrorTile layout="full" detail="404" retrying={retrying()} onRetry={onRetry} />,
+      document.body,
+    );
+
+    const retryBtn = document.querySelector<HTMLButtonElement>("button")!;
+    retryBtn.focus();
+    retryBtn.click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(retryBtn.disabled).toBe(false);
+    expect(retryBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(retryBtn);
+
+    retryBtn.click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

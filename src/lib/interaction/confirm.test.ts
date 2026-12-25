@@ -178,6 +178,18 @@ describe("createArmConfirm", () => {
     expect(key({ key: "Enter", repeat: true }).defaultPrevented).toBe(true);
     expect(key({ isComposing: true }).defaultPrevented).toBe(false);
     expect(key({ key: "Escape", keyCode: 229 }).defaultPrevented).toBe(false);
+    expect(key({ key: "Escape", repeat: true }).defaultPrevented).toBe(false);
+    expect(confirm.isArmed("a")).toBe(true);
+
+    const handled = Object.assign(new Event("keydown", { cancelable: true }), {
+      key: "Escape",
+      repeat: false,
+      isComposing: false,
+      keyCode: 27,
+    });
+    handled.preventDefault();
+    page.dispatchEvent(handled);
+    expect(confirm.isArmed("a")).toBe(true);
 
     const armedTarget = { closest: () => ({ dataset: { arm: "a" } }) };
     const otherTarget = { closest: () => null };

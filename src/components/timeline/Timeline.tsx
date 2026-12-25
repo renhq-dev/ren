@@ -22,6 +22,12 @@ import {
 import type { SentMessage } from "../../lib/composer/composerDrafts";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { createEnterPhase } from "../../lib/interaction/dialog";
+import {
+  dismissFloatingNotice,
+  findComposerInput,
+  findNextNoticeAction,
+  focusFirstAvailable,
+} from "../../lib/interaction/focusHandoff";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
@@ -770,7 +776,19 @@ export function Timeline(props: TimelineProps) {
               animated={divergedPresence.animated()}
               inert={divergedPresence.exiting()}
               onDismiss={dismissDiverged}
-              action={<NoticeDismiss aria-label="Dismiss notice" onClick={dismissDiverged} />}
+              action={
+                <NoticeDismiss
+                  aria-label="Dismiss notice"
+                  onClick={(e) =>
+                    dismissFloatingNotice(e, dismissDiverged, (scope) => {
+                      focusFirstAvailable(
+                        [findNextNoticeAction(scope), findComposerInput(scope), scrollEl],
+                        { reveal: true },
+                      );
+                    })
+                  }
+                />
+              }
             >
               Reloaded, but the harness's history doesn't match the messages here.
             </FloatingNotice>

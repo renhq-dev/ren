@@ -47,6 +47,12 @@ import {
   resolveHarnessSignInRequest,
 } from "../lib/harnesses/harnessAccounts";
 import { createInlineNotice, type createAppNotices } from "../lib/interaction/appNotices";
+import {
+  dismissFloatingNotice,
+  findComposerInput,
+  findNextNoticeAction,
+  focusFirstAvailable,
+} from "../lib/interaction/focusHandoff";
 import type { createThreadActionHandlers } from "../lib/threads/threadActionHandlers";
 import type {
   createHarnessCatalogSync,
@@ -471,7 +477,22 @@ export function AppMainStage(props: AppMainStageProps) {
                       inert={props.notices.failure.exiting()}
                       onDismiss={dismissActionFailure}
                       action={
-                        <NoticeDismiss aria-label="Dismiss error" onClick={dismissActionFailure} />
+                        <NoticeDismiss
+                          aria-label="Dismiss error"
+                          onClick={(e) =>
+                            dismissFloatingNotice(e, dismissActionFailure, (scope) => {
+                              focusFirstAvailable(
+                                [
+                                  findNextNoticeAction(scope),
+                                  findComposerInput(scope),
+                                  scope?.querySelector<HTMLElement>("[data-timeline-scroll]") ??
+                                    null,
+                                ],
+                                { reveal: true },
+                              );
+                            })
+                          }
+                        />
                       }
                     >
                       {message}

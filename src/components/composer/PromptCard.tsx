@@ -144,6 +144,7 @@ function PromptBody(props: PromptBodyProps) {
   };
 
   const toggleOption = (index: number, question: PromptQuestion, label: string) => {
+    if (blocked()) return;
     const current = answerAt(index);
     if (!question.multiSelect) {
       updateAnswer(index, { selected: [label], other: "" });
@@ -160,6 +161,7 @@ function PromptBody(props: PromptBodyProps) {
   };
 
   const setOther = (index: number, question: PromptQuestion, other: string) => {
+    if (blocked()) return;
     const current = answerAt(index);
     updateAnswer(index, {
       selected: !question.multiSelect && other.trim() ? [] : current.selected,
@@ -289,7 +291,11 @@ function PromptBody(props: PromptBodyProps) {
         <div ref={attachScrollFade} class={styles.questions}>
           <Index each={questions()}>
             {(question, index) => (
-              <fieldset class={styles.question} disabled={blocked()}>
+              <fieldset
+                class={styles.question}
+                disabled={props.disabled}
+                aria-disabled={inFlight() ? "true" : undefined}
+              >
                 <legend class={styles.legend}>
                   {question().question}
                   <Show when={question().multiSelect}>
@@ -297,7 +303,11 @@ function PromptBody(props: PromptBodyProps) {
                   </Show>
                 </legend>
                 <div
-                  ref={(el) => attachHoverGlide(el, { rows: "label:not(:has(:disabled))" })}
+                  ref={(el) =>
+                    attachHoverGlide(el, {
+                      rows: 'label:not(:has(:disabled, [aria-disabled="true"]))',
+                    })
+                  }
                   class={styles.options}
                 >
                   <For each={question().options}>
@@ -306,6 +316,7 @@ function PromptBody(props: PromptBodyProps) {
                         type={question().multiSelect ? "checkbox" : "radio"}
                         name={`${request().id}:${index}`}
                         checked={answerAt(index).selected.includes(option.label)}
+                        aria-disabled={inFlight() ? "true" : undefined}
                         label={option.label}
                         description={option.description}
                         onChange={() => toggleOption(index, question(), option.label)}
@@ -323,12 +334,14 @@ function PromptBody(props: PromptBodyProps) {
                       (question().options.length > 0 ? "Other…" : "Answer…")
                     }
                     autocomplete="off"
+                    readOnly={inFlight()}
+                    aria-disabled={inFlight() ? "true" : undefined}
                     value={answerAt(index).other}
                     onInput={(e) => setOther(index, question(), e.currentTarget.value)}
                     onKeyDown={(e) => {
                       if (e.key !== "Enter" || isImeKeyEvent(e)) return;
                       e.preventDefault();
-                      if (e.repeat) return;
+                      if (e.repeat || blocked()) return;
                       submitAnswers(true, e.currentTarget);
                     }}
                   />

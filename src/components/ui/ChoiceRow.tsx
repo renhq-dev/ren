@@ -8,6 +8,7 @@ interface ChoiceRowProps {
   name?: string;
   checked: boolean;
   disabled?: boolean;
+  "aria-disabled"?: "true" | boolean;
   label: JSX.Element;
   description?: JSX.Element;
   class?: string;
@@ -25,8 +26,16 @@ export function ChoiceRow(props: ChoiceRowProps) {
           name={props.name}
           checked={props.checked}
           disabled={props.disabled}
+          aria-disabled={props["aria-disabled"] ? "true" : undefined}
+          onClick={(e) => {
+            if (props["aria-disabled"]) e.preventDefault();
+          }}
           onChange={(e) => {
             const input = e.currentTarget;
+            if (props["aria-disabled"]) {
+              input.checked = props.checked;
+              return;
+            }
             haptic("select");
             props.onChange();
             input.checked = props.checked;

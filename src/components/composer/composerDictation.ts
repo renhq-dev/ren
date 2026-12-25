@@ -8,6 +8,7 @@ import {
   spliceDictationText,
 } from "../../lib/voice/dictation";
 import { dictationAvailable } from "../../lib/voice/hostDictation";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { SkillEntry } from "../../lib/composer/skills";
@@ -104,6 +105,7 @@ export function createComposerDictation(input: {
 
   const toggle = (viaKeyboard = true) => {
     if (active()) {
+      if (viaKeyboard) ignoreHeldKey("Enter");
       if (dictation.phase() === "recording") haptic("commit");
       void dictation.finish();
       return;
@@ -112,6 +114,7 @@ export function createComposerDictation(input: {
     const targetKey = input.sessionKey();
     const selection = input.field()?.selection();
     if (!dictationAvailable() || !ready() || !targetKey || !selection) return;
+    if (viaKeyboard) ignoreHeldKey("Enter");
     input.onStart();
     input.onError(null);
     byKeyboard = viaKeyboard;

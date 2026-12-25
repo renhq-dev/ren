@@ -48,8 +48,8 @@
   }
 
   @media (any-hover: none) {
-    .caps,
-    .plain {
+    .caps:not([data-always-visible="true"]),
+    .plain:not([data-always-visible="true"]) {
       display: none;
     }
   }

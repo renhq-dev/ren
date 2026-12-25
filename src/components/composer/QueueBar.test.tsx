@@ -781,4 +781,65 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
     menuRemove.click();
     expect(document.body.querySelector("[data-arm-live]")?.textContent).toBe("Confirm remove");
   });
+
+  it("blocks held-Enter from withdrawing via narrow menu Edit on open and latches held-Enter across Edit handoff", async () => {
+    const editItem = vi.fn(async () => {});
+    dispose = render(
+      () => (
+        <QueueBar
+          client={null}
+          clientEpoch={1}
+          threadId="t1"
+          threads={[]}
+          connState="connected"
+          queue={queueOf(() => [item("q1")], { editItem })}
+        />
+      ),
+      document.body,
+    );
+
+    const actionsBtn = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Queued message actions"]',
+    )!;
+    actionsBtn.focus();
+    actionsBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+    const editMenuItem = [
+      ...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ].find((el) => el.textContent?.includes("Edit"))!;
+    expect(document.activeElement).toBe(editMenuItem);
+
+    const repeatOnEdit = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    editMenuItem.dispatchEvent(repeatOnEdit);
+    expect(repeatOnEdit.defaultPrevented).toBe(true);
+    expect(editItem).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    const deliberateEdit = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    editMenuItem.dispatchEvent(deliberateEdit);
+    expect(deliberateEdit.defaultPrevented).toBe(false);
+    editMenuItem.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(editItem).toHaveBeenCalledTimes(1);
+
+    const leakedComposerEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.body.dispatchEvent(leakedComposerEnter);
+    expect(leakedComposerEnter.defaultPrevented).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+  });
 });

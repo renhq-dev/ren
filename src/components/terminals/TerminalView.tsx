@@ -21,7 +21,17 @@ import { hostIdFromValue, hostValue } from "../../lib/daemon/hostOptions";
 import { rawIdFromKey } from "../../lib/daemon/hostRef";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
-import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
+import {
+  dismissFloatingNotice,
+  findNextNoticeAction,
+  focusFirstAvailable,
+} from "../../lib/interaction/focusHandoff";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+import {
+  blockRepeatedEnter,
+  isImeKeyEvent,
+  isKeyboardActivation,
+} from "../../lib/interaction/keyGuards";
 import { isMac } from "../../lib/interaction/keyboardShortcuts";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { createDelayedPending } from "../../lib/pending";
@@ -156,6 +166,9 @@ function ConfirmedEmpty(props: EmptyStateProps) {
         disabled={!props.store.connected()}
         aria-haspopup={opensPicker() ? "dialog" : undefined}
         aria-expanded={opensPicker() ? props.pickerTrigger === buttonEl : undefined}
+        onKeyDown={(e) => {
+          blockRepeatedEnter(e);
+        }}
         onClick={(e) => props.onPress(e)}
       >
         <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
@@ -195,6 +208,9 @@ function TerminalCreateButton(props: TerminalCreateButtonProps) {
       variant={props.variant}
       disabled={props.disabled}
       pending={props.creatingSlow}
+      onKeyDown={(e) => {
+        blockRepeatedEnter(e);
+      }}
       onClick={(e) => props.onPress(e)}
       aria-haspopup={props.opensPicker ? "dialog" : undefined}
       aria-expanded={props.opensPicker ? props.pickerTrigger === buttonEl : undefined}
@@ -216,7 +232,7 @@ interface TerminalListItemProps {
   stopping: boolean;
   connected: boolean;
   onSelect: (byKeyboard: boolean) => void;
-  onClosePress: () => void;
+  onClosePress: (byKeyboard: boolean) => void;
   onCloseBlur: () => void;
   onContextMenu?: (e: MouseEvent) => void;
   onStartRename: () => void;
@@ -300,7 +316,7 @@ function TerminalListItem(props: TerminalListItemProps) {
           disabled={props.stopping || !props.connected}
           aria-label={stopAriaLabel()}
           data-tooltip={props.stopping || props.armed ? undefined : "Stop terminal"}
-          onClick={() => props.onClosePress()}
+          onClick={(e) => props.onClosePress(isKeyboardActivation(e))}
           onBlur={() => props.onCloseBlur()}
           armed={props.armed}
           stopping={props.stopping}
@@ -471,19 +487,55 @@ export default function TerminalView(props: TerminalViewProps) {
     () => actions.picker() !== null || actions.soleLocation() === null,
   );
   const [terminalFocused, setTerminalFocused] = createSignal(false);
+  const [keyboardExitCue, setKeyboardExitCue] = createSignal(false);
   const [pickerByKeyboard, setPickerByKeyboard] = createSignal(false);
+  let lastInputWasKeyboard = false;
+  createEffect(() => {
+    if (!store.isOpen()) {
+      setKeyboardExitCue(false);
+      lastInputWasKeyboard = false;
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isImeKeyEvent(e)) return;
+      lastInputWasKeyboard = true;
+      if (terminalFocused()) setKeyboardExitCue(true);
+    };
+    const onPointerDown = () => {
+      lastInputWasKeyboard = false;
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    onCleanup(() => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+    });
+  });
+  createEffect(() => {
+    if (!store.active()) setKeyboardExitCue(false);
+  });
+  const handleTerminalFocusChange = (focused: boolean) => {
+    setTerminalFocused(focused);
+    if (focused) {
+      if (lastInputWasKeyboard) setKeyboardExitCue(true);
+    } else {
+      setKeyboardExitCue(false);
+    }
+  };
   const pickerMotion = createMemo<"none" | undefined>((prev) => {
     const cur = actions.picker();
     return cur ? (pickerByKeyboard() ? "none" : undefined) : prev;
   });
   const exitHintLabel = () => (isMac() ? "⌃⇧Esc or F6 to leave" : "Ctrl+Shift+Esc or F6 to leave");
+  const showExitHint = () => terminalFocused() && (!isCoarsePointer() || keyboardExitCue());
   const exitHint = () => (
-    <Show when={!isCoarsePointer() && store.active()}>
+    <Show when={store.active() && (!isCoarsePointer() || keyboardExitCue())}>
       <ShortcutHint
         variant="plain"
         class={styles.exitHint}
         data-terminal-exit-hint=""
-        data-visible={terminalFocused() ? "true" : undefined}
+        data-always-visible="true"
+        data-visible={showExitHint() ? "true" : undefined}
         aria-hidden="true"
       >
         {exitHintLabel()}
@@ -491,13 +543,16 @@ export default function TerminalView(props: TerminalViewProps) {
     </Show>
   );
   const pressCreate = (e: CreatePress) => {
-    const byKbd = e.detail === 0;
+    const byKbd = isKeyboardActivation(e);
+    if (byKbd) lastInputWasKeyboard = true;
     setPickerByKeyboard(byKbd);
     actions.pressCreate(e.currentTarget, byKbd);
   };
   const pressEmptyCreate = (e: CreatePress) => {
+    const byKbd = isKeyboardActivation(e);
+    if (byKbd) lastInputWasKeyboard = true;
     const location = currentLocation();
-    if (location) actions.pickLocation(location);
+    if (location) actions.pickLocation(location, byKbd);
     else pressCreate(e);
   };
   const createButton = (variant?: "ghost") => (
@@ -538,12 +593,14 @@ export default function TerminalView(props: TerminalViewProps) {
         stopping={store.isStopping(t().id)}
         connected={store.connected()}
         onSelect={(byKeyboard) => {
+          if (byKeyboard) lastInputWasKeyboard = true;
           const origin = inMenu ? (switcherBtnEl ?? null) : document.activeElement;
           if (inMenu) setSwitcher(null);
           actions.selectAndFocusPane(t().id, byKeyboard, origin);
         }}
-        onClosePress={() => {
+        onClosePress={(byKeyboard) => {
           const confirming = actions.rowStopConfirm.isArmed(t().id);
+          if (confirming && byKeyboard) ignoreHeldKey("Enter");
           actions.rowStopConfirm.press(t().id);
           if (inMenu && confirming) setSwitcher(null);
         }}
@@ -618,7 +675,7 @@ export default function TerminalView(props: TerminalViewProps) {
                   escapeCloses={Boolean(signInSession())}
                   railGliding={props.railGliding}
                   onExitFocus={actions.exitTerminalFocus}
-                  onFocusChange={setTerminalFocused}
+                  onFocusChange={handleTerminalFocusChange}
                 />
               </LazyBoundary>
             );
@@ -641,7 +698,15 @@ export default function TerminalView(props: TerminalViewProps) {
                       </NoticeAction>
                     }
                   >
-                    <NoticeDismiss aria-label="Dismiss error" onClick={store.clearError} />
+                    <NoticeDismiss
+                      aria-label="Dismiss error"
+                      onClick={(e) =>
+                        dismissFloatingNotice(e, store.clearError, () => {
+                          if (focusFirstAvailable([findNextNoticeAction(bodyEl)])) return;
+                          actions.exitTerminalFocus();
+                        })
+                      }
+                    />
                   </Show>
                 }
               >
@@ -944,8 +1009,12 @@ export default function TerminalView(props: TerminalViewProps) {
                 onKeyDown={(e) => {
                   blockRepeatedEnter(e);
                 }}
-                onClick={() => {
-                  if (!actions.menuBlink.isBlinking()) actions.menuStopConfirm.press();
+                onClick={(e) => {
+                  if (actions.menuBlink.isBlinking()) return;
+                  if (actions.menuStopConfirm.isArmed() && isKeyboardActivation(e)) {
+                    ignoreHeldKey("Enter");
+                  }
+                  actions.menuStopConfirm.press();
                 }}
                 onBlur={actions.menuStopConfirm.blur}
               >
@@ -1026,7 +1095,10 @@ export default function TerminalView(props: TerminalViewProps) {
             onHostChange={actions.setPickerHost}
             disabled={pickDisabled()}
             autofocus={pickerByKeyboard() || !isCoarsePointer()}
-            onPick={actions.pickLocation}
+            onPick={(location, byKeyboard) => {
+              if (byKeyboard) lastInputWasKeyboard = true;
+              actions.pickLocation(location, byKeyboard);
+            }}
           />
         )}
       </Popover>

@@ -16,6 +16,9 @@ const paletteMock = vi.fn();
 const observers: Array<{ callback: ResizeObserverCallback; el: Element }> = [];
 let keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
 let lastTextarea: HTMLTextAreaElement | null = null;
+const [mockStatus, setMockStatus] = createSignal<{ kind: "live" } | { kind: "exited" }>({
+  kind: "live",
+});
 
 vi.mock("../../lib/terminals/terminalRenderer", () => ({
   bindTouchScroll: () => () => {},
@@ -76,8 +79,8 @@ vi.mock("../../lib/terminals/terminalProtocol", () => ({
       onCleanup(options.attach(client, screen, () => {}));
     });
     return {
-      status: () => ({ kind: "live" }),
-      live: () => true,
+      status: mockStatus,
+      live: () => mockStatus().kind === "live",
     };
   },
   encodeTerminalKey: () => "",
@@ -98,6 +101,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     paletteMock.mockClear();
     keyHandler = null;
     lastTextarea = null;
+    setMockStatus({ kind: "live" });
     observers.length = 0;
     size = { w: 700, h: 400 };
 
@@ -409,5 +413,40 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(paletteMock).toHaveBeenCalledTimes(2);
 
     unbindSurface();
+  });
+
+  it("hands focus via onExitFocus when NoticeDismiss closes a focused exited notice", async () => {
+    const { default: TerminalCanvas } = await (
+      await import("./TerminalCanvas")
+    ).loadTerminalCanvas();
+    const onExitFocus = vi.fn();
+    setMockStatus({ kind: "exited" });
+
+    dispose = render(
+      () => (
+        <TerminalCanvas
+          open
+          client={{} as RenDaemonClient}
+          terminalId="t1"
+          label="dev"
+          keybar={false}
+          autofocus={false}
+          onExitFocus={onExitFocus}
+        />
+      ),
+      host,
+    );
+
+    const dismissBtn = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Dismiss notice"]',
+    )!;
+    expect(dismissBtn).not.toBeNull();
+    dismissBtn.focus();
+    dismissBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    await Promise.resolve();
+
+    expect(host.querySelector('button[aria-label="Dismiss notice"]')).toBeNull();
+    expect(onExitFocus).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   });
 });

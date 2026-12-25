@@ -10,13 +10,16 @@
 }
 
 .status {
-  flex-shrink: 0;
+  flex-shrink: 1;
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   min-width: 10ch;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: right;
   color: var(--text-muted);
 }

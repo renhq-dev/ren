@@ -17,6 +17,8 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
@@ -60,18 +62,27 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
   let wrapEl: HTMLDivElement | undefined;
   let prevMounted = false;
   let prevExiting = false;
+  let prevStatus: string | null = null;
   let handoffFrame = 0;
 
   onCleanup(() => cancelAnimationFrame(handoffFrame));
 
   createComputed(() => {
-    const mounted = presence.value() !== null;
+    const val = presence.value();
+    const mounted = val !== null;
     const exiting = presence.exiting();
+    const status = val?.status ?? null;
     untrack(() => {
       const departed = (prevMounted && !mounted) || (exiting && !prevExiting);
+      const switchedToBanner =
+        (prevStatus === "blocked" || prevStatus === "failed") &&
+        status !== null &&
+        status !== "blocked" &&
+        status !== "failed";
       prevMounted = mounted;
       prevExiting = exiting;
-      if (!departed) return;
+      prevStatus = status;
+      if (!departed && !switchedToBanner) return;
       const host = wrapEl;
       if (!host?.contains(document.activeElement)) return;
       const scope =
@@ -82,7 +93,12 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
         if (!isFocusLost(host)) return;
         const composer = findComposerInput(scope);
         const timeline = scope?.querySelector<HTMLElement>("[data-timeline-scroll]") ?? null;
-        focusFirstAvailable([composer, timeline]);
+        if (switchedToBanner) {
+          const toggle = host.querySelector<HTMLElement>("button:not(:disabled)");
+          focusFirstAvailable([toggle, composer, timeline]);
+        } else {
+          focusFirstAvailable([composer, timeline]);
+        }
       });
     });
   });
@@ -172,9 +188,17 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
             <Button
               variant="primary"
               size="sm"
-              disabled={setup.starting()}
+              aria-disabled={setup.starting() ? "true" : undefined}
+              aria-busy={setup.starting() || undefined}
               pending={startingSlow()}
-              onClick={() => void setup.rerun()}
+              onKeyDown={(e) => {
+                blockRepeatedEnter(e);
+              }}
+              onClick={(e) => {
+                if (setup.starting()) return;
+                if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
+                void setup.rerun();
+              }}
             >
               {state().rerunLabel ?? (state().status === "blocked" ? "Run setup" : "Rerun setup")}
             </Button>

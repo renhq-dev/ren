@@ -62,15 +62,22 @@ it.each([
 
 it("drags and resets its own pane by double-click, Enter, or 0", () => {
   const { separator, layout, press } = mount("right");
-  separator.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  separator.dispatchEvent(
+    new MouseEvent("pointerdown", { bubbles: true, clientX: 400, clientY: 200 }),
+  );
+  separator.dispatchEvent(
+    new MouseEvent("pointermove", { bubbles: true, clientX: 440, clientY: 200 }),
+  );
   separator.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
   expect(layout.startPaneResize).toHaveBeenCalledWith("right", expect.any(Event));
-  expect(layout.resetPaneWidth).toHaveBeenCalledWith("right", { fromDoubleClick: true });
+  expect(layout.resetPaneWidth).toHaveBeenNthCalledWith(1, "right", { fromDoubleClick: true });
 
   expect(press("Enter")).toEqual({ value: "300", prevented: true });
   expect(press("0")).toEqual({ value: "300", prevented: true });
   expect(press("Enter", { repeat: true })).toEqual({ value: "300", prevented: true });
   expect(layout.resetPaneWidth).toHaveBeenCalledTimes(3);
+  expect(layout.resetPaneWidth).toHaveBeenNthCalledWith(2, "right");
+  expect(layout.resetPaneWidth).toHaveBeenNthCalledWith(3, "right");
 });
 
 it("ignores IME keyCode 229 keyboard events", () => {

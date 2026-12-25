@@ -213,4 +213,86 @@ describe("WorktreeSetupBanner", () => {
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     expect(document.activeElement).toBe(outside);
   });
+
+  it("keeps Rerun setup focusable via aria-disabled while starting and hands focus off cleanly on transition or departure", async () => {
+    const main = document.createElement("main");
+    const slot = document.createElement("div");
+    const composer = document.createElement("textarea");
+    composer.setAttribute("data-composer-input", "");
+    main.append(slot, composer);
+    document.body.append(main);
+
+    const controls = createRoot((disposeRoot) => {
+      const [snapshot, setSnapshot] = createSignal<WorktreeSetupSnapshot | null>({
+        status: "failed",
+        detail: {
+          type: "worktree_setup",
+          worktreePath: "/w",
+          branchName: "feat/x",
+          log: "",
+          commands: [],
+        },
+        error: "boom",
+      });
+      const [starting, setStarting] = createSignal(false);
+      const [expanded, setExpanded] = createSignal(false);
+      const rerun = vi.fn(async () => {
+        setStarting(true);
+      });
+      const banner = createMemo(() => describeWorktreeSetup(snapshot(), { reran: false }));
+      const setup: WorktreeSetupStore = {
+        worktreeId: () => "wt-1",
+        banner,
+        starting,
+        rerunError: () => null,
+        expanded: () => expanded(),
+        setExpanded,
+        dismiss: () => setSnapshot(null),
+        rerun,
+      };
+      const disposeRender = render(() => <WorktreeSetupBanner setup={setup} open />, slot);
+      dispose = () => {
+        disposeRender();
+        disposeRoot();
+      };
+      return {
+        rerun,
+        setStarting,
+        setSnapshot,
+        rerunBtn: () =>
+          [...slot.querySelectorAll("button")].find(
+            (b) => b.textContent?.trim() === "Rerun setup",
+          )!,
+      };
+    });
+
+    const btn = controls.rerunBtn();
+    btn.focus();
+    btn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    expect(controls.rerun).toHaveBeenCalledTimes(1);
+    expect(btn.disabled).toBe(false);
+    expect(btn.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(btn);
+
+    btn.click();
+    expect(controls.rerun).toHaveBeenCalledTimes(1);
+
+    controls.setStarting(false);
+    expect(document.activeElement).toBe(btn);
+
+    controls.setSnapshot({
+      status: "running",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat/x",
+        log: "",
+        commands: [],
+      },
+      error: null,
+    });
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    expect(document.activeElement).toBe(composer);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+  });
 });

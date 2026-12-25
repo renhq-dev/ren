@@ -94,4 +94,41 @@ describe("DictationBar", () => {
     bar.setView({ phase: "starting", live: false, seconds: 0, waveform: [0, 0, 0] });
     expect(document.activeElement).not.toBe(bar.finishEl());
   });
+
+  it("blocks repeated Enter on Finish and Discard while allowing deliberate Enter", () => {
+    const bar = mountBar(true);
+    bar.micEl().focus();
+    bar.setView({ phase: "recording", live: false, seconds: 2, waveform: [0.1, 0.3, 0.2] });
+
+    const finish = bar.finishEl()!;
+    const discard = bar.discardEl()!;
+    expect(document.activeElement).toBe(finish);
+
+    const repeatFinish = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    finish.dispatchEvent(repeatFinish);
+    expect(repeatFinish.defaultPrevented).toBe(true);
+
+    const freshFinish = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    finish.dispatchEvent(freshFinish);
+    expect(freshFinish.defaultPrevented).toBe(false);
+
+    const repeatDiscard = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    discard.dispatchEvent(repeatDiscard);
+    expect(repeatDiscard.defaultPrevented).toBe(true);
+  });
 });

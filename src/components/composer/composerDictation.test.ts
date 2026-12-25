@@ -326,4 +326,31 @@ describe("createComposerDictation", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("latches ignoreHeldKey('Enter') on keyboard dictation start until keyup", () => {
+    const win = new EventTarget();
+    vi.stubGlobal("window", win);
+    try {
+      const t = setup({ text: "hello", mentions: [] }, 5);
+      t.dictation.toggle(true);
+      expect(fake.start).toHaveBeenCalledTimes(1);
+
+      const repeatEnter = Object.assign(new Event("keydown", { cancelable: true }), {
+        key: "Enter",
+        repeat: true,
+      });
+      win.dispatchEvent(repeatEnter);
+      expect(repeatEnter.defaultPrevented).toBe(true);
+
+      win.dispatchEvent(Object.assign(new Event("keyup"), { key: "Enter" }));
+      const nextRepeat = Object.assign(new Event("keydown", { cancelable: true }), {
+        key: "Enter",
+        repeat: true,
+      });
+      win.dispatchEvent(nextRepeat);
+      expect(nextRepeat.defaultPrevented).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

@@ -1,3 +1,5 @@
+import { ignoreHeldKey } from "./heldEnter";
+import { isKeyboardActivation } from "./keyGuards";
 import { canTakeFocus, tabbableIn } from "./overlay";
 
 const COMPOSER_INPUT_SELECTOR = '[data-composer-input]:not(:disabled):not([aria-disabled="true"])';
@@ -62,4 +64,32 @@ export function findComposerInput(from?: Element | null): HTMLTextAreaElement | 
   const scope = from?.closest("main") ?? document;
   const el = queryComposerInput(scope);
   return isFocusableTarget(el) ? el : null;
+}
+
+export function findNextNoticeAction(scope: ParentNode | null | undefined): HTMLElement | null {
+  if (!scope || typeof (scope as { querySelector?: unknown }).querySelector !== "function") {
+    return null;
+  }
+  return scope.querySelector<HTMLElement>(
+    '[data-floating-notice]:not([inert]) [data-notice-dismiss]:not(:disabled, [aria-disabled="true"]), [data-floating-notice]:not([inert]) button:not(:disabled, [aria-disabled="true"])',
+  );
+}
+
+export function dismissFloatingNotice(
+  e: MouseEvent & { currentTarget: HTMLElement },
+  dismiss: () => void,
+  restore: (scope: HTMLElement | null) => void,
+): void {
+  const noticeEl = e.currentTarget.closest<HTMLElement>("[data-floating-notice]");
+  const scope =
+    e.currentTarget.closest<HTMLElement>('[role="dialog"]') ??
+    e.currentTarget.closest<HTMLElement>("main");
+  const owned = Boolean(noticeEl?.contains(document.activeElement));
+  if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
+  dismiss();
+  if (!owned) return;
+  queueMicrotask(() => {
+    if (!isFocusLost(noticeEl)) return;
+    restore(scope);
+  });
 }

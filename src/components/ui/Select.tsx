@@ -10,7 +10,12 @@ import {
 } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import { isCoarsePointer } from "../../lib/composer/composerKeys";
-import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+import {
+  blockRepeatedEnter,
+  isImeKeyEvent,
+  isKeyboardActivation,
+} from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";
@@ -82,6 +87,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   let triggerEl: HTMLButtonElement | undefined;
   let listEl: HTMLDivElement | undefined;
   let searchEl: HTMLInputElement | undefined;
+  let clearEl: HTMLButtonElement | undefined;
   let bodyEl: HTMLDivElement | undefined;
   let fadeHandle: ScrollFadeHandle | undefined;
   const typed = createTypeahead();
@@ -135,8 +141,9 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
     if (focusTrigger) triggerEl?.focus({ preventScroll: true });
   };
 
-  const choose = (option: O | undefined) => {
+  const choose = (option: O | undefined, byEnter = false) => {
     if (!option || option.disabled) return;
+    if (byEnter) ignoreHeldKey("Enter");
     hide(true);
     if (option.value === props.value) return;
     haptic("select");
@@ -184,10 +191,14 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
       }
       if (e.key === "Enter" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();
-        choose(visible()[active()]);
+        if (e.repeat) return;
+        choose(visible()[active()], true);
         return;
       }
       if (e.key === "Tab") {
+        if (fromSearch && !e.shiftKey && clearEl?.isConnected && !clearEl.disabled) {
+          return;
+        }
         hide(fromSearch);
         return;
       }
@@ -200,6 +211,9 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
     ) {
       e.preventDefault();
       show(true);
+      return;
+    } else if (e.key === "Enter" && e.repeat) {
+      blockRepeatedEnter(e);
       return;
     }
     if (!isTypeaheadKey(e)) return;
@@ -337,7 +351,16 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
             style={{ "--select-trigger-w": `${width()}px` }}
           >
             <Show when={props.searchable}>
-              <div class={styles.search}>
+              <div
+                class={styles.search}
+                onKeyDown={(e) => {
+                  if (e.target !== clearEl || isImeKeyEvent(e)) return;
+                  if (blockRepeatedEnter(e)) return;
+                  if (e.key === "Tab" && !e.shiftKey) {
+                    hide(true);
+                  }
+                }}
+              >
                 <SearchField
                   variant="inline"
                   query={query()}
@@ -359,6 +382,12 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                         searchEl.setSelectionRange(end, end);
                       });
                     }
+                  }}
+                  clearRef={(el) => {
+                    clearEl = el;
+                    onCleanup(() => {
+                      if (clearEl === el) clearEl = undefined;
+                    });
                   }}
                   onKeyDown={(e) => onKeyDown(e, true)}
                 />

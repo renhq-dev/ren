@@ -42,4 +42,35 @@ describe("Switch", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(sw.getAttribute("aria-checked")).toBe("true");
   });
+
+  it("blocks repeated Enter keydown while allowing deliberate Enter presses", () => {
+    const onChange = vi.fn();
+    const host = document.createElement("div");
+    document.body.append(host);
+
+    dispose = render(
+      () => <Switch checked={false} aria-label="Use API key" onChange={onChange} />,
+      host,
+    );
+
+    const sw = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    sw.focus();
+    const repeat = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    sw.dispatchEvent(repeat);
+    expect(repeat.defaultPrevented).toBe(true);
+
+    const fresh = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: false,
+      bubbles: true,
+      cancelable: true,
+    });
+    sw.dispatchEvent(fresh);
+    expect(fresh.defaultPrevented).toBe(false);
+  });
 });
