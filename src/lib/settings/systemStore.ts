@@ -45,13 +45,20 @@ export function createSystemStore(client: RenDaemonClient) {
   const [savingTitles, setSavingTitles] = createSignal(false);
   const [diagnostics, setDiagnostics] = createSignal<string | null>(null);
   const [loadFailures, setLoadFailures] = createSignal<
-    ReadonlyArray<{ source: SystemLoadSource; message: string }>
+    ReadonlyArray<{ source: Exclude<SystemLoadSource, "config">; message: string }>
   >([]);
-  const loadError = (sources?: readonly SystemLoadSource[]) =>
-    (sources
-      ? loadFailures().find((failure) => sources.includes(failure.source))
-      : loadFailures()[0]
-    )?.message ?? null;
+  const loadError = (sources?: readonly SystemLoadSource[]) => {
+    if (!sources || sources.includes("config")) {
+      const configErr = hostConfig.error();
+      if (configErr) return configErr;
+    }
+    return (
+      (sources
+        ? loadFailures().find((failure) => sources.includes(failure.source))
+        : loadFailures()[0]
+      )?.message ?? null
+    );
+  };
   const [actionError, setActionError] = createSignal<string | null>(null);
 
   let isOpen = false;
@@ -134,13 +141,7 @@ export function createSystemStore(client: RenDaemonClient) {
     if (seq !== loadSeq) return;
     const captured = configCapture.status === "fulfilled" ? configCapture.value : null;
     const configCurrent = captured?.isCurrent() ?? false;
-    const configFailure =
-      configCapture.status === "rejected"
-        ? [{ source: "config" as const, message: errorText(configCapture.reason) }]
-        : configCurrent && captured?.status === "rejected" && captured.error
-          ? [{ source: "config" as const, message: captured.error }]
-          : [];
-    const otherFailures = (
+    const failures = (
       [
         ["models", modelList],
         ["status", status],
@@ -149,7 +150,6 @@ export function createSystemStore(client: RenDaemonClient) {
     ).flatMap(([source, res]) =>
       res.status === "rejected" ? [{ source, message: errorText(res.reason) }] : [],
     );
-    const failures = [...configFailure, ...otherFailures];
     batch(() => {
       if (modelList.status === "fulfilled" && modelsAt === modelSeq) setModels(modelList.value);
       captured?.commit();
@@ -166,9 +166,6 @@ export function createSystemStore(client: RenDaemonClient) {
     });
     pollModels(modelsAt);
   };
-
-  const clearConfigFailure = () =>
-    setLoadFailures((prev) => prev.filter((failure) => failure.source !== "config"));
 
   const act = async (problem: string, run: () => Promise<void>): Promise<boolean> => {
     setActionError(null);
@@ -188,7 +185,6 @@ export function createSystemStore(client: RenDaemonClient) {
     await hostConfig.patch({
       ren: { [feature]: change },
     });
-    clearConfigFailure();
   };
 
   const switchFeature = async (
@@ -230,7 +226,6 @@ export function createSystemStore(client: RenDaemonClient) {
 
   const writeDictation = async (enabled: boolean) => {
     await hostConfig.patch({ features: { dictation: { enabled } } });
-    clearConfigFailure();
   };
   const refreshDictation = async () => {
     await hostConfig.refresh();
@@ -265,18 +260,7 @@ export function createSystemStore(client: RenDaemonClient) {
   const loadConfig = async () => {
     const res = await hostConfig.capture();
     if (!res.isCurrent()) return;
-    batch(() => {
-      res.commit();
-      if (res.status === "rejected" && res.error) {
-        const message = res.error;
-        setLoadFailures((prev) => [
-          ...prev.filter((failure) => failure.source !== "config"),
-          { source: "config", message },
-        ]);
-      } else {
-        clearConfigFailure();
-      }
-    });
+    res.commit();
   };
 
   const store = {
@@ -378,7 +362,6 @@ export function createSystemStore(client: RenDaemonClient) {
           ...(models ? { metadataGeneration: models } : {}),
           ...(Object.keys(threadTitles).length > 0 ? { ren: { threadTitles } } : {}),
         });
-        clearConfigFailure();
       });
       setSavingTitles(false);
       return ok ? NO_TITLES_EDIT : edit;

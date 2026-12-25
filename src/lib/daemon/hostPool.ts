@@ -245,11 +245,13 @@ function createPeerChannel(
   watchProjects();
   listProjects();
   let dropped = false;
+  let hadPendingConfig = false;
   const offStatus = daemon.subscribeConnectionStatus((state) => {
     if (!alive) return;
     if (state.status === "disconnected") {
       dropped = true;
-      peekHostConfigStore(client)?.cancelPending();
+      hadPendingConfig =
+        hadPendingConfig || (peekHostConfigStore(client)?.cancelPending() ?? false);
       return;
     }
     if (state.status !== "connected" || !dropped) return;
@@ -257,7 +259,10 @@ function createPeerChannel(
     watchProjects();
     listProjects();
     const configStore = peekHostConfigStore(client);
-    if (configStore?.loaded()) void configStore.refresh().catch(() => {});
+    if (configStore && (configStore.loaded() || configStore.error() !== null || hadPendingConfig)) {
+      hadPendingConfig = false;
+      void configStore.refresh().catch(() => {});
+    }
   });
   void profileStore.capture(api).then((applyProfiles) => {
     if (alive) applyProfiles();

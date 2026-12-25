@@ -21,7 +21,7 @@ export interface HostConfigStore {
   capture: (options?: { reuseLoaded?: boolean }) => Promise<HostConfigCapture>;
   refresh: () => Promise<DaemonConfig | null>;
   patch: (change: DaemonConfigPatch) => Promise<DaemonConfig>;
-  cancelPending: () => void;
+  cancelPending: () => boolean;
   clear: () => void;
 }
 
@@ -133,8 +133,10 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
   };
 
   const cancelPending = () => {
+    const hadPending = inFlight !== null;
     seq++;
     inFlight = null;
+    return hadPending;
   };
 
   const clear = () => {

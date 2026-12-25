@@ -11,6 +11,7 @@ import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { describe, expect, it, vi } from "vitest";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
 import { createHostRouting } from "./hostRouting";
+import { getHostConfigStore } from "./hostConfigStore";
 import { asHostId } from "./hostRef";
 import {
   createHostPool,
@@ -688,6 +689,50 @@ describe("createHostPool", () => {
       expect(pool.hostById()).toBe(mapB);
       expect(mapB.get("srv_linux")?.label).toBe("Linux Renamed");
       expect(pool.listedChannels()).toBe(loadedListed);
+
+      pool.detach();
+      cleanup();
+    });
+  });
+
+  it("retries a peer HostConfigStore refresh after disconnecting during its first read", async () => {
+    const peer = makeFakePeer();
+    let rejectFirst!: (err: Error) => void;
+    let calls = 0;
+    peer.routed.api.config.get = vi.fn(() => {
+      calls++;
+      if (calls === 1) return Promise.resolve({ config: { agentProfiles: [] } });
+      if (calls === 2) {
+        return new Promise((_, reject) => {
+          rejectFirst = reject;
+        });
+      }
+      return Promise.resolve({
+        config: { ren: { mainCheckoutAutoUpdate: { enabled: false } } },
+      });
+    }) as unknown as RenApi["config"]["get"];
+    const { origin, hostsSub } = makeFakeOrigin();
+    await createRoot(async (cleanup) => {
+      const pool = createHostPool({ openChannel: async () => peer.routed });
+      pool.attach(origin);
+      hostsSub.emitSnapshot({
+        self: { serverId: "srv_mac", label: "Mac Studio" },
+        hosts: [makeHost()],
+      });
+      await flush();
+
+      const channel = pool.getChannel("srv_linux")!;
+      const configStore = getHostConfigStore(channel.client);
+      const firstRead = configStore.refresh().catch(() => {});
+
+      peer.setStatus("disconnected");
+      rejectFirst(new Error("Connection lost"));
+      await firstRead;
+      expect([configStore.config(), configStore.error()]).toEqual([null, null]);
+
+      peer.setStatus("connected");
+      await flush();
+      expect(configStore.config()?.ren.mainCheckoutAutoUpdate.enabled).toBe(false);
 
       pool.detach();
       cleanup();

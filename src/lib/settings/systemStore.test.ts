@@ -446,5 +446,12 @@ describe("createSystemStore", () => {
     admin.getDaemonStatus.mockRejectedValueOnce(new Error("status failed"));
     await store.load();
     expect(store.loadError(["status", "clients"])).toBe("status failed");
+
+    const shared = setup();
+    shared.config.get.mockRejectedValueOnce(new Error("locked"));
+    await shared.store.load();
+    expect(shared.store.loadError()).toBe("locked");
+    await getHostConfigStore(shared.client).patch({ appendSystemPrompt: "Saved elsewhere." });
+    expect(shared.store.loadError()).toBeNull();
   });
 });
