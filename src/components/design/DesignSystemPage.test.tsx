@@ -1,5 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { bindSurface, setSurface } from "../../lib/surface";
 import { stubMatchMedia } from "../../test/domStubs";
 import { FoundationsSection } from "./FoundationsSection";
 import { MotionSection } from "./MotionSection";
@@ -131,9 +132,34 @@ describe("design workbench sections and URL state", () => {
     expect(baseCard?.style.getPropertyValue("--bg-canvas")).toBe("#151a20");
     expect(tunedCard?.style.getPropertyValue("--bg-canvas")).toMatch(/^#[0-9a-f]{6}$/);
     expect(tunedCard?.style.getPropertyValue("--bg-canvas")).not.toBe("#151a20");
+    expect(host.textContent).toContain("Cool slate vs graphite over --bg-raised");
+    expect(host.textContent).not.toContain("over --bg-canvas");
+    expect(host.textContent).toContain("Base (--bg-raised): primary 14.5:1, muted-raised 5.8:1");
+    expect(host.textContent).toContain("(--bg-canvas) muted 4.8:1");
   });
 
-  it("hydrates DesignSystemPage state from shareable URL query params", () => {
+  it("tracks the active surface in the palette specimen title with a stable id and no poetic names", () => {
+    const unbind = bindSurface(document, window, null);
+    try {
+      setSurface("slate", null);
+      dispose = render(() => <FoundationsSection />, host);
+
+      const palette = host.querySelector<HTMLElement>('[data-specimen="palette"]');
+      expect(palette).toBeTruthy();
+      expect(palette?.querySelector("h3")?.textContent).toBe("Slate palette");
+      expect(host.textContent).not.toContain("Deep-Ice");
+      expect(host.textContent).not.toContain("Arctic");
+
+      setSurface("amoled", null);
+      expect(palette?.dataset.specimen).toBe("palette");
+      expect(palette?.querySelector("h3")?.textContent).toBe("Black palette");
+    } finally {
+      setSurface("slate", null);
+      unbind();
+    }
+  });
+
+  it("hydrates DesignSystemPage state from shareable URL query params and derives nav specimen counts", () => {
     history.replaceState(
       null,
       "",
@@ -148,5 +174,20 @@ describe("design workbench sections and URL state", () => {
     expect(specimenSettings.chroma()).toBe(65);
     const activeNav = host.querySelector<HTMLButtonElement>('[data-nav="scenarios"]');
     expect(activeNav?.getAttribute("aria-current")).toBe("true");
+
+    const navItems = [...host.querySelectorAll<HTMLButtonElement>("[data-nav]")];
+    expect(navItems.length).toBeGreaterThan(0);
+    for (const navItem of navItems) {
+      const id = navItem.dataset.nav!;
+      const section = host.querySelector<HTMLElement>(`[data-design-section="${id}"]`);
+      const renderedCount = section?.querySelectorAll("[data-specimen]").length ?? 0;
+      const shownCount = Number(navItem.querySelector("span:last-child")?.textContent?.trim());
+      expect(shownCount, `nav count for section "${id}"`).toBe(renderedCount);
+      expect(renderedCount).toBeGreaterThan(0);
+    }
+    const inputsCount = Number(
+      host.querySelector<HTMLElement>('[data-nav="inputs"] span:last-child')?.textContent?.trim(),
+    );
+    expect(inputsCount).toBeGreaterThanOrEqual(10);
   });
 });

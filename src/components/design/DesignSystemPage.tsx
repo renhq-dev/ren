@@ -26,15 +26,15 @@ import { TimelineSection } from "./TimelineSection";
 import styles from "./DesignSystemPage.module.css";
 
 const SECTIONS = [
-  { id: "foundations", label: "Foundations", count: 11 },
-  { id: "scenarios", label: "Scenarios", count: 1 },
-  { id: "motion", label: "Motion", count: 9 },
-  { id: "buttons", label: "Buttons", count: 11 },
-  { id: "inputs", label: "Inputs & Lists", count: 6 },
-  { id: "overlays", label: "Overlays & Navigation", count: 13 },
-  { id: "states", label: "States & Icons", count: 24 },
-  { id: "timeline", label: "Timeline", count: 12 },
-  { id: "chrome", label: "Chrome", count: 8 },
+  { id: "foundations", label: "Foundations" },
+  { id: "scenarios", label: "Scenarios" },
+  { id: "motion", label: "Motion" },
+  { id: "buttons", label: "Buttons" },
+  { id: "inputs", label: "Inputs & Lists" },
+  { id: "overlays", label: "Overlays & Navigation" },
+  { id: "states", label: "States & Icons" },
+  { id: "timeline", label: "Timeline" },
+  { id: "chrome", label: "Chrome" },
 ] as const;
 
 const WIDTHS = [
@@ -87,6 +87,9 @@ export default function DesignSystemPage() {
   setFocusedSpecimen(initial.specimen);
 
   const [active, setActive] = createSignal<WorkbenchSectionId>(initial.section ?? "foundations");
+  const [sectionCounts, setSectionCounts] = createSignal<
+    Partial<Record<WorkbenchSectionId, number>>
+  >({});
   const currentSurface = createMemo(() => surface());
   const phoneQuery = window.matchMedia(PHONE_QUERY);
   setPhone(phoneQuery.matches);
@@ -156,6 +159,11 @@ export default function DesignSystemPage() {
   onMount(() => {
     const previousTitle = document.title;
     document.title = "ren design system";
+    const measured: Partial<Record<WorkbenchSectionId, number>> = {};
+    for (const section of SECTIONS) {
+      measured[section.id] = sectionEl(section.id)?.querySelectorAll("[data-specimen]").length ?? 0;
+    }
+    setSectionCounts(measured);
     const onPhone = (e: MediaQueryListEvent) => setPhone(e.matches);
     phoneQuery.addEventListener("change", onPhone);
     attachScrollFade(navEl, { axis: "x" });
@@ -228,7 +236,7 @@ export default function DesignSystemPage() {
                 onClick={() => jump(section.id)}
               >
                 <span class={styles.navLabel}>{section.label}</span>
-                <span class={styles.navCount}>{section.count}</span>
+                <span class={styles.navCount}>{sectionCounts()[section.id] ?? 0}</span>
               </button>
             )}
           </For>

@@ -16,7 +16,7 @@ export const NEUTRAL_PALETTE_BASE: Readonly<Record<string, string>> = {
   "--text-secondary": "#b4bbca",
   "--text-muted": "#7b879e",
   "--text-muted-raised": "#8f99ae",
-  "--text-placeholder": "#6b7688",
+  "--text-placeholder": "#748093",
 };
 
 export const OKLCH_CHROMA_PRESETS = [
@@ -108,14 +108,19 @@ export function buildNeutralChromaOverrides(chromaPct: number): Record<string, s
   for (const [token, hex] of Object.entries(NEUTRAL_PALETTE_BASE)) {
     map[token] = scaleHexChroma(hex, chromaPct);
   }
-  map["--surface-muted-ink"] = map["--text-muted"];
+  const muted = map["--text-muted"];
+  if (muted) map["--surface-muted-ink"] = muted;
   return map;
 }
 
 export function contrastRatioHex(fgHex: string, bgHex: string): number {
   const lum = (hex: string) => {
-    const [r, g, b] = hexToRgb(hex).map((v) => srgbToLinear(v / 255));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const [r8, g8, b8] = hexToRgb(hex);
+    return (
+      0.2126 * srgbToLinear(r8 / 255) +
+      0.7152 * srgbToLinear(g8 / 255) +
+      0.0722 * srgbToLinear(b8 / 255)
+    );
   };
   const l1 = lum(fgHex);
   const l2 = lum(bgHex);

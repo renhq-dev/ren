@@ -28,5 +28,17 @@ describe("dev-only OKLCH neutral chroma probe", () => {
     expect(contrastRatioHex(overrides["--text-muted"], overrides["--bg-canvas"])).toBeGreaterThan(
       4.5,
     );
+    expect(
+      contrastRatioHex(
+        NEUTRAL_PALETTE_BASE["--text-placeholder"],
+        NEUTRAL_PALETTE_BASE["--bg-surface"],
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatioHex(overrides["--text-placeholder"], overrides["--bg-surface"]),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(hexToOklch(NEUTRAL_PALETTE_BASE["--text-placeholder"]).l).toBeLessThan(
+      hexToOklch(NEUTRAL_PALETTE_BASE["--text-muted"]).l,
+    );
   });
 });

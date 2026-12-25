@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { prefersReducedMotion } from "../../lib/motion/gestures";
 import { glassSheen } from "../../lib/motion/glassSheen";
-import { onSurfaceChange } from "../../lib/surface";
+import { onSurfaceChange, surface } from "../../lib/surface";
 import {
   buildNeutralChromaOverrides,
   contrastRatioHex,
@@ -355,13 +355,22 @@ export function FoundationsSection() {
   });
   const value = (token: string) => values()[token] ?? "";
   const length = (token: string) => lengths()[token] ?? "";
+  const paletteTitle = createMemo(() =>
+    surface() === "amoled" ? "Black palette" : "Slate palette",
+  );
+  const paletteNote = createMemo(() =>
+    surface() === "amoled"
+      ? "Pure-black #000 canvas and frame with cool-neutral lifted surfaces along one OKLCH spine."
+      : "One OKLCH spine between 251 and 260 degrees whose chroma scales with lightness, keeping mid-grays crisp cool without drifting toward purple.",
+  );
 
   return (
     <Section id="foundations" title="Foundations" source="src/styles/tokens.css">
       <Specimen
-        title="Deep-Ice Arctic Slate palette"
+        id="palette"
+        title={paletteTitle()}
         source="--bg-* --text-* --border-*"
-        note="One OKLCH spine between 251 and 260 degrees whose chroma scales with lightness, keeping mid-grays crisp cool without drifting toward purple."
+        note={paletteNote()}
         wide
       >
         <For each={SWATCHES}>
@@ -682,29 +691,39 @@ const CHROMA_SCOPE_ITEMS = [
 
 const CHROMA_SAMPLE_TOKENS = [
   "--bg-shell",
+  "--bg-surface",
   "--bg-canvas",
   "--bg-raised",
   "--border-default",
   "--text-secondary",
   "--text-muted",
+  "--text-muted-raised",
+  "--text-placeholder",
 ] as const;
 
 function OklchNeutralChromaProbe() {
   const { chroma, setChroma, chromaScope, setChromaScope } = specimenSettings;
   const overrides = createMemo(() => buildNeutralChromaOverrides(chroma()));
   const tunedHex = (token: string) => overrides()[token] ?? NEUTRAL_PALETTE_BASE[token];
-  const basePrimaryRatio = contrastRatioHex(
+  const baseRaisedPrimaryRatio = contrastRatioHex(
     NEUTRAL_PALETTE_BASE["--text-primary"],
-    NEUTRAL_PALETTE_BASE["--bg-canvas"],
+    NEUTRAL_PALETTE_BASE["--bg-raised"],
   );
-  const baseMutedRatio = contrastRatioHex(
+  const baseRaisedMutedRatio = contrastRatioHex(
+    NEUTRAL_PALETTE_BASE["--text-muted-raised"],
+    NEUTRAL_PALETTE_BASE["--bg-raised"],
+  );
+  const baseCanvasMutedRatio = contrastRatioHex(
     NEUTRAL_PALETTE_BASE["--text-muted"],
     NEUTRAL_PALETTE_BASE["--bg-canvas"],
   );
-  const tunedPrimaryRatio = createMemo(() =>
-    contrastRatioHex(tunedHex("--text-primary"), tunedHex("--bg-canvas")),
+  const tunedRaisedPrimaryRatio = createMemo(() =>
+    contrastRatioHex(tunedHex("--text-primary"), tunedHex("--bg-raised")),
   );
-  const tunedMutedRatio = createMemo(() =>
+  const tunedRaisedMutedRatio = createMemo(() =>
+    contrastRatioHex(tunedHex("--text-muted-raised"), tunedHex("--bg-raised")),
+  );
+  const tunedCanvasMutedRatio = createMemo(() =>
     contrastRatioHex(tunedHex("--text-muted"), tunedHex("--bg-canvas")),
   );
 
@@ -732,7 +751,7 @@ function OklchNeutralChromaProbe() {
         <StateGlyph kind="needs_input" model="claude-opus-4-1" harness="claude" />
         <div class={styles.chromaExampleText}>
           <span class={styles.chromaPrimary}>Audit neutral chroma balance</span>
-          <span class={styles.chromaMuted}>Cool slate vs graphite over --bg-canvas</span>
+          <span class={styles.chromaMuted}>Cool slate vs graphite over --bg-raised</span>
         </div>
         <Button variant="secondary" size="sm">
           Inspect
@@ -812,8 +831,8 @@ function OklchNeutralChromaProbe() {
       </div>
 
       <div class={styles.chromaMetrics}>
-        <Caption>{`Base primary ${basePrimaryRatio.toFixed(1)}:1, muted ${baseMutedRatio.toFixed(1)}:1`}</Caption>
-        <Caption>{`Tuned primary ${tunedPrimaryRatio().toFixed(1)}:1, muted ${tunedMutedRatio().toFixed(1)}:1`}</Caption>
+        <Caption>{`Base (--bg-raised): primary ${baseRaisedPrimaryRatio.toFixed(1)}:1, muted-raised ${baseRaisedMutedRatio.toFixed(1)}:1 · (--bg-canvas) muted ${baseCanvasMutedRatio.toFixed(1)}:1`}</Caption>
+        <Caption>{`Tuned (--bg-raised): primary ${tunedRaisedPrimaryRatio().toFixed(1)}:1, muted-raised ${tunedRaisedMutedRatio().toFixed(1)}:1 · (--bg-canvas) muted ${tunedCanvasMutedRatio().toFixed(1)}:1`}</Caption>
       </div>
 
       <div class={styles.chromaTokenList}>

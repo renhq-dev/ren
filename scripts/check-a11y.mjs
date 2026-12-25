@@ -65,6 +65,51 @@ const OVERLAYS = [
   { trigger: "[data-lightbox-gallery] button", surface: '[role="dialog"]' },
 ];
 
+const TARGETED_OVERLAYS = [
+  { trigger: "Open popover", surface: '[role="menu"][aria-label="Specimen menu"]' },
+  { trigger: "Archive worktree", surface: '[role="dialog"]' },
+  { trigger: "Open split window", surface: '[role="dialog"]' },
+  {
+    trigger: '[data-design-section="inputs"] [aria-haspopup="listbox"]',
+    surface: '[role="listbox"]',
+  },
+];
+
+const PREFERENCE_SWEEPS = [
+  {
+    name: "black",
+    surface: "amoled",
+    highContrast: false,
+    reducedTransparency: false,
+    interactive: true,
+    overlays: OVERLAYS,
+  },
+  {
+    name: "high-contrast",
+    surface: "slate",
+    highContrast: true,
+    reducedTransparency: false,
+    interactive: true,
+    overlays: TARGETED_OVERLAYS,
+  },
+  {
+    name: "reduced-transparency",
+    surface: "slate",
+    highContrast: false,
+    reducedTransparency: true,
+    interactive: false,
+    overlays: TARGETED_OVERLAYS,
+  },
+  {
+    name: "black-high-contrast-reduced-transparency",
+    surface: "amoled",
+    highContrast: true,
+    reducedTransparency: true,
+    interactive: false,
+    overlays: TARGETED_OVERLAYS,
+  },
+];
+
 const INTERACTIVE_STATES = [
   {
     name: 'Resting tone="accent" ghost button',
@@ -169,17 +214,6 @@ const INTERACTIVE_STATES = [
 ];
 
 const EXCLUSIONS = [
-  {
-    rule: "color-contrast",
-    selector: '[data-design-section="foundations"] [data-ink="--text-placeholder"]',
-    reason: "Foundations swatch that prints the --text-placeholder ink itself.",
-  },
-  {
-    rule: "color-contrast",
-    selector: "[data-placeholder]",
-    reason:
-      "An unselected Select shows its placeholder in --text-placeholder, the same ink as input ::placeholder, which axe never measures.",
-  },
   {
     rule: "label-content-name-mismatch",
     selector: '[data-timeline-key] > button[aria-expanded][aria-label*=" to "]',
@@ -437,7 +471,6 @@ window.__a11y = (() => {
             const text = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
             if (!text || op < 1) continue;
             if (el.closest(":disabled, [aria-disabled='true'], [aria-hidden='true']")) continue;
-            if (check.kind === "state-text" && el.closest("[data-placeholder]")) continue;
             if (check.kind === "filled-text") {
               const own = parse(cs.backgroundColor);
               if (!own || own[3] === 0) continue;
@@ -469,7 +502,8 @@ window.__a11y = (() => {
 })();
 `;
 
-async function openGallery(browser, origin, viewport) {
+async function openGallery(browser, origin, viewport, options = {}) {
+  const { surface = "slate", highContrast = false, reducedTransparency = false } = options;
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     isMobile: viewport.mobile,
@@ -482,11 +516,150 @@ async function openGallery(browser, origin, viewport) {
     );
   }
   const page = await context.newPage();
-  await page.goto(`${origin}/?design`);
+  if (highContrast || reducedTransparency) {
+    const features = [{ name: "prefers-reduced-motion", value: "reduce" }];
+    if (highContrast) features.push({ name: "prefers-contrast", value: "more" });
+    if (reducedTransparency) {
+      features.push({ name: "prefers-reduced-transparency", value: "reduce" });
+    }
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setEmulatedMedia", { features });
+  }
+  const suffix = surface === "amoled" ? "&surface=amoled" : "";
+  await page.goto(`${origin}/?design${suffix}`);
   await page.waitForSelector("[data-design-section]", { state: "attached" });
+  const env = await page.evaluate(() => ({
+    surface: document.documentElement.dataset.surface ?? "slate",
+    highContrast: window.matchMedia("(prefers-contrast: more)").matches,
+    reducedTransparency: window.matchMedia("(prefers-reduced-transparency: reduce)").matches,
+  }));
+  if (env.surface !== surface) {
+    throw new Error(`check-a11y: expected surface "${surface}", got "${env.surface}"`);
+  }
+  if (env.highContrast !== highContrast) {
+    throw new Error(
+      `check-a11y: expected prefers-contrast=${highContrast}, got ${env.highContrast}`,
+    );
+  }
+  if (env.reducedTransparency !== reducedTransparency) {
+    throw new Error(
+      `check-a11y: expected prefers-reduced-transparency=${reducedTransparency}, got ${env.reducedTransparency}`,
+    );
+  }
   await page.evaluate(AXE_SOURCE);
   await page.evaluate(PAGE_HELPERS);
   return page;
+}
+
+async function runPreferenceSweep(browser, origin, viewport, sweep) {
+  const runs = [];
+  const violations = [];
+  const inkFailures = [];
+  const coverage = [];
+  const label = `${viewport.name}:${sweep.name}`;
+  const page = await openGallery(browser, origin, viewport, sweep);
+  const call = (method, ...args) =>
+    page.evaluate(([name, params]) => window.__a11y[name](...params), [method, args]);
+  const resize = (height) => page.setViewportSize({ width: viewport.width, height });
+
+  const runAxe = async (state, scope, context) => {
+    const { violations: found, ...counts } = await call("axe", context, EXCLUSIONS, FAIL_IMPACTS);
+    for (const v of found)
+      for (const node of v.nodes)
+        violations.push({
+          viewport: label,
+          state,
+          scope,
+          rule: v.id,
+          impact: v.impact,
+          ...node,
+        });
+    return counts;
+  };
+
+  const runInks = async (state, scope, checks = INK_CHECKS) => {
+    const { failures, checked } = await call("inks", checks, scope);
+    for (const failure of failures) inkFailures.push({ viewport: label, state, ...failure });
+    return checked;
+  };
+
+  const runSurface = async (state, section, selector) => {
+    const counts = await runAxe(state, section, { include: [[selector]] });
+    const inks = await runInks(state, selector);
+    coverage.push({ viewport: label, state, section, ...counts, inks, overlay: true });
+    runs.push({ viewport: label, state });
+  };
+
+  try {
+    await call("ready");
+    let height = viewport.height;
+    for (let i = 0; i < 4; i++) {
+      const next = Math.max(viewport.height, await call("stageHeight"));
+      if (next === height) break;
+      height = next;
+      await resize(height);
+      await call("ready");
+    }
+    await runAxe("normal", "page", { exclude: [["[data-design-section]"]] });
+    for (const section of SECTIONS) {
+      const counts = await runAxe("normal", section, {
+        include: [[`[data-design-section="${section}"]`]],
+      });
+      coverage.push({ viewport: label, state: "normal", section, ...counts });
+    }
+    coverage.push({
+      viewport: label,
+      state: "normal",
+      section: "inks",
+      contrastChecked: await runInks("normal", "body"),
+    });
+    runs.push({ viewport: label, state: "normal", height });
+
+    if (sweep.interactive) {
+      for (const item of INTERACTIVE_STATES) {
+        const point = await call("point", item.target);
+        let counts = { contrastChecked: 0, contrastIncomplete: 0 };
+        let inks = 0;
+        if (point) {
+          if (item.mode === "hover" || item.mode === "active") {
+            await page.mouse.move(point.x, point.y);
+          }
+          if (item.mode === "active") {
+            await page.mouse.down();
+          }
+          await call("settle");
+          counts = await runAxe(item.name, item.mode, { include: [[item.target]] });
+          inks = await runInks(item.name, item.target, STATE_INK_CHECKS);
+          if (item.mode === "active") {
+            await page.mouse.move(0, 0);
+            await page.mouse.up();
+          } else if (item.mode === "hover") {
+            await page.mouse.move(0, 0);
+          }
+        }
+        coverage.push({
+          viewport: label,
+          state: item.name,
+          section: `state:${item.mode}`,
+          ...counts,
+          inks,
+          stateCheck: true,
+        });
+        runs.push({ viewport: label, state: item.name });
+      }
+    }
+
+    await resize(viewport.height);
+    for (const overlay of sweep.overlays) {
+      await call("click", overlay.trigger);
+      await call("waitFor", overlay.surface);
+      await runSurface(overlay.trigger, "overlay", overlay.surface);
+      await call("dismiss", overlay.surface);
+    }
+    return { runs, violations, inkFailures, coverage };
+  } finally {
+    await page.context().close();
+  }
 }
 
 async function runViewport(browser, origin, viewport) {
@@ -675,9 +848,16 @@ async function main() {
   try {
     gallery = await serveGallery(args.built);
     const { origin } = gallery;
-    const results = await Promise.all(
-      viewports.map((viewport) => runViewport(browser, origin, viewport)),
-    );
+    const desktopViewport = viewports.find((viewport) => viewport.name === "desktop");
+    const tasks = [
+      ...viewports.map((viewport) => runViewport(browser, origin, viewport)),
+      ...(desktopViewport
+        ? PREFERENCE_SWEEPS.map((sweep) =>
+            runPreferenceSweep(browser, origin, desktopViewport, sweep),
+          )
+        : []),
+    ];
+    const results = await Promise.all(tasks);
     for (const key of Object.keys(report)) report[key] = results.flatMap((result) => result[key]);
   } finally {
     await browser.close();
