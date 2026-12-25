@@ -129,7 +129,8 @@
   cursor: default;
 }
 
-.card:not(.cardDisabled):focus-within {
+.card:not(.cardDisabled):focus-within,
+.card:not(.cardDisabled, [data-dictation], .cardDropActive):has(.inputField:focus-visible) {
   border-color: var(--glass-border-focus);
 }
 
@@ -140,18 +141,6 @@
 .card:not(.cardDisabled):has(.inputField:focus-visible) {
   outline: var(--focus-region-outline);
   outline-offset: -2px;
-}
-
-.card:not(.cardDisabled, [data-dictation], .cardDropActive):has(.inputField:focus-visible) {
-  border-color: var(--ring);
-}
-
-.card:not(.cardDisabled, [data-dictation], .cardDropActive):has(.inputField:focus-visible)::before {
-  box-shadow: inset 0 0 0 1px var(--ring);
-}
-
-.card:not(.cardDisabled, [data-dictation], .cardDropActive):has(.inputField:focus-visible)::after {
-  opacity: 0;
 }
 
 .card[data-dictation],
