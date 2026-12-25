@@ -309,25 +309,19 @@ function findLucideStrokeWidthOffenders(
   return { offenders, checked };
 }
 
-interface HostIdCheckContext {
-  previewHostAttrLocals: ReadonlySet<string>;
-  bindings: ReadonlyMap<string, AstNode | null>;
-}
-
-function unwrapExpression(node: AstNode): AstNode {
+function unwrapParens(node: AstNode): AstNode {
   let current = node;
-  while (
-    (current.type === "ParenthesizedExpression" || current.type === "ChainExpression") &&
-    isNode(current.expression)
-  ) {
+  while (current.type === "ParenthesizedExpression" && isNode(current.expression)) {
     current = current.expression;
   }
   return current;
 }
 
-function terminalIdentifierName(node: AstNode): string | null {
-  const expr = unwrapExpression(node);
-  if (expr.type === "Identifier" && typeof expr.name === "string") return expr.name;
+function isSimpleRemoteTest(node: AstNode): boolean {
+  const expr = unwrapParens(node);
+  if (expr.type === "Identifier" && typeof expr.name === "string") {
+    return /remote/i.test(expr.name);
+  }
   if (
     expr.type === "MemberExpression" &&
     !expr.computed &&
@@ -335,127 +329,66 @@ function terminalIdentifierName(node: AstNode): string | null {
     expr.property.type === "Identifier" &&
     typeof expr.property.name === "string"
   ) {
-    return expr.property.name;
+    return /remote/i.test(expr.property.name);
   }
-  return null;
+  return false;
 }
 
-const isLocalName = (name: string) => /^(?:is)?(?:local|primary)$/i.test(name);
-const isRemoteName = (name: string) => /remote/i.test(name);
-
-function isPositiveLocalTest(node: AstNode): boolean {
-  const expr = unwrapExpression(node);
-  if (expr.type === "UnaryExpression" && expr.operator === "!" && isNode(expr.argument)) {
-    const name = terminalIdentifierName(expr.argument);
-    return name !== null && isRemoteName(name);
-  }
-  if (expr.type === "LogicalExpression" && expr.operator === "||") {
-    return (
-      (isNode(expr.left) && isPositiveLocalTest(expr.left)) ||
-      (isNode(expr.right) && isPositiveLocalTest(expr.right))
-    );
-  }
-  const name = terminalIdentifierName(expr);
-  return name !== null && isLocalName(name);
-}
-
-function isRemoteTest(node: AstNode): boolean {
-  const expr = unwrapExpression(node);
-  if (expr.type === "UnaryExpression" && expr.operator === "!" && isNode(expr.argument)) {
-    const name = terminalIdentifierName(expr.argument);
-    return name !== null && isLocalName(name);
-  }
-  if (expr.type === "LogicalExpression" && expr.operator === "&&") {
-    return (
-      (isNode(expr.left) && isRemoteTest(expr.left)) ||
-      (isNode(expr.right) && isRemoteTest(expr.right))
-    );
-  }
-  const name = terminalIdentifierName(expr);
-  return name !== null && isRemoteName(name);
-}
-
-function isPreviewHostAttrCall(node: AstNode, previewHostAttrLocals: ReadonlySet<string>): boolean {
-  const current = unwrapExpression(node);
+function isSimpleNegatedRemoteTest(node: AstNode): boolean {
+  const expr = unwrapParens(node);
   return (
-    current.type === "CallExpression" &&
-    isNode(current.callee) &&
-    current.callee.type === "Identifier" &&
-    typeof current.callee.name === "string" &&
-    previewHostAttrLocals.has(current.callee.name)
+    expr.type === "UnaryExpression" &&
+    expr.operator === "!" &&
+    isNode(expr.argument) &&
+    isSimpleRemoteTest(expr.argument)
   );
 }
 
-function withBlockBindings(
-  statements: readonly unknown[],
-  ctx: HostIdCheckContext,
-): HostIdCheckContext {
-  let nextBindings: Map<string, AstNode | null> | null = null;
-  const setLocal = (name: string, target: AstNode) => {
-    nextBindings ??= new Map(ctx.bindings);
-    nextBindings.set(name, target);
-  };
-  for (const stmt of statements) {
-    if (!isNode(stmt)) continue;
-    if (stmt.type === "VariableDeclaration" && Array.isArray(stmt.declarations)) {
-      for (const decl of stmt.declarations) {
-        if (
-          isNode(decl) &&
-          decl.type === "VariableDeclarator" &&
-          isNode(decl.id) &&
-          decl.id.type === "Identifier" &&
-          typeof decl.id.name === "string" &&
-          isNode(decl.init)
-        ) {
-          setLocal(decl.id.name, decl.init);
-        }
-      }
-    } else if (
-      stmt.type === "FunctionDeclaration" &&
-      isNode(stmt.id) &&
-      stmt.id.type === "Identifier" &&
-      typeof stmt.id.name === "string"
-    ) {
-      setLocal(stmt.id.name, stmt);
-    }
-  }
-  return nextBindings ? { ...ctx, bindings: nextBindings } : ctx;
+function isDirectPreviewHostAttrCall(
+  node: AstNode,
+  previewHostAttrLocals: ReadonlySet<string>,
+): boolean {
+  const expr = unwrapParens(node);
+  return (
+    expr.type === "CallExpression" &&
+    isNode(expr.callee) &&
+    expr.callee.type === "Identifier" &&
+    typeof expr.callee.name === "string" &&
+    previewHostAttrLocals.has(expr.callee.name)
+  );
 }
 
-function containsPreviewHostAttr(
+function nodeReferencesPreview(
   node: AstNode,
-  ctx: HostIdCheckContext,
-  seen = new Set<string>(),
+  previewHostAttrLocals: ReadonlySet<string>,
+  taintedNames: ReadonlySet<string>,
 ): boolean {
-  if (isPreviewHostAttrCall(node, ctx.previewHostAttrLocals)) return true;
+  if (previewHostAttrLocals.size === 0) return false;
+  if (isDirectPreviewHostAttrCall(node, previewHostAttrLocals)) return true;
   if (node.type === "Identifier" && typeof node.name === "string") {
-    if (seen.has(node.name)) return false;
-    const target = ctx.bindings.get(node.name);
-    if (!target) return false;
-    const nextSeen = new Set(seen);
-    nextSeen.add(node.name);
-    return containsPreviewHostAttr(target, ctx, nextSeen);
-  }
-  if (node.type === "BlockStatement") {
-    const statements = Array.isArray(node.body) ? node.body : [];
-    const blockCtx = withBlockBindings(statements, ctx);
-    return statements.some((stmt) => isNode(stmt) && containsPreviewHostAttr(stmt, blockCtx, seen));
+    return taintedNames.has(node.name);
   }
   if (node.type === "MemberExpression") {
     return (
-      (isNode(node.object) && containsPreviewHostAttr(node.object, ctx, seen)) ||
+      (isNode(node.object) &&
+        nodeReferencesPreview(node.object, previewHostAttrLocals, taintedNames)) ||
       (node.computed === true &&
         isNode(node.property) &&
-        containsPreviewHostAttr(node.property, ctx, seen))
+        nodeReferencesPreview(node.property, previewHostAttrLocals, taintedNames))
     );
   }
   if (node.type === "VariableDeclarator") {
-    return isNode(node.init) && containsPreviewHostAttr(node.init, ctx, seen);
+    return (
+      isNode(node.init) && nodeReferencesPreview(node.init, previewHostAttrLocals, taintedNames)
+    );
   }
   if (node.type === "Property" || node.type === "ObjectProperty") {
     return (
-      (isNode(node.value) && containsPreviewHostAttr(node.value, ctx, seen)) ||
-      (node.computed === true && isNode(node.key) && containsPreviewHostAttr(node.key, ctx, seen))
+      (isNode(node.value) &&
+        nodeReferencesPreview(node.value, previewHostAttrLocals, taintedNames)) ||
+      (node.computed === true &&
+        isNode(node.key) &&
+        nodeReferencesPreview(node.key, previewHostAttrLocals, taintedNames))
     );
   }
   if (
@@ -463,87 +396,83 @@ function containsPreviewHostAttr(
     node.type === "FunctionExpression" ||
     node.type === "FunctionDeclaration"
   ) {
-    return isNode(node.body) && containsPreviewHostAttr(node.body, ctx, seen);
+    return (
+      isNode(node.body) && nodeReferencesPreview(node.body, previewHostAttrLocals, taintedNames)
+    );
   }
-  return childNodes(node).some((child) => containsPreviewHostAttr(child, ctx, seen));
+  return childNodes(node).some((child) =>
+    nodeReferencesPreview(child, previewHostAttrLocals, taintedNames),
+  );
 }
 
-function isPurePreviewHostAttr(
-  node: AstNode,
-  ctx: HostIdCheckContext,
-  seen = new Set<string>(),
-): boolean {
-  const expr = unwrapExpression(node);
-  if (isPreviewHostAttrCall(expr, ctx.previewHostAttrLocals)) return true;
-  if (expr.type === "Identifier" && typeof expr.name === "string") {
-    if (seen.has(expr.name)) return false;
-    const target = ctx.bindings.get(expr.name);
-    if (!target) return false;
-    const nextSeen = new Set(seen);
-    nextSeen.add(expr.name);
-    return isPurePreviewHostAttr(target, ctx, nextSeen);
-  }
-  if (expr.type === "CallExpression" && isNode(expr.callee) && expr.callee.type === "Identifier") {
-    if (expr.callee.name === "createMemo") {
-      const args = Array.isArray(expr.arguments) ? expr.arguments : [];
-      return isNode(args[0]) && isPurePreviewHostAttr(args[0], ctx, seen);
+function collectTaintedPreviewNames(
+  program: AstNode,
+  previewHostAttrLocals: ReadonlySet<string>,
+): Set<string> {
+  const tainted = new Set<string>();
+  if (previewHostAttrLocals.size === 0) return tainted;
+  const defs: Array<{ name: string; source: AstNode }> = [];
+  walk(program, (node) => {
+    if (
+      node.type === "VariableDeclarator" &&
+      isNode(node.id) &&
+      node.id.type === "Identifier" &&
+      typeof node.id.name === "string" &&
+      isNode(node.init)
+    ) {
+      defs.push({ name: node.id.name, source: node.init });
+    } else if (
+      node.type === "AssignmentExpression" &&
+      isNode(node.left) &&
+      node.left.type === "Identifier" &&
+      typeof node.left.name === "string" &&
+      isNode(node.right)
+    ) {
+      defs.push({ name: node.left.name, source: node.right });
+    } else if (
+      node.type === "FunctionDeclaration" &&
+      isNode(node.id) &&
+      node.id.type === "Identifier" &&
+      typeof node.id.name === "string" &&
+      isNode(node.body)
+    ) {
+      defs.push({ name: node.id.name, source: node.body });
     }
-    if (typeof expr.callee.name === "string" && !seen.has(expr.callee.name)) {
-      const target = ctx.bindings.get(expr.callee.name);
-      if (target) {
-        const nextSeen = new Set(seen);
-        nextSeen.add(expr.callee.name);
-        return isPurePreviewHostAttr(target, ctx, nextSeen);
+  });
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const def of defs) {
+      if (tainted.has(def.name)) continue;
+      if (nodeReferencesPreview(def.source, previewHostAttrLocals, tainted)) {
+        tainted.add(def.name);
+        changed = true;
       }
     }
   }
-  if (
-    expr.type === "ArrowFunctionExpression" ||
-    expr.type === "FunctionExpression" ||
-    expr.type === "FunctionDeclaration"
-  ) {
-    if (!isNode(expr.body)) return false;
-    if (expr.body.type !== "BlockStatement") {
-      return isPurePreviewHostAttr(expr.body, ctx, seen);
-    }
-    const statements = Array.isArray(expr.body.body) ? expr.body.body : [];
-    const blockCtx = withBlockBindings(statements, ctx);
-    const returns: AstNode[] = [];
-    walk(expr.body, (child) => {
-      if (child.type === "ReturnStatement") returns.push(child);
-    });
-    return (
-      returns.length > 0 &&
-      returns.every(
-        (ret) => isNode(ret.argument) && isPurePreviewHostAttr(ret.argument, blockCtx, seen),
-      )
-    );
-  }
-  return false;
+  return tainted;
 }
 
-function hasEmptyStringFallback(node: AstNode, ctx: HostIdCheckContext): boolean {
+function hasEmptyStringFallback(node: AstNode): boolean {
   if (node.type === "Literal") return node.value === "";
   if (node.type === "ParenthesizedExpression" && isNode(node.expression)) {
-    return hasEmptyStringFallback(node.expression, ctx);
+    return hasEmptyStringFallback(node.expression);
   }
   if (node.type === "LogicalExpression" && (node.operator === "??" || node.operator === "||")) {
-    return isNode(node.right) && hasEmptyStringFallback(node.right, ctx);
+    return isNode(node.right) && hasEmptyStringFallback(node.right);
   }
   if (node.type === "ConditionalExpression") {
-    const localConsequent = isNode(node.test) && isPositiveLocalTest(node.test);
-    const remoteConsequent = isNode(node.test) && isRemoteTest(node.test);
-    if (localConsequent && !remoteConsequent) {
-      return isNode(node.consequent) && hasEmptyStringFallback(node.consequent, ctx);
+    if (isNode(node.test) && isSimpleRemoteTest(node.test)) {
+      return isNode(node.alternate) && hasEmptyStringFallback(node.alternate);
     }
-    if (remoteConsequent && !localConsequent) {
-      return isNode(node.alternate) && hasEmptyStringFallback(node.alternate, ctx);
+    if (isNode(node.test) && isSimpleNegatedRemoteTest(node.test)) {
+      return isNode(node.consequent) && hasEmptyStringFallback(node.consequent);
     }
     return (
       isNode(node.consequent) &&
       isNode(node.alternate) &&
-      hasEmptyStringFallback(node.consequent, ctx) &&
-      hasEmptyStringFallback(node.alternate, ctx)
+      hasEmptyStringFallback(node.consequent) &&
+      hasEmptyStringFallback(node.alternate)
     );
   }
   if (
@@ -554,7 +483,7 @@ function hasEmptyStringFallback(node: AstNode, ctx: HostIdCheckContext): boolean
   ) {
     const args = Array.isArray(node.arguments) ? node.arguments : [];
     const first = args[0];
-    return isNode(first) && hasEmptyStringFallback(first, ctx);
+    return isNode(first) && hasEmptyStringFallback(first);
   }
   if (
     node.type === "ArrowFunctionExpression" ||
@@ -563,17 +492,14 @@ function hasEmptyStringFallback(node: AstNode, ctx: HostIdCheckContext): boolean
   ) {
     if (!isNode(node.body)) return false;
     if (node.body.type !== "BlockStatement") {
-      return hasEmptyStringFallback(node.body, ctx);
+      return hasEmptyStringFallback(node.body);
     }
     const statements = Array.isArray(node.body.body) ? node.body.body : [];
-    const blockCtx = withBlockBindings(statements, ctx);
     const lastReturn = [...statements]
       .reverse()
       .find((stmt): stmt is AstNode => isNode(stmt) && stmt.type === "ReturnStatement");
     return Boolean(
-      lastReturn &&
-      isNode(lastReturn.argument) &&
-      hasEmptyStringFallback(lastReturn.argument, blockCtx),
+      lastReturn && isNode(lastReturn.argument) && hasEmptyStringFallback(lastReturn.argument),
     );
   }
   return false;
@@ -599,6 +525,7 @@ function findHostIdOffenders(
     }
   }
 
+  const taintedPreviewNames = collectTaintedPreviewNames(program, previewHostAttrLocals);
   const bindings = new Map<string, AstNode | null>();
   const registerBinding = (name: string, target: AstNode) => {
     bindings.set(name, bindings.has(name) ? null : target);
@@ -621,7 +548,6 @@ function findHostIdOffenders(
       registerBinding(node.id.name, node);
     }
   });
-  const ctx: HostIdCheckContext = { previewHostAttrLocals, bindings };
 
   const hostAttrs: AstNode[] = [];
   walk(program, (node) => {
@@ -646,17 +572,25 @@ function findHostIdOffenders(
     if (val.type === "Literal" && val.value === "") continue;
     if (val.type === "JSXExpressionContainer" && isNode(val.expression)) {
       const expr = val.expression;
-      if (isPurePreviewHostAttr(expr, ctx)) continue;
-      if (!containsPreviewHostAttr(expr, ctx)) {
-        if (hasEmptyStringFallback(expr, ctx)) continue;
+      if (isDirectPreviewHostAttrCall(expr, previewHostAttrLocals)) continue;
+      if (!nodeReferencesPreview(expr, previewHostAttrLocals, taintedPreviewNames)) {
+        if (hasEmptyStringFallback(expr)) continue;
         if (
           expr.type === "CallExpression" &&
           isNode(expr.callee) &&
           expr.callee.type === "Identifier" &&
-          typeof expr.callee.name === "string"
+          typeof expr.callee.name === "string" &&
+          Array.isArray(expr.arguments) &&
+          expr.arguments.length === 0
         ) {
           const target = bindings.get(expr.callee.name);
-          if (target && hasEmptyStringFallback(target, ctx)) continue;
+          if (
+            target &&
+            !nodeReferencesPreview(target, previewHostAttrLocals, taintedPreviewNames) &&
+            hasEmptyStringFallback(target)
+          ) {
+            continue;
+          }
         }
       }
     }
@@ -912,15 +846,29 @@ describe("design system TSX contracts", () => {
         "synthetic/Surfaces.tsx",
         `
           import { previewHostAttr, previewHostAttr as hostAttr } from "../../lib/media/filePreview";
+          export function Sibling(props: { hostId?: string }) {
+            const host = props.hostId;
+            return <div data-host-id={host ?? ""} />;
+          }
           export function Sample(props: {
             hostId?: string;
             target?: { local: boolean; hostId?: string };
             ready?: boolean;
           }) {
+            const host = previewHostAttr(props.target);
             const wrappedPreview = createMemo(() => previewHostAttr(props.target));
-            const coalescedInMemo = createMemo(() => {
-              const host = previewHostAttr(props.target);
-              return host ?? "";
+            const mutatedPreview = createMemo(() => {
+              let value = previewHostAttr(props.target);
+              value ??= "";
+              return value;
+            });
+            const shadowedPreview = createMemo(() => {
+              const value = previewHostAttr(props.target);
+              if (props.ready) {
+                const value = previewHostAttr(props.target) ?? "";
+                return value;
+              }
+              return value;
             });
             return (
               <>
@@ -928,15 +876,16 @@ describe("design system TSX contracts", () => {
                 <div data-host-id={props.hostId ?? ""} />
                 <div data-host-id={previewHostAttr(props.target)} />
                 <div data-host-id={hostAttr(props.target)} />
-                <div data-host-id={wrappedPreview()} />
-                <div data-host-id={props.target?.local ? "" : props.target?.hostId} />
                 <div data-host-id />
                 <div data-host-id="srv_gpu" />
                 <div data-host-id={props.hostId} />
                 <div data-host-id={someHelper("")} />
                 <div data-host-id={previewHostAttr(props.target) ?? ""} />
-                <div data-host-id={wrappedPreview() ?? ""} />
-                <div data-host-id={coalescedInMemo()} />
+                <div data-host-id={host ?? ""} />
+                <div data-host-id={wrappedPreview} />
+                <div data-host-id={wrappedPreview()} />
+                <div data-host-id={mutatedPreview()} />
+                <div data-host-id={shadowedPreview()} />
                 <div data-host-id={props.target?.local ? "" : (previewHostAttr(props.target) ?? "")} />
                 <div data-host-id={props.target?.local ? undefined : (props.target?.hostId ?? "")} />
                 <div data-host-id={props.ready && props.target?.local ? "" : (props.target?.hostId ?? undefined)} />
@@ -947,17 +896,21 @@ describe("design system TSX contracts", () => {
         `,
       ).offenders,
     ).toEqual([
-      "synthetic/Surfaces.tsx:21 data-host-id has no value",
-      'synthetic/Surfaces.tsx:22 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:23 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:24 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:25 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:26 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:27 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:28 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:29 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:30 data-host-id lacks explicit "" fallback for local host',
-      'synthetic/Surfaces.tsx:31 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:5 data-host-id lacks explicit "" fallback for local host',
+      "synthetic/Surfaces.tsx:33 data-host-id has no value",
+      'synthetic/Surfaces.tsx:34 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:35 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:36 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:37 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:38 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:39 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:40 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:41 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:42 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:43 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:44 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:45 data-host-id lacks explicit "" fallback for local host',
+      'synthetic/Surfaces.tsx:46 data-host-id lacks explicit "" fallback for local host',
     ]);
 
     expect(
