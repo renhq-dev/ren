@@ -43,17 +43,57 @@
   background: var(--bg-surface);
 }
 
-.copyRowHover {
-  --copy-reveal-right: 8px;
+.copyRowQuiet {
+  --copy-ink: var(--text-placeholder);
 }
 
-@media (any-hover: hover) and (min-width: 768px) {
-  .copyRowHover:hover .copySample,
-  .copyRowHover:focus-within .copySample,
-  .copyRowHover:has([data-copied="true"]) .copySample {
-    -webkit-mask-image: linear-gradient(to left, transparent 26px, #000 54px);
-    mask-image: linear-gradient(to left, transparent 26px, #000 54px);
+.copyRowQuiet:focus-within {
+  --copy-ink: var(--text-muted-raised);
+}
+
+@media (prefers-contrast: more) {
+  .copyRowQuiet {
+    --copy-ink: var(--text-muted-raised);
   }
+}
+
+@media (any-hover: none) {
+  .copyRowQuiet:focus-within .copyRailBtn:not(:active) {
+    transition-duration:
+      var(--dur-press), var(--dur-press), var(--dur-press), 0ms, var(--dur-press);
+  }
+}
+
+@media (any-hover: hover) {
+  .copyRowQuiet:hover {
+    --copy-ink: var(--text-muted-raised);
+  }
+
+  .copyRowQuiet:is(:hover, :focus-within) .copyRailBtn:not(:hover, :active) {
+    transition-duration:
+      var(--dur-press), var(--dur-press), var(--dur-press), 0ms, var(--dur-press);
+  }
+}
+
+.copyMetaVal {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.copyStatus {
+  flex-shrink: 0;
+  border-radius: var(--radius-2xs);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .copySample {

@@ -26,6 +26,7 @@ import { CopyIcon } from "../ui/CopyIcon";
 import { Disclosure } from "../ui/Disclosure";
 import { InlineAction, InlineExternalLink } from "../ui/InlineLink";
 import { Markdown } from "../ui/Markdown";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { Pill } from "../ui/Pill";
 import { SearchField } from "../ui/SearchField";
 import { Select } from "../ui/Select";
@@ -635,20 +636,30 @@ export function ButtonsSection() {
       <Specimen
         title="CopyButton"
         source="CopyButton.tsx CopyIcon.tsx"
-        note="Always-visible copy buttons use ghost hover (--bg-hover) and switch to a success check for 1.5s. Hover-reveal overlays sit on the right rail without shifting text and stay visible on touch."
+        note="CopyButton stays permanently in-flow in a reserved right-rail slot—never hover-replacing status or masking text—with quiet resting ink on metadata rows that brightens on hover or focus, ghost hover fill, and a --success check for 1.5s."
       >
         <div class={styles.copyList}>
           <div class={styles.copyRow}>
-            <span class={styles.copySample}>{copyCommand()}</span>
+            <span class={styles.copySample} data-selectable="true" translate="no">
+              {copyCommand()}
+            </span>
             <CopyButton text={copyCommand()} label="Copy command" />
           </div>
-          <div class={`${styles.copyRow} ${styles.copyRowHover}`}>
-            <span class={styles.copySample}>{copyBranch()}</span>
+          <div class={`${styles.copyRow} ${styles.copyRowQuiet}`}>
+            <MiddleTruncate
+              text={copyBranch()}
+              class={styles.copyMetaVal}
+              data-selectable="true"
+              tooltip
+            />
+            <span class={styles.copyStatus} tabIndex={0} data-tooltip="3 commits behind main">
+              3 behind
+            </span>
             <CopyButton
               text={copyBranch()}
               label="Copy branch"
               copiedLabel="Copied branch"
-              reveal="hover"
+              class={styles.copyRailBtn}
             />
           </div>
         </div>

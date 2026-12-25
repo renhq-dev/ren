@@ -353,15 +353,6 @@ export function RightSidebar(props: RightSidebarProps) {
     updateBlocked() ? "Uncommitted changes block auto-update" : undefined,
   );
   const behindTone = createMemo(() => (updateBlocked() ? "warn" : undefined));
-  const branchCopyDetail = createMemo(() => {
-    if (copy.isCopied("branch") || behindCount() <= 0) return undefined;
-    return updateBlocked()
-      ? "Uncommitted changes block auto-update"
-      : behindTooltip(behindCount(), baseRef());
-  });
-  const branchCopyTone = createMemo(() =>
-    !copy.isCopied("branch") && behindCount() > 0 && updateBlocked() ? "warn" : undefined,
-  );
   const hasSubagents = createMemo(
     () =>
       Boolean(subagentTree()?.hasTree) || subagents().length > 0 || harnessSubagents().length > 0,
@@ -423,7 +414,6 @@ export function RightSidebar(props: RightSidebarProps) {
         text={target()}
         label="Copy path"
         copiedLabel="Copied path"
-        reveal="hover"
         feedback={copy}
         copyKey={copyKey}
         class={styles.copyBtn}
@@ -497,6 +487,7 @@ export function RightSidebar(props: RightSidebarProps) {
                       >
                         <span
                           class={styles.metaVal}
+                          data-selectable="true"
                           data-tooltip={rows().project.tooltip || repo().tooltip}
                           data-tooltip-overflow={rows().project.tooltip ? undefined : "true"}
                         >
@@ -559,13 +550,6 @@ export function RightSidebar(props: RightSidebarProps) {
                     >
                       {location().label}
                     </span>
-                    <Show when={location().tag}>
-                      {(text) => (
-                        <span class={styles.kindTag} aria-hidden="true">
-                          {text()}
-                        </span>
-                      )}
-                    </Show>
                   </MetaRow>
                 )}
               </Show>
@@ -639,20 +623,17 @@ export function RightSidebar(props: RightSidebarProps) {
                     text={br()}
                     label="Copy branch"
                     copiedLabel="Copied branch"
-                    reveal="hover"
                     feedback={copy}
                     copyKey="branch"
                     class={styles.copyBtn}
-                    data-tooltip-detail={branchCopyDetail()}
-                    data-tooltip-tone={branchCopyTone()}
-                    aria-description={branchCopyDetail()}
                   />
                 }
               >
                 <TailVal value={br()} />
                 <Show when={behindCount() > 0}>
                   <span
-                    class={styles.behind}
+                    class={`${styles.behind} ${updateBlocked() ? styles.behindWarn : ""}`}
+                    tabIndex={0}
                     data-tooltip={behindTooltip(behindCount(), baseRef())}
                     data-tooltip-detail={behindDetail()}
                     data-tooltip-tone={behindTone()}

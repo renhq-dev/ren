@@ -275,7 +275,12 @@ describe("location lists, pills, and Details rows", () => {
       });
     expect(
       row("worktree", "/Users/h/.ren-daemon/worktrees/x/p", { pathLabel: "p" }).location,
-    ).toMatchObject({ kind: "worktree", tag: "Worktree" });
+    ).toEqual({
+      kind: "worktree",
+      label: "p",
+      path: "/Users/h/.ren-daemon/worktrees/x/p",
+      tooltip: "~/.ren-daemon/worktrees/x/p",
+    });
     expect(row("main", "/Users/h/code/project/").location).toMatchObject({
       kind: "main",
       label: "Main checkout",

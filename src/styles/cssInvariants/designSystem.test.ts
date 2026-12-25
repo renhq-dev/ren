@@ -705,16 +705,6 @@ const HOVER_LAYOUT_SHIFT_RE =
 
 const RIGHT_RAIL_OVERLAY_TARGETS = [
   {
-    file: "src/components/rightSidebar/RightSidebar.module.css",
-    selector: ".metaRow > .copyBtn",
-    context: "@media (any-hover: hover) and (min-width: 768px)",
-  },
-  {
-    file: "src/components/rightSidebar/RightSidebar.module.css",
-    selector: ".pathActions",
-    context: "@media (any-hover: hover) and (min-width: 768px)",
-  },
-  {
     file: "src/components/composer/NewThreadLocationBar.module.css",
     selector: ".rowWrap .rowActionQuiet",
     context: "@media (any-hover: hover) and (min-width: 768px)",
@@ -812,6 +802,45 @@ function findInFlowHoverHiddenOffenders(rules: readonly Rule[]): string[] {
       offenders.push(
         `${label(bad)} non-absolute hover-hidden action (${bad.decls.get("position")})`,
       );
+    }
+  }
+  return offenders;
+}
+
+function findCopyRailRegressionOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (r.file === "src/components/ui/CopyButton.module.css") {
+      if (r.decls.get("color") === "transparent") {
+        offenders.push(`${label(r)} color: transparent`);
+      }
+      if (r.decls.get("position") === "absolute") {
+        offenders.push(`${label(r)} position: absolute`);
+      }
+      continue;
+    }
+    if (r.file === "src/components/rightSidebar/RightSidebar.module.css") {
+      const classes = parseSelectors(r.selector).flatMap((sel) => subjectClasses(sel));
+      if (r.selector.includes(".metaRow")) {
+        for (const prop of ["mask-image", "-webkit-mask-image"]) {
+          if (r.decls.has(prop)) {
+            offenders.push(`${label(r)} ${prop}: ${r.decls.get(prop)}`);
+          }
+        }
+      }
+      if (classes.includes(".behind") && r.decls.get("opacity") === "0") {
+        offenders.push(`${label(r)} opacity: 0`);
+      }
+      if (
+        classes.some((cls) => cls === ".copyBtn" || cls === ".pathActions" || cls === ".revealBtn")
+      ) {
+        if (r.decls.get("position") === "absolute") {
+          offenders.push(`${label(r)} position: absolute`);
+        }
+        if (r.decls.get("color") === "transparent") {
+          offenders.push(`${label(r)} color: transparent`);
+        }
+      }
     }
   }
   return offenders;
@@ -1504,23 +1533,50 @@ describe("design system CSS guardrails", () => {
             }
           `,
         ),
-        ...parseRules(
-          "src/components/rightSidebar/RightSidebar.module.css",
-          `
-            @media (any-hover: hover) and (min-width: 768px) {
-              .metaRow > .copyBtn { position: absolute; right: 3px; }
-              .copyBtn { color: transparent; pointer-events: none; }
-            }
-          `,
-        ),
       ]),
     ).toEqual([
-      "src/components/rightSidebar/RightSidebar.module.css .pathActions position=missing",
       "src/components/sidebar/ThreadList.module.css .folderWrap .rowAction position=relative",
       "synthetic/hoverHidden.module.css:3 .inFlowBtn missing pointer-events: none",
       "synthetic/hoverHidden.module.css:3 .inFlowBtn missing position: absolute overlay",
       "synthetic/hoverHidden.module.css:6 .noAbsBtn missing position: absolute overlay",
       "src/components/sidebar/ThreadList.module.css:5 .folderWrap .rowAction non-absolute hover-hidden action (relative)",
+    ]);
+
+    expect(
+      findCopyRailRegressionOffenders(RULES),
+      "Keep CopyButton and RightSidebar metadata rail actions permanently in-flow without transparent hover-reveal overlays, .metaRow mask-image clipping, or opacity: 0 hiding of .behind",
+    ).toEqual([]);
+    expect(
+      findCopyRailRegressionOffenders([
+        ...parseRules(
+          "src/components/ui/CopyButton.module.css",
+          `
+            @media (any-hover: hover) {
+              button.overlayBtn { position: absolute; color: transparent; }
+            }
+          `,
+        ),
+        ...parseRules(
+          "src/components/rightSidebar/RightSidebar.module.css",
+          `
+            @media (any-hover: hover) {
+              .metaRow:hover .behind { opacity: 0; }
+              .metaRow:hover .metaValWrap { -webkit-mask-image: linear-gradient(to left, transparent 22px, #000 50px); mask-image: linear-gradient(to left, transparent 22px, #000 50px); }
+              .metaRow > .copyBtn { position: absolute; }
+              .pathActions { position: absolute; color: transparent; }
+            }
+          `,
+        ),
+      ]),
+    ).toEqual([
+      "src/components/ui/CopyButton.module.css:3 button.overlayBtn color: transparent",
+      "src/components/ui/CopyButton.module.css:3 button.overlayBtn position: absolute",
+      "src/components/rightSidebar/RightSidebar.module.css:3 .metaRow:hover .behind opacity: 0",
+      "src/components/rightSidebar/RightSidebar.module.css:4 .metaRow:hover .metaValWrap mask-image: linear-gradient(to left, transparent 22px, #000 50px)",
+      "src/components/rightSidebar/RightSidebar.module.css:4 .metaRow:hover .metaValWrap -webkit-mask-image: linear-gradient(to left, transparent 22px, #000 50px)",
+      "src/components/rightSidebar/RightSidebar.module.css:5 .metaRow > .copyBtn position: absolute",
+      "src/components/rightSidebar/RightSidebar.module.css:6 .pathActions position: absolute",
+      "src/components/rightSidebar/RightSidebar.module.css:6 .pathActions color: transparent",
     ]);
   });
 

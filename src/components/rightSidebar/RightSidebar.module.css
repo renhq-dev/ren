@@ -31,6 +31,17 @@
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
+  --copy-ink: var(--text-placeholder);
+}
+
+.metaRow:focus-within {
+  --copy-ink: var(--text-muted-raised);
+}
+
+@media (prefers-contrast: more) {
+  .metaRow {
+    --copy-ink: var(--text-muted-raised);
+  }
 }
 
 .metaIcon {
@@ -68,10 +79,14 @@
 
 .behind {
   flex-shrink: 0;
+  border-radius: var(--radius-2xs);
   color: var(--text-muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  transition: opacity var(--dur-press) var(--ease-out);
+}
+
+.behindWarn {
+  color: var(--warn);
 }
 
 .hostState {
@@ -92,44 +107,6 @@
   flex-shrink: 0;
   margin-left: calc(var(--gap-inline) - var(--gap-row));
   margin-right: -7px;
-}
-
-.kindTag {
-  display: none;
-  flex-shrink: 0;
-  color: var(--text-muted);
-  white-space: nowrap;
-  pointer-events: none;
-  transition: opacity var(--dur-press) var(--ease-out);
-}
-
-@media (any-hover: hover) and (min-width: 768px) {
-  .kindTag {
-    display: block;
-  }
-
-  .metaRow:hover .kindTag,
-  .metaRow:focus-within .kindTag,
-  .metaRow:has([data-copied="true"]) .kindTag,
-  .metaRow:hover .behind,
-  .metaRow:focus-within .behind,
-  .metaRow:has([data-copied="true"]) .behind {
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  .metaRow:has(.copyBtn):hover .metaValWrap,
-  .metaRow:has(.copyBtn):focus-within .metaValWrap,
-  .metaRow:has([data-copied="true"]) .metaValWrap {
-    -webkit-mask-image: linear-gradient(to left, transparent 22px, #000 50px);
-    mask-image: linear-gradient(to left, transparent 22px, #000 50px);
-  }
-
-  .metaRow:has(.revealBtn):hover .metaValWrap,
-  .metaRow:has(.revealBtn):focus-within .metaValWrap {
-    -webkit-mask-image: linear-gradient(to left, transparent 52px, #000 78px);
-    mask-image: linear-gradient(to left, transparent 52px, #000 78px);
-  }
 }
 
 .repoLead {
@@ -188,67 +165,30 @@
   margin-right: -7px;
 }
 
-@media (any-hover: hover) and (min-width: 768px) {
-  .metaRow > .copyBtn {
-    position: absolute;
-    top: 0;
-    right: calc(var(--pad-row-x) - 7px);
-    bottom: 0;
-    z-index: 1;
-    margin: auto 0;
-  }
-
-  .pathActions {
-    position: absolute;
-    top: 0;
-    right: calc(var(--pad-row-x) - 7px);
-    bottom: 0;
-    z-index: 1;
-    margin: auto 0;
-    color: transparent;
-    pointer-events: none;
-  }
-
-  .pathActions > .copyBtn {
-    position: static;
-    margin-block: 0;
-  }
-
-  .pathActions .revealBtn {
-    color: inherit;
-    pointer-events: none;
-  }
-
-  .metaRow:hover .pathActions,
-  .metaRow:focus-within .pathActions {
-    color: var(--text-muted);
-  }
-
-  .metaRow:hover .revealBtn,
-  .metaRow:focus-within .revealBtn {
-    pointer-events: auto;
-  }
-
-  .metaRow:hover .pathActions > .copyBtn:not([data-copied="true"]),
-  .metaRow:focus-within .pathActions > .copyBtn:not([data-copied="true"]) {
-    color: var(--text-muted);
-    pointer-events: auto;
-  }
-
-  .metaRow:hover
-    .pathActions
-    > .copyBtn:hover:not(:disabled, [aria-disabled="true"], [data-copied="true"]),
-  .metaRow:focus-within
-    .pathActions
-    > .copyBtn:hover:not(:disabled, [aria-disabled="true"], [data-copied="true"]) {
-    color: var(--copy-hover-ink, var(--text-primary));
+@media (any-hover: none) {
+  .metaRow:focus-within :is(.copyBtn, .revealBtn):not(:active) {
+    transition-duration:
+      var(--dur-press), var(--dur-press), var(--dur-press), 0ms, var(--dur-press);
   }
 }
 
 @media (any-hover: hover) {
+  .metaRow:hover {
+    --copy-ink: var(--text-muted-raised);
+  }
+
+  .metaRow:is(:hover, :focus-within) :is(.copyBtn, .revealBtn):not(:hover, :active) {
+    transition-duration:
+      var(--dur-press), var(--dur-press), var(--dur-press), 0ms, var(--dur-press);
+  }
+
   .metaRow .revealBtn:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
   }
+}
+
+.metaRow .revealBtn:active:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text-primary);
 }
 
 .navRow {
@@ -497,7 +437,7 @@
 }
 
 .revealBtn {
-  color: var(--text-muted);
+  color: var(--copy-ink, var(--text-placeholder));
   margin-right: -2px;
 }
 

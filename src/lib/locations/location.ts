@@ -228,7 +228,6 @@ interface LocationPathTarget {
 interface LocationRow extends LocationPathTarget {
   kind: LocationKind;
   label: string;
-  tag: string | null;
 }
 
 interface LocationRows {
@@ -250,14 +249,11 @@ export function describeLocationRows(
   if (atRoot && info.kind === "directory" && info.repoLabel && !info.repoUrl) {
     return { project: { ...project, path: target.path }, location: null };
   }
-  const withLocation = (label: string, tag: string | null = null): LocationRows => ({
+  const withLocation = (label: string): LocationRows => ({
     project,
-    location: { ...target, kind: info.kind, label, tag },
+    location: { ...target, kind: info.kind, label },
   });
   if (atRoot && info.kind === "main") return withLocation(LOCATION_KIND_LABELS.main);
-  if (info.kind === "worktree" && cwd && !atRoot && info.pathLabel) {
-    return withLocation(info.pathLabel, LOCATION_KIND_LABELS.worktree);
-  }
   return info.pathLabel ? withLocation(info.pathLabel) : { project, location: null };
 }
 

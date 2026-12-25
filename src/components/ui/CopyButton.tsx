@@ -41,7 +41,6 @@ export interface CopyButtonProps extends Omit<
   text: string;
   label: string;
   copiedLabel?: string;
-  reveal?: "always" | "hover";
   feedback?: CopyFeedback;
   copyKey?: string;
 }
@@ -51,7 +50,6 @@ export function CopyButton(props: CopyButtonProps) {
     "text",
     "label",
     "copiedLabel",
-    "reveal",
     "feedback",
     "copyKey",
     "class",
@@ -71,7 +69,7 @@ export function CopyButton(props: CopyButtonProps) {
       icon
       size="xs"
       variant="ghost"
-      class={`${styles.btn} ${local.reveal === "hover" ? styles.hoverReveal : ""} ${copied() ? styles.copied : ""} ${local.class ?? ""}`}
+      class={`${styles.btn} ${copied() ? styles.copied : ""} ${local.class ?? ""}`}
       data-copied={copied() ? "true" : undefined}
       onClick={() => void feedback().copy(text(), copyKey(), copiedLabel())}
       aria-label={copied() ? copiedLabel() : (local["aria-label"] ?? local.label)}

@@ -41,7 +41,6 @@ describe("CopyButton", () => {
             text="/Users/dev/ren"
             label="Copy path"
             copiedLabel="Copied path"
-            reveal="hover"
             feedback={shared}
             copyKey="path"
           />
@@ -49,7 +48,6 @@ describe("CopyButton", () => {
             text="feat/ds-buttons"
             label="Copy branch"
             copiedLabel="Copied branch"
-            reveal="hover"
             feedback={shared}
             copyKey="branch"
           />

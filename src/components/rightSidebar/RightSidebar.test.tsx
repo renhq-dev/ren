@@ -256,7 +256,7 @@ describe("RightSidebar", () => {
     expect(changesRow().textContent).toBe("Changes+2,603−4122,603 additions, 412 deletions");
   });
 
-  it("splits ahead and behind between Commits and Branch, mirrors behind status onto Copy branch, and clears detail while copied", async () => {
+  it("splits ahead and behind between Commits and Branch, keeps behind focusable with its own tooltip, and keeps Copy branch single-purpose", async () => {
     const behind = () =>
       [...section("Git")!.querySelectorAll<HTMLElement>("[data-tooltip]")].find((el) =>
         el.textContent?.includes("behind"),
@@ -276,26 +276,46 @@ describe("RightSidebar", () => {
     expect(commits().textContent).toBe("Commits2 ahead");
     expect([
       behind()!.textContent,
+      behind()!.getAttribute("tabindex"),
       behind()!.dataset.tooltip,
       behind()!.dataset.tooltipDetail,
-    ]).toEqual(["5 behind, 5 commits behind main", "5 commits behind main", undefined]);
-    expect([
-      copyBranch().dataset.tooltip,
-      copyBranch().dataset.tooltipDetail,
-      copyBranch().dataset.tooltipTone,
-    ]).toEqual(["Copy branch", "5 commits behind main", undefined]);
-
-    mount({ loc: { kind: "main", aheadCount: 0, behindCount: 1, isDirty: true }, baseRef: null });
-    expect(commits().textContent).toBe("Commits");
-    expect([behind()!.dataset.tooltip, behind()!.dataset.tooltipDetail]).toEqual([
-      "1 commit behind",
-      "Uncommitted changes block auto-update",
+      behind()!.dataset.tooltipTone,
+    ]).toEqual([
+      "5 behind, 5 commits behind main",
+      "0",
+      "5 commits behind main",
+      undefined,
+      undefined,
     ]);
     expect([
       copyBranch().dataset.tooltip,
       copyBranch().dataset.tooltipDetail,
       copyBranch().dataset.tooltipTone,
-    ]).toEqual(["Copy branch", "Uncommitted changes block auto-update", "warn"]);
+      copyBranch().getAttribute("aria-description"),
+    ]).toEqual(["Copy branch", undefined, undefined, null]);
+    expect(section("Location")!.textContent).not.toContain("Worktree");
+    expect(
+      section("Location")!.querySelector('[role="img"][aria-label="Worktree"]'),
+    ).not.toBeNull();
+    expect(section("Location")!.querySelector('[data-selectable="true"]')?.textContent).toBe(
+      "brawny-tiger",
+    );
+    expect(section("Git")!.querySelector('[data-selectable="true"]')?.textContent).toBe("main");
+
+    mount({ loc: { kind: "main", aheadCount: 0, behindCount: 1, isDirty: true }, baseRef: null });
+    expect(commits().textContent).toBe("Commits");
+    expect([
+      behind()!.getAttribute("tabindex"),
+      behind()!.dataset.tooltip,
+      behind()!.dataset.tooltipDetail,
+      behind()!.dataset.tooltipTone,
+    ]).toEqual(["0", "1 commit behind", "Uncommitted changes block auto-update", "warn"]);
+    expect([
+      copyBranch().dataset.tooltip,
+      copyBranch().dataset.tooltipDetail,
+      copyBranch().dataset.tooltipTone,
+      copyBranch().getAttribute("aria-description"),
+    ]).toEqual(["Copy branch", undefined, undefined, null]);
 
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -311,8 +331,9 @@ describe("RightSidebar", () => {
       Reflect.deleteProperty(navigator, "clipboard");
     }
 
-    mount({ loc: { behindCount: 0 } });
+    mount({ loc: { behindCount: 0, repoUrl: null } });
     expect(behind()).toBeUndefined();
+    expect(section("Location")!.querySelector('[data-selectable="true"]')?.textContent).toBe("ren");
     expect([
       copyBranch().dataset.tooltip,
       copyBranch().dataset.tooltipDetail,
