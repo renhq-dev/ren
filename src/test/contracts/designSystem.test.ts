@@ -678,7 +678,10 @@ function findEnclosingRoleAncestor(
     if (anc.openingElement === selfOpening) continue;
     const tag = jsxTagName(anc.openingElement);
     if (tag && CONTROL_FLOW_TAGS.has(tag)) continue;
-    const roles = attrStringBranches(jsxAttributes(anc.openingElement).get("role")).literals;
+    const roles =
+      tag === "MenuPopover"
+        ? ["menu"]
+        : attrStringBranches(jsxAttributes(anc.openingElement).get("role")).literals;
     const matched = roles.find((r) => targetRoles.has(r));
     if (matched) return { element: anc, role: matched };
     if (roles.some((r) => stopRoles.has(r))) return null;
@@ -2229,6 +2232,8 @@ describe("design system TSX contracts", () => {
                 <Popover role="menu" aria-label={props.open ? "A" : "B"} when={true} />
                 <div role="menu" aria-label={(props.open ? "Edit" : undefined) ?? "Actions"} />
                 <div role="menu" aria-label={(props.open ? "Edit" : "") || "Actions"} />
+                <MenuPopover when={true} />
+                <MenuPopover aria-label="Row actions" when={true} />
                 <div role="dialog" />
               </>
             );
@@ -2243,6 +2248,7 @@ describe("design system TSX contracts", () => {
       'synthetic/Menus.tsx:9 <div role="menu">',
       'synthetic/Menus.tsx:10 <Popover role="menu">',
       'synthetic/Menus.tsx:11 <div role="menu">',
+      "synthetic/Menus.tsx:18 <MenuPopover>",
     ]);
   });
 
@@ -2422,6 +2428,17 @@ describe("design system TSX contracts", () => {
                     <button role="option">One</button>
                   </div>
                 </Popover>
+                <MenuPopover aria-label="Row actions" when={true}>
+                  {() => (
+                    <>
+                      <ErrorBanner message={props.err} />
+                      <div role="alert">Boom</div>
+                      <div role="dialog">
+                        <ErrorBanner message={props.err} />
+                      </div>
+                    </>
+                  )}
+                </MenuPopover>
               </>
             );
           }
@@ -2434,6 +2451,8 @@ describe("design system TSX contracts", () => {
       'synthetic/Composite.tsx:18 non-option <div> inside role="group" in role="listbox"',
       'synthetic/Composite.tsx:19 non-option <div> inside role="group" in role="listbox"',
       'synthetic/Composite.tsx:31 <Popover role="listbox"> wrapping non-option chrome',
+      'synthetic/Composite.tsx:43 <ErrorBanner> inside role="menu"',
+      'synthetic/Composite.tsx:44 <div> inside role="menu"',
     ]);
   });
 

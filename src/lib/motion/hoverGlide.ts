@@ -6,7 +6,7 @@ import {
   subscribeMediaQuery,
   supportsMatchMedia,
 } from "../platform/media";
-import { createSpringSlot, REST_PX, SPRING_CONTROL, type SpringPreset } from "./spring";
+import { createSpringSlot, REST_PX, SPRING_CONTROL } from "./spring";
 
 export const HOVER_GLIDE_GRACE_MS = 120;
 export const HOVER_GLIDE_LEAVE_MS = 150;
@@ -44,8 +44,6 @@ export interface HoverGlideOptions {
   isSelected?: (row: HTMLElement) => boolean;
   isDanger?: (row: HTMLElement) => boolean;
   suspended?: () => boolean;
-  preset?: SpringPreset;
-  playbackRate?: () => number;
 }
 
 export interface HoverGlideHandle {
@@ -185,8 +183,7 @@ export function attachHoverGlide(
           }),
         },
       ],
-      preset: options.preset ?? SPRING_CONTROL,
-      playbackRate: options.playbackRate?.(),
+      preset: SPRING_CONTROL,
       reducedMotion: () => reducedMotion,
     });
   };

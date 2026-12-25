@@ -67,14 +67,45 @@ describe("design workbench sections and URL state", () => {
     const bar = host.querySelector<HTMLElement>("[data-motion-speed]");
     expect(bar?.dataset.motionSpeed).toBe("1");
 
+    const pucks = [...host.querySelectorAll<HTMLElement>("[data-lane]")];
+    expect(pucks.length).toBeGreaterThan(0);
+
+    const durations: number[] = [];
+    const active: Array<{
+      onfinish: (() => void) | null;
+      cancel: () => void;
+      currentTime: number;
+    }> = [];
+    for (const puck of pucks) {
+      puck.animate = (
+        _keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+        options?: number | KeyframeAnimationOptions,
+      ) => {
+        const duration = typeof options === "number" ? options : Number(options?.duration ?? 0);
+        durations.push(duration);
+        const anim = { onfinish: null as (() => void) | null, cancel() {}, currentTime: 0 };
+        active.push(anim);
+        return anim as unknown as Animation;
+      };
+    }
+
+    const reverse = host.querySelector<HTMLButtonElement>("[data-spring-reverse]");
+    expect(reverse).toBeTruthy();
+    reverse!.click();
+    const normalDurations = durations.splice(0);
+    expect(normalDurations).toHaveLength(pucks.length);
+    for (const anim of active.splice(0)) anim.onfinish?.();
+
     const quarter = [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
       (btn) => btn.textContent?.trim() === "0.25×",
     );
     expect(quarter).toBeTruthy();
     quarter!.click();
     expect(bar?.dataset.motionSpeed).toBe("0.25");
-    expect(bar?.style.getPropertyValue("--motion-slowmo")).toBe("4");
-    expect(host.querySelector("[data-spring-reverse]")).toBeTruthy();
+
+    reverse!.click();
+    const slowDurations = durations.splice(0);
+    expect(slowDurations).toEqual(normalDurations.map((d) => d * 4));
     expect(host.querySelector("[data-spring-pad]")).toBeTruthy();
     expect(host.querySelector("[data-flip-list]")).toBeTruthy();
   });

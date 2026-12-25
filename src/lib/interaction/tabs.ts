@@ -27,7 +27,6 @@ interface TabIndicatorOptions {
   variant: () => "underline" | "rail";
   write: (pose: TabIndicatorPose, ready: boolean) => void;
   target?: () => SpringAnimatable | undefined;
-  playbackRate?: () => number;
   reducedMotion?: () => boolean;
   onRest?: () => void;
 }
@@ -181,7 +180,6 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
         channels,
         layers: [{ el: options.target?.(), pose: keyframe }],
         preset: SPRING_CONTROL,
-        playbackRate: options.playbackRate?.(),
         reducedMotion: reduced,
         onRest: options.onRest,
       });

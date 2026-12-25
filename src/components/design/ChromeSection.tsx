@@ -628,11 +628,8 @@ function ThreadHeaderSpecimen() {
                       <Show
                         when={!phone()}
                         fallback={
-                          <div
-                            ref={glassSheen}
-                            class={`${chrome.glass} ${chrome.joined}`}
-                            data-collapsed=""
-                          >
+                          <div class={`${chrome.glass} ${chrome.joined}`} data-collapsed="">
+                            <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
                             <Button
                               icon
                               size="lg"
@@ -662,7 +659,8 @@ function ThreadHeaderSpecimen() {
                         >
                           <PanelLeft size={20} strokeWidth={1.75} />
                         </Button>
-                        <div ref={glassSheen} class={chrome.glass} data-collapsed="">
+                        <div class={chrome.glass} data-collapsed="">
+                          <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
                           <Button
                             icon
                             size="lg"
@@ -697,11 +695,8 @@ function ThreadHeaderSpecimen() {
                       <Show
                         when={!phone()}
                         fallback={
-                          <div
-                            ref={glassSheen}
-                            class={`${chrome.glass} ${chrome.joined}`}
-                            data-collapsed=""
-                          >
+                          <div class={`${chrome.glass} ${chrome.joined}`} data-collapsed="">
+                            <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
                             <Button
                               icon
                               size="lg"
@@ -721,7 +716,8 @@ function ThreadHeaderSpecimen() {
                           </div>
                         }
                       >
-                        <div ref={glassSheen} class={chrome.glass} data-collapsed="">
+                        <div class={chrome.glass} data-collapsed="">
+                          <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
                           <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
                         </div>
                         <Button

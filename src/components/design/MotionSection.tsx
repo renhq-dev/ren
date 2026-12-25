@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onCleanup, onMount } from "solid-js";
+import { createSignal, For, onCleanup, onMount } from "solid-js";
 import Shuffle from "lucide-solid/icons/shuffle";
 import { speedRate, type WorkbenchSpeedId } from "./workbenchUrl";
 import { isDisabled } from "../../lib/interaction/disabled";
@@ -521,15 +521,10 @@ function HapticList() {
 
 export function MotionSection() {
   const { speed, setSpeed } = specimenSettings;
-  const slowmoFactor = createMemo(() => 1 / speedRate(speed()));
 
   return (
     <Section id="motion" title="Motion" source="src/lib/motion/spring.ts src/lib/motion/flip.ts">
-      <div
-        class={styles.workbenchBar}
-        data-motion-speed={speed()}
-        style={{ "--motion-slowmo": String(slowmoFactor()) }}
-      >
+      <div class={styles.workbenchBar} data-motion-speed={speed()}>
         <div class={styles.speedBar}>
           <span class={styles.speedLabel}>Playback speed</span>
           <Tabs
@@ -539,7 +534,7 @@ export function MotionSection() {
             value={speed()}
             onChange={setSpeed}
           />
-          <Caption>Scales springs and CSS motion specimens without changing physics</Caption>
+          <Caption>Scales spring specimens without changing physics</Caption>
         </div>
 
         <div class={styles.workbenchGrid}>
