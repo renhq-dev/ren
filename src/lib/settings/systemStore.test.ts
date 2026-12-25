@@ -5,6 +5,7 @@ import { getHostConfigStore, setPrimaryHostConfigStore } from "../daemon/hostCon
 import { arePromptPredictionsEnabled } from "./promptPredictionsStore";
 import { NO_TITLES_EDIT, type ModelPick, type SpeechModel } from "./systemAdmin";
 import { createSystemStore } from "./systemStore";
+import { prime } from "./systemWarm";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -213,16 +214,36 @@ describe("createSystemStore", () => {
     expect([store.dictation()?.enabled, store.loadError()]).toEqual([false, null]);
 
     let fail!: (err: Error) => void;
+    let resolveStatus!: () => void;
     config.get.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    admin.getDaemonStatus.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStatus = () => resolve({ version: "0.22.0", listen: "127.0.0.1:6767" });
+        }),
+    );
     const failing = store.load();
-    await store.setDictationEnabled(true);
     fail(new Error("timed out"));
+    await settle();
+    await store.setDictationEnabled(true);
+    resolveStatus();
     await failing;
     expect([store.dictation()?.enabled, store.loadError()]).toEqual([true, null]);
 
     config.patch.mockRejectedValueOnce(new Error("read-only"));
     await expect(store.setDictationEnabled(false)).rejects.toThrow("read-only");
     expect([store.pendingDictation(), store.dictation()?.enabled]).toEqual([null, true]);
+  });
+
+  it("reuses an already-loaded HostConfigStore snapshot when priming Settings without issuing a second config.get", async () => {
+    const { client, config } = setup();
+    const hostConfig = getHostConfigStore(client);
+    await hostConfig.refresh();
+    expect(config.get).toHaveBeenCalledTimes(1);
+
+    prime(client);
+    await settle();
+    expect(config.get).toHaveBeenCalledTimes(1);
   });
 
   it("polls model downloads through transient errors and stops on install or close", async () => {

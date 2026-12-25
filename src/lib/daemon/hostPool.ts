@@ -22,6 +22,7 @@ import {
 } from "./hostRef";
 import { sortPeerHosts } from "./hostsAdmin";
 import { createRenDaemonClient, type ManagedSub, type RenDaemonClient } from "./client";
+import { peekHostConfigStore } from "./hostConfigStore";
 import { PRIMARY_HOST_LABEL } from "./hostOptions";
 import { observePluginNotices } from "./pluginNotices";
 import { createProfilesStore, type HostProfiles } from "./profiles";
@@ -246,11 +247,17 @@ function createPeerChannel(
   let dropped = false;
   const offStatus = daemon.subscribeConnectionStatus((state) => {
     if (!alive) return;
-    if (state.status === "disconnected") dropped = true;
+    if (state.status === "disconnected") {
+      dropped = true;
+      peekHostConfigStore(client)?.cancelPending();
+      return;
+    }
     if (state.status !== "connected" || !dropped) return;
     dropped = false;
     watchProjects();
     listProjects();
+    const configStore = peekHostConfigStore(client);
+    if (configStore?.loaded()) void configStore.refresh().catch(() => {});
   });
   void profileStore.capture(api).then((applyProfiles) => {
     if (alive) applyProfiles();

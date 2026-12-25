@@ -339,7 +339,6 @@ describe("ProjectsSettings", () => {
           <ProjectsSettings
             client={peerClient}
             connected
-            isRemote
             defaults={{ harnesses: {}, setHarness: () => {} }}
             harnessCatalog={[]}
             profiles={[]}

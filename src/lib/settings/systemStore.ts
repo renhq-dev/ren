@@ -120,23 +120,24 @@ export function createSystemStore(client: RenDaemonClient) {
     if (seq === summarySeq) applySummary(status, clients);
   };
 
-  const load = async () => {
+  const load = async (options?: { reuseConfig?: boolean }) => {
     const seq = ++loadSeq;
     const summaryAt = ++summarySeq;
     const modelsAt = startModels();
     setLoadFailures([]);
     const [configCapture, modelList, status, clients] = await Promise.allSettled([
-      hostConfig.capture(),
+      hostConfig.capture({ reuseLoaded: options?.reuseConfig }),
       client.admin.listLocalSpeechModels(),
       readStatus(),
       readClients(),
     ]);
     if (seq !== loadSeq) return;
     const captured = configCapture.status === "fulfilled" ? configCapture.value : null;
+    const configCurrent = captured?.isCurrent() ?? false;
     const configFailure =
       configCapture.status === "rejected"
         ? [{ source: "config" as const, message: errorText(configCapture.reason) }]
-        : captured?.status === "rejected" && captured.error
+        : configCurrent && captured?.status === "rejected" && captured.error
           ? [{ source: "config" as const, message: captured.error }]
           : [];
     const otherFailures = (
@@ -153,13 +154,21 @@ export function createSystemStore(client: RenDaemonClient) {
       if (modelList.status === "fulfilled" && modelsAt === modelSeq) setModels(modelList.value);
       captured?.commit();
       if (summaryAt === summarySeq) applySummary(status, clients);
-      if (captured?.status === "fulfilled" || status.status === "fulfilled" || models()) {
+      if (
+        (configCurrent && captured?.status === "fulfilled") ||
+        hostConfig.loaded() ||
+        status.status === "fulfilled" ||
+        models()
+      ) {
         setLoaded(true);
       }
       setLoadFailures(failures);
     });
     pollModels(modelsAt);
   };
+
+  const clearConfigFailure = () =>
+    setLoadFailures((prev) => prev.filter((failure) => failure.source !== "config"));
 
   const act = async (problem: string, run: () => Promise<void>): Promise<boolean> => {
     setActionError(null);
@@ -179,6 +188,7 @@ export function createSystemStore(client: RenDaemonClient) {
     await hostConfig.patch({
       ren: { [feature]: change },
     });
+    clearConfigFailure();
   };
 
   const switchFeature = async (
@@ -220,6 +230,7 @@ export function createSystemStore(client: RenDaemonClient) {
 
   const writeDictation = async (enabled: boolean) => {
     await hostConfig.patch({ features: { dictation: { enabled } } });
+    clearConfigFailure();
   };
   const refreshDictation = async () => {
     await hostConfig.refresh();
@@ -253,7 +264,7 @@ export function createSystemStore(client: RenDaemonClient) {
 
   const loadConfig = async () => {
     const res = await hostConfig.capture();
-    if (res.status === "stale") return;
+    if (!res.isCurrent()) return;
     batch(() => {
       res.commit();
       if (res.status === "rejected" && res.error) {
@@ -263,7 +274,7 @@ export function createSystemStore(client: RenDaemonClient) {
           { source: "config", message },
         ]);
       } else {
-        setLoadFailures((prev) => prev.filter((failure) => failure.source !== "config"));
+        clearConfigFailure();
       }
     });
   };
@@ -367,6 +378,7 @@ export function createSystemStore(client: RenDaemonClient) {
           ...(models ? { metadataGeneration: models } : {}),
           ...(Object.keys(threadTitles).length > 0 ? { ren: { threadTitles } } : {}),
         });
+        clearConfigFailure();
       });
       setSavingTitles(false);
       return ok ? NO_TITLES_EDIT : edit;

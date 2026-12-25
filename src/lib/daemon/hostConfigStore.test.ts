@@ -3,6 +3,7 @@ import type { RenDaemonClient } from "./client";
 import {
   createHostConfigStore,
   getHostConfigStore,
+  peekHostConfigStore,
   primaryHostConfig,
   setPrimaryHostConfigStore,
   type DaemonConfig,
@@ -34,7 +35,10 @@ describe("hostConfigStore", () => {
     const routedPrimary = { config: sharedConfig } as unknown as RenDaemonClient;
     const peer = { config: { get: vi.fn(), patch: vi.fn() } } as unknown as RenDaemonClient;
 
+    expect(peekHostConfigStore(primary)).toBeNull();
     expect(getHostConfigStore(primary)).toBe(getHostConfigStore(routedPrimary));
+    expect(peekHostConfigStore(primary)).toBe(getHostConfigStore(primary));
+    expect(peekHostConfigStore(peer)).toBeNull();
     expect(getHostConfigStore(primary)).not.toBe(getHostConfigStore(peer));
   });
 
@@ -60,6 +64,12 @@ describe("hostConfigStore", () => {
     expect(captured.status).toBe("fulfilled");
     expect(captured.config).toBe(snapshot);
     expect(store.config()).toBe(snapshot);
+
+    const reused = await store.capture({ reuseLoaded: true });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(reused.status).toBe("fulfilled");
+    expect(reused.config).toBe(snapshot);
+    expect(reused.isCurrent()).toBe(true);
   });
 
   it("ignores stale get resolutions and rejections after a newer patch, and ignores out-of-order patches", async () => {

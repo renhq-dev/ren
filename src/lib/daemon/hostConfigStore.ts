@@ -10,6 +10,7 @@ interface HostConfigCapture {
   config: DaemonConfig | null;
   error: string | null;
   reason: unknown;
+  isCurrent: () => boolean;
   commit: () => void;
 }
 
@@ -17,7 +18,7 @@ export interface HostConfigStore {
   config: Accessor<DaemonConfig | null>;
   loaded: Accessor<boolean>;
   error: Accessor<string | null>;
-  capture: () => Promise<HostConfigCapture>;
+  capture: (options?: { reuseLoaded?: boolean }) => Promise<HostConfigCapture>;
   refresh: () => Promise<DaemonConfig | null>;
   patch: (change: DaemonConfigPatch) => Promise<DaemonConfig>;
   cancelPending: () => void;
@@ -36,8 +37,31 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
   let committedPatchSeq = 0;
   let inFlight: { seq: number; promise: Promise<DaemonConfig> } | null = null;
 
-  const capture = async (): Promise<HostConfigCapture> => {
+  const staleCapture = (): HostConfigCapture => ({
+    status: "stale",
+    config: null,
+    error: null,
+    reason: null,
+    isCurrent: () => false,
+    commit: () => {},
+  });
+
+  const capture = async (options?: { reuseLoaded?: boolean }): Promise<HostConfigCapture> => {
     const active = inFlight?.seq === seq ? inFlight : null;
+    if (options?.reuseLoaded && !active) {
+      const existing = config();
+      if (existing !== null) {
+        const reuseSeq = seq;
+        return {
+          status: "fulfilled",
+          config: existing,
+          error: null,
+          reason: null,
+          isCurrent: () => reuseSeq === seq,
+          commit: () => {},
+        };
+      }
+    }
     const api = configApiOf(client);
     const request = active ?? {
       seq: ++seq,
@@ -50,14 +74,13 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
     try {
       const next = await promise;
       if (inFlight?.promise === promise) inFlight = null;
-      if (mySeq !== seq) {
-        return { status: "stale", config: null, error: null, reason: null, commit: () => {} };
-      }
+      if (mySeq !== seq) return staleCapture();
       return {
         status: "fulfilled",
         config: next,
         error: null,
         reason: null,
+        isCurrent: () => mySeq === seq,
         commit: () => {
           if (mySeq !== seq) return;
           batch(() => {
@@ -68,15 +91,14 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
       };
     } catch (err) {
       if (inFlight?.promise === promise) inFlight = null;
-      if (mySeq !== seq) {
-        return { status: "stale", config: null, error: null, reason: null, commit: () => {} };
-      }
+      if (mySeq !== seq) return staleCapture();
       const message = errorText(err);
       return {
         status: "rejected",
         config: null,
         error: message,
         reason: err,
+        isCurrent: () => mySeq === seq,
         commit: () => {
           if (mySeq !== seq) return;
           setError(message);
@@ -88,7 +110,7 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
   const refresh = async (): Promise<DaemonConfig | null> => {
     const res = await capture();
     res.commit();
-    if (res.status === "rejected") throw res.reason;
+    if (res.status === "rejected" && res.isCurrent()) throw res.reason;
     return res.config;
   };
 
@@ -138,6 +160,11 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
 }
 
 const stores = new WeakMap<object, HostConfigStore>();
+
+export function peekHostConfigStore(client: RenDaemonClient): HostConfigStore | null {
+  const key: object = configApiOf(client) ?? client;
+  return stores.get(key) ?? null;
+}
 
 export function getHostConfigStore(client: RenDaemonClient): HostConfigStore {
   const key: object = configApiOf(client) ?? client;

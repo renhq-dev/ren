@@ -306,7 +306,6 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
         profiles={deps.profiles.profiles.list()}
         alternateAccounts={deps.alternateAccounts}
         allowBrowse={!deps.isRemote}
-        isRemote={deps.isRemote}
         isMobile={deps.isMobile}
         onRequestDialogClose={deps.onRequestDialogClose}
         onRegisterCloseGuard={deps.onRegisterCloseGuard}

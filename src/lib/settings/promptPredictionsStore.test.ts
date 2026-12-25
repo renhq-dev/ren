@@ -17,14 +17,28 @@ afterEach(() => setPrimaryHostConfigStore(null));
 it("listens only while predictions are on in primary HostConfigStore, replaces on snapshot, applies updates and evictions, and starts again when turned back on", async () => {
   const host = fakePluginClient();
   const [client, setClient] = createSignal<PluginRpcClient | null>(null);
+  let predictionsOn = false;
   const configClient = {
     config: {
-      get: vi.fn(async () => ({ config: { ren: { promptPredictions: { enabled: false } } } })),
-      patch: vi.fn(async (patch: { ren?: { promptPredictions?: { enabled?: boolean } } }) => ({
-        config: {
-          ren: { promptPredictions: { enabled: Boolean(patch.ren?.promptPredictions?.enabled) } },
-        },
+      get: vi.fn(async () => ({
+        config: { ren: { promptPredictions: { enabled: predictionsOn } } },
       })),
+      patch: vi.fn(
+        async (patch: {
+          appendSystemPrompt?: string;
+          ren?: { promptPredictions?: { enabled?: boolean } };
+        }) => {
+          if (patch.ren?.promptPredictions?.enabled !== undefined) {
+            predictionsOn = patch.ren.promptPredictions.enabled;
+          }
+          return {
+            config: {
+              appendSystemPrompt: patch.appendSystemPrompt ?? "",
+              ren: { promptPredictions: { enabled: predictionsOn } },
+            },
+          };
+        },
+      ),
     },
   } as unknown as RenDaemonClient;
   const hostConfig = getHostConfigStore(configClient);
@@ -45,6 +59,10 @@ it("listens only while predictions are on in primary HostConfigStore, replaces o
     undefined,
     undefined,
   ]);
+
+  await hostConfig.patch({ appendSystemPrompt: "Unrelated change" });
+  expect(host.subs).toHaveLength(1);
+  expect(host.subs[0].released).toBe(false);
 
   await hostConfig.patch({ ren: { promptPredictions: { enabled: false } } });
   expect(host.subs[0].released).toBe(true);

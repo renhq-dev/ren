@@ -168,7 +168,7 @@ export default function HostSetupCard(
   onMount(() => onCleanup(access.open()));
   createEffect(() => {
     const store = system();
-    if (store && !store.loaded()) void store.load();
+    if (store && !store.loaded()) void store.load({ reuseConfig: true });
   });
 
   const settled = createMemo(

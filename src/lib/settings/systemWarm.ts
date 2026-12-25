@@ -15,5 +15,5 @@ export const warm = (client: RenDaemonClient) => {
 
 export const prime = (client: RenDaemonClient) => {
   const store = getSystemStore(client);
-  if (!store.loaded()) void store.load();
+  if (!store.loaded()) void store.load({ reuseConfig: true });
 };

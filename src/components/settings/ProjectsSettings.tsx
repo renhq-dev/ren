@@ -93,7 +93,6 @@ interface ProjectsSettingsProps extends AdminSettingsProps {
   profiles: readonly Profile[];
   alternateAccounts: readonly AlternateAccount[];
   allowBrowse?: boolean;
-  isRemote?: boolean;
   isMobile: boolean;
   onRequestDialogClose: () => void;
 }

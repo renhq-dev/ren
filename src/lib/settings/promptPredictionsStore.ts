@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import {
   PROMPT_PREDICTIONS_PLUGIN_ID,
   type PromptPredictionEntry,
@@ -41,10 +41,11 @@ export function createPromptPredictionsStore(
   client: Accessor<PluginRpcClient | null>,
 ): PromptPredictionsStore {
   const [entries, setEntries] = createSignal<PromptPredictions>({});
+  const enabled = createMemo(arePromptPredictionsEnabled);
 
   createEffect(() => {
     const current = client();
-    if (!current || !arePromptPredictionsEnabled()) return;
+    if (!current || !enabled()) return;
     onCleanup(
       subscribePlugin(current, PROMPT_PREDICTIONS_PLUGIN_ID, {
         onEvent: (event) => setEntries((prev) => applyPredictionEvent(prev, event)),
