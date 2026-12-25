@@ -13,6 +13,7 @@ import {
   isAllowedHtmlAttr,
   isAllowedVisualElement,
   isInteractiveSvgAnimation,
+  isSafeSmilTimingList,
   MATHML_ATTRIBUTES,
   MATHML_NS,
   OPEN_TAGS,
@@ -147,6 +148,12 @@ function copyAttributes(source: Element, out: Element, ns: string): boolean {
       if (lower === "href" || lower === "xlink:href") value = safeSvgHref(element, value);
       else if (lower === "attributename") {
         if (!SVG_ANIMATABLE_ATTRS.has(value.trim())) return false;
+      } else if (
+        SVG_ANIMATIONS.has(element) &&
+        (lower === "begin" || lower === "end") &&
+        !isSafeSmilTimingList(value)
+      ) {
+        value = null;
       } else if (value.includes("(") && !cssValueIsSafe(value)) value = null;
     } else {
       if (!MATHML_ATTRIBUTES.has(lower)) continue;

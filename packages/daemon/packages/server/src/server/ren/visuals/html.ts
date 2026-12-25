@@ -33,6 +33,7 @@ type Token =
       bodyStart: number;
       bodyEnd: number;
       attrs: Attr[];
+      foreign?: boolean;
     };
 
 const RAW_TEXT_TAGS = new Set([
@@ -117,8 +118,28 @@ const FOREIGN_BREAKOUT_TAGS = new Set([
 const SVG_HTML_INTEGRATION = new Set(["foreignobject", "desc", "title"]);
 const MATHML_TEXT_INTEGRATION = new Set(["mtext", "mi", "mo", "mn", "ms"]);
 const SVG_ANIMATIONS = new Set(["animate", "animatetransform", "animatemotion", "set"]);
-const SMIL_EVENT_TRIGGER =
-  /(?:^|[;.\s])(?:click|dblclick|mousedown|mouseup|mouseover|mouseout|mousemove|focus|focusin|focusout|blur|keydown|keyup|keypress|touchstart|touchend|pointerdown|pointerup|activate)\b|accesskey\s*\(/i;
+const SMIL_CLOCK =
+  /^[+-]?(?:(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:h|min|ms|s)?)$/i;
+const SMIL_SYNCBASE =
+  /^[a-z_][\w.-]*\.(?:begin|end|repeat\(\d+\))(?:\s*[+-]\s*(?:(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:h|min|ms|s)?))?$/i;
+const SMIL_WALLCLOCK = /^wallclock\([^)]*\)$/i;
+
+function isSafeSmilTimingList(raw: string | null): boolean {
+  if (!raw) return true;
+  for (const part of raw.split(";")) {
+    const item = part.trim();
+    if (!item) continue;
+    if (
+      item.toLowerCase() !== "indefinite" &&
+      !SMIL_CLOCK.test(item) &&
+      !SMIL_SYNCBASE.test(item) &&
+      !SMIL_WALLCLOCK.test(item)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 const THEME_STYLE = `<style id="ren-visual-theme">
 :root {
@@ -387,13 +408,52 @@ type HtmlScope =
   | { mode: "foreign"; tag: "svg" | "math" }
   | { mode: "integration"; tag: string };
 
+function stripHtmlComments(raw: string): string {
+  const len = raw.length;
+  const dashClose = forwardFinder(raw, "-->");
+  const bangClose = forwardFinder(raw, "--!>");
+  let out = "";
+  let i = 0;
+  while (i < len) {
+    const open = raw.indexOf("<!--", i);
+    if (open === -1) {
+      out += raw.slice(i);
+      break;
+    }
+    out += raw.slice(i, open);
+    const body = open + 4;
+    if (raw.startsWith(">", body)) i = body + 1;
+    else if (raw.startsWith("->", body)) i = body + 2;
+    else {
+      const next = Math.min(dashClose(body) + 3, bangClose(body) + 4);
+      i = next === Infinity ? len : next;
+    }
+  }
+  return out;
+}
+
 function scanHtml(html: string): Token[] {
   const tokens: Token[] = [];
   const len = html.length;
   const dashClose = forwardFinder(html, "-->");
   const bangClose = forwardFinder(html, "--!>");
-  const cdataClose = forwardFinder(html, "]]>");
   const scopes: HtmlScope[] = [{ mode: "html" }];
+  const scopeCounts = new Map<string, number>();
+  const pushScope = (scope: Exclude<HtmlScope, { mode: "html" }>) => {
+    scopes.push(scope);
+    scopeCounts.set(scope.tag, (scopeCounts.get(scope.tag) ?? 0) + 1);
+  };
+  const popScope = () => {
+    const popped = scopes.pop();
+    if (popped && popped.mode !== "html") {
+      const next = (scopeCounts.get(popped.tag) ?? 1) - 1;
+      if (next <= 0) scopeCounts.delete(popped.tag);
+      else scopeCounts.set(popped.tag, next);
+    }
+  };
+  const exitForeign = () => {
+    while (scopes.length > 1 && scopes.at(-1)?.mode === "foreign") popScope();
+  };
   let foreignStyleEnd = 0;
   let i = 0;
   while (i < len) {
@@ -410,11 +470,6 @@ function scanHtml(html: string): Token[] {
       }
       continue;
     }
-    if (top.mode === "foreign" && html.startsWith("<![CDATA[", lt)) {
-      const close = cdataClose(lt + 9);
-      i = close === Infinity ? len : close + 3;
-      continue;
-    }
     if (/^<!doctype\b/i.test(html.slice(lt, lt + 12))) {
       const gt = html.indexOf(">", lt + 9);
       const end = gt === -1 ? len : gt + 1;
@@ -427,13 +482,13 @@ function scanHtml(html: string): Token[] {
       if (closeMatch?.[1]) {
         const closeTag = closeMatch[1].toLowerCase();
         const { openEnd } = scanTagAttributes(html, lt + 2 + closeMatch[1].length);
-        if (scopes.length > 1) {
-          for (let s = scopes.length - 1; s >= 1; s -= 1) {
-            const entry = scopes.at(s);
-            if (entry && entry.mode !== "html" && entry.tag === closeTag) {
-              scopes.length = s;
-              break;
-            }
+        if (top.mode === "foreign" && (closeTag === "p" || closeTag === "br")) {
+          exitForeign();
+        } else if ((scopeCounts.get(closeTag) ?? 0) > 0) {
+          while (scopes.length > 1) {
+            const entry = scopes.at(-1);
+            popScope();
+            if (entry && entry.mode !== "html" && entry.tag === closeTag) break;
           }
         }
         i = openEnd;
@@ -458,22 +513,22 @@ function scanHtml(html: string): Token[] {
     const attrStart = lt + 1 + rawTag.length;
     const { openEnd, selfClosing, attrs } = scanTagAttributes(html, attrStart);
     if (top.mode === "foreign" && isForeignBreakout(tag, attrs)) {
-      while (scopes.length > 1 && scopes.at(-1)?.mode === "foreign") scopes.pop();
+      exitForeign();
     }
     const current = scopes.at(-1) ?? { mode: "html" as const };
     if (current.mode === "foreign") {
       if (!selfClosing) {
         if (tag === "svg" || tag === "math") {
-          scopes.push({ mode: "foreign", tag });
+          pushScope({ mode: "foreign", tag });
         } else if (current.tag === "svg" && SVG_HTML_INTEGRATION.has(tag)) {
-          scopes.push({ mode: "integration", tag });
+          pushScope({ mode: "integration", tag });
         } else if (current.tag === "math" && MATHML_TEXT_INTEGRATION.has(tag)) {
-          scopes.push({ mode: "integration", tag });
+          pushScope({ mode: "integration", tag });
         } else if (current.tag === "math" && tag === "annotation-xml") {
           const enc = attrs.find((a) => a.name === "encoding");
           const encVal = enc ? decodeHtmlEntities(enc.value).trim().toLowerCase() : "";
           if (encVal === "text/html" || encVal === "application/xhtml+xml") {
-            scopes.push({ mode: "integration", tag });
+            pushScope({ mode: "integration", tag });
           }
         } else if (tag === "style" && lt >= foreignStyleEnd) {
           const close = findRawTextClose(html, "style", openEnd);
@@ -486,6 +541,7 @@ function scanHtml(html: string): Token[] {
             bodyEnd: close.bodyEnd,
             end: close.end,
             attrs,
+            foreign: true,
           });
           i = openEnd;
           continue;
@@ -496,7 +552,7 @@ function scanHtml(html: string): Token[] {
       continue;
     }
     if ((tag === "svg" || tag === "math") && !selfClosing) {
-      scopes.push({ mode: "foreign", tag });
+      pushScope({ mode: "foreign", tag });
       tokens.push({ kind: "start-tag", tag, start: lt, end: openEnd, attrs });
       i = openEnd;
       continue;
@@ -812,7 +868,8 @@ export function assertSandboxSafe(html: string): void {
   for (const token of scanHtml(html)) {
     if (token.kind === "doctype") continue;
     if (token.kind === "raw-element" && token.tag === "style") {
-      const css = html.slice(token.bodyStart, token.bodyEnd);
+      const rawCss = html.slice(token.bodyStart, token.bodyEnd);
+      const css = token.foreign ? stripHtmlComments(rawCss) : rawCss;
       const unit = scanCssSecurity(css, refs);
       if (unit) throw viewportError(unit);
     }
@@ -983,8 +1040,8 @@ export function detectVisualMode(raw: string): VisualMode {
         return "interactive";
       }
       if (
-        SMIL_EVENT_TRIGGER.test(attrValue(token, "begin") ?? "") ||
-        SMIL_EVENT_TRIGGER.test(attrValue(token, "end") ?? "")
+        !isSafeSmilTimingList(attrValue(token, "begin")) ||
+        !isSafeSmilTimingList(attrValue(token, "end"))
       ) {
         return "interactive";
       }

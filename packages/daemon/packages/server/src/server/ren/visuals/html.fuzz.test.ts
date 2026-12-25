@@ -232,12 +232,21 @@ describe("daemon visuals html adversarial security fuzzing", () => {
       '<script id="ren-visual-theme">alert(1)</script>',
       '<svg><set attributeName="href" to="javascript:alert(1)"/></svg>',
       '<svg><animate attributeName="opacity" begin="click" to="0"/></svg>',
+      '<svg><animate attributeName="opacity" begin="mouseenter" to="0"/></svg>',
+      "<svg></p><![CDATA[><canvas></canvas>]]>",
+      "<svg></br><![CDATA[><script>alert(1)</script>]]>",
+      "<div><svg></div><![CDATA[><canvas></canvas>]]>",
     ]) {
       expect(detectVisualMode(html), html).toBe("interactive");
       await expect(buildVisualHtml(html, "static"), html).rejects.toThrow(VisualValidationError);
     }
 
-    expect(detectVisualMode("<svg><![CDATA[<script>alert(1)</script>]]></svg>")).toBe("static");
+    const deepSvg = `${"<svg>".repeat(4000)}${"</g>".repeat(4000)}${"</svg>".repeat(4000)}`;
+    const perfStart = performance.now();
+    expect(detectVisualMode(deepSvg)).toBe("static");
+    expect(performance.now() - perfStart).toBeLessThan(200);
+
+    expect(detectVisualMode("<svg><![CDATA[plain text]]></svg>")).toBe("static");
     expect(
       detectVisualMode(
         '<svg><animate attributeName="opacity" values="0;1" dur="1s" begin="0s;a.end"/></svg>',
@@ -255,6 +264,7 @@ describe("daemon visuals html adversarial security fuzzing", () => {
       "<style>.a{height:100\\76 h}</style>",
       '<img src="ht&#10;tps://evil.test/x.png">',
       "<svg><style>.a{background:url(https://evil.test/x.png)}</style></svg>",
+      '<svg><style><!-- " --> .a{background:url(https://evil.test/x.png)}</style></svg>',
     ]) {
       expect(() => assertSandboxSafe(unsafe), unsafe).toThrow(VisualValidationError);
     }

@@ -134,8 +134,28 @@ export const SVG_ANIMATIONS = new Set(["animate", "animateTransform", "animateMo
 export const SVG_ANIMATABLE_ATTRS = new Set(SVG_PRESENTATION.filter((name) => name !== "class"));
 const SVG_IMAGE_HREF = new Set(["image", "feImage"]);
 
-const SMIL_EVENT_TRIGGER =
-  /(?:^|[;.\s])(?:click|dblclick|mousedown|mouseup|mouseover|mouseout|mousemove|focus|focusin|focusout|blur|keydown|keyup|keypress|touchstart|touchend|pointerdown|pointerup|activate)\b|accesskey\s*\(/i;
+const SMIL_CLOCK =
+  /^[+-]?(?:(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:h|min|ms|s)?)$/i;
+const SMIL_SYNCBASE =
+  /^[a-z_][\w.-]*\.(?:begin|end|repeat\(\d+\))(?:\s*[+-]\s*(?:(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:h|min|ms|s)?))?$/i;
+const SMIL_WALLCLOCK = /^wallclock\([^)]*\)$/i;
+
+export function isSafeSmilTimingList(raw: string | null): boolean {
+  if (!raw) return true;
+  for (const part of raw.split(";")) {
+    const item = part.trim();
+    if (!item) continue;
+    if (
+      item.toLowerCase() !== "indefinite" &&
+      !SMIL_CLOCK.test(item) &&
+      !SMIL_SYNCBASE.test(item) &&
+      !SMIL_WALLCLOCK.test(item)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 const MATHML_ELEMENTS = new Set(
   list(
@@ -204,5 +224,5 @@ export function isInteractiveSvgAnimation(
   if (target && (target.startsWith("on") || target === "href" || target === "xlink:href")) {
     return true;
   }
-  return SMIL_EVENT_TRIGGER.test(begin ?? "") || SMIL_EVENT_TRIGGER.test(end ?? "");
+  return !isSafeSmilTimingList(begin) || !isSafeSmilTimingList(end);
 }

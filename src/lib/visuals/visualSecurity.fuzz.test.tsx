@@ -66,6 +66,8 @@ const EVIL_SVG_SCRIPT_B64 = `data:image/svg+xml;base64,${btoa("<svg><script>aler
 const EVIL_SVG_ONLOAD_B64 = `data:image/svg+xml;base64,${btoa("<svg onload=alert(1)></svg>")}`;
 const EVIL_SVG_FO_B64 = `data:image/svg+xml;base64,${btoa("<svg><foreignObject><script>alert(1)</script></foreignObject></svg>")}`;
 const EVIL_SVG_HREF_B64 = `data:image/svg+xml;base64,${btoa('<svg><a href="javascript:alert(1)"><rect/></a></svg>')}`;
+const EVIL_SVG_DOTTED_NS_B64 = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" xmlns:a.b="http://www.w3.org/2000/svg"><a.b:script>alert(1)</a.b:script></svg>')}`;
+const EVIL_SVG_CUSTOM_XLINK_B64 = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xl="http://www.w3.org/1999/xlink"><a xl:href="javascript:alert(1)"><rect/></a></svg>')}`;
 
 function mutateCase(rng: SeededPrng, text: string): string {
   let out = "";
@@ -416,6 +418,43 @@ function randomAdversarialCss(rng: SeededPrng): string {
   return parts.join("\n");
 }
 
+function randomAdversarialInlineStyle(rng: SeededPrng): string {
+  const url = rng.pick([
+    "https://evil.test/x.png",
+    "//evil.test/x.png",
+    "/api/daemon",
+    "javascript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "data:image/svg+xml;utf8,<svg onload=alert(1)>",
+    EVIL_SVG_SCRIPT_B64,
+    EVIL_SVG_DOTTED_NS_B64,
+    SAFE_PNG,
+    "#grad",
+  ]);
+  const urlFn = rng.pick(["url", "URL", "\\75 rl", "u\\72l"]);
+  const decls: string[] = ["color:red"];
+  const count = 2 + rng.int(4);
+  for (let i = 0; i < count; i++) {
+    const pick = rng.int(8);
+    if (pick === 0) decls.push(`background:${urlFn}(${url})`);
+    else if (pick === 1) decls.push(`background-image:${urlFn}("${url}")`);
+    else if (pick === 2) {
+      decls.push(
+        `background:${rng.pick(["image-set", "-webkit-image-set", "\\69 mage-set", "cross-fade", "src", "expression", "\\65 xpression"])}("${url}" 1x)`,
+      );
+    } else if (pick === 3) {
+      decls.push(`${rng.pick(["behavior", "\\62 ehavior", "-moz-binding"])}:url(#x)`);
+    } else if (pick === 4) {
+      decls.push(
+        `background:${rng.pick(["attr(data-x url)", "attr(data-x type(<url>))", "\\61 ttr(data-x url)"])}`,
+      );
+    } else if (pick === 5) decls.push(`--v:${urlFn}("${url}")`);
+    else if (pick === 6) decls.push(`@import "${url}"`);
+    else decls.push("a{background:url(https://evil.test/nested.png)}");
+  }
+  return decls.join(";");
+}
+
 afterEach(() => {
   document.body.innerHTML = "";
 });
@@ -426,7 +465,7 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
       const parser = new DOMParser();
       for (let i = 0; i < 150; i++) {
         const html = randomAdversarialHtml(rng);
-        const ctx = `case=${i} html=${html.slice(0, 200)}`;
+        const ctx = `case=${i} html=${html}`;
         const doc = parser.parseFromString(html, "text/html");
         const visual = sanitizeVisual(doc, document);
         const violations = collectCssViolations(visual.css, false);
@@ -453,15 +492,17 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
     await runSeeded("visual-css-fuzz", 0xc55f_0425, (rng) => {
       for (let i = 0; i < 300; i++) {
         const css = randomAdversarialCss(rng);
-        const ctx = `case=${i} css=${css.slice(0, 200)}`;
+        const inlineInput = randomAdversarialInlineStyle(rng);
+        const ctx = `case=${i} css=${css} inline=${inlineInput}`;
         const cleaned = sanitizeStylesheet(css);
         const idempotent = sanitizeStylesheet(cleaned, false);
-        const inline = sanitizeInlineStyle(css);
+        const inline = sanitizeInlineStyle(inlineInput);
         const violations = [
           ...collectCssViolations(cleaned, true),
           ...collectCssViolations(idempotent, false),
-          ...(inline ? collectCssViolations(`.x{${inline}}`, false) : []),
+          ...collectCssViolations(`.x{${inline}}`, false),
         ];
+        if (!inline.includes("color:red")) violations.push("inline sentinel dropped");
         expect(violations, ctx).toEqual([]);
         expect(() => cssValueIsSafe(css), ctx).not.toThrow();
       }
@@ -521,7 +562,7 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
               ? "sandbox allow-scripts"
               : VISUAL_CSP;
         const tpl = prepareVisualDoc(served, csp, token);
-        const ctx = `case=${i} poison=${poison}`;
+        const ctx = `case=${i} poison=${poison} html=${served}`;
         if (poison !== "none") {
           if (tpl !== null) violations.push(`${ctx}: expected null template`);
           continue;
@@ -584,6 +625,8 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
       EVIL_SVG_ONLOAD_B64,
       EVIL_SVG_FO_B64,
       EVIL_SVG_HREF_B64,
+      EVIL_SVG_DOTTED_NS_B64,
+      EVIL_SVG_CUSTOM_XLINK_B64,
       "data:image/svg+xml;utf8,%3Csvg%3E%3Cscript%3Ealert(1)%3C/script%3E%3C/svg%3E",
       "data:image/svg+xml;utf8,<svg/onload=alert(1)>",
     ]) {
@@ -603,6 +646,7 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
       '<svg><set attributeName="href" to="javascript:alert(1)"/></svg>',
       '<svg><animate attributeName="onmouseover" to="alert(1)"/></svg>',
       '<svg><animate attributeName="opacity" begin="click" to="0"/></svg>',
+      '<svg><animate attributeName="opacity" begin="mouseenter" to="0"/></svg>',
       '<svg><animate attributeName="opacity" begin="btn.mouseover" to="0"/></svg>',
       '<svg><animate attributeName="opacity" begin="accessKey(a)" to="0"/></svg>',
     ]) {
@@ -611,6 +655,16 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
         interactiveSvg,
       ).toBe("interactive");
     }
+    const sanitizedSmil = sanitizeVisual(
+      parser.parseFromString(
+        '<svg><animate attributeName="opacity" begin="mouseenter" end="click" values="0;1" dur="1s"/></svg>',
+        "text/html",
+      ),
+      document,
+    );
+    const animEl = sanitizedSmil.content.querySelector("animate");
+    expect(animEl?.hasAttribute("begin")).toBe(false);
+    expect(animEl?.hasAttribute("end")).toBe(false);
     expect(
       detectVisualMode(
         parser.parseFromString(

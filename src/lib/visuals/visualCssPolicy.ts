@@ -35,11 +35,12 @@ const FONT_DATA =
   /^data:(?:font\/|application\/(?:font-|x-font-|vnd\.ms-fontobject|octet-stream))/i;
 
 const SVG_DANGEROUS_TAG =
-  /<\s*(?:[a-z0-9_-]+:)?(?:script|foreignobject|iframe|object|embed|applet|handler|listener|meta|base|link)\b/i;
+  /<\s*(?:[^\s<>/:"'=]+:)?(?:script|foreignobject|iframe|object|embed|applet|handler|listener|meta|base|link)\b/i;
 const SVG_EVENT_ATTR = /(?:^|[\s/"'>])on[a-z0-9_-]*\s*=/i;
 const SVG_DANGEROUS_SCHEME =
   /\b(?:javascript|vbscript)\s*:|\bdata\s*:\s*(?:text\/html|application\/xhtml|image\/svg\+xml)/i;
-const SVG_HREF_ATTR = /\b(?:xlink:)?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*))/gi;
+const SVG_HREF_ATTR =
+  /(?:^|[\s/"'>])(?:[^\s<>/:"'=]+:)?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*))/gi;
 const SVG_CSS_IMPORT = /@import\b/i;
 const SVG_CSS_URL = /url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi;
 const RASTER_BASE64_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/]*={0,2}$/i;
