@@ -28,7 +28,7 @@ export const timelineScrollAndStreamScenario: QaScenario = {
   description:
     "Verify timeline scroll-anchor holds steady while reading above an active stream and settles cleanly when the turn finishes",
   preset: "live",
-  async run({ page, viewport }) {
+  async run({ page, viewport, name }) {
     const isMobile = isMobileViewport(viewport);
     const main = page.locator("main");
 
@@ -126,13 +126,18 @@ export const timelineScrollAndStreamScenario: QaScenario = {
 
     const input = page.locator("main textarea").first();
     await waitForVisible(input);
-    await input.fill("Confirm stream settle");
+    const settlePrompt = `Confirm stream settle (${name})`;
+    await input.fill(settlePrompt);
     const sendBtn = page.getByRole("button", { name: /^Send/ }).first();
     await waitForVisible(sendBtn);
     await sendBtn.click();
 
-    await waitForVisible(main.getByText("Confirm stream settle").last());
-    await waitForVisible(main.getByText(/Acknowledged in sandbox.*Confirm stream settle/).last());
+    await waitForVisible(main.getByText(settlePrompt).last());
+    await waitForVisible(
+      main
+        .getByText(new RegExp(`Acknowledged in sandbox.*Confirm stream settle \\(${name}\\)`))
+        .last(),
+    );
     await waitForHidden(stopBtn);
   },
 };

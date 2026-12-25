@@ -6,7 +6,7 @@ export interface SeededPrng {
   pick: <T>(items: readonly T[]) => T;
 }
 
-export function createPrng(seed: number): SeededPrng {
+function createPrng(seed: number): SeededPrng {
   let state = seed >>> 0 || 0x9e3779b9;
   const next = (): number => {
     state ^= state << 13;
@@ -30,4 +30,19 @@ export function createPrng(seed: number): SeededPrng {
     return item;
   };
   return { seed: seed >>> 0, next, int, bool, pick };
+}
+
+export async function runSeeded(
+  suite: string,
+  seed: number,
+  run: (rng: SeededPrng) => Promise<void> | void,
+): Promise<void> {
+  const rng = createPrng(seed);
+  try {
+    await run(rng);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    if (detail.includes(`seed=${seed}`)) throw err;
+    throw new Error(`[${suite} seed=${seed}] ${detail}`, { cause: err });
+  }
 }
