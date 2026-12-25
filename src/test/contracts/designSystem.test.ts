@@ -723,7 +723,10 @@ describe("design system TSX contracts", () => {
       totalChecked += result.checked;
       offenders.push(...result.offenders);
     }
-    expect(totalChecked).toBeGreaterThan(0);
+    expect(
+      totalChecked,
+      "Expected at least one Lucide icon in src/components to verify the strokeWidth scale",
+    ).toBeGreaterThan(0);
     expect(
       offenders,
       'Use the Lucide strokeWidth scale: 2 at <=12px, 17px, or Check (any size); 1.85 at 13-16px; 1.85 or 2 at 18px; 1.75 or 2 at 20px; 0 only with fill="currentColor"',
@@ -785,7 +788,10 @@ describe("design system TSX contracts", () => {
       totalChecked += result.checked;
       offenders.push(...result.offenders);
     }
-    expect(totalChecked).toBeGreaterThan(0);
+    expect(
+      totalChecked,
+      "Expected at least one data-host-id attribute in src/components to verify host isolation",
+    ).toBeGreaterThan(0);
     expect(
       offenders,
       'Add explicit "" fallback for primary host on data-host-id (or use previewHostAttr from src/lib/media/filePreview.ts for unresolved previews)',

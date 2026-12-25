@@ -581,7 +581,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
   it("writes the phone breakpoint and touch sizes only as the shared media query", () => {
     expect(
       findPhoneBreakpointOffenders(RULES),
-      `Use @media ${PHONE_MEDIA} (derived from MOBILE_BREAKPOINT in src/lib/shell/layout.ts) for near-768px breakpoints and 44px touch targets`,
+      `Use @media (max-width: ${MOBILE_BREAKPOINT - 1}px) for phone and 44px touch-target queries and @media (min-width: ${MOBILE_BREAKPOINT}px) for desktop queries (from MOBILE_BREAKPOINT in src/lib/shell/layout.ts)`,
     ).toEqual([]);
     const planted = (css: string) =>
       findPhoneBreakpointOffenders(parseRules("planted.css", css)).length;
@@ -667,7 +667,10 @@ describe("CSS browser, minifier, and perf invariants", () => {
         r.file !== TOKENS &&
         r.entries.some(([p]) => p === "backdrop-filter" || p === "-webkit-backdrop-filter"),
     );
-    expect(backdrop.length).toBeGreaterThan(0);
+    expect(
+      backdrop.length,
+      `Expected at least one backdrop-filter rule outside ${TOKENS} to verify -webkit-backdrop-filter pairing`,
+    ).toBeGreaterThan(0);
     expect(
       backdrop
         .filter((r) => !hasTwinBefore(r, "-webkit-backdrop-filter", "backdrop-filter"))
@@ -680,7 +683,10 @@ describe("CSS browser, minifier, and perf invariants", () => {
         r.file !== TOKENS &&
         r.entries.some(([p]) => p === "mask-image" || p === "-webkit-mask-image"),
     );
-    expect(masks.length).toBeGreaterThan(0);
+    expect(
+      masks.length,
+      `Expected at least one mask-image rule outside ${TOKENS} to verify -webkit-mask-image pairing`,
+    ).toBeGreaterThan(0);
     expect(
       masks.filter((r) => !hasTwinBefore(r, "-webkit-mask-image", "mask-image")).map(label),
       "Declare -webkit-mask-image immediately before mask-image with the exact same value",
@@ -1239,7 +1245,7 @@ describe("spring parity and compositor guardrails", () => {
 
     expect(
       findInheritedSheenTransitionOffenders(RULES),
-      "Transition --go/--gx/--gy only on leaf sheen/rim elements (::before/::after or SHEEN_PROP_LEAF_CLASSES in src/styles/material.module.css), never on containers",
+      "Transition --go/--gx/--gy only on leaf sheen/rim elements (::before/::after, .sheenRim in src/styles/material.module.css, or SHEEN_PROP_LEAF_CLASSES in src/styles/cssInvariants.test.ts), never on containers",
     ).toEqual([]);
     expect(
       findInheritedSheenTransitionOffenders(
@@ -1263,7 +1269,10 @@ describe("spring parity and compositor guardrails", () => {
 
   it("bans margin and width layout animations in src/lib/shell/paneGlide.ts regardless of key order", () => {
     const paneGlide = NON_TEST_SOURCES["src/lib/shell/paneGlide.ts"];
-    expect(paneGlide).toBeTruthy();
+    expect(
+      paneGlide,
+      "Expected src/lib/shell/paneGlide.ts to exist for pane layout-animation guardrails",
+    ).toBeTruthy();
     expect(
       findPaneGlideLayoutOffenders(paneGlide),
       "Animate panes in src/lib/shell/paneGlide.ts with transform/clip-path instead of margin or width layout properties",
@@ -2858,7 +2867,7 @@ describe("design system CSS guardrails", () => {
   it("keeps hover-only transparent actions out of flow and bans horizontal layout shifts on :hover", () => {
     expect(
       findHoverLayoutShiftOffenders(RULES),
-      "Do not change margin, padding, or width on :hover; overlay hover-only actions with position: absolute and toggle opacity/pointer-events instead",
+      "Do not change margin, padding, or width on :hover; overlay hover-only actions with position: absolute and toggle color (transparent -> visible) and pointer-events instead (avoid opacity: 0 on iOS)",
     ).toEqual([]);
     expect(
       findHoverLayoutShiftOffenders(

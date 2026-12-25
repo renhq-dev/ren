@@ -116,7 +116,7 @@ describe("user-facing terminology", () => {
   it("names every thread status with the word its code uses", () => {
     expect(
       Object.entries(THREAD_STATUS_LABELS),
-      "Keep THREAD_STATUS_LABELS in src/lib/threads/threads.ts aligned with canonical thread status terms in docs/TERMINOLOGY.md",
+      "Keep THREAD_STATUS_LABELS aligned 1:1 with ThreadStatusKind in src/lib/threads/threads.ts (needs_input -> 'needs input', failed, working, waiting, finished, idle)",
     ).toEqual([
       ["needs_input", "needs input"],
       ["failed", "failed"],
