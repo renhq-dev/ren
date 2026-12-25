@@ -96,8 +96,9 @@ function defaultDocument(): { readonly documentElement: { lang: string } } | nul
 }
 
 function isDevOrQaMode(): boolean {
-  const meta = import.meta as { readonly env?: { readonly DEV?: boolean; readonly MODE?: string } };
-  return meta.env?.DEV === true || meta.env?.MODE === "gallery" || meta.env?.MODE === "test";
+  return (
+    import.meta.env.DEV || import.meta.env.MODE === "gallery" || import.meta.env.MODE === "test"
+  );
 }
 
 function applyHtmlLang(

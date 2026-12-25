@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { format as oxfmtFormat } from "oxfmt";
 import { ENABLED_LOCALES, PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../../src/lib/i18n/locales.ts";
 import {
   PLURAL_CATEGORIES,
@@ -9,7 +10,7 @@ import {
 import { pseudoLocalizePlain, pseudoLocalizePlural, pseudoLocalizeRich } from "./pseudo.mjs";
 
 const SEMANTIC_KEY_RE = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/;
-const RICH_TAG_PAIR_RE = /<([a-z][a-zA-Z0-9_]*)>[\s\S]*?<\/\1>/;
+const FORBIDDEN_MARKUP_RE = /<\/?[a-zA-Z][a-zA-Z0-9_-]*(?:\s[^<>]*|\/)?>/;
 const ALLOWED_ENTRY_KEYS = new Set([
   "message",
   "plural",
@@ -45,6 +46,15 @@ function listJsonFiles(dir) {
     .sort((a, b) => a.localeCompare(b));
 }
 
+function loadOxfmtOptions(rootDir) {
+  const configPath = path.join(rootDir, ".oxfmtrc.json");
+  if (!existsSync(configPath)) return {};
+  const raw = JSON.parse(readFileSync(configPath, "utf8"));
+  if (!isPlainObject(raw)) return {};
+  const { $schema: _schema, ignorePatterns: _ignore, ...options } = raw;
+  return options;
+}
+
 function parseCatalogEntry(locale, fileRel, key, raw, errors) {
   if (!SEMANTIC_KEY_RE.test(key)) {
     errors.push(
@@ -53,8 +63,10 @@ function parseCatalogEntry(locale, fileRel, key, raw, errors) {
   }
 
   if (typeof raw === "string") {
-    if (RICH_TAG_PAIR_RE.test(raw)) {
-      errors.push(`${fileRel}: plain key "${key}" contains slot markup; mark it with "rich": true`);
+    if (FORBIDDEN_MARKUP_RE.test(raw)) {
+      errors.push(
+        `${fileRel}: plain key "${key}" contains markup; mark rich keys with "rich": true`,
+      );
     }
     let params = [];
     try {
@@ -67,6 +79,7 @@ function parseCatalogEntry(locale, fileRel, key, raw, errors) {
       compiled: raw,
       params,
       paramTypes: Object.fromEntries(params.map((name) => [name, "string"])),
+      declaredParamTypes: {},
       slots: [],
       allowMissingCount: false,
     };
@@ -182,14 +195,17 @@ function parseCatalogEntry(locale, fileRel, key, raw, errors) {
       compiled: raw.message,
       params: [...structure.params],
       paramTypes,
+      declaredParamTypes,
       slots: [...structure.slots],
       allowMissingCount: false,
     };
   }
 
   if (hasMessage) {
-    if (RICH_TAG_PAIR_RE.test(raw.message)) {
-      errors.push(`${fileRel}: plain key "${key}" contains slot markup; mark it with "rich": true`);
+    if (FORBIDDEN_MARKUP_RE.test(raw.message)) {
+      errors.push(
+        `${fileRel}: plain key "${key}" contains markup; mark rich keys with "rich": true`,
+      );
     }
     let params = [];
     try {
@@ -212,6 +228,7 @@ function parseCatalogEntry(locale, fileRel, key, raw, errors) {
       compiled: raw.message,
       params,
       paramTypes,
+      declaredParamTypes,
       slots: [],
       allowMissingCount: false,
     };
@@ -232,8 +249,8 @@ function parseCatalogEntry(locale, fileRel, key, raw, errors) {
       errors.push(`${fileRel}: plural key "${key}" branch "${category}" must be a string`);
       continue;
     }
-    if (RICH_TAG_PAIR_RE.test(branch)) {
-      errors.push(`${fileRel}: plural key "${key}" branch "${category}" contains slot markup`);
+    if (FORBIDDEN_MARKUP_RE.test(branch)) {
+      errors.push(`${fileRel}: plural key "${key}" branch "${category}" contains markup`);
     }
     try {
       const branchParams = extractPlainParams(branch);
@@ -270,6 +287,9 @@ function parseCatalogEntry(locale, fileRel, key, raw, errors) {
       );
     }
   }
+  if (declaredParamTypes.count !== undefined && declaredParamTypes.count !== "number") {
+    errors.push(`${fileRel}: plural key "${key}" placeholder "count" must have type "number"`);
+  }
   const paramTypes = Object.fromEntries(
     sortedParams.map((name) => [
       name,
@@ -282,6 +302,7 @@ function parseCatalogEntry(locale, fileRel, key, raw, errors) {
     compiled: compiledPlural,
     params: sortedParams,
     paramTypes,
+    declaredParamTypes,
     slots: [],
     allowMissingCount,
   };
@@ -478,6 +499,14 @@ export function validateI18nCatalogs(rootDir) {
           `${CATALOGS_REL}/${locale}: key "${key}" placeholders [${entry.params.join(", ")}] do not match en [${enEntry.params.join(", ")}]`,
         );
       }
+      for (const [paramName, declaredType] of Object.entries(entry.declaredParamTypes)) {
+        const expectedType = enEntry.paramTypes[paramName];
+        if (expectedType && declaredType !== expectedType) {
+          errors.push(
+            `${CATALOGS_REL}/${locale}: key "${key}" placeholder "${paramName}" type "${declaredType}" does not match en type "${expectedType}"`,
+          );
+        }
+      }
       if (entry.slots.join(",") !== enEntry.slots.join(",")) {
         errors.push(
           `${CATALOGS_REL}/${locale}: key "${key}" slots [${entry.slots.join(", ")}] do not match en [${enEntry.slots.join(", ")}]`,
@@ -515,12 +544,6 @@ function formatParamsType(paramTypes) {
   return `{ ${fields.join("; ")} }`;
 }
 
-function formatLineWrappedProperty(indent, key, valueText) {
-  const single = `${indent}${formatPropKey(key)}: ${valueText},`;
-  if (single.length <= 100) return single;
-  return `${indent}${formatPropKey(key)}:\n${indent}  ${valueText},`;
-}
-
 function renderTypesTs(enEntries, startupKeys) {
   const sortedKeys = [...enEntries.keys()].sort((a, b) => a.localeCompare(b));
   const plainLines = [];
@@ -532,11 +555,12 @@ function renderTypesTs(enEntries, startupKeys) {
     if (entry.kind === "rich") {
       const paramsType = formatParamsType(entry.paramTypes);
       const slotsType = entry.slots.map((slot) => JSON.stringify(slot)).join(" | ");
-      const spec = `{ readonly params: ${paramsType}; readonly slots: ${slotsType} }`;
-      richLines.push(formatLineWrappedProperty("  ", key, spec).replace(/,$/, ";"));
+      richLines.push(
+        `  ${formatPropKey(key)}: { readonly params: ${paramsType}; readonly slots: ${slotsType} };`,
+      );
     } else {
       const argsType = formatParamsType(entry.paramTypes);
-      plainLines.push(formatLineWrappedProperty("  ", key, argsType).replace(/,$/, ";"));
+      plainLines.push(`  ${formatPropKey(key)}: ${argsType};`);
     }
   }
 
@@ -567,8 +591,8 @@ function renderStartupTs(startupByLocale, startupKeys) {
   const localeBlocks = [];
   for (const locale of SUPPORTED_LOCALES) {
     const entries = startupByLocale.get(locale) ?? new Map();
-    const lines = startupKeys.map((key) =>
-      formatLineWrappedProperty("    ", key, JSON.stringify(entries.get(key) ?? "")),
+    const lines = startupKeys.map(
+      (key) => `    ${formatPropKey(key)}: ${JSON.stringify(entries.get(key) ?? "")},`,
     );
     localeBlocks.push(`  ${formatPropKey(locale)}: {`, ...lines, "  },");
   }
@@ -612,11 +636,11 @@ function renderCompiledCatalogTs(compiledMap) {
   for (const key of sortedKeys) {
     const value = compiledMap.get(key);
     if (typeof value === "string") {
-      lines.push(formatLineWrappedProperty("  ", key, JSON.stringify(value)));
+      lines.push(`  ${formatPropKey(key)}: ${JSON.stringify(value)},`);
     } else {
       const branchOrder = PLURAL_CATEGORIES.filter((cat) => Object.hasOwn(value, cat));
-      const branchLines = branchOrder.map((cat) =>
-        formatLineWrappedProperty("    ", cat, JSON.stringify(value[cat])),
+      const branchLines = branchOrder.map(
+        (cat) => `    ${formatPropKey(cat)}: ${JSON.stringify(value[cat])},`,
       );
       lines.push(`  ${formatPropKey(key)}: {`, ...branchLines, "  },");
     }
@@ -646,20 +670,31 @@ function buildPseudoCatalog(enEntries) {
   return compiled;
 }
 
-function generateI18nArtifacts(rootDir) {
+async function formatGeneratedFile(relPath, rawCode, oxfmtOptions) {
+  const formatted = await oxfmtFormat(relPath, rawCode, oxfmtOptions);
+  if (formatted.errors.length > 0) {
+    throw new Error(`oxfmt failed on ${relPath}: ${formatted.errors.map(String).join("; ")}`);
+  }
+  return formatted.code;
+}
+
+export async function generateI18nArtifacts(rootDir) {
   const validation = validateI18nCatalogs(rootDir);
   const files = new Map();
   if (validation.errors.length > 0) {
     return { errors: validation.errors, files };
   }
 
+  const oxfmtOptions = loadOxfmtOptions(rootDir);
   const enEntries = validation.byLocale.get("en") ?? new Map();
-  files.set(`${GENERATED_REL}/types.ts`, renderTypesTs(enEntries, validation.startupKeys));
-  files.set(
-    `${GENERATED_REL}/startup.ts`,
-    renderStartupTs(validation.startupByLocale, validation.startupKeys),
-  );
-  files.set(`${GENERATED_REL}/loaders.ts`, renderLoadersTs());
+  const rawEntries = [
+    [`${GENERATED_REL}/types.ts`, renderTypesTs(enEntries, validation.startupKeys)],
+    [
+      `${GENERATED_REL}/startup.ts`,
+      renderStartupTs(validation.startupByLocale, validation.startupKeys),
+    ],
+    [`${GENERATED_REL}/loaders.ts`, renderLoadersTs()],
+  ];
 
   for (const locale of SUPPORTED_LOCALES) {
     const entries = validation.byLocale.get(locale) ?? new Map();
@@ -667,13 +702,24 @@ function generateI18nArtifacts(rootDir) {
     for (const [key, entry] of entries) {
       compiled.set(key, entry.compiled);
     }
-    files.set(`${GENERATED_REL}/catalogs/${locale}.ts`, renderCompiledCatalogTs(compiled));
+    rawEntries.push([`${GENERATED_REL}/catalogs/${locale}.ts`, renderCompiledCatalogTs(compiled)]);
   }
 
-  files.set(
+  rawEntries.push([
     `${GENERATED_REL}/catalogs/${PSEUDO_LOCALE}.ts`,
     renderCompiledCatalogTs(buildPseudoCatalog(enEntries)),
+  ]);
+
+  const formattedEntries = await Promise.all(
+    rawEntries.map(async ([relPath, code]) => [
+      relPath,
+      await formatGeneratedFile(relPath, code, oxfmtOptions),
+    ]),
   );
+
+  for (const [relPath, code] of formattedEntries) {
+    files.set(relPath, code);
+  }
 
   return { errors: [], files };
 }
@@ -688,8 +734,8 @@ function listExistingGeneratedFiles(rootDir) {
     .sort((a, b) => a.localeCompare(b));
 }
 
-export function checkGeneratedArtifacts(rootDir) {
-  const { errors, files } = generateI18nArtifacts(rootDir);
+export async function checkGeneratedArtifacts(rootDir) {
+  const { errors, files } = await generateI18nArtifacts(rootDir);
   if (errors.length > 0) {
     return { ok: false, errors };
   }
@@ -717,8 +763,8 @@ export function checkGeneratedArtifacts(rootDir) {
   return { ok: drift.length === 0, errors: drift };
 }
 
-export function writeGeneratedArtifacts(rootDir) {
-  const { errors, files } = generateI18nArtifacts(rootDir);
+export async function writeGeneratedArtifacts(rootDir) {
+  const { errors, files } = await generateI18nArtifacts(rootDir);
   if (errors.length > 0) {
     return { ok: false, errors, written: [] };
   }

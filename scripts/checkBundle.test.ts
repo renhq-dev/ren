@@ -109,4 +109,22 @@ describe("check-bundle", () => {
     expect(result.stdout).toContain("assets/index-abc123.js is");
     expect(result.stderr).toBe("");
   });
+
+  it("still parses static imports when the entry bundle contains literal NUL bytes inside strings", () => {
+    const dir = createDist(
+      {
+        "assets/index-abc123.js": paddedJs(
+          'import "./heavy-static.js";\nexport const nul = "a\u0000b";',
+          1_600_000,
+        ),
+        "assets/heavy-static.js": paddedJs("export const big = 1;", 1_500_000),
+      },
+      '<script type="module" crossorigin src="/assets/index-abc123.js"></script>',
+    );
+
+    const result = spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("assets/index-abc123.js (+ 1 static chunks)");
+    expect(result.stderr).toContain("over the 3000.0 kB limit");
+  });
 });

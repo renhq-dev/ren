@@ -168,8 +168,17 @@ describe("i18n message parsing, plurals, and formatting", () => {
     expect(Object.isFrozen(partial)).toBe(true);
     expect(partial.t("common.actions.save")).toBe("保存");
     expect(partial.t("common.actions.cancel")).toBe("Cancel");
+    expect(partial.t("common.items.count", { count: 1 })).toBe("1 item");
     expect(partial.hasKey("common.actions.cancel")).toBe(true);
     expect(partial.hasKey("nonexistent.key")).toBe(false);
+
+    const partialFr = createTranslator({
+      locale: "fr",
+      catalog: {},
+      fallbackCatalog: enCatalog,
+    });
+    expect(partialFr.t("common.changes.summary", { count: 0 })).toBe("0 changes");
+    expect(partialFr.t("common.changes.summary", { count: 1 })).toBe("One change");
 
     for (const locale of SUPPORTED_LOCALES) {
       expect(startupText(locale, "startup.reload").length).toBeGreaterThan(0);

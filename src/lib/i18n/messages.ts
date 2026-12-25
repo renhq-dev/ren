@@ -43,9 +43,15 @@ export type RichNode =
       readonly children: readonly RichNode[];
     };
 
+type UnionToIntersection<U> = (U extends unknown ? (arg: U) => void : never) extends (
+  arg: infer I,
+) => void
+  ? I
+  : never;
+
 export type PlainTranslateArgs<K extends PlainMessageKey> = [PlainMessageArgs[K]] extends [never]
   ? []
-  : [params: PlainMessageArgs[K]];
+  : [params: UnionToIntersection<PlainMessageArgs[K]>];
 
 export type TranslateFn = <K extends PlainMessageKey>(
   key: K,
@@ -66,6 +72,7 @@ export interface CreateTranslatorOptions {
   readonly formatLocale?: string;
   readonly catalog: CompiledCatalog;
   readonly fallbackCatalog?: CompiledCatalog;
+  readonly fallbackLocale?: RuntimeLocale;
 }
 
 const PARAM_NAME_RE = /^[a-zA-Z][a-zA-Z0-9_]*$/;
@@ -324,13 +331,21 @@ function formatCompiledMessage(
 }
 
 export function createTranslator(options: CreateTranslatorOptions): Translator {
-  const { locale, catalog, fallbackCatalog } = options;
+  const { locale, catalog, fallbackCatalog, fallbackLocale = "en" } = options;
   const effectiveFormatLocale = options.formatLocale ?? (locale === PSEUDO_LOCALE ? "en" : locale);
   const format = createFormatters(locale, effectiveFormatLocale);
 
-  const lookup = (key: string): CompiledMessage | undefined => {
-    if (Object.hasOwn(catalog, key)) return catalog[key];
-    if (fallbackCatalog && Object.hasOwn(fallbackCatalog, key)) return fallbackCatalog[key];
+  const lookup = (
+    key: string,
+  ): { readonly entry: CompiledMessage; readonly locale: RuntimeLocale } | undefined => {
+    if (Object.hasOwn(catalog, key)) {
+      const entry = catalog[key];
+      if (entry !== undefined) return { entry, locale };
+    }
+    if (fallbackCatalog && Object.hasOwn(fallbackCatalog, key)) {
+      const entry = fallbackCatalog[key];
+      if (entry !== undefined) return { entry, locale: fallbackLocale };
+    }
     return undefined;
   };
 
@@ -338,15 +353,15 @@ export function createTranslator(options: CreateTranslatorOptions): Translator {
     key: K,
     ...args: PlainTranslateArgs<K>
   ): string => {
-    const entry = lookup(key);
-    if (entry === undefined) return key;
+    const resolved = lookup(key);
+    if (resolved === undefined) return key;
     const params = args[0] as MessageParams | undefined;
-    return formatCompiledMessage(locale, effectiveFormatLocale, entry, params);
+    return formatCompiledMessage(resolved.locale, effectiveFormatLocale, resolved.entry, params);
   };
 
   const resolveRichTemplate = (key: RichMessageKey): string => {
-    const entry = lookup(key);
-    if (typeof entry === "string") return entry;
+    const resolved = lookup(key);
+    if (resolved && typeof resolved.entry === "string") return resolved.entry;
     return key;
   };
 

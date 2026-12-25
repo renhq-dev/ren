@@ -70,13 +70,10 @@ function measureInitialStaticGraph(outDir) {
     const stat = fs.statSync(fullPath);
     visited.set(relAsset, stat.size);
 
-    const buf = fs.readFileSync(fullPath);
-    if (!buf.includes(0)) {
-      const code = buf.toString("utf8");
-      for (const spec of collectStaticImportSpecifiers(relAsset, code)) {
-        const target = resolveRelativeAsset(relAsset, spec);
-        if (target && !visited.has(target)) queue.push(target);
-      }
+    const code = fs.readFileSync(fullPath, "utf8");
+    for (const spec of collectStaticImportSpecifiers(relAsset, code)) {
+      const target = resolveRelativeAsset(relAsset, spec);
+      if (target && !visited.has(target)) queue.push(target);
     }
   }
 

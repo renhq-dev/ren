@@ -34,6 +34,12 @@ describe("i18n generated TypeScript safety", () => {
       translator.t("common.items.count", { count: "3" });
       // @ts-expect-error rich key must not be accepted by plain t()
       translator.t("common.help.learnMore", { topic: "Worktrees" });
+
+      const unionKey: "common.location.opened" | "common.items.count" =
+        Math.random() > 0.5 ? "common.location.opened" : "common.items.count";
+      // @ts-expect-error union key must require all params across union members
+      translator.t(unionKey, { count: 1 });
+      translator.t(unionKey, { count: 1, name: "ren" });
     };
 
     expect(typeof verifyTypeRejections).toBe("function");

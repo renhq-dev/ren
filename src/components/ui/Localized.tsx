@@ -12,9 +12,15 @@ import { i18n } from "../../lib/i18n/runtime";
 
 export type RichSlotRenderer = (children: JSX.Element) => JSX.Element;
 
+type UnionToIntersection<U> = (U extends unknown ? (arg: U) => void : never) extends (
+  arg: infer I,
+) => void
+  ? I
+  : never;
+
 type RichParamsProp<K extends RichMessageKey> = [RichMessageSpec[K]["params"]] extends [never]
   ? { readonly params?: undefined }
-  : { readonly params: RichMessageSpec[K]["params"] };
+  : { readonly params: UnionToIntersection<RichMessageSpec[K]["params"]> };
 
 type RichSlotsProp<K extends RichMessageKey> = [RichMessageSpec[K]["slots"]] extends [never]
   ? { readonly slots?: Readonly<Record<string, RichSlotRenderer>> }

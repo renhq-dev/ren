@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { format as oxfmtFormat } from "oxfmt";
 import { afterEach, describe, expect, it } from "vitest";
-import { validateI18nCatalogs } from "../../../scripts/i18n/compile.mjs";
+import { generateI18nArtifacts, validateI18nCatalogs } from "../../../scripts/i18n/compile.mjs";
 import {
   pseudoLocalizePlain,
   pseudoLocalizePlural,
@@ -21,6 +22,10 @@ function createTempFixture(
   const glossaryDir = path.join(dir, "src/lib/i18n/glossaries");
   mkdirSync(glossaryDir, { recursive: true });
   writeFileSync(path.join(glossaryDir, "schema.json"), JSON.stringify({ type: "object" }));
+  writeFileSync(
+    path.join(dir, ".oxfmtrc.json"),
+    JSON.stringify({ printWidth: 100, trailingComma: "all", semi: true }),
+  );
 
   for (const locale of SUPPORTED_LOCALES) {
     const localeDir = path.join(dir, "src/lib/i18n/catalogs", locale);
@@ -56,19 +61,22 @@ describe("en-XA pseudo-locale and catalog validator", () => {
     expect(first.length).toBeGreaterThanOrEqual(Math.ceil("Save".length * 1.5));
 
     const technical = pseudoLocalizePlain(
-      "Run `pnpm run verify`, git status --short, or open https://renhq.dev/docs in src/lib/i18n/locales.ts for {name} ({{raw}}).",
+      "Run `pnpm run verify`, `open {path}`, git status --short, or open https://renhq.dev/{slug} in src/lib/i18n/locales.ts for {name} ({{raw}}).",
     );
     expect(technical).toContain("`pnpm run verify`");
+    expect(technical).toContain("`open {path}`");
     expect(technical).toContain("git status --short");
-    expect(technical).toContain("https://renhq.dev/docs");
+    expect(technical).toContain("https://renhq.dev/{slug}");
     expect(technical).toContain("src/lib/i18n/locales.ts");
     expect(technical).toContain("{name}");
     expect(technical).toContain("{{");
     expect(technical).toContain("}}");
     expect(
-      parsePlainMessage(technical).some((token) => token.type === "param" && token.name === "name"),
+      parsePlainMessage(technical).some((token) => token.type === "param" && token.name === "path"),
     ).toBe(true);
-    expect(formatPlainTemplate(technical, { name: "ren" })).toContain("ren");
+    expect(formatPlainTemplate(technical, { name: "ren", path: "/tmp/a", slug: "docs" })).toContain(
+      "`open /tmp/a`",
+    );
     expect(technical.startsWith("[")).toBe(true);
     expect(technical.endsWith("]")).toBe(true);
 
@@ -88,11 +96,12 @@ describe("en-XA pseudo-locale and catalog validator", () => {
     expect(plural.other?.endsWith("]")).toBe(true);
   });
 
-  it("rejects missing CLDR plural categories, missing count without flag, bad rich tags, and locale drift", () => {
+  it("rejects missing CLDR plural categories, forbidden markup, placeholder type drift, and locale drift", () => {
     const dir = createTempFixture({
       "src/lib/i18n/catalogs/en/common.json": {
         "Bad Key": "Not dotted",
         "common.plain.withSlot": "Hello <docs>world</docs>",
+        "common.plain.withHtml": 'Click <a href="about:blank">here</a>',
         "common.plural.noCount": {
           plural: {
             one: "One item",
@@ -103,10 +112,24 @@ describe("en-XA pseudo-locale and catalog validator", () => {
           rich: true,
           message: 'Open <docs href="https://evil.test">docs</docs>.',
         },
+        "common.location.opened": {
+          message: "Opened {name}",
+          placeholders: {
+            name: { type: "string" },
+          },
+        },
         "common.items.count": {
           plural: {
             one: "{count} item",
             other: "{count} items",
+          },
+        },
+      },
+      "src/lib/i18n/catalogs/ja/common.json": {
+        "common.location.opened": {
+          message: "{name}を開きました",
+          placeholders: {
+            name: { type: "number" },
           },
         },
       },
@@ -123,7 +146,12 @@ describe("en-XA pseudo-locale and catalog validator", () => {
 
     const { errors } = validateI18nCatalogs(dir);
     expect(errors.some((e: string) => e.includes('invalid semantic key "Bad Key"'))).toBe(true);
-    expect(errors.some((e: string) => e.includes("contains slot markup"))).toBe(true);
+    expect(
+      errors.some((e: string) => e.includes('plain key "common.plain.withSlot" contains markup')),
+    ).toBe(true);
+    expect(
+      errors.some((e: string) => e.includes('plain key "common.plain.withHtml" contains markup')),
+    ).toBe(true);
     expect(
       errors.some((e: string) => e.includes('omits {count} without "allowMissingCount": true')),
     ).toBe(true);
@@ -132,11 +160,43 @@ describe("en-XA pseudo-locale and catalog validator", () => {
     );
     expect(
       errors.some((e: string) =>
+        e.includes('placeholder "name" type "number" does not match en type "string"'),
+      ),
+    ).toBe(true);
+    expect(
+      errors.some((e: string) =>
         e.includes('locale "es" is missing required CLDR category "many"'),
       ),
     ).toBe(true);
     expect(errors.some((e: string) => e.includes('orphan key "common.orphan.onlyInEs"'))).toBe(
       true,
     );
+  });
+
+  it("formats long generated RichMessageSpec declarations identically to oxfmt", async () => {
+    const dir = createTempFixture({
+      "src/lib/i18n/catalogs/en/common.json": {
+        "common.changes.discardWarning": {
+          rich: true,
+          message: "Discard changes by {author} in <file>{filename}</file>?",
+          slots: { file: "Monospace filename span" },
+          placeholders: {
+            author: { type: "string" },
+            filename: { type: "string" },
+          },
+        },
+      },
+    });
+
+    const generated = await generateI18nArtifacts(dir);
+    expect(generated.errors).toEqual([]);
+    const typesContent: unknown = generated.files.get("src/lib/i18n/generated/types.ts");
+    expect(typeof typesContent).toBe("string");
+    const formatted = await oxfmtFormat("src/lib/i18n/generated/types.ts", String(typesContent), {
+      printWidth: 100,
+      trailingComma: "all",
+      semi: true,
+    });
+    expect(typesContent).toBe(formatted.code);
   });
 });

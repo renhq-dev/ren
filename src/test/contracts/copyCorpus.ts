@@ -37,6 +37,18 @@ const nameOf = (value: unknown): string => {
   return "";
 };
 
+const jsxTagName = (node: unknown): string => {
+  if (!isNode(node)) return "element";
+  if (node.type === "JSXIdentifier" && typeof node.name === "string") return node.name;
+  if (node.type === "JSXMemberExpression") {
+    return `${jsxTagName(node.object)}.${jsxTagName(node.property)}`;
+  }
+  if (node.type === "JSXNamespacedName") {
+    return `${jsxTagName(node.namespace)}:${jsxTagName(node.name)}`;
+  }
+  return "element";
+};
+
 const LABEL_NAME =
   /^(title|label|placeholder|aria-label|subtitle|tooltip|triggerTooltip|data-tooltip)$/;
 
@@ -181,7 +193,7 @@ export function collectCopy(file: string, code: string): Copy[] {
       case "TSLiteralType":
         return;
       case "JSXText":
-        return add(node, String(node.value), true, "jsx-text");
+        return add(node, String(node.value), true, "jsx-text", undefined, scope);
       case "Literal":
         return typeof node.value === "string"
           ? add(node, node.value, inCopy, "literal", name, scope)
@@ -215,12 +227,20 @@ export function collectCopy(file: string, code: string): Copy[] {
           `jsx-attr:${attribute}`,
         );
       }
-      case "JSXElement":
-      case "JSXFragment": {
+      case "JSXElement": {
         if (isNode(node.openingElement)) visitAll(node.openingElement, false);
+        const tag = isNode(node.openingElement) ? jsxTagName(node.openingElement.name) : "element";
+        const jsxScope = `jsx:${tag}`;
         const children = node.children as AstNode[];
-        for (const { start, raw } of textRuns(children)) add(start, raw, true, "jsx-run");
-        return children.forEach((item) => visit(item, true, undefined, undefined, "jsx-child"));
+        for (const { start, raw } of textRuns(children))
+          add(start, raw, true, "jsx-run", undefined, jsxScope);
+        return children.forEach((item) => visit(item, true, undefined, undefined, jsxScope));
+      }
+      case "JSXFragment": {
+        const children = node.children as AstNode[];
+        for (const { start, raw } of textRuns(children))
+          add(start, raw, true, "jsx-run", undefined, "jsx:fragment");
+        return children.forEach((item) => visit(item, true, undefined, undefined, "jsx:fragment"));
       }
       case "Property": {
         const key = nameOf(node.key);

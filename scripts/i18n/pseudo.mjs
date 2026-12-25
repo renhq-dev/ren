@@ -24,7 +24,9 @@ const ACCENT_MAP = new Map([
 const VOWELS = new Set(["a", "e", "i", "o", "u", "A", "E", "I", "O", "U"]);
 
 const PRESERVED_SPAN_RE =
-  /`[^`\n]+`|https?:\/\/[^\s<>"{}|\\^`[\]]+|\b(?:pnpm|npm|git|cargo|node)(?:\s+(?:run|[a-z0-9:./_-]+))+(?:\s+--?[a-z0-9-]+)*|\bren\s+(?:up|service|start|stop|restart|status|deploy)(?:\s+[a-z0-9:./_-]+)*|\B--[a-z0-9][a-z0-9-]*\b|(?:[a-zA-Z0-9._-]+\/)+[a-zA-Z0-9._-]+|\b[a-zA-Z0-9_-]+\.(?:ts|tsx|js|mjs|cjs|json|md|css|html|toml|yml|yaml|sh|rs|swift|lproj)\b/g;
+  /`[^`\n]+`|https?:\/\/[^\s<>"{}|\\^`[\]]+|\b(?:pnpm|npm|git|cargo|node)(?:\s+(?:run|[a-z0-9:./_\uE000\uE001-]+))+(?:\s+--?[a-z0-9-]+)*|\bren\s+(?:up|service|start|stop|restart|status|deploy)(?:\s+[a-z0-9:./_\uE000\uE001-]+)*|\B--[a-z0-9][a-z0-9-]*\b|(?:[a-zA-Z0-9._\uE000\uE001-]+\/)+[a-zA-Z0-9._\uE000\uE001-]+|\b[a-zA-Z0-9_\uE000\uE001-]+\.(?:ts|tsx|js|mjs|cjs|json|md|css|html|toml|yml|yaml|sh|rs|swift|lproj)\b|\uE000\d+\uE001/g;
+
+const SENTINEL_RE = /\uE000(\d+)\uE001/g;
 
 const PAD_CHARS = "åéîöü";
 
@@ -48,16 +50,36 @@ function transformProseFragment(fragment) {
   return { text: out, translatableChars };
 }
 
-function transformTextWithPreservation(text) {
+function escapeLiteralBraces(value) {
+  return value.replace(/\{/g, "{{").replace(/\}/g, "}}");
+}
+
+function restoreSentinels(text, paramNames) {
+  return text.replace(SENTINEL_RE, (_match, idx) => `{${paramNames[Number(idx)] ?? ""}}`);
+}
+
+function transformPlainTokens(tokens) {
+  const paramNames = [];
+  let assembled = "";
+  for (const token of tokens) {
+    if (token.type === "param") {
+      const idx = paramNames.length;
+      paramNames.push(token.name);
+      assembled += `\uE000${idx}\uE001`;
+    } else {
+      assembled += escapeLiteralBraces(token.value);
+    }
+  }
+
   let out = "";
   let lastIndex = 0;
   let translatableChars = 0;
   let addedChars = 0;
 
-  for (const match of text.matchAll(PRESERVED_SPAN_RE)) {
+  for (const match of assembled.matchAll(PRESERVED_SPAN_RE)) {
     const start = match.index ?? 0;
     if (start > lastIndex) {
-      const before = text.slice(lastIndex, start);
+      const before = assembled.slice(lastIndex, start);
       const transformed = transformProseFragment(before);
       out += transformed.text;
       translatableChars += transformed.translatableChars;
@@ -67,15 +89,19 @@ function transformTextWithPreservation(text) {
     lastIndex = start + match[0].length;
   }
 
-  if (lastIndex < text.length) {
-    const rest = text.slice(lastIndex);
+  if (lastIndex < assembled.length) {
+    const rest = assembled.slice(lastIndex);
     const transformed = transformProseFragment(rest);
     out += transformed.text;
     translatableChars += transformed.translatableChars;
     addedChars += transformed.text.length - rest.length;
   }
 
-  return { text: out, translatableChars, addedChars };
+  return {
+    text: restoreSentinels(out, paramNames),
+    translatableChars,
+    addedChars,
+  };
 }
 
 function expansionPadding(translatableChars, alreadyAdded) {
@@ -91,31 +117,9 @@ function expansionPadding(translatableChars, alreadyAdded) {
   return pad;
 }
 
-function escapeLiteralBraces(value) {
-  return value.replace(/\{/g, "{{").replace(/\}/g, "}}");
-}
-
-function pseudoLocalizePlainTokens(tokens) {
-  let out = "";
-  let totalTranslatable = 0;
-  let totalAdded = 0;
-
-  for (const token of tokens) {
-    if (token.type === "param") {
-      out += `{${token.name}}`;
-    } else {
-      const transformed = transformTextWithPreservation(token.value);
-      out += escapeLiteralBraces(transformed.text);
-      totalTranslatable += transformed.translatableChars;
-      totalAdded += transformed.addedChars;
-    }
-  }
-
-  return `[${out}${expansionPadding(totalTranslatable, totalAdded)}]`;
-}
-
 export function pseudoLocalizePlain(template) {
-  return pseudoLocalizePlainTokens(parsePlainMessage(template));
+  const transformed = transformPlainTokens(parsePlainMessage(template));
+  return `[${transformed.text}${expansionPadding(transformed.translatableChars, transformed.addedChars)}]`;
 }
 
 export function pseudoLocalizeRich(template) {
@@ -124,18 +128,26 @@ export function pseudoLocalizeRich(template) {
 
   const renderNodes = (nodes) => {
     let out = "";
+    let run = [];
+
+    const flushRun = () => {
+      if (run.length === 0) return;
+      const transformed = transformPlainTokens(run);
+      out += transformed.text;
+      totalTranslatable += transformed.translatableChars;
+      totalAdded += transformed.addedChars;
+      run = [];
+    };
+
     for (const node of nodes) {
-      if (node.type === "param") {
-        out += `{${node.name}}`;
-      } else if (node.type === "text") {
-        const transformed = transformTextWithPreservation(node.value);
-        out += escapeLiteralBraces(transformed.text);
-        totalTranslatable += transformed.translatableChars;
-        totalAdded += transformed.addedChars;
-      } else {
+      if (node.type === "slot") {
+        flushRun();
         out += `<${node.name}>${renderNodes(node.children)}</${node.name}>`;
+      } else {
+        run.push(node);
       }
     }
+    flushRun();
     return out;
   };
 

@@ -42,7 +42,46 @@ const BROWSER_GLOBALS = new Set([
   "location",
 ]);
 
+const GLOBAL_RECEIVERS = new Set(["globalThis", "self", "window"]);
+
 const NODE_EXT = /\.(?:ts|mjs|js|json)$/;
+
+function memberPropertyName(node: AstNode): string | null {
+  if (!isNode(node.property)) return null;
+  if (
+    !node.computed &&
+    node.property.type === "Identifier" &&
+    typeof node.property.name === "string"
+  ) {
+    return node.property.name;
+  }
+  if (
+    node.computed &&
+    node.property.type === "Literal" &&
+    typeof node.property.value === "string"
+  ) {
+    return node.property.value;
+  }
+  return null;
+}
+
+function checkRelativeSpecifier(fileRel: string, kind: string, spec: string, issues: string[]) {
+  if (spec === "solid-js" || spec.startsWith("solid-js/")) {
+    issues.push(`${fileRel}: Node-shared i18n module must not import "${spec}"`);
+    return;
+  }
+  if (!spec.startsWith(".")) return;
+  if (!NODE_EXT.test(spec)) {
+    issues.push(
+      `${fileRel}: relative ${kind} "${spec}" must include an explicit .ts/.mjs/.js/.json extension`,
+    );
+    return;
+  }
+  const targetRel = path.posix.normalize(path.posix.join(path.posix.dirname(fileRel), spec));
+  if (!existsSync(path.join(ROOT, targetRel))) {
+    issues.push(`${fileRel}: relative ${kind} "${spec}" does not exist at ${targetRel}`);
+  }
+}
 
 function inspectNodePurity(fileRel: string, code: string): string[] {
   const issues: string[] = [];
@@ -52,35 +91,28 @@ function inspectNodePurity(fileRel: string, code: string): string[] {
   }
 
   for (const item of parsed.module.staticImports) {
-    const spec = item.moduleRequest.value;
     const isRuntime = item.entries.length === 0 || item.entries.some((entry) => !entry.isType);
     if (!isRuntime) continue;
-    if (spec === "solid-js" || spec.startsWith("solid-js/")) {
-      issues.push(`${fileRel}: Node-shared i18n module must not import "${spec}"`);
-      continue;
-    }
-    if (!spec.startsWith(".")) continue;
-    if (!NODE_EXT.test(spec)) {
-      issues.push(
-        `${fileRel}: relative runtime import "${spec}" must include an explicit .ts/.mjs/.js/.json extension`,
-      );
-      continue;
-    }
-    const targetRel = path.posix.normalize(path.posix.join(path.posix.dirname(fileRel), spec));
-    if (!existsSync(path.join(ROOT, targetRel))) {
-      issues.push(`${fileRel}: relative runtime import "${spec}" does not exist at ${targetRel}`);
+    checkRelativeSpecifier(fileRel, "runtime import", item.moduleRequest.value, issues);
+  }
+
+  for (const item of parsed.module.dynamicImports) {
+    const raw = code.slice(item.moduleRequest.start, item.moduleRequest.end).trim();
+    const quoteMatch = /^["']([^"']+)["']$/.exec(raw);
+    const templateSpec =
+      !quoteMatch && raw.startsWith("`") && raw.endsWith("`") && !raw.includes("${")
+        ? raw.slice(1, -1)
+        : undefined;
+    const spec = quoteMatch?.[1] ?? templateSpec;
+    if (spec !== undefined) {
+      checkRelativeSpecifier(fileRel, "dynamic import", spec, issues);
     }
   }
 
   for (const item of parsed.module.staticExports) {
     for (const entry of item.entries) {
       if (!entry.moduleRequest || entry.isType) continue;
-      const spec = entry.moduleRequest.value;
-      if (spec.startsWith(".") && !NODE_EXT.test(spec)) {
-        issues.push(
-          `${fileRel}: relative runtime re-export "${spec}" must include an explicit extension`,
-        );
-      }
+      checkRelativeSpecifier(fileRel, "runtime re-export", entry.moduleRequest.value, issues);
     }
   }
 
@@ -95,6 +127,21 @@ function inspectNodePurity(fileRel: string, code: string): string[] {
     if (node.type === "MetaProperty") {
       issues.push(`${fileRel}: Node-shared i18n module must not reference import.meta`);
       return;
+    }
+    if (node.type === "MemberExpression" && isNode(node.object)) {
+      const obj = node.object;
+      const prop = memberPropertyName(node);
+      if (
+        obj.type === "Identifier" &&
+        typeof obj.name === "string" &&
+        GLOBAL_RECEIVERS.has(obj.name) &&
+        prop !== null &&
+        BROWSER_GLOBALS.has(prop)
+      ) {
+        issues.push(
+          `${fileRel}: Node-shared i18n module accesses browser global "${obj.name}.${prop}"`,
+        );
+      }
     }
     if (
       node.type === "Identifier" &&
@@ -172,8 +219,8 @@ describe("i18n contracts", () => {
     expect(result.errors).toEqual([]);
   });
 
-  it("keeps checked-in generated i18n declarations and compiled catalogs in sync", () => {
-    const result = checkGeneratedArtifacts(ROOT);
+  it("keeps checked-in generated i18n declarations and compiled catalogs in sync", async () => {
+    const result = await checkGeneratedArtifacts(ROOT);
     expect(
       result.errors,
       'Generated i18n artifacts are out of date. Run "pnpm run i18n:gen".',
@@ -189,11 +236,21 @@ describe("i18n contracts", () => {
 
     const plantedIssues = inspectNodePurity(
       "src/lib/i18n/planted.ts",
-      'import { x } from "./locales";\nexport const ok = { location: "en" };\nexport const y = window.location.href;\nexport const z = import.meta.env;\n',
+      [
+        'import { x } from "./locales";',
+        'export const load = () => import("./locales");',
+        'export const ok = { location: "en" };',
+        "export const y = window.location.href;",
+        "export const lang = globalThis.navigator.language;",
+        "export const z = import.meta.env;",
+      ].join("\n"),
     );
     expect(plantedIssues).toEqual([
       'src/lib/i18n/planted.ts: relative runtime import "./locales" must include an explicit .ts/.mjs/.js/.json extension',
+      'src/lib/i18n/planted.ts: relative dynamic import "./locales" must include an explicit .ts/.mjs/.js/.json extension',
+      'src/lib/i18n/planted.ts: Node-shared i18n module accesses browser global "window.location"',
       'src/lib/i18n/planted.ts: Node-shared i18n module references browser global "window"',
+      'src/lib/i18n/planted.ts: Node-shared i18n module accesses browser global "globalThis.navigator"',
       "src/lib/i18n/planted.ts: Node-shared i18n module must not reference import.meta",
     ]);
   });
@@ -238,23 +295,35 @@ describe("i18n contracts", () => {
       ),
     ).toEqual({ newFiles: [], increased: [], stale: [] });
 
+    const swapped = collectCopy("demo.tsx", "export const A = () => <h1>New report</h1>;");
+    expect(
+      diffCopyBaseline(
+        computeCopyBaseline(beforeMoved.map((entry) => ({ ...entry, file: "src/demo.tsx" }))),
+        computeCopyBaseline(swapped.map((entry) => ({ ...entry, file: "src/demo.tsx" }))),
+      ),
+    ).toEqual({
+      newFiles: [],
+      increased: ["src/demo.tsx [jsx:h1:jsx-text]: baseline 0, found 1"],
+      stale: ["src/demo.tsx [jsx:button:jsx-text]: baseline 1, found 0"],
+    });
+
     const syntheticBase: CopyBaselineSnapshot = {
       version: 1,
       files: {
-        "src/a.tsx": { "jsx-text": 2 },
-        "src/stale.tsx": { "jsx-text": 1 },
+        "src/a.tsx": { "jsx:button:jsx-text": 2 },
+        "src/stale.tsx": { "jsx:button:jsx-text": 1 },
       },
     };
     const syntheticCurrent: CopyBaselineSnapshot = {
       version: 1,
       files: {
-        "src/a.tsx": { "jsx-text": 3 },
+        "src/a.tsx": { "jsx:button:jsx-text": 3 },
         "src/newFile.tsx": { "jsx-attr:aria-label:literal": 1 },
       },
     };
     expect(diffCopyBaseline(syntheticBase, syntheticCurrent)).toEqual({
       newFiles: ["src/newFile.tsx (1 raw copy entries)"],
-      increased: ["src/a.tsx [jsx-text]: baseline 2, found 3"],
+      increased: ["src/a.tsx [jsx:button:jsx-text]: baseline 2, found 3"],
       stale: ["src/stale.tsx: listed in baseline, found 0"],
     });
   });
